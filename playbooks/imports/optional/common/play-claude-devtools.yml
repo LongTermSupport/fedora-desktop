@@ -1,15 +1,18 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
+# Retirement of Claude DevTools (ccdt), the on-demand session viewer this play used to install.
+# The owner never used it, and its bind of a checkout's .claude/ccy could be redirected by a link
+# a container planted there (Plan 00266 review finding 10), so it is removed, not fixed.
+# This play only removes what the old install made; drop the play once every host has run it.
 - hosts: desktop
-  name: Claude DevTools (ccdt) - On-Demand Session Viewer Installation
+  name: Claude DevTools (ccdt) - Retired, Remove Its Install
   become: false
   vars:
     root_dir: "{{ lookup('ansible.builtin.config', 'CONFIG_FILE') | dirname }}"
     scope: general   # general | gnome | server — see CLAUDE/AnsibleStyle.md
     audience: developer   # all | developer — see CLAUDE/AnsibleStyle.md
-    ccdt_repo: "https://github.com/matt1398/claude-devtools"
     ccdt_src_dir: "/opt/claude-devtools"
-    ccdt_image: "claude-devtools"
+    ccdt_image: "claude-devtools:latest"
   pre_tasks:
     - name: Audience guard — end play on a consumer install
       ansible.builtin.meta: end_play
@@ -19,125 +22,28 @@
       ansible.builtin.include_vars:
         file: "{{ root_dir }}/vars/container-defaults.yml"
   tasks:
-    - name: Check if Container Engine is Installed
-      ansible.builtin.command: which {{ container_engine }}
-      register: container_engine_check
-      failed_when: false  # FAIL-FAST-OK: probe — next task fails with install instructions
+    - name: Remove ccdt Script
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/bin/ccdt"
+        state: absent
+
+    - name: Remove ccdt Bashrc Include
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.bashrc-includes/claude-devtools.bash"
+        state: absent
+
+    - name: Probe for claude-devtools Container Image
+      ansible.builtin.command: "{{ container_engine }} images -q {{ ccdt_image }}"
+      register: ccdt_image_probe
       changed_when: false
 
-    - name: Verify Container Engine is Available
-      ansible.builtin.fail:
-        msg: |
-          {{ container_engine }} is not installed or not in PATH.
-          Please install {{ container_engine }} first.
-          Run: ansible-playbook playbooks/imports/play-podman.yml
-      when: container_engine_check.rc != 0
+    - name: Remove claude-devtools Container Image
+      ansible.builtin.command: "{{ container_engine }} rmi {{ ccdt_image }}"
+      when: ccdt_image_probe.stdout != ''
+      changed_when: ccdt_image_probe.stdout != ''
 
-    - name: Check Container Engine Service is Accessible
-      ansible.builtin.command: "{{ container_engine }} ps"
-      register: container_service_check
-      failed_when: false  # FAIL-FAST-OK: probe — next task fails with troubleshooting info
-      changed_when: false
-
-    - name: Verify Container Engine Service
-      ansible.builtin.fail:
-        msg: |
-          {{ container_engine }} is not accessible.
-          Check: podman info
-      when: container_service_check.rc != 0
-
-    - name: Create claude-devtools Source Directory
+    - name: Remove claude-devtools Source Checkout
       become: true
       ansible.builtin.file:
         path: "{{ ccdt_src_dir }}"
-        state: directory
-        owner: root
-        group: root
-        mode: "0755"
-
-    - name: Clone claude-devtools Repository
-      become: true
-      ansible.builtin.git:
-        repo: "{{ ccdt_repo }}"
-        dest: "{{ ccdt_src_dir }}"
-        update: true
-        force: false
-        # The image is built from this checkout as the login user (CLAUDE/QA.md#root-umask).
-        umask: '0022'
-
-    # `images -q` prints nothing (rc 0) for a missing tag, so a first build or a rebuild is told
-    # apart from a full cache hit by comparing the image ID before and after the build.
-    - name: Read claude-devtools Image ID Before Build
-      ansible.builtin.command: "{{ container_engine }} images -q {{ ccdt_image }}:latest"
-      register: ccdt_image_id_before
-      changed_when: false
-
-    - name: Build claude-devtools Container Image
-      ansible.builtin.command: >
-        {{ container_engine }} build -t {{ ccdt_image }}:latest {{ ccdt_src_dir }}
-      changed_when: false
-
-    - name: Detect Whether claude-devtools Image Was Rebuilt
-      ansible.builtin.command: "{{ container_engine }} images -q {{ ccdt_image }}:latest"
-      register: ccdt_image_id_after
-      changed_when: ccdt_image_id_after.stdout != ccdt_image_id_before.stdout
-
-    - name: Ensure ~/.local/bin Directory Exists
-      ansible.builtin.file:
-        path: "/home/{{ user_login }}/.local/bin"
-        state: directory
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0755"
-
-    - name: Deploy ccdt Script
-      ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/ccdt"
-        dest: "/home/{{ user_login }}/.local/bin/ccdt"
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0755"
-
-    - name: Deploy Bashrc Include for ccdt Alias
-      ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/bashrc-includes/claude-devtools.bash"
-        dest: "/home/{{ user_login }}/.bashrc-includes/claude-devtools.bash"
-        owner: "{{ user_login }}"
-        group: "{{ user_login }}"
-        mode: "0644"
-
-    - name: Display Installation Summary
-      ansible.builtin.debug:
-        msg:
-          - "════════════════════════════════════════════════════════════════"
-          - "Claude DevTools (ccdt) Installation Complete"
-          - "════════════════════════════════════════════════════════════════"
-          - ""
-          - "✅ Image built: claude-devtools:latest (from github.com/matt1398/claude-devtools)"
-          - "✅ Script installed: ~/.local/bin/ccdt"
-          - "✅ Shell alias:      ccdt"
-          - ""
-          - "🚀 Quick Start"
-          - ""
-          - "  Reload shell:"
-          - "    source ~/.bashrc"
-          - ""
-          - "  View host Claude Code sessions:"
-          - "    ccdt"
-          - ""
-          - "  View CCY project sessions (from project dir):"
-          - "    cd ~/Projects/my-project"
-          - "    ccdt"
-          - ""
-          - "  Force host sessions:"
-          - "    ccdt --host"
-          - ""
-          - "  Explicit path:"
-          - "    ccdt ~/Projects/my-project"
-          - ""
-          - "📺 Opens at: http://localhost:3456"
-          - ""
-          - "💡 Help:"
-          - "    ccdt --help"
-          - ""
-          - "════════════════════════════════════════════════════════════════"
+        state: absent

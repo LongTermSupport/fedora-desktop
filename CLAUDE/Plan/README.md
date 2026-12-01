@@ -380,8 +380,6 @@ Use these Unicode icons in plan documents:
 
 - [014-whisper-model-manager](014-whisper-model-manager/) - Dormant (desktop tests). `wsi-model-manager`, a TUI for Whisper models.
 
-- [009-claude-devtools](009-claude-devtools/) - Dormant (host run and a live check). `ccdt`, the claude-devtools session viewer.
-
 - [007-speech-to-text-resource-leak-fixes](007-speech-to-text-resource-leak-fixes/) - Dormant (laptop tests, or cancel). Speech-to-text mic leak, truncation and paste fixes.
 
 - [004-comprehensive-feature-documentation](004-comprehensive-feature-documentation/) - Dormant (owner to keep or cancel). User documentation for the major features.
@@ -453,6 +451,8 @@ Use these Unicode icons in plan documents:
 keeps this index readable; the archive keeps the record whole.
 
 ## Cancelled Plans
+
+- [009-claude-devtools](Cancelled/009-claude-devtools/) - Cancelled. `ccdt` removed completely at the owner's word; its play now only removes the old install.
 
 - [013-claude-devtools](Cancelled/013-claude-devtools/) - Cancelled. A byte-identical copy of Plan 011; superseded by Plan 009.
 

@@ -22,22 +22,6 @@ GPU-accelerated voice typing for your entire desktop. Record speech with Insert 
 
 ---
 
-### [Claude DevTools (ccdt)](claude-devtools.md)
-
-Visualise full Claude Code session logs in a web UI. Restores the detailed tool-output visibility
-that recent Claude Code updates replaced with opaque summaries.
-
-**Key features:**
-
-- Auto-detects CCY project sessions vs host sessions
-- On-demand Podman container (zero idle resource usage)
-- Read-only mount (cannot modify session files)
-- `--host` flag and explicit path support
-
-**Prerequisites:** Podman installed
-
----
-
 ## Related Guides
 
 Feature documentation that lives outside this directory:

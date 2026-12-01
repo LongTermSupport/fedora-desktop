@@ -323,6 +323,12 @@ playbooks/imports/optional/common/play-photography.yml
 # The second pass of the #325 proof above: its PLAY RECAP must say changed=0.
 playbooks/imports/optional/common/play-photography.yml
 
+# Plan 00266 review finding 10, ccdt retired (the owner's decision): play-claude-devtools.yml now
+# only removes what its old install made: ~/.local/bin/ccdt, ~/.bashrc-includes/claude-devtools.bash,
+# the claude-devtools:latest image (when present) and /opt/claude-devtools. Expected: changed for
+# each that was there; a second run reports changed=0. The `ccdt` alias goes in new terminals.
+playbooks/imports/optional/common/play-claude-devtools.yml
+
 # Issue #322 (ccy 3.124.18): line-based listings are captured first instead of read through a
 # process substitution and its wait "$!". Besides the launcher, cc and agent-bus-install (whose
 # plays have run), the change reaches the user tools imgpaste, qnap-finder, raw-prune,

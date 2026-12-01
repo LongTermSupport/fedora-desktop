@@ -1,6 +1,6 @@
 # Plan 009: claude-devtools (ccdt) Installation
 
-**Status**: Dormant (2026-10-13: implementation committed; waits on a HOST run of `play-claude-devtools.yml` and a live `ccdt` check)
+**Status**: Cancelled (2026-12-01 — the owner never used `ccdt` and had it removed completely; its bind of a checkout's `.claude/ccy` was Plan 00266 review finding 10. `play-claude-devtools.yml` now only removes the old install)
 **Created**: 2026-02-17
 **Owner**: Claude Code Agent
 **Priority**: Medium

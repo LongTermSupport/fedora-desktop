@@ -929,10 +929,8 @@ Element Desktop for watching an agent team bus (Plan 00161):
 
 #### play-claude-devtools.yml
 
-Claude DevTools (ccdt) — on-demand session viewer:
-
-- Installs `ccdt` for inspecting Claude Code session logs
-- See [docs/features/claude-devtools.md](features/claude-devtools.md) for full details
+Claude DevTools (ccdt) — retired. The play now only removes what its old install made: the
+`ccdt` command, its shell alias, the `claude-devtools` image and `/opt/claude-devtools`.
 
 #### play-clean-paste.yml
 

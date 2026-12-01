@@ -21,7 +21,6 @@ fedora-install/push.bash	445	9	394	assoc,data
 fedora-install/setup-netinstall-boot.bash	958	30	1138	-
 files/etc/profile.d/zz_lts-fedora-desktop.bash	82	8	89	-
 files/home/.local/bin/bash-history-rank	68	1	46	-
-files/home/.local/bin/ccdt	144	6	117	-
 files/home/.local/bin/fedora-desktop-health.j2	108	2	88	-
 files/home/.local/bin/gshell-nested	95	2	97	-
 files/home/.local/bin/lan-scan	189	10	213	-

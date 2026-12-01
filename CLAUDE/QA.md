@@ -1782,7 +1782,6 @@ and did not change, because their hazard is a different one or none:
   (`play-unifi-controller.yml`). A fork bomb there reaches the user's or host's task limit;
   the fixes would be `--pids-limit`, `lxc.cgroup2.pids.max` and `pids_limit:`, with a rule of
   their own.
-- podman's 2048, far above its workload: `ccdt`'s devtools viewer.
 
 **How to fix a finding.** Pass `"${CCY_LIMIT_ARGS[@]}"`, settled by
 `ccy_container_limits` (`lib/container-limits.bash`; docs/ccy.md, "Container limits"). Never
@@ -2034,9 +2033,9 @@ removed as a link, and a directory linked out of the checkout is never followed.
 
 **Not caught.** A path inside a quoted string after a space (prose, such as a prompt handed to
 claude), a path built from pieces or held in a variable assigned elsewhere, and a message
-redirected into the checkout. `files/home/.local/bin/ccdt`, which binds a checkout's
-`.claude/ccy` its functions print, is red on the second shape and is not yet fixed (see Plan
-00266 `subagent-reports/261201-sec-bash10.md`).
+redirected into the checkout. The second shape was red on exactly `files/home/.local/bin/ccdt:75`
+and `:98` (a viewer that bound the `.claude/ccy` its functions printed into a third-party
+container); ccdt was removed, not fixed (Plan 00266 `subagent-reports/261201-sec-bash10.md`).
 
 ### ready-wait-ignores-child-exit
 

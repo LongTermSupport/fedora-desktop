@@ -2428,7 +2428,5 @@ behind it are in Plan 00140; find it by number under `CLAUDE/Plan/`.
 - [Containerization Technologies](containerization.md#custom-dockerfiles) — the
   custom-Dockerfile workflow and what the base image includes
 - [CCY Debug Mounts](ccy-debug-mounts.md) — read-only host access for debugging
-- [Claude Devtools (`ccdt`)](features/claude-devtools.md) — the separate helper for
-  inspecting Claude Code sessions
 - [Container Engines](../CLAUDE/ContainerEngines.md) — why Podman is the default
 - [Container Rules](../CLAUDE/ContainerRules.md) — agent rules, version bumps, the retired ctrl+z patch
