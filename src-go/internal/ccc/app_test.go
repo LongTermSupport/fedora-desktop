@@ -64,6 +64,7 @@ func newWorld(t *testing.T) *world {
 		TimeZone:        "Europe/London",
 		RequiredVersion: "2.79.15",
 		Limits:          testLimits,
+		Enabled:         true,
 	}
 	return w
 }
@@ -87,6 +88,26 @@ func (w *world) gitArgs() [][]string {
 		}
 	}
 	return got
+}
+
+// C0. ccc is turned off (issue #452): unless enabled, it refuses before it touches the folder,
+// runs git or starts a container.
+func TestATurnedOffCccRefusesBeforeTouchingAnything(t *testing.T) {
+	w := newWorld(t)
+	w.putToken(t, "ccc.2027-06-01.token")
+	w.app.Enabled = false
+	if code := w.app.Run(context.Background(), nil); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if got, want := w.stderr.String(), "ccc: "+turnedOff+"\n"; got != want {
+		t.Fatalf("stderr %q, want %q", got, want)
+	}
+	if !strings.Contains(turnedOff, "issue #452") || len(w.run.Calls()) != 0 || len(w.guard.cmds) != 0 {
+		t.Fatalf("message %q, calls %v, sessions %v", turnedOff, w.run.Calls(), w.guard.cmds)
+	}
+	if _, err := os.Lstat(filepath.Join(w.home, FolderName)); !os.IsNotExist(err) {
+		t.Fatalf("the folder was touched: %v", err)
+	}
 }
 
 func TestHelpPrintsUsageOnStdout(t *testing.T) {

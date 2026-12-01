@@ -46,6 +46,13 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
+# Issue #452: rebuilds and installs the ccc command, which now refuses to start ("ccc is
+# turned off for now ..."), exit 1, before it touches ~/CCC, runs git or starts a container:
+# a ccc session can make the host run code through the folder's .git, which ccc commits on
+# the host. "Claude" in the app grid and ccc in a terminal both say so. The image, the
+# folder and the saved sign-in are untouched; ccc comes back when #452 is fixed.
+playbooks/imports/play-claude-code-consumer.yml
+
 # Issues #393, #391, #396, #395 and #394 (ccy 3.124.31, container 2.84.72). #393: ccy-teams takes a teamchat seat only for a
 # session with a ccy session record. A ccy --teams (or cc --teams) launch from a pane already
 # on ccy's tmux, or with no terminal, has no record, so the seat sweep released its seat about a
