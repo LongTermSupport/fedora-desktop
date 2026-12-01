@@ -6,6 +6,9 @@
 #   - adds the flathub remote to the user installation if it has none (or enables it);
 #   - installs org.flatpak.Builder, and through it the KDE SDK and its extensions, from it;
 #   - clones upstream and builds into untracked/lightning-local-build/ in this checkout;
+#   - for the build only, raises the memory limit on Lightning's Flatpak scopes (the build runs
+#     under their name) with a runtime systemd drop-in, agent_bus_lightning_build_memory_max
+#     from host_vars (16G by default), and removes it however the run ends (issue #463);
 #   - copies ~/.var/app/org.lightning_matrix.Lightning (without cache/) to
 #     ~/lightning-data-backups/<stamp>-before-<commit>/ before installing;
 #   - copies a system override of the app to a user override, if there is no user one;
@@ -15,7 +18,9 @@
 # WHERE TO RUN: on the HOST, as the desktop user (never sudo), through meta-deploy.bash. It needs
 # flatpak, git and Python 3, network, several GB of disk under untracked/, and a long while for
 # the first build. Lightning may stay open during the build; the install step refuses while it
-# runs (quit it and run again: the build is cached).
+# runs (quit it and run again: the build is cached). A Lightning STARTED during the build runs
+# under the build's limit, not its cap, until it is quit; the install step then refuses until
+# it is, and every later start has the cap.
 #
 # Usage: ./CLAUDE/Plan/00276-lightning-local-build/deploy.bash
 #            [--commit SHA | --latest] [--check] [-y|--yes] [-h|--help]
@@ -95,7 +100,9 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
         "    2. install ${llbBuilderId} from ${llbFlathubName} (user) if missing" \
         "    3. blobless clone of upstream into ${llbSrcGit}; check the commit is on main and has the #111 fix" \
         "    4. write the manifest of the commit with the lightning source set to it; check it and the crate list" \
-        "    5. flatpak-builder --user: SDK and extensions from ${llbFlathubName} (user), build, export to ${llbRepoDir}" \
+        "    5. read ${llbBuildMemoryVar} from host_vars (${llbBuildMemoryDefault} by default); place ${llbBuildDropIn}" \
+        "       with that MemoryMax; flatpak-builder --user: SDK and extensions from ${llbFlathubName} (user), build," \
+        "       export to ${llbRepoDir}; remove the drop-in (also on failure or a signal)" \
         "    6. refuse while Lightning runs; copy ${llbDataDir} (without cache/) to ${llbBackupRoot}/" \
         "    7. copy the system override to a user override if there is no user one" \
         "    8. add the local user remote ${llbRemote}; install ${llbAppId}//${llbBranch} (user); check its commit"
@@ -110,7 +117,7 @@ plan_deploy_leg "the commit is on main and has the #111 fix" llb_verify_commit
 plan_deploy_leg "write the build manifest" llb_write_manifest
 plan_deploy_leg "flatpak-builder reads the manifest as intended" llb_check_manifest
 plan_deploy_leg "the crate list matches Cargo.lock" llb_check_crates
-plan_deploy_leg "build ${llbSha:0:12} (long the first time)" llb_build
+llb_build_legs
 plan_deploy_leg "Lightning is not running" llb_check_not_running
 plan_deploy_leg "copy the app data aside" llb_backup_data
 plan_deploy_leg "the overrides of the app reach ${llbBranch}" llb_sync_overrides
