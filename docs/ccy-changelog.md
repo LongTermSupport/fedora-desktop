@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.162 — container 2.84.138
+
+- teamchat: a membership notice that makes a session its team's coordinator also says that
+  human posts made in the questions room while the coordinator changed are not delivered to it,
+  and to run `teamchat questions --team <t>` to see them (Plan 00265 R93, Plan 00209 OW4).
+
 ## 3.124.161 — container 2.84.137
 
 - teamchat: `questions --digest` checks every part's limits (the hour's reports, the duplicate

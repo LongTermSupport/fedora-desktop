@@ -2117,7 +2117,7 @@ which names the kit's skill because a session promoted while running gets no new
 current, else `... you are a worker; the coordinator is not known yet: run teamchat status --team <t>.`),
 a worker whose role is unchanged is told a coordinator change (`in team <t> the coordinator is now <h>.`
 or `in team <t> there is no coordinator now.`, `Membership.Coordinators`), and the coordinator's line has one more
-sentence: `in team <t> you are the coordinator. Human posts made in the questions room while the coordinator changed are not delivered to you; to see them, run teamchat questions --team <t>.` That
+sentence after the skill clause: `Human posts made in the questions room while the coordinator changed are not delivered to you; to see them, run teamchat questions --team <t>.` That
 sentence is in the notice because a promotion's notice is where a new coordinator learns it must
 look, and nothing else delivers those posts (B's questions room, SPEC-n3f OW4); it names only the
 `teamchat questions` verb, which B's CLI has. Otherwise how a role works is told at SessionStart

@@ -2237,3 +2237,37 @@ before the move to v2. Filled in as causes are found.
   refusing a retired team's pool seats, which a team whose bus still answers keeps offered.
 - **Severity:** high (an owner rule). **Issue:** #430. **State:** fixed in code; the host
   deploy is queued (play-claude-yolo in `meta-deploy.list`).
+
+## R93: a promoted coordinator is not told where the handover's human posts are
+
+- **Seen:** this seat, 1 Dec, reading A 13.3 for R8 U6 (`DESIGN-v2-A-protocol.md`): the
+  coordinator's role line was to carry a second sentence, and no code rendered it.
+- **What:** Plan 00209 decided OW4 (a) (SPEC-n3f section 6.1): at a demotion the old
+  coordinator's unseen questions items are dropped and the new one delivers only what is posted
+  after its own join, so a human post made in between reaches no inbox; `teamchat questions`
+  lists it. Three texts, fixed word for word, were to tell the new coordinator so: (1) a second
+  sentence on the membership notice's coordinator role line; (2) a step in the coordinator
+  skill; (3) QX1's ready line once the promotion's index is ready (key
+  `outbox.questions_handover`). None was built. Plan 00209 still lists n3f-e as open
+  (`DESIGN-questions-v2.md` R0 step 8), but R0's build report covered step 8 with the member
+  skill's text alone, so the three fell between the two. `outbox.questions_handover` is set by a
+  promotion's build (`engine/questionswrite.go`) and cleared at a demotion, and nothing reads it
+  to say the line.
+- **Reproduce:** promote a running seat; its notice says to load the skill and nothing about
+  the questions room.
+- **Decided (1 Dec), part 1:** the role line reads `teamchat: in team <t> you are the coordinator: load the teamchat:coordinator skill, your procedure, now. Human posts made in the questions room while the coordinator changed are not delivered to you; to see them, run teamchat questions --team <t>.`
+  (`proto/membership.go`; the corpus template and `TestMembershipNotice` pin it; A 13.3 is
+  aligned to the skill clause). A `questions` run while the index builds answers 20
+  `not-ready`, whose wait class already says to try again, so the sentence stands without (3).
+  Red first (`TestMembershipNotice`, `TestEnvelopeCorpus`, in a detached worktree), then green
+  with `member/link` and `member/hooktext`; fixed on v2-smoke (ccy 3.124.162, container
+  2.84.138). Live check owed: promote a running seat and read its notice.
+- **Left (2) and (3):** the skill step (`member/kit/coordinator.txt` and the image's
+  `SKILL.md`) and the ready line (engine, hook text, a said-once write).
+- **Defence Before Fix:** the class is "a text a spec fixes word for word that no code
+  renders". No `go/analysis` pass can see it: the spec is prose in a plan folder, and a rule
+  reading plan files would break when a plan moves to `Completed/`. Swept by hand: SPEC-n3f's
+  word-for-word texts (section 6.1's three and QX3's uncounted line; the rest are byte-for-byte
+  test conditions): QX3's line is built (`engine/hookview.go`), the three of 6.1 were not.
+- **Severity:** medium (a human post can go unanswered across a handover). **Issue:** TBF.
+  **State:** part 1 fixed on v2-smoke, live check owed; (2) and (3) open.

@@ -522,3 +522,7 @@ changed-plays
 # rebuilds the image, whose membership notice tells a session promoted to coordinator to load
 # the teamchat:coordinator skill. Member sessions started after the run get it. Nothing for the
 # owner to do.
+# Plan 00265 R93 (ccy 3.124.162, container 2.84.138): the same play-claude-yolo.yml run rebuilds
+# the image, whose coordinator notice says to run teamchat questions for the human posts made
+# while the coordinator changed. Member sessions started after the run get it. Nothing for the
+# owner to do.

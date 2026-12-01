@@ -212,7 +212,8 @@ func roleLine(t MembershipTeam) (string, error) {
 	case t.Coordinator != "" && (t.Role == RoleCoordinator || !validHandle(t.Coordinator)):
 		return "", &SlotError{Slot: slotCoordinator}
 	case t.Role == RoleCoordinator:
-		return "teamchat: in team " + t.Team + " you are the coordinator: load the " + CoordinatorSkill + " skill, your procedure, now.", nil
+		return "teamchat: in team " + t.Team + " you are the coordinator: load the " + CoordinatorSkill + " skill, your procedure, now. " +
+			"Human posts made in the questions room while the coordinator changed are not delivered to you; to see them, run teamchat questions --team " + t.Team + ".", nil
 	}
 	worker := "teamchat: in team " + t.Team + " you are a worker; "
 	switch ClaimCoordinator(t.Current, t.Coordinator) {
