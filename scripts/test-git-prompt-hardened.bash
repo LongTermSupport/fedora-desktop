@@ -50,10 +50,11 @@ EOF
     chmod 755 "$prompt_dir/gitstatus.sh"
     cat >"$prompt_dir/gitprompt.sh" <<EOF
 setGitPrompt() {
-  local repo
+  local repo branch
   repo=\$(git rev-parse --show-toplevel 2>/dev/null)
   if [[ -z "\$repo" ]]; then PS1='plain '; return; fi
-  PS1="[\$("$prompt_dir/gitstatus.sh" 2>/dev/null)] "
+  branch=\$("$prompt_dir/gitstatus.sh" 2>/dev/null)
+  PS1="(\$branch) "
 }
 PROMPT_COMMAND=(setGitPrompt)
 EOF
@@ -89,14 +90,16 @@ planted() {
 }
 
 # draw <cwd> <hardened yes|no> — an interactive bash draws a prompt in cwd; prints its PS1 and
-# the git the shell finds afterwards.
+# the git the shell finds afterwards. gitprompt.sh and the hook are sourced on one line, as
+# ~/.bashrc sources both before the first prompt: a prompt drawn between them would run the
+# unhardened setGitPrompt. The shell is bounded, so a prompt that hangs fails a case, not the run.
 draw() {
     local extra=":"
     [ "$2" = yes ] && extra="source $HARDENED"
     local d='$'
     (cd "$1" && printf '%s\n' "GIT_PROMPT_ONLY_IN_REPO=1 GIT_PROMPT_FETCH_REMOTE_STATUS=0 GIT_PROMPT_HARDENED_DIR=$work/shim" \
-        "source $prompt_dir/gitprompt.sh" "$extra" ":" "printf 'PS1:%s\n' \"${d}PS1\"" "printf 'GIT:%s\n' \"${d}(type -P git)\"" |
-        HOME="$work/home" bash --norc --noprofile -i 2>/dev/null)
+        "source $prompt_dir/gitprompt.sh; $extra" ":" "printf 'PS1:%s\n' \"${d}PS1\"" "printf 'GIT:%s\n' \"${d}(type -P git)\"" |
+        HOME="$work/home" timeout 20 bash --norc --noprofile -i 2>/dev/null)
 }
 
 # line <output> <key> — the value of the last "<key>:" line.
