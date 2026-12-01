@@ -283,13 +283,56 @@
         group: "{{ user_login }}"
         mode: "0700"
 
+    # The prompt's own git (Plan 00266 review 4, #445): bash-git-prompt runs git in whatever
+    # directory the shell is in, a checkout a container mounts and writes included, so its calls
+    # find this command first on PATH as git, in a directory holding nothing else, and run
+    # hardened (gitx). Root-owned, so nothing the login user runs can replace it.
+    - name: Ensure the Prompt's git Directory Exists
+      become: true
+      ansible.builtin.file:
+        path: /usr/local/libexec/git-prompt
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Build and Install the git-prompt-git Command as the Prompt's git
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: git-prompt-git
+        go_command_dest: /usr/local/libexec/git-prompt/git
+        go_command_mode: "0755"
+        go_command_owner: root
+
+    - name: Install the Hardened Prompt Hook
+      become: true
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/var/local/git-prompt-hardened.bash"
+        dest: /var/local/git-prompt-hardened.bash
+        owner: root
+        group: root
+        mode: "0644"
+
+    # The hook takes setGitPrompt's place in PROMPT_COMMAND by name, so gitprompt.sh must still
+    # install it under that name.
+    - name: Assert gitprompt.sh Installs setGitPrompt in PROMPT_COMMAND
+      ansible.builtin.assert:
+        that:
+          - (bash_git_prompt_script.content | b64decode) is search('add_to_end_of_prompt_command "setGitPrompt"')
+          - (bash_git_prompt_script.content | b64decode) is search('PROMPT_COMMAND\+=\(setGitPrompt\)')
+        fail_msg: >-
+          bash-git-prompt at {{ bash_git_prompt_version }} no longer installs setGitPrompt in
+          PROMPT_COMMAND by that name, which /var/local/git-prompt-hardened.bash replaces with the
+          hardened call: rework the hook for this commit, or pin bash_git_prompt_version back.
+        quiet: true
+
     # bash-git-prompt runs its remote fetch, and nothing else, through async_run, as
     # GIT_TERMINAL_PROMPT=0 git fetch, which still lets ssh ask for a key passphrase on the
-    # terminal when the key is not in the agent (#52). The async_run defined after the source
-    # replaces it with git-prompt-fetch, which can ask for nothing; the assert after the
-    # checkout above stops the play if gitprompt.sh uses async_run for anything else. A failed
-    # fetch is shown by the prompt mark (git-fetch-age), and its words are kept, the last run
-    # only, in ~/.cache/git-prompt-fetch.log.
+    # terminal when the key is not in the agent (#52). The hook sourced after it replaces
+    # async_run with git-prompt-fetch, which can ask for nothing (the assert after the checkout
+    # above stops the play if gitprompt.sh uses async_run for anything else), and puts the
+    # hardened prompt in setGitPrompt's place. A failed fetch is shown by the prompt mark
+    # (git-fetch-age), and its words are kept, the last run only, in ~/.cache/git-prompt-fetch.log.
     - name: Update ~/.bashrc File for the Bash Git Prompt
       ansible.builtin.blockinfile:
         path: /home/{{ user_login }}/.bashrc
@@ -299,9 +342,7 @@
           GIT_PROMPT_THEME=Solarized
           GIT_PROMPT_START=$PS1
           source ~/.bash-git-prompt/gitprompt.sh
-          function async_run() {
-            { git-prompt-fetch > ~/.cache/git-prompt-fetch.log 2>&1; } 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
-          }
+          source /var/local/git-prompt-hardened.bash
 
     # https://github.com/cli/cli/blob/trunk/docs/install_linux.md#fedora-centos-red-hat-enterprise-linux-dnf
     # --overwrite re-fetches the repofile every run: upstream rotates the signing

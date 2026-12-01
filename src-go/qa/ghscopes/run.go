@@ -12,7 +12,8 @@
 // unit-holds-boot-target gate over .semgrep/boot-hold.yml, given its GHPoll spec the
 // github-poll-too-often gate over .semgrep/gh-poll.yml, and given its SecretScreen spec the
 // secret-on-normal-screen gate over .semgrep/secret-screen.yml, and given its TempExclusive spec
-// the temp-not-exclusive gate over .semgrep/temp-exclusive.yml: one rule file, every published
+// the temp-not-exclusive gate over .semgrep/temp-exclusive.yml, and given its PromptGit spec the
+// host-prompt-git-unhardened gate over .semgrep/prompt-git.yml: one rule file, every published
 // file, the same proofs (for a rule file written for several languages, one fixture each).
 package ghscopes
 
@@ -201,6 +202,18 @@ var TempExclusive = Spec{
 	stillScansFiles: ccyProjectFiles,
 }
 
+// PromptGit is the host-prompt-git-unhardened gate (Plan 00266 review 4, issue #445): no shell
+// prompt runs git of its own on the host but through the hardened hook.
+var PromptGit = Spec{
+	short:           "prompt-git",
+	ruleFile:        ".semgrep/prompt-git.yml",
+	fixtureFile:     ".semgrep/prompt-git.fixture",
+	ruleName:        "host-prompt-git-unhardened",
+	finding:         "give a shell prompt a git that is not hardened",
+	usage:           promptGitUsageText,
+	stillScansFiles: ccyProjectFiles,
+}
+
 // Timeouts bound each process.
 const (
 	versionTimeout = time.Minute
@@ -346,6 +359,22 @@ Applies the semgrep rules in .semgrep/temp-exclusive.yml (a temporary created wi
 exclusive create, under a name such as <file>.tmp.<pid>, and renamed into place, so a link
 planted at the name is followed: shell and Python) to every file git would publish, after
 proving the rules against their fixtures, one per language.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
+
+Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
+`
+
+const promptGitUsageText = `usage: qa-prompt-git [--root DIR] [--scripts DIR] [-- FILE...]
+
+Applies the semgrep rule in .semgrep/prompt-git.yml (a shell prompt that runs git on the host
+unhardened: bash-git-prompt's gitprompt.sh sourced without the hardened hook on the next line,
+git's own prompt helper, or a PS1 that runs git) to every file git would publish, after proving the rule
+against its fixture.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent

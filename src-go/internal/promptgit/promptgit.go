@@ -1,0 +1,92 @@
+// Package promptgit is the git-prompt-git command (Plan 00266 review 4, issue #445): the git
+// the shell prompt runs. bash-git-prompt runs git in whatever directory the person is in each
+// time it draws, a checkout a container mounts and writes included, so a plain git there would
+// start the core.fsmonitor, hooks, pager or filter that checkout's own .git/config names, on the
+// host. The prompt hook in ~/.bashrc puts this command first on PATH, named git, for the prompt's
+// own calls only (/var/local/git-prompt-hardened.bash).
+//
+// Expectations, each pinned by a test:
+//
+//   - P1 git runs in the directory under gitx's hardening (gitx.PromptGit), its output is this
+//     command's output and its exit status this command's.
+//   - P2 git's own refusal keeps git's exit status and words on stderr.
+//   - P3 a checkout whose .git points elsewhere (a link, a gitfile that is no linked worktree
+//     git made) or whose own config names a program a status could start is exit 78
+//     (ExitConfig) and git never starts: the prompt shows a mark and no git status there.
+//   - P4 a git the prompt never runs (any verb or flag gitx.PromptGit does not list) is exit 64.
+//   - P5 a git that cannot start is exit 1.
+//   - P6 the directory this command is installed in is dropped from PATH (PathWithout) before
+//     git is looked up, so the git started is the real one.
+package promptgit
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+)
+
+// App is the command: the directory git runs in, the runner it starts git through (by gitx),
+// and where git's output and the diagnostics go.
+type App struct {
+	Dir    string
+	Runner execx.Runner
+	Stdout io.Writer
+	Stderr io.Writer
+}
+
+// Run runs the prompt's git with args.
+func (a App) Run(ctx context.Context, args []string) term.ExitCode {
+	res, err := gitx.New(a.Runner).PromptGit(ctx, a.Dir, args)
+	if err == nil {
+		if _, werr := a.Stdout.Write(res.Stdout); werr != nil {
+			return term.ExitFailure
+		}
+		return term.ExitOK
+	}
+	if exitErr, ok := errors.AsType[*execx.ExitError](err); ok && exitErr.Code > 0 {
+		if _, werr := io.WriteString(a.Stderr, exitErr.Stderr); werr != nil {
+			return term.ExitFailure
+		}
+		return term.ExitCode(exitErr.Code)
+	}
+	switch {
+	case gitx.PromptRefused(err):
+		return a.fail(term.ExitConfig, err)
+	case errors.Is(err, gitx.ErrPromptVerb):
+		return a.fail(term.ExitUsage, err)
+	}
+	return a.fail(term.ExitFailure, err)
+}
+
+func (a App) fail(code term.ExitCode, err error) term.ExitCode {
+	if _, werr := fmt.Fprintf(a.Stderr, "git-prompt-git: %v\n", err); werr != nil {
+		return term.ExitFailure
+	}
+	return code
+}
+
+// PathWithout is path (a PATH value) without every directory whose git is the file self.
+func PathWithout(path, self string) (string, error) {
+	selfInfo, err := os.Stat(self)
+	if err != nil {
+		return "", fmt.Errorf("git-prompt-git cannot find itself, so it cannot keep itself off PATH: %w", err)
+	}
+	var kept []string
+	for _, dir := range filepath.SplitList(path) {
+		if dir != "" {
+			if info, err := os.Stat(filepath.Join(dir, "git")); err == nil && os.SameFile(info, selfInfo) {
+				continue
+			}
+		}
+		kept = append(kept, dir)
+	}
+	return strings.Join(kept, string(os.PathListSeparator)), nil
+}

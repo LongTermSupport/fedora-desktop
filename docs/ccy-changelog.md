@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.143 — container 2.84.120
+
+- The host shell prompt (bash-git-prompt) runs its git through `git-prompt-git`, hardened
+  as gitx runs every git: a checkout's own `core.fsmonitor`, pager or filter starts nothing
+  when the prompt draws, and a `.git` that points elsewhere is not read (the prompt shows
+  `(git refused)`). `gitx` gains `PromptGit`, so the launcher's version moves (Plan 00266
+  review 4, #445).
+
 ## 3.124.142 — container 2.84.120
 
 - A compose up's private copy of the approved files (and of the `.env`) is made in the

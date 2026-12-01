@@ -1,0 +1,126 @@
+package gitx
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Red before PromptGit hardened the prompt's git: a status the shell prompt asks for in a
+// checkout whose own config names an fsmonitor started that program on the host.
+func TestPromptGitStartsNoProgramTheCheckoutNames(t *testing.T) {
+	g, checkout, ran := plantedCheckout(t, false)
+	if err := os.WriteFile(filepath.Join(checkout, "first"), []byte("changed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	res, err := g.PromptGit(ctx, checkout, []string{"--no-optional-locks", "status", "--untracked-files=normal", "--porcelain", "--branch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := string(res.Stdout); !strings.Contains(out, "## main") || !strings.Contains(out, " M first") {
+		t.Fatalf("status %q", out)
+	}
+	for _, args := range [][]string{
+		{"rev-parse", "--show-toplevel"},
+		{"rev-parse", "--git-dir"},
+		{"remote"},
+		{"config", "--get", "remote.origin.url"},
+		{"describe", "--tags", "--exact-match"},
+	} {
+		// describe finds no tag and config no origin: git's own refusal, not a program.
+		if _, err := g.PromptGit(ctx, checkout, args); err != nil && !refused(err) {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	if got := ranPrograms(t, ran); got != "" {
+		t.Fatalf("the prompt's git started %q", got)
+	}
+}
+
+func TestPromptGitPrintsTheTopFromBelow(t *testing.T) {
+	g, checkout, ran := plantedCheckout(t, false)
+	below := filepath.Join(checkout, "below")
+	if err := os.Mkdir(below, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	top, err := filepath.EvalSymlinks(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := g.PromptGit(context.Background(), below, []string{"rev-parse", "--show-toplevel"})
+	if err != nil || strings.TrimSpace(string(res.Stdout)) != top {
+		t.Fatalf("top %q, %v", res.Stdout, err)
+	}
+	if got := ranPrograms(t, ran); got != "" {
+		t.Fatalf("started %q", got)
+	}
+}
+
+// A status in a checkout whose .gitattributes gives every file a filter the checkout's own config
+// names is refused before git runs, so the clean filter never starts.
+func TestPromptGitRefusesAFilterTheCheckoutNames(t *testing.T) {
+	g, checkout, ran := plantedCheckout(t, true)
+	_, err := g.PromptGit(context.Background(), checkout, []string{"--no-optional-locks", "status", "--porcelain"})
+	if !errors.Is(err, ErrRepositoryProgram) || !PromptRefused(err) {
+		t.Fatalf("err %v", err)
+	}
+	if got := ranPrograms(t, ran); got != "" {
+		t.Fatalf("started %q", got)
+	}
+}
+
+// A .git that is a link or a gitfile naming another repository is not read at all.
+func TestPromptGitRefusesARedirectingDotGit(t *testing.T) {
+	g, checkout, ran := plantedCheckout(t, false)
+	other := filepath.Join(filepath.Dir(checkout), "other.git")
+	if err := os.Rename(filepath.Join(checkout, ".git"), other); err != nil {
+		t.Fatal(err)
+	}
+	dotGit := filepath.Join(checkout, ".git")
+	for name, plant := range map[string]func() error{
+		"link":    func() error { return os.Symlink(other, dotGit) },
+		"gitfile": func() error { return os.WriteFile(dotGit, []byte("gitdir: "+other+"\n"), 0o600) },
+	} {
+		if err := plant(); err != nil {
+			t.Fatal(err)
+		}
+		_, err := g.PromptGit(context.Background(), checkout, []string{"rev-parse", "--show-toplevel"})
+		if !errors.Is(err, ErrRepositoryRedirect) || !PromptRefused(err) {
+			t.Fatalf("%s: err %v", name, err)
+		}
+		if err := os.Remove(dotGit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := ranPrograms(t, ran); got != "" {
+		t.Fatalf("started %q", got)
+	}
+}
+
+// Only the verbs (and flags) the prompt uses run; any other is refused before git starts.
+func TestPromptGitRefusesOtherVerbs(t *testing.T) {
+	g, checkout, ran := plantedCheckout(t, false)
+	for _, args := range [][]string{
+		nil,
+		{"commit", "-m", "x"},
+		{"--no-optional-locks"},
+		{"-c", "core.fsmonitor=x", "status"},
+		{"config", "core.fsmonitor", "x"},
+		{"config", "--get", "core.fsmonitor"},
+		{"remote", "add", "x", "y"},
+		{"fetch"},
+		{"status", "--porcelain", "--ignored"},
+		{"describe", "--dirty"},
+	} {
+		if _, err := g.PromptGit(context.Background(), checkout, args); !errors.Is(err, ErrPromptVerb) {
+			t.Fatalf("%v: err %v", args, err)
+		}
+	}
+	if got := ranPrograms(t, ran); got != "" {
+		t.Fatalf("started %q", got)
+	}
+}

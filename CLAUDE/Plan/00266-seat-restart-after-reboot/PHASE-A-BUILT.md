@@ -218,3 +218,17 @@ report: [subagent-reports/261201-sec-r4.md](subagent-reports/261201-sec-r4.md).
   copy directory is made in the launcher's `CONFIG_TEMP`, which `cleanup` (the EXIT trap, run on
   HUP and INT too) removes, so an interrupt leaves no `.env` copy; no new trap and no added bash
   line. The compose-restore suite checks every copy was made there and removed.
+- [x] ✅ **bash-git-prompt** (the host prompt ran plain git in any checkout; #445's open half, for
+  the prompt). Class "a shell prompt runs git unhardened in whatever directory the shell is in".
+  `git-prompt-git` (`internal/promptgit`, over `gitx.PromptGit`: the hardening, the repository
+  found and pinned, a status refused when the checkout's config names a filter, only the verbs
+  and flags the prompt uses) is installed as `/usr/local/libexec/git-prompt/git`;
+  `/var/local/git-prompt-hardened.bash`, sourced after `gitprompt.sh`, takes `setGitPrompt`'s
+  place with a wrapper that puts that directory first on a function-local `PATH` and marks a
+  refused checkout `(git refused)`. `scripts/test-git-prompt-hardened.bash`: a planted
+  `core.fsmonitor` runs from the prompt alone (red) and not with the hook; a `.git` link is
+  refused. Rule `host-prompt-git-unhardened` (`qa-prompt-git.bash`, deviation B71 in qa-changed)
+  is red on HEAD's `~/.bashrc` block and `CLAUDE/AnsibleStyle.md`'s copy of it, both fixed; the
+  sweep of `files/` found no other prompt git (`git-fetch-age` reads files only; the `gs`/`gd`
+  aliases are git a person types). Left: bash-git-prompt sources the checkout's `.bash-git-rc`
+  after a grep check, a race a container can win (#454).

@@ -171,6 +171,11 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - `internal/promptfetch/` — `git-prompt-fetch`, bash-git-prompt's background fetch made unable
   to prompt (Plan 00183, F1-F6 in its package doc): `git fetch` with ssh in BatchMode (added to
   the ssh command git would use), no terminal prompt, no askpass, stdin from `/dev/null`.
+- `internal/promptgit/` — `git-prompt-git`, the shell prompt's own git (Plan 00266 review 4,
+  P1-P6 in its package doc): installed as `/usr/local/libexec/git-prompt/git`, which the prompt
+  hook puts first on PATH for bash-git-prompt's calls only; each call runs through
+  `gitx.PromptGit` (hardened, pinned, only the verbs the prompt uses), and a checkout whose
+  `.git` points elsewhere is exit 78 with no git run.
 - `internal/releasever/` — the next release version from the commits since the last release
   (Plan 00153 Task 5.2, issue 82; V1-V6 in its package doc): `feat` is a minor, `fix` a patch, a
   breaking marker is refused on a Fedora-major branch that already has a release, no releasable

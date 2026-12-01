@@ -370,6 +370,12 @@ playbooks/imports/optional/common/play-photography.yml
 # each that was there; a second run reports changed=0. The `ccdt` alias goes in new terminals.
 playbooks/imports/optional/common/play-claude-devtools.yml
 
+# Plan 00266 review 4, bash-git-prompt (#445): builds git-prompt-git into
+# /usr/local/libexec/git-prompt/git, installs /var/local/git-prompt-hardened.bash and sources it
+# after gitprompt.sh in ~/.bashrc, so the prompt's own git runs hardened and a checkout whose .git
+# points elsewhere shows "(git refused)". It takes effect in terminals opened after the run.
+playbooks/imports/play-git-configure-and-tools.yml
+
 # Issue #322 (ccy 3.124.18): line-based listings are captured first instead of read through a
 # process substitution and its wait "$!". Besides the launcher, cc and agent-bus-install (whose
 # plays have run), the change reaches the user tools imgpaste, qnap-finder, raw-prune,
