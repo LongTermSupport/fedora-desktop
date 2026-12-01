@@ -59,9 +59,15 @@
     # together, and its MemoryMax is also each container's default cap (the launcher reads it,
     # lib/container-limits.bash). helpers/agents_slice/core.py works out its MemoryMax and
     # MemoryHigh (ccy_agents_slice_max_mb, ccy_agents_slice_high_mb) from the RAM,
-    # provisioning_profile (16 GiB kept on a desktop, 2 GiB on a server) and
-    # ccy_agents_slice_extra_reserve_mb; ccy_agents_slice_memory_max_mb overrides it (docs/ccy.md).
+    # the reserve kept outside it (ccy_agents_slice_reserve_mb, else by provisioning_profile:
+    # 16 GiB on a desktop, 2 GiB on a server) and ccy_agents_slice_extra_reserve_mb;
+    # ccy_agents_slice_memory_max_mb overrides it (docs/ccy.md).
     ccy_agents_slice_ram_mb: "{{ ansible_facts['memtotal_mb'] | int }}"
+    # Where 50-no-memory-pressure-kill.conf goes: the user manager's root slice, agents.slice,
+    # and the prefix directory of every agents-*.slice. agents-oomd-check.slice is never
+    # started; the read-back loads it only to prove the prefix drop-in reaches a child.
+    ccy_agents_oomd_dropin_dirs: ["-.slice.d", "agents.slice.d", "agents-.slice.d"]
+    ccy_agents_oomd_checked_slices: ["-.slice", "agents.slice", "agents-oomd-check.slice"]
   pre_tasks:
     - name: Audience guard — end play on a consumer install
       ansible.builtin.meta: end_play
@@ -81,6 +87,8 @@
           - "{{ ccy_agents_slice_ram_mb }}"
           - --profile
           - "{{ provisioning_profile }}"
+          - --reserve-mb
+          - "{{ ccy_agents_slice_reserve_mb | default('') }}"
           - --extra-reserve-mb
           - "{{ ccy_agents_slice_extra_reserve_mb | default(0) }}"
           - --override-mb
@@ -105,7 +113,9 @@
         fail_msg: >-
           agents.slice would be capped at {{ ccy_agents_slice_max_mb }} MiB on this machine with
           {{ ccy_agents_slice_ram_mb }} MiB of RAM: it must be from the 2048 MiB floor of one
-          ccy container to the RAM. Lower ccy_agents_slice_extra_reserve_mb (now
+          ccy container to the RAM. Lower ccy_agents_slice_reserve_mb (now
+          {{ ccy_agents_slice_reserve_mb | default('the profile default') }}) or
+          ccy_agents_slice_extra_reserve_mb (now
           {{ ccy_agents_slice_extra_reserve_mb | default(0) }}), or set
           ccy_agents_slice_memory_max_mb in host_vars to the MiB all ccy containers together
           may use (docs/ccy.md, "Container limits").
@@ -788,6 +798,28 @@
         group: "{{ user_login }}"
         mode: "0644"
 
+    # Fedora's user-level slice.d drop-in arms every user-manager slice with systemd-oomd's
+    # pressure kill; these turn it off where ccy containers run and where their pressure is
+    # counted. ccy makes no pods: every container is a scope directly in agents.slice
+    # (--cgroup-parent). app.slice and session.slice are left as they are (Plan 00275, Q5).
+    - name: Create The Drop-In Directories That Turn Off The Pressure Kill Over ccy Containers
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.config/systemd/user/{{ item }}"
+        state: directory
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0755"
+      loop: "{{ ccy_agents_oomd_dropin_dirs }}"
+
+    - name: Turn Off systemd-oomd's Pressure Kill Over ccy Containers
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/agents.slice.d/50-no-memory-pressure-kill.conf"
+        dest: "/home/{{ user_login }}/.config/systemd/user/{{ item }}/50-no-memory-pressure-kill.conf"
+        owner: "{{ user_login }}"
+        group: "{{ user_login }}"
+        mode: "0644"
+      loop: "{{ ccy_agents_oomd_dropin_dirs }}"
+
     # Resolved, never defaulted: a guessed uid points the user-manager calls below at
     # another user's runtime directory without failing (play-container-watch.yml has the
     # history). `fail_key: false` hands the verdict to the assert, whose message names the
@@ -950,6 +982,35 @@
           /home/{{ user_login }}/.config/systemd/user/agents.slice with
           systemctl --user cat agents.slice.
         quiet: true
+
+    - name: Read Back systemd-oomd's Pressure Setting On The Slices ccy Containers Run Under
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - --user
+          - show
+          - --property=ManagedOOMMemoryPressure
+          - --value
+          - --   # -.slice would otherwise be read as an option
+          - "{{ item }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      loop: "{{ ccy_agents_oomd_checked_slices }}"
+      register: ccy_agents_oomd_readback
+      changed_when: false
+
+    - name: Assert systemd-oomd Never Pressure-Kills Under Those Slices
+      ansible.builtin.assert:
+        that:
+          - item.stdout == 'auto'
+        fail_msg: >-
+          The running user manager gives {{ item.item }} ManagedOOMMemoryPressure={{ item.stdout }},
+          not auto, so systemd-oomd can still kill a whole ccy container on memory pressure.
+          See which drop-in wins with systemctl --user cat {{ item.item }}.
+        quiet: true
+      loop: "{{ ccy_agents_oomd_readback.results }}"
+      loop_control:
+        label: "{{ item.item }}"
 
     - name: Read Back Whether The Live Manager Pulls In The Restore Unit
       ansible.builtin.command:

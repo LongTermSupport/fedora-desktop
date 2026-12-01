@@ -2,7 +2,9 @@
 # slice (podman run --cgroup-parent agents.slice), so all of them together stay below MemoryMax,
 # which the launcher also reads as each container's default cap (keep the MemoryMax=<n>M form).
 # MemoryHigh throttles the slice before MemoryMax, where the kernel kills inside this slice only.
-# Nothing here asks systemd-oomd to act: docs/ccy.md, "Container limits".
+# Fedora's user-level slice.d drop-in arms every slice with systemd-oomd's pressure kill, so the
+# play also installs agents.slice.d/50-no-memory-pressure-kill.conf, which turns it off here (a
+# setting in this file would lose to any drop-in): docs/ccy.md, "Container limits".
 [Unit]
 Description=ccy containers, capped together (docs/ccy.md, Container limits)
 

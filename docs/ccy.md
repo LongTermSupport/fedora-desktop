@@ -1278,19 +1278,20 @@ what the machine keeps outside the slice:
 | Host_vars setting                   | Default  | Effect                                                                                                                        |
 | ----------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `provisioning_profile`              | detected | `desktop` keeps 16 GiB for GNOME Shell and the owner's apps; `server` keeps 2 GiB for the system                              |
+| `ccy_agents_slice_reserve_mb`       | unset    | MiB kept outside the slice on this host, in place of the profile's 16 GiB or 2 GiB                                            |
 | `ccy_agents_slice_extra_reserve_mb` | `0`      | MiB more kept, for work outside the slice (a database, LXC containers); it comes off the default, the 4 GiB fallback included |
 | `ccy_agents_slice_memory_max_mb`    | unset    | the slice's `MemoryMax` as given, over everything above                                                                       |
 
 `provisioning_profile` is the repository's one desktop-or-server switch: `desktop` where
 `systemctl get-default` is `graphical.target`, else `server` ([architecture.md](architecture.md));
-set it in host_vars only where that detection is wrong. The default is the RAM less the
-profile's reserve; where that leaves under 4 GiB (a desktop under 20 GiB, a server under 6 GiB)
+set it in host_vars only where that detection is wrong (it decides every play's scope); to
+change only the slice's reserve, set `ccy_agents_slice_reserve_mb`. The default is the RAM less
+the reserve; where that leaves under 4 GiB (a desktop under 20 GiB, a server under 6 GiB)
 it is 4 GiB, or three quarters of the RAM where that is less, so it never shrinks as the RAM
 grows; then the extra reserve comes off. On a headless 26 GiB machine that is 23.4 GiB, where a
 desktop's reserve would leave 9.4 GiB. `MemoryHigh` is 1 GiB below, or a quarter below on a
 slice under 4 GiB. Past `MemoryHigh` the kernel throttles the
-slice; at `MemoryMax` it kills inside the slice only, so the desktop keeps its share. The slice
-sets nothing for systemd-oomd. The play refuses a max under 2048 MiB or over the RAM as its
+slice; at `MemoryMax` it kills inside the slice only, so the desktop keeps its share. The play refuses a max under 2048 MiB or over the RAM as its
 first task, before it installs anything. A launch is refused on a host without the unit or with
 no `MemoryMax=<n>M` line in it, naming the play, and with one out of bounds, naming the
 setting. Docker (rootless) gets the same flags; the slice is the user manager's.
@@ -1299,7 +1300,15 @@ setting. Docker (rootless) gets the same flags; the slice is the user manager's.
 `user@UID.service` (50% for 20 s), choosing the leaf cgroup with the highest reclaim rate: a
 desktop app as readily as a container, and the slice's throttle is pressure that counts there.
 `play-systemd-user-tweaks.yml` turns that off with a system drop-in for `user@.service`
-(`50-no-memory-pressure-kill.conf`). The swap-based kill and the kernel's OOM killer stay.
+(`50-no-memory-pressure-kill.conf`). That does not reach the slices inside the user manager:
+Fedora's user-level `/usr/lib/systemd/user/slice.d/10-oomd-per-slice-defaults.conf` gives each of
+them the pressure kill at 80% for 20 s, which killed whole ccy containers. `play-claude-yolo.yml`
+installs a `[Slice]` drop-in of the same name, `ManagedOOMMemoryPressure=auto`, in
+`~/.config/systemd/user/` under `-.slice.d` (the manager's root slice, which `oomctl` lists as
+`user@UID.service`), `agents.slice.d` and `agents-.slice.d` (every `agents-*.slice`), and reads
+each value back from the live manager. ccy makes no pods: every container is a scope directly in
+`agents.slice`. `app.slice` and `session.slice` keep Fedora's setting for now. The swap-based
+kill and the kernel's OOM killer stay.
 
 **`--memory-reservation`.** crun writes it to `memory.low` on cgroup v2: a protection from
 reclaim, not a soft cap. Inside `agents.slice`, which sets no `MemoryLow`, it protects nothing;

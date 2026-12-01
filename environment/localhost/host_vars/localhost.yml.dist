@@ -264,8 +264,10 @@ passwordless_sudo_for_unattended_deploys: false
 #
 # agents.slice, which caps every ccy and ccc container together (docs/ccy.md, "Container
 # limits"): by default the RAM less 16 GiB on a desktop or 2 GiB on a server
-# (provisioning_profile). Extra MiB to keep outside it, for other work on this machine (a
-# database, LXC containers); default 0.
+# (provisioning_profile). The MiB this host keeps outside it, in place of that reserve:
+# ccy_agents_slice_reserve_mb: 8192
+# Extra MiB to keep outside it, for other work on this machine (a database, LXC containers);
+# default 0.
 # ccy_agents_slice_extra_reserve_mb: 4096
 # Or the slice's MemoryMax in MiB as given, over the default and the extra reserve:
 # ccy_agents_slice_memory_max_mb: 12288

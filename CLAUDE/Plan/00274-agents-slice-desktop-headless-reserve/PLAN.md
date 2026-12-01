@@ -23,7 +23,9 @@ other work outside the slice (a database, LXC containers) declares an extra rese
 
 - The default reserve is 16 GiB with `provisioning_profile: desktop`, 2 GiB with `server`.
 - `ccy_agents_slice_extra_reserve_mb` (MiB, default 0) comes off the default.
+- `ccy_agents_slice_reserve_mb` sets one host's reserve in place of the profile's.
 - `ccy_agents_slice_memory_max_mb` still wins over everything.
+- systemd-oomd never pressure-kills a ccy container (Phase 2).
 - The arithmetic lives in a TDD'd stdlib helper, `helpers/agents_slice/`, not a Jinja expression.
 
 ## Non-Goals
@@ -62,6 +64,28 @@ other work outside the slice (a database, LXC containers) declares an extra rese
 - [x] ✅ **Task 1.5**: docs/ccy.md "Container limits", `localhost.yml.dist`, CLAUDE/QA.md row.
 - [x] ✅ **Task 1.6**: Host run queued in `CLAUDE/Plan/meta-deploy.list`
   (`play-claude-yolo.yml`, already listed).
+- [x] ✅ **Task 1.8**: `ccy_agents_slice_reserve_mb` replaces the profile's reserve on one host
+  (empty: the profile's); the extra reserve comes off it; the override still wins. Tested.
+
+### Phase 2: systemd-oomd's per-slice pressure kill (Addresses #458)
+
+Fedora's `/usr/lib/systemd/user/slice.d/10-oomd-per-slice-defaults.conf` arms every
+user-manager slice with `ManagedOOMMemoryPressure=kill` at 80%; the user manager's root
+`-.slice` (listed by `oomctl` as `user@<uid>.service`) was armed on an affected host, with
+`agents.slice`'s pressure counted in it. The `user@.service` system drop-in does not reach it.
+
+- [x] ✅ **Task 2.1**: `files/home/.config/systemd/user/agents.slice.d/50-no-memory-pressure-kill.conf`
+  (`[Slice]`, `ManagedOOMMemoryPressure=auto`, sorts after `10-`), installed by
+  `play-claude-yolo.yml` into `-.slice.d`, `agents.slice.d` and `agents-.slice.d`. ccy makes no
+  pods; every container is a scope directly in `agents.slice` (`--cgroup-parent`).
+  `app.slice` and `session.slice` are left to the owner (Plan 00275, Q5).
+- [x] ✅ **Task 2.2**: The play reads `ManagedOOMMemoryPressure` back from the live manager for
+  `-.slice`, `agents.slice` and a never-started `agents-oomd-check.slice`, and asserts `auto`.
+- [x] ✅ **Task 2.3**: `agents.slice.j2`'s comment no longer says nothing asks oomd to act;
+  docs/ccy.md and `scripts/test-ccy-container-limits.bash` cover the drop-ins.
+
+### Phase 3: Delivery
+
 - [ ] ⬜ **Task 1.7**: After the host run, confirm a headless host's `agents.slice` `MemoryMax`
   is its RAM less 2 GiB (the play's own readback task asserts the unit's values).
 
@@ -69,6 +93,8 @@ other work outside the slice (a database, LXC containers) declares an extra rese
 
 - [x] Helper tests pass for both profiles, the extra reserve and the override.
 - [ ] After the host run, a headless host's `agents.slice` `MemoryMax` is its RAM less 2 GiB.
+- [ ] After the host run, `-.slice`, `agents.slice` and an `agents-*.slice` report
+  `ManagedOOMMemoryPressure=auto` (the play asserts it).
 
 ## Delivery & Milestones
 

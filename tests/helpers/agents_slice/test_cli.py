@@ -52,6 +52,20 @@ class TestMain(unittest.TestCase):
                              "--override-mb", "12000")
         self.assertEqual(payload, {"max_mb": 12000, "high_mb": 10976})
 
+    def test_takes_the_host_reserve(self):
+        _, payload, _ = _run("--ram-mb", "26000", "--profile", "server", "--reserve-mb", "8192")
+        self.assertEqual(payload["max_mb"], 17808)
+
+    def test_an_empty_host_reserve_is_the_profiles(self):
+        """The play passes `| default('')` for a host that sets none."""
+        _, payload, _ = _run("--ram-mb", "65536", "--profile", "desktop", "--reserve-mb", "")
+        self.assertEqual(payload["max_mb"], 49152)
+
+    def test_a_negative_host_reserve_fails_naming_its_setting(self):
+        code, payload, err = _run("--ram-mb", "26000", "--profile", "server", "--reserve-mb", "-1")
+        self.assertEqual((code, payload), (2, None))
+        self.assertIn("ccy_agents_slice_reserve_mb", err)
+
     def test_an_unknown_profile_fails_naming_it(self):
         code, payload, err = _run("--ram-mb", "26000", "--profile", "headless")
         self.assertEqual((code, payload), (2, None))

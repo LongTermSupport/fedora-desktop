@@ -34,6 +34,54 @@ class TestReserve(unittest.TestCase):
             with self.subTest(profile=profile), self.assertRaises(ValueError):
                 core.reserve_mb(profile)
 
+    def test_a_host_reserve_replaces_the_profile_default(self):
+        for profile in core.RESERVE_MB:
+            with self.subTest(profile=profile):
+                self.assertEqual(core.reserve_mb(profile, 8192), 8192)
+
+    def test_a_host_reserve_of_nothing_is_allowed(self):
+        self.assertEqual(core.reserve_mb("desktop", 0), 0)
+
+    def test_a_negative_host_reserve_is_refused(self):
+        with self.assertRaises(ValueError):
+            core.reserve_mb("server", -1)
+
+    def test_a_host_reserve_does_not_excuse_an_unknown_profile(self):
+        with self.assertRaises(ValueError):
+            core.reserve_mb("headless", 2048)
+
+
+class TestHostReserve(unittest.TestCase):
+    def test_it_sets_a_desktops_reserve(self):
+        self.assertEqual(core.slice_limits(65536, "desktop", reserve_mb=4096).max_mb, 61440)
+
+    def test_it_sets_a_servers_reserve(self):
+        self.assertEqual(core.slice_limits(26000, "server", reserve_mb=8192).max_mb, 17808)
+
+    def test_the_extra_reserve_comes_off_it_too(self):
+        self.assertEqual(
+            core.slice_limits(26000, "server", extra_reserve_mb=4096, reserve_mb=8192).max_mb, 13712
+        )
+
+    def test_the_fallback_still_holds_below_it(self):
+        self.assertEqual(core.slice_limits(16000, "server", reserve_mb=14000).max_mb, 4096)
+
+    def test_the_override_wins_over_it(self):
+        self.assertEqual(
+            core.slice_limits(26000, "server", extra_reserve_mb=4096, reserve_mb=8192, override_mb=10000),
+            core.Limits(10000, 8976),
+        )
+
+    def test_it_only_ever_grows_with_the_ram(self):
+        previous = 0
+        for ram in RAMS:
+            with self.subTest(ram=ram):
+                limits = core.slice_limits(ram, "server", reserve_mb=6144)
+                self.assertGreaterEqual(limits.max_mb, FLOOR_MIB)
+                self.assertLessEqual(limits.max_mb, ram)
+                self.assertGreaterEqual(limits.max_mb, previous)
+                previous = limits.max_mb
+
 
 class TestDesktop(unittest.TestCase):
     def test_a_large_desktop_is_the_ram_less_16_gib(self):

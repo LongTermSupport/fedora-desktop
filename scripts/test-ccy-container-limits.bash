@@ -223,6 +223,8 @@ check "the play works the caps out with the helper" "1" \
     "$(grep -c -x -F "          - helpers.agents_slice.cli" "$PLAY")"
 check "the helper is given the provisioning profile" "1" \
     "$(grep -c -x -F "          - \"{{ provisioning_profile }}\"" "$PLAY")"
+check "the helper is given the host's reserve and extra reserve" "2" \
+    "$(grep -c -x -E "          - \"[{][{] ccy_agents_slice_(reserve_mb [|] default\(''\)|extra_reserve_mb [|] default\(0\)) [}][}]\"" "$PLAY")"
 check "the helper is given the host's override (the setting the library names)" "1" \
     "$(grep -c -x -F "          - \"{{ $CCY_AGENTS_SLICE_SETTING_EXPECTED | default('') }}\"" "$PLAY")"
 check "the play's max and throttle are the helper's" "2" \
@@ -259,6 +261,28 @@ check "the play no longer writes the user manager's user.slice drop-in, which no
     "$(grep -c -F 'blockinfile' "$TWEAKS")"
 check "the play reads the value back from user@UID.service" "1" \
     "$(grep -c -F -e "- \"user@{{ ansible_facts['getent_passwd'][user_login][1] }}.service\"" "$TWEAKS")"
+
+echo "=== the user manager's slices: no memory-pressure kill over ccy containers ==="
+# Fedora's /usr/lib/systemd/user/slice.d/10-oomd-per-slice-defaults.conf gives every slice of the
+# user manager ManagedOOMMemoryPressure=kill, which the user@.service drop-in above never reaches.
+# The play turns it off on the manager's root slice, agents.slice and every agents-*.slice.
+SLICE_DROPIN="$REPO_ROOT/files/home/.config/systemd/user/agents.slice.d/$OOMD_DROPIN_NAME"
+check "the slice drop-in sets ManagedOOMMemoryPressure to auto" "[Slice]|ManagedOOMMemoryPressure=auto" \
+    "$(grep -v -e '^#' -e '^$' "$SLICE_DROPIN" 2>/dev/null | paste -sd '|')"
+check "it is read after Fedora's 10-oomd-per-slice-defaults.conf, so it wins" "yes" \
+    "$(LC_ALL=C; [[ "$OOMD_DROPIN_NAME" > 10-oomd-per-slice-defaults.conf ]] && echo yes || echo no)"
+check "the play installs it for the root slice, agents.slice and every agents-*.slice, and no other" "1" \
+    "$(grep -c -x -F '    ccy_agents_oomd_dropin_dirs: ["-.slice.d", "agents.slice.d", "agents-.slice.d"]' "$PLAY")"
+check "the play reads the live value back on each, a child of agents.slice included" "1" \
+    "$(grep -c -x -F '    ccy_agents_oomd_checked_slices: ["-.slice", "agents.slice", "agents-oomd-check.slice"]' "$PLAY")"
+check "the play makes each directory, copies the drop-in into it, and reads back each slice" "3" \
+    "$(grep -c -x -E '      loop: "[{][{] ccy_agents_oomd_(dropin_dirs|checked_slices) [}][}]"' "$PLAY")"
+check "the play asserts each live value is auto" "1" \
+    "$(grep -c -x -F "          - item.stdout == 'auto'" "$PLAY")"
+check "the play leaves app.slice and session.slice to the owner's decision" "0" \
+    "$(grep -c -E '^    ccy_agents_oomd_.*(app|session)[.]slice' "$PLAY")"
+check "the launcher puts every container directly in agents.slice, which the drop-ins cover" "1" \
+    "$(grep -c -F "CCY_LIMIT_ARGS+=(--cgroup-parent \"\$CCY_AGENTS_SLICE\"" "$LIB")"
 
 echo
 printf 'passed: %s  failed: %s\n' "$passed" "$failed"

@@ -25,13 +25,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ram-mb", type=int, required=True, help="the machine's RAM (memtotal_mb)")
     parser.add_argument("--profile", required=True, help="provisioning_profile: desktop or server")
+    parser.add_argument("--reserve-mb", type=_optional_int, default=None,
+                        help="ccy_agents_slice_reserve_mb, or empty for the profile's: MiB kept outside")
     parser.add_argument("--extra-reserve-mb", type=int, default=0,
                         help="ccy_agents_slice_extra_reserve_mb: MiB more kept outside the slice")
     parser.add_argument("--override-mb", type=_optional_int, default=None,
                         help="ccy_agents_slice_memory_max_mb, or empty for none: the max, as given")
     args = parser.parse_args(argv)
     try:
-        limits = core.slice_limits(args.ram_mb, args.profile, args.extra_reserve_mb, args.override_mb)
+        limits = core.slice_limits(
+            args.ram_mb, args.profile, args.extra_reserve_mb, args.override_mb, args.reserve_mb
+        )
     except ValueError as exc:
         parser.error(str(exc))
     print(json.dumps(limits._asdict()))
