@@ -68,9 +68,9 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   command; a value flag before `--` is refused on replay. **Built:** `tmuxccy.commandWord`,
   `project_tmux_command_word` and `tmux-command-word-unescaped` (ccy 3.124.129;
   [PHASE-A-BUILT.md](PHASE-A-BUILT.md#security-review-findings-2-and-12)).
-- [ ] ⬜ **Task A.7** (#445, the owner's decision of 1 Dec: option 1, pin): host `cc` starts as
+- [ ] ⬜ **Task A.7** (#445, the owner's decision of 1 Dec: pin, #445's option 2; journal 2026-12-01): host `cc` starts as
   normal unless the checkout's hook settings (`.claude/settings.json` and
-  `.claude/settings.local.json`), its MCP list (`.mcp.json`) or its `CLAUDE.md` files changed
+  `.claude/settings.local.json`, which cc loads the same way, so #445's list widens to it), its MCP list (`.mcp.json`) or its `CLAUDE.md` files changed
   since last approved; then it refuses, shows the diff, and names the one host command that
   approves it. Unconditional: every checkout may be mounted in a ccy container (the owner:
   "any repo can be run from cc or ccy"), so nothing tries to detect a mount. Built on the
@@ -118,7 +118,6 @@ claude and node lookup runs at every start and is never frozen) are in
 the way in, the directory and the in-container launcher, written by the launch into a host-owned
 file and replayed on restore; the Phase A and B validation is owed for LXC, recorded as owed, not blocking.
 
-
 - [x] ✅ **Task C.0**: How an LXC seat starts and signs in: answered above.
 
 - [ ] ⬜ **Task C.1**: Owner ruling, given 26 Nov: seats in LXC come back after a reboot, which
@@ -128,6 +127,7 @@ file and replayed on restore; the Phase A and B validation is owed for LXC, reco
 - [ ] 🔄 **Task C.2**: `teamchat-admin lxc reconcile`, plus a root unit from
   `play-teamchat.yml` that calls it (decided below; the first draft named
   `play-lxc-install-config.yml`). The interface was agreed 26 Nov with a seat whose
+  host's own IaC already starts the right containers at boot and after its maintenance runs.
   Detail (the record, the verb, the unit, tests, what was built, decisions and departures):
   [PHASE-C.md](PHASE-C.md#task-c2-detail). In short: `lxc reconcile` starts each recorded seat whose
   container runs and whose session does not, and never starts a container; a boot unit records the
@@ -138,7 +138,6 @@ file and replayed on restore; the Phase A and B validation is owed for LXC, reco
   - [x] ✅ Whether the host's `lxc` package ships `lxc@.service` is checked, not assumed ([detail](PHASE-C.md#task-c2-detail)).
   - [ ] ⬜ Open, for C.3: after a boot start, the guest's systemd may not be ready when reconcile reaches it, so a seat may be `REFUSED`; the live reboot will show it.
   - [x] ✅ **Decided (26 Nov, the lead):** the variable is `teamchat_lxc_seat_restore_starts_containers` (paths rule D 3.1) ([detail](PHASE-C.md#task-c2-detail)).
-
 
 - [x] ✅ **Task C.3**: verify-restore reports the LXC set. **Built (26 Nov):**
 
