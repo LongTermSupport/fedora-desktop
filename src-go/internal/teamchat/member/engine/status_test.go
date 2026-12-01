@@ -128,6 +128,46 @@ func checkPresence(t *testing.T, w *world, want map[string]string) {
 	}
 }
 
+// Issue #450: each room record names the room's id and the team's server name, so a coordinator
+// builds a matrix.to link to any message without a human copying the room's link; a room the
+// roster does not name has a null id.
+func TestStatusNamesEachRoomsIDAndTheServer(t *testing.T) {
+	const rRoom = "!rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+	w := newWorld(t, state.DeliveryWait)
+	ops := tid(t, "ops")
+	f := w.held(ops)
+	members := map[string]proto.RosterMember{agent(ops, 1): {Role: "coordinator"}, alice(ops): {}}
+	f.notices.set(proto.Roster{Members: members, Rooms: proto.SideRooms{Questions: qRoom, Reports: rRoom}})
+	server := paths.ServerName(ops)
+	checkRoomIDs(t, w, map[string]string{proto.PurposeMain: mainRoom, proto.PurposeQuestions: qRoom, proto.PurposeReports: rRoom}, server)
+	f.notices.set(proto.Roster{Members: members})
+	checkRoomIDs(t, w, map[string]string{proto.PurposeMain: mainRoom, proto.PurposeQuestions: "", proto.PurposeReports: ""}, server)
+}
+
+// checkRoomIDs serves status and checks each room record's id ("" for null) and server.
+func checkRoomIDs(t *testing.T, w *world, want map[string]string, server string) {
+	t.Helper()
+	_, out := w.serve(t.Context(), wire.OpStatus, wire.TeamsArgs{})
+	seen := 0
+	for _, r := range out.recs {
+		room, ok := r.(records.Room)
+		if !ok {
+			continue
+		}
+		seen++
+		got := ""
+		if room.RoomID != nil {
+			got = *room.RoomID
+		}
+		if got != want[room.Purpose] || room.Server != server {
+			t.Errorf("%s room: id %q server %q, want %q and %q", room.Purpose, got, room.Server, want[room.Purpose], server)
+		}
+	}
+	if seen != len(want) {
+		t.Fatalf("%d room records in %s, want %d", seen, out.kinds(), len(want))
+	}
+}
+
 // questionsRoom is the questions room's record among a status's records.
 func questionsRoom(t *testing.T, out *recorder) records.Room {
 	t.Helper()

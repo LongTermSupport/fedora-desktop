@@ -213,6 +213,8 @@ type teamView struct {
 	health  team.Health
 	counts  team.Counts
 	pending int64
+	// mainRoom is the seat's main room id, "" while seat.json could not be read.
+	mainRoom string
 
 	seenTwice int64
 	pings     []state.Ping
@@ -326,7 +328,7 @@ func (e *Engine) snapshot(only *paths.TeamID) ([]teamView, []paths.TeamID) {
 		}
 		pings, answers := shownPings(h, now)
 		v := teamView{
-			id: id, tm: h.team, userID: h.userID, handle: h.handle(), health: h.shown(),
+			id: id, tm: h.team, userID: h.userID, handle: h.handle(), mainRoom: h.anchors.MainRoom, health: h.shown(),
 			counts: h.counts, pending: h.pending(), pings: pings, answers: answers, unsent: h.unsent,
 			seenTwice: h.seenTwice,
 		}
@@ -418,9 +420,31 @@ func memberRecords(v teamView, roster proto.Roster, server string) []records.Rec
 		}
 		out = append(out, m)
 	}
-	out = append(out, records.Room{Team: v.id, Purpose: proto.PurposeMain, State: roomJoined})
-	out = append(out, questionsRoomRecord(v, roster))
-	return append(out, reportsRoomRecord(v, roster))
+	rooms := []records.Room{
+		{Team: v.id, Purpose: proto.PurposeMain, State: roomJoined},
+		questionsRoomRecord(v, roster), reportsRoomRecord(v, roster),
+	}
+	for _, rec := range rooms {
+		rec.Server = server
+		if id := shownRoomID(v, roster, rec.Purpose); id != "" {
+			rec.RoomID = &id
+		}
+		out = append(out, rec)
+	}
+	return out
+}
+
+// shownRoomID is the id of v's room for purpose (issue #450): main's from the seat, a side room's
+// from the verified roster; "" where none is named.
+func shownRoomID(v teamView, roster proto.Roster, purpose string) string {
+	switch purpose {
+	case proto.PurposeMain:
+		return v.mainRoom
+	case proto.PurposeQuestions:
+		return roster.Rooms.Questions
+	default:
+		return roster.Rooms.Reports
+	}
 }
 
 // questionsRoomRecord is the questions room's record (section 6; QS2, QS8, QX1): the team's own

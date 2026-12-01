@@ -50,7 +50,7 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   (numbered parts on exit 10, code body), links (the `matrix.to` form, ids from Task 1.2) and truth
   (section 7). Section 3 says a digest links to threads but asks nothing. Written in the kit's
   `coordinator.txt` and its byte-identical plugin copy (`TestThePluginSkillCopiesAreTheKits`).
-- [ ] 🔄 **Task 1.2 (issue item c)**: `teamchat status` prints each room's id. The verb chosen is
+- [x] ✅ **Task 1.2 (issue item c)**: `teamchat status` prints each room's id. The verb chosen is
   `status`, not the digest: status already prints one `room` record per room of a verified team
   (`member/engine/status.go` `memberRecords`, `questionsRoomRecord`, `reportsRoomRecord`) from the
   roster (`proto.SideRooms`) and the seat's main room (`proto.Anchors.MainRoom`), while the digest
