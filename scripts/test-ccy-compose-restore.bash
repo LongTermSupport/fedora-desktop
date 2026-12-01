@@ -57,6 +57,8 @@ trap 'rm -rf "$WORK"' EXIT
 PROJECT="$WORK/project-a"
 mkdir -p "$PROJECT"
 UP_LOG="$WORK/up.log"
+# The launcher's own private directory, which its EXIT trap removes: the compose copy is made in it.
+mkdir -m 700 "$WORK/config"
 RUNNING="$WORK/running"
 # A compose up asks ccy-teams first whether the files are the ones a person approved (Plan 00266
 # Task A.3), so the suite runs the real command, from this checkout.
@@ -76,7 +78,7 @@ fi
 # The stubs: `network inspect --format {{len .Containers}}` reads $RUNNING (how many containers
 # are up on any network); `podman-compose -f <private>/tree/<project name>/compose.yml --env-file
 # <private>/.env up -d` (only the words `checkout-pin compose-files` gives, naming the private copy
-# of the compose file, which must be there; any other call fails) appends to $UP_LOG and fails (status 3) when
+# of the compose file, which must be there, made in the launcher's CONFIG_TEMP; any other call fails) appends to $UP_LOG and fails (status 3) when
 # STUB_UP_RC is not 0 or while it has been called no more than STUB_UP_FAILS times, else brings
 # one container up; `podman-compose ps -q` prints STUB_PS_IDS, whose containers inspect as
 # running when STUB_PS_RUNNING is true. The session registry lives in $WORK/state, and
@@ -88,6 +90,7 @@ run_case() {
 set -uo pipefail
 cd "$PROJECT" || exit 99
 export CONTAINER_ENGINE=podman CCY_STATE_DIR="$WORK/state" CCY_LIB="$LIB_DIR" PATH="$BIN:$PATH"
+CONFIG_TEMP="$WORK/config"
 STUB_UP_RC=0 STUB_UP_FAILS=0 STUB_PS_IDS="" STUB_PS_RUNNING=false STUB_SESSION=""
 source "$LIB_DIR/common-pure.bash"
 source "$LIB_DIR/network-management.bash"
@@ -106,7 +109,7 @@ container_cmd() {
 }
 podman-compose() {
     case "\$*" in
-    "-f "*"/tree/${PROJECT##*/}/compose.yml --env-file "*"/.env up -d")
+    "-f $WORK/config/"*"/tree/${PROJECT##*/}/compose.yml --env-file $WORK/config/"*"/.env up -d")
         [ -f "\$2" ] || return 4
         printf 'up -d\n' >>"$UP_LOG"
         [ "\$STUB_UP_RC" -eq 0 ] || return "\$STUB_UP_RC"
@@ -480,6 +483,9 @@ check "  (guard blocks removed one at a time: at least ten)" "yes" \
     "$([ "$(wc -w <<<"$guard_lines")" -ge 10 ] && echo yes || echo "no: $(wc -w <<<"$guard_lines")")"
 check "and the guards are there at all" "yes" \
     "$([ "$(grep -c 'ccy_nobody_to_ask\|ccy_launch_unattended' "$LAUNCHER")" -ge 10 ] && echo yes || echo "no: $(grep -c 'ccy_nobody_to_ask\|ccy_launch_unattended' "$LAUNCHER")")"
+
+check "every compose copy was made in CONFIG_TEMP and removed again (review 4)" "" \
+    "$(ls -A "$WORK/config")"
 
 echo ""
 printf 'passed: %s   failed: %s\n' "$passed" "$failed"

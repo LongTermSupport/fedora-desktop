@@ -18,7 +18,8 @@ import (
 //     env_file and label_file, each include's env_file, each config's and secret's file),
 //     hashed by name, presence and content;
 //   - linkFree: the checkout paths compose hands the engine by name (bind sources, build
-//     contexts, additional contexts, config and secret files, a bind volume's device), none of
+//     contexts, additional contexts, config and secret files, a bind volume's device, a
+//     service's host devices), none of
 //     whose parts may be a link, since a link redirects them without changing any byte hashed.
 //
 // Each path is as written, relative to the compose file's directory unless absolute.
@@ -180,7 +181,47 @@ func (u *composeUse) service(name string, svc map[string]any) error {
 	if err := u.build(svc["build"]); err != nil {
 		return err
 	}
+	if err := u.devices(svc["devices"]); err != nil {
+		return err
+	}
 	return u.volumes(svc["volumes"])
+}
+
+// devices are a service's host devices, short (HOST[:CONTAINER[:PERMS]]) or long (a map with a
+// source): each host path is handed to the engine by name, so it is link-free like a bind source
+// (Plan 00266 review 4). A CDI name (vendor/class=name) is no path. A relative path is refused:
+// the private copy would hand it on from the wrong directory, and no device lives in a checkout.
+func (u *composeUse) devices(v any) error {
+	if v == nil {
+		return nil
+	}
+	list, isList := v.([]any)
+	if !isList {
+		return errors.New("devices is not a list")
+	}
+	for _, item := range list {
+		var src string
+		switch it := item.(type) {
+		case string:
+			src = strings.SplitN(it, ":", 2)[0]
+			if strings.Contains(src, "=") && !strings.HasPrefix(src, "/") {
+				continue
+			}
+		case map[string]any:
+			s, isString := it["source"].(string)
+			if !isString {
+				return errors.New("a device has no source")
+			}
+			src = s
+		default:
+			return errors.New("a devices entry is neither a string nor a map")
+		}
+		if !path.IsAbs(src) {
+			return fmt.Errorf("the device %q is not an absolute path", src)
+		}
+		u.bind(src)
+	}
+	return nil
 }
 
 // envFiles is an env_file or label_file: a path, or a list of paths or of maps with a path.

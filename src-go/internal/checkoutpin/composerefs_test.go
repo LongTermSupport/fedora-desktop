@@ -83,6 +83,8 @@ func TestComposeRefusesLinkedCheckoutPaths(t *testing.T) {
 		"config":       "services: {}\nconfigs:\n  c: {file: ./data/c}\n",
 		"volume dev":   "services: {}\nvolumes:\n  v:\n    driver_opts: {type: none, o: bind, device: ./data}\n",
 		"abs checkout": "services:\n  a:\n    volumes: [\"CHECKOUT/data:/d\"]\n",
+		"device":       "services:\n  a:\n    devices: [\"CHECKOUT/data/dev:/dev/x\"]\n",
+		"long device":  "services:\n  a:\n    devices:\n      - {source: CHECKOUT/data/dev, target: /dev/x}\n",
 	} {
 		dir := checkout(t)
 		if err := os.Symlink(outside, filepath.Join(dir, "data")); err != nil {
@@ -115,6 +117,8 @@ func TestComposeRefusesWhatItCannotJudge(t *testing.T) {
 		"env outside":         {"services:\n  a:\n    env_file: ../x.env\n", "outside the checkout"},
 		"dockerfile outside":  {"services:\n  a:\n    build: {context: ., dockerfile: ../Dockerfile}\n", "outside the checkout"},
 		"credential spec":     {"services:\n  a:\n    credential_spec: {file: x.json}\n", "credential_spec"},
+		"relative device":     {"services:\n  a:\n    devices: [\"./dev:/dev/x\"]\n", "device"},
+		"device shape":        {"services:\n  a:\n    devices: /dev/fuse\n", "devices"},
 	} {
 		dir := checkout(t)
 		write(t, dir, "compose.yml", c.content)
@@ -123,7 +127,7 @@ func TestComposeRefusesWhatItCannotJudge(t *testing.T) {
 		}
 	}
 	dir := checkout(t)
-	write(t, dir, "compose.yml", "x-common: &c {image: x}\nname: p\nservices:\n  a:\n    <<: *c\n    x-podman: {in_pod: false}\n    environment: {A: \"${A}\"}\n    ports: [\"80:80\"]\n")
+	write(t, dir, "compose.yml", "x-common: &c {image: x}\nname: p\nservices:\n  a:\n    <<: *c\n    x-podman: {in_pod: false}\n    environment: {A: \"${A}\"}\n    ports: [\"80:80\"]\n    devices: [\"/dev/fuse:/dev/fuse:rwm\", nvidia.com/gpu=all]\n")
 	if _, _, _, err := ComposeDigest(dir); err != nil {
 		t.Errorf("known keys, an extension and a merge key refused: %v", err)
 	}

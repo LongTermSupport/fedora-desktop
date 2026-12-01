@@ -211,3 +211,9 @@ From [the fourth Phase A security review](subagent-reports/261201-phase-a-securi
   `project_root_read_blocks` now flags a by-name read of a path with a `.git` piece (red on
   `fetchage.go:70` and the `internal/gitread` fixture); the sweep of every package naming `.git`
   found nothing else.
+- [x] ✅ **Item 4, nits.** A service's `devices` host paths are link-free like bind sources (short
+  and long syntax; a CDI name is no path; a relative device path is refused), red in
+  `TestComposeRefusesLinkedCheckoutPaths` and `TestComposeRefusesWhatItCannotJudge`. The compose
+  copy directory is made in the launcher's `CONFIG_TEMP`, which `cleanup` (the EXIT trap, run on
+  HUP and INT too) removes, so an interrupt leaves no `.env` copy; no new trap and no added bash
+  line. The compose-restore suite checks every copy was made there and removed.

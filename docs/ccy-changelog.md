@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.142 — container 2.84.120
+
+- A compose up's private copy of the approved files (and of the `.env`) is made in the
+  launcher's own private directory, which its exit cleanup removes, so an interrupted launch
+  leaves no copy behind (Plan 00266 review 4).
+- A service's `devices` host paths are judged like bind sources: a link in any part of one is
+  refused, and a relative device path is refused outright (ccy-teams).
+
 ## 3.124.141 — container 2.84.120
 
 - The image's teamchat tells a seat what happened to its messages without a command (Plan 00267

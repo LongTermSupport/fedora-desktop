@@ -907,9 +907,11 @@ ccy_compose_up() {
     # Each try checks the files again and gives compose a private copy of exactly them (-f, with
     # their checkout paths made absolute) and of the .env (--env-file), written into a private
     # directory, so compose reads no compose file of the checkout (review 2, S1 and S2; review 3,
-    # item 3; V4 in src-go/internal/checkoutpin/composeargs.go and composecopy.go).
+    # item 3; V4 in src-go/internal/checkoutpin/composeargs.go and composecopy.go). It is made in
+    # the launcher's CONFIG_TEMP, which cleanup (the EXIT trap) removes, so an interrupt leaves
+    # no copy of the .env behind (review 4).
     local private pinned=()
-    private=$(mktemp -d) || return 1
+    private=$(mktemp -d -p "${CONFIG_TEMP:?}") || return 1
     while true; do
         if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d; then
             rm -rf "$private"

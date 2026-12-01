@@ -220,6 +220,11 @@
 # checkout whose .git holds a link or FIFO anywhere (refs, objects, HEAD), a commondir file or
 # object alternates, naming the entry, and pins GIT_COMMON_DIR. A real checkout has none of
 # these: nothing to do unless a git refusal names one.
+# Plan 00266 review 4 item 4 (ccy 3.124.142, image unchanged): the same run installs the
+# launcher's library and rebuilds ccy-teams. A compose up's private copy is made in the
+# launcher's own temporary directory, removed however the launch ends; a service's devices are
+# judged like bind sources (a link in one refused, a relative device path refused). Nothing to do
+# unless a compose up names a device that way.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00266 review 4 (issue #452): rebuilds ccc turned off. Every run of ccc (and the app
