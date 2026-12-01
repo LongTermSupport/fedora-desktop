@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.131 — container 2.84.111
+
+- The Go front reads a checkout file only up to 1 MiB (Plan 00266 review finding 10). A file
+  a container planted in its checkout (a restart request, `ccy.env.local`, `allowed-hostnames`,
+  the project supervisor, a Dockerfile to edit) was read whole into memory before any caller's
+  own bound refused it; now a larger one is refused, naming it, after reading one byte past the
+  bound. The image is unchanged.
+
 ## 3.124.130 — container 2.84.111
 
 - The launcher reaches no file in a checkout by its path any more (Plan 00266 review finding

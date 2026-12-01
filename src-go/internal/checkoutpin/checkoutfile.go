@@ -16,7 +16,8 @@ import (
 //
 //   - C1. ReadFile reads a checkout file through an os.Root of the checkout: a link at the name,
 //     anything but a regular file, and a linked directory that leaves the checkout are refused,
-//     the file named, and never followed.
+//     the file named, and never followed. A file over MaxFileBytes is refused, read only one
+//     byte past the bound.
 //   - C2. WriteFile replaces a checkout file whole: an exclusive temporary beside it, renamed into
 //     place, its directories made inside the checkout. A link at the name is refused, never
 //     followed and never replaced, so a link a container planted is reported, not written
@@ -35,6 +36,10 @@ const (
 	Gitignore = ".claude/ccy/.gitignore"
 )
 
+// MaxFileBytes is the most ReadFile and CopyOut read of a checkout file: a larger one is refused
+// after reading one byte past it, so a container cannot make the host read a huge planted file.
+const MaxFileBytes = 1 << 20
+
 // sharedFileMode is a file a shell redirection would make: the umask decides.
 const sharedFileMode = 0o666
 
@@ -49,7 +54,7 @@ func ReadFile(checkout, rel string) (content []byte, present bool, err error) {
 	if err := refuseLink(root, checkout, rel); err != nil {
 		return nil, false, err
 	}
-	content, present, err = readPinned(root, rel)
+	content, present, err = readPinnedUpTo(root, rel, MaxFileBytes)
 	return content, present, wrapRel(checkout, rel, err)
 }
 

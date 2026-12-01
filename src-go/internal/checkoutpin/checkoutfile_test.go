@@ -150,3 +150,32 @@ func TestCopyOutCopiesOnlyTheRegularFile(t *testing.T) {
 		t.Fatalf("a refused copy left %v %v", entries, err)
 	}
 }
+
+// C1 and C3: a checkout file is read only up to MaxFileBytes, so a container that plants a huge
+// file has it refused, naming it, and not read whole first: the 1 TiB sparse file would not fit
+// in memory, nor be read in a test's time, were it read all.
+func TestReadFileRefusesAFileOverTheBound(t *testing.T) {
+	dir, into := checkout(t), checkout(t)
+	write(t, dir, EnvLocal, "")
+	if err := os.Truncate(filepath.Join(dir, EnvLocal), MaxFileBytes); err != nil {
+		t.Fatal(err)
+	}
+	if content, present, err := ReadFile(dir, EnvLocal); err != nil || !present || len(content) != MaxFileBytes {
+		t.Fatalf("a file at the bound: %d %v %v", len(content), present, err)
+	}
+	for _, size := range []int64{MaxFileBytes + 1, 1 << 40} {
+		if err := os.Truncate(filepath.Join(dir, EnvLocal), size); err != nil {
+			t.Fatal(err)
+		}
+		content, _, err := ReadFile(dir, EnvLocal)
+		if err == nil || content != nil || !strings.Contains(err.Error(), filepath.Join(dir, EnvLocal)) {
+			t.Fatalf("a %d-byte file was read: %d bytes, %v", size, len(content), err)
+		}
+		if path, present, err := CopyOut(dir, EnvLocal, into); err == nil || present || path != "" {
+			t.Fatalf("a %d-byte file was copied: %q %v %v", size, path, present, err)
+		}
+	}
+	if entries, err := os.ReadDir(into); err != nil || len(entries) != 0 {
+		t.Fatalf("a refused copy left %v %v", entries, err)
+	}
+}

@@ -63,6 +63,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -465,6 +466,12 @@ var composeFileSet = regexp.MustCompile(`(?m)^[ \t]*(?:export[ \t]+)?COMPOSE_FIL
 // readPinned reads a regular file of the checkout; absent is not present, and a link or anything
 // else in its place is refused.
 func readPinned(root *os.Root, name string) ([]byte, bool, error) {
+	return readPinnedUpTo(root, name, -1)
+}
+
+// readPinnedUpTo is readPinned with a file over limit bytes refused (no limit when negative),
+// read no further than one byte past it, so a planted huge file is never read whole.
+func readPinnedUpTo(root *os.Root, name string, limit int64) ([]byte, bool, error) {
 	info, err := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
@@ -475,11 +482,35 @@ func readPinned(root *os.Root, name string) ([]byte, bool, error) {
 	if !info.Mode().IsRegular() {
 		return nil, false, fmt.Errorf("%s/%s is not a regular file (%s), so no approval can cover what it reads", root.Name(), name, info.Mode().Type())
 	}
-	data, err := root.ReadFile(name)
+	if limit < 0 {
+		data, err := root.ReadFile(name)
+		if err != nil {
+			return nil, false, err
+		}
+		return bytes.Clone(data), true, nil
+	}
+	data, err := readUpTo(root, name, limit)
 	if err != nil {
 		return nil, false, err
 	}
-	return bytes.Clone(data), true, nil
+	return data, true, nil
+}
+
+// readUpTo is name's bytes, an error when there are more than limit.
+func readUpTo(root *os.Root, name string, limit int64) (data []byte, err error) {
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	data, err = io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%s/%s is over %d bytes, more than ccy reads of a checkout file; shorten or remove it", root.Name(), name, limit)
+	}
+	return data, nil
 }
 
 func closeRoot(root *os.Root, err *error) {

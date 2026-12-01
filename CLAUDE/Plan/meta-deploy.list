@@ -358,3 +358,7 @@ changed-plays
 # only through the checkout's os.Root. Expected: changed for the launcher, its libraries and the
 # front; the image is not rebuilt (container 2.84.111). Nothing for the owner to do unless a
 # launch names a link it refused.
+# Plan 00266 review finding 10, size bound (ccy 3.124.131): the same play-claude-yolo.yml run
+# installs the launcher and rebuilds the claude-yolo front, which now refuses a checkout file
+# over 1 MiB instead of reading it whole. Expected: changed for the launcher and the front; the
+# image is not rebuilt (container 2.84.111). Nothing for the owner to do.
