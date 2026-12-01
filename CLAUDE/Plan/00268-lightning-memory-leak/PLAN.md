@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress, blocked until the laptop is back (Tuesday 1 Dec): Tasks 1.3 and 2.1 are built; Phase 1 evidence (1.2, 1.3a, 1.5, the runs of 1.3, 1.8's evidence step) needs the laptop's seat, the only one that reaches the bus host, and Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab and 1.3a's data
+**Status**: In Progress: Tasks 1.3, 1.3a and 2.1 are done; the laptop is back (1 Dec). The rest of Phase 1's evidence (1.2, 1.5, the runs of 1.3, 1.8's evidence step) needs the laptop's seat, the only one that reaches the bus host, and Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -63,12 +63,11 @@ another batch; this plan decides at the end whether it stays.
   - **Still owed:** the runs on the busy team for 25 Nov and on a quieter team, by the bus
     host's admin seat, after the teamchat play's `admin` tag installs the new binary.
 
-- [ ] 🚫 **Task 1.3a** (blocked until Tuesday 1 Dec: only the laptop's seat reaches the bus
-  host, and the laptop is off; the coordinator sends this to it then, 26 Nov 19:56Z): The stall
-  window first: the bus host's admin seat runs
+- [x] ✅ **Task 1.3a**: The stall window first: the bus host's admin seat runs
   [bus-host-commands.md](bus-host-commands.md) for 25 Nov 17:00:00Z-17:15:00Z in the busy team's
   main, questions and reports rooms (event shapes only, no bodies). Name the event shape at or
-  just before 17:09:12Z that could start a GUI-thread runaway (RESEARCH.md 8.1).
+  just before 17:09:12Z that could start a GUI-thread runaway (RESEARCH.md 8.1). Read, and
+  re-read with every team: RESEARCH.md 8.3.
 
 - [x] ✅ **Task 1.4**: Owner decision D1, then IaC: a per-team key `lightning_diagnostics` in an
   `agent_bus_element_teams` entry. When true, the launcher's Exec line adds
