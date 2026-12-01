@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00272-teamchat-image-attachments](00272-teamchat-image-attachments/) - Not Started (design; owner questions Q1-Q4 open). Issue #455: a human's picture reaches the seat as a HUMAN entry with an `attachment:` line, and `teamchat media '<id>'` fetches it through the authenticated media endpoint with the seat's token, size-capped and type-sniffed, into the seat's state directory by event id.
+
 - [00271-teamchat-linked-digest](00271-teamchat-linked-digest/) - Not Started (after the ccc hotfix and 00267 Phase 5). A teamchat verb posts a grouped digest of waiting threads, each a matrix.to permalink, to the reports room in numbered parts; a permalink helper; the coordinator skill makes linked reports the daily practice (owner, 1 Dec; extends #450).
 
 - [00270-go-repo-split](00270-go-repo-split/) - Not Started (design; owner questions Q2, Q4 and Q7 decided, Q1, Q3, Q5, Q6, Q8 and Q9 open, repository creation waits on the owner). Split the Go code into standalone public repositories (kit, teamchat, ccy), leaves first, each with full CI and signed releases that fedora-desktop pins; includes issue #441's "already contained" ccy mode for LXC seats.
