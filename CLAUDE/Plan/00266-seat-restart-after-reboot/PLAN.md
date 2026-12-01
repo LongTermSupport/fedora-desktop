@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A is built and awaits the host deploy, with #445 the owner's; Phase B is cleared to build, and Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.6 and three security reviews' fixes are built and await review 4 and the host deploy, and A.7 (#445, decided 1 Dec) is next; Phase B is cleared to build, and Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -68,10 +68,14 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   command; a value flag before `--` is refused on replay. **Built:** `tmuxccy.commandWord`,
   `project_tmux_command_word` and `tmux-command-word-unescaped` (ccy 3.124.129;
   [PHASE-A-BUILT.md](PHASE-A-BUILT.md#security-review-findings-2-and-12)).
-- **Open, the owner's decision: #445.** Host `cc` in a checkout a container mounts loads its
-  `.claude/settings.json` hooks, `.mcp.json` and `CLAUDE.md`, and git a person runs there reads
-  its `.git/config`. Neither is fixed here: the fix changes the owner's own workflow. DESIGN.md
-  "Git in a mounted checkout" lists it.
+- [ ] ⬜ **Task A.7** (#445, the owner's decision of 1 Dec: option 1, pin): host `cc` starts as
+  normal unless the checkout's hook settings (`.claude/settings.json` and
+  `.claude/settings.local.json`), its MCP list (`.mcp.json`) or its `CLAUDE.md` files changed
+  since last approved; then it refuses, shows the diff, and names the one host command that
+  approves it. Unconditional: every checkout may be mounted in a ccy container (the owner:
+  "any repo can be run from cc or ccy"), so nothing tries to detect a mount. Built on the
+  checkoutpin store and approval screens. Git a person runs in a checkout stays #445's open
+  half.
 
 ### Phase B: host cc seats and field validation
 
