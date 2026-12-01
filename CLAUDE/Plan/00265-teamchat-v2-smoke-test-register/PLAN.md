@@ -74,7 +74,9 @@ the coordinator's worker restarts.
   relayed human answer. Merged (c3c336cd4); live proof owed.
 - [ ] 🔄 **Task 2.4** (U9): R34: a human's in-thread answer is delivered with its question.
   Merged (b3044e711); live proof owed.
-- [ ] ⬜ **Task 2.3**: R7, R9, R11.
+- [ ] 🔄 **Task 2.3**: R7, R9, R11. R9 decided, no change; R7 is `reply '<id>'`, now named by
+  `help thread` and `help reply`; R11's plain replies are never reported "not counted" (batch
+  24). Live check owed.
 - [ ] ⬜ **Task 2.2**: R8, R17, #420.
 
 ### Phase 3: what misleads, and comfort

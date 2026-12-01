@@ -100,8 +100,9 @@ func (x *QuestionIndex) TakeDropped() []Dropped {
 	return dropped
 }
 
-// echoed replaces the provisional entry the folded event is the echo of. An event that was not
-// counted drops the entry and is reported by TakeDropped; one already folded is left alone.
+// echoed replaces the provisional entry the folded event is the echo of. A numbered post that
+// was not counted drops the entry and is reported by TakeDropped; a plain reply (no number, so
+// none another question could hold) is never reported; one already folded is left alone.
 func (x *QuestionIndex) echoed(v Verdict, r foldResult) {
 	if r == repeated {
 		return
@@ -110,8 +111,7 @@ func (x *QuestionIndex) echoed(v Verdict, r foldResult) {
 	if i < 0 {
 		return
 	}
-	if r == notCounted {
-		p := x.prov[i]
+	if p := x.prov[i]; r == notCounted && (p.isQuestion || p.thread.N != 0) {
 		d := Dropped{Txn: p.txn, N: p.q.N, Thread: !p.isQuestion}
 		if d.Thread {
 			d.N = p.thread.N

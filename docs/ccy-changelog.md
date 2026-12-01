@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.150 — container 2.84.126
+
+- teamchat: a coordinator's `reply` to a human's post with no question number (the second and
+  later reply to the same post, or one to a post no longer listed) is no longer reported on every
+  following turn as "your thread post sent as Q0 was not counted" (Plan 00265 R11): a plain reply
+  holds no number another question could take, so nothing was lost. `help thread` and
+  `help reply` say that such a post is answered with `teamchat reply '<id>'`, in its own thread
+  (R7).
+
 ## 3.124.149 — container 2.84.125
 
 - teamchat: a coordinator demoted while it held questions-room items bounces each one to its

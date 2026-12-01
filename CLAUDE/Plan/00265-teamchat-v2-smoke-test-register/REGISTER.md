@@ -123,7 +123,19 @@ filled in as each cause is known.
   `ask-human` demands a "Why a human:" of decision, physical, credential or preference.
 - **Reproduce:** a human posts top level in questions; the coordinator tries to answer in its
   thread.
-- **Severity:** high. **Issue:** TBF. **State:** open.
+- **Decision (batch 24):** no new verb and no event id for `thread`. `teamchat reply '<id>'` to a
+  human's top-level post in questions already posts in that post's own thread and tells only
+  that human (A 10.3; R11's live sighting shows it placed there), and R9 keeps such a post
+  unattached and listed, so `reply` is the one route and the coordinator's real flow works
+  today. A `thread <event-id>` would be a second way to send the same content. What was missing
+  is the pointer: the coordinator skill has said it since R44 ("Answer a human's message with
+  `teamchat reply '<id>'`"), but `help thread`, the text a coordinator reads when `thread` refuses
+  a non-`Q<n>`, did not. `help thread` and `help reply` now say "a human's post with no Q<n>:
+  teamchat reply '<id>' answers it in its own thread". A tracker needs no kind of its own: the
+  skill's "Open a thread for X" form (`Tracker:` with `Why a human: preference - ...`) is the
+  route, and `ask-human` keeps its demand.
+- **Severity:** high. **Issue:** TBF. **State:** fixed (batch 24, ccy 3.124.150,
+  [report](subagent-reports/261201-r7-r11.md)).
 
 ## R8: thread lifecycle and coordinator procedure not shipped
 
@@ -175,7 +187,24 @@ filled in as each cause is known.
   were `reply` to the owner's top-level posts, `thread Q<n>`, `thread Q<n> --note` and
   `ask-human`; none named Q0. The reply was sent and placed in the owner's thread, so nothing
   was lost; only the notice is wrong. Why it repeats on every turn is not traced yet.
-- **Severity:** medium. **Issue:** TBF. **State:** open (with R7); batch 24.
+- **Cause (traced, batch 24):** `plainReply` (`proto/questions_fold.go`) counts a reply only
+  when its post is still listed unattached. The first reply takes it out, so every later reply
+  in that conversation to the same post (or to a post not listed: trimmed past 64, or attached)
+  folds as not counted, and `echoed` turned each one into `Dropped{N: 0}`. The coordinator
+  replies to the owner's post on most turns, so a new "Q0" line came on most turns. The `said`
+  count works: each line was a new drop, not one line said again. Nothing was lost: the reply
+  was posted in the right thread, and a plain reply holds no number that could be taken.
+- **Decision:** a post with no question number is never reported as not counted: `echoed`
+  reports a drop only for a question or a numbered thread post.
+- **Cause class:** a zero value that means "none" (`N == 0`: no question) carried into a record
+  whose reader treats every value as real, and rendered to a person as `Q0`. Defence Before
+  Fix: no project rule can say whether an `int64` reaching a `Q{}` template is zero on some path,
+  which needs value-range analysis that `go/analysis` does not give; the six `Q{}`/`Q%d` sites in
+  teamchat were read by hand, and only this one could get 0. The fix is in the producer, so
+  `Dropped` never holds N 0 for a thread post, and a test holds it.
+- **Severity:** medium. **Issue:** TBF. **State:** fixed (batch 24, ccy 3.124.150,
+  [report](subagent-reports/261201-r7-r11.md)); live check owed: two replies to one owner post,
+  then no "not counted" line.
 
 ## R12: a worker cannot verify a human's message from the questions room
 

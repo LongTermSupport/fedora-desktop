@@ -99,6 +99,34 @@ func TestQuestionIndexProvisionalThreadPosts(t *testing.T) {
 	}
 }
 
+// A plain reply holds no question number, so its echo is never reported as not counted (Plan
+// 00265 R11): a second reply to the same human post, a reply to a post that is not unattached
+// and one folded again each count for nothing, and none of them is "sent as Q0".
+func TestQuestionIndexPlainReplyIsNeverReportedNotCounted(t *testing.T) {
+	r := newQuestionRoom(t, 0)
+	r.post(qid('u'), aliceID, 9000, humanPost("what about lunch", ""))
+	replies := []struct{ txn, id string }{{"txn-1", qid('a')}, {"txn-2", qid('b')}, {"txn-3", qid('c')}}
+	for i, rp := range replies {
+		if err := r.index.PlaceThread(rp.txn, coordID, PlacedThread{ReplyTo: qid('u')}); err != nil {
+			t.Fatal(err)
+		}
+		r.post(rp.id, coordID, int64(8000-i), plainReply(qid('u')))
+		if got := r.index.TakeDropped(); len(got) != 0 {
+			t.Errorf("reply %d to the same human post was reported not counted: %v", i+1, got)
+		}
+	}
+	if err := r.index.PlaceThread("txn-x", coordID, PlacedThread{ReplyTo: qid('z')}); err != nil {
+		t.Fatal(err)
+	}
+	r.post(qid('x'), coordID, 7000, plainReply(qid('z')))
+	if got := r.index.TakeDropped(); len(got) != 0 {
+		t.Errorf("a reply to a post that is not unattached was reported not counted: %v", got)
+	}
+	if len(r.index.Unattached()) != 0 {
+		t.Errorf("unattached = %v", r.index.Unattached())
+	}
+}
+
 func TestQuestionIndexCopyIsIndependent(t *testing.T) {
 	ix := NewQuestionIndex(testServer, 0)
 	askAgent(ix, 1)

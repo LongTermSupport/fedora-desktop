@@ -230,7 +230,7 @@ var table = []Verb{
 	{
 		Name: "reply", Team: TeamOne, Agent: true, Args: []Arg{eventArg},
 		Flags: []Flag{{Name: flagVerb, Value: "V", check: checkAnswer}, {Name: "ref", Value: "R"}, {Name: flagToC}},
-		Does:  "answers one item; text on stdin. --verb answers a ping with a closed verb",
+		Does:  "answers one item; text on stdin. --verb answers a ping with a closed verb. " + unnumberedHumanPost,
 		Notes: answerNotes,
 	},
 	{
@@ -258,7 +258,7 @@ var table = []Verb{
 	},
 	{
 		Name: "thread", Team: TeamOne, Agent: true, Args: []Arg{qArg}, Flags: []Flag{{Name: "note"}},
-		Does: "the coordinator posts in a question's thread, notifying the humans (--note: quietly); text on stdin",
+		Does: "the coordinator posts in a question's thread, notifying the humans (--note: quietly); text on stdin. " + unnumberedHumanPost,
 	},
 	{
 		Name: "close", Team: TeamOne, Agent: true, Args: []Arg{qsArg},
@@ -453,6 +453,10 @@ func sendVerbs() []string {
 func pingNotes() string {
 	return verbRefNotes("the verbs, and the reference each takes after the verb:", false)
 }
+
+// unnumberedHumanPost is help thread's and help reply's route for a human's post with no
+// question number, which thread cannot name (Plan 00265 R7).
+const unnumberedHumanPost = "a human's post with no Q<n>: teamchat reply '<id>' answers it in its own thread"
 
 // answerNotes are help reply's answer verbs, each with the --ref it takes.
 func answerNotes() string {

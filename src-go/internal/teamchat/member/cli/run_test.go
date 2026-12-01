@@ -224,6 +224,20 @@ func helpSaysVerbRef(t *testing.T, verb, help, name string, rule proto.VerbRule)
 	}
 }
 
+// Plan 00265 R7: a human's post with no question number is answered with reply, which posts in
+// that post's thread; help thread and help reply both say so, since thread takes only Q<n>.
+func TestHelpSaysAHumansUnnumberedPostIsAnsweredWithReply(t *testing.T) {
+	for _, verb := range []string{"thread", "reply"} {
+		var w world
+		if w.run(digest, "help", verb) != term.ExitOK {
+			t.Fatal(w.err.String())
+		}
+		if !strings.Contains(w.out.String(), "a human's post with no Q<n>: teamchat reply '<id>' answers it in its own thread") {
+			t.Errorf("help %s does not say how a human's unnumbered post is answered:\n%s", verb, w.out.String())
+		}
+	}
+}
+
 func TestHelpOfNoSuchVerbIs64(t *testing.T) {
 	for _, args := range [][]string{{"help", "nonsense"}, {"help", "seat"}, {"help", "recv", "x"}} {
 		var w world
