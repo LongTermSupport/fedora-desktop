@@ -154,9 +154,21 @@ filled in as each cause is known.
   line (`member/hooktext/hooktext.go:36`). F9's style is its section 4 (`member/kit/coordinator.txt:84-98`)
   and the lifecycle its section 6 (`:142-161`: open, answer, bump, close, sweep). `close`
   retitles the question's first post (`member/engine/questionsverbs.go:508-530`). Plan 00271
-  added "Status digests to the human" (ddbc96b63; F44 7d4e7f16d). Left, small: R44's U5 (the
-  procedure in `whoami --json`); U2 (the declaration naming a project-layer path) wants the
-  owner's word on the path.
+  added "Status digests to the human" (ddbc96b63; F44 7d4e7f16d). R44's U5 is decided below
+  (not built); U2 (the declaration naming a project-layer path) wants the owner's word on the
+  path.
+- **U5 (1 Dec), decided: not built.** The delivery note asked for the procedure's path and
+  sha256 in `teamchat whoami --json`. Nothing would read them: the note's own step that ran
+  `whoami --json` was replaced by `teamchat status` in R44 (correction 01, `whoami` is a
+  lifecycle verb, not an agent's), and the contract's one intended reader, the hooks-daemon's role
+  probe, is to ask only for each team's duty (a search of the installed daemon's Python source finds no
+  `teamchat` reader at all, so even that probe is not built yet). Building it would change two versioned contracts with no reader: `whoami`'s (`v`,
+  "a new key is a new `v`", `docs/agent-bus-cross-network.md`) and `status.json`'s, which holds
+  no kit path for `whoami` to report, since `whoami` reads that file alone. A coordinator
+  already learns its procedure by name at every launch (the frame line) and at a promotion (U6),
+  and the kit test holds the shipped skill byte-equal to the source. Reopen if a reader is named
+  (a probe that checks a coordinator loaded the current procedure). No Defence Before Fix: no
+  defect.
 - **U6 (1 Dec):** a session promoted while it runs gets the MEMBERSHIP notice, not a new
   SessionStart frame, so the notice's coordinator line was the one place it could learn of its
   procedure, and it named none. **Decided:** the line reads `teamchat: in team <t> you are the coordinator: load the teamchat:coordinator skill, your procedure, now.` The skill's name is one
@@ -545,7 +557,19 @@ filled in as each cause is known.
   it, or have the gate judge only the merges a push adds to the protected line.
 - **Severity:** medium. **Issue:** TBF. **State:** open; workaround known (each batch reaches
   F44 as one commit-tree copy). `scripts/qa-ccy-merge-commits.bash` is unchanged since 16 Nov.
-  Next: the gate judges only the merges a push adds to the protected line.
+- **1 Dec, needs the owner.** Rechecked: `8a3b4af01` holds `CCY_VERSION` 3.124.43, as both its
+  parents do, its second parent is on F44, and it is one of the 27 merges in
+  `origin/F44..origin/v2-smoke`, so CI would still refuse every push carrying it. No reading of
+  "only the merges a push adds" spares it without judging fewer merges than today: on a `ci/`
+  push every merge in the range is new to the protected line, and after a fast-forward of F44
+  the back-merges sit on F44's own first-parent chain. Skipping some is narrowing a QA gate,
+  which CLAUDE.md (Defence Before Fix) leaves to the owner. Options: (a) keep the gate, and
+  batches keep landing as commit-tree copies (today's cost: no ancestry); (b) a reasoned
+  allowlist of named historical merge commits (this one alone), the gate judging every other
+  merge as now; (c) CI skips a back-merge (its protected parent second), the pre-commit hook still
+  refusing one locally, and the range check (`qa-changed`'s ccy-version-bump in diff mode,
+  `qa-ccy-version-bump.bash` in a full run) judging the end state. **Recommendation: (b)**: the
+  smallest narrowing, one named commit, and the rule unchanged for every merge made from now on.
 
 ## R44: the standard coordinator procedure ships with the team tooling
 
@@ -568,7 +592,8 @@ filled in as each cause is known.
   held equal by test), the coordinator frame line names it, and a test parses every command it
   names. Ten command corrections against the source are listed in
   [reports/R44.md](reports/R44.md). Live once the image is rebuilt on the host; the delivery
-  note's U2, U5 and U6 (project-layer path, whoami listing, membership notice) stay open.
+  note's U2 (project-layer path) stays open; U6 (membership notice) is fixed and U5 (whoami
+  listing) decided not built, both in R8.
 
 ## R39: a seat starts on the account's default model
 

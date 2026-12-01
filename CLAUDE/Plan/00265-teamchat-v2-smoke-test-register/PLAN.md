@@ -155,8 +155,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
 08. R24: a ping of a commit just pushed is not refused as a provenance failure. Fixed on
     v2-smoke: the refusal names a push not yet shown; live check owed.
 09. R8: R44's U5 (the procedure in `whoami --json`) and U6 (a promotion's notice names the skill).
-    U6 fixed on v2-smoke, live check owed; U5 open.
-10. R43: the merge-commit gate judges only the merges a push adds to the protected line.
+    U6 fixed on v2-smoke, live check owed; U5 decided not built (no reader; R8).
+10. R43: needs the owner (moved below): every fix narrows the merge-commit gate.
 
 **Medium (a detector, a verb or a design read):**
 
@@ -182,7 +182,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
 
 **Needs the owner:** R38 and R66 (excluding the rule fixtures from `lint_on_edit` narrows a
 guard); R79 (the owner's meta-deploy run, which asks for names at the terminal, and the
-redaction route); R22 (the estate's re-pin, L5, which the datacentre's key trust decides, R31).
+redaction route); R22 (the estate's re-pin, L5, which the datacentre's key trust decides, R31);
+R43 (which back-merge the merge-commit gate stops judging: options in the entry, (b) recommended).
 
 **Live proof owed, no code:** R1-R5, R10-R17, R19-R21, R23, R34, R35, R41, R51, R57, R59-R65,
 R68-R72, R76-R78, R80, R82, R92. Most wait on the host deploy queued in `meta-deploy.list`
