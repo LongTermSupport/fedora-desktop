@@ -100,8 +100,8 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   teamchat are in the image), the changelog, and `play-claude-yolo.yml` and `play-teamchat.yml`
   in `meta-deploy.list`; through CI to F44. Phase 1 is on F44 at `49d119aa5` (CI run
   46735316324 green), as ccy 3.124.88 / container 2.84.97 (the skill) and 3.124.89 / 2.84.98
-  (the room ids) in F44's own numbering; both plays were already queued. Phase 2 follows the
-  same route.
+  (the room ids) in F44's own numbering; both plays were already queued. Phase 2 is on F44 at
+  `88793fb2f` (CI run 46747039619 green), as ccy 3.124.90 / container 2.84.99.
 - [ ] ⬜ **Task 4.2**: Proof run: after the deploy, a coordinator posts a real digest to the
   reports room following the skill; its ids are recorded here, and the owner can open each link.
 - [ ] ⬜ **Task 4.3**: `qa-reviewer` on the plan's diff.
