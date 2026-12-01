@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.86 — container 2.84.95
+
+- The image's pingbus status line is built from `widthtable.go` without its generated-code
+  header, so the linters check it like any other file (the go-qa record's one exception, past
+  its review date, is removed), and its tables are formatted one span per line. Its behaviour is
+  unchanged; the image is rebuilt once.
+
 ## 3.124.85 — container 2.84.94
 
 - teamchat in the image is built from sources that name the LXC boot unit's files (the record

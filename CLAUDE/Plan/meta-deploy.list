@@ -50,7 +50,10 @@
 # turned off for now ..."), exit 1, before it touches ~/CCC, runs git or starts a container:
 # a ccc session can make the host run code through the folder's .git, which ccc commits on
 # the host. "Claude" in the app grid and ccc in a terminal both say so. The image, the
-# folder and the saved sign-in are untouched; ccc comes back when #452 is fixed.
+# folder and the saved sign-in are untouched; ccc comes back when #452 is fixed. ccy 3.124.86
+# (container 2.84.95) rides the same run: the image is rebuilt once by the image tasks this
+# play shares with play-claude-yolo.yml (its status line's width tables lost their
+# generated-code header; no change in behaviour).
 playbooks/imports/play-claude-code-consumer.yml
 
 # Issues #393, #391, #396, #395 and #394 (ccy 3.124.31, container 2.84.72). #393: ccy-teams takes a teamchat seat only for a

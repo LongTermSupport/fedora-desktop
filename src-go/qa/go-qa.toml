@@ -19,8 +19,7 @@ suppression = true
 
 # The record's policy (go-qa-ci docs/record.md). A role, not a person: whoever owns this repository
 # signs as repository-owner, the name the ratchet and any human entry must carry. qa/record.toml
-# holds one entry, for the generated header of widthtable.go; max_total is a ceiling, and the
-# ratchet's high_water is the count. An entry a Claude Opus model writes is medium trust (30-day
+# holds no entry; max_total is a ceiling, and the ratchet's high_water is the count. An entry a Claude Opus model writes is medium trust (30-day
 # review); one a Sonnet model writes is low trust (below).
 # history_base is the default branch, which this repository names after the Fedora release.
 [record]
