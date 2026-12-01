@@ -113,7 +113,7 @@ The picture and everything in its event are the sender's words, the same as a me
   (`matrix/fakehs/static/client-versions.json`); Task 1.1 runs against the pinned v1.9.4 and
   refreshes the static files if its answers differ.
 - **Upload** is `POST /_matrix/media/v3/upload`; MSC3916 added no v1 upload. Only the tests
-  upload (as the human), and fakehs models that path.
+  upload (as the human). fakehs has no upload route yet; Task 1.2 adds that path.
 - **Legacy** `GET /_matrix/media/v3/download/...` takes no token and is deprecated. The verb never
   calls it, and a 404 from v1 is an error, never a fallback.
 - The answer is raw bytes, not JSON. `Client.once` reads at most 32 MiB into memory and sends
