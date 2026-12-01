@@ -1272,10 +1272,23 @@ Go front runs them. `ccc` runs its containers with the same set.
 **The slice.** `play-claude-yolo.yml` installs `~/.config/systemd/user/agents.slice`. Its
 `MemoryMax` caps all containers together and is also each container's default cap: the
 launcher reads it from the unit, so one setting serves every launch path, the restore unit
-included. Set it with `ccy_agents_slice_memory_max_mb` in host_vars; the default, from the
-host's facts at deploy time, is the RAM less 16 GiB, and where that leaves under 4 GiB (a server
-under 20 GiB) 4 GiB, or three quarters of the RAM where that is less. `MemoryHigh` is 1 GiB
-below, or a quarter below on a slice under 4 GiB. Past `MemoryHigh` the kernel throttles the
+included. The play works it out at deploy time (`helpers/agents_slice/core.py`) from the RAM and
+what the machine keeps outside the slice:
+
+| Host_vars setting                   | Default  | Effect                                                                                                                        |
+| ----------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `provisioning_profile`              | detected | `desktop` keeps 16 GiB for GNOME Shell and the owner's apps; `server` keeps 2 GiB for the system                              |
+| `ccy_agents_slice_extra_reserve_mb` | `0`      | MiB more kept, for work outside the slice (a database, LXC containers); it comes off the default, the 4 GiB fallback included |
+| `ccy_agents_slice_memory_max_mb`    | unset    | the slice's `MemoryMax` as given, over everything above                                                                       |
+
+`provisioning_profile` is the repository's one desktop-or-server switch: `desktop` where
+`systemctl get-default` is `graphical.target`, else `server` ([architecture.md](architecture.md));
+set it in host_vars only where that detection is wrong. The default is the RAM less the
+profile's reserve; where that leaves under 4 GiB (a desktop under 20 GiB, a server under 6 GiB)
+it is 4 GiB, or three quarters of the RAM where that is less, so it never shrinks as the RAM
+grows; then the extra reserve comes off. On a headless 26 GiB machine that is 23.4 GiB, where a
+desktop's reserve would leave 9.4 GiB. `MemoryHigh` is 1 GiB below, or a quarter below on a
+slice under 4 GiB. Past `MemoryHigh` the kernel throttles the
 slice; at `MemoryMax` it kills inside the slice only, so the desktop keeps its share. The slice
 sets nothing for systemd-oomd. The play refuses a max under 2048 MiB or over the RAM as its
 first task, before it installs anything. A launch is refused on a host without the unit or with

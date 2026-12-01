@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Unit-test the container limits, lib/container-limits.bash: the limit set every ccy container is
 # started with (CCY_LIMIT_ARGS): the agents slice, the pids limit (CCY_PIDS_LIMIT) and the memory
-# caps (CCY_MEMORY_MAX, else the machine's RAM less what the desktop keeps).
+# caps (CCY_MEMORY_MAX, else the agents slice's MemoryMax).
 #
 # Sources the library from THIS repo, and checks the launcher calls it and passes the set on
 # the session container's run, so the text under test is the text that ships.
@@ -209,32 +209,27 @@ check "the unit caps the slice at the max, and throttles 1 GiB below it" \
     "$(grep -v -e '^#' -e '^$' <<<"$rendered" | paste -sd '|')"
 check "the unit sets nothing for systemd-oomd" "0" "$(grep -c '^ManagedOOM' <<<"$rendered")"
 check "the template holds no other placeholder" "0" "$(grep -c '{{' <<<"$rendered")"
-# The slice's max is a lone container's default cap (the launcher reads it): the host's
-# override, else the RAM less the desktop's 16 GiB, else 4 GiB or three quarters of the RAM.
-# The throttle is 1 GiB below it, or a quarter below on a slice under 4 GiB.
+# The slice's max is a lone container's default cap (the launcher reads it). The play gets it
+# from helpers/agents_slice (tested in tests/helpers/agents_slice): the host's override (the
+# setting the library names), else the RAM less what the provisioning profile keeps, less the
+# declared extra reserve. Each default here must suit the library's floor and the RAM.
 # shellcheck source-path=SCRIPTDIR source=../files/var/local/claude-yolo/lib/container-limits.bash
 CCY_MEMORY_FLOOR_MIB_EXPECTED=$(source "$LIB" && echo "$CCY_MEMORY_FLOOR_MIB")
 # shellcheck source-path=SCRIPTDIR source=../files/var/local/claude-yolo/lib/container-limits.bash
 CCY_AGENTS_SLICE_SETTING_EXPECTED=$(source "$LIB" && echo "$CCY_AGENTS_SLICE_SETTING")
 check "the play's RAM is the host's facts" "1" \
     "$(grep -c -x -F "    ccy_agents_slice_ram_mb: \"{{ ansible_facts['memtotal_mb'] | int }}\"" "$PLAY")"
-check "the play's max is the host's override (the setting the library names), else the default" "1" \
-    "$(grep -c -x -F "    ccy_agents_slice_max_mb: \"{{ ($CCY_AGENTS_SLICE_SETTING_EXPECTED | default([(ccy_agents_slice_ram_mb | int) - 16384, [(ccy_agents_slice_ram_mb | int) * 3 // 4, 4096] | min] | max)) | int }}\"" "$PLAY")"
-check "the play's throttle is 1 GiB below the max, or a quarter where that is less" "1" \
-    "$(grep -c -x -F "    ccy_agents_slice_high_mb: \"{{ (ccy_agents_slice_max_mb | int) - ([1024, (ccy_agents_slice_max_mb | int) // 4] | min) }}\"" "$PLAY")"
-# The default, worked the way the play's expression is, for the machines it must serve: each
-# is at or over the floor, at or under the RAM, and never shrinks as the RAM grows.
-slice_default() { local a=$(($1 - 16384)) b=$(($1 * 3 / 4)); b=$((b < 4096 ? b : 4096)); echo $((a > b ? a : b)); }
-previous=0 ok=yes
-for ram in 3700 3900 7800 11900 16000 20479 20480 20481 24000 26000 28000 32000 65536; do
-    d=$(slice_default "$ram")
-    { [ "$d" -ge "$CCY_MEMORY_FLOOR_MIB_EXPECTED" ] && [ "$d" -le "$ram" ] && [ "$d" -ge "$previous" ]; } || ok="no at $ram MiB: $d"
-    previous=$d
-done
-check "the default fits every machine from a 4 GiB server up and only grows with the RAM" "yes" "$ok"
-check "  a 4 GiB server (3900 MiB): three quarters" "2925" "$(slice_default 3900)"
-check "  an 8 GiB server: 4 GiB" "4096" "$(slice_default 7800)"
-check "  a 28 GiB machine: the RAM less 16 GiB, as before" "11616" "$(slice_default 28000)"
+check "the play works the caps out with the helper" "1" \
+    "$(grep -c -x -F "          - helpers.agents_slice.cli" "$PLAY")"
+check "the helper is given the provisioning profile" "1" \
+    "$(grep -c -x -F "          - \"{{ provisioning_profile }}\"" "$PLAY")"
+check "the helper is given the host's override (the setting the library names)" "1" \
+    "$(grep -c -x -F "          - \"{{ $CCY_AGENTS_SLICE_SETTING_EXPECTED | default('') }}\"" "$PLAY")"
+check "the play's max and throttle are the helper's" "2" \
+    "$(grep -c -E '^        ccy_agents_slice_(max|high)_mb: "[{][{] [(]ccy_agents_slice_caps[.]stdout [|] from_json[)][.](max|high)_mb [|] int [}][}]"$' "$PLAY")"
+# The helper's tests prove every default from 4 GiB up, either profile, at or over this floor.
+check "the helper's tests hold the defaults to the library's floor" "1" \
+    "$(grep -c -x -F "FLOOR_MIB = $CCY_MEMORY_FLOOR_MIB_EXPECTED" "$REPO_ROOT/tests/helpers/agents_slice/test_core.py")"
 check "the play refuses a max under the library's floor" "1" \
     "$(grep -c -x -F "          - ccy_agents_slice_max_mb | int >= $CCY_MEMORY_FLOOR_MIB_EXPECTED" "$PLAY")"
 check "the play refuses a max over the RAM" "1" \

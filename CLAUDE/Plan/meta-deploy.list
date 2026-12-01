@@ -443,3 +443,10 @@ changed-plays
 # overrides every fixed-name program key on its own command line, and the Dockerfile check no
 # longer leaves an empty temporary directory behind. Expected: changed for the launcher, the
 # front, ccy-teams and the image. Nothing for the owner to do.
+# Plan 00274, agents.slice reserve by profile: the same play-claude-yolo.yml run now sizes
+# agents.slice (each ccy container's default memory cap) from provisioning_profile: the RAM less
+# 16 GiB on a desktop, less 2 GiB on a headless server, less any ccy_agents_slice_extra_reserve_mb
+# declared in host_vars; ccy_agents_slice_memory_max_mb still wins. Expected: on a server the
+# agents.slice unit changes and its MemoryMax and MemoryHigh rise (the play's readback asserts
+# them); on a desktop nothing changes. No ccy version change, no image rebuild. Nothing for the
+# owner to do unless the host runs other work outside the slice: then set the extra reserve.
