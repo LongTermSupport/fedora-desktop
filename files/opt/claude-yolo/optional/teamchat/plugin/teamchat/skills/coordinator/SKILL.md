@@ -121,8 +121,9 @@ open each one in one tap and keep on top of many threads at once.
 - **Truth**: every line is checked, or labelled unchecked (section 7). The state you report is the
   one `teamchat questions`, the commit or the file shows now, not the one you remember.
 
-`teamchat questions --digest` posts a plain list of the questions waiting on the humans, without
-links; a digest with links is written as above.
+`teamchat questions --digest` posts the questions waiting on the humans in this shape: each line
+links to its question's thread, and a long digest goes as numbered parts. A digest of anything
+else (findings, work in progress) is written by hand as above.
 
 ## 5. When to ask the human, and when not
 

@@ -125,7 +125,7 @@ quiet note. `teamchat reply '<id>'` answers a human post where the human will se
 `teamchat close Q<n>` closes a question, `teamchat retitle Q<n>` retitles it from stdin, and
 `teamchat bump --waiting` reminds the humans of the questions waiting on them.
 `teamchat questions` lists the open questions and the human replies not yet answered;
-`teamchat questions --digest` posts that list to the reports room.
+`teamchat questions --digest` reports the waiting ones, with links.
 
 A hook line saying your question or thread post was not counted means another post took its
 number, so no answer will attach to it: run `teamchat questions`, then ask it again.

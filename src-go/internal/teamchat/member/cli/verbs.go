@@ -273,7 +273,8 @@ var table = []Verb{
 	{
 		Name: verbQuestions, Team: TeamMulti, Agent: true,
 		Flags: []Flag{{Name: "all"}, {Name: "waiting"}, {Name: "for", Value: "SEAT"}, {Name: "digest"}},
-		Does:  "the coordinator's open questions and the human replies not yet answered; --digest posts the waiting ones as a report",
+		Does:  "the coordinator's open questions and the human replies not yet answered; --digest posts the waiting ones, each linked to its thread, to the reports room",
+		Notes: questionsNotes,
 	},
 	{
 		Name: "history", Team: TeamMulti, Agent: true,

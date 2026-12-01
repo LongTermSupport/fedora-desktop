@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.152 — container 2.84.128
+
+- teamchat: `questions --digest` links each question waiting on a human to its thread
+  (`https://matrix.to/#/<questions room>/<question>?via=<server>`), in the coordinator skill's
+  shape: a bold headline, one ❓ line per question, and what the human does last. A digest too
+  long for one report goes as numbered parts ("1/3") split between lines, never cut; nothing beyond
+  each question's headline is posted. A digest the hour's report allowance cannot take whole is
+  refused before any part is posted (Plan 00271 Phase 2, issue #450). `help questions`, the
+  teamchat skill and the coordinator skill say so.
+
 ## 3.124.151 — container 2.84.127
 
 - teamchat: no change in behaviour. Two test-only failpoints mark either side of an owed

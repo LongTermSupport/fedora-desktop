@@ -60,17 +60,26 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
 
 ### Phase 2: the linked digest verb (issue item b)
 
-- [ ] ⬜ **Task 2.1**: `teamchat questions --digest` (`member/engine/questionsverbs.go`
-  `digestText`) gives each waiting question its permalink to the question's thread
+- [x] ✅ **Task 2.1**: `teamchat questions --digest` (now `member/engine/digest.go`
+  `digestLines`) gives each waiting question its permalink to the question's thread
   (`https://matrix.to/#/<questions room id>/<question event id>?via=<server>`), its number,
-  headline and age; no question text beyond the headline. Test first.
-- [ ] ⬜ **Task 2.2**: Parts, never cuts: the digest splits into numbered parts (`1/N`), each within
+  headline and age; no question text beyond the headline. Test first. The report follows the
+  coordinator skill's shape: a bold headline, one ❓ line per question with its link as a
+  CommonMark autolink (teamchat's markdown has no linkify), and "Answer each in its thread" last.
+- [x] ✅ **Task 2.2**: Parts, never cuts: the digest splits into numbered parts (`1/N`), each within
   the report body limit (`proto.MaxReportBody`), at line boundaries, replacing today's
   `and K more` cut; a single over-long line is refused naming the question. Tests at the boundary.
-- [ ] ⬜ **Task 2.3**: When it posts: on demand, and decide whether a post is skipped when the
+- [x] ✅ **Task 2.3**: When it posts: on demand, and decide whether a post is skipped when the
   waiting set has not changed since the last digest, so the room is not flooded; the decision and
-  its reason are recorded here.
-- [ ] ⬜ **Task 2.4**: The help text, records and exit classes follow the existing verbs; the
+  its reason are recorded here. **Decision: no skip.** The verb posts only when a coordinator runs
+  it, and the skill asks for one at least once a day while anything waits: an unchanged set is
+  exactly the reminder that daily post exists to give, so skipping it would defeat it. The room is
+  already guarded: nothing waiting posts nothing, an identical part within a minute is refused
+  `duplicate`, and every part spends the team's `report_per_hour` (6). A digest whose parts the
+  hour's allowance cannot take is refused before any part is posted (14 report-rate), and one of
+  more parts than the hour allows at all is 10 body, so the room never holds half a digest from
+  a refusal the verb could foresee. No state is added to the store for it.
+- [x] ✅ **Task 2.4**: The help text, records and exit classes follow the existing verbs; the
   teamchat skill (`skill.txt` and its plugin copy) and the coordinator skill's closing line on
   `--digest` say the digest carries links.
 

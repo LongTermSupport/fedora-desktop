@@ -26,6 +26,18 @@ func statusNotes() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
+// questionsNotes is help questions' account of --digest (Plan 00271): what it posts, its parts
+// and its refusals.
+func questionsNotes() string {
+	lines := []string{
+		"    --digest posts the questions waiting on the humans to the reports room, nothing beyond the headline of each: one line per question with its name, age, the seats it is for, its headline and the link to its thread, https://matrix.to/#/<questions room id>/<question id>?via=<server>",
+		"      one report when it fits, else numbered parts (1/N after the headline), split between lines and never cut; a sent record per part; nothing waiting posts nothing",
+		"      10 body: one question's line is longer than a report holds, or the parts are more than the team's reports an hour; 14 report-rate: the hour's reports left cannot take every part, and nothing was posted",
+		"      a part refused after others were posted ends the verb with its refusal, after the sent records of those posted",
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
 // recvNotes is help recv's and help wait's definition of the receipt records they print (Plan
 // 00267 Task 7.2).
 func recvNotes() string {
