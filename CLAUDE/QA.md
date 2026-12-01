@@ -52,7 +52,13 @@ saves compiling and vetting, not that test run. Locally both tools run whole; th
 The two checks that need the local machine: the hooks-daemon handler tests run in CI under the
 exemption `QA_HOOK_HANDLERS_EXEMPT` (CI has no daemon), in both modes, and `qa-deployed-drift`
 finds no deployed copies on a runner and reports itself skipped. Both run for real in a local
-`qa-changed.bash` before each commit. `qa-changed.bash` is a diff-scoped check, not a substitute
+`qa-changed.bash` before each commit. A third, `qa-hooks-path.bash` (Plan 00265 R84; Go in
+`src-go/qa/hookspath`), runs in every local `qa-changed.bash` and never in CI, which makes no
+commit: it fails when `core.hooksPath` does not name this checkout's `scripts/git-hooks` or a
+hook there is not executable, because then every commit skips the pre-commit, commit-msg and
+pre-push gates silently. Its fix is `play-git-hooks-security.yml` through `meta-deploy.bash`,
+never a hand `git config`. The project's session-start handler
+(`.claude/hooks/handlers/session_start/hooks_path.py`) gives the same warning when a session opens. `qa-changed.bash` is a diff-scoped check, not a substitute
 for the full suite: it cannot see a gate that no changed file names, and a file it does not cover
 is checked only by the full run after the move. See
 [qa-changed.bash](#qa-changedbash--diff-scoped-qa-while-iterating).

@@ -65,8 +65,8 @@ func TestACommentOnlyChangeToTheTreesTablePlansNoWholeGate(t *testing.T) {
 			t.Errorf("a comment-only change plans %s: %v", id, keys(p))
 		}
 	}
-	if got := keys(p); !slices.Equal(got, []string{"gitleaks", "go"}) {
-		t.Errorf("checks %v, want only the drift tests' go check and gitleaks", got)
+	if got := keys(p); !slices.Equal(got, []string{"gitleaks", "go", "hooks-path"}) {
+		t.Errorf("checks %v, want only the drift tests' go check, gitleaks and the local hooks-path", got)
 	}
 	if len(p.goFull) != 0 {
 		t.Errorf("the whole Go gate is planned: goFull %v", p.goFull)

@@ -160,8 +160,9 @@ it names its owning plan. Detail and the cited code are in each register entry.
 
 **Medium (a detector, a verb or a design read):**
 
-11. R84, R52 (#427): the `core.hooksPath` detector at session start and in `qa-changed`, its
-    sweep, and the re-scan of commits made unhooked.
+11. R84, R52 (#427): built (`qa-hooks-path` in local `qa-changed` and at session start), swept
+    and re-scanned, 1 Dec. Owed: the host run queued with R79, and the owner's call on one
+    journal entry and the history the re-scan found (R84).
 12. R75: `ccy-teams seats forget` and the own-homeserver rule; the owner's Q17 names the teams.
 13. R90 residue (#444): a host seat's conversation is found.
 14. R89 residue: why the session records were missing.
@@ -186,7 +187,10 @@ it names its owning plan. Detail and the cited code are in each register entry.
 **Needs the owner:** R38 and R66 (excluding the rule fixtures from `lint_on_edit` narrows a
 guard); R79 (the owner's meta-deploy run, which asks for names at the terminal, and the
 redaction route); R22 (the estate's re-pin, L5, which the datacentre's key trust decides, R31);
-R43 (which back-merge the merge-commit gate stops judging: options in the entry, (b) recommended).
+R43 (which back-merge the merge-commit gate stops judging: options in the entry, (b) recommended);
+R84 (a 25 Nov journal entry on both lines still holds an owner-pinned name, which the journal
+guard keeps an agent from editing; and the history the re-scan found holds more, which only a
+force-push removes).
 
 **Live proof owed, no code:** R1-R5, R10-R17, R19-R21, R23, R34, R35, R41, R51, R57, R59-R65,
 R68-R72, R76-R78, R80, R82, R92. Most wait on the host deploy queued in `meta-deploy.list`

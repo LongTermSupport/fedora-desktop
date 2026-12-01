@@ -886,8 +886,9 @@ filled in as each cause is known.
 - **Interim:** the review caught the missing bump, CI caught the coverage; this seat runs
   `scripts/git-hooks/pre-commit` by hand before committing. No manual `git config` (IaC only).
 - **Severity:** high (every gate a commit is meant to pass locally is silently absent).
-  **Issue:** #427. **State:** open, outside v2; the same fault as R84, whose cause is fixed in
-  the play and whose detector is still to build (see R84).
+  **Issue:** #427. **State:** the same fault as R84: its cause is fixed in the play and its
+  detector built (`qa-hooks-path`, in local `qa-changed` and at session start, 1 Dec); see R84
+  for the sweep, the re-scan and what the owner decides.
 
 ## R68: a coordinator's `reply` to an older questions-room post is refused "no item in main"
 
@@ -2054,11 +2055,38 @@ before the move to v2. Filled in as causes are found.
   scanned clean with rc 0. The hooks run here again; the hand scan stopped. The lasting owner of
   this checkout's hooks path, and of its pinned list, is the infrastructure repository's dev-VM
   checkout task, which provisions it; the play pins only the checkout that runs it.
-- **Severity:** high (all local security gates off, silently). **Issue:** TBF (#427 is the
-  same). **State:** open. The cause is fixed (rule `checkout-by-home-path`,
-  `src-go/qa/ansible/checkouthome.go`), and the hooks run here by the interim. Still to build:
-  the detector (no check of `core.hooksPath` exists in `src-go/qa`, `scripts/` or the
-  project's handlers, 1 Dec), its sweep, and the re-scan of the commits made unhooked.
+- **Decided (1 Dec):** the class is "a checkout where the repository's git hooks do not run",
+  and its hazard is that every local gate passes by not running. The detector judges what a
+  hook run sees: `core.hooksPath` (at any level git reads) must name the checkout's own
+  `scripts/git-hooks`, taken from the checkout root when relative and through symlinks when
+  absolute, and every dotless regular file there must have its execute bit. Each finding is
+  listed with the one fix (the play through `meta-deploy.bash`, never a hand `git config`).
+  - `scripts/qa-hooks-path.bash` (Go: `src-go/qa/hookspath`, H1-H5 in its package doc;
+    `src-go/qa/cmd/qa-hooks-path`). `qa-changed.bash` plans it on every local run, whatever
+    changed; CI, which makes no commit, does not.
+  - The project's session-start handler `.claude/hooks/handlers/session_start/hooks_path.py`
+    gives the same judgement as a loud warning at every session start (a session start cannot
+    block), naming the play.
+  - Red first: the package tests and a real-git test (`TestARealCheckoutWithoutHooksPathFailsAndWithItPasses`:
+    R84's checkout, no `core.hooksPath`, exit 1; the play's value, exit 0), and this checkout
+    with the value overridden to `.git/hooks` (exit 1). The handler's tests likewise.
+  - Not a `go/analysis` or semgrep rule: the class is a property of a checkout's git
+    configuration, not of any text in the repository.
+- **Sweep (1 Dec):** this checkout and its eight linked worktrees all pass (the config is per
+  repository). The host's other checkouts are the live check queued with the R79 run in
+  `meta-deploy.list`.
+- **Re-scan (1 Dec):** `qa-private-names range --all --since=2026-11-01 --until=2026-11-26T10:10Z`
+  read 1964 commits: 66 findings in 37 commits (three terms: an agent-bus team, an agent-bus
+  member, an owner pin). All are in plan files and four commit messages. The tip of `v2-smoke`
+  still holds one: a journal entry of 25 Nov (`JOURNAL/2026-11-25/134943Z-finding-cf58c8.md`,
+  lines 15, 20, 21; the owner pin). `origin/F44`'s tree holds the same three lines. The rest
+  were replaced at the tip, but stay in history. A journal entry cannot be edited (the journal
+  guard), and history is removed only by a force-push, so both are the owner's: **Q** for the
+  owner, below.
+- **Severity:** high (all local security gates off, silently). **Issue:** #427 (the same).
+  **State:** detector built (this commit); the cause fixed (rule `checkout-by-home-path`). Owed:
+  the host run queued with R79 and its live check, and the owner's call on the journal entry
+  and the history.
 
 ## R85: a shutdown warning fails for a live seat that has no context sidecar
 
