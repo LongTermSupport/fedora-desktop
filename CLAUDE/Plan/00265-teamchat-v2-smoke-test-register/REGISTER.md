@@ -1883,8 +1883,25 @@ before the move to v2. Filled in as causes are found.
     goes only to a terminal.
   - The one notice serves every verb (issue #260's seam), so this is one change in `stdinread`
     with a test for each kind of stdin.
-- **Severity:** low (misleading text, no wrong result). **Issue:** TBF. **State:** open; the
-  notice is unchanged (`internal/stdinread/stdinread.go:241-246`).
+- **Severity:** low (misleading text, no wrong result). **Issue:** TBF. **State:** fixed on
+  v2-smoke (1 Dec); live check owed (a slow pipe into `teamchat seat place-issued`).
+- **Decided:** the notice keeps its prefix ("waiting for input on stdin") and says, by the kind
+  of stdin:
+  - a terminal: "which has not ended; type it, or end it (ctrl-D, or < /dev/null for none)";
+  - a pipe or file with a bound: "a pipe or file that has not ended; refused if nothing
+    arrives within 60 s" (the caller's bound);
+  - a pipe or file with none: "a pipe or file that has not ended; the read goes on until it
+    ends".
+  The prompt seam's `Await` serves only piped answers, so it speaks as a pipe. Tests seen red
+  first: `stdinread_test.go` (three), the QA twin's (two, plus its terminal test), and
+  `tests/helpers/stdin_text` (three).
+- **Defence Before Fix:** the class is a waiting notice whose advice suits one kind of stdin
+  given to every kind. The seam rules already confine every read to three readers:
+  `project_stdin_seam` holds Go to `internal/stdinread`, the QA module's twin
+  `qa/internal/stdinread` is its copy, and semgrep's `stdin-read-unbounded` holds Python to
+  `helpers/stdin_text`. The sweep found the same text in all three, and all three are fixed.
+  No further detector can say which advice suits which input. The seam rules keep the notice in
+  these three places, and their tests pin the words.
 
 ## R84: the checkout runs none of the repository's git hooks, and nothing notices
 

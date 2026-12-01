@@ -50,6 +50,13 @@ class _Terminal(io.BytesIO):
         return True
 
 
+class _TerminalFile(io.FileIO):
+    """A real descriptor that says it is a terminal: a person who has typed nothing yet."""
+
+    def isatty(self) -> bool:
+        return True
+
+
 class TestRead(unittest.TestCase):
     def setUp(self) -> None:
         self.err = io.StringIO()
@@ -78,6 +85,28 @@ class TestRead(unittest.TestCase):
         self.assertIn("60", str(caught.exception))
         self.assertIn("waiting for input", self.err.getvalue())
         self.assertEqual(waits.asked, [stdin_text.NOTICE_AFTER_S, 60.0 - stdin_text.NOTICE_AFTER_S])
+
+    def test_a_pipe_with_a_bound_is_told_when_it_is_refused_not_ctrl_d(self) -> None:
+        # Plan 00265 R83: a slow producer is not given a terminal's advice.
+        pipe = _Pipe(self, close_writer=False)
+        with self.assertRaises(stdin_text.NoInput):
+            stdin_text.read(pipe.stream, prog="tool", err=self.err, give_up_s=60.0, wait=_Waits(False, False))
+        self.assertEqual(self.err.getvalue(), "tool: waiting for input on stdin, a pipe or file that has not "
+                         "ended; refused if nothing arrives within 60 s\n")
+
+    def test_a_pipe_with_no_bound_is_told_the_read_goes_on(self) -> None:
+        pipe = _Pipe(self, b"late", close_writer=True)
+        stdin_text.read(pipe.stream, prog="tool", err=self.err, wait=_Waits(False))
+        self.assertEqual(self.err.getvalue(), "tool: waiting for input on stdin, a pipe or file that has not "
+                         "ended; the read goes on until it ends\n")
+
+    def test_only_a_terminal_is_told_to_end_the_input_with_ctrl_d(self) -> None:
+        read_fd, write_fd = os.pipe()
+        os.close(write_fd)
+        with _TerminalFile(read_fd, "rb") as tty:
+            stdin_text.read(tty, prog="tool", err=self.err, wait=_Waits(False))
+        self.assertEqual(self.err.getvalue(), "tool: waiting for input on stdin, which has not ended; type it, "
+                         "or end it (ctrl-D, or < /dev/null for none)\n")
 
     def test_a_bound_reads_what_arrives_after_the_notice(self) -> None:
         waits = _Waits(False, True)

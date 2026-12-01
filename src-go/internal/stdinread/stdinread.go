@@ -69,11 +69,16 @@ type Options struct {
 
 	// onStart is called once the first byte, or the end, has arrived (the package's tests).
 	onStart func()
+	// terminal is stdin found to be a terminal, set by the readers that hold it: only a person
+	// at a terminal is told to end the input with ctrl-D (Plan 00265 R83). Await on its own (the
+	// prompt seam's piped answers) is a pipe's.
+	terminal bool
 }
 
 // Read is stdin's input, at most o.Limit bytes, read by the rules in the package doc.
 func Read(r io.Reader, o Options) ([]byte, error) {
 	o = o.withDefaults()
+	o.terminal = o.IsTerminal(r)
 	w, err := o.watch(r)
 	if err != nil {
 		return nil, err
@@ -88,6 +93,7 @@ func Read(r io.Reader, o Options) ([]byte, error) {
 // each piece is written to dst as it comes rather than once the input has ended.
 func Copy(dst io.Writer, r io.Reader, o Options) (int64, error) {
 	o = o.withDefaults()
+	o.terminal = o.IsTerminal(r)
 	w, err := o.watch(r)
 	if err != nil {
 		return 0, err
@@ -113,7 +119,8 @@ func Copy(dst io.Writer, r io.Reader, o Options) (int64, error) {
 // rest.
 func ReadLine(r io.Reader, o Options) ([]byte, io.Reader, error) {
 	o = o.withDefaults()
-	if o.RefuseTerminal && o.IsTerminal(r) {
+	o.terminal = o.IsTerminal(r)
+	if o.RefuseTerminal && o.terminal {
 		return nil, nil, ErrTerminal
 	}
 	w := &watched{r: r, started: make(chan struct{}), onStart: o.onStart}
@@ -156,7 +163,7 @@ type copyResult struct {
 // watch is r made ready to read by the rules in the package doc: a terminal refused when asked,
 // the limit applied, and the first byte (or the end) watched for.
 func (o Options) watch(r io.Reader) (*watched, error) {
-	if o.RefuseTerminal && o.IsTerminal(r) {
+	if o.RefuseTerminal && o.terminal {
 		return nil, ErrTerminal
 	}
 	src := r
@@ -242,9 +249,24 @@ func (o Options) say() {
 	if o.Prog != "" {
 		prefix = o.Prog + ": "
 	}
-	_, err := io.WriteString(o.Err, prefix+"waiting for input on stdin, which has not ended; pipe it in, or end it (ctrl-D, or < /dev/null for none)\n")
+	_, err := io.WriteString(o.Err, prefix+notice(o.terminal, o.GiveUpAfter)+"\n")
 	if err != nil {
 		return
+	}
+}
+
+// notice is the waiting notice's words (Plan 00265 R83): a terminal is a person, told how to end
+// the input; a pipe or file is a producer that may only be slow, told when the read refuses (or
+// that it waits for the end), with no advice it cannot take.
+func notice(terminal bool, giveUpAfter time.Duration) string {
+	switch {
+	case terminal:
+		return "waiting for input on stdin, which has not ended; type it, or end it (ctrl-D, or < /dev/null for none)"
+	case giveUpAfter > 0:
+		return "waiting for input on stdin, a pipe or file that has not ended; refused if nothing arrives within " +
+			strconv.FormatFloat(giveUpAfter.Seconds(), 'g', -1, 64) + " s"
+	default:
+		return "waiting for input on stdin, a pipe or file that has not ended; the read goes on until it ends"
 	}
 }
 

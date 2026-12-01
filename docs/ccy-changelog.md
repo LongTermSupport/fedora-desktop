@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.154 — container 2.84.130
+
+- teamchat and the other Go commands, the QA tools and the Python helpers: the one-second
+  "waiting for input on stdin" notice speaks to a pipe or file as one, saying when the read
+  refuses (or that it waits for the end), and gives the ctrl-D advice only to a terminal
+  (Plan 00265 R83).
+
 ## 3.124.153 — container 2.84.129
 
 - teamchat: `ask-human --skeleton`'s `Context:` line and `help ask-human` say the questions room

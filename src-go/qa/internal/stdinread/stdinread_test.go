@@ -67,12 +67,12 @@ func start(r io.Reader, o Options) <-chan answer {
 	return got
 }
 
-// armed waits until the read's give-up hold is armed, which it is after the notice's.
-func armed(t *testing.T, c *stdinreadtest.Clock, d time.Duration) {
+// armed waits until the read's notice hold is armed, which it is after the give-up's.
+func armed(t *testing.T, c *stdinreadtest.Clock) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := c.Await(ctx, d); err != nil {
+	if err := c.Await(ctx, NoticeAfter); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -102,7 +102,7 @@ func TestAnOpenPipeIsNoticedThenGivenUpOn(t *testing.T) {
 	c := stdinreadtest.NewClock()
 	var errs syncBuffer
 	got := start(r, Options{Prog: "tool", Err: &errs, GiveUpAfter: PipedGiveUp, Clock: c})
-	armed(t, c, NoticeAfter)
+	armed(t, c)
 	c.Fire(NoticeAfter)
 	c.Fire(PipedGiveUp)
 	res := <-got
@@ -110,8 +110,46 @@ func TestAnOpenPipeIsNoticedThenGivenUpOn(t *testing.T) {
 	if !errors.As(res.err, &none) || res.err.Error() != "no input arrived on stdin within 60 s" {
 		t.Fatalf("%q %v", res.data, res.err)
 	}
-	if !strings.HasPrefix(errs.String(), "tool: waiting for input on stdin") {
-		t.Fatalf("stderr %q", errs.String())
+	want := "tool: waiting for input on stdin, a pipe or file that has not ended; refused if nothing arrives within 60 s\n"
+	if errs.String() != want {
+		t.Fatalf("stderr %q, want %q (Plan 00265 R83: no terminal advice to a pipe)", errs.String(), want)
+	}
+}
+
+// A terminal is a person typing: only it is told how to end the input (ctrl-D) (Plan 00265 R83).
+func TestOnlyATerminalIsToldToEndTheInputWithCtrlD(t *testing.T) {
+	r, w := pipe(t)
+	if w == nil {
+		t.Fatal("no writer")
+	}
+	c := stdinreadtest.NewClock()
+	var errs syncBuffer
+	got := start(r, Options{Prog: "tool", Err: &errs, GiveUpAfter: PipedGiveUp, Clock: c, IsTerminal: func(any) bool { return true }})
+	armed(t, c)
+	c.Fire(NoticeAfter)
+	c.Fire(PipedGiveUp)
+	<-got
+	want := "tool: waiting for input on stdin, which has not ended; type it, or end it (ctrl-D, or < /dev/null for none)\n"
+	if errs.String() != want {
+		t.Fatalf("stderr %q, want %q", errs.String(), want)
+	}
+}
+
+// With no bound a pipe is said to be waited on until it ends (Plan 00265 R83).
+func TestAPipeWithNoBoundIsSaidToBeWaitedOnUntilItEnds(t *testing.T) {
+	r, w := pipe(t)
+	c := stdinreadtest.NewClock()
+	var errs syncBuffer
+	got := start(r, Options{Prog: "tool", Err: &errs, Clock: c})
+	armed(t, c)
+	c.Fire(NoticeAfter)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	res := <-got
+	want := "tool: waiting for input on stdin, a pipe or file that has not ended; the read goes on until it ends\n"
+	if res.err != nil || errs.String() != want {
+		t.Fatalf("%v stderr %q, want %q", res.err, errs.String(), want)
 	}
 }
 
@@ -125,7 +163,7 @@ func TestABoundBeforeTheNoticeStillGivesTheNoticeFirst(t *testing.T) {
 	c := stdinreadtest.NewClock()
 	var errs syncBuffer
 	got := start(r, Options{Prog: "tool", Err: &errs, GiveUpAfter: PipedGiveUp, Clock: c})
-	armed(t, c, NoticeAfter)
+	armed(t, c)
 	c.Fire(PipedGiveUp)
 	res := <-got
 	var none *NoInputError
@@ -140,7 +178,7 @@ func TestWithNoBoundTheNoticeComesAndTheReadWaitsOn(t *testing.T) {
 	c := stdinreadtest.NewClock()
 	var errs syncBuffer
 	got := start(r, Options{Err: &errs, Clock: c})
-	armed(t, c, NoticeAfter)
+	armed(t, c)
 	c.Fire(NoticeAfter)
 	if _, err := w.WriteString("late"); err != nil {
 		t.Fatal(err)
@@ -186,3 +224,26 @@ var errBroken = errors.New("broken")
 type failing struct{}
 
 func (failing) Read([]byte) (int, error) { return 0, errBroken }
+
+// The default terminal test: a pipe, a reader that is no file and a file that cannot be asked
+// are none (Plan 00265 R83).
+func TestTheDefaultTerminalTestFindsNoTerminalInAPipeOrAReader(t *testing.T) {
+	r, w := pipe(t)
+	if w == nil {
+		t.Fatal("no writer")
+	}
+	closed, closedW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []*os.File{closed, closedW} {
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, in := range map[string]any{"pipe": r, "reader": strings.NewReader(""), "closed": closed} {
+		if isTerminal(in) {
+			t.Errorf("%s is taken for a terminal", name)
+		}
+	}
+}

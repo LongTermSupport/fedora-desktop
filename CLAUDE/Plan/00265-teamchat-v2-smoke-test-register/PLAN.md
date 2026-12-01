@@ -142,7 +142,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
     on v2-smoke; live check owed.
 02. R88: the reboot countdown prints its "Left out" and "Not shown" blocks once. Fixed on
     v2-smoke; live check owed.
-03. R83: the stdin notice speaks to a pipe as a pipe; the ctrl-D advice only to a terminal.
+03. R83: the stdin notice speaks to a pipe as a pipe; the ctrl-D advice only to a terminal. Fixed
+    on v2-smoke in all three readers; live check owed.
 04. R32: `close` takes a silent stdin as no note instead of failing after 60 s.
 05. R28: an edit of an unattached human post replaces its original in the unattached list.
 06. R14: an idle ("unavailable") member is not shown as absent.

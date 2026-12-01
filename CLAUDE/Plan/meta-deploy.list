@@ -495,3 +495,8 @@ changed-plays
 # countdown now names each left-out and not-shown session once, not again at one minute.
 # Expected: changed for ccy-sessions only; no ccy version change, no image rebuild. Nothing for
 # the owner to do.
+# Plan 00265 R33 and R83 (ccy 3.124.153 and 3.124.154, container 2.84.129 and 2.84.130): the
+# play-claude-yolo.yml run above installs the launcher and rebuilds the image. Its teamchat's
+# ask-human form and help say the questions room renders markdown, and the stdin notice gives
+# the ctrl-D advice only to a terminal. Expected: changed for the launcher and the image. Member
+# sessions started after the run get it. Nothing for the owner to do.

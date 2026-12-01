@@ -121,8 +121,10 @@ func TestAtMostTheLimitIsRead(t *testing.T) {
 	}
 }
 
-// An open pipe nothing writes to: after NoticeAfter the reader says on stderr that it is waiting
-// and how to end the input, then gives up after GiveUpAfter, naming the bound.
+// An open pipe nothing writes to: after NoticeAfter the reader says on stderr that it is still
+// waiting on the pipe and when it will refuse, with no terminal advice (Plan 00265 R83: to a
+// script whose producer is only slow, ctrl-D reads as a fault), then gives up after
+// GiveUpAfter, naming the bound.
 func TestAnOpenPipeIsNoticedThenGivenUp(t *testing.T) {
 	f := clock.NewFake(0, 0)
 	var errs syncBuffer
@@ -134,7 +136,39 @@ func TestAnOpenPipeIsNoticedThenGivenUp(t *testing.T) {
 	if !errors.As(res.err, &none) || none.After != time.Minute || res.err.Error() != "no input arrived on stdin within 60 s" {
 		t.Fatalf("%v", res.err)
 	}
-	want := "teamchat say: waiting for input on stdin, which has not ended; pipe it in, or end it (ctrl-D, or < /dev/null for none)\n"
+	want := "teamchat say: waiting for input on stdin, a pipe or file that has not ended; refused if nothing arrives within 60 s\n"
+	if errs.String() != want {
+		t.Fatalf("stderr %q, want %q", errs.String(), want)
+	}
+}
+
+// A pipe with no bound is waited on until it ends, and the notice says so (R83).
+func TestAPipeWithNoBoundIsSaidToBeWaitedOnUntilItEnds(t *testing.T) {
+	r, w := pipe(t)
+	f := clock.NewFake(0, 0)
+	var errs syncBuffer
+	got := start(r, Options{Prog: "tool", Err: &errs, Clock: f, IsTerminal: notTerminal})
+	due(t, f, NoticeAfter)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	res := await(t, got)
+	want := "tool: waiting for input on stdin, a pipe or file that has not ended; the read goes on until it ends\n"
+	if res.err != nil || errs.String() != want {
+		t.Fatalf("%v stderr %q, want %q", res.err, errs.String(), want)
+	}
+}
+
+// A terminal is a person typing: only it is told how to end the input (ctrl-D) (R83).
+func TestOnlyATerminalIsToldToEndTheInputWithCtrlD(t *testing.T) {
+	f := clock.NewFake(0, 0)
+	var errs syncBuffer
+	terminal := func(any) bool { return true }
+	got := start(silent(t), Options{Prog: "tool", Err: &errs, Clock: f, GiveUpAfter: 2 * NoticeAfter, IsTerminal: terminal})
+	due(t, f, NoticeAfter)
+	due(t, f, NoticeAfter)
+	await(t, got)
+	want := "tool: waiting for input on stdin, which has not ended; type it, or end it (ctrl-D, or < /dev/null for none)\n"
 	if errs.String() != want {
 		t.Fatalf("stderr %q, want %q", errs.String(), want)
 	}
