@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -137,6 +138,7 @@ func removalsOf(fn *pendingFn, handsOn map[*types.Func]bool) []token.Pos {
 			out = append(out, at...)
 		}
 	}
+	slices.Sort(out)
 	return out
 }
 
