@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.149 — container 2.84.125
+
+- teamchat: a coordinator demoted while it held questions-room items bounces each one to its
+  sender as `role-changed` (listed in `teamchat dropped`, a receipt in the reports room), where
+  it dropped them with only a log line (Plan 00267 DESIGN A row 48). A new project rule,
+  `project_pending_loss_unsettled`, holds every removal from a seat's pending list to a ledger
+  entry and a receipt.
+
 ## 3.124.148 — container 2.84.124
 
 - `teamchat history` labels a ping's reference `trust: unproven`, not `external`: history checks

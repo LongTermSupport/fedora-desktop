@@ -253,6 +253,10 @@
 # where its backward and forward reads meet on Tuwunel. Afterwards, recreating the coordinator's
 # container brings back every question with its number, state and thread; check with
 # `teamchat questions --all` there.
+# Plan 00267 Phase 6 (ccy 3.124.149, container 2.84.125): the same run rebuilds the image for its
+# teamchat, which bounces the questions items a demoted coordinator drops (`role-changed`, in the
+# drop ledger and owed to the sender) instead of dropping them silently. Nothing to check unless
+# a coordinator changes; then the old one's `teamchat dropped` lists what it held.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00266 review 4 (issue #452): rebuilds ccc turned off. Every run of ccc (and the app
@@ -335,6 +339,9 @@ playbooks/imports/play-claude-code-consumer.yml
 # Plan 00273 (ccy 3.124.144, container 2.84.121): the host kit and the LXC members' copies carry
 # the same teamchat as the image above (a coordinator's question register rebuilt whole from
 # the questions room). Member sessions started after the run get it.
+# Plan 00267 Phase 6 (ccy 3.124.149, container 2.84.125): the host kit and the LXC members'
+# copies carry the same teamchat as the image above (a demotion's questions items bounced, not
+# lost). Member sessions started after the run get it.
 playbooks/imports/play-teamchat.yml
 
 # Plan 00265 R79: finishes the private-name guard's setup. It ASKS at the terminal for each

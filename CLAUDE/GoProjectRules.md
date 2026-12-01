@@ -104,6 +104,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_seat_number_text`         | text a person is told to type or pick from that spells out a seat (a launch with the seat, a seat placeholder, a hand-over or a repair naming the seat, a row labelled by its seat or handle), when only the machine knows it                                                                                             | `ccy --teams <team>`'s chooser rows (`seat 2  <handle>  free`) and its ways on (`ccy --teams 3@<team>`), the owner having to know a seat number (Plan 00265 R90)                                                        |
 | `project_root_create_follows_link` | a create through an `os.Root` without O_EXCL, which follows a link inside the root at the last name, O_NOFOLLOW or not, so a dangling link there gets its target created                                                                                                                                                  | the seat-record lock, opened `O_RDWR\|O_CREATE` through the checkout's `os.Root` (Plan 00265 R36, the batch 22b review)                                                                                                 |
 | `project_store_refusal_lost`       | a teamchat seat-store add's refusal (its list full) that reaches no return, so the write goes ahead without the entry and what it stood for is lost                                                                                                                                                                       | teamchat `engine`: the proof logged a full read-receipt queue and went on, so the human never saw the message read (Plan 00267 C2)                                                                                      |
+| `project_pending_loss_unsettled`   | a teamchat function that takes items out of a seat store's pending list and neither bounces nor owes them a receipt, nor hands them to a caller that does, so an addressed message is gone with no one told                                                                                                               | teamchat `engine`: a coordinator's demotion dropped the questions room's items with a log line only, unbounced (Plan 00267 DESIGN A row 48)                                                                             |
 | `project_teamchat_root_read`       | a teamchat machine record (paths' status-root names) handed to a call in ccy-teams with no `TeamchatRoot` in front, so a test world reads the machine's own teams                                                                                                                                                         | `teams` wiring: the session-name role lookup and four more read the status record through `system.StatusRecord`, past `teamtest`'s root (Plan 00265 batch 26 review)                                                    |
 | `project_checkout_config_pin`      | a constant naming a checkout file the host launcher applies (`.claude/ccy/mounts`, `.claude/ccy/.last-launch.conf`, a compose file or override) outside `internal/checkoutpin`, so a container session's write to its checkout reaches the host unapproved                                                                | `sessions` restore's own compose file list (Plan 00266 Task A.1; its bash half is the semgrep rule `ccy-host-applies-checkout-config`)                                                                                  |
 | `project_record_launcher_exec`     | a read of a session record's `Launcher` field (its `launcher=` path) outside `internal/registry`, other than in a comparison, so a planted record line is a program the next boot or a team restart runs                                                                                                                  | `sessions` restore's start of a recorded session and `teams/restart`'s start of a stopped one (Plan 00266 Task A.4)                                                                                                     |
@@ -4383,6 +4384,43 @@ room's latest).
   refusal, was a finding of the first draft and is not one now.
 - Green: `AddReceipt` cannot refuse (`TestAFullReceiptQueueKeepsEachRoomsLatest`), so the proof
   calls it with nothing to lose: 0 findings.
+
+### project_pending_loss_unsettled
+
+**What it is about.** Plan 00267's rule: no addressed message is discarded without a drop-ledger
+entry and a receipt, so its sender sees it delivered or bounced. An item that leaves a seat
+store's pending list any other way is gone with no one told.
+
+**Why it exists.** Plan 00267 Task 6.1's sweep: a coordinator's demotion (QS9) took the
+questions room's items out of pending with a log line and nothing else (DESIGN A row 48), so a
+human's question to the old coordinator was lost unbounced, though `role-changed` was in the
+receipt's reason set.
+
+**What it flags**, outside `internal/teamchat/member/state` and outside test files: a function
+that removes items from a `state.Store`'s `Pending` and neither settles them nor hands them on.
+It removes items when it assigns the field (growth goes through `AddPending`, so every
+assignment removes or rewrites), or calls a function of its package that hands removed items on.
+It settles when it calls the store's `AddDropped` or `AddOwed`, itself, in a function literal it
+holds, or through a function of its package that does. It hands items on when it settles nothing
+and one of its results is a `[]state.Pending`; its callers are then judged as removers.
+
+**Not flagged**: package `state`; a test file. **Known limit**: the rule asks that the removing
+function settle something, not each item it removed; review holds the rest.
+
+**How to fix a violation.** Bounce each removed item (the drop ledger and a bounced receipt to
+its sender), or owe its delivered receipt where it was shown, in the same function; or return
+the removed items to a caller that does.
+
+- Red, fixture: `testdata/src/pendingloss/internal/teamchat/member/engine` (the demotion's drop
+  returning ids only, a remove returning a bool, a caller dropping what a hand-off gave it: 3
+  findings; a removal that bounces, a hand-off whose caller bounces or owes through a function
+  literal: clean; the test file and `member/state`: not judged).
+- Red, real tree (the driver as `go vet -vettool` over `./internal/teamchat/...`): two findings,
+  `engine/questionswrite.go` (`applyQuestions`, the demotion drop) and `engine/recv.go`
+  (`copies.remove`, whose callers bounced before it).
+- Green: the demotion bounces each item it drops `role-changed`
+  (`TestPersistDropsTheQuestionsRoomForADemotion`), and `copies.remove` became `copies.drop`,
+  which bounces the item itself: 0 findings.
 
 ### project_teamchat_root_read
 

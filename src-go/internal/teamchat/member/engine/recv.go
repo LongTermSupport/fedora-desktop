@@ -247,52 +247,41 @@ func (e *Engine) rejudgeAll(got map[key]fetched, c *copies) {
 			h.content[k.id] = f.v
 			continue
 		}
-		if !e.bounceRejudged(h, k.id, reason, c) {
-			continue
-		}
-		if c.remove(h, k.id) {
+		dropped, err := c.drop(h, k.id, reason)
+		switch {
+		case err != nil:
+			e.logf("team %s: restored item %s is kept: it no longer passes (%s), and its bounce was refused: %v", h.id, k.id, reason, err)
+		case dropped:
 			e.logf("team %s: restored item %s dropped: %s", h.id, k.id, why)
 		}
 	}
 }
 
-// bounceRejudged bounces the item id, re-judged out, with reason (Plan 00267 C2) in h's copy:
-// listed in the drop ledger and a bounced receipt owed its sender, none for "" (no loss). False
-// when the item is kept: its copy cannot be made, or the store refuses the bounce, which leaves
-// it pending for the next re-fetch, so it is never lost unbounced.
-func (e *Engine) bounceRejudged(h *held, id, reason string, c *copies) bool {
+// drop takes the item id out of h's copy, its floor raised as B 2.3.2 says, bounced first with
+// reason (Plan 00267 C2): listed in the drop ledger and a bounced receipt owed its sender, none
+// for "" (no loss). False when the copy cannot be made or holds no such item; the store's
+// refusal of the bounce is the error, and the item stays pending for the next re-fetch, so it is
+// never lost unbounced.
+func (c *copies) drop(h *held, id, reason string) (bool, error) {
 	s := c.of(h)
 	if s == nil {
-		return false
-	}
-	i := slices.IndexFunc(s.Pending, func(it state.Pending) bool { return it.ID == id })
-	if reason == "" || i < 0 {
-		return true
-	}
-	if err := bounceItem(s, s.Pending[i], reason, c.e.cfg.Clock.WallMS()); err != nil {
-		e.logf("team %s: restored item %s is kept: it no longer passes (%s), and its bounce was refused: %v", h.id, id, reason, err)
-		return false
-	}
-	return true
-}
-
-// remove takes the item id out of h's copy, its floor raised as B 2.3.2 says; false when the
-// copy cannot be made or holds no such item.
-func (c *copies) remove(h *held, id string) bool {
-	s := c.of(h)
-	if s == nil {
-		return false
+		return false, nil
 	}
 	i := slices.IndexFunc(s.Pending, func(it state.Pending) bool { return it.ID == id })
 	if i < 0 {
-		return false
+		return false, nil
 	}
 	left := s.Pending[i]
+	if reason != "" {
+		if err := bounceItem(s, left, reason, c.e.cfg.Clock.WallMS()); err != nil {
+			return false, err
+		}
+	}
 	s.Pending = slices.Delete(s.Pending, i, i+1)
 	if floor, moved := raiseFloors(s, []state.Pending{left}); moved {
 		c.raised[h.id] = floor
 	}
-	return true
+	return true, nil
 }
 
 // choose marks the candidates within the caps handed by ack, in their copies, and is their
@@ -472,12 +461,10 @@ func (e *Engine) forgeHeld(h *held, id string, v proto.Verdict, c *copies) bool 
 			h.id, id, v.Reason, time.UnixMilli(until).UTC().Format(time.RFC3339))
 		return true
 	}
-	left := *p
-	if err := bounce(s, team.Bounce{ID: left.ID, Room: left.Room, From: left.From, SentMS: left.SentMS, Reason: v.Reason}, wall); err != nil {
+	if _, err := c.drop(h, id, v.Reason); err != nil {
 		e.logf("team %s: item %s is kept: its forge check gave %s, and its bounce was refused: %v", h.id, id, v.Reason, err)
 		return true
 	}
-	c.remove(h, id)
 	e.logf("team %s: item %s dropped and bounced: its forge check gave %s", h.id, id, v.Reason)
 	return true
 }

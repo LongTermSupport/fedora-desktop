@@ -176,6 +176,13 @@ file and line.
   absent, compacting and restarting sessions are held, then delivered.
 - [ ] ⬜ **Task 6.3**: Old-kit interop, and a failpoint between the drop-ledger write and the
   receipt send that yields exactly one receipt after a restart.
+- [x] ✅ **Task 6.0** (found by Phase 6's sweep): a coordinator's demotion dropped the questions
+  room's pending items with a log line only (DESIGN A row 48). Defence Before Fix: rule
+  `project_pending_loss_unsettled` (a removal from a seat's pending list with no drop-ledger
+  entry and no receipt; red on the demotion and on `copies.remove`); the demotion now bounces
+  each item `role-changed` (`TestPersistDropsTheQuestionsRoomForADemotion`, red then green) and
+  `copies.drop` bounces before it removes. The teamsync half of the sweep:
+  `TestEveryDropAndIgnoreSiteAsksForItsBounce`. Detail: subagent-reports/261201-phase6.md.
 
 ### Phase 7: turn efficiency (the owner, Q19, 26 Nov)
 

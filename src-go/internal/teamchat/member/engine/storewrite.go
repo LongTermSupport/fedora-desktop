@@ -233,7 +233,7 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 			if added, err = apply(s, b, now, absent); err != nil {
 				return false, err
 			}
-			if dropped, err = applyQuestions(s, b); err != nil {
+			if dropped, err = applyQuestions(s, b, now); err != nil {
 				return false, err
 			}
 			if dropped.relayed, err = queueRelays(s, b, now); err != nil {

@@ -37,8 +37,8 @@ func (e *Engine) afterQuestions(h *held, t paths.TeamID, d questionsDrop) {
 // applyQuestions is the batch's writes of the questions room's keys in s (QX5, QS9, n3f-D19).
 // The engine's one store writer is the only place the `questions` key is written: a batch with
 // Questions sets it, a batch with DropQuestions takes the room out, and any other batch leaves
-// it as it was.
-func applyQuestions(s *state.Store, b team.Batch) (questionsDrop, error) {
+// it as it was; each item a demotion takes is bounced `role-changed` at now.
+func applyQuestions(s *state.Store, b team.Batch, now int64) (questionsDrop, error) {
 	var out questionsDrop
 	if b.Questions != nil {
 		data, err := json.Marshal(b.Questions)
@@ -59,13 +59,20 @@ func applyQuestions(s *state.Store, b team.Batch) (questionsDrop, error) {
 		return out, nil
 	}
 	awaiting := awaitingIDs(s)
+	var dropped []state.Pending
 	s.Pending = slices.DeleteFunc(s.Pending, func(p state.Pending) bool {
 		drop := p.OfQuestionsSync() && !awaiting[p.ID]
 		if drop {
 			out.items = append(out.items, p.ID)
+			dropped = append(dropped, p)
 		}
 		return drop
 	})
+	// Each item the demotion takes is bounced to its sender (Plan 00267 DESIGN A row 48): a
+	// member that does not coordinate never shows it.
+	if err := bounceItems(s, dropped, proto.ReasonRoleChanged, now); err != nil {
+		return out, fmt.Errorf("engine: team %s: %w", b.Team, err)
+	}
 	s.Outbox.Sending = slices.DeleteFunc(s.Outbox.Sending, func(x state.Sending) bool {
 		drop := x.Room == proto.PurposeQuestions
 		if drop {
