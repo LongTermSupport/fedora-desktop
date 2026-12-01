@@ -215,6 +215,11 @@
 # saved launch choices 1 MiB); a CCY_EXTRA_MOUNTS source like ./x is refused. An include's .env
 # is now in the compose digest and an include's project_directory is refused, so a checkout
 # whose compose files include another file needs `ccy-teams approve compose <checkout>` again.
+# Plan 00266 review 4 B1′ (ccy 3.124.140, container 2.84.119): the same run rebuilds the Go
+# commands and the image and installs the launcher's library, so the host's git refuses a
+# checkout whose .git holds a link or FIFO anywhere (refs, objects, HEAD), a commondir file or
+# object alternates, naming the entry, and pins GIT_COMMON_DIR. A real checkout has none of
+# these: nothing to do unless a git refusal names one.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC

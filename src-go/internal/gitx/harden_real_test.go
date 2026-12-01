@@ -138,10 +138,6 @@ func TestRealGitOverridesHoldWithoutTheCheck(t *testing.T) {
 	} {
 		p.git(t, checkout, "config", kv[0], kv[1])
 	}
-	alternates := filepath.Join(checkout, ".git", "objects", "info", "alternates")
-	if err := os.WriteFile(alternates, []byte(filepath.Join(up, ".git", "objects")+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	tree, err := g.run(ctx, checkout, "rev-parse", "HEAD^{tree}")
 	if err != nil {
 		t.Fatal(err)
@@ -162,21 +158,27 @@ func TestRealGitOverridesHoldWithoutTheCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.git(t, checkout, "update-ref", "refs/heads/signed", strings.TrimSpace(string(sha.Stdout)))
+	if _, err := g.FirstParentLog(ctx, checkout, "signed"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := within(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Alternates are refused by the walk (review 4); written after it, as a container racing the
+	// host would, they still reach no alternate-refs command.
+	alternates := filepath.Join(checkout, ".git", "objects", "info", "alternates")
+	if err := os.WriteFile(alternates, []byte(filepath.Join(up, ".git", "objects")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, args := range [][]string{
 		{"fetch", "--quiet", uploadPackArg, "up"},
 		{"commit", "--quiet", "--allow-empty", "--message", "unsigned"},
 		{"log", "--first-parent", "-z", "--format=%H", "signed"},
 	} {
-		r, err := within(checkout)
-		if err != nil {
-			t.Fatal(err)
-		}
 		if _, err := g.runCmd(ctx, command(r, untrusted, args...)); err != nil {
 			t.Fatalf("git %v: %v (ran %q)", args, err, ranPrograms(t, ran))
 		}
-	}
-	if _, err := g.FirstParentLog(ctx, checkout, "signed"); err != nil {
-		t.Fatal(err)
 	}
 	if got := ranPrograms(t, ran); got != "" {
 		t.Fatalf("host git ran programs the checkout names, with no check first: %q", got)
@@ -326,6 +328,131 @@ func refusesRedirect(t *testing.T, plant func(t *testing.T, dotGit, other string
 	if names, err := os.ReadDir(elsewhere); err != nil || len(names) != 1 {
 		t.Fatalf("elsewhere changed: %v %v", names, err)
 	}
+}
+
+// Review 4 B1′, red before the walk: a .git directory whose commondir (absolute or relative)
+// names another repository, or whose refs or objects are links into one, sent add and commit to
+// that repository's branch past GIT_DIR and GIT_WORK_TREE; alternates let the checkout's HEAD
+// name another repository's commit and git read its objects. Each is refused before git runs,
+// and the other repository is untouched.
+func TestRealGitRefusesAGitDirThatReachesAnother(t *testing.T) {
+	link := func(name string) func(t *testing.T, dotGit, victim string) {
+		return func(t *testing.T, dotGit, victim string) {
+			t.Helper()
+			mustRemoveAll(t, filepath.Join(dotGit, name))
+			mustSymlink(t, filepath.Join(victim, ".git", name), filepath.Join(dotGit, name))
+		}
+	}
+	file := func(name string, body func(victim string) string) func(t *testing.T, dotGit, victim string) {
+		return func(t *testing.T, dotGit, victim string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dotGit, name), []byte(body(victim)+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		plant func(t *testing.T, dotGit, victim string)
+	}{
+		{"absolute commondir", file("commondir", func(v string) string { return filepath.Join(v, ".git") })},
+		{"relative commondir", file("commondir", func(string) string { return "../../victim/.git" })},
+		{"linked refs", link("refs")},
+		{"linked objects", link("objects")},
+		{"linked refs and objects", func(t *testing.T, dotGit, victim string) {
+			t.Helper()
+			link("refs")(t, dotGit, victim)
+			link("objects")(t, dotGit, victim)
+		}},
+		{"linked HEAD", link("HEAD")},
+		{"a link deep in refs", func(t *testing.T, dotGit, victim string) {
+			t.Helper()
+			main := filepath.Join(dotGit, "refs", "heads", "main")
+			mustRemoveAll(t, main)
+			mustSymlink(t, filepath.Join(victim, ".git", "refs", "heads", "main"), main)
+		}},
+		{"alternates", func(t *testing.T, dotGit, victim string) {
+			t.Helper()
+			file(filepath.Join("objects", "info", "alternates"), func(v string) string { return filepath.Join(v, ".git", "objects") })(t, dotGit, victim)
+			file(filepath.Join("refs", "heads", "main"), func(v string) string { return headOf(t, v) })(t, dotGit, victim)
+		}},
+		{"http-alternates", file(filepath.Join("objects", "info", "http-alternates"), func(string) string { return "http://example.com/objects" })},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, p, checkout, elsewhere := redirectScene(t)
+			ctx := context.Background()
+			victim := filepath.Join(filepath.Dir(checkout), "victim")
+			p.git(t, filepath.Dir(checkout), "init", "--quiet", "--initial-branch", "main", victim)
+			p.commit(t, victim, "victimfile")
+			p.git(t, victim, "config", "user.name", "v")
+			p.git(t, victim, "config", "user.email", "v@example.com")
+			before := headOf(t, victim)
+			tc.plant(t, filepath.Join(checkout, ".git"), victim)
+			if err := os.WriteFile(filepath.Join(checkout, "planted"), []byte("x\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := g.ChangedPaths(ctx, checkout); !errors.Is(err, ErrRepositoryRedirect) {
+				t.Errorf("status: %v, want ErrRepositoryRedirect", err)
+			}
+			if err := g.CommitAll(ctx, checkout, "x"); !errors.Is(err, ErrRepositoryRedirect) {
+				t.Errorf("commit: %v, want ErrRepositoryRedirect", err)
+			}
+			if after := headOf(t, victim); after != before {
+				t.Errorf("the victim's main moved from %s to %s: the checkout's commit landed in it", before, after)
+			}
+			untouched(t, elsewhere)
+		})
+	}
+}
+
+// headOf is the commit main names in the repository at dir, read with no repository variable.
+func headOf(t *testing.T, dir string) string {
+	t.Helper()
+	c := command(nowhere, untrusted, "rev-parse", "--verify", "main")
+	c.Dir = dir
+	res, err := (execx.OS{}).Run(context.Background(), c)
+	if err != nil {
+		t.Fatalf("rev-parse in %s: %v", dir, err)
+	}
+	return strings.TrimSpace(string(res.Stdout))
+}
+
+// untouched holds that redirectScene's folder beside the checkout still holds only its hostkey.
+func untouched(t *testing.T, elsewhere string) {
+	t.Helper()
+	if names, err := os.ReadDir(elsewhere); err != nil || len(names) != 1 {
+		t.Fatalf("elsewhere changed: %v %v", names, err)
+	}
+}
+
+func mustRemoveAll(t *testing.T, path string) {
+	t.Helper()
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustSymlink(t *testing.T, target, path string) {
+	t.Helper()
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A .git past the walk's bound is refused, never read for ever.
+func TestRealGitRefusesAnUnboundedGitDir(t *testing.T) {
+	g, _, checkout, elsewhere := redirectScene(t)
+	deep := filepath.Join(checkout, ".git", "refs", "heads")
+	for range gitDirMaxDepth {
+		deep = filepath.Join(deep, "d")
+	}
+	if err := os.MkdirAll(deep, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.ChangedPaths(context.Background(), checkout); !errors.Is(err, ErrRepositoryRedirect) || !strings.Contains(err.Error(), "deeper") {
+		t.Fatalf("a too-deep .git: %v", err)
+	}
+	untouched(t, elsewhere)
 }
 
 // A linked worktree git made is followed, and pinned to its own git directory; a gitfile that

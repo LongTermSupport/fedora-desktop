@@ -832,10 +832,16 @@ fixture_git_unhardened() {
     tracked=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
     # ruleid: ccy-host-git-unhardened
     tracked=$(git --git-dir="$PWD/.git/." -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
-    # ok: ccy-host-git-unhardened
+    # ruleid: ccy-host-git-unhardened
     tracked=$(git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
     # ok: ccy-host-git-unhardened
+    tracked=$(GIT_COMMON_DIR="$PWD/.git/." git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
+    # ruleid: ccy-host-git-unhardened
     GIT_DIR="$repo/.git" GIT_WORK_TREE="$repo" git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$repo" ls-files -z
+    # ok: ccy-host-git-unhardened
+    GIT_DIR="$repo/.git" GIT_COMMON_DIR="$repo/.git/." GIT_WORK_TREE="$repo" git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$repo" ls-files -z
+    # ruleid: ccy-host-git-unhardened
+    LANG=C git status --porcelain
     # ok: ccy-host-git-unhardened
     url=$(git -C "$repo_path" config --get remote.origin.url 2>&1)
     # ok: ccy-host-git-unhardened
@@ -923,7 +929,7 @@ fixture_checkout_path_by_name() {
     # ok: ccy-host-checkout-path-by-name
     [[ "$path" == *"/.claude/ccy" ]] && :
     # ok: ccy-host-checkout-path-by-name
-    git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files .claude/ccy
+    GIT_COMMON_DIR="$PWD/.git/." git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files .claude/ccy
     # ok: ccy-host-checkout-path-by-name
     echo "  Kept .claude/ccy/ — $rmdir_result" >&2
     # ok: ccy-host-checkout-path-by-name

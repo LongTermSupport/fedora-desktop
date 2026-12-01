@@ -12,7 +12,7 @@ type Git struct{}
 
 // command is the seam: every git runs under the hardening, pinned to its repository.
 func command(dir, ssh string, args ...string) execx.Cmd {
-	return execx.Cmd{Name: gitProgram, Args: args, Dir: dir, Env: []string{"GIT_CONFIG_COUNT=1", ssh, "GIT_DIR=" + dir + "/.git/.", "GIT_WORK_TREE=" + dir}}
+	return execx.Cmd{Name: gitProgram, Args: args, Dir: dir, Env: []string{"GIT_CONFIG_COUNT=1", ssh, "GIT_DIR=" + dir + "/.git/.", "GIT_COMMON_DIR=" + dir + "/.git/.", "GIT_WORK_TREE=" + dir}}
 }
 
 func (g *Git) run(ctx any, dir string, args ...string) execx.Cmd {
@@ -121,3 +121,30 @@ func (g *Git) ChangeDir(dir string) execx.Cmd {
 func (g *Git) GitDirOption(dir string) execx.Cmd {
 	return g.run(nil, dir, "--git-dir=/other/.git", "log") // want `git repository named outside gitx.command`
 }
+
+// repo is where a git runs.
+type repo struct{ dir, gitDir string }
+
+// linkFreeGitDir is the walk of a git directory.
+func linkFreeGitDir(string) error { return nil }
+
+// pinned walks first: clean.
+func pinned(dir string) (repo, error) {
+	if err := linkFreeGitDir(dir); err != nil {
+		return repo{}, err
+	}
+	return repo{dir: dir, gitDir: dir + "/.git"}, nil
+}
+
+// Unwalked is review 4's B1': a repo with a git directory nobody walked.
+func Unwalked(dir string) repo {
+	return repo{dir: dir, gitDir: dir + "/.git"} // want `repo with a git directory made outside gitx.pinned`
+}
+
+// Positional sets the git directory by position.
+func Positional(dir string) repo {
+	return repo{dir, dir} // want `repo with a git directory made outside gitx.pinned`
+}
+
+// Nowhere names no git directory: clean.
+func Nowhere() repo { return repo{dir: "/"} }

@@ -682,21 +682,26 @@ rules:
   # The checkout also chooses where git works: its core.worktree (relative to .git, so
   # ../../.ssh reaches the home folder), core.bare, or a .git gitfile or link send status,
   # ls-files and check-ignore to another directory (Plan 00266 review 3, B1). --git-dir and
-  # --work-tree (or GIT_DIR= and GIT_WORK_TREE=) outrank all of them.
+  # --work-tree (or GIT_DIR= and GIT_WORK_TREE=) outrank all of them, and GIT_COMMON_DIR= outranks
+  # a commondir file in .git, which sends refs, objects and info/exclude to another repository
+  # (review 4, B1').
   #
   # WRONG: tracked=$(git ls-files "$dir")
   # WRONG: tracked=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
-  # RIGHT: tracked=$(git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
+  # WRONG: tracked=$(git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
+  # RIGHT: tracked=$(GIT_COMMON_DIR="$PWD/.git/." git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
   # RIGHT: git -C "$repo" rev-parse --git-dir   (rev-parse, config and remote start no program)
   #
-  # Caught: git at a command position (a line's start, after ; & | !, $(, or a keyword), other
-  # than rev-parse, config, remote or --version, on a line without both settings and both
-  # repository pins that is not a comment or a message (echo, printf, print_*). Not caught:
-  # git run through a variable or a wrapper function, the settings or pins given on another
-  # line, or a pinned .git that is itself a link.
+  # Caught: git at a command position (a line's start, after ; & | !, $(, or a keyword, each
+  # followed by any NAME=value prefixes), other than rev-parse, config, remote or --version, on
+  # a line without both settings and all three repository pins that is not a comment or a
+  # message (echo, printf, print_*). Not caught: git run through a variable or a wrapper
+  # function, the settings or pins given on another line (an export), a pinned .git that is
+  # itself a link, and links, alternates or a FIFO inside .git (gitx's walk refuses those; the
+  # launcher's git only reads).
   # entrypoint.sh is not judged: it runs inside the container, on the container's own side.
   - id: ccy-host-git-unhardened
-    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:LC_ALL=C[ \t]+)?git[ \t]+(?!(?:-C[ \t]+(?:"[^"\n]*"|\S+)[ \t]+)?(?:rev-parse|config|remote|--version)\b)(?!(?=[^\n]*core\.fsmonitor=false)(?=[^\n]*core\.hooksPath=/dev/null)(?=[^\n]*(?:--git-dir[= ]|\bGIT_DIR=))(?=[^\n]*(?:--work-tree[= ]|\bGIT_WORK_TREE=)))'
+    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?!(?=[^\n]*core\.fsmonitor=false)(?=[^\n]*core\.hooksPath=/dev/null)(?=[^\n]*(?:--git-dir[= ]|\bGIT_DIR=))(?=[^\n]*\bGIT_COMMON_DIR=)(?=[^\n]*(?:--work-tree[= ]|\bGIT_WORK_TREE=)))[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|[^\s"'']+)[ \t]+)*git[ \t]+(?!(?:-C[ \t]+(?:"[^"\n]*"|\S+)[ \t]+)?(?:rev-parse|config|remote|--version)\b)'
     paths:
       include:
         - 'files/var/local/claude-yolo/**'
@@ -708,7 +713,7 @@ rules:
       .git/hooks, and this git runs on the host in it, so its core.fsmonitor (and a hook) is a
       program the container chose, and its core.worktree or .git file chooses the directory git
       works in. Give it -c core.fsmonitor=false -c core.hooksPath=/dev/null and pin the
-      repository with --git-dir and --work-tree (or GIT_DIR= and GIT_WORK_TREE=).
+      repository with --git-dir, --work-tree (or GIT_DIR= and GIT_WORK_TREE=) and GIT_COMMON_DIR=.
       See CLAUDE/QA.md "ccy-host-git-unhardened".
     languages: [bash]
     severity: ERROR

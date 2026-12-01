@@ -44,6 +44,12 @@ g.checked; and git arguments it cannot read (a spread slice, a variable before t
 which could hide such a verb. The defect was review 2's S3: CommitAll's commit, which can run
 a clean filter when it refreshes the index, ran through g.run past the check.
 
+Inside internal/gitx it also requires the seam to set GIT_DIR, GIT_COMMON_DIR and
+GIT_WORK_TREE, and a repo with a git directory to be made only by pinned, which must call
+linkFreeGitDir (the bounded walk that refuses links, a commondir and alternates in the git
+directory). The defect was review 4's B1': a .git directory with a commondir file, or with refs
+and objects linked into another repository, took the host's add and commit there.
+
 Test files are not judged: they build the command they expect a fake to see.
 
 Not caught: a Cmd whose Name is set after it is built, or a git run under another name (a
@@ -68,6 +74,9 @@ func runGitHarden(pass *analysis.Pass) {
 				judgeGitPins(pass, decl)
 				continue
 			}
+			if inGitx {
+				judgeRepoMaking(pass, decl)
+			}
 			judgeGitCommands(pass, decl)
 			if inGitx {
 				judgeRepositoryChoice(pass, decl)
@@ -80,18 +89,71 @@ func runGitHarden(pass *analysis.Pass) {
 }
 
 // gitPins are the variables the seam sets for every git it builds in a repository: git ranks
-// them above core.worktree, core.bare and a .git file, which the checkout writes (Plan 00266
-// review 3, B1).
-var gitPins = []string{"GIT_DIR=", "GIT_WORK_TREE="}
+// them above core.worktree, core.bare, a .git file and a commondir file, which the checkout
+// writes (Plan 00266 review 3, B1, and review 4, B1').
+var gitPins = []string{"GIT_DIR=", "GIT_COMMON_DIR=", "GIT_WORK_TREE="}
+
+// repoMaker is the one gitxPkg function that makes a repo with a git directory, and gitDirWalk
+// the walk it must call first: a git directory whose refs or objects are links, or that holds a
+// commondir or alternates, sends git to another repository past every pin (review 4, B1').
+const (
+	repoMaker  = "pinned"
+	gitDirWalk = "linkFreeGitDir"
+)
+
+const repoMakerFix = " (project_git_unhardened): a .git directory whose refs, objects or HEAD are links, or that holds a commondir or alternates, sends add and commit to another repository past GIT_DIR; only gitx's pinned makes a repo with a git directory, and it walks that directory with linkFreeGitDir first"
+
+// judgeRepoMaking reports a repo literal that names a gitDir outside repoMaker, and repoMaker
+// when it never calls gitDirWalk.
+func judgeRepoMaking(pass *analysis.Pass, decl ast.Decl) {
+	name := funcName(decl)
+	walks := false
+	ast.Inspect(decl, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.CallExpr:
+			if gitxCallee(pass, node) == gitDirWalk {
+				walks = true
+			}
+		case *ast.CompositeLit:
+			if name != repoMaker && isGitxRepo(pass, node) && namesGitDir(node) {
+				pass.Reportf(node.Pos(), "repo with a git directory made outside gitx.pinned%s", repoMakerFix)
+			}
+		}
+		return true
+	})
+	if name == repoMaker && !walks {
+		pass.Reportf(decl.Pos(), "gitx.pinned never walks the git directory%s", repoMakerFix)
+	}
+}
+
+// isGitxRepo is whether lit is of the package's own type repo.
+func isGitxRepo(pass *analysis.Pass, lit *ast.CompositeLit) bool {
+	named, isNamedType := pass.TypesInfo.TypeOf(lit).(*types.Named)
+	return isNamedType && named.Obj().Pkg() == pass.Pkg && named.Obj().Name() == "repo"
+}
+
+// namesGitDir is whether lit sets its gitDir field, or sets its fields by position.
+func namesGitDir(lit *ast.CompositeLit) bool {
+	for _, elt := range lit.Elts {
+		kv, isKV := elt.(*ast.KeyValueExpr)
+		if !isKV {
+			return true
+		}
+		if key, isIdent := kv.Key.(*ast.Ident); isIdent && key.Name == "gitDir" {
+			return true
+		}
+	}
+	return false
+}
 
 // repositoryChoices are the environment variables, and the git options, that name another
 // repository or work tree than the seam pinned; only the seam may say either.
 var (
-	repositoryEnv     = []string{"GIT_DIR=", "GIT_WORK_TREE=", "GIT_COMMON_DIR=", "GIT_INDEX_FILE=", "GIT_OBJECT_DIRECTORY=", "GIT_NAMESPACE="}
+	repositoryEnv     = []string{"GIT_DIR=", "GIT_WORK_TREE=", "GIT_COMMON_DIR=", "GIT_INDEX_FILE=", "GIT_OBJECT_DIRECTORY=", "GIT_ALTERNATE_OBJECT_DIRECTORIES=", "GIT_NAMESPACE="}
 	repositoryOptions = []string{"-C", "--git-dir", "--work-tree", "--bare", "--namespace"}
 )
 
-const gitPinFix = " (project_git_unhardened): the checkout's core.worktree, core.bare or a .git gitfile or link sends git's status, add and commit to any directory; only gitx's command names the repository, by GIT_DIR and GIT_WORK_TREE from the directory the caller gave (repo.go), and every git it builds carries both"
+const gitPinFix = " (project_git_unhardened): the checkout's core.worktree, core.bare or a .git gitfile or link sends git's status, add and commit to any directory; only gitx's command names the repository, by GIT_DIR, GIT_COMMON_DIR and GIT_WORK_TREE from the directory the caller gave (repo.go), and every git it builds carries all three"
 
 // judgeGitPins reports the seam when it never sets both repository pins.
 func judgeGitPins(pass *analysis.Pass, decl ast.Decl) {

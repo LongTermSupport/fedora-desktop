@@ -180,3 +180,22 @@ report: [subagent-reports/261201-sec-r3.md](subagent-reports/261201-sec-r3.md).
   extra `-f`/`--file`/`--project-directory`/`--env-file`. Left (U): neither engine run here.
 - [x] ✅ **Item 4** (`-v ./x` taken as a named volume). A source neither absolute nor a volume
   name is refused, and a relative `--mount` bind source too.
+
+## Review 4
+
+From [the fourth Phase A security review](subagent-reports/261201-phase-a-security-review-4.md).
+
+- [x] ✅ **B1′** (a `.git` directory redirects from inside, past both pins). Class "host git
+  works in a repository a mounted checkout's `.git` chose". `gitx`'s `command` pins
+  `GIT_COMMON_DIR` too, and the one maker of a repository, `pinned`, first walks the git
+  directory (`linkFreeGitDir`, bounded at 500,000 entries and 16 levels): any entry not a
+  directory or regular file (a link, a FIFO), a `commondir`, `objects/info/alternates` or
+  `objects/info/http-alternates` is refused, for a linked worktree in its main repository's
+  `.git`. Real-git `TestRealGitRefusesAGitDirThatReachesAnother` committed into the other
+  repository before the fix (absolute and relative `commondir`, `refs` and `objects` linked).
+  `project_git_unhardened` requires `GIT_COMMON_DIR` in the seam and flags a `repo` with a git
+  directory made outside `pinned`, or a `pinned` that never walks (red on HEAD's `repo.go`, four
+  places, and its seam). `ccy-host-git-unhardened` requires `GIT_COMMON_DIR=` and now sees git
+  after `NAME=value` prefixes (red on the seven launcher lines, all pinned). Left: a link planted
+  inside `.git` between the walk and git's start; the launcher's bash git (reads only) is not
+  walked.

@@ -4632,6 +4632,20 @@ The residual: a `.git` swapped for a link to another host repository between the
 start sends git there (the pinned work tree's files into that repository; nothing of it reaches
 the checkout).
 
+**Review 4 (B1′): a `.git` directory redirects from inside.** A `commondir` file (absolute or
+relative), or `refs` and `objects` linked into another repository, took `add` and `commit` to
+that repository's branch with both pins set; alternates read its objects. `command` now pins
+`GIT_COMMON_DIR` too, and the one maker of a `repo` with a git directory, `pinned`, first walks
+the git directory (`linkFreeGitDir`: any entry not a directory or regular file, a `commondir` or
+object alternates refused; bounded at 500,000 entries and 16 levels). So the rule also flags the
+seam without `GIT_COMMON_DIR=`, a `repo` literal that sets `gitDir` (or sets fields by position)
+outside `pinned`, and a `pinned` that never calls `linkFreeGitDir`. **Red:** HEAD's `gitx` (the
+seam, and the four `repo` literals in `within`, `exactly` and `repoAt`) and the fixtures
+`Unwalked`, `Positional` and the unpinned package's `pinned`; the real-git test
+`TestRealGitRefusesAGitDirThatReachesAnother` moved the other repository's branch for absolute
+and relative `commondir` and linked `refs` and `objects`. **Green:** the tree and that test. The
+residual widens to a link planted inside `.git` between the walk and git's start.
+
 **Not caught.** A `Cmd` whose `Name` is set after it is built, or git run under another name (a
 path to it, a shell); a `checked` whose answer is ignored; which config keys start a program
 (held by gitx's tests, not this rule); a repository named by a non-constant string.

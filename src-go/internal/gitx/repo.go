@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
@@ -21,14 +22,24 @@ import (
 // and command pins it with GIT_DIR and GIT_WORK_TREE, which git ranks above core.worktree and
 // every .git file, and with core.worktree and core.bare in the command scope.
 //
+// A .git directory redirects as well from inside (Plan 00266 review 4, B1′): a commondir file
+// (absolute, or relative to .git) sends refs and objects to another repository, so add and
+// commit landed on its branch; refs, objects or HEAD as links into another repository do the
+// same past every pin; and alternates read another repository's objects. So command pins
+// GIT_COMMON_DIR as well, and pinned walks the git directory before any git runs there
+// (linkFreeGitDir): every entry a directory or a regular file, no commondir or alternates, and
+// a bound on its size and depth, refused past it rather than read for ever.
+//
 // The git directory is named with a trailing "/.", so a .git swapped for a gitfile after it was
 // judged is no repository to git at all. A .git swapped for a link to another of the host's
-// repositories in that window is not closed: git would write the pinned work tree's files into
-// that repository's objects and branch (no file of it reaches the checkout); it is the residual.
+// repositories in that window, or a link planted inside it after the walk, is not closed: git
+// would write the pinned work tree's files into that repository's objects and branch (no file of
+// it reaches the checkout); it is the residual.
 
-// repo is where one git runs: the directory it starts in, and the git directory and work tree
-// it is pinned to. A repo with no gitDir is no repository (nowhere).
-type repo struct{ dir, gitDir, workTree string }
+// repo is where one git runs: the directory it starts in, and the git directory, common
+// directory and work tree it is pinned to. A repo with no gitDir is no repository (nowhere).
+// Only pinned makes one with a git directory.
+type repo struct{ dir, gitDir, commonDir, workTree string }
 
 // nowhere is a git that needs no repository (ls-remote of a URL, clone): it starts in / and
 // finds none, so no checkout's config is read.
@@ -47,6 +58,64 @@ const pinnedDirSuffix = string(filepath.Separator) + "."
 // gitfileMax is the most of a gitfile, or a linked worktree's commondir or gitdir file, read.
 const gitfileMax = 4096
 
+// gitDirMaxEntries and gitDirMaxDepth bound the walk of a git directory (linkFreeGitDir): a
+// repository past either is refused (git gc packs loose objects), never walked for ever.
+const (
+	gitDirMaxEntries = 500_000
+	gitDirMaxDepth   = 16
+)
+
+// redirectFiles are the files of a git directory (relative to it) that send git to another
+// repository's refs or objects. A linked worktree's own commondir sits deeper, in
+// worktrees/<name>, and is proved by linkedGitDir.
+var redirectFiles = []string{"commondir", "objects/info/alternates", "objects/info/http-alternates"}
+
+// pinned is the repository git starting in dir works in: gitDir inside the common directory
+// common, and workTree; refused unless common is link-free and redirects nowhere
+// (linkFreeGitDir). A common directory that does not exist is left for git to refuse.
+func pinned(dir, gitDir, common, workTree string) (repo, error) {
+	if err := linkFreeGitDir(common); err != nil {
+		return repo{}, err
+	}
+	return repo{dir: dir, gitDir: gitDir + pinnedDirSuffix, commonDir: common + pinnedDirSuffix, workTree: workTree}, nil
+}
+
+// linkFreeGitDir walks the git directory dir, bounded, and refuses any entry that is not a
+// directory or a regular file (a link to another repository's refs or objects, a FIFO git
+// would wait on), any of redirectFiles, and a directory past gitDirMaxEntries or
+// gitDirMaxDepth. A dir that does not exist passes: git refuses it itself.
+func linkFreeGitDir(dir string) error {
+	refuse := func(why string, args ...any) error {
+		return fmt.Errorf("%w: the git directory %s %s; the host's git will not run there (a container that mounts the checkout can write it)",
+			ErrRepositoryRedirect, dir, fmt.Sprintf(why, args...))
+	}
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	entries := 0
+	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return fmt.Errorf("walking the git directory %s: %w", dir, err)
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		entries++
+		switch {
+		case entries > gitDirMaxEntries:
+			return refuse("holds over %d entries (run git gc there)", gitDirMaxEntries)
+		case rel != "." && strings.Count(rel, string(filepath.Separator)) >= gitDirMaxDepth:
+			return refuse("is deeper than %d levels at %s", gitDirMaxDepth, rel)
+		case !d.IsDir() && !d.Type().IsRegular():
+			return refuse("holds %s, a %s, which git would follow or wait on", rel, d.Type())
+		case slices.Contains(redirectFiles, filepath.ToSlash(rel)):
+			return refuse("holds %s, which sends git to another repository", rel)
+		}
+		return nil
+	})
+}
+
 // within is the repository whose work tree holds dir, found as git finds it (the nearest
 // directory upward with a .git), but by this package. A dir in no repository is pinned to its
 // own .git, so git refuses it as it would (not a git repository). "" is the working directory.
@@ -61,7 +130,8 @@ func within(dir string) (repo, error) {
 			return r, err
 		}
 		if top == filepath.Dir(top) {
-			return repo{dir: start, gitDir: filepath.Join(start, gitEntry) + pinnedDirSuffix, workTree: start}, nil
+			gitDir := filepath.Join(start, gitEntry)
+			return pinned(start, gitDir, gitDir, start)
 		}
 	}
 }
@@ -78,7 +148,8 @@ func exactly(dir string) (repo, error) {
 	if err != nil || found {
 		return r, err
 	}
-	return repo{dir: top, gitDir: filepath.Join(top, gitEntry), workTree: top}, nil
+	gitDir := filepath.Join(top, gitEntry)
+	return pinned(top, gitDir, gitDir, top)
 }
 
 // resolved is dir absolute with its links resolved, as git names a top level. A directory that
@@ -110,13 +181,15 @@ func repoAt(dir, top string) (repo, bool, error) {
 	case err != nil:
 		return repo{}, false, err
 	case info.IsDir():
-		return repo{dir: dir, gitDir: entry + pinnedDirSuffix, workTree: top}, true, nil
+		r, err := pinned(dir, entry, entry, top)
+		return r, err == nil, err
 	case info.Mode().IsRegular():
-		gitDir, err := linkedGitDir(top)
+		gitDir, common, err := linkedGitDir(top)
 		if err != nil {
 			return repo{}, false, err
 		}
-		return repo{dir: dir, gitDir: gitDir + pinnedDirSuffix, workTree: top}, true, nil
+		r, err := pinned(dir, gitDir, common, top)
+		return r, err == nil, err
 	}
 	return repo{}, false, fmt.Errorf("%w: %s is a %s, and git would follow it to another directory; the host's git runs only in a .git directory or a linked worktree git made",
 		ErrRepositoryRedirect, entry, info.Mode().Type())
@@ -126,14 +199,14 @@ func repoAt(dir, top string) (repo, bool, error) {
 // gitfile names <common>/worktrees/<name>, a directory, whose gitdir file names top's .git back
 // and whose commondir names <common>. The back link sits in the main repository's .git, so a
 // container that writes only top cannot point the gitfile at a repository it cannot write.
-func linkedGitDir(top string) (string, error) {
-	refuse := func(why string, args ...any) (string, error) {
-		return "", fmt.Errorf("%w: %s/.git is a gitfile that is not a linked worktree git made (%s); the host's git will not follow it",
+func linkedGitDir(top string) (gitDir, common string, err error) {
+	refuse := func(why string, args ...any) (string, string, error) {
+		return "", "", fmt.Errorf("%w: %s/.git is a gitfile that is not a linked worktree git made (%s); the host's git will not follow it",
 			ErrRepositoryRedirect, top, fmt.Sprintf(why, args...))
 	}
 	text, err := readSmall(top, gitEntry)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	named, ok := strings.CutPrefix(strings.TrimRight(text, "\n"), "gitdir: ")
 	if !ok || named == "" || strings.ContainsAny(named, "\n\x00") {
@@ -142,11 +215,11 @@ func linkedGitDir(top string) (string, error) {
 	if !filepath.IsAbs(named) {
 		named = filepath.Join(top, named)
 	}
-	gitDir, err := filepath.EvalSymlinks(filepath.Clean(named))
+	gitDir, err = filepath.EvalSymlinks(filepath.Clean(named))
 	if err != nil {
 		return refuse("its gitdir %s: %v", named, err)
 	}
-	common := filepath.Dir(filepath.Dir(gitDir))
+	common = filepath.Dir(filepath.Dir(gitDir))
 	if filepath.Base(filepath.Dir(gitDir)) != "worktrees" {
 		return refuse("its gitdir %s is not in a repository's worktrees directory", gitDir)
 	}
@@ -167,7 +240,7 @@ func linkedGitDir(top string) (string, error) {
 	if !samePath(strings.TrimRight(commonText, "\n"), common, gitDir) {
 		return refuse("%s/commondir names %q, not %s", gitDir, strings.TrimSpace(commonText), common)
 	}
-	return gitDir, nil
+	return gitDir, common, nil
 }
 
 // samePath is whether named (relative to base when not absolute) resolves to the same file as want.

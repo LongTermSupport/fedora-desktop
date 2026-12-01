@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.140 — container 2.84.119
+
+- The host's git refuses a checkout whose `.git` directory sends it to another repository from
+  inside (Plan 00266 review 4, B1′): before any git runs there, the `.git` is walked and a link
+  or FIFO anywhere in it (refs, objects, HEAD, index), a `commondir` file or object alternates
+  is refused, naming the entry; `GIT_COMMON_DIR` is pinned beside `GIT_DIR` and
+  `GIT_WORK_TREE`. A `.git` past 500,000 entries or 16 levels deep is refused rather than read
+  for ever (`git gc` there packs loose objects). The launcher's own git pins `GIT_COMMON_DIR`
+  too, and so does `image-source-digest`, which the image copies.
+
 ## 3.124.139 — container 2.84.118
 
 - A compose up is handed a private copy of the approved compose files, never the checkout's

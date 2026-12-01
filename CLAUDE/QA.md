@@ -1985,8 +1985,9 @@ over several lines.
 `files/var/local/claude-yolo/` and `files/var/local/claude-code/` (not `entrypoint.sh`, which runs
 inside the container): `git` at a command position, other than `rev-parse`, `config`, `remote` or
 `--version`, on a line that does not carry both `-c core.fsmonitor=false` and
-`-c core.hooksPath=/dev/null`, and both repository pins (`--git-dir` and `--work-tree`, or
-`GIT_DIR=` and `GIT_WORK_TREE=`). The Go half is `project_git_unhardened`
+`-c core.hooksPath=/dev/null`, and all three repository pins (`--git-dir` and `--work-tree`, or
+`GIT_DIR=` and `GIT_WORK_TREE=`, and `GIT_COMMON_DIR=`), any `NAME=value` prefixes before `git`
+included. The Go half is `project_git_unhardened`
 ([GoProjectRules.md](GoProjectRules.md#project_git_unhardened)).
 
 **Why.** Class "host git runs a mounted checkout's own config" (Plan 00266 Phase A, "Git in a
@@ -2006,10 +2007,17 @@ no repository; `check_git_repo` already requires a `.git` directory), `image-sou
 `"$repo/.git"` (it only reads objects, and the host's checkout may be a linked worktree) and
 refuses a relative `REPO`.
 
-**How to fix.** `git --git-dir="$dir/.git/." --work-tree="$dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null <verb> ...`.
+**Review 4 (B1′): the `.git` directory redirects from inside.** A `commondir` file in it
+(absolute or relative) sends refs, objects and `info/exclude` to another repository past both
+pins; `GIT_COMMON_DIR=` outranks it. The rule saw no git after a `NAME=value` prefix (so
+`GIT_DIR=... git ...` was never judged); it now does, and judges the pins on the whole line. Red
+on the tree: the same seven lines, now carrying `GIT_COMMON_DIR="<dir>/.git/."`.
+
+**How to fix.** `GIT_COMMON_DIR="$dir/.git/." git --git-dir="$dir/.git/." --work-tree="$dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null <verb> ...`.
 
 **Not caught.** git run through a variable or a wrapper function, the settings or pins given on
-another line, or a pinned `.git` that is itself a link.
+another line (an `export`), a pinned `.git` that is itself a link, and a link, FIFO or alternates
+inside `.git` (gitx's walk refuses those for the Go side; the launcher's bash git only reads).
 
 ### tmux-command-word-unescaped
 

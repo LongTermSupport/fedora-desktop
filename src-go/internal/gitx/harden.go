@@ -107,16 +107,16 @@ type trust struct {
 // untrusted is a run that reads no config first: plain ssh and no credential helper.
 var untrusted = trust{ssh: plainSSH}
 
-// repoEnv are the variables that name the repository a git works in; command sets the first two
+// repoEnv are the variables that name the repository a git works in; command sets the first three
 // for a repository and removes all of them for nowhere, so neither the caller's environment nor
 // the checkout chooses another.
-var repoEnv = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE"}
+var repoEnv = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"}
 
 // command is the one execx.Cmd this package starts git with: args run in r's directory under
 // hardening, with t's ssh as core.sshCommand, and only t's credential helpers, pinned to r's git
-// directory and work tree (GIT_DIR, GIT_WORK_TREE, and core.worktree and core.bare in the
-// command scope), so no core.worktree, core.bare or .git file of the checkout's sends it to
-// another directory (repo.go).
+// directory, common directory and work tree (GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, and
+// core.worktree and core.bare in the command scope), so no core.worktree, core.bare, commondir or
+// .git file of the checkout's sends it to another directory (repo.go).
 func command(r repo, t trust, args ...string) execx.Cmd {
 	pairs := slices.Clone(hardening)
 	if r.gitDir != "" {
@@ -135,8 +135,8 @@ func command(r repo, t trust, args ...string) execx.Cmd {
 		c.Unset = slices.Clone(repoEnv)
 		return c
 	}
-	c.Unset = slices.Clone(repoEnv[2:])
-	c.Env = append(c.Env, "GIT_DIR="+r.gitDir, "GIT_WORK_TREE="+r.workTree)
+	c.Unset = slices.Clone(repoEnv[3:])
+	c.Env = append(c.Env, "GIT_DIR="+r.gitDir, "GIT_COMMON_DIR="+r.commonDir, "GIT_WORK_TREE="+r.workTree)
 	return c
 }
 
