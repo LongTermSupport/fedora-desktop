@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.144 — container 2.84.121
+
+- The image's teamchat rebuilds a coordinator's question register whole (Plan 00273). A
+  container recreated empties the seat's store, and the register is built again from the
+  questions room. On Tuwunel that rebuild skipped an event where its backward and forward
+  reads met, and one lost question lost every question numbered after it, with the human
+  posts of their threads listed as unattached. The rebuild now fetches that event and starts
+  at the room's live end, and the test fake reads pagination tokens as Tuwunel does. A
+  coordinator whose register lost questions gets them back, with their numbers, states and
+  threads, when its container is next recreated.
+
 ## 3.124.143 — container 2.84.120
 
 - The host shell prompt (bash-git-prompt) runs its git through `git-prompt-git`, hardened

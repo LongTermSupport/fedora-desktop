@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00273-teamchat-question-register-rebuild](00273-teamchat-question-register-rebuild/) - In Progress (fix built; host run and the coordinator's recreate next). A coordinator's question register, rebuilt from the questions room after a container recreate, lost Q2 onwards: on Tuwunel the rebuild skipped the event where its backward and forward reads met. fakehs now reads tokens as Tuwunel does; the builder fetches that event.
+
 - [00272-teamchat-image-attachments](00272-teamchat-image-attachments/) - Not Started (design; owner questions Q1-Q4 open). Issue #455: a human's picture reaches the seat as a HUMAN entry with an `attachment:` line, and `teamchat media '<id>'` fetches it through the authenticated media endpoint with the seat's token, size-capped and type-sniffed, into the seat's state directory by event id.
 
 - [00271-teamchat-linked-digest](00271-teamchat-linked-digest/) - Not Started (after the ccc hotfix and 00267 Phase 5). A teamchat verb posts a grouped digest of waiting threads, each a matrix.to permalink, to the reports room in numbered parts; a permalink helper; the coordinator skill makes linked reports the daily practice (owner, 1 Dec; extends #450).

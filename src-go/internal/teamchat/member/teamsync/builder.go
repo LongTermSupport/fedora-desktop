@@ -71,21 +71,27 @@ const (
 // are kept). rec is the build record, nil for a catch-up; idx is nil until it is loaded or made
 // under the judging hold; stored is the job's key's state, loaded then.
 type buildRun struct {
-	room     string
-	floor    state.Floor
-	stored   *proto.IndexState
-	idx      *proto.QuestionIndex
-	token    string
-	last     string
-	rec      *proto.BuildRecord
-	phase    int
-	from     string
-	oldest   []json.RawMessage
-	start    string
-	handover bool
-	resume   bool
-	fresh    bool
-	done     bool
+	room   string
+	floor  state.Floor
+	stored *proto.IndexState
+	idx    *proto.QuestionIndex
+	token  string
+	last   string
+	rec    *proto.BuildRecord
+	phase  int
+	from   string
+	oldest []json.RawMessage
+	start  string
+	// boundary is the oldest event of the backward page newer than oldest, "" with none; atStart
+	// says the backward read has reached the room's start.
+	boundary string
+	atStart  bool
+	// oldestEnd is the `end` of the page oldest came in, "" for none.
+	oldestEnd string
+	handover  bool
+	resume    bool
+	fresh     bool
+	done      bool
 	// past is whether the build's read has passed its start (QX7): a redaction after it is new.
 	// met are the redactions this job has already built again for, history to every build after.
 	past bool
@@ -221,11 +227,10 @@ func (s *sess) buildVerify(ctx context.Context, r *buildRun) error {
 		r.phase = phaseForward
 		return nil
 	}
-	store, err := s.t.cfg.Engine.Load(s.t.cfg.Team, s.a.Self)
-	if err != nil {
-		return err
-	}
-	r.phase, r.from = phaseBack, store.Sync.NextBatch
+	// The backward read starts at the room's live end, not at the team's sync token: on Tuwunel a
+	// token excludes the event it names, and the newest event can be the one next_batch names,
+	// which neither a backward read nor a forward one from that token would hold.
+	r.phase, r.from = phaseBack, ""
 	return nil
 }
 
@@ -237,9 +242,13 @@ func sideCheck(verr error) string {
 	return "verify"
 }
 
-// buildBack is one backward page from the team's position, keeping only the last page that held
-// events; at the room's start (a page with no `end`) that page is folded oldest first.
+// buildBack is one backward page from the room's live end, keeping only the last page that held
+// events and the oldest event of the page before it (the boundary); at the room's start (a page
+// with no `end`) the turn is taken (buildTurn).
 func (s *sess) buildBack(ctx context.Context, r *buildRun) error {
+	if r.atStart {
+		return s.buildTurn(ctx, r)
+	}
 	page, err := s.c.Messages(ctx, r.room, matrix.MessagesRequest{From: r.from, Dir: matrix.Backward, Limit: pageSize})
 	if err != nil {
 		return err
@@ -249,7 +258,10 @@ func (s *sess) buildBack(ctx context.Context, r *buildRun) error {
 			start := eventID(page.Chunk[0])
 			r.rec.Start = &start
 		}
-		r.oldest, r.start = page.Chunk, page.Start
+		if len(r.oldest) > 0 {
+			r.boundary = eventID(r.oldest[len(r.oldest)-1])
+		}
+		r.oldest, r.start, r.oldestEnd = page.Chunk, page.Start, page.End
 	}
 	if page.End != "" && len(page.Chunk) > 0 {
 		r.from = page.End
@@ -258,12 +270,59 @@ func (s *sess) buildBack(ctx context.Context, r *buildRun) error {
 	if len(r.oldest) == 0 {
 		return errors.New("teamsync: the questions room's history holds no event")
 	}
-	oldestFirst := slices.Clone(r.oldest)
-	slices.Reverse(oldestFirst)
-	if err := s.buildPage(ctx, r, oldestFirst, r.start, false); err != nil {
+	r.atStart = true
+	return s.buildTurn(ctx, r)
+}
+
+// buildTurn is the turn from the backward read to the forward one: the oldest page folded with
+// the first forward page from its `start`, in one write. A server whose token excludes the event
+// it names in both directions (Tuwunel) skips the boundary there, the event the backward `end`
+// named; it is fetched by id and folded between the two, so no event of the room is missed. A
+// room whose history is one page has no boundary and no newer page's token: its forward read is
+// from the page's own `end`, which names its oldest event on Tuwunel and so is read again, and an
+// event the backward read already holds is not folded twice.
+func (s *sess) buildTurn(ctx context.Context, r *buildRun) error {
+	from := r.start
+	if r.boundary == "" && r.oldestEnd != "" {
+		from = r.oldestEnd
+	}
+	page, err := s.c.Messages(ctx, r.room, matrix.MessagesRequest{From: from, Dir: matrix.Forward, Limit: pageSize})
+	if err != nil {
 		return err
 	}
-	r.phase, r.oldest = phaseForward, nil
+	events := slices.Clone(r.oldest)
+	slices.Reverse(events)
+	if r.boundary != "" && (len(page.Chunk) == 0 || eventID(page.Chunk[0]) != r.boundary) {
+		raw, err := s.c.GetEvent(ctx, r.room, r.boundary)
+		if err != nil {
+			return err
+		}
+		events = append(events, raw)
+	}
+	held := map[string]bool{}
+	for _, raw := range events {
+		held[eventID(raw)] = true
+	}
+	for _, raw := range page.Chunk {
+		if !held[eventID(raw)] {
+			events = append(events, raw)
+		}
+	}
+	head := len(page.Chunk) == 0
+	token := page.End
+	switch {
+	case head && token == "":
+		token = from
+	case token == "":
+		return errors.New("teamsync: a page of the questions room's events has no end")
+	}
+	if err := s.buildPage(ctx, r, events, token, head); err != nil {
+		return err
+	}
+	// A page that met a new redaction began the run again (rebegin), which is left as it is.
+	if r.atStart {
+		r.phase, r.oldest, r.boundary, r.atStart = phaseForward, nil, "", false
+	}
 	return nil
 }
 
