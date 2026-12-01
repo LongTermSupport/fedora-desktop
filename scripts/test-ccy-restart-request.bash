@@ -49,7 +49,7 @@ for tool in ssh-agent ssh-add ssh-keygen; do
     fi
 done
 
-for fn in ccy_restart_request_read ccy_restart_request_discard ccy_restart_budget_take ccy_restart_relaunch_args \
+for fn in ccy_restart_request_read ccy_restart_budget_take ccy_restart_relaunch_args \
     ccy_restart_choice_args ccy_restart_keys_unattended ccy_restart_marker_take ccy_restart_refuse; do
     if ! declare -F "$fn" >/dev/null; then
         echo "FAIL: $fn is not defined after sourcing the library" >&2
@@ -156,18 +156,9 @@ ccy_restart_request_read "$work/esc.json" "$NOW" >"$work/esc.out" 2>"$work/esc.e
 check "control characters in the reason are not echoed" "0" \
     "$(grep -c -P '\x1b' "$work/esc.err")"
 
-echo "=== ccy_restart_request_discard ==="
-
-write_req "$work/d.json" "x"
-ccy_restart_request_discard "$work/d.json"; check "discard removes the file (status)" 0 "$?"
-check "…and it is gone" "no" "$([ -e "$work/d.json" ] && echo yes || echo no)"
-ccy_restart_request_discard "$work/d.json"; check "discard of an absent file is fine" 0 "$?"
-ln -s "$work/good.json" "$work/dl.json"
-ccy_restart_request_discard "$work/dl.json"
-check "discard of a symlink removes the link, not its target" "yes" \
-    "$([ -e "$work/good.json" ] && [ ! -L "$work/dl.json" ] && echo yes || echo no)"
-mkdir -p "$work/dd.json"
-ccy_restart_request_discard "$work/dd.json" 2>/dev/null; check "discard of a directory is an error" 1 "$?"
+# The launcher hands over the front's copy-out, which is empty when there is no file.
+ccy_restart_request_read "" "$NOW" >/dev/null 2>&1
+check "an empty path is no request" 2 "$?"
 
 echo "=== ccy_restart_budget_take ==="
 
@@ -383,8 +374,15 @@ check "the function was found in the launcher" "yes" "$([ -s "$work/handler.bash
 
 mkdir -p "$work/stub" "$work/tokens"
 TOK="$work/tokens/work.2027-01-01.token"
+# The handler reaches the request only through the Go front ($SCRIPT_DIR/claude-yolo
+# --checkout-file, F26), built here; the stand-in passes those questions to it.
+if ! go -C "$REPO_ROOT/src-go" build -o "$work/front/claude-yolo" ./cmd/claude-yolo; then
+    echo "FAIL: could not build the Go front (src-go/cmd/claude-yolo)" >&2
+    exit 1
+fi
 cat >"$work/stub/claude-yolo" <<'STUB'
 #!/usr/bin/env bash
+[ "${1:-}" != --checkout-file ] || exec "$HC_FRONT" "$@"
 printf '%s\n' "$@" >"$STUB_RECORD"
 printf 'marker=%s passphrase-file=%s stdin-is-null=%s\n' "${CCY_RESTART_RELAUNCH:-unset}" \
     "${CCY_RESTORE_SSH_PASSPHRASE_FILE:-unset}" "$([ -t 0 ] && echo no || echo yes)" >"$STUB_RECORD.env"
@@ -450,7 +448,7 @@ handler_case() {
     local name="$1" body="$2" update_rc="$3" history="$4"
     shift 4
     local proj="$work/proj-$name" hist_dir="${HC_HISTORY_DIR:-$work/history-$name}"
-    mkdir -p "$proj/.claude/ccy/state"
+    mkdir -p "$proj/.claude/ccy/state" "$work/cfg-$name"
     if [ "$history" -gt 0 ]; then
         mkdir -p "$hist_dir"
         local i hist_file
@@ -459,9 +457,17 @@ handler_case() {
             date +%s >>"$hist_file"
         done
     fi
-    [ "$body" = "-" ] || printf '%s' "$body" >"$proj/.claude/ccy/state/restart-request.json"
+    if [ -n "${HC_LINK:-}" ]; then
+        ln -s "$HC_LINK" "$proj/.claude/ccy/state/restart-request.json"
+    elif [ -n "${HC_STATE_LINK:-}" ]; then
+        rm -r "$proj/.claude/ccy/state"
+        ln -s "$HC_STATE_LINK" "$proj/.claude/ccy/state"
+    elif [ "$body" != "-" ]; then
+        printf '%s' "$body" >"$proj/.claude/ccy/state/restart-request.json"
+    fi
     local rc=0
     SCRIPT_DIR="$work/stub" CCY_LAUNCHER_PATH="$work/stub/claude-yolo" \
+        HC_FRONT="$work/front/claude-yolo" CONFIG_TEMP="$work/cfg-$name" \
         VERSION_CHECK_CACHE="$work/cache-$name" IMAGE_NAME="img:tag" \
         CCY_RESTART_HISTORY_DIR="$hist_dir" PATH="$work/bin:$PATH" CCY_SESSION_NAME="ccy-named" \
         HC_BUILDER_FAILS="${HC_BUILDER_FAILS:-}" \
@@ -474,7 +480,7 @@ handler_case() {
     local upd=0 ex=no req=gone
     [ -f "$work/$name.updates" ] && upd=$(wc -l <"$work/$name.updates")
     [ -f "$work/$name.argv" ] && ex=yes
-    [ -e "$proj/.claude/ccy/state/restart-request.json" ] && req=present
+    { [ -e "$proj/.claude/ccy/state/restart-request.json" ] || [ -L "$proj/.claude/ccy/state/restart-request.json" ]; } && req=present
     printf 'rc=%s update=%s exec=%s request=%s' "$rc" "$upd" "$ex" "$req"
 }
 
@@ -550,6 +556,18 @@ check "status 75 with no file: not a restart, nothing updated" \
 check "…and it says so" "yes" \
     "$(grep -q 'not a restart' "$work/nofile.err" && echo yes || echo no)"
 
+# A container can put a link at the request, or at the directory above it: the front copies
+# nothing through it, and the host file the link names is never read as a request nor removed.
+mkdir -p "$work/host-state"
+printf '%s' "$GOOD" >"$work/host-state/restart-request.json"
+check "a link at the request: not a restart, the link (only) is discarded" \
+    "rc=0 update=0 exec=no request=gone" "$(HC_LINK="$work/host-state/restart-request.json" handler_case link "$GOOD" 0 0)"
+check "…and the file it named is still there" "yes" \
+    "$([ -f "$work/host-state/restart-request.json" ] && echo yes || echo no)"
+check "a linked state directory: refused, nothing relaunched, nothing removed through it" \
+    "rc=1 update=0 exec=no request=present" "$(HC_STATE_LINK="$work/host-state" handler_case statelink "$GOOD" 0 0)"
+check "…and the host file behind it is still there" "yes" \
+    "$([ -f "$work/host-state/restart-request.json" ] && echo yes || echo no)"
 check "status 75 with a bad file: not a restart, the file is discarded" \
     "rc=0 update=0 exec=no request=gone" "$(handler_case bad 'not json' 0 0)"
 
@@ -625,7 +643,7 @@ check "launcher lists the library in CCY_LIBS" "1" \
 check "launcher captures the container status instead of dying on it" "1" \
     "$(grep -c -F 'container_rc=$?' "$LAUNCHER")"
 check "launcher discards a stale request before the run" "1" \
-    "$(grep -c -E '^ccy_restart_request_discard "[^"]*CCY_RESTART_REQUEST_REL" [|][|] exit 1$' "$LAUNCHER")"
+    "$(grep -c -E '^"[$]SCRIPT_DIR/claude-yolo" --checkout-file "[$]PWD" remove [.]claude/ccy/state/restart-request[.]json [|][|] exit 1$' "$LAUNCHER")"
 
 check "the restart history has its own directory under ~/.cache" "1" \
     "$(grep -c -x -F "CCY_RESTART_HISTORY_DIR=\"\$HOME/.cache/claude-yolo-restart-history\"" "$LAUNCHER")"

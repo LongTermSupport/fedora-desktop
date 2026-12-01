@@ -697,3 +697,56 @@ rules:
       category: security
       confidence: HIGH
       dbf-class: words handed to tmux's command parser unescaped
+
+  # Rule: the host never reaches a checkout file by its path, only through the Go front's
+  # os.Root (Defence Before Fix; Plan 00266 security review finding 10; CLAUDE/QA.md
+  # "ccy-host-checkout-path-by-name"; the Go half is project_checkout_path_seam).
+  #
+  # A ccy session writes its checkout, so any name under it can be a link the container put
+  # there, swapped in at any time, a live session of the same checkout included. The launcher
+  # removed .claude/ccy/sessions with rm -rf, appended to allowed-hostnames, copied and edited
+  # the custom Dockerfile, chmod-swept $PWD/.claude and read and removed the restart request,
+  # all by path, so each could act on a host file the container chose.
+  #
+  # WRONG: rm -rf .claude/ccy/sessions
+  # WRONG: local request_file="$PWD/$CCY_RESTART_REQUEST_REL"
+  # RIGHT: "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-tree .claude/ccy/sessions
+  #        (F26: read, copy-out, put, append-line, remove, remove-dir, remove-tree, count-dirs,
+  #        private-modes; --checkout-files, --env-local-copy and checkout-pin are the others)
+  #
+  # Caught: .claude/ccy or $PWD/ at the start of a word, quoted or not, on a line that is not a
+  # comment, outside a message (echo, printf, print_* up to a redirection, a pipe or the end
+  # of the logical line; a string appended with +=), a heredoc, an existence test ([ -f X ]),
+  # a comparison (== X), a git ls-files or check-ignore pathspec, a front question that opens
+  # it through an os.Root, and the container's own path /workspace/.claude/ccy. Not caught: a
+  # path inside a quoted string after a space (prose, such as a prompt handed to claude), a
+  # path built from pieces or held in a variable named elsewhere, and a message redirected
+  # into the checkout. Test suites build their own checkouts and are not judged, nor is
+  # entrypoint.sh, which runs inside the container.
+  - id: ccy-host-checkout-path-by-name
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n]*(?:--checkout-files?[ \t]|--env-local-copy[ \t]|\bcheckout-pin[ \t]))(?![^\n]*\bgit[ \t][^\n]*[ \t](?:ls-files|check-ignore)\b)(?:[^\n#"'']|\$\{?#|"[^\n"]*"|''[^\n'']*'')*?(?:"(?:[^\n"]*[^\s"])?|''(?:[^\n'']*[^\s''])?)?(?<!\[ -[a-zA-Z] )(?<!\[ -[a-zA-Z] ")(?<!\[ ! -[a-zA-Z] )(?<!\[ ! -[a-zA-Z] ")\K(?<![\w.$}-])(?<!/workspace/)(?:\.claude/ccy\b|\$(?:PWD|\{PWD\})"?/)'
+      - pattern-not-regex: '(?s)<<-?[ \t]*[''"]?(\w+)[''"]?[^\n]*\n.*?\n[ \t]*\1[ \t]*\n'
+      - pattern-not-regex: '\b(?:echo|printf|print_\w+)\b(?:[^\n>|;&\\"'']|"[^"\n]*"|''[^''\n]*''|\\[^\n]|\\\n)*'
+      - pattern-not-regex: '\+="[^"]*"'
+      - pattern-not-regex: '\[\[?[ \t]+(?:![ \t]+)?-[a-zA-Z][ \t]+(?:"[^"\n]*"|[^\s\]]+)'
+      - pattern-not-regex: '(?:==|!=)[ \t]+[^\s\]]+'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+      exclude:
+        - 'scripts/test-*.bash'
+        - 'files/var/local/claude-yolo/entrypoint.sh'
+    message: >
+      ccy-host-checkout-path-by-name: a container session can put a link at any name in its
+      checkout, so the host acting on this path by name can read, write, remove or bind a host
+      file the container chose. Reach it through the front, which opens it in an os.Root:
+      "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" VERB REL. See CLAUDE/QA.md
+      "ccy-host-checkout-path-by-name".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host code names a checkout file by path, so a planted link redirects it

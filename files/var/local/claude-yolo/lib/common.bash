@@ -600,20 +600,16 @@ ccy_env_local_dist_sync() {
 # ═══════════════════════════════════════════════════════════════════════════════
 
 check_allowed_hostname() {
-    local allowed_file=".claude/ccy/allowed-hostnames"
-
-    # No restriction file = no restriction
-    if [[ ! -f "$allowed_file" ]]; then
-        return 0
-    fi
-
-    local current_hostname
+    # Read through the front's os.Root (F26), as a container can put a link here. Exit 3 is no
+    # file, read as empty: no restriction. A file that is there but cannot be read stops the
+    # launch: read as empty, it would lift the restriction it exists to impose.
+    local allowed_text current_hostname allowed_hostnames=() line allowed_lines=()
+    allowed_text=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" read .claude/ccy/allowed-hostnames) || (($? == 3)) ||
+        { print_error ".claude/ccy/allowed-hostnames cannot be read (above), so whether ccy may run on this host cannot be told; fix it, or remove it to lift the restriction"; return 1; }
     current_hostname=$(hostname)
 
-    # Parse allowed entries: strip comments and blank lines. A file that is there but cannot be
-    # read stops the launch: read as empty, it would lift the restriction it exists to impose.
-    local allowed_hostnames=() line allowed_lines=()
-    mapfile -t allowed_lines <"$allowed_file" || { print_error "$allowed_file cannot be read, so whether ccy may run on this host cannot be told; fix its permissions, or remove it to lift the restriction"; return 1; }
+    # Parse allowed entries: strip comments and blank lines.
+    mapfile -t allowed_lines <<<"$allowed_text"
     for line in "${allowed_lines[@]}"; do
         line="${line%%#*}"            # strip inline comments
         line="${line//[[:space:]]/}"  # strip all whitespace

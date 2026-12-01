@@ -17,6 +17,22 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.130 — container 2.84.111
+
+- The launcher reaches no file in a checkout by its path any more (Plan 00266 review finding
+  10). A container can put a link at any name in its checkout, so the old sessions migration's
+  `rm -rf`, `--prevent`'s append to `allowed-hostnames`, `--custom`'s template copy and
+  `$EDITOR`, the permission sweep of `.claude`, the restart request's read and removal, and the
+  reads of `allowed-hostnames` and the project supervisor could each act on a host file the
+  container chose. Each now goes through the Go front's new `--checkout-file` question, which
+  opens the file in an `os.Root` of the checkout: a link at the name is refused (or removed as
+  the link it is), and a directory linked out of the checkout is never followed.
+- `ccy --custom`'s "edit manually" edits a private copy of the Dockerfile and writes it back
+  when the editor exits 0; an editor that fails leaves the file as it was.
+- The semgrep rule `ccy-host-checkout-path-by-name` holds the class in bash, beside the Go rule
+  `project_checkout_path_seam`.
+- The image is unchanged: none of the Go commands built into it uses these packages.
+
 ## 3.124.129 — container 2.84.111
 
 - A word ending in `;` is handed to tmux as a word, never as the end of a tmux command (Plan

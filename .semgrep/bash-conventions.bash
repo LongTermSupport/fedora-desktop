@@ -745,7 +745,7 @@ plan_ansible_adhoc localhost -m ansible.builtin.copy -a "$args" 2>&1 | tee "$log
 # --- ccy-host-applies-checkout-config ---
 fixture_mounts() {
     local mounts_file
-    # ruleid: ccy-host-applies-checkout-config
+    # ruleid: ccy-host-applies-checkout-config, ccy-host-checkout-path-by-name
     mounts_file=".claude/ccy/mounts"
     mapfile -t lines <"$mounts_file"
     # ok: ccy-host-applies-checkout-config
@@ -755,7 +755,7 @@ fixture_mounts() {
 }
 
 fixture_last_launch() {
-    # ruleid: ccy-host-applies-checkout-config
+    # ruleid: ccy-host-applies-checkout-config, ccy-host-checkout-path-by-name
     cat >.claude/ccy/.last-launch.conf <<<"LAST_NETWORK=\"x\""
     # ruleid: ccy-host-applies-checkout-config
     local config_file="$1/.last-launch.conf"
@@ -877,4 +877,65 @@ fixture_tmux_command_word() {
     echo "tmux session '$name': F12 then Detach leaves it running." >&2
     # ok: tmux-command-word-unescaped
     ccy_tmux attach-session -t "=$name"
+}
+
+# --- ccy-host-checkout-path-by-name ---
+fixture_checkout_path_by_name() {
+    # ruleid: ccy-host-checkout-path-by-name
+    rm -rf .claude/ccy/sessions
+    # ruleid: ccy-host-checkout-path-by-name
+    session_count=$(find .claude/ccy/sessions -mindepth 1 -maxdepth 1 -type d | wc -l)
+    # ruleid: ccy-host-checkout-path-by-name
+    [ -f ".claude/ccy/config.json" ] && rm -f .claude/ccy/config.json
+    # ruleid: ccy-host-checkout-path-by-name
+    local allowed_file=".claude/ccy/allowed-hostnames"
+    # ruleid: ccy-host-checkout-path-by-name
+    local state_dir="$PWD/.claude"
+    # ruleid: ccy-host-checkout-path-by-name
+    ccy_lifecycle_check_supervisor "${PWD}/.claude/ccy/claude-supervise.py"
+    # ruleid: ccy-host-checkout-path-by-name
+    custom_dockerfile "$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+    # ruleid: ccy-host-checkout-path-by-name
+    n=${#list[@]}; cp "$template" "$dir/.claude/ccy/Dockerfile"
+    # ruleid: ccy-host-checkout-path-by-name
+    printf '%s\n' "$line" >".claude/ccy/allowed-hostnames"
+    # ruleid: ccy-host-checkout-path-by-name
+    done | awk -v root="$PWD/" '{ print }'
+    # ok: ccy-host-checkout-path-by-name
+    "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-tree .claude/ccy/sessions
+    # ok: ccy-host-checkout-path-by-name
+    "$SCRIPT_DIR/claude-yolo" --checkout-files "$PWD" gitignore
+    # ok: ccy-host-checkout-path-by-name
+    if [ -d ".claude/ccy/sessions" ] && [ -z "$x" ]; then :; fi
+    # ok: ccy-host-checkout-path-by-name
+    if [[ ! -f .claude/ccy/Dockerfile ]] || [ -L "$PWD/.claude" ]; then :; fi
+    # ok: ccy-host-checkout-path-by-name
+    [[ "$path" == *"/.claude/ccy" ]] && :
+    # ok: ccy-host-checkout-path-by-name
+    git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files .claude/ccy
+    # ok: ccy-host-checkout-path-by-name
+    echo "  Kept .claude/ccy/ — $rmdir_result" >&2
+    # ok: ccy-host-checkout-path-by-name
+    rmdir_result=x && echo "✓ Removed .claude/ccy/config.json"
+    # ok: ccy-host-checkout-path-by-name
+    printf '%s\n' "" "This project has CCY disabled via:" \
+        "  .claude/ccy/allowed-hostnames  (contains 'never')" >&2
+    # ok: ccy-host-checkout-path-by-name
+    printf '%s/.claude/ccy/projects/-workspace\n' "$dir"
+    # ok: ccy-host-checkout-path-by-name
+    printf 'no supervisor (%s; see above).\n' "$PWD/.claude/ccy/claude-supervise.py" >&2
+    # ruleid: ccy-host-checkout-path-by-name
+    printf '%s\n' never | tee -a "$PWD/.claude/ccy/allowed-hostnames"
+    # ok: ccy-host-checkout-path-by-name
+    exec "$script_path" "Read .claude/ccy/Dockerfile - it has instructions for you."
+    # ok: ccy-host-checkout-path-by-name
+    wrapper="python3 /workspace/.claude/ccy/claude-supervise.py --arm --"
+    # ok: ccy-host-checkout-path-by-name
+    mounts+=(-v "$copy:/workspace/.claude/ccy/ccy.env.local:ro")
+    # ok: ccy-host-checkout-path-by-name
+    approve="ccy-teams approve dockerfile $PWD"
+    # a comment naming .claude/ccy/sessions and "$PWD/.claude" is not code
+    cat <<PROMPT
+mkdir -p .claude/ccy
+PROMPT
 }

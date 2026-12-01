@@ -202,25 +202,24 @@ ccy_lifecycle_validate_options() {
         return 1
     fi
     if ccy_lifecycle_requested && [[ -z "${CCY_CLAUDE_WRAPPER:-}" ]]; then
-        ccy_lifecycle_check_supervisor "$PWD/.claude/ccy/claude-supervise.py" || return 1
+        ccy_lifecycle_check_supervisor || return 1
     fi
 }
 
-# ccy_lifecycle_check_supervisor <path> — status 1 with a message unless the project's supervisor
-# takes --plugin at the plugin API major ccy_lifecycle.py declares. Run on the host before any
-# prompt, so the file is READ, never executed: the host runs no project code. A wrapper the host
-# names in CCY_CLAUDE_WRAPPER is not this file, so the entrypoint judges that one.
+# ccy_lifecycle_check_supervisor — status 1 with a message unless the project's supervisor
+# (.claude/ccy/claude-supervise.py) takes --plugin at the plugin API major ccy_lifecycle.py
+# declares. Run on the host before any prompt, so the file is READ, never executed: the host runs
+# no project code, and reads it only through the front's os.Root (F26), as a container can put a
+# link there. A wrapper the host names in CCY_CLAUDE_WRAPPER is not this file, so the entrypoint
+# judges that one.
 ccy_lifecycle_check_supervisor() {
-    local path="${1:?}" major
-    if [[ ! -f "$path" ]]; then
-        printf 'ERROR: --max-age, --run-for and --until are carried out by the supervisor, and this project has no hooks-daemon supervisor (%s).\n' "$path" >&2
+    local text major
+    if ! text=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" read .claude/ccy/claude-supervise.py); then
+        printf 'ERROR: --max-age, --run-for and --until are carried out by the supervisor, and this project has no hooks-daemon supervisor it can read (%s; why, above, when it is there).\n' "$PWD/.claude/ccy/claude-supervise.py" >&2
         printf '  Install the hooks daemon in this project, or drop the option.\n' >&2
         return 1
     fi
-    if ! major=$(awk '/^_PLUGIN_API_MAJOR = [0-9]+$/ {print $3; exit}' "$path"); then
-        printf 'ERROR: could not read the project supervisor at %s.\n' "$path" >&2
-        return 1
-    fi
+    major=$(awk '/^_PLUGIN_API_MAJOR = [0-9]+$/ {print $3; exit}' <<<"$text") || return 1
     if [[ -z "$major" ]]; then
         printf 'ERROR: this project'"'"'s supervisor predates the plugin API that --max-age, --run-for and --until need.\n' >&2
         printf '  upgrade the hooks daemon in this project to a release with the supervisor plugin API, or drop the option.\n' >&2

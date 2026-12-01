@@ -243,6 +243,11 @@ var dynamicNames = []allowance{
 		reason: "wsi-stop-grace, wsi-setting or wsi-resolve-model, run from the directory the wsi binary is in",
 	},
 	{
+		pkg:    "internal/ccylaunch",
+		fn:     "Front.editCheckoutFile",
+		reason: "the person's $EDITOR (vi when unset), run on a private copy of a checkout file by ccy --custom; never an owned program",
+	},
+	{
 		pkg:    "internal/open",
 		fn:     "run.runHandler",
 		reason: "the terminal handler the person chose for a file (a viewer, pager, editor or player from open's table, or $VISUAL/$EDITOR) and its pager; never an owned program",

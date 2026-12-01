@@ -1999,6 +1999,42 @@ escapes every word.
 **Not caught.** tmux run through a variable, an unquoted expansion, and a word escaped into a
 variable before the call (the rule cannot see that it was).
 
+### ccy-host-checkout-path-by-name
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under `files/` and
+`scripts/` but not test suites or `entrypoint.sh` (which runs in the container): `.claude/ccy` or
+`$PWD/` at the start of a word, quoted or not, on a line that is not a comment. Not judged: a
+message (`echo`, `printf`, `print_*` up to a redirection, pipe or the end of the logical line; a
+string appended with `+=`), a heredoc, an existence test (`[ -f X ]`), a comparison (`== X`), a
+`git ls-files` or `check-ignore` pathspec, a line asking the front (`--checkout-file`,
+`--checkout-files`, `--env-local-copy`, `checkout-pin`), and the container's own
+`/workspace/.claude/ccy`. The rule is `languages: [generic]`, so a file semgrep's bash grammar
+cannot parse is still read. The Go half is `project_checkout_path_seam`
+([GoProjectRules.md](GoProjectRules.md)).
+
+**Why.** Class "host code names a checkout file by path, so a planted link redirects it" (Plan
+00266 security review, finding 10). A container can put a link at any name in its checkout, at
+any time, so a host `rm -rf`, append, copy, editor, chmod sweep or read by path can act on a host
+file the container chose. Red at `ea9e78073` on exactly: `claude-yolo:484, 506, 509, 516` (the
+sessions migration), `:1129, 1130` (`--prevent`), `:1170, 1176` (`--custom`/`--custom-docker`
+handing `.claude/ccy` to `dockerfile-custom.bash`, which copied and edited the Dockerfile there),
+`:2258` (the `.claude` chmod sweep), `:3652, 3760` (the restart request),
+`lib/common.bash:603` (`allowed-hostnames`), `lib/restart-request.bash:34`,
+`lib/session-lifecycle.bash:205` (the supervisor read) and
+`scripts/git-hooks/lib/ccy-image-source-paths.bash:58` (an awk prefix, no file; rewritten).
+
+**How to fix.** Ask the front: `"$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" VERB REL`
+(F26 in `internal/ccylaunch/checkoutop.go`: `read`, `copy-out`, `put`, `edit`, `ensure-line`,
+`remove`, `remove-dir`, `remove-tree`, `count-dirs`, `private-modes`), which acts through an
+`os.Root` of the checkout (`internal/checkoutpin` C1-C8): a link at the name is refused or
+removed as a link, and a directory linked out of the checkout is never followed.
+
+**Not caught.** A path inside a quoted string after a space (prose, such as a prompt handed to
+claude), a path built from pieces or held in a variable assigned elsewhere, and a message
+redirected into the checkout. `files/home/.local/bin/ccdt` binds a checkout's `.claude/ccy`
+found through `${dir}/.claude/ccy` existence tests, which the rule does not judge; it is open,
+for the owner to decide (see Plan 00266 `subagent-reports/261201-sec-bash10.md`).
+
 ### ready-wait-ignores-child-exit
 
 **What it is.** A loop that waits for a process this code started to become ready,

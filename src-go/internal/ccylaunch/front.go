@@ -167,6 +167,8 @@
 //     (exit 1 when none can be read, the screen left all the same); not a terminal, the text
 //     byte for byte. Any argument is exit 64. Answered under CCY_LEGACY too: the bash's token
 //     flows pipe a token through it.
+//   - F25 and F26 (checkoutfiles.go, checkoutop.go): the checkout files the bash reads, writes,
+//     binds and removes, each through an os.Root of the checkout.
 //
 // Intended divergences from the bash, where it only replicated incidental behaviour that the
 // goldens (C locale, UTC, a pinned clock) do not exercise; each goes when the bash retires:
@@ -305,6 +307,9 @@ type Front struct {
 	Pause func(time.Duration)
 	// Closer closes the sessions --stop names (F23); sessclose over Runner when nil.
 	Closer sessclose.Closing
+	// Foreground runs the person's editor on a checkout file's copy (F26 edit); execx.OS when
+	// nil.
+	Foreground execx.Foregrounder
 }
 
 // launcher is what the front read of the bash launcher beside it.
@@ -396,6 +401,7 @@ var bashQuestions = map[string]func(Front, context.Context) term.ExitCode{
 	launchNetworkFlag:  func(f Front, _ context.Context) term.ExitCode { return f.launchNetwork() },
 	envLocalCopyFlag:   func(f Front, _ context.Context) term.ExitCode { return f.envLocalCopy() },
 	checkoutFilesFlag:  func(f Front, _ context.Context) term.ExitCode { return f.checkoutFiles() },
+	checkoutFileFlag:   func(f Front, _ context.Context) term.ExitCode { return f.checkoutFile() },
 }
 
 // flagKind is the run the front answers itself, or flagNone.

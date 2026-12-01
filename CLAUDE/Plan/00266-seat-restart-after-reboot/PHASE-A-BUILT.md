@@ -80,3 +80,12 @@ From [the Phase A security review](subagent-reports/261126-phase-a-security-revi
   code and pass now.
 - [x] ✅ **Finding 12** (LOW, parser divergence on `--`). `ccyReplayRefusal` refuses a value
   flag followed by `--`, as the launcher's loop reads `--` first.
+- [x] ✅ **Finding 10** (the detector class too narrow), bash half; report
+  [subagent-reports/261201-sec-bash10.md](subagent-reports/261201-sec-bash10.md) (ccy
+  3.124.130). Class "host code names a checkout file by path, so a planted link redirects it".
+  The semgrep rule `ccy-host-checkout-path-by-name` was red at `ea9e78073` on fifteen lines:
+  the sessions migration, `--prevent`, `--custom`/`--custom-docker`, the `.claude` chmod
+  sweep, the restart request, the `allowed-hostnames` and supervisor reads, and an awk prefix
+  in `ccy-image-source-paths.bash`. Each now asks the front's `--checkout-file` (F26), which
+  acts through an `os.Root` (`checkoutpin` C4-C8). Left for the owner: `ccdt`'s bind of a
+  checkout's `.claude/ccy`, which no race-free fix keeps as it is.

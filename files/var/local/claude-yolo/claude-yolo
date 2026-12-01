@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.129"  # Container 2.84.111: a word ending in ';' reaches tmux as a word; the history is in docs/ccy-changelog.md.
+CCY_VERSION="3.124.130"  # Container 2.84.111: the host reaches checkout files only through an os.Root; the history is in docs/ccy-changelog.md.
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -481,7 +481,9 @@ fi
 # keeps them without asking: keeping is the answer that changes nothing, and if they are still
 # here the person gave that answer when the session was launched.
 if [ -d ".claude/ccy/sessions" ] && [ -z "$CCY_RESTART_RELAUNCH_SESSION" ]; then
-    session_count=$(find .claude/ccy/sessions -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)  # FAIL-FAST-OK: wc always yields a number, and 0 means "no migration needed" — the safe default
+    # A container can put a link at any of these names, so each is counted and removed only
+    # through the front's os.Root (F26, Plan 00266 review finding 10).
+    session_count=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" count-dirs .claude/ccy/sessions) || exit 1
     if [ "$session_count" -gt 0 ]; then
         printf '\n%s\n' "════════════════════════════════════════════════════════════════════════════════"
         echo "Migration: Old session directories detected"
@@ -503,17 +505,16 @@ if [ -d ".claude/ccy/sessions" ] && [ -z "$CCY_RESTART_RELAUNCH_SESSION" ]; then
         fi
         case "$remove_sessions" in
             y|Y|yes|Yes)
-                rm -rf .claude/ccy/sessions
+                "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-tree .claude/ccy/sessions || exit 1
                 echo "✓ Removed .claude/ccy/sessions/"
                 # Also remove config.json if it exists (session config)
-                [ -f ".claude/ccy/config.json" ] && rm -f .claude/ccy/config.json && echo "✓ Removed .claude/ccy/config.json"
-                # Remove .claude/ccy if empty. `rmdir` refuses a non-empty
-                # directory by design, so it IS the emptiness test — asking `ls`
-                # first only added a path on which "could not list the directory"
-                # was indistinguishable from "the directory is empty", and then
-                # rmdir ran anyway on that guess.
+                if [ -f ".claude/ccy/config.json" ]; then "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/config.json || exit 1; echo "✓ Removed .claude/ccy/config.json"; fi
+                # Remove .claude/ccy if empty. remove-dir refuses a non-empty
+                # directory by design, so it IS the emptiness test — asking for a
+                # listing first only added a path on which "could not list the
+                # directory" was indistinguishable from "the directory is empty".
                 if [ -d ".claude/ccy" ]; then
-                    if rmdir_result=$(rmdir .claude/ccy 2>&1); then
+                    if rmdir_result=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-dir .claude/ccy 2>&1); then
                         echo "✓ Removed empty .claude/ccy/"
                     else
                         echo "  Kept .claude/ccy/ — $rmdir_result"
@@ -1126,17 +1127,16 @@ fi
 
 # Handle prevent mode: disable CCY for this project folder
 if [ "$PREVENT_MODE" = true ]; then
-    allowed_file=".claude/ccy/allowed-hostnames"
-    mkdir -p ".claude/ccy"
-    if grep -qx "never" "$allowed_file" 2>/dev/null; then
-        echo "CCY is already disabled for this project ($allowed_file already contains 'never')."
+    # Read and appended only through the front's os.Root (F26): a container can put a link here.
+    prevent_state=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" ensure-line .claude/ccy/allowed-hostnames never) || exit 1
+    if [ "$prevent_state" = present ]; then
+        echo "CCY is already disabled for this project (.claude/ccy/allowed-hostnames already contains 'never')."
     else
-        echo "never" >> "$allowed_file"
         echo "✓ CCY disabled for this project."
-        echo "  Written 'never' to $allowed_file"
+        echo "  Written 'never' to .claude/ccy/allowed-hostnames"
         echo ""
         echo "To re-enable CCY, remove or edit that file:"
-        echo "  rm $allowed_file"
+        echo "  rm .claude/ccy/allowed-hostnames"
     fi
     exit 0
 fi
@@ -1167,13 +1167,13 @@ fi
 
 # Handle custom mode (doesn't need SSH/GH setup)
 if [ "$CUSTOM_MODE" = true ]; then
-    custom_dockerfile "$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+    custom_dockerfile "$CCY_LAUNCHER_PATH" "ccy"
     exit 0
 fi
 
 # Handle custom-docker mode (AI-guided Dockerfile creation)
 if [ "$CUSTOM_DOCKER_MODE" = true ]; then
-    create_dockerfile_guided "$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+    create_dockerfile_guided "$CCY_LAUNCHER_PATH" "ccy"
     exit 0
 fi
 
@@ -2252,28 +2252,22 @@ repair_project_state_permissions() {
     # repair, so this must run on every launch. Do not "optimise" it away once
     # the umask has shipped.
     #
-    # Widening to $PWD/.claude is safe for git: git records only the execute bit
+    # Widening to the whole .claude is safe for git: git records only the execute bit
     # (100644 vs 100755), so clearing group/other read bits produces no diff on
     # tracked files.
-    local state_dir="$PWD/.claude"
-    [ -d "$state_dir" ] || return 0
-
-    local offenders
-    # -perm /077 = any group or other bit set, so a repaired store matches
-    # nothing and this is a no-op on every subsequent launch.
-    # -type f/-type d excludes symlinks deliberately: chmod on a symlink applies
-    # to its target, which may lie outside this tree.
-    offenders="$(find "$state_dir" \( -type f -o -type d \) -perm /077 -print | wc -l)"
-    [ "$offenders" -gt 0 ] || return 0
-
-    # `chmod go=` clears group/other and leaves OWNER bits alone. A blanket
-    # `chmod 600` here would strip the execute bit from every plugin and skill
-    # script in the tree.
-    if find "$state_dir" \( -type f -o -type d \) -perm /077 -exec chmod go= {} +; then
-        echo "✓ State permissions: repaired $offenders owner-only (was group/other-readable)"
-    else
-        echo "⚠ State permissions: repair of $offenders entr(ies) under $state_dir failed." >&2
-        echo "  Session state there is readable by other local users. Continuing." >&2
+    #
+    # The front walks and changes the tree through an os.Root of the checkout (F26,
+    # private-modes): group and other bits cleared, owner bits kept (so plugin and skill
+    # scripts stay executable), links neither followed nor changed. A container can swap
+    # any directory here for a link between a find and its chmod, so the shell never walks it.
+    local repaired
+    if ! repaired=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" private-modes .claude); then
+        echo "⚠ State permissions: the repair under .claude failed (above)." >&2
+        echo "  Session state there may be readable by other local users. Continuing." >&2
+        return 0
+    fi
+    if [ "$repaired" -gt 0 ]; then
+        echo "✓ State permissions: repaired $repaired owner-only (was group/other-readable)"
     fi
 }
 repair_project_state_permissions
@@ -3649,24 +3643,29 @@ fi
 # fresh launcher. Anything that stops the restart from happening exits non-zero with the
 # reason on stderr; it never falls back to relaunching on an old image or a guessed session.
 ccy_handle_restart_exit() {
-    local request_file="$PWD/$CCY_RESTART_REQUEST_REL"
-    local session_id="" read_rc=0
-    session_id=$(ccy_restart_request_read "$request_file") || read_rc=$?
+    local request_copy session_id="" read_rc=0
+    # The container writes the request, so it can put a link at it or above it: the front copies
+    # it out through an os.Root (F26, a link refused), and the private copy is what is judged.
+    if request_copy=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" copy-out .claude/ccy/state/restart-request.json "${CONFIG_TEMP:?}"); then
+        session_id=$(ccy_restart_request_read "$request_copy") || read_rc=$?
+    else
+        read_rc=1
+    fi
     case "$read_rc" in
     0) ;;
     2)
-        echo "The container exited with status $CCY_RESTART_EXIT_STATUS but left no restart request at $CCY_RESTART_REQUEST_REL, so this is not a restart. Exiting with that status." >&2
+        echo "The container exited with status $CCY_RESTART_EXIT_STATUS but left no restart request at .claude/ccy/state/restart-request.json, so this is not a restart. Exiting with that status." >&2
         return 0
         ;;
     *)
-        ccy_restart_request_discard "$request_file" || exit 1
+        "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/state/restart-request.json || exit 1
         echo "The container exited with status $CCY_RESTART_EXIT_STATUS with an unusable restart request (discarded), so this is not a restart. Exiting with that status." >&2
         return 0
         ;;
     esac
 
     # Consume the request before acting on it: whatever happens next, it cannot loop.
-    ccy_restart_request_discard "$request_file" || exit 1
+    "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/state/restart-request.json || exit 1
 
     # The relaunch runs with nobody at the keyboard. A key passphrase is the one choice its
     # arguments cannot carry, so a key that needs one stops the restart here, before the
@@ -3757,7 +3756,7 @@ ccy_handle_restart_exit() {
 }
 
 # A request file left by an earlier run must never be mistaken for this run's.
-ccy_restart_request_discard "$PWD/$CCY_RESTART_REQUEST_REL" || exit 1
+"$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/state/restart-request.json || exit 1
 
 # Resolve a relative deadline against NOW, after every prompt, and give this container its
 # launch id (lib/session-lifecycle.bash).

@@ -12,13 +12,11 @@
 # command's environment (GH_TOKEN="${GH_TOKEN:-}" exec ...), as the caller's export did.
 
 # Function to create/update custom Dockerfile for project
-# Args: $1 = script_path (the launcher to re-run: CCY_LAUNCHER_PATH, the program that started this launch), $2 = project_subdir (".claude/ccy"), $3 = tool_name (for display)
+# Args: $1 = script_path (the launcher to re-run: CCY_LAUNCHER_PATH, the program that started this launch), $2 = tool_name (for display)
 custom_dockerfile() {
     local script_path="$1"
-    local project_subdir="$2"
-    local tool_name="$3"
+    local tool_name="$2"
     local custom_dir="$DOCKERFILE_DIR/custom-dockerfiles"
-    local project_dockerfile="$project_subdir/Dockerfile"
 
     echo ""
     echo "════════════════════════════════════════════════════════════════════════════════"
@@ -27,8 +25,8 @@ custom_dockerfile() {
     echo ""
 
     # Check if project already has a Dockerfile
-    if [ -f "$project_dockerfile" ]; then
-        echo "Found existing Dockerfile: $project_dockerfile"
+    if [ -f .claude/ccy/Dockerfile ]; then
+        echo "Found existing Dockerfile: .claude/ccy/Dockerfile"
         echo ""
         echo "Options:"
         echo "  1) Use Claude to customize it (launches $tool_name)"
@@ -46,10 +44,12 @@ custom_dockerfile() {
                     # Launch tool with customization prompt
                     echo "Launching Claude Code to help customize your Dockerfile..."
                     echo ""
-                    GH_TOKEN="${GH_TOKEN:-}" exec "$script_path" "Read $project_subdir/Dockerfile - it has instructions for you in the comments. Follow those instructions to customize this Dockerfile for the project."
+                    GH_TOKEN="${GH_TOKEN:-}" exec "$script_path" "Read .claude/ccy/Dockerfile - it has instructions for you in the comments. Follow those instructions to customize this Dockerfile for the project."
                     ;;
                 2)
-                    ${EDITOR:-vi} "$project_dockerfile"
+                    # $EDITOR on a private copy, written back through the front's os.Root (F26):
+                    # a container can put a link at the checkout's name.
+                    "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" edit .claude/ccy/Dockerfile || exit 1
                     echo "✓ Dockerfile edited"
                     echo ""
                     echo "Run '$tool_name --rebuild' to rebuild with changes"
@@ -142,12 +142,9 @@ custom_dockerfile() {
     echo "Selected: $template_name"
     echo ""
 
-    # Create project subdir if needed
-    mkdir -p "$project_subdir"
-
-    # Copy template
-    cp "$selected_template" "$project_dockerfile"
-    echo "✓ Created: $project_dockerfile"
+    # Copy the template in through the front's os.Root (F26), which makes the directory
+    "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" put .claude/ccy/Dockerfile "$selected_template" || exit 1
+    echo "✓ Created: .claude/ccy/Dockerfile"
     echo ""
 
     # Offer Claude-assisted customization
@@ -165,10 +162,12 @@ custom_dockerfile() {
             1)
                 echo "Launching Claude Code to help customize..."
                 echo ""
-                GH_TOKEN="${GH_TOKEN:-}" exec "$script_path" "Read $project_subdir/Dockerfile - it has instructions for you in the comments. Follow those instructions to customize this Dockerfile for the project."
+                GH_TOKEN="${GH_TOKEN:-}" exec "$script_path" "Read .claude/ccy/Dockerfile - it has instructions for you in the comments. Follow those instructions to customize this Dockerfile for the project."
                 ;;
             2)
-                ${EDITOR:-vi} "$project_dockerfile"
+                # $EDITOR on a private copy, written back through the front's os.Root (F26):
+                # a container can put a link at the checkout's name.
+                "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" edit .claude/ccy/Dockerfile || exit 1
                 echo "✓ Dockerfile edited"
                 echo ""
                 echo "Run '$tool_name --rebuild' to build, then '$tool_name' to start"
@@ -195,10 +194,9 @@ custom_dockerfile() {
 }
 
 # Generate comprehensive prompt for creating a new Dockerfile
-# Args: $1 = project_subdir, $2 = tool_name
+# Args: $1 = tool_name
 get_dockerfile_creation_prompt() {
-    local project_subdir="$1"
-    local tool_name="$2"
+    local tool_name="$1"
     local base_image="claude-yolo:latest"
     local rebuild_cmd="$tool_name --rebuild"
 
@@ -407,15 +405,15 @@ PROMPT_EOF
     # Output the exact paths clearly
     cat << PATHS_EOF
 **IMPORTANT: Exact file path for this project:**
-- Directory: \`$project_subdir\`
-- Dockerfile: \`$project_subdir/Dockerfile\`
+- Directory: \`.claude/ccy\`
+- Dockerfile: \`.claude/ccy/Dockerfile\`
 
 1. **Create directory** if needed:
    \`\`\`bash
-   mkdir -p $project_subdir
+   mkdir -p .claude/ccy
    \`\`\`
 
-2. **Write Dockerfile** to \`$project_subdir/Dockerfile\`
+2. **Write Dockerfile** to \`.claude/ccy/Dockerfile\`
 
 PATHS_EOF
 
@@ -489,7 +487,7 @@ PROMPT_EOF
     cat << NEXTSTEPS_EOF
 \`\`\`
 ════════════════════════════════════════════════════════════════════════════════
-✓ Dockerfile created and validated: $project_subdir/Dockerfile
+✓ Dockerfile created and validated: .claude/ccy/Dockerfile
 ════════════════════════════════════════════════════════════════════════════════
 
 NEXT STEPS:
@@ -502,12 +500,12 @@ It will automatically rebuild only when Dockerfile changes.
 
 MODIFY LATER:
   • $tool_name --custom-docker    (guided creation/update workflow)
-  • vim $project_subdir/Dockerfile  (manual editing)
+  • vim .claude/ccy/Dockerfile  (manual editing)
 
 SAVE AS TEMPLATE (Optional):
   You can save this Dockerfile as a template for future projects:
 
-  sudo cp $project_subdir/Dockerfile \\
+  sudo cp .claude/ccy/Dockerfile \\
     /opt/claude-yolo/custom-dockerfiles/Dockerfile.example-<name>
 
   Templates in that directory are never overwritten and appear in the
@@ -555,11 +553,9 @@ PROMPT_EOF
 }
 
 # Generate prompt for analyzing and improving existing Dockerfile
-# Args: $1 = project_subdir, $2 = tool_name
+# Args: $1 = tool_name
 get_dockerfile_improvement_prompt() {
-    local project_subdir="$1"
-    local tool_name="$2"
-    local dockerfile_path="$project_subdir/Dockerfile"
+    local tool_name="$1"
     local rebuild_cmd="$tool_name --rebuild"
 
     cat << 'PROMPT_EOF'
@@ -570,7 +566,7 @@ You are helping the user improve an existing custom Dockerfile for ccy.
 ## YOUR MISSION
 
 PROMPT_EOF
-    echo "1. **Read the current Dockerfile** at ${dockerfile_path}"
+    echo "1. **Read the current Dockerfile** at .claude/ccy/Dockerfile"
     cat << 'PROMPT_EOF'
 2. **Investigate the project** to understand current and potential needs
 3. **Analyze the Dockerfile** for:
@@ -590,7 +586,7 @@ PROMPT_EOF
 ### Step 1: Read and Analyze
 
 PROMPT_EOF
-    echo "Read ${dockerfile_path} and understand:"
+    echo "Read .claude/ccy/Dockerfile and understand:"
     cat << 'PROMPT_EOF'
 - What tools are currently installed?
 - What versions are specified?
@@ -661,7 +657,7 @@ After updating:
 ```
 ════════════════════════════════════════════════════════════════════════════════
 PROMPT_EOF
-    echo "✓ Dockerfile updated: ${dockerfile_path}"
+    echo "✓ Dockerfile updated: .claude/ccy/Dockerfile"
     cat << 'PROMPT_EOF'
 ════════════════════════════════════════════════════════════════════════════════
 
@@ -695,12 +691,10 @@ PROMPT_EOF
 }
 
 # Guided Dockerfile creation with comprehensive AI planning
-# Args: $1 = script_path (the launcher to re-run: CCY_LAUNCHER_PATH, the program that started this launch), $2 = project_subdir (".claude/ccy"), $3 = tool_name (for display)
+# Args: $1 = script_path (the launcher to re-run: CCY_LAUNCHER_PATH, the program that started this launch), $2 = tool_name (for display)
 create_dockerfile_guided() {
     local script_path="$1"
-    local project_subdir="$2"
-    local tool_name="$3"
-    local project_dockerfile="$project_subdir/Dockerfile"
+    local tool_name="$2"
 
     echo ""
     echo "════════════════════════════════════════════════════════════════════════════════"
@@ -709,8 +703,8 @@ create_dockerfile_guided() {
     echo ""
 
     # Check if Dockerfile already exists
-    if [ -f "$project_dockerfile" ]; then
-        echo "Found existing Dockerfile: $project_dockerfile"
+    if [ -f .claude/ccy/Dockerfile ]; then
+        echo "Found existing Dockerfile: .claude/ccy/Dockerfile"
         echo ""
         echo "Options:"
         echo "  1) Analyze and propose improvements (AI investigates current setup)"
@@ -727,7 +721,7 @@ create_dockerfile_guided() {
                     # Analyze existing Dockerfile
                     echo "Launching Claude Code to analyze your Dockerfile..."
                     echo ""
-                    GH_TOKEN="${GH_TOKEN:-}" exec "$script_path" --prompt "$(get_dockerfile_improvement_prompt "$project_subdir" "$tool_name")"
+                    GH_TOKEN="${GH_TOKEN:-}" exec "$script_path" --prompt "$(get_dockerfile_improvement_prompt "$tool_name")"
                     ;;
                 2)
                     # Start fresh
@@ -770,7 +764,7 @@ create_dockerfile_guided() {
     # Launch with comprehensive prompt
     echo "Launching Claude Code..."
     echo ""
-    GH_TOKEN="${GH_TOKEN:-}" exec "$script_path" --prompt "$(get_dockerfile_creation_prompt "$project_subdir" "$tool_name")"
+    GH_TOKEN="${GH_TOKEN:-}" exec "$script_path" --prompt "$(get_dockerfile_creation_prompt "$tool_name")"
 }
 
 # Export functions
