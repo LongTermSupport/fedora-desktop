@@ -154,6 +154,33 @@ func (b *Bucket) Take(l Limits, nowMs int64) bool {
 	return true
 }
 
+// credit is the bucket's credit at now, refilled and capped as Take does, without changing it.
+func (b Bucket) credit(l Limits, nowMs int64) int64 {
+	c := b.Credit
+	if nowMs > b.AtMs {
+		c += (nowMs - b.AtMs) * l.SendPerMinute
+	}
+	return min(c, l.SendBurst*msPerMinute)
+}
+
+// Held is the whole tokens the bucket holds at now: the sends Take would admit at once.
+func (b Bucket) Held(l Limits, nowMs int64) int64 {
+	return b.credit(l, nowMs) / msPerMinute
+}
+
+// Until is how long from now until the bucket holds n tokens, so Take admits n sends at once
+// then; false for n past the burst, which it never holds.
+func (b Bucket) Until(l Limits, n, nowMs int64) (int64, bool) {
+	if n > l.SendBurst {
+		return 0, false
+	}
+	need := n*msPerMinute - b.credit(l, nowMs)
+	if need <= 0 {
+		return 0, true
+	}
+	return (need + l.SendPerMinute - 1) / l.SendPerMinute, true
+}
+
 // DuplicateKey is A 11.2's duplicate identity: the verb or kind, the reference, the `re`, the
 // distinct addressees sorted, and the SHA-256 of the free text (empty for a ping, whose text
 // is empty). Absent values are empty strings.

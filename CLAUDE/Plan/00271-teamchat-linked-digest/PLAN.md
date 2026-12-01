@@ -64,8 +64,9 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   `digestLines`) gives each waiting question its permalink to the question's thread
   (`https://matrix.to/#/<questions room id>/<question event id>?via=<server>`), its number,
   headline and age; no question text beyond the headline. Test first. The report follows the
-  coordinator skill's shape: a bold headline, one ❓ line per question with its link as a
-  CommonMark autolink (teamchat's markdown has no linkify), and "Answer each in its thread" last.
+  coordinator skill's shape: a bold headline, one ❓ line per question with its link behind the
+  words "open thread" (`[open thread](<link>)`, so no id shows; teamchat's markdown has no
+  linkify), and "Answer each in its thread" last.
 - [x] ✅ **Task 2.2**: Parts, never cuts: the digest splits into numbered parts (`1/N`), each within
   the report body limit (`proto.MaxReportBody`), at line boundaries, replacing today's
   `and K more` cut; a single over-long line is refused naming the question. Tests at the boundary.
@@ -75,13 +76,26 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   it, and the skill asks for one at least once a day while anything waits: an unchanged set is
   exactly the reminder that daily post exists to give, so skipping it would defeat it. The room is
   already guarded: nothing waiting posts nothing, an identical part within a minute is refused
-  `duplicate`, and every part spends the team's `report_per_hour` (6). A digest whose parts the
-  hour's allowance cannot take is refused before any part is posted (14 report-rate), and one of
-  more parts than the hour allows at all is 10 body, so the room never holds half a digest from
-  a refusal the verb could foresee. No state is added to the store for it.
+  `duplicate`, and every part spends the team's `report_per_hour` (6). Before the first part,
+  every part's admission (the report window, the duplicate window and the send bucket) is run in
+  order over a copy of the store (`engine.admitsAll`), so a digest some part of which a limit
+  would refuse is refused whole (14 report-rate, 14 rate, 15 duplicate), and one of more parts
+  than the hour or `send_burst` allows at all is 10 body: the room never holds half a digest
+  from a refusal the verb could foresee (Task 2.5). No state is added to the store for it.
 - [x] ✅ **Task 2.4**: The help text, records and exit classes follow the existing verbs; the
   teamchat skill (`skill.txt` and its plugin copy) and the coordinator skill's closing line on
   `--digest` say the digest carries links.
+- [x] ✅ **Task 2.5 (QA review 261201)**: The review's should-fix items and nits: the digest's
+  whole check covers every limit, not the report window alone (rule
+  `project_multipart_send_unchecked`, CLAUDE/GoProjectRules.md); the HTML each line's link
+  reaches the human in is tested; the link sits behind "open thread"; Plan 00209
+  DESIGN-questions-v2.md 2.6 describes the parts; the dropped goals are journalled (Task 2.6,
+  Task 3.3); the wait figure and the "(not posted yet)" line are tested. Report:
+  `subagent-reports/261201-review-fixes.md`.
+- [ ] ⬜ **Task 2.6**: `teamchat link '<id>'` prints the `matrix.to` permalink of a message this
+  member can see (its room from the id's record, the team's server as `via`, encoded as the
+  digest encodes it). Dropped by the 19:31Z revision with no recorded reason, restored here
+  (journal, review fixes).
 
 ### Phase 3: the owner's checks and options
 
@@ -93,6 +107,11 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
 - [ ] ⬜ **Task 3.2 (issue item e, owner decision only)**: Record on issue #450 the owner's longer
   term option: keep Matrix for chat and carry thread-type comms, with a lifecycle (open, waiting,
   closed), in a lightweight tracker such as a self-hosted Forgejo. Nothing is built.
+- [ ] ⬜ **Task 3.3 (owner decision)**: Whether the digest groups its lines "needs you now", "can
+  wait" and "in flight", as the first version of this plan promised. Dropped by the 19:31Z
+  revision with no recorded reason; "can wait" and "in flight" need facts the question index
+  does not keep (nothing records that a seat is working on a question), so it is the owner's
+  option, not built.
 
 ### Phase 4: release and proof
 
@@ -101,15 +120,18 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   in `meta-deploy.list`; through CI to F44. Phase 1 is on F44 at `49d119aa5` (CI run
   46735316324 green), as ccy 3.124.88 / container 2.84.97 (the skill) and 3.124.89 / 2.84.98
   (the room ids) in F44's own numbering; both plays were already queued. Phase 2 is on F44 at
-  `88793fb2f` (CI run 46747039619 green), as ccy 3.124.90 / container 2.84.99.
+  `88793fb2f` (CI run 46747039619 green), as ccy 3.124.90 / container 2.84.99. F44 has no test
+  holding the plugin's skill copies to the kit's yet (`TestThePluginSkillCopiesAreTheKits`, kit
+  `text_test.go`, came with v2-smoke's `65d98f638`, Plan 00265 R17); it reaches F44 with the
+  next v2-smoke batch. Task 2.5's fixes are on v2-smoke, not yet on F44.
 - [ ] ⬜ **Task 4.2**: Proof run: after the deploy, a coordinator posts a real digest to the
   reports room following the skill; its ids are recorded here, and the owner can open each link.
 - [ ] ⬜ **Task 4.3**: `qa-reviewer` on the plan's diff.
 
 ## Success Criteria
 
-- [ ] The skill text ships to F44 (done: `49d119aa5`), and a coordinator on another team follows
-  it with no project-layer text.
+- [x] The skill text ships to F44 (`49d119aa5`).
+- [ ] A coordinator on another team follows the skill with no project-layer text.
 - [x] `teamchat status` prints every room's id and the server name (on F44 at `49d119aa5`).
 - [ ] A released teamchat posts a linked digest in numbered parts, never cut.
 - [ ] A real digest with working links.

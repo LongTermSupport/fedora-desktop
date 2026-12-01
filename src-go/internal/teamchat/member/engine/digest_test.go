@@ -59,8 +59,8 @@ func TestDigestLinksEachWaitingQuestionToItsThread(t *testing.T) {
 	lines := strings.Split(body, "\n")
 	want := []string{
 		"**Waiting on you: 2 questions**",
-		"❓ Q1 (2m): Which licence for the docs? <" + qLink(ops, qOwnEv) + ">",
-		"❓ Q2 (1m): Which licence for the docs? <" + qLink(ops, qOwnEv+100) + ">",
+		"❓ Q1 (2m): Which licence for the docs? [open thread](<" + qLink(ops, qOwnEv) + ">)",
+		"❓ Q2 (1m): Which licence for the docs? [open thread](<" + qLink(ops, qOwnEv+100) + ">)",
 		digestAsk,
 	}
 	if !slices.Equal(lines, want) {
@@ -70,6 +70,48 @@ func TestDigestLinksEachWaitingQuestionToItsThread(t *testing.T) {
 		if strings.Contains(body, text) {
 			t.Errorf("the digest carries question text %q: %q", text, body)
 		}
+	}
+}
+
+// What the human taps is the HTML: each line's link is an `<a href>` to its question's thread,
+// named in plain words, and no id is shown as text (the coordinator skill's shape, section 4).
+func TestDigestLinksEachLineInTheHTML(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	f := w.coordinating(ops)
+	waitingQuestions(t, w, f, ops, 2)
+	if d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil); d.d.Error != nil {
+		t.Fatalf("--digest = %v", d.d.Error)
+	}
+	html := sentContent(t, f, 0).Formatted
+	for _, n := range []int{qOwnEv, qOwnEv + 100} {
+		if a := `<a href="` + qLink(ops, n) + `">open thread</a>`; !strings.Contains(html, a) {
+			t.Errorf("the HTML has no %s\n in %q", a, html)
+		}
+	}
+	if got := strings.Count(html, "matrix.to"); got != 2 {
+		t.Errorf("matrix.to is in the HTML %d times, want once per line, inside its href: %q", got, html)
+	}
+	if strings.Contains(html, ">"+qLink(ops, qOwnEv)) || strings.Contains(html, ">"+qRoom) {
+		t.Errorf("the HTML shows a link's ids as text: %q", html)
+	}
+}
+
+// A question not yet in the questions room (no event id, or a roster naming no questions room)
+// has no link: its line says so instead of linking nowhere.
+func TestDigestLineOfAQuestionNotPostedYet(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	f := w.coordinating(ops)
+	waitingQuestions(t, w, f, ops, 1)
+	r := coordinatorRoster(ops)
+	r.Rooms.Questions = ""
+	st := sendTeam{id: ops, roster: r, self: agent(ops, 1), anchors: proto.Anchors{Server: paths.ServerName(ops)}}
+	f.q.mu.Lock()
+	lines := digestLines(st, f.q.idx, w.clk.WallMS())
+	f.q.mu.Unlock()
+	if len(lines) != 1 || lines[0].text != "❓ Q1 (1m): Which licence for the docs? (not posted yet)" {
+		t.Errorf("the line of a question with no thread = %+v", lines)
 	}
 }
 
@@ -164,7 +206,7 @@ func TestDigestPostsNumberedPartsNeverCut(t *testing.T) {
 		t.Fatalf("%d lines across the parts, want %d", len(got), k)
 	}
 	for i, l := range got {
-		if !strings.HasPrefix(l, "❓ "+proto.QuestionName(i+1)+" (") || !strings.HasSuffix(l, " <"+qLink(ops, qOwnEv+100*i)+">") {
+		if !strings.HasPrefix(l, "❓ "+proto.QuestionName(i+1)+" (") || !strings.HasSuffix(l, " [open thread](<"+qLink(ops, qOwnEv+100*i)+">)") {
 			t.Errorf("line %d = %q", i+1, l)
 		}
 	}
@@ -176,7 +218,13 @@ func TestDigestPostsNumberedPartsNeverCut(t *testing.T) {
 // coordinatingOver is coordinating over store s.
 func (w *world) coordinatingOver(ops paths.TeamID, s state.Store) *fakeTeam {
 	w.t.Helper()
-	f := w.sendingUnder(ops, s, coordinatorRoster(ops))
+	return w.coordinatingUnder(ops, s, coordinatorRoster(ops))
+}
+
+// coordinatingUnder is coordinatingOver with roster r verified.
+func (w *world) coordinatingUnder(ops paths.TeamID, s state.Store, r proto.Roster) *fakeTeam {
+	w.t.Helper()
+	f := w.sendingUnder(ops, s, r)
 	f.q.mu.Lock()
 	f.q.idx, f.q.self, f.q.events = proto.NewQuestionIndex(paths.ServerName(ops), 0), agent(ops, 1), map[string]json.RawMessage{}
 	f.q.mu.Unlock()
@@ -198,7 +246,9 @@ func TestDigestTheHourCannotHoldIsRefusedBeforeAnyPart(t *testing.T) {
 	waitingQuestions(t, w, f, ops, 12)
 	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
 	refusedCode(t, "a digest the hour cannot hold", d.d, exits.CodeReportRate)
-	if !strings.Contains(d.d.Error.Message, "2 reports") || !strings.Contains(d.d.Error.Message, "1 left") || len(f.notices.sent()) != 0 {
+	// The oldest of the window's 5 reports, 6 minutes old, leaves it in 54 minutes: then 2 are left.
+	msg := d.d.Error.Message
+	if !strings.Contains(msg, "2 reports") || !strings.Contains(msg, "1 left") || !strings.Contains(msg, "run it again in 3240 seconds") || len(f.notices.sent()) != 0 {
 		t.Errorf("the refusal = %q, sends %d", d.d.Error.Message, len(f.notices.sent()))
 	}
 	if s := w.store(ops); len(s.Outbox.Reports) != len(used) {
@@ -215,5 +265,60 @@ func TestDigestPastTheHoursAllowanceIsRefusedAsBody(t *testing.T) {
 	refusedCode(t, "a digest past the hour's allowance", w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil).d, exits.CodeBody)
 	if len(f.notices.sent()) != 0 {
 		t.Errorf("a digest past the hour's allowance posted %d parts", len(f.notices.sent()))
+	}
+}
+
+// Every limit a part's Admit applies is checked before the first part (issue #450 review 1): a
+// digest of more parts than the team's send_burst can ever send at once is 10 body, nothing
+// posted, where part 1 used to go and part 2 be refused `rate`.
+func TestDigestPastTheSendBurstIsRefusedBeforeAnyPart(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	r := coordinatorRoster(ops)
+	r.Limits.SendBurst = 1
+	f := w.coordinatingUnder(ops, w.newStore(ops), r)
+	waitingQuestions(t, w, f, ops, 12)
+	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
+	refusedCode(t, "a digest past the send burst", d.d, exits.CodeBody)
+	if !strings.Contains(d.d.Error.Message, "send_burst") || len(f.notices.sent()) != 0 {
+		t.Errorf("the refusal = %q, sends %d", d.d.Error.Message, len(f.notices.sent()))
+	}
+}
+
+// A digest of more parts than the send bucket holds now is refused 14 rate before any part,
+// naming what it holds and when it holds enough, and spends nothing.
+func TestDigestTheSendRateCannotTakeIsRefusedBeforeAnyPart(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	s := w.newStore(ops)
+	// One token now; send_per_minute 20 refills the second in 3 s.
+	s.Outbox.Gate = state.Gate{Credit: 60_000, AtMS: w.clk.WallMS(), Recent: []state.GateKey{}}
+	f := w.coordinatingOver(ops, s)
+	waitingQuestions(t, w, f, ops, 12)
+	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
+	refusedCode(t, "a digest the send rate cannot take", d.d, exits.CodeRate)
+	msg := d.d.Error.Message
+	if !strings.Contains(msg, "2 reports") || !strings.Contains(msg, "allows 1 now") || !strings.Contains(msg, "run it again in 3 seconds") || len(f.notices.sent()) != 0 {
+		t.Errorf("the refusal = %q, sends %d", msg, len(f.notices.sent()))
+	}
+	if g := w.store(ops).Outbox.Gate; g.Credit != 60_000 || len(w.store(ops).Outbox.Reports) != 0 {
+		t.Errorf("the refusal spent the budget: gate %+v", g)
+	}
+}
+
+// A digest whose parts were all posted within the duplicate window is refused whole, nothing
+// posted again.
+func TestDigestPostedTwiceInAMinuteIsRefusedWhole(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	f := w.coordinating(ops)
+	waitingQuestions(t, w, f, ops, 12)
+	if d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil); d.d.Error != nil {
+		t.Fatalf("the first --digest = %v", d.d.Error)
+	}
+	posted := len(f.notices.sent())
+	refusedCode(t, "the same digest again", w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil).d, exits.CodeDuplicate)
+	if len(f.notices.sent()) != posted {
+		t.Errorf("the same digest again posted %d more", len(f.notices.sent())-posted)
 	}
 }

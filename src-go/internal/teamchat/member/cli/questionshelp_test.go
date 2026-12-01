@@ -18,6 +18,7 @@ func TestHelpOfQuestionsSaysWhatTheDigestPosts(t *testing.T) {
 	for _, word := range []string{
 		"https://matrix.to/#/", "numbered parts", "never cut", "a sent record per part",
 		"nothing beyond the headline", "nothing waiting posts nothing", "10 body", "14 report-rate",
+		`"open thread"`, "send_burst", "14 rate", "15 duplicate", "a refusal of any part posts nothing",
 	} {
 		if !strings.Contains(help, word) {
 			t.Errorf("help questions does not say %q:\n%s", word, help)

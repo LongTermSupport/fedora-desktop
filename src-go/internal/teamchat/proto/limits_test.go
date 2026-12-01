@@ -72,6 +72,45 @@ func TestBucketRefillsInIntegerCredit(t *testing.T) {
 	}
 }
 
+// Held is the whole tokens the bucket holds at now, refilled and capped as Take does, and Until
+// how long until it holds n, which Take would then admit n times at once; never for n past the
+// burst. Neither changes the bucket.
+func TestBucketHeldAndUntil(t *testing.T) {
+	l := DefaultLimits()
+	b := Bucket{Credit: msPerMinute, AtMs: 1000}
+	if got := b.Held(l, 1000); got != 1 {
+		t.Errorf("Held = %d, want 1", got)
+	}
+	if got := b.Held(l, 1_000_000); got != l.SendBurst {
+		t.Errorf("Held long after = %d, want the burst %d", got, l.SendBurst)
+	}
+	if got := b.Held(l, 0); got != 1 {
+		t.Errorf("Held with the clock gone back = %d, want 1", got)
+	}
+	for n, want := range map[int64]int64{0: 0, 1: 0, 2: 3000, 3: 6000} {
+		got, ok := b.Until(l, n, 1000)
+		if !ok || got != want {
+			t.Errorf("Until(%d) = %d, %v; want %d", n, got, ok, want)
+		}
+		c := b
+		for i := range n {
+			if !c.Take(l, 1000+want) {
+				t.Errorf("Until(%d) = %d, but take %d is refused then", n, want, i+1)
+			}
+		}
+	}
+	// 59 999 credit short at 20 a millisecond is 2999.95 ms: rounded up, never early.
+	if got, ok := (Bucket{Credit: msPerMinute + 1, AtMs: 0}).Until(l, 2, 0); !ok || got != 3000 {
+		t.Errorf("Until rounds up: %d, %v; want 3000", got, ok)
+	}
+	if _, ok := b.Until(l, l.SendBurst+1, 1000); ok {
+		t.Error("Until past the burst is reachable")
+	}
+	if b.Credit != msPerMinute || b.AtMs != 1000 {
+		t.Errorf("Held or Until changed the bucket: %+v", b)
+	}
+}
+
 func TestDuplicateKey(t *testing.T) {
 	a := DuplicateKey("review", "commit:o/r@x", "", []string{"@b:s", "@a:s"}, "")
 	b := DuplicateKey("review", "commit:o/r@x", "", []string{"@a:s", "@b:s", "@a:s"}, "")

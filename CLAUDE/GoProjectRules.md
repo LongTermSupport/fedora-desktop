@@ -112,6 +112,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_checkout_path_seam`       | a call that opens, reads, writes, makes, removes or walks a path under a checkout's `.claude/ccy` by its name (`os.ReadFile`/`WriteFile`/`Open`/`MkdirAll`/`ReadDir`/..., `filepath.Walk`, `fsx.WriteAtomic`) outside an `os.Root` of the checkout and `internal/checkoutpin`, so it follows a link a container put there | the launcher's `.gitignore` write through a planted link, and ccy-teams' twin of it (Plan 00266 security review, findings 6 and 10; its bash half is the semgrep rule `ccy-host-checkout-path-by-name`)                 |
 | `project_root_read_blocks`         | an open through an `os.Root` that waits for a FIFO's other end (`ReadFile`, `Open` but `Open(".")`, `OpenFile` read-only or write-only without `O_NONBLOCK`), so a FIFO a container puts at a checkout name between the type check and the read hangs the host for ever                                                   | `checkoutpin`'s `readPinned` (`Lstat` then `ReadFile`), which an unattended restore runs (Plan 00266 security review 2, N1)                                                                                             |
 | `project_git_unhardened`           | an `execx.Cmd` literal whose `Name` is `git` built anywhere but `gitx`'s `command`, so a git the host runs in a checkout a container mounts reads that checkout's own `.git/config` unhardened (its fsmonitor, hooks, ssh command)                                                                                        | `gitx`'s own `run` and `ProjectHere`, the prompt fetch and the checkout gate's fetch (Plan 00266 Phase A; its bash half is the semgrep rule `ccy-host-git-unhardened`)                                                  |
+| `project_multipart_send_unchecked` | a teamchat send of several parts made in a loop with no whole check of every part's limits first, so a later part can be refused after earlier ones posted                                                                                                                                                                | teamchat `engine`: `questions --digest` checked the report window alone, so the send bucket could post part 1 and refuse part 2 (Plan 00271 review)                                                                     |
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                     |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                             |
 
@@ -4836,3 +4837,45 @@ the two classes).
 - Red, real tree (the driver as `go vet -vettool` over `./internal/...` and `./cmd/...`): one
   finding, `teamchat/member/teamsync/verbs.go:398` (`historyOf`, the defect).
 - Green: `historyOf` gives `proto.TrustUnproven`: 0 findings.
+
+### project_multipart_send_unchecked
+
+**What it is about.** Each teamchat send spends the sender's budgets in its own `Admit`: the
+hour's report window, the duplicate window and the send bucket (DESIGN-v2-A 11.1, 11.2). A verb
+that posts several parts one after another, and checks only some of those budgets first, can
+post part 1 and have part 2 refused: half a message in the room, for a reason the verb could
+have seen coming.
+
+**Why it exists.** Plan 00271's QA review, finding 1: `questions --digest` checked the report
+window alone before its parts. The bucket (shared with `say` and `ping`, `send_burst` as low as
+
+1. and the duplicate window could still refuse a later part, though the plan said the room never
+   holds half a digest.
+
+**What it flags**, in the non-test files of `internal/teamchat/member/engine`: a send made inside
+a `for` or `range` loop (a call of `(*Engine).send`, or of a function of the package that calls
+it itself; a call in a function literal in the loop counts) when the function the loop is in
+makes no whole check before the loop: a call of `(*Engine).admitsAll`, or of a function of the
+package that calls it itself. `admitsAll` runs every part's `Admit`, the one each send makes, in
+order over a copy of the store that is never written, so whatever limit `Admit` applies, now or
+later, is checked for the whole before anything is spent or posted.
+
+**Not flagged**: a send in no loop; a loop a whole check precedes; a call two levels above
+`send` (the request loop dispatches one verb per turn, each its own send). **Known limit**: a
+send wrapper two levels deep in a loop is not seen, and the rule asks that a check precede the
+loop, not that it was given the same parts; review holds the rest. Multi-part sends built
+outside the engine (a coordinator splitting a report by hand on exit 10) are not code here.
+
+**How to fix a violation.** Compose every part first, call `admitsAll` with them and answer its
+refusal for the whole (the digest's `digestFits` and `digestRefusal`), then send them in order.
+
+- Red, fixture: `testdata/src/multipart/internal/teamchat/member/engine` (the originating digest,
+  a counted loop, a one-level wrapper, a send in a function literal in the loop, the check made
+  after the loop: 5 findings; a check before the loop, directly or through a one-level wrapper,
+  a send in no loop, a call two levels above send: clean).
+- Red, real tree (the driver as `go vet -vettool` over `./internal/teamchat/...`): one finding,
+  `engine/digest.go:56` (`digest`, the defect). The sweep found no other instance.
+- Green: `digest` calls `digestFits`, which composes every part and calls `admitsAll`: 0
+  findings. The engine tests `TestDigestPastTheSendBurstIsRefusedBeforeAnyPart` and
+  `TestDigestTheSendRateCannotTakeIsRefusedBeforeAnyPart` were red before the fix (part 1
+  posted, part 2 refused `rate`).

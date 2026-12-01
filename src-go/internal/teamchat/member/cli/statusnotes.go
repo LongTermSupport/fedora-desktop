@@ -51,9 +51,10 @@ func statusNotes() string {
 // and its refusals.
 func questionsNotes() string {
 	lines := []string{
-		"    --digest posts the questions waiting on the humans to the reports room, nothing beyond the headline of each: one line per question with its name, age, the seats it is for, its headline and the link to its thread, https://matrix.to/#/<questions room id>/<question id>?via=<server>",
+		"    --digest posts the questions waiting on the humans to the reports room, nothing beyond the headline of each: one line per question with its name, age, the seats it is for, its headline and the link to its thread behind the words \"open thread\", https://matrix.to/#/<questions room id>/<question id>?via=<server>",
 		"      one report when it fits, else numbered parts (1/N after the headline), split between lines and never cut; a sent record per part; nothing waiting posts nothing",
-		"      10 body: one question's line is longer than a report holds, or the parts are more than the team's reports an hour; 14 report-rate: the hour's reports left cannot take every part, and nothing was posted",
+		"      every part's limits are checked before the first posts, and a refusal of any part posts nothing:",
+		"      10 body: one question's line is longer than a report holds, or the parts are more than the team's reports an hour or its send_burst; 14 report-rate: the hour's reports left cannot take every part; 14 rate: the send rate cannot take every part now; 15 duplicate: a part was posted in the last minute",
 		"      a part refused after others were posted ends the verb with its refusal, after the sent records of those posted",
 	}
 	return strings.Join(lines, "\n") + "\n"

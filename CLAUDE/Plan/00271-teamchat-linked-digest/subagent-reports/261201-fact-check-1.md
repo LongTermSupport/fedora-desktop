@@ -25,3 +25,9 @@
 Two further claims are unverifiable here. The owner's report that Lightning opens the links, and the Task 3.1 per-version check, depend on the app and not on the repository. A test of `room_id` on the room record exists (status_test.go:131, "Issue #450"), which fits the claim that Task 1.2 is done and tested first.
 
 REFUTED: none.
+
+> **Correction (QA review 261201-qa-review.md, finding 9):** row 10's evidence is wrong in its
+> last sentence. The subsection does not end with "Nothing for you to do": that phrase is in
+> its Shape bullet, as what a digest's last line says when the human has nothing to do. The
+> subsection ends with the paragraph on `teamchat questions --digest`. The verdict (the five
+> parts are covered) stands.

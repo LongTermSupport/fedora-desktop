@@ -117,7 +117,9 @@ open each one in one tap and keep on top of many threads at once.
   `teamchat status` prints each of the team's rooms as a `room` record whose `room_id` and
   `server` fields are the room id and the server name. The event id is the message's `id`: a
   question's in `teamchat questions`, a message's in its delivery. Use the id of the room the
-  message is in. Build every link yourself; never ask a human to copy one.
+  message is in. Build every link yourself; never ask a human to copy one. Write the ids as Matrix
+  gives them, percent-encoding any character other than letters, digits and `-._~!$&'()*+,;=:@`.
+  Put the link behind plain words, `[open thread](<link>)`, so the line shows no ids.
 - **Truth**: every line is checked, or labelled unchecked (section 7). The state you report is the
   one `teamchat questions`, the commit or the file shows now, not the one you remember.
 

@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.161 — container 2.84.137
+
+- teamchat: `questions --digest` checks every part's limits (the hour's reports, the duplicate
+  window and the send rate) before it posts the first, so a digest a limit would refuse in part
+  is refused whole (10 body past `send_burst`, 14 rate with the wait in seconds); each line's
+  link sits behind the words "open thread", so no ids show. The coordinator skill says how to
+  encode a hand-built link and to put it behind words (Plan 00271 review fixes).
+
 ## 3.124.160 — container 2.84.136
 
 - teamchat: a membership notice that makes a running session its team's coordinator says to

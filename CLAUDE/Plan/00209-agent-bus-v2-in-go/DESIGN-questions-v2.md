@@ -143,9 +143,17 @@ QL1, plus:
   a default `thread`, a `bump`), cleared by an attached human post and by a close. **Waiting on a
   human** = not closed and `waiting_since_ms` set. `--waiting` lists only those, oldest first.
 - `--for SEAT` lists the questions whose `asked_by` names that seat; records carry `for`.
-- `--digest` posts one report to the reports room (A 10.1, quiet, `report_per_hour` applies):
-  headline `Waiting on you: N questions`, then one line per waiting question `Q<n> (<age>, for <seats>): <headline>`, cut at 1500 bytes with `and K more`. The owner sees in one place what
-  waits on them, without a notification. No protocol change.
+- `--digest` posts the waiting questions to the reports room (A 10.1, quiet, `report_per_hour`
+  applies): headline `**Waiting on you: N questions**`, then one line per waiting question,
+  oldest first, `❓ Q<n> (<age>, for <seats>): <headline> [open thread](<permalink>)`, the
+  permalink being the question's thread (`https://matrix.to/#/<room>/<event>?via=<server>`),
+  and last `Answer each in its thread: its link opens it.` A digest one report cannot hold goes
+  as numbered parts (`(1/N)` in each headline), split between lines; a line is never cut and no
+  question dropped (Plan 00271 Task 2.2 replaced the earlier cut at 1500 bytes with `and K more`).
+  Every part's admission (the report window, the duplicate window, the send bucket) is checked
+  before the first part posts, so a digest some part of which a limit would refuse is refused
+  whole. The owner sees in one place what waits on them, without a notification. No protocol
+  change.
 - Store: two small fields per kept question (about 30 bytes x 192); `TestStoreFullFitsTheFileCap`
   re-pinned (INFERENCE: inside QX6's 59 307-byte headroom).
 

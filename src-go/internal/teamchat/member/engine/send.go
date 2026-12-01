@@ -676,6 +676,16 @@ func (e *Engine) charge(st sendTeam, c proto.Composer, o proto.Outgoing, entry *
 // window seeded from outbox.reports (n3f-D6). Both go back into s, in the one write the charge
 // makes, only when the send is admitted; a refusal changes nothing.
 func spend(t paths.TeamID, c proto.Composer, o proto.Outgoing, s *state.Store, now int64) error {
+	if err := admitInto(c, o, s, now); err != nil {
+		window := proto.SeedWindow(c.Self, s.Outbox.Reports)
+		return admitRefusal(t, err, c, &window, now)
+	}
+	return nil
+}
+
+// admitInto is Admit over the store's budgets, written back into s only when the send is
+// admitted: proto's refusal as it is, for the caller to answer.
+func admitInto(c proto.Composer, o proto.Outgoing, s *state.Store, now int64) error {
 	key := o.DuplicateKey()
 	gate := sendGate(s.Outbox.Gate, key, now)
 	c.Gate, c.NowMs = &gate, now
@@ -684,7 +694,7 @@ func spend(t paths.TeamID, c proto.Composer, o proto.Outgoing, s *state.Store, n
 		c.Reports = &window
 	}
 	if err := c.Admit(o); err != nil {
-		return admitRefusal(t, err, c, &window, now)
+		return err
 	}
 	if err := storeGate(s, gate, key, now); err != nil {
 		return err
@@ -693,6 +703,51 @@ func spend(t paths.TeamID, c proto.Composer, o proto.Outgoing, s *state.Store, n
 		s.Outbox.Reports = window.Within(c.Self, proto.ReportWindowMs, now)
 	}
 	return nil
+}
+
+// wholeCheck is admitsAll's answer: the store as the check found it, and the first part a
+// limit refuses (part, from 0) with proto's refusal, or part -1 when every part is admitted.
+type wholeCheck struct {
+	before  state.Store
+	part    int
+	refusal error
+}
+
+// admitsAll is a send of several parts checked whole before its first part (Plan 00271 review,
+// rule project_multipart_send_unchecked): every part's Admit, the one each send makes, run in
+// order at one instant over a copy of the store that is never written, so a part any limit
+// would refuse (the report window, the duplicate window, the bucket) is known before anything
+// is spent or posted.
+func (e *Engine) admitsAll(ctx context.Context, st sendTeam, parts []composedSend) (wholeCheck, error) {
+	res := wholeCheck{part: -1}
+	var err error
+	if doErr := e.do(ctx, func() {
+		err = e.changeLocked(st.id, func(_ *held, s *state.Store) (bool, error) {
+			before, cerr := clone(*s)
+			if cerr != nil {
+				return false, cerr
+			}
+			res.before = before
+			now := e.cfg.Clock.WallMS()
+			for i, p := range parts {
+				if rerr := admitInto(p.c, p.o, s, now); rerr != nil {
+					res.part, res.refusal = i, rerr
+					break
+				}
+			}
+			return false, nil
+		})
+	}); doErr != nil {
+		return wholeCheck{}, exits.New(exits.CodeTimedOut, &st.id, msgTimedOut, exits.Team(st.id))
+	}
+	if err != nil {
+		if xe, ok := errors.AsType[*exits.Error](err); ok {
+			return wholeCheck{}, xe
+		}
+		e.logf("team %s: a send's parts were not checked: %v", st.id, err)
+		return wholeCheck{}, exits.New(exits.CodeStore, &st.id, msgStoreWrite, exits.Team(st.id))
+	}
+	return res, nil
 }
 
 // ownPings are the answer-expecting pings in the outbox and in flight.
