@@ -327,7 +327,8 @@ func (x *QuestionIndex) plainReply(r Relation) foldResult {
 // Attach takes a human post delivered in questions and attaches it by the first rule of A
 // 10.4 that holds, whatever its delivery verdict (n3f-D18): the question it is attached to, or
 // false for none. An event already folded, in either list, changes nothing and gives the same
-// answer.
+// answer. An edit attached to none whose original the index folded is not listed unattached:
+// it is that post, which a reply to it answers (R10), so the original's entry stands for it.
 func (x *QuestionIndex) Attach(ev Event, h Human) (IndexedQuestion, bool) {
 	if n, seen := x.folded(ev.ID); seen {
 		return x.attached(n)
@@ -338,9 +339,10 @@ func (x *QuestionIndex) Attach(ev Event, h Human) (IndexedQuestion, bool) {
 	if q != nil && h.ThreadRoot == q.EventID {
 		entry.T = postHumanThread
 	}
+	_, original := x.posts.get(h.Revises)
 	x.posts.add(entry)
 	if q == nil {
-		if x.validIndexUser(ev.Sender) {
+		if !original && x.validIndexUser(ev.Sender) {
 			x.unattached = append(x.unattached, UnattachedPost{ID: ev.ID, From: ev.Sender, SentMs: ev.OriginTs})
 			x.unattached = x.unattached[max(0, len(x.unattached)-MaxUnattached):]
 		}

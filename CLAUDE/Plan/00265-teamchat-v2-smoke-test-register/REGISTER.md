@@ -251,10 +251,21 @@ filled in as each cause is known.
 
 - **Seen:** U6, from the code, 2026-11-25.
 - **What:** after a reply to an edited human post, the edit stays in the unanswered list.
-- **Severity:** medium. **Issue:** TBF. **State:** open; confirmed in code 1 Dec. An edit of an
-  unattached post is listed as an entry of its own (`proto/questions_fold.go:342-346`), a reply
-  to an edit answers the original (R10), and `plainReply` (`:318-325`) removes only the
-  original's entry. Next: an edit of an unattached post replaces its original's entry.
+- **Cause:** an edit of an unattached post was listed as an entry of its own
+  (`proto/questions_fold.go` `Attach`), a reply to an edit answers the original (R10), and
+  `plainReply` removes only the original's entry.
+- **Decided:** an edit is the post it revises. An edit attached to no question whose original
+  the index has folded adds no entry: the original's entry stands for it while it is listed,
+  and a post already replied to is not listed again by an edit. An edit whose original the index
+  never folded (evicted past 1024 posts) is still listed by its own id, as before.
+- **Defence Before Fix:** the class is "one post counted twice, as itself and as its edit, in a
+  list keyed by event id". That is a fact about what two events mean, not a code pattern, so no
+  detector can express it. Swept by hand: the question's unanswered list also takes an edit's id,
+  but a thread post clears it whole, so nothing stays listed there.
+- **Severity:** medium. **Issue:** TBF. **State:** fixed on v2-smoke (ccy 3.124.156, container
+  2.84.132), red test `TestQuestionIndexAnEditOfAnUnattachedPostIsItsOriginal`. Live check owed:
+  a human edits an unattached post, the coordinator replies to the edit, `teamchat questions`
+  lists nothing.
 
 ## R29: repository tooling that slowed the units (not v2 itself)
 
@@ -1903,9 +1914,9 @@ before the move to v2. Filled in as causes are found.
     arrives within 60 s" (the caller's bound);
   - a pipe or file with none: "a pipe or file that has not ended; the read goes on until it
     ends".
-  The prompt seam's `Await` serves only piped answers, so it speaks as a pipe. Tests seen red
-  first: `stdinread_test.go` (three), the QA twin's (two, plus its terminal test), and
-  `tests/helpers/stdin_text` (three).
+    The prompt seam's `Await` serves only piped answers, so it speaks as a pipe. Tests seen red
+    first: `stdinread_test.go` (three), the QA twin's (two, plus its terminal test), and
+    `tests/helpers/stdin_text` (three).
 - **Defence Before Fix:** the class is a waiting notice whose advice suits one kind of stdin
   given to every kind. The seam rules already confine every read to three readers:
   `project_stdin_seam` holds Go to `internal/stdinread`, the QA module's twin

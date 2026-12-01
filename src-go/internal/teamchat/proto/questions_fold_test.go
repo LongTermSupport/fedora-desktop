@@ -206,6 +206,32 @@ func TestQuestionIndexUnattachedPostsAndTheirReplies(t *testing.T) {
 	}
 }
 
+// An edit is the post it revises (R28): a reply to it answers the original (R10), so an edit
+// of a folded unattached post is never listed on its own, and the reply empties the list.
+func TestQuestionIndexAnEditOfAnUnattachedPostIsItsOriginal(t *testing.T) {
+	r := newQuestionRoom(t, 0)
+	r.post(qid('a'), coordID, 9000, questionPost(1, goodQuestion, ""))
+	r.post(qid('u'), aliceID, 8000, humanPost("what about lunch", ""))
+	edit := `{"msgtype":"m.text","body":"* x","m.new_content":{"msgtype":"m.text","body":"what about tea"},` +
+		`"m.relates_to":{"rel_type":"m.replace","event_id":"` + qid('u') + `"}}`
+	if n := r.post(qid('e'), aliceID, 7000, edit); n != 0 {
+		t.Fatalf("the edit attached to Q%d, want none", n)
+	}
+	want := UnattachedPost{ID: qid('u'), From: aliceID, SentMs: testNow - 8000}
+	if got := r.index.Unattached(); len(got) != 1 || got[0] != want {
+		t.Fatalf("Unattached() after the edit = %+v, want only the original %+v", got, want)
+	}
+	r.post(qid('r'), coordID, 6000, plainReply(qid('u')))
+	if got := r.index.Unattached(); len(got) != 0 {
+		t.Errorf("Unattached() after the reply = %+v, want none: the edit is the post replied to", got)
+	}
+	again := strings.Replace(edit, "tea", "coffee", 1)
+	r.post(qid('f'), aliceID, 5000, again)
+	if got := r.index.Unattached(); len(got) != 0 {
+		t.Errorf("Unattached() after an edit of a replied-to post = %+v, want none", got)
+	}
+}
+
 func TestQuestionIndexKeepsTheQuestionsForm(t *testing.T) {
 	ix := NewQuestionIndex(testServer, 0)
 	q := Question{

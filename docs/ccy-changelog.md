@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.156 — container 2.84.132
+
+- teamchat: an edit of a human post the questions room lists as unattached is that post, not a
+  second entry; a reply to the edit (which answers the original) empties the list, and an edit
+  of a post already replied to does not list it again (Plan 00265 R28).
+
 ## 3.124.155 — container 2.84.131
 
 - teamchat: `close Q<n>` on a stdin that is not a terminal waits 0.9 s for its optional note;

@@ -146,7 +146,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
     on v2-smoke in all three readers; live check owed.
 04. R32: `close` takes a silent stdin as no note instead of failing after 60 s. Fixed on
     v2-smoke; live check owed.
-05. R28: an edit of an unattached human post replaces its original in the unattached list.
+05. R28: an edit of an unattached human post is its original, not a second entry. Fixed on
+    v2-smoke; live check owed.
 06. R14: an idle ("unavailable") member is not shown as absent.
 07. R27: a homeserver refusal the agent's request caused names what to change, not "tell a human".
 08. R24: a ping of a commit just pushed is not refused as a provenance failure.
