@@ -448,10 +448,13 @@ echo "=== the launcher: no question is read where nobody can answer it ==="
 # --debug's reads are not $CCY_PROMPT_ ones and run only when a person asked for the chooser.
 # The Quick Launch question is guarded by ccy_quick_mode (lib/launch-summary.bash), which holds
 # the nobody-to-ask, restore and headless decisions and sets quick_unasked, the question's guard.
+# A guard is a block opener (the line ends in `then`): a one-line `if ccy_launch_unattended; then
+# flag=true; ...; fi` guards no question, and counting it let it stand in for the next question's
+# own guard, so removing that guard went unseen.
 # guard_gaps <file> — the line numbers of the questions with no guard of their own.
 guard_gaps() {
     awk '
-        /(^|[[:space:]])(el)?if (ccy_nobody_to_ask|ccy_launch_unattended)/ { guarded = 1 }
+        /(^|[[:space:]])(el)?if (ccy_nobody_to_ask|ccy_launch_unattended)[^;]*; then$/ { guarded = 1 }
         /^[[:space:]]*ccy_quick_mode$/ { guarded = 1 }
         /read -rp? *"\$\{?CCY_PROMPT_(NETWORK_PRUNE|TOKEN_REPLACE|NETWORK_PICK)/ { next }
         /read -rp? *"\$\{?CCY_PROMPT_/ { if (!guarded) printf "%s ", NR; guarded = 0 }
@@ -468,6 +471,9 @@ for g in $guard_lines; do
     [ -n "$(guard_gaps "$WORK/launcher-without-guard")" ] || missed+="$g "
 done
 check "  and finds the question when any one guard is removed" "" "$missed"
+printf '%s\n' 'if ccy_launch_unattended; then f=true; else f=false; fi' "read -rp \"\$CCY_PROMPT_X \" a" >"$WORK/oneline-guard"
+check "  and a one-line flag-setting if is not taken for the next question's guard" "2 " \
+    "$(guard_gaps "$WORK/oneline-guard")"
 check "  (guard blocks removed one at a time: at least ten)" "yes" \
     "$([ "$(wc -w <<<"$guard_lines")" -ge 10 ] && echo yes || echo "no: $(wc -w <<<"$guard_lines")")"
 check "and the guards are there at all" "yes" \
