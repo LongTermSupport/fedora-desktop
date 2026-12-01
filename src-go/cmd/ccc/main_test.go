@@ -85,9 +85,18 @@ func TestNoHomeFails(t *testing.T) {
 	}
 }
 
-func TestHelpRunsWithoutTheBuildVersion(t *testing.T) {
-	if code := run(context.Background(), []string{"--help"}); code != term.ExitOK {
-		t.Fatalf("exit %d", code)
+// The built ccc is turned off until fedora-desktop issue #452 is fixed: every run, --help
+// included, fails before ~/CCC is made and before any program runs (Plan 00266 review 4).
+func TestTheBuiltCccIsTurnedOff(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, args := range [][]string{nil, {"--help"}, {"--continue"}} {
+		if code := run(context.Background(), args); code != term.ExitFailure {
+			t.Fatalf("%v: exit %d", args, code)
+		}
+	}
+	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
+		t.Fatalf("home touched: %v %v", entries, err)
 	}
 }
 

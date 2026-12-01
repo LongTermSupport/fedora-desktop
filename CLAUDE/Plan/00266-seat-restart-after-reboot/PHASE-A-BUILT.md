@@ -199,3 +199,9 @@ From [the fourth Phase A security review](subagent-reports/261201-phase-a-securi
   after `NAME=value` prefixes (red on the seven launcher lines, all pinned). Left: a link planted
   inside `.git` between the walk and git's start; the launcher's bash git (reads only) is not
   walked.
+- [x] ✅ **ccc make-safe** (the owner's licence, journal 2026-12-01 143734Z; issue #452). C0: an
+  `App` nobody turned on (the field is unexported, so the built command cannot) refuses every
+  run, `--help` included, with "ccc is turned off for now: ..." and exit 1, before `~/CCC` is
+  made or git or podman runs. `TestTheBuiltCccIsTurnedOff` (red: `--help` exited 0) and
+  `TestTurnedOffRefusesBeforeAnything`; the other ccc tests turn it on. `docs/installation.md`
+  and `docs/playbooks.md` say it is turned off; `play-claude-code-consumer.yml` is queued.

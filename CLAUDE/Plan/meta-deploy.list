@@ -222,6 +222,13 @@
 # these: nothing to do unless a git refusal names one.
 playbooks/imports/play-claude-yolo.yml
 
+# Plan 00266 review 4 (issue #452): rebuilds ccc turned off. Every run of ccc (and the app
+# grid's "Claude") now prints "ccc is turned off for now: a known security issue
+# (fedora-desktop issue #452) ..." and exits 1, before it touches ~/CCC or runs git or podman.
+# ~/CCC and the saved token are left as they are. Check afterwards: `ccc; echo $?` prints that
+# line and 1.
+playbooks/imports/play-claude-code-consumer.yml
+
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC
 # member's session can start at all (it was refused 78 "a lxc launch needs --desired", on the
 # homeserver's own host too). This run rebuilds and deploys the teamchat member kit on this host

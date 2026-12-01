@@ -104,7 +104,9 @@ server it stops before changing anything.
 - **No accounts needed.** No GitHub account, no SSH key, no email address, no vault
   password to choose: one is made at random and stays on this computer. Some apps are
   downloaded from public GitHub pages, which needs no account.
-- **Claude is included, safely.** "Claude" in the app grid (or `ccc` in a terminal) opens
+- **Claude is included, but turned off for now.** A known security issue (fedora-desktop
+  issue #452) lets a session make this computer run code, so "Claude" in the app grid (and
+  `ccc` in a terminal) only says so and stops; it comes back when that is fixed. Then it opens
   Claude Code in a sealed container that works only in the `~/CCC` folder; you sign in
   once the first time. It needs no GitHub account. The speech-to-text app's Claude
   rewrite items (Ctrl+Insert, Alt+Insert and the panel's post-processing items) are not

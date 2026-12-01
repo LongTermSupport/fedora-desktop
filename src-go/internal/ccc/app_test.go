@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -64,6 +65,7 @@ func newWorld(t *testing.T) *world {
 		TimeZone:        "Europe/London",
 		RequiredVersion: "2.79.15",
 		Limits:          testLimits,
+		enabled:         true,
 	}
 	return w
 }
@@ -87,6 +89,30 @@ func (w *world) gitArgs() [][]string {
 		}
 	}
 	return got
+}
+
+// C0. ccc is turned off until fedora-desktop issue #452 is fixed: an App nobody turned on
+// refuses every run, before ~/CCC is made or git or podman runs, naming the issue.
+func TestTurnedOffRefusesBeforeAnything(t *testing.T) {
+	for _, args := range [][]string{nil, {"--help"}, {"--continue"}, {"--bogus"}} {
+		w := newWorld(t)
+		w.app.enabled = false
+		if code := w.app.Run(context.Background(), args); code != term.ExitFailure {
+			t.Fatalf("%v: exit %d", args, code)
+		}
+		if got := w.stderr.String(); got != "ccc: "+turnedOff+"\n" {
+			t.Fatalf("%v: stderr %q", args, got)
+		}
+		if len(w.run.Calls()) != 0 || w.stdout.Len() != 0 {
+			t.Fatalf("%v: ran %v, stdout %q", args, w.run.Calls(), w.stdout)
+		}
+		if _, err := os.Lstat(filepath.Join(w.home, FolderName)); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%v: ~/CCC touched: %v", args, err)
+		}
+	}
+	if turnedOff != "ccc is turned off for now: a known security issue (fedora-desktop issue #452) lets a session make this computer run code. It comes back when that is fixed." {
+		t.Fatalf("message %q", turnedOff)
+	}
 }
 
 func TestHelpPrintsUsageOnStdout(t *testing.T) {
