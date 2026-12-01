@@ -148,7 +148,15 @@ filled in as each cause is known.
   the ask last. Questions are closed when done and bumped while waiting. the infrastructure agents' wording
   ("The owner, and how they want to be spoken to" in its coordinator doc) is input for the
   generic text.
-- **Severity:** high. **Issue:** #420. **State:** open.
+- **Severity:** high. **Issue:** #420. **State:** built elsewhere; live proof owed (triage 1
+  Dec, [report](subagent-reports/261201-register-triage.md)). The procedure is the kit's
+  `teamchat:coordinator` skill (R44, on F44 in batch 6), named by the SessionStart coordinator
+  line (`member/hooktext/hooktext.go:36`). F9's style is its section 4 (`member/kit/coordinator.txt:84-98`)
+  and the lifecycle its section 6 (`:142-161`: open, answer, bump, close, sweep). `close`
+  retitles the question's first post (`member/engine/questionsverbs.go:508-530`). Plan 00271
+  added "Status digests to the human" (ddbc96b63; F44 7d4e7f16d). Left, small: R44's U5 (the
+  procedure in `whoami --json`) and U6 (a MEMBERSHIP change to coordinator names the skill);
+  U2 (the declaration naming a project-layer path) wants the owner's word on the path.
 
 ## R9: a human's top-level answer does not attach to its question
 
@@ -227,20 +235,26 @@ filled in as each cause is known.
   so the cause is unchecked here and is for #426 to establish. Also:
   `lint_on_edit` denies Go edits with "parallel golangci-lint is running" when agents edit at once.
 - **Reproduce:** `./scripts/qa-changed.bash` with a Go change on an arm64 host.
-- **Severity:** high. **Issue:** #426. **State:** open.
+- **Severity:** high. **Issue:** #426 (open, 1 Dec). **State:** open; no commit since names it.
+  Next: go-qa's tool pins cover arm64, then R53 and R47's by-hand substitutes go.
 
 ## R27: "tell a human" for a server refusal the agent caused
 
 - **Seen:** U6, 2026-11-25.
 - **What:** a homeserver refusal caused by the agent's own input (as in R10) is told as "the
   homeserver refused the send; tell a human", sending an agent-fixable fault to a human.
-- **Severity:** medium. **Issue:** TBF. **State:** open (the refusal-cause class of U1).
+- **Severity:** medium. **Issue:** TBF. **State:** open (the refusal-cause class of U1). Checked
+  1 Dec: the one text is still `msgServerRefused` (`member/engine/send.go:54`). Next: a refusal
+  whose Matrix errcode names the request (4xx) says what in the send to change.
 
 ## R28: an edit of an unanswered post stays listed after the reply
 
 - **Seen:** U6, from the code, 2026-11-25.
 - **What:** after a reply to an edited human post, the edit stays in the unanswered list.
-- **Severity:** medium. **Issue:** TBF. **State:** open.
+- **Severity:** medium. **Issue:** TBF. **State:** open; confirmed in code 1 Dec. An edit of an
+  unattached post is listed as an entry of its own (`proto/questions_fold.go:342-346`), a reply
+  to an edit answers the original (R10), and `plainReply` (`:318-325`) removes only the
+  original's entry. Next: an edit of an unattached post replaces its original's entry.
 
 ## R29: repository tooling that slowed the units (not v2 itself)
 
@@ -256,14 +270,17 @@ filled in as each cause is known.
     owner's one-integration-branch pattern exceeds the cap and the stop guard recorded the active
     `v2-smoke` as abandoned.
 - **Severity:** medium. **Issue:** TBF (each to its owner: this repository's QA, the hooks
-  daemon). **State:** open.
+  daemon). **State:** open. The lint-over-fixtures item is R38 and R66. Next: file each item
+  with its owner (the daemon's through `hooks-daemon issue-report`).
 
 ## R30: no released teamchat kit archive
 
 - **Seen:** the coordinator's decision on O1, 2026-11-25.
 - **What:** a container on another host gets the member kit only by its own setup copying it
   from a fedora-desktop host; a released static kit archive would let it fetch one.
-- **Severity:** low. **Issue:** TBF. **State:** open (later improvement).
+- **Severity:** low. **Issue:** TBF. **State:** open; planned in Plan 00270 (Tasks 3.2 and 3.3:
+  a teamchat release with static amd64 and arm64 binaries, consumed by the member kit). Not
+  built.
 
 ## R31: the estate's pin may refuse a commit signed in a container
 
@@ -288,7 +305,11 @@ filled in as each cause is known.
 - **Seen:** the coordinator, 2026-11-25 (F9).
 - **What:** `teamchat close Q<n>` run with no stdin waits 60 s, then fails with a usage error.
 - **Reproduce:** `teamchat close Q<n>` at a terminal or with an open, silent stdin.
-- **Severity:** medium. **Issue:** TBF. **State:** open.
+- **Severity:** medium. **Issue:** TBF. **State:** half open (checked 1 Dec). At a terminal,
+  `close` reads no note and closes (`member/client/questions.go:79-88`, since ce05b2df1). An
+  open, silent pipe still waits `stdinread.PipedGiveUp` (60 s) and ends 64. The coordinator
+  skill says to pipe a note and never leave stdin open (`coordinator.txt:152-155`). Next:
+  `close` treats a silent stdin as no note.
 
 ## R33: `ask-human`'s form does not say markdown is rendered
 
@@ -296,7 +317,10 @@ filled in as each cause is known.
 - **What:** `ask-human --skeleton` and its checks do not say the questions room renders markdown,
   so questions are sent as plain walls of text.
 - **Reproduce:** `teamchat ask-human --skeleton`.
-- **Severity:** low. **Issue:** #420 (with R8). **State:** open.
+- **Severity:** low. **Issue:** #420 (with R8). **State:** half done (checked 1 Dec). The
+  coordinator skill says the client renders markdown (`coordinator.txt:86`). The form
+  `ask-human --skeleton` prints still does not (`member/client/questions.go:34-41`). Next: one
+  line in the skeleton and in `help ask-human`.
 
 ## R34: a human's in-thread answer is delivered with no question
 
@@ -332,7 +356,9 @@ filled in as each cause is known.
 - **Seen:** U9, 2026-11-25 (dogfood).
 - **What:** the `lint_on_edit` hook vets `src-go/qa/rules/testdata/src/**` as module packages, so
   every write of an analysistest GOPATH fixture is denied ("package … is not in std").
-- **Severity:** low. **Issue:** TBF. **State:** open.
+- **Severity:** low. **Issue:** TBF. **State:** open, the same fault as R66. `lint_on_edit`'s
+  `exclude_paths` (`.claude/hooks-daemon.yaml:226`) still lists no fixture tree. The owner's
+  call: the fix narrows a guard.
 
 ## R41: a seat cannot be added to a running v2 session (regression against v1)
 
@@ -434,7 +460,11 @@ filled in as each cause is known.
   for ever on a run that will never exist, and an agent may read the silence as GitHub trouble.
 - **Fix direction:** the push gate or the recipe names this case: push the `ci/<topic>` branch
   before the work branch, or create it at the protected tip and fast-forward it.
-- **Severity:** medium. **Issue:** TBF. **State:** open; workaround known.
+- **Severity:** medium. **Issue:** TBF. **State:** built before it was seen; it did not fire
+  here. The push gate refuses a new `ci/` branch that does not start at a protected line's tip,
+  and prints the two commands that work (`src-go/qa/pushgate/cibranch.go`, 2124977f1, 18 Nov;
+  `CLAUDE/QA.md`'s section on it). It runs from the pre-push hook, which this checkout did not
+  run (R84). Closed once the hooks run here.
 
 ## R43: one back-merge without a version bump stops a work branch landing by ancestry
 
@@ -449,7 +479,9 @@ filled in as each cause is known.
   merged into F44.
 - **Fix direction:** bump `CCY_VERSION` in the work branch before merging the protected line into
   it, or have the gate judge only the merges a push adds to the protected line.
-- **Severity:** medium. **Issue:** TBF. **State:** open; workaround known.
+- **Severity:** medium. **Issue:** TBF. **State:** open; workaround known (each batch reaches
+  F44 as one commit-tree copy). `scripts/qa-ccy-merge-commits.bash` is unchanged since 16 Nov.
+  Next: the gate judges only the merges a push adds to the protected line.
 
 ## R44: the standard coordinator procedure ships with the team tooling
 
@@ -549,7 +581,9 @@ filled in as each cause is known.
 - **Unchecked:** the value's spelling (the name says boolean), and whether Lightning keeps a
   preset value at first launch rather than resetting it. One test settles both: preset it in a
   throwaway instance, launch, look at the rail.
-- **Severity:** low (after the container work). **Issue:** TBF. **State:** open.
+- **Severity:** low (after the container work). **Issue:** TBF. **State:** built with R20; live
+  proof owed. `internal/lightning` writes a new team's instance with `[shell] spacesRailVisible=false` beside its `[homeserver] url=` (`src-go/internal/lightning/lightning.go:473-476`,
+  41b22d4be, on v2-smoke). The laptop's throwaway-instance check (R20) proves both.
 
 ## R36: an earlier #417 implementation sits on unmerged branches
 
@@ -763,7 +797,8 @@ filled in as each cause is known.
 - **Interim:** the review caught the missing bump, CI caught the coverage; this seat runs
   `scripts/git-hooks/pre-commit` by hand before committing. No manual `git config` (IaC only).
 - **Severity:** high (every gate a commit is meant to pass locally is silently absent).
-  **Issue:** #427. **State:** open, outside v2.
+  **Issue:** #427. **State:** open, outside v2; the same fault as R84, whose cause is fixed in
+  the play and whose detector is still to build (see R84).
 
 ## R68: a coordinator's `reply` to an older questions-room post is refused "no item in main"
 
@@ -812,7 +847,8 @@ filled in as each cause is known.
   design (each carries the findings its rule must report).
 - **Fix:** exclude the analysistest testdata tree from that handler in the project's hooks-daemon
   configuration, or have the handler skip analysistest testdata.
-- **Severity:** low. **Issue:** TBF. **State:** open, tooling (dogfood).
+- **Severity:** low. **Issue:** TBF. **State:** open, tooling (dogfood); the same fault as R38,
+  and the owner's call for the same reason (the fix narrows a guard).
 
 ## R65: a leftover empty v1 membership hides a teamchat session from the host lookup
 
@@ -1026,7 +1062,9 @@ filled in as each cause is known.
 - **Next:** file upstream with those numbers once the owner agrees (public tracker; no names;
   draft `untracked/scratch/lightning-f30-issue.md`). Until a fix: quit and reopen the instance.
 - **Severity:** high (it starves the owner's laptop). **Issue:** upstream, to file. **State:**
-  open.
+  open; owned by Plan 00268 (the 5 GB stopgap cap, its Task 1.9, is done; the cause hunt and
+  the upstream issue, its Task 4.1, are not) and Plan 00276 (a local Lightning build with the
+  thread fix, queued in meta-deploy).
 
 ## R55: the v2 seat pool is not filtered by member type
 
@@ -1082,7 +1120,8 @@ filled in as each cause is known.
   directory and no by-hand run reached it. Until #426, a by-hand run tests the whole tree the
   change sits in (`./internal/teamchat/...`, `./internal/teams/...`), not the changed packages.
 - **Fix:** R26's (#426). Until then, a unit's by-hand QA reports "module coverage unchecked", and
-  CI is the coverage gate. **Severity:** low (CI catches it). **Issue:** #426. **State:** open.
+  CI is the coverage gate. **Severity:** low (CI catches it). **Issue:** #426. **State:** open,
+  with R26.
 
 ## R47: the by-hand Go QA missed the launcher's parity oracle
 
@@ -1174,7 +1213,8 @@ before the move to v2. Filled in as causes are found.
   seat still showed present=false for everyone but itself, which is the old code's output, so
   that seat is very likely on a teamchat older than the rollout (its version has been asked
   for). One gap remains: `present` is true only for "online", so an idle ("unavailable")
-  member reads as absent.
+  member reads as absent. That gap is open (small: `present` true for "unavailable" too, or
+  dropped in favour of `presence`).
 
 ## R15: tab title, tmux session and seat drift apart
 
@@ -1268,7 +1308,12 @@ before the move to v2. Filled in as causes are found.
   delivered, with any edit, as one delivery. Whether Lightning sends typing notices the link can
   read is unchecked.
 - **Reproduce:** a human posts two messages and an edit within seconds.
-- **Severity:** medium. **Issue:** #424. **State:** open.
+- **Severity:** medium. **Issue:** #424. **State:** built elsewhere; live proof owed. Plan
+  00267 Task 7.5 (8e0e0fea0, on F44): each new HUMAN item restarts a 3 s settle, capped at 10 s
+  from the first, so quick posts arrive as one delivery; a halt ping passes straight through
+  (`member/engine/coalesce.go:18-27`, `:56-77`). The numbers are the owner's Q19 answer to
+  00267\. Not built: #424's longer hold while the human is typing, which first needs a live check
+  that Lightning sends typing notices the link can read.
 
 ## R20: Lightning's two sidebars
 
@@ -1293,8 +1338,12 @@ before the move to v2. Filled in as causes are found.
   reason goes only to the link log.
 - **Reproduce:** `teamchat status`; compare with `history`.
 - **Severity:** high. **Issue:** #422. **Unit:** U2. **State:** partly fixed (U2): drops now carry
-  their reason (`counts.dropped_by`), and history records carry `to` and `for_me`. `ignored`
-  is still not split by reason, and `unsent` is untouched.
+  their reason (`counts.dropped_by`), and history records carry `to` and `for_me`. **Built
+  since, live proof owed:** `teamchat help status` defines every count, `ignored` and `unsent`
+  included, and names `link.log` (`member/cli/statusnotes.go:9-19`, Plan 00267 Task 5.3,
+  7bb8a7051, held by `TestHelpOfStatusDefinesEveryCountAndState`); `teamchat dropped` lists each
+  drop addressed to this member with its reason (Task 5.2). `ignored` stays one count: its
+  definition says all of it was not for this member.
 
 ## R22: LXC containers on another host cannot join a v2 team
 
@@ -1332,7 +1381,11 @@ before the move to v2. Filled in as causes are found.
   ping seconds later was sent. The forge had not yet indexed the commit; the message names the
   wrong cause.
 - **Reproduce:** `git push ... && teamchat ping fetch commit:<repo>@<new sha> --to <member>`.
-- **Severity:** low. **Issue:** TBF. **State:** open (the refusal-cause class of U1).
+- **Severity:** low. **Issue:** TBF. **State:** open (the refusal-cause class of U1). Checked 1
+  Dec: the sender's forge check still refuses a commit the forge has not indexed as
+  `msgProvenance` (`member/engine/send.go:558-566`). Plan 00267 Task 3.2a's retry covers the
+  receiver only. Next: the send retries a not-found commit briefly, or its refusal says a
+  commit just pushed may not be indexed yet.
 
 ## R25: a seat started on the fallback image joins the team silently
 
@@ -1343,7 +1396,8 @@ before the move to v2. Filled in as causes are found.
   in that container (unchecked). Wanted: what a fallback-image seat has and lacks, and whether a
   team seat says so in its first message.
 - **Reproduce:** launch a team seat whose project Dockerfile fails to build.
-- **Severity:** medium. **Issue:** TBF. **State:** open.
+- **Severity:** medium. **Issue:** TBF. **State:** open; no commit since names it. Next: a
+  seat on the fallback image says so in its SessionStart frame and its roster line.
 
 ## R69: a host `cc` seat gets no PEER message, only pings
 
@@ -1384,7 +1438,12 @@ before the move to v2. Filled in as causes are found.
   success either way.
 - **Proposed (design, not built):** a NOTICE back to the sender for a drop of a message
   addressed to the dropping member, naming the reason. For batch 24, after R69.
-- **Severity:** medium. **Issue:** TBF. **State:** open.
+- **Severity:** medium. **Issue:** TBF. **State:** built elsewhere; live proof owed. Plan 00267
+  (lossless delivery) is this fix: a drop addressed to a member is ledgered and bounced to its
+  sender as a receipt (Tasks 2.1-2.3, 9b1012812; 4.1, 54d9f0bde), `teamchat status '<id>'`
+  shows each addressee's state, `bounced` with the reason (Task 5.1, 7bb8a7051), and an
+  unread receipt rides in the sender's next delivery (Task 7.2, 0e672173e). Every bounce row
+  is proven end to end (Task 6.1, 8eed2f83b). On v2-smoke.
 
 ## R71: status counts carry no reason, and history no recipient
 
@@ -1459,7 +1518,8 @@ before the move to v2. Filled in as causes are found.
     jitter), and not if the limit clears first. An earlier line here called it a
     contradiction of "a hot swap the owner triggers"; that wording was wrong at its source and
     is withdrawn. 00146 Task 2.4 now carries this timing.
-- **Severity:** medium. **Issue:** TBF. **State:** open (Plan 00146 not started).
+- **Severity:** medium. **Issue:** TBF. **State:** open; owned by Plan 00146 (not started, 1
+  Dec).
 
 ## R74: owner requirement — ccy as its own installable package
 
@@ -1467,8 +1527,10 @@ before the move to v2. Filled in as causes are found.
   commands inside a container may differ from the host's, so ccy should be extracted from
   fedora-desktop into its own package that can be installed natively inside containers that
   might not run Fedora.
-- **State:** recorded as an owner requirement. There is no plan yet and none is started.
-  Plan 00266 records each LXC seat's own start command for now.
+- **State:** recorded as an owner requirement. Plan 00266 records each LXC seat's own start
+  command for now. Since planned: Plan 00270 (Go repository split, not started) moves ccy into
+  its own repository with a release payload (its Phase 4: binaries for both architectures plus
+  the image sources).
 
 ## R75: the team picker offers teams that were removed
 
@@ -1490,7 +1552,10 @@ before the move to v2. Filled in as causes are found.
   - (b) A `ccy-teams seats forget <team>` verb deletes a retired team's pool seats on the
     owner's word, and refuses a held seat or a live team. The owner's retire decision is
     their Q17.
-- **Severity:** medium. **Issue:** #386 (related). **State:** open.
+- **Severity:** medium. **Issue:** #386 (related). **State:** open. R92 (ccy 3.124.87) since
+  leaves out a team whose bus does not answer, so a dead team is no longer offered; a retired
+  team whose bus still answers is. No `seats forget` exists. Next: (a) and (b) above; which
+  teams to retire is the owner's Q17. Plan 00269 links to (b) and does not build it.
 
 ## R76: "teamchat is starting or restarting" from a link that is running
 
@@ -1731,7 +1796,9 @@ before the move to v2. Filled in as causes are found.
   - Tests: a window across a page boundary; an empty window; `--shape` printing no body; a
     worker refused the room-wide read, with a message naming the cause.
 - **Severity:** medium (incident evidence is out of reach of the team's own tools).
-  **Issue:** TBF. **State:** open.
+  **Issue:** TBF. **State:** open. `history` still takes only `--room` and `--limit`
+  (`member/cli/verbs.go:280-282`). Plan 00268 Task 1.3, a read-only traffic probe of a team's
+  event counts by room and type, covers the incident half for an admin seat, not this verb.
 
 ## R82: the team launch's deny on the Lightning app id blocks reading its version
 
@@ -1810,7 +1877,8 @@ before the move to v2. Filled in as causes are found.
     goes only to a terminal.
   - The one notice serves every verb (issue #260's seam), so this is one change in `stdinread`
     with a test for each kind of stdin.
-- **Severity:** low (misleading text, no wrong result). **Issue:** TBF. **State:** open.
+- **Severity:** low (misleading text, no wrong result). **Issue:** TBF. **State:** open; the
+  notice is unchanged (`internal/stdinread/stdinread.go:241-246`).
 
 ## R84: the checkout runs none of the repository's git hooks, and nothing notices
 
@@ -1854,7 +1922,11 @@ before the move to v2. Filled in as causes are found.
   scanned clean with rc 0. The hooks run here again; the hand scan stopped. The lasting owner of
   this checkout's hooks path, and of its pinned list, is the infrastructure repository's dev-VM
   checkout task, which provisions it; the play pins only the checkout that runs it.
-- **Severity:** high (all local security gates off, silently). **Issue:** TBF. **State:** open.
+- **Severity:** high (all local security gates off, silently). **Issue:** TBF (#427 is the
+  same). **State:** open. The cause is fixed (rule `checkout-by-home-path`,
+  `src-go/qa/ansible/checkouthome.go`), and the hooks run here by the interim. Still to build:
+  the detector (no check of `core.hooksPath` exists in `src-go/qa`, `scripts/` or the
+  project's handlers, 1 Dec), its sweep, and the re-scan of the commits made unhooked.
 
 ## R85: a shutdown warning fails for a live seat that has no context sidecar
 
@@ -1870,7 +1942,8 @@ before the move to v2. Filled in as causes are found.
 - **Fix:** to find out (unchecked): why the live session had no sidecar, or why the signal
   looked for one where it was not. Then the signal reaches every live session, and a session it
   cannot reach is named as not warned, never a bare exit 1.
-- **Severity:** high (a live seat not warned before a shutdown). **Issue:** TBF. **State:** open.
+- **Severity:** high (a live seat not warned before a shutdown). **Issue:** TBF. **State:** open;
+  no plan cites it (1 Dec).
 
 ## R86: a stale ccy session record shows as live at shutdown
 
@@ -1900,7 +1973,9 @@ before the move to v2. Filled in as causes are found.
   `:187` each run `checkProjects`, so a countdown over one minute prints the "Left out" and
   "Not shown" blocks (`routes.go:167`, `:171`) twice.
 - **Fix:** print them once per countdown, with a test for a countdown over one minute.
-- **Severity:** low (noise). **Issue:** TBF. **State:** open.
+- **Severity:** low (noise). **Issue:** TBF. **State:** open; at HEAD the second check is
+  `secondWarning`'s `signalProjects` (`src-go/internal/sessions/reboot.go:187`,
+  `routes.go:290`).
 
 ## R89: no one command restores a machine's teamchat seats after a reboot, and the docs point at one that does not
 
@@ -1993,7 +2068,9 @@ before the move to v2. Filled in as causes are found.
   - Or `cc` offers to fetch the seat from the machine that serves the team, in words, with no
     number, asking for the owner's password once.
   - To design with R90 (PLAN Task 4.2).
-- **Severity:** high. **Issue:** TBF. **State:** open.
+- **Severity:** high. **Issue:** TBF. **State:** open; the add half is owned by Plan 00269 (Task
+  2.6: `cc` offers to fetch the seat from the serving machine, in words; not started). The v1
+  carry-over half has no owner.
 
 ## R92: the team chooser offers teamchat teams whose bus does not answer
 

@@ -76,15 +76,23 @@ the coordinator's worker restarts.
   Merged (b3044e711); live proof owed.
 - [ ] 🔄 **Task 2.3**: R7, R9, R11. R9 decided, no change; R7 is `reply '<id>'`, now named by
   `help thread` and `help reply`; R11's plain replies are never reported "not counted" (batch
-  24). Live check owed.
-- [ ] ⬜ **Task 2.2**: R8, R17, #420.
+  24). Live check owed (R11: two replies to one owner post, then no "not counted" line).
+- [ ] 🔄 **Task 2.2**: R8, R17, #420. R8 is built elsewhere: the kit's `teamchat:coordinator`
+  skill (R44) with its writing style and thread lifecycle, `close` retitling the first post, and
+  Plan 00271's status digests. R17 is built as decided. Live proof owed for both; R8's small
+  residue (R44's U5 and U6) is in "Open work, by size".
 
 ### Phase 3: what misleads, and comfort
 
 - [ ] 🔄 **Task 3.1** (U7): R14: presence reflects a live link. Merged (b1d62a0e0); live proof
   owed.
-- [ ] 🔄 **Task 3.3**: R13, R15, R16. R13 and R16 fixed on v2-smoke (live checks owed).
-- [ ] ⬜ **Task 3.2**: R19 (#424), R20.
+- [ ] 🔄 **Task 3.3**: R13, R15, R16. R13 and R16 fixed on v2-smoke; R15 on F44 (batch 9) and
+  named by role since Task 4.2. Live checks owed for all three.
+- [ ] 🔄 **Task 3.2**: R19 (#424), R20. R19 is built elsewhere: Plan 00267 Task 7.5's human
+  settle (3 s, capped at 10 s; `member/engine/coalesce.go`, 8e0e0fea0). #424's longer hold while
+  the human types is not built, and first needs a live check of Lightning's typing notices. R20
+  (and R35 with it) is built on v2-smoke: a new team's Lightning starts with the spaces rail
+  hidden. The laptop proves it.
 
 ### Phase 4: owner requirements met on the way
 
@@ -121,6 +129,55 @@ the coordinator's worker restarts.
   asking for a seat's own model in words, and #444 (a host seat's history is not read). Report
   (parts one to four):
   [subagent-reports/261126-task-4-2-build.md](subagent-reports/261126-task-4-2-build.md).
+
+## Open work, by size
+
+From the register triage of 1 Dec
+([report](subagent-reports/261201-register-triage.md)). Smallest first; each is one unit unless
+it names its owning plan. Detail and the cited code are in each register entry.
+
+**Small (one text or one branch):**
+
+01. R33: `ask-human --skeleton` and its help say the questions room renders markdown.
+02. R88: the reboot countdown prints its "Left out" and "Not shown" blocks once.
+03. R83: the stdin notice speaks to a pipe as a pipe; the ctrl-D advice only to a terminal.
+04. R32: `close` takes a silent stdin as no note instead of failing after 60 s.
+05. R28: an edit of an unattached human post replaces its original in the unattached list.
+06. R14: an idle ("unavailable") member is not shown as absent.
+07. R27: a homeserver refusal the agent's request caused names what to change, not "tell a human".
+08. R24: a ping of a commit just pushed is not refused as a provenance failure.
+09. R8: R44's U5 (the procedure in `whoami --json`) and U6 (a promotion's notice names the skill).
+10. R43: the merge-commit gate judges only the merges a push adds to the protected line.
+
+**Medium (a detector, a verb or a design read):**
+
+11. R84, R52 (#427): the `core.hooksPath` detector at session start and in `qa-changed`, its
+    sweep, and the re-scan of commits made unhooked.
+12. R75: `ccy-teams seats forget` and the own-homeserver rule; the owner's Q17 names the teams.
+13. R90 residue (#444): a host seat's conversation is found.
+14. R89 residue: why the session records were missing.
+15. R25: a seat on the fallback image says so.
+16. R81: a coordinator's room read by time window, paged, with a body-free mode.
+17. R85, R86: the shutdown warning reaches every live session or names it; a stale record shows
+    stopped.
+18. R26, R53 (#426): go-qa runs on arm64.
+19. R29: each tooling fault filed with its owner.
+
+**Large, or owned by another plan:**
+
+20. R19's typing-aware hold (#424), after a live check that Lightning sends typing notices.
+21. R87: an operator signal reaches a host `cc` seat (a teamchat notice or the supervisor path).
+22. R91: Plan 00269 (the add half); the v1 carry-over has no owner.
+23. R56: Plans 00268 and 00276.
+24. R73: Plan 00146. R30, R74: Plan 00270.
+
+**Needs the owner:** R38 and R66 (excluding the rule fixtures from `lint_on_edit` narrows a
+guard); R79 (the owner's meta-deploy run, which asks for names at the terminal, and the
+redaction route); R22 (the estate's re-pin, L5, which the datacentre's key trust decides, R31).
+
+**Live proof owed, no code:** R1-R5, R10-R17, R19-R21, R23, R34, R35, R41, R51, R57, R59-R65,
+R68-R72, R76-R78, R80, R82, R92. Most wait on the host deploy queued in `meta-deploy.list`
+and a seat relaunch on the new image.
 
 ## Success Criteria
 
