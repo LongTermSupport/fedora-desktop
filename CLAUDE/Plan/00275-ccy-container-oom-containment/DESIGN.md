@@ -91,7 +91,7 @@ slice's limit the kernel picks across containers; D1 and Q1 cover that case.
 
 - `container_max_mb = min(max(slice_max_mb × factor / sessions, 4096), slice_max_mb)`, where
   `sessions` is the host_vars setting `ccy_agents_slice_sessions` (default 4) and `factor` is
-  the overcommit factor (Q1; the recommended default is 1). The 4096 MiB floor is one working
+  the overcommit factor (Q1, ruled: 1). The 4096 MiB floor is one working
   session. Where the slice is under 4096 MiB (00274's floor is 2048), the container may use
   all of it.
 - **No per-container `memory.high`** (review B1). The kernel never kills at `memory.high`: it
@@ -105,7 +105,7 @@ slice's limit the kernel picks across containers; D1 and Q1 cover that case.
   the slice's limit, where the kernel kills the largest adj-1000 process in **any** container,
   possibly B's language server rather than A's runaway. Before that, the slice's `MemoryHigh`
   throttles B because of A.
-- **Swap (Q2).** The limit set gains `--memory-swap` equal to `--memory` (recommended). A
+- **Swap (Q2).** The limit set gains `--memory-swap` equal to `--memory` (ruled). A
   runaway then reaches its cap without first filling a cap's worth of swap, and the container
   stops being a candidate for the swap kill. The omit annotation (D2) is kept as a backstop.
 - **Where it is computed.** Plan 00274's helper (`helpers/agents_slice/core.py`) gains a
@@ -116,8 +116,8 @@ slice's limit the kernel picks across containers; D1 and Q1 cover that case.
 - **Launcher.** `ccy_memory_limit` and `ccylimits` read `X-CcyContainerMemoryMax` before
   `MemoryMax`. A unit without the key keeps today's behaviour until the play is re-run.
   `CCY_MEMORY_MAX` still wins. The limit set gains `--memory-swap` (Q2), the
-  `memory.oom.group` and oomd settings of D2, and loses `--memory-reservation` if Q4 is
-  answered as recommended. `TestTheLibrarysValues` keeps the bash and Go copies equal.
+  `memory.oom.group` and oomd settings of D2, and loses `--memory-reservation` (Q4,
+  ruled). `TestTheLibrarysValues` keeps the bash and Go copies equal.
 - **Tests.** Red-first rows in `scripts/test-ccy-container-limits.bash` (a unit with and
   without the key, the override still wins, the new arguments present, no `memory.high`),
   `ccylimits_test.go`, and the helper's tests (formula, floor, cap at the slice, a slice under

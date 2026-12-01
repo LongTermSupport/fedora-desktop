@@ -76,14 +76,14 @@ alone (Q5). The full design, with the evidence cited by `file:line`, is
 ### Phase 2: Per-container cap (DESIGN D1)
 
 - [ ] ⬜ **Task 2.1**: Red-first helper tests, then `container_max_mb` in `helpers/agents_slice`.
-  `ccy_agents_slice_sessions` (default 4) and the overcommit factor (Q1).
+  `ccy_agents_slice_sessions` (default 4) and the overcommit factor 1 (Q1, ruled).
 - [ ] ⬜ **Task 2.2**: The template writes `X-CcyContainerMemoryMax`. The play's read-back asks
   the live manager for `MemoryMax`/`MemoryHigh` only, and systemd ignores `X-` keys, so the new
   assert reads the deployed unit file.
 - [ ] ⬜ **Task 2.3**: Red-first rows in `scripts/test-ccy-container-limits.bash` and
   `ccylimits_test.go`. Then the launcher reads the key before `MemoryMax`, and the limit set
-  gains `--memory-swap` (Q2), the `OOMPolicy=continue` and oomd annotations, and drops
-  `--memory-reservation` (Q4).
+  gains `--memory-swap` (Q2, ruled), the `OOMPolicy=continue` and oomd annotations, and drops
+  `--memory-reservation` (Q4, ruled).
 
 ### Phase 3: Kill the runaway (DESIGN D2)
 
@@ -118,22 +118,22 @@ alone (Q5). The full design, with the evidence cited by `file:line`, is
   memory limit is covered by this plan. Edit its PLAN.md and say so in both journals.
 - [ ] ⬜ **Task 5.4**: The host run passes. qa-reviewer is the final step.
 
-## Owner Questions
+## Rulings and Owner Questions
 
-- **Q1**: Overcommit factor 1 or 2, with `ccy_agents_slice_sessions` 4? Recommended: **1**
-  (each container may use a quarter of the slice). The goal then holds until every container
-  is at its cap. With 2, one container may use half the slice, but the sum can reach the
-  slice's limit, where the kernel may kill a tool process in another container (B's language
-  server rather than A's runaway), and the slice's `MemoryHigh` throttles B because of A
-  first.
+Q1, Q2 and Q4 are engineering trade-offs, settled by the team's coordinator on 1 Dec 19:13Z
+as the plan recommended; the owner can overturn any of them.
 
-- **Q2**: No swap for agent containers (`--memory-swap` equal to `--memory`)? Recommended:
-  **yes**. podman's default lets a container fill a cap's worth of swap before the OOM kill,
-  which is the long stall again; with no swap it also leaves the swap kill. The oomd omit
-  annotation is kept as a backstop.
+- **Q1 (ruled: factor 1)**: each container may use a quarter of the slice with
+  `ccy_agents_slice_sessions` 4, so one runaway never gets a neighbour killed at the slice's
+  limit. With 2, the sum can reach the slice's limit, where the kernel may kill a tool
+  process in another container, and the slice's `MemoryHigh` throttles it first.
+- **Q2 (ruled: no swap)**: `--memory-swap` equal to `--memory`. podman's default lets a
+  container fill a cap's worth of swap before the OOM kill, which is the long stall again.
+  The oomd omit annotation is kept as a backstop.
+- **Q4 (ruled: drop it)**: `--memory-reservation` sets `memory.low`, which protects nothing
+  because `agents.slice` has no `MemoryLow`.
 
-- **Q4**: Drop `--memory-reservation`? Recommended: **drop it**. It sets `memory.low`, which
-  protects nothing because `agents.slice` has no `MemoryLow`.
+Open, for the owner: it changes the owner's own desktop, and the rest is built without it.
 
 - **Q5**: The vendor `slice.d` drop-in still arms `app.slice` (desktop apps and host `cc`
   seats) and `session.slice`. The options for each are:
