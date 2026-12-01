@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (queued in meta-deploy; the host run is next). Builds upstream Lightning main at a commit with the thread-freeze fix and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build, until a Flathub release carries the fix.
+
 - [00274-agents-slice-desktop-headless-reserve](00274-agents-slice-desktop-headless-reserve/) - In Progress (built and tested; awaits the host run of play-claude-yolo.yml). agents.slice keeps 16 GiB outside it on a desktop and 2 GiB on a headless server (provisioning_profile), plus a declared ccy_agents_slice_extra_reserve_mb; worked out by the tested helper helpers/agents_slice.
 
 - [00275-ccy-container-oom-containment](00275-ccy-container-oom-containment/) - Not Started (design; owner questions Q1-Q4 open). A memory runaway inside one ccy container is killed on its own: a per-container cap and `memory.high` as a share of `agents.slice`, `oom_score_adj` 1000 on everything but the Claude CLI, `memory.oom.group` 0, systemd-oomd told to omit agent scopes, and a hook warning the agent at 80% of its cap.

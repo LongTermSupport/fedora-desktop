@@ -46,6 +46,23 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
+# Plan 00276 (urgent, first): builds Lightning from upstream main at 58b90b7e, which carries
+# the fix for threads freezing the window (lightning-matrix/lightning#111), and installs it into
+# YOUR user flatpak installation as org.lightning_matrix.Lightning//lts-local, beside the
+# Flathub build, which stays installed. No sudo. It adds the flathub remote to the user
+# installation if it has none (the earlier attempt stopped there), installs org.flatpak.Builder
+# and the KDE SDK from it at user level, clones and builds into untracked/lightning-local-build/
+# in this checkout (several GB; the first build takes a long while, a re-run reuses the cache).
+# Before installing it copies ~/.var/app/org.lightning_matrix.Lightning (without cache/) to
+# ~/lightning-data-backups/<stamp>-before-58b90b7e7b0a/, and copies a system override of the
+# app to a user one if there is none. QUIT LIGHTNING FIRST: the install refuses while it runs
+# (quit and run again; the build is cached). Afterwards the team launchers and a bare flatpak
+# run start the fixed build; the Flathub one is flatpak run --system
+# org.lightning_matrix.Lightning//stable. To remove it later, queue
+# 00276-lightning-local-build/remove.bash: it uninstalls //lts-local and its lightning-local
+# remote and keeps app data, the copies and the Flathub build.
+00276-lightning-local-build
+
 # Issues #393, #391, #396, #395 and #394 (ccy 3.124.31, container 2.84.72). #393: ccy-teams takes a teamchat seat only for a
 # session with a ccy session record. A ccy --teams (or cc --teams) launch from a pane already
 # on ccy's tmux, or with no terminal, has no record, so the seat sweep released its seat about a

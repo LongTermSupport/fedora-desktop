@@ -1,0 +1,374 @@
+# shellcheck shell=bash
+#
+# _lightning-local-build.inc.bash — the leg logic of deploy.bash and remove.bash (Plan 00276).
+# Sourced after _planlib.inc.bash and plan_init; sets no shell options and never exits.
+#
+# The build is Flathub's: the upstream commit's own root org.lightning_matrix.Lightning.yaml and
+# crate list, with the lightning module's git source pointed at that commit instead of the
+# release tag. It is installed into the USER installation on its own branch, so the system
+# Flathub install is left as it is. Every flatpak call names --user: the Flathub install, its
+# remote and its runtimes may exist only at system level, and nothing here relies on them.
+
+readonly llbAppId="org.lightning_matrix.Lightning"
+readonly llbBranch="lts-local"
+readonly llbRemote="lightning-local"
+readonly llbBuilderId="org.flatpak.Builder"
+readonly llbFlathubName="flathub"
+# The same .flatpakrepo the Matrix clients play adds at system level.
+readonly llbFlathubRepoUrl="https://flathub.org/repo/flathub.flatpakrepo"
+readonly llbUpstreamUrl="https://github.com/lightning-matrix/lightning.git"
+readonly llbManifestName="org.lightning_matrix.Lightning.yaml"
+# The manifest names its crate list by this file name, beside the manifest.
+readonly llbCrateListName="cargo-sources.json"
+# lightning-matrix/lightning#111 (opening a thread pins the GUI thread): the upstream fix
+# "Follow a thread's newest reply without rebuilding its rows". Every build must contain it.
+readonly llbFixSha="4189a7b32ba35e99047eaa9784f30001f1f92381"
+# The default build: upstream main of 27 Nov 2026. It contains the fix and its crate list
+# matches its Cargo.lock. --commit or --latest overrides it.
+readonly llbDefaultSha="58b90b7e7b0aaa343a7066c9ee8059d20932c279"
+# The build cache: gigabytes, under untracked/ so it is never committed, kept between runs so a
+# rebuild reuses the downloads, the git mirror and ccache.
+readonly llbWorkDir="${PLAN_REPO_ROOT}/untracked/lightning-local-build"
+readonly llbSrcGit="${llbWorkDir}/upstream.git"
+readonly llbStateDir="${llbWorkDir}/flatpak-builder-state"
+readonly llbBuildDir="${llbWorkDir}/build-dir"
+readonly llbRepoDir="${llbWorkDir}/repo"
+readonly llbChecker="${PLAN_SCRIPT_DIR}/_lightning-local-build-manifest-check.py"
+readonly llbBackupRoot="${HOME}/lightning-data-backups"
+readonly llbDataDir="${HOME}/.var/app/${llbAppId}"
+readonly llbSystemOverride="/var/lib/flatpak/overrides/${llbAppId}"
+readonly llbUserOverride="${XDG_DATA_HOME:-${HOME}/.local/share}/flatpak/overrides/${llbAppId}"
+
+# Set by the orchestrator's argument parse.
+llbSha="${llbDefaultSha}"
+llbLatest=0
+# Set by the legs.
+llbManifestDir=""
+llbBuildLog=""
+llbBackupDir=""
+
+# The run report is the payload of a plan script (R13): progress to stdout, failures to stderr.
+llb_say() {
+    printf '%s\n' "$@"
+}
+
+llb_fail() {
+    printf '%s\n' "$@" >&2
+}
+
+# llb_has_line <text> <line>: is <line> one whole line of <text>?
+llb_has_line() {
+    grep -Fxq -- "$2" <<<"$1"
+}
+
+llb_user_remotes() {
+    flatpak remotes --user --columns=name
+}
+
+llb_user_app_refs() {
+    flatpak list --user --app --columns=ref
+}
+
+llb_check_tools() {
+    local tool missing=0
+    if [[ "${EUID}" -eq 0 ]]; then
+        llb_fail "[FAIL] run this as your own user, not root: everything goes into the user installation"
+        return 1
+    fi
+    for tool in flatpak git python3 awk grep find cp cmp tee uname; do
+        if ! command -v "${tool}" >/dev/null; then
+            llb_fail "[FAIL] ${tool} is not on PATH"
+            missing=1
+        fi
+    done
+    if [[ ! -x "${llbChecker}" ]]; then
+        llb_fail "[FAIL] ${llbChecker} is missing or not executable"
+        missing=1
+    fi
+    [[ "${missing}" -eq 0 ]]
+}
+
+# Read-only, for --check: a real run adds the user flathub remote if it is missing.
+llb_report_flathub_user() {
+    local remotes
+    remotes="$(llb_user_remotes)"
+    if llb_has_line "${remotes}" "${llbFlathubName}"; then
+        llb_say "    the user installation has the ${llbFlathubName} remote"
+    else
+        llb_say "    the user installation has no enabled ${llbFlathubName} remote; a real run adds it from ${llbFlathubRepoUrl}"
+    fi
+}
+
+# The SDK, its extensions and the builder all come from flathub into the USER installation, so
+# the user installation needs its own flathub remote: a system-only one (the usual Fedora setup,
+# and what the Matrix clients play makes) is not used by a --user install. --if-not-exists leaves
+# an existing user remote alone, so an existing but disabled one is enabled, then checked.
+llb_ensure_flathub_user() {
+    flatpak remote-add --user --if-not-exists "${llbFlathubName}" "${llbFlathubRepoUrl}"
+    flatpak remote-modify --user --enable "${llbFlathubName}"
+    if ! llb_has_line "$(llb_user_remotes)" "${llbFlathubName}"; then
+        llb_fail "[FAIL] the user installation still lists no enabled ${llbFlathubName} remote after adding it"
+        return 1
+    fi
+    llb_say "    the user installation has the ${llbFlathubName} remote"
+}
+
+# Read-only: whether the builder is present, for --check.
+llb_report_builder() {
+    if llb_has_line "$(flatpak list --user --app --columns=application)" "${llbBuilderId}"; then
+        llb_say "    ${llbBuilderId} is installed (user)"
+    else
+        llb_say "    ${llbBuilderId} is not installed (user); a real run installs it from ${llbFlathubName}"
+    fi
+}
+
+# Read-only: where upstream main is, for --check. --check does not fetch, so it cannot test the
+# ancestry of the commit; a real run does that before building.
+llb_report_upstream_tip() {
+    local tip target="${llbSha}"
+    if ! tip="$(git ls-remote "${llbUpstreamUrl}" refs/heads/main)"; then
+        llb_fail "[FAIL] could not read upstream main from ${llbUpstreamUrl}"
+        return 1
+    fi
+    tip="${tip%%[[:space:]]*}"
+    if [[ "${llbLatest}" == "1" ]]; then
+        target="${tip} (--latest)"
+    fi
+    llb_say "    upstream main is at ${tip}; a real run builds ${target}"
+}
+
+llb_report_installed() {
+    local ref
+    ref="${llbAppId}/$(uname -m)/${llbBranch}"
+    if llb_has_line "$(llb_user_app_refs)" "${ref}"; then
+        llb_say "    ${ref} is installed (user):"
+        flatpak info --user "${llbAppId}//${llbBranch}"
+    else
+        llb_say "    ${ref} is not installed (user)"
+    fi
+}
+
+# Installed from the USER flathub remote. Its runtime comes from either installation: a user
+# app may run on a system runtime, and a missing one is pulled from the user remote.
+llb_install_builder() {
+    local ref
+    ref="${llbBuilderId}/$(uname -m)/stable"
+    flatpak install --user --noninteractive --or-update "${llbFlathubName}" "app/${ref}"
+    if ! llb_has_line "$(llb_user_app_refs)" "${ref}"; then
+        llb_fail "[FAIL] ${ref} is not in the user installation after installing it"
+        return 1
+    fi
+}
+
+# A blobless clone: the full history for the ancestry checks, file contents fetched on demand.
+llb_fetch_upstream() {
+    mkdir -p "${llbWorkDir}"
+    if [[ ! -d "${llbSrcGit}" ]]; then
+        git clone --bare --filter=blob:none "${llbUpstreamUrl}" "${llbSrcGit}"
+    fi
+    git -C "${llbSrcGit}" fetch --prune origin '+refs/heads/main:refs/heads/main'
+    if [[ "${llbLatest}" == "1" ]]; then
+        llbSha="$(git -C "${llbSrcGit}" rev-parse --verify 'refs/heads/main^{commit}')"
+    fi
+    llb_say "    building upstream ${llbSha}"
+}
+
+llb_verify_commit() {
+    local subject
+    if ! git -C "${llbSrcGit}" cat-file -e "${llbSha}^{commit}"; then
+        llb_fail "[FAIL] ${llbSha} is not a commit in ${llbUpstreamUrl}"
+        return 1
+    fi
+    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbSha}" refs/heads/main; then
+        llb_fail "[FAIL] ${llbSha} is not on upstream main; only main commits are built"
+        return 1
+    fi
+    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbFixSha}" "${llbSha}"; then
+        llb_fail "[FAIL] ${llbSha} predates the #111 fix ${llbFixSha}; it would freeze the same way"
+        return 1
+    fi
+    subject="$(git -C "${llbSrcGit}" log -1 --format='%cI %s' "${llbSha}")"
+    llb_say "    ${llbSha} is on main and contains the #111 fix: ${subject}"
+}
+
+# The commit's own manifest, with the lightning module's single git source rewritten to
+# url + commit (the tag and the release checker dropped). The edit is checked twice: awk must
+# replace exactly one source, and flatpak-builder's own parse must show exactly that source.
+llb_write_manifest() {
+    local tmp count
+    llbManifestDir="${llbWorkDir}/manifest-${llbSha}"
+    mkdir -p "${llbManifestDir}"
+    git -C "${llbSrcGit}" show "${llbSha}:${llbCrateListName}" >"${llbManifestDir}/${llbCrateListName}"
+    git -C "${llbSrcGit}" show "${llbSha}:${llbManifestName}" >"${llbManifestDir}/upstream.yaml"
+    tmp="$(mktemp "${llbManifestDir}/.${llbManifestName}.XXXXXX")"
+    awk -v url="${llbUpstreamUrl}" -v sha="${llbSha}" '
+        /^  - name: / { inMod = ($0 == "  - name: lightning"); skipping = 0 }
+        skipping && /^        / { next }
+        skipping { skipping = 0 }
+        inMod && $0 == "      - type: git" {
+            print $0
+            print "        url: " url
+            print "        commit: " sha
+            n++
+            skipping = 1
+            next
+        }
+        { print }
+        END { print n + 0 > "/dev/stderr" }
+    ' "${llbManifestDir}/upstream.yaml" >"${tmp}" 2>"${llbManifestDir}/.replaced"
+    count="$(<"${llbManifestDir}/.replaced")"
+    if [[ "${count}" != "1" ]]; then
+        llb_fail "[FAIL] expected to rewrite one git source in the lightning module, rewrote '${count}'"
+        return 1
+    fi
+    mv "${tmp}" "${llbManifestDir}/${llbManifestName}"
+    llb_say "    manifest: ${llbManifestDir}/${llbManifestName}"
+}
+
+llb_builder() {
+    flatpak run --user "${llbBuilderId}" "$@"
+}
+
+llb_check_manifest() {
+    local parsed="${llbManifestDir}/show-manifest.json"
+    llb_builder --show-manifest "${llbManifestDir}/${llbManifestName}" >"${parsed}"
+    "${llbChecker}" manifest "${llbUpstreamUrl}" "${llbSha}" "${parsed}"
+}
+
+# The crate list must match Cargo.lock, or the offline cargo build fails an hour in. The
+# commit's own checker does the comparison.
+llb_check_crates() {
+    local upstreamChecker="${llbManifestDir}/check-crates.py"
+    local lockFile="${llbManifestDir}/Cargo.lock"
+    git -C "${llbSrcGit}" show "${llbSha}:rust/Cargo.lock" >"${lockFile}"
+    git -C "${llbSrcGit}" show "${llbSha}:packaging-ci/tests/test-cargo-sources-lock.py" >"${upstreamChecker}"
+    "${llbChecker}" crates "${upstreamChecker}" "${lockFile}" "${llbManifestDir}/${llbCrateListName}"
+}
+
+# --user with --install-deps-from: the SDK and its extensions (KDE SDK, rust-stable) are
+# installed into the USER installation from the user flathub remote added above. The full
+# compiler stream goes to a log in the work dir; the console gets the progress lines only.
+# pipefail carries the builder's status.
+llb_build() {
+    local rc=0 lines=()
+    llbBuildLog="${llbWorkDir}/build-$(date '+%Y%m%d-%H%M%S').log"
+    llb_say "    full build output: ${llbBuildLog}"
+    llb_builder --user --install-deps-from="${llbFlathubName}" \
+        --force-clean --disable-rofiles-fuse --ccache \
+        --state-dir="${llbStateDir}" \
+        --default-branch="${llbBranch}" \
+        --repo="${llbRepoDir}" \
+        "${llbBuildDir}" "${llbManifestDir}/${llbManifestName}" 2>&1 \
+        | tee "${llbBuildLog}" \
+        | awk '/^(Downloading|Fetching|Installing|Updating|Building module|Starting build|Running|Committing|Exporting|Pruning|Cleaning up|Finishing|Cache hit|Error|error:)/ { print; fflush() }' \
+        || rc=$?
+    if [[ "${rc}" -ne 0 ]]; then
+        mapfile -t lines <"${llbBuildLog}"
+        llb_fail "[FAIL] flatpak-builder exited ${rc}; the last lines of ${llbBuildLog}:"
+        printf '%s\n' "${lines[@]: -60}" >&2
+        return 1
+    fi
+}
+
+# flatpak ps lists the instances of both installations.
+llb_check_not_running() {
+    if llb_has_line "$(flatpak ps --columns=application)" "${llbAppId}"; then
+        llb_fail "[FAIL] Lightning is running (either build). Quit it, including from the tray, then run this again;" \
+            "       the build is cached, so the re-run goes quickly to the install."
+        return 1
+    fi
+}
+
+# Both builds read and write the same ~/.var/app/<app id>. A newer build may migrate the stores
+# forward, so a copy is taken before the newer one runs; cache/ is left out.
+llb_backup_data() {
+    local entry
+    if [[ ! -d "${llbDataDir}" ]]; then
+        llb_say "    no ${llbDataDir} yet; nothing to back up"
+        return 0
+    fi
+    llbBackupDir="${llbBackupRoot}/$(date '+%Y%m%d-%H%M%S')-before-${llbSha:0:12}"
+    mkdir -p "${llbBackupDir}"
+    chmod 0700 "${llbBackupRoot}" "${llbBackupDir}"
+    while IFS= read -r -d '' entry; do
+        if [[ "${entry}" == "${llbDataDir}/cache" ]]; then
+            continue
+        fi
+        cp -a --reflink=auto "${entry}" "${llbBackupDir}/"
+    done < <(find "${llbDataDir}" -mindepth 1 -maxdepth 1 -print0)
+    llb_say "    app data (without cache/) copied to ${llbBackupDir}"
+}
+
+# System overrides do not apply to a user-installed app: the flatpak deploy loader reads them
+# only for system installs. Copy the system file to the user one when the user has none. User
+# overrides apply to both installs, so the Flathub build then sees the same values twice.
+llb_sync_overrides() {
+    local tmp
+    if [[ ! -e "${llbSystemOverride}" ]]; then
+        llb_say "    no system override for ${llbAppId}; nothing to carry over"
+        return 0
+    fi
+    if [[ ! -e "${llbUserOverride}" ]]; then
+        mkdir -p "$(dirname "${llbUserOverride}")"
+        tmp="$(mktemp "${llbUserOverride}.XXXXXX")"
+        cp "${llbSystemOverride}" "${tmp}"
+        if ! cmp -s "${llbSystemOverride}" "${tmp}"; then
+            llb_fail "[FAIL] the copy of ${llbSystemOverride} does not match it"
+            return 1
+        fi
+        mv "${tmp}" "${llbUserOverride}"
+        llb_say "    system override copied to the user override, so ${llbBranch} gets it too:" "$(<"${llbUserOverride}")"
+        return 0
+    fi
+    if cmp -s "${llbSystemOverride}" "${llbUserOverride}"; then
+        llb_say "    the user override already matches the system one"
+        return 0
+    fi
+    llb_say "    [WARN] a system AND a different user override exist; only the user one reaches ${llbBranch}." \
+        "    system (${llbSystemOverride}):" "$(<"${llbSystemOverride}")" \
+        "    user (${llbUserOverride}):" "$(<"${llbUserOverride}")" \
+        "    anything ${llbBranch} needs from the system one must be added as a user override"
+}
+
+# An unsigned remote is acceptable only because it is a local directory this run just filled.
+llb_install() {
+    if ! llb_has_line "$(llb_user_remotes)" "${llbRemote}"; then
+        flatpak remote-add --user --no-gpg-verify "${llbRemote}" "file://${llbRepoDir}"
+    fi
+    flatpak install --user --noninteractive --reinstall "${llbRemote}" "app/${llbAppId}/$(uname -m)/${llbBranch}"
+}
+
+# flatpak-builder records the build manifest in /app/manifest.json; the copy in the installed
+# deploy must name this commit. Read from the deploy on disk, so no Lightning process starts.
+llb_verify() {
+    local location manifest
+    location="$(flatpak info --user --show-location "${llbAppId}//${llbBranch}")"
+    manifest="$(<"${location}/files/manifest.json")"
+    if ! grep -Fq -- "\"${llbSha}\"" <<<"${manifest}"; then
+        llb_fail "[FAIL] the manifest of the installed ${llbBranch} build does not name ${llbSha}"
+        return 1
+    fi
+    llb_say "    the installed ${llbAppId}//${llbBranch} was built from ${llbSha}"
+    flatpak info --user "${llbAppId}//${llbBranch}"
+}
+
+# Removes only what deploy.bash added for this build: the lts-local build and its local remote.
+# The user flathub remote, the builder and the SDK stay (other user installs may use them); app
+# data, the data copies, a copied user override and the build cache are never deleted.
+llb_uninstall() {
+    local ref
+    ref="${llbAppId}/$(uname -m)/${llbBranch}"
+    if llb_has_line "$(llb_user_app_refs)" "${ref}"; then
+        flatpak uninstall --user --noninteractive "${llbAppId}//${llbBranch}"
+    else
+        llb_say "    ${ref} is not installed (user)"
+    fi
+    if llb_has_line "$(llb_user_remotes)" "${llbRemote}"; then
+        flatpak remote-delete --user --force "${llbRemote}"
+    fi
+    if llb_has_line "$(llb_user_app_refs)" "${ref}"; then
+        llb_fail "[FAIL] ${ref} is still installed (user) after uninstalling it"
+        return 1
+    fi
+    llb_say "    ${ref} and the ${llbRemote} remote are gone from the user installation"
+}
