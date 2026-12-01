@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.136 — container 2.84.116
+
+- The status line's width tables (`widthtable.go`) lose Go's generated-file header, so
+  golangci-lint and staticcheck now check them; the header says how the tables are derived from
+  the oracle's Python unicodedata instead. The code is unchanged, only its comment and layout,
+  but the image builds the status line from that file, so it rebuilds.
+
 ## 3.124.135 — container 2.84.115
 
 - `fsx.ReadRegularIn` takes a bound and refuses a file past it, reading at most one byte over
