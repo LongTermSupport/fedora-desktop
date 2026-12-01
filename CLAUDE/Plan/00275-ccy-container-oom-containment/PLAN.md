@@ -5,49 +5,48 @@
 **Owner**: dev
 **Priority**: High
 
-Addresses #458 (the owner approved the design). Sibling: Plan 00274
+Addresses #458 (the owner approved the design; revised after review 1). Sibling: Plan 00274
 (`00274-agents-slice-desktop-headless-reserve`).
 
 ## Overview
 
 systemd-oomd killed three whole agent containers on a headless host whose `agents.slice` was
-set low. The kill came from Fedora's vendor user-level drop-in
-`/usr/lib/systemd/user/slice.d/10-oomd-per-slice-defaults.conf`, which gives every
-user-manager slice `ManagedOOMMemoryPressure=kill` at 80% for 20 s.
-`play-systemd-user-tweaks.yml` overrides only the system unit `user@.service`, which does not
-reach those slices. The team lead has assigned the override for `agents.slice`, its nested
-slices and the pod slices to Plan 00274, shipped with the reserve. It is not yet in that plan's
-PLAN.md, and this plan does not duplicate it. The owner asked: "cant the containers maintain their own internal memory limit and OOM
-their own sub processes?" This plan makes that true for ccy. A memory runaway inside one agent
+set low. The kill came from Fedora's vendor user-level drop-in, which gives every user-manager
+slice `ManagedOOMMemoryPressure=kill`. Plan 00274 has turned that off over ccy containers: its
+drop-in `files/home/.config/systemd/user/agents.slice.d/50-no-memory-pressure-kill.conf` is
+installed by `play-claude-yolo.yml:801-821` and asserted `auto` at `:986-1011`.
+
+The owner asked: "cant the containers maintain their own internal memory limit and OOM their
+own sub processes?" This plan makes that true for ccy. A memory runaway inside one agent
 container is killed on its own. The Claude CLI process in that container survives, the
-container survives, and no other container is touched. The 80% alert to a team's coordinator
-belongs to another repository.
+container survives, and no other container is touched, while the containers together stay
+under the slice's limit. The session's status line shows its memory use, and the agent is
+told, in its own session, when use passes 80% of its cap. The 80% alert to a team's
+coordinator belongs to another repository.
 
-Today every container's default cap is the whole slice's `MemoryMax`, so one runaway can take
-every session's memory. The CLI and its tool processes share one `oom_score_adj`, so a kill
-at the cap is decided by size alone. systemd-oomd's swap kill can still pick a container's
-scope, and it kills a whole cgroup. The full design, with the evidence cited by `file:line`,
-is [DESIGN.md](DESIGN.md).
-
-Plan 00274 sets the slice's size (the desktop/headless reserve) and is to turn off the
-per-slice pressure kill for agent slices. This plan divides that size between containers and does not
-change how it is worked out. It also decides the other user-manager slices: `app.slice`,
-`session.slice`, and the manager's `user.slice` if one exists (Q5, DESIGN D2b).
+Plan 00274 sets the slice's size; this plan divides it between containers and does not change
+how it is worked out. It also decides `app.slice` and `session.slice`, which 00274 leaves
+alone (Q5). The full design, with the evidence cited by `file:line`, is
+[DESIGN.md](DESIGN.md).
 
 ## Goals
 
-- Each container's default cap is a share of the slice, with `memory.high` just under it.
-  Explicit overrides keep winning.
-- At a container's cap, and at the slice's, the kernel kills a tool process, never a Claude CLI
-  (`oom_score_adj` raised to 1000 on everything else, `memory.oom.group` 0).
-- systemd-oomd never picks an agent container's scope. Plan 00274 is to turn off the pressure kill;
-  this plan handles the swap kill, and acceptance checks both.
-- The agent is told when its container passes 80% of its cap.
+- Each container's default cap is a share of the slice, with no swap and no per-container
+  throttle. Explicit overrides keep winning (D1).
+- At a container's cap, the kernel kills a tool process, never a Claude CLI, and the container
+  keeps running: `oom_score_adj` 1000 on everything else, `memory.oom.group` 0,
+  `OOMPolicy=continue` (D2).
+- systemd-oomd's swap kill never picks an agent container (D2).
+- The status line shows the container's memory use against its cap: green below 60%, orange
+  from 60% to 80%, red above 80% (D5).
+- One labelled warning is typed into the session each time use rises past 80%, re-armed only
+  below 70% (D3).
 
 ## Non-Goals
 
 - The coordinator's alert and any cross-container action (another repository).
-- The slice's size (Plan 00274), and admission control by free RAM (Plan 00181).
+- The slice's size and the pressure kill over `agents.slice` (Plan 00274), and admission
+  control by free RAM (Plan 00181).
 - LXC team members (rootful, outside `agents.slice`).
 
 ## Tasks
@@ -56,91 +55,111 @@ change how it is worked out. It also decides the other user-manager slices: `app
 
 - [ ] ⬜ **Task 1.1 (T3)**: `triage.bash`, read-only on the host. It reports:
 
-  - `ManagedOOMMemoryPressure` and its drop-in paths on `agents.slice`, `app.slice`,
-    `session.slice`, and whether the manager has a `user.slice` at all (the tweaks play,
-    `:132-134`, says it has none);
+  - `ManagedOOMMemoryPressure` and its drop-in paths on `app.slice` and `session.slice`;
   - which `app-*.scope` a host `cc` seat runs in;
   - `ManagedOOMSwap` on `-.slice`;
-  - for a running ccy container's scope: `memory.oom.group`, its owner and `user.oomd_*` xattrs;
+  - for a running ccy container: the cgroup of the CLI and of a tool process, and which cgroup
+    carries `memory.max`, `memory.oom.group`, `OOMPolicy` and the `user.oomd_*` xattrs, with
+    their owner (review S2);
+  - whether `/sys/fs/cgroup` inside the container is the cgroup that carries `memory.max`;
   - `oom_score_adj` and `oom_score_adj_min` of the CLI and its ancestors;
-  - whether `/sys/fs/cgroup` inside the container is the container's own cgroup;
-  - podman and crun versions;
-  - whether a throwaway `podman run --rm` of the ccy image accepts `--cgroup-conf memory.high`/`memory.oom.group` and the `ManagedOOMPreference` annotation.
+  - the CLI's process form (node entry script or native binary);
+  - podman, crun and systemd versions;
+  - whether a throwaway `podman run --rm` of the ccy image accepts `--memory-swap`, the
+    `OOMPolicy` and `ManagedOOMPreference` annotations, and they reach the scope;
+  - with the real CLI in a throwaway session: what `CLAUDE_CODE_SHELL_PREFIX` wraps (Bash,
+    hooks) and the argument form the wrapper receives, and that a line entered while a turn
+    runs is queued, not an interrupt (review S5).
 
   Findings go to `RESULTS-triage.md`, and DESIGN.md is corrected where they disagree.
 
 ### Phase 2: Per-container cap (DESIGN D1)
 
 - [ ] ⬜ **Task 2.1**: Red-first helper tests, then `container_max_mb` in `helpers/agents_slice`.
-  `ccy_agents_slice_sessions` (default 4).
+  `ccy_agents_slice_sessions` (default 4) and the overcommit factor (Q1).
 - [ ] ⬜ **Task 2.2**: The template writes `X-CcyContainerMemoryMax`. The play's read-back asks
   the live manager for `MemoryMax`/`MemoryHigh` only, and systemd ignores `X-` keys, so the new
   assert reads the deployed unit file.
 - [ ] ⬜ **Task 2.3**: Red-first rows in `scripts/test-ccy-container-limits.bash` and
   `ccylimits_test.go`. Then the launcher reads the key before `MemoryMax`, and the limit set
-  gains `memory.high`, `memory.oom.group=0` and the oomd preference.
+  gains `--memory-swap` (Q2), the `OOMPolicy=continue` and oomd annotations, and drops
+  `--memory-reservation` (Q4).
 
 ### Phase 3: Kill the runaway (DESIGN D2)
 
-- [ ] ⬜ **Task 3.1**: Red-first fake-`/proc` tests, then `ccy-oom-guard`. `ccystart` starts it
-  before the exec (recording-Execer test first).
-- [ ] ⬜ **Task 3.2**: A new managed settings file in the image (none exists today) sets `CLAUDE_CODE_SHELL_PREFIX` to
-  the raise-then-exec wrapper.
+- [ ] ⬜ **Task 3.1**: Red-first fake-`/proc` tests, then `ccy-oom-guard` with its status file.
+  `ccystart` starts it before the exec (recording-Execer test first).
+- [ ] ⬜ **Task 3.2**: A new managed settings file in the image (none exists today) sets
+  `CLAUDE_CODE_SHELL_PREFIX` to the raise-then-exec wrapper.
 - [ ] ⬜ **Task 3.3**: The oomd fallback drop-in, only if triage shows the annotation cannot
   carry the preference.
-- [ ] ⬜ **Task 3.4**: Q5 as the owner answers it: per-slice override drop-ins with a read-back
-  assert, beside Plan 00274's (DESIGN D2b).
+- [ ] ⬜ **Task 3.4**: Q5 as the owner answers it: move 00274's drop-in file to a neutral
+  path, and give `play-systemd-user-tweaks.yml` its own list and read-back assert for the
+  chosen slices (DESIGN D2b).
 
-### Phase 4: Warn the agent (DESIGN D3)
+### Phase 4: Show and warn (DESIGN D5, D3)
 
-- [ ] ⬜ **Task 4.1**: Red-first fake-cgroup tests, then `ccy-start-claude memory-hook` and its
-  managed-settings hook entries.
+- [ ] ⬜ **Task 4.1**: Red-first tests, then `src-go/internal/ccymem` (the use measure, the
+  colour band, the segment) and the segment in `teamchat status-line` and
+  `pingbus-status-line`.
+- [ ] ⬜ **Task 4.2**: Red-first tests, then `ccy-status-line` for a session on no team, with
+  the inner-command search moved to a shared package, and `ccystart` passing it.
+- [ ] ⬜ **Task 4.3**: Red-first tests (state machine, message builder, recording tmux runner),
+  then `ccy-sessions memory-watch` and its user unit, installed and read back by
+  `play-claude-yolo.yml`.
 
-### Phase 5: Release and host proof (DESIGN D4, D5)
+### Phase 5: Release and host proof (DESIGN D4, D6)
 
 - [ ] ⬜ **Task 5.1**: ccy and Container version bump, changelog, docs/ccy.md "Container
   limits", `localhost.yml.dist`.
 - [ ] ⬜ **Task 5.2**: `deploy.bash` and `acceptance.bash`, and this folder added to
   `CLAUDE/Plan/meta-deploy.list`.
-- [ ] ⬜ **Task 5.3**: The host run passes. qa-reviewer is the final step.
+- [ ] ⬜ **Task 5.3**: Narrow Plan 00181 to admission control by free RAM: its per-session
+  memory limit is covered by this plan. Edit its PLAN.md and say so in both journals.
+- [ ] ⬜ **Task 5.4**: The host run passes. qa-reviewer is the final step.
 
 ## Owner Questions
 
-- **Q1**: Default `ccy_agents_slice_sessions` 4 with overcommit factor 2 (each container may
-  use half the slice by default)?
+- **Q1**: Overcommit factor 1 or 2, with `ccy_agents_slice_sessions` 4? Recommended: **1**
+  (each container may use a quarter of the slice). The goal then holds until every container
+  is at its cap. With 2, one container may use half the slice, but the sum can reach the
+  slice's limit, where the kernel may kill a tool process in another container (B's language
+  server rather than A's runaway), and the slice's `MemoryHigh` throttles B because of A
+  first.
 
-- **Q2**: Should agent containers have no swap (`--memory-swap` equal to `--memory`)? That
-  takes them out of the swap kill entirely, and a runaway hits its cap without first thrashing
-  swap.
+- **Q2**: No swap for agent containers (`--memory-swap` equal to `--memory`)? Recommended:
+  **yes**. podman's default lets a container fill a cap's worth of swap before the OOM kill,
+  which is the long stall again; with no swap it also leaves the swap kill. The oomd omit
+  annotation is kept as a backstop.
 
-- **Q3**: Plan 00181's per-session memory limit is covered by the caps and by this plan. Should
-  00181 be narrowed to admission control only?
+- **Q4**: Drop `--memory-reservation`? Recommended: **drop it**. It sets `memory.low`, which
+  protects nothing because `agents.slice` has no `MemoryLow`.
 
-- **Q4**: Drop `--memory-reservation` (`memory.low`, which protects nothing inside the slice),
-  or keep it?
-
-- **Q5**: The vendor `slice.d` drop-in also arms `app.slice` (desktop apps and host `cc` seats),
-  `session.slice`, and the manager's `user.slice` if triage finds one (the tweaks play says the
-  manager has none). The options for each are:
+- **Q5**: The vendor `slice.d` drop-in still arms `app.slice` (desktop apps and host `cc`
+  seats) and `session.slice`. The options for each are:
 
   - (a) override to `auto`;
   - (b) keep oomd on, with `cc` seat scopes marked `ManagedOOMPreference=avoid`;
   - (c) leave as is.
 
-  The recommendation is (a) for each slice that exists. It matches the `user@.service` decision already
-  taken, and the kernel still kills at real OOM. The cost on a desktop is that a real runaway
-  app causes a stall before the kernel acts. DESIGN D2b has the table.
+  Recommended: **(a)** for both. It matches the `user@.service` decision already taken, and
+  the kernel still kills at real OOM. The cost on a desktop is that a real runaway app causes a
+  stall before the kernel acts. DESIGN D2b has the table.
+
+Q3 (narrowing Plan 00181) is now Task 5.3.
 
 ## Success Criteria
 
-- [ ] On the host, a memory hog in container A is killed. A's CLI and A keep running, and B is
-  untouched.
-- [ ] The container scopes show `memory.oom.group` 0, `memory.high` set, and
+- [ ] On the host, a hog in container A is killed while a CLI-like ballast larger than it
+  lives. A's CLI and A keep running, and B is untouched.
+- [ ] The container's cgroup shows `memory.oom.group` 0, `OOMPolicy=continue`, no swap, and
   `oom_score_adj` 1000 on tool processes, lower on the CLI.
-- [ ] systemd-oomd's swap kill cannot select a ccy scope, and acceptance shows every agent
-  scope's parent slice at `ManagedOOMMemoryPressure=auto` (Plan 00274's override).
-- [ ] The agent receives the warning at 80%.
+- [ ] systemd-oomd's swap kill cannot select a ccy container (`user.oomd_omit` on the
+  candidate cgroup).
+- [ ] A's status line shows its memory use in the right colour.
+- [ ] A receives exactly one labelled warning per rise past 80%, and another only after use
+  fell below 70%; B receives none.
 
 ## Delivery & Milestones
 
-- Plan written; implementation not started.
+- Plan written; revised after review 1; implementation not started.
