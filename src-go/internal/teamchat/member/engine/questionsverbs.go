@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -41,9 +40,6 @@ const (
 	msgQBumpUsage       exits.Template = "bump takes question names or --waiting, and a --min-age of 0 or more"
 	msgQPartial         exits.Template = "questions answered for some teams only; read the team-failed records"
 )
-
-// digestCap is the digest's bound in bytes (DESIGN-questions-v2 2.6).
-const digestCap = 1500
 
 // questionsTeam is the team a questions verb acts on (2.x): resolved as a report's, and only a
 // team this member coordinates (11 role otherwise).
@@ -825,67 +821,4 @@ func (e *Engine) teamQuestions(ctx context.Context, st sendTeam, a wire.Question
 		recs = append(recs[:maxListed], records.More{Pending: int64(len(recs) - maxListed)})
 	}
 	return recs, nil
-}
-
-// digest is 2.6's --digest: one quiet report of what waits on the humans, posted to the reports
-// room; nothing waiting posts nothing.
-func (e *Engine) digest(ctx context.Context, flag *paths.TeamID, out RecordWriter) wire.Done {
-	st, err := e.questionsTeam(ctx, flag)
-	if err != nil {
-		return doneOf(err)
-	}
-	view, err := indexView(ctx, st)
-	if err != nil {
-		return doneOf(err)
-	}
-	text, ok := digestText(st, view.Index, e.cfg.Clock.WallMS())
-	if !ok {
-		return writeRecords(out)
-	}
-	return e.send(ctx, st, state.SendReport, func(c proto.Composer) (proto.Outgoing, error) { return c.Report(text) }, out)
-}
-
-// digestText is the digest's report: the headline, then a line per waiting question, cut at
-// digestCap bytes with `and K more`; false when nothing waits.
-func digestText(st sendTeam, x *proto.QuestionIndex, now int64) (string, bool) {
-	ns := waitingNumbers(x)
-	if len(ns) == 0 {
-		return "", false
-	}
-	noun := "questions"
-	if len(ns) == 1 {
-		noun = "question"
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "Waiting on you: %d %s", len(ns), noun)
-	for i, n := range ns {
-		q, ok := x.Question(n)
-		if !ok {
-			continue
-		}
-		line := "\n" + proto.QuestionName(int(n)) + " (" + age(now-q.WaitingMs)
-		if len(q.AskedBy) > 0 {
-			line += ", for " + strings.Join(names(st.namer(), q.AskedBy, nil), ", ")
-		}
-		line += "): " + q.Headline
-		rest := fmt.Sprintf("\nand %d more", len(ns)-i)
-		if b.Len()+len(line)+len(rest) > digestCap {
-			b.WriteString(rest)
-			break
-		}
-		b.WriteString(line)
-	}
-	return b.String(), true
-}
-
-// age is a duration in ms as the digest writes it: minutes, hours, then days.
-func age(ms int64) string {
-	switch m := ms / 60_000; {
-	case m < 60:
-		return fmt.Sprintf("%dm", max(m, 0))
-	case m < 48*60:
-		return fmt.Sprintf("%dh", m/60)
-	default:
-		return fmt.Sprintf("%dd", m/(24*60))
-	}
 }

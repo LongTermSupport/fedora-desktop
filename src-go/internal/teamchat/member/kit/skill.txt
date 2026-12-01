@@ -117,7 +117,7 @@ quiet note. `teamchat reply '<id>'` answers a human post where the human will se
 stdin, and `teamchat bump --waiting` reminds the humans of every question waiting on them for
 longer than --min-age. `teamchat questions` lists the open questions and the human replies not
 yet answered; --waiting those waiting on a human, --for those a seat waits on, and
-`teamchat questions --digest` posts that list to the reports room.
+`teamchat questions --digest` posts that list to the reports room, each linked to its thread.
 
 A hook line saying your question or thread post was not counted means another post took its
 number, so no answer will attach to it: run `teamchat questions`, then ask it again.

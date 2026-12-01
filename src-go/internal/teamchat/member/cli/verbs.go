@@ -269,7 +269,8 @@ var table = []Verb{
 	{
 		Name: verbQuestions, Team: TeamMulti, Agent: true,
 		Flags: []Flag{{Name: "all"}, {Name: "waiting"}, {Name: "for", Value: "SEAT"}, {Name: "digest"}},
-		Does:  "the coordinator's open questions and the human replies not yet answered; --digest posts the waiting ones as a report",
+		Does:  "the coordinator's open questions and the human replies not yet answered; --digest posts the waiting ones, each linked to its thread, to the reports room",
+		Notes: questionsNotes,
 	},
 	{
 		Name: "history", Team: TeamMulti, Agent: true,
@@ -431,6 +432,18 @@ func sendVerbs() []string {
 	}
 	slices.Sort(verbs)
 	return verbs
+}
+
+// questionsNotes is help questions' account of --digest (Plan 00271): what it posts, its parts
+// and its refusals.
+func questionsNotes() string {
+	lines := []string{
+		"    --digest posts the questions waiting on the humans to the reports room, nothing beyond the headline of each: one line per question with its name, age, the seats it is for, its headline and the link to its thread, https://matrix.to/#/<questions room id>/<question id>?via=<server>",
+		"      one report when it fits, else numbered parts (1/N after the headline), split between lines and never cut; a sent record per part; nothing waiting posts nothing",
+		"      10 body: one question's line is longer than a report holds, or the parts are more than the team's reports an hour; 14 report-rate: the hour's reports left cannot take every part, and nothing was posted",
+		"      a part refused after others were posted ends the verb with its refusal, after the sent records of those posted",
+	}
+	return strings.Join(lines, "\n") + "\n"
 }
 
 // pingNotes are help ping's closed verbs an agent sends, each with the reference it takes, from

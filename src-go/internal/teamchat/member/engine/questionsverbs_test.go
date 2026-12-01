@@ -38,11 +38,7 @@ func (w *world) coordinating(ops paths.TeamID, posts ...int) *fakeTeam {
 	for _, n := range posts {
 		s.Ledger = append(s.Ledger, ledgerItem(evID(n), proto.PurposeQuestions, records.KindHuman, alice(ops), nil))
 	}
-	f := w.sendingUnder(ops, s, coordinatorRoster(ops))
-	f.q.mu.Lock()
-	f.q.idx, f.q.self, f.q.events = proto.NewQuestionIndex(paths.ServerName(ops), 0), agent(ops, 1), map[string]json.RawMessage{}
-	f.q.mu.Unlock()
-	return f
+	return w.coordinatingOver(ops, s)
 }
 
 // countQuestion folds a question by sender (agent 1 under coordinatorRoster, agent 3 under
@@ -529,7 +525,7 @@ func TestQuestionsWaitingForAndDigest(t *testing.T) {
 		t.Fatalf("--digest = %v, records %s", d.d.Error, d.out.kinds())
 	}
 	body := sentContent(t, f, 0).Body
-	if !strings.HasPrefix(body, "Waiting on you: 2 questions\n") || !strings.Contains(body, "Q2 (2h") || f.notices.sentRooms()[0] == qRoom {
+	if !strings.HasPrefix(body, "**Waiting on you: 2 questions**\n") || !strings.Contains(body, "Q2 (2h") || f.notices.sentRooms()[0] == qRoom {
 		t.Errorf("the digest = %q to %v", body, f.notices.sentRooms())
 	}
 }
