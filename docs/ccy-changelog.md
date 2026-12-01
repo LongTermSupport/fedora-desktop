@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.159 — container 2.84.135
+
+- teamchat: a send's forge refusal (exit 13, `provenance` or `forge`) says what the forge did
+  not show (the commit reached from the branch named or the default branch, or the reference at
+  all) and that a push made seconds ago may not show yet: wait a few seconds and send again
+  once (Plan 00265 R24).
+
 ## 3.124.158 — container 2.84.134
 
 - teamchat: a homeserver refusal of a send that the send itself caused (400 or 413) names its

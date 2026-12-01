@@ -1438,11 +1438,22 @@ before the move to v2. Filled in as causes are found.
   ping seconds later was sent. The forge had not yet indexed the commit; the message names the
   wrong cause.
 - **Reproduce:** `git push ... && teamchat ping fetch commit:<repo>@<new sha> --to <member>`.
-- **Severity:** low. **Issue:** TBF. **State:** open (the refusal-cause class of U1). Checked 1
-  Dec: the sender's forge check still refuses a commit the forge has not indexed as
-  `msgProvenance` (`member/engine/send.go:558-566`). Plan 00267 Task 3.2a's retry covers the
-  receiver only. Next: the send retries a not-found commit briefly, or its refusal says a
-  commit just pushed may not be indexed yet.
+- **Cause (from the code, 1 Dec):** `member/forge/forge.go` answers `provenance` when the forge
+  knows the commit but does not show it reached from a proving branch, and when the branch the
+  ping names is not found (`provingBranches`). Straight after a push either can be the forge's
+  lag: a new branch not yet listed, or a compare answered from the old tip. The check cannot tell
+  lag from a real failure, and the message ("provenance failed") named neither.
+- **Decided:** no retry in the send. A send's forge check runs inside the op's deadline, and a
+  wait there would delay every real refusal too; the receiver already holds a transient forge
+  answer (Plan 00267 Task 3.2a). Instead both forge refusals say what the forge did not show and
+  that a push made seconds ago may not show yet: wait a few seconds and send again once.
+- **Defence Before Fix:** the class is "a refusal naming one cause when its check cannot tell
+  several apart". Which causes a check confuses is meaning, so no project rule can judge it.
+  Swept: the forge's other outcomes (`forge-rate`, `forge-down`, `forge-login`) each have one
+  cause; the receiver's bounce reasons are judged by Plan 00267's hold.
+- **Severity:** low. **Issue:** TBF. **State:** fixed on v2-smoke (ccy 3.124.159, container
+  2.84.135), red test `TestAForgeRefusalNamesAPushNotYetShown`. Live check owed: a ping straight
+  after its push, refused, says so.
 
 ## R25: a seat started on the fallback image joins the team silently
 

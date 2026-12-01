@@ -515,3 +515,6 @@ changed-plays
 # the image, whose teamchat names the errcode of a 400 or 413 send refusal and says what to
 # change, not "tell a human". Member sessions started after the run get it. Nothing for the
 # owner to do.
+# Plan 00265 R24 (ccy 3.124.159, container 2.84.135): the same play-claude-yolo.yml run rebuilds
+# the image, whose teamchat forge refusals say a push made seconds ago may not show yet. Member
+# sessions started after the run get it. Nothing for the owner to do.

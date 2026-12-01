@@ -526,6 +526,27 @@ func TestN3dD11TheForgeResults(t *testing.T) {
 	}
 }
 
+// R24: a provenance or unresolved refusal says what the forge did not show and that a push made
+// seconds ago may not show yet, so a ping straight after its push is sent again, once, after a
+// wait, and not taken for a reference that failed.
+func TestAForgeRefusalNamesAPushNotYetShown(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.sending(ops)
+	for outcome, named := range map[string]string{proto.ReasonProvenance: "branch", proto.ReasonUnresolved: "commit"} {
+		w.forge.set(outcome, nil)
+		d := firstOf(w.ping(&ops, "review", new(reviewRef), "repo.3"))
+		if d.Error == nil {
+			t.Fatalf("forge %s: the ping was sent", outcome)
+		}
+		for _, word := range []string{"pushed", "seconds", "send again", named} {
+			if !strings.Contains(d.Error.Message, word) {
+				t.Errorf("forge %s says %q, which does not say %q", outcome, d.Error.Message, word)
+			}
+		}
+	}
+}
+
 // endingForge is a check that runs until its request's own deadline ends, which end does.
 type endingForge struct{ end context.CancelFunc }
 

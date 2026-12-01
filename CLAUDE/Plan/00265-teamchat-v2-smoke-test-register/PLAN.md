@@ -152,7 +152,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
     presence, trust and room state. Fixed on v2-smoke; U7's live proof owed.
 07. R27: a homeserver refusal the agent's request caused names what to change, not "tell a human".
     Fixed on v2-smoke (400 and 413); live check owed.
-08. R24: a ping of a commit just pushed is not refused as a provenance failure.
+08. R24: a ping of a commit just pushed is not refused as a provenance failure. Fixed on
+    v2-smoke: the refusal names a push not yet shown; live check owed.
 09. R8: R44's U5 (the procedure in `whoami --json`) and U6 (a promotion's notice names the skill).
 10. R43: the merge-commit gate judges only the merges a push adds to the protected line.
 
