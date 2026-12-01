@@ -57,12 +57,12 @@ func TestCloneIsAFullClone(t *testing.T) {
 }
 
 func TestFetchAllPrunesAndTakesTags(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "fetch"}, execx.Result{})
 	if err := gitx.New(f).FetchAll(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
-	c := f.Calls()[0]
+	c := last(f)
 	if c.Dir != dir || !slices.Equal(c.Args, []string{"fetch", "--quiet", "--tags", "--prune", "origin"}) {
 		t.Fatalf("fetch %v in %q", c.Args, c.Dir)
 	}
@@ -73,12 +73,12 @@ func TestFetchAllPrunesAndTakesTags(t *testing.T) {
 }
 
 func TestFastForwardToOriginHead(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "merge"}, execx.Result{})
 	if err := gitx.New(f).FastForwardToOriginHead(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
-	c := f.Calls()[0]
+	c := last(f)
 	if c.Dir != dir || !slices.Equal(c.Args, []string{"merge", "--quiet", "--ff-only", "refs/remotes/origin/HEAD"}) {
 		t.Fatalf("merge %v in %q", c.Args, c.Dir)
 	}
@@ -110,12 +110,12 @@ func TestIsShallow(t *testing.T) {
 }
 
 func TestUnshallow(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "fetch"}, execx.Result{})
 	if err := gitx.New(f).Unshallow(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
-	c := f.Calls()[0]
+	c := last(f)
 	if c.Dir != dir || !slices.Equal(c.Args, []string{"fetch", "--quiet", "--unshallow", "origin"}) {
 		t.Fatalf("fetch %v in %q", c.Args, c.Dir)
 	}

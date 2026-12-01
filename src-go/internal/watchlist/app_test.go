@@ -100,6 +100,7 @@ func (w *world) cloneAt(t *testing.T, repo, licence, state string) string {
 
 // fetchesOK scripts every fetch, fast-forward and clean status to succeed, and every HEAD to be sha.
 func (w *world) fetchesOK(sha string) {
+	w.fake.On([]string{"git", "config", "--list"}, ok(""))
 	w.fake.On([]string{"git", "status"}, ok(""))
 	w.fake.On([]string{"git", "rev-parse", "--is-shallow-repository"}, ok("false\n"))
 	w.fake.On([]string{"git", "fetch"}, ok(""))
@@ -344,7 +345,8 @@ func TestSyncFetchesAndFastForwardsEachClone(t *testing.T) {
 		}
 		seen = append(seen, c.Args[0])
 	}
-	if !slices.Equal(seen, []string{"status", "rev-parse", "fetch", "merge"}) {
+	// Each verb that can start a program asks git first which programs the clone's config names.
+	if !slices.Equal(seen, []string{"config", "status", "rev-parse", "config", "fetch", "config", "merge"}) {
 		t.Fatalf("calls %v", seen)
 	}
 	if w.ran("gh") {

@@ -194,6 +194,19 @@ func TestFileAtRefBadRefIsAnError(t *testing.T) {
 	}
 }
 
+// probed is a Fake that answers a program verb's config probe with an empty config.
+func probed() *execx.Fake {
+	f := &execx.Fake{}
+	f.On(configList, execx.Result{})
+	return f
+}
+
+// last is the last command f ran: a program verb's own, after its probe.
+func last(f *execx.Fake) execx.Cmd {
+	calls := f.Calls()
+	return calls[len(calls)-1]
+}
+
 type errRunner struct{}
 
 func (errRunner) Run(context.Context, execx.Cmd) (execx.Result, error) {

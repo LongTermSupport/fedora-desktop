@@ -1952,6 +1952,28 @@ person approved with `ccy-teams approve`.
 **Not caught.** A compose command outside a function, one run through a variable named
 otherwise, and the mounts path built from pieces.
 
+### ccy-host-git-unhardened
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under
+`files/var/local/claude-yolo/` and `files/var/local/claude-code/` (not `entrypoint.sh`, which runs
+inside the container): `git` at a command position, other than `rev-parse`, `config`, `remote` or
+`--version`, on a line that does not carry both `-c core.fsmonitor=false` and
+`-c core.hooksPath=/dev/null`. The Go half is `project_git_unhardened`
+([GoProjectRules.md](GoProjectRules.md#project_git_unhardened)).
+
+**Why.** Class "host git runs a mounted checkout's own config" (Plan 00266 Phase A, "Git in a
+mounted checkout"). A ccy session can write its checkout's `.git/config` and `.git/hooks`, and
+`git ls-files` and `git check-ignore` start the `core.fsmonitor` that config names, so the
+launcher's tracked-files and Dockerfile checks ran a program the container chose, on the host, at
+every launch. Red on the tree before the fix: `lib/common.bash:459`, `:675`, `:681` and
+`image-source-digest:24`, `:28`, `:33`, `:38` (which `play-teamchat.yml` runs on the host at the
+checkout's HEAD), nothing else.
+
+**How to fix.** `git -c core.fsmonitor=false -c core.hooksPath=/dev/null <verb> ...`.
+
+**Not caught.** git run through a variable or a wrapper function, or the settings given on
+another line.
+
 ### ready-wait-ignores-child-exit
 
 **What it is.** A loop that waits for a process this code started to become ready,

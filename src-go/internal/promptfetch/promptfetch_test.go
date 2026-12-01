@@ -12,7 +12,12 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
-var configGet = []string{"git", "config", "--get", "core.sshCommand"}
+var configGet = []string{"git", "config", "--list", "--show-scope", "-z", "--includes"}
+
+// sshConfig is git's config listing with core.sshCommand set to command in scope.
+func sshConfig(scope, command string) execx.Result {
+	return execx.Result{Stdout: []byte(scope + "\x00core.sshcommand\n" + command + "\x00")}
+}
 
 var fetchArgv = []string{"git", "-c", "core.askPass=", "fetch", "--quiet"}
 
@@ -27,7 +32,7 @@ type world struct {
 
 func newWorld(env map[string]string) *world {
 	w := &world{env: env, fake: &execx.Fake{}}
-	w.fake.On(configGet, execx.Result{ExitCode: 1})
+	w.fake.On(configGet, execx.Result{})
 	w.fake.On(fetchArgv, execx.Result{})
 	return w
 }
@@ -111,15 +116,15 @@ func TestBatchModeIsAddedToTheSshCommandGitWouldUse(t *testing.T) {
 		config string
 		want   string
 	}{
-		{"environment", map[string]string{"GIT_SSH_COMMAND": "ssh -i ~/.ssh/k", "GIT_SSH": "/x"}, "ssh -F cfg", "ssh -i ~/.ssh/k -o BatchMode=yes"},
-		{"repository config", nil, "ssh -i '/home/u/.ssh/a key' -F /dev/null", "ssh -i '/home/u/.ssh/a key' -F /dev/null -o BatchMode=yes"},
+		{"environment", map[string]string{"GIT_SSH_COMMAND": "ssh -i ~/.ssh/k", "GIT_SSH": "/x"}, "ssh -p 22", "ssh -i ~/.ssh/k -o BatchMode=yes"},
+		{"repository config", nil, "ssh -F /dev/null -i /home/u/.ssh/github_work -o IdentitiesOnly=yes", "ssh -F /dev/null -i /home/u/.ssh/github_work -o IdentitiesOnly=yes -o BatchMode=yes"},
 		{"GIT_SSH program", map[string]string{"GIT_SSH": "/opt/my ssh"}, "", "'/opt/my ssh' -o BatchMode=yes"},
 		{"plain ssh", nil, "", "ssh -o BatchMode=yes"},
 	}
 	for _, c := range cases {
 		w := newWorld(c.env)
 		if c.config != "" {
-			w.fake.On(configGet, execx.Result{Stdout: []byte(c.config + "\n")})
+			w.fake.On(configGet, sshConfig("local", c.config))
 		}
 		if code, errOut := w.run(t, nil); code != term.ExitOK {
 			t.Fatalf("%s: exit %d, stderr %q", c.name, code, errOut)
@@ -146,6 +151,32 @@ func TestConfigLookupFailureFetchesNothing(t *testing.T) {
 	w.fake.OnFunc(configGet, func(execx.Cmd) (execx.Result, error) { return execx.Result{}, errors.New("no git") })
 	if code, errOut := w.run(t, nil); code != term.ExitFailure || errOut == "" {
 		t.Fatalf("git not startable: exit %d stderr %q", code, errOut)
+	}
+}
+
+// F7: the checkout's own config is the container's to write when a container mounts it, so a
+// repository core.sshCommand of any shape but the per-account one, or a key there that names a
+// program, is exit 1 and nothing is fetched.
+func TestARepositoryProgramFetchesNothing(t *testing.T) {
+	for name, listing := range map[string]execx.Result{
+		"proxy command": sshConfig("local", "ssh -o ProxyCommand=evil"),
+		"not ssh":       sshConfig("worktree", "sh -c evil"),
+		"helper":        {Stdout: []byte("local\x00credential.helper\nevil\x00")},
+	} {
+		w := newWorld(nil)
+		w.fake.On(configGet, listing)
+		code, errOut := w.run(t, nil)
+		if code != term.ExitFailure || !strings.HasPrefix(errOut, "git-prompt-fetch: ") {
+			t.Errorf("%s: exit %d stderr %q", name, code, errOut)
+		}
+		if w.fake.Called("git -c") {
+			t.Errorf("%s: fetched", name)
+		}
+	}
+	w := newWorld(nil)
+	w.fake.On(configGet, sshConfig("global", "ssh -o ProxyCommand=corkscrew"))
+	if code, errOut := w.run(t, nil); code != term.ExitOK {
+		t.Fatalf("the host's own ssh command refused: exit %d stderr %q", code, errOut)
 	}
 }
 

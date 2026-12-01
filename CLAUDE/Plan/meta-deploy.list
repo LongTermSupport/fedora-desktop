@@ -190,6 +190,12 @@
 # note. The envelope, the SessionStart frame, the skill and a delivery's PEER and PING heading
 # say the same. Sessions started
 # after the rebuild get it.
+# Plan 00266 Task A.6 (ccy 3.124.128, container 2.84.111): the same run installs the launcher's
+# libraries and rebuilds the Go commands and the image, so git our tooling runs on the host in a
+# checkout a container mounts starts no fsmonitor, hook, pager, editor or askpass that checkout's
+# .git/config names. status, add, merge and fetch now refuse a checkout whose own config names a
+# filter, a diff or merge driver, a credential helper or another remote's upload-pack, naming
+# the key and the `git config --unset` that clears it; nothing to do unless one is named.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC

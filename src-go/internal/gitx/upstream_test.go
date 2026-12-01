@@ -10,7 +10,7 @@ import (
 )
 
 func TestChangedPathsReadsEveryRecordAndSkipsARenamesSource(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "status"}, execx.Result{Stdout: []byte(" M run.bash\x00R  new.md\x00old.md\x00?? notes/\x00")})
 	got, err := gitx.New(f).ChangedPaths(context.Background(), dir)
 	if err != nil {
@@ -19,13 +19,13 @@ func TestChangedPathsReadsEveryRecordAndSkipsARenamesSource(t *testing.T) {
 	if want := []string{"run.bash", "new.md", "notes/"}; !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	if want := []string{"status", "--porcelain=v1", "-z", "--untracked-files=normal"}; !slices.Equal(f.Calls()[0].Args, want) {
-		t.Fatalf("got %v", f.Calls()[0].Args)
+	if want := []string{"status", "--porcelain=v1", "-z", "--untracked-files=normal"}; !slices.Equal(last(f).Args, want) {
+		t.Fatalf("got %v", last(f).Args)
 	}
 }
 
 func TestChangedPathsCleanIsNone(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "status"}, execx.Result{})
 	got, err := gitx.New(f).ChangedPaths(context.Background(), dir)
 	if err != nil || len(got) != 0 {
@@ -97,16 +97,16 @@ func TestHasUpstreamReadsTheBranchsMergeKey(t *testing.T) {
 }
 
 func TestFetchUpstreamNeverAsksOnTheTerminal(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "fetch"}, execx.Result{})
 	if err := gitx.New(f).FetchUpstream(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
-	c := f.Calls()[0]
+	c := last(f)
 	if !slices.Equal(c.Args, []string{"fetch", "--quiet"}) || !slices.Contains(c.Env, "GIT_TERMINAL_PROMPT=0") || c.Dir != dir {
 		t.Fatalf("got %v env %v in %q", c.Args, c.Env, c.Dir)
 	}
-	f = &execx.Fake{}
+	f = probed()
 	f.On([]string{"git", "fetch"}, gitFail("fatal: unable to access: Could not resolve host"))
 	if err := gitx.New(f).FetchUpstream(context.Background(), dir); err == nil {
 		t.Fatal("a failed fetch: want an error")

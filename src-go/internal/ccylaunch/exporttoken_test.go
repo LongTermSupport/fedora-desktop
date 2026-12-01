@@ -3,6 +3,7 @@ package ccylaunch
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,7 +34,7 @@ func TestExportTokenIsAnswered(t *testing.T) {
 		t.Fatalf("stderr %q", r.stderr)
 	}
 	for _, c := range r.runner.Calls() {
-		if strings.Contains(c.Line(), "secret-") || c.Env != nil {
+		if strings.Contains(c.Line(), "secret-") || slices.ContainsFunc(c.Env, func(kv string) bool { return strings.Contains(kv, "secret-") }) {
 			t.Fatalf("the token reached a command: %+v", c)
 		}
 	}

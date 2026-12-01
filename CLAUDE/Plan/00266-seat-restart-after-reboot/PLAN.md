@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phases A and B are cleared to build, and Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A is built and awaits the host deploy, with #445 the owner's; Phase B is cleared to build, and Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -45,45 +45,29 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
 
 - [x] ✅ **Task A.1**: Name the class "host launcher applies container-writable checkout
   config". Write its detector, prove it red on `.claude/ccy/mounts` and the compose start,
-  and sweep for every other instance. **Built:** the semgrep rule
-  `ccy-host-applies-checkout-config` (`.semgrep/bash-conventions.yml`, blocking in
-  `qa-patterns`) was red on exactly `lib/common.bash:425` and `lib/network-management.bash:941`;
-  the Go rule `project_checkout_config_pin` was red on `internal/sessions/restore.go:220` only.
-  The sweep found three more instances, put to the coordinator: `.claude/ccy/.last-launch.conf`
-  applied by a headless launch (its SSH key and network), a host `cc` in a checkout a container
-  also mounts (`.claude/settings.json` hooks), and host git in a mounted checkout
-  (`.git/config`). **The saved launch choices are fixed** (ccy 3.124.107): the rules hold
-  `.last-launch.conf` (semgrep red on `claude-yolo:542,3370,3386` and
-  `lib/network-management.bash:124`; the Go rule's fixture red on both new names), the
-  claude-yolo front alone reads and writes the file through `checkoutpin` (K5), a launch nobody
-  attends takes only content ccy wrote or a person approved (`ccy-teams approve last-launch`),
-  and an attended one shows a changed file with a warning. The other two are not fixed yet.
+  and sweep for every other instance. **Built:** `ccy-host-applies-checkout-config` and
+  `project_checkout_config_pin`; the sweep's `.last-launch.conf` is fixed (ccy 3.124.107), host
+  git is Task A.6, host `cc` is #445 ([PHASE-A-BUILT.md](PHASE-A-BUILT.md#task-a1-the-class-and-its-detectors)).
 - [x] ✅ **Task A.2**: Make `.claude/ccy/mounts` an allowlist. Require approval of a changed
   file at an attended launch, with the approved file's hash kept outside the checkout. An
-  unattended restore refuses a changed file. **Built:** `src-go/internal/checkoutpin` (K1-K4,
-  V1-V3): `ccy-teams internal project-mounts` replaces the bash reader and validator; only the
-  approved content applies; `ccy-teams approve mounts <checkout>` (a terminal and a yes) records
-  its SHA-256 under `~/.local/state/ccy/approved/`. The deny list now covers what the host runs
-  as the user, every directory above a denied path, and the path a link resolves to.
+  unattended restore refuses a changed file. **Built:** `src-go/internal/checkoutpin` and
+  `ccy-teams approve mounts` ([PHASE-A-BUILT.md](PHASE-A-BUILT.md#task-a2-claudeccymounts-as-an-allowlist)).
 - [x] ✅ **Task A.3**: Under restore, `--compose start` refuses a compose file whose hash differs
-  from the one recorded at the attended launch. **Built:** `ccy_compose_up` asks
-  `ccy-teams internal checkout-pin compose <unattended>` first; the digest covers the compose
-  files, overrides, `.env` and every file they include or extend.
+  from the one recorded at the attended launch. **Built:** `ccy-teams internal checkout-pin compose` ([PHASE-A-BUILT.md](PHASE-A-BUILT.md#task-a3-the-compose-start-under-restore)).
 - [x] ✅ **Task A.4**: Derive the record's `launcher` from its prefix (a fixed table), never
-  executing a recorded path. **Built:** class "host executes a session record's launcher path";
-  the Go rule `project_record_launcher_exec` was red on exactly `sessions/restore.go:565` and
-  `teams/restart/jobs.go:302` (a team restart's start, found by the sweep). `registry.Launcher`
-  is the table (`ccy` → `/var/local/claude-yolo/claude-yolo`, `cc` → `/var/local/claude-code/cc`);
-  `planRestore` refuses any other prefix as `launcher-unknown`, so `restore --check` agrees. The
-  suites reach their fakes through `CCY_SESSIONS_LAUNCHER_DIR`, host-only environment that no
-  container can set (the same trust as `CCY_LIB`, which names the code the launcher sources).
+  executing a recorded path. **Built:** `registry.Launcher` and `project_record_launcher_exec`
+  ([PHASE-A-BUILT.md](PHASE-A-BUILT.md#task-a4-the-records-launcher-from-a-fixed-table)).
 - [x] ✅ **Task A.5**: Replay arguments through an allowlist of the launcher's own flags. No
-  unknown flag, and no word after `--`, for cc above all. **Built:** `registry.ReplayRefusal`,
-  enforced inside `startArgs` (the only builder of replayed arguments) and asked first by
-  `planRestore` and the team restart, so a refused record is `arguments-refused`, naming the
-  word and the fix. cc replays only `--bus`, `--teams`, and claude's `--model` and `--verbose`. For ccy, a host-action flag no launch
-  records is refused; its unknown flags and words after `--` still replay, since they reach the
-  claude inside the container (DESIGN.md, "How the replay works").
+  unknown flag, and no word after `--`, for cc above all. **Built:** `registry.ReplayRefusal`
+  ([PHASE-A-BUILT.md](PHASE-A-BUILT.md#task-a5-the-replay-allowlist)).
+- [x] ✅ **Task A.6**: Git that our tooling runs on the host in a checkout a container mounts
+  starts no program that checkout's `.git/config` or `.git/hooks` names. **Built:** gitx's
+  hardened `command` and `checkedRun`, `project_git_unhardened` and `ccy-host-git-unhardened`
+  (ccy 3.124.128, container 2.84.111; [PHASE-A-BUILT.md](PHASE-A-BUILT.md#task-a6-git-in-a-mounted-checkout)).
+- **Open, the owner's decision: #445.** Host `cc` in a checkout a container mounts loads its
+  `.claude/settings.json` hooks, `.mcp.json` and `CLAUDE.md`, and git a person runs there reads
+  its `.git/config`. Neither is fixed here: the fix changes the owner's own workflow. DESIGN.md
+  "Git in a mounted checkout" lists it.
 
 ### Phase B: host cc seats and field validation
 

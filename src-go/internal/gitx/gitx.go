@@ -1,6 +1,7 @@
 // Package gitx answers the questions the tools ask git: is this directory a work tree, where
 // is its top, what is origin, which files does it know, and what did a file hold at a ref.
-// Each runs in a given directory through execx; it is the one package that runs git.
+// Each runs in a given directory through execx; it is the one package that runs git, and every
+// git it starts is built by command (harden.go), so no checkout's own config starts a program.
 package gitx
 
 import (
@@ -32,6 +33,9 @@ func refused(err error) bool {
 	return errors.As(err, &exitErr)
 }
 
+// configNotSet is git config --get's exit status for a key with no value.
+const configNotSet = 1
+
 // notARepository is the start of git's own refusal for a directory in no repository. Git
 // translates it, so the probe runs with LC_ALL=C.
 const notARepository = "fatal: not a git repository"
@@ -41,7 +45,9 @@ const notARepository = "fatal: not a git repository"
 // corrupt one) or git being unrunnable is an error carrying git's words.
 func (g *Git) ProjectHere(ctx context.Context, dir string) (bool, error) {
 	args := []string{"rev-parse", "--is-inside-work-tree"}
-	res, err := g.runner.Run(ctx, execx.Cmd{Name: gitProgram, Args: args, Dir: dir, Env: []string{"LC_ALL=C"}})
+	c := command(dir, plainSSH, args...)
+	c.Env = append(c.Env, "LC_ALL=C")
+	res, err := g.runner.Run(ctx, c)
 	if err != nil {
 		if exitErr, ok := errors.AsType[*execx.ExitError](err); ok &&
 			strings.HasPrefix(strings.TrimSpace(exitErr.Stderr), notARepository) {
@@ -172,9 +178,5 @@ func lines(b []byte) []string {
 }
 
 func (g *Git) run(ctx context.Context, dir string, args ...string) (execx.Result, error) {
-	res, err := g.runner.Run(ctx, execx.Cmd{Name: gitProgram, Args: args, Dir: dir})
-	if err != nil {
-		return res, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
-	}
-	return res, nil
+	return g.runCmd(ctx, command(dir, plainSSH, args...))
 }

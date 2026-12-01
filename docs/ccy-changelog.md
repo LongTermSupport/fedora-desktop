@@ -17,6 +17,19 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.128 — container 2.84.111
+
+- Git that our tooling runs on the host in a checkout a container mounts starts no program
+  that checkout's own `.git/config` or `.git/hooks` names (Plan 00266 Task A.6). Every `gitx`
+  git runs under command-scope configuration that turns off `core.fsmonitor`, hooks, pagers,
+  editors and the askpass, and pins origin's upload-pack and the ssh command; status, add,
+  merge and fetch first refuse a repository whose own config names a filter, a diff or merge
+  driver, a credential helper or another remote's upload-pack. A repository's own
+  `core.sshCommand` is used only in the per-account shape. The launcher's tracked-files and
+  Dockerfile checks and `image-source-digest` give git
+  `-c core.fsmonitor=false -c core.hooksPath=/dev/null`. The image is rebuilt because `gitx` is
+  built into it.
+
 ## 3.124.127 — container 2.84.110
 
 - No change in behaviour: the custom Dockerfile check's unattended flag is set by an `if`, which

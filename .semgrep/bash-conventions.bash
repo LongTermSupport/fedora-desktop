@@ -55,7 +55,7 @@ result=$(load_preference 2>/dev/null || echo "")
 # ruleid: bash-error-hiding-pipe-echo
 some_cmd with args || echo "command WITH arguments"
 
-# ruleid: bash-error-hiding-pipe-echo
+# ruleid: bash-error-hiding-pipe-echo, ccy-host-git-unhardened
 tracked_files=$(git ls-files "$ccy_dir" 2>/dev/null || echo "")
 
 # ruleid: bash-error-hiding-pipe-echo
@@ -808,4 +808,33 @@ fixture_compose_words() {
     ccy_compose_up podman-compose podman-compose
     podman-compose ps -q
     podman compose -f compose.yaml ps
+}
+
+# --- ccy-host-git-unhardened ---
+fixture_git_unhardened() {
+    local tracked
+    # ruleid: ccy-host-git-unhardened
+    if ! tracked=$(git ls-files "$ccy_dir" 2>&1); then
+        return 1
+    fi
+    # ruleid: ccy-host-git-unhardened
+    if git check-ignore -q "$file"; then
+        return 0
+    fi
+    # ruleid: ccy-host-git-unhardened
+    git -c core.fsmonitor=false status --porcelain
+    # ok: ccy-host-git-unhardened
+    tracked=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
+    # ok: ccy-host-git-unhardened
+    url=$(git -C "$repo_path" config --get remote.origin.url 2>&1)
+    # ok: ccy-host-git-unhardened
+    if probe=$(LC_ALL=C git -C "$project" rev-parse --git-dir 2>&1); then
+        first=$(git -C "$repo_path" remote 2>&1)
+    fi
+    # ok: ccy-host-git-unhardened
+    print_error "Not in a git repository root directory (git status will not work)"
+    # ok: ccy-host-git-unhardened
+    local filter_cmd="git filter-repo --invert-paths"
+    # ok: ccy-host-git-unhardened
+    echo "  The agent is mounted; git inside signs with every key it holds."
 }

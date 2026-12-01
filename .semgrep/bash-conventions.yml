@@ -624,3 +624,41 @@ rules:
       category: security
       confidence: HIGH
       dbf-class: host launcher applies container-writable checkout config
+
+  # Rule: the host launcher runs git in the checkout a container mounts only with the
+  # checkout's fsmonitor and hooks turned off (Defence Before Fix; Plan 00266 Phase A, "Git in
+  # a mounted checkout"; CLAUDE/QA.md "ccy-host-git-unhardened"; the Go half is
+  # project_git_unhardened).
+  #
+  # A ccy session writes its checkout, .git/config and .git/hooks included. git ls-files and
+  # git check-ignore run core.fsmonitor, so the launcher's tracked-files and Dockerfile checks
+  # ran a program the container named, on the host, at every launch.
+  #
+  # WRONG: tracked=$(git ls-files "$dir")
+  # RIGHT: tracked=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
+  # RIGHT: git -C "$repo" rev-parse --git-dir   (rev-parse, config and remote start no program)
+  #
+  # Caught: git at a command position (a line's start, after ; & | !, $(, or a keyword), other
+  # than rev-parse, config, remote or --version, on a line without both settings that is not a
+  # comment or a message (echo, printf, print_*). Not caught:
+  # git run through a variable or a wrapper function, or the settings given on another line.
+  # entrypoint.sh is not judged: it runs inside the container, on the container's own side.
+  - id: ccy-host-git-unhardened
+    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:LC_ALL=C[ \t]+)?git[ \t]+(?!(?:-C[ \t]+(?:"[^"\n]*"|\S+)[ \t]+)?(?:rev-parse|config|remote|--version)\b)(?!(?=[^\n]*core\.fsmonitor=false)(?=[^\n]*core\.hooksPath=/dev/null))'
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+      exclude:
+        - 'files/var/local/claude-yolo/entrypoint.sh'
+    message: >
+      ccy-host-git-unhardened: a container session can write this checkout's .git/config and
+      .git/hooks, and this git runs on the host in it, so its core.fsmonitor (and a hook) is a
+      program the container chose. Give it -c core.fsmonitor=false -c core.hooksPath=/dev/null.
+      See CLAUDE/QA.md "ccy-host-git-unhardened".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host git runs a mounted checkout's own config

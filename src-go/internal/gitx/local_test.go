@@ -54,20 +54,20 @@ func TestDirty(t *testing.T) {
 		out  string
 		want bool
 	}{{"", false}, {"?? notes.txt\n", true}} {
-		f := &execx.Fake{}
+		f := probed()
 		f.On([]string{"git", "status"}, execx.Result{Stdout: []byte(c.out)})
 		got, err := gitx.New(f).Dirty(context.Background(), dir)
 		if err != nil || got != c.want {
 			t.Fatalf("%q: got %v, %v", c.out, got, err)
 		}
-		if want := []string{"status", "--porcelain", "--untracked-files=all"}; !slices.Equal(f.Calls()[0].Args, want) {
-			t.Fatalf("got %v", f.Calls()[0].Args)
+		if want := []string{"status", "--porcelain", "--untracked-files=all"}; !slices.Equal(last(f).Args, want) {
+			t.Fatalf("got %v", last(f).Args)
 		}
 	}
 }
 
 func TestDirtyReportsGitsWords(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "status"}, gitFail("fatal: not a git repository"))
 	if _, err := gitx.New(f).Dirty(context.Background(), dir); err == nil {
 		t.Fatal("want an error")
@@ -81,6 +81,7 @@ func TestCommitAllStagesEverythingThenCommitsUnsigned(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := [][]string{
+		configList[1:],
 		{"add", "--all"},
 		{"-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "snapshot"},
 	}
@@ -90,12 +91,12 @@ func TestCommitAllStagesEverythingThenCommitsUnsigned(t *testing.T) {
 }
 
 func TestCommitAllStopsWhenTheAddFails(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "add"}, gitFail("fatal: unable to index"))
 	if err := gitx.New(f).CommitAll(context.Background(), dir, "snapshot"); err == nil {
 		t.Fatal("want an error")
 	}
-	if len(f.Calls()) != 1 {
+	if len(f.Calls()) != 2 {
 		t.Fatalf("ran on after the failed add: %v", argvs(f))
 	}
 }

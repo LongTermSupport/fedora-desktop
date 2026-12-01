@@ -1,0 +1,67 @@
+# Plan 00266 Phase A: what each task built
+
+The detail behind the ticked Phase A tasks in [PLAN.md](PLAN.md). The rules themselves are in
+[DESIGN.md](DESIGN.md).
+
+## Task A.1: the class and its detectors
+
+The semgrep rule `ccy-host-applies-checkout-config` (`.semgrep/bash-conventions.yml`, blocking in
+`qa-patterns`) was red on exactly `lib/common.bash:425` and `lib/network-management.bash:941`;
+the Go rule `project_checkout_config_pin` was red on `internal/sessions/restore.go:220` only.
+
+The sweep found three more instances, put to the coordinator:
+
+- `.claude/ccy/.last-launch.conf` applied by a headless launch (its SSH key and network). Fixed
+  (ccy 3.124.107): the rules hold `.last-launch.conf` (semgrep red on
+  `claude-yolo:542,3370,3386` and `lib/network-management.bash:124`; the Go rule's fixture red on
+  both new names), the claude-yolo front alone reads and writes the file through `checkoutpin`
+  (K5), a launch nobody attends takes only content ccy wrote or a person approved
+  (`ccy-teams approve last-launch`), and an attended one shows a changed file with a warning.
+- Host git in a mounted checkout (`.git/config`): Task A.6 below.
+- A host `cc` in a checkout a container also mounts (`.claude/settings.json` hooks): the owner's
+  decision, #445.
+
+## Task A.2: `.claude/ccy/mounts` as an allowlist
+
+`src-go/internal/checkoutpin` (K1-K4, V1-V3): `ccy-teams internal project-mounts` replaces the
+bash reader and validator; only the approved content applies; `ccy-teams approve mounts <checkout>` (a terminal and a yes) records its SHA-256 under `~/.local/state/ccy/approved/`. The
+deny list now covers what the host runs as the user, every directory above a denied path, and
+the path a link resolves to.
+
+## Task A.3: the compose start under restore
+
+`ccy_compose_up` asks `ccy-teams internal checkout-pin compose <unattended>` first; the digest
+covers the compose files, overrides, `.env` and every file they include or extend.
+
+## Task A.4: the record's launcher from a fixed table
+
+Class "host executes a session record's launcher path". The Go rule
+`project_record_launcher_exec` was red on exactly `sessions/restore.go:565` and
+`teams/restart/jobs.go:302` (a team restart's start, found by the sweep). `registry.Launcher` is
+the table (`ccy` → `/var/local/claude-yolo/claude-yolo`, `cc` → `/var/local/claude-code/cc`);
+`planRestore` refuses any other prefix as `launcher-unknown`, so `restore --check` agrees. The
+suites reach their fakes through `CCY_SESSIONS_LAUNCHER_DIR`, host-only environment that no
+container can set (the same trust as `CCY_LIB`, which names the code the launcher sources).
+
+## Task A.5: the replay allowlist
+
+`registry.ReplayRefusal`, enforced inside `startArgs` (the only builder of replayed arguments)
+and asked first by `planRestore` and the team restart, so a refused record is
+`arguments-refused`, naming the word and the fix. cc replays only `--bus`, `--teams`, and
+claude's `--model` and `--verbose`. For ccy, a host-action flag no launch records is refused; its
+unknown flags and words after `--` still replay, since they reach the claude inside the
+container (DESIGN.md, "How the replay works").
+
+## Task A.6: git in a mounted checkout
+
+Class "host git runs a mounted checkout's own config"; DESIGN.md "Git in a mounted checkout" has
+the rule (ccy 3.124.128, container 2.84.111).
+
+- The Go rule `project_git_unhardened` was red on exactly `gitx.go:44`, `:175`,
+  `promptfetch.go:33` and `upstream.go:84`.
+- The semgrep rule `ccy-host-git-unhardened` was red on `lib/common.bash:459,675,681` and
+  `image-source-digest:24,28,33,38`.
+- The real-git test `gitx/harden_real_test.go` failed on the unhardened package: the planted
+  fsmonitor ran on the reads and the planted pre-commit hook refused the commit.
+
+Report: [subagent-reports/261126-phase-a-part4.md](subagent-reports/261126-phase-a-part4.md).

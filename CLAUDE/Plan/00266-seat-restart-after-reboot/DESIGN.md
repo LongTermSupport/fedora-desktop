@@ -118,6 +118,39 @@ The container can write `/workspace`, which is the checkout, and anything mounte
 
 Neither is boot-specific, but the boot makes both unattended. Under Defence Before Fix they are a class to name, put a detector on, and sweep: "host-side launcher reads container-writable checkout config". The registry record itself is not reachable from a container. Its `launcher` and `arg` fields are still the worst-case shape, so tighten them in the same change, even though it was not the coordinator's concern.
 
+### Git in a mounted checkout
+
+**The rule.** Every git that our tooling runs on the host is treated as running in a checkout a
+container mounts, since any directory a person or a launcher names can be one: gitx's verbs, the
+launcher's bash, and `image-source-digest` (run by `play-teamchat.yml` at this checkout's HEAD).
+The QA tools in `src-go/qa` are out of scope: they build and run the checkout's own code, so the
+checkout's config is no more trusted than what they already execute. Git that a person runs on
+the host is #445.
+
+- **Every gitx git** runs under command-scope configuration (`GIT_CONFIG_COUNT` and its pairs),
+  which outranks the repository's own value: `core.fsmonitor=false`,
+  `core.hooksPath=/dev/null`, `core.pager=cat`, `core.editor=false`, `sequence.editor=false`,
+  `core.askPass=`, `protocol.ext.allow=never`, origin's `uploadpack` and `receivepack`, and
+  `core.sshCommand`. Environment does not change argv, so no caller's fake changed.
+- **A verb that can start a program by a name of the repository's choosing** (status, add,
+  merge, fetch, whose filters, diff and merge drivers, credential helpers and other remotes'
+  upload-pack no override reaches) first reads `git config --list --show-scope --includes`. It
+  refuses a local or worktree key of those kinds, naming the key and the `--unset` that clears it.
+  A config git cannot read is a refusal, never "clean".
+- **A repository's own `core.sshCommand`** is used only in the per-account shape
+  `play-github-cli-multi.yml` writes (`ssh` with `-F /dev/null`, `-p`, `-i`, and the options
+  HostName, Port, User, IdentitiesOnly, AddKeysToAgent, BatchMode); any other is refused. The
+  host's global or system value is used as it is.
+- **The launcher's bash** gives `-c core.fsmonitor=false -c core.hooksPath=/dev/null` to every
+  git but `rev-parse`, `config`, `remote` and `--version`, which start no program (checked on git
+  2.47: `ls-files` and `check-ignore` start the fsmonitor).
+- **System and global config** are the host's own files and are read as they are; so
+  `GIT_CONFIG_NOSYSTEM` is not set, and `include.path` reaches only what those scopes name.
+
+**Open, the owner's decision: #445.** Host `cc` in a mounted checkout loads
+its `.claude/settings.json` hooks, `.mcp.json` and `CLAUDE.md`, and git a person runs there reads
+its `.git/config` as it is.
+
 The LXC snapshot file must be root-owned under `/var/lib`. Restore must start only names that are both in the snapshot and declared in `agent_bus_lxc_members`, or that exist under root's lxcpath. Member units are started only by their derived name `agent-bus-claude-<user>.service`, with the user checked against `_USER_RE` [checked members.py:962-963].
 
 ## 4. Size and batch split

@@ -12,10 +12,14 @@
 //   - F3 BatchMode is added to the ssh command git would have used, never in its place:
 //     GIT_SSH_COMMAND from the environment, else core.sshCommand (a per-account key), else
 //     GIT_SSH as one quoted word, else ssh.
-//   - F4 a core.sshCommand lookup that fails other than "not set" is exit 1 and fetches
-//     nothing.
+//   - F4 a config git cannot read is exit 1 and fetches nothing.
 //   - F5 a failed fetch is exit 1 with git's words on stderr.
 //   - F6 any argument is a usage error (exit 64), and nothing runs.
+//   - F7 the checkout may be one a container mounts, whose .git/config the container can write
+//     (Plan 00266 Phase A): a core.sshCommand of the repository's own scope is used only in
+//     play-github-cli-multi.yml's per-account shape, and a repository whose own config sets
+//     another, or names any program git would start (gitx's checked), is exit 1 and fetches
+//     nothing.
 package promptfetch
 
 import (

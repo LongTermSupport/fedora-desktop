@@ -28,7 +28,7 @@ const leftRightCounts = 2
 // staged or not, and untracked files no ignore rule covers (an untracked directory as one
 // path ending in a slash). A rename or copy is its new path.
 func (g *Git) ChangedPaths(ctx context.Context, dir string) ([]string, error) {
-	res, err := g.run(ctx, dir, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
+	res, err := g.checkedRun(ctx, dir, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
 	if err != nil {
 		return nil, err
 	}
@@ -81,16 +81,14 @@ func (g *Git) HasUpstream(ctx context.Context, dir, branch string) (bool, error)
 // `git fetch`), never asking for a user name or password on the terminal: a fetch that needs
 // one fails instead of waiting.
 func (g *Git) FetchUpstream(ctx context.Context, dir string) error {
-	_, err := g.runner.Run(ctx, execx.Cmd{
-		Name: gitProgram,
-		Args: []string{"fetch", "--quiet"},
-		Dir:  dir,
-		Env:  []string{"GIT_TERMINAL_PROMPT=0"},
-	})
+	ssh, err := g.checked(ctx, dir)
 	if err != nil {
-		return fmt.Errorf("git fetch: %w", err)
+		return err
 	}
-	return nil
+	c := command(dir, ssh, "fetch", "--quiet")
+	c.Env = append(c.Env, "GIT_TERMINAL_PROMPT=0")
+	_, err = g.runCmd(ctx, c)
+	return err
 }
 
 // Upstream is the short name of the branch the checked-out branch tracks (origin/F44). An

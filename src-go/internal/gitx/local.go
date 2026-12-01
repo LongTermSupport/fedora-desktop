@@ -19,7 +19,7 @@ func (g *Git) SetLocalConfig(ctx context.Context, dir, key, value string) error 
 
 // Dirty reports whether dir's work tree has any change, untracked files included.
 func (g *Git) Dirty(ctx context.Context, dir string) (bool, error) {
-	res, err := g.run(ctx, dir, "status", "--porcelain", "--untracked-files=all")
+	res, err := g.checkedRun(ctx, dir, "status", "--porcelain", "--untracked-files=all")
 	if err != nil {
 		return false, err
 	}
@@ -30,7 +30,7 @@ func (g *Git) Dirty(ctx context.Context, dir string) (bool, error) {
 // a folder with no forge has no use for a signature, and a signing key that asks for a
 // passphrase would stop the commit.
 func (g *Git) CommitAll(ctx context.Context, dir, message string) error {
-	if _, err := g.run(ctx, dir, "add", "--all"); err != nil {
+	if _, err := g.checkedRun(ctx, dir, "add", "--all"); err != nil {
 		return err
 	}
 	_, err := g.run(ctx, dir, "-c", "commit.gpgsign=false", "commit", "--quiet", "--message", message)
