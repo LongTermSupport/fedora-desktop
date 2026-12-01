@@ -53,6 +53,11 @@
 # installation if it has none (the earlier attempt stopped there), installs org.flatpak.Builder
 # and the KDE SDK from it at user level, clones and builds into untracked/lightning-local-build/
 # in this checkout (several GB; the first build takes a long while, a re-run reuses the cache).
+# The first run was OOM-killed at build step 48 by Lightning's own memory cap (issue #463): the
+# build runs under the app's Flatpak scope name. For the build only, it now places a runtime
+# drop-in raising that limit to agent_bus_lightning_build_memory_max (host_vars, 16G by default)
+# and removes it when the build ends, however it ends; the running app keeps its cap. If the
+# build is still killed for memory, the run says so and names that variable to raise.
 # Before installing it copies ~/.var/app/org.lightning_matrix.Lightning (without cache/) to
 # ~/lightning-data-backups/<stamp>-before-58b90b7e7b0a/, and copies a system override of the
 # app to a user one if there is none. QUIT LIGHTNING FIRST: the install refuses while it runs

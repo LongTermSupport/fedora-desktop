@@ -1,6 +1,6 @@
 # Plan 00276: Lightning's fixed build, built and installed locally
 
-**Status**: In Progress (built and queued in meta-deploy; the host run is next)
+**Status**: In Progress (the first host run was OOM-killed by Plan 00268's cap, issue #463; the fix is built and the re-run is queued in meta-deploy)
 **Created**: 2026-12-01
 **Owner**: dev
 **Priority**: Urgent
@@ -65,8 +65,11 @@ its own tests.
 5. Takes the commit's own manifest and crate list, points the lightning module's git source at
    the commit, and checks the rewrite twice (awk replaced one source; `--show-manifest` shows
    exactly that source), then runs the commit's own crate-list check.
-6. Builds with `flatpak-builder --user --install-deps-from=flathub`, so the KDE SDK and its
-   extensions go into the user installation from the user remote.
+6. Reads `agent_bus_lightning_build_memory_max` from host_vars (16G by default), places the
+   build's runtime drop-in with that `MemoryMax` (see "The build's memory limit" below), then
+   builds with `flatpak-builder --user --install-deps-from=flathub`, so the KDE SDK and its
+   extensions go into the user installation from the user remote. The drop-in is removed when
+   the build ends, and by a cleanup on every other way out of the run.
 7. Refuses while any Lightning runs, then copies `~/.var/app/org.lightning_matrix.Lightning`
    (without `cache/`) to `~/lightning-data-backups/<stamp>-before-<commit>/`.
 8. Copies a system override of the app to a user override when there is none (system
@@ -97,6 +100,78 @@ build cache stay.
 | overrides             | system file copied to user                 | same                                                                |
 | remove                | `--user` uninstall and remote-delete       | same, and checks the ref is gone                                    |
 
+## The build's memory limit (issue #463)
+
+The first host run was OOM-killed at build step 48 of 851: `rustc` ran in a scope named
+`app-flatpak-org.lightning_matrix.Lightning-*.scope`, which carries Plan 00268's cap.
+
+### Facts, with sources
+
+Read on 2026-12-01 from upstream `main`: flatpak `56e30d62`, flatpak-builder `bd35975d`,
+systemd `9518b757`.
+
+- **flatpak-builder runs each build command through `flatpak build`.** flatpak-builder
+  `src/builder-module.c`, the build command's argv: `flatpak`, `build`, `--die-with-parent`, ...
+- **`flatpak build` puts itself in a scope named after the app being built.** flatpak
+  `app/flatpak-builtins-build.c` reads the app id from the build dir's metadata (`id = g_key_file_get_string (metakey, group, FLATPAK_METADATA_KEY_NAME, ...)`), allocates an
+  instance id through `flatpak_run_add_app_info_args`, and passes both to
+  `flatpak_run_add_environment_args`. That function (`common/flatpak-run.c`) calls
+  `flatpak_run_in_transient_unit (app_id, instance_id, ...)` whenever an instance id is given,
+  which starts `app-flatpak-<escaped app id>-<escaped instance id>.scope`, the same pattern
+  `flatpak run` uses. So the scope suffix is the instance id in current flatpak, not a pid; the
+  prefix, which the cap matches, is the same either way.
+- **No documented setting avoids the scope.** Neither `flatpak-build(1)` (`doc/flatpak-build.xml`)
+  nor `flatpak-builder(1)` (`doc/flatpak-builder.xml`) mentions a scope, systemd or cgroups. In the
+  source the only way round it is a missing `/run/user/<uid>/systemd/private`, which is not a
+  setting (the failure is then logged at info level and ignored). The issue's option 2 is out.
+- **A prefix drop-in cannot tell a build from the app.** Both scopes have the same name up to
+  the instance id, so the issue's option 3 is out.
+- **Drop-ins of different names apply in lexicographic order, whatever their directory.**
+  systemd.unit(5), "Description": "Multiple drop-in files with different names are applied in
+  lexicographic order, regardless of which of the directories they reside in." The later file's
+  `MemoryMax=` wins. The same section says prefix drop-ins (`foo-.service.d/`) are searched for a
+  dashed name, which is how the cap reaches every Lightning scope.
+- **A file of the SAME name in `~/.config/systemd/user` beats one in `$XDG_RUNTIME_DIR/systemd/user`.**
+  systemd.unit(5), "Unit File Load Path", user table: files in directories listed earlier
+  override files with the same name in directories lower in the list, and
+  `$XDG_CONFIG_HOME/systemd/user` is listed above `$XDG_RUNTIME_DIR/systemd/user`. So the build's
+  drop-in must have a different name that sorts after `agent-bus-memory-cap.conf`, not the
+  cap's own name.
+- **A scope's limit cannot be read back before a scope exists.** systemd `src/core/scope.c`,
+  `scope_load`: "Refuse to load non-transient scope units", so `systemctl --user show` on a
+  scope name that is not running gives nothing to check against.
+- **A kernel OOM kill in a unit is journalled with a fixed id.** systemd `src/core/cgroup.c`
+  logs "The kernel OOM killer killed some processes in this unit." with
+  `SD_MESSAGE_UNIT_OUT_OF_MEMORY` (`fe6faa94e7774663a0da52717891d8ef`, `src/systemd/sd-messages.h`),
+  prefixed by the unit name.
+
+### The fix: option 1, a runtime drop-in for the build only
+
+- `deploy.bash` reads `agent_bus_lightning_build_memory_max` from host_vars with an ad-hoc
+  `ansible.builtin.copy` of the templated value into the work dir (Ansible owns host_vars and
+  the vault; no output is parsed). Default 16G, the one default in `_lightning-local-build.inc.bash`;
+  `infinity` lifts the limit. Any other value stops the run before anything is placed. Same form
+  as the cap's `agent_bus_lightning_memory_max` (whole number and K, M or G), documented beside
+  it in `localhost.yml.dist`.
+- It writes `$XDG_RUNTIME_DIR/systemd/user/app-flatpak-<app id>-.scope.d/zz-lightning-local-build-memory.conf`
+  (`MemoryMax=<value>`, `MemorySwapMax=infinity`) and runs `systemctl --user daemon-reload`
+  before the build; `zz-...` sorts after `agent-bus-memory-cap.conf`, so it wins. Under the
+  runtime dir it cannot outlive a reboot.
+- After the build, whatever its result, it removes the file and reloads before reporting. The
+  removal is also registered with `plan_on_cleanup` before the file is placed, so a failed leg or
+  a signal (Ctrl-C, TERM, HUP) removes it too. It is idempotent.
+- On a failed build it looks for an OOM kill: the journal id above in a Lightning scope since
+  the build started, or `SIGKILL` in the build log. If either is there, it says plainly that the
+  build was killed for memory, names the limit it had, `agent_bus_lightning_build_memory_max`
+  and the app's cap `agent_bus_lightning_memory_max`, and how to raise it.
+- **Lightning started during the build** runs under the build's limit, not its cap, because its
+  scope is created while the drop-in is in place. It keeps that until it is quit. The next leg,
+  "Lightning is not running", then refuses to install while it runs, and says this; every start
+  after the build has the cap. A Lightning already running when the drop-in is placed or removed
+  may have its limit changed by the reload (unchecked).
+- Side effect: a build scope killed at the limit fails, so the cap's `OnFailure=` raises the
+  "Lightning instance stopped" notification for the build as well.
+
 ## Tasks
 
 ### Phase 1: Port
@@ -109,11 +184,22 @@ build cache stay.
 - [x] ✅ **Task 1.3**: The manifest checker with tests written first
   (`test_lightning_manifest_check.py`).
 - [x] ✅ **Task 1.4**: Queue the plan in `meta-deploy.list`.
+- [x] ✅ **Task 1.5**: The build's memory limit (issue #463), above. Tests written first
+  (`test_build_memory_limit.py`), red before the change: the legs run for real in a copy of the
+  repo layout with flatpak, systemctl, journalctl and ansible as recording stubs. They check the
+  drop-in is placed and reloaded before the build and removed and reloaded after it, on success,
+  on a failed build, and on a TERM mid-build; that the value comes from host_vars and defaults to
+  16G; that a bad value stops before anything is placed; that an OOM kill (journal or SIGKILL in
+  the log) names the cap and the variable; and that the drop-in's name sorts after the cap's
+  name as the play writes it.
 
 ### Phase 2: Host
 
 - [ ] ⬜ **Task 2.1**: The host run through `meta-deploy.bash`: the build installs and its
-  commit verifies.
+  commit verifies. The first run was OOM-killed at step 48/851 by Plan 00268's cap (issue
+  #463); re-run with Task 1.5. Afterwards the cap still reads back on a running Lightning scope
+  (`systemctl --user show -p MemoryMax,MemorySwapMax 'app-flatpak-org.lightning_matrix.Lightning-*.scope' | cat`),
+  and no `zz-lightning-local-build-memory.conf` is left under `$XDG_RUNTIME_DIR/systemd/user`.
 - [ ] ⬜ **Task 2.2**: The owner opens thread A, then thread B, in `//lts-local`: no freeze.
 - [ ] ⬜ **Task 2.3**: When Flathub ships a release containing `4189a7b3`, queue `remove.bash`,
   then complete this plan.
@@ -132,6 +218,11 @@ git-side legs run against real upstream in an uncommitted harness: `58b90b7e` ve
 manifest rewrite's diff is exactly the `tag`, old `commit` and `x-checker-data` lines replaced
 by the new commit; upstream's crate check passes (528 crates); the commit before the fix is
 refused.
+
+For the build's memory limit: `test_build_memory_limit.py` drives the real leg functions against
+stubs. Not tested here, only on the desktop: that systemd applies the runtime drop-in to the
+build's scope over the cap, the journal's OOM record for a user scope, the ad-hoc read of
+host_vars, and what a reload does to a Lightning already running.
 
 ## Delivery & Milestones
 

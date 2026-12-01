@@ -38,6 +38,22 @@ readonly llbBackupRoot="${HOME}/lightning-data-backups"
 readonly llbDataDir="${HOME}/.var/app/${llbAppId}"
 readonly llbSystemOverride="/var/lib/flatpak/overrides/${llbAppId}"
 readonly llbUserOverride="${XDG_DATA_HOME:-${HOME}/.local/share}/flatpak/overrides/${llbAppId}"
+# The build's memory limit (issue #463). `flatpak build`, which flatpak-builder runs for each
+# build command, puts the build in a scope named app-flatpak-<app id>-<instance>.scope, the
+# same name a running Lightning gets, so Plan 00268's cap (the drop-in agent-bus-memory-cap.conf
+# in ~/.config/systemd/user/app-flatpak-<app id>-.scope.d/) caps the build too. For the build
+# only, a drop-in of another name in the RUNTIME unit dir raises the limit: systemd applies
+# differently named drop-ins in lexicographic order whatever their directory, so this name must
+# sort after the cap's. Under $XDG_RUNTIME_DIR it cannot outlive a reboot.
+readonly llbBuildMemoryVar="agent_bus_lightning_build_memory_max"
+readonly llbBuildMemoryDefault="16G"
+readonly llbCapMemoryVar="agent_bus_lightning_memory_max"
+readonly llbBuildDropInName="zz-lightning-local-build-memory.conf"
+readonly llbBuildDropInDir="${XDG_RUNTIME_DIR:-}/systemd/user/app-flatpak-${llbAppId}-.scope.d"
+readonly llbBuildDropIn="${llbBuildDropInDir}/${llbBuildDropInName}"
+readonly llbBuildMemoryFile="${llbWorkDir}/build-memory-max"
+# systemd's SD_MESSAGE_UNIT_OUT_OF_MEMORY: a unit's processes were killed by the kernel OOM killer.
+readonly llbOomMessageId="fe6faa94e7774663a0da52717891d8ef"
 
 # Set by the orchestrator's argument parse.
 llbSha="${llbDefaultSha}"
@@ -46,6 +62,7 @@ llbLatest=0
 llbManifestDir=""
 llbBuildLog=""
 llbBackupDir=""
+llbBuildMemoryMax=""
 
 # The run report is the payload of a plan script (R13): progress to stdout, failures to stderr.
 llb_say() {
@@ -75,7 +92,7 @@ llb_check_tools() {
         llb_fail "[FAIL] run this as your own user, not root: everything goes into the user installation"
         return 1
     fi
-    for tool in flatpak git python3 awk grep find cp cmp tee uname; do
+    for tool in flatpak git python3 awk grep find cp cmp tee uname systemctl journalctl ansible; do
         if ! command -v "${tool}" >/dev/null; then
             llb_fail "[FAIL] ${tool} is not on PATH"
             missing=1
@@ -245,13 +262,90 @@ llb_check_crates() {
     "${llbChecker}" crates "${upstreamChecker}" "${lockFile}" "${llbManifestDir}/${llbCrateListName}"
 }
 
+# The build's legs, called by deploy.bash as one top-level statement (and by
+# test_build_memory_limit.py). The removal is registered before anything is placed, so every
+# way out of the run (a failed leg, a signal) takes the build's drop-in away.
+llb_build_legs() {
+    plan_on_cleanup llb_build_limit_remove
+    plan_deploy_leg "the build's memory limit (${llbBuildMemoryVar})" llb_read_build_memory_max
+    plan_deploy_leg "build ${llbSha:0:12} (long the first time)" llb_build
+}
+
+# The value comes from host_vars through Ansible, which owns them (and their vault): an ad-hoc
+# copy writes the templated value to a file, so no output is parsed. The default is here, once.
+# A leg runs under plan_deploy_leg's `if !`, where errexit is off, so each step here and in the
+# drop-in functions below carries its own `|| return 1`.
+llb_read_build_memory_max() {
+    mkdir -p "${llbWorkDir}" || return 1
+    rm -f "${llbBuildMemoryFile}" || return 1
+    plan_ansible_adhoc localhost -m ansible.builtin.copy \
+        -a "content='{{ ${llbBuildMemoryVar} | default(\"${llbBuildMemoryDefault}\") }}' dest=${llbBuildMemoryFile} mode=0644" \
+        || return 1
+    llbBuildMemoryMax="$(<"${llbBuildMemoryFile}")" || return 1
+    if [[ ! "${llbBuildMemoryMax}" =~ ^([1-9][0-9]*[KMG]|infinity)$ ]]; then
+        llb_fail "[FAIL] ${llbBuildMemoryVar} in host_vars is '${llbBuildMemoryMax}': it must be a whole number and K, M or G" \
+            "       (${llbBuildMemoryDefault} is the default), or infinity for no limit on the build (see localhost.yml.dist)"
+        return 1
+    fi
+    llb_say "    the build runs with MemoryMax=${llbBuildMemoryMax} (${llbBuildMemoryVar}); a running Lightning keeps ${llbCapMemoryVar}"
+}
+
+# Swap is allowed for the build; the cap allows none, which suits the app, not a compiler.
+llb_build_limit_place() {
+    local tmp
+    if [[ -z "${XDG_RUNTIME_DIR:-}" ]] || [[ ! -d "${XDG_RUNTIME_DIR}" ]]; then
+        llb_fail "[FAIL] XDG_RUNTIME_DIR is not set to a directory, so the build's memory limit cannot be placed"
+        return 1
+    fi
+    mkdir -p "${llbBuildDropInDir}" || return 1
+    tmp="$(mktemp "${llbBuildDropInDir}/.${llbBuildDropInName}.XXXXXX")" || return 1
+    printf '%s\n' "# Plan 00276 (issue #463): the local Lightning build's limit, removed when the build ends." \
+        "[Scope]" "MemoryMax=${llbBuildMemoryMax}" "MemorySwapMax=infinity" >"${tmp}" || return 1
+    mv "${tmp}" "${llbBuildDropIn}" || return 1
+    systemctl --user daemon-reload || return 1
+    llb_say "    placed ${llbBuildDropIn} (MemoryMax=${llbBuildMemoryMax}) for the build"
+}
+
+# Idempotent: a no-op once the drop-in is gone, so it is safe as the build's last step AND as
+# the run's cleanup. A Lightning started during the build runs under the build's limit until it
+# is quit; every start after this has the cap again.
+llb_build_limit_remove() {
+    if [[ ! -e "${llbBuildDropIn}" ]]; then
+        return 0
+    fi
+    if ! rm -f "${llbBuildDropIn}"; then
+        llb_fail "[FAIL] could not remove ${llbBuildDropIn}; Lightning runs without its cap until it is removed"
+        return 1
+    fi
+    rmdir --ignore-fail-on-non-empty "${llbBuildDropInDir}" || return 1
+    if ! systemctl --user daemon-reload; then
+        llb_fail "[FAIL] removed ${llbBuildDropIn}, but systemctl --user daemon-reload failed; Lightning's cap is back only after a reload"
+        return 1
+    fi
+    llb_say "    removed the build's memory limit ${llbBuildDropIn}; Lightning's cap applies again"
+}
+
+# Was the failed build killed for memory? The user manager logs a kernel OOM kill in a unit
+# under systemd's SD_MESSAGE_UNIT_OUT_OF_MEMORY id, and cargo reports a killed rustc as SIGKILL.
+llb_build_oom_seen() {
+    local since="$1" journal
+    if ! journal="$(journalctl --user --no-pager --quiet --output=short --since="@${since}" "MESSAGE_ID=${llbOomMessageId}")"; then
+        llb_fail "[FAIL] could not read the user journal to tell whether the build was killed for memory"
+        return 1
+    fi
+    grep -Fq -- "app-flatpak-${llbAppId}-" <<<"${journal}" || grep -Fq -- "SIGKILL" "${llbBuildLog}"
+}
+
 # --user with --install-deps-from: the SDK and its extensions (KDE SDK, rust-stable) are
 # installed into the USER installation from the user flathub remote added above. The full
 # compiler stream goes to a log in the work dir; the console gets the progress lines only.
-# pipefail carries the builder's status.
+# pipefail carries the builder's status. The build's drop-in is removed before either outcome
+# is reported.
 llb_build() {
-    local rc=0 lines=()
+    local rc=0 lines=() since
     llbBuildLog="${llbWorkDir}/build-$(date '+%Y%m%d-%H%M%S').log"
+    since="$(date '+%s')" || return 1
+    llb_build_limit_place || return 1
     llb_say "    full build output: ${llbBuildLog}"
     llb_builder --user --install-deps-from="${llbFlathubName}" \
         --force-clean --disable-rofiles-fuse --ccache \
@@ -262,10 +356,17 @@ llb_build() {
         | tee "${llbBuildLog}" \
         | awk '/^(Downloading|Fetching|Installing|Updating|Building module|Starting build|Running|Committing|Exporting|Pruning|Cleaning up|Finishing|Cache hit|Error|error:)/ { print; fflush() }' \
         || rc=$?
+    llb_build_limit_remove || return 1
     if [[ "${rc}" -ne 0 ]]; then
         mapfile -t lines <"${llbBuildLog}"
         llb_fail "[FAIL] flatpak-builder exited ${rc}; the last lines of ${llbBuildLog}:"
         printf '%s\n' "${lines[@]: -60}" >&2
+        if llb_build_oom_seen "${since}"; then
+            llb_fail "[FAIL] the build was killed for memory. It runs in Lightning's own Flatpak scope name, and had" \
+                "       MemoryMax=${llbBuildMemoryMax} from ${llbBuildMemoryVar} (host_vars, ${llbBuildMemoryDefault} by default)," \
+                "       raised over the app's cap ${llbCapMemoryVar} (Plan 00268) for the build only. Raise" \
+                "       ${llbBuildMemoryVar}, or set it to infinity, and run again: the build is cached."
+        fi
         return 1
     fi
 }
@@ -274,7 +375,8 @@ llb_build() {
 llb_check_not_running() {
     if llb_has_line "$(flatpak ps --columns=application)" "${llbAppId}"; then
         llb_fail "[FAIL] Lightning is running (either build). Quit it, including from the tray, then run this again;" \
-            "       the build is cached, so the re-run goes quickly to the install."
+            "       the build is cached, so the re-run goes quickly to the install. One started during the build" \
+            "       ran under the build's memory limit, not ${llbCapMemoryVar}; started again, it has the cap."
         return 1
     fi
 }
