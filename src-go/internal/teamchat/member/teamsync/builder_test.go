@@ -59,9 +59,10 @@ func (b builds) waited(t *testing.T) time.Duration {
 // seeded numbers the transactions seed uses, so that no two seeds share one.
 var seeded atomic.Int64
 
-// seed posts n of local's human posts in room through fakehs in process, which is quicker than
+// seed posts n of alice's human posts in room through fakehs in process, which is quicker than
 // HTTP for a room of thousands, and gives their ids oldest first.
-func (w *world) seed(room, local string, n int) []string {
+func (w *world) seed(room string, n int) []string {
+	const local = alice
 	w.t.Helper()
 	ids := make([]string, 0, n)
 	path := "/_matrix/client/v3/rooms/" + url.PathEscape(room) + "/send/" + proto.MessageType + "/"
@@ -151,7 +152,7 @@ func (w *world) historyRoom(n int) ([]string, int) {
 	w.asCoordinator()
 	w.inQuestions(alice, false)
 	before := w.roomEvents(w.qroom())
-	posts := w.seed(w.qroom(), alice, n)
+	posts := w.seed(w.qroom(), n)
 	w.inQuestions(coord, false)
 	w.clk.StepWall(1000)
 	return posts, before + n + 1
@@ -166,7 +167,7 @@ func TestQX1ARoomOf250EventsIsBuiltInThreePagesEachWay(t *testing.T) {
 	w.asCoordinator()
 	w.inQuestions(alice, false)
 	w.inQuestions(coord, false)
-	posts := w.seed(w.qroom(), alice, 250-w.roomEvents(w.qroom()))
+	posts := w.seed(w.qroom(), 250-w.roomEvents(w.qroom()))
 	w.clk.StepWall(1000)
 	if e := w.roomEvents(w.qroom()); e != 250 {
 		t.Fatalf("the room holds %d events, want 250", e)

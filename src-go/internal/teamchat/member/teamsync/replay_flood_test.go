@@ -108,7 +108,7 @@ func questionsReplay(t *testing.T, n int) (w *world, r *running, old []string, f
 	w.inQuestions(alice, false)
 	w.inQuestions(coord, false)
 	w.clk.StepWall(1000)
-	old = w.seed(w.qroom(), alice, n)
+	old = w.seed(w.qroom(), n)
 	check(t, w.client(coord).PutRoomAccountData(t.Context(), user(coord), w.qroom(), paths.FloorAccountData,
 		markerContent(state.Floor{MS: w.clk.WallMS()}, w.roster.RestoreEpoch)))
 	w.clk.StepWall(1000)

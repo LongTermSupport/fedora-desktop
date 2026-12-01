@@ -740,15 +740,18 @@ func (s *Server) messagesRange(r *request, direction string) (int, int, error) {
 		if err != nil {
 			return 0, 0, err
 		}
-		high, err := batchToken(to, hasTo, s.pos)
-		return low, high, err
+		high, err := batchToken(to, hasTo, s.pos+1)
+		return low, high - 1, err
 	case "b":
-		high, err := batchToken(from, hasFrom, s.pos)
+		// As Tuwunel, a token is an event's count and excludes that event whichever way it is
+		// read, as `from` or as `to`: a backward read from the token holds only the events
+		// before it.
+		high, err := batchToken(from, hasFrom, s.pos+1)
 		if err != nil {
 			return 0, 0, err
 		}
 		low, err := batchToken(to, hasTo, 0)
-		return low, high, err
+		return low, high - 1, err
 	default:
 		return 0, 0, invalidParam("dir must be f or b")
 	}
@@ -808,14 +811,15 @@ func (s *Server) messages(r *request, args []string) (any, error) {
 	start, ok := queryValue(r, "from")
 	if !ok {
 		start = strconv.Itoa(s.pos)
+		if direction == "b" {
+			start = strconv.Itoa(s.pos + 1)
+		}
 	}
 	out := map[string]any{"chunk": chunk, "start": start}
+	// The `end` names the last event given, as Tuwunel's does: it excludes that event whichever
+	// way it is read on, so a backward page's `end` read forwards skips the event it names.
 	if len(picked) > 0 {
-		last := picked[len(picked)-1].pos
-		if direction == "b" {
-			last--
-		}
-		out["end"] = strconv.Itoa(last)
+		out["end"] = strconv.Itoa(picked[len(picked)-1].pos)
 	}
 	return out, nil
 }

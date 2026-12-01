@@ -266,7 +266,8 @@ func (s *Server) joinedEntry(rm *room, r *request, member *event, since int, flt
 	outTimeline := map[string]any{keyEvents: timelineEvents}
 	// Tuwunel 1.9.4 gives a timeline limit of 0 no prev_batch (matrix's tagged test).
 	if flt.timelineLimit != 0 {
-		outTimeline["prev_batch"] = strconv.Itoa(start - 1)
+		// As Tuwunel's, the first timeline event's count, which a backward read excludes.
+		outTimeline["prev_batch"] = strconv.Itoa(start)
 	}
 	if limited {
 		outTimeline["limited"] = true

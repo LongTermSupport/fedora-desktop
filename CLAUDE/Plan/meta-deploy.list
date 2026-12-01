@@ -125,6 +125,12 @@ playbooks/imports/play-claude-code-consumer.yml
 # Plan 00265 R82: the same run builds and installs /var/local/claude-code/chat-client-info, the
 # one command a cc --teams seat may use to read the chat clients' flatpak info, permissions and
 # running instances (no arguments, no other flatpak verb). The deny rules are unchanged.
+# Plan 00273 (ccy 3.124.87, container 2.84.96): the same run rebuilds the image for its
+# teamchat, whose coordinator builds its question register again whole: a container recreated
+# empties the seat's store, and the rebuild from the questions room no longer skips the event
+# where its backward and forward reads meet on Tuwunel. Afterwards, recreating the coordinator's
+# container brings back every question with its number, state and thread; check with
+# `teamchat questions --all` there.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC
@@ -145,6 +151,9 @@ playbooks/imports/play-claude-yolo.yml
 # (nothing else starts or stops now). At the next shutdown the running containers are recorded;
 # at the next boot those are started as lxc@<container>.service, then their recorded seats, and a
 # container that will not start no longer keeps the others' seats down (lxc boot).
+# Plan 00273 (ccy 3.124.87, container 2.84.96): the host kit and the LXC members' copies carry
+# the same teamchat as the image above (a coordinator's question register rebuilt whole from
+# the questions room). Member sessions started after the run get it.
 playbooks/imports/play-teamchat.yml
 
 # Plan 00265 R79: finishes the private-name guard's setup. It ASKS at the terminal for each
