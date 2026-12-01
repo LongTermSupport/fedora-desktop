@@ -76,17 +76,28 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   link, not at or above `$HOME`), the token (a pool name, never a path) and the seats
   (declared for this machine, of the record's kind).
 - [x] ✅ **Task B.3** (issue #431): a restore never starts a record fresh while its checkout
-  records a conversation, with a transcript, under another session name that no registry
-  record owns, or an agent-bus record there that cannot be read. A rename leaves one, and so
-  does a move of the session's teams to teamchat under the same name or another.
-  `conversation.StartPlan` asks `recordedElsewhere` and otherwise refuses, marked or not,
-  naming each record and the repair (`ccy-teams seats conversation <seats> --set <id>`, or
-  `--resume <id>` by hand). To start fresh on purpose with no terminal, run
-  `ccy-sessions retire-conversation CHECKOUT NAME` and then `ccy-sessions restore`. An
-  unmarked ccy record is declared again with the mark first. `ccy-sessions forget` retires
-  the forgotten session's own record. `project_start_decision` holds the guard, and counts
-  only a call whose result is kept.
-  Report: [subagent-reports/261126-issue-431.md](subagent-reports/261126-issue-431.md).
+  records a conversation under another session name that no registry record owns (a rename
+  leaves one); `conversation.StartPlan` refuses and names the repair. Rule
+  `project_start_decision`. Detail and repairs:
+  [subagent-reports/261126-issue-431.md](subagent-reports/261126-issue-431.md).
+
+Issue #448 and the owner's directives with it (1 Dec, relayed by the coordinator) add B.4-B.8.
+Each defect goes by Defence Before Fix.
+
+- [ ] ⬜ **Task B.4** (#448 defect 1): a host `cc --teams` seat's record restores. Its
+  conversation is looked up under `~/.claude/projects/<dir>/`, not only the ccy container
+  paths; a record that cannot restore stops holding its seat, so the per-minute sweep frees a
+  seat after a reboot. With B.1.
+- [ ] ⬜ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
+  rename, as ccy 3.124.85 made) is recognised as that seat's, and released once proven dead, so
+  the renamed launch is not refused by its own predecessor.
+- [ ] ⬜ **Task B.6**: a seat-held refusal says in plain words which session holds the seat,
+  how to reach it (the tmux session and its attach command), and to run from the checkout; not
+  only an exit code.
+- [ ] ⬜ **Task B.7**: a visible "starting up" seat state, so nobody starts a second copy of a
+  seat while one is starting.
+- [ ] ⬜ **Task B.8**: a recent-seats command that lists the seats last run here and resumes the
+  chosen one with its own launcher (ccy or cc) and its recorded conversation.
 
 ### Phase C: LXC containers and member sessions
 
