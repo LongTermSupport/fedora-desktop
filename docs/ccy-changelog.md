@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.141 — container 2.84.120
+
+- The image's teamchat tells a seat what happened to its messages without a command (Plan 00267
+  Task 7.2). Receipts it has not read yet (delivered, held, bounced or recorded) ride in its
+  next delivery, in a STATUS section after the messages, one line per addressee; they never
+  make a delivery of their own, and messages always come first. They count as read once the
+  delivery is proven in the transcript; one never proven leaves them for the next. `teamchat
+  recv` and `wait` print them as `receipt` records after the items. A delivery now carries no
+  more than its proof records can hold, so a large backlog no longer stalls delivery or the
+  missing-delivery check. The frame text, `teamchat help recv` and the skill say so.
+
 ## 3.124.140 — container 2.84.119
 
 - The host's git refuses a checkout whose `.git` directory sends it to another repository from

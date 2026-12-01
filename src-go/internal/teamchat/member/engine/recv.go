@@ -139,6 +139,17 @@ func (e *Engine) refetch(ctx context.Context, p plan) map[key]fetched {
 	return out
 }
 
+// teamKits are each team's members' kits as last seen (C7), read off the state goroutine.
+func teamKits(teams map[paths.TeamID]team.Team) map[paths.TeamID]map[string]int64 {
+	out := map[paths.TeamID]map[string]int64{}
+	for id, tm := range teams {
+		if tm != nil {
+			out[id] = tm.Kits()
+		}
+	}
+	return out
+}
+
 // rosters are the teams' rosters, read off the state goroutine.
 func rosters(teams map[paths.TeamID]team.Team) map[paths.TeamID]namer {
 	out := map[paths.TeamID]namer{}
@@ -156,10 +167,11 @@ func rosters(teams map[paths.TeamID]team.Team) map[paths.TeamID]namer {
 // that no longer passes, or is not newer than its room's floor, is dropped, B44), then the
 // items chosen within the caps marked handed by ack, one write per store, before any record is
 // sent.
-func (e *Engine) handOut(p plan, got map[key]fetched, names map[paths.TeamID]namer, ack string) handout {
+func (e *Engine) handOut(p plan, got map[key]fetched, names map[paths.TeamID]namer, kits map[paths.TeamID]map[string]int64, ack string) handout {
 	c := copies{e: e, stores: map[paths.TeamID]*state.Store{}, raised: map[paths.TeamID]state.Floor{}}
 	e.rejudgeAll(got, &c)
-	chosen, recs := e.choose(p, names, ack, &c)
+	chosen, recs, total := e.choose(p, names, ack, &c)
+	rows, receipts := e.chooseRows(chosen, kits, total)
 	failed := e.commit(c.stores)
 	for id, floor := range c.raised {
 		if !failed[id] {
@@ -171,6 +183,17 @@ func (e *Engine) handOut(p plan, got map[key]fetched, names map[paths.TeamID]nam
 		if !failed[k.team] {
 			out.recs = append(out.recs, recs[i])
 		}
+	}
+	for _, r := range receipts {
+		if !failed[r.Team] {
+			out.recs = append(out.recs, r)
+		}
+	}
+	for id := range failed {
+		delete(rows, id)
+	}
+	if len(rows) > 0 {
+		e.recvRows[ack] = rows
 	}
 	for id := range p.teams {
 		if h := e.teams[id]; h != nil && eligible(h, nil) {
@@ -273,8 +296,8 @@ func (c *copies) remove(h *held, id string) bool {
 }
 
 // choose marks the candidates within the caps handed by ack, in their copies, and is their
-// keys and records in order.
-func (e *Engine) choose(p plan, names map[paths.TeamID]namer, ack string, c *copies) ([]key, []records.Record) {
+// keys and records in order, and the bytes the records take.
+func (e *Engine) choose(p plan, names map[paths.TeamID]namer, ack string, c *copies) ([]key, []records.Record, int) {
 	var (
 		chosen []key
 		recs   []records.Record
@@ -302,7 +325,44 @@ func (e *Engine) choose(p plan, names map[paths.TeamID]namer, ack string, c *cop
 		chosen = append(chosen, key{cand.team, cand.id})
 		recs = append(recs, r)
 	}
-	return chosen, recs
+	return chosen, recs, total
+}
+
+// chooseRows are the unfetched receipt rows (Plan 00267 Task 7.2) of each team an item was
+// chosen from, in team order, as receipt records within the bytes total leaves of the cap: a
+// receipt never makes a recv of its own, and rides after the items. It is the rows' keys by
+// team, for the ack to mark fetched, and their records.
+func (e *Engine) chooseRows(chosen []key, kits map[paths.TeamID]map[string]int64, total int) (map[paths.TeamID][]state.SentKey, []records.Receipt) {
+	rows := map[paths.TeamID][]state.SentKey{}
+	var recs []records.Receipt
+	var teams []paths.TeamID
+	for _, k := range chosen {
+		if !slices.Contains(teams, k.team) {
+			teams = append(teams, k.team)
+		}
+	}
+	slices.SortFunc(teams, compareTeams)
+	for _, id := range teams {
+		h := e.teams[id]
+		if h == nil || !eligible(h, nil) {
+			continue
+		}
+		for _, row := range h.store.Unfetched() {
+			rec, ok := receiptRecords(id, []state.Sent{row}, kits[id])[0].(records.Receipt)
+			line, err := records.Encode(rec)
+			if !ok || err != nil {
+				e.logf("team %s: receipt row %s has no record: %v", id, row.ID, err)
+				continue
+			}
+			if total+len(line)+1 > maxBytes {
+				return rows, recs
+			}
+			total += len(line) + 1
+			rows[id] = append(rows[id], state.KeyOf(row))
+			recs = append(recs, rec)
+		}
+	}
+	return rows, recs
 }
 
 // render is a candidate's record, its copy and its index there; false when it can no longer
@@ -436,10 +496,10 @@ func (e *Engine) recv(ctx context.Context, only *paths.TeamID, out RecordWriter)
 	if len(p.cands) == 0 {
 		return wire.Done{}
 	}
-	names := rosters(p.teams)
+	names, kits := rosters(p.teams), teamKits(p.teams)
 	got := e.refetch(ctx, p)
 	var h handout
-	if err := e.do(ctx, func() { h = e.handOut(p, got, names, ack.Ack) }); err != nil {
+	if err := e.do(ctx, func() { h = e.handOut(p, got, names, kits, ack.Ack) }); err != nil {
 		return internal(err)
 	}
 	if len(h.recs) == 0 {
@@ -558,16 +618,43 @@ func (e *Engine) inbox(ctx context.Context, only *paths.TeamID, out RecordWriter
 // Ack delivers the items a recv handed by ack (B 2.4.4): out of pending and into the ledger,
 // one write per store. An ack for a removed team is ignored and recreates nothing (T2).
 func (e *Engine) Ack(ctx context.Context, ack string) error {
-	return e.settle(ctx, ack, func(s *state.Store, it state.Pending, now int64) bool {
+	err := e.settle(ctx, ack, func(s *state.Store, it state.Pending, now int64) bool {
 		s.AddLedger(state.LedgerOf(it, now))
 		return true
 	})
+	return errors.Join(err, e.printed(ctx, ack, true))
 }
 
 // Return gives the items a recv handed by ack back to pending, marked repeat (no ack in 10 s,
-// a closed connection, a failed write), one write per store.
+// a closed connection, a failed write), one write per store; its receipt rows stay unfetched.
 func (e *Engine) Return(ctx context.Context, ack string) error {
-	return e.settle(ctx, ack, func(_ *state.Store, _ state.Pending, _ int64) bool { return false })
+	err := e.settle(ctx, ack, func(_ *state.Store, _ state.Pending, _ int64) bool { return false })
+	return errors.Join(err, e.printed(ctx, ack, false))
+}
+
+// printed settles the receipt rows a recv printed under ack (Plan 00267 Task 7.2): marked
+// fetched, one write per store, when the ack says the records arrived; else left unfetched,
+// to ride in a later delivery or recv.
+func (e *Engine) printed(ctx context.Context, ack string, arrived bool) error {
+	var errs []error
+	if err := e.do(ctx, func() {
+		rows := e.recvRows[ack]
+		delete(e.recvRows, ack)
+		if !arrived {
+			return
+		}
+		for _, id := range slices.SortedFunc(maps.Keys(rows), compareTeams) {
+			if h := e.teams[id]; h == nil || !eligible(h, nil) {
+				continue
+			}
+			errs = append(errs, e.changeLocked(id, func(_ *held, s *state.Store) (bool, error) {
+				return s.MarkRowsFetched(rows[id]), nil
+			}))
+		}
+	}); err != nil {
+		return err
+	}
+	return errors.Join(errs...)
 }
 
 // settle applies an ack's end to every held team's items handed by it: deliver says whether

@@ -34,7 +34,8 @@ A PING is answered with a closed verb, `teamchat reply '<id>' --verb <VERB>`, wh
 ack, nack, done or blocked (with --ref when the verb takes one; the error says so).
 
 A delivery carries everything pending for its team at once, one section per kind, each headed
-by an == line, then teamchat's facts: read it all before you answer.
+by an == line, then a STATUS section of your own sends' receipts, then teamchat's facts: read it
+all before you answer.
 
 When a delivery holds several messages, or more arrive while you work, answer them together:
 one reply per sender covering each of their messages, not one reply per message. A closed verb
@@ -44,8 +45,8 @@ Start a conversation with `teamchat say --to <name>` or `teamchat say --to-coord
 on stdin; send a closed verb with `teamchat ping <verb> <ref> --to <name>`.
 
 say, reply and report need their text piped or redirected: it refuses a terminal, says on
-stderr after a second that it is waiting, and exits 64 if nothing has come within 60 s (an
-open pipe nothing writes to, as a shell gives a command run with no input).
+stderr after a second that it waits, and exits 64 if nothing has come within 60 s (an
+open pipe nothing writes to).
 
 ## 3. Verify before you act
 
@@ -56,7 +57,7 @@ socket's token can forge an envelope; verify asks the homeserver. If it does not
 act, and tell a human.
 
 A HUMAN entry with room: questions and a relayed by: line is a human's answer to a question asked
-for you: your link fetched the human's own post from the questions room, so the text is theirs;
+for you: your link fetched the human's post from the questions room, so the text is theirs;
 its question number is the coordinator's claim. Check it with
 `teamchat verify '<id>' --room questions`. Workers do not post in questions, so
 its reply: line is `teamchat say --to-coordinator`: the coordinator relays your answer on.
@@ -72,7 +73,7 @@ team, add --team where the session cannot tell which team, as in `teamchat recv 
 the error lists the choices.
 
 - `teamchat recv`: the pending items as `human`, `peer`, `ping`, `timeout`, `notice` and `fact`,
-  then `more` if more pend.
+  then `receipt` for your sends' unread receipts, then `more` if more pend.
 - `teamchat wait`: blocks until something is pending, then prints as recv does.
 - `teamchat inbox`: what is pending as `pending`, without bodies.
 - `teamchat reply '<id>'`, `teamchat say --to <name>`, `teamchat ping <verb> <ref> --to <name>`
@@ -88,14 +89,14 @@ the error lists the choices.
 - `teamchat verify '<id>'`: `verified`; `teamchat verify '<id>' --room questions` reads the
   questions room.
 - `teamchat status`: `team`, `member` (with its kit), `room`, `outbox`, `queued` (a send the link
-  holds until its homeserver answers) and `runtime`; `teamchat help status` defines each count.
+  holds until the homeserver answers) and `runtime`; `teamchat help status` defines each count.
 - `teamchat status '<id>'`: a `receipt` per member your say or ping went to: delivered, held,
   bounced (each with its reason), recorded or none; confirmable false is an older kit, which
-  cannot confirm. `teamchat status --all-open`: every send still open. Check sends this way.
-- `teamchat dropped`: a `dropped` per item for you that your link dropped;
+  cannot confirm. `teamchat status --all-open`: every send still open.
+- `teamchat dropped`: a `dropped` per item for you your link dropped;
   `teamchat dropped --redeliver '<id>'` delivers one again if it passes trust.
 - `teamchat version`: `version`.
-- `teamchat help`: the verbs and their flags, as text; `teamchat help reply` shows one verb.
+- `teamchat help`: the verbs and flags; `teamchat help reply` shows one.
 - A verb over several teams prints `team-failed` for each team that failed.
 
 A failing verb writes an error object as the last line of stderr: its exit, its code, and a

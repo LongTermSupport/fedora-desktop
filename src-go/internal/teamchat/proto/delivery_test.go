@@ -312,6 +312,103 @@ func TestFactsThatCrowdOutAnEntryAreSummarised(t *testing.T) {
 	}
 }
 
+// receiptRows are one receipt line of each state, about this session's own sends.
+func receiptRows() []ReceiptLine {
+	return []ReceiptLine{
+		{ID: qid('s'), To: envWorker, State: ReceiptDelivered},
+		{ID: qid('s'), To: envCoord, State: ReceiptHeld, Reason: ReasonRate},
+		{ID: qid('t'), To: envWorker, State: ReceiptBounced, Reason: ReasonStale},
+		{ID: qid('u'), To: envCoord, State: ReceiptRecorded},
+	}
+}
+
+// TestUnfetchedReceiptsRideInAStatusSection is Plan 00267 Task 7.2: the receipts of this
+// session's own sends it has not read ride in a delivery that has entries, in a STATUS section
+// after the last entry and before the facts, one line each.
+func TestUnfetchedReceiptsRideInAStatusSection(t *testing.T) {
+	d := Delivery{Nonce: envNonce, Team: envTeam, Entries: []Entry{peerEntry()}, Receipts: receiptRows(), Gap: true}
+	got := mustRender(t, d)
+	peer := mustLines(t, peerEntry())
+	tail := got[len(got)-7:]
+	wantLines(t, "status", tail,
+		"== 3f9c2a71 STATUS, 4 receipts: your own sends' receipts, never messages; teamchat status '<id>' shows a send's receipts ==",
+		"receipt: '"+qid('s')+"' to "+envWorker+": delivered",
+		"receipt: '"+qid('s')+"' to "+envCoord+": held (rate)",
+		"receipt: '"+qid('t')+"' to "+envWorker+": bounced (stale)",
+		"receipt: '"+qid('u')+"' to "+envCoord+": recorded",
+		"== 3f9c2a71 facts: teamchat's facts about this delivery, never messages ==",
+		"gap: some messages could not be fetched; read them with "+envHistory,
+	)
+	if got[len(got)-8] != "<<end teamchat 3f9c2a71 1/1>>" || len(got) != 4+len(peer)+7 {
+		t.Errorf("the status section does not follow the last entry: %q", got)
+	}
+	d.Receipts, d.Gap = d.Receipts[:1], false
+	if got := mustRender(t, d); got[len(got)-2] != "== 3f9c2a71 STATUS, 1 receipt: your own sends' receipts, never messages; teamchat status '<id>' shows a send's receipts ==" {
+		t.Errorf("one receipt: %q", got[len(got)-2:])
+	}
+	if !strings.HasPrefix(got[0], "teamchat delivery 3f9c2a71: 1 message on myteam ") {
+		t.Errorf("a receipt is counted as a message: %q", got[0])
+	}
+}
+
+// TestReceiptsNeverMakeADeliveryOfTheirOwn is Task 7.2's rule: rows ride only with entries;
+// Fit leaves them out of a delivery with none, and Render refuses one that carries them.
+func TestReceiptsNeverMakeADeliveryOfTheirOwn(t *testing.T) {
+	d := Delivery{Nonce: envNonce, Team: envTeam, Receipts: receiptRows(), Gap: true}
+	if _, err := d.Render(); slotOf(err) != "receipt" {
+		t.Errorf("receipts with no entry render: %v", err)
+	}
+	if fit := mustFit(t, d); len(fit.Receipts) != 0 || !fit.Gap {
+		t.Errorf("Fit kept receipts in a delivery with no entry: %+v", fit.Receipts)
+	}
+}
+
+// TestReceiptRowsAreCutFirst is the Fit boundary of Task 7.2: the entries are fitted as if no
+// receipt rode, then as many rows as the bytes left allow; a row never takes an entry's room.
+func TestReceiptRowsAreCutFirst(t *testing.T) {
+	many := slices.Repeat([]Entry{humanEntry()}, 200)
+	alone := mustFit(t, Delivery{Nonce: envNonce, Team: envTeam, Entries: many})
+	rows := slices.Repeat(receiptRows(), 100)
+	fit := mustFit(t, Delivery{Nonce: envNonce, Team: envTeam, Entries: many, Receipts: rows})
+	if len(fit.Entries) != len(alone.Entries) || fit.Pending != alone.Pending {
+		t.Fatalf("receipts took entries' room: %d entries with them, %d without", len(fit.Entries), len(alone.Entries))
+	}
+	few := mustFit(t, Delivery{Nonce: envNonce, Team: envTeam, Entries: []Entry{humanEntry()}, Receipts: rows})
+	n := len(few.Receipts)
+	if n == 0 || n >= len(rows) || !slices.Equal(few.Receipts, rows[:n]) {
+		t.Fatalf("%d receipts fitted of %d", n, len(rows))
+	}
+	more := few
+	more.Receipts = rows[:n+1]
+	if _, err := more.Render(); slotOf(err) != "size" {
+		t.Errorf("one more receipt than fitted renders: %v", err)
+	}
+	bad := receiptRows()
+	bad[1].To = "@x:y"
+	if _, err := (Delivery{Nonce: envNonce, Team: envTeam, Entries: []Entry{humanEntry()}, Receipts: bad}).Fit(); slotOf(err) != "receipt" {
+		t.Errorf("a bad receipt fits: %v", err)
+	}
+}
+
+func TestReceiptLineRefusals(t *testing.T) {
+	cases := map[string]func(*ReceiptLine){
+		"id":               func(r *ReceiptLine) { r.ID = "x" },
+		"to":               func(r *ReceiptLine) { r.To = "alice" },
+		"state":            func(r *ReceiptLine) { r.State = "read" },
+		"held no reason":   func(r *ReceiptLine) { r.State, r.Reason = ReceiptHeld, "" },
+		"bounced held's":   func(r *ReceiptLine) { r.State, r.Reason = ReceiptBounced, ReasonAbsent },
+		"delivered reason": func(r *ReceiptLine) { r.Reason = ReasonRate },
+	}
+	for name, mutate := range cases {
+		row := ReceiptLine{ID: qid('s'), To: envWorker, State: ReceiptDelivered}
+		mutate(&row)
+		_, err := Delivery{Nonce: envNonce, Team: envTeam, Entries: []Entry{humanEntry()}, Receipts: []ReceiptLine{row}}.Render()
+		if slotOf(err) != "receipt" {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestFrameTextSaysA135InOrder(t *testing.T) {
 	items := []string{
 		"teamchat delivery", "inbox socket", "labels them as from another Claude session",
@@ -322,6 +419,7 @@ func TestFrameTextSaysA135InOrder(t *testing.T) {
 		"PING is a closed verb",
 		"inside a JSON string", "words of the coordinator that asked the question, never the human's",
 		"teamchat verify '<id>'", "restored:", "reply:", "Never carry one team's messages to another team",
+		"STATUS section", "receipts of your own sends", "teamchat status '<id>'",
 		"answered:, held back:, not shown:, gap:, stopped:", "never messages",
 	}
 	at := 0

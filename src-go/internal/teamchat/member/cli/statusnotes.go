@@ -25,3 +25,11 @@ func statusNotes() string {
 	}
 	return strings.Join(lines, "\n") + "\n"
 }
+
+// recvNotes is help recv's and help wait's definition of the receipt records they print (Plan
+// 00267 Task 7.2).
+func recvNotes() string {
+	return "    after the items come the receipts of this member's own sends not yet read, one receipt record per addressee " +
+		"(the record status <event-id> prints; teamchat help status defines its states); they ride only beside items, " +
+		"never on their own, and are marked read once the records arrived\n"
+}

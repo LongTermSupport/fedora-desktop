@@ -224,8 +224,8 @@ var (
 // table is B 2.2.1's verbs in its order: the agent verbs, then the lifecycle ones. An agent verb
 // with a team use gains --team when the table is read.
 var table = []Verb{
-	{Name: "recv", Team: TeamMulti, Agent: true, Does: "prints pending items up to a delivery's caps, then a more record if more pend"},
-	{Name: "wait", Team: TeamMulti, Agent: true, Flags: []Flag{{Name: "timeout", Value: "S", check: checkCount}}, Does: "blocks until something is pending, then acts as recv; for sessions with no inbox socket"},
+	{Name: "recv", Team: TeamMulti, Agent: true, Does: "prints pending items up to a delivery's caps, then a more record if more pend", Notes: recvNotes},
+	{Name: "wait", Team: TeamMulti, Agent: true, Flags: []Flag{{Name: "timeout", Value: "S", check: checkCount}}, Does: "blocks until something is pending, then acts as recv; for sessions with no inbox socket", Notes: recvNotes},
 	{Name: "inbox", Team: TeamMulti, Agent: true, Does: "lists what is pending without delivering it (no bodies)"},
 	{
 		Name: "reply", Team: TeamOne, Agent: true, Args: []Arg{eventArg},

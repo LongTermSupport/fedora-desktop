@@ -52,21 +52,28 @@ type Timeout struct {
 // its role, `admin` twice for the admin, and a human's name with no role.
 type Namer func(userID string) (from, role string)
 
-// Facts are the team's trailing facts held for its next delivery.
+// Facts are the team's trailing facts held for its next delivery, the receipts of this
+// session's own sends it has not read (state.Store.Unfetched, Plan 00267 Task 7.2), and Holds,
+// whether an awaiting entry holding these items and rows fits the store (state.Awaiting.Fits);
+// nil bounds nothing. The receipts ride only beside entries, never on their own.
 type Facts struct {
 	Answered []proto.Answered
 	HeldBack []proto.HeldBack
 	Gap      bool
 	Stopped  bool
+	Receipts []state.Sent
+	Holds    func(ids []string, rows []state.SentKey) bool
 }
 
 // Built is one delivery: the fitted Delivery and its Text, empty when there is nothing to
-// send. IDs are the items in the text, in its order; Failed the items whose entry failed a slot
+// send. IDs are the items in the text, in its order; Rows the keys of the receipt rows in its
+// STATUS section, marked fetched at its proof; Failed the items whose entry failed a slot
 // (dropped as `render`); Left the items still pending past the caps or awaiting a fetch.
 type Built struct {
 	Delivery proto.Delivery
 	Text     string
 	IDs      []string
+	Rows     []state.SentKey
 	Failed   []string
 	Left     []string
 }
@@ -106,20 +113,29 @@ func Choose(teams map[paths.TeamID][]state.Pending) (paths.TeamID, bool) {
 }
 
 // Build maps team t's items to entries for this session's handle self, puts them in A 13.7's
-// order, and fits the most that render within the caps beside the facts (proto.Delivery.Fit).
-// With no entry and no trailing fact there is nothing to send: no nonce is drawn and Text is
-// empty. An error is a nonce that could not be drawn or a fact that fails its slot.
+// order, and fits the most that render within the caps beside the facts (proto.Delivery.Fit),
+// and that the awaiting entry holds (f.Holds), then the unfetched receipts the room left (rows
+// are cut first). With no entry and no trailing fact there is nothing to send: no nonce is
+// drawn and Text is empty. An error is a nonce that could not be drawn or a fact that fails its
+// slot.
 func Build(t paths.TeamID, self string, items []Item, f Facts, from Namer, nonce func() (string, error)) (Built, error) {
 	m := mapItems(t, self, items, from)
 	out := Built{Failed: m.failed}
+	entries, held := holdable(m.entries, f.Holds)
 	d := proto.Delivery{
 		Team: t.String(), Answered: f.Answered, HeldBack: f.HeldBack, NotShown: m.notShown, Gap: f.Gap, Stopped: f.Stopped,
-		Pending: len(m.unfetched),
+		Pending: len(m.unfetched) + len(held),
 	}
-	for _, r := range m.entries {
+	for _, r := range entries {
 		d.Entries = append(d.Entries, r.entry)
 	}
-	unfetched, entries := m.unfetched, m.entries
+	lines, keys := receiptLines(t, f.Receipts)
+	d.Receipts = lines
+	var unfetched []string
+	for _, r := range held {
+		unfetched = append(unfetched, r.ids...)
+	}
+	unfetched = append(unfetched, m.unfetched...)
 	if len(d.Entries) == 0 && len(d.Answered) == 0 && len(d.HeldBack) == 0 && len(d.NotShown) == 0 && !d.Gap && !d.Stopped {
 		out.Left = unfetched
 		return out, nil
@@ -133,10 +149,6 @@ func Build(t paths.TeamID, self string, items []Item, f Facts, from Namer, nonce
 	if err != nil {
 		return Built{}, fmt.Errorf("deliver: team %s: %w", t, err)
 	}
-	text, err := fitted.Render()
-	if err != nil {
-		return Built{}, fmt.Errorf("deliver: team %s: %w", t, err)
-	}
 	for i, r := range entries {
 		if i < len(fitted.Entries) {
 			out.IDs = append(out.IDs, r.ids...)
@@ -145,8 +157,52 @@ func Build(t paths.TeamID, self string, items []Item, f Facts, from Namer, nonce
 		}
 	}
 	out.Left = append(out.Left, unfetched...)
+	rows := len(fitted.Receipts)
+	for rows > 0 && f.Holds != nil && !f.Holds(out.IDs, keys[:rows]) {
+		rows--
+	}
+	fitted.Receipts, out.Rows = fitted.Receipts[:rows], keys[:rows:rows]
+	text, err := fitted.Render()
+	if err != nil {
+		return Built{}, fmt.Errorf("deliver: team %s: %w", t, err)
+	}
 	out.Delivery, out.Text = fitted, text
 	return out, nil
+}
+
+// holdable splits entries into the most, in order, whose items an awaiting entry holds, and
+// the rest; all of them when holds is nil.
+func holdable(entries []ranked, holds func([]string, []state.SentKey) bool) ([]ranked, []ranked) {
+	if holds == nil {
+		return entries, nil
+	}
+	var ids []string
+	for i, r := range entries {
+		ids = append(ids, r.ids...)
+		if !holds(ids, nil) {
+			return entries[:i], entries[i:]
+		}
+	}
+	return entries, nil
+}
+
+// receiptLines are rows as the STATUS section's lines, each addressee by its handle, and their
+// keys; a row whose addressee is no agent of team t has no line (status shows it).
+func receiptLines(t paths.TeamID, rows []state.Sent) ([]proto.ReceiptLine, []state.SentKey) {
+	server := paths.ServerName(t)
+	var (
+		lines []proto.ReceiptLine
+		keys  []state.SentKey
+	)
+	for _, r := range rows {
+		h, ok := proto.AgentHandle(r.To, server)
+		if !ok {
+			continue
+		}
+		lines = append(lines, proto.ReceiptLine{ID: r.ID, To: h.String(), State: r.State, Reason: r.Reason})
+		keys = append(keys, state.KeyOf(r))
+	}
+	return lines, keys
 }
 
 // MaxFold is the most notices one entry folds (Plan 00267 Task 7.3): a member that flaps fills

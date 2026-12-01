@@ -34,9 +34,14 @@ const (
 	capReceipts    = 1024
 	sizeReceipt    = 104 // the event id, the longest room purpose and a 13-digit sent_ms
 	capAwaiting    = 32
-	sizeAwaiting   = 2252 // 2.2 KiB
-	capMissed      = 16
-	sizeMissed     = 640
+	// sizeAwaiting is 2.2 KiB for the transcript and the items, and 4 KiB for the keys of the
+	// receipt rows that rode (Plan 00267 Task 7.2). A delivery holds no more of either than
+	// Awaiting.Fits allows, so the entry is never refused for its size.
+	sizeAwaiting = 2252 + 4<<10
+	capMissed    = 16
+	// sizeMissed holds the item ids of a delivery declared missing: as many as an awaiting
+	// entry's 2.2 KiB, and no delivery carries more than it holds (Missed.Fits).
+	sizeMissed = 2252
 	// The drop ledger and the receipts owed (Plan 00267 C6, C2): an entry is an event id, a
 	// user id of A4's 128 bytes, the longest room and reason, and two times.
 	capDropped  = 512
@@ -242,8 +247,12 @@ func validRelay(p Pending, server string) bool {
 
 // Awaiting is a delivery whose proof is not settled.
 type Awaiting struct {
-	Nonce      string         `json:"nonce"`
-	IDs        []string       `json:"ids"`
+	Nonce string   `json:"nonce"`
+	IDs   []string `json:"ids"`
+	// Rows are the sent list's rows that rode in its STATUS section (Plan 00267 Task 7.2),
+	// marked fetched at its proof; a delivery never proven leaves them unfetched. Null in an
+	// entry an older kit wrote, which carried none.
+	Rows       []SentKey      `json:"rows"`
 	Transcript TranscriptMark `json:"transcript"`
 	AtMS       int64          `json:"at_ms"`
 	Written    string         `json:"written"`
@@ -460,7 +469,8 @@ func (s *Sync) check(c *rules) {
 	}
 }
 
-func (a *Awaiting) check(c *rules) {
+func (a *Awaiting) check(c *rules, server string) {
+	checkRows(c, a.Rows, server)
 	c.need(nonceRe.MatchString(a.Nonce) && itemIDs(a.IDs) && validMS(a.AtMS), "an awaiting entry is not well formed")
 	c.need(validTranscript(a.Transcript.Path) && a.Transcript.Offset >= 0, "an awaiting entry's transcript is not an absolute .jsonl path and an offset")
 	c.need((a.Written == WrittenUnknown || a.Written == WrittenYes) && (a.StopMS == nil || validMS(*a.StopMS)), "an awaiting entry's written or stop_ms is not well formed")
@@ -496,6 +506,41 @@ func (o *Outbox) checkQuestionsRoom(c *rules) {
 	c.need(o.QuestionsUnechoed == nil || proto.ValidEventID(*o.QuestionsUnechoed), "questions_unechoed is not an event id")
 	u := o.QuestionsUncounted
 	c.need(u.Said >= 0 && u.Said <= u.Count, "questions_uncounted is not counts with said at most count")
+}
+
+// ErrMissedTooLarge is a missed entry over its size as the store writes it.
+var ErrMissedTooLarge = errors.New("state: a missed entry is larger than the store holds")
+
+// Fits is nil when m's entry, as the store writes it, is within a missed entry's size, and
+// ErrMissedTooLarge when it is not: the store's own rule, asked before a delivery is built,
+// since a delivery declared missing moves its item ids into one.
+func (m *Missed) Fits() error {
+	n, err := writtenSize(m)
+	if err != nil {
+		return fmt.Errorf("state: size a missed entry: %w", err)
+	}
+	if n > sizeMissed {
+		return ErrMissedTooLarge
+	}
+	return nil
+}
+
+// ErrAwaitingTooLarge is an awaiting entry over its size as the store writes it: more items or
+// rows than a delivery may carry beside its transcript's path.
+var ErrAwaitingTooLarge = errors.New("state: an awaiting entry is larger than the store holds")
+
+// Fits is nil when a's entry, as the store writes it, is within an awaiting entry's size, and
+// ErrAwaitingTooLarge when it is not: the store's own rule (checkLists), asked before a
+// delivery is built, so the most it carries is what its awaiting entry can hold.
+func (a *Awaiting) Fits() error {
+	n, err := writtenSize(a)
+	if err != nil {
+		return fmt.Errorf("state: size an awaiting entry: %w", err)
+	}
+	if n > sizeAwaiting {
+		return ErrAwaitingTooLarge
+	}
+	return nil
 }
 
 // ErrTooLarge is a send in flight whose entry, as the store writes it, is over its size: a
@@ -846,7 +891,7 @@ func (s *Store) checkPending(c *rules, server string) {
 // checkDelivered holds the awaiting, missed, ledger and receipt entries well formed.
 func (s *Store) checkDelivered(c *rules, server string) {
 	for _, a := range s.Awaiting {
-		a.check(c)
+		a.check(c, server)
 	}
 	for _, m := range s.Missed {
 		c.need(nonceRe.MatchString(m.Nonce) && itemIDs(m.IDs) && m.Offset >= 0 && validMS(m.AtMS), "a missed entry is not well formed")

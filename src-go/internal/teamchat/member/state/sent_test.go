@@ -1,6 +1,7 @@
 package state
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -135,5 +136,97 @@ func TestASentRowIsHeldWellFormed(t *testing.T) {
 	s.Sent = append(s.Sent, s.Sent[0])
 	if _, err := s.encode(); err == nil || !strings.Contains(err.Error(), "the sent list holds an addressee of an item twice") {
 		t.Errorf("a row twice: encode = %v, want it refused", err)
+	}
+}
+
+// Plan 00267 Task 7.2: the unfetched rows are the receipts heard and not yet read, oldest
+// receipt first; they ride in the next delivery.
+func TestUnfetchedIsTheReceiptsNotYetRead(t *testing.T) {
+	s := sampleStore(t)
+	s.AddSent(eventID(30), []string{otherID, aliceID}, 40)
+	s.AddSent(eventID(31), []string{otherID}, 41)
+	s.Hear(Heard{Of: eventID(31), From: otherID, State: proto.ReceiptDelivered, AtMS: 50})
+	s.Hear(Heard{Of: eventID(30), From: aliceID, State: proto.ReceiptHeld, Reason: proto.ReasonRate, AtMS: 45})
+	got := s.Unfetched()
+	if len(got) != 2 || got[0].ID != eventID(30) || got[0].To != aliceID || got[1].ID != eventID(31) {
+		t.Fatalf("Unfetched = %+v, want item 30's held row, then item 31's delivered row", got)
+	}
+	s.MarkFetched(eventID(30))
+	if got := s.Unfetched(); len(got) != 1 || got[0].ID != eventID(31) {
+		t.Errorf("after item 30 is fetched, Unfetched = %+v", got)
+	}
+}
+
+// Plan 00267 Task 7.2: the rows that rode in a delivery are marked fetched by their exact keys
+// at its proof; a row that moved to a later receipt since did not ride as it is now, and stays
+// unfetched.
+func TestRowsAreMarkedFetchedByTheExactKeysThatRode(t *testing.T) {
+	s := sampleStore(t)
+	s.AddSent(eventID(30), []string{otherID, aliceID}, 40)
+	s.Hear(Heard{Of: eventID(30), From: otherID, State: proto.ReceiptHeld, Reason: proto.ReasonRate, AtMS: 45})
+	s.Hear(Heard{Of: eventID(30), From: aliceID, State: proto.ReceiptHeld, Reason: proto.ReasonAbsent, AtMS: 46})
+	rode := []SentKey{KeyOf(s.Unfetched()[0]), KeyOf(s.Unfetched()[1])}
+	s.Hear(Heard{Of: eventID(30), From: aliceID, State: proto.ReceiptDelivered, AtMS: 47})
+	if !s.MarkRowsFetched(rode) {
+		t.Fatal("MarkRowsFetched changed nothing")
+	}
+	rows := s.SentOf(eventID(30))
+	if !rows[0].Fetched || rows[1].Fetched {
+		t.Errorf("rows %+v: want the held row that rode fetched, the one moved since unfetched", rows)
+	}
+	if s.MarkRowsFetched(rode) {
+		t.Error("marking the same keys again changed something")
+	}
+}
+
+// Plan 00267 Task 7.2: an awaiting delivery keeps the keys of the rows that rode, held well
+// formed; Fits is the store's own size rule for it.
+func TestAnAwaitingDeliveryKeepsTheRowsThatRode(t *testing.T) {
+	s := sampleStore(t)
+	s.Awaiting[0].Rows = []SentKey{{ID: eventID(30), To: otherID, State: proto.ReceiptHeld, AtMS: 45}}
+	if _, err := s.encode(); err != nil {
+		t.Fatalf("an awaiting delivery with a row does not encode: %v", err)
+	}
+	cases := map[string]func(k *SentKey){
+		"an id that is not an event id": func(k *SentKey) { k.ID = "x" },
+		"a to that is no user":          func(k *SentKey) { k.To = "nobody" },
+		"no state":                      func(k *SentKey) { k.State = "" },
+		"a bad time":                    func(k *SentKey) { k.AtMS = -1 },
+	}
+	for name, spoil := range cases {
+		s := sampleStore(t)
+		k := SentKey{ID: eventID(30), To: otherID, State: proto.ReceiptHeld, AtMS: 45}
+		spoil(&k)
+		s.Awaiting[0].Rows = []SentKey{k}
+		if _, err := s.encode(); err == nil || !strings.Contains(err.Error(), "an awaiting entry's rows") {
+			t.Errorf("%s: encode = %v, want the row refused", name, err)
+		}
+	}
+	s.Awaiting[0].Rows = append(s.Awaiting[0].Rows, s.Awaiting[0].Rows[0])
+	if _, err := s.encode(); err == nil || !strings.Contains(err.Error(), "an awaiting entry's rows") {
+		t.Errorf("a row twice: encode = %v, want it refused", err)
+	}
+	a := s.Awaiting[0]
+	a.Rows = nil
+	if err := a.Fits(); err != nil {
+		t.Errorf("the sample awaiting entry: Fits = %v", err)
+	}
+	a.IDs = manyIDs(400)
+	if err := a.Fits(); !errors.Is(err, ErrAwaitingTooLarge) {
+		t.Errorf("400 items: Fits = %v, want ErrAwaitingTooLarge", err)
+	}
+}
+
+// A delivery declared missing moves its item ids into a missed entry, so a delivery carries no
+// more than that entry holds either: Missed.Fits is the store's own size rule for it, and a
+// missed entry holds as many ids as an awaiting entry's 2.2 KiB.
+func TestAMissedEntryFitsAsTheStoreRules(t *testing.T) {
+	m := Missed{Nonce: "ffffffff", IDs: manyIDs(40), Offset: 1 << 40, AtMS: farMS}
+	if err := m.Fits(); err != nil {
+		t.Errorf("40 items: Fits = %v", err)
+	}
+	m.IDs = manyIDs(400)
+	if err := m.Fits(); !errors.Is(err, ErrMissedTooLarge) {
+		t.Errorf("400 items: Fits = %v, want ErrMissedTooLarge", err)
 	}
 }

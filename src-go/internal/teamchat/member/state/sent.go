@@ -1,6 +1,7 @@
 package state
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
@@ -139,6 +140,52 @@ func (s *Store) MarkFetched(id string) bool {
 		}
 	}
 	return changed
+}
+
+// SentKey is a row exactly as a delivery carried it (Plan 00267 Task 7.2): its item and
+// addressee, and the receipt it held then, so a row moved to a later receipt since is not it.
+type SentKey struct {
+	ID    string `json:"id"`
+	To    string `json:"to"`
+	State string `json:"state"`
+	AtMS  int64  `json:"at_ms"`
+}
+
+// KeyOf is r's key as it is now.
+func KeyOf(r Sent) SentKey { return SentKey{ID: r.ID, To: r.To, State: r.State, AtMS: r.StateMS} }
+
+// Unfetched is every row holding a receipt the session has not read, oldest receipt first:
+// what rides in its next delivery's STATUS section (Plan 00267 Task 7.2).
+func (s *Store) Unfetched() []Sent {
+	var out []Sent
+	for _, r := range s.Sent {
+		if r.State != "" && !r.Fetched {
+			out = append(out, r)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Sent) int { return cmp.Compare(a.StateMS, b.StateMS) })
+	return out
+}
+
+// MarkRowsFetched marks fetched each row whose key is one of keys, as it is now; whether any
+// changed.
+func (s *Store) MarkRowsFetched(keys []SentKey) bool {
+	changed := false
+	for i := range s.Sent {
+		if r := &s.Sent[i]; !r.Fetched && r.State != "" && slices.Contains(keys, KeyOf(*r)) {
+			r.Fetched, changed = true, true
+		}
+	}
+	return changed
+}
+
+// checkRows holds an awaiting entry's rows well formed: each a row's key with a receipt, once.
+func checkRows(c *rules, rows []SentKey, server string) {
+	for i, k := range rows {
+		c.need(proto.ValidEventID(k.ID) && validUser(k.To, server) && slices.Contains(proto.ReceiptStates, k.State) && validMS(k.AtMS) &&
+			!slices.ContainsFunc(rows[:i], func(x SentKey) bool { return x.ID == k.ID && x.To == k.To }),
+			"an awaiting entry's rows are not distinct rows of the sent list with a receipt")
+	}
 }
 
 // checkSent holds the sent list well formed: each row's item, addressee and time, no receipt

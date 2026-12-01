@@ -296,6 +296,9 @@ playbooks/imports/play-claude-code-consumer.yml
 # `teamchat status <id>` and `--all-open` (each addressee's receipt of a send, and its kit),
 # `teamchat dropped [--since] [--redeliver <id>]`, a kit on each member in status, and a help
 # status that defines every count. Member sessions started after the run get it.
+# Plan 00267 Task 7.2 (ccy 3.124.141, container 2.84.120): the same teamchat and skill carry a
+# seat's unread receipts in its next delivery's STATUS section (and as recv's `receipt`
+# records), marked read at the delivery's proof. Member sessions started after the run get it.
 playbooks/imports/play-teamchat.yml
 
 # Plan 00265 R79: finishes the private-name guard's setup. It ASKS at the terminal for each

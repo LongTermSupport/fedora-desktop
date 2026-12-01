@@ -166,8 +166,7 @@ file and line.
 - [x] ✅ **Task 5.3**: Kit display in the roster view; the skill text; the help defines every
   status count (R71). Built: the `member` record's `kit` (from `Team.Kits`), `help status`
   defining each count by the record's own keys and each receipt state
-  (`TestHelpOfStatusDefinesEveryCountAndState`), and the skill (both copies) naming `status
-  '<id>'`, `--all-open` and `dropped`, held at its 8192-byte cap by trimming two paragraphs.
+  (`TestHelpOfStatusDefinesEveryCountAndState`), and the skill (both copies) naming `status '<id>'`, `--all-open` and `dropped`, held at its 8192-byte cap by trimming two paragraphs.
 
 ### Phase 6: proof (DESIGN.md D)
 
@@ -204,12 +203,15 @@ is built here, in `member/engine/coalesce.go` (Tasks 7.1 and 7.5), which closes 
   short quiet bound with a ceiling, then delivered as one. A HUMAN item and a halt ping skip the
   hold. Test first, on the fake clock. This supersedes Plan 00209 Task 3.5, whose gate (after
   Plan 00246 Task 8.8) the owner's Q19 lifts for this work (the coordinator, 26 Nov).
-- [ ] 🔄 **Task 7.2** (revised by the owner, 26 Nov 09:10Z): A receipt never gets a delivery of
+- [x] ✅ **Task 7.2** (revised by the owner, 26 Nov 09:10Z): A receipt never gets a delivery of
   its own. An unfetched receipt (one the sender has not read by `status`) rides in the next
-  delivery, folded into a compact status section; a bounce likewise. Done: a receipt is never
-  an item, so it can never make a delivery (`TestAReceiptIsNeverAnItem`, 5ad4357b8). To do: the
-  status section carrying the unfetched receipts and bounces, once batches 2-4 send them; it is
-  one more row of `proto`'s `sections` (Task 7.7), with no receipt data to carry yet.
+  delivery, folded into a compact status section; a bounce likewise. Built: a receipt is never
+  an item (`TestAReceiptIsNeverAnItem`, 5ad4357b8); the unfetched rows ride after the entries in
+  a STATUS section (`proto.ReceiptLine`), only beside entries, cut first by `Fit`; the awaiting
+  entry keeps the keys that rode and the proof marks them fetched, an unproven delivery leaving
+  them unfetched; `recv`/`wait` print them as `receipt` records, fetched at the ack. A delivery
+  now carries no more items and rows than its awaiting entry holds (`Awaiting.Fits`), which
+  fixed a stall on a large folded backlog. Detail: subagent-reports/261201-phase5.md.
 - [x] ✅ **Task 7.3**: Notices from one sender about one member pending together fold into one
   entry, the latest, with an `earlier:` line for each before it (e.g. left then back).
 - [x] ✅ **Task 7.4**: The skill text (`member/kit/skill.txt` and the plugin's copy, which must

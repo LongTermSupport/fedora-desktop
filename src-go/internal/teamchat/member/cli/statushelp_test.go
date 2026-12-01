@@ -38,3 +38,21 @@ func TestHelpOfStatusDefinesEveryCountAndState(t *testing.T) {
 		}
 	}
 }
+
+// Plan 00267 Task 7.2: help recv and help wait define the receipt records they print after the
+// items: the receipts of this member's own sends not yet read, only beside items, fetched once
+// the records arrived.
+func TestHelpOfRecvDefinesItsReceiptRecords(t *testing.T) {
+	for _, verb := range []string{"recv", "wait"} {
+		var w world
+		if w.run(digest, "help", verb) != term.ExitOK {
+			t.Fatal(w.err.String())
+		}
+		help := w.out.String()
+		for _, word := range []string{"receipt record", "not yet read", "after the items", "never on their own", "teamchat help status"} {
+			if !strings.Contains(help, word) {
+				t.Errorf("help %s does not say %q:\n%s", verb, word, help)
+			}
+		}
+	}
+}

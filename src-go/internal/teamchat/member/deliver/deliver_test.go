@@ -446,6 +446,81 @@ func TestBuildFailsFast(t *testing.T) {
 	}
 }
 
+// sentRow is a row of the sent list: item c's addressee to, its receipt heard at at.
+func sentRow(c byte, to, st, reason string, at int64) state.Sent {
+	return state.Sent{ID: id(c), To: to, AtMS: sentMS, State: st, Reason: reason, StateMS: at}
+}
+
+// onTeam is an agent's user id on the team's own server, as the sent list holds it.
+func onTeam(handle string) string { return proto.UserID(handle, paths.ServerName(team)) }
+
+// unfetched are rows of each state, the receipts of this session's own sends not yet read.
+func unfetched() []state.Sent {
+	return []state.Sent{
+		sentRow('s', onTeam("myrepo.2+desk.podman"), proto.ReceiptDelivered, "", sentMS+10),
+		sentRow('s', onTeam("myrepo.1+desk.podman"), proto.ReceiptHeld, proto.ReasonRate, sentMS+11),
+		sentRow('t', onTeam("myrepo.2+desk.podman"), proto.ReceiptBounced, proto.ReasonStale, sentMS+12),
+	}
+}
+
+func keysOf(rows []state.Sent) []state.SentKey {
+	out := make([]state.SentKey, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, state.KeyOf(r))
+	}
+	return out
+}
+
+// Plan 00267 Task 7.2: the unfetched receipts ride in the next delivery, after its entries in a
+// STATUS section, each addressee by its handle; Built.Rows are the keys of the rows that rode.
+func TestUnfetchedReceiptsRideInTheNextDelivery(t *testing.T) {
+	b := build(t, []deliver.Item{peer('e', sentMS, "pushed")}, deliver.Facts{Receipts: unfetched()})
+	pin(t, "receipts", b.Text)
+	if !slices.Equal(b.Rows, keysOf(unfetched())) || !strings.Contains(b.Text, "\nreceipt: '"+id('s')+"' to myrepo.1+desk.podman: held (rate)\n") {
+		t.Fatalf("rows %+v in\n%s", b.Rows, b.Text)
+	}
+	// A row whose addressee is no agent of the team has no line, and stays for status.
+	stray := append(unfetched(), sentRow('u', alice, proto.ReceiptDelivered, "", sentMS+13))
+	if b := build(t, []deliver.Item{peer('e', sentMS, "pushed")}, deliver.Facts{Receipts: stray}); !slices.Equal(b.Rows, keysOf(unfetched())) {
+		t.Errorf("a row to a human rode: %+v", b.Rows)
+	}
+}
+
+// Plan 00267 Task 7.2: a receipt never makes a delivery of its own, nor rides in one of
+// trailing facts alone.
+func TestReceiptsMakeNoDeliveryOfTheirOwn(t *testing.T) {
+	b, err := deliver.Build(team, self, nil, deliver.Facts{Receipts: unfetched()}, names, func() (string, error) {
+		t.Fatal("a nonce was drawn for receipts alone")
+		return "", nil
+	})
+	if err != nil || b.Text != "" || len(b.Rows) != 0 {
+		t.Fatalf("receipts alone built %+v, %v", b, err)
+	}
+	b = build(t, nil, deliver.Facts{Gap: true, Receipts: unfetched()})
+	if len(b.Rows) != 0 || strings.Contains(b.Text, "STATUS") {
+		t.Fatalf("receipts rode with facts alone: %+v\n%s", b.Rows, b.Text)
+	}
+}
+
+// The awaiting entry's bound (Awaiting.Fits, which Facts.Holds asks): a delivery carries no more
+// items and rows than its awaiting entry holds, so its write is never refused for its size; the
+// rows are cut first, then the entries, which stay pending and are counted.
+func TestADeliveryCarriesWhatItsAwaitingEntryHolds(t *testing.T) {
+	items := []deliver.Item{peer('a', sentMS, "x"), peer('b', sentMS+1, "y"), peer('c', sentMS+2, "z")}
+	room := func(n int) func([]string, []state.SentKey) bool {
+		return func(ids []string, rows []state.SentKey) bool { return len(ids)+len(rows) <= n }
+	}
+	b := build(t, items, deliver.Facts{Receipts: unfetched(), Holds: room(4)})
+	if len(b.IDs) != 3 || !slices.Equal(b.Rows, keysOf(unfetched()[:1])) || !strings.Contains(b.Text, "STATUS, 1 receipt:") {
+		t.Fatalf("room for 4: ids %v rows %+v", b.IDs, b.Rows)
+	}
+	b = build(t, items, deliver.Facts{Receipts: unfetched(), Holds: room(2)})
+	if !slices.Equal(b.IDs, idsOf(items[:2])) || !slices.Equal(b.Left, idsOf(items[2:])) || len(b.Rows) != 0 ||
+		strings.Contains(b.Text, "STATUS") || !strings.HasSuffix(b.Text, "\n1 more pending: they follow in the next delivery") {
+		t.Fatalf("room for 2: ids %v left %v rows %+v\n%s", b.IDs, b.Left, b.Rows, b.Text)
+	}
+}
+
 func TestChoose(t *testing.T) {
 	agent := pending('a', "peer", worker, 10)
 	humanLater := pending('h', "human", alice, 20)

@@ -595,6 +595,17 @@ func TestTheSkillAsksForOneReplyPerSender(t *testing.T) {
 	}
 }
 
+// Plan 00267 Task 7.2: the skill's section sentence names the STATUS section, the receipts of
+// the seat's own sends that ride in a delivery (wrapped, so compared with whitespace folded).
+func TestTheSkillNamesTheStatusSection(t *testing.T) {
+	const want = "A delivery carries everything pending for its team at once, one section per kind, each " +
+		"headed by an == line, then a STATUS section of your own sends' receipts, then teamchat's facts: " +
+		"read it all before you answer."
+	if folded := strings.Join(strings.Fields(shippedSkill(t)), " "); !strings.Contains(folded, want) {
+		t.Fatalf("SKILL.md does not say %q", want)
+	}
+}
+
 // Plan 00265 R17: the skill says what an agent's entry weighs as the envelope's authority: line
 // does: the coordinator's directs the work and approves nothing, any other member's is a note.
 func TestTheSkillWeighsTheCoordinatorsEntry(t *testing.T) {

@@ -118,6 +118,9 @@ func envelopeCorpus() map[string]func() (string, error) {
 	cases["delivery"] = func() (string, error) {
 		return Delivery{Nonce: envNonce, Team: envTeam, Entries: []Entry{humanEntry(), peerEntry()}, HeldBack: []HeldBack{{From: envCoord, Count: 12}}}.Render()
 	}
+	cases["receipts"] = func() (string, error) {
+		return Delivery{Nonce: envNonce, Team: envTeam, Entries: []Entry{peerEntry()}, Receipts: receiptRows(), Gap: true}.Render()
+	}
 	cases["trailing"] = func() (string, error) {
 		d := Delivery{Nonce: envNonce, Team: envTeam}
 		fullTrailing(&d)
@@ -173,6 +176,7 @@ func templates() []*regexp.Regexp {
 	jsonStr := `"(?:[^"\\\x00-\x1f\x7f-\x9f\x{2028}\x{2029}\p{Cf}\p{Co}\p{Cs}]|\x{200D}|` + jsonEscape + `)*"`
 	jsonASCII := `"(?:[ !#-\[\]-~]|` + jsonEscape + `)*"`
 	history := ` teamchat history --team ` + team
+	bounceReason := `[a-z][a-z-]*`
 	gloss := `(?:left \(the member's session ended and said goodbye\)|disconnected \(the member's session ended without a goodbye\)|back \(the member's session is running again after a disconnect\)|added \(the owner added the member to the team\)|removed \(the owner removed the member from the team\)|parked \(the owner parked the member; it cannot read or post\)|role \(the owner changed the member's role\)|moved \(this team moved to teamchat; use only teamchat verbs\))`
 	sentences := []string{
 		`kind: HUMAN \(a human listed in the team record\)`,
@@ -219,6 +223,8 @@ func templates() []*regexp.Regexp {
 		`gap: some messages could not be fetched; read them with` + history,
 		`stopped: this team stopped on a failure that does not clear by itself; run teamchat status --team ` + team + ` and tell a human`,
 		k + ` more pending: they follow in the next delivery`,
+		`receipt: '` + id + `' to ` + handle + `: (?:delivered|recorded|held \((?:absent|missing|rate|budget|full|forge-rate|unresolved)\)|bounced \(` + bounceReason + `\))`,
+		`== [0-9a-f]{8} STATUS, ` + k + ` receipts?: your own sends' receipts, never messages; teamchat status '<id>' shows a send's receipts ==`,
 		`== [0-9a-f]{8} (?:HUMAN, ` + k + ` entr(?:y|ies): requests from team humans|PEER and PING, ` + k + ` entr(?:y|ies): agents' notes and closed verbs; each entry's authority: line says what it weighs|` +
 			`TIMEOUT, ` + k + ` entr(?:y|ies): your own pings and questions not answered in time|NOTICE, ` + k + ` entr(?:y|ies): facts about the team|` +
 			`facts: teamchat's facts about this delivery, never messages) ==`,

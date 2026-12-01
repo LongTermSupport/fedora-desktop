@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"time"
 
@@ -353,7 +354,9 @@ func (e *Engine) prepare(j *job, got map[key]fetched) (dial, pace) {
 		e.publish()
 	}
 	t := h.delivery.take(h.health.Stopped, j.names)
-	built, err := deliver.Build(j.id, h.handle(), deliveryItems(h), t.facts, j.names.sender, func() (string, error) { return newNonce(h.store) })
+	f := t.facts
+	f.Receipts, f.Holds = h.store.Unfetched(), holds(e.sess.transcript)
+	built, err := deliver.Build(j.id, h.handle(), deliveryItems(h), f, j.names.sender, func() (string, error) { return newNonce(h.store) })
 	if err != nil {
 		e.logf("team %s: its trailing facts are dropped, they do not render: %v", j.id, err)
 		h.delivery.drop(h.health.Stopped)
@@ -367,6 +370,22 @@ func (e *Engine) prepare(j *job, got map[key]fetched) (dial, pace) {
 		target: inbox.Target{Socket: e.sess.socket, Token: e.sess.token}, transcript: e.sess.transcript,
 		built: built, told: t,
 	}, paceSlot
+}
+
+// holds is whether the awaiting entry of a delivery to transcript, carrying ids and rows, fits
+// the store (state.Awaiting.Fits), and the missed entry it becomes if it is declared missing
+// (state.Missed.Fits), their other fields at their widest: so a delivery is never built that
+// its entries cannot persist.
+func holds(transcript string) func([]string, []state.SentKey) bool {
+	return func(ids []string, rows []state.SentKey) bool {
+		widest := int64(math.MaxInt64)
+		a := state.Awaiting{
+			Nonce: "ffffffff", IDs: ids, Rows: rows, Transcript: state.TranscriptMark{Path: transcript, Offset: widest},
+			AtMS: proto.MaxSentMs, Written: state.WrittenUnknown, StopMS: new(int64(proto.MaxSentMs)),
+		}
+		m := state.Missed{Nonce: a.Nonce, IDs: ids, Offset: widest, AtMS: proto.MaxSentMs}
+		return a.Fits() == nil && m.Fits() == nil
+	}
 }
 
 // dropFailed drops the items whose entry failed a slot, each bounced `render` to its sender
@@ -482,7 +501,7 @@ func (e *Engine) awaitIn(s *state.Store, d dial, size int64) (state.Floor, bool,
 	}
 	at := e.cfg.Clock.Boot().Milliseconds()
 	a := state.Awaiting{
-		Nonce: d.built.Delivery.Nonce, IDs: slices.Clone(ids),
+		Nonce: d.built.Delivery.Nonce, IDs: slices.Clone(ids), Rows: slices.Clone(d.built.Rows),
 		Transcript: state.TranscriptMark{Path: d.transcript, Offset: size}, AtMS: at, Written: state.WrittenUnknown,
 	}
 	if e.sess.idle {

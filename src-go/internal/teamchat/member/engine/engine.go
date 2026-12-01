@@ -140,7 +140,10 @@ type Engine struct {
 	desired string
 	waiters []chan struct{}
 	acks    map[string]bool
-	sent    map[paths.TeamID]wire.State
+	// recvRows are the receipt rows each recv's ack printed, by team (Plan 00267 Task 7.2):
+	// marked fetched when the ack delivers them, forgotten when it returns them.
+	recvRows map[string]map[paths.TeamID][]state.SentKey
+	sent     map[paths.TeamID]wire.State
 	// sess is the session's facts, stall the delivery's failures, unusable the counts.
 	sess     sessionFacts
 	stall    stall
@@ -183,7 +186,7 @@ func New(cfg Config) (*Engine, error) {
 	e := &Engine{
 		cfg: cfg, ops: make(chan func()), done: make(chan struct{}),
 		teams: map[paths.TeamID]*held{}, refused: map[paths.TeamID]paths.RunID{},
-		desired: state.DesiredApplied, acks: map[string]bool{}, sent: map[paths.TeamID]wire.State{},
+		desired: state.DesiredApplied, acks: map[string]bool{}, recvRows: map[string]map[paths.TeamID][]state.SentKey{}, sent: map[paths.TeamID]wire.State{},
 		kick: make(chan struct{}, 1), members: make(chan memberReq), hit: hitPoint, unusable: cfg.Unusable,
 		coalescing: coalesce,
 	}

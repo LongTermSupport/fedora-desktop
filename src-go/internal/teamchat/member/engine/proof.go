@@ -494,11 +494,12 @@ func (e *Engine) provedNote(h *held, st roundSettled, left []state.Pending, twic
 }
 
 // prove settles a found entry in s: its items out of pending (the ledger already holds a
-// written-yes entry's; an unknown one's go in now), a read receipt for each HUMAN item, and a
-// delivered receipt owed each other item's sender (Plan 00267 C2); the owed queue's refusal
-// refuses the write.
+// written-yes entry's; an unknown one's go in now), a read receipt for each HUMAN item, a
+// delivered receipt owed each other item's sender (Plan 00267 C2), and the receipt rows its
+// STATUS section carried marked fetched (Task 7.2); the owed queue's refusal refuses the write.
 func (e *Engine) prove(s *state.Store, a state.Awaiting, wall int64) ([]state.Pending, error) {
 	s.Awaiting = slices.DeleteFunc(s.Awaiting, func(x state.Awaiting) bool { return x.Nonce == a.Nonce })
+	s.MarkRowsFetched(a.Rows)
 	var ids []string
 	for _, p := range s.Pending {
 		if p.Handed != nil && *p.Handed == a.Nonce {

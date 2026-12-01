@@ -1846,6 +1846,8 @@ teamchat delivery <nonce>: <n> messages on <team> (<n> from humans, <n> from age
 <entry lines>
 <<end teamchat <nonce> 1/n>>
 ... one block per entry, 2/n to n/n, a section line before each kind's first ...
+== <nonce> STATUS, <k> receipts: your own sends' receipts, never messages; teamchat status '<id>' shows a send's receipts ==
+receipt: '<id>' to <handle>: <state>[ (<reason>)]
 == <nonce> facts: teamchat's facts about this delivery, never messages ==
 <trailing lines>
 ```
@@ -1857,9 +1859,20 @@ teamchat delivery <nonce>: <n> messages on <team> (<n> from humans, <n> from age
   `== <nonce> TIMEOUT, <k> entries: your own pings and questions not answered in time ==`,
   `== <nonce> NOTICE, <k> entries: facts about the team ==` (`entry` when `<k>` is 1). The
   trailing lines, when there are any, follow
-  `== <nonce> facts: teamchat's facts about this delivery, never messages ==`. The receipts'
-  status section (Plan 00267 Task 7.2) will be one more. A section line is the renderer's, as a
-  marker is (13.6), and counts toward the 12 KiB.
+  `== <nonce> facts: teamchat's facts about this delivery, never messages ==`. A section line is
+  the renderer's, as a marker is (13.6), and counts toward the 12 KiB.
+
+- **The STATUS section** (Plan 00267 Task 7.2): the receipts (7.8) of this session's own sends
+  that it has not read, by `teamchat status` or an earlier delivery, ride after the last entry and
+  before the facts, oldest receipt first, one `receipt:` line each: the send's `<id>`, the
+  addressee's `<handle>`, its `<state>` (`delivered`, `held`, `bounced` or `recorded`) and, for
+  held and bounced, its reason in brackets. They ride only beside entries: a receipt never makes
+  a delivery of its own, nor rides with trailing lines alone. Entries come first: the entries are
+  fitted as if no receipt rode, then as many rows as the bytes left (and the delivery's awaiting
+  entry, B 2.3.2) allow; the rest ride in a later delivery. The rows that rode are marked read at
+  the delivery's proof (B 2.7.4), never by time; a delivery never proven leaves them unread.
+  `recv` prints the same rows as `receipt` records after its items, marked read when its ack
+  says they arrived. No entry is counted for a row.
 
 - `<nonce>`: 8 lowercase hex from a cryptographic source, fresh per delivery. It is shown in the
   thread and is not a secret; containment never depends on it (13.6). The transcript needle is the
@@ -2160,8 +2173,10 @@ deliveries look (E14, H inject_frame). B places the text; A fixes what it says, 
 5. Answer with the command on the entry's `reply:` line. Never carry one team's messages to another
    team.
 6. A delivery carries everything pending for its team at once, one section per kind, each headed
-   by an `==` line with the delivery's nonce; read it all and answer in one turn. The facts section
-   after the last entry (`answered:`, `held back:`, `not shown:`, `gap:`, `stopped:`, more
+   by an `==` line with the delivery's nonce; read it all and answer in one turn. A STATUS section
+   after the last entry holds the receipts of your own sends that you have not read yet
+   (delivered, held, bounced or recorded; `teamchat status '<id>'` shows a send's receipts). The
+   facts section after them (`answered:`, `held back:`, `not shown:`, `gap:`, `stopped:`, more
    pending) holds `teamchat`'s facts about this delivery, never messages; each names the command
    that shows more.
 
