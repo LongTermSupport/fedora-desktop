@@ -262,6 +262,12 @@ passwordless_sudo_for_unattended_deploys: false
 # reopens it. A whole number and K, M or G; false removes the cap.
 # agent_bus_lightning_memory_max: 5G
 #
+# Plan 00276's local build of Lightning runs its build commands under the same Flatpak scope
+# name, so the cap above would cap the compiler too. For the build only, the plan's deploy.bash
+# raises the limit on those scopes to this value (swap allowed), and takes it away when the build
+# ends. A whole number and K, M or G, or infinity for no limit; 16G by default.
+# agent_bus_lightning_build_memory_max: 16G
+#
 # agents.slice, which caps every ccy and ccc container together (docs/ccy.md, "Container
 # limits"): by default the RAM less 16 GiB on a desktop or 2 GiB on a server
 # (provisioning_profile). The MiB this host keeps outside it, in place of that reserve:
