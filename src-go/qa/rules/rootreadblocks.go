@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/types"
+	"path"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -33,8 +35,17 @@ on a path built on a directory the same function opened an os.Root on (the direc
 filepath or path Join or Clean of it, a concatenation starting with it, or a local assigned one):
 the function knows the directory is untrusted, and the call follows a link the root would refuse.
 
-Not caught, for the last two: a file or directory held in a field or returned to a caller, a
-directory listing (ReadDir) of any length, and a by-name read in a function that opens no root.
+A by-name read (os.ReadFile, os.Open, os.OpenFile) of a path in a checkout's git directory: one
+whose pieces hold a ".git" piece, followed as project_checkout_path_seam follows a path (constants,
+joins, concatenation, locals, a package function's result, and here also one result of a package
+function returning several). The prompt's git-fetch-age read the config, the .git file and the
+commondir so, in whatever checkout the shell is in, which a container writes: a FIFO there hung
+the prompt and a sparse file pushed it towards an out-of-memory kill (Plan 00266 review 4, item 3).
+
+Not caught, for the last three: a file or directory held in a field or returned to a caller, a
+directory listing (ReadDir) of any length, a by-name read of a checkout path that holds no
+".git" piece in a function that opens no root, and a git directory found at run time with no
+".git" in its making.
 
 Why the first: an os.Root is chosen because its directory is not trusted: a checkout a container writes as its
 own. A check of the name's type (Lstat) and the open are two steps, so a container can put a
@@ -72,6 +83,7 @@ const (
 )
 
 func runRootReadBlocks(pass *analysis.Pass) {
+	funcs := packageFuncs(pass)
 	for _, f := range pass.Files {
 		if isTestFile(pass, f) {
 			continue
@@ -83,6 +95,7 @@ func runRootReadBlocks(pass *analysis.Pass) {
 			}
 			rootReadUnbounded(pass, fd.Body)
 			rootReadByName(pass, fd.Body)
+			gitReadByName(pass, pathWalk{pass: pass, body: fd.Body, funcs: funcs, mark: gitDirPath, tuples: true})
 			ast.Inspect(fd.Body, func(n ast.Node) bool {
 				call, isCall := n.(*ast.CallExpr)
 				if !isCall {
@@ -367,4 +380,41 @@ func pathInLocal(pass *analysis.Pass, body *ast.BlockStmt, v *types.Var, dirs ma
 		return !found
 	})
 	return dir, found
+}
+
+// gitByNameReads are the calls that read a path by name and follow a link or wait on a FIFO there.
+var gitByNameReads = [][2]string{{"os", "ReadFile"}, {"os", "Open"}, {"os", "OpenFile"}}
+
+const gitReadByNameMsg = "%s reads %s by name, a file of a checkout's git directory, which a container can make a FIFO, a link or a " +
+	"sparse file of any size (project_root_read_blocks): open the directory with os.OpenRoot and read with fsx.ReadRegularIn under a bound"
+
+// gitReadByName reports a by-name read whose path w finds in a git directory.
+func gitReadByName(pass *analysis.Pass, w pathWalk) {
+	ast.Inspect(w.body, func(n ast.Node) bool {
+		call, isCall := n.(*ast.CallExpr)
+		if !isCall || len(call.Args) == 0 {
+			return true
+		}
+		fn := calledFunc(pass, call)
+		if fn == nil || fn.Pkg() == nil || !slices.Contains(gitByNameReads, [2]string{fn.Pkg().Path(), fn.Name()}) {
+			return true
+		}
+		if rel, found := w.rel(call.Args[0], 0); found {
+			pass.Reportf(call.Pos(), gitReadByNameMsg, "os."+fn.Name(), rel)
+		}
+		return true
+	})
+}
+
+// gitDirPath is the joined pieces from a ".git" piece on, or false when none is one.
+func gitDirPath(pieces []string) (string, bool) {
+	for i, p := range pieces {
+		for _, part := range strings.Split(path.Clean(p), "/") {
+			if part == ".git" {
+				at := strings.Index(p, ".git")
+				return path.Join(slices.Concat([]string{p[at:]}, pieces[i+1:])...), true
+			}
+		}
+	}
+	return "", false
 }

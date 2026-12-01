@@ -166,11 +166,29 @@ func packageFuncs(pass *analysis.Pass) map[*types.Func]*ast.FuncDecl {
 	return out
 }
 
-// pathWalk follows an expression to the checkout path it names, inside one function.
+// pathWalk follows an expression to the checkout path it names, inside one function. mark
+// says which joined pieces name such a path (markedPath when nil); tuples also follows a
+// variable assigned one result of a package function returning several.
 type pathWalk struct {
-	pass  *analysis.Pass
-	body  *ast.BlockStmt
-	funcs map[*types.Func]*ast.FuncDecl
+	pass   *analysis.Pass
+	body   *ast.BlockStmt
+	funcs  map[*types.Func]*ast.FuncDecl
+	mark   func(pieces []string) (string, bool)
+	tuples bool
+}
+
+// marked is the path pieces name under w's mark.
+func (w pathWalk) marked(pieces []string) (string, bool) {
+	if w.mark != nil {
+		return w.mark(pieces)
+	}
+	return markedPath(pieces)
+}
+
+// in is w walking another function's body.
+func (w pathWalk) in(body *ast.BlockStmt) pathWalk {
+	w.body = body
+	return w
 }
 
 // rel is the .claude/ccy path the expression names, from the mark on, or false.
@@ -179,7 +197,7 @@ func (w pathWalk) rel(e ast.Expr, depth int) (string, bool) {
 		return "", false
 	}
 	if s, ok := w.constString(e); ok {
-		return markedPath([]string{s})
+		return w.marked([]string{s})
 	}
 	switch x := e.(type) {
 	case *ast.ParenExpr:
@@ -231,17 +249,22 @@ func (w pathWalk) join(c *ast.CallExpr, depth int) (string, bool) {
 			pieces = []string{inner}
 			continue
 		}
-		if rel, ok := markedPath(pieces); ok {
+		if rel, ok := w.marked(pieces); ok {
 			return rel, true
 		}
 		pieces = nil
 	}
-	return markedPath(pieces)
+	return w.marked(pieces)
 }
 
 // returned is the path a package function returns.
 func (w pathWalk) returned(fd *ast.FuncDecl, depth int) (string, bool) {
-	inner := pathWalk{pass: w.pass, body: fd.Body, funcs: w.funcs}
+	return w.returnedAt(fd, -1, depth)
+}
+
+// returnedAt is the path a package function returns as its result at, or as any (at < 0).
+func (w pathWalk) returnedAt(fd *ast.FuncDecl, at, depth int) (string, bool) {
+	inner := w.in(fd.Body)
 	var rel string
 	var found bool
 	ast.Inspect(fd.Body, func(n ast.Node) bool {
@@ -249,7 +272,10 @@ func (w pathWalk) returned(fd *ast.FuncDecl, depth int) (string, bool) {
 		if found || !isRet {
 			return !found
 		}
-		for _, r := range ret.Results {
+		for i, r := range ret.Results {
+			if at >= 0 && (i != at || len(ret.Results) == 1) {
+				continue
+			}
 			if rel, found = inner.rel(r, depth+1); found {
 				return false
 			}
@@ -257,6 +283,19 @@ func (w pathWalk) returned(fd *ast.FuncDecl, depth int) (string, bool) {
 		return false
 	})
 	return rel, found
+}
+
+// tupleAt is the path the result at of call names, when call is a package function's.
+func (w pathWalk) tupleAt(e ast.Expr, at, depth int) (string, bool) {
+	c, isCall := e.(*ast.CallExpr)
+	if !isCall {
+		return "", false
+	}
+	fd, ok := w.funcs[calledFunc(w.pass, c)]
+	if !ok {
+		return "", false
+	}
+	return w.returnedAt(fd, at, depth)
 }
 
 // local follows a variable to what the function assigns it.
@@ -269,7 +308,8 @@ func (w pathWalk) local(id *ast.Ident, depth int) (string, bool) {
 	var found bool
 	ast.Inspect(w.body, func(n ast.Node) bool {
 		as, isAssign := n.(*ast.AssignStmt)
-		if found || !isAssign || len(as.Lhs) != len(as.Rhs) {
+		tuple := isAssign && w.tuples && len(as.Rhs) == 1 && len(as.Lhs) > 1
+		if found || !isAssign || len(as.Lhs) != len(as.Rhs) && !tuple {
 			return !found
 		}
 		for i, lhs := range as.Lhs {
@@ -281,7 +321,11 @@ func (w pathWalk) local(id *ast.Ident, depth int) (string, bool) {
 			if obj == nil {
 				obj = w.pass.TypesInfo.Uses[l]
 			}
-			if obj == v {
+			switch {
+			case obj != v:
+			case tuple:
+				rel, found = w.tupleAt(as.Rhs[0], i, depth+1)
+			default:
 				rel, found = w.rel(as.Rhs[i], depth+1)
 			}
 		}

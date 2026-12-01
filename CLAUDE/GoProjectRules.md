@@ -4755,3 +4755,14 @@ nested `qa` module cannot import `fsx`, so its two readers spell the same open i
   `teamchat/testfiles/testfiles.go` (`io.ReadAll`) and `teamchat/migrate/v1/record.go`
   (`os.ReadDir` of the directory it had opened a root on), both fixed; the HEAD before review 3
   also had `checkoutpin/pin.go`'s `readUpTo`.
+- Review 4, item 3: a by-name read (`os.ReadFile`, `os.Open`, `os.OpenFile`) of a path holding a
+  `.git` piece, followed as `project_checkout_path_seam` follows one, and here also through one
+  result of a package function that returns several. The prompt's `git-fetch-age` read the
+  config, the `.git` file and the `commondir` so in whatever checkout the shell was in: a FIFO
+  hung the prompt (the new `TestPlantedFilesAreRefusedNotRead` hung), a sparse file was read
+  whole. Not caught: a git path held in a parameter, or found at run time with no `.git` in its
+  making (fetchage's `.git` file and `commondir` reads, fixed with the rest). Red, fixture
+  `internal/gitread` (a join, a local, a tuple result, a concatenation: 4 findings; `.gitignore`,
+  a host file, a result that is no git path: clean). Red, real tree: `fetchage/fetchage.go:70`;
+  fixed by `fsx.ReadRegularIn` through an `os.Root` for all three reads (config 1 MiB, the
+  others 4096 bytes). The sweep of every package that names `.git` found nothing else.

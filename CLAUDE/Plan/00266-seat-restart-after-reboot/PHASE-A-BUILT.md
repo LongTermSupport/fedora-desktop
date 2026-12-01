@@ -205,3 +205,9 @@ From [the fourth Phase A security review](subagent-reports/261201-phase-a-securi
   made or git or podman runs. `TestTheBuiltCccIsTurnedOff` (red: `--help` exited 0) and
   `TestTurnedOffRefusesBeforeAnything`; the other ccc tests turn it on. `docs/installation.md`
   and `docs/playbooks.md` say it is turned off; `play-claude-code-consumer.yml` is queued.
+- [x] ✅ **Item 3** (`git-fetch-age` read checkout files unbounded, by name). A16: the config
+  (1 MiB), the `.git` file and the `commondir` (4096 bytes) are read through an `os.Root` with
+  `fsx.ReadRegularIn`; `TestPlantedFilesAreRefusedNotRead` hung on a FIFO config before.
+  `project_root_read_blocks` now flags a by-name read of a path with a `.git` piece (red on
+  `fetchage.go:70` and the `internal/gitread` fixture); the sweep of every package naming `.git`
+  found nothing else.

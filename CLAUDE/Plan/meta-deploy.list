@@ -375,6 +375,9 @@ playbooks/imports/optional/common/play-claude-devtools.yml
 # Plan 00266 review 3 B1: where ccc is installed, it is expected to pick up
 # play-claude-code-consumer.yml, which rebuilds ccc so its commit of ~/CCC after a session is
 # pinned to that folder's own repository (git-prompt-fetch's play likewise, for the prompt's fetch).
+# Plan 00266 review 4 item 3: it is also expected to pick up play-basic-configs.yml, which
+# rebuilds git-fetch-age so the prompt reads a checkout's git config, .git file and commondir
+# bounded and refuses a FIFO there instead of hanging. Nothing to do afterwards.
 changed-plays
 
 # Plan 00266 Phase A (ccy 3.124.103): play-claude-yolo.yml (listed above) installs the launcher's

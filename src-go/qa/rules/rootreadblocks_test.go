@@ -27,3 +27,12 @@ func TestRootReadUnbounded(t *testing.T) {
 	root := filepath.Join(analysistest.TestData(), "rootreadblocks")
 	analysistest.Run(t, root, RootReadBlocks, "fix/internal/unbounded")
 }
+
+// A file of a checkout's git directory read by name follows a link and waits on a FIFO, and is
+// read whole (Plan 00266 review 4, item 3: the prompt's git-fetch-age). The fixture is the defect
+// (a joined path, a local, one result of a package function, a concatenation) and the clean
+// forms (.gitignore, a host file, a result that is no git path).
+func TestGitReadByName(t *testing.T) {
+	root := filepath.Join(analysistest.TestData(), "rootreadblocks")
+	analysistest.Run(t, root, RootReadBlocks, "fix/internal/gitread")
+}
