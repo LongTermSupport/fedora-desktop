@@ -196,6 +196,12 @@
 # .git/config names. status, add, merge and fetch now refuse a checkout whose own config names a
 # filter, a diff or merge driver, a credential helper or another remote's upload-pack, naming
 # the key and the `git config --unset` that clears it; nothing to do unless one is named.
+# Plan 00266 review findings 2 and 12 (ccy 3.124.129, image unchanged): the same run installs
+# the launcher's tmux library and rebuilds ccy-sessions and ccy-teams, so a word ending in ';'
+# (a session name, a directory, a replayed launcher word) reaches tmux as a word and can no
+# longer end new-session and run the words after it as tmux commands; a restore refuses a ccy
+# record with a value flag followed by `--`, naming the flag. Nothing to do unless a restore
+# names such a record. Sessions already running are unchanged.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC

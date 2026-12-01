@@ -41,8 +41,10 @@ CCY_TMUX_SOCKET="ccy"
 : "${CCY_TMUX_SESSION_PREFIX:=ccy}"
 
 # The same tmux invocation everywhere, so no call can land on the default server by mistake.
+# Each word's final ';' is escaped (\;), so a word ending in one cannot end the command and
+# start another (tmuxccy's commandWord is the same escape; rule tmux-command-word-unescaped).
 ccy_tmux() {
-    tmux -L "$CCY_TMUX_SOCKET" "$@"
+    tmux -L "$CCY_TMUX_SOCKET" "${@/%;/\\;}"
 }
 
 # ccy_tmux_list — every session on CCY's server as "<name> <attached-count> <directory>",
@@ -292,7 +294,7 @@ ccy_tmux_header() {
 # (project_hidden_bindings, CLAUDE/GoProjectRules.md). Prints the row chosen; non-zero on
 # Esc, q or Exit.
 ccy_tmux_pick() {
-    if [[ -z "$(command -v fzf)" ]]; then
+    if ! command -v fzf >/dev/null; then
         print_error "fzf is not installed; playbooks/imports/play-claude-yolo.yml installs it."
         return 1
     fi
@@ -367,7 +369,7 @@ ccy_tmux_insulate() {
     fi
     local tool decision action name teams fresh
     for tool in tmux systemd-run ccy-teams; do
-        if [[ -z "$(command -v "$tool")" ]]; then
+        if ! command -v "$tool" >/dev/null; then
             print_error "$tool is not installed, so this session could not be insulated from its terminal."
             echo "Deploy it with playbooks/imports/play-tmux-sessions.yml and play-claude-yolo.yml (both part of playbook-main.yml)." >&2
             return 1
@@ -437,7 +439,7 @@ ccy_tmux_insulate() {
         return 1
     fi
     # Attaching IS the session from here: this client is the terminal's, and disposable.
-    exec tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=$name"
+    exec tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=${name/%;/\\;}"
 }
 
 # ccy_tmux_start_detached <name> <dir> <launcher> [args...] — create a session on CCY's
@@ -456,26 +458,28 @@ ccy_tmux_start_detached() {
     local dir="${2:?ccy_tmux_start_detached requires a directory}"
     local launcher="${3:?ccy_tmux_start_detached requires a launcher}"
     shift 3
-    local tool regdir trampoline
-    if [[ -z "$(command -v tmux)" ]]; then
+    local tool regdir trampoline hook
+    if ! command -v tmux >/dev/null; then
         print_error "tmux is not installed, so session '$name' cannot be started. Deploy it with playbooks/imports/play-tmux-sessions.yml (part of playbook-main.yml)."
         return 1
     fi
     for tool in systemd-run systemd-escape; do
-        if [[ -z "$(command -v "$tool")" ]]; then
+        if ! command -v "$tool" >/dev/null; then
             print_error "$tool is not available, so session '$name' cannot be started. It ships with systemd, which this host is expected to run; a user manager is what keeps the session out of the terminal's cgroup."
             return 1
         fi
     done
     regdir=$(ccy_registry_dir) || return 1
-    trampoline=$(ccy_registry_trampoline "$regdir/$name" "$name" "$CCY_TMUX_SESSION_PREFIX")
+    trampoline=$(ccy_registry_trampoline "$regdir/$name" "$name" "$CCY_TMUX_SESSION_PREFIX") && hook=$(ccy_tmux_single_attach_hook) || return 1
     # The unit name carries the session name (escaped) as well as this pid: a restore starts
-    # several sessions from one process, and two scopes may not share a name.
+    # several sessions from one process, and two scopes may not share a name. Every word
+    # after tmux's options that this function does not spell has its final ';' escaped, as in
+    # ccy_tmux: a replayed word 'x;' would otherwise end new-session (Plan 00266 finding 2).
     systemd-run --user --scope --quiet --collect \
         --unit "ccy-tmux-$$-$(systemd-escape -- "$name")" --description "CCY tmux session $name" \
         -- env -u CCY_PIDS_LIMIT -u CCY_MEMORY_MAX tmux -L "$CCY_TMUX_SOCKET" \
-        new-session -d -s "$name" -c "$dir" -- bash -c "$trampoline" ccy-tmux "$launcher" "$@" \; \
-        set-hook -g client-attached "$(ccy_tmux_single_attach_hook)"
+        new-session -d -s "${name/%;/\\;}" -c "${dir/%;/\\;}" -- bash -c "${trampoline/%;/\\;}" ccy-tmux "${launcher/%;/\\;}" "${@/%;/\\;}" \; \
+        set-hook -g client-attached "${hook/%;/\\;}"
 }
 
 # ccy_tmux_current_session — the name of the CCY session this launcher IS, printed: the pane
@@ -488,7 +492,7 @@ ccy_tmux_current_session() {
     local socket="${TMUX:-}"
     socket="${socket%%,*}"
     if [[ -n "${TMUX_PANE:-}" && "${socket##*/}" == "$CCY_TMUX_SOCKET" ]]; then
-        tmux display-message -p -t "$TMUX_PANE" "#{?#{==:#{pane_pid},$$},#S,#{?#{==:#{pane_pid},$PPID},#S,}}"
+        tmux display-message -p -t "${TMUX_PANE/%;/\\;}" "#{?#{==:#{pane_pid},$$},#S,#{?#{==:#{pane_pid},$PPID},#S,}}"
     fi
 }
 

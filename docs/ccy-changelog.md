@@ -17,6 +17,20 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.129 — container 2.84.111
+
+- A word ending in `;` is handed to tmux as a word, never as the end of a tmux command (Plan
+  00266 review finding 2). A replayed session record word `x;` ended `new-session`, and the
+  words after it ran as tmux commands, `run-shell` among them, so a host command; a person's
+  own `ccy -- 'x;'` broke its launch the same way. `ccy-sessions` and `ccy-teams` escape every
+  tmux word they do not spell (`tmuxccy`'s `commandWord`), and the launcher library escapes
+  each word in `ccy_tmux`, the session start, the attach and the pane query. The rule
+  `project_tmux_command_word` and the semgrep rule `tmux-command-word-unescaped` hold it.
+- A restore refuses a ccy record whose value-taking flag is followed by `--`, which the
+  launcher reads as the end of its options before any value (review finding 12), so both read
+  the record the same way.
+- The image is unchanged: none of the Go commands built into it uses these packages.
+
 ## 3.124.128 — container 2.84.111
 
 - Git that our tooling runs on the host in a checkout a container mounts starts no program

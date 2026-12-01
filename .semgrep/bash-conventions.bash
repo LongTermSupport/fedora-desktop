@@ -838,3 +838,43 @@ fixture_git_unhardened() {
     # ok: ccy-host-git-unhardened
     echo "  The agent is mounted; git inside signs with every key it holds."
 }
+
+# --- tmux-command-word-unescaped ---
+fixture_tmux_command_word() {
+    # ruleid: tmux-command-word-unescaped
+    tmux -L "$CCY_TMUX_SOCKET" "$@"
+    # ruleid: tmux-command-word-unescaped
+    exec tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=$name"
+    # ruleid: tmux-command-word-unescaped
+    systemd-run --user --scope --unit "ccy-tmux-$$" -- env -u CCY_PIDS_LIMIT tmux -L "$CCY_TMUX_SOCKET" \
+        new-session -d -s "$name" -c "$dir" -- bash -c "$trampoline" ccy-tmux "$launcher" "$@" \; \
+        set-hook -g client-attached "$(ccy_tmux_single_attach_hook)"
+    # ruleid: tmux-command-word-unescaped
+    tmux display-message -p -t "$TMUX_PANE" '#S'
+    # ruleid: tmux-command-word-unescaped
+    if out=$(tmux -S "$sock" send-keys -t "=${name}:" -l "${text}"); then
+        :
+    fi
+    # ok: tmux-command-word-unescaped
+    systemd-run --user --scope --unit "ccy-tmux-$$" -- env -u CCY_PIDS_LIMIT tmux -L "$CCY_TMUX_SOCKET" \
+        new-session -d -s "${name/%;/\\;}" -c "${dir/%;/\\;}" -- bash -c "${trampoline/%;/\\;}" ccy-tmux "${launcher/%;/\\;}" "${@/%;/\\;}" \; \
+        set-hook -g client-attached "${hook/%;/\\;}"
+    # ok: tmux-command-word-unescaped
+    tmux -L "$CCY_TMUX_SOCKET" "${@/%;/\\;}"
+    # ok: tmux-command-word-unescaped
+    exec tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=${name/%;/\\;}"
+    # ok: tmux-command-word-unescaped
+    tmux display-message -p -t "${TMUX_PANE/%;/\\;}" "#{?#{==:#{pane_pid},$$},#S,}"
+    for key in "$@"; do
+        # ruleid: tmux-command-word-unescaped
+        if [ "${key#t:}" != "$key" ]; then tmux -S "$sock" send-keys -t p -l -- "${key#t:}"; fi
+    done
+    # ok: tmux-command-word-unescaped
+    tmux -L "$CCY_TMUX_SOCKET" kill-server # tmux -t "$x"
+    # ok: tmux-command-word-unescaped
+    printf "if-shell 'test \$(tmux -L %s list-clients -t =#{q:session_name} | wc -l) -gt 1'" "$socket"
+    # ok: tmux-command-word-unescaped
+    echo "tmux session '$name': F12 then Detach leaves it running." >&2
+    # ok: tmux-command-word-unescaped
+    ccy_tmux attach-session -t "=$name"
+}

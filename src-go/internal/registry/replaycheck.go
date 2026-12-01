@@ -80,7 +80,9 @@ func ccyReplayRefusal(args []string) error {
 		switch class {
 		case ClassKeep:
 		case ClassKeepValue:
-			if i+1 >= len(args) {
+			// The launcher reads `--` as the end of its options before it reads a flag's value
+			// (claude-yolo's argument loop), so `--` is never a value here either.
+			if i+1 >= len(args) || args[i+1] == "--" {
 				return refuse(w, "needs a value after it")
 			}
 			i++

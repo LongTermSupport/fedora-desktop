@@ -1974,6 +1974,31 @@ checkout's HEAD), nothing else.
 **Not caught.** git run through a variable or a wrapper function, or the settings given on
 another line.
 
+### tmux-command-word-unescaped
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under `files/` and
+`scripts/`: `tmux` at a command position (a line's start, after `;` `&` `|` `!` `(`, a keyword,
+or `env` and its `-u` options) whose words, on that line or the lines it continues onto,
+include a double-quoted word ending in an expansion other than `${name/%;/\\;}`. The value of
+`-L` or `-S` is tmux's own option and is not judged. The Go half is `project_tmux_command_word`
+([GoProjectRules.md](GoProjectRules.md#project_tmux_command_word)).
+
+**Why.** Class "words handed to tmux's command parser unescaped" (Plan 00266 security review,
+finding 2). tmux reads a word ending in `;` as the end of a command, so a replayed launcher word
+`x;` ended `new-session` and the words after it ran as tmux commands, `run-shell` among them.
+Red on the tree before the fix: `lib/tmux-session.bash:45` (`ccy_tmux`), `:440` (the attach),
+`:476` (`ccy_tmux_start_detached`), `:491` (`ccy_tmux_current_session`) and
+`scripts/test-bash-history-search.bash:341` and `:347`, nothing else.
+`scripts/test-ccy-tmux-targets.bash` starts a session with such words on a real tmux and checks
+that none ran.
+
+**How to fix.** `"${name/%;/\\;}"` for a word and `"${@/%;/\\;}"` for a list: the final `;`
+gains the one backslash tmux turns back into a `;`. Or run tmux through `ccy_tmux`, which
+escapes every word.
+
+**Not caught.** tmux run through a variable, an unquoted expansion, and a word escaped into a
+variable before the call (the rule cannot see that it was).
+
 ### ready-wait-ignores-child-exit
 
 **What it is.** A loop that waits for a process this code started to become ready,

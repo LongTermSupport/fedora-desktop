@@ -662,3 +662,38 @@ rules:
       category: security
       confidence: HIGH
       dbf-class: host git runs a mounted checkout's own config
+
+  # Rule: every word a shell hands tmux that the source does not spell ends in an escaped ';'
+  # (Defence Before Fix; Plan 00266 security review finding 2; CLAUDE/QA.md
+  # "tmux-command-word-unescaped"; the Go half is project_tmux_command_word).
+  #
+  # tmux reads its arguments after its own options as commands: a word ending in ';' ends the
+  # command it is in, and the words after it run as the next tmux command. A replayed record
+  # word 'x;' ended new-session, and run-shell after it ran a host command.
+  #
+  # WRONG: tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=$name"
+  # RIGHT: tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=${name/%;/\\;}"
+  # RIGHT: ccy_tmux attach-session -t "=$name"   (the library's wrapper escapes every word)
+  #
+  # Caught: tmux at a command position (a line's start, after ; & | ! (, or a keyword, or env
+  # and its -u options) whose words, on that line or the lines it continues onto, include a
+  # double-quoted word that ends in an expansion other than ${name/%;/\\;}; the value of -L
+  # or -S is tmux's own option and not judged. Not caught: tmux run through a variable, an
+  # unquoted expansion, or a word built before the call.
+  - id: tmux-command-word-unescaped
+    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?:[^\n#]|(?<=\S)#)*?(?:^[ \t]*|[;&|!(][ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+|\benv(?:[ \t]+-u[ \t]+\S+)*[ \t]+)tmux[ \t](?:[^\n"''#\\]|(?<=\S)#|\\\n|\\[^\n]|"[^"\n]*"|''[^''\n]*'')*?(?<!-[LS][ \t])"[^"\n]*(?:\$[A-Za-z_][A-Za-z0-9_]*|\$[@*#?$!0-9]|\$\{[^}\n]*\}|\$\([^()\n]*\))(?<!/%;/\\\\;\})"'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+    message: >
+      tmux-command-word-unescaped: this word reaches tmux's command parser as it is, so a value
+      ending in ';' ends the tmux command and the words after it run as tmux commands (run-shell
+      is a host command). Escape it as "${name/%;/\\;}" (a list as "${@/%;/\\;}"), or run tmux
+      through ccy_tmux. See CLAUDE/QA.md "tmux-command-word-unescaped".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: words handed to tmux's command parser unescaped

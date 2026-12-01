@@ -65,3 +65,18 @@ the rule (ccy 3.124.128, container 2.84.111).
   fsmonitor ran on the reads and the planted pre-commit hook refused the commit.
 
 Report: [subagent-reports/261126-phase-a-part4.md](subagent-reports/261126-phase-a-part4.md).
+
+## Security review findings 2 and 12
+
+From [the Phase A security review](subagent-reports/261126-phase-a-security-review.md); report
+[subagent-reports/261201-sec-tmux.md](subagent-reports/261201-sec-tmux.md) (ccy 3.124.129).
+
+- [x] ✅ **Finding 2** (HIGH, a replayed word ending in `;` ran tmux commands). Class "words
+  handed to tmux's command parser unescaped". The Go rule `project_tmux_command_word` was red on
+  nine words at four sites (`tmuxccy/start.go:82-84`, `tmuxccy.go:101`, `:230`,
+  `takeover.go:91`). The semgrep rule `tmux-command-word-unescaped` was red on
+  `lib/tmux-session.bash` and `scripts/test-bash-history-search.bash`. One escape,
+  `tmuxccy.commandWord`, is spelled `${w/%;/\\;}` in bash. Real-tmux tests failed at the old
+  code and pass now.
+- [x] ✅ **Finding 12** (LOW, parser divergence on `--`). `ccyReplayRefusal` refuses a value
+  flag followed by `--`, as the launcher's loop reads `--` first.

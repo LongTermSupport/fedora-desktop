@@ -50,6 +50,11 @@ func TestReplayRefusalNamesTheWord(t *testing.T) {
 		{Record{Prefix: "ccy", Args: []string{"--compose", "start"}}, "--compose"},
 		{Record{Prefix: "ccy", Args: []string{"--token", "work", "hello"}}, "hello"},
 		{Record{Prefix: "ccy", Args: []string{"--ssh-key"}}, "--ssh-key"},
+		// The launcher reads `--` as the end of its options before any flag's value (Plan 00266
+		// finding 12), so a value flag before it has no value, and the words after it would be
+		// judged as ccy's here but handed to claude there.
+		{Record{Prefix: "ccy", Args: []string{"--token", "--", "--custom-docker"}}, "--token"},
+		{Record{Prefix: "ccy", Args: []string{"--network", "--"}}, "--network"},
 	} {
 		err := ReplayRefusal(c.rec)
 		var refused *ReplayWordError

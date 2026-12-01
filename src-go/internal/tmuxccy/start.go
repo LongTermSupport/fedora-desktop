@@ -79,9 +79,9 @@ func (t *Tmux) StartDetached(ctx context.Context, spec StartSpec) error {
 		"--unit", fmt.Sprintf("ccy-tmux-%d-%s", pid, strings.TrimRight(escaped, "\n")),
 		"--description", "CCY tmux session " + spec.Name,
 		"--", tmuxBinary, "-L", t.socket(),
-		"new-session", "-d", "-s", spec.Name, "-c", spec.Dir, "--",
-		"bash", "-c", registry.Trampoline(spec.RecordPath, spec.Name, spec.Prefix), "ccy-tmux",
-	}, spec.Command, []string{";", "set-hook", "-g", "client-attached", SingleAttachHookFor(t.socket())})})
+		"new-session", "-d", "-s", commandWord(spec.Name), "-c", commandWord(spec.Dir), "--",
+		"bash", "-c", commandWord(registry.Trampoline(spec.RecordPath, spec.Name, spec.Prefix)), "ccy-tmux",
+	}, commandWords(spec.Command), []string{";", "set-hook", "-g", "client-attached", commandWord(SingleAttachHookFor(t.socket()))})})
 	if err != nil {
 		return fmt.Errorf("could not start session '%s': %s: %w", spec.Name, strings.TrimSpace(out), err)
 	}

@@ -38,6 +38,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_seam_exec`                | a process started outside the runner, so no fake sees it                                                                                                                                                                                                                                                                  | `teams`: `syscall.Exec` in the launcher hand-over                                                                                                                                                                       |
 | `project_seam_commands`            | a program run outside the package that owns it, or a command the rule cannot judge (run-time name, hidden wrapper argv, shell `-c`)                                                                                                                                                                                       | `sessions`: `systemctl reboot`; `teams`: the take-down heading via `gum style`                                                                                                                                          |
 | `project_tmux_targets`             | a tmux `-t` target in the wrong form for its command (fedora-desktop#69)                                                                                                                                                                                                                                                  | the bash library, before the port                                                                                                                                                                                       |
+| `project_tmux_command_word`        | a word of an `execx.Cmd` that runs tmux, past tmux's own options, that is neither a constant nor escaped by `tmuxccy`'s `commandWord`/`commandWords`, so a word ending in `;` ends the tmux command and the words after it run as tmux commands (`run-shell` among them)                                                  | `tmuxccy`'s start, `Run`, attach and detach (Plan 00266 security review, finding 2; its bash half is the semgrep rule `tmux-command-word-unescaped`)                                                                    |
 | `project_testclock`                | wall-clock reads in tests (date-dependent tests failed in the hour after midnight)                                                                                                                                                                                                                                        | `transcript` and `sessprobe` tests: 23 `time.Now()` fixtures                                                                                                                                                            |
 | `project_waitdelay`                | a function that sets `exec.Cmd.WaitDelay` and never names `exec.ErrWaitDelay`, so a finished command's output is dropped                                                                                                                                                                                                  | `qa/internal/proc`: bug B25 of the qa-all port                                                                                                                                                                          |
 | `project_package_tests`            | a package with no `_test.go` file, whose code the module-wide coverage floor can hide behind the rest of the module                                                                                                                                                                                                       | the old Go gate's every-package-has-tests check, kept when go-qa-ci replaced it                                                                                                                                         |
@@ -237,6 +238,45 @@ checked.
 - Judged per function: the command words found in the function against the `-t` in the same
   argument list. Not caught: a target built elsewhere and passed in, and an argv assembled from a
   variable. `scripts/test-ccy-tmux-targets.bash` runs the real forms against a real tmux.
+
+### project_tmux_command_word
+
+**What it is about.** tmux reads its arguments after its own options as commands, and a word
+ending in `;` ends the command it is in: the words after it run as the next tmux command. A
+replayed record word `x;` ended `new-session`, and `run-shell` after it ran a host command,
+whatever the fixed launcher table said (Plan 00266 security review, finding 2; class "words
+handed to tmux's command parser unescaped"). A person's own `ccy -- 'x;'` broke its own launch
+the same way.
+
+**What it flags**, in every package of both modules except test files: in an `execx.Cmd`
+literal that runs tmux (its `Name`, or a constant word of its `Args`, has the base name `tmux`,
+as under `systemd-run` or `env`), each element of the argv after tmux and its own options (the
+value after `-L`, `-S`, `-f`, `-c` or `-T` is getopt's, not the parser's) that is not a string
+constant and is not a call to `internal/tmuxccy`'s `commandWord` (one word) or `commandWords` (a
+list spread in). An argv the source does not show (a variable, another call) is flagged the same
+way, so it is built where its words can be judged.
+
+**Red.** `go vet -vettool=<driver> -project_tmux_command_word ./...` on the tree before the fix
+flagged nine words at four sites: `tmuxccy/start.go:82-84` (`StartDetached`: the name, the
+directory, the trampoline, the launcher's words and the hook), `tmuxccy/tmuxccy.go:101` (`Run`:
+its server options and its caller's words), `:230` (`Attach`'s target) and
+`tmuxccy/takeover.go:91` (the detach's target). The fixture `qa/rules/testdata/src/fix/word`
+holds the start as it was, `Run` as it was, an attach target, a hidden argv and a look-alike
+escape outside tmuxccy, and the clean forms. The real-tmux tests
+`tmuxccy.TestStartDetachedWithRealTmuxHandsEveryWordOverVerbatim` (a launcher word `word;`
+followed by `set-option` and `run-shell`, a name and a directory ending in `;`) and
+`TestRunWithRealTmuxKeepsAWordEndingInASemicolon` failed on the same tree. Green: the module is
+clean and both pass on tmux 3.5a; `scripts/test-ccy-tmux-targets.bash` runs them, and the shell
+library's start with the same words.
+
+**Not caught.** A tmux command line built as text (the LXC seat unit's `ExecStart`, whose every
+value is held to a grammar with no `;`), and tmux run from a shell, which the semgrep rule
+`tmux-command-word-unescaped` holds ([QA.md](QA.md#tmux-command-word-unescaped)).
+
+**How to fix.** `commandWord(w)` for a word, `commandWords(ws)` for a list; `Tmux.Run` escapes
+every word it is given. tmux drops a word's final `;` unless a backslash precedes it, which it
+turns into the `;`, so the escape adds one backslash before a final `;` and changes no other
+word.
 
 ### project_testclock
 
