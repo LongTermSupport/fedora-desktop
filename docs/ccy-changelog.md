@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.157 — container 2.84.133
+
+- teamchat: `help status` defines each member's presence (`unavailable` is a link that stopped
+  with no clean end, not an idle member; `present` is `online` alone), the team record's trust
+  and each side room's state (Plan 00265 R14).
+
 ## 3.124.156 — container 2.84.132
 
 - teamchat: an edit of a human post the questions room lists as unattached is that post, not a

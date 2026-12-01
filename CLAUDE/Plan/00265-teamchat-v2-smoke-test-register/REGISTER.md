@@ -1240,9 +1240,24 @@ before the move to v2. Filled in as causes are found.
   On F44 (`engine/status.go:406-410` there, checked 26 Nov). On 26 Nov at 08:05Z the devops
   seat still showed present=false for everyone but itself, which is the old code's output, so
   that seat is very likely on a teamchat older than the rollout (its version has been asked
-  for). One gap remains: `present` is true only for "online", so an idle ("unavailable")
-  member reads as absent. That gap is open (small: `present` true for "unavailable" too, or
-  dropped in favour of `presence`).
+  for).
+- **The idle gap (1 Dec):** the register said an idle member shows `unavailable` and so reads
+  as absent. It does not: a link's long-poll sync is a member's only `/sync` and runs while its
+  session is busy or waiting, so an idle member is `online`. The server's timers make a member
+  `unavailable` only when its link has stopped with no clean end (a crash or a kill, 120 s), then
+  `offline` 60 s later (`reports/U7.md`, `DESIGN-v2-B-member.md` 2.6). **Decided:** `present`
+  stays `online` alone, since `unavailable` is a dead link; the fault is that nothing said so.
+  `help status` now defines each presence and `present`. Red test
+  `TestHelpOfStatusDefinesEachPresence`.
+- **Defence Before Fix:** the class is "a status record shows a word from a closed set that the
+  help does not define", which leaves the reader to guess (as here). Whether a text defines a
+  word is meaning, so no project rule can judge it; the guard is a help test that lists each set.
+  The sweep of `status`'s records found two more undefined sets, now defined and held by
+  `TestHelpOfStatusDefinesEachTrustAndRoomState`: the team record's `trust` and each room
+  record's `state` (the questions and reports room states are read from `team`'s constants).
+  The counts were already held by reflection over `records.TeamCounts` (R71).
+- **State (1 Dec):** the gap is closed on v2-smoke (ccy 3.124.157, container 2.84.133). U7's
+  live proof is still owed.
 
 ## R15: tab title, tmux session and seat drift apart
 

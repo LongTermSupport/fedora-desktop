@@ -148,7 +148,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
     v2-smoke; live check owed.
 05. R28: an edit of an unattached human post is its original, not a second entry. Fixed on
     v2-smoke; live check owed.
-06. R14: an idle ("unavailable") member is not shown as absent.
+06. R14: `unavailable` is a stopped link, not an idle member; `help status` now defines each
+    presence, trust and room state. Fixed on v2-smoke; U7's live proof owed.
 07. R27: a homeserver refusal the agent's request caused names what to change, not "tell a human".
 08. R24: a ping of a commit just pushed is not refused as a provenance failure.
 09. R8: R44's U5 (the procedure in `whoami --json`) and U6 (a promotion's notice names the skill).

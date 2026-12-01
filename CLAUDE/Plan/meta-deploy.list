@@ -508,3 +508,6 @@ changed-plays
 # the image, whose teamchat lists an edit of an unattached human post as that post, not a second
 # entry, so a reply to the edit empties the list. Member sessions started after the run get it.
 # Nothing for the owner to do.
+# Plan 00265 R14 (ccy 3.124.157, container 2.84.133): the same play-claude-yolo.yml run rebuilds
+# the image, whose teamchat help status defines each presence, trust and room state. Member
+# sessions started after the run get it. Nothing for the owner to do.

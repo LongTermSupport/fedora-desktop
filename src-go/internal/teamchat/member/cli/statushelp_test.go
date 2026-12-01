@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -35,6 +36,47 @@ func TestHelpOfStatusDefinesEveryCountAndState(t *testing.T) {
 	for _, word := range []string{"teamchat dropped", "link.log", "confirmable", "kit"} {
 		if !strings.Contains(help, word) {
 			t.Errorf("help status does not name %s:\n%s", word, help)
+		}
+	}
+}
+
+// Plan 00265 R14: help status defines each presence a member record shows, so that unavailable
+// (a link that stopped with no clean end) is not read as an idle member, and says present is
+// online alone.
+func TestHelpOfStatusDefinesEachPresence(t *testing.T) {
+	var w world
+	if w.run(digest, "help", "status") != term.ExitOK {
+		t.Fatal(w.err.String())
+	}
+	help := w.out.String()
+	for _, p := range []string{"online", "unavailable", "offline", "unknown", "present"} {
+		if !strings.Contains(help, "      "+p+": ") {
+			t.Errorf("help status does not define the presence %s:\n%s", p, help)
+		}
+	}
+	for _, word := range []string{"not idle", "no clean end"} {
+		if !strings.Contains(help, word) {
+			t.Errorf("help status does not say %q:\n%s", word, help)
+		}
+	}
+}
+
+// Plan 00265 R14's sweep: help status defines every other word a status record shows from a
+// closed set: the team record's trust and each side room's state.
+func TestHelpOfStatusDefinesEachTrustAndRoomState(t *testing.T) {
+	var w world
+	if w.run(digest, "help", "status") != term.ExitOK {
+		t.Fatal(w.err.String())
+	}
+	help := w.out.String()
+	words := []string{
+		"trusted", "untrusted", "unverified", "joined", "absent", "not-coordinator",
+		team.QuestionsAwaitingInvite, team.QuestionsLeft, team.QuestionsBuilding, team.QuestionsReady, team.QuestionsUntrusted,
+		team.ReportsJoining, team.ReportsJoined, team.ReportsRefused, team.ReportsUntrusted,
+	}
+	for _, word := range words {
+		if !strings.Contains(help, "      "+word+": ") {
+			t.Errorf("help status does not define %s", word)
 		}
 	}
 }
