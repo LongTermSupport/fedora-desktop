@@ -1,6 +1,7 @@
 package ccc
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -43,9 +44,9 @@ func networkArgs() []string {
 	return []string{"--network", podmanNetwork}
 }
 
-// sessionArgs is the podman argv of a session: only the folder and the agent's state mounted,
-// the token passed by name, and the agent started by tini, not by ccy's entrypoint (which
-// needs GitHub).
+// sessionArgs is the podman argv of a session: only the folder (its .git read-only) and the
+// agent's state mounted, the token passed by name, and the agent started by tini, not by ccy's
+// entrypoint (which needs GitHub).
 func sessionArgs(s session) []string {
 	termName := s.Term
 	if termName == "" {
@@ -60,6 +61,9 @@ func sessionArgs(s session) []string {
 	args = append(args,
 		"--entrypoint", "/usr/bin/tini",
 		"--volume", s.Folder+":"+containerWorkspace+":z",
+		// After the folder's bind, so it wins: the session reads .git but cannot plant in it
+		// what the host's git runs or follows at the snapshot.
+		"--volume", filepath.Join(s.Folder, ".git")+":"+containerWorkspace+"/.git:ro,z",
 		"--volume", s.State+":"+containerState+":z",
 		"--workdir", containerWorkspace,
 		"--env", s.Agent.LoginEnv,

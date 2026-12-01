@@ -17,6 +17,19 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.86 — container 2.84.94
+
+- ccc's host git ignores what a session plants in `~/CCC/.git`. The session's container sees
+  the folder's `.git` read-only (bound over itself), so it cannot write hooks, config or
+  attributes there. Every git command ccc runs on the host names the folder's `.git` and work
+  tree itself and overrides `core.hooksPath`, `core.fsmonitor`, `core.worktree`,
+  `core.sshCommand` and `core.pager`, and its commits pass `--no-verify`. Before any git touches
+  an existing `.git`, ccc refuses one that is a link or a gitfile, has a `commondir`, sets a
+  config key that `git init` and ccc do not write, holds a hook other than git's `*.sample`
+  files, or has a non-empty `info/attributes`. The refusal names what it found and the repair:
+  move `~/CCC/.git` aside and run ccc again, and ccc makes a new one (your files are kept). The
+  image is unchanged; ccc is rebuilt by `play-claude-code-consumer.yml`.
+
 ## 3.124.85 — container 2.84.94
 
 - teamchat in the image is built from sources that name the LXC boot unit's files (the record

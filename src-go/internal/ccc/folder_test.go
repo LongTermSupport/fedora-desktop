@@ -30,7 +30,7 @@ func TestANewFolderIsARepositoryWithItsOwnIdentity(t *testing.T) {
 		{"config", "--local", "user.name", "Pat Example"},
 		{"config", "--local", "user.email", "pat@localhost"},
 		{"add", "--all"},
-		{"-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "ccc: start the folder"},
+		{"-c", "commit.gpgsign=false", "commit", "--no-verify", "--quiet", "--message", "ccc: start the folder"},
 	}
 	calls := f.Calls()
 	got := make([][]string, 0, len(calls))
@@ -90,9 +90,7 @@ func TestAnExistingFolderKeepsItsFilesAndIsInitialised(t *testing.T) {
 
 func TestARepositoryIsLeftAsItIs(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), FolderName)
-	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	cleanRepo(t, dir)
 	f, err := prepare(t, dir)
 	if err != nil || len(f.Calls()) != 0 {
 		t.Fatalf("%v, %v", err, f.Calls())

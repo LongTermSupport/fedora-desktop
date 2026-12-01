@@ -46,6 +46,16 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
+# Hotfix (ccy 3.124.86): rebuilds and installs the ccc command. A ccc session's container now
+# sees ~/CCC/.git read-only, and ccc's own git on the host (before and after each session)
+# names that .git and work tree itself and ignores hooks, fsmonitor, core.worktree, the ssh
+# command and the pager, so nothing a session wrote there runs on the host or takes another
+# folder into the snapshot. ccc refuses an existing ~/CCC/.git that is a link or gitfile, has a
+# config key git init and ccc do not write, a hook, or a non-empty info/attributes, naming the
+# repair (move ~/CCC/.git aside; ccc makes a new one). The image is unchanged; nothing running
+# is restarted, and a ccc started after the run has the fix.
+playbooks/imports/play-claude-code-consumer.yml
+
 # Issues #393, #391, #396, #395 and #394 (ccy 3.124.31, container 2.84.72). #393: ccy-teams takes a teamchat seat only for a
 # session with a ccy session record. A ccy --teams (or cc --teams) launch from a pane already
 # on ccy's tmux, or with no terminal, has no record, so the seat sweep released its seat about a

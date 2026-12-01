@@ -16,6 +16,8 @@ var limitRun = []string{
 	"--memory", "49152m", "--memory-reservation", "47104m",
 }
 
+// The folder's .git is bound read-only over itself, after the folder, so a session cannot plant
+// what the host's git would run or follow at the snapshot.
 func TestSessionArgsMountOnlyTheFolderAndTheState(t *testing.T) {
 	got := sessionArgs(session{
 		Agent: Claude, Folder: "/srv/u/CCC", State: "/srv/u/.local/share/ccc/claude",
@@ -28,6 +30,7 @@ func TestSessionArgsMountOnlyTheFolderAndTheState(t *testing.T) {
 		"--network", "podman",
 		"--entrypoint", "/usr/bin/tini",
 		"--volume", "/srv/u/CCC:/workspace:z",
+		"--volume", "/srv/u/CCC/.git:/workspace/.git:ro,z",
 		"--volume", "/srv/u/.local/share/ccc/claude:/var/lib/ccc:z",
 		"--workdir", "/workspace",
 		"--env", "CLAUDE_CODE_OAUTH_TOKEN",

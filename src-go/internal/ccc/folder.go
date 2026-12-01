@@ -83,7 +83,8 @@ func (i Identity) email() string { return i.Login + "@localhost" }
 
 // prepareFolder makes dir the agent's folder: created private when missing, refused when it is
 // a symbolic link or not a folder, and made a repository with its own identity, an ignore file,
-// a guide file and a first commit when it is not one yet. Files already there are kept.
+// a guide file and a first commit when it is not one yet. Files already there are kept. A
+// repository already there is held to checkGitDir.
 func prepareFolder(ctx context.Context, git *gitx.Git, dir string, agent Agent, who Identity) error {
 	info, err := os.Lstat(dir)
 	switch {
@@ -99,8 +100,11 @@ func prepareFolder(ctx context.Context, git *gitx.Git, dir string, agent Agent, 
 		return fmt.Errorf("%s is not a folder; move it aside and run ccc again", dir)
 	}
 	present, err := exists(filepath.Join(dir, ".git"))
-	if err != nil || present {
+	if err != nil {
 		return err
+	}
+	if present {
+		return checkGitDir(dir)
 	}
 	if err := git.InitRepo(ctx, dir, firstBranch); err != nil {
 		return err

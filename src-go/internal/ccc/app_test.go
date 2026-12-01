@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -47,7 +48,13 @@ func newWorld(t *testing.T) *world {
 	t.Helper()
 	home := t.TempDir()
 	run := &execx.Fake{}
-	run.On([]string{"git"}, execx.Result{})
+	// git init makes the .git a fresh folder has, which checkGitDir passes at the snapshot.
+	run.OnFunc([]string{"git"}, func(c execx.Cmd) (execx.Result, error) {
+		if slices.Contains(c.Args, "init") {
+			return execx.Result{}, makeCleanRepo(filepath.Join(home, FolderName))
+		}
+		return execx.Result{}, nil
+	})
 	run.On([]string{"podman", "image", "inspect"}, execx.Result{Stdout: []byte("2.79.15\n")})
 	w := &world{run: run, guard: &fakeGuard{}, home: home, stdout: &bytes.Buffer{}, stderr: &bytes.Buffer{}}
 	w.app = &App{
@@ -79,14 +86,25 @@ func (w *world) putToken(t *testing.T, name string) {
 	}
 }
 
-func (w *world) gitArgs() [][]string {
+// gitArgs is each git command's own arguments, after the confinement every one must carry.
+func (w *world) gitArgs(t *testing.T) [][]string {
+	t.Helper()
+	confined := gitx.ConfinedArgs(filepath.Join(w.home, FolderName))
 	var got [][]string
 	for _, c := range w.run.Calls() {
 		if c.Name == "git" {
-			got = append(got, c.Args)
+			if !slices.Equal(c.Args[:min(len(confined), len(c.Args))], confined) {
+				t.Fatalf("git ran unconfined: %q", c.Args)
+			}
+			got = append(got, c.Args[len(confined):])
 		}
 	}
 	return got
+}
+
+// git is the argv prefix of the confined git command sub in the world's folder.
+func (w *world) git(sub string) []string {
+	return slices.Concat([]string{"git"}, gitx.ConfinedArgs(filepath.Join(w.home, FolderName)), []string{sub})
 }
 
 func TestHelpPrintsUsageOnStdout(t *testing.T) {
@@ -173,7 +191,7 @@ func TestFirstRunMakesTheFolderAndStartsClaudeThere(t *testing.T) {
 	if len(c.Secrets) != 1 || c.Secrets[0].Name() != "CLAUDE_CODE_OAUTH_TOKEN" || !c.Secrets[0].Is(testToken) {
 		t.Fatalf("secrets %v", c.Secrets)
 	}
-	if got := w.gitArgs(); len(got) < 5 || got[0][0] != "init" {
+	if got := w.gitArgs(t); len(got) < 5 || got[0][0] != "init" {
 		t.Fatalf("git %v", got)
 	}
 }
@@ -181,12 +199,12 @@ func TestFirstRunMakesTheFolderAndStartsClaudeThere(t *testing.T) {
 func TestSessionEndCommitsWhatChanged(t *testing.T) {
 	w := newWorld(t)
 	w.putToken(t, "ccc.2027-06-01.token")
-	w.run.On([]string{"git", "status"}, execx.Result{Stdout: []byte("?? notes.txt\n")})
+	w.run.On(w.git("status"), execx.Result{Stdout: []byte("?? notes.txt\n")})
 	w.guard.code = 3
 	if code := w.app.Run(context.Background(), nil); code != 3 {
 		t.Fatalf("exit %d, stderr %q", code, w.stderr)
 	}
-	got := w.gitArgs()
+	got := w.gitArgs(t)
 	last := got[len(got)-1]
 	if !slices.Contains(last, "commit") || !slices.Contains(last, "ccc session 2026-10-27 12:00") {
 		t.Fatalf("last git %v", last)
@@ -199,7 +217,7 @@ func TestSessionWithNoChangeMakesNoCommit(t *testing.T) {
 	if code := w.app.Run(context.Background(), nil); code != term.ExitOK {
 		t.Fatalf("exit %d", code)
 	}
-	got := w.gitArgs()
+	got := w.gitArgs(t)
 	if last := got[len(got)-1]; last[0] != "status" {
 		t.Fatalf("last git %v", last)
 	}
@@ -208,8 +226,8 @@ func TestSessionWithNoChangeMakesNoCommit(t *testing.T) {
 func TestAFailedSnapshotFailsTheRun(t *testing.T) {
 	w := newWorld(t)
 	w.putToken(t, "ccc.2027-06-01.token")
-	w.run.On([]string{"git", "status"}, execx.Result{Stdout: []byte(" M a\n")})
-	w.run.On([]string{"git", "add"}, execx.Result{ExitCode: 128, Stderr: []byte("fatal: index.lock")})
+	w.run.On(w.git("status"), execx.Result{Stdout: []byte(" M a\n")})
+	w.run.On(w.git("add"), execx.Result{ExitCode: 128, Stderr: []byte("fatal: index.lock")})
 	if code := w.app.Run(context.Background(), nil); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}

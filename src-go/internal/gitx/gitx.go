@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
@@ -18,6 +19,8 @@ const gitProgram = "git"
 // Git runs git through a Runner.
 type Git struct {
 	runner execx.Runner
+	// global is put before every command's arguments (Confined).
+	global []string
 }
 
 // New returns a Git over the given Runner.
@@ -40,7 +43,7 @@ const notARepository = "fatal: not a git repository"
 // repository" refusal is false; any other refusal (a repository owned by another user, a
 // corrupt one) or git being unrunnable is an error carrying git's words.
 func (g *Git) ProjectHere(ctx context.Context, dir string) (bool, error) {
-	args := []string{"rev-parse", "--is-inside-work-tree"}
+	args := append(slices.Clone(g.global), "rev-parse", "--is-inside-work-tree")
 	res, err := g.runner.Run(ctx, execx.Cmd{Name: gitProgram, Args: args, Dir: dir, Env: []string{"LC_ALL=C"}})
 	if err != nil {
 		if exitErr, ok := errors.AsType[*execx.ExitError](err); ok &&
@@ -172,6 +175,7 @@ func lines(b []byte) []string {
 }
 
 func (g *Git) run(ctx context.Context, dir string, args ...string) (execx.Result, error) {
+	args = append(slices.Clone(g.global), args...)
 	res, err := g.runner.Run(ctx, execx.Cmd{Name: gitProgram, Args: args, Dir: dir})
 	if err != nil {
 		return res, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)

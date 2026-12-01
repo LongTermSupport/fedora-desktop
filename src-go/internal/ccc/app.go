@@ -28,6 +28,11 @@
 //     prompts off, run through the ctrl+z guard.
 //   - C8. After the session, a changed folder is committed as "ccc session <start>"; a failed
 //     commit is exit 1. Otherwise the exit status is the session's.
+//   - C9. The folder's .git is the container's only to read (bound read-only over itself), and
+//     every git ccc runs on the host names the folder's .git and work tree and overrides hooks,
+//     fsmonitor, core.worktree, the ssh command and the pager (gitx.Confined). Before any git
+//     touches an existing .git, checkGitDir refuses one that is a link or gitfile, a config key
+//     ccc does not write, a hook, or info/attributes, naming it and the repair: exit 1.
 package ccc
 
 import (
@@ -134,8 +139,8 @@ func (a *App) run(ctx context.Context, args []string) (term.ExitCode, error) {
 		return term.ExitFailure, errors.New("ccc needs a terminal: run it in a terminal window, or open Claude from the app grid")
 	}
 	a.answers = &ui.Lines{In: a.Stdin, Out: a.Stderr, Err: a.Stderr, Prog: "ccc", Width: headingWidth, IsTerminal: a.IsTerminal, Tries: maxAnswers}
-	git := gitx.New(a.Runner)
 	folder := filepath.Join(a.Home, FolderName)
+	git := gitx.Confined(a.Runner, folder)
 	if err = prepareFolder(ctx, git, folder, o.Agent, a.User); err != nil {
 		return term.ExitFailure, err
 	}
@@ -173,8 +178,12 @@ func (a *App) run(ctx context.Context, args []string) (term.ExitCode, error) {
 	return term.ExitCode(exit.Code), nil
 }
 
-// snapshot commits whatever the session changed in the folder.
+// snapshot commits whatever the session changed in the folder, once its .git passes
+// checkGitDir.
 func snapshot(ctx context.Context, git *gitx.Git, folder string, started time.Time) error {
+	if err := checkGitDir(folder); err != nil {
+		return err
+	}
 	dirty, err := git.Dirty(ctx, folder)
 	if err != nil || !dirty {
 		return err

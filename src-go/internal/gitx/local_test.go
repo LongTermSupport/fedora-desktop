@@ -82,7 +82,7 @@ func TestCommitAllStagesEverythingThenCommitsUnsigned(t *testing.T) {
 	}
 	want := [][]string{
 		{"add", "--all"},
-		{"-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "snapshot"},
+		{"-c", "commit.gpgsign=false", "commit", "--no-verify", "--quiet", "--message", "snapshot"},
 	}
 	if got := argvs(f); !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("got %v", got)
