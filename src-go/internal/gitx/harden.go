@@ -48,9 +48,11 @@ const refusedProgram = "false"
 // every key with a fixed name that names a program git starts, or that makes a verb start one
 // (signing and verifying run gpg.program, a submodule runs its own config, gc runs hooks). The
 // credential helper reset and core.sshCommand are added per run (command), so they are not
-// here. protocol.allow never with the four known transports allowed closes every remote
-// helper by name (ext::, remote.<name>.vcs, a url rewritten by url.<base>.insteadOf), and git://
-// is refused so core.gitProxy (a program per host pattern) has nothing to run for.
+// here. protocol.allow never with only https and ssh allowed closes every remote helper by name
+// (ext::, remote.<name>.vcs, a url rewritten by url.<base>.insteadOf), git:// so core.gitProxy (a
+// program per host pattern) has nothing to run for, and file (a local path or file://) and plain
+// http, which the checkout's config could name to copy another of the host's repositories into
+// it (review 5, B2; remote.go).
 var hardening = [][2]string{
 	{"core.fsmonitor", "false"},
 	{"core.hooksPath", os.DevNull},
@@ -71,8 +73,8 @@ var hardening = [][2]string{
 	{"log.showSignature", "false"},
 	{"merge.verifySignatures", "false"},
 	{"protocol.allow", "never"},
-	{"protocol.file.allow", "always"},
-	{"protocol.http.allow", "always"},
+	{"protocol.file.allow", "never"},
+	{"protocol.http.allow", "never"},
 	{"protocol.https.allow", "always"},
 	{"protocol.ssh.allow", "always"},
 	{"protocol.git.allow", "never"},
@@ -98,10 +100,14 @@ const credentialReset = ""
 const uploadPackArg = "--upload-pack=git-upload-pack"
 
 // trust is what a git run takes from config the host owns: the ssh command, and the host's
-// own credential helpers (system and global scope, in order) named again after the reset.
+// own credential helpers (system and global scope, in order) named again after the reset; config
+// is the whole config checked read, for checkedRemote. localRemotes is a test's own git, which
+// reaches repositories by path (never set outside tests: Git.localRemotes).
 type trust struct {
-	ssh     string
-	helpers [][2]string
+	ssh          string
+	helpers      [][2]string
+	config       []configEntry
+	localRemotes bool
 }
 
 // untrusted is a run that reads no config first: plain ssh and no credential helper.
@@ -124,6 +130,9 @@ func command(r repo, t trust, args ...string) execx.Cmd {
 	}
 	pairs = append(pairs, [2]string{"core.sshCommand", t.ssh}, [2]string{"credential.helper", credentialReset})
 	pairs = append(pairs, t.helpers...)
+	if t.localRemotes {
+		pairs = append(pairs, [2]string{"protocol.file.allow", "always"})
+	}
 	env := []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(len(pairs))}
 	for i, p := range pairs {
 		n := strconv.Itoa(i)
@@ -314,7 +323,7 @@ func (g *Git) checked(ctx context.Context, r repo) (trust, error) {
 	if !set {
 		ssh = plainSSH
 	}
-	return trust{ssh: ssh, helpers: hostHelpers(entries)}, nil
+	return trust{ssh: ssh, helpers: hostHelpers(entries), config: entries}, nil
 }
 
 // checkedRun runs a verb that can start a program in the repository holding dir, once checked

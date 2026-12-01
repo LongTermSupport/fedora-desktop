@@ -23,7 +23,7 @@ func newUpstreamPair(t *testing.T) upstreamPair {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	root := t.TempDir()
-	p := upstreamPair{g: New(execx.OS{}), bare: filepath.Join(root, "upstream.git"), checkout: filepath.Join(root, "checkout")}
+	p := upstreamPair{g: &Git{runner: execx.OS{}, localRemotes: true}, bare: filepath.Join(root, "upstream.git"), checkout: filepath.Join(root, "checkout")}
 	p.git(t, root, "init", "--quiet", "--bare", "--initial-branch", "main", p.bare)
 	p.git(t, root, "clone", "--quiet", p.bare, p.checkout)
 	p.commit(t, p.checkout, "first")
@@ -31,11 +31,14 @@ func newUpstreamPair(t *testing.T) upstreamPair {
 	return p
 }
 
+// localTrust is a test's own git, which reaches the scene's repositories by path.
+var localTrust = trust{ssh: plainSSH, localRemotes: true}
+
 // git runs git in dir under the hardening but finding its repository itself, as a person
 // setting the scene would: command's pins would refuse the scenes these tests build.
 func (p upstreamPair) git(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	c := command(nowhere, untrusted, args...)
+	c := command(nowhere, localTrust, args...)
 	c.Dir = dir
 	if _, err := (execx.OS{}).Run(context.Background(), c); err != nil {
 		t.Fatalf("git %v in %s: %v", args, dir, err)

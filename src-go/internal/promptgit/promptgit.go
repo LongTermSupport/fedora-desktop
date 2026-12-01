@@ -17,6 +17,13 @@
 //   - P5 a git that cannot start is exit 1.
 //   - P6 the directory this command is installed in is dropped from PATH (PathWithout) before
 //     git is looked up, so the git started is the real one.
+//   - P7 --prompt-walk (the hook's first call of each draw, Plan 00266 review 5, S1) walks the
+//     checkout's git directory and prints its identity (gitx.PromptWalked), or nothing outside a
+//     repository; a refusal is P3's. The hook passes it to the draw's other calls as
+//     GIT_PROMPT_WALKED (App.Walked), and those skip the walk while it names the same directory.
+//   - P8 every status runs with --ignore-submodules=dirty whatever the prompt asked, and the
+//     prompt's config --get remote.origin.url is refused (P4): its only use is the URL in PS1
+//     (Plan 00266 review 5, B1 and N2).
 package promptgit
 
 import (
@@ -33,18 +40,26 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
-// App is the command: the directory git runs in, the runner it starts git through (by gitx),
-// and where git's output and the diagnostics go.
+// App is the command: the directory git runs in, the git directory this prompt draw already
+// walked (GIT_PROMPT_WALKED, or ""), the runner it starts git through (by gitx), and where git's
+// output and the diagnostics go.
 type App struct {
 	Dir    string
+	Walked string
 	Runner execx.Runner
 	Stdout io.Writer
 	Stderr io.Writer
 }
 
+// WalkFlag is the hook's first call of a draw (P7).
+const WalkFlag = "--prompt-walk"
+
 // Run runs the prompt's git with args.
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
-	res, err := gitx.New(a.Runner).PromptGit(ctx, a.Dir, args)
+	if len(args) == 1 && args[0] == WalkFlag {
+		return a.walk()
+	}
+	res, err := gitx.New(a.Runner).PromptGit(ctx, a.Dir, a.Walked, args)
 	if err == nil {
 		if _, werr := a.Stdout.Write(res.Stdout); werr != nil {
 			return term.ExitFailure
@@ -64,6 +79,21 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		return a.fail(term.ExitUsage, err)
 	}
 	return a.fail(term.ExitFailure, err)
+}
+
+// walk prints the identity of the git directory a.Dir is in, once walked (P7).
+func (a App) walk() term.ExitCode {
+	id, err := gitx.PromptWalked(a.Dir)
+	if err != nil {
+		if gitx.PromptRefused(err) {
+			return a.fail(term.ExitConfig, err)
+		}
+		return a.fail(term.ExitFailure, err)
+	}
+	if _, err := fmt.Fprintln(a.Stdout, id); err != nil {
+		return term.ExitFailure
+	}
+	return term.ExitOK
 }
 
 func (a App) fail(code term.ExitCode, err error) term.ExitCode {

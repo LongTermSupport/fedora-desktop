@@ -119,6 +119,8 @@ func TestComposeRefusesWhatItCannotJudge(t *testing.T) {
 		"credential spec":     {"services:\n  a:\n    credential_spec: {file: x.json}\n", "credential_spec"},
 		"relative device":     {"services:\n  a:\n    devices: [\"./dev:/dev/x\"]\n", "device"},
 		"device shape":        {"services:\n  a:\n    devices: /dev/fuse\n", "devices"},
+		"not a CDI name":      {"services:\n  a:\n    devices: [\"a=b/../x:/dev/x\"]\n", "device"},
+		"CDI with no class":   {"services:\n  a:\n    devices: [\"vendor=x\"]\n", "device"},
 	} {
 		dir := checkout(t)
 		write(t, dir, "compose.yml", c.content)

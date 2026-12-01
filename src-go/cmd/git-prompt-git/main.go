@@ -14,6 +14,9 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
+// walkedVar is the git directory the prompt hook's first call of this draw walked (P7).
+const walkedVar = "GIT_PROMPT_WALKED"
+
 func main() {
 	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr)))
 }
@@ -34,7 +37,7 @@ func run(args []string, stdout, stderr io.Writer) term.ExitCode {
 	if err := os.Setenv("PATH", path); err != nil {
 		return fail(stderr, err)
 	}
-	app := promptgit.App{Dir: dir, Runner: execx.OS{}, Stdout: stdout, Stderr: stderr}
+	app := promptgit.App{Dir: dir, Walked: os.Getenv(walkedVar), Runner: execx.OS{}, Stdout: stdout, Stderr: stderr}
 	return app.Run(context.Background(), args)
 }
 

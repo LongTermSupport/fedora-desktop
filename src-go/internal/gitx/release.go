@@ -87,7 +87,15 @@ func (g *Git) SubjectsMatching(ctx context.Context, dir, rev, pattern string) ([
 // RemoteBranchExists is whether the remote (a name or a URL) has a branch called branch. A remote
 // that cannot be reached is an error: it must not read as "no such branch".
 func (g *Git) RemoteBranchExists(ctx context.Context, dir, remote, branch string) (bool, error) {
-	res, err := g.checkedRun(ctx, dir, "ls-remote", uploadPackArg, "--heads", remote, branch)
+	r, err := within(dir)
+	if err != nil {
+		return false, err
+	}
+	t, err := g.checkedRemote(ctx, r, remote)
+	if err != nil {
+		return false, err
+	}
+	res, err := g.runCmd(ctx, command(r, t, "ls-remote", uploadPackArg, "--heads", remote, branch))
 	if err != nil {
 		return false, err
 	}

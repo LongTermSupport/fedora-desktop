@@ -53,7 +53,7 @@ func hardenedPairs(t *testing.T, c execx.Cmd) map[string]string {
 func TestEveryGitRunsHardened(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"git"}, execx.Result{Stdout: []byte("true\n")})
-	f.On(configList, listing())
+	f.On(configList, listing(remotes...))
 	ctx := context.Background()
 	g := gitx.New(f)
 	calls := []func() error{
@@ -78,6 +78,7 @@ func TestEveryGitRunsHardened(t *testing.T) {
 		"gpg.ssh.defaultKeyCommand": "false", "commit.gpgSign": "false", "tag.gpgSign": "false", "tag.forceSignAnnotated": "false",
 		"push.gpgSign": "false", "log.showSignature": "false", "merge.verifySignatures": "false",
 		"protocol.allow": "never", "protocol.git.allow": "never", "protocol.ext.allow": "never",
+		"protocol.file.allow": "never", "protocol.http.allow": "never", "protocol.https.allow": "always", "protocol.ssh.allow": "always",
 		"remote.origin.uploadpack": "git-upload-pack", "remote.origin.receivepack": "git-receive-pack",
 		"submodule.recurse": "false", "fetch.recurseSubmodules": "false", "status.submoduleSummary": "false",
 		"gc.auto": "0", "maintenance.auto": "false",
@@ -155,7 +156,7 @@ func TestRemoteVerbsNameUploadPack(t *testing.T) {
 	ctx := context.Background()
 	f := probed()
 	f.On([]string{"git"}, execx.Result{Stdout: []byte(strings.Repeat("1", 40) + "\trefs/heads/F44\n")})
-	f.On(configList, execx.Result{})
+	f.On(configList, listing(remotes...))
 	g := gitx.New(f)
 	calls := []func() error{
 		func() error { return g.FetchAll(ctx, dir) },
@@ -218,8 +219,12 @@ func TestProgramVerbsRefuseARepositoryProgram(t *testing.T) {
 		}
 		f := &execx.Fake{}
 		f.On([]string{"git"}, execx.Result{})
-		f.On(configList, listing([3]string{"global", "credential.helper", "!gh auth git-credential"},
-			[3]string{"system", "filter.lfs.clean", "git-lfs clean -- %f"}, [3]string{"command", "diff.x.textconv", "cat"}))
+		host := [][3]string{
+			{"global", "credential.helper", "!gh auth git-credential"},
+			{"system", "filter.lfs.clean", "git-lfs clean -- %f"},
+			{"command", "diff.x.textconv", "cat"},
+		}
+		f.On(configList, listing(append(host, remotes...)...))
 		if err := run(gitx.New(f)); err != nil {
 			t.Errorf("%s: the host's own config refused: %v", verb, err)
 		}
@@ -274,7 +279,7 @@ func TestFetchSSHCommand(t *testing.T) {
 	for _, tc := range cases {
 		f := &execx.Fake{}
 		f.On([]string{"git"}, execx.Result{})
-		f.On(configList, listing(tc.entries...))
+		f.On(configList, listing(append(tc.entries, remotes...)...))
 		got, set, err := gitx.New(f).SSHCommand(ctx, dir)
 		if tc.refused {
 			if err == nil || !strings.Contains(err.Error(), "core.sshCommand") {

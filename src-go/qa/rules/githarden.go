@@ -50,6 +50,18 @@ linkFreeGitDir (the bounded walk that refuses links, a commondir and alternates 
 directory). The defect was review 4's B1': a .git directory with a commondir file, or with refs
 and objects linked into another repository, took the host's add and commit there.
 
+Inside internal/gitx it also flags, for every git built or run there (command, run, runIn,
+checkedRun, checkedRunIn): a status or diff with no constant --ignore-submodules,
+--ignore-submodules=all or =dirty (submoduleVerbs: such a verb starts a child git in each
+populated submodule, which reads the submodule's own config, unchecked and unpinned, so its
+filter ran on the host: review 5's B1, the shell prompt's status, and its sweep found CommitAll's
+add); an add in a function that never calls noGitlinks (add takes no such flag); a verb that reaches a remote
+(remoteVerbs) other than through command in a function that calls g.checkedRemote, the check
+that refuses a remote URL that is a local path, file://, a remote helper or any transport but
+https and ssh (review 5's B2: the prompt's fetch copied a host repository the checkout named by
+path into the checkout); checkedRemote itself when it never calls checked; and arguments it
+cannot read given to checkedRun or checkedRunIn.
+
 Test files are not judged: they build the command they expect a fake to see.
 
 Not caught: a Cmd whose Name is set after it is built, or a git run under another name (a
@@ -83,6 +95,7 @@ func runGitHarden(pass *analysis.Pass) {
 			}
 			if inGitx && !slices.Contains(gitVerbSeams, funcName(decl)) {
 				judgeGitVerbs(pass, decl)
+				judgeGitReach(pass, decl)
 			}
 		}
 	}
@@ -284,7 +297,7 @@ func judgeGitVerbs(pass *analysis.Pass, decl ast.Decl) {
 			return true
 		}
 		switch gitxCallee(pass, call) {
-		case "checked":
+		case "checked", remoteCheck:
 			callsChecked = true
 		case gitSeam, "run", "runIn":
 			builds = append(builds, call)
@@ -305,6 +318,93 @@ func judgeGitVerbs(pass *analysis.Pass, decl ast.Decl) {
 }
 
 const gitVerbFix = " (project_git_unhardened): a verb that can start a filter of the checkout's naming, or that reaches a remote, runs through g.checkedRun (or g.checked, then command), so the checkout's own config is refused first and only the host's credential helpers and ssh command are used; give the verb as a constant, never through a slice or variable"
+
+// submoduleVerbs start a child git in each populated submodule unless told to ignore its work
+// tree; the child reads the submodule's own config, which no check saw and no pin reaches (Plan
+// 00266 review 5, B1). ignoreSubmoduleFlags are the words that stop it (git's bare
+// --ignore-submodules is all).
+// gitlinkVerbs take no such flag (add refreshes every gitlink of the index by a child status), so
+// a function running one must first call gitlinkCheck, which refuses an index holding a gitlink.
+var (
+	submoduleVerbs       = []string{"status", "diff", "diff-files", "diff-index"}
+	ignoreSubmoduleFlags = []string{"--ignore-submodules", "--ignore-submodules=all", "--ignore-submodules=dirty"}
+	gitlinkVerbs         = []string{"add"}
+)
+
+const gitlinkCheck = "noGitlinks"
+
+// remoteVerbs reach a remote whose URL the checkout's config names, and remoteCheck is the gitx
+// function that refuses one the host must not fetch from (review 5, B2).
+var remoteVerbs = []string{"clone", "fetch", "ls-remote", "pull", "push"}
+
+const remoteCheck = "checkedRemote"
+
+// gitReachers are the gitx functions that build or run a git; checkedRunners are those of them
+// the older verb judge does not read.
+var (
+	gitReachers    = []string{gitSeam, "run", "runIn", "checkedRun", "checkedRunIn"}
+	checkedRunners = []string{"checkedRun", "checkedRunIn"}
+)
+
+const (
+	gitSubmoduleFix = " (project_git_unhardened): status and diff start a child git in every populated submodule, which reads that submodule's own config (unchecked, unpinned), so a filter it names runs on the host; pass --ignore-submodules=dirty (or =all) as a constant"
+	gitlinkFix      = " (project_git_unhardened): add refreshes every gitlink of the index by starting a child git in that submodule, which reads the submodule's own config (unchecked, unpinned), and add takes no --ignore-submodules; call gitx's noGitlinks first, in the same function"
+	gitRemoteFix    = " (project_git_unhardened): the checkout's config names the remote, and a local path or file:// URL copies another of the host's repositories into the checkout; build the git with command after g.checkedRemote, which refuses every remote but https and ssh"
+)
+
+// judgeGitReach reports, in a gitxPkg function, a status or diff without an ignore-submodules
+// flag, an add with no noGitlinks first, a remote verb not built by command after checkedRemote, checkedRemote when it never
+// calls checked, and unreadable arguments given to the checked runners.
+func judgeGitReach(pass *analysis.Pass, decl ast.Decl) {
+	callsRemoteCheck, callsChecked, callsGitlinkCheck := false, false, false
+	var reaches []*ast.CallExpr
+	ast.Inspect(decl, func(n ast.Node) bool {
+		call, isCall := n.(*ast.CallExpr)
+		if !isCall {
+			return true
+		}
+		switch name := gitxCallee(pass, call); {
+		case name == remoteCheck:
+			callsRemoteCheck = true
+		case name == "checked":
+			callsChecked = true
+		case name == gitlinkCheck:
+			callsGitlinkCheck = true
+		case slices.Contains(gitReachers, name):
+			reaches = append(reaches, call)
+		}
+		return true
+	})
+	if funcName(decl) == "Git."+remoteCheck && !callsChecked {
+		pass.Reportf(decl.Pos(), "gitx.checkedRemote never calls checked%s", gitRemoteFix)
+	}
+	for _, call := range reaches {
+		name := gitxCallee(pass, call)
+		verb, readable := gitVerb(pass, call, gitArgsAfter[gitSeam])
+		switch {
+		case !readable:
+			if slices.Contains(checkedRunners, name) {
+				pass.Reportf(call.Pos(), "git arguments this rule cannot read%s", gitVerbFix)
+			}
+		case slices.Contains(submoduleVerbs, verb) && !constArgIn(pass, call, ignoreSubmoduleFlags):
+			pass.Reportf(call.Pos(), "git %s recurses into submodules%s", verb, gitSubmoduleFix)
+		case slices.Contains(gitlinkVerbs, verb) && !callsGitlinkCheck:
+			pass.Reportf(call.Pos(), "git %s recurses into submodules%s", verb, gitlinkFix)
+		case slices.Contains(remoteVerbs, verb) && (name != gitSeam || !callsRemoteCheck):
+			pass.Reportf(call.Pos(), "git %s reaches a remote with no transport check%s", verb, gitRemoteFix)
+		}
+	}
+}
+
+// constArgIn is whether one argument of call is a string constant in words.
+func constArgIn(pass *analysis.Pass, call *ast.CallExpr, words []string) bool {
+	for _, arg := range call.Args {
+		if word, isConst := stringConst(pass, arg); isConst && slices.Contains(words, word) {
+			return true
+		}
+	}
+	return false
+}
 
 // gitxCallee is the name of the gitxPkg function or method call calls ("command", "run",
 // "checked", ...), or "" for any other.

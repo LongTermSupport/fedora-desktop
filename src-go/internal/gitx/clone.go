@@ -13,14 +13,29 @@ func (g *Git) Clone(ctx context.Context, url, dest string) error {
 	if !filepath.IsAbs(dest) {
 		return fmt.Errorf("clone into %q: the destination must be an absolute path", dest)
 	}
-	_, err := g.checkedRunIn(ctx, nowhere, "clone", "--quiet", uploadPackArg, url, dest)
+	t, err := g.checkedRemote(ctx, nowhere, url)
+	if err != nil {
+		return err
+	}
+	_, err = g.runCmd(ctx, command(nowhere, t, "clone", "--quiet", uploadPackArg, url, dest))
 	return err
 }
+
+// origin is the remote a clone fetches from.
+const origin = "origin"
 
 // FetchAll brings every branch and tag of origin into the clone at dir, dropping what origin no
 // longer has.
 func (g *Git) FetchAll(ctx context.Context, dir string) error {
-	_, err := g.checkedRun(ctx, dir, "fetch", "--quiet", uploadPackArg, "--tags", "--prune", "origin")
+	r, err := within(dir)
+	if err != nil {
+		return err
+	}
+	t, err := g.checkedRemote(ctx, r, origin)
+	if err != nil {
+		return err
+	}
+	_, err = g.runCmd(ctx, command(r, t, "fetch", "--quiet", uploadPackArg, "--tags", "--prune", origin))
 	return err
 }
 
@@ -51,7 +66,15 @@ func (g *Git) IsShallow(ctx context.Context, dir string) (bool, error) {
 
 // Unshallow fetches the rest of the history of a shallow clone at dir.
 func (g *Git) Unshallow(ctx context.Context, dir string) error {
-	_, err := g.checkedRun(ctx, dir, "fetch", "--quiet", uploadPackArg, "--unshallow", "origin")
+	r, err := within(dir)
+	if err != nil {
+		return err
+	}
+	t, err := g.checkedRemote(ctx, r, origin)
+	if err != nil {
+		return err
+	}
+	_, err = g.runCmd(ctx, command(r, t, "fetch", "--quiet", uploadPackArg, "--unshallow", origin))
 	return err
 }
 

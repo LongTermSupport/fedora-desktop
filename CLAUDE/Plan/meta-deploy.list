@@ -400,6 +400,14 @@ playbooks/imports/optional/common/play-claude-devtools.yml
 # /usr/local/libexec/git-prompt/git, installs /var/local/git-prompt-hardened.bash and sources it
 # after gitprompt.sh in ~/.bashrc, so the prompt's own git runs hardened and a checkout whose .git
 # points elsewhere shows "(git refused)". It takes effect in terminals opened after the run.
+# Plan 00266 security review 5 (ccy 3.124.145): the same run rebuilds git-prompt-git (every
+# prompt status ignores submodule work trees, the git directory is walked once per draw, the
+# remote URL read is refused), git-prompt-fetch (a remote that is not https or ssh is refused)
+# and the hook (it sets GIT_PROMPT_IGNORE_SUBMODULES=1 and GIT_PROMPT_WITH_USERNAME_AND_REPO=0,
+# and hardens itself again if gitprompt.sh is sourced on its own). Expected: changed for both
+# commands and the hook. The play-claude-yolo.yml and play-claude-code-consumer.yml runs above
+# rebuild the launcher's front and ccc with the same gitx: ccc refuses to commit a folder holding
+# a submodule, and no host fetch reaches a local path or file:// remote. Nothing for the owner to do.
 playbooks/imports/play-git-configure-and-tools.yml
 
 # Issue #322 (ccy 3.124.18): line-based listings are captured first instead of read through a

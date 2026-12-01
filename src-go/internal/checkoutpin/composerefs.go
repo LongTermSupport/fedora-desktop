@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -187,6 +188,10 @@ func (u *composeUse) service(name string, svc map[string]any) error {
 	return u.volumes(svc["volumes"])
 }
 
+// cdiName is a CDI device name as the CDI spec defines it, vendor/class=name and nothing else
+// (Plan 00266 review 5, N1: any relative entry holding "=" was skipped, a=b/../x among them).
+var cdiName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?/[A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?=[A-Za-z0-9]([A-Za-z0-9_.:-]*[A-Za-z0-9])?$`)
+
 // devices are a service's host devices, short (HOST[:CONTAINER[:PERMS]]) or long (a map with a
 // source): each host path is handed to the engine by name, so it is link-free like a bind source
 // (Plan 00266 review 4). A CDI name (vendor/class=name) is no path. A relative path is refused:
@@ -203,10 +208,10 @@ func (u *composeUse) devices(v any) error {
 		var src string
 		switch it := item.(type) {
 		case string:
-			src = strings.SplitN(it, ":", 2)[0]
-			if strings.Contains(src, "=") && !strings.HasPrefix(src, "/") {
+			if cdiName.MatchString(it) {
 				continue
 			}
+			src = strings.SplitN(it, ":", 2)[0]
 		case map[string]any:
 			s, isString := it["source"].(string)
 			if !isString {

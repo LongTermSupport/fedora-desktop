@@ -40,8 +40,9 @@ func newWorld(t *testing.T, rows ...string) *world {
 		t.Fatal(err)
 	}
 	writeFile(t, w.listPath(), oddHeader+strings.Join(rows, ""))
-	// Every verb that reaches a remote reads the git config first, and finds no program named.
-	w.fake.On([]string{"git", "config", "--list"}, ok(""))
+	// Every verb that reaches a remote reads the git config first, and finds no program named
+	// and an https origin.
+	w.fake.On([]string{"git", "config", "--list"}, ok(originConfig))
 	// A clone writes a repository with an MIT LICENSE at its destination.
 	w.fake.OnFunc([]string{"git", "clone"}, func(c execx.Cmd) (execx.Result, error) {
 		dest := c.Args[len(c.Args)-1]
@@ -102,7 +103,7 @@ func (w *world) cloneAt(t *testing.T, repo, licence, state string) string {
 
 // fetchesOK scripts every fetch, fast-forward and clean status to succeed, and every HEAD to be sha.
 func (w *world) fetchesOK(sha string) {
-	w.fake.On([]string{"git", "config", "--list"}, ok(""))
+	w.fake.On([]string{"git", "config", "--list"}, ok(originConfig))
 	w.fake.On([]string{"git", "status"}, ok(""))
 	w.fake.On([]string{"git", "rev-parse", "--is-shallow-repository"}, ok("false\n"))
 	w.fake.On([]string{"git", "fetch"}, ok(""))
@@ -131,6 +132,9 @@ func (w *world) ran(prefix ...string) bool {
 }
 
 func ok(out string) execx.Result { return execx.Result{Stdout: []byte(out)} }
+
+// originConfig is git config --list -z naming only an https origin, which gitx's fetches reach.
+const originConfig = "local\x00remote.origin.url\nhttps://github.com/example-org/alpha\x00"
 
 func refuse(msg string) execx.Result { return execx.Result{Stderr: []byte(msg), ExitCode: 128} }
 

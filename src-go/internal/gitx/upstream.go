@@ -85,7 +85,7 @@ func (g *Git) FetchUpstream(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	t, err := g.checked(ctx, r)
+	t, err := g.checkedRemote(ctx, r)
 	if err != nil {
 		return err
 	}

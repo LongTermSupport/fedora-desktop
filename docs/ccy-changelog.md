@@ -17,6 +17,18 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.145 — container 2.84.121
+
+- Host git in a checkout a container writes (Plan 00266 security review 5). The shell
+  prompt's status started git in each submodule under that submodule's own config, so a
+  filter it named ran on the host: every status now ignores submodule work trees, and a
+  commit (ccc) of a folder whose index holds a submodule is refused. No host fetch, clone or
+  ls-remote reaches a remote that is not https or ssh: a local path or `file://` remote had
+  copied another of the host's repositories into the checkout. The prompt walks the checkout's
+  `.git` once per draw instead of once per git call, never reads `remote.origin.url`, and
+  hardens itself again when `gitprompt.sh` is sourced on its own. A compose device is skipped
+  as a CDI name only when it has CDI's exact `vendor/class=name` form.
+
 ## 3.124.144 — container 2.84.121
 
 - The image's teamchat rebuilds a coordinator's question register whole (Plan 00273). A

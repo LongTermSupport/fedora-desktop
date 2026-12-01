@@ -23,14 +23,26 @@ var ErrPromptVerb = errors.New("not a git the shell prompt runs")
 // noOptionalLocks is the global option the prompt's status passes, which takes no lock.
 const noOptionalLocks = "--no-optional-locks"
 
-// promptStatusFlags are the flags the prompt's status passes.
-var promptStatusFlags = []string{
-	"--porcelain", "--branch", "--ignore-submodules",
-	"--untracked-files=no", "--untracked-files=normal", "--untracked-files=all",
-}
+// ignoreSubmodulesDirty is passed to every status the prompt runs, whatever it asked for: without
+// it status starts a child git in each populated submodule, which reads the submodule's own
+// config (no check saw it, no pin reaches it), so a filter that config names ran on the host
+// (Plan 00266 review 5, B1). bash-git-prompt passes --ignore-submodules only when
+// GIT_PROMPT_IGNORE_SUBMODULES=1, which the checkout's own .bash-git-rc can set back to 0.
+const ignoreSubmodulesDirty = "--ignore-submodules=dirty"
 
-// promptRevParseFlags are the rev-parse words the prompt passes (--git-path is promptGitPath).
-var promptRevParseFlags = []string{"--show-toplevel", "--git-dir", "--git-common-dir", "--is-inside-work-tree", "--short", "HEAD"}
+// promptStatusFlags are the flags the prompt's status passes: --porcelain and --branch always,
+// --ignore-submodules when asked, and one --untracked-files (promptUntracked).
+var promptStatusFlags = []string{"--porcelain", "--branch", "--ignore-submodules"}
+
+// promptUntracked are the --untracked-files modes the prompt passes; normal is git's own default.
+var promptUntracked = []string{"no", "normal", "all"}
+
+// untrackedFlag is the prefix of a status's untracked-files mode.
+const untrackedFlag = "--untracked-files="
+
+// promptRevParse are the rev-parse queries the prompt makes, each one word; --short HEAD and
+// --git-path <path> are read on their own (promptCall).
+var promptRevParse = []string{"--show-toplevel", "--git-dir", "--git-common-dir", "--is-inside-work-tree"}
 
 // PromptRefused is whether err is a checkout the prompt's git will not run in (its .git points
 // elsewhere, or its own config names a program), as opposed to git's own refusal.
@@ -39,66 +51,88 @@ func PromptRefused(err error) bool {
 }
 
 // PromptGit runs one git the shell prompt asks for in dir, hardened, and returns its output.
-func (g *Git) PromptGit(ctx context.Context, dir string, args []string) (execx.Result, error) {
-	verb, err := promptVerb(args)
+// walked is what PromptWalked printed earlier in the same prompt draw (or ""): a git directory it
+// names, still the same directory, is not walked again (repo.go, walkedAlready).
+func (g *Git) PromptGit(ctx context.Context, dir, walked string, args []string) (execx.Result, error) {
+	call, err := promptCall(args)
 	if err != nil {
 		return execx.Result{}, err
 	}
-	r, err := within(dir)
+	r, err := withinWalked(dir, walked)
 	if err != nil {
 		return execx.Result{}, err
 	}
-	if verb == "status" {
-		return g.checkedRunIn(ctx, r, args...)
+	switch call.verb {
+	case "status":
+		return g.checkedRunIn(ctx, r, noOptionalLocks, "status", ignoreSubmodulesDirty, "--porcelain", "--branch", untrackedFlag+call.operand)
+	case "rev-parse":
+		switch {
+		case call.gitPath:
+			return g.runIn(ctx, r, "rev-parse", "--git-path", call.operand)
+		case call.operand == "--short":
+			return g.runIn(ctx, r, "rev-parse", "--short", "HEAD")
+		}
+		return g.runIn(ctx, r, "rev-parse", call.operand)
+	case "describe":
+		return g.runIn(ctx, r, "describe", "--tags", "--exact-match")
 	}
-	return g.runCmd(ctx, command(r, untrusted, args...))
+	return g.runIn(ctx, r, "remote")
 }
 
-// promptVerb is the verb of args, once it and each of its words is one the prompt uses.
-func promptVerb(args []string) (string, error) {
+// promptCallShape is one git the prompt runs: the verb, and the one word that varies.
+type promptCallShape struct {
+	verb, operand string
+	gitPath       bool
+}
+
+// promptCall is the git args ask for, once it is one the prompt runs (bash-git-prompt at the
+// play's pin: gitprompt.sh and gitstatus.sh); any other is ErrPromptVerb. config --get
+// remote.origin.url is not one: bash-git-prompt asks it only to put the URL in PS1, which the
+// hook keeps off (review 5, N2).
+func promptCall(args []string) (promptCallShape, error) {
 	words := args
 	if len(words) > 0 && words[0] == noOptionalLocks {
 		words = words[1:]
 	}
-	refuse := func() (string, error) {
-		return "", fmt.Errorf("%w: git %s", ErrPromptVerb, strings.Join(args, " "))
+	refuse := func() (promptCallShape, error) {
+		return promptCallShape{}, fmt.Errorf("%w: git %s", ErrPromptVerb, strings.Join(args, " "))
 	}
 	if len(words) == 0 {
 		return refuse()
 	}
 	verb, rest := words[0], words[1:]
-	ok := false
-	switch verb {
-	case "status":
-		ok = allIn(rest, promptStatusFlags)
-	case "rev-parse":
-		ok = promptRevParse(rest)
-	case "remote":
-		ok = len(rest) == 0
-	case "config":
-		ok = slices.Equal(rest, []string{"--get", "remote.origin.url"})
-	case "describe":
-		ok = slices.Equal(rest, []string{"--tags", "--exact-match"})
+	switch {
+	case verb == "status":
+		if mode, ok := promptStatus(rest); ok {
+			return promptCallShape{verb: verb, operand: mode}, nil
+		}
+	case verb == "rev-parse" && len(rest) == 1 && slices.Contains(promptRevParse, rest[0]):
+		return promptCallShape{verb: verb, operand: rest[0]}, nil
+	case verb == "rev-parse" && slices.Equal(rest, []string{"--short", "HEAD"}):
+		return promptCallShape{verb: verb, operand: rest[0]}, nil
+	case verb == "rev-parse" && len(rest) == 2 && rest[0] == "--git-path" && promptGitPath(rest[1]):
+		return promptCallShape{verb: verb, operand: rest[1], gitPath: true}, nil
+	case verb == "remote" && len(rest) == 0,
+		verb == "describe" && slices.Equal(rest, []string{"--tags", "--exact-match"}):
+		return promptCallShape{verb: verb}, nil
 	}
-	if !ok {
-		return refuse()
-	}
-	return verb, nil
+	return refuse()
 }
 
-// promptRevParse is whether rest is rev-parse words the prompt uses: the flags, and --git-path
-// with a relative path that stays inside the git directory.
-func promptRevParse(rest []string) bool {
-	for i := 0; i < len(rest); i++ {
-		if rest[i] == "--git-path" && i+1 < len(rest) && promptGitPath(rest[i+1]) {
-			i++
+// promptStatus is the untracked-files mode of a status the prompt asks for: --porcelain and
+// --branch present, at most one mode (normal when none), and nothing else of its own.
+func promptStatus(rest []string) (string, bool) {
+	mode, modes := "normal", 0
+	for _, w := range rest {
+		if m, ok := strings.CutPrefix(w, untrackedFlag); ok && slices.Contains(promptUntracked, m) {
+			mode, modes = m, modes+1
 			continue
 		}
-		if !slices.Contains(promptRevParseFlags, rest[i]) {
-			return false
+		if !slices.Contains(promptStatusFlags, w) {
+			return "", false
 		}
 	}
-	return len(rest) > 0
+	return mode, modes <= 1 && slices.Contains(rest, "--porcelain") && slices.Contains(rest, "--branch")
 }
 
 // promptGitPath is a path relative to the git directory that does not climb out of it.
@@ -106,12 +140,13 @@ func promptGitPath(p string) bool {
 	return p != "" && !filepath.IsAbs(p) && filepath.IsLocal(p) && !strings.HasPrefix(p, "-")
 }
 
-// allIn is whether every word is one of allowed.
-func allIn(words, allowed []string) bool {
-	for _, w := range words {
-		if !slices.Contains(allowed, w) {
-			return false
-		}
+// PromptWalked walks the git directory of the repository holding dir, as every prompt git does,
+// and names it as it is now (walkedAlready), for the rest of one prompt draw to pass to
+// PromptGit; "" for a dir in no repository. A refusal is the walk's, as PromptGit's would be.
+func PromptWalked(dir string) (string, error) {
+	r, err := within(dir)
+	if err != nil {
+		return "", err
 	}
-	return true
+	return dirIdentity(strings.TrimSuffix(r.commonDir, pinnedDirSuffix)), nil
 }

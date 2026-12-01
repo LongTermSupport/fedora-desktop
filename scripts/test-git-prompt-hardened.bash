@@ -14,6 +14,10 @@
 #   hardened gitprompt.sh then files/var/local/git-prompt-hardened.bash: it does not run, the
 #            prompt still shows the branch, and the shell's own git is the real one afterwards
 #   hostile  .git a link to another repository: nothing of it runs, the prompt is marked
+#   submodule  a populated submodule whose own config names a filter (Plan 00266 review 5, B1):
+#            it does not run, though the stand-in passes no --ignore-submodules
+#   resourced  gitprompt.sh sourced again alone (review 5, N3): only the draw bash had already
+#            started runs plain git; the later draws are hardened again
 #
 # `set -e` is deliberately NOT used: every case runs so the summary is complete.
 set -uo pipefail
@@ -56,7 +60,7 @@ setGitPrompt() {
   branch=\$("$prompt_dir/gitstatus.sh" 2>/dev/null)
   PS1="(\$branch) "
 }
-PROMPT_COMMAND=(setGitPrompt)
+[[ "${PROMPT_COMMAND[*]-}" == *setGitPrompt* ]] || PROMPT_COMMAND+=(setGitPrompt)
 EOF
 fi
 
@@ -98,7 +102,7 @@ draw() {
     [ "$2" = yes ] && extra="source $HARDENED"
     local d='$'
     (cd "$1" && printf '%s\n' "GIT_PROMPT_ONLY_IN_REPO=1 GIT_PROMPT_FETCH_REMOTE_STATUS=0 GIT_PROMPT_HARDENED_DIR=$work/shim" \
-        "source $prompt_dir/gitprompt.sh; $extra" ":" "printf 'PS1:%s\n' \"${d}PS1\"" "printf 'GIT:%s\n' \"${d}(type -P git)\"" |
+        "source $prompt_dir/gitprompt.sh; $extra" ":" "${3:-:}" ":" "${4:-:}" ":" ":" "printf 'PS1:%s\n' \"${d}{PS1@P}\"" "printf 'GIT:%s\n' \"${d}(type -P git)\"" |
         HOME="$work/home" timeout 20 bash --norc --noprofile -i 2>/dev/null)
 }
 
@@ -127,6 +131,29 @@ ln -s "$work/victim/.git" "$work/hostile/.git"
 out="$(draw "$work/hostile" yes)"
 check "nothing the linked repository names runs" none "$(ran "$work/victim")"
 check "the prompt is marked refused" 1 "$(at "$(line "$out" PS1)" "(git refused) ")"
+
+echo "submodule"
+planted "$work/outer"
+git -C "$work/outer" config --unset core.fsmonitor
+git init --quiet --initial-branch main "$work/outer/sub"
+printf '* filter=planted\n' >"$work/outer/sub/.gitattributes"
+printf 'inner\n' >"$work/outer/sub/inner"
+git -C "$work/outer/sub" add .gitattributes inner
+git -C "$work/outer/sub" commit --quiet -m inner
+printf '#!/bin/sh\necho ran >>%s.ran\ncat\n' "$work/sub" >"$work/sub.filter"
+chmod 700 "$work/sub.filter"
+git -C "$work/outer/sub" config filter.planted.clean "$work/sub.filter"
+touch -d '2099-01-01' "$work/outer/sub/inner"
+git -C "$work/outer" update-index --add --cacheinfo "160000,$(git -C "$work/outer/sub" rev-parse HEAD),sub"
+git -C "$work/outer" commit --quiet -m sub
+out="$(draw "$work/outer" yes)"
+check "the submodule's own filter does not run" none "$(ran "$work/sub")"
+check "the prompt still shows the branch" yes "$([ "$(at "$(line "$out" PS1)" main)" -gt 0 ] && echo yes)"
+
+echo "gitprompt.sh sourced again alone"
+planted "$work/resourced"
+draw "$work/resourced" yes "source $prompt_dir/gitprompt.sh" "rm -f $work/resourced.ran" >/dev/null
+check "the draws after the one already started run no plain git" none "$(ran "$work/resourced")"
 
 printf '\npassed: %s failed: %s\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]

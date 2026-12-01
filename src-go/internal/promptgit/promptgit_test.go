@@ -113,3 +113,23 @@ func TestPathWithoutDropsTheDirectoryHoldingSelf(t *testing.T) {
 		t.Fatal("a self that is not there was no error")
 	}
 }
+
+// P7: --prompt-walk prints the walked git directory's identity, refuses as P3 does, and runs no git.
+func TestRunWalkPrintsTheWalkedDirectory(t *testing.T) {
+	f := &execx.Fake{}
+	a, out, errOut := app(checkout(t), f)
+	if code := a.Run(context.Background(), []string{WalkFlag}); code != term.ExitOK || strings.Count(out.String(), ":") < 2 || errOut.Len() != 0 {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errOut.String())
+	}
+	dir := t.TempDir()
+	if err := os.Symlink(checkout(t), filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	a, out, _ = app(dir, f)
+	if code := a.Run(context.Background(), []string{WalkFlag}); code != term.ExitConfig || out.Len() != 0 {
+		t.Fatalf("exit %d stdout %q", code, out.String())
+	}
+	if len(f.Calls()) != 0 {
+		t.Fatalf("ran %v", f.Calls())
+	}
+}

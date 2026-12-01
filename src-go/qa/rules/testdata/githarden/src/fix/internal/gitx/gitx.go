@@ -40,12 +40,12 @@ func Fetch(dir string) *execx.Cmd {
 // Status reads the config first, then builds through the seam.
 func (g *Git) Status(dir string) execx.Cmd {
 	ssh := g.checked(nil, dir)
-	return command(dir, ssh, "status")
+	return command(dir, ssh, "status", "--ignore-submodules=dirty")
 }
 
 // Dirty goes through the checked runner.
 func (g *Git) Dirty(dir string) execx.Cmd {
-	return g.checkedRun(nil, dir, "status", "--porcelain")
+	return g.checkedRun(nil, dir, "status", "--porcelain", "--ignore-submodules")
 }
 
 // Log reaches no program a checkout names: no check is owed.
@@ -55,7 +55,7 @@ func (g *Git) Log(dir string) execx.Cmd {
 
 // Add is the review-2 defect: add can run a clean filter, and runs past the check.
 func (g *Git) Add(dir string) execx.Cmd {
-	return g.run(nil, dir, "add", "--all") // want `git add run past the config check`
+	return g.run(nil, dir, "add", "--all") // want `git add run past the config check` `git add recurses into submodules`
 }
 
 // Commit hides its verb behind -c pairs.
@@ -65,7 +65,7 @@ func (g *Git) Commit(dir string) execx.Cmd {
 
 // FetchBare builds a fetch with no check first.
 func (g *Git) FetchBare(dir string) execx.Cmd {
-	return command(dir, "ssh", "--quiet", "fetch") // want `git fetch run past the config check`
+	return command(dir, "ssh", "--quiet", "fetch") // want `git fetch run past the config check` `git fetch reaches a remote with no transport check`
 }
 
 // Any hides its verb in a slice.
@@ -148,3 +148,65 @@ func Positional(dir string) repo {
 
 // Nowhere names no git directory: clean.
 func Nowhere() repo { return repo{dir: "/"} }
+
+// checkedRemote is the transport check, which reads the config first.
+func (g *Git) checkedRemote(ctx any, dir string) string {
+	return g.checked(ctx, dir)
+}
+
+// SubmoduleStatus is review 5's B1: a status that starts a child git in each submodule.
+func (g *Git) SubmoduleStatus(dir string) execx.Cmd {
+	return g.checkedRun(nil, dir, "--no-optional-locks", "status", "--porcelain") // want `git status recurses into submodules`
+}
+
+// UntrackedOnly ignores only the untracked files of a submodule, which still runs its filter.
+func (g *Git) UntrackedOnly(dir string) execx.Cmd {
+	return g.checkedRun(nil, dir, "status", "--ignore-submodules=untracked") // want `git status recurses into submodules`
+}
+
+// DiffBuilt builds a diff with no ignore flag.
+func (g *Git) DiffBuilt(dir string) execx.Cmd {
+	return command(dir, g.checked(nil, dir), "diff", "--stat") // want `git diff recurses into submodules`
+}
+
+// PromptAny hands the checked runner a slice, which could hide a status without the flag.
+func (g *Git) PromptAny(dir string, args []string) execx.Cmd {
+	return g.checkedRun(nil, dir, args...) // want `git arguments this rule cannot read`
+}
+
+// FetchChecked is review 5's B2: the config check, but no transport check.
+func (g *Git) FetchChecked(dir string) execx.Cmd {
+	return command(dir, g.checked(nil, dir), "fetch", "--quiet") // want `git fetch reaches a remote with no transport check`
+}
+
+// FetchThroughRunner reaches a remote through the checked runner.
+func (g *Git) FetchThroughRunner(dir string) execx.Cmd {
+	return g.checkedRun(nil, dir, "fetch", "origin") // want `git fetch reaches a remote with no transport check`
+}
+
+// FetchRemote checks the transport, then builds through the seam: clean.
+func (g *Git) FetchRemote(dir string) execx.Cmd {
+	return command(dir, g.checkedRemote(nil, dir), "fetch", "--quiet")
+}
+
+// LsRemoteRun runs a remote verb through run, even after the transport check.
+func (g *Git) LsRemoteRun(dir string) execx.Cmd {
+	t := g.checkedRemote(nil, dir)
+	return g.run(nil, dir, "ls-remote", t) // want `git ls-remote run past the config check` `git ls-remote reaches a remote with no transport check`
+}
+
+// noGitlinks refuses an index that holds a gitlink.
+func (g *Git) noGitlinks(dir string) error { return nil }
+
+// AddChecked refuses gitlinks first, then adds behind the config check: clean.
+func (g *Git) AddChecked(dir string) (execx.Cmd, error) {
+	if err := g.noGitlinks(dir); err != nil {
+		return execx.Cmd{}, err
+	}
+	return g.checkedRun(nil, dir, "add", "--all"), nil
+}
+
+// AddUnlinked adds behind the config check but never refuses a gitlink.
+func (g *Git) AddUnlinked(dir string) execx.Cmd {
+	return g.checkedRun(nil, dir, "add", "--all") // want `git add recurses into submodules`
+}

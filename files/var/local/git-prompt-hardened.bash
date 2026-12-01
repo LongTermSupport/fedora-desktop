@@ -19,18 +19,31 @@ _git_prompt_mark='(git refused) '
 
 # bash-git-prompt runs its remote fetch, and nothing else, through async_run (the play asserts
 # it), from inside the prompt; git-prompt-fetch is itself hardened, and finds the real git
-# with the prompt's directory taken off PATH again.
-function async_run() {
-  { PATH="${PATH#"$GIT_PROMPT_HARDENED_DIR":}" git-prompt-fetch > ~/.cache/git-prompt-fetch.log 2>&1; } 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
+# with the prompt's directory taken off PATH again. Defined by a function, so each draw can
+# define it again (_git_prompt_reharden).
+function _git_prompt_harden_async_run() {
+  function async_run() {
+    { PATH="${PATH#"$GIT_PROMPT_HARDENED_DIR":}" git-prompt-fetch > ~/.cache/git-prompt-fetch.log 2>&1; } 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- &
+  }
 }
+_git_prompt_harden_async_run
 
 # GIT_INDEX_FILE=/dev/null keeps gitprompt.sh from copying the checkout's index (createPrivateIndex,
 # which would follow a link the checkout planted); git-prompt-git drops it, so git reads the
 # real index (the status takes no lock).
+# GIT_PROMPT_IGNORE_SUBMODULES=1 makes gitstatus.sh pass --ignore-submodules, which git-prompt-git
+# forces in any case: a status that recurses starts git in each submodule under that submodule's
+# own config (Plan 00266 review 5, B1), and the checkout's own .bash-git-rc can set this back to 0.
+# GIT_PROMPT_WITH_USERNAME_AND_REPO=0 keeps remote.origin.url, which the checkout writes, out of
+# PS1, where bash would expand a $(...) in it (review 5, N2); git-prompt-git refuses that read too.
+# GIT_PROMPT_WALKED names the git directory the draw's first call walked, so its other calls do
+# not walk it again (review 5, S1).
 function git_prompt_hardened() {
   local -x PATH="$GIT_PROMPT_HARDENED_DIR:$PATH" GIT_INDEX_FILE=/dev/null
+  local -x GIT_PROMPT_IGNORE_SUBMODULES=1 GIT_PROMPT_WITH_USERNAME_AND_REPO=0 GIT_PROMPT_WALKED
   local status=0
-  git rev-parse --git-dir >/dev/null 2>/dev/null || status=$?
+  _git_prompt_reharden
+  GIT_PROMPT_WALKED=$(git --prompt-walk 2>/dev/null) || status=$?
   # The mark comes off first, so gitprompt.sh never keeps a marked prompt as the plain one.
   PS1="${PS1#"$_git_prompt_mark"}"
   setGitPrompt
@@ -39,8 +52,21 @@ function git_prompt_hardened() {
   fi
 }
 
+# gitprompt.sh sourced again on its own (not through ~/.bashrc, which sources this file after it)
+# defines its plain async_run again and adds setGitPrompt to PROMPT_COMMAND again (review 5, N3).
+# Each draw defines the hardened async_run again and takes the plain setGitPrompt out, and says
+# so. bash read PROMPT_COMMAND for that draw before this ran, so the plain setGitPrompt still
+# runs in that one draw: no hook can stop it, only sourcing this file after gitprompt.sh.
+function _git_prompt_reharden() {
+  _git_prompt_harden_async_run
+  if [[ " ${PROMPT_COMMAND[*]-} " == *" setGitPrompt "* ]]; then
+    PROMPT_COMMAND=("${PROMPT_COMMAND[@]/#setGitPrompt/:}")
+    echo "git-prompt: gitprompt.sh was sourced again without /var/local/git-prompt-hardened.bash after it; hardened again, but that prompt ran plain git" >&2
+  fi
+}
+
 # gitprompt.sh put setGitPrompt in PROMPT_COMMAND; the hardened call takes its place. Sourced
-# again, gitprompt.sh adds setGitPrompt again, which then becomes a no-op.
+# again with this file after it (as ~/.bashrc does), gitprompt.sh's setGitPrompt is replaced again.
 _git_prompt_entry=git_prompt_hardened
 if [[ " ${PROMPT_COMMAND[*]-} " == *git_prompt_hardened* ]]; then
   _git_prompt_entry=:

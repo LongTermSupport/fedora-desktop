@@ -17,7 +17,7 @@ func TestPromptGitStartsNoProgramTheCheckoutNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	res, err := g.PromptGit(ctx, checkout, []string{"--no-optional-locks", "status", "--untracked-files=normal", "--porcelain", "--branch"})
+	res, err := g.PromptGit(ctx, checkout, "", []string{"--no-optional-locks", "status", "--untracked-files=normal", "--porcelain", "--branch"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,11 +28,12 @@ func TestPromptGitStartsNoProgramTheCheckoutNames(t *testing.T) {
 		{"rev-parse", "--show-toplevel"},
 		{"rev-parse", "--git-dir"},
 		{"remote"},
-		{"config", "--get", "remote.origin.url"},
+		{"rev-parse", "--git-path", "logs/refs/stash"},
+		{"rev-parse", "--short", "HEAD"},
 		{"describe", "--tags", "--exact-match"},
 	} {
 		// describe finds no tag and config no origin: git's own refusal, not a program.
-		if _, err := g.PromptGit(ctx, checkout, args); err != nil && !refused(err) {
+		if _, err := g.PromptGit(ctx, checkout, "", args); err != nil && !refused(err) {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}
@@ -51,7 +52,7 @@ func TestPromptGitPrintsTheTopFromBelow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := g.PromptGit(context.Background(), below, []string{"rev-parse", "--show-toplevel"})
+	res, err := g.PromptGit(context.Background(), below, "", []string{"rev-parse", "--show-toplevel"})
 	if err != nil || strings.TrimSpace(string(res.Stdout)) != top {
 		t.Fatalf("top %q, %v", res.Stdout, err)
 	}
@@ -64,7 +65,7 @@ func TestPromptGitPrintsTheTopFromBelow(t *testing.T) {
 // names is refused before git runs, so the clean filter never starts.
 func TestPromptGitRefusesAFilterTheCheckoutNames(t *testing.T) {
 	g, checkout, ran := plantedCheckout(t, true)
-	_, err := g.PromptGit(context.Background(), checkout, []string{"--no-optional-locks", "status", "--porcelain"})
+	_, err := g.PromptGit(context.Background(), checkout, "", []string{"--no-optional-locks", "status", "--porcelain", "--branch"})
 	if !errors.Is(err, ErrRepositoryProgram) || !PromptRefused(err) {
 		t.Fatalf("err %v", err)
 	}
@@ -88,7 +89,7 @@ func TestPromptGitRefusesARedirectingDotGit(t *testing.T) {
 		if err := plant(); err != nil {
 			t.Fatal(err)
 		}
-		_, err := g.PromptGit(context.Background(), checkout, []string{"rev-parse", "--show-toplevel"})
+		_, err := g.PromptGit(context.Background(), checkout, "", []string{"rev-parse", "--show-toplevel"})
 		if !errors.Is(err, ErrRepositoryRedirect) || !PromptRefused(err) {
 			t.Fatalf("%s: err %v", name, err)
 		}
@@ -115,12 +116,67 @@ func TestPromptGitRefusesOtherVerbs(t *testing.T) {
 		{"fetch"},
 		{"status", "--porcelain", "--ignored"},
 		{"describe", "--dirty"},
+		{"config", "--get", "remote.origin.url"},
+		{"status", "--porcelain"},
+		{"status", "--porcelain", "--branch", "--untracked-files=no", "--untracked-files=all"},
+		{"status", "--porcelain", "--branch", "--ignore-submodules=none"},
+		{"rev-parse", "--git-path", "../../x"},
+		{"rev-parse", "--show-toplevel", "--git-dir"},
 	} {
-		if _, err := g.PromptGit(context.Background(), checkout, args); !errors.Is(err, ErrPromptVerb) {
+		if _, err := g.PromptGit(context.Background(), checkout, "", args); !errors.Is(err, ErrPromptVerb) {
 			t.Fatalf("%v: err %v", args, err)
 		}
 	}
 	if got := ranPrograms(t, ran); got != "" {
 		t.Fatalf("started %q", got)
+	}
+}
+
+// Review 5, S1: a prompt draw walks the git directory once (PromptWalked) and the draw's other
+// gits skip the walk while the identity names the same directory. A link planted after the walk
+// is the residual the walk already had; a .git put in place of the walked one is walked again.
+func TestPromptGitWalksOncePerDraw(t *testing.T) {
+	g, checkout, ran := plantedCheckout(t, false)
+	ctx := context.Background()
+	walked, err := PromptWalked(checkout)
+	if err != nil || walked == "" {
+		t.Fatalf("walked %q, %v", walked, err)
+	}
+	link := filepath.Join(checkout, ".git", "planted")
+	if err := os.Symlink(os.DevNull, link); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"rev-parse", "--show-toplevel"}
+	if _, err := g.PromptGit(ctx, checkout, walked, args); err != nil {
+		t.Fatalf("the walked directory was walked again: %v", err)
+	}
+	for name, token := range map[string]string{"no token": "", "another directory": walked + "x"} {
+		if _, err := g.PromptGit(ctx, checkout, token, args); !errors.Is(err, ErrRepositoryRedirect) {
+			t.Fatalf("%s: err %v", name, err)
+		}
+	}
+	dotGit := filepath.Join(checkout, ".git")
+	moved := filepath.Join(filepath.Dir(checkout), "moved.git")
+	if err := os.Rename(dotGit, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dotGit, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(os.DevNull, filepath.Join(dotGit, "planted")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.PromptGit(ctx, checkout, walked, args); !errors.Is(err, ErrRepositoryRedirect) {
+		t.Fatalf("a new .git in the walked one's place was not walked: %v", err)
+	}
+	if got := ranPrograms(t, ran); got != "" {
+		t.Fatalf("started %q", got)
+	}
+}
+
+func TestPromptWalkedOutsideARepositoryIsEmpty(t *testing.T) {
+	walked, err := PromptWalked(t.TempDir())
+	if err != nil || walked != "" {
+		t.Fatalf("walked %q, %v", walked, err)
 	}
 }

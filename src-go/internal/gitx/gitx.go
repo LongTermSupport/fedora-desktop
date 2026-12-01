@@ -19,6 +19,8 @@ const gitProgram = "git"
 // Git runs git through a Runner.
 type Git struct {
 	runner execx.Runner
+	// localRemotes lets a test's repositories reach each other by path; New never sets it.
+	localRemotes bool
 }
 
 // New returns a Git over the given Runner.
@@ -145,7 +147,11 @@ func (g *Git) FileAtRef(ctx context.Context, dir, ref, path string) (string, boo
 // `git ls-remote`. Anything but exactly one full sha is an error: nothing is guessed.
 func (g *Git) RemoteBranchTip(ctx context.Context, url, branch string) (string, error) {
 	ref := "refs/heads/" + branch
-	res, err := g.checkedRunIn(ctx, nowhere, "ls-remote", uploadPackArg, url, ref)
+	t, err := g.checkedRemote(ctx, nowhere, url)
+	if err != nil {
+		return "", err
+	}
+	res, err := g.runCmd(ctx, command(nowhere, t, "ls-remote", uploadPackArg, url, ref))
 	if err != nil {
 		return "", err
 	}

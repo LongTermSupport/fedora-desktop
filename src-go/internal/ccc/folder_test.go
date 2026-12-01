@@ -30,6 +30,7 @@ func TestANewFolderIsARepositoryWithItsOwnIdentity(t *testing.T) {
 		{"config", "--local", "user.name", "Pat Example"},
 		{"config", "--local", "user.email", "pat@localhost"},
 		{"config", "--list", "--show-scope", "-z", "--includes"},
+		{"ls-files", "--stage", "-z"},
 		{"add", "--all"},
 		{"config", "--list", "--show-scope", "-z", "--includes"},
 		{"commit", "--quiet", "--message", "ccc: start the folder"},

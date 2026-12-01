@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"context"
+	"fmt"
 	"strings"
 )
 
@@ -46,9 +47,39 @@ func (g *Git) CommitAll(ctx context.Context, dir, message string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := g.checkedRunIn(ctx, r, "add", "--all"); err != nil {
+	t, err := g.checked(ctx, r)
+	if err != nil {
+		return err
+	}
+	if err := g.noGitlinks(ctx, r); err != nil {
+		return err
+	}
+	if _, err := g.runCmd(ctx, command(r, t, "add", "--all")); err != nil {
 		return err
 	}
 	_, err = g.checkedRunIn(ctx, r, "commit", "--quiet", "--message", message)
 	return err
+}
+
+// gitlinkMode is a submodule's mode in the index.
+const gitlinkMode = "160000 "
+
+// noGitlinks refuses a repository whose index holds a gitlink (a submodule). add refreshes each
+// gitlink by starting a child git in that submodule, which reads the submodule's own config (no
+// check saw it, no pin reaches it), and add takes no --ignore-submodules (Plan 00266 review 5, B1,
+// its sweep). Like checked, this is a read made before git's own: an index a container rewrites
+// between the two is the same residual.
+func (g *Git) noGitlinks(ctx context.Context, r repo) error {
+	res, err := g.runIn(ctx, r, "ls-files", "--stage", "-z")
+	if err != nil {
+		return err
+	}
+	for entry := range strings.SplitSeq(string(res.Stdout), "\x00") {
+		if strings.HasPrefix(entry, gitlinkMode) {
+			path := entry[strings.IndexByte(entry, '\t')+1:]
+			return fmt.Errorf("%w: %s holds the submodule %s, and staging there would start git in it under that submodule's own config, which the host has not checked; commit there yourself",
+				ErrRepositoryProgram, r.dir, path)
+		}
+	}
+	return nil
 }

@@ -176,7 +176,7 @@ func TestRealGitOverridesHoldWithoutTheCheck(t *testing.T) {
 		{"commit", "--quiet", "--allow-empty", "--message", "unsigned"},
 		{"log", "--first-parent", "-z", "--format=%H", "signed"},
 	} {
-		if _, err := g.runCmd(ctx, command(r, untrusted, args...)); err != nil {
+		if _, err := g.runCmd(ctx, command(r, localTrust, args...)); err != nil {
 			t.Fatalf("git %v: %v (ran %q)", args, err, ranPrograms(t, ran))
 		}
 	}

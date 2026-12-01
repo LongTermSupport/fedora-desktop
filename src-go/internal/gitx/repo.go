@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
@@ -72,12 +73,42 @@ var redirectFiles = []string{"commondir", "objects/info/alternates", "objects/in
 
 // pinned is the repository git starting in dir works in: gitDir inside the common directory
 // common, and workTree; refused unless common is link-free and redirects nowhere
-// (linkFreeGitDir). A common directory that does not exist is left for git to refuse.
-func pinned(dir, gitDir, common, workTree string) (repo, error) {
-	if err := linkFreeGitDir(common); err != nil {
-		return repo{}, err
+// (linkFreeGitDir), unless walked names common as it is now (walkedAlready). A common directory
+// that does not exist is left for git to refuse.
+func pinned(dir, gitDir, common, workTree, walked string) (repo, error) {
+	if !walkedAlready(common, walked) {
+		if err := linkFreeGitDir(common); err != nil {
+			return repo{}, err
+		}
 	}
 	return repo{dir: dir, gitDir: gitDir + pinnedDirSuffix, commonDir: common + pinnedDirSuffix, workTree: workTree}, nil
+}
+
+// A shell prompt draw runs about six gits in one directory, and each walked the git directory
+// again, up to gitDirMaxEntries entries (review 5, S1). So the prompt walks once per draw
+// (PromptWalked) and passes the walked directory's identity to the rest of the draw's gits, which
+// skip the walk when the directory is still the same one (same device and inode, same path). A
+// link planted inside it after the walk is the residual the walk already has (above); the draw
+// makes that window the length of one prompt, not one git. A .git renamed away and another put
+// in its place is another inode, and is walked.
+
+// dirIdentity names the directory at path as it is now: device, inode and path; "" when path is
+// not a directory or cannot be read.
+func dirIdentity(path string) string {
+	info, err := os.Lstat(path)
+	if err != nil || !info.IsDir() {
+		return ""
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d:%s", st.Dev, st.Ino, path)
+}
+
+// walkedAlready is whether walked names the directory common as it is now.
+func walkedAlready(common, walked string) bool {
+	return walked != "" && walked == dirIdentity(common)
 }
 
 // linkFreeGitDir walks the git directory dir, bounded, and refuses any entry that is not a
@@ -120,18 +151,25 @@ func linkFreeGitDir(dir string) error {
 // directory upward with a .git), but by this package. A dir in no repository is pinned to its
 // own .git, so git refuses it as it would (not a git repository). "" is the working directory.
 func within(dir string) (repo, error) {
+	return withinWalked(dir, "")
+}
+
+// withinWalked is within, with walked the identity of a git directory walked earlier in the same
+// shell prompt draw (PromptWalked): that directory, if it is still the same one, is not walked
+// again (Plan 00266 review 5, S1).
+func withinWalked(dir, walked string) (repo, error) {
 	start, err := resolved(dir)
 	if err != nil {
 		return repo{}, err
 	}
 	for top := start; ; top = filepath.Dir(top) {
-		r, found, err := repoAt(start, top)
+		r, found, err := repoAt(start, top, walked)
 		if err != nil || found {
 			return r, err
 		}
 		if top == filepath.Dir(top) {
 			gitDir := filepath.Join(start, gitEntry)
-			return pinned(start, gitDir, gitDir, start)
+			return pinned(start, gitDir, gitDir, start, "")
 		}
 	}
 }
@@ -144,12 +182,12 @@ func exactly(dir string) (repo, error) {
 	if err != nil {
 		return repo{}, err
 	}
-	r, found, err := repoAt(top, top)
+	r, found, err := repoAt(top, top, "")
 	if err != nil || found {
 		return r, err
 	}
 	gitDir := filepath.Join(top, gitEntry)
-	return pinned(top, gitDir, gitDir, top)
+	return pinned(top, gitDir, gitDir, top, "")
 }
 
 // resolved is dir absolute with its links resolved, as git names a top level. A directory that
@@ -172,7 +210,7 @@ func resolved(dir string) (string, error) {
 // repoAt is the repository whose work tree is top, git starting in dir: found is false when top
 // has no .git. A .git that is a directory is the repository; a gitfile is one only when it is a
 // linked worktree git made (linkedGitDir); a link or anything else is refused.
-func repoAt(dir, top string) (repo, bool, error) {
+func repoAt(dir, top, walked string) (repo, bool, error) {
 	entry := filepath.Join(top, gitEntry)
 	info, err := os.Lstat(entry)
 	switch {
@@ -181,14 +219,14 @@ func repoAt(dir, top string) (repo, bool, error) {
 	case err != nil:
 		return repo{}, false, err
 	case info.IsDir():
-		r, err := pinned(dir, entry, entry, top)
+		r, err := pinned(dir, entry, entry, top, walked)
 		return r, err == nil, err
 	case info.Mode().IsRegular():
 		gitDir, common, err := linkedGitDir(top)
 		if err != nil {
 			return repo{}, false, err
 		}
-		r, err := pinned(dir, gitDir, common, top)
+		r, err := pinned(dir, gitDir, common, top, walked)
 		return r, err == nil, err
 	}
 	return repo{}, false, fmt.Errorf("%w: %s is a %s, and git would follow it to another directory; the host's git runs only in a .git directory or a linked worktree git made",
