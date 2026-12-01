@@ -31,4 +31,5 @@ marked `(git refused)`.
 
 - The markdown formatter run after every edit of `docs/ccy-changelog.md` joins a code span that
   the committed text wraps (`teamchat recv`), so any edit to the file carries an unrelated
-  reflow of the 3.124.141 entry. Left unstaged; filed as #456.
+  reflow of the 3.124.141 entry. Filed as #456; the entry is rewrapped with the span whole on
+  one line, which the formatter leaves as it is.
