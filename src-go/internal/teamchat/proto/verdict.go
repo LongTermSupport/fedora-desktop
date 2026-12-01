@@ -65,10 +65,13 @@ const (
 	KindMembership = "MEMBERSHIP"
 )
 
-// The trust a delivered ping's reference carries (A 9.3, 13.2).
+// The trust a delivered ping's reference carries (A 9.3, 13.2): a class only ForgeCheck.Trust()
+// decides, after the proof (rule project_trust_class_unproven). TrustUnproven is a reference
+// nothing proved (history's), never a class and never on an envelope (Plan 00265 R16).
 const (
 	TrustTrusted  = "trusted"
 	TrustExternal = "external"
+	TrustUnproven = "unproven"
 )
 
 // Outcome is what the verdict decided (A 7.6).

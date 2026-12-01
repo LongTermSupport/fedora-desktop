@@ -1182,7 +1182,23 @@ before the move to v2. Filled in as causes are found.
 - **Cause:** `historyOf` (`member/teamsync/verbs.go`) sets every reference to `external` because
   history does not re-prove it, so "unproven" is shown as a class.
 - **Reproduce:** compare a fetch PING's envelope with its `history` record.
-- **Severity:** medium. **Issue:** TBF. **State:** open; waits on U2 (same code).
+- **What the values mean (proto, DESIGN-v2-A 9.3 and 13.2):** `trusted` and `external` are the
+  two classes of a reference the member's forge check proved: `trusted` for a listed repository
+  or the trust org, `external` for any other repository a verb may name. Only
+  `proto.ForgeCheck.Trust()` decides one, after the proof. `external` is a verdict ("proven, and
+  outside the team's repositories"), not "unknown".
+- **Decided behaviour:** history runs no forge check, so it gives no class. A history ping with a
+  reference carries `trust: unproven` (`proto.TrustUnproven`, a third value that is never on an
+  envelope: the envelope's lint still takes only `trusted` or `external`); a ping with no
+  reference carries none, as before. `teamchat verify <id>` is the way to prove one.
+- **Defence Before Fix:** class "a trust class written without its proof". Rule
+  `project_trust_class_unproven`: outside `internal/teamchat/proto`, in files that are not tests,
+  `proto.TrustTrusted` and `proto.TrustExternal` may not be named, and a `Trust` field may not be
+  given the literal `"trusted"` or `"external"`; a class comes only from `ForgeCheck.Trust()`.
+  Red on the fixture and on the real tree (one finding, `teamsync/verbs.go` `historyOf`).
+- **Severity:** medium. **Issue:** TBF. **State:** fixed on v2-smoke as decided, with the rule
+  (report subagent-reports/261201-r13-r16.md). Live check owed: `teamchat history` in a seat
+  after the image rebuild.
 
 ## R17: a coordinator cannot give a worker work with authority
 

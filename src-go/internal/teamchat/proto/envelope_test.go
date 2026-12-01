@@ -392,6 +392,7 @@ func TestEntrySlotsFullMatch(t *testing.T) {
 		"verb":             {pingEntry, func(e *Entry) { e.Verb = "deploy" }, "verb"},
 		"ref":              {pingEntry, func(e *Entry) { e.Ref = "commit:x" }, "ref"},
 		"trust":            {pingEntry, func(e *Entry) { e.Trust = "maybe" }, "trust"},
+		"trust unproven":   {pingEntry, func(e *Entry) { e.Trust = TrustUnproven }, "trust"},
 		"trust without":    {pingEntry, func(e *Entry) { e.Ref = "" }, "trust"},
 		"branch":           {pingEntry, func(e *Entry) { e.Branch = "a b" }, "branch"},
 		"check role":       {pingEntry, func(e *Entry) { e.Verb = VerbCheck }, "role"},

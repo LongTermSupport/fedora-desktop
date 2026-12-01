@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.148 — container 2.84.124
+
+- `teamchat history` labels a ping's reference `trust: unproven`, not `external`: history checks
+  no reference, and `external` is a class only the forge check decides (Plan 00265 R16;
+  `teamchat verify <id>` proves one). A new project rule, `project_trust_class_unproven`, keeps
+  a trust class to that proof.
+
 ## 3.124.147 — container 2.84.123
 
 - `teamchat status` prints each room's id (`room_id`, null for a room the team does not have)

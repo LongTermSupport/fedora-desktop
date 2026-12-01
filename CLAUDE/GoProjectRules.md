@@ -111,6 +111,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_checkout_path_seam`       | a call that opens, reads, writes, makes, removes or walks a path under a checkout's `.claude/ccy` by its name (`os.ReadFile`/`WriteFile`/`Open`/`MkdirAll`/`ReadDir`/..., `filepath.Walk`, `fsx.WriteAtomic`) outside an `os.Root` of the checkout and `internal/checkoutpin`, so it follows a link a container put there | the launcher's `.gitignore` write through a planted link, and ccy-teams' twin of it (Plan 00266 security review, findings 6 and 10; its bash half is the semgrep rule `ccy-host-checkout-path-by-name`)                 |
 | `project_root_read_blocks`         | an open through an `os.Root` that waits for a FIFO's other end (`ReadFile`, `Open` but `Open(".")`, `OpenFile` read-only or write-only without `O_NONBLOCK`), so a FIFO a container puts at a checkout name between the type check and the read hangs the host for ever                                                   | `checkoutpin`'s `readPinned` (`Lstat` then `ReadFile`), which an unattended restore runs (Plan 00266 security review 2, N1)                                                                                             |
 | `project_git_unhardened`           | an `execx.Cmd` literal whose `Name` is `git` built anywhere but `gitx`'s `command`, so a git the host runs in a checkout a container mounts reads that checkout's own `.git/config` unhardened (its fsmonitor, hooks, ssh command)                                                                                        | `gitx`'s own `run` and `ProjectHere`, the prompt fetch and the checkout gate's fetch (Plan 00266 Phase A; its bash half is the semgrep rule `ccy-host-git-unhardened`)                                                  |
+| `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                     |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                             |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
@@ -4766,3 +4767,34 @@ nested `qa` module cannot import `fsx`, so its two readers spell the same open i
   a host file, a result that is no git path: clean). Red, real tree: `fetchage/fetchage.go:70`;
   fixed by `fsx.ReadRegularIn` through an `os.Root` for all three reads (config 1 MiB, the
   others 4096 bytes). The sweep of every package that names `.git` found nothing else.
+
+### project_trust_class_unproven
+
+**What it is about.** A ping's reference carries a trust class, `trusted` (a listed repository or
+the trust org) or `external` (any other repository a verb may name), decided by the member's forge
+check (DESIGN-v2-A 9.3, 13.2). `proto.ForgeCheck.Trust()` is the one decision, made after the
+proof. A class written anywhere else claims a check nobody ran.
+
+**Why it exists.** Plan 00265 R16: `teamchat history`, which proves no reference, labelled every
+one `external`, while the delivery envelope of the same ping said `trusted`, so "not checked" read
+as a verdict.
+
+**What it flags**, under `internal/teamchat` but outside `internal/teamchat/proto`, in files
+that are not tests: any use of `proto.TrustTrusted` or `proto.TrustExternal` (assigned, a
+composite literal key, compared, passed); and the literal `"trusted"` or `"external"` given to a
+field named `Trust` (an assignment to `x.Trust` or a `Trust:` key).
+
+**Not caught**: a class spelled as a literal anywhere but a `Trust` field, a class carried
+through a variable of another name, a value copied from a record that was itself unproven.
+
+**How to fix a violation.** Take the class from the proof, `ForgeCheck.Trust()`; where nothing
+proved the reference, say so with `proto.TrustUnproven` (never on an envelope: its lint takes only
+the two classes).
+
+- Red, fixture: `testdata/src/trustclass/internal/teamchat/member/teamsync` (a class assigned, as
+  a key, compared, and each literal into a `Trust` field: 5 findings; `ForgeCheck.Trust()`,
+  `TrustUnproven` and another word in a `Trust` field: clean; proto itself, the test file and
+  `internal/unrelated`: not judged).
+- Red, real tree (the driver as `go vet -vettool` over `./internal/...` and `./cmd/...`): one
+  finding, `teamchat/member/teamsync/verbs.go:398` (`historyOf`, the defect).
+- Green: `historyOf` gives `proto.TrustUnproven`: 0 findings.
