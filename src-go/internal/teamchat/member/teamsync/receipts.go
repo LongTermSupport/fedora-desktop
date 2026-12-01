@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/failpoint"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
@@ -156,7 +157,11 @@ func (s *sess) owed(ctx context.Context) {
 // homeserver and is made again (its record failed, the link restarted) is one event.
 func (s *sess) postOwed(ctx context.Context, o state.Owed) receiptOutcome {
 	t := s.t
+	failpoint.Hit(failpoint.LinkBeforeOwedPost)
 	err := s.sendOwed(ctx, o)
+	if err == nil {
+		failpoint.Hit(failpoint.LinkAfterOwedPostBeforeRecord)
+	}
 	switch {
 	case ctx.Err() != nil:
 		return receiptEnd

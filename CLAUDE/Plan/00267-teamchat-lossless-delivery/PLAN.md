@@ -170,12 +170,24 @@ file and line.
 
 ### Phase 6: proof (DESIGN.md D)
 
-- [ ] ⬜ **Task 6.1**: A table-driven test per bounce row, each one: send, force the drop, assert
+- [x] ✅ **Task 6.1**: A table-driven test per bounce row, each one: send, force the drop, assert
   exactly one bounce, the sender's `status` shows it, and the receiver's `dropped` lists it.
-- [ ] ⬜ **Task 6.2**: Delivered only on proof (a socket write alone is never delivered);
-  absent, compacting and restarting sessions are held, then delivered.
-- [ ] ⬜ **Task 6.3**: Old-kit interop, and a failpoint between the drop-ledger write and the
-  receipt send that yields exactly one receipt after a restart.
+  Built: `wiring/e2e_bounce_test.go`, `TestE2EEveryBounceRowBouncesOnce` (eleven rows a sender
+  can force with raw content: version, features, size, edit, target, verb, role, relation,
+  human type, human size, unheard by the coordinator; one bounce each in the reports room, the
+  bouncer's `dropped`, no receipt of a receipt) and `TestE2EARedactedSendBouncesToItsSender`
+  (the sender's own `status <id>`).
+- [x] ✅ **Task 6.2**: Delivered only on proof (a socket write alone is never delivered);
+  absent, compacting and restarting sessions are held, then delivered. Built:
+  `wiring/e2e_held_test.go` (absent then delivered; a frame the fake Claude Code takes but never
+  writes to its transcript is never delivered; restarting then delivered). Compaction is
+  engine's `TestATruncatedOrRotatedTranscript`.
+- [x] ✅ **Task 6.3**: Old-kit interop, and a failpoint between the drop-ledger write and the
+  receipt send that yields exactly one receipt after a restart. Built:
+  `wiring/e2e_oldkit_test.go` (an old kit's addressee shown unconfirmable; a receipt in main
+  never bounced) and the failpoints `link-before-owed-post` and
+  `link-after-owed-post-before-record` (teamsync `postOwed`), each crashed in
+  `TestFailpointBeforeOwedPost` and `TestFailpointAfterOwedPostBeforeRecord`.
 - [x] ✅ **Task 6.0** (found by Phase 6's sweep): a coordinator's demotion dropped the questions
   room's pending items with a log line only (DESIGN A row 48). Defence Before Fix: rule
   `project_pending_loss_unsettled` (a removal from a seat's pending list with no drop-ledger
@@ -255,9 +267,9 @@ is built here, in `member/engine/coalesce.go` (Tasks 7.1 and 7.5), which closes 
 
 ## Success Criteria
 
-- [ ] Every row of DESIGN.md's verdict table marked "bounce" has a passing test that forces it
+- [x] Every row of DESIGN.md's verdict table marked "bounce" has a passing test that forces it
   and sees the bounce at the sender.
-- [ ] No addressed message can be discarded without a ledger entry and a receipt (a test sweeps
+- [x] No addressed message can be discarded without a ledger entry and a receipt (a test sweeps
   every drop and ignore call site).
 - [ ] Live: a message to a seat, held while its session is down, shows "held" to the sender and
   "delivered" once the session is back.

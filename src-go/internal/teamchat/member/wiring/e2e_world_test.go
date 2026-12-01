@@ -160,6 +160,7 @@ func newWorld(t *testing.T, hs homeserver) *world {
 		home: dir + "/h", rt: dir + "/r", state: dir + "/s", desired: dir + "/d", kit: dir + "/k/" + testDigest,
 		self: me, seatName: mySeat,
 	}
+	fitsLinkSocket(t, w.rt)
 	for _, d := range []string{w.home, w.rt, w.state, w.desired, w.kit + "/bin"} {
 		check(t, os.MkdirAll(d, 0o700))
 	}
@@ -189,11 +190,29 @@ func (w *world) member(local, seatName, tag string) *world {
 	dir := w.dir + "/" + tag
 	m.dir, m.home, m.rt, m.state, m.desired = dir, dir+"/h", dir+"/r", dir+"/s", dir+"/d"
 	m.self, m.seatName, m.arm = local, seatName, ""
+	fitsLinkSocket(w.t, m.rt)
 	for _, d := range []string{m.home, m.rt, m.state, m.desired} {
 		check(w.t, os.MkdirAll(d, 0o700))
 	}
 	m.placeSeat()
 	return &m
+}
+
+// linkSocketTail is what a link's socket path adds to its runtime directory:
+// /teamchat/run/<16 hex>/link.sock. maxSocketPath is the longest path a unix socket binds.
+const (
+	linkSocketTail = len("/teamchat/run/0123456789abcdef/link.sock")
+	maxSocketPath  = 107
+)
+
+// fitsLinkSocket fails the test at once when a link under the runtime directory rt could not
+// bind its socket: the temporary directory holds the test's name, and a long one otherwise shows
+// only as the link's "bind: invalid argument".
+func fitsLinkSocket(t *testing.T, rt string) {
+	t.Helper()
+	if n := len(rt) + linkSocketTail; n > maxSocketPath {
+		t.Fatalf("a link socket under %s is %d bytes, over the %d a unix socket binds: shorten the test's name by %d", rt, n, maxSocketPath, n-maxSocketPath)
+	}
 }
 
 // copySelf copies the test binary to path, a full path under the world's directory, executable.
@@ -307,6 +326,14 @@ func (w *world) say(text string) string {
 // peerText posts peer's teamchat.text to me through A's composer.
 func (w *world) peerText(text string) string {
 	w.t.Helper()
+	id, err := w.client(peer).Send(w.t.Context(), w.main, proto.MessageType, "", w.peerTextContent(text))
+	check(w.t, err)
+	return id
+}
+
+// peerTextContent is the content of peer's teamchat.text to me, as A's composer makes it.
+func (w *world) peerTextContent(text string) []byte {
+	w.t.Helper()
 	raw, err := w.hs.admin.GetState(w.t.Context(), w.main, proto.RosterType, "")
 	check(w.t, err)
 	v, err := proto.Parse(raw)
@@ -315,9 +342,7 @@ func (w *world) peerText(text string) string {
 	check(w.t, err)
 	out, err := proto.Composer{Server: w.team.server, Self: w.user(peer), Token: w.tokens[peer], Roster: r}.Text(proto.Text{To: []string{w.user(me)}, Text: text}, "", text)
 	check(w.t, err)
-	id, err := w.client(peer).Send(w.t.Context(), w.main, proto.MessageType, "", out.Content.Compact())
-	check(w.t, err)
-	return id
+	return out.Content.Compact()
 }
 
 // lifecycle is me's lifecycle notices in main, newest first, each "event reason".

@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.151 — container 2.84.127
+
+- teamchat: no change in behaviour. Two test-only failpoints mark either side of an owed
+  receipt's post (Plan 00267 Task 6.3); the release build carries neither.
+
 ## 3.124.150 — container 2.84.126
 
 - teamchat: a coordinator's `reply` to a human's post with no question number (the second and
