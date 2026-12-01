@@ -4,7 +4,8 @@
 // that leads out) is refused instead of opened. A test holds the full path of what it made more
 // often than a relative name, so a name may also be a full path under the directory.
 //
-// Read, Find and Try read only a regular file: anything else is refused, opened without waiting.
+// Read, Find and Try read only a regular file: anything else is refused before it is opened, and
+// one put there after that check is refused once opened without waiting.
 // The helpers end the test on a failure, except Try. They hand back an open file for the caller to close:
 // the caller already says when, and some tests hand the file to code that closes it.
 package testfiles
@@ -86,9 +87,17 @@ func readIn(dir, name string) ([]byte, error) {
 }
 
 // readRegular is the content of name beneath root when it is a regular file (a link to one is
-// followed); anything else is refused, and the open is O_NONBLOCK, as a named pipe put there
-// after the check would block the read (project_root_read_blocks).
+// followed); anything else is refused before it is opened, as opening a named pipe wakes its
+// writer. The open is still O_NONBLOCK and the open file checked again, as a named pipe put
+// there after the first check would block the read (project_root_read_blocks).
 func readRegular(root *os.Root, name string) (data []byte, err error) {
+	named, err := root.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !named.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", filepath.Join(root.Name(), name))
+	}
 	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err

@@ -183,7 +183,15 @@ func TestSeatListWorkingDirectoryAsksGitOnce(t *testing.T) {
 	if err != nil || unreadable || len(seats) != 1 {
 		t.Fatalf("%+v %v %v", seats, unreadable, err)
 	}
-	if calls := r.fake.Calls(); len(calls) != 1 || calls[0].Dir != "" {
+	// gitx pins git to the directory it was given, so "" runs in the working directory by name.
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if here, err = filepath.EvalSymlinks(here); err != nil {
+		t.Fatal(err)
+	}
+	if calls := r.fake.Calls(); len(calls) != 1 || calls[0].Dir != here {
 		t.Fatalf("ran %+v", calls)
 	}
 }
