@@ -298,7 +298,8 @@ EOF
 cat >"$SHIM/pane.sh" <<'EOF'
 out="$1"
 shift
-{ pwd; printf '%s\n' "$@"; } >"$out.tmp" && mv "$out.tmp" "$out"
+tmp=$(mktemp -- "$out.tmp.XXXXXXXXXX") || exit 1
+{ pwd; printf '%s\n' "$@"; } >"$tmp" && mv "$tmp" "$out"
 exec sleep 60
 EOF
 chmod 755 "$SHIM/systemd-run" "$SHIM/systemd-escape"
