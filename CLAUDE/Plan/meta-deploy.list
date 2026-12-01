@@ -202,6 +202,12 @@
 # longer end new-session and run the words after it as tmux commands; a restore refuses a ccy
 # record with a value flag followed by `--`, naming the flag. Nothing to do unless a restore
 # names such a record. Sessions already running are unchanged.
+# Plan 00266 review 3 B1 (ccy 3.124.134, container 2.84.114): the same run rebuilds the Go
+# commands and installs the launcher and its library, so the host's git works only in the
+# checkout it was given: a checkout's core.worktree, core.bare or a .git gitfile or link no
+# longer sends status, add or commit to another directory. A .git that is a link is refused,
+# and a gitfile unless it is a linked worktree git made, naming the file. The image rebuilds
+# once (image-source-digest, which it copies, now pins the repository too).
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC
@@ -339,6 +345,9 @@ playbooks/imports/optional/common/play-claude-devtools.yml
 # play-basic-configs.yml for the Ctrl+R history includes. A HISTFILE you set yourself (e.g.
 # /dev/null) is no longer pointed back at the shared file at each prompt, and the shared-history
 # redirect now lives in history-record.bash. It takes effect in terminals opened after the run.
+# Plan 00266 review 3 B1: where ccc is installed, it is expected to pick up
+# play-claude-code-consumer.yml, which rebuilds ccc so its commit of ~/CCC after a session is
+# pinned to that folder's own repository (git-prompt-fetch's play likewise, for the prompt's fetch).
 changed-plays
 
 # Plan 00266 Phase A (ccy 3.124.103): play-claude-yolo.yml (listed above) installs the launcher's

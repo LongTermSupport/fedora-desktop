@@ -229,11 +229,16 @@ real tmux refuses the bare `=name` for panes), and the `-t` target of a session 
 commands are classified in the `paneCommands` and `sessionCommands` tables. A `-t` beside a
 command in neither table is flagged so the table is extended, and so is a function that builds
 both kinds, so each target can be judged. `-s` targets (`detach-client -s`, a session) are not
-checked.
+checked. A target passed through `commandWord` (the escape `project_tmux_command_word` requires)
+is judged as the word it is given: `commandWord("=" + name)` is a session target,
+`commandWord(name)` is not.
 
 - Red, fixture: `testdata/src/fix/internal/tmuxccy` (good pane and session forms clean; bare
   `=name` for a pane, `paneTarget` or `=name:` or a bare name for a session, a mixed function and
-  an unclassified command flagged).
+  an unclassified command flagged). The escaped forms (CI batch 29): `commandWord("=" + name)` and
+  `commandWord(paneTarget(name))` were flagged before the rule looked inside the escape, and are
+  clean after; `commandWord(name)`, `commandWord("=" + name + ":")` for a session and
+  `commandWord("=" + name)` for a pane stay flagged.
 - Real tree: clean. The review claimed `tmuxccy/panes.go:84` (`"="+name`) was a missing colon; it
   is `kill-session`, a session command, so `=name` is the correct form.
 - Judged per function: the command words found in the function against the `-t` in the same
@@ -4605,12 +4610,35 @@ pairs, as `CommitAll` ran its commit through `g.run`), `FetchBare`, `Any` and `N
 real-git test `TestRealGitOverridesHoldWithoutTheCheck` ran the planted gpg and alternate-refs
 programs on the old hardening. **Green:** the tree, and the same test.
 
+**Review 3 (B1): the checkout also chooses where git works.** Its `core.worktree` (relative to
+`.git`, so `../../.ssh` reaches the home folder), `core.bare`, or a `.git` gitfile or link sent the
+host's `status`, `add` and `commit` to any directory, whose files then landed in objects the
+container reads (ccc commits its folder after every session). `gitx` now finds the repository
+itself (`repo.go`: the nearest `.git` upward, or exactly the directory named for the writing
+verbs; a link refused, a gitfile only when it is a linked worktree git made, proved by the back
+link in the main repository's `worktrees/<name>/gitdir`), and `command` pins `GIT_DIR` and
+`GIT_WORK_TREE` with `core.worktree` and `core.bare` in the command scope. So the rule also
+flags the seam when it sets no `GIT_DIR=` or no `GIT_WORK_TREE=`, and, elsewhere in `gitx`, a
+string constant naming a repository variable (`GIT_DIR=`, `GIT_WORK_TREE=`, `GIT_COMMON_DIR=`,
+`GIT_INDEX_FILE=`, `GIT_OBJECT_DIRECTORY=`, `GIT_NAMESPACE=`) or option (`-C`, `--git-dir`,
+`--work-tree`, `--bare`, `--namespace`), and an assignment to a built `Cmd`'s `Dir`, or to its
+`Env` or `Unset` other than an append to the same field. **Red:** HEAD's `gitx` (the seam
+without either pin, and `FetchUnattended`'s `c.Unset = ...`, which would have dropped the seam's
+unsets) and the fixtures `Elsewhere`, `Moved`, `Replaced`, `ChangeDir`, `GitDirOption` and the
+package `fix/unpinned/internal/gitx`; the real-git test `TestRealGitIgnoresTheCheckoutsWorkTreeChoice`
+committed the second directory's file without the pins. **Green:** the tree, and the tests
+`TestRealGitRefusesARedirectingDotGit`, `TestRealGitLinkedWorktree`, `TestRealGitFindsTheTopFromBelow`.
+The residual: a `.git` swapped for a link to another host repository between the check and git's
+start sends git there (the pinned work tree's files into that repository; nothing of it reaches
+the checkout).
+
 **Not caught.** A `Cmd` whose `Name` is set after it is built, or git run under another name (a
 path to it, a shell); a `checked` whose answer is ignored; which config keys start a program
-(held by gitx's tests, not this rule).
+(held by gitx's tests, not this rule); a repository named by a non-constant string.
 
-**How to fix.** `command(dir, t, args...)` through `g.runCmd`, or `g.run` and `g.checkedRun`, the
-verb a constant.
+**How to fix.** `command(r, t, args...)` through `g.runCmd`, or `g.run`/`g.runIn` and
+`g.checkedRun`/`g.checkedRunIn`, the verb a constant; a repository is found by `within` or
+`exactly`, never named.
 
 ### project_checkout_path_seam
 

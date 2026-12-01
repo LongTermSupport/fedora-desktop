@@ -65,14 +65,131 @@ func runGitHarden(pass *analysis.Pass) {
 		}
 		for _, decl := range f.Decls {
 			if inGitx && funcName(decl) == gitSeam {
+				judgeGitPins(pass, decl)
 				continue
 			}
 			judgeGitCommands(pass, decl)
+			if inGitx {
+				judgeRepositoryChoice(pass, decl)
+			}
 			if inGitx && !slices.Contains(gitVerbSeams, funcName(decl)) {
 				judgeGitVerbs(pass, decl)
 			}
 		}
 	}
+}
+
+// gitPins are the variables the seam sets for every git it builds in a repository: git ranks
+// them above core.worktree, core.bare and a .git file, which the checkout writes (Plan 00266
+// review 3, B1).
+var gitPins = []string{"GIT_DIR=", "GIT_WORK_TREE="}
+
+// repositoryChoices are the environment variables, and the git options, that name another
+// repository or work tree than the seam pinned; only the seam may say either.
+var (
+	repositoryEnv     = []string{"GIT_DIR=", "GIT_WORK_TREE=", "GIT_COMMON_DIR=", "GIT_INDEX_FILE=", "GIT_OBJECT_DIRECTORY=", "GIT_NAMESPACE="}
+	repositoryOptions = []string{"-C", "--git-dir", "--work-tree", "--bare", "--namespace"}
+)
+
+const gitPinFix = " (project_git_unhardened): the checkout's core.worktree, core.bare or a .git gitfile or link sends git's status, add and commit to any directory; only gitx's command names the repository, by GIT_DIR and GIT_WORK_TREE from the directory the caller gave (repo.go), and every git it builds carries both"
+
+// judgeGitPins reports the seam when it never sets both repository pins.
+func judgeGitPins(pass *analysis.Pass, decl ast.Decl) {
+	found := map[string]bool{}
+	ast.Inspect(decl, func(n ast.Node) bool {
+		if e, isExpr := n.(ast.Expr); isExpr {
+			if word, isConst := stringConst(pass, e); isConst {
+				for _, pin := range gitPins {
+					if strings.HasPrefix(word, pin) {
+						found[pin] = true
+					}
+				}
+			}
+		}
+		return true
+	})
+	for _, pin := range gitPins {
+		if !found[pin] {
+			pass.Reportf(decl.Pos(), "git command built without the %s pin%s", strings.TrimSuffix(pin, "="), gitPinFix)
+		}
+	}
+}
+
+// judgeRepositoryChoice reports, in a gitxPkg function other than the seam, a string constant
+// that names a repository variable or option, and an assignment that replaces a Cmd's Dir,
+// Env or Unset (which would drop the seam's pins) instead of appending to it.
+func judgeRepositoryChoice(pass *analysis.Pass, decl ast.Decl) {
+	ast.Inspect(decl, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.BasicLit:
+			if word, isConst := stringConst(pass, node); isConst && namesRepository(word) {
+				pass.Reportf(node.Pos(), "git repository named outside gitx.command (%q)%s", word, gitPinFix)
+			}
+		case *ast.AssignStmt:
+			judgeCmdAssign(pass, node)
+		}
+		return true
+	})
+}
+
+// namesRepository is whether word is a repository variable's assignment or a repository option.
+func namesRepository(word string) bool {
+	for _, prefix := range repositoryEnv {
+		if strings.HasPrefix(word, prefix) {
+			return true
+		}
+	}
+	for _, opt := range repositoryOptions {
+		if word == opt || strings.HasPrefix(word, opt+"=") {
+			return true
+		}
+	}
+	return false
+}
+
+// judgeCmdAssign reports an assignment to an execx.Cmd's Dir, or one to its Env or Unset that
+// is not an append to the same field.
+func judgeCmdAssign(pass *analysis.Pass, assign *ast.AssignStmt) {
+	for i, lhs := range assign.Lhs {
+		sel, isSel := lhs.(*ast.SelectorExpr)
+		if !isSel || !isExecxCmd(derefType(pass.TypesInfo.TypeOf(sel.X))) {
+			continue
+		}
+		field := sel.Sel.Name
+		if field != "Dir" && field != "Env" && field != "Unset" {
+			continue
+		}
+		if field != "Dir" && i < len(assign.Rhs) && appendsTo(pass, assign.Rhs[i], sel) {
+			continue
+		}
+		pass.Reportf(assign.Pos(), "git command's %s replaced after gitx.command built it%s", field, gitPinFix)
+	}
+}
+
+// appendsTo is whether e is append(<same field as sel>, ...).
+func appendsTo(pass *analysis.Pass, e ast.Expr, sel *ast.SelectorExpr) bool {
+	call, isCall := e.(*ast.CallExpr)
+	if !isCall || len(call.Args) == 0 {
+		return false
+	}
+	if id, isIdent := call.Fun.(*ast.Ident); !isIdent || id.Name != "append" {
+		return false
+	}
+	first, isSel := call.Args[0].(*ast.SelectorExpr)
+	if !isSel || first.Sel.Name != sel.Sel.Name {
+		return false
+	}
+	a, aok := first.X.(*ast.Ident)
+	b, bok := sel.X.(*ast.Ident)
+	return aok && bok && pass.TypesInfo.Uses[a] == pass.TypesInfo.Uses[b] && pass.TypesInfo.Uses[a] != nil
+}
+
+// derefType is t, or what t points at.
+func derefType(t types.Type) types.Type {
+	if p, isPtr := t.(*types.Pointer); isPtr {
+		return p.Elem()
+	}
+	return t
 }
 
 // checkedVerbs are the git verbs that must run behind gitx's config check (checkedRun, or
@@ -88,10 +205,10 @@ var checkedVerbs = []string{
 
 // gitVerbSeams are gitx's runners, which pass on arguments they were given; their callers are
 // judged.
-var gitVerbSeams = []string{gitSeam, "Git.run", "Git.checkedRun"}
+var gitVerbSeams = []string{gitSeam, "Git.run", "Git.runIn", "Git.checkedRun", "Git.checkedRunIn"}
 
 // gitArgsAfter is how many arguments of each gitx builder come before git's own.
-var gitArgsAfter = map[string]int{gitSeam: 2, "run": 2}
+var gitArgsAfter = map[string]int{gitSeam: 2, "run": 2, "runIn": 2}
 
 // judgeGitVerbs reports, in a gitxPkg function, a git verb of checkedVerbs run through run, or
 // built through command by a function that does not call checked; and git arguments it cannot
@@ -107,7 +224,7 @@ func judgeGitVerbs(pass *analysis.Pass, decl ast.Decl) {
 		switch gitxCallee(pass, call) {
 		case "checked":
 			callsChecked = true
-		case gitSeam, "run":
+		case gitSeam, "run", "runIn":
 			builds = append(builds, call)
 		}
 		return true
@@ -119,7 +236,7 @@ func judgeGitVerbs(pass *analysis.Pass, decl ast.Decl) {
 		case !readable:
 			pass.Reportf(call.Pos(), "git arguments this rule cannot read%s", gitVerbFix)
 		case !slices.Contains(checkedVerbs, verb):
-		case name == "run" || !callsChecked:
+		case name == "run" || name == "runIn" || !callsChecked:
 			pass.Reportf(call.Pos(), "git %s run past the config check%s", verb, gitVerbFix)
 		}
 	}

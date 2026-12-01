@@ -1981,7 +1981,8 @@ engines resolve a compose file's relative paths from its directory (podman-compo
 `files/var/local/claude-yolo/` and `files/var/local/claude-code/` (not `entrypoint.sh`, which runs
 inside the container): `git` at a command position, other than `rev-parse`, `config`, `remote` or
 `--version`, on a line that does not carry both `-c core.fsmonitor=false` and
-`-c core.hooksPath=/dev/null`. The Go half is `project_git_unhardened`
+`-c core.hooksPath=/dev/null`, and both repository pins (`--git-dir` and `--work-tree`, or
+`GIT_DIR=` and `GIT_WORK_TREE=`). The Go half is `project_git_unhardened`
 ([GoProjectRules.md](GoProjectRules.md#project_git_unhardened)).
 
 **Why.** Class "host git runs a mounted checkout's own config" (Plan 00266 Phase A, "Git in a
@@ -1992,10 +1993,19 @@ every launch. Red on the tree before the fix: `lib/common.bash:459`, `:675`, `:6
 `image-source-digest:24`, `:28`, `:33`, `:38` (which `play-teamchat.yml` runs on the host at the
 checkout's HEAD), nothing else.
 
-**How to fix.** `git -c core.fsmonitor=false -c core.hooksPath=/dev/null <verb> ...`.
+**Review 3 (B1): the checkout also chooses where git works.** Its `core.worktree` (relative to
+`.git`, so `../../.ssh` reaches the home folder), `core.bare`, or a `.git` gitfile or link sent
+`status`, `ls-files` and `check-ignore` to another directory; `--git-dir` and `--work-tree`
+outrank all of them. Red on the tree before the fix: the same seven lines, which carried the two
+settings and no pin. The launcher's lines pin `"$PWD/.git/."` (the trailing `/.` makes a gitfile
+no repository; `check_git_repo` already requires a `.git` directory), `image-source-digest` pins
+`"$repo/.git"` (it only reads objects, and the host's checkout may be a linked worktree) and
+refuses a relative `REPO`.
 
-**Not caught.** git run through a variable or a wrapper function, or the settings given on
-another line.
+**How to fix.** `git --git-dir="$dir/.git/." --work-tree="$dir" -c core.fsmonitor=false -c core.hooksPath=/dev/null <verb> ...`.
+
+**Not caught.** git run through a variable or a wrapper function, the settings or pins given on
+another line, or a pinned `.git` that is itself a link.
 
 ### tmux-command-word-unescaped
 

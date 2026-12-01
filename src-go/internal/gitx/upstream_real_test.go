@@ -31,10 +31,14 @@ func newUpstreamPair(t *testing.T) upstreamPair {
 	return p
 }
 
+// git runs git in dir under the hardening but finding its repository itself, as a person
+// setting the scene would: command's pins would refuse the scenes these tests build.
 func (p upstreamPair) git(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	if _, err := p.g.run(context.Background(), dir, args...); err != nil {
-		t.Fatal(err)
+	c := command(nowhere, untrusted, args...)
+	c.Dir = dir
+	if _, err := (execx.OS{}).Run(context.Background(), c); err != nil {
+		t.Fatalf("git %v in %s: %v", args, dir, err)
 	}
 }
 

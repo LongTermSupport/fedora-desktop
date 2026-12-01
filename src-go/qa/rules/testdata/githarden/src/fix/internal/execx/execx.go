@@ -3,8 +3,9 @@ package execx
 
 // Cmd is one command.
 type Cmd struct {
-	Name string
-	Args []string
-	Dir  string
-	Env  []string
+	Name  string
+	Args  []string
+	Dir   string
+	Env   []string
+	Unset []string
 }

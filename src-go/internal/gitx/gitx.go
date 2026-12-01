@@ -44,7 +44,11 @@ const notARepository = "fatal: not a git repository"
 // repository" refusal is false; any other refusal (a repository owned by another user, a
 // corrupt one) or git being unrunnable is an error carrying git's words.
 func (g *Git) ProjectHere(ctx context.Context, dir string) (bool, error) {
-	c := command(dir, untrusted, "rev-parse", "--is-inside-work-tree")
+	r, err := within(dir)
+	if err != nil {
+		return false, err
+	}
+	c := command(r, untrusted, "rev-parse", "--is-inside-work-tree")
 	c.Env = append(c.Env, "LC_ALL=C")
 	res, err := g.runner.Run(ctx, c)
 	if err != nil {
@@ -141,7 +145,7 @@ func (g *Git) FileAtRef(ctx context.Context, dir, ref, path string) (string, boo
 // `git ls-remote`. Anything but exactly one full sha is an error: nothing is guessed.
 func (g *Git) RemoteBranchTip(ctx context.Context, url, branch string) (string, error) {
 	ref := "refs/heads/" + branch
-	res, err := g.checkedRun(ctx, "", "ls-remote", uploadPackArg, url, ref)
+	res, err := g.checkedRunIn(ctx, nowhere, "ls-remote", uploadPackArg, url, ref)
 	if err != nil {
 		return "", err
 	}
@@ -176,6 +180,16 @@ func lines(b []byte) []string {
 	return out
 }
 
+// run runs a verb that starts no program in the repository holding dir.
 func (g *Git) run(ctx context.Context, dir string, args ...string) (execx.Result, error) {
-	return g.runCmd(ctx, command(dir, untrusted, args...))
+	r, err := within(dir)
+	if err != nil {
+		return execx.Result{}, err
+	}
+	return g.runIn(ctx, r, args...)
+}
+
+// runIn is run in a repository already found.
+func (g *Git) runIn(ctx context.Context, r repo, args ...string) (execx.Result, error) {
+	return g.runCmd(ctx, command(r, untrusted, args...))
 }

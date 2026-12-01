@@ -3,12 +3,17 @@ package gitx
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
 // Clone makes a full clone of url at dest: every branch and the whole history, never shallow.
+// It runs in no repository (nowhere), so dest must be absolute.
 func (g *Git) Clone(ctx context.Context, url, dest string) error {
-	_, err := g.checkedRun(ctx, "", "clone", "--quiet", uploadPackArg, url, dest)
+	if !filepath.IsAbs(dest) {
+		return fmt.Errorf("clone into %q: the destination must be an absolute path", dest)
+	}
+	_, err := g.checkedRunIn(ctx, nowhere, "clone", "--quiet", uploadPackArg, url, dest)
 	return err
 }
 

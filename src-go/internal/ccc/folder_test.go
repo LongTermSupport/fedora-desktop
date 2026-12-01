@@ -31,7 +31,8 @@ func TestANewFolderIsARepositoryWithItsOwnIdentity(t *testing.T) {
 		{"config", "--local", "user.email", "pat@localhost"},
 		{"config", "--list", "--show-scope", "-z", "--includes"},
 		{"add", "--all"},
-		{"-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "ccc: start the folder"},
+		{"config", "--list", "--show-scope", "-z", "--includes"},
+		{"commit", "--quiet", "--message", "ccc: start the folder"},
 	}
 	calls := f.Calls()
 	got := make([][]string, 0, len(calls))

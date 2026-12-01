@@ -17,6 +17,20 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.134 — container 2.84.114
+
+- Host git works only in the checkout it was given (Plan 00266 security review 3, B1). A
+  checkout's `core.worktree` (relative to `.git`, so `../../.ssh` reaches the home folder),
+  `core.bare`, or a `.git` gitfile or link sent the host's `status`, `add` and `commit` to any
+  directory, and ccc commits its folder after every session. gitx now finds the repository
+  itself and pins `GIT_DIR` and `GIT_WORK_TREE` (and `core.worktree` and `core.bare`); a `.git`
+  link is refused, and a gitfile unless it is a linked worktree git made. The writing verbs
+  (init, config, the status that decides a commit, add, commit) take exactly the directory
+  named, never a repository above it; `ls-remote` and `clone` run in no repository.
+- The launcher's tracked-files and Dockerfile checks pin `--git-dir` and `--work-tree` too, and
+  `image-source-digest` pins them and refuses a relative repository path. The image copies
+  that script, so it rebuilds.
+
 ## 3.124.133 — container 2.84.113
 
 - Host git in a checkout a container mounts no longer depends on a read of that checkout's

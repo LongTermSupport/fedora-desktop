@@ -89,7 +89,13 @@ func TestEveryGitRunsHardened(t *testing.T) {
 				t.Errorf("%s: %s=%q, want %q", c.Line(), k, got[k], v)
 			}
 		}
-		for _, e := range []string{"GIT_PAGER=cat", "GIT_EDITOR=false", "GIT_SEQUENCE_EDITOR=false"} {
+		if got["core.worktree"] != dir || got["core.bare"] != "false" {
+			t.Errorf("%s: core.worktree %q core.bare %q, want %s and false", c.Line(), got["core.worktree"], got["core.bare"], dir)
+		}
+		if !slices.Contains(c.Env, "GIT_DIR="+dir+"/.git/.") && !slices.Contains(c.Env, "GIT_DIR="+dir+"/.git") {
+			t.Errorf("%s: git directory not pinned to %s/.git: env %q", c.Line(), dir, c.Env)
+		}
+		for _, e := range []string{"GIT_PAGER=cat", "GIT_EDITOR=false", "GIT_SEQUENCE_EDITOR=false", "GIT_WORK_TREE=" + dir} {
 			if !slices.Contains(c.Env, e) {
 				t.Errorf("%s: no %s in env %q", c.Line(), e, c.Env)
 			}

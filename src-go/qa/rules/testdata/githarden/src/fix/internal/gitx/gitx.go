@@ -10,9 +10,9 @@ const gitProgram = "git"
 // Git runs git.
 type Git struct{}
 
-// command is the seam: every git runs under the hardening.
+// command is the seam: every git runs under the hardening, pinned to its repository.
 func command(dir, ssh string, args ...string) execx.Cmd {
-	return execx.Cmd{Name: gitProgram, Args: args, Dir: dir, Env: []string{"GIT_CONFIG_COUNT=1", ssh}}
+	return execx.Cmd{Name: gitProgram, Args: args, Dir: dir, Env: []string{"GIT_CONFIG_COUNT=1", ssh, "GIT_DIR=" + dir + "/.git/.", "GIT_WORK_TREE=" + dir}}
 }
 
 func (g *Git) run(ctx any, dir string, args ...string) execx.Cmd {
@@ -81,4 +81,43 @@ func (g *Git) Named(dir, verb string) execx.Cmd {
 // List runs another program.
 func List(dir string) execx.Cmd {
 	return execx.Cmd{Name: "ls", Dir: dir}
+}
+
+// Elsewhere is review 3's B1 class: a repository named past the seam's pins.
+func (g *Git) Elsewhere(dir string) execx.Cmd {
+	c := g.run(nil, dir, "log")
+	c.Env = append(c.Env, "GIT_DIR=/other/.git") // want `git repository named outside gitx.command`
+	return c
+}
+
+// Moved runs the pinned command from another directory.
+func (g *Git) Moved(dir string) execx.Cmd {
+	c := g.run(nil, dir, "log")
+	c.Dir = "/other" // want `git command's Dir replaced after gitx.command built it`
+	return c
+}
+
+// Replaced drops the pins with the rest of the environment.
+func (g *Git) Replaced(dir string) execx.Cmd {
+	c := g.run(nil, dir, "log")
+	c.Env = []string{"LC_ALL=C"} // want `git command's Env replaced after gitx.command built it`
+	return c
+}
+
+// Appended keeps the pins: adding to the environment is the allowed form.
+func (g *Git) Appended(dir string) execx.Cmd {
+	c := g.run(nil, dir, "log")
+	c.Env = append(c.Env, "LC_ALL=C")
+	c.Unset = append(c.Unset, "GIT_ASKPASS")
+	return c
+}
+
+// ChangeDir names another work tree on git's own command line.
+func (g *Git) ChangeDir(dir string) execx.Cmd {
+	return g.run(nil, dir, "-C", "/other", "log") // want `git repository named outside gitx.command`
+}
+
+// GitDirOption names another repository by option.
+func (g *Git) GitDirOption(dir string) execx.Cmd {
+	return g.run(nil, dir, "--git-dir=/other/.git", "log") // want `git repository named outside gitx.command`
 }

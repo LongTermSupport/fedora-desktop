@@ -107,10 +107,22 @@ type trust struct {
 // untrusted is a run that reads no config first: plain ssh and no credential helper.
 var untrusted = trust{ssh: plainSSH}
 
-// command is the one execx.Cmd this package starts git with: args run in dir under
-// hardening, with t's ssh as core.sshCommand, and only t's credential helpers.
-func command(dir string, t trust, args ...string) execx.Cmd {
-	pairs := append(slices.Clone(hardening), [2]string{"core.sshCommand", t.ssh}, [2]string{"credential.helper", credentialReset})
+// repoEnv are the variables that name the repository a git works in; command sets the first two
+// for a repository and removes all of them for nowhere, so neither the caller's environment nor
+// the checkout chooses another.
+var repoEnv = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE"}
+
+// command is the one execx.Cmd this package starts git with: args run in r's directory under
+// hardening, with t's ssh as core.sshCommand, and only t's credential helpers, pinned to r's git
+// directory and work tree (GIT_DIR, GIT_WORK_TREE, and core.worktree and core.bare in the
+// command scope), so no core.worktree, core.bare or .git file of the checkout's sends it to
+// another directory (repo.go).
+func command(r repo, t trust, args ...string) execx.Cmd {
+	pairs := slices.Clone(hardening)
+	if r.gitDir != "" {
+		pairs = append(pairs, [2]string{"core.worktree", r.workTree}, [2]string{"core.bare", "false"})
+	}
+	pairs = append(pairs, [2]string{"core.sshCommand", t.ssh}, [2]string{"credential.helper", credentialReset})
 	pairs = append(pairs, t.helpers...)
 	env := []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(len(pairs))}
 	for i, p := range pairs {
@@ -118,7 +130,14 @@ func command(dir string, t trust, args ...string) execx.Cmd {
 		env = append(env, "GIT_CONFIG_KEY_"+n+"="+p[0], "GIT_CONFIG_VALUE_"+n+"="+p[1])
 	}
 	env = append(env, hardeningEnv...)
-	return execx.Cmd{Name: gitProgram, Args: args, Dir: dir, Env: env}
+	c := execx.Cmd{Name: gitProgram, Args: args, Dir: r.dir, Env: env}
+	if r.gitDir == "" {
+		c.Unset = slices.Clone(repoEnv)
+		return c
+	}
+	c.Unset = slices.Clone(repoEnv[2:])
+	c.Env = append(c.Env, "GIT_DIR="+r.gitDir, "GIT_WORK_TREE="+r.workTree)
+	return c
 }
 
 // hostScopes are the config scopes the host's own files are read under.
@@ -177,9 +196,10 @@ func programKey(key string) bool {
 // configEntry is one line of git config --list --show-scope.
 type configEntry struct{ scope, key, value string }
 
-// repositoryConfig is every config entry git reads at dir, includes followed, in git's order.
-func (g *Git) repositoryConfig(ctx context.Context, dir string) ([]configEntry, error) {
-	res, err := g.run(ctx, dir, "config", "--list", "--show-scope", "-z", "--includes")
+// repositoryConfig is every config entry git reads at r, includes followed, in git's order.
+func (g *Git) repositoryConfig(ctx context.Context, r repo) ([]configEntry, error) {
+	dir := r.dir
+	res, err := g.runCmd(ctx, command(r, untrusted, "config", "--list", "--show-scope", "-z", "--includes"))
 	if err != nil {
 		return nil, err
 	}
@@ -279,15 +299,15 @@ func sshOptionAllowed(flag, value string) bool {
 	return false
 }
 
-// checked is what a program verb at dir may take from the host's own config (its ssh command
+// checked is what a program verb at r may take from the host's own config (its ssh command
 // and credential helpers), after refusing a repository whose own config names a program
 // (trustedSSH).
-func (g *Git) checked(ctx context.Context, dir string) (trust, error) {
-	entries, err := g.repositoryConfig(ctx, dir)
+func (g *Git) checked(ctx context.Context, r repo) (trust, error) {
+	entries, err := g.repositoryConfig(ctx, r)
 	if err != nil {
-		return trust{}, fmt.Errorf("could not read the git config of %s, so git will not run there: %w", dir, err)
+		return trust{}, fmt.Errorf("could not read the git config of %s, so git will not run there: %w", r.dir, err)
 	}
-	ssh, set, err := trustedSSH(dir, entries)
+	ssh, set, err := trustedSSH(r.dir, entries)
 	if err != nil {
 		return trust{}, err
 	}
@@ -297,13 +317,23 @@ func (g *Git) checked(ctx context.Context, dir string) (trust, error) {
 	return trust{ssh: ssh, helpers: hostHelpers(entries)}, nil
 }
 
-// checkedRun runs a verb that can start a program, once checked allows it.
+// checkedRun runs a verb that can start a program in the repository holding dir, once checked
+// allows it.
 func (g *Git) checkedRun(ctx context.Context, dir string, args ...string) (execx.Result, error) {
-	t, err := g.checked(ctx, dir)
+	r, err := within(dir)
 	if err != nil {
 		return execx.Result{}, err
 	}
-	return g.runCmd(ctx, command(dir, t, args...))
+	return g.checkedRunIn(ctx, r, args...)
+}
+
+// checkedRunIn is checkedRun in a repository already found.
+func (g *Git) checkedRunIn(ctx context.Context, r repo, args ...string) (execx.Result, error) {
+	t, err := g.checked(ctx, r)
+	if err != nil {
+		return execx.Result{}, err
+	}
+	return g.runCmd(ctx, command(r, t, args...))
 }
 
 // runCmd runs a command built by command, naming git's arguments in its error.

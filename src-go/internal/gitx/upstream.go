@@ -81,11 +81,15 @@ func (g *Git) HasUpstream(ctx context.Context, dir, branch string) (bool, error)
 // `git fetch`), never asking for a user name or password on the terminal: a fetch that needs
 // one fails instead of waiting.
 func (g *Git) FetchUpstream(ctx context.Context, dir string) error {
-	t, err := g.checked(ctx, dir)
+	r, err := within(dir)
 	if err != nil {
 		return err
 	}
-	c := command(dir, t, "fetch", "--quiet", uploadPackArg)
+	t, err := g.checked(ctx, r)
+	if err != nil {
+		return err
+	}
+	c := command(r, t, "fetch", "--quiet", uploadPackArg)
 	c.Env = append(c.Env, "GIT_TERMINAL_PROMPT=0")
 	_, err = g.runCmd(ctx, c)
 	return err

@@ -145,3 +145,20 @@ container 2.84.113).
   positive is gone through `checkoutpin.DockerfilePresent`.
 - [x] ✅ **Narrowing 2** (`project_checkout_path_seam`). Only `_test.go` files and `teamtest` are
   exempt; red on a production function taking `testing.TB`.
+
+## Review 3
+
+From [the third Phase A security review](subagent-reports/261201-phase-a-security-review-3.md);
+report: [subagent-reports/261201-sec-r3.md](subagent-reports/261201-sec-r3.md).
+
+- [x] ✅ **B1** (a checkout's `core.worktree`, `core.bare` or `.git` file sends the host's git
+  to any directory). Class "host git works in a directory a mounted checkout chose". `gitx` finds
+  the repository itself (`repo.go`; the writing verbs take exactly the directory named) and pins
+  `GIT_DIR` and `GIT_WORK_TREE`, with `core.worktree` and `core.bare` in the command scope; a
+  `.git` link is refused, a gitfile unless it is a linked worktree git made (the back link in the
+  main repository's `worktrees/<name>/gitdir`). `project_git_unhardened` now requires both pins
+  in the seam and flags a repository named or a built command's `Dir`/`Env`/`Unset` replaced
+  elsewhere in gitx (red on HEAD's seam and `FetchUnattended`); `ccy-host-git-unhardened` now
+  requires `--git-dir`/`--work-tree` (red on the seven launcher lines, all pinned). The real-git
+  test `TestRealGitIgnoresTheCheckoutsWorkTreeChoice` committed the second directory's file
+  without the pins. Left: a `.git` swapped for a link between the check and git's start.

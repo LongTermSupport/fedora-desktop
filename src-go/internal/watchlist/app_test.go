@@ -40,6 +40,8 @@ func newWorld(t *testing.T, rows ...string) *world {
 		t.Fatal(err)
 	}
 	writeFile(t, w.listPath(), oddHeader+strings.Join(rows, ""))
+	// Every verb that reaches a remote reads the git config first, and finds no program named.
+	w.fake.On([]string{"git", "config", "--list"}, ok(""))
 	// A clone writes a repository with an MIT LICENSE at its destination.
 	w.fake.OnFunc([]string{"git", "clone"}, func(c execx.Cmd) (execx.Result, error) {
 		dest := c.Args[len(c.Args)-1]
@@ -244,7 +246,7 @@ func TestSyncAddsAndClonesNewStars(t *testing.T) {
 	if g := entry(t, got, gamma); g.Licence != "NONE" || g.Reuse != "clean-room" {
 		t.Fatalf("gamma %+v", g)
 	}
-	wantClone := []string{"git", "clone", "--quiet", "https://github.com/example-org/beta", filepath.Join(w.root, "untracked", "starred-repos", "Apache-2.0", "example-org", "beta")}
+	wantClone := []string{"git", "clone", "--quiet", "--upload-pack=git-upload-pack", "https://github.com/example-org/beta", filepath.Join(w.root, "untracked", "starred-repos", "Apache-2.0", "example-org", "beta")}
 	if !w.ran(wantClone...) {
 		t.Fatalf("calls %v", w.fake.Calls())
 	}
@@ -363,14 +365,14 @@ func TestSyncUnshallowsAShallowClone(t *testing.T) {
 	if code := w.run("sync", alpha); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, w.err.String())
 	}
-	if w.out.String() != "unshallowed example-org/alpha\n" || !w.ran("git", "fetch", "--quiet", "--unshallow", "origin") {
+	if w.out.String() != "unshallowed example-org/alpha\n" || !w.ran("git", "fetch", "--quiet", "--upload-pack=git-upload-pack", "--unshallow", "origin") {
 		t.Fatalf("out %q, calls %v", w.out.String(), w.fake.Calls())
 	}
 	w = newWorld(t, mitRow(alpha, "new", "-"))
 	w.cloneAt(t, alpha, "MIT", "new")
 	w.fetchesOK(shaA)
 	w.fake.On([]string{"git", "rev-parse", "--is-shallow-repository"}, ok("true\n"))
-	w.fake.On([]string{"git", "fetch", "--quiet", "--unshallow"}, refuse("fatal: unable to access"))
+	w.fake.On([]string{"git", "fetch", "--quiet", "--upload-pack=git-upload-pack", "--unshallow"}, refuse("fatal: unable to access"))
 	if code := w.run("sync", alpha); code != term.ExitFailure || !strings.Contains(w.err.String(), "unshallow") || w.ran("git", "merge") {
 		t.Fatalf("exit %d, err %q", code, w.err.String())
 	}
@@ -536,7 +538,7 @@ func TestAddReadsTheLicenceAndClones(t *testing.T) {
 	if b != want {
 		t.Fatalf("beta %+v", b)
 	}
-	if !w.ran("git", "clone", "--quiet", "https://github.com/example-org/beta", filepath.Join(w.root, "untracked", "starred-repos", "MPL-2.0", "example-org", "beta")) {
+	if !w.ran("git", "clone", "--quiet", "--upload-pack=git-upload-pack", "https://github.com/example-org/beta", filepath.Join(w.root, "untracked", "starred-repos", "MPL-2.0", "example-org", "beta")) {
 		t.Fatalf("calls %v", w.fake.Calls())
 	}
 }

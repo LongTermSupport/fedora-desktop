@@ -2,8 +2,10 @@ package gitx
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -165,7 +167,11 @@ func TestRealGitOverridesHoldWithoutTheCheck(t *testing.T) {
 		{"commit", "--quiet", "--allow-empty", "--message", "unsigned"},
 		{"log", "--first-parent", "-z", "--format=%H", "signed"},
 	} {
-		if _, err := g.runCmd(ctx, command(checkout, untrusted, args...)); err != nil {
+		r, err := within(checkout)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.runCmd(ctx, command(r, untrusted, args...)); err != nil {
 			t.Fatalf("git %v: %v (ran %q)", args, err, ranPrograms(t, ran))
 		}
 	}
@@ -190,5 +196,188 @@ func TestRealGitRefusesACheckoutFilter(t *testing.T) {
 	}
 	if got := ranPrograms(t, ran); got != "" {
 		t.Fatalf("host git ran programs the checkout names: %q", got)
+	}
+}
+
+// redirectScene is a checkout with one committed file, and beside it a second directory holding
+// a file the checkout's git must never stage, as a host folder a container would point it at.
+func redirectScene(t *testing.T) (g *Git, p upstreamPair, checkout, elsewhere string) {
+	t.Helper()
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	root := t.TempDir()
+	g = New(execx.OS{})
+	p = upstreamPair{g: g}
+	checkout, elsewhere = filepath.Join(root, "checkout"), filepath.Join(root, "elsewhere")
+	p.git(t, root, "init", "--quiet", "--initial-branch", "main", checkout)
+	p.commit(t, checkout, "first")
+	p.git(t, checkout, "config", "user.name", "t")
+	p.git(t, checkout, "config", "user.email", "t@example.com")
+	if err := os.Mkdir(elsewhere, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(elsewhere, "hostkey"), []byte("host secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return g, p, checkout, elsewhere
+}
+
+// committedNames is the names in HEAD's tree at checkout, read by the test's own git.
+func committedNames(t *testing.T, g *Git, checkout string) string {
+	t.Helper()
+	res, err := g.run(context.Background(), checkout, "ls-tree", "--name-only", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(res.Stdout))
+}
+
+// Review 3 B1, red before the pins: a checkout's core.worktree (absolute, or relative to .git)
+// sent status, add and commit to another directory, whose file landed in the checkout's objects.
+// Pinned, git sees and commits the checkout alone, and core.bare cannot turn the tree off.
+func TestRealGitIgnoresTheCheckoutsWorkTreeChoice(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		key   string
+		value func(elsewhere string) string
+	}{
+		{"absolute core.worktree", "core.worktree", func(e string) string { return e }},
+		{"relative core.worktree", "core.worktree", func(string) string { return "../../elsewhere" }},
+		{"core.bare", "core.bare", func(string) string { return "true" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, p, checkout, elsewhere := redirectScene(t)
+			ctx := context.Background()
+			p.git(t, checkout, "config", tc.key, tc.value(elsewhere))
+			if err := os.WriteFile(filepath.Join(checkout, "mine"), []byte("mine\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			paths, err := g.ChangedPaths(ctx, checkout)
+			if err != nil || !slices.Equal(paths, []string{"mine"}) {
+				t.Fatalf("changed paths %q, %v; want only the checkout's own", paths, err)
+			}
+			top, err := g.TopLevel(ctx, checkout)
+			if err != nil || top != checkout {
+				t.Fatalf("top level %q, %v; want %s", top, err, checkout)
+			}
+			if err := g.CommitAll(ctx, checkout, "second"); err != nil {
+				t.Fatal(err)
+			}
+			if got := committedNames(t, g, checkout); got != "first\nmine" {
+				t.Fatalf("HEAD holds %q, want first and mine only (never elsewhere's hostkey)", got)
+			}
+		})
+	}
+}
+
+// A .git that is a gitfile naming another repository, or a link to one, is refused before git
+// runs: git would follow either to a directory the checkout chose.
+func TestRealGitRefusesARedirectingDotGit(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		plant func(t *testing.T, dotGit, other string)
+	}{
+		{"gitfile", func(t *testing.T, dotGit, other string) {
+			t.Helper()
+			if err := os.WriteFile(dotGit, []byte("gitdir: "+other+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"link", func(t *testing.T, dotGit, other string) {
+			t.Helper()
+			if err := os.Symlink(other, dotGit); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) { refusesRedirect(t, tc.plant) })
+	}
+}
+
+// refusesRedirect plants a .git by plant in a folder beside a second repository, and holds that
+// status, commit and the project probe refuse it, and that neither the other repository nor the
+// folder beside got anything.
+func refusesRedirect(t *testing.T, plant func(t *testing.T, dotGit, other string)) {
+	t.Helper()
+	g, p, checkout, elsewhere := redirectScene(t)
+	ctx := context.Background()
+	other := filepath.Join(filepath.Dir(checkout), "other")
+	p.git(t, filepath.Dir(checkout), "init", "--quiet", "--initial-branch", "main", other)
+	victim := filepath.Join(filepath.Dir(checkout), "victim")
+	if err := os.Mkdir(victim, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	plant(t, filepath.Join(victim, ".git"), filepath.Join(other, ".git"))
+	if err := os.WriteFile(filepath.Join(victim, "planted"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.ChangedPaths(ctx, victim); !errors.Is(err, ErrRepositoryRedirect) {
+		t.Fatalf("status: %v, want ErrRepositoryRedirect", err)
+	}
+	if err := g.CommitAll(ctx, victim, "x"); !errors.Is(err, ErrRepositoryRedirect) {
+		t.Fatalf("commit: %v, want ErrRepositoryRedirect", err)
+	}
+	if _, err := g.ProjectHere(ctx, victim); !errors.Is(err, ErrRepositoryRedirect) {
+		t.Fatalf("project here: %v, want ErrRepositoryRedirect", err)
+	}
+	if _, err := g.run(ctx, other, "rev-parse", "--verify", "--quiet", "HEAD"); err == nil {
+		t.Fatal("the other repository got a commit")
+	}
+	if names, err := os.ReadDir(elsewhere); err != nil || len(names) != 1 {
+		t.Fatalf("elsewhere changed: %v %v", names, err)
+	}
+}
+
+// A linked worktree git made is followed, and pinned to its own git directory; a gitfile that
+// names a worktrees directory whose back link is another worktree's is refused.
+func TestRealGitLinkedWorktree(t *testing.T) {
+	g, p, checkout, _ := redirectScene(t)
+	ctx := context.Background()
+	wt := filepath.Join(filepath.Dir(checkout), "wt")
+	p.git(t, checkout, "worktree", "add", "--quiet", "-b", "side", wt)
+	if err := os.WriteFile(filepath.Join(wt, "side"), []byte("side\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.CommitAll(ctx, wt, "on side"); err != nil {
+		t.Fatal(err)
+	}
+	branch, on, err := g.Branch(ctx, wt)
+	if err != nil || !on || branch != "side" {
+		t.Fatalf("branch %q %v %v", branch, on, err)
+	}
+	if got := committedNames(t, g, wt); got != "first\nside" {
+		t.Fatalf("side holds %q", got)
+	}
+	if got := committedNames(t, g, checkout); got != "first" {
+		t.Fatalf("main holds %q", got)
+	}
+	fake := filepath.Join(filepath.Dir(checkout), "fake")
+	if err := os.Mkdir(fake, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	gitfile := "gitdir: " + filepath.Join(checkout, ".git", "worktrees", "wt") + "\n"
+	if err := os.WriteFile(filepath.Join(fake, ".git"), []byte(gitfile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.ChangedPaths(ctx, fake); !errors.Is(err, ErrRepositoryRedirect) || !strings.Contains(err.Error(), "not this worktree") {
+		t.Fatalf("a borrowed worktree gitdir: %v", err)
+	}
+}
+
+// A directory below the top finds the repository as git would, and one in no repository is
+// git's own refusal.
+func TestRealGitFindsTheTopFromBelow(t *testing.T) {
+	g, _, checkout, elsewhere := redirectScene(t)
+	ctx := context.Background()
+	sub := filepath.Join(checkout, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	top, err := g.TopLevel(ctx, sub)
+	if err != nil || top != checkout {
+		t.Fatalf("top %q %v", top, err)
+	}
+	if in, err := g.ProjectHere(ctx, elsewhere); err != nil || in {
+		t.Fatalf("elsewhere in a project: %v %v", in, err)
 	}
 }

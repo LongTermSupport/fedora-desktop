@@ -456,7 +456,7 @@ check_ccy_gitignore_safety() {
     # and .last-launch.conf possibly tracked. A gate that cannot run must never
     # report a pass; that is the whole point of it existing.
     local tracked_files
-    if ! tracked_files=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files .claude/ccy 2>&1); then
+    if ! tracked_files=$(git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files .claude/ccy 2>&1); then
         print_error "Could not check for tracked files in .claude/ccy"
         echo "" >&2
         echo "git said: ${tracked_files:-"(no output)"}" >&2
@@ -668,13 +668,13 @@ check_dockerfile_gitignored() {
     fi
 
     # Check if Dockerfile is tracked
-    if git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files --error-unmatch .claude/ccy/Dockerfile >/dev/null 2>&1; then
+    if git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files --error-unmatch .claude/ccy/Dockerfile >/dev/null 2>&1; then
         # Dockerfile is tracked - all good!
         return 0
     fi
 
     # Check if Dockerfile is gitignored
-    if git -c core.fsmonitor=false -c core.hooksPath=/dev/null check-ignore -q .claude/ccy/Dockerfile 2>/dev/null; then
+    if git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null check-ignore -q .claude/ccy/Dockerfile 2>/dev/null; then
         # Dockerfile exists but is gitignored - WARN but don't fail
         echo "" >&2
         echo -e "${COLOR_YELLOW}════════════════════════════════════════════════════════════════════════════════${COLOR_RESET}" >&2

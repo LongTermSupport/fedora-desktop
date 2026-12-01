@@ -7,7 +7,11 @@ import "context"
 // harden.go); set is false when no config names one. A repository whose own config names a
 // program or another ssh command is refused, as is a config git cannot read.
 func (g *Git) SSHCommand(ctx context.Context, dir string) (string, bool, error) {
-	entries, err := g.repositoryConfig(ctx, dir)
+	r, err := within(dir)
+	if err != nil {
+		return "", false, err
+	}
+	entries, err := g.repositoryConfig(ctx, r)
 	if err != nil {
 		return "", false, err
 	}
@@ -19,14 +23,18 @@ func (g *Git) SSHCommand(ctx context.Context, dir string) (string, bool, error) 
 // askpass program, and stdin is /dev/null. A checkout whose own config names a program is
 // refused first.
 func (g *Git) FetchUnattended(ctx context.Context, dir, sshCommand string) error {
-	t, err := g.checked(ctx, dir)
+	r, err := within(dir)
+	if err != nil {
+		return err
+	}
+	t, err := g.checked(ctx, r)
 	if err != nil {
 		return err
 	}
 	t.ssh = sshCommand
-	c := command(dir, t, "-c", "core.askPass=", "fetch", "--quiet", uploadPackArg)
+	c := command(r, t, "-c", "core.askPass=", "fetch", "--quiet", uploadPackArg)
 	c.Env = append(c.Env, "GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=never", "GIT_SSH_COMMAND="+sshCommand)
-	c.Unset = []string{"GIT_ASKPASS", "SSH_ASKPASS"}
+	c.Unset = append(c.Unset, "GIT_ASKPASS", "SSH_ASKPASS")
 	_, err = g.runCmd(ctx, c)
 	return err
 }
