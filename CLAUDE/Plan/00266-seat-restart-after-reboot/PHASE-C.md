@@ -32,9 +32,10 @@ takes its PATH from the runtime env file each start writes (below), and passes n
 container therefore needs that user logged in to Claude once, interactively, inside the
 container. The host's per-session token pool does not reach it.
 
-**Finding the claude command (checked in `unit.go:92`; the install fact is from a team seat's
-own check in a project's containers):** the unit's PATH is fixed:
-`~/.local/bin:/usr/local/bin:/usr/bin:/bin`. In some containers, claude is an npm package
+**Finding the claude command (history: the install fact is from a team seat's own check in a
+project's containers):** before Plan 00265 R77 the unit's PATH was fixed:
+`~/.local/bin:/usr/local/bin:/usr/bin:/bin`. It now comes from the runtime env file (Sign-in,
+above); whether that PATH reaches an nvm install is not checked here. In some containers, claude is an npm package
 under nvm (`~/.nvm/versions/node/<version>/bin/claude`), and `~/.bashrc` loads nvm only in an
 interactive shell. That container's own launchers source `nvm.sh` themselves. So a seat unit
 there finds neither `claude` nor the `node` it runs on. This already breaks
