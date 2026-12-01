@@ -1,88 +1,93 @@
 """Tests for _lightning-local-build-manifest-check.py, run as the deploy runs it (a subprocess).
 
-Run: pytest -q CLAUDE/Plan/00276-lightning-local-build/test_lightning_manifest_check.py
+Run from this folder: python3 -m unittest test_lightning_manifest_check
 """
 
 import json
 import subprocess
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 
-CHECKER = Path(__file__).with_name("_lightning-local-build-manifest-check.py")
+CHECKER = Path(__file__).resolve().with_name("_lightning-local-build-manifest-check.py")
 URL = "https://github.com/lightning-matrix/lightning.git"
 SHA = "58b90b7e7b0aaa343a7066c9ee8059d20932c279"
 
 
-def run(args: list[str], stdin: str = "") -> subprocess.CompletedProcess[str]:
+def run(args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-I", str(CHECKER), *args],
-        input=stdin,
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         check=False,
     )
 
 
-def manifest(sources: list[object], name: str = "lightning") -> str:
-    return json.dumps(
-        {
-            "modules": [
-                "shared/x.json",
-                {"name": "dep", "sources": []},
-                {"name": name, "sources": sources},
-            ]
-        }
-    )
+class ManifestCheckTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._dir = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._dir.name)
 
+    def tearDown(self) -> None:
+        self._dir.cleanup()
 
-def test_manifest_accepts_one_git_source_at_the_commit() -> None:
-    res = run(
-        ["manifest", URL, SHA],
-        manifest(
+    def check(
+        self, sources: list[object], name: str = "lightning"
+    ) -> subprocess.CompletedProcess[str]:
+        parsed = self.tmp / "show-manifest.json"
+        parsed.write_text(
+            json.dumps(
+                {
+                    "modules": [
+                        "shared/x.json",
+                        {"name": "dep", "sources": []},
+                        {"name": name, "sources": sources},
+                    ]
+                }
+            )
+        )
+        return run(["manifest", URL, SHA, str(parsed)])
+
+    def test_accepts_one_git_source_at_the_commit(self) -> None:
+        res = self.check(
             [{"type": "git", "url": URL, "commit": SHA}, {"type": "file", "path": "x"}]
-        ),
-    )
-    assert res.returncode == 0, res.stderr
-    assert SHA in res.stdout
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn(SHA, res.stdout)
+
+    def test_refuses_a_leftover_tag(self) -> None:
+        res = self.check([{"type": "git", "url": URL, "commit": SHA, "tag": "v0.10.7"}])
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("expected", res.stderr)
+
+    def test_refuses_another_commit(self) -> None:
+        self.assertEqual(
+            self.check([{"type": "git", "url": URL, "commit": "0" * 40}]).returncode, 1
+        )
+
+    def test_refuses_a_missing_lightning_module(self) -> None:
+        res = self.check([], name="other")
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("found 0", res.stderr)
+
+    def test_refuses_two_git_sources(self) -> None:
+        src = {"type": "git", "url": URL, "commit": SHA}
+        self.assertEqual(self.check([src, src]).returncode, 1)
+
+    def test_crates_returns_the_upstream_checkers_status(self) -> None:
+        ok = self.tmp / "ok.py"
+        ok.write_text("import sys\nsys.exit(0 if len(sys.argv) == 3 else 9)\n")
+        bad = self.tmp / "bad.py"
+        bad.write_text("import sys\nsys.exit(4)\n")
+        self.assertEqual(run(["crates", str(ok), "lock", "list"]).returncode, 0)
+        self.assertEqual(run(["crates", str(bad), "lock", "list"]).returncode, 4)
+
+    def test_bad_usage_exits_2(self) -> None:
+        self.assertEqual(run(["nonsense"]).returncode, 2)
+        self.assertEqual(run(["manifest", URL, SHA]).returncode, 2)
 
 
-def test_manifest_refuses_a_leftover_tag() -> None:
-    res = run(
-        ["manifest", URL, SHA],
-        manifest([{"type": "git", "url": URL, "commit": SHA, "tag": "v0.10.7"}]),
-    )
-    assert res.returncode == 1
-    assert "expected" in res.stderr
-
-
-def test_manifest_refuses_another_commit() -> None:
-    res = run(
-        ["manifest", URL, SHA],
-        manifest([{"type": "git", "url": URL, "commit": "0" * 40}]),
-    )
-    assert res.returncode == 1
-
-
-def test_manifest_refuses_a_missing_lightning_module() -> None:
-    res = run(["manifest", URL, SHA], manifest([], name="other"))
-    assert res.returncode == 1
-    assert "found 0" in res.stderr
-
-
-def test_manifest_refuses_two_git_sources() -> None:
-    src = {"type": "git", "url": URL, "commit": SHA}
-    res = run(["manifest", URL, SHA], manifest([src, src]))
-    assert res.returncode == 1
-
-
-def test_crates_returns_the_upstream_checkers_status(tmp_path: Path) -> None:
-    ok = tmp_path / "ok.py"
-    ok.write_text("import sys\nsys.exit(0 if len(sys.argv) == 3 else 9)\n")
-    bad = tmp_path / "bad.py"
-    bad.write_text("import sys\nsys.exit(4)\n")
-    assert run(["crates", str(ok), "lock", "list"]).returncode == 0
-    assert run(["crates", str(bad), "lock", "list"]).returncode == 4
-
-
-def test_bad_usage_exits_2() -> None:
-    assert run(["nonsense"]).returncode == 2
+if __name__ == "__main__":
+    unittest.main()

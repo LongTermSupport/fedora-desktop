@@ -1,8 +1,9 @@
 #!/usr/bin/env -S python3 -I
 """Checks for deploy.bash (Plan 00276), run on the host while it builds Lightning.
 
-  manifest <url> <commit>          stdin is `flatpak-builder --show-manifest` JSON; the lightning
-                                   module must have exactly one git source, <url> at <commit>.
+  manifest <url> <commit> <json>   <json> holds `flatpak-builder --show-manifest` output; the
+                                   lightning module must have exactly one git source, <url> at
+                                   <commit>.
   crates <checker> <lock> <list>   runs the upstream commit's own crate-list checker on its
                                    Cargo.lock and crate list (the Flatpak build is offline).
 
@@ -12,10 +13,11 @@ Exits 1 naming what differs, 2 on bad usage. Tests: test_lightning_manifest_chec
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 
-def check_manifest(url: str, commit: str) -> int:
-    manifest = json.loads(sys.stdin.read())
+def check_manifest(url: str, commit: str, parsed: str) -> int:
+    manifest = json.loads(Path(parsed).read_text(encoding="utf-8"))
     mods = [
         m
         for m in manifest["modules"]
@@ -45,8 +47,8 @@ def check_crates(checker: str, lock: str, crate_list: str) -> int:
 
 def main() -> int:
     args = sys.argv[1:]
-    if len(args) == 3 and args[0] == "manifest":
-        return check_manifest(args[1], args[2])
+    if len(args) == 4 and args[0] == "manifest":
+        return check_manifest(args[1], args[2], args[3])
     if len(args) == 4 and args[0] == "crates":
         return check_crates(args[1], args[2], args[3])
     print(__doc__, file=sys.stderr)

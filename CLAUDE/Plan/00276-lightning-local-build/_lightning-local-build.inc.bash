@@ -200,7 +200,7 @@ llb_write_manifest() {
     mkdir -p "${llbManifestDir}"
     git -C "${llbSrcGit}" show "${llbSha}:${llbCrateListName}" >"${llbManifestDir}/${llbCrateListName}"
     git -C "${llbSrcGit}" show "${llbSha}:${llbManifestName}" >"${llbManifestDir}/upstream.yaml"
-    tmp="${llbManifestDir}/.${llbManifestName}.tmp"
+    tmp="$(mktemp "${llbManifestDir}/.${llbManifestName}.XXXXXX")"
     awk -v url="${llbUpstreamUrl}" -v sha="${llbSha}" '
         /^  - name: / { inMod = ($0 == "  - name: lightning"); skipping = 0 }
         skipping && /^        / { next }
@@ -230,9 +230,9 @@ llb_builder() {
 }
 
 llb_check_manifest() {
-    local parsed
-    parsed="$(llb_builder --show-manifest "${llbManifestDir}/${llbManifestName}")"
-    "${llbChecker}" manifest "${llbUpstreamUrl}" "${llbSha}" <<<"${parsed}"
+    local parsed="${llbManifestDir}/show-manifest.json"
+    llb_builder --show-manifest "${llbManifestDir}/${llbManifestName}" >"${parsed}"
+    "${llbChecker}" manifest "${llbUpstreamUrl}" "${llbSha}" "${parsed}"
 }
 
 # The crate list must match Cargo.lock, or the offline cargo build fails an hour in. The
@@ -310,7 +310,7 @@ llb_sync_overrides() {
     fi
     if [[ ! -e "${llbUserOverride}" ]]; then
         mkdir -p "$(dirname "${llbUserOverride}")"
-        tmp="${llbUserOverride}.tmp"
+        tmp="$(mktemp "${llbUserOverride}.XXXXXX")"
         cp "${llbSystemOverride}" "${tmp}"
         if ! cmp -s "${llbSystemOverride}" "${tmp}"; then
             llb_fail "[FAIL] the copy of ${llbSystemOverride} does not match it"
