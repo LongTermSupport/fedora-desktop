@@ -20,11 +20,11 @@ slice's limit the kernel picks across containers; D1 and Q1 cover that case.
   **Gap 1:** one container may take the whole slice budget, so one runaway starves every other
   session before anything is killed.
 
-- **`--memory-reservation` is `memory.low`, not a throttle** (docs/ccy.md:1304-1306;
+- **`--memory-reservation` is `memory.low`, not a throttle** (docs/ccy.md:1313-1315;
   Plan 00263's RESULTS-ccy-caps.md). `agents.slice` sets no `MemoryLow`, so the child's
   `memory.low` protects nothing (review N5; Q4).
 
-- **The slice.** `files/home/.config/systemd/user/agents.slice.j2:10-11` sets `MemoryMax` and
+- **The slice.** `files/home/.config/systemd/user/agents.slice.j2:12-13` sets `MemoryMax` and
   `MemoryHigh` from facts that Plan 00274's helper (`helpers/agents_slice/`) works out in the
   play's `pre_tasks` ("Work Out The Agents Slice Memory Caps", `playbooks/imports/play-claude-yolo.yml`).
   Plan 00274 owns the slice's size (the desktop/headless reserve); this plan only divides it.
@@ -46,9 +46,9 @@ slice's limit the kernel picks across containers; D1 and Q1 cover that case.
   and `session.slice` to this plan (Q5, D2b). The system unit `user@.service` was already
   handled by `playbooks/imports/play-systemd-user-tweaks.yml:116-134` and `:155-216`. The same
   play says the user manager has no `user.slice` (`:132-134`, pinned by
-  `scripts/test-ccy-container-limits.bash:258`).
+  `scripts/test-ccy-container-limits.bash:260`).
 
-- **The swap kill** stays (`play-systemd-user-tweaks.yml:138`, docs/ccy.md:1302):
+- **The swap kill** stays (`play-systemd-user-tweaks.yml:138`, docs/ccy.md:1310-1311):
   `ManagedOOMSwap=kill` on `-.slice`. Past the swap limit, systemd-oomd kills the candidate
   cgroup using the most swap, and a ccy container's cgroup can be that candidate. oomd kills a
   **whole cgroup**, which for a ccy container is the whole session. **Gap 2:** nothing stops
@@ -218,7 +218,7 @@ On a desktop, `app.slice` holds the owner's apps (GNOME launches each in its own
 `app-*.scope`) and the host `cc` seats. `session.slice` holds session services such as
 PipeWire and portals. In each, oomd kills the leaf cgroup with the most reclaim once the
 slice's PSI "full" is over 80% for 20 s. That can be a whole `cc` seat or a desktop app, even
-with RAM still free (the false positives listed at `play-systemd-user-tweaks.yml:80-106`).
+with RAM still free (the false positives listed at `play-systemd-user-tweaks.yml:58-76`).
 
 | Slice           | (a) override to `auto`                                                                      | (b) keep oomd, mark `cc` seat scopes `ManagedOOMPreference=avoid`                                                                        | (c) leave as is                                      | Recommended                                                                                    |
 | --------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
