@@ -552,6 +552,9 @@ func (r *restoreRun) record(ctx context.Context, rec registry.Record, file strin
 		// restore's to set going: whoever started it is driving it, and an entry an earlier
 		// restore this boot made for it is kept as it is.
 		a.sayf("skip %s: already running.\n", rec.Name)
+		if r.dryRun {
+			r.ifGone(rec, file)
+		}
 		if id, convErr := conversation.For(rec, conversation.Here(a.Getenv)); convErr == nil {
 			entry.Resume = id
 		}
@@ -600,6 +603,18 @@ func (r *restoreRun) record(ctx context.Context, rec registry.Record, file strin
 	}
 	r.started++
 	r.entries = append(r.entries, entry)
+}
+
+// ifGone is a dry run's word on a running session (Plan 00265 R13): what the next restore would
+// do were the session gone, as planRestore judges it, in a stopped record's words. It counts no
+// failure: this run starts nothing for a running session.
+func (r *restoreRun) ifGone(rec registry.Record, file string) {
+	plan := r.app.planRestore(rec, file)
+	if plan.why != "" {
+		r.app.sayf("if it were not running, restore could not start %s: %s\n", rec.Name, plan.sentence)
+		return
+	}
+	r.app.sayf("if it were not running, restore would start %s.\n", wouldStart(rec, plan.start.Fresh))
 }
 
 // wouldStart is a dry run's words for a record (Plan 00265 R89, R90): the session, where, whether

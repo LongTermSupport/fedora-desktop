@@ -1113,7 +1113,24 @@ before the move to v2. Filled in as causes are found.
 - **Seen:** the devops seat, home dev VM, 2026-11-25.
 - **What:** for a live session, what the next restore will do cannot be checked.
 - **Reproduce:** `ccy-sessions restore --dry-run` while the session runs.
-- **Severity:** high. **Issue:** TBF. **State:** open.
+- **Cause:** `restoreRun.record` (`internal/sessions/restore.go`) returns at "already running"
+  before it plans the record, in a dry run as in a real one, so nothing about the record is
+  judged.
+- **Decided behaviour:** a real restore is unchanged (a running session is skipped, its
+  manifest entry kept). A dry run still says `skip <name>: already running.`, then plans the
+  record as if the session were gone and says what the next restore would do, in the words of a
+  stopped record's dry run (R89, R90: where, whether it resumes, its teams by name, no seat and no
+  command line): `if it were not running, restore would start <name> in <dir>, resuming its conversation, on team <team>.` A record the restore could not start says
+  `if it were not running, restore could not start <name>: <why>`. Neither counts as a failure of
+  this run, which starts nothing for a running session. `restore --check` stays the full
+  unattended judgement (tokens, compose, engine).
+- **Defence Before Fix:** class "a dry run that reports a skip without judging what it skipped".
+  No analyzer can tell a skip that should be judged from one that should not (no-restore, out of
+  scope); it is a behaviour of one flow, held by its test
+  (`TestADryRunSaysWhatItWouldDoForARunningSession`). No rule.
+- **Severity:** high. **Issue:** TBF. **State:** fixed on v2-smoke as decided
+  (`restoreRun.ifGone`; report subagent-reports/261201-r13-r16.md). Live check owed: a dry run on
+  the dev VM while its sessions run.
 
 ## R14: presence proves nothing
 

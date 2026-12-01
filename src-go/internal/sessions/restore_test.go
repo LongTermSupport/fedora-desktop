@@ -433,6 +433,42 @@ func TestADryRunNamesTheTeamsAndNoSeat(t *testing.T) {
 	lacks(t, "dry run", h.stderr(), "2@lts", "--token")
 }
 
+// Plan 00265 R13: a dry run says what the next restore would do for a running session, as if it
+// were gone, in a stopped record's words; a record it could not start is named with why. Neither
+// is a failure of this run, and nothing is started.
+func TestADryRunSaysWhatItWouldDoForARunningSession(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	a := realDir(t, h, "a")
+	rec := registry.Record{Name: "ccy-a", Dir: a, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true}
+	rec.Args = []string{"--teams", "2@lts"}
+	record(t, h, rec)
+	record(t, h, registry.Record{Name: "ccy-gone", Dir: filepath.Join(a, "missing"), Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	h.sessions("ccy-a 0 "+a, "ccy-gone 0 "+a)
+	exitCodeIs(t, h.run("restore", "--dry-run"), 0, h)
+	contains(t, "dry run", h.stderr(), "skip ccy-a: already running.\n",
+		"if it were not running, restore would start ccy-a in "+a+", resuming its conversation, on team lts.\n",
+		"skip ccy-gone: already running.\n",
+		"if it were not running, restore could not start ccy-gone: its directory no longer exists: "+filepath.Join(a, "missing"),
+		"ccy session restore: 0 started, 0 failed.\n")
+	lacks(t, "dry run", h.stderr(), "2@lts")
+	if len(startedSessions(h)) != 0 {
+		t.Fatal("a dry run starts nothing")
+	}
+}
+
+// A real restore of a running session plans nothing and says only that it is running.
+func TestARealRestoreOfARunningSessionSaysOnlyItIsRunning(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	a := realDir(t, h, "a")
+	record(t, h, registry.Record{Name: "ccy-a", Dir: a, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	h.sessions("ccy-a 0 " + a)
+	exitCodeIs(t, h.run("restore"), 0, h)
+	contains(t, "real run", h.stderr(), "skip ccy-a: already running.\n")
+	lacks(t, "real run", h.stderr(), "if it were not running")
+}
+
 // --check judges a marked never-run record restorable, so the self-update cycle's
 // unrestorable-sessions hold does not fire for it; an unmarked one is unrestorable.
 func TestRestoreCheckJudgesAMarkedNeverRunRecordRestorable(t *testing.T) {

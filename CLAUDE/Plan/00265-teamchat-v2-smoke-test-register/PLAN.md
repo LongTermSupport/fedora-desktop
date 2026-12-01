@@ -81,7 +81,7 @@ the coordinator's worker restarts.
 
 - [ ] 🔄 **Task 3.1** (U7): R14: presence reflects a live link. Merged (b1d62a0e0); live proof
   owed.
-- [ ] ⬜ **Task 3.3**: R13, R15, R16.
+- [ ] 🔄 **Task 3.3**: R13, R15, R16. R13 fixed on v2-smoke (live check owed).
 - [ ] ⬜ **Task 3.2**: R19 (#424), R20.
 
 ### Phase 4: owner requirements met on the way
