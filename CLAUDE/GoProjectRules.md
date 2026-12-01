@@ -4495,10 +4495,16 @@ not). Green: both lists hold the four names.
 chooses the session image, so it is a name of the class too: `checkoutpin` pins it
 (`KindDockerfile`, `ccy-teams internal checkout-pin dockerfile`). Red on the tree: one site,
 `internal/ccylaunch/inrepo.go:64`, the prelude's presence list spelling it; the fixture's
-`customDockerfile` `want` line failed until the name joined the list. Green: the list uses
-`checkoutpin.Dockerfile`. A use of another package's constant (`checkoutpin.Mounts`) is now
-judged as a use of a local one always was, where the constant is written, not at each use: the
-rule named the owner's constant as its own fix and then flagged it (fixture `present`).
+`customDockerfile` `want` line failed until the name joined the list.
+
+**Review 2: the owner's constants are reported at each use.** Treating every other package's
+constant as reported where it is written let `checkoutpin.ReadFile(dir, checkoutpin.Mounts)`
+read a pinned file with no digest check, unflagged, since `internal/checkoutpin` is not judged.
+A constant of a judged package is still reported where it is written; one of `checkoutpin` is
+reported at each use outside it. The original false positive (the launcher's in-repo check
+naming `checkoutpin.Dockerfile` for an `Lstat`) is removed by giving that question its own
+answer, `checkoutpin.DockerfilePresent`, which names nothing. **Red:** the fixture's `present`
+and `Bypass` (the raw read). **Green:** the fixture's `Presence`, and the tree.
 
 **Not caught.** A name built at run time, a path joined from pieces each only part of a name
 (`".claude", "ccy", "mounts"`), a file found by listing a directory.
@@ -4583,10 +4589,28 @@ seam, a verb through it, another program, a test file, a `Cmd` of another packag
 test `gitx/harden_real_test.go` failed on the same tree: the checkout's fsmonitor ran eight times
 on the reads and its pre-commit hook refused the commit. Green: every git is built by `command`.
 
-**Not caught.** A `Cmd` whose `Name` is set after it is built, or git run under another name (a
-path to it, a shell).
+**Review 2 (S3): the check is a read, so the hardening must not need it.** The container can
+write the config between `checked`'s read and git's own. Every key with a fixed name that starts
+a program (signing and `log.showSignature` through `gpg.*.program`, `core.alternateRefsCommand`,
+the editors, the pager, submodules, auto gc, every remote helper by `protocol.allow`) is now an
+override in `command`; credential helpers are reset and only the host's own named again after
+the reset; the remote verbs pass `--upload-pack` on their own command line. What no override
+reaches is a driver of the checkout's naming (`filter.<driver>.*`, chosen by an attribute that
+`.git/info/attributes` sets above any command line); only status, add, commit and merge reach
+one, and they stay behind the check, the one residual. So the rule also flags, inside `gitx`, a
+verb of `checkedVerbs` (index, checkout and remote verbs) given to `g.run`, or given to
+`command` by a function that never calls `g.checked`, and git arguments it cannot read (a spread
+slice, a variable before the verb). **Red:** the fixture's `Add`, `Commit` (the verb behind `-c`
+pairs, as `CommitAll` ran its commit through `g.run`), `FetchBare`, `Any` and `Named`; the
+real-git test `TestRealGitOverridesHoldWithoutTheCheck` ran the planted gpg and alternate-refs
+programs on the old hardening. **Green:** the tree, and the same test.
 
-**How to fix.** `command(dir, ssh, args...)` through `g.runCmd`, or `g.run` and `g.checkedRun`.
+**Not caught.** A `Cmd` whose `Name` is set after it is built, or git run under another name (a
+path to it, a shell); a `checked` whose answer is ignored; which config keys start a program
+(held by gitx's tests, not this rule).
+
+**How to fix.** `command(dir, t, args...)` through `g.runCmd`, or `g.run` and `g.checkedRun`, the
+verb a constant.
 
 ### project_checkout_path_seam
 
@@ -4599,8 +4623,10 @@ class too narrow, by file name). The class is "host code acts on a path in a con
 checkout without the `checkoutpin` or `os.Root` seam".
 
 **What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, not
-`internal/checkoutpin`, not test files, not a function that takes a `*testing.T`, `*B`, `*F` or a
-`testing.TB`, which is a fake machine's helper such as `teamtest`'s), a call of `os.ReadFile`,
+`internal/checkoutpin`, not test files, not `internal/teams/teamtest`, the fake machine the teams
+tests run on; review 2 narrowed this from "any function taking a testing type", which reached
+production code by signature: fixture `front.PlantSeat` and `PlantWith` are red, `teamtest` is
+green), a call of `os.ReadFile`,
 `WriteFile`, `Open`, `OpenFile`, `Create`, `Mkdir`, `MkdirAll`, `Remove`, `RemoveAll`, `Rename`,
 `ReadDir`, `Chmod`, `Chown`, `Lchown`, `Truncate`, `Symlink`, `Link`, `Chtimes`, `DirFS` or
 `OpenRoot`, `filepath.Walk` or `WalkDir`, or `fsx.WriteAtomic` whose path argument names

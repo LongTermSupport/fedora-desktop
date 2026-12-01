@@ -60,7 +60,7 @@ func TestDirty(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Fatalf("%q: got %v, %v", c.out, got, err)
 		}
-		if want := []string{"status", "--porcelain", "--untracked-files=all"}; !slices.Equal(last(f).Args, want) {
+		if want := []string{"status", "--porcelain", "--untracked-files=all", "--ignore-submodules=dirty"}; !slices.Equal(last(f).Args, want) {
 			t.Fatalf("got %v", last(f).Args)
 		}
 	}
@@ -83,7 +83,8 @@ func TestCommitAllStagesEverythingThenCommitsUnsigned(t *testing.T) {
 	want := [][]string{
 		configList[1:],
 		{"add", "--all"},
-		{"-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "snapshot"},
+		configList[1:],
+		{"commit", "--quiet", "--message", "snapshot"},
 	}
 	if got := argvs(f); !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("got %v", got)

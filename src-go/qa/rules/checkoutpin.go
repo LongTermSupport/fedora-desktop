@@ -52,8 +52,11 @@ person approved, whose hash it keeps outside the checkout. The defect the rule e
 restore's own list of compose files.
 
 A constant expression is judged whole, so a name spelt in pieces with + is the name; it is
-reported where it is written, not at each use of a constant that holds it (a local one, or
-another package's, such as checkoutpin.Mounts). Test files are not
+reported where it is written, not at each use of a constant that holds it (a local one, or a
+judged package's). internal/checkoutpin's own constants are reported at each use outside it:
+a name of the owner's reaches checkoutpin.ReadFile with no digest check as easily as a spelt
+one (Plan 00266 review 2), so outside the owner a pinned file is asked about by a question
+that names nothing (checkoutpin.DockerfilePresent, or a verifying reader). Test files are not
 judged: a test plants these files to prove the refusal. The nested qa module is not judged: its
 gates scan these files and never apply them.
 
@@ -96,13 +99,16 @@ func runCheckoutConfigPin(pass *analysis.Pass) {
 	}
 }
 
-// isConstSelector is whether e names a constant of another package (checkoutpin.Mounts): a use
-// of the name that constant holds, reported where the constant is written.
+// isConstSelector is whether e names a constant of another judged package: a use of the name
+// that constant holds, reported where the constant is written. A constant of internal/checkoutpin
+// is not one: that package is not judged, so its name is reported at each use outside it, where it
+// can reach a read with no digest check (checkoutpin.ReadFile(dir, checkoutpin.Mounts)); the
+// owner's question with no name in it (DockerfilePresent) is the fix.
 func isConstSelector(pass *analysis.Pass, e ast.Expr) bool {
 	sel, ok := e.(*ast.SelectorExpr)
 	if !ok {
 		return false
 	}
-	_, isConst := pass.TypesInfo.Uses[sel.Sel].(*types.Const)
-	return isConst
+	c, isConst := pass.TypesInfo.Uses[sel.Sel].(*types.Const)
+	return isConst && c.Pkg() != nil && !ownedBy(c.Pkg().Path(), checkoutPinPkg)
 }

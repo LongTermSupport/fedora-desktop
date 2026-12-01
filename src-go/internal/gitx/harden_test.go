@@ -3,6 +3,7 @@ package gitx_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -72,8 +73,14 @@ func TestEveryGitRunsHardened(t *testing.T) {
 	}
 	want := map[string]string{
 		"core.fsmonitor": "false", "core.hooksPath": "/dev/null", "core.pager": "cat", "core.editor": "false", "sequence.editor": "false", "core.askPass": "",
-		"protocol.ext.allow": "never", "remote.origin.uploadpack": "git-upload-pack",
-		"remote.origin.receivepack": "git-receive-pack",
+		"core.alternateRefsCommand": "true", "credential.helper": "",
+		"gpg.program": "false", "gpg.openpgp.program": "false", "gpg.x509.program": "false", "gpg.ssh.program": "false",
+		"gpg.ssh.defaultKeyCommand": "false", "commit.gpgSign": "false", "tag.gpgSign": "false", "tag.forceSignAnnotated": "false",
+		"push.gpgSign": "false", "log.showSignature": "false", "merge.verifySignatures": "false",
+		"protocol.allow": "never", "protocol.git.allow": "never", "protocol.ext.allow": "never",
+		"remote.origin.uploadpack": "git-upload-pack", "remote.origin.receivepack": "git-receive-pack",
+		"submodule.recurse": "false", "fetch.recurseSubmodules": "false", "status.submoduleSummary": "false",
+		"gc.auto": "0", "maintenance.auto": "false",
 	}
 	for _, c := range f.Calls() {
 		got := hardenedPairs(t, c)
@@ -81,6 +88,85 @@ func TestEveryGitRunsHardened(t *testing.T) {
 			if got[k] != v {
 				t.Errorf("%s: %s=%q, want %q", c.Line(), k, got[k], v)
 			}
+		}
+		for _, e := range []string{"GIT_PAGER=cat", "GIT_EDITOR=false", "GIT_SEQUENCE_EDITOR=false"} {
+			if !slices.Contains(c.Env, e) {
+				t.Errorf("%s: no %s in env %q", c.Line(), e, c.Env)
+			}
+		}
+	}
+}
+
+// The repository's credential helpers, URL-scoped ones included, are emptied by a reset in the
+// command scope, and only the host's own (system and global) are named again after it, in
+// order: the protection is in git's own command line, not in a read made before it.
+func TestCredentialHelpersAreTheHostsOnly(t *testing.T) {
+	f := &execx.Fake{}
+	f.On([]string{"git"}, execx.Result{})
+	f.On(configList, listing(
+		[3]string{"system", "credential.helper", "cache"},
+		[3]string{"global", "credential.https://github.com.helper", ""},
+		[3]string{"global", "credential.https://github.com.helper", "!gh auth git-credential"},
+		[3]string{"global", "user.name", "u"},
+	))
+	if err := gitx.New(f).FetchUpstream(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	env := last(f).Env
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "GIT_CONFIG_KEY_") {
+			keys = append(keys, v)
+		}
+	}
+	reset := slices.Index(keys, "credential.helper")
+	tail := keys[reset:]
+	want := []string{"credential.helper", "credential.helper", "credential.https://github.com.helper", "credential.https://github.com.helper"}
+	if reset < 0 || !slices.Equal(tail, want) {
+		t.Fatalf("command-scope keys %q, want the reset then the host's three helpers last", keys)
+	}
+	pairs := hardenedPairs(t, last(f))
+	if pairs["credential.https://github.com.helper"] != "!gh auth git-credential" {
+		t.Fatalf("the host's helper was not named again: %q", pairs)
+	}
+	run := &execx.Fake{}
+	run.On([]string{"git"}, execx.Result{Stdout: []byte("/srv/proj\n")})
+	if _, err := gitx.New(run).TopLevel(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := hardenedPairs(t, run.Calls()[0]); got["credential.helper"] != "" {
+		t.Fatalf("a run with no read first: credential.helper=%q, want the reset", got["credential.helper"])
+	}
+}
+
+// Every verb that reaches a remote names upload-pack on its own command line, which outranks
+// remote.<name>.uploadpack for a remote of any name.
+func TestRemoteVerbsNameUploadPack(t *testing.T) {
+	ctx := context.Background()
+	f := probed()
+	f.On([]string{"git"}, execx.Result{Stdout: []byte(strings.Repeat("1", 40) + "\trefs/heads/F44\n")})
+	f.On(configList, execx.Result{})
+	g := gitx.New(f)
+	calls := []func() error{
+		func() error { return g.FetchAll(ctx, dir) },
+		func() error { return g.Unshallow(ctx, dir) },
+		func() error { return g.FetchUpstream(ctx, dir) },
+		func() error { return g.FetchUnattended(ctx, dir, "ssh") },
+		func() error { return g.Clone(ctx, "https://example.com/r", "/srv/r") },
+		func() error { _, err := g.RemoteBranchTip(ctx, "https://example.com/r", "F44"); return err },
+		func() error { _, err := g.RemoteBranchExists(ctx, dir, "up", "F44"); return err },
+	}
+	for _, call := range calls {
+		if err := call(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range f.Calls() {
+		if slices.Equal(append([]string{c.Name}, c.Args...), configList) {
+			continue
+		}
+		if !slices.Contains(c.Args, "--upload-pack=git-upload-pack") {
+			t.Errorf("%s names no upload-pack of its own", c.Line())
 		}
 	}
 }

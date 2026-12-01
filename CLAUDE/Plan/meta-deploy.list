@@ -375,3 +375,9 @@ changed-plays
 # approved files and a private copy of the .env. Expected: changed for the launcher, its
 # libraries, both binaries and the image. Nothing for the owner to do unless a launch refuses a
 # CCY_EXTRA_MOUNTS word or a mounts source it now denies.
+# Plan 00266 security review 2, S3 and N4 (ccy 3.124.133, container 2.84.113): the same
+# play-claude-yolo.yml run installs the launcher, rebuilds the claude-yolo front and ccy-teams,
+# and rebuilds the ccy image (gitx is compiled into it). Host git in a mounted checkout now
+# overrides every fixed-name program key on its own command line, and the Dockerfile check no
+# longer leaves an empty temporary directory behind. Expected: changed for the launcher, the
+# front, ccy-teams and the image. Nothing for the owner to do.

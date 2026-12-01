@@ -44,8 +44,7 @@ const notARepository = "fatal: not a git repository"
 // repository" refusal is false; any other refusal (a repository owned by another user, a
 // corrupt one) or git being unrunnable is an error carrying git's words.
 func (g *Git) ProjectHere(ctx context.Context, dir string) (bool, error) {
-	args := []string{"rev-parse", "--is-inside-work-tree"}
-	c := command(dir, plainSSH, args...)
+	c := command(dir, untrusted, "rev-parse", "--is-inside-work-tree")
 	c.Env = append(c.Env, "LC_ALL=C")
 	res, err := g.runner.Run(ctx, c)
 	if err != nil {
@@ -53,7 +52,7 @@ func (g *Git) ProjectHere(ctx context.Context, dir string) (bool, error) {
 			strings.HasPrefix(strings.TrimSpace(exitErr.Stderr), notARepository) {
 			return false, nil
 		}
-		return false, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+		return false, fmt.Errorf("git %s: %w", strings.Join(c.Args, " "), err)
 	}
 	return strings.TrimSpace(string(res.Stdout)) == "true", nil
 }
@@ -142,7 +141,7 @@ func (g *Git) FileAtRef(ctx context.Context, dir, ref, path string) (string, boo
 // `git ls-remote`. Anything but exactly one full sha is an error: nothing is guessed.
 func (g *Git) RemoteBranchTip(ctx context.Context, url, branch string) (string, error) {
 	ref := "refs/heads/" + branch
-	res, err := g.run(ctx, "", "ls-remote", url, ref)
+	res, err := g.checkedRun(ctx, "", "ls-remote", uploadPackArg, url, ref)
 	if err != nil {
 		return "", err
 	}
@@ -178,5 +177,5 @@ func lines(b []byte) []string {
 }
 
 func (g *Git) run(ctx context.Context, dir string, args ...string) (execx.Result, error) {
-	return g.runCmd(ctx, command(dir, plainSSH, args...))
+	return g.runCmd(ctx, command(dir, untrusted, args...))
 }

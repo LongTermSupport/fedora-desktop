@@ -73,18 +73,18 @@ func Home(home string) error {
 // Message only names the path.
 func Message() string { return "write " + gitignoreRel }
 
-// PlantSeat is a test helper outside a _test.go file (a fake machine's package): it takes a
-// *testing.T, so it is test scaffolding that plants a test's own world, not host code.
+// PlantSeat takes a *testing.T in a production package: its signature does not make it test
+// scaffolding (review 2's narrowing), only a _test.go file or package teamtest does.
 func PlantSeat(t *testing.T, dir string) {
 	t.Helper()
-	if err := os.RemoveAll(seats(dir)); err != nil {
+	if err := os.RemoveAll(seats(dir)); err != nil { // want `os.RemoveAll acts on .claude/ccy/pingbus/seats, a path in a checkout a container writes`
 		t.Fatal(err)
 	}
 }
 
-// PlantWith takes a testing.TB, which is a test helper too.
+// PlantWith takes a testing.TB in a production package: judged like any other function.
 func PlantWith(tb testing.TB, dir string) {
-	if err := os.MkdirAll(seats(dir), 0o700); err != nil {
+	if err := os.MkdirAll(seats(dir), 0o700); err != nil { // want `os.MkdirAll acts on .claude/ccy/pingbus/seats, a path in a checkout a container writes`
 		tb.Fatal(err)
 	}
 }

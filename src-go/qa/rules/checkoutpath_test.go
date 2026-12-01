@@ -15,5 +15,5 @@ import (
 // message); the seam's own package, a test file and the nested qa module complete the picture.
 func TestCheckoutPathSeam(t *testing.T) {
 	root := filepath.Join(analysistest.TestData(), "checkoutpath")
-	analysistest.Run(t, root, CheckoutPathSeam, "fix/internal/front", "fix/internal/checkoutpin", "fix/qa/scan")
+	analysistest.Run(t, root, CheckoutPathSeam, "fix/internal/front", "fix/internal/checkoutpin", "fix/internal/teams/teamtest", "fix/qa/scan")
 }

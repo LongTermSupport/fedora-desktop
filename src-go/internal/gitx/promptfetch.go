@@ -19,12 +19,14 @@ func (g *Git) SSHCommand(ctx context.Context, dir string) (string, bool, error) 
 // askpass program, and stdin is /dev/null. A checkout whose own config names a program is
 // refused first.
 func (g *Git) FetchUnattended(ctx context.Context, dir, sshCommand string) error {
-	if _, err := g.checked(ctx, dir); err != nil {
+	t, err := g.checked(ctx, dir)
+	if err != nil {
 		return err
 	}
-	c := command(dir, sshCommand, "-c", "core.askPass=", "fetch", "--quiet")
+	t.ssh = sshCommand
+	c := command(dir, t, "-c", "core.askPass=", "fetch", "--quiet", uploadPackArg)
 	c.Env = append(c.Env, "GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=never", "GIT_SSH_COMMAND="+sshCommand)
 	c.Unset = []string{"GIT_ASKPASS", "SSH_ASKPASS"}
-	_, err := g.runCmd(ctx, c)
+	_, err = g.runCmd(ctx, c)
 	return err
 }

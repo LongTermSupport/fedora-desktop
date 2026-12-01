@@ -103,6 +103,80 @@ func TestRealGitRunsNoProgramTheCheckoutNames(t *testing.T) {
 	}
 }
 
+// The overrides hold with no read of the config first (Plan 00266 review 2, S3: a container can
+// write the config between that read and git's own): git run straight from command, past the
+// check, in a checkout whose own config names an upload-pack for a remote not called origin, a
+// gpg program that signing and log.showSignature would run, and an alternate-refs command,
+// runs none of them. Red on the hardening before review 2, which named none of these.
+func TestRealGitOverridesHoldWithoutTheCheck(t *testing.T) {
+	g, checkout, ran := plantedCheckout(t, false)
+	ctx := context.Background()
+	root := filepath.Dir(checkout)
+	p := upstreamPair{g: g}
+	up := filepath.Join(root, "up")
+	p.git(t, root, "init", "--quiet", "--initial-branch", "main", up)
+	p.commit(t, up, "theirs")
+	program := func(name string) string {
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\necho "+name+" >>"+ran+"\nexit 1\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	for _, kv := range [][2]string{
+		{"remote.up.url", up},
+		{"remote.up.fetch", "+refs/heads/*:refs/remotes/up/*"},
+		{"remote.up.uploadpack", program("uploadpack")},
+		{"gpg.program", program("gpg")},
+		{"commit.gpgSign", "true"},
+		{"log.showSignature", "true"},
+		{"core.alternateRefsCommand", program("alternaterefs")},
+		{"user.name", "t"},
+		{"user.email", "t@example.com"},
+	} {
+		p.git(t, checkout, "config", kv[0], kv[1])
+	}
+	alternates := filepath.Join(checkout, ".git", "objects", "info", "alternates")
+	if err := os.WriteFile(alternates, []byte(filepath.Join(up, ".git", "objects")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tree, err := g.run(ctx, checkout, "rev-parse", "HEAD^{tree}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := g.Head(ctx, checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed := filepath.Join(root, "signed-commit")
+	body := "tree " + strings.TrimSpace(string(tree.Stdout)) + "\nparent " + head +
+		"\nauthor t <t@example.com> 1700000000 +0000\ncommitter t <t@example.com> 1700000000 +0000\n" +
+		"gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQ==\n -----END PGP SIGNATURE-----\n\nsigned\n"
+	if err := os.WriteFile(signed, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sha, err := g.run(ctx, checkout, "hash-object", "-t", "commit", "-w", signed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.git(t, checkout, "update-ref", "refs/heads/signed", strings.TrimSpace(string(sha.Stdout)))
+	for _, args := range [][]string{
+		{"fetch", "--quiet", uploadPackArg, "up"},
+		{"commit", "--quiet", "--allow-empty", "--message", "unsigned"},
+		{"log", "--first-parent", "-z", "--format=%H", "signed"},
+	} {
+		if _, err := g.runCmd(ctx, command(checkout, untrusted, args...)); err != nil {
+			t.Fatalf("git %v: %v (ran %q)", args, err, ranPrograms(t, ran))
+		}
+	}
+	if _, err := g.FirstParentLog(ctx, checkout, "signed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ranPrograms(t, ran); got != "" {
+		t.Fatalf("host git ran programs the checkout names, with no check first: %q", got)
+	}
+}
+
 // A clean filter has a name of the checkout's choosing, so no override reaches it: the verbs
 // that would run one refuse the checkout instead, and nothing runs.
 func TestRealGitRefusesACheckoutFilter(t *testing.T) {

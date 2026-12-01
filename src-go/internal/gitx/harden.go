@@ -13,46 +13,136 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 )
 
-// A checkout a container mounts is the container's to write, .git/config and .git/hooks
-// included, and this package runs git on the host in such checkouts (Plan 00266 Phase A, "Git
-// in a mounted checkout"). Two defences keep the checkout's config from starting a program:
+// A checkout a container mounts is the container's to write, .git/config, .git/info and
+// .git/hooks included, and this package runs git on the host in such checkouts (Plan 00266
+// Phase A, "Git in a mounted checkout"). The container can change the config at any moment,
+// between any read of it and git's own, so the defence must not rest on a read made first:
 //
-//   - every git runs under hardening, command-scope configuration given through GIT_CONFIG_*,
-//     which outranks the repository's own value for each key it names;
-//   - a verb that can start a program under a name of the repository's choosing (a filter, a
-//     diff or merge driver, a credential helper, another remote's upload-pack), which no
-//     override can reach, first reads the repository's config and refuses one that names such
-//     a program (checkedRun).
+//   - every git runs under hardening (command-scope configuration through GIT_CONFIG_*, and the
+//     environment variables git ranks above any config), which outranks the repository's own
+//     value of every key whose name is fixed and that starts a program: no read is involved;
+//   - the credential helpers are reset to none and only the host's own (system and global
+//     scope) are named again, after the reset (trust);
+//   - the fetch verbs name upload-pack on their own command line (uploadPackArg), which
+//     outranks every remote.<name>.uploadpack whatever the remote is called.
+//
+// What no override reaches is a key whose name the repository chooses: filter.<driver>.clean,
+// .smudge and .process (named by an attribute in .gitattributes or .git/info/attributes,
+// which rank above anything the command line can say), diff.<driver>.command and .textconv,
+// and merge.<driver>.driver. Of the verbs here only status, add, commit and merge can reach a
+// filter (a diff or merge driver is reached by none: no verb prints a diff or merges content),
+// and for those checkedRun reads the config first and refuses one that names such a program.
+// That read is a check, so a container writing the config between it and git's own read is
+// not closed for filters; it is the one residual (Plan 00266 review 2, S3), and project rule
+// project_git_unhardened holds that every verb able to reach one goes through the check.
 //
 // The system and global config are the host's own files and are read as they are.
 
 // plainSSH is the ssh a git runs when no config the host trusts names another.
 const plainSSH = "ssh"
 
-// hardening is the command-scope configuration every git this package starts runs under.
-// core.sshCommand is set per run, so it is not here.
+// refusedProgram is the value of a program key that must start nothing: /usr/bin/false.
+const refusedProgram = "false"
+
+// hardening is the command-scope configuration every git this package starts runs under:
+// every key with a fixed name that names a program git starts, or that makes a verb start one
+// (signing and verifying run gpg.program, a submodule runs its own config, gc runs hooks). The
+// credential helper reset and core.sshCommand are added per run (command), so they are not
+// here. protocol.allow never with the four known transports allowed closes every remote
+// helper by name (ext::, remote.<name>.vcs, a url rewritten by url.<base>.insteadOf), and git://
+// is refused so core.gitProxy (a program per host pattern) has nothing to run for.
 var hardening = [][2]string{
 	{"core.fsmonitor", "false"},
 	{"core.hooksPath", os.DevNull},
 	{"core.pager", "cat"},
-	{"core.editor", "false"},
-	{"sequence.editor", "false"},
+	{"core.editor", refusedProgram},
+	{"sequence.editor", refusedProgram},
 	{"core.askPass", ""},
+	{"core.alternateRefsCommand", "true"},
+	{"gpg.program", refusedProgram},
+	{"gpg.openpgp.program", refusedProgram},
+	{"gpg.x509.program", refusedProgram},
+	{"gpg.ssh.program", refusedProgram},
+	{"gpg.ssh.defaultKeyCommand", refusedProgram},
+	{"commit.gpgSign", "false"},
+	{"tag.gpgSign", "false"},
+	{"tag.forceSignAnnotated", "false"},
+	{"push.gpgSign", "false"},
+	{"log.showSignature", "false"},
+	{"merge.verifySignatures", "false"},
+	{"protocol.allow", "never"},
+	{"protocol.file.allow", "always"},
+	{"protocol.http.allow", "always"},
+	{"protocol.https.allow", "always"},
+	{"protocol.ssh.allow", "always"},
+	{"protocol.git.allow", "never"},
 	{"protocol.ext.allow", "never"},
 	{"remote.origin.uploadpack", "git-upload-pack"},
 	{"remote.origin.receivepack", "git-receive-pack"},
+	{"submodule.recurse", "false"},
+	{"fetch.recurseSubmodules", "false"},
+	{"status.submoduleSummary", "false"},
+	{"gc.auto", "0"},
+	{"maintenance.auto", "false"},
 }
 
-// command is the one execx.Cmd this package starts git with: args run in dir under hardening,
-// with ssh as core.sshCommand.
-func command(dir, ssh string, args ...string) execx.Cmd {
-	pairs := append(slices.Clone(hardening), [2]string{"core.sshCommand", ssh})
+// hardeningEnv is the environment git ranks above the config for the same choice.
+var hardeningEnv = []string{"GIT_PAGER=cat", "GIT_EDITOR=" + refusedProgram, "GIT_SEQUENCE_EDITOR=" + refusedProgram}
+
+// credentialReset is the credential.helper value that empties the helper list git has built
+// so far, a URL-scoped helper (credential.<url>.helper) of the repository's included.
+const credentialReset = ""
+
+// uploadPackArg is the fetch verbs' own choice of upload-pack, which outranks the config of
+// whichever remote they reach (git fetch, ls-remote and clone all take it).
+const uploadPackArg = "--upload-pack=git-upload-pack"
+
+// trust is what a git run takes from config the host owns: the ssh command, and the host's
+// own credential helpers (system and global scope, in order) named again after the reset.
+type trust struct {
+	ssh     string
+	helpers [][2]string
+}
+
+// untrusted is a run that reads no config first: plain ssh and no credential helper.
+var untrusted = trust{ssh: plainSSH}
+
+// command is the one execx.Cmd this package starts git with: args run in dir under
+// hardening, with t's ssh as core.sshCommand, and only t's credential helpers.
+func command(dir string, t trust, args ...string) execx.Cmd {
+	pairs := append(slices.Clone(hardening), [2]string{"core.sshCommand", t.ssh}, [2]string{"credential.helper", credentialReset})
+	pairs = append(pairs, t.helpers...)
 	env := []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(len(pairs))}
 	for i, p := range pairs {
 		n := strconv.Itoa(i)
 		env = append(env, "GIT_CONFIG_KEY_"+n+"="+p[0], "GIT_CONFIG_VALUE_"+n+"="+p[1])
 	}
+	env = append(env, hardeningEnv...)
 	return execx.Cmd{Name: gitProgram, Args: args, Dir: dir, Env: env}
+}
+
+// hostScopes are the config scopes the host's own files are read under.
+var hostScopes = []string{"system", "global"}
+
+// credentialHelperKey is whether key (as git --list prints it) is credential.helper or
+// credential.<url>.helper.
+func credentialHelperKey(key string) bool {
+	section, rest, ok := strings.Cut(key, ".")
+	if !ok || !strings.EqualFold(section, "credential") {
+		return false
+	}
+	return strings.EqualFold(rest[strings.LastIndexByte(rest, '.')+1:], "helper")
+}
+
+// hostHelpers is every credential helper entry of the host's own scopes, in git's order.
+func hostHelpers(entries []configEntry) [][2]string {
+	var out [][2]string
+	for _, e := range entries {
+		if slices.Contains(hostScopes, e.scope) && credentialHelperKey(e.key) {
+			out = append(out, [2]string{e.key, e.value})
+		}
+	}
+	return out
 }
 
 // repositoryScopes are the config scopes a container that mounts the checkout can write.
@@ -189,30 +279,31 @@ func sshOptionAllowed(flag, value string) bool {
 	return false
 }
 
-// checked is the ssh command a program verb runs with at dir, after refusing a repository whose
-// own config names a program (trustedSSH).
-func (g *Git) checked(ctx context.Context, dir string) (string, error) {
+// checked is what a program verb at dir may take from the host's own config (its ssh command
+// and credential helpers), after refusing a repository whose own config names a program
+// (trustedSSH).
+func (g *Git) checked(ctx context.Context, dir string) (trust, error) {
 	entries, err := g.repositoryConfig(ctx, dir)
 	if err != nil {
-		return "", fmt.Errorf("could not read the git config of %s, so git will not run there: %w", dir, err)
+		return trust{}, fmt.Errorf("could not read the git config of %s, so git will not run there: %w", dir, err)
 	}
 	ssh, set, err := trustedSSH(dir, entries)
 	if err != nil {
-		return "", err
+		return trust{}, err
 	}
 	if !set {
-		return plainSSH, nil
+		ssh = plainSSH
 	}
-	return ssh, nil
+	return trust{ssh: ssh, helpers: hostHelpers(entries)}, nil
 }
 
 // checkedRun runs a verb that can start a program, once checked allows it.
 func (g *Git) checkedRun(ctx context.Context, dir string, args ...string) (execx.Result, error) {
-	ssh, err := g.checked(ctx, dir)
+	t, err := g.checked(ctx, dir)
 	if err != nil {
 		return execx.Result{}, err
 	}
-	return g.runCmd(ctx, command(dir, ssh, args...))
+	return g.runCmd(ctx, command(dir, t, args...))
 }
 
 // runCmd runs a command built by command, naming git's arguments in its error.

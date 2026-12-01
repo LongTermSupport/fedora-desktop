@@ -8,14 +8,14 @@ import (
 
 // Clone makes a full clone of url at dest: every branch and the whole history, never shallow.
 func (g *Git) Clone(ctx context.Context, url, dest string) error {
-	_, err := g.run(ctx, "", "clone", "--quiet", url, dest)
+	_, err := g.checkedRun(ctx, "", "clone", "--quiet", uploadPackArg, url, dest)
 	return err
 }
 
 // FetchAll brings every branch and tag of origin into the clone at dir, dropping what origin no
 // longer has.
 func (g *Git) FetchAll(ctx context.Context, dir string) error {
-	_, err := g.checkedRun(ctx, dir, "fetch", "--quiet", "--tags", "--prune", "origin")
+	_, err := g.checkedRun(ctx, dir, "fetch", "--quiet", uploadPackArg, "--tags", "--prune", "origin")
 	return err
 }
 
@@ -46,7 +46,7 @@ func (g *Git) IsShallow(ctx context.Context, dir string) (bool, error) {
 
 // Unshallow fetches the rest of the history of a shallow clone at dir.
 func (g *Git) Unshallow(ctx context.Context, dir string) error {
-	_, err := g.checkedRun(ctx, dir, "fetch", "--quiet", "--unshallow", "origin")
+	_, err := g.checkedRun(ctx, dir, "fetch", "--quiet", uploadPackArg, "--unshallow", "origin")
 	return err
 }
 

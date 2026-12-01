@@ -19,7 +19,7 @@ func sshConfig(scope, command string) execx.Result {
 	return execx.Result{Stdout: []byte(scope + "\x00core.sshcommand\n" + command + "\x00")}
 }
 
-var fetchArgv = []string{"git", "-c", "core.askPass=", "fetch", "--quiet"}
+var fetchArgv = []string{"git", "-c", "core.askPass=", "fetch", "--quiet", "--upload-pack=git-upload-pack"}
 
 // notSet is what envValue gives for a variable the command does not set.
 const notSet = "<not set>"

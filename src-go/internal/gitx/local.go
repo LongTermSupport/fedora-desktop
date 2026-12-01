@@ -19,7 +19,7 @@ func (g *Git) SetLocalConfig(ctx context.Context, dir, key, value string) error 
 
 // Dirty reports whether dir's work tree has any change, untracked files included.
 func (g *Git) Dirty(ctx context.Context, dir string) (bool, error) {
-	res, err := g.checkedRun(ctx, dir, "status", "--porcelain", "--untracked-files=all")
+	res, err := g.checkedRun(ctx, dir, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=dirty")
 	if err != nil {
 		return false, err
 	}
@@ -33,6 +33,6 @@ func (g *Git) CommitAll(ctx context.Context, dir, message string) error {
 	if _, err := g.checkedRun(ctx, dir, "add", "--all"); err != nil {
 		return err
 	}
-	_, err := g.run(ctx, dir, "-c", "commit.gpgsign=false", "commit", "--quiet", "--message", message)
+	_, err := g.checkedRun(ctx, dir, "commit", "--quiet", "--message", message)
 	return err
 }

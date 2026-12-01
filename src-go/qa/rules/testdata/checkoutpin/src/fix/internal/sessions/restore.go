@@ -39,8 +39,20 @@ const customDockerfile = ".claude/ccy/Dockerfile" // want `".claude/ccy/Dockerfi
 // Mounts reads it.
 func Mounts(dir string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, mountsFile)) }
 
-// present names the owner's constant, a use of the name it holds, not a second spelling of it.
-var present = []string{checkoutpin.Mounts, "sessions"}
+// present names the owner's constant: the name reaches a read the owner does not judge (review
+// 2's narrowing), so the use is reported, wherever the constant was written.
+var present = []string{checkoutpin.Mounts, "sessions"} // want `".claude/ccy/mounts", a checkout file the host applies, named outside internal/checkoutpin`
+
+// Bypass reads the mounts through the owner's raw reader, with no digest check.
+func Bypass(dir string) ([]byte, error) {
+	return checkoutpin.ReadFile(dir, checkoutpin.Mounts) // want `".claude/ccy/mounts", a checkout file the host applies, named outside internal/checkoutpin`
+}
+
+// Presence asks the owner, with no name.
+func Presence(dir string) bool { return checkoutpin.MountsPresent(dir) }
+
+// localName is a constant of this package: reported where it is written, not at each use.
+var localName = []string{mountsFile}
 
 // Clean asks the pin package, and names words that are only part of a name.
 func Clean(dir string) bool {

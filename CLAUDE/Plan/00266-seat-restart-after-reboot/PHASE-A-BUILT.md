@@ -123,3 +123,25 @@ container 2.84.112). S3, N4 and the two rule narrowings are another lane's.
 - [x] ✅ **N5** (a newline in a file name forged approval-screen lines). `Shown` escapes a
   newline like any control character; every say is one line. The seam is the one detector: all
   of `Command`'s output goes through `say`.
+
+Report for S3, N4 and the two rule narrowings:
+[subagent-reports/261201-sec-r2b.md](subagent-reports/261201-sec-r2b.md) (ccy 3.124.133,
+container 2.84.113).
+
+- [x] ✅ **S3** (host git checks the config, then git reads it again). Class "host git runs a
+  program a mounted checkout's config names, between gitx's check and git's own read". Every
+  fixed-name program key is now an override on git's own command line (gpg programs, signing,
+  `log.showSignature`, `merge.verifySignatures`, `core.alternateRefsCommand`, editors, pager,
+  submodules, auto gc, remote helpers and git:// by `protocol.allow`); credential helpers are
+  reset and only the host's named again; the remote verbs pass `--upload-pack`. The real-git
+  test `TestRealGitOverridesHoldWithoutTheCheck` was red on the old hardening. A filter named
+  by the checkout's attributes stays behind the check, the one residual (owner's call).
+  `project_git_unhardened` now also flags a checked verb run past the check in gitx: red on its
+  fixture, and it found `CommitAll`'s commit. `release-plan` runs only in GitHub Actions.
+- [x] ✅ **N4** (Dockerfile temp dir left behind). `checkout-pin dockerfile` removes the
+  directory whenever it copies nothing into it; tested.
+- [x] ✅ **Narrowing 1** (`project_checkout_config_pin`). `checkoutpin`'s constants are reported
+  at each use outside it again; red on the fixture's raw `ReadFile` of `Mounts`; the false
+  positive is gone through `checkoutpin.DockerfilePresent`.
+- [x] ✅ **Narrowing 2** (`project_checkout_path_seam`). Only `_test.go` files and `teamtest` are
+  exempt; red on a production function taking `testing.TB`.

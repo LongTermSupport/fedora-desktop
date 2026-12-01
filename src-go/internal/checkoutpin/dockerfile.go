@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -53,60 +55,88 @@ func DockerfileRead(checkout string) (content []byte, digest string, present boo
 	return content, hex.EncodeToString(sum[:]), true, nil
 }
 
-// Dockerfile is D1 and D2.
-func (c Command) Dockerfile(ctx context.Context, args []string) term.ExitCode {
+// DockerfilePresent is whether anything is at the custom Dockerfile's name in checkout (a link
+// included); an Lstat that fails for any other reason than absence counts as present, with its
+// error. It reads no content, so callers outside this package need not name the file.
+func DockerfilePresent(checkout string) (bool, error) {
+	_, err := os.Lstat(filepath.Join(checkout, filepath.FromSlash(Dockerfile)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return true, err
+}
+
+// Dockerfile is D1 and D2. On every path that copies nothing into <into> (no Dockerfile, a
+// refusal, an error) it removes <into>, the empty directory the launcher made for the copy, so
+// the launcher's one removal, after the build, is the only one it owes (review 2, N4).
+func (c Command) Dockerfile(ctx context.Context, args []string) (code term.ExitCode) {
 	if len(args) != 2 || (args[0] != "true" && args[0] != "false") || !filepath.IsAbs(args[1]) {
 		return c.usage(usageDockerfile)
 	}
+	copied := false
+	defer func() {
+		if copied {
+			return
+		}
+		if err := os.Remove(args[1]); err != nil {
+			code = c.fail(fmt.Errorf("could not remove the copy's directory %s: %w", args[1], err))
+		}
+	}()
+	code, copied = c.dockerfile(ctx, args[0] == "true", args[1])
+	return code
+}
+
+// dockerfile is Dockerfile's work; copied is whether it wrote the copy into into.
+func (c Command) dockerfile(ctx context.Context, unattended bool, into string) (term.ExitCode, bool) {
 	dir, err := c.checkout("")
 	if err != nil {
-		return c.fail(err)
+		return c.fail(err), false
 	}
 	content, digest, present, err := DockerfileRead(dir)
 	if err != nil {
-		return c.fail(err)
+		return c.fail(err), false
 	}
 	if !present {
-		return term.ExitOK
+		return term.ExitOK, false
 	}
 	store, err := Locate(c.Getenv)
 	if err != nil {
-		return c.fail(err)
+		return c.fail(err), false
 	}
 	err = store.Verify(dir, KindDockerfile, digest)
 	refused, isRefusal := errors.AsType[*RefusalError](err)
 	switch {
 	case err == nil:
 	case !isRefusal:
-		return c.fail(err)
-	case args[0] == "true" || c.Confirm == nil:
+		return c.fail(err), false
+	case unattended || c.Confirm == nil:
 		c.say("✗ " + err.Error())
-		return term.ExitFailure
+		return term.ExitFailure, false
 	default:
 		c.say("The custom Dockerfile of " + dir + " is not the one approved: " + refused.Why + ". A container session can write it.")
 		c.say("It would build this checkout's session image (its entrypoint, and RUN steps on this machine's build caches):")
 		c.showFiles([]PinnedFile{{Name: Dockerfile, Content: content}})
 		yes, err := c.Confirm(ctx, "Build this Dockerfile, and approve it for this checkout's launches and restores?")
 		if err != nil {
-			return c.fail(err)
+			return c.fail(err), false
 		}
 		if !yes {
 			c.say("Not built; nothing recorded. Launch on the base image with ccy --disable-custom-docker, or approve it later: " + ApproveVerb(KindDockerfile, dir))
-			return term.ExitFailure
+			return term.ExitFailure, false
 		}
 		if err := store.Record(dir, KindDockerfile, digest, c.Now()); err != nil {
-			return c.fail(err)
+			return c.fail(err), false
 		}
 		c.say("✓ Approved the Dockerfile shown; a change to it is asked about again.")
 	}
-	copied, err := writeCopy(args[1], "Dockerfile", content)
+	copied, err := writeCopy(into, "Dockerfile", content)
 	if err != nil {
-		return c.fail(fmt.Errorf("could not copy %s/%s into %s: %w", dir, Dockerfile, args[1], err))
+		return c.fail(fmt.Errorf("could not copy %s/%s into %s: %w", dir, Dockerfile, into, err)), false
 	}
 	if _, err := io.WriteString(c.Stdout, copied+"\n"); err != nil {
-		return term.ExitFailure
+		return term.ExitFailure, true
 	}
-	return term.ExitOK
+	return term.ExitOK, true
 }
 
 // shownDockerfile is D3's screen and the digest it would record.

@@ -17,6 +17,28 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.133 — container 2.84.113
+
+- Host git in a checkout a container mounts no longer depends on a read of that checkout's
+  config made before git runs (Plan 00266 security review 2, S3; the container can change the
+  config in between). Every gitx git now outranks, on its own command line, every config key
+  with a fixed name that starts a program: `gpg.program` and the other `gpg.*` programs, signing
+  and `log.showSignature` (a `git log` ran `gpg.program` on a signed commit),
+  `merge.verifySignatures`, `core.alternateRefsCommand`, the editors and pager (also by
+  environment), submodules and auto gc, and every remote helper and git:// through
+  `protocol.allow`. Credential helpers are emptied and only the host's own named again; the
+  fetch, clone and ls-remote verbs name `--upload-pack` themselves. The one key no override
+  reaches, a filter named by the checkout's attributes, stays behind the config check, which
+  `CommitAll`'s commit and the remote verbs now also go through. `git status` no longer looks
+  inside submodules' work trees. Image-built (gitx), so the image rebuilds.
+- `ccy-teams internal checkout-pin dockerfile` removes the private directory it was given when
+  it copies nothing into it (no Dockerfile, a refusal, a no), so the launcher no longer leaves an
+  empty `ccy-dockerfile-*` directory behind on those paths (review 2, N4).
+- The launcher's in-repo check asks `checkoutpin` whether a custom Dockerfile is there instead
+  of naming the file; `project_checkout_config_pin` again flags `checkoutpin`'s own constants
+  outside it, and `project_checkout_path_seam` exempts only `teamtest`, not any function taking
+  a testing type (review 2, the two rule narrowings).
+
 ## 3.124.132 — container 2.84.112
 
 - Each compose start is given exactly the compose files a person approved, checked again at

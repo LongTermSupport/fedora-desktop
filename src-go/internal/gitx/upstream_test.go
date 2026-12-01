@@ -19,7 +19,7 @@ func TestChangedPathsReadsEveryRecordAndSkipsARenamesSource(t *testing.T) {
 	if want := []string{"run.bash", "new.md", "notes/"}; !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	if want := []string{"status", "--porcelain=v1", "-z", "--untracked-files=normal"}; !slices.Equal(last(f).Args, want) {
+	if want := []string{"status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=dirty"}; !slices.Equal(last(f).Args, want) {
 		t.Fatalf("got %v", last(f).Args)
 	}
 }
@@ -103,7 +103,7 @@ func TestFetchUpstreamNeverAsksOnTheTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := last(f)
-	if !slices.Equal(c.Args, []string{"fetch", "--quiet"}) || !slices.Contains(c.Env, "GIT_TERMINAL_PROMPT=0") || c.Dir != dir {
+	if !slices.Equal(c.Args, []string{"fetch", "--quiet", "--upload-pack=git-upload-pack"}) || !slices.Contains(c.Env, "GIT_TERMINAL_PROMPT=0") || c.Dir != dir {
 		t.Fatalf("got %v env %v in %q", c.Args, c.Env, c.Dir)
 	}
 	f = probed()

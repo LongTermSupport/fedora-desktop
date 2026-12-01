@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/types"
+	"slices"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 )
@@ -35,28 +37,139 @@ names a filter, a diff or merge driver, a credential helper or another remote's 
 which no override can reach. The defect the rule exists for was gitx's own two builders (run and
 ProjectHere); the sweep found the prompt fetch and the checkout gate's fetch.
 
+Inside internal/gitx it also flags a verb that must run behind the config check (checkedVerbs:
+those that can reach a filter of the checkout's naming, which no override reaches, and those
+that reach a remote) given to g.run, or given to command by a function that never calls
+g.checked; and git arguments it cannot read (a spread slice, a variable before the verb),
+which could hide such a verb. The defect was review 2's S3: CommitAll's commit, which can run
+a clean filter when it refreshes the index, ran through g.run past the check.
+
 Test files are not judged: they build the command they expect a fake to see.
 
 Not caught: a Cmd whose Name is set after it is built, or a git run under another name (a
-path to it, a shell).
+path to it, a shell); a call to checked whose answer the function then ignores; which config
+keys start a program (gitx's TestEveryGitRunsHardened and its real-git tests hold the
+hardening list).
 
-How to fix: command(dir, ssh, args...), run through g.runCmd, or g.run / g.checkedRun.`,
+How to fix: command(dir, t, args...), run through g.runCmd, or g.run / g.checkedRun, with the
+verb as a constant.`,
 	Run:        perPass(runGitHarden),
 	ResultType: noResultType,
 }
 
 func runGitHarden(pass *analysis.Pass) {
+	inGitx := ownedBy(pass.Pkg.Path(), gitxPkg)
 	for _, f := range pass.Files {
 		if isTestFile(pass, f) {
 			continue
 		}
 		for _, decl := range f.Decls {
-			if ownedBy(pass.Pkg.Path(), gitxPkg) && funcName(decl) == gitSeam {
+			if inGitx && funcName(decl) == gitSeam {
 				continue
 			}
 			judgeGitCommands(pass, decl)
+			if inGitx && !slices.Contains(gitVerbSeams, funcName(decl)) {
+				judgeGitVerbs(pass, decl)
+			}
 		}
 	}
+}
+
+// checkedVerbs are the git verbs that must run behind gitx's config check (checkedRun, or
+// checked before command): those that can reach a program whose name the checkout chooses (a
+// filter, through the index or a checkout of files), which no override reaches, and those
+// that reach a remote, whose ssh command and credential helpers are the host's only once
+// checked has read which they are (Plan 00266 review 2, S3).
+var checkedVerbs = []string{
+	"add", "am", "apply", "checkout", "cherry-pick", "clone", "commit", "diff", "fetch",
+	"ls-remote", "merge", "mv", "pull", "push", "rebase", "reset", "restore", "revert", "rm",
+	"stash", "status", "submodule", "switch", "worktree",
+}
+
+// gitVerbSeams are gitx's runners, which pass on arguments they were given; their callers are
+// judged.
+var gitVerbSeams = []string{gitSeam, "Git.run", "Git.checkedRun"}
+
+// gitArgsAfter is how many arguments of each gitx builder come before git's own.
+var gitArgsAfter = map[string]int{gitSeam: 2, "run": 2}
+
+// judgeGitVerbs reports, in a gitxPkg function, a git verb of checkedVerbs run through run, or
+// built through command by a function that does not call checked; and git arguments it cannot
+// read (a spread slice, a variable before the verb), which could hide such a verb.
+func judgeGitVerbs(pass *analysis.Pass, decl ast.Decl) {
+	callsChecked := false
+	var builds []*ast.CallExpr
+	ast.Inspect(decl, func(n ast.Node) bool {
+		call, isCall := n.(*ast.CallExpr)
+		if !isCall {
+			return true
+		}
+		switch gitxCallee(pass, call) {
+		case "checked":
+			callsChecked = true
+		case gitSeam, "run":
+			builds = append(builds, call)
+		}
+		return true
+	})
+	for _, call := range builds {
+		name := gitxCallee(pass, call)
+		verb, readable := gitVerb(pass, call, gitArgsAfter[name])
+		switch {
+		case !readable:
+			pass.Reportf(call.Pos(), "git arguments this rule cannot read%s", gitVerbFix)
+		case !slices.Contains(checkedVerbs, verb):
+		case name == "run" || !callsChecked:
+			pass.Reportf(call.Pos(), "git %s run past the config check%s", verb, gitVerbFix)
+		}
+	}
+}
+
+const gitVerbFix = " (project_git_unhardened): a verb that can start a filter of the checkout's naming, or that reaches a remote, runs through g.checkedRun (or g.checked, then command), so the checkout's own config is refused first and only the host's credential helpers and ssh command are used; give the verb as a constant, never through a slice or variable"
+
+// gitxCallee is the name of the gitxPkg function or method call calls ("command", "run",
+// "checked", ...), or "" for any other.
+func gitxCallee(pass *analysis.Pass, call *ast.CallExpr) string {
+	var id *ast.Ident
+	switch fun := call.Fun.(type) {
+	case *ast.Ident:
+		id = fun
+	case *ast.SelectorExpr:
+		id = fun.Sel
+	default:
+		return ""
+	}
+	fn, isFunc := pass.TypesInfo.Uses[id].(*types.Func)
+	if !isFunc || fn.Pkg() != pass.Pkg {
+		return ""
+	}
+	return fn.Name()
+}
+
+// gitVerb is the first git argument of call (after skip leading ones) that is no option and no
+// -c pair's value; readable is false when an argument before it, or the verb itself, is not a
+// string constant, or the arguments are a spread slice.
+func gitVerb(pass *analysis.Pass, call *ast.CallExpr, skip int) (verb string, readable bool) {
+	if call.Ellipsis.IsValid() {
+		return "", false
+	}
+	pairValue := false
+	for _, arg := range call.Args[min(skip, len(call.Args)):] {
+		tv, found := pass.TypesInfo.Types[arg]
+		if !found || tv.Value == nil || tv.Value.Kind() != constant.String {
+			return "", false
+		}
+		word := constant.StringVal(tv.Value)
+		switch {
+		case pairValue:
+			pairValue = false
+		case word == "-c":
+			pairValue = true
+		case !strings.HasPrefix(word, "-"):
+			return word, true
+		}
+	}
+	return "", true
 }
 
 // judgeGitCommands reports each execx.Cmd literal in decl whose Name is "git".

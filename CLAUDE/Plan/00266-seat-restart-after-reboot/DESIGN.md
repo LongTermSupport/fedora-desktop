@@ -128,15 +128,28 @@ checkout's config is no more trusted than what they already execute. Git that a 
 the host is #445.
 
 - **Every gitx git** runs under command-scope configuration (`GIT_CONFIG_COUNT` and its pairs),
-  which outranks the repository's own value: `core.fsmonitor=false`,
-  `core.hooksPath=/dev/null`, `core.pager=cat`, `core.editor=false`, `sequence.editor=false`,
-  `core.askPass=`, `protocol.ext.allow=never`, origin's `uploadpack` and `receivepack`, and
-  `core.sshCommand`. Environment does not change argv, so no caller's fake changed.
-- **A verb that can start a program by a name of the repository's choosing** (status, add,
-  merge, fetch, whose filters, diff and merge drivers, credential helpers and other remotes'
-  upload-pack no override reaches) first reads `git config --list --show-scope --includes`. It
-  refuses a local or worktree key of those kinds, naming the key and the `--unset` that clears it.
-  A config git cannot read is a refusal, never "clean".
+  which outranks the repository's own value of every key with a fixed name that starts a program,
+  with no read of the config first (security review 2, S3: a container can write it between such
+  a read and git's own): `core.fsmonitor`, `core.hooksPath`, the pager and editors (also
+  `GIT_PAGER`, `GIT_EDITOR`, `GIT_SEQUENCE_EDITOR`), `core.askPass`,
+  `core.alternateRefsCommand`, every `gpg.*program` and `gpg.ssh.defaultKeyCommand`, signing and
+  verifying off (`commit`/`tag`/`push.gpgSign`, `log.showSignature`, `merge.verifySignatures`),
+  `protocol.allow=never` with file, http, https and ssh allowed (so `ext::`, `remote.<n>.vcs`
+  and a `url.insteadOf` to another helper are refused; git:// too, so `core.gitProxy` has nothing
+  to run), submodules off, auto gc off, and `core.sshCommand`. `credential.helper=` empties the
+  helper list, URL-scoped helpers included (checked on git 2.47), and only the host's own system
+  and global helpers are named again after it. The remote verbs pass `--upload-pack` on their own
+  command line, which outranks `remote.<any name>.uploadpack`.
+- **A verb that can start a program by a name of the repository's choosing**, which no override
+  reaches, first reads `git config --list --show-scope --includes`: a filter
+  (`filter.<driver>.clean`/`smudge`/`process`, the driver named by an attribute that
+  `.git/info/attributes` sets above anything the command line can say; `attr.tree` does not
+  cover it, checked on git 2.47). Only status, add, commit and merge reach one (no verb here
+  prints a diff or merges content, so no diff or merge driver is reached). It refuses a local or
+  worktree key of those kinds, naming the key and the `--unset` that clears it; a config git
+  cannot read is a refusal, never "clean". That read is a check, so for filters a container
+  writing the config between it and git's own read is the one residual. `project_git_unhardened`
+  holds that every such verb, and every remote verb, goes through the check.
 - **A repository's own `core.sshCommand`** is used only in the per-account shape
   `play-github-cli-multi.yml` writes (`ssh` with `-F /dev/null`, `-p`, `-i`, and the options
   HostName, Port, User, IdentitiesOnly, AddKeysToAgent, BatchMode); any other is refused. The

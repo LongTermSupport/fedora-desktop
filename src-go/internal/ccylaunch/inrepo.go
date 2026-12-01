@@ -60,8 +60,8 @@ var inRepoHandOver = []string{"CCY_RESTART_RELAUNCH", "CCY_MAX_AGE", "CCY_RELAUN
 
 // inRepoPresent are the entries whose presence alone makes the bash do more: a migration that
 // asks, a hostname check that can refuse (and --prevent's "already disabled"), and a custom
-// Dockerfile's tracked-or-ignored warning.
-var inRepoPresent = []string{ccyDir + "/sessions", allowedRel, checkoutpin.Dockerfile}
+// Dockerfile's tracked-or-ignored warning (asked of checkoutpin, which names that file).
+var inRepoPresent = []string{ccyDir + "/sessions", allowedRel}
 
 // safeTracked are the files check_ccy_gitignore_safety lets be tracked under .claude/ccy.
 var safeTracked = []string{".gitignore", "Dockerfile", "allowed-hostnames", "ccy.env", "ccy.env.local.dist", "mounts", "CLAUDE.md", "README.md"}
@@ -153,6 +153,13 @@ func (f Front) inRepoShape() string {
 		if _, err := os.Lstat(f.at(rel)); !errors.Is(err, fs.ErrNotExist) {
 			return rel + " is there"
 		}
+	}
+	present, err := checkoutpin.DockerfilePresent(f.Dir)
+	switch {
+	case err != nil:
+		return "the custom Dockerfile cannot be looked at: " + err.Error()
+	case present:
+		return "a custom Dockerfile is there"
 	}
 	return ""
 }
