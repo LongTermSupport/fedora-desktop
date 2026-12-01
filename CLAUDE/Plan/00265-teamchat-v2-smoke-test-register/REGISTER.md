@@ -317,10 +317,16 @@ filled in as each cause is known.
 - **What:** `ask-human --skeleton` and its checks do not say the questions room renders markdown,
   so questions are sent as plain walls of text.
 - **Reproduce:** `teamchat ask-human --skeleton`.
-- **Severity:** low. **Issue:** #420 (with R8). **State:** half done (checked 1 Dec). The
-  coordinator skill says the client renders markdown (`coordinator.txt:86`). The form
-  `ask-human --skeleton` prints still does not (`member/client/questions.go:34-41`). Next: one
-  line in the skeleton and in `help ask-human`.
+- **Severity:** low. **Issue:** #420 (with R8). **State:** fixed on v2-smoke (1 Dec); live check
+  owed. The coordinator skill says the client renders markdown (`coordinator.txt:86`).
+- **Decided:** the skeleton's `Context:` placeholder says the questions room renders markdown
+  and asks for short bullets and bold, and `help ask-human` ends "the questions room renders
+  markdown". The skeleton stays a form `proto.QuestionForm` accepts, so no new line goes before
+  the headline. Tests: `TestAskHumanSkeletonPrintsTheForm` (`member/client/questions_test.go`)
+  and `TestHelpAskHumanSaysMarkdownRenders` (`member/cli/verbs_test.go`), seen red first.
+- **Defence Before Fix:** the class is a form or help text that leaves out how its output is
+  shown. No detector can express that: whether a text should mention the renderer is a judgement
+  about its reader, not a pattern in the code. The two tests hold this instance.
 
 ## R34: a human's in-thread answer is delivered with no question
 

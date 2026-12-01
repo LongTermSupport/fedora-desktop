@@ -254,7 +254,7 @@ var table = []Verb{
 			{Name: "check"},
 			{Name: "skeleton"},
 		},
-		Does: "the coordinator asks the team's humans a numbered question, notifying them; text on stdin. --check sends nothing; --skeleton prints the form",
+		Does: "the coordinator asks the team's humans a numbered question, notifying them; text on stdin. --check sends nothing; --skeleton prints the form; the questions room renders markdown",
 	},
 	{
 		Name: "thread", Team: TeamOne, Agent: true, Args: []Arg{qArg}, Flags: []Flag{{Name: "note"}},

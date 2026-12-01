@@ -178,6 +178,18 @@ func TestEveryVerbSaysWhatItDoes(t *testing.T) {
 	}
 }
 
+// help ask-human says the questions room renders markdown, so a question is not sent as one
+// plain wall of text (Plan 00265 R33).
+func TestHelpAskHumanSaysMarkdownRenders(t *testing.T) {
+	v, ok := lookup(verbAsk)
+	if !ok {
+		t.Fatal("no ask-human")
+	}
+	if got := helpVerb(v); !strings.Contains(got, "renders markdown") {
+		t.Errorf("help ask-human does not say the room renders markdown: %q", got)
+	}
+}
+
 func TestVerbsIsACopy(t *testing.T) {
 	v := Verbs()
 	v[0].Flags[0].Name = "changed"

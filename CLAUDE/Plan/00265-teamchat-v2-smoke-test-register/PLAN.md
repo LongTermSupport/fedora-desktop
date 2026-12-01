@@ -138,7 +138,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
 
 **Small (one text or one branch):**
 
-01. R33: `ask-human --skeleton` and its help say the questions room renders markdown.
+01. R33: `ask-human --skeleton` and its help say the questions room renders markdown. Fixed
+    on v2-smoke; live check owed.
 02. R88: the reboot countdown prints its "Left out" and "Not shown" blocks once.
 03. R83: the stdin notice speaks to a pipe as a pipe; the ctrl-D advice only to a terminal.
 04. R32: `close` takes a silent stdin as no note instead of failing after 60 s.

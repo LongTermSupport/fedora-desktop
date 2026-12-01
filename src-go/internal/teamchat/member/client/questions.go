@@ -30,9 +30,10 @@ const (
 )
 
 // skeletonText is A 10.2's question form, which ask-human --skeleton prints: the headline line,
-// then the sections, each placeholder to be replaced.
+// then the sections, each placeholder to be replaced. Context's says the room renders markdown
+// (Plan 00265 R33), so a question is not sent as one plain wall of text.
 const skeletonText = `<headline: the question in one line>
-Context: <what the humans need to know to answer>
+Context: <what the humans need to know to answer; the questions room renders markdown, so use short bullets and **bold**>
 Question: <the question itself>
 Why a human: <one of decision, physical, credential, preference> <why no agent can settle it>
 Options:

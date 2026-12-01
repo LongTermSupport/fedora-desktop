@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.153 — container 2.84.129
+
+- teamchat: `ask-human --skeleton`'s `Context:` line and `help ask-human` say the questions room
+  renders markdown, so a question is not sent as one plain wall of text (Plan 00265 R33).
+
 ## 3.124.152 — container 2.84.128
 
 - teamchat: `questions --digest` links each question waiting on a human to its thread
