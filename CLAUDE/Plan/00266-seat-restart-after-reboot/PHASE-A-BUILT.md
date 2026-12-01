@@ -183,7 +183,8 @@ report: [subagent-reports/261201-sec-r3.md](subagent-reports/261201-sec-r3.md).
 
 ## Review 4
 
-From [the fourth Phase A security review](subagent-reports/261201-phase-a-security-review-4.md).
+From [the fourth Phase A security review](subagent-reports/261201-phase-a-security-review-4.md);
+report: [subagent-reports/261201-sec-r4.md](subagent-reports/261201-sec-r4.md).
 
 - [x] ✅ **B1′** (a `.git` directory redirects from inside, past both pins). Class "host git
   works in a repository a mounted checkout's `.git` chose". `gitx`'s `command` pins
