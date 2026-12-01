@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.146 — container 2.84.122
+
+- The coordinator skill gains "Status digests to the human" (issue #450): a coordinator posts a
+  short report to the reports room on demand and at least once a day while anything waits on a
+  human, one line per item with a link that opens its thread or message, split into numbered
+  parts when it is over the size limit, and every line checked or labelled unchecked.
+
 ## 3.124.145 — container 2.84.121
 
 - Host git in a checkout a container writes (Plan 00266 security review 5). The shell
