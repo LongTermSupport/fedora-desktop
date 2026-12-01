@@ -974,3 +974,22 @@ fixture_compose_files_pinned() {
     # ruleid: ccy-compose-files-unpinned
     out=$(podman-compose --env-file .env up -d)
 }
+
+# Review 3, item 3: "${pinned[@]}" counts only when compose-files wrote it on that line, and a
+# compose file, project directory or .env named from the checkout beside it is red.
+fixture_compose_files_pinned_elsewhere() {
+    local private pinned=()
+    pinned=(--profile web)
+    # ruleid: ccy-compose-files-unpinned
+    "$@" "${pinned[@]}" up -d
+    # ruleid: ccy-compose-files-unpinned
+    mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d
+    # ruleid: ccy-compose-files-unpinned
+    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" -f "$PWD/compose.yml" "${pinned[@]}" up -d; then
+        return 0
+    fi
+    # ruleid: ccy-compose-files-unpinned
+    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" --project-directory . up -d; then
+        return 0
+    fi
+}

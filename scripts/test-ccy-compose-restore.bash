@@ -74,8 +74,9 @@ fi
 # "rc=<subshell status>" last.
 #
 # The stubs: `network inspect --format {{len .Containers}}` reads $RUNNING (how many containers
-# are up on any network); `podman-compose -f <project>/compose.yml --env-file <private>/.env up -d`
-# (only the words `checkout-pin compose-files` gives; any other call fails) appends to $UP_LOG and fails (status 3) when
+# are up on any network); `podman-compose -f <private>/tree/<project name>/compose.yml --env-file
+# <private>/.env up -d` (only the words `checkout-pin compose-files` gives, naming the private copy
+# of the compose file, which must be there; any other call fails) appends to $UP_LOG and fails (status 3) when
 # STUB_UP_RC is not 0 or while it has been called no more than STUB_UP_FAILS times, else brings
 # one container up; `podman-compose ps -q` prints STUB_PS_IDS, whose containers inspect as
 # running when STUB_PS_RUNNING is true. The session registry lives in $WORK/state, and
@@ -105,7 +106,8 @@ container_cmd() {
 }
 podman-compose() {
     case "\$*" in
-    "-f $PROJECT/compose.yml --env-file "*"/.env up -d")
+    "-f "*"/tree/${PROJECT##*/}/compose.yml --env-file "*"/.env up -d")
+        [ -f "\$2" ] || return 4
         printf 'up -d\n' >>"$UP_LOG"
         [ "\$STUB_UP_RC" -eq 0 ] || return "\$STUB_UP_RC"
         [ "\$(grep -c . "$UP_LOG")" -gt "\$STUB_UP_FAILS" ] || return 3

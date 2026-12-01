@@ -160,14 +160,15 @@ func removeIfThere(root *os.Root, name string) error {
 	return nil
 }
 
-// fileDigest is one pinned file's content and digest, and whether it is there.
+// fileDigest is one pinned file's content and digest, and whether it is there; a file over
+// MaxFileBytes is refused.
 func fileDigest(checkout, name string) (content []byte, digest string, present bool, err error) {
 	root, err := os.OpenRoot(checkout)
 	if err != nil {
 		return nil, "", false, err
 	}
 	defer closeRoot(root, &err)
-	content, present, err = readPinned(root, path.Clean(name))
+	content, present, err = readPinnedUpTo(root, path.Clean(name), MaxFileBytes)
 	if err != nil || !present {
 		return nil, "", false, err
 	}

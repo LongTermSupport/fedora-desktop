@@ -4703,10 +4703,22 @@ runs it.
 root's own directory), and its `OpenFile` whose flags (a constant expression, or a local the
 function assigns one) hold neither `O_NONBLOCK`, nor `O_RDWR`, nor `O_CREATE` with `O_EXCL`.
 
-**Not caught:** flags the function does not spell (a parameter, a field); an open through a
-wrapper of `os.Root`.
+It also flags (Plan 00266 security review 3, item 2) a read with no bound of a file opened in
+such a directory (`os.Root`'s `Open` and `OpenFile` to read, `os.OpenInRoot`, `fsx.OpenRegularIn`
+and `fsx.OpenDirIn`, assigned to a local): the file handed to any call but `io.LimitReader`,
+`io.ReadFull`, `io.ReadAtLeast`, `io.CopyN` and `fsx.ReadUpTo`, or copied out by its `WriteTo`.
+A container plants a sparse file of any size at no cost; `checkoutpin`'s `readUpTo` read every
+compose file, `.env` and included file whole, so one could push the host's `ccy-teams` into an
+out-of-memory kill. And it flags a call that acts by name (`project_checkout_path_seam`'s list)
+on a path built on a directory the same function opened an `os.Root` on: the function knows the
+directory is untrusted, and the by-name call follows a link the root would refuse.
 
-**How to fix:** `internal/fsx`'s `OpenRegularIn`, `OpenDirIn` or `ReadRegularIn`: open with
+**Not caught:** flags the function does not spell (a parameter, a field); an open through a
+wrapper of `os.Root`; a file or directory held in a field or returned to a caller (fsx's own
+`OpenRegularIn`, `membership`'s opener); a directory listing of any length; a by-name read in a
+function that opens no root.
+
+**How to fix:** `internal/fsx`'s `OpenRegularIn`, `OpenDirIn` or `ReadRegularIn` (bounded): open with
 `O_RDONLY|O_NONBLOCK`, then judge the file opened, not the name (`f.Stat` a regular file or the
 directory asked for, and `os.SameFile` with the name's `Lstat`), and read from that file. The
 nested `qa` module cannot import `fsx`, so its two readers spell the same open inline.
@@ -4721,3 +4733,11 @@ nested `qa` module cannot import `fsx`, so its two readers spell the same open i
   `conversation/seatrecord.go` (a directory), `teamchat/testfiles/testfiles.go`,
   `teams/membership/report.go`, `qa/bashlimits/app.go` and
   `qa/internal/semgrepreport/selftestfake/selftestfake.go`.
+- Red, fixture (review 3): `internal/unbounded` (`io.ReadAll` of `fsx.OpenRegularIn`'s file,
+  the defect; a helper of the package, `io.Copy`, `WriteTo`, a `bufio.Scanner`, `os.OpenInRoot`,
+  `os.ReadFile` and `os.Open` by name past the root: 8 findings; bounded reads, write-only and
+  exclusive opens, `Open(".")` and a by-name read with no root: clean).
+- Red, real tree (review 3, both modules, after `checkoutpin`'s reads were bounded):
+  `teamchat/testfiles/testfiles.go` (`io.ReadAll`) and `teamchat/migrate/v1/record.go`
+  (`os.ReadDir` of the directory it had opened a root on), both fixed; the HEAD before review 3
+  also had `checkoutpin/pin.go`'s `readUpTo`.

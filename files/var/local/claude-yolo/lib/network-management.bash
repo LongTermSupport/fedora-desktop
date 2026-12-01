@@ -904,9 +904,10 @@ ccy_compose_up() {
     # person started or approved, since the container can write them (Plan 00266 Task A.3).
     if [[ "${COMPOSE_MODE:-ask}" == start ]] && ccy_launch_unattended; then unattended=true; fi
     ccy-teams internal checkout-pin compose "$unattended" || { [[ "$unattended" == false ]] || ccy_unattended_stop compose-unapproved "the compose files were refused (see above): approve them with ccy-teams approve compose $PWD"; return 1; }
-    # Each try checks the files again and gives compose exactly them (-f) and a private copy of
-    # the .env (--env-file), written into a private directory (review 2, S1 and S2; V4 in
-    # src-go/internal/checkoutpin/composeargs.go).
+    # Each try checks the files again and gives compose a private copy of exactly them (-f, with
+    # their checkout paths made absolute) and of the .env (--env-file), written into a private
+    # directory, so compose reads no compose file of the checkout (review 2, S1 and S2; review 3,
+    # item 3; V4 in src-go/internal/checkoutpin/composeargs.go and composecopy.go).
     local private pinned=()
     private=$(mktemp -d) || return 1
     while true; do

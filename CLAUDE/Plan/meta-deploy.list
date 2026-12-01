@@ -208,6 +208,13 @@
 # longer sends status, add or commit to another directory. A .git that is a link is refused,
 # and a gitfile unless it is a linked worktree git made, naming the file. The image rebuilds
 # once (image-source-digest, which it copies, now pins the repository too).
+# Plan 00266 review 3 items 2-4 (ccy 3.124.139, image unchanged): the same run rebuilds ccy-teams
+# and installs the launcher's library. A compose up is now handed a private copy of the approved
+# compose files (their checkout paths made absolute), never the checkout's own; every checkout
+# file ccy reads is size-bounded (compose files 4 MiB each, 16 MiB in all; .env, mounts and the
+# saved launch choices 1 MiB); a CCY_EXTRA_MOUNTS source like ./x is refused. An include's .env
+# is now in the compose digest and an include's project_directory is refused, so a checkout
+# whose compose files include another file needs `ccy-teams approve compose <checkout>` again.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC

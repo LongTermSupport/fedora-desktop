@@ -199,7 +199,14 @@ func TestExtraWritableReadsEverySpelling(t *testing.T) {
 			t.Errorf("%q: %v %v", extra, got, err)
 		}
 	}
-	for _, extra := range []string{"--tmpfs /x", src + ":/e", "-v", "--mount", "--mount type=bind,dst=/e", "--mount type=bind,src=" + src + ",dst=/e,bogus=1"} {
+	// Review 3, item 4: a source that is neither an absolute path nor a volume name (./x, ../x,
+	// ~/x, .) is a bind the engine resolves from the launcher's directory, the checkout, so it is
+	// refused, read-only or not, never taken for a named volume.
+	for _, extra := range []string{
+		"--tmpfs /x", src + ":/e", "-v", "--mount", "--mount type=bind,dst=/e", "--mount type=bind,src=" + src + ",dst=/e,bogus=1",
+		"-v ./x:/e", "-v ../x:/e", "-v .:/e", "--volume=./x:/e:ro", "-v ~/x:/e", "-v $HOME/x:/e",
+		"--mount type=bind,src=./x,dst=/e", "--mount type=bind,source=x,dst=/e,ro",
+	} {
 		if _, err := extraWritable(extra); err == nil || !strings.Contains(err.Error(), "CCY_EXTRA_MOUNTS") {
 			t.Errorf("%q was not refused: %v", extra, err)
 		}

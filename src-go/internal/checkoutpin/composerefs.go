@@ -94,13 +94,10 @@ func (u *composeUse) includes(doc map[string]any) error {
 		switch it := item.(type) {
 		case string:
 			u.follow = append(u.follow, it)
+			u.pinned = append(u.pinned, includeEnv(it))
 		case map[string]any:
-			for key, into := range map[string]*[]string{"path": &u.follow, "env_file": &u.pinned, "project_directory": &u.linkFree} {
-				paths, err := strings1(it[key], "an include's "+key)
-				if err != nil {
-					return err
-				}
-				*into = append(*into, paths...)
+			if err := u.include(it); err != nil {
+				return err
 			}
 		default:
 			return errors.New("an include entry is neither a path nor a map")
@@ -108,6 +105,35 @@ func (u *composeUse) includes(doc map[string]any) error {
 	}
 	return nil
 }
+
+// include is one include given as a map: its paths are followed and its env_file hashed; with no
+// env_file, the .env docker compose reads from the first path's directory is hashed instead. A
+// project_directory is refused: docker compose resolves the included files' paths and reads the
+// .env from it, podman-compose ignores it, and the private copy the engine is handed (V4) could
+// not carry it over.
+func (u *composeUse) include(it map[string]any) error {
+	if it["project_directory"] != nil {
+		return errors.New("an include sets project_directory, which ccy cannot carry into the copy of the compose files it hands the engine; move the included file into the directory it names")
+	}
+	paths, err := strings1(it["path"], "an include's path")
+	if err != nil {
+		return err
+	}
+	envs, err := strings1(it["env_file"], "an include's env_file")
+	if err != nil {
+		return err
+	}
+	if len(envs) == 0 && len(paths) > 0 {
+		envs = []string{includeEnv(paths[0])}
+	}
+	u.follow = append(u.follow, paths...)
+	u.pinned = append(u.pinned, envs...)
+	return nil
+}
+
+// includeEnv is the .env docker compose reads for an include of p that names no env_file: the
+// one in p's directory (compose-go's includer.resolveEnvFiles).
+func includeEnv(p string) string { return path.Join(path.Dir(p), composeEnv) }
 
 func (u *composeUse) services(doc map[string]any) error {
 	if doc["services"] == nil {

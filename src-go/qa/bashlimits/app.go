@@ -373,5 +373,14 @@ func readRegular(root *os.Root, name string) (data []byte, err error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s is not a regular file", name)
 	}
-	return io.ReadAll(f)
+	data, err = io.ReadAll(io.LimitReader(f, maxScriptBytes+1))
+	if err == nil && len(data) > maxScriptBytes {
+		err = fmt.Errorf("%s is over %d bytes, more than any bash file this gate measures", name, maxScriptBytes)
+	}
+	return data, err
 }
+
+// maxScriptBytes is the most read of one file: the largest bash file of the repository is a
+// few hundred KiB, and a bound keeps a planted sparse file from being read whole
+// (project_root_read_blocks).
+const maxScriptBytes = 16 << 20

@@ -162,3 +162,21 @@ report: [subagent-reports/261201-sec-r3.md](subagent-reports/261201-sec-r3.md).
   requires `--git-dir`/`--work-tree` (red on the seven launcher lines, all pinned). The real-git
   test `TestRealGitIgnoresTheCheckoutsWorkTreeChoice` committed the second directory's file
   without the pins. Left: a `.git` swapped for a link between the check and git's start.
+- [x] ✅ **Item 2** (no size cap on checkout reads). `fsx.ReadRegularIn` and `ReadUpTo` bound
+  every read (`allowedhosts`, `release`, `pinclock` first); `checkoutpin` now reads through
+  them only: a compose-walk file 4 MiB, the walk 16 MiB in all, the `.env`, mounts file and
+  saved launch choices 1 MiB (sparse 1 TiB tests). The walk parses the bytes it hashed, never a
+  second read. `project_root_read_blocks` now also flags an unbounded read of a file opened in
+  an untrusted directory and a by-name call on a directory the function opened a root on (red
+  on `readUpTo`; on the tree, `teamchat/testfiles`, `teamchat/migrate/v1`, `qa/bashlimits` and
+  `selftestfake`, all fixed).
+- [x] ✅ **Item 3** (residual (a), the compose YAML read race). V4 hands the engine a private
+  copy (`composecopy.go`): each compose file rewritten with every checkout path it hands on by
+  name made absolute, the env files beside it, in a directory named as the checkout so both
+  engines derive the same project name (read from podman-compose's `_parse_compose_file` and
+  compose-go's `withNamePrecedenceLoad`; `--env-file` stops both reading the project `.env`).
+  An include's `.env` joins the digest and `project_directory` is refused.
+  `ccy-compose-files-unpinned` now needs the compose-files chain on the line and refuses an
+  extra `-f`/`--file`/`--project-directory`/`--env-file`. Left (U): neither engine run here.
+- [x] ✅ **Item 4** (`-v ./x` taken as a named volume). A source neither absolute nor a volume
+  name is refused, and a relative `--mount` bind source too.

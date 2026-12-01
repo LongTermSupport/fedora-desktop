@@ -46,10 +46,16 @@ func readCopy(copyPath string) ([]byte, error) {
 	}
 	var data []byte
 	if err == nil {
-		data, err = io.ReadAll(f)
+		data, err = io.ReadAll(io.LimitReader(f, maxCopyBytes+1))
+	}
+	if err == nil && len(data) > maxCopyBytes {
+		err = fmt.Errorf("%s is over %d bytes, more than a fixture copy", copyPath, maxCopyBytes)
 	}
 	return data, errors.Join(err, f.Close(), root.Close())
 }
+
+// maxCopyBytes is the most read of the copy: a fixture is a few KiB (project_root_read_blocks).
+const maxCopyBytes = 16 << 20
 
 func answer(argv []string, hit bool) (proc.Result, error) {
 	copyPath := argv[len(argv)-1]

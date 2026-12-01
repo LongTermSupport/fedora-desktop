@@ -60,13 +60,16 @@ func TestComposeFilesNamesTheFilesAndAPrivateEnv(t *testing.T) {
 	write(t, r.dir, "docker-compose.override.yml", "services: {}\n")
 	write(t, r.dir, ".env", "A=1\n")
 	approveCompose(t, r)
-	f := func(name string) string { return filepath.Join(r.dir, name) }
-	for engine, want := range map[string][]string{
-		"docker":         {"-f", f("compose.yml"), "-f", f("compose.override.yaml")},
-		"docker-compose": {"-f", f("compose.yml"), "-f", f("compose.override.yaml")},
-		"podman-compose": {"-f", f("compose.yml"), "-f", f("compose.override.yaml"), "-f", f("docker-compose.yml"), "-f", f("docker-compose.override.yml")},
+	for engine, names := range map[string][]string{
+		"docker":         {"compose.yml", "compose.override.yaml"},
+		"docker-compose": {"compose.yml", "compose.override.yaml"},
+		"podman-compose": {"compose.yml", "compose.override.yaml", "docker-compose.yml", "docker-compose.override.yml"},
 	} {
 		res := composeFilesRun(t, r, engine)
+		var want []string
+		for _, n := range names {
+			want = append(want, "-f", filepath.Join(copyTree(res.private, r.dir), n))
+		}
 		want = append(want, "--env-file", filepath.Join(res.private, composeEnv))
 		if res.code != term.ExitOK || strings.Join(res.args, " ") != strings.Join(want, " ") {
 			t.Errorf("%s: %v %q, want %q (%s)", engine, res.code, res.args, want, r.err.String())

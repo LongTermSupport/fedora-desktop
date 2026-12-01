@@ -12,12 +12,13 @@ package testfiles
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // Read is the content of name beneath dir.
@@ -100,8 +101,12 @@ func readRegular(root *os.Root, name string) (data []byte, err error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s: not a regular file", filepath.Join(root.Name(), name))
 	}
-	return io.ReadAll(f)
+	return fsx.ReadUpTo(f, filepath.Join(root.Name(), name), maxRead)
 }
+
+// maxRead is the most a test reads of one file: far above any file a test makes, and a bound,
+// so a runaway writer under test fails the test instead of exhausting memory.
+const maxRead = 256 << 20
 
 func openIn(dir, name string, flag int, perm fs.FileMode) (*os.File, error) {
 	root, err := os.OpenRoot(dir)

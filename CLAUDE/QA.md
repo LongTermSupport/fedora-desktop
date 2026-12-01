@@ -1957,7 +1957,10 @@ otherwise, and the mounts path built from pieces.
 `files/var/local/claude-yolo/` and `files/var/local/claude-code/`: the compose command (as
 [ccy-host-applies-checkout-config](#ccy-host-applies-checkout-config) names it) at a command
 position with `up`, `run` or `create`, on a line that is not a comment or a message and does not
-give `"${pinned[@]}"`, the words `ccy-teams internal checkout-pin compose-files` writes.
+run `ccy-teams internal checkout-pin compose-files`, read the words it writes into `pinned`
+(`mapfile -d '' -t pinned <"$private/args"`) and give `"${pinned[@]}"`, in that order; and such a
+command given `-f`, `--file`, `--project-directory` or `--env-file` on any line, which would hand
+the engine a file of the checkout beside the copy (review 3, item 3).
 
 **Why.** Class "host launcher runs compose on files it did not check at that try" (Plan 00266
 security review 2, S1 and S2). `ccy_compose_up` checked the compose files once, then let the
@@ -1967,13 +1970,14 @@ key, `COMPOSE_FILE:`, a line after a bare `\r`) made it read files no approval c
 the tree before the fix: `lib/network-management.bash:915`, nothing else.
 
 **How to fix.** Before each try run `ccy-teams internal checkout-pin compose-files <command> <private-dir>` (V4 in `src-go/internal/checkoutpin/composeargs.go`), which checks the files
-again and writes `-f` for each file the engine would read and `--env-file` for a private copy
-of the `.env`, then `mapfile -d '' -t pinned <"$private/args"` and `"$@" "${pinned[@]}" up -d`.
+again, writes a private copy of the files as checked (their checkout paths made absolute,
+`composecopy.go`) and writes `-f` for the copy of each file the engine would read and
+`--env-file` for a private copy of the `.env`, then `mapfile -d '' -t pinned <"$private/args"`
+and `"$@" "${pinned[@]}" up -d`. Red on the tree before review 3: nothing (the launcher's one
+compose up already had the whole chain); the fixture holds the new forms.
 
-**Not caught.** The words given through another name, or on another line. What the rule cannot
-close is the instant between the check and the engine's own read of the compose files: both
-engines resolve a compose file's relative paths from its directory (podman-compose has no
-`--project-directory`), so the files are read from the checkout, not from a copy.
+**Not caught.** The words given through another name, or on another line, and the chain split
+over several lines.
 
 ### ccy-host-git-unhardened
 

@@ -63,7 +63,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -247,6 +246,16 @@ func MountsDigest(checkout string) (content []byte, digest string, present bool,
 // maxComposeFiles bounds the files a compose digest follows.
 const maxComposeFiles = 64
 
+// maxComposeFileBytes is the most read of one file a compose digest covers (a compose file, an
+// included or extended one, an env_file, a Dockerfile): hand-written compose files are a few KiB,
+// generated ones rarely reach a few hundred, so 4 MiB refuses only a planted file. The .env is
+// held to MaxFileBytes, like every other checkout file ccy reads.
+const maxComposeFileBytes = 4 << 20
+
+// maxComposeBytes is the most a compose digest reads over all its files: maxComposeFiles of
+// maxComposeFileBytes each would be 256 MiB held at once.
+const maxComposeBytes = 16 << 20
+
 // ComposeDigest is the files a compose up in checkout reads, their digest, and whether there is
 // any compose file at all (K4).
 func ComposeDigest(checkout string) (files []string, digest string, present bool, err error) {
@@ -263,6 +272,9 @@ func ComposeDigest(checkout string) (files []string, digest string, present bool
 type PinnedFile struct {
 	Name    string
 	Content []byte
+	// Compose is whether the file is a compose file (one the engine is given, includes or
+	// extends), which the copy the engine is handed rewrites (V4), rather than one it reads whole.
+	Compose bool
 }
 
 // ComposeRead is ComposeDigest with each file's bytes, the .env among them when there is one,
@@ -273,7 +285,7 @@ func ComposeRead(checkout string) (files []PinnedFile, digest string, present bo
 		return nil, "", false, err
 	}
 	defer closeRoot(root, &err)
-	w := composeWalk{root: root, checkout: checkout, seen: map[string]bool{}}
+	w := composeWalk{root: root, checkout: checkout, seen: map[string]bool{}, left: maxComposeBytes}
 	for _, name := range ComposeFiles {
 		if err := w.add(name, true); err != nil {
 			return nil, "", false, err
@@ -302,12 +314,14 @@ type composeWalk struct {
 	files    []string
 	read     []PinnedFile
 	text     bytes.Buffer
+	// left is what the walk may still read (maxComposeBytes at the start).
+	left int64
 }
 
 // add puts one file into the digest, present or not. A compose file a compose file includes
 // must be present, and is walked in turn (files); another is hashed only.
 func (w *composeWalk) add(name string, compose bool) error {
-	content, here, err := readPinned(w.root, name)
+	content, here, err := w.readBounded(name, maxComposeFileBytes)
 	if err != nil {
 		return err
 	}
@@ -316,20 +330,47 @@ func (w *composeWalk) add(name string, compose bool) error {
 	if !compose || !here {
 		return nil
 	}
+	w.read[len(w.read)-1].Compose = true
 	w.files = append(w.files, name)
 	return nil
 }
 
 // env puts the .env into the digest, refusing one that names other compose files.
 func (w *composeWalk) env() error {
-	content, here, err := readPinned(w.root, composeEnv)
+	content, here, err := w.readBounded(composeEnv, MaxFileBytes)
 	if err != nil {
 		return err
 	}
+	w.seen[composeEnv] = true
 	if here && setsComposeFile(content) {
 		return fmt.Errorf("%s/%s sets COMPOSE_FILE, which makes compose read files no approval covers; remove it", w.checkout, composeEnv)
 	}
 	w.entry(composeEnv, here, content)
+	return nil
+}
+
+// readBounded reads name for the walk, up to limit bytes and no more than the walk has left.
+func (w *composeWalk) readBounded(name string, limit int64) ([]byte, bool, error) {
+	byBudget := w.left < limit
+	if byBudget {
+		limit = w.left
+	}
+	content, here, err := readPinnedUpTo(w.root, name, limit)
+	if errors.Is(err, fsx.ErrTooLarge) && byBudget {
+		err = fmt.Errorf("%s: the files the compose files read come to more than %d bytes in all: %w", w.checkout, maxComposeBytes, err)
+	}
+	w.left -= int64(len(content))
+	return content, here, err
+}
+
+// content is the bytes the walk read and hashed of name, so what is parsed (and copied, V4) is
+// what was hashed, never a second read a container could change in between.
+func (w *composeWalk) content(name string) []byte {
+	for _, f := range w.read {
+		if f.Name == name {
+			return f.Content
+		}
+	}
 	return nil
 }
 
@@ -347,11 +388,7 @@ func (w *composeWalk) entry(name string, here bool, content []byte) {
 // extends, and the other files it reads, each hashed; and it refuses a link in any checkout path
 // compose hands the engine by name.
 func (w *composeWalk) follow(name string) error {
-	content, _, err := readPinned(w.root, name)
-	if err != nil {
-		return err
-	}
-	use, err := composeUses(content)
+	use, err := composeUses(w.content(name))
 	if err != nil {
 		return fmt.Errorf("%s/%s: %w", w.checkout, name, err)
 	}
@@ -486,50 +523,26 @@ func setsComposeFile(content []byte) bool {
 	return false
 }
 
-// readPinned reads a regular file of the checkout; absent is not present, and a link or anything
-// else in its place is refused.
-func readPinned(root *os.Root, name string) ([]byte, bool, error) {
-	return readPinnedUpTo(root, name, -1)
-}
-
-// readPinnedUpTo is readPinned with a file over limit bytes refused (no limit when negative),
-// read no further than one byte past it, so a planted huge file is never read whole.
+// readPinnedUpTo reads a regular file of the checkout, refused when it holds more than limit
+// bytes and read no further than one byte past it, so a planted huge (or sparse) file is never
+// read whole (Plan 00266 security review 3: an unbounded read let a container push the host's
+// ccy-teams into an out-of-memory kill). Absent is not present, and a link or anything else in
+// its place is refused.
 //
-// The file is opened by fsx.OpenRegularIn and read from the descriptor it judged: a FIFO a
+// The file is read by fsx.ReadRegularIn, from the descriptor fsx.OpenRegularIn judged: a FIFO a
 // container puts at the name between the check and the read is refused at once, never waited on
 // (Plan 00266 security review 2, N1: an unattended restore would hang).
 func readPinnedUpTo(root *os.Root, name string, limit int64) (data []byte, present bool, err error) {
-	f, err := fsx.OpenRegularIn(root, name)
-	if errors.Is(err, fs.ErrNotExist) {
+	data, err = fsx.ReadRegularIn(root, name, limit)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, false, nil
-	}
-	if errors.Is(err, fsx.ErrNotPlain) {
+	case errors.Is(err, fsx.ErrNotPlain):
 		return nil, false, fmt.Errorf("%w, so no approval can cover what it reads", err)
-	}
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() { err = errors.Join(err, f.Close()) }()
-	data, err = readUpTo(f, root.Name()+"/"+name, limit)
-	if err != nil {
+	case err != nil:
 		return nil, false, err
 	}
 	return data, true, nil
-}
-
-// readUpTo is f's bytes, an error when there are more than limit (no limit when negative).
-func readUpTo(f io.Reader, name string, limit int64) ([]byte, error) {
-	if limit < 0 {
-		return io.ReadAll(f)
-	}
-	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("%s is over %d bytes, more than ccy reads of a checkout file; shorten or remove it", name, limit)
-	}
-	return data, nil
 }
 
 func closeRoot(root *os.Root, err *error) {

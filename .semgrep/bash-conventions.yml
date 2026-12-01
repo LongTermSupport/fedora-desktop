@@ -640,11 +640,19 @@ rules:
   # RIGHT: ccy-teams internal checkout-pin compose-files "$1" "$private" &&
   #        mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d
   #
+  # The files compose-files names are a private copy (review 3, item 3), so the engine reads no
+  # compose file of the checkout: a -f, --file, --project-directory or --env-file given beside
+  # "${pinned[@]}" would hand it one again.
+  #
   # Caught: the compose command (as ccy-host-applies-checkout-config names it) at a command
   # position with up, run or create, on a line that is not a comment or a message and does not
-  # give "${pinned[@]}". Not caught: the words given through another name, or on another line.
+  # run compose-files, read its args into pinned and give "${pinned[@]}", in that order; and such
+  # a command given -f, --file, --project-directory or --env-file on any line. Not caught: the
+  # words given through another name, or on another line.
   - id: ccy-compose-files-unpinned
-    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?![^\n]*"\$\{pinned\[@\]\}")[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:"\$@"|podman-compose|docker-compose|(?:docker|podman)[ \t]+compose|"?\$\{?\w*[Cc][Oo][Mm][Pp][Oo][Ss][Ee]\w*(?:\[@\])?\}?"?)(?:[ \t]+--?[\w-]+(?:[ \t=]+(?!(?:up|run|create)\b)[^\s;&|-][^\s;&|]*)?)*[ \t]+(?:up|run|create)\b'
+    pattern-either:
+      - pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?![^\n]*ccy-teams[ \t]+internal[ \t]+checkout-pin[ \t]+compose-files[ \t][^\n]*&&[ \t]*mapfile[ \t]+-d[ \t]+''''[ \t]+-t[ \t]+pinned[ \t]+<"\$private/args"[ \t]*&&[^\n]*"\$\{pinned\[@\]\}")[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:"\$@"|podman-compose|docker-compose|(?:docker|podman)[ \t]+compose|"?\$\{?\w*[Cc][Oo][Mm][Pp][Oo][Ss][Ee]\w*(?:\[@\])?\}?"?)(?:[ \t]+(?:--?[\w-]+|"\$\{pinned\[@\]\}")(?:[ \t=]+(?!(?:up|run|create)\b)[^\s;&|-][^\s;&|]*)?)*[ \t]+(?:up|run|create)\b'
+      - pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:"\$@"|podman-compose|docker-compose|(?:docker|podman)[ \t]+compose|"?\$\{?\w*[Cc][Oo][Mm][Pp][Oo][Ss][Ee]\w*(?:\[@\])?\}?"?)(?:[ \t]+(?!(?:up|run|create)\b)[^\s;&|]+)*?[ \t]+(?:-f|--file|--project-directory|--env-file)(?:[ \t=]|$)[^\n]*?[ \t](?:up|run|create)\b'
     paths:
       include:
         - 'files/var/local/claude-yolo/**'

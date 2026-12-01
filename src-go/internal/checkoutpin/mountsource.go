@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -112,12 +113,29 @@ func extraSource(flag, value string) (string, error) {
 		if len(parts) < 2 || parts[0] == "" {
 			return "", errors.New("is not SRC:DST[:OPTS]")
 		}
-		if !strings.HasPrefix(parts[0], "/") || (len(parts) > 2 && slices.Contains(strings.Split(parts[2], ","), "ro")) {
+		if !strings.HasPrefix(parts[0], "/") {
+			return "", namedVolume(parts[0])
+		}
+		if len(parts) > 2 && slices.Contains(strings.Split(parts[2], ","), "ro") {
 			return "", nil
 		}
 		return parts[0], nil
 	}
 	return mountSource(value)
+}
+
+// volumeName is a name podman and docker take as a named volume's ([a-zA-Z0-9][a-zA-Z0-9_.-]*).
+var volumeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
+// namedVolume refuses a -v source that is neither an absolute path nor a volume name: ./x, ../x
+// and . are binds the engine resolves from the launcher's directory, the checkout a container
+// writes, and ~ and $HOME reach no shell to expand them, so ccy cannot tell what they bind
+// (Plan 00266 security review 3, item 4).
+func namedVolume(src string) error {
+	if volumeName.MatchString(src) {
+		return nil
+	}
+	return fmt.Errorf("binds %s, which is not an absolute host path: give the source as one", src)
 }
 
 // mountSource is extraSource for a --mount value: type=bind with src= or source=, unless
@@ -143,6 +161,8 @@ func mountSource(value string) (string, error) {
 		return "", nil
 	case src == "":
 		return "", errors.New("is a bind with no src=")
+	case !filepath.IsAbs(src):
+		return "", fmt.Errorf("binds %s, which is not an absolute host path: give the source as one", src)
 	case readOnly:
 		return "", nil
 	}

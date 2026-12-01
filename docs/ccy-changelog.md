@@ -17,6 +17,20 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.139 — container 2.84.118
+
+- A compose up is handed a private copy of the approved compose files, never the checkout's
+  own (Plan 00266 review 3, item 3): each copy has the paths the engine resolves in the
+  checkout made absolute, sits beside copies of the env files it reads, and is in a directory
+  named as the checkout, so both engines take the project name they always did. A container
+  can no longer swap a compose file between the check and the engine's read. An include's
+  `.env` is now in the compose digest, and an include's `project_directory` is refused.
+- Every checkout file ccy reads is size-bounded (item 2): a compose file 4 MiB, the compose
+  files' reads 16 MiB in all, the `.env`, mounts file and saved launch choices 1 MiB. A
+  planted sparse file is refused, never read whole.
+- A `CCY_EXTRA_MOUNTS` source that is neither an absolute path nor a volume name (`./x`,
+  `../x`, `~/x`) is refused instead of taken for a named volume (item 4).
+
 ## 3.124.138 — container 2.84.118
 
 - The image's teamchat shows what happened to a message it sent (Plan 00267 Tasks 5.1-5.3).
