@@ -379,7 +379,7 @@ func (e *Engine) sendFailed(ctx context.Context, h *held, entry state.Sending, u
 	if me, ok := errors.AsType[*matrix.Error](err); ok && !me.Transient() {
 		var s *sendHold
 		if doErr := e.do(ctx, func() {
-			s = e.dropSend(h, entry, sendResult{err: exits.New(exits.CodeInternal, &h.id, msgServerRefused)},
+			s = e.dropSend(h, entry, sendResult{err: serverRefused(h.id, me)},
 				fmt.Sprintf("the homeserver refused a %s, which is not posted: %v", entry.Kind, me))
 		}); doErr != nil {
 			return nil

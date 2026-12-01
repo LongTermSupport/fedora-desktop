@@ -511,3 +511,7 @@ changed-plays
 # Plan 00265 R14 (ccy 3.124.157, container 2.84.133): the same play-claude-yolo.yml run rebuilds
 # the image, whose teamchat help status defines each presence, trust and room state. Member
 # sessions started after the run get it. Nothing for the owner to do.
+# Plan 00265 R27 (ccy 3.124.158, container 2.84.134): the same play-claude-yolo.yml run rebuilds
+# the image, whose teamchat names the errcode of a 400 or 413 send refusal and says what to
+# change, not "tell a human". Member sessions started after the run get it. Nothing for the
+# owner to do.

@@ -609,6 +609,36 @@ func TestSD3_8A401AnswersTheWaitingOp(t *testing.T) {
 	refusedCode(t, "a 403", firstOf(w.say(&ops, "hello again", "repo.2")), exits.CodeForbidden)
 }
 
+// R27: a refusal the send itself caused (400, 413) names its errcode and says to change the send,
+// not to tell a human; a refusal the send did not cause (a 404) still sends the agent to a human.
+func TestARefusalTheSendCausedSaysWhatToChange(t *testing.T) {
+	cases := []struct {
+		status        int
+		errcode, want string
+		human         bool
+	}{
+		{400, "M_BAD_JSON", "M_BAD_JSON", false},
+		{413, "M_TOO_LARGE", "M_TOO_LARGE", false},
+		{400, "", "400", false},
+		{404, "M_NOT_FOUND", "tell a human", true},
+	}
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("%d %s", tc.status, tc.errcode), func(t *testing.T) {
+			w := newWorld(t, state.DeliverySocket)
+			ops := tid(t, "ops")
+			f := w.sending(ops)
+			f.notices.setSendErr(matrix.StatusError("PUT", "/send", tc.status, tc.errcode))
+			d := firstOf(w.say(&ops, "hello", "repo.2"))
+			refusedCode(t, fmt.Sprintf("a %d", tc.status), d, exits.CodeInternal)
+			msg := d.Error.Message
+			if !strings.Contains(msg, tc.want) || strings.Contains(msg, "tell a human") != tc.human ||
+				!tc.human && !strings.Contains(msg, "change") {
+				t.Errorf("it says %q, want %q named and a human told only for a refusal the send did not cause", msg, tc.want)
+			}
+		})
+	}
+}
+
 // SD3-8b: a queued send outlives a 401: listed until the team runs again, then posted once.
 func TestSD3_8bAQueuedSendOutlivesA401(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)

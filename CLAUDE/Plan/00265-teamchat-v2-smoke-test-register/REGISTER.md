@@ -243,9 +243,23 @@ filled in as each cause is known.
 - **Seen:** U6, 2026-11-25.
 - **What:** a homeserver refusal caused by the agent's own input (as in R10) is told as "the
   homeserver refused the send; tell a human", sending an agent-fixable fault to a human.
-- **Severity:** medium. **Issue:** TBF. **State:** open (the refusal-cause class of U1). Checked
-  1 Dec: the one text is still `msgServerRefused` (`member/engine/send.go:54`). Next: a refusal
-  whose Matrix errcode names the request (4xx) says what in the send to change.
+- **Cause:** the sender's one non-transient refusal path (`member/engine/sender.go`, for every
+  room's sends) answered every refusal with `msgServerRefused`. 401 and 403 have their own texts;
+  what reaches it is a 400, a 413, a 404, or a 2xx or 3xx no homeserver should send.
+- **Decided:** a 400 or 413 is the send's own fault: the refusal names the errcode (else the
+  status) and says to change the text, size or the event it replies to, then send again
+  (`serverRefused`, `member/engine/send.go`). A 404 or an unexpected status still says "tell a
+  human". The exit code stays `internal` (exit 1): B 2.2.4's table is the owner's design, and a
+  new code is not needed to tell the agent what to do.
+- **Defence Before Fix:** the class is "a refusal that sends an agent-fixable fault to a human".
+  Whether a cause is the agent's is meaning, so no project rule can judge it; the nearest rule,
+  `project_refusal_reason_text`, holds only that a refusal's message is not its reason code. Swept by hand: every "tell a human" template in `internal/teamchat` (35) was read;
+  the others are environment, login, room permission, store or bug faults, and `sender.go` is
+  the only non-transient send refusal path.
+- **Severity:** medium. **Issue:** TBF. **State:** fixed on v2-smoke (ccy 3.124.158, container
+  2.84.134), red test `TestARefusalTheSendCausedSaysWhatToChange`. Live check owed: a send the
+  homeserver refuses with 400 (R10's thread on an edit, with an older kit's reply) names the
+  errcode.
 
 ## R28: an edit of an unanswered post stays listed after the reply
 

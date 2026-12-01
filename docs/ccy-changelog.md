@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.158 — container 2.84.134
+
+- teamchat: a homeserver refusal of a send that the send itself caused (400 or 413) names its
+  errcode and says to change the text, size or the event it replies to, instead of "tell a
+  human"; any other refusal still sends the agent to a human (Plan 00265 R27).
+
 ## 3.124.157 — container 2.84.133
 
 - teamchat: `help status` defines each member's presence (`unavailable` is a link that stopped
