@@ -64,6 +64,10 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   starts no program that checkout's `.git/config` or `.git/hooks` names. **Built:** gitx's
   hardened `command` and `checkedRun`, `project_git_unhardened` and `ccy-host-git-unhardened`
   (ccy 3.124.128, container 2.84.111; [PHASE-A-BUILT.md](PHASE-A-BUILT.md#task-a6-git-in-a-mounted-checkout)).
+- [x] ✅ **Review findings 2 and 12**: a replayed word ending in `;` no longer ends a tmux
+  command; a value flag before `--` is refused on replay. **Built:** `tmuxccy.commandWord`,
+  `project_tmux_command_word` and `tmux-command-word-unescaped` (ccy 3.124.129;
+  [PHASE-A-BUILT.md](PHASE-A-BUILT.md#security-review-findings-2-and-12)).
 - **Open, the owner's decision: #445.** Host `cc` in a checkout a container mounts loads its
   `.claude/settings.json` hooks, `.mcp.json` and `CLAUDE.md`, and git a person runs there reads
   its `.git/config`. Neither is fixed here: the fix changes the owner's own workflow. DESIGN.md
@@ -84,12 +88,13 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
 Issue #448 and the owner's directives with it (1 Dec, relayed by the coordinator) add B.4-B.8.
 Each defect goes by Defence Before Fix.
 
-- [ ] ⬜ **Task B.4** (#448 defect 1): a host `cc --teams` seat's record restores. Its
-  conversation is looked up under `~/.claude/projects/<dir>/`, not only the ccy container
-  paths; a record that cannot restore stops holding its seat, so the per-minute sweep frees a
-  seat after a reboot. With B.1.
+- [ ] ⬜ **Task B.4** (#448 defect 1): a host `cc --teams` seat's record restores.
+  `transcript.Dir` already finds a cc transcript under `~/.claude/projects/`; the gap is the
+  seat-record path, which hardcodes `KindCcy` (`seatrecord.go` near lines 411 and 435) and the
+  `.claude/ccy/seat-conversations` store. A record that cannot restore stops holding its seat,
+  so the per-minute sweep frees it after a reboot. With B.1.
 - [ ] ⬜ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
-  rename, as ccy 3.124.85 made) is recognised as that seat's, and released once proven dead, so
+  rename, as ccy 3.124.55's session-name change made) is recognised as that seat's, and released once proven dead, so
   the renamed launch is not refused by its own predecessor.
 - [ ] ⬜ **Task B.6**: a seat-held refusal says in plain words which session holds the seat,
   how to reach it (the tmux session and its attach command), and to run from the checkout; not
