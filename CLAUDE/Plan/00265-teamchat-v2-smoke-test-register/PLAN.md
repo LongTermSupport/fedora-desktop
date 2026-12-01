@@ -180,8 +180,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
 23. R56: Plans 00268 and 00276.
 24. R73: Plan 00146. R30, R74: Plan 00270.
 25. R93: Plan 00209 n3f-e's three texts telling a promoted coordinator to run
-    `teamchat questions`. The notice sentence is fixed on v2-smoke (live check owed); the skill
-    step and the ready line are open.
+    `teamchat questions` (the notice sentence, the skill step, the ready line). All three fixed
+    on v2-smoke; live checks owed.
 
 **Needs the owner:** R38 and R66 (excluding the rule fixtures from `lint_on_edit` narrows a
 guard); R79 (the owner's meta-deploy run, which asks for names at the terminal, and the

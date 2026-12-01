@@ -184,6 +184,8 @@ func TestTeamLines(t *testing.T) {
 		{Uncounted(alpha, 5, true), "teamchat: in team alpha your thread post sent as Q5 was not counted: Q5 is another question, so no answer attaches to yours; run teamchat questions --team alpha, then ask it again."},
 		// After a link restart the numbers are not known; the posts are told once, together.
 		{UncountedUnknown(beta, 2), "teamchat: in team beta 2 of your questions posts were not counted: another question holds each number, so no answer attaches to them; run teamchat questions --team beta, then ask again."},
+		// SPEC-n3f QX1's ready line after a promotion (section 6.1, OW4), word for word.
+		{QuestionsHandover(alpha), "teamchat: in team alpha the questions room is ready for you as coordinator. To see its open questions and the human posts made while the coordinator changed, which were not delivered to you, run teamchat questions --team alpha."},
 	} {
 		if tc.got != tc.want {
 			t.Fatalf("%q, want %q", tc.got, tc.want)
@@ -246,7 +248,7 @@ func TestAllCoversEveryTemplate(t *testing.T) {
 			}
 		}
 	}
-	if len(templates) != 23 || len(All()) != 19 {
+	if len(templates) != 24 || len(All()) != 20 {
 		t.Fatalf("%d templates, %d samples", len(templates), len(All()))
 	}
 }

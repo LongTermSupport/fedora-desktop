@@ -2262,12 +2262,26 @@ before the move to v2. Filled in as causes are found.
   Red first (`TestMembershipNotice`, `TestEnvelopeCorpus`, in a detached worktree), then green
   with `member/link` and `member/hooktext`; fixed on v2-smoke (ccy 3.124.162, container
   2.84.138). Live check owed: promote a running seat and read its notice.
-- **Left (2) and (3):** the skill step (`member/kit/coordinator.txt` and the image's
-  `SKILL.md`) and the ready line (engine, hook text, a said-once write).
+- **Decided (1 Dec), parts 2 and 3:** (3) the ready line is
+  `teamchat: in team <t> the questions room is ready for you as coordinator. To see its open questions and the human posts made while the coordinator changed, which were not delivered to you, run teamchat questions --team <t>.`
+  (`hooktext.QuestionsHandover`). The hooks are given it (`HookTeam.Handover`) only while
+  `outbox.questions_handover` is set and the room's own reading is `ready` (index at the head),
+  since the flag is set at the build's first page write, not at the head. The link says it at
+  the next UserPromptSubmit or SessionStart after clearing the flag in one store write
+  (`Engine.HandoverSaid`), as QX3's uncounted line is said: once, and owed again if the write
+  fails. (2) The skill step is in the coordinator skill's section 13 (Handover), word for word
+  but for the command, which is a code span with the skill's `<team>` placeholder because the
+  skill's own check refuses a command in prose; "teamchat line" joins that check's prose words.
+  Red first: `TestTeamLines`, `TestTheHandoverLineIsOwedOnceTheQuestionsRoomIsReadyUntilSaid`
+  (engine), `TestTheHandoverLineToldOnce` (link) and
+  `TestTheCoordinatorSkillSaysToReadTheQuestionsAfterAPromotion` (kit). Fixed on v2-smoke (ccy
+  3.124.163, container 2.84.139). Live check owed: promote a running seat, then on the next
+  prompt once its index is built read the ready line once.
 - **Defence Before Fix:** the class is "a text a spec fixes word for word that no code
   renders". No `go/analysis` pass can see it: the spec is prose in a plan folder, and a rule
   reading plan files would break when a plan moves to `Completed/`. Swept by hand: SPEC-n3f's
   word-for-word texts (section 6.1's three and QX3's uncounted line; the rest are byte-for-byte
   test conditions): QX3's line is built (`engine/hookview.go`), the three of 6.1 were not.
 - **Severity:** medium (a human post can go unanswered across a handover). **Issue:** TBF.
-  **State:** part 1 fixed on v2-smoke, live check owed; (2) and (3) open.
+  **State:** all three fixed on v2-smoke; live checks owed. Plan 00209's n3f-e is complete for
+  section 6.1 with this.

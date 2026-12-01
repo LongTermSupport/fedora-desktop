@@ -127,7 +127,7 @@ func lifecycleWords() map[string]bool {
 // prose are the words that follow "teamchat " where it names the product, not a command.
 var prose = map[string]bool{
 	"delivery": true, "deliveries": true, "sets": true, "is": true, "has": true, "verbs": true,
-	"session": true, "brings": true, "for": true, "command": true, "member": true,
+	"session": true, "brings": true, "for": true, "command": true, "member": true, "line": true,
 }
 
 var (
@@ -571,6 +571,19 @@ func TestTheSkillTeachesARelayedAnswer(t *testing.T) {
 		if !strings.Contains(skill, want) {
 			t.Errorf("SKILL.md does not say %q", want)
 		}
+	}
+}
+
+// SPEC-n3f section 6.1 (OW4, Plan 00265 R93): the coordinator skill's step for a promotion, word
+// for word but for the command, which is a code span with the skill's `<team>` placeholder (the
+// skill refuses a command in prose); compared with whitespace folded, as the skill is wrapped.
+func TestTheCoordinatorSkillSaysToReadTheQuestionsAfterAPromotion(t *testing.T) {
+	const step = "When a notice says you are now the coordinator of team <team>, first run " +
+		"`teamchat questions --team <team>`. Human posts made in the questions room while the coordinator " +
+		"changed are listed there and are not delivered to you; answer or reply to each one. If it exits " +
+		"20 not-ready, run it again when a teamchat line says the questions room is ready for you as coordinator."
+	if !strings.Contains(strings.Join(strings.Fields(shippedCoordinatorSkill(t)), " "), step) {
+		t.Errorf("the coordinator skill does not say, word for word: %s", step)
 	}
 }
 

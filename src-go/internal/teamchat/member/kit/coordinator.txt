@@ -233,6 +233,12 @@ that bite, the open work in order, the open human decisions. The incoming seat w
 verified confirmation (section 8), reads the handover and the project layer, acknowledges, and from
 then on owns the questions room, including every thread the outgoing seat left open.
 
+When a notice says you are now the coordinator of team <team>, first run
+`teamchat questions --team <team>`. Human posts made in the questions room while the coordinator
+changed are listed there and are not delivered to you; answer or reply to each one. If it exits
+20 not-ready, run it again when a teamchat line says the questions room is ready for you as
+coordinator.
+
 ## 14. Your project's layer
 
 This procedure ships with the team tooling and is never copied into a project. What is particular

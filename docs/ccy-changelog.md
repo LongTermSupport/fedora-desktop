@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.163 — container 2.84.139
+
+- teamchat: once a promoted coordinator's questions index is ready, the next prompt (or
+  SessionStart) says so once and names `teamchat questions --team <t>` for the human posts the
+  handover did not deliver; the coordinator skill's Handover section says to run it first after a
+  promotion (Plan 00265 R93, Plan 00209 OW4).
+
 ## 3.124.162 — container 2.84.138
 
 - teamchat: a membership notice that makes a session its team's coordinator also says that

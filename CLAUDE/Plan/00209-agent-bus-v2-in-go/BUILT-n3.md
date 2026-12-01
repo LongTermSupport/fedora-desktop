@@ -302,7 +302,7 @@ unchanged. The tick of each task, and what is still missing, stay in `PLAN.md`.
   - **c2a**: `teamsync.Builder` (the build from the room's start, a resumed build record, the
     catch-up, a refused token as a rebuild), pages judged and folded by `qtake` under one judging
     hold shared with answers, `Batch.Page` and `Batch.Handover`, and fakehs's `Gate`.
-  - **Open, from the reports**: the ready line itself is not in the engine (n3f-e); `Health.Questions` lags `IndexAtHead`, so `status` says `building` for up to one long-poll; `FloorRaised`
+  - **Open, from the reports**: the ready line, the promotion NOTICE's sentence and the skill step (n3f-e, section 6.1) are built by Plan 00265 R93; `Health.Questions` lags `IndexAtHead`, so `status` says `building` for up to one long-poll; `FloorRaised`
     stays main's (the questions marker lags low, which costs a redelivery, never a lost item); a
     post in the same millisecond as the floor is never delivered (true of main too); the
     kill-mid-build test, QS7's end-to-end tests and a test that makes a page and an answer judge

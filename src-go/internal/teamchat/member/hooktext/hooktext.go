@@ -54,6 +54,7 @@ const (
 	tmplRecoveryUnknown  template = "teamchat's link does not answer and why could not be read; tell a human"
 	tmplUncounted        template = "teamchat: in team {} your {} sent as Q{} was not counted: Q{} is another question, so no answer attaches to yours; run teamchat questions --team {}, then ask it again."
 	tmplUncountedUnknown template = "teamchat: in team {} {} of your questions posts were not counted: another question holds each number, so no answer attaches to them; run teamchat questions --team {}, then ask again."
+	tmplHandover         template = "teamchat: in team {} the questions room is ready for you as coordinator. To see its open questions and the human posts made while the coordinator changed, which were not delivered to you, run teamchat questions --team {}."
 )
 
 // maxRecovery bounds a recovery message, which is the verbs' own exit 69 text.
@@ -288,6 +289,12 @@ func UncountedUnknown(t paths.TeamID, n int64) string {
 	return fill(tmplUncountedUnknown, t.String(), count(n), t.String())
 }
 
+// QuestionsHandover is SPEC-n3f QX1's ready line (section 6.1): a promotion's questions index
+// is at the head, and `teamchat questions` now lists the human posts the handover did not deliver.
+func QuestionsHandover(t paths.TeamID) string {
+	return fill(tmplHandover, t.String(), t.String())
+}
+
 // All is every text filled from fixed samples, for the tests that check every agent-facing
 // text (PK2).
 func All() []string {
@@ -306,6 +313,7 @@ func All() []string {
 		TeamFailed(alpha, state.FailedUnauthorized), TeamDown(beta), DesiredRefused("schema"), AddRefused(gamma),
 		Membership([]string{"MEMBERSHIP sample"}), Recovery(""),
 		Uncounted(alpha, 4, false), Uncounted(alpha, 5, true), UncountedUnknown(beta, 2),
+		QuestionsHandover(alpha),
 	}
 }
 

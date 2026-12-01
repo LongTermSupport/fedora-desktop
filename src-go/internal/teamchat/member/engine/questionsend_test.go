@@ -179,6 +179,31 @@ func TestUncountedPostsAreOwedToTheHooksUntilSaid(t *testing.T) {
 	}
 }
 
+// QX1's ready line (SPEC-n3f section 6.1): a promotion's build owes it from its first page
+// write, the hooks are given it only once the questions room is ready (the index at the head),
+// and a line told clears `questions_handover` in the store, so it is never owed again.
+func TestTheHandoverLineIsOwedOnceTheQuestionsRoomIsReadyUntilSaid(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.add(ops, encodeStore(t, w.newStore(ops)))
+	w.persistBatch(team.Batch{Team: ops, NextBatch: "s1", Page: true, Questions: questionsKey("s1"), Handover: true})
+	if !w.store(ops).Outbox.QuestionsHandover {
+		t.Fatal("the promotion's first page write did not owe the ready line")
+	}
+	w.e.SetHealth(ops, team.Health{Questions: team.QuestionsHealth{State: team.QuestionsBuilding}})
+	if w.hookTeam(ops).Handover {
+		t.Fatal("the ready line is given while the index is still building")
+	}
+	w.e.SetHealth(ops, team.Health{Questions: team.QuestionsHealth{State: team.QuestionsReady}})
+	if !w.hookTeam(ops).Handover {
+		t.Fatal("the ready line is not given once the questions room is ready")
+	}
+	check(t, w.e.HandoverSaid(t.Context(), ops))
+	if w.store(ops).Outbox.QuestionsHandover || w.hookTeam(ops).Handover {
+		t.Error("the ready line is still owed after it was said")
+	}
+}
+
 // hookTeam is the hooks' view of team id.
 func (w *world) hookTeam(id paths.TeamID) HookTeam {
 	w.t.Helper()
