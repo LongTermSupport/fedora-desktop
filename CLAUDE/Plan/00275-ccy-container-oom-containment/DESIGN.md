@@ -22,11 +22,22 @@ is touched. The 80% alert to a team's coordinator is another repository's job an
 - **systemd-oomd.** `playbooks/imports/play-systemd-user-tweaks.yml:116-134` explains Fedora's
   `ManagedOOMMemoryPressure=kill` on `user@.service`, and `:155-216` turns it off with
   `files/etc/systemd/system/user@.service.d/50-no-memory-pressure-kill.conf`, then reads it back.
-  `agents.slice` is under `user@UID.service`, so that covers it. What stays (`:138`, and
-  docs/ccy.md:1302) is the **swap kill** on `-.slice`: systemd-oomd watches every cgroup in
-  the machine, and past the swap limit it kills the candidate using the most swap. A
-  `libpod-<id>.scope` is a leaf cgroup, so it can be chosen. oomd kills a **whole cgroup**,
-  which for a ccy container is the whole session. **Gap 3:** nothing stops that.
+  **That does not cover the slices inside the user manager.** Fedora also ships a vendor
+  user-level drop-in, `/usr/lib/systemd/user/slice.d/10-oomd-per-slice-defaults.conf`, which
+  gives every slice the user manager runs `ManagedOOMMemoryPressure=kill` at 80% for 20 s. That
+  includes `agents.slice`, `app.slice` and `session.slice`. The tweaks play says the manager has
+  no `user.slice` of its own (`:132-134`, pinned by `scripts/test-ccy-container-limits.bash:258`),
+  and triage checks that. This is what killed three containers today: another seat confirmed
+  it read-only on the affected hosts. The play overrides only the system unit `user@.service`.
+  The team lead has assigned the override for `agents.slice`, its nested children and the
+  slices ccy pods land in to Plan 00274, shipped with the reserve. It is not yet in that plan's
+  PLAN.md. This plan relies on it and does not repeat it. The other
+  user-manager slices are owner question Q5 (D2b).
+- **The swap kill** stays as well (`:138`, and docs/ccy.md:1302): `ManagedOOMSwap=kill` on
+  `-.slice`. systemd-oomd watches every cgroup in the machine, and past the swap limit it kills
+  the candidate using the most swap. A `libpod-<id>.scope` is a leaf cgroup, so it can be
+  chosen. oomd kills a **whole cgroup**, which for a ccy container is the whole session.
+  **Gap 3:** even after Plan 00274, nothing stops that.
 - **Process tree.** `entrypoint.sh:571` execs `ccy-start-claude`. `src-go/internal/ccystart`
   (`Start`, `ccystart.go:128`) builds the command line and execs it (`:141`): optionally
   `teamchat run` or `pingbus seat exec`, then the supervisor (`claude-supervise.py`, the hooks
@@ -105,8 +116,11 @@ value is passed explicitly, as the pids and memory limits already are. Acceptanc
 
 **systemd-oomd never picks an agent container.**
 
-- The pressure kill is already off for all of `user@UID.service`. The existing read-back covers
-  it, and acceptance re-asserts it.
+- The pressure kill on `agents.slice`, its nested slices and the pod slices is turned off by
+  the override of the vendor `slice.d` drop-in that is assigned to Plan 00274, not by this plan. The `user@.service`
+  drop-in alone does not do it. Acceptance asserts `ManagedOOMMemoryPressure` is `auto` on
+  `agents.slice` and on the parent slice of every scope it starts. If Plan 00274 has not
+  reached the host, acceptance fails and names that plan.
 - For the swap kill, each ccy container's scope gets `ManagedOOMPreference=omit`, passed with
   crun's systemd property annotation (`--annotation org.systemd.property.ManagedOOMPreference=...`). It joins the limit set, so every run gets it.
 - oomd honours the preference only on the candidate's own cgroup; it is not inherited
@@ -117,6 +131,31 @@ value is passed explicitly, as the pids and memory limits already are. Acceptanc
   `~/.config/systemd/user/libpod-.scope.d/50-oomd-omit.conf` deployed by the play. It reaches
   every rootless podman container of that user, not only ccy's. The plan records which of the
   two the facts allowed.
+
+## D2b. The other user-manager slices (owner question Q5)
+
+The vendor `slice.d` drop-in also arms the three slices Plan 00274 does not cover. On a
+desktop, `app.slice` holds the owner's apps (GNOME launches each in its own `app-*.scope`) and
+the host `cc` seats. `session.slice` holds session services such as PipeWire and portals. The
+manager's `user.slice` is listed only in case triage finds one; the tweaks play says there is
+none, and then its row is dropped. In each, oomd kills the leaf cgroup with the
+most reclaim once the slice's PSI "full" is over 80% for 20 s. That can be a whole `cc` seat
+or a desktop app, even with RAM still free (the false positives listed at
+`play-systemd-user-tweaks.yml:80-106`).
+
+| Slice           | (a) override to `auto`                                                                      | (b) keep oomd, mark `cc` seat scopes `ManagedOOMPreference=avoid`                                                                        | (c) leave as is                                          | Recommended                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `app.slice`     | no false-positive kills; a real runaway app is left to the kernel OOM killer, after a stall | seats are picked last, but apps can still be killed on a false positive; `avoid` needs each seat in its own scope, which triage confirms | `cc` seats and apps can be killed together, as today     | **(a)**: matches the `user@.service` decision already taken; the kernel still acts at real OOM |
+| `session.slice` | no kill of PipeWire or portals on a false positive                                          | n/a (no seats run there)                                                                                                                 | a false positive can take audio or the portal            | **(a)**: a killed session service breaks the desktop worse than a stall                        |
+| `user.slice`    | consistent with the others; it holds little                                                 | n/a                                                                                                                                      | harmless while empty, but a seat moved there inherits it | **(a)** if it exists: one rule for every slice                                                 |
+
+With (a), the play gives each slice its own override drop-in
+(`~/.config/systemd/user/<slice>.d/`, sorted after the vendor file), reads
+`ManagedOOMMemoryPressure` back from the user manager and asserts `auto`. It sits beside Plan
+00274's override, using the same pattern and the same play. On a desktop the trade-off is this:
+a genuine runaway app makes the desktop stall under reclaim before the kernel kills it, instead
+of being killed by oomd early. The swap kill on `-.slice` remains a backstop. If the owner picks
+(b) or (c) for a slice, that slice is left as it is.
 
 ## D3. The agent is warned at 80% of its cap
 
