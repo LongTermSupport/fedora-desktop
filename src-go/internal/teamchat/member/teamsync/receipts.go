@@ -13,8 +13,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
-// startReceipts runs B 2.7.5's receipt sender and the owed receipts' sender (Plan 00267 C2)
-// beside the session's long-poll, on its client, and is the stop that ends them and waits for
+// startReceipts runs B 2.7.5's receipt sender, the owed receipts' sender (Plan 00267 C2) and
+// the reader of the receipts to this member's own sends (C5) beside the session's long-poll, on its client, and is the stop that ends them and waits for
 // them. A stopped team runs no session, so it sends no receipt; nil Receipts sends none.
 func (s *sess) startReceipts(ctx context.Context) func() {
 	if s.t.cfg.Receipts == nil {
@@ -24,6 +24,7 @@ func (s *sess) startReceipts(ctx context.Context) func() {
 	var wg sync.WaitGroup
 	wg.Go(func() { s.receipts(ctx) })
 	wg.Go(func() { s.owed(ctx) })
+	wg.Go(func() { s.heard(ctx) })
 	return func() {
 		cancel()
 		wg.Wait()

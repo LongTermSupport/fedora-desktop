@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -243,6 +244,12 @@ type fakeTeam struct {
 	reportsHold func(context.Context) error
 	// q is the questions room as the verbs and the sender see it (questions_test.go).
 	q fakeQuestions
+	// receipts are the receipts to this member the reports room holds, readErr ReadReceipts's
+	// error, readSince each read's bound; kits is Kits's answer.
+	receipts  []state.Heard
+	readErr   error
+	readSince []int64
+	kits      map[string]int64
 
 	ran   bool
 	block bool
@@ -279,6 +286,29 @@ func (f *fakeTeam) ReportsRoom() team.ReportsRoom {
 		return team.ReportsRoom{State: team.ReportsJoined}
 	}
 	return f.reports
+}
+
+// ReadReceipts is the receipts at or after sinceMS.
+func (f *fakeTeam) ReadReceipts(_ context.Context, sinceMS int64) ([]state.Heard, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.readSince = append(f.readSince, sinceMS)
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
+	var out []state.Heard
+	for _, h := range f.receipts {
+		if h.AtMS >= sinceMS {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeTeam) Kits() map[string]int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.kits)
 }
 
 func (f *fakeTeam) Run(ctx context.Context) error {

@@ -111,6 +111,9 @@ func (*fakeTeam) FlushOwed(context.Context, []state.Owed) error { return nil }
 func (*fakeTeam) FloorRaised(state.Floor)                       {}
 func (*fakeTeam) VerifyReports(context.Context) error           { return nil }
 func (*fakeTeam) ReportsRoom() team.ReportsRoom                 { return team.ReportsRoom{State: team.ReportsJoined} }
+func (*fakeTeam) Kits() map[string]int64                         { return nil }
+
+func (*fakeTeam) ReadReceipts(context.Context, int64) ([]state.Heard, error) { return nil, nil }
 
 func (*fakeTeam) Questions(context.Context, func(team.QuestionsView) ([]team.Placement, error)) (team.QuestionsView, error) {
 	return team.QuestionsView{}, errors.New("no questions")

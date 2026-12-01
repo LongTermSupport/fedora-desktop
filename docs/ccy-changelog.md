@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.137 — container 2.84.117
+
+- The image's teamchat records each text and ping it sends to members in main (Plan 00267 Task
+  5.1, part). It reads the receipts the addressees post in the reports room back into that
+  record, and notes each member's kit level. The `teamchat status <id>` verb that shows them
+  comes next. The seat store's file cap rises to 19 x 256 KiB for the new list.
+
 ## 3.124.136 — container 2.84.116
 
 - The status line's width tables (`widthtable.go`) lose Go's generated-file header, so

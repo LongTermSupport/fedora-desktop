@@ -65,6 +65,15 @@ func (f *fakeReceipts) OwedSent(_ context.Context, _ paths.TeamID, o state.Owed)
 	return nil
 }
 
+// OpenSent has no send open, so the team reads no receipts of its own sends.
+func (f *fakeReceipts) OpenSent(paths.TeamID) (int64, bool, <-chan struct{}) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return 0, false, f.changed
+}
+
+func (*fakeReceipts) Heard(context.Context, paths.TeamID, []state.Heard) error { return nil }
+
 func (f *fakeReceipts) addOwed(o state.Owed) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -314,6 +314,10 @@ func fullStore(t *testing.T) Store {
 	for i := range capOwed {
 		s.Owed = append(s.Owed, Owed{Of: eventID(i), To: longID, State: proto.ReceiptBounced, Reason: proto.ReasonRoleChanged, AtMS: farMS})
 	}
+	s.Sent = []Sent{}
+	for i := range capSent {
+		s.Sent = append(s.Sent, Sent{ID: eventID(i), To: longID, AtMS: farMS, State: proto.ReceiptBounced, Reason: proto.ReasonRoleChanged, StateMS: farMS, Fetched: true})
+	}
 	s.Outbox.Pings = []Ping{}
 	for i := range MaxPings {
 		to := make([]string, 0, MaxPingTargets)
@@ -395,10 +399,10 @@ func TestStoreFullFitsTheFileCap(t *testing.T) {
 		t.Fatalf("the list caps sum to %d bytes, over the file cap of %d", bound, MaxStore)
 	}
 	// n3d-D1: the file cap is that sum rounded up to the next 256 KiB, no more; QX6 and Plan 00267's
-	// bookkeeping make it 17 x 256 KiB.
+	// bookkeeping and sent list make it 19 x 256 KiB.
 	const step = 256 << 10
-	if want := (bound + step - 1) / step * step; MaxStore != want || MaxStore != 17*step {
-		t.Fatalf("the file cap is %d, want the sum %d rounded up to %d (17 x 256 KiB)", MaxStore, bound, want)
+	if want := (bound + step - 1) / step * step; MaxStore != want || MaxStore != 19*step {
+		t.Fatalf("the file cap is %d, want the sum %d rounded up to %d (19 x 256 KiB)", MaxStore, bound, want)
 	}
 }
 

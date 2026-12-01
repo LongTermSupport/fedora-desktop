@@ -952,6 +952,7 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 	if reason, owed := jr.judge.Bounce(v); owed && id != "" {
 		j.batch.Bounces = append(j.batch.Bounces, team.Bounce{ID: id, Room: room, From: v.Event.Sender, Reason: reason, SentMS: v.Event.OriginTs})
 	}
+	s.t.noteVerdictKit(v)
 	switch v.Outcome {
 	case proto.Deliver:
 		p := state.Pending{

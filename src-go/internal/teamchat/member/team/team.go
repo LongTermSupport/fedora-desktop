@@ -298,6 +298,12 @@ type Receipts interface {
 	PendingOwed(t paths.TeamID) (owed []state.Owed, changed <-chan struct{})
 	// OwedSent removes the owed receipt o once the homeserver has its post.
 	OwedSent(ctx context.Context, t paths.TeamID, o state.Owed) error
+	// OpenSent is whether a send of this member's waits on a receipt still worth reading for
+	// (Plan 00267 C5), the time of the oldest such send, and a channel closed when the receipt
+	// lists next change.
+	OpenSent(t paths.TeamID) (sinceMS int64, open bool, changed <-chan struct{})
+	// Heard takes the receipts to this member read from the reports room.
+	Heard(ctx context.Context, t paths.TeamID, hs []state.Heard) error
 }
 
 // Team is one team goroutine, as the engine and the link see it.
@@ -332,6 +338,13 @@ type Team interface {
 	VerifyReports(ctx context.Context) error
 	// ReportsRoom is the reports room's state as the team last found it, from memory, for status.
 	ReportsRoom() ReportsRoom
+	// ReadReceipts is the receipts to this member posted in the reports room at or after sinceMS,
+	// oldest first (Plan 00267 C5). It makes the team's requests, so it is not for the engine's
+	// state goroutine.
+	ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, error)
+	// Kits is each member's highest kit seen since the link started, by user id, from memory
+	// (C7): 0 for one seen only on an older kit; one not seen is absent.
+	Kits() map[string]int64
 	// Questions runs compose with the questions index, one compose at a time per team, on the
 	// hold the team's judging and commits take (QX4): once the room is ready and no own post of
 	// an earlier run waits for its echo (QX3), else at ctx's end 20 not-ready; a room that is

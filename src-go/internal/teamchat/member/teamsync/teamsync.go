@@ -94,6 +94,8 @@ type Team struct {
 	pair   bundle.Pair
 	client *matrix.Client
 	roster proto.Roster
+	// kits is each member's highest kit seen since the link started (Plan 00267 C7), under mu.
+	kits map[string]int64
 	// floor is main's marker, qfloor the questions room's (SY10, per room: QS5).
 	floor  floorMarker
 	qfloor floorMarker

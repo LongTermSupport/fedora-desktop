@@ -43,6 +43,7 @@ func freeText() map[string]fillFunc {
 		"receipts":  nil,
 		"dropped":   nil,
 		"owed":      nil,
+		"sent":      nil,
 		"pings":     nil,
 		"missed":    nil,
 		"gate keys": nil,
