@@ -221,3 +221,15 @@ playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-li
 # docker-in-lxc and the host-health kernel-change script. changed-plays is expected to pick up
 # the plays that deploy those.
 changed-plays
+
+# Plan 00274, agents.slice reserve and the oomd pressure kill (#458): the play-claude-yolo.yml
+# run above sizes agents.slice (each ccy container's default memory cap) as the RAM less 16 GiB
+# on a desktop or 2 GiB on a headless server (provisioning_profile; ccy_agents_slice_reserve_mb
+# replaces it), less any ccy_agents_slice_extra_reserve_mb; ccy_agents_slice_memory_max_mb still
+# wins. It also installs ~/.config/systemd/user/{-.slice.d,agents.slice.d,agents-.slice.d}/
+# 50-no-memory-pressure-kill.conf (ManagedOOMMemoryPressure=auto) over Fedora's per-slice
+# oomd kill, and asserts the live value on -.slice, agents.slice and an agents-*.slice.
+# Expected: changed for the three drop-ins everywhere, and on a server for agents.slice (its
+# MemoryMax and MemoryHigh rise). No ccy version change, no image rebuild. Running containers
+# keep their cgroup and are covered at once (the drop-ins act on the slices). Nothing for the
+# owner to do unless the host runs other work outside the slice: then set a reserve.
