@@ -74,12 +74,33 @@ func typeName(m fs.FileMode) string {
 	return "special file (" + m.Type().String() + ")"
 }
 
-// ReadRegularIn is the bytes of name, a regular file under root, opened by OpenRegularIn.
-func ReadRegularIn(root *os.Root, name string) (data []byte, err error) {
+// ErrTooLarge is a read refused because there was more than its bound.
+var ErrTooLarge = errors.New("over the size ccy reads")
+
+// ReadRegularIn is the bytes of name, a regular file under root, opened by OpenRegularIn and
+// read by ReadUpTo: a file over limit bytes is refused (ErrTooLarge). The directory is another
+// party's, and a sparse file of any apparent size costs it nothing to plant (Plan 00266 review 3).
+func ReadRegularIn(root *os.Root, name string, limit int64) (data []byte, err error) {
 	f, err := OpenRegularIn(root, name)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
-	return io.ReadAll(f)
+	return ReadUpTo(f, root.Name()+"/"+name, limit)
+}
+
+// ReadUpTo is r's bytes, reading at most limit+1 of them: one past the bound is ErrTooLarge,
+// naming name. A negative limit is an error, never "no bound".
+func ReadUpTo(r io.Reader, name string, limit int64) ([]byte, error) {
+	if limit < 0 {
+		return nil, fmt.Errorf("reading %s: a negative bound %d", name, limit)
+	}
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%s: %w (%d bytes at most); shorten or remove it", name, ErrTooLarge, limit)
+	}
+	return data, nil
 }

@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.135 — container 2.84.115
+
+- `fsx.ReadRegularIn` takes a bound and refuses a file past it, reading at most one byte over
+  (Plan 00266 security review 3): a container can plant a sparse file of any apparent size in a
+  directory it writes, and an unbounded read filled the host's memory. Its callers bound the
+  allowed-hostnames rule and the difftest fakes file at 1 MiB and the release's changelog at
+  16 MiB. The image builds fsx, so it rebuilds. The checkout pins' own reads follow.
+
 ## 3.124.134 — container 2.84.114
 
 - Host git works only in the checkout it was given (Plan 00266 security review 3, B1). A

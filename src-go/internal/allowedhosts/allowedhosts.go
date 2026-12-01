@@ -37,6 +37,10 @@ import (
 // Rel is the rule's file, from the checkout's root.
 const Rel = ".claude/ccy/allowed-hostnames"
 
+// maxFileBytes bounds the read of the rule's file: a list of host names, far under it, and a
+// container can plant a sparse file of any size there.
+const maxFileBytes = 1 << 20
+
 // ErrUnreadable is a regular rule file that could not be read: the launcher stops on it. An
 // entry that could not even be looked at is another error, which the launcher's `-f` test
 // reads as no file.
@@ -99,7 +103,7 @@ func readRule(dir string) (raw []byte, present bool, err error) {
 	case !info.Mode().IsRegular():
 		return nil, false, nil
 	}
-	raw, err = fsx.ReadRegularIn(root, Rel)
+	raw, err = fsx.ReadRegularIn(root, Rel, maxFileBytes)
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: %s: %w", ErrUnreadable, path, err)
 	}
