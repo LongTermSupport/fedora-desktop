@@ -229,6 +229,6 @@ report: [subagent-reports/261201-sec-r4.md](subagent-reports/261201-sec-r4.md).
   `core.fsmonitor` runs from the prompt alone (red) and not with the hook; a `.git` link is
   refused. Rule `host-prompt-git-unhardened` (`qa-prompt-git.bash`, deviation B71 in qa-changed)
   is red on HEAD's `~/.bashrc` block and `CLAUDE/AnsibleStyle.md`'s copy of it, both fixed; the
-  sweep of `files/` found no other prompt git (`git-fetch-age` reads files only; the `gs`/`gd`
-  aliases are git a person types). Left: bash-git-prompt sources the checkout's `.bash-git-rc`
+  sweep of `files/` found no other prompt git (`git-fetch-age` reads files only; the `gs` and `gd`
+  aliases, `git status` and `git pull`, run only when a person types them). Left: bash-git-prompt sources the checkout's `.bash-git-rc`
   after a grep check, a race a container can win (#454).
