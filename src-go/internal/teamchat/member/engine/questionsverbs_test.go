@@ -83,9 +83,10 @@ func humanPost(t *testing.T, f *fakeTeam, ops paths.TeamID, id, body, root strin
 
 // sentEv is a sent content as the verbs' tests read it.
 type sentEv struct {
-	MsgType  string `json:"msgtype"`
-	Body     string `json:"body"`
-	Mentions struct {
+	MsgType   string `json:"msgtype"`
+	Body      string `json:"body"`
+	Formatted string `json:"formatted_body"`
+	Mentions  struct {
 		UserIDs []string `json:"user_ids"`
 	} `json:"m.mentions"`
 	Rel struct {

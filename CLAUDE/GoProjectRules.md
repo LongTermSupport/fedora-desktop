@@ -101,6 +101,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_floor_by_time`            | an event-ordering floor in teamchat's member tree held as a millisecond alone, or a wall-clock since bound cut by `<=` or `>`, so the events sharing its millisecond are dropped                                               | `teamsync` qtake and relays: an owner's answer posted in the millisecond of the post before it was skipped as below the questions floor (Plan 00209 R0 step 7)                                                          |
 | `project_temp_not_exclusive`       | a temporary created without O_EXCL and then renamed or linked into place, so a link planted at its predictable name is followed and the write lands where it points                                                            | `fsx.WriteAtomic`: `<path>.tmp.<pid>` written by `os.WriteFile`, in a directory a container shares (fedora-desktop#417 review)                                                                                          |
 | `project_root_create_follows_link` | a create through an `os.Root` without O_EXCL, which follows a link inside the root at the last name, O_NOFOLLOW or not, so a dangling link there gets its target created                                                       | the seat-record lock, opened `O_RDWR\|O_CREATE` through the checkout's `os.Root` (Plan 00265 R36, the batch 22b review)                                                                                                 |
+| `project_multipart_send_unchecked` | a teamchat send of several parts made in a loop with no whole check of every part's limits first, so a later part can be refused after earlier ones posted                                                                     | teamchat `engine`: `questions --digest` checked the report window alone, so the send bucket could post part 1 and refuse part 2 (Plan 00271 review)                                                                     |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -4198,3 +4199,44 @@ to open.
   `conversation/seatrecord.go` (`openSeatRecordLock`), `qa/bashlimits/app.go`
   (`writeAllowlist`, the tracked allowlist rewritten in place) and
   `qa/internal/semgrepreport/selftest.go` (`writeIn`, into an `os.MkdirTemp` directory).
+
+### project_multipart_send_unchecked
+
+**What it is about.** Each teamchat send spends the sender's budgets in its own `Admit`: the
+hour's report window, the duplicate window and the send bucket (DESIGN-v2-A 11.1, 11.2). A verb
+that posts several parts one after another, and checks only some of those budgets first, can
+post part 1 and have part 2 refused: half a message in the room, for a reason the verb could
+have seen coming.
+
+**Why it exists.** Plan 00271's QA review, finding 1: `questions --digest` checked the report
+window alone before its parts. The bucket (shared with `say` and `ping`, `send_burst` as low as
+1\) and the duplicate window could still refuse a later part, though the plan said the room never
+holds half a digest.
+
+**What it flags**, in the non-test files of `internal/teamchat/member/engine`: a send made inside
+a `for` or `range` loop (a call of `(*Engine).send`, or of a function of the package that calls
+it itself; a call in a function literal in the loop counts) when the function the loop is in
+makes no whole check before the loop: a call of `(*Engine).admitsAll`, or of a function of the
+package that calls it itself. `admitsAll` runs every part's `Admit`, the one each send makes, in
+order over a copy of the store that is never written, so whatever limit `Admit` applies, now or
+later, is checked for the whole before anything is spent or posted.
+
+**Not flagged**: a send in no loop; a loop a whole check precedes; a call two levels above
+`send` (the request loop dispatches one verb per turn, each its own send). **Known limit**: a
+send wrapper two levels deep in a loop is not seen, and the rule asks that a check precede the
+loop, not that it was given the same parts; review holds the rest. Multi-part sends built
+outside the engine (a coordinator splitting a report by hand on exit 10) are not code here.
+
+**How to fix a violation.** Compose every part first, call `admitsAll` with them and answer its
+refusal for the whole (the digest's `digestFits` and `digestRefusal`), then send them in order.
+
+- Red, fixture: `testdata/src/multipart/internal/teamchat/member/engine` (the originating digest,
+  a counted loop, a one-level wrapper, a send in a function literal in the loop, the check made
+  after the loop: 5 findings; a check before the loop, directly or through a one-level wrapper,
+  a send in no loop, a call two levels above send: clean).
+- Red, real tree (the driver as `go vet -vettool` over `./internal/teamchat/...`): one finding,
+  `engine/digest.go:56` (`digest`, the defect). The sweep found no other instance.
+- Green: `digest` calls `digestFits`, which composes every part and calls `admitsAll`: 0
+  findings. The engine tests `TestDigestPastTheSendBurstIsRefusedBeforeAnyPart` and
+  `TestDigestTheSendRateCannotTakeIsRefusedBeforeAnyPart` were red before the fix (part 1
+  posted, part 2 refused `rate`).
