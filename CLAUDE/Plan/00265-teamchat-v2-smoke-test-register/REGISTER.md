@@ -1979,9 +1979,18 @@ before the move to v2. Filled in as causes are found.
   `:187` each run `checkProjects`, so a countdown over one minute prints the "Left out" and
   "Not shown" blocks (`routes.go:167`, `:171`) twice.
 - **Fix:** print them once per countdown, with a test for a countdown over one minute.
-- **Severity:** low (noise). **Issue:** TBF. **State:** open; at HEAD the second check is
-  `secondWarning`'s `signalProjects` (`src-go/internal/sessions/reboot.go:187`,
-  `routes.go:290`).
+- **Severity:** low (noise). **Issue:** TBF. **State:** fixed on v2-smoke (1 Dec); live check
+  at the next reboot with a countdown over one minute.
+- **Decided:** the countdown keeps one set of the left-out and not-shown sessions it has named
+  (`rebootRun.told`). Both checks go through `checkProjectsTelling`, which names only sessions
+  not yet named. A session that is new at the one-minute check is still named then. Every
+  other caller of `checkProjects` names them all, as before. Test:
+  `TestACountdownNamesEachLeftOutAndNotShownSessionOnce` (`sessions/reboot_test.go`), seen red
+  first (each block twice).
+- **Defence Before Fix:** the class is a report printed by a check that one flow runs twice.
+  No detector can express it: whether two calls in one flow repeat their output depends on the
+  path the run takes, not on a pattern in the code. The test holds the countdown, the one flow
+  that checks twice (`notify` and the withdrawal check once each).
 
 ## R89: no one command restores a machine's teamchat seats after a reboot, and the docs point at one that does not
 

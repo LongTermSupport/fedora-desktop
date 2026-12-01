@@ -491,3 +491,7 @@ changed-plays
 # MemoryMax and MemoryHigh rise). No ccy version change, no image rebuild. Running containers
 # keep their cgroup and are covered at once (the drop-ins act on the slices). Nothing for the
 # owner to do unless the host runs other work outside the slice: then set a reserve.
+# Plan 00265 R88: the play-claude-yolo.yml run above rebuilds ccy-sessions, whose reboot
+# countdown now names each left-out and not-shown session once, not again at one minute.
+# Expected: changed for ccy-sessions only; no ccy version change, no image rebuild. Nothing for
+# the owner to do.

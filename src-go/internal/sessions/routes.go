@@ -146,6 +146,13 @@ type brokenProject struct {
 // listed with what to do about it, not just the first. The reports go to stderr; the projects
 // to signal come back.
 func (a *App) checkProjects(ctx context.Context, kind string) ([]projectInfo, error) {
+	return a.checkProjectsTelling(ctx, kind, nil)
+}
+
+// checkProjectsTelling is checkProjects for a countdown that checks more than once (Plan 00265
+// R88): a left-out or not-shown session already in told is not named again, and each one named
+// is added to it. A nil told names every one.
+func (a *App) checkProjectsTelling(ctx context.Context, kind string, told map[string]bool) ([]projectInfo, error) {
 	// Read whole first: a listing that failed would otherwise read as "no sessions", after
 	// which a reboot would proceed with every session unwarned.
 	sessions, err := a.Tmux.List(ctx)
@@ -163,11 +170,12 @@ func (a *App) checkProjects(ctx context.Context, kind string) ([]projectInfo, er
 		return nil, errReported
 	}
 	projects, idle := groupProjects(sessions, owners)
+	idle = untold(told, idle)
 	if len(idle) > 0 {
 		a.sayf("Left out: no container was found in these ccy sessions' process trees (still at ccy's startup prompts, or the container has exited), so there is no agent in them to warn:\n%s\n",
 			strings.Join(idle, "\n"))
 	}
-	if unshown := ccSessions(sessions); kind != kindCancelled && len(unshown) > 0 {
+	if unshown := untold(told, ccSessions(sessions)); kind != kindCancelled && len(unshown) > 0 {
 		a.sayf("Not shown the warning: these cc sessions run claude on the host with no ccy supervisor, and the supervisor is what puts the warning in front of an agent. Their project is still signalled (any ccy session in it is told); finish or hand off in these yourself:\n%s\n",
 			strings.Join(unshown, "\n"))
 	}
@@ -177,6 +185,21 @@ func (a *App) checkProjects(ctx context.Context, kind string) ([]projectInfo, er
 	}
 	a.reportRefusals(missing, broken)
 	return nil, errReported
+}
+
+// untold is the lines not yet in told, each then added to it; a nil told keeps them all.
+func untold(told map[string]bool, lines []string) []string {
+	if told == nil {
+		return lines
+	}
+	var fresh []string
+	for _, l := range lines {
+		if !told[l] {
+			told[l] = true
+			fresh = append(fresh, l)
+		}
+	}
+	return fresh
 }
 
 // probeProjects sorts the projects whose daemon cannot be used into those with no CLI and those

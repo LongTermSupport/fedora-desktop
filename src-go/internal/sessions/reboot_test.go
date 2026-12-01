@@ -75,6 +75,21 @@ func TestRebootWarnsCountsDownWarnsAtOneMinuteThenRebootsLast(t *testing.T) {
 	}
 }
 
+// A countdown over one minute checks the sessions twice, and says each left-out and not-shown
+// session once (Plan 00265 R88): the one-minute check names only what the first did not.
+func TestACountdownNamesEachLeftOutAndNotShownSessionOnce(t *testing.T) {
+	h := rebootReady(t)
+	idle := h.project("idle", true)
+	h.sessions("cc-a 1 "+h.p.a, "cc-b 0 "+h.p.b, "ccy-s 0 "+idle)
+	exitCodeIs(t, h.run("reboot", "--in", "3"), 0, h)
+	errs := h.stderr()
+	for _, once := range []string{"Left out: ", "Not shown the warning: ", "  ccy-s  in " + idle, "  not shown: cc-a  in " + h.p.a} {
+		if n := strings.Count(errs, once); n != 1 {
+			t.Errorf("%q said %d times, want once: %q", once, n, errs)
+		}
+	}
+}
+
 func TestRebootInOneMinuteWarnsOnceBecauseThatWarningIsTheOneMinuteWarning(t *testing.T) {
 	h := rebootReady(t)
 	exitCodeIs(t, h.run("reboot", "--in", "1"), 0, h)
