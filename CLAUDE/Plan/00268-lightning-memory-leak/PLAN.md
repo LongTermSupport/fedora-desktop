@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress: Tasks 1.3, 1.3a and 2.1 are done; the laptop is back (1 Dec). The rest of Phase 1's evidence (1.2, 1.5, the runs of 1.3, 1.8's evidence step) needs the laptop's seat, the only one that reaches the bus host, and Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Task 1.3 is built, not run; the laptop is back (1 Dec). The rest of Phase 1's evidence (1.2, 1.5, the runs of 1.3, 1.8's evidence step) needs the laptop's seat, the only one that reaches the bus host, and Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
