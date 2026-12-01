@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.88 — container 2.84.97
+
+- The coordinator skill gains "Status digests to the human" (issue #450): a coordinator posts a
+  short report to the reports room on demand and at least once a day while anything waits on a
+  human, one line per item with a link that opens its thread or message, split into numbered
+  parts when it is over the size limit, and every line checked or labelled unchecked.
+
 ## 3.124.87 — container 2.84.96
 
 - The image's teamchat rebuilds a coordinator's question register whole (Plan 00273). A

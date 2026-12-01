@@ -64,6 +64,7 @@ means and what to do next.
 
 - **The questions room is the only human surface.** Every ask, every answer to a human, every
   "waiting on you" goes there. Never only to a terminal, never in the main room, never as a report.
+  A status digest in the reports room links to these threads but asks nothing (section 4).
 - **Find the thread before answering.** Run `teamchat verify '<id>'` on every human message. Its
   record names the question the message belongs to (`Q<n>`, none, or not known) and whether the
   sender is a declared human, even when the delivery shows no question.
@@ -95,6 +96,33 @@ The human reads on a client that renders markdown, often on a phone.
   Restate what an option means; never bare letters. Every message stands on its own.
 - If something takes more than one command for the human to run, ship a script and give the one
   line that runs it.
+
+### Status digests to the human
+
+A digest is a short report of where things stand, with a link on every item, so the human can
+open each one in one tap and keep on top of many threads at once.
+
+- **Where**: the reports room, sent with `teamchat report` (the headline, then the body, on
+  stdin). Post one whenever the human asks, and at least once a day while anything waits on a
+  human. A digest only points at threads: the asks and answers stay in their threads in the
+  questions room.
+- **Shape**: the point first, in one bold line. Then one line per item: a status emoji (as
+  above), a title in plain words (no ids), and the link to its thread or message. A summary of
+  findings is grouped by severity, most severe first, and each item names who it is handed to.
+  The last line says what the human must do, or "Nothing for you to do".
+- **Size**: a report's body has a size limit. A report refused as too long (exit 10, code body)
+  is split into numbered parts ("1/3", "2/3", "3/3"), each sent as its own report and split
+  between lines. Never cut a line short or drop items to make it fit.
+- **Links**: each link is `https://matrix.to/#/<room id>/<event id>?via=<server name>`.
+  `teamchat status` prints each of the team's rooms as a `room` record whose `room_id` and
+  `server` fields are the room id and the server name. The event id is the message's `id`: a
+  question's in `teamchat questions`, a message's in its delivery. Use the id of the room the
+  message is in. Build every link yourself; never ask a human to copy one.
+- **Truth**: every line is checked, or labelled unchecked (section 7). The state you report is the
+  one `teamchat questions`, the commit or the file shows now, not the one you remember.
+
+`teamchat questions --digest` posts a plain list of the questions waiting on the humans, without
+links; a digest with links is written as above.
 
 ## 5. When to ask the human, and when not
 
