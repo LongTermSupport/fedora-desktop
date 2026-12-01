@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.155 — container 2.84.131
+
+- teamchat: `close Q<n>` on a stdin that is not a terminal waits 0.9 s for its optional note;
+  with nothing by then it closes with no note and says so in one stderr line, exit 0, instead of
+  waiting 60 s and failing 64 (Plan 00265 R32). `help close` and the coordinator skill say so.
+
 ## 3.124.154 — container 2.84.130
 
 - teamchat and the other Go commands, the QA tools and the Python helpers: the one-second

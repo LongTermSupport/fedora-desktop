@@ -144,7 +144,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
     v2-smoke; live check owed.
 03. R83: the stdin notice speaks to a pipe as a pipe; the ctrl-D advice only to a terminal. Fixed
     on v2-smoke in all three readers; live check owed.
-04. R32: `close` takes a silent stdin as no note instead of failing after 60 s.
+04. R32: `close` takes a silent stdin as no note instead of failing after 60 s. Fixed on
+    v2-smoke; live check owed.
 05. R28: an edit of an unattached human post replaces its original in the unattached list.
 06. R14: an idle ("unavailable") member is not shown as absent.
 07. R27: a homeserver refusal the agent's request caused names what to change, not "tell a human".

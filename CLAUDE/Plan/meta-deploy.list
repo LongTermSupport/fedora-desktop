@@ -500,3 +500,7 @@ changed-plays
 # ask-human form and help say the questions room renders markdown, and the stdin notice gives
 # the ctrl-D advice only to a terminal. Expected: changed for the launcher and the image. Member
 # sessions started after the run get it. Nothing for the owner to do.
+# Plan 00265 R32 (ccy 3.124.155, container 2.84.131): the same play-claude-yolo.yml run rebuilds
+# the image, whose teamchat close takes a stdin silent for 0.9 s as no note (exit 0, one stderr
+# line) instead of failing after 60 s. Member sessions started after the run get it. Nothing for
+# the owner to do.

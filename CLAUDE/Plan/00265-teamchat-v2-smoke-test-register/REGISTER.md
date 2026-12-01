@@ -305,11 +305,22 @@ filled in as each cause is known.
 - **Seen:** the coordinator, 2026-11-25 (F9).
 - **What:** `teamchat close Q<n>` run with no stdin waits 60 s, then fails with a usage error.
 - **Reproduce:** `teamchat close Q<n>` at a terminal or with an open, silent stdin.
-- **Severity:** medium. **Issue:** TBF. **State:** half open (checked 1 Dec). At a terminal,
-  `close` reads no note and closes (`member/client/questions.go:79-88`, since ce05b2df1). An
-  open, silent pipe still waits `stdinread.PipedGiveUp` (60 s) and ends 64. The coordinator
-  skill says to pipe a note and never leave stdin open (`coordinator.txt:152-155`). Next:
-  `close` treats a silent stdin as no note.
+- **Severity:** medium. **Issue:** TBF. **State:** fixed on v2-smoke (1 Dec); live check owed.
+  At a terminal, `close` reads no note and closes (since ce05b2df1).
+- **Decided:** the note is optional, so silence is an answer, not a fault. On a stdin that is
+  not a terminal, `close` waits `closeNoteWait` (0.9 s) for its note. With nothing by then it
+  closes with no note and says so in one stderr line ("no note arrived on stdin within 0.9 s, so
+  the question closes with none"), exit 0. The wait is under `stdinread.NoticeAfter`, so no
+  waiting notice comes first. A note that has started arriving is read to its end, however
+  slowly. A producer slower than 0.9 s to start loses its note, and the stderr line says so.
+  The coordinator skill and its plugin copy say the same. Tests:
+  `TestACloseOnASilentStdinClosesWithNoNote` (red first: it hung, since no 0.9 s wait was armed)
+  and `TestACloseNoteThatComesWithinTheWaitIsSent` (`member/client/send_pipe_test.go`).
+- **Defence Before Fix:** the class is an optional input read with a required input's bound.
+  Every stdin read goes through `internal/stdinread` (`project_stdin_seam`). The only other
+  optional stdin input among teamchat's verbs is `bump`'s note, which is a flag (`--note`), not
+  stdin. Whether an input is optional is a fact about the verb, not a pattern in the code, so no
+  detector can express it. The tests hold `close`.
 
 ## R33: `ask-human`'s form does not say markdown is rendered
 

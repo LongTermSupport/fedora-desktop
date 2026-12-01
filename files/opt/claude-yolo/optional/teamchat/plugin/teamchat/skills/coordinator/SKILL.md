@@ -151,8 +151,8 @@ else (findings, work in progress) is written by hand as above.
   minimum age (one hour unless `--min-age` says otherwise) is skipped.
 - **Close**: the moment a thread's decision is acted on and reported, or a tracker's work is done,
   `teamchat close Q<n>` with a one-line result piped to its stdin (the note is optional, but give
-  it, and never leave stdin open: the command would wait on it). A closed thread is quiet: not
-  bumped, not counted as waiting.
+  it; a stdin with nothing on it for 0.9 s closes the thread with no note). A closed thread is
+  quiet: not bumped, not counted as waiting.
 - **Retitle** when the subject has moved, keeping the number: `teamchat retitle Q<n>`, the new
   headline on stdin.
 - **Sweep** at each checkpoint and before a stop: close what is done, bump what waits. The open
