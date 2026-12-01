@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
 // The expected values are D 3.2-3.8 and B's header, written out in full: this table is the spec
@@ -86,6 +88,14 @@ func TestOtherIDDerivedNames(t *testing.T) {
 		if c.got != c.want {
 			t.Errorf("got %q, want %q", c.got, c.want)
 		}
+	}
+}
+
+// R8 U6: the skill a promotion's notice names (proto, which cannot import paths) is the skill the
+// kit ships under this name.
+func TestTheNoticesCoordinatorSkillIsTheKits(t *testing.T) {
+	if proto.CoordinatorSkill != CoordinatorSkillName {
+		t.Errorf("proto names the skill %q, the kit ships %q", proto.CoordinatorSkill, CoordinatorSkillName)
 	}
 }
 

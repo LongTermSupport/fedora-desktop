@@ -2110,7 +2110,9 @@ proto renders the notice from a typed value, `Membership{Left, Joined, Roles, Te
 B's farewell reasons are `released`, `removed` and `parked` (B 2.10); proto renders `removed` only
 (`FarewellRemoved`, v1's one reason) and refuses any other (`reason`), so the left-line texts for
 `released` and `parked` are owed to N3 with B. The role lines are the first clause of H12's `role_*`
-templates (`in team <t> you are the coordinator.`, `... you are a worker; the coordinator is <h>.`,
+templates (`in team <t> you are the coordinator: load the teamchat:coordinator skill, your procedure, now.`,
+which names the kit's skill because a session promoted while running gets no new SessionStart frame
+(Plan 00265 R8, R44's U6), `... you are a worker; the coordinator is <h>.`,
 `... you are a worker; the team has no coordinator now.`, the absence only from a record verified
 current, else `... you are a worker; the coordinator is not known yet: run teamchat status --team <t>.`),
 a worker whose role is unchanged is told a coordinator change (`in team <t> the coordinator is now <h>.`

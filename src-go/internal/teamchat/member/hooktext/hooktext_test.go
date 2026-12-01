@@ -271,7 +271,10 @@ func templateTexts(t *testing.T) map[string]string {
 }
 
 // sharedTexts are the proto constants a template may join to its literals (Plan 00265 R17).
-var sharedTexts = map[string]string{"proto.AuthorityCoordinator": proto.AuthorityCoordinator, "proto.AuthorityPeer": proto.AuthorityPeer}
+var sharedTexts = map[string]string{
+	"proto.AuthorityCoordinator": proto.AuthorityCoordinator, "proto.AuthorityPeer": proto.AuthorityPeer,
+	"proto.CoordinatorSkill": proto.CoordinatorSkill,
+}
 
 // constText is a template's text: string literals joined by +, and the shared proto texts.
 func constText(t *testing.T, name string, e ast.Expr) string {

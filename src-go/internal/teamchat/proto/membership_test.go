@@ -153,7 +153,7 @@ func TestMembershipNotice(t *testing.T) {
 		"teamchat: you joined team myteam as "+envHandle+".",
 		"teamchat: team myteam is for: "+docsDescription,
 		"teamchat: in team myteam you are a worker; the coordinator is "+envCoord+".",
-		"teamchat: in team otherteam you are the coordinator.",
+		"teamchat: in team otherteam you are the coordinator: load the teamchat:coordinator skill, your procedure, now.",
 		"teamchat: this session's teams are now: myteam, otherteam.",
 	)...)
 }

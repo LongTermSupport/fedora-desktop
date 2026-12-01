@@ -24,6 +24,11 @@ var farewellText = map[string]string{
 	FarewellNone:     "taken out of this session",
 }
 
+// CoordinatorSkill is the kit's skill that holds a coordinator's procedure (R44): the
+// SessionStart frame names it to a coordinator at every launch, and a promotion's role line
+// names it to a session that became one while running (R8 U6).
+const CoordinatorSkill = "teamchat:coordinator"
+
 // slotCoordinator is the coordinator slot's name in a refusal.
 const slotCoordinator = "coordinator"
 
@@ -207,7 +212,7 @@ func roleLine(t MembershipTeam) (string, error) {
 	case t.Coordinator != "" && (t.Role == RoleCoordinator || !validHandle(t.Coordinator)):
 		return "", &SlotError{Slot: slotCoordinator}
 	case t.Role == RoleCoordinator:
-		return "teamchat: in team " + t.Team + " you are the coordinator.", nil
+		return "teamchat: in team " + t.Team + " you are the coordinator: load the " + CoordinatorSkill + " skill, your procedure, now.", nil
 	}
 	worker := "teamchat: in team " + t.Team + " you are a worker; "
 	switch ClaimCoordinator(t.Current, t.Coordinator) {

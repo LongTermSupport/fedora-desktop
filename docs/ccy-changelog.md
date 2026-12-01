@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.160 — container 2.84.136
+
+- teamchat: a membership notice that makes a running session its team's coordinator says to
+  load the `teamchat:coordinator` skill, its procedure, as the SessionStart frame does at
+  launch (Plan 00265 R8, R44's U6).
+
 ## 3.124.159 — container 2.84.135
 
 - teamchat: a send's forge refusal (exit 13, `provenance` or `forge`) says what the forge did
