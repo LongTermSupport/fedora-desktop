@@ -934,6 +934,12 @@ fixture_checkout_path_by_name() {
     mounts+=(-v "$copy:/workspace/.claude/ccy/ccy.env.local:ro")
     # ok: ccy-host-checkout-path-by-name
     approve="ccy-teams approve dockerfile $PWD"
+    # ruleid: ccy-host-checkout-path-by-name
+    echo "${dir}/.claude/ccy"
+    # ruleid: ccy-host-checkout-path-by-name
+    printf '%s\n' "${arg_path}/.claude/ccy/projects"
+    # ok: ccy-host-checkout-path-by-name
+    echo "Session path: ${dir}/.claude/ccy"
     # a comment naming .claude/ccy/sessions and "$PWD/.claude" is not code
     cat <<PROMPT
 mkdir -p .claude/ccy

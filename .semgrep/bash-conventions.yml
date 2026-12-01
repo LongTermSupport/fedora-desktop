@@ -724,13 +724,17 @@ rules:
   # into the checkout. Test suites build their own checkouts and are not judged, nor is
   # entrypoint.sh, which runs inside the container.
   - id: ccy-host-checkout-path-by-name
-    patterns:
-      - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n]*(?:--checkout-files?[ \t]|--env-local-copy[ \t]|\bcheckout-pin[ \t]))(?![^\n]*\bgit[ \t][^\n]*[ \t](?:ls-files|check-ignore)\b)(?:[^\n#"'']|\$\{?#|"[^\n"]*"|''[^\n'']*'')*?(?:"(?:[^\n"]*[^\s"])?|''(?:[^\n'']*[^\s''])?)?(?<!\[ -[a-zA-Z] )(?<!\[ -[a-zA-Z] ")(?<!\[ ! -[a-zA-Z] )(?<!\[ ! -[a-zA-Z] ")\K(?<![\w.$}-])(?<!/workspace/)(?:\.claude/ccy\b|\$(?:PWD|\{PWD\})"?/)'
-      - pattern-not-regex: '(?s)<<-?[ \t]*[''"]?(\w+)[''"]?[^\n]*\n.*?\n[ \t]*\1[ \t]*\n'
-      - pattern-not-regex: '\b(?:echo|printf|print_\w+)\b(?:[^\n>|;&\\"'']|"[^"\n]*"|''[^''\n]*''|\\[^\n]|\\\n)*'
-      - pattern-not-regex: '\+="[^"]*"'
-      - pattern-not-regex: '\[\[?[ \t]+(?:![ \t]+)?-[a-zA-Z][ \t]+(?:"[^"\n]*"|[^\s\]]+)'
-      - pattern-not-regex: '(?:==|!=)[ \t]+[^\s\]]+'
+    pattern-either:
+      - patterns:
+          - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n]*(?:--checkout-files?[ \t]|--env-local-copy[ \t]|\bcheckout-pin[ \t]))(?![^\n]*\bgit[ \t][^\n]*[ \t](?:ls-files|check-ignore)\b)(?:[^\n#"'']|\$\{?#|"[^\n"]*"|''[^\n'']*'')*?(?:"(?:[^\n"]*[^\s"])?|''(?:[^\n'']*[^\s''])?)?(?<!\[ -[a-zA-Z] )(?<!\[ -[a-zA-Z] ")(?<!\[ ! -[a-zA-Z] )(?<!\[ ! -[a-zA-Z] ")\K(?<![\w.$}-])(?<!/workspace/)(?:\.claude/ccy\b|\$(?:PWD|\{PWD\})"?/)'
+          - pattern-not-regex: '(?s)<<-?[ \t]*[''"]?(\w+)[''"]?[^\n]*\n.*?\n[ \t]*\1[ \t]*\n'
+          - pattern-not-regex: '\b(?:echo|printf|print_\w+)\b(?:[^\n>|;&\\"'']|"[^"\n]*"|''[^''\n]*''|\\[^\n]|\\\n)*'
+          - pattern-not-regex: '\+="[^"]*"'
+          - pattern-not-regex: '\[\[?[ \t]+(?:![ \t]+)?-[a-zA-Z][ \t]+(?:"[^"\n]*"|[^\s\]]+)'
+          - pattern-not-regex: '(?:==|!=)[ \t]+[^\s\]]+'
+      # A function's stdout that is a checkout path and nothing else hands the path to its
+      # caller, which then acts on it by name through a variable (a bind, a test, a read).
+      - pattern-regex: '(?m)^[ \t]*(?:echo|printf[ \t]+''%s\\n'')[ \t]+"[^\s"]*/\.claude/ccy(?:/[^\s"]*)?"[ \t]*;?[ \t]*$'
     paths:
       include:
         - 'files/**'

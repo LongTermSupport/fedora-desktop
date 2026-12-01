@@ -2008,7 +2008,10 @@ message (`echo`, `printf`, `print_*` up to a redirection, pipe or the end of the
 string appended with `+=`), a heredoc, an existence test (`[ -f X ]`), a comparison (`== X`), a
 `git ls-files` or `check-ignore` pathspec, a line asking the front (`--checkout-file`,
 `--checkout-files`, `--env-local-copy`, `checkout-pin`), and the container's own
-`/workspace/.claude/ccy`. The rule is `languages: [generic]`, so a file semgrep's bash grammar
+`/workspace/.claude/ccy`. A second shape is judged on its own: a line whose whole output is one
+quoted path ending in `/.claude/ccy[/...]` (`echo "${dir}/.claude/ccy"`), which hands the path
+to a caller that then acts on it by name through a variable; a message naming such a path is
+not. The rule is `languages: [generic]`, so a file semgrep's bash grammar
 cannot parse is still read. The Go half is `project_checkout_path_seam`
 ([GoProjectRules.md](GoProjectRules.md)).
 
@@ -2031,9 +2034,9 @@ removed as a link, and a directory linked out of the checkout is never followed.
 
 **Not caught.** A path inside a quoted string after a space (prose, such as a prompt handed to
 claude), a path built from pieces or held in a variable assigned elsewhere, and a message
-redirected into the checkout. `files/home/.local/bin/ccdt` binds a checkout's `.claude/ccy`
-found through `${dir}/.claude/ccy` existence tests, which the rule does not judge; it is open,
-for the owner to decide (see Plan 00266 `subagent-reports/261201-sec-bash10.md`).
+redirected into the checkout. `files/home/.local/bin/ccdt`, which binds a checkout's
+`.claude/ccy` its functions print, is red on the second shape and is not yet fixed (see Plan
+00266 `subagent-reports/261201-sec-bash10.md`).
 
 ### ready-wait-ignores-child-exit
 
