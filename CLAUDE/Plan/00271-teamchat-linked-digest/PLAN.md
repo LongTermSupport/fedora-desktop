@@ -123,7 +123,8 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   `88793fb2f` (CI run 46747039619 green), as ccy 3.124.90 / container 2.84.99. F44 has no test
   holding the plugin's skill copies to the kit's yet (`TestThePluginSkillCopiesAreTheKits`, kit
   `text_test.go`, came with v2-smoke's `65d98f638`, Plan 00265 R17); it reaches F44 with the
-  next v2-smoke batch. Task 2.5's fixes are on v2-smoke, not yet on F44.
+  next v2-smoke batch. Task 2.5's fixes are on F44 at `585e747d7` (CI run 46756076444 green),
+  as ccy 3.124.91 / container 2.84.100.
 - [ ] ⬜ **Task 4.2**: Proof run: after the deploy, a coordinator posts a real digest to the
   reports room following the skill; its ids are recorded here, and the owner can open each link.
 - [ ] ⬜ **Task 4.3**: `qa-reviewer` on the plan's diff.
