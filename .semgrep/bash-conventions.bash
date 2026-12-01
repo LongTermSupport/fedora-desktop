@@ -342,7 +342,7 @@ probe="$(container_cmd run --rm "${CCY_LIMIT_ARGS[@]}" --entrypoint claude "$1" 
 podman ps --filter label=ccy=true --format '{{.Names}}'
 
 # ok: ccy-container-default-pids-limit
-podman-compose up -d
+podman-compose ps
 
 # ok: ccy-container-default-pids-limit
 echo "podman run --rm --network $NET alpine wget -q -O- http://example.com"
@@ -770,6 +770,7 @@ fixture_last_launch() {
 # ruleid: ccy-host-applies-checkout-config
 fixture_compose_unpinned() {
     while true; do
+        # ruleid: ccy-compose-files-unpinned
         if "$@" up -d; then
             return 0
         fi
@@ -779,16 +780,19 @@ fixture_compose_unpinned() {
 # ruleid: ccy-host-applies-checkout-config
 fixture_compose_variable() {
     echo "Run '$compose_cmd up -d' when ready"
+    # ruleid: ccy-compose-files-unpinned
     $compose_cmd up -d
 }
 
 # ruleid: ccy-host-applies-checkout-config
 fixture_compose_podman_subcommand() {
+    # ruleid: ccy-compose-files-unpinned
     podman compose up -d
 }
 
 # ruleid: ccy-host-applies-checkout-config
 fixture_compose_options_before_verb() {
+    # ruleid: ccy-compose-files-unpinned
     docker compose -f compose.yaml --project-name proj up -d
 }
 
@@ -796,6 +800,7 @@ fixture_compose_options_before_verb() {
 fixture_compose_pinned() {
     local restore_start=false
     ccy-teams internal checkout-pin compose "$restore_start" || return 1
+    # ruleid: ccy-compose-files-unpinned
     if "$@" up -d; then
         return 0
     fi
@@ -944,4 +949,22 @@ fixture_checkout_path_by_name() {
     cat <<PROMPT
 mkdir -p .claude/ccy
 PROMPT
+}
+
+# --- ccy-compose-files-unpinned ---
+fixture_compose_files_pinned() {
+    local private pinned=()
+    private=$(mktemp -d) || return 1
+    # ok: ccy-compose-files-unpinned
+    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d; then
+        return 0
+    fi
+    # ok: ccy-compose-files-unpinned
+    ccy_compose_answer "Start the services ($COMPOSE_CMD up -d) [y/N] " N
+    # ok: ccy-compose-files-unpinned
+    echo "Run 'podman-compose up -d' manually when ready"
+    # ok: ccy-compose-files-unpinned
+    $CCY_COMPOSE_CMD down
+    # ruleid: ccy-compose-files-unpinned
+    out=$(podman-compose --env-file .env up -d)
 }

@@ -11,8 +11,10 @@ import (
 // not printable (a control character, a format character such as a bidi override or a
 // zero-width space, an unassigned or private-use one) is written as \u{XXXX}, and a byte that is
 // not UTF-8 as \x{XX}, so the screen shows the text approved rather than what it would draw.
-// Newline and tab are kept, so a file shows as its lines. Every line Command prints goes
-// through it (say).
+// A tab is kept; a newline is escaped like any control character, so a value (a file's name, a
+// path, an error quoting either) can never add a line of its own to the screen (Plan 00266
+// security review 2, N5): a file is shown one line per call. Every line Command prints goes
+// through it (say), and launchconfig shows each value through it.
 func Shown(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {
@@ -20,7 +22,7 @@ func Shown(s string) string {
 		switch {
 		case r == utf8.RuneError && size <= 1:
 			fmt.Fprintf(&b, `\x{%02X}`, s[i])
-		case r == '\n' || r == '\t' || unicode.IsPrint(r):
+		case r == '\t' || unicode.IsPrint(r):
 			b.WriteString(s[i : i+size])
 		default:
 			fmt.Fprintf(&b, `\u{%04X}`, r)

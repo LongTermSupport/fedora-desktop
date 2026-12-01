@@ -139,3 +139,69 @@ func TestMountsApprovalCoversWhereSourcesResolve(t *testing.T) {
 		t.Errorf("an absent source that became a link: %v %q %q", code, r.out.String(), r.err.String())
 	}
 }
+
+// N2 (security review 2): a home directory reached through a link (/home a link to /var/home)
+// still denies its paths: the deny list is built from the home's real path too, since every
+// source is judged where it resolves. The D-Bus activation files are denied like user units.
+func TestMountsDenyUnderALinkedHome(t *testing.T) {
+	r := newRig(t)
+	mkdirs(t, r.home, ".ssh", ".local/share/dbus-1/services")
+	linked := filepath.Join(checkout(t), "home")
+	if err := os.Symlink(r.home, linked); err != nil {
+		t.Fatal(err)
+	}
+	r.env["HOME"] = linked
+	for _, line := range []string{"~/.ssh:/s\n", r.home + "/.ssh:/s\n", "~/.local/share/dbus-1:/d\n", r.home + "/.local/share/dbus-1/services:/d\n"} {
+		write(t, r.dir, Mounts, line)
+		r.answer = yes()
+		if code := r.cmd().Approve(context.Background(), []string{"mounts", r.dir}); code != term.ExitFailure || !strings.Contains(r.err.String(), "off limits") {
+			t.Errorf("%q approved under a linked home: %v %q", line, code, r.err.String())
+		}
+	}
+}
+
+// The siblings of the D-Bus activation files: what the session runs or reads at login or on
+// activation without being asked.
+func TestHostDeniedHoldsActivationAndLoginFiles(t *testing.T) {
+	want := []string{
+		"~/.local/share/dbus-1", "~/.config/user-tmpfiles.d", "~/.local/share/user-tmpfiles.d",
+		"~/.config/systemd", "~/.local/share/systemd", "~/.config/autostart", "~/.config/environment.d",
+		"~/.local/share/flatpak", "~/.zshenv", "~/.zlogin", "~/.bash_aliases", "~/.xsession", "~/.xsessionrc",
+	}
+	for _, d := range want {
+		if !slices.Contains(hostDenied, d) {
+			t.Errorf("hostDenied lacks %s", d)
+		}
+	}
+}
+
+// N3 (security review 2): every spelling podman and docker read as a bind in CCY_EXTRA_MOUNTS
+// is judged a read-write source unless it says read-only; a token ccy cannot read is refused,
+// never skipped.
+func TestExtraWritableReadsEverySpelling(t *testing.T) {
+	src := checkout(t)
+	for _, extra := range []string{
+		"-v " + src + ":/e", "-v" + src + ":/e", "-v=" + src + ":/e", "--volume " + src + ":/e", "--volume=" + src + ":/e:rw,Z",
+		"--mount type=bind,src=" + src + ",dst=/e", "--mount=type=bind,source=" + src + ",target=/e",
+		"--mount type=bind,source=" + src + ",target=/e,readonly=false",
+	} {
+		got, err := extraWritable(extra)
+		if err != nil || len(got) != 1 || got[0].path != src {
+			t.Errorf("%q: %v %v", extra, got, err)
+		}
+	}
+	for _, extra := range []string{
+		"-v " + src + ":/e:ro", "--volume=" + src + ":/e:ro,Z", "--mount type=bind,src=" + src + ",dst=/e,readonly",
+		"--mount type=bind,src=" + src + ",dst=/e,ro=true", "--mount type=tmpfs,dst=/e", "-v named:/e", "",
+	} {
+		got, err := extraWritable(extra)
+		if err != nil || len(got) != 0 {
+			t.Errorf("%q: %v %v", extra, got, err)
+		}
+	}
+	for _, extra := range []string{"--tmpfs /x", src + ":/e", "-v", "--mount", "--mount type=bind,dst=/e", "--mount type=bind,src=" + src + ",dst=/e,bogus=1"} {
+		if _, err := extraWritable(extra); err == nil || !strings.Contains(err.Error(), "CCY_EXTRA_MOUNTS") {
+			t.Errorf("%q was not refused: %v", extra, err)
+		}
+	}
+}

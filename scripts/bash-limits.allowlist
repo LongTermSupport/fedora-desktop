@@ -51,7 +51,7 @@ files/var/local/claude-yolo/lib/common-pure.bash	242	14	225	-
 files/var/local/claude-yolo/lib/common.bash	528	20	596	-
 files/var/local/claude-yolo/lib/docker-health.bash	384	8	445	-
 files/var/local/claude-yolo/lib/dockerfile-custom.bash	587	4	229	-
-files/var/local/claude-yolo/lib/network-management.bash	913	30	1067	assoc
+files/var/local/claude-yolo/lib/network-management.bash	908	30	1066	assoc
 files/var/local/claude-yolo/lib/restart-request.bash	302	7	305	data
 files/var/local/claude-yolo/lib/session-lifecycle.bash	182	8	223	-
 files/var/local/claude-yolo/lib/session-registry.bash	793	35	824	data

@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
@@ -34,8 +36,19 @@ func readCopy(copyPath string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := root.ReadFile(filepath.Base(copyPath))
-	return data, errors.Join(err, root.Close())
+	f, err := root.OpenFile(filepath.Base(copyPath), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, errors.Join(err, root.Close())
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", copyPath)
+	}
+	var data []byte
+	if err == nil {
+		data, err = io.ReadAll(f)
+	}
+	return data, errors.Join(err, f.Close(), root.Close())
 }
 
 func answer(argv []string, hit bool) (proc.Result, error) {

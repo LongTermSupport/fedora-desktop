@@ -851,17 +851,10 @@ check_and_start_compose_services() {
         return 1
     fi
 
-    echo ""
-    echo "────────────────────────────────────────────────────────────────────────────────"
-    echo "⚠  Network exists but no containers are running"
-    echo "────────────────────────────────────────────────────────────────────────────────"
-    echo ""
-    echo "Network: $network_name"
-    echo ""
-    echo "The network exists but appears to have no running containers."
-    echo "This usually means compose services were stopped but not removed."
-    echo ""
-    echo "Found compose files:"
+    local rule="────────────────────────────────────────────────────────────────────────────────"
+    printf '%s\n' "" "$rule" "⚠  Network exists but no containers are running" "$rule" "" "Network: $network_name" "" \
+        "The network exists but appears to have no running containers." \
+        "This usually means compose services were stopped but not removed." "" "Found compose files:"
     for cf in "${COMPOSE_FILES[@]}"; do
         echo "  • $cf"
     done
@@ -911,8 +904,14 @@ ccy_compose_up() {
     # person started or approved, since the container can write them (Plan 00266 Task A.3).
     if [[ "${COMPOSE_MODE:-ask}" == start ]] && ccy_launch_unattended; then unattended=true; fi
     ccy-teams internal checkout-pin compose "$unattended" || { [[ "$unattended" == false ]] || ccy_unattended_stop compose-unapproved "the compose files were refused (see above): approve them with ccy-teams approve compose $PWD"; return 1; }
+    # Each try checks the files again and gives compose exactly them (-f) and a private copy of
+    # the .env (--env-file), written into a private directory (review 2, S1 and S2; V4 in
+    # src-go/internal/checkoutpin/composeargs.go).
+    local private pinned=()
+    private=$(mktemp -d) || return 1
     while true; do
-        if "$@" up -d; then
+        if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d; then
+            rm -rf "$private"
             CCY_COMPOSE_ASK_AGAIN=false
             return 0
         fi
@@ -921,6 +920,7 @@ ccy_compose_up() {
         sleep "$CCY_COMPOSE_UP_RETRY_SECONDS"
         try=$((try + 1))
     done
+    rm -rf "$private"
     if [[ "$restore_start" == true || "${CCY_COMPOSE_ASK_AGAIN:-false}" == true ]]; then
         CCY_COMPOSE_UP_FAILED_TRIES="$tries"
         COMPOSE_MODE=ask
@@ -1023,10 +1023,8 @@ _do_compose_start() {
         elif command -v docker &>/dev/null && docker compose version &>/dev/null 2>&1; then
             compose_cmd="docker compose"
         else
-            echo "⚠ docker-compose not installed"
-            echo ""
-            echo "Install Docker Compose or use Podman instead."
-            echo "────────────────────────────────────────────────────────────────────────────────"
+            printf '%s\n' "⚠ docker-compose not installed" "" "Install Docker Compose or use Podman instead." \
+                "────────────────────────────────────────────────────────────────────────────────"
             return 1
         fi
     fi

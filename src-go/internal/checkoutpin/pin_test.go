@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -199,5 +200,59 @@ func TestComposeDigest(t *testing.T) {
 	write(t, env, ".env", "export COMPOSE_FILE=/tmp/x.yml\n")
 	if _, _, _, err := ComposeDigest(env); err == nil {
 		t.Error("a .env naming COMPOSE_FILE was accepted")
+	}
+}
+
+// N1 (security review 2): a FIFO in a pinned file's place is refused at once; a blocking open
+// would wait for a writer for ever and hang an unattended restore.
+func TestComposeReadRefusesAFIFOWithoutWaiting(t *testing.T) {
+	dir := checkout(t)
+	write(t, dir, "compose.yml", "services: {}\n")
+	if err := syscall.Mkfifo(filepath.Join(dir, ".env"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, err := ComposeRead(dir)
+	if err == nil || !strings.Contains(err.Error(), "FIFO") {
+		t.Fatalf("a FIFO .env: %v", err)
+	}
+}
+
+// S2 (security review 2): every spelling of COMPOSE_FILE that docker compose's dotenv parser
+// (compose-go: export prefix, '=' or ':' after the key, spaces before it) or python-dotenv
+// (podman-compose: a single-quoted key, lines ended by a bare \r) reads as the key is refused.
+func TestComposeReadRefusesEverySpellingOfComposeFile(t *testing.T) {
+	for name, env := range map[string]string{
+		"plain":         "COMPOSE_FILE=x.yml\n",
+		"export":        "export COMPOSE_FILE=x.yml\n",
+		"export tab":    "export\tCOMPOSE_FILE=x.yml\n",
+		"indented":      "  \tCOMPOSE_FILE=x.yml\n",
+		"space before":  "COMPOSE_FILE =x.yml\n",
+		"yaml colon":    "COMPOSE_FILE: x.yml\n",
+		"single quoted": "'COMPOSE_FILE'=x.yml\n",
+		"double quoted": "\"COMPOSE_FILE\"=x.yml\n",
+		"bare cr":       "A=1\rCOMPOSE_FILE=x.yml\r",
+		"crlf":          "A=1\r\nCOMPOSE_FILE=x.yml\r\n",
+		"export quoted": "export 'COMPOSE_FILE'=x.yml\n",
+		"last line":     "A=1\nCOMPOSE_FILE=x.yml",
+	} {
+		dir := checkout(t)
+		write(t, dir, "compose.yml", "services: {}\n")
+		write(t, dir, ".env", env)
+		if _, _, _, err := ComposeRead(dir); err == nil || !strings.Contains(err.Error(), "COMPOSE_FILE") {
+			t.Errorf("%s: %q was accepted (%v)", name, env, err)
+		}
+	}
+	for name, env := range map[string]string{
+		"other key":   "COMPOSE_PROJECT_NAME=x\n",
+		"in a value":  "A=\"COMPOSE_FILE=x\"\n",
+		"commented":   "# COMPOSE_FILE=x.yml\n",
+		"longer name": "COMPOSE_FILES=x\n",
+	} {
+		dir := checkout(t)
+		write(t, dir, "compose.yml", "services: {}\n")
+		write(t, dir, ".env", env)
+		if _, _, _, err := ComposeRead(dir); err != nil {
+			t.Errorf("%s: %q was refused: %v", name, env, err)
+		}
 	}
 }

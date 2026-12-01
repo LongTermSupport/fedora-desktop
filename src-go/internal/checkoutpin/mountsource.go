@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -42,29 +43,110 @@ type writableSource struct {
 	line     int
 }
 
-// extraWritable are CCY_EXTRA_MOUNTS' read-write sources (`-v src:dst[:opts]`, space
-// separated), each resolved; a source that does not resolve binds nothing to write.
+// extraWritable are CCY_EXTRA_MOUNTS' read-write host sources, each resolved; a source that
+// does not resolve binds nothing to write. The launcher hands the words (split on blanks) to the
+// engine's run, so each spelling podman and docker read as a bind is read here: -v and --volume
+// with the value as the next word, joined (-vSRC) or after = (-v=SRC, --volume=SRC), and
+// --mount (alike) with type=bind and src= or source=. A word it cannot read is refused, never
+// skipped, so a spelling it does not know cannot hide a read-write bind (Plan 00266 security
+// review 2, N3).
 func extraWritable(extra string) ([]writableSource, error) {
 	var out []writableSource
 	fields := strings.Fields(extra)
-	for i := 0; i+1 < len(fields); i++ {
-		if fields[i] != "-v" && fields[i] != "--volume" {
+	for i := 0; i < len(fields); i++ {
+		flag, value, joined := extraFlag(fields[i])
+		if flag == "" {
+			return nil, fmt.Errorf("CCY_EXTRA_MOUNTS holds %q, which ccy cannot judge: give each mount as -v SRC:DST[:OPTS] or --mount type=bind,src=SRC,dst=DST", fields[i])
+		}
+		if !joined {
+			if i+1 == len(fields) {
+				return nil, fmt.Errorf("CCY_EXTRA_MOUNTS ends with %s and no value", fields[i])
+			}
+			i++
+			value = fields[i]
+		}
+		src, err := extraSource(flag, value)
+		if err != nil {
+			return nil, fmt.Errorf("CCY_EXTRA_MOUNTS %s %s: %w", flag, value, err)
+		}
+		if src == "" {
 			continue
 		}
-		parts := strings.Split(fields[i+1], ":")
-		if len(parts) < 2 || (len(parts) > 2 && strings.Contains(","+parts[2]+",", ",ro,")) {
-			continue
-		}
-		realPath, err := filepath.EvalSymlinks(parts[0])
+		realPath, err := filepath.EvalSymlinks(src)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("CCY_EXTRA_MOUNTS source %s cannot be resolved: %w", parts[0], err)
+			return nil, fmt.Errorf("CCY_EXTRA_MOUNTS source %s cannot be resolved: %w", src, err)
 		}
 		out = append(out, writableSource{path: realPath, by: "CCY_EXTRA_MOUNTS"})
 	}
 	return out, nil
+}
+
+// extraFlag is a CCY_EXTRA_MOUNTS word's flag (-v or --mount; "" for any other word), and its
+// value when the word holds it.
+func extraFlag(word string) (flag, value string, joined bool) {
+	for _, f := range []struct{ spelling, flag string }{{"--volume", "-v"}, {"--mount", "--mount"}} {
+		if word == f.spelling {
+			return f.flag, "", false
+		}
+		if v, ok := strings.CutPrefix(word, f.spelling+"="); ok {
+			return f.flag, v, true
+		}
+	}
+	if word == "-v" {
+		return "-v", "", false
+	}
+	if v, ok := strings.CutPrefix(word, "-v"); ok && !strings.HasPrefix(v, "-") {
+		return "-v", strings.TrimPrefix(v, "="), true
+	}
+	return "", "", false
+}
+
+// extraSource is the host path a -v or --mount value binds read-write, "" for one read-only or
+// not a host path (a named volume, a tmpfs).
+func extraSource(flag, value string) (string, error) {
+	if flag == "-v" {
+		parts := strings.Split(value, ":")
+		if len(parts) < 2 || parts[0] == "" {
+			return "", errors.New("is not SRC:DST[:OPTS]")
+		}
+		if !strings.HasPrefix(parts[0], "/") || (len(parts) > 2 && slices.Contains(strings.Split(parts[2], ","), "ro")) {
+			return "", nil
+		}
+		return parts[0], nil
+	}
+	return mountSource(value)
+}
+
+// mountSource is extraSource for a --mount value: type=bind with src= or source=, unless
+// readonly, ro, readonly=true or ro=true. A key it does not know is refused.
+func mountSource(value string) (string, error) {
+	kind, src, readOnly := "volume", "", false
+	for _, kv := range strings.Split(value, ",") {
+		k, v, hasValue := strings.Cut(kv, "=")
+		switch k {
+		case "type":
+			kind = v
+		case "src", "source":
+			src = v
+		case "dst", "destination", "target", "relabel", "bind-propagation", "U", "z", "Z", "chown", "idmap", "tmpfs-size", "tmpfs-mode", "notmpcopyup", "volume-nocopy":
+		case "readonly", "ro":
+			readOnly = !hasValue || v == "true" || v == "1"
+		default:
+			return "", fmt.Errorf("has the key %q, which ccy cannot judge", k)
+		}
+	}
+	switch {
+	case kind != "bind":
+		return "", nil
+	case src == "":
+		return "", errors.New("is a bind with no src=")
+	case readOnly:
+		return "", nil
+	}
+	return src, nil
 }
 
 // writableProblem is why a resolved source lies where a container of this launch could write
@@ -97,4 +179,25 @@ func mountsApproval(content []byte, mounts []Mount, resolved []string) string {
 	}
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])
+}
+
+// realDenied is the home directory's real path and the deny list a resolved source is judged
+// against: Denied as written and Denied again from the real paths of the home directory, of
+// extra and of the shared temporary directories. A source is judged where it resolves, so a
+// list built only from a home reached through a link (/home a link to /var/home) would match
+// nothing (Plan 00266 security review 2, N2).
+func realDenied(home string, extra []string) (realHome string, denied []string, err error) {
+	realHome, _, err = resolveSource(home)
+	if err != nil {
+		return "", nil, fmt.Errorf("the home directory %s cannot be resolved: %w", home, err)
+	}
+	var realExtra []string
+	for _, p := range slices.Concat(extra, sharedTmpDirs) {
+		r, _, err := resolveSource(p)
+		if err != nil {
+			return "", nil, fmt.Errorf("%s cannot be resolved: %w", p, err)
+		}
+		realExtra = append(realExtra, r)
+	}
+	return realHome, slices.Concat(Denied(home, extra), Denied(realHome, realExtra)), nil
 }

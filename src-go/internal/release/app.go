@@ -217,7 +217,7 @@ func (f OSFiles) Read(path string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	data, readErr := root.ReadFile(rel)
+	data, readErr := fsx.ReadRegularIn(root, rel)
 	closeErr := root.Close()
 	if errors.Is(readErr, fs.ErrNotExist) {
 		return "", false, closeErr

@@ -368,3 +368,10 @@ changed-plays
 # installs the launcher and rebuilds the claude-yolo front, which now refuses a checkout file
 # over 1 MiB instead of reading it whole. Expected: changed for the launcher and the front; the
 # image is not rebuilt (container 2.84.111). Nothing for the owner to do.
+# Plan 00266 security review 2, S1/S2/N1-N3/N5 (ccy 3.124.132, container 2.84.112): the same
+# play-claude-yolo.yml run installs the launcher's libraries, rebuilds ccy-teams (the new
+# `internal checkout-pin compose-files`) and the claude-yolo front, and rebuilds the image (its
+# commands share the FIFO-safe read). Each compose start now gives the engine -f for the
+# approved files and a private copy of the .env. Expected: changed for the launcher, its
+# libraries, both binaries and the image. Nothing for the owner to do unless a launch refuses a
+# CCY_EXTRA_MOUNTS word or a mounts source it now denies.

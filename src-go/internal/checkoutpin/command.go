@@ -15,7 +15,7 @@ import (
 )
 
 // Command is the verbs over the store (Plan 00266 Tasks A.2 and A.3; the Dockerfile's, D1-D3, are
-// in dockerfile.go):
+// in dockerfile.go, and V4, the files a compose try is given, in composeargs.go):
 //
 //   - V1. `ccy-teams internal project-mounts`, the launcher's, run in the checkout before a
 //     container exists: no .claude/ccy/mounts prints nothing; CCY_NO_PROJECT_MOUNTS=1 ignores
@@ -115,11 +115,17 @@ func (c Command) validMounts(dir string, content []byte, mustExist bool) (mounts
 			extra = append(extra, filepath.Clean(v))
 		}
 	}
+	realHome, realDenied, err := realDenied(home, extra)
+	if err != nil {
+		c.say(fmt.Sprintf("✗ the project mounts cannot be judged: %v", err))
+		return nil, nil, "", Store{}, false
+	}
 	mounts, problems := ParseMounts(content, home, dir, extra)
-	resolved, there, more := resolveMounts(mounts, home, dir, Denied(home, extra), mustExist, c.Getenv("CCY_EXTRA_MOUNTS"))
+	resolved, there, more := resolveMounts(mounts, realHome, dir, realDenied, mustExist, c.Getenv("CCY_EXTRA_MOUNTS"))
 	problems = append(problems, more...)
 	for _, p := range problems {
-		c.say("✗ " + dir + "/" + Mounts + " line " + strconv.Itoa(p.Line) + ":\n  " + p.Why)
+		c.say("✗ " + dir + "/" + Mounts + " line " + strconv.Itoa(p.Line) + ":")
+		c.say("  " + p.Why)
 	}
 	if len(problems) > 0 {
 		c.say(fmt.Sprintf("%d problem(s) in %s/%s — not applied.", len(problems), dir, Mounts))

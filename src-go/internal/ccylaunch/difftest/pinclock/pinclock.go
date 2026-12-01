@@ -17,6 +17,8 @@ import (
 	"io/fs"
 	"os"
 	"time"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // SandboxEnv names the scenario's sandbox in every program the harness starts.
@@ -59,7 +61,7 @@ func Read(dir string) (Clock, error) {
 	if err != nil {
 		return Clock{}, fmt.Errorf("read the pinned clock: %w", err)
 	}
-	raw, err := root.ReadFile(FakesFile)
+	raw, err := fsx.ReadRegularIn(root, FakesFile)
 	err = errors.Join(err, root.Close())
 	if err != nil {
 		return Clock{}, fmt.Errorf("read the pinned clock: %w", err)

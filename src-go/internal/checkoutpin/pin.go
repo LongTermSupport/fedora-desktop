@@ -326,7 +326,7 @@ func (w *composeWalk) env() error {
 	if err != nil {
 		return err
 	}
-	if here && composeFileSet.Match(content) {
+	if here && setsComposeFile(content) {
 		return fmt.Errorf("%s/%s sets COMPOSE_FILE, which makes compose read files no approval covers; remove it", w.checkout, composeEnv)
 	}
 	w.entry(composeEnv, here, content)
@@ -461,7 +461,30 @@ func (w *composeWalk) linkFree(name, ref string, outsideOK bool) error {
 	return nil
 }
 
-var composeFileSet = regexp.MustCompile(`(?m)^[ \t]*(?:export[ \t]+)?COMPOSE_FILE[ \t]*=`)
+// setsComposeFile is whether a .env sets COMPOSE_FILE in any spelling either engine's dotenv
+// parser reads as that key, and some they refuse: docker compose's (compose-go: an export
+// prefix, blanks before the key, '=' or ':' after it) and podman-compose's (python-dotenv: a
+// single-quoted key, a line ended by \r\n, \n or a bare \r). A quoted key is read either quote.
+// A value that runs over several lines is judged line by line, so a quoted value holding such
+// a line is refused too, never passed. The launcher gives compose its files with -f and the
+// .env with --env-file (V4), so neither engine looks at COMPOSE_FILE then; this refusal is what
+// keeps an approval screen from showing a .env that would name other files to a hand-run up.
+func setsComposeFile(content []byte) bool {
+	for line := range strings.FieldsFuncSeq(string(content), func(r rune) bool { return r == '\n' || r == '\r' }) {
+		key := strings.TrimLeft(line, " \t\f\v")
+		if rest, ok := strings.CutPrefix(key, "export"); ok && rest != "" && strings.ContainsRune(" \t\f\v", rune(rest[0])) {
+			key = strings.TrimLeft(rest, " \t\f\v")
+		}
+		end := strings.IndexAny(key, "=:")
+		if end < 0 {
+			continue
+		}
+		if strings.Trim(strings.TrimSpace(key[:end]), `'"`) == "COMPOSE_FILE" {
+			return true
+		}
+	}
+	return false
+}
 
 // readPinned reads a regular file of the checkout; absent is not present, and a link or anything
 // else in its place is refused.
@@ -471,44 +494,40 @@ func readPinned(root *os.Root, name string) ([]byte, bool, error) {
 
 // readPinnedUpTo is readPinned with a file over limit bytes refused (no limit when negative),
 // read no further than one byte past it, so a planted huge file is never read whole.
-func readPinnedUpTo(root *os.Root, name string, limit int64) ([]byte, bool, error) {
-	info, err := root.Lstat(name)
+//
+// The file is opened by fsx.OpenRegularIn and read from the descriptor it judged: a FIFO a
+// container puts at the name between the check and the read is refused at once, never waited on
+// (Plan 00266 security review 2, N1: an unattended restore would hang).
+func readPinnedUpTo(root *os.Root, name string, limit int64) (data []byte, present bool, err error) {
+	f, err := fsx.OpenRegularIn(root, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
+	}
+	if errors.Is(err, fsx.ErrNotPlain) {
+		return nil, false, fmt.Errorf("%w, so no approval can cover what it reads", err)
 	}
 	if err != nil {
 		return nil, false, err
 	}
-	if !info.Mode().IsRegular() {
-		return nil, false, fmt.Errorf("%s/%s is not a regular file (%s), so no approval can cover what it reads", root.Name(), name, info.Mode().Type())
-	}
-	if limit < 0 {
-		data, err := root.ReadFile(name)
-		if err != nil {
-			return nil, false, err
-		}
-		return bytes.Clone(data), true, nil
-	}
-	data, err := readUpTo(root, name, limit)
+	defer func() { err = errors.Join(err, f.Close()) }()
+	data, err = readUpTo(f, root.Name()+"/"+name, limit)
 	if err != nil {
 		return nil, false, err
 	}
 	return data, true, nil
 }
 
-// readUpTo is name's bytes, an error when there are more than limit.
-func readUpTo(root *os.Root, name string, limit int64) (data []byte, err error) {
-	f, err := root.Open(name)
-	if err != nil {
-		return nil, err
+// readUpTo is f's bytes, an error when there are more than limit (no limit when negative).
+func readUpTo(f io.Reader, name string, limit int64) ([]byte, error) {
+	if limit < 0 {
+		return io.ReadAll(f)
 	}
-	defer func() { err = errors.Join(err, f.Close()) }()
-	data, err = io.ReadAll(io.LimitReader(f, limit+1))
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("%s/%s is over %d bytes, more than ccy reads of a checkout file; shorten or remove it", root.Name(), name, limit)
+		return nil, fmt.Errorf("%s is over %d bytes, more than ccy reads of a checkout file; shorten or remove it", name, limit)
 	}
 	return data, nil
 }

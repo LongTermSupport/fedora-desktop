@@ -89,3 +89,37 @@ From [the Phase A security review](subagent-reports/261126-phase-a-security-revi
   in `ccy-image-source-paths.bash`. Each now asks the front's `--checkout-file` (F26), which
   acts through an `os.Root` (`checkoutpin` C4-C8). Left for the owner: `ccdt`'s bind of a
   checkout's `.claude/ccy`, which no race-free fix keeps as it is.
+
+## Review 2 findings
+
+From [the second Phase A security review](subagent-reports/261201-phase-a-security-review-2.md);
+report for S1, S2, N1, N2, N3 and N5:
+[subagent-reports/261201-sec-r2a.md](subagent-reports/261201-sec-r2a.md) (ccy 3.124.132,
+container 2.84.112). S3, N4 and the two rule narrowings are another lane's.
+
+- [x] ✅ **S1** (compose checked once, then read again by path over three tries). Class "host
+  launcher runs compose on files it did not check at that try"; the semgrep rule
+  `ccy-compose-files-unpinned` was red at `1cbea77f2` on `lib/network-management.bash:915` only.
+  Each try now runs `ccy-teams internal checkout-pin compose-files` (V4), which checks the digest
+  again and writes `-f` for exactly the files the engine would read and `--env-file` for a
+  private copy of the `.env`. Left: the compose files themselves are still read from the
+  checkout an instant after the check, since both engines resolve relative paths from a compose
+  file's directory (podman-compose has no `--project-directory`).
+- [x] ✅ **S2** (a `.env` `COMPOSE_FILE` dodged by spelling). Explicit `-f` makes both engines
+  ignore `COMPOSE_FILE` (compose-go's `WithConfigFileEnv`, podman-compose's `if not args.file`),
+  and the check now refuses every spelling either dotenv reader accepts (a quoted key, `:`,
+  `\r` line ends), each tested. No detector can say a hand check disagrees with a foreign
+  parser; the class is closed by the `-f` words, which the semgrep rule above holds.
+- [x] ✅ **N1** (a FIFO swapped in hangs a read). Class "an open through an `os.Root` that waits
+  on a FIFO"; the Go rule `project_root_read_blocks` was red on ten opens in both modules, all
+  fixed (`fsx.OpenRegularIn`, `OpenDirIn`, `ReadRegularIn`).
+- [x] ✅ **N2** (deny list against an unresolved `$HOME`). The deny list is built again from the
+  real paths of the home directory, the extra entries and the shared temporary directories;
+  D-Bus activation files, user tmpfiles, the user's Flatpak tree and more login files are
+  denied. No detector expresses "one side of a comparison resolved, the other not".
+- [x] ✅ **N3** (`CCY_EXTRA_MOUNTS` read in two spellings). Every `-v`/`--volume`/`--mount`
+  spelling is read and a word it cannot judge is refused. No detector expresses "a hand parse of
+  another program's grammar that skips what it does not know".
+- [x] ✅ **N5** (a newline in a file name forged approval-screen lines). `Shown` escapes a
+  newline like any control character; every say is one line. The seam is the one detector: all
+  of `Command`'s output goes through `say`.

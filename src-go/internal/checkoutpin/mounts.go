@@ -21,7 +21,8 @@ type Problem struct {
 // hostDenied are the host paths no mounts line may bind, nor any path under one, nor any
 // directory above one: credentials, the launcher's own state (the session registry and this
 // package's approvals), what the host runs as the user (programs, shell start-up files, user
-// units, autostart entries, the container engine's configuration and storage, what the desktop,
+// units, autostart entries, D-Bus activation files, tmpfiles applied at login, the user's
+// Flatpak installs and overrides, the container engine's configuration and storage, what the desktop,
 // editors and language tools load or run: dconf, file-manager scripts, MIME handlers, user
 // Python, Go and Rust trees and build caches, npm and pip configuration, browser profiles), and
 // the system roots. ~ is the home directory.
@@ -32,6 +33,8 @@ var hostDenied = []string{
 	"~/.bashrc", "~/.bashrc.d", "~/.bash_profile", "~/.bash_login", "~/.bash_logout", "~/.profile",
 	"~/.zshrc", "~/.zprofile", "~/.gitconfig", "~/.config/git",
 	"~/.config/systemd", "~/.local/share/systemd", "~/.config/autostart", "~/.config/environment.d",
+	"~/.local/share/dbus-1", "~/.config/user-tmpfiles.d", "~/.local/share/user-tmpfiles.d", "~/.local/share/flatpak",
+	"~/.zshenv", "~/.zlogin", "~/.zlogout", "~/.bash_aliases", "~/.xsession", "~/.xsessionrc",
 	"~/.config/containers", "~/.local/share/containers", "~/.local/share/applications",
 	"~/.local/share/gnome-shell", "~/.tmux.conf", "~/.config/tmux",
 	"~/.config/dconf", "~/.local/share/nautilus", "~/.config/mimeapps.list", "~/.local/lib", "~/.cache/go-build",

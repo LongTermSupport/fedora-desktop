@@ -625,6 +625,43 @@ rules:
       confidence: HIGH
       dbf-class: host launcher applies container-writable checkout config
 
+  # Rule: a compose up, run or create in the host launcher is given exactly the files a person
+  # approved, checked again at that try (Defence Before Fix; Plan 00266 security review 2, S1
+  # and S2; CLAUDE/QA.md "ccy-compose-files-unpinned").
+  #
+  # Checking the compose files once and then letting the engine find its files left two gaps:
+  # the engine read them again by path, up to three tries ten seconds apart with no check
+  # between, and a .env setting COMPOSE_FILE in a spelling the check missed made it read files
+  # no approval covered. `ccy-teams internal checkout-pin compose-files` checks again before each
+  # try and writes the words the engine is given: -f for each approved file and --env-file for a
+  # private copy of the .env.
+  #
+  # WRONG: if "$@" up -d; then
+  # RIGHT: ccy-teams internal checkout-pin compose-files "$1" "$private" &&
+  #        mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d
+  #
+  # Caught: the compose command (as ccy-host-applies-checkout-config names it) at a command
+  # position with up, run or create, on a line that is not a comment or a message and does not
+  # give "${pinned[@]}". Not caught: the words given through another name, or on another line.
+  - id: ccy-compose-files-unpinned
+    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?![^\n]*"\$\{pinned\[@\]\}")[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:"\$@"|podman-compose|docker-compose|(?:docker|podman)[ \t]+compose|"?\$\{?\w*[Cc][Oo][Mm][Pp][Oo][Ss][Ee]\w*(?:\[@\])?\}?"?)(?:[ \t]+--?[\w-]+(?:[ \t=]+(?!(?:up|run|create)\b)[^\s;&|-][^\s;&|]*)?)*[ \t]+(?:up|run|create)\b'
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+    message: >
+      ccy-compose-files-unpinned: the compose engine would find its files itself, and read them
+      again by path after the check: a container session can rewrite them in between, or name
+      other files in .env. Run `ccy-teams internal checkout-pin compose-files <command> <private-dir>`
+      before each try and give the engine its words: "$@" "${pinned[@]}" up -d. See CLAUDE/QA.md
+      "ccy-compose-files-unpinned".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host launcher runs compose on files it did not check at that try
+
   # Rule: the host launcher runs git in the checkout a container mounts only with the
   # checkout's fsmonitor and hooks turned off (Defence Before Fix; Plan 00266 Phase A, "Git in
   # a mounted checkout"; CLAUDE/QA.md "ccy-host-git-unhardened"; the Go half is

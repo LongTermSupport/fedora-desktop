@@ -1951,6 +1951,30 @@ person approved with `ccy-teams approve`.
 **Not caught.** A compose command outside a function, one run through a variable named
 otherwise, and the mounts path built from pieces.
 
+### ccy-compose-files-unpinned
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under
+`files/var/local/claude-yolo/` and `files/var/local/claude-code/`: the compose command (as
+[ccy-host-applies-checkout-config](#ccy-host-applies-checkout-config) names it) at a command
+position with `up`, `run` or `create`, on a line that is not a comment or a message and does not
+give `"${pinned[@]}"`, the words `ccy-teams internal checkout-pin compose-files` writes.
+
+**Why.** Class "host launcher runs compose on files it did not check at that try" (Plan 00266
+security review 2, S1 and S2). `ccy_compose_up` checked the compose files once, then let the
+engine find its files: it read them again by path, over up to three tries ten seconds apart with
+no check between, and a `.env` setting `COMPOSE_FILE` in a spelling the check missed (a quoted
+key, `COMPOSE_FILE:`, a line after a bare `\r`) made it read files no approval covered. Red on
+the tree before the fix: `lib/network-management.bash:915`, nothing else.
+
+**How to fix.** Before each try run `ccy-teams internal checkout-pin compose-files <command> <private-dir>` (V4 in `src-go/internal/checkoutpin/composeargs.go`), which checks the files
+again and writes `-f` for each file the engine would read and `--env-file` for a private copy
+of the `.env`, then `mapfile -d '' -t pinned <"$private/args"` and `"$@" "${pinned[@]}" up -d`.
+
+**Not caught.** The words given through another name, or on another line. What the rule cannot
+close is the instant between the check and the engine's own read of the compose files: both
+engines resolve a compose file's relative paths from its directory (podman-compose has no
+`--project-directory`), so the files are read from the checkout, not from a copy.
+
 ### ccy-host-git-unhardened
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under

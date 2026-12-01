@@ -109,6 +109,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_record_launcher_exec`     | a read of a session record's `Launcher` field (its `launcher=` path) outside `internal/registry`, other than in a comparison, so a planted record line is a program the next boot or a team restart runs                                                                                                                  | `sessions` restore's start of a recorded session and `teams/restart`'s start of a stopped one (Plan 00266 Task A.4)                                                                                                     |
 | `project_pin_record_unconfirmed`   | a `checkoutpin.Store.Record` with no `Confirm` or `YesNo` asked before it in the same function, so a container's write to its checkout is recorded as a person's approval                                                                                                                                                 | the attended compose check's record of whatever the files held (Plan 00266 security review, finding 3)                                                                                                                  |
 | `project_checkout_path_seam`       | a call that opens, reads, writes, makes, removes or walks a path under a checkout's `.claude/ccy` by its name (`os.ReadFile`/`WriteFile`/`Open`/`MkdirAll`/`ReadDir`/..., `filepath.Walk`, `fsx.WriteAtomic`) outside an `os.Root` of the checkout and `internal/checkoutpin`, so it follows a link a container put there | the launcher's `.gitignore` write through a planted link, and ccy-teams' twin of it (Plan 00266 security review, findings 6 and 10; its bash half is the semgrep rule `ccy-host-checkout-path-by-name`)                 |
+| `project_root_read_blocks`         | an open through an `os.Root` that waits for a FIFO's other end (`ReadFile`, `Open` but `Open(".")`, `OpenFile` read-only or write-only without `O_NONBLOCK`), so a FIFO a container puts at a checkout name between the type check and the read hangs the host for ever                                                   | `checkoutpin`'s `readPinned` (`Lstat` then `ReadFile`), which an unattended restore runs (Plan 00266 security review 2, N1)                                                                                             |
 | `project_git_unhardened`           | an `execx.Cmd` literal whose `Name` is `git` built anywhere but `gitx`'s `command`, so a git the host runs in a checkout a container mounts reads that checkout's own `.git/config` unhardened (its fsmonitor, hooks, ssh command)                                                                                        | `gitx`'s own `run` and `ProjectHere`, the prompt fetch and the checkout gate's fetch (Plan 00266 Phase A; its bash half is the semgrep rule `ccy-host-git-unhardened`)                                                  |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                             |
 
@@ -4631,3 +4632,38 @@ use `internal/checkoutpin`'s `ReadFile`, `WriteFile`, `CopyOut`, `RemoveFile`, `
 `RemoveEmptyDir`, `CountDirs` and `PrivateModes`. Bash asks the front for the same
 (`claude-yolo --checkout-file`, F26), which the semgrep rule `ccy-host-checkout-path-by-name`
 holds ([QA.md](QA.md#ccy-host-checkout-path-by-name)).
+
+### project_root_read_blocks
+
+**What it is about.** An `os.Root` is chosen because its directory is not trusted: a checkout a
+container writes as its own. A read-only (or write-only) open of a FIFO waits until something
+opens its other end. A check of the name's type (`Lstat`) and the open are two steps, so a
+container can put a FIFO at the name in between, and nothing ever opens the other end: the host
+waits for ever, with no timeout.
+
+**Why it exists.** Plan 00266 security review 2, N1: `checkoutpin`'s `readPinned` checked the
+name with `Lstat`, then read it with `os.Root.ReadFile`, and an unattended restore after a reboot
+runs it.
+
+**What it flags**, in non-test files: `os.Root`'s `ReadFile` and `Open` (but `Open(".")`, the
+root's own directory), and its `OpenFile` whose flags (a constant expression, or a local the
+function assigns one) hold neither `O_NONBLOCK`, nor `O_RDWR`, nor `O_CREATE` with `O_EXCL`.
+
+**Not caught:** flags the function does not spell (a parameter, a field); an open through a
+wrapper of `os.Root`.
+
+**How to fix:** `internal/fsx`'s `OpenRegularIn`, `OpenDirIn` or `ReadRegularIn`: open with
+`O_RDONLY|O_NONBLOCK`, then judge the file opened, not the name (`f.Stat` a regular file or the
+directory asked for, and `os.SameFile` with the name's `Lstat`), and read from that file. The
+nested `qa` module cannot import `fsx`, so its two readers spell the same open inline.
+
+- Red, fixture: `testdata/rootreadblocks/src/fix`: `internal/badread` (`Lstat` then `ReadFile`,
+  `Open`, `O_RDONLY|O_NOFOLLOW`, a write-only open with flags in a local, a directory `Open`: 5
+  findings), `internal/goodread` (`O_NONBLOCK` spelled and in a constant, `O_RDWR`, an exclusive
+  create, `Open(".")`, flags from a parameter, a test: clean).
+- Red, real tree (the driver as `go vet -vettool -project_root_read_blocks ./...`, both
+  modules): 10 findings, all fixed: `checkoutpin/pin.go` (twice, the defect),
+  `allowedhosts/allowedhosts.go`, `release/app.go`, `ccylaunch/difftest/pinclock/pinclock.go`,
+  `conversation/seatrecord.go` (a directory), `teamchat/testfiles/testfiles.go`,
+  `teams/membership/report.go`, `qa/bashlimits/app.go` and
+  `qa/internal/semgrepreport/selftestfake/selftestfake.go`.

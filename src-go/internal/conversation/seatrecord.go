@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
@@ -351,7 +352,7 @@ func teamRecordEntries(checkout, team string) (entries []fs.DirEntry, err error)
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, root.Close()) }()
-	dir, err := root.Open(filepath.Join(seatRecordDir, team))
+	dir, err := fsx.OpenDirIn(root, filepath.Join(seatRecordDir, team))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

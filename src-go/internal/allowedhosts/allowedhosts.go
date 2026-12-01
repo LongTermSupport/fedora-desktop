@@ -30,6 +30,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // Rel is the rule's file, from the checkout's root.
@@ -97,7 +99,7 @@ func readRule(dir string) (raw []byte, present bool, err error) {
 	case !info.Mode().IsRegular():
 		return nil, false, nil
 	}
-	raw, err = root.ReadFile(Rel)
+	raw, err = fsx.ReadRegularIn(root, Rel)
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: %s: %w", ErrUnreadable, path, err)
 	}

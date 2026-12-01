@@ -1,5 +1,6 @@
 // Package fsx is the file writes the ccy tools share: a file replaced whole or not at all, and
-// a removal that does not mind the file already being gone.
+// a removal that does not mind the file already being gone; and the one open of a name under an
+// untrusted os.Root (OpenRegularIn, OpenDirIn), which neither follows a link nor waits on a FIFO.
 package fsx
 
 import (

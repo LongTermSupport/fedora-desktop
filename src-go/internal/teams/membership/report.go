@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // ReportSeat is a seat the keeper holds, as its report says.
@@ -112,7 +114,7 @@ func openInCheckout(checkout, path string) (f *os.File, err error) {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, root.Close()) }()
-	return root.Open(rel)
+	return fsx.OpenRegularIn(root, rel)
 }
 
 // parseReport is section 3.2's keys and their JSON types; check judges the values.

@@ -17,6 +17,28 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.132 — container 2.84.112
+
+- Each compose start is given exactly the compose files a person approved, checked again at
+  that try (Plan 00266 security review 2, S1 and S2). Before, the files were checked once and
+  the engine then found and read them itself, over up to three tries ten seconds apart, and a
+  `.env` setting `COMPOSE_FILE` in a spelling the check missed (a quoted key, `COMPOSE_FILE:`, a
+  line after a bare carriage return) made it read files no approval covered. Now
+  `ccy-teams internal checkout-pin compose-files` checks again before each try and the engine
+  gets `-f` for each file it would read unasked and `--env-file` for a private copy of the
+  `.env`; the check also refuses every spelling of `COMPOSE_FILE` either engine's `.env` reader
+  accepts.
+- A FIFO put in a checkout file's place is refused at once instead of hanging the read, which
+  could stall an unattended restore for ever (N1). The host opens such files without waiting
+  and judges the file it opened; the same fix reaches every read through an `os.Root`, the
+  image's commands among them, hence the container bump.
+- The project mounts deny list holds when the home directory is reached through a link (N2),
+  and now also denies D-Bus activation files, user tmpfiles, the user's Flatpak tree and more
+  login files. `CCY_EXTRA_MOUNTS` is read in every spelling the engines accept (`-vSRC`,
+  `--volume=SRC`, `--mount type=bind,...`), and a word ccy cannot judge is refused (N3).
+- An approval screen escapes a newline in a file's name, so a name cannot add lines of its own
+  (N5).
+
 ## 3.124.131 — container 2.84.111
 
 - The Go front reads a checkout file only up to 1 MiB (Plan 00266 review finding 10). A file

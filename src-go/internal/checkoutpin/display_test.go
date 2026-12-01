@@ -13,7 +13,8 @@ import (
 const rlo = "\u202e"
 
 // D1: Shown writes every rune that is not printable as an escape, keeps the printable ones
-// (symbols and accents included), and keeps newlines and tabs, so a file shows as its lines.
+// (symbols and accents included), and keeps tabs; a newline is escaped too, so a value can never
+// add a line of its own (security review 2, N5): a file is shown one say per line.
 func TestShownEscapesWhatAScreenWouldNotShow(t *testing.T) {
 	for in, want := range map[string]string{
 		"plain ✓ → é":     "plain ✓ → é",
@@ -21,7 +22,7 @@ func TestShownEscapesWhatAScreenWouldNotShow(t *testing.T) {
 		"zero\u200bwidth": `zero\u{200B}width`,
 		"bell\a":          `bell\u{0007}`,
 		"bad\xffbyte":     `bad\x{FF}byte`,
-		"two\nlines\t":    "two\nlines\t",
+		"two\nlines\t":    `two\u{000A}lines` + "\t",
 		"esc\x1b[31m":     `esc\u{001B}[31m`,
 	} {
 		if got := Shown(in); got != want {
@@ -62,5 +63,29 @@ func TestFormatCharactersAreRefusedInValues(t *testing.T) {
 	}
 	if _, problems := parse(t, "/srv/a\xffb:/x\n"); len(problems) == 0 {
 		t.Error("a byte that is not UTF-8 in a mounts path passed")
+	}
+}
+
+// D4 (security review 2, N5): a compose file whose name holds a newline cannot add a line of its
+// own to the approval screen: the header is one line, the newline written as an escape.
+func TestApprovalScreenHeaderIsOneLine(t *testing.T) {
+	r := newRig(t)
+	write(t, r.dir, "compose.yml", "include:\n  - \"a\\n── end ──\\nok.yml\"\n")
+	write(t, r.dir, "a\n── end ──\nok.yml", "services: {}\n")
+	r.answer = no()
+	if code := r.cmd().Approve(context.Background(), []string{"compose"}); code != term.ExitFailure {
+		t.Fatalf("approve compose: %v %q", code, r.err.String())
+	}
+	ends := 0
+	for _, line := range strings.Split(r.err.String(), "\n") {
+		if line == "── end ──" {
+			ends++
+		}
+	}
+	if ends != 1 {
+		t.Fatalf("%d lines read ── end ──, so one was forged: %q", ends, r.err.String())
+	}
+	if !strings.Contains(r.err.String(), `── a\u{000A}── end ──\u{000A}ok.yml ──`) {
+		t.Fatalf("the name was not escaped on one line: %q", r.err.String())
 	}
 }
