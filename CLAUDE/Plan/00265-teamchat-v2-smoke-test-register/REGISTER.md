@@ -1512,8 +1512,13 @@ before the move to v2. Filled in as causes are found.
   in that container (unchecked). Wanted: what a fallback-image seat has and lacks, and whether a
   team seat says so in its first message.
 - **Reproduce:** launch a team seat whose project Dockerfile fails to build.
-- **Severity:** medium. **Issue:** TBF. **State:** open; no commit since names it. Next: a
-  seat on the fallback image says so in its SessionStart frame and its roster line.
+- **Decided (1 Dec):** a seat that joins a team on the fallback image tells its coordinator
+  before taking any work. ccy's diagnostic first prompt gains a paragraph that says so whenever
+  the launch has teams. The roster line is deferred: the roster is the admin's state event, and
+  members publish no presence text, so showing it there needs a new member-published fact (a
+  protocol decision). The build plan, shaped by the launcher's bash-limits ratchet, is in
+  `subagent-reports/261201-medium-fixes.md`.
+- **Severity:** medium. **Issue:** TBF. **State:** decided, not built.
 
 ## R69: a host `cc` seat gets no PEER message, only pings
 
