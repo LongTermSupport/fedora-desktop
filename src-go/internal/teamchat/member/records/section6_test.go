@@ -70,12 +70,16 @@ func TestSection6RecordsAreBytePinned(t *testing.T) {
 			`{"kind":"timeout","v":1,"team":"alpha","id":"` + id43 + `","silent":"repo.3+site.lxc","question":null,"verb":"review","ref":"r","restored":false}`,
 		},
 		"a joined questions room counts what was not echoed": {
-			Room{Team: a, Purpose: "questions", State: "joined", Uncounted: new(int64(0))},
-			`{"kind":"room","v":1,"team":"alpha","purpose":"questions","state":"joined","check":null,"uncounted":0}`,
+			Room{Team: a, Purpose: "questions", State: "joined", Uncounted: new(int64(0)), RoomID: new("!q:srv"), Server: "srv"},
+			`{"kind":"room","v":1,"team":"alpha","purpose":"questions","state":"joined","check":null,"uncounted":0,"room_id":"!q:srv","server":"srv"}`,
 		},
 		"an untrusted reports room names the failed check": {
-			Room{Team: a, Purpose: "reports", State: "untrusted", Check: new("join_rules")},
-			`{"kind":"room","v":1,"team":"alpha","purpose":"reports","state":"untrusted","check":"join_rules","uncounted":null}`,
+			Room{Team: a, Purpose: "reports", State: "untrusted", Check: new("join_rules"), RoomID: new("!r:srv"), Server: "srv"},
+			`{"kind":"room","v":1,"team":"alpha","purpose":"reports","state":"untrusted","check":"join_rules","uncounted":null,"room_id":"!r:srv","server":"srv"}`,
+		},
+		"an absent room has no id": {
+			Room{Team: a, Purpose: "reports", State: "absent", Server: "srv"},
+			`{"kind":"room","v":1,"team":"alpha","purpose":"reports","state":"absent","check":null,"uncounted":null,"room_id":null,"server":"srv"}`,
 		},
 	}
 	for name, c := range cases {

@@ -471,13 +471,17 @@ type Member struct {
 
 // Room is one of a team's side rooms. Check names the failed check of an untrusted room, or the
 // errcode of a refused join, else it is null; Uncounted is the questions room's count of this member's own questions and thread
-// posts whose echo was not counted (QX3), null for any other room.
+// posts whose echo was not counted (QX3), null for any other room. RoomID is the room's Matrix id,
+// null where the roster names no such room, and Server the team's server name: with a message's
+// id they make its matrix.to link (issue #450).
 type Room struct {
 	Team      paths.TeamID `json:"team"`
 	Purpose   string       `json:"purpose"`
 	State     string       `json:"state"`
 	Check     *string      `json:"check"`
 	Uncounted *int64       `json:"uncounted"`
+	RoomID    *string      `json:"room_id"`
+	Server    string       `json:"server"`
 }
 
 // Runtime is the session's resident cost (B40).

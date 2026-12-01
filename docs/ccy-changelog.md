@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.89 — container 2.84.98
+
+- `teamchat status` prints each room's id (`room_id`, null for a room the team does not have)
+  and the team's server name (`server`) in its `room` records (issue #450), so a coordinator
+  builds a link to any message without a human copying the room's link.
+
 ## 3.124.88 — container 2.84.97
 
 - The coordinator skill gains "Status digests to the human" (issue #450): a coordinator posts a
