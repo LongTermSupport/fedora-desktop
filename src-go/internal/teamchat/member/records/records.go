@@ -44,13 +44,15 @@ const (
 	KindRuntime    = "runtime"
 	KindTeamFailed = "team-failed"
 	KindVersion    = "version"
+	KindReceipt    = "receipt"
+	KindDropped    = "dropped"
 )
 
 // Kinds is every record kind.
 var Kinds = []string{
 	KindHuman, KindPeer, KindPing, KindTimeout, KindNotice, KindFact, KindOutbox, KindSent,
 	KindQueued, KindPending, KindQuestion, KindBump, KindUnattached, KindHistory, KindVerified, KindMore, KindTeam,
-	KindMember, KindRoom, KindRuntime, KindTeamFailed, KindVersion,
+	KindMember, KindRoom, KindRuntime, KindTeamFailed, KindVersion, KindReceipt, KindDropped,
 }
 
 // QuestionNone is the `question` of a human post in the questions room that no question holds;
@@ -460,13 +462,16 @@ func (c TeamCounts) MarshalJSON() ([]byte, error) {
 // Member is one member of a team. Presence is the homeserver's Matrix presence for the account
 // as `status` read it (A 6.6: display, not liveness): online while its link's sync runs,
 // unavailable then offline by the server's timers once it stops, offline at a clean end, and
-// unknown when none is recorded or the read failed. Present is Presence online.
+// unknown when none is recorded or the read failed. Present is Presence online. Kit is the
+// member's highest kit seen since the link started (Plan 00267 C7): null for one not seen, 0
+// for an older kit, which posts no receipt, so its delivery cannot be confirmed.
 type Member struct {
 	Team     paths.TeamID `json:"team"`
 	Handle   string       `json:"handle"`
 	Role     string       `json:"role"`
 	Present  bool         `json:"present"`
 	Presence string       `json:"presence"`
+	Kit      *int64       `json:"kit"`
 }
 
 // Room is one of a team's side rooms. Check names the failed check of an untrusted room, or the
@@ -528,6 +533,43 @@ func TeamFailedOf(team paths.TeamID, err error) TeamFailed {
 		return TeamFailed{Team: team, Exit: e.Exit, Code: e.Code}
 	}
 	return TeamFailed{Team: team, Exit: exits.ExitInternal, Code: exits.CodeInternal}
+}
+
+// ReceiptNone is a Receipt's state while its addressee has posted no receipt of the item.
+const ReceiptNone = "none"
+
+// Receipt is one addressee's latest receipt of an item this member sent, as `teamchat status
+// <event-id>` and `--all-open` show it (Plan 00267 C5, C7). State is delivered, held, bounced,
+// recorded, or none while no receipt was heard; Reason is a held or bounced state's reason and
+// AtMS the receipt's time, both null for none. Kit is the addressee's highest kit seen since
+// the link started: null for one not seen, 0 for an older kit that posts no receipt. Confirmable
+// is false only for no receipt from an older kit: the item was accepted, and its delivery
+// cannot be confirmed.
+type Receipt struct {
+	Team        paths.TeamID `json:"team"`
+	ID          string       `json:"id"`
+	To          string       `json:"to"`
+	SentMS      int64        `json:"sent_ms"`
+	State       string       `json:"state"`
+	Reason      *string      `json:"reason"`
+	AtMS        *int64       `json:"at_ms"`
+	Kit         *int64       `json:"kit"`
+	Confirmable bool         `json:"confirmable"`
+}
+
+// Dropped is one entry of this member's drop ledger, as `teamchat dropped` lists it (Plan 00267
+// C6): an item addressed to it that it dropped, in Room from From, sent at SentMS and dropped at
+// AtMS for Reason. Bounce is whether the bounced receipt to its sender is still owed or was
+// posted.
+type Dropped struct {
+	Team   paths.TeamID `json:"team"`
+	ID     string       `json:"id"`
+	Room   string       `json:"room"`
+	From   string       `json:"from"`
+	SentMS int64        `json:"sent_ms"`
+	AtMS   int64        `json:"at_ms"`
+	Reason string       `json:"reason"`
+	Bounce string       `json:"bounce"`
 }
 
 // Version is `teamchat version`'s record: the binary's source digest and its record version.
@@ -602,6 +644,12 @@ func (TeamFailed) Kind() string { return KindTeamFailed }
 // Kind is the record kind.
 func (Version) Kind() string { return KindVersion }
 
+// Kind is the record kind.
+func (Receipt) Kind() string { return KindReceipt }
+
+// Kind is the record kind.
+func (Dropped) Kind() string { return KindDropped }
+
 func (Human) record()      {}
 func (Peer) record()       {}
 func (Ping) record()       {}
@@ -624,6 +672,8 @@ func (Room) record()       {}
 func (Runtime) record()    {}
 func (TeamFailed) record() {}
 func (Version) record()    {}
+func (Receipt) record()    {}
+func (Dropped) record()    {}
 
 // marshal is v as compact JSON with no HTML escaping, so text reads as it was written.
 func marshal(v any) ([]byte, error) {

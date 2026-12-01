@@ -149,11 +149,25 @@ file and line.
 
 ### Phase 5: verbs and text (C5, C6, C7)
 
-- [ ] ⬜ **Task 5.1**: `teamchat status <id>` and `--all-open`.
-- [ ] ⬜ **Task 5.2**: `teamchat dropped [--since] [--redeliver <id>]`. This also closes register
-  R71's lost-items verb.
-- [ ] ⬜ **Task 5.3**: Kit display in the roster view; the skill text; the help defines every
-  status count (R71).
+- [x] ✅ **Task 5.1**: `teamchat status <id>` and `--all-open`. Built: the `sent-status` op
+  (`wire.SentArgs`, 30 s), one `receipt` record per addressee (state `none` until a receipt is
+  heard; `kit` null not seen, 0 an older kit; `confirmable` false for no receipt from an older
+  kit, C7), read from the reports room from the oldest send on, heard and marked fetched in one
+  store write (`engine/sentstatus.go`). A reports room not joined is `not-ready`; an id not
+  tracked `not-found`; `--all-open` over several teams answers `team-failed` per failed team.
+  Foundation: `Store.Sent`, `Team.ReadReceipts`, `Team.Kits`, the heard loop (724ea444d).
+  Tests: `engine/sentstatus_test.go`, `client/sentstatus_test.go`, records' encodings.
+- [x] ✅ **Task 5.2**: `teamchat dropped [--since] [--redeliver <id>]`. This also closes register
+  R71's lost-items verb. Built (`engine/dropped.go`): a `dropped` record per ledger entry with
+  `bounce` owed or posted; `--since S` the last S seconds; `--redeliver` re-fetches (judged on
+  replay, so stale, rate and budget never refuse it; a trust refusal is `untrusted` naming the
+  reason, a gone item `not-found`), adds it to pending with its verdict, takes it off the
+  ledger and keeps the floors below it, in one store write. Tests: `engine/dropped_test.go`.
+- [x] ✅ **Task 5.3**: Kit display in the roster view; the skill text; the help defines every
+  status count (R71). Built: the `member` record's `kit` (from `Team.Kits`), `help status`
+  defining each count by the record's own keys and each receipt state
+  (`TestHelpOfStatusDefinesEveryCountAndState`), and the skill (both copies) naming `status
+  '<id>'`, `--all-open` and `dropped`, held at its 8192-byte cap by trimming two paragraphs.
 
 ### Phase 6: proof (DESIGN.md D)
 

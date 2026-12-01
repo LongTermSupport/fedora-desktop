@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.138 — container 2.84.118
+
+- The image's teamchat shows what happened to a message it sent (Plan 00267 Tasks 5.1-5.3).
+  `teamchat status <id>` prints a `receipt` per addressee: delivered, held, bounced (each with
+  its reason), recorded, or none yet, with the addressee's kit level; a member on an older kit
+  is shown as accepted and not confirmable. `teamchat status --all-open` lists every send still
+  open. `teamchat dropped` lists what this member dropped, with the reason and whether the
+  sender was told, and `--redeliver <id>` delivers one again when it passes the trust checks.
+  `teamchat status` gives each member's kit, `teamchat help status` defines every count, and
+  the skill names the new verbs.
+
 ## 3.124.137 — container 2.84.117
 
 - The image's teamchat records each text and ping it sends to members in main (Plan 00267 Task

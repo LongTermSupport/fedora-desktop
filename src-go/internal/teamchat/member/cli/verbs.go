@@ -141,6 +141,7 @@ var (
 	checkAnswer    = &checker{proto.IsAnswerVerb, "--{} is one of ack, nack, done, blocked"}
 	checkBranch    = &checker{proto.ValidBranch, "--{} takes a branch name"}
 	checkEvent     = &checker{proto.ValidEventID, "<{}> is an event id: $ and 43 characters"}
+	checkEventFlag = &checker{proto.ValidEventID, "--{} takes an event id: $ and 43 characters"}
 	checkQ         = &checker{proto.ValidQuestion, "<{}> is a question as Q<n>, such as Q4"}
 	checkHook      = &checker{oneOf(HookEvents...), "<{}> is one of session-start, user-prompt-submit, stop, session-end"}
 )
@@ -153,6 +154,7 @@ const (
 	verbAsk       = "ask-human"
 	verbReport    = "report"
 	verbQuestions = "questions"
+	verbDropped   = "dropped"
 )
 
 // The hook and the status line, verbs built outside this package.
@@ -182,7 +184,9 @@ const (
 	flagTo   = "to"
 	flagToC  = "to-coordinator"
 	flagVerb = "verb"
-	argVerb  = "verb"
+	// flagAllOpen is status's --all-open (Plan 00267 C5).
+	flagAllOpen = "all-open"
+	argVerb     = "verb"
 )
 
 const roomQuestions = "questions"
@@ -277,7 +281,18 @@ var table = []Verb{
 		Does:  "the room's recent messages, oldest first, each with its addressees and whether it was for this member",
 	},
 	{Name: "verify", Team: TeamOne, Agent: true, Args: []Arg{eventArg}, Flags: []Flag{{Name: "room", Value: "main|questions", check: checkRoom}}, Does: "re-fetches one event from the homeserver: its verified kind, sender, team, room, full text and SHA-256"},
-	{Name: "status", Team: TeamMulti, Agent: true, Does: "this session's teams, roles, members, side rooms, delivery state, open pings and runtime"},
+	{
+		Name: "status", Team: TeamMulti, Agent: true,
+		Args:  []Arg{{Name: "event-id", Optional: true, check: checkEvent}},
+		Flags: []Flag{{Name: flagAllOpen}},
+		Does:  "this session's teams, roles, members, side rooms, delivery state, open pings and runtime; with an <event-id> of a send, each addressee's receipt of it; --all-open, every send not yet delivered, bounced or recorded",
+		Notes: statusNotes,
+	},
+	{
+		Name: verbDropped, Team: TeamMulti, Agent: true,
+		Flags: []Flag{{Name: "since", Value: "S", check: checkCount}, {Name: "redeliver", Value: "ID", check: checkEventFlag}},
+		Does:  "the items addressed to this member that it dropped (kept a week), each with its sender, reason and whether its bounce was posted; --since S the last S seconds; --redeliver ID fetches one again and, if it passes the trust checks (sender, schema, provenance; never stale, rate or budget), delivers it",
+	},
 	{Name: verbVersion, Agent: true, Does: "the binary's source digest (image-source-digest: the ccy image's source, so the host's and the image's builds of one teamchat source print one digest) and the record version it prints"},
 	{
 		Name: verbHelp, Agent: true,

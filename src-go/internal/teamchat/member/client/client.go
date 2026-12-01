@@ -63,6 +63,7 @@ const (
 	msgInternal  exits.Template = "the client could not {}; tell a human"
 	// msgWaitTimedOut is the engine's wording for the same end, reached with no link up.
 	msgWaitTimedOut exits.Template = "nothing arrived before wait's deadline"
+	msgStatusBoth   exits.Template = "status takes a send's <event-id> or --all-open, not both; teamchat help status shows its forms"
 	msgSendCut      exits.Template = "the link stopped after it took this send, which may already be made, and is then posted when the link is back; run status (outbox and queued) before sending again"
 )
 
@@ -134,6 +135,16 @@ func request(e cli.Env, inv cli.Invocation, op string, clk clock.Clock) (wire.Re
 		args = wire.HistoryArgs{Team: inv.Team, Room: room, Limit: int(limit)}
 	case wire.OpQuestions:
 		args = wire.QuestionsArgs{Team: inv.Team, All: inv.Has("all"), Waiting: inv.Has("waiting"), For: optionalFlag(inv, "for"), Digest: inv.Has("digest")}
+	case wire.OpDropped:
+		var err error
+		if args, err = droppedArgs(inv); err != nil {
+			return wire.Request{}, 0, err
+		}
+	case wire.OpStatus:
+		var err error
+		if op, args, err = statusArgs(inv); err != nil {
+			return wire.Request{}, 0, err
+		}
 	}
 	raw, err := json.Marshal(args)
 	if err != nil {
@@ -344,4 +355,18 @@ func (c *counter) Write(p []byte) (int, error) {
 	n, err := c.w.Write(p)
 	c.n += int64(n)
 	return n, err
+}
+
+// statusArgs are status's op and args: plain status, or with a send's event id or --all-open
+// (not both) the sent-status op, which reads the reports room on a send's deadline.
+func statusArgs(inv cli.Invocation) (string, any, error) {
+	allOpen := inv.Has(flagAllOpen)
+	id := optional(inv.Args, 0)
+	switch {
+	case id != nil && allOpen:
+		return "", nil, exits.New(exits.CodeUsage, inv.Team, msgStatusBoth)
+	case id != nil || allOpen:
+		return wire.OpSentStatus, wire.SentArgs{Team: inv.Team, ID: id, AllOpen: allOpen}, nil
+	}
+	return wire.OpStatus, wire.TeamsArgs{Team: inv.Team}, nil
 }

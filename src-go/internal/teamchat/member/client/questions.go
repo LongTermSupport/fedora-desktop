@@ -17,6 +17,8 @@ import (
 
 const (
 	flagSkeleton = "skeleton"
+	// flagAllOpen is status's --all-open (Plan 00267 C5).
+	flagAllOpen = "all-open"
 	// bumpMinAgeS is bump's --min-age default: a question waiting less than an hour is not bumped,
 	// so a Stop handler that bumps cannot spam the owner (DESIGN-questions-v2 2.7).
 	bumpMinAgeS = 3600
@@ -144,3 +146,24 @@ func unretitled(line []byte) (int64, bool) {
 	}
 	return *q.N, true
 }
+
+// msgDroppedBoth refuses dropped's two forms together.
+const msgDroppedBoth exits.Template = "dropped takes --since or --redeliver, not both; teamchat help dropped shows its forms"
+
+// droppedArgs are dropped's: --since, a whole number of seconds of 1 or more, or --redeliver.
+func droppedArgs(inv cli.Invocation) (wire.DroppedArgs, error) {
+	a := wire.DroppedArgs{Team: inv.Team, Redeliver: optionalFlag(inv, "redeliver")}
+	if inv.Has("since") {
+		if a.Redeliver != nil {
+			return wire.DroppedArgs{}, exits.New(exits.CodeUsage, inv.Team, msgDroppedBoth)
+		}
+		s, ok := count(inv, "since", 0)
+		if !ok {
+			return wire.DroppedArgs{}, exits.New(exits.CodeUsage, inv.Team, msgDroppedSince)
+		}
+		a.SinceS = &s
+	}
+	return a, nil
+}
+
+const msgDroppedSince exits.Template = "dropped --since takes a whole number of seconds, 1 or more"

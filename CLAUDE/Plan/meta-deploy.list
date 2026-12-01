@@ -273,6 +273,10 @@ playbooks/imports/play-claude-yolo.yml
 # copies and the image above carry a teamchat that records each message it sends to members and
 # reads their receipts back from the reports room. Nothing is shown yet; `teamchat status <id>`
 # follows. Member sessions started after the run get it.
+# Plan 00267 Tasks 5.1-5.3 (ccy 3.124.138, container 2.84.118): the same teamchat and skill gain
+# `teamchat status <id>` and `--all-open` (each addressee's receipt of a send, and its kit),
+# `teamchat dropped [--since] [--redeliver <id>]`, a kit on each member in status, and a help
+# status that defines every count. Member sessions started after the run get it.
 playbooks/imports/play-teamchat.yml
 
 # Plan 00265 R79: finishes the private-name guard's setup. It ASKS at the terminal for each

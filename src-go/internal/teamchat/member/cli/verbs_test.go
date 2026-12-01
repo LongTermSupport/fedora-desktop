@@ -30,7 +30,7 @@ func mustSeat(t *testing.T, s string) paths.SeatName {
 // B 2.2.1's verbs, every one, and no other.
 var bVerbs = []string{
 	"recv", "wait", "inbox", "reply", "say", "ping", "report", "ask-human", "thread", "close", "retitle", "bump", "questions",
-	"history", "verify", "status", "version", "help",
+	"history", "verify", "status", "dropped", "version", "help",
 	"run", "link", "hook", "status-line", "whoami", "reach", "tls", "seat disconnected", "seat set-aside", "seat place-issued",
 	"seat place-lxc", "kit assemble", "guest check", "guest find-claude", "guest place-bundle", "guest membership", "guest remove",
 }
@@ -76,7 +76,7 @@ func TestOutsideAreTheHooksN3csVerbsAndTheSends(t *testing.T) {
 	want := []string{
 		"hook", "status-line", "whoami",
 		"run", "link", "recv", "wait", "inbox", "status", "verify", "history", "seat disconnected", "reach",
-		"tls", "reply", "say", "ping", "report", "ask-human", "thread", "close", "retitle", "bump", "questions",
+		"tls", "reply", "say", "ping", "report", "ask-human", "thread", "close", "retitle", "bump", "questions", "dropped",
 	}
 	if got := Outside(); !slices.Equal(got, want) {
 		t.Fatalf("Outside() = %q", got)
@@ -129,7 +129,7 @@ func TestTeamUses(t *testing.T) {
 	if !slices.Equal(one, []string{"reply", "say", "ping", "report", "ask-human", "thread", "close", "retitle", "bump", "verify"}) {
 		t.Errorf("single-team verbs %q", one)
 	}
-	if !slices.Equal(multi, []string{"recv", "wait", "inbox", "questions", "history", "status"}) {
+	if !slices.Equal(multi, []string{"recv", "wait", "inbox", "questions", "history", "status", "dropped"}) {
 		t.Errorf("multi-team verbs %q", multi)
 	}
 }
@@ -146,6 +146,8 @@ func TestUsageSpellsBsForms(t *testing.T) {
 		"bump":              "teamchat bump [Q<n>...] [--waiting] [--note TEXT] [--min-age S] [--team T]",
 		"questions":         "teamchat questions [--all] [--waiting] [--for SEAT] [--digest] [--team T]",
 		"history":           "teamchat history [--room main|questions] [--limit N] [--team T]",
+		"status":            "teamchat status [<event-id>] [--all-open] [--team T]",
+		"dropped":           "teamchat dropped [--since S] [--redeliver ID] [--team T]",
 		"version":           "teamchat version",
 		"help":              "teamchat help [<verb>|exit-codes]",
 		"run":               "teamchat run --claude|--plain --kind ccy|lxc|host|other [--key K] [--desired DIR] [--seat T/S...] [--state DIR] [--resume-recorded] [--kit DIR] [--extra-settings FILE] -- CMD",

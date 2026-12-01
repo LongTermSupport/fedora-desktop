@@ -1,0 +1,27 @@
+package cli
+
+import "strings"
+
+// statusNotes is help status's definitions (Plan 00265 R71, Plan 00267 C5-C7): each count of the
+// team record, then each state of a send's receipt record. A count is since the link started.
+func statusNotes() string {
+	lines := []string{
+		"    the team record's counts, since the link started (each drop's id and reason is in the session's link.log; teamchat dropped lists the drops addressed to this member):",
+		"      ignored: events judged and not shown, not for this member (another's message, an own echo, a kind it does not show)",
+		"      dropped: events refused by a check (sender, schema, provenance, stale, ...); dropped_by splits them by reason",
+		"      dropped_by: the dropped count by reason, an object",
+		"      unheard: a human's posts no agent could read (not text, empty, or addressed to no agent)",
+		"      gaps: sync answers the homeserver cut short, whose skipped events were read again",
+		"      redacted: events withdrawn by their sender after they arrived",
+		"      seen_twice: items recv had shown that a missing delivery found again",
+		"      unsent: queued sends the current roster refused when they were posted",
+		"      human_over_limit: a team human's posts delivered past the per-sender rate (a human is never held back)",
+		"    status <event-id> prints a receipt record per addressee of a send of this member's; --all-open every send not yet delivered, bounced or recorded. Its state:",
+		"      delivered: the addressee's session read it (proven in its transcript, or by recv)",
+		"      held: it waits at the addressee, reason absent, missing, rate, budget, full or a forge check",
+		"      bounced: the addressee dropped it, with the reason; its teamchat dropped lists it",
+		"      recorded: an answer the addressee recorded and did not show",
+		"      none: no receipt yet; kit is the addressee's kit as last seen (null not seen, 0 an older kit), and confirmable false means an older kit that posts no receipt: accepted, cannot confirm",
+	}
+	return strings.Join(lines, "\n") + "\n"
+}

@@ -26,7 +26,7 @@ import (
 // clientVerbs are the link.sock verbs, each client.Main's.
 var clientVerbs = []string{
 	"recv", "wait", "inbox", "status", "verify", "history", "reply", "say", "ping", "report",
-	"ask-human", "thread", "close", "retitle", "bump", "questions",
+	"ask-human", "thread", "close", "retitle", "bump", "questions", "dropped",
 }
 
 // Verbs are the verbs cmd/teamchat passes in cli.Env.Verbs: every name of cli.Outside.

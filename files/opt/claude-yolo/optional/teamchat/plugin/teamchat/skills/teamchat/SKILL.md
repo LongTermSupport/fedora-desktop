@@ -82,16 +82,18 @@ the error lists the choices.
 - `teamchat questions`: `question`, and `unattached` for a human post in the questions room
   that no question holds and no agent has replied to.
 - `teamchat bump Q<n>`: `sent` and `question` per question bumped, `bump` per question skipped.
-- `teamchat history`: the room's recent messages, oldest first, as `history`, including those
-  between other members. Each record has the fields to (who it was addressed to) and for_me.
-  A message with for_me false was never delivered to you and `teamchat reply '<id>'` refuses
-  it; use `teamchat say --to <name>`.
+- `teamchat history`: the room's recent messages, oldest first, as `history`, those between
+  other members too; to names the addressees. One with for_me false was never delivered to you:
+  `teamchat reply '<id>'` refuses it, so use `teamchat say --to <name>`.
 - `teamchat verify '<id>'`: `verified`; `teamchat verify '<id>' --room questions` reads the
   questions room.
-- `teamchat status`: `team`, `member`, `room`, `outbox`, `queued` (a send the link holds until
-  its homeserver answers) and `runtime`. The team record's counts.dropped_by gives each reason the
-  link dropped an event for. The link log has each dropped event's id. A team human is never
-  dropped for rate: counts.human_over_limit is their posts delivered past the flood limit.
+- `teamchat status`: `team`, `member` (with its kit), `room`, `outbox`, `queued` (a send the link
+  holds until its homeserver answers) and `runtime`; `teamchat help status` defines each count.
+- `teamchat status '<id>'`: a `receipt` per member your say or ping went to: delivered, held,
+  bounced (each with its reason), recorded or none; confirmable false is an older kit, which
+  cannot confirm. `teamchat status --all-open`: every send still open. Check sends this way.
+- `teamchat dropped`: a `dropped` per item for you that your link dropped;
+  `teamchat dropped --redeliver '<id>'` delivers one again if it passes trust.
 - `teamchat version`: `version`.
 - `teamchat help`: the verbs and their flags, as text; `teamchat help reply` shows one verb.
 - A verb over several teams prints `team-failed` for each team that failed.
@@ -119,10 +121,9 @@ or preference) and Options:. --for names the seats that wait on the answer, --re
 
 `teamchat thread Q<n>` posts in the question's thread and notifies the humans; --note makes it a
 quiet note. `teamchat reply '<id>'` answers a human post where the human will see it.
-`teamchat close Q<n>` closes a question, `teamchat retitle Q<n>` gives it a new headline from
-stdin, and `teamchat bump --waiting` reminds the humans of every question waiting on them for
-longer than --min-age. `teamchat questions` lists the open questions and the human replies not
-yet answered; --waiting those waiting on a human, --for those a seat waits on, and
+`teamchat close Q<n>` closes a question, `teamchat retitle Q<n>` retitles it from stdin, and
+`teamchat bump --waiting` reminds the humans of the questions waiting on them.
+`teamchat questions` lists the open questions and the human replies not yet answered;
 `teamchat questions --digest` posts that list to the reports room.
 
 A hook line saying your question or thread post was not counted means another post took its

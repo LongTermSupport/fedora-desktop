@@ -54,6 +54,12 @@ const (
 	OpRetitle   = "retitle"
 	OpBump      = "bump"
 
+	// OpSentStatus is `status <event-id>` and `status --all-open` (Plan 00267 C5): the receipts
+	// of this member's own sends.
+	OpSentStatus = "sent-status"
+	// OpDropped is `dropped` (Plan 00267 C6): the drop ledger, or one item redelivered.
+	OpDropped = "dropped"
+
 	OpHookSessionStart = "hook.session-start"
 	OpHookPrompt       = "hook.prompt"
 	OpHookStop         = "hook.stop"
@@ -68,7 +74,7 @@ var deadlines = map[string]time.Duration{
 	OpReply: 30 * time.Second, OpSay: 30 * time.Second, OpPing: 30 * time.Second, OpVerify: 30 * time.Second,
 	OpReport:   30 * time.Second,
 	OpAskHuman: 30 * time.Second, OpThread: 30 * time.Second, OpClose: 30 * time.Second,
-	OpRetitle: 30 * time.Second, OpBump: 30 * time.Second,
+	OpRetitle: 30 * time.Second, OpBump: 30 * time.Second, OpSentStatus: 30 * time.Second, OpDropped: 30 * time.Second,
 	OpHistory: time.Minute, OpQuestions: time.Minute,
 	OpWait: 0,
 }
@@ -289,6 +295,23 @@ type QuestionsArgs struct {
 	Waiting bool          `json:"waiting"`
 	For     *string       `json:"for"`
 	Digest  bool          `json:"digest"`
+}
+
+// SentArgs are sent-status's: the --team, null for the team that sent the item or every held
+// team, and either the event id of one send or --all-open, every send still open.
+type SentArgs struct {
+	Team    *paths.TeamID `json:"team"`
+	ID      *string       `json:"id"`
+	AllOpen bool          `json:"all_open"`
+}
+
+// DroppedArgs are dropped's: the --team, null for every held team (or the one that dropped
+// the item); --since in seconds, null for the whole ledger; --redeliver's event id, null for a
+// listing.
+type DroppedArgs struct {
+	Team      *paths.TeamID `json:"team"`
+	SinceS    *int64        `json:"since_s"`
+	Redeliver *string       `json:"redeliver"`
 }
 
 // TeamsArgs are recv's, inbox's and status's: the --team, null for every active team.

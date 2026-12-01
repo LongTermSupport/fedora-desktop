@@ -100,11 +100,11 @@ func (e *Engine) OpenSent(t paths.TeamID) (int64, bool, <-chan struct{}) {
 	return since, open, changed
 }
 
-// oldestOpen is the time of the oldest of rows sent at or after floorMS, and whether there is one.
-func oldestOpen(rows []state.Sent, floorMS int64) (int64, bool) {
+// oldestOpen is the time of the oldest of rows sent at or after fromMS, and whether there is one.
+func oldestOpen(rows []state.Sent, fromMS int64) (int64, bool) {
 	since, open := int64(0), false
 	for _, r := range rows {
-		if r.AtMS >= floorMS && (!open || r.AtMS < since) {
+		if r.AtMS >= fromMS && (!open || r.AtMS < since) {
 			since, open = r.AtMS, true
 		}
 	}

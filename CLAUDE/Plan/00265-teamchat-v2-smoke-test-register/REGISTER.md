@@ -1336,7 +1336,12 @@ before the move to v2. Filled in as causes are found.
   like a duplicate (the seat's "T4").
 - **Fix (batch 24):** the help defines each count and names the log. History's "to" is done on
   F44 (c8a011430) and reaches that seat with its kit update.
-- **Severity:** low. **Issue:** TBF. **State:** open.
+- **Fixed (Plan 00267 Tasks 5.2, 5.3):** `teamchat help status` defines every count of the team
+  record (a test reads the record's keys, so a new count cannot go undefined) and names
+  `link.log`; `teamchat dropped` lists what this member dropped, with reason and bounce, and
+  `--redeliver` delivers one again.
+- **Severity:** low. **Issue:** TBF. **State:** fixed in the repository; reaches a seat with the
+  container and teamchat kit of that commit.
 
 ## R72: the `git` wrapper fails in Claude Code sessions in an aliased repository
 
