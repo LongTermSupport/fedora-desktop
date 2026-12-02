@@ -17,25 +17,22 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.243 — container 2.84.210
+## 3.124.262 — container 2.84.260
 
-- The bash function `ccy_registry_supervised`, which had no caller but its parity checks, is gone
-  (YAGNI; tooling is Go): the rule a restore launches by, supervised where the record says so,
-  else where its checkout ships the supervisor, is `registry.Supervised` alone
+- A restore runs a ccy session supervised where its record says `--supervise`, else where its
+  checkout ships the supervisor (3.124.99), and `registry.Supervised` alone holds that rule: the
+  restore manifest's `supervised=` and `ccy-teams restart`'s in-place check follow it, so a session
+  in a checkout with no supervisor is no longer taken for a supervised one and its restart is
+  refused in words that name the cause. A checkout where `.claude` or `.claude/ccy` is a file ships
+  no supervisor; a checkout that is itself no directory stays an error. A restore keeps a session
+  that already runs even when its checkout cannot be looked in (its `supervised=` is no, and a note
+  says why). The bash `ccy_registry_supervised`, which only its parity checks called, is removed
   (lts-agentic-ccy#64). The image is unchanged.
 
-## 3.124.242 — container 2.84.210
+## 3.124.260 (F44) — container 2.84.260
 
-- A checkout where `.claude` or `.claude/ccy` is a file ships no supervisor: `registry.Supervised`
-  and `ccy_registry_supervised` both say so, instead of Go reporting an error where bash said no.
-  A checkout that is itself no directory stays an error in both. A restore keeps a session that
-  already runs even when its checkout cannot be looked in for the supervisor (its `supervised=` is
-  no, and a note says why), instead of reporting it as not started. `registry.Supervised` and its
-  bash twin answer "supervised" for a record that says neither `--supervise` nor `--no-supervise`
-  only where its checkout ships the supervisor, the rule a restore launches by (3.124.99), so the
-  restore manifest's `supervised=` and `ccy-teams restart`'s in-place check no longer take a
-  session in a checkout with no supervisor for a supervised one: the restart is refused in words
-  that name the cause (lts-agentic-ccy#64). The image is unchanged.
+- The coordinator skill says a status request asked inside a thread is answered with that
+  thread's topic only, never a roll-up of the whole team (Plan 00281).
 
 ## 3.124.212 (F44) — container 2.84.210
 
