@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.260 (F44) — container 2.84.260
+
+- The coordinator skill says a status request asked inside a thread is answered with that
+  thread's topic only, never a roll-up of the whole team (Plan 00281).
+
 ## 3.124.212 (F44) — container 2.84.210
 
 - The F44 landing of 3.124.211 and 3.124.97 together; no change of its own. The image
