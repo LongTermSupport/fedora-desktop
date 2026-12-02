@@ -137,7 +137,7 @@ teamchat_teams:
 Reading the remote roster to pick a number races with other adders. Instead `member add` gains
 `--seat next` with `--avoid <seat parts>` (the parts this checkout's pool already uses): the serving
 host picks the lowest free number under its own roster lock and answers the handle in the issued
-document. The local-team path uses the same, so `freeHandle` has one home on the serving side.
+document. The local-team path uses the same, so the choice has one home on the serving side (`apply.nextFree`).
 
 ### D4. Recovery of an enrolled seat with no credential here (the reissue case)
 

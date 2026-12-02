@@ -137,8 +137,8 @@ Judged in this order, before anything is issued. "Status record" is the team's
   `--avoid`, under its own team lock, claims it, and answers its handle. `--avoid` is the seat
   parts this checkout's pool already uses (a launch chooses by seat part alone). `--seat next`
   takes `--avoid` (comma-separated, distinct, at most 64; the child's request carries it as an
-  array, `avoid`); `--seat <n>` refuses it (64). The local path uses the same, so `freeHandle`
-  has one home, on the serving side. A pending add numbered under the prefix on a seat not
+  array, `avoid`); `--seat <n>` refuses it (64). The local path uses the same, so the choice
+  has one home, on the serving side (`apply.nextFree`; `seatadd`'s `freeHandle` is removed). A pending add numbered under the prefix on a seat not
   avoided is the same verb asked again (n2d-D15): a `next` after a crash finishes that seat and
   answers its credential, never leaving it enrolled with no holder. **Departure:** SPEC-n2d MO4
   said "there is no `--seat next`"; this plan brings it back for pool seats only, chosen under
@@ -174,7 +174,7 @@ Judged in this order, before anything is issued. "Status record" is the team's
   asked, in any state, takes that number as taken and chooses again with that seat part avoided: at
   most three tries, then 1, "another adder took each seat chosen; run this again", with the last refusal. A `Refused`
   for any other handle, and any other failure, is 1 with the serving side's message.
-  Any state counts because `freeHandle` already avoids every number the roster keeps in any
+  Any state counts because `freeHandle` (removed by Task 2.1) avoided every number the roster keeps in any
   state: a refusal of the asked handle means the roster changed since the status record was read
   (another adder, enrolled or still `claimed`), so the number is not this run's. A `claimed`
   handle left by an earlier run that did not finish is not abandoned: SPEC-n2d MO5 completes its
