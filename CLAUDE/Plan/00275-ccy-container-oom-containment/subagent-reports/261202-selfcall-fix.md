@@ -80,4 +80,45 @@ All runs used `ulimit -u 4000` and `timeout 900`.
   - predate the 3.124.165 and 3.124.166 commits;
   - replaced HEAD's 3.124.164 changelog entry instead of adding one.
 
-  Whoever commits that work needs to rebase it onto these versions and bump past 3.124.167.
+  Whoever commits that work needs to rebase it onto these versions and bump past 3.124.168.
+
+## Review fixes (ccy 3.124.168)
+
+An independent review of fb468fb31 found six points; all are fixed in the commit after it.
+
+1. **The detector read one spelling only.** `scanFront` now reads every mention of the front's
+   path, `$SCRIPT_DIR` or `${SCRIPT_DIR}`, across line continuations, in one of five forms:
+
+   - a call with a literal flag;
+   - a comment;
+   - a `print_error` message;
+   - the self-guard;
+   - the `realpath` comparison in `lib/launcher-path.bash`.
+
+   Any other mention fails the test as an unread form: a call through a variable, a flag that
+   is not a literal, an unquoted call. The test logs how many calls and forms it read.
+
+2. **The front's flags were partly typed by hand.** They are now read from `front.go`'s
+   `ownFlag`: its flag constants, parsed with `go/parser`, plus the keys of `bashQuestions`.
+   The refusal is read from every block that says "is answered by the Go front", so the
+   `--token-usage` block counts. `TestAFlagTheFrontAddsGoesRed` and
+   `TestDeletingTheTokenUsageRefusalGoesRed` prove each change is caught.
+
+3. **`scripts/test-ccy-token-handoff.bash`'s "no fixed name" check** had been red since
+   c11a12007 (ccy 3.124.130). It counted 11 at b8d772e93 and 12 at fb468fb31. Its hand list
+   named three of the front's questions and missed `--checkout-file`. It now counts every use
+   of the fixed name that is neither a flag call nor the self-guard (0), and holds the
+   self-guard twice. The same check also counted the Dockerfile calls with the
+   `".claude/ccy"` argument c11a12007 dropped (0 since then, want 2). It now counts them as
+   they are, `"$CCY_LAUNCHER_PATH" "ccy"`. The whole suite: 140 passed.
+
+4. **Plan 00275** has Task 0.1 for #478.
+
+5. **`test-ccy-info-flags.bash`:** a failed `cd` or `ulimit` in a bounded run exits 97 and is
+   reported as a setup failure. Each run starts with an empty stderr file.
+
+6. **The refusal's advice:** run by its source path, the refusal of a front flag now says how to
+   run ccy, not "without CCY_LEGACY". The suite checks that.
+
+Red: the five new and changed tests failed against the old detector's behaviour (one spelling,
+a hand list). The full output is in the commit message.

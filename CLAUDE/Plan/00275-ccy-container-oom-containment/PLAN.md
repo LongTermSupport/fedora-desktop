@@ -1,6 +1,6 @@
 # Plan 00275: ccy container oom containment
 
-**Status**: Not Started
+**Status**: In Progress (Task 0.1, issue #478, is built; Phases 1-5 are not started)
 **Created**: 2026-12-01
 **Owner**: dev
 **Priority**: High
@@ -50,6 +50,19 @@ alone (Q5). The full design, with the evidence cited by `file:line`, is
 - LXC team members (rootful, outside `agents.slice`).
 
 ## Tasks
+
+### Phase 0: The fork chain found on the way
+
+- [x] ✅ **Task 0.1 (issue #478)**: Run by its source path, the bash launcher asked itself the
+  questions meant for the Go front, without end: the likely mechanism of the 1 Dec container
+  OOM. The launcher now refuses every flag the front answers and refuses to be its own front;
+  `src-go/internal/ccylaunch/selfcall_test.go` is the detector. Built in fb468fb31 (ccy
+  3.124.167), with the review's fixes in the commit after it (ccy 3.124.168). Those fixes
+  include `scripts/test-ccy-token-handoff.bash`'s "no fixed name" check, red since c11a12007
+  (ccy 3.124.130): its hand list of the front's questions missed `--checkout-file`, and it
+  still counted the Dockerfile calls with the directory argument that commit dropped. The check
+  now reads every flag call as a question and counts the calls as they are. Report:
+  `subagent-reports/261202-selfcall-fix.md`.
 
 ### Phase 1: Facts
 

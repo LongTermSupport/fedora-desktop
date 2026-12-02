@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.168 — container 2.84.140
+
+- Run by its source path, the refusal of a flag the Go front answers says how to run ccy
+  (through the front, or laid out as `play-claude-yolo.yml` installs it) instead of "without
+  `CCY_LEGACY`", which was the wrong advice there (issue #478 review).
+
 ## 3.124.167 — container 2.84.140
 
 - Run by its source path (not through the Go front), the bash launcher asked itself the

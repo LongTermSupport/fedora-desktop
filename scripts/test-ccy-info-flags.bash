@@ -202,17 +202,28 @@ user_procs() {
 CEILING=$(($(user_procs) + 200))
 # run_bounded <args...> — the checkout's bash launcher, by its source path, from the scratch
 # repository root, under the process ceiling and the timeout.
+# A setup step that fails (the directory, the ceiling) exits SETUP_FAILED and is reported on its
+# own, never read as the launcher's exit 1.
+SETUP_FAILED=97
 run_bounded() {
     RC=0
-    OUT=$(cd "$SELF_REPO" && ulimit -u "$CEILING" &&
+    : >"$SCRATCH/stderr"
+    OUT=$(cd "$SELF_REPO" || exit "$SETUP_FAILED"
+        ulimit -u "$CEILING" || exit "$SETUP_FAILED"
         exec env HOME="$FAKE_HOME" PATH="$STUB_BIN:$PATH" CCY_CONTAINER_ENGINE=podman \
             timeout -k 5 20 bash "$LAUNCHER" "$@" 2>"$SCRATCH/stderr") || RC=$?
     ERR=$(cat "$SCRATCH/stderr")
+    if [ "$RC" -eq "$SETUP_FAILED" ]; then
+        failed=$((failed + 1))
+        printf '  FAIL  [bash] the bounded run of ccy %s could not be set up (directory or process ceiling %s)\n' "$*" "$CEILING"
+    fi
 }
 for flag in --checkout-files --checkout-file --env-local-copy; do
     run_bounded "$flag" "$SELF_REPO" gitignore
     check "[bash] ccy $flag exits 1 at once (not 124, the timeout)" "1" "$RC"
     check "[bash] ccy $flag says the Go front answers it" "yes" "$(says "ccy $flag is answered by the Go front" "$ERR")"
+    check "[bash] ccy $flag says how to run ccy, not CCY_LEGACY" "yes no" \
+        "$(says "Run ccy through the Go front" "$ERR") $(says "CCY_LEGACY" "$ERR")"
 done
 run_bounded
 check "[bash] a launch by the source path exits 1 at once (not 124, the timeout)" "1" "$RC"
