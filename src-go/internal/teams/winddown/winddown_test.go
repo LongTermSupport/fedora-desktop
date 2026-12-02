@@ -1,6 +1,7 @@
 package winddown
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -9,8 +10,12 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/screen"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/shutdown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 )
 
 // W1: the command line is checked before anything is read.
@@ -404,32 +409,114 @@ func TestATeamWithNoMemberSaysSo(t *testing.T) {
 	m.errHas(t, "Team alpha has no member to wind down.")
 }
 
-// No v1 flow acts on a v2 (teamchat) team: it is refused by what it is, naming what reaches it.
-func TestAV2TeamIsRefusedByWhatItIs(t *testing.T) {
+// fakeV2 stands in for shutdown's finding of a v2 team's sessions on this machine.
+type fakeV2 struct {
+	found shutdown.V2Found
+	asked []string
+}
+
+func (f *fakeV2) ResolveV2(_ context.Context, _ *board.Snapshot, team string) shutdown.V2Found {
+	f.asked = append(f.asked, team)
+	return f.found
+}
+
+// v2Machine is a machine whose v2 team ops has the session ccy-proj found as its host seat.
+func v2Machine(t *testing.T) (*machine, *fakeV2) {
+	t.Helper()
 	m := newMachine(t)
 	m.WriteV2Status(t, teamtest.V2Team, true)
 	m.On("systemctl is-active teamchat-server@"+teamtest.V2Team+".service", "active\n", 0)
-	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitFailure {
-		t.Fatalf("exit %d", got)
+	found := &fakeV2{found: shutdown.V2Found{Sessions: []shutdown.V2Session{
+		{Name: "ccy-proj", Handle: "proj.9+local.podman", Where: "seat proj.9+local.podman, its ccy session on this host"},
+	}}}
+	m.w.V2 = found
+	return m, found
+}
+
+// A v2 (teamchat) team is wound down in the sessions shutdown's finding gives for it, by the same
+// steps as a v1 team's: /goal clear, then the wind-down text, then nothing ended (Plan 00282 Task 2.1).
+func TestAV2TeamsHostSessionIsWoundDown(t *testing.T) {
+	m, found := v2Machine(t)
+	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitOK {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
 	}
-	m.errHas(t, "ERROR: ops is a v2 (teamchat) team, and this acts on agent-bus (v1) teams only; "+
-		"ccy-teams shutdown ops closes the team's sessions on this machine (its ccy seats and its LXC seats), "+
-		"and ccy-sessions wind-down winds down all of this machine's sessions.")
+	if !slices.Equal(found.asked, []string{teamtest.V2Team}) {
+		t.Fatalf("the finder was asked about %v", found.asked)
+	}
+	s := m.proj()
+	if len(s.entered) != 2 || s.entered[0] != "/goal clear" || !strings.Contains(s.entered[1], "wind-down of team "+teamtest.V2Team) {
+		t.Fatalf("entered %q", s.entered)
+	}
+	m.errHas(t,
+		"Team "+teamtest.V2Team+": 1 session to wind down.",
+		"✓ ccy-proj: /goal clear and the wind-down typed",
+	)
+	m.errLacks(t, "is a v2 (teamchat) team")
 }
 
 // A machine that only runs some of a v2 team's seats has no status directory for it, only session
-// records that join the team: the team is still not "no team on this machine" (lts-agentic-ccy#65),
-// and the verb that cannot act on it says what reaches it.
-func TestASeatsOnlyV2TeamIsRefusedAsV2NotAsNoTeam(t *testing.T) {
+// records that join the team: the finder is still asked, and the team is not "no team on this
+// machine" (lts-agentic-ccy#65).
+func TestASeatsOnlyV2TeamIsWoundDownNotRefusedAsNoTeam(t *testing.T) {
 	m := newMachine(t)
 	teamtest.MustWrite(t, filepath.Join(m.Root, "home/.local/state/ccy/sessions/ccy-seatsonly"),
 		"ccy-session-record 1\nname=ccy-seatsonly\ndir="+m.Checkout()+"\nlauncher=/x/ccy\nprefix=ccy\nrestore=yes\narg=--teams\narg=1@"+teamtest.V2Team+"\n")
-	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitFailure {
-		t.Fatalf("exit %d", got)
+	found := &fakeV2{found: shutdown.V2Found{Sessions: []shutdown.V2Session{{Name: "ccy-proj", Handle: "proj.9+local.podman"}}}}
+	m.w.V2 = found
+	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitOK {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
 	}
-	m.errHas(t, "ERROR: ops is a v2 (teamchat) team")
-	m.errHas(t, "ccy-sessions wind-down")
-	if strings.Contains(m.ErrOut.String(), "there is no team") {
-		t.Fatalf("the team was said not to exist: %s", m.ErrOut.String())
+	if len(found.asked) != 1 || strings.Contains(m.ErrOut.String(), "there is no team") {
+		t.Fatalf("asked %v: %s", found.asked, m.ErrOut.String())
+	}
+}
+
+// A v2 member out of reach from here, a seat with no session and an offline one are named as a v1
+// team's are: the first fails the run and says how to wind it down by hand.
+func TestAV2TeamNamesWhatItCannotReach(t *testing.T) {
+	m, found := v2Machine(t)
+	found.found.Unreached = []shutdown.V2Note{{Member: "proj.8+local.podman", Why: "runs on another machine"}}
+	found.found.Idle = []shutdown.V2Note{{Member: "proj.7+local.podman", Why: "no session running"}}
+	found.found.Offline = []shutdown.V2Note{{Member: "proj.6+box.lxc", Why: "offline (container box stopped)"}}
+	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
+	}
+	m.errHas(t,
+		"✗ proj.8+local.podman: not reached: runs on another machine",
+		"- proj.7+local.podman: not running: no session running",
+		"- proj.6+box.lxc: not running: offline (container box stopped)",
+		"To wind them down by hand",
+	)
+}
+
+// A v2 team with nothing on this machine to wind down says so, and exits 0.
+func TestAV2TeamWithNoSessionHereHasNothingToWindDown(t *testing.T) {
+	m, found := v2Machine(t)
+	found.found = shutdown.V2Found{}
+	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitOK {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
+	}
+	m.errHas(t, "Team "+teamtest.V2Team+" has no member to wind down.")
+}
+
+// An LXC seat of a v2 team is wound down in its container, through the guest the finder names.
+func TestAV2LxcSeatIsWoundDownThroughItsGuest(t *testing.T) {
+	m, found := v2Machine(t)
+	s := m.withLxc()
+	m.w.V2 = found
+	found.found = shutdown.V2Found{Sessions: []shutdown.V2Session{{
+		Name: lxcBox, Handle: "proj.box+role.lxc", Where: "seat proj.box+role.lxc, its session " + lxcBox + " in container box",
+		Guest: &sessclose.Guest{
+			Tmux: &tmuxccy.Tmux{
+				Runner: m.w.Lxc.InContainer("/var/lib/lxc", "box", "agent"), Term: m.w.Term, Socket: lxcBox,
+			},
+			Session: lxcBox, Where: "container box",
+		},
+	}}}
+	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitOK {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
+	}
+	if len(s.entered) != 3 || s.entered[0] != "/goal clear" || !strings.HasPrefix(s.entered[2], "/compact") || len(m.typed()) != 0 {
+		t.Fatalf("entered %q; typed into ccy-proj %q", s.entered, m.typed())
 	}
 }

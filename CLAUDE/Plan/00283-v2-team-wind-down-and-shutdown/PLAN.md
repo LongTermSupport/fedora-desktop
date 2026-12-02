@@ -72,12 +72,11 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
 - [ ] ⬜ **Task 1.3**: Read the hooks-daemon's persistent-cron assertor and session modes
   (`CLAUDE/core/SessionModes.core.md`, the modes' home) and state exactly what a wound-down mode would suppress and what ends
   it (D4). The daemon is a vendored upstream: a change there is an upstream issue, not an edit.
-- [ ] ⬜ **Task 1.4**: Confirm what lts-agentic-ccy#65 (v2 team seen on a machine with seats only) and Plan 00282
-  port 1 (wind-down on v2) already cover, so this plan owns the verbs and the cross-machine step
-  and does not rebuild the machine-local seat finding. Plan 00282 Task 2.1 (port 1) and this
-  plan's Task 3.3 both replace the v2 refusal in `ccy-teams wind-down`: settle with that plan's
-  owner that 00282 takes the machine-local reuse of `resolveV2Host`/`resolveV2Lxc` and this plan
-  takes the verbs and the cross-machine step, so the refusal is replaced once.
+- [x] ✅ **Task 1.4**: Settled: the same owner holds both plans, so this plan builds Plan 00282
+  Task 2.1 (shutdown's `ResolveV2` shares `resolveV2Host`/`resolveV2Lxc`; `ccy-teams wind-down`
+  and the menu line use it, replacing the v2 refusal once) and Tasks 3.2 and 3.3 on top. Plan
+  00282 records the same split. lts-agentic-ccy#65 (a v2 team seen on a machine with seats only)
+  is covered by the seats-only test of the wind-down.
 
 ### Phase 2: the protocol (needs D1, D2)
 
@@ -108,15 +107,15 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
   It leaves out the session that runs it. The machine's host seat starts it after its
   team-mates there have answered (D2, in the verbs' authority sentence); the command itself
   only compacts.
-- [ ] ⬜ **Task 3.2** (waits for Plan 00282 Task 2.1): LXC seats on the machine: the same step
-  through `lxc-attach`, as `shutdown`'s v2 LXC resolver does. Task 3.1's `--team` reaches the
-  sessions on ccy's tmux of this machine only; an LXC seat's session is inside its container, so
-  it is not compacted until this task lands. Task 1.4 proposes that 00282 takes the machine-local reuse
-  of `resolveV2Host` and `resolveV2Lxc`, so building it here as well would replace the refusal
-  twice; it is left for that plan's owner to settle.
-- [ ] ⬜ **Task 3.3** (waits for Plan 00282 Task 2.1, as 3.2): `ccy-teams wind-down <team>` and `ccy-teams shutdown <team>` for a v2 team
+- [x] ✅ **Task 3.2**: LXC seats on the machine: `ccy-teams wind-down` types the same step into an
+  LXC seat's session through `lxc-attach` (the guest `shutdown`'s v2 LXC resolver names, via
+  `ResolveV2`). The `ccy-sessions wind-down --team` of Task 3.1 still reaches ccy's tmux of this
+  machine only.
+- [ ] ⬜ **Task 3.3** (the `ccy-teams wind-down` half and its menu line are built, with Plan 00282 Task 2.1;
+  the cross-machine report waits): `ccy-teams wind-down <team>` and `ccy-teams shutdown <team>` for a v2 team
   become the owner's local entry to the same flow (replacing the v1 refusal), and say which
-  machines they did not reach. This is where the one report is built (moved from Task 2.3): it
+  machines they did not reach (built for the wind-down: members elsewhere, offline and idle
+  seats are named and fail the run). This is where the one report is built (moved from Task 2.3): it
   prints per seat clean and compacted, clean but not compacted (and why), not clean (what is
   left), no answer, or offline, from the answers and TIMEOUT notices the room holds and the
   machine-local result of Task 3.1.
@@ -151,7 +150,8 @@ rows, the skills' procedure, and `ccy-sessions wind-down --team` (Phases 2 and 3
 5.2 for these). Stopped, with the reason each:
 
 - Task 3.4 (shut-down's exit) needs D5; Phase 4 (crons stay off) needs D4. Both are the owner's.
-- Tasks 3.2 and 3.3 reuse Plan 00282's Task 2.1 resolvers and wait for that plan's owner (Task 1.4).
+- Task 3.3's cross-machine report and its `ccy-teams shutdown` half wait for the room's answers
+  (Phases 2 to 4); the local wind-down half is built.
 - Task 1.1 to 1.3 (probes: a machine-local component, bare-terminal sessions, the cron assertor)
   are facts to establish on a real machine and are not built unattended.
 - Task 5.3 (acceptance on a real two-machine team) needs the host and the laptop.
