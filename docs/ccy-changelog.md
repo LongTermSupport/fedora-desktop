@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.261 — container 2.84.260
+
+- `ccy-teams` shows a teamchat (v2) team on a machine that runs only some of its seats: the team
+  and its seats are read from the ccy session records (lts-agentic-ccy#65). A v1-only verb
+  (`restart`, `wind-down`) given such a team gives the v2 refusal, which names what reaches it
+  (`ccy-teams shutdown <team>` and `ccy-sessions wind-down`). `ccy-teams --list` and `--graph` now
+  read the sessions on a machine with no team at all. The image is unchanged.
+
 ## 3.124.260 (F44) — container 2.84.260
 
 - The coordinator skill says a status request asked inside a thread is answered with that

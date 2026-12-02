@@ -125,7 +125,12 @@ Each expectation below is numbered and held by a test, written first.
   state the homeserver unit's, an expired or missing record said in WHERE. Its member rows are
   the record's members (handle, kind, role, state, online); a v2 LXC member's row also names
   its container and whether its session was on the bus at the last health check (the record's
-  `online`, not a live reading).
+  `online`, not a live reading). A team known only from this machine's ccy session records (a
+  `--teams` joining a seat to a team that has no status directory here and is no v1 team: the
+  machine runs only its seats) is on the board too, as a team row that says it shows this
+  machine's seats only (no unit state, no systemctl) and a row per seat, from the record; a
+  record names a v2 team once v1 is gone (lts-agentic-ccy#65). A v1-only verb given a v2 team
+  says so and names what reaches it (`ccy-teams shutdown`, `ccy-sessions wind-down`).
 - **TC16.** A v2 LXC seat's row offers "Start its session in its LXC container" only where it can
   work: its container runs, its unit file is placed (`service: true`) and its session does not
   run. It runs `teamchat-admin lxc start --member <container>/<seat key>` (SPEC-n3 SU4), the
@@ -142,8 +147,7 @@ Each expectation below is numbered and held by a test, written first.
   renamed both rows by what they do: "Close every session of `<team>` (compact, then exit)"
   (was "Shut down every session of `<team>`") and "Compact every session of `<team>` (stays
   open)" (was "Wind down the team's sessions"), their confirmations' crumbs `<team> › Close`
-  and `<team> › Compact`. The commands keep their verbs: `ccy-teams shutdown` and `ccy-teams
-  wind-down`.
+  and `<team> › Compact`. The commands keep their verbs: `ccy-teams shutdown` and `ccy-teams wind-down`.
 - **D2.** A busy box is never given Escape, host and LXC seats alike (the owner's answer to Q52,
   which also changes the host close, sessclose C4 and Plan 00201 SPEC-shutdown SD10): the close
   waits for the box to be ready and empty. There are two bounds, both counted from the start of

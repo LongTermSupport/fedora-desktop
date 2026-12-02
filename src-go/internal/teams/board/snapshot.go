@@ -50,9 +50,12 @@ type Snapshot struct {
 	// v1 team's, which is shown as the v1 team.
 	V2Teams    []string
 	V2Shadowed map[string]bool
-	Port       map[string]string
-	URL        map[string]string
-	Server     map[string]string
+	// V2SeatsOnly names a v2 team known only from this machine's session records (no status
+	// directory here: its homeserver is on another machine); it is in V2Teams too.
+	V2SeatsOnly map[string]bool
+	Port        map[string]string
+	URL         map[string]string
+	Server      map[string]string
 	// Description is what each declared team is for; empty for a team that has none.
 	Description map[string]string
 	// DescriptionState says a team's description cannot be shown (vaulted, invalid).
@@ -97,7 +100,7 @@ func NewSnapshot() *Snapshot {
 		Loaded:           map[string]bool{}, Active: map[string]string{}, Status: map[string]declare.Status{},
 		Live: map[string]int{}, SeatSession: map[string]string{}, SeatRestore: map[string]bool{}, Seats: discover.New(),
 		Members: map[string]agentbus.Roster{}, LXC: map[string]lxcrecord.Record{}, MembersUnknown: map[string]string{}, SignedIn: map[string]string{},
-		Sessions: map[string]int{}, V2Shadowed: map[string]bool{},
+		Sessions: map[string]int{}, V2Shadowed: map[string]bool{}, V2SeatsOnly: map[string]bool{},
 	}
 }
 
