@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phase 1; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
+**Status**: In Progress (Phase 2: Task 2.1 done, 2.2 next; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -191,7 +191,7 @@ document. The local-team path uses the same, so `freeHandle` has one home on the
 
 ### Phase 2: issue over the route
 
-- [ ] ⬜ **Task 2.1**: `member add --seat next --avoid <parts>` on the serving side (D3), test first
+- [x] ✅ **Task 2.1**: `member add --seat next --avoid <parts>` on the serving side (D3), test first
   in `apply` and `admin`; `seatadd`'s local path uses it.
 - [ ] ⬜ **Task 2.2**: `served_by` on a `teamchat_teams` entry (D2), test first: the strict reader
   (`teamchat/declare`) accepts it alone with `team` and `state`, refuses it beside an install field;
@@ -261,15 +261,15 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
 
 ## Risks & Mitigations
 
-| Risk                                                        | Impact | Probability | Mitigation                                                                                           |
-| ----------------------------------------------------------- | ------ | ----------- | ---------------------------------------------------------------------------------------------------- |
-| A reissue signs out a seat another machine still uses       | H      | L           | Only handles in no pool here are offered; the words say what is signed out; the owner decides        |
-| Two adders race for one number                              | M      | M           | The serving host picks under its roster lock (D3); a lost race is a named outcome (Task 1.2)         |
-| The issued answer leaks into argv, a log or a pty           | H      | L           | Request on stdin, answer on stdout, no `ssh -t`, the tests of Task 2.4                               |
-| The NOPASSWD rule lets the owner's login do more than issue | H      | L           | Q1 decided: one fixed command, no arguments, no `*`; `member serve` refuses all but add/reissue/list |
-| The serving host's IaC has not declared the rule            | M      | M           | `sudo -n` fails at once; the verb names the rule and whose IaC adds it (Task 2.4)                    |
-| A remote team's route is not declared on a laptop           | L      | M           | Q2 decided: `served_by` in host_vars; `seats add` refuses naming the entry to add (D2)               |
-| A running container's network policy lacks the team's bus   | M      | H           | Reported, unchecked: the add widens the policy (`ccy --connect`'s, to confirm) or refuses first (S40)      |
+| Risk                                                        | Impact | Probability | Mitigation                                                                                            |
+| ----------------------------------------------------------- | ------ | ----------- | ----------------------------------------------------------------------------------------------------- |
+| A reissue signs out a seat another machine still uses       | H      | L           | Only handles in no pool here are offered; the words say what is signed out; the owner decides         |
+| Two adders race for one number                              | M      | M           | The serving host picks under its roster lock (D3); a lost race is a named outcome (Task 1.2)          |
+| The issued answer leaks into argv, a log or a pty           | H      | L           | Request on stdin, answer on stdout, no `ssh -t`, the tests of Task 2.4                                |
+| The NOPASSWD rule lets the owner's login do more than issue | H      | L           | Q1 decided: one fixed command, no arguments, no `*`; `member serve` refuses all but add/reissue/list  |
+| The serving host's IaC has not declared the rule            | M      | M           | `sudo -n` fails at once; the verb names the rule and whose IaC adds it (Task 2.4)                     |
+| A remote team's route is not declared on a laptop           | L      | M           | Q2 decided: `served_by` in host_vars; `seats add` refuses naming the entry to add (D2)                |
+| A running container's network policy lacks the team's bus   | M      | H           | Reported, unchecked: the add widens the policy (`ccy --connect`'s, to confirm) or refuses first (S40) |
 
 ## Delivery & Milestones
 
@@ -281,3 +281,6 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
 - Q1 and Q2 decided by the team coordinator; D1 and D2 revised to match.
 - Phase 1: [SPEC-seat-add.md](SPEC-seat-add.md) (`fe1f9161f`); `member add`'s state refusal typed
   end to end (`apply.StateRefusal`, error class `state`, `seatadd.Refused` and its bounded retry).
+- Task 2.1: `member add --seat next [--avoid]` chosen under the team lock (`apply.nextFree`,
+  n2d-D15 kept by `pendingNext`); `seatadd` asks it and checks the answer's handle (S22), the
+  S25 retry retired; SPEC-n2d MO4, MO5, D15 and D21 amended.

@@ -39,19 +39,19 @@ machine") and another repository's two scripts. Departures from them are marked 
 Judged in this order, before anything is issued. "Status record" is the team's
 `status.Record` on this machine; "entry" is the team's `teamchat_teams` entry.
 
-| Case                   | What this machine holds                                                      | The verb                                                                   | Exit |
-| ---------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---- |
-| **local**              | a status record                                                              | issues here through `SudoIssuer` (unchanged route), places                 | 0    |
-| **remote**             | no status record; an entry with `served_by`                                  | checks the route, issues over it through `SSHIssuer`, places               | 0    |
-| **removed**            | no status record; an entry with `state: absent`                              | refused, naming the removal (R59, `system.ErrTeamGone`)                    | 78   |
-| **declared, not here** | no status record; an entry present with no `served_by`                       | refused, naming the missing install and the play that installs it (R59)    | 78   |
-| **undeclared**         | no status record; no entry                                                   | refused, naming the entry to add to host_vars (S11)                        | 78   |
-| **no sudo rule**       | remote, and the serving host's `sudo -n` asks a password                     | refused, naming D1's rule and that the serving host's own IaC declares it  | 78   |
-| **route down**         | remote, and the route check fails                                            | refused, naming the route entry and ssh's own one-line reason              | 1    |
-| **lost**               | an enrolled handle under this checkout's prefix in no pool on this machine   | asks the owner in words (S30); yes reissues and places, no adds a new seat | 0    |
-| **held elsewhere**     | an enrolled handle in another checkout's pool on this machine                | never offered, never reissued; the add takes a new seat                    | 0    |
-| **race**               | `member add` refuses the number by its state (the roster changed since read) | chooses again (S25); bounded                                               | 0    |
-| **cancelled**          | the owner answers Esc or ctrl-c at a question                                | nothing issued, nothing placed                                             | 130  |
+| Case                   | What this machine holds                                                    | The verb                                                                   | Exit |
+| ---------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---- |
+| **local**              | a status record                                                            | issues here through `SudoIssuer` (unchanged route), places                 | 0    |
+| **remote**             | no status record; an entry with `served_by`                                | checks the route, issues over it through `SSHIssuer`, places               | 0    |
+| **removed**            | no status record; an entry with `state: absent`                            | refused, naming the removal (R59, `system.ErrTeamGone`)                    | 78   |
+| **declared, not here** | no status record; an entry present with no `served_by`                     | refused, naming the missing install and the play that installs it (R59)    | 78   |
+| **undeclared**         | no status record; no entry                                                 | refused, naming the entry to add to host_vars (S11)                        | 78   |
+| **no sudo rule**       | remote, and the serving host's `sudo -n` asks a password                   | refused, naming D1's rule and that the serving host's own IaC declares it  | 78   |
+| **route down**         | remote, and the route check fails                                          | refused, naming the route entry and ssh's own one-line reason              | 1    |
+| **lost**               | an enrolled handle under this checkout's prefix in no pool on this machine | asks the owner in words (S30); yes reissues and places, no adds a new seat | 0    |
+| **held elsewhere**     | an enrolled handle in another checkout's pool on this machine              | never offered, never reissued; the add takes a new seat                    | 0    |
+| **race**               | two adders at once                                                         | none: the serving side chooses under its lock (S20; S25's retry retired)   | 0    |
+| **cancelled**          | the owner answers Esc or ctrl-c at a question                              | nothing issued, nothing placed                                             | 130  |
 
 - **S5.** The table is one function of the facts above, tested row by row with each fact a fake;
   no row reads the words of another program's error.
@@ -136,11 +136,14 @@ Judged in this order, before anything is issued. "Status record" is the team's
   under the prefix that the roster keeps for no handle (in any state, n2d-D3) and that is not in
   `--avoid`, under its own team lock, claims it, and answers its handle. `--avoid` is the seat
   parts this checkout's pool already uses (a launch chooses by seat part alone). `--seat next`
-  takes `--avoid`; `--seat <n>` refuses it (64). The local path uses the same, so `freeHandle`
-  has one home, on the serving side. **Departure:** SPEC-n2d MO4 says "there is no `--seat next`",
-  and n2d-D3, n2d-D15 and n2d-D21 still describe it as it was before SPEC-n3 n3b-D2 removed it;
-  this plan brings it back for pool seats only, chosen under the lock (n3b-D2's reason, LXC
-  entries that declare their seat, is untouched), and Task 2.1 amends MO4 and those decisions.
+  takes `--avoid` (comma-separated, distinct, at most 64; the child's request carries it as an
+  array, `avoid`); `--seat <n>` refuses it (64). The local path uses the same, so `freeHandle`
+  has one home, on the serving side. A pending add numbered under the prefix on a seat not
+  avoided is the same verb asked again (n2d-D15): a `next` after a crash finishes that seat and
+  answers its credential, never leaving it enrolled with no holder. **Departure:** SPEC-n2d MO4
+  said "there is no `--seat next`"; this plan brings it back for pool seats only, chosen under
+  the lock (n3b-D2's reason, LXC entries that declare their seat, is untouched), and Task 2.1
+  amended MO4, MO5, n2d-D15 and n2d-D21.
 - **S21.** No number is free under the prefix: refused 70 naming the prefix's limit, in words
   ("team A has no free seat for this repository on this machine").
 - **S22. The issued document** names the handle the serving side chose; the laptop checks that
@@ -164,8 +167,10 @@ Judged in this order, before anything is issued. "Status record" is the team's
   gives root's document as `{"v":1,"changed":[...]}` with no `error` member; this amends all
   three (a sixth class, two keys under it, and an `error` member on root's failure document).
 - **S25. `seatadd` recognises it.** An issuer that reads the document's error object answers
-  `*seatadd.Refused{Handle, State}`. While `seatadd` still chooses the number itself (until
-  Task 2.1 moves the choice to the serving side, S20), `Add` given a `Refused` for the handle it
+  `*seatadd.Refused{Handle, State}`. **Retired by Task 2.1:** with the number chosen under the
+  serving side's lock (S20) no add races another, so `Add` reports every refusal as it is (1)
+  and asks nothing again; the recovery below held only while `seatadd` chose the number itself.
+  Until then, `Add` given a `Refused` for the handle it
   asked, in any state, takes that number as taken and chooses again with that seat part avoided: at
   most three tries, then 1, "another adder took each seat chosen; run this again", with the last refusal. A `Refused`
   for any other handle, and any other failure, is 1 with the serving side's message.

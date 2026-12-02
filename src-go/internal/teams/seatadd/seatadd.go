@@ -5,10 +5,13 @@
 // The handle is `<repo>.<seat>+<site>.<type>` (A 2.3): repo by guestfacts.RepoName (origin's last
 // component, else the checkout's base name, the rule an LXC member's prefix uses), site the
 // machine's declared teamchat_site or local (SPEC-cross-network X25; no hostname is read), type
-// podman, or host for a host cc seat. The seat is the one freeHandle picks: the lowest number
-// that no pool seat of the checkout uses as its seat part (a launch chooses by seat part alone)
-// and that the team's roster keeps for no handle of the same prefix, in any state (C 3.7.4).
-// A new seat takes no human text unless asked (the owner's word for worker seats).
+// podman, or host for a host cc seat. The serving side chooses the seat number (`member add
+// --seat next`, SPEC-seat-add S20) under its own team lock: the lowest the roster keeps for no
+// handle, in any state, and not among the seat parts this checkout's pool already uses (a
+// launch chooses by seat part alone), which the add names as --avoid. Two adders never choose
+// one number, so nothing is chosen again here. The answer must name a handle under the prefix
+// whose seat part was not avoided (S22), else nothing is placed. A new seat takes no human text
+// unless asked (the owner's word for worker seats).
 //
 // The issue is an Issuer. SudoIssuer, the one built, runs `teamchat-admin member add ...
 // --credential password` on this machine through password sudo (C10): sudo asks the owner's
@@ -18,18 +21,18 @@
 // is served elsewhere and is refused (78), naming the cross-machine pipe; one the host_vars
 // declare is refused (78) naming its removal or its missing install instead (register R59). A seat issued but not
 // placed names the reissue pipe for its handle. The allocation lock is taken by the placement,
-// not across the issue as C 3.7.3 draws it: a second checkout racing for the same number is
-// refused by member add by the handle's state (Refused, read from its document's error object,
-// never its words), and the add chooses again, a bounded number of times; nothing is placed twice.
+// not across the issue as C 3.7.3 draws it. A refusal by the handle's state is read from the
+// document's error object (Refused), never its words.
 package seatadd
 
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -69,10 +72,12 @@ type Added struct {
 	Launcher string
 }
 
-// Issue is one seat to issue on the team's homeserver.
+// Issue is one seat to issue on the team's homeserver: the next free number under Prefix whose
+// seat part is not in Avoid.
 type Issue struct {
 	Team      paths.TeamID
-	Handle    proto.Handle
+	Prefix    proto.Prefix
+	Avoid     []string
 	HumanText bool
 }
 
@@ -97,11 +102,11 @@ func (s SudoIssuer) Issue(ctx context.Context, is Issue) ([]byte, error) {
 	if err := s.Sudo.Ready(ctx, "Issuing the seat runs teamchat-admin member add as root."); err != nil {
 		return nil, fmt.Errorf("nothing was issued: sudo is not ready (%w)", err)
 	}
-	pre := is.Handle.Prefix()
-	argv := []string{
-		paths.AdminBinaryPath, "member", "add", "--team", is.Team.String(), "--prefix", pre.String(), "--seat", is.Handle.Seat,
-		"--kind", pre.Type, "--human-text", strconv.FormatBool(is.HumanText), "--credential", "password",
+	argv := []string{paths.AdminBinaryPath, "member", "add", "--team", is.Team.String(), "--prefix", is.Prefix.String(), "--seat", "next"}
+	if len(is.Avoid) > 0 {
+		argv = append(argv, "--avoid", strings.Join(is.Avoid, ","))
 	}
+	argv = append(argv, "--kind", is.Prefix.Type, "--human-text", strconv.FormatBool(is.HumanText), "--credential", "password")
 	res, err := s.Sudo.Capture(ctx, argv...)
 	if err != nil {
 		refusal := RefusalOf(res.Stdout)
@@ -190,7 +195,7 @@ func (a *Adder) Add(ctx context.Context, r Request) (Added, error) {
 	if err != nil {
 		return Added{}, err
 	}
-	rec, found, err := a.Status(r.Team)
+	_, found, err := a.Status(r.Team)
 	if err != nil {
 		return Added{}, fmt.Errorf("the status record of team %s: %w", r.Team, err)
 	}
@@ -213,11 +218,18 @@ func (a *Adder) Add(ctx context.Context, r Request) (Added, error) {
 	if err != nil {
 		return Added{}, err
 	}
-	handle, doc, err := a.issueFree(ctx, r, pre, pool, rec)
+	avoid := seatParts(pool)
+	a.note("Issuing a new seat of team " + r.Team.String() + " on this machine...")
+	doc, err := a.Issuer.Issue(ctx, Issue{Team: r.Team, Prefix: pre, Avoid: avoid, HumanText: r.HumanText})
 	if err != nil {
 		return Added{}, err
 	}
 	defer clear(doc)
+	handle, err := issuedHandle(doc, pre, avoid)
+	if err != nil {
+		return Added{}, err
+	}
+	a.note("Placing it in this checkout...")
 	placed, err := a.Place(ctx, placeissued.OS(state, a.Getenv("XDG_RUNTIME_DIR"), key), bytes.NewReader(doc))
 	if err == nil && placed.Seat.String() != handle.String() {
 		err = fmt.Errorf("member add answered seat %s, not %s", placed.Seat, handle)
@@ -301,64 +313,37 @@ func (a *Adder) prefix(ctx context.Context, checkout string, host bool) (proto.P
 	return p, nil
 }
 
-// maxTakenTries is how many numbers one add asks for before it gives up on adders racing it.
-const maxTakenTries = 3
-
-// ErrTakenEachTime is an add whose every number was refused by its state (SPEC-seat-add S25).
-var ErrTakenEachTime = errors.New("another adder took each seat chosen; run this again")
-
-// issueFree issues the free seat under pre. A Refused for the handle asked (another adder took
-// the number since the status record was read) is the named recovery of SPEC-seat-add S25: the
-// number is avoided and the next free one asked, at most maxTakenTries times.
-func (a *Adder) issueFree(ctx context.Context, r Request, pre proto.Prefix, pool []paths.SeatName, rec status.Record) (proto.Handle, []byte, error) {
-	taken := map[string]bool{}
-	for try := 1; ; try++ {
-		handle, err := freeHandle(pre, pool, rec, taken)
-		if err != nil {
-			return proto.Handle{}, nil, err
+// seatParts are the seat parts the pool's seats use, sorted and each once: what a new seat of
+// this checkout must not take, whatever its prefix (a launch chooses by seat part alone).
+func seatParts(pool []paths.SeatName) []string {
+	var parts []string
+	for _, n := range pool {
+		if h, ok := proto.ParseHandle(n.String()); ok && !slices.Contains(parts, h.Seat) {
+			parts = append(parts, h.Seat)
 		}
-		a.note("Seat " + handle.Seat + " of team " + r.Team.String() + " for this checkout: " + handle.String() +
-			" (repo " + pre.Repo + ", site " + pre.Site + ", type " + pre.Type + ").")
-		doc, err := a.Issuer.Issue(ctx, Issue{Team: r.Team, Handle: handle, HumanText: r.HumanText})
-		refusal, isRefused := errors.AsType[*Refused](err)
-		switch {
-		case err == nil:
-			return handle, doc, nil
-		case !isRefused || refusal.Handle != handle.String():
-			return proto.Handle{}, nil, err
-		case try == maxTakenTries:
-			return proto.Handle{}, nil, fmt.Errorf("%w (the last refusal: %w)", ErrTakenEachTime, err)
-		}
-		taken[handle.Seat] = true
-		a.note("That seat was taken meanwhile by another adder; choosing again.")
 	}
+	slices.Sort(parts)
+	return parts
 }
 
-// freeHandle is the one choice of the seat under pre: the lowest number whose seat part no pool
-// seat uses, that the roster keeps for no handle of pre, and that is not taken (refused by its
-// state in this run). A named seat would be chosen here.
-func freeHandle(pre proto.Prefix, pool []paths.SeatName, rec status.Record, taken map[string]bool) (proto.Handle, error) {
-	used := map[string]bool{}
-	maps.Copy(used, taken)
-	for _, n := range pool {
-		if h, ok := proto.ParseHandle(n.String()); ok {
-			used[h.Seat] = true
-		}
+// errNotThisCheckouts is an issued document whose handle the add did not ask for.
+var errNotThisCheckouts = errors.New("the serving host answered a seat that is not this checkout's")
+
+// issuedHandle is the handle member add's document names, which must be numbered under pre with
+// a seat part not in avoid (SPEC-seat-add S22). Only the handle is decoded: the bundle beside it
+// is skipped, never copied into a string clear cannot reach.
+func issuedHandle(doc []byte, pre proto.Prefix, avoid []string) (proto.Handle, error) {
+	var answer struct {
+		Handle string `json:"handle"`
 	}
-	for _, m := range rec.Members {
-		if h, ok := proto.ParseHandle(m.Handle); ok && h.Prefix() == pre {
-			used[h.Seat] = true
-		}
+	if err := json.Unmarshal(doc, &answer); err != nil {
+		return proto.Handle{}, fmt.Errorf("%w: its answer is not a document", errNotThisCheckouts)
 	}
-	for n := 1; ; n++ {
-		h, ok := pre.Numbered(n)
-		if !ok {
-			return proto.Handle{}, fmt.Errorf("no seat number is free under %s", pre)
-		}
-		if !used[h.Seat] {
-			return h, nil
-		}
+	h, ok := proto.ParseHandle(answer.Handle)
+	if _, numbered := h.SeatNumber(); !ok || !numbered || h.Prefix() != pre || slices.Contains(avoid, h.Seat) {
+		return proto.Handle{}, fmt.Errorf("%w: it answered %q under %s", errNotThisCheckouts, answer.Handle, pre)
 	}
+	return h, nil
 }
 
 // Cmd is `ccy-teams seats add` over an Adder: the working directory's checkout, notes on

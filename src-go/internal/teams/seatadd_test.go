@@ -2,6 +2,8 @@ package teams
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -36,13 +38,17 @@ func TestDispatchSeatsAdd(t *testing.T) {
 	}
 }
 
-// fakeIssuer records the seat it is asked to issue and answers a document the fake placement
-// reads back.
+// fakeIssuer records the seat it is asked to issue and answers a document naming seat 1 of the
+// prefix asked, which the fake placement reads back.
 type fakeIssuer struct{ asked []seatadd.Issue }
 
 func (f *fakeIssuer) Issue(_ context.Context, is seatadd.Issue) ([]byte, error) {
 	f.asked = append(f.asked, is)
-	return []byte(is.Handle.String()), nil
+	h, ok := is.Prefix.Numbered(1)
+	if !ok {
+		return nil, errors.New("no seat 1 under " + is.Prefix.String())
+	}
+	return json.Marshal(map[string]string{"handle": h.String()})
 }
 
 // Register R5, through the App: a bare `choose-teams --type=podman <team>` on a teamchat team
@@ -84,8 +90,12 @@ func TestChooseTeamsAddsASeatThroughTheRealAdder(t *testing.T) {
 		if readErr != nil {
 			return placeissued.Placed{}, readErr
 		}
-		placed = append(placed, string(data))
-		name, parseErr := paths.ParseSeatName(string(data))
+		var answer struct{ Handle string }
+		if err := json.Unmarshal(data, &answer); err != nil {
+			return placeissued.Placed{}, err
+		}
+		placed = append(placed, answer.Handle)
+		name, parseErr := paths.ParseSeatName(answer.Handle)
 		return placeissued.Placed{Seat: name}, parseErr
 	}
 
@@ -98,10 +108,10 @@ func TestChooseTeamsAddsASeatThroughTheRealAdder(t *testing.T) {
 	if len(origins) != 1 || filepath.Clean(origins[0]) != filepath.Clean(wd) {
 		t.Fatalf("the checkout asked of git: %v, want the working directory %s", origins, wd)
 	}
-	if len(issuer.asked) != 1 || issuer.asked[0].Handle.String() != "proj.1+local.podman" || len(placed) != 1 {
+	if len(issuer.asked) != 1 || issuer.asked[0].Prefix.String() != "proj+local.podman" || placed[0] != "proj.1+local.podman" || len(placed) != 1 {
 		t.Fatalf("issued %+v, placed %v", issuer.asked, placed)
 	}
-	for _, note := range []string{"Seat 1 of team " + team + " for this checkout: proj.1+local.podman", "Seat 1@" + team + " is in this checkout's pool", "This ccy launch takes seat 1@" + team + "."} {
+	for _, note := range []string{"Issuing a new seat of team " + team + " on this machine", "Seat 1@" + team + " is in this checkout's pool", "This ccy launch takes seat 1@" + team + "."} {
 		if !strings.Contains(h.ErrOut.String(), note) {
 			t.Errorf("stderr lacks %q: %s", note, h.ErrOut.String())
 		}

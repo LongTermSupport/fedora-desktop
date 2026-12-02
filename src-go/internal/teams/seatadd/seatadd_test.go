@@ -20,23 +20,36 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
-// issuedAnswer stands for member add's answer, which carries the seat's password, so no stream
-// may show it; answerMark is the part a stream is searched for.
-const (
-	answerMark   = "ISSUED-ANSWER-MARK"
-	issuedAnswer = `{"issued":"` + answerMark + `"}`
-)
+// answerMark stands for the seat's password in member add's answer, so no stream may show it.
+const answerMark = "ISSUED-ANSWER-MARK"
+
+// issuedAnswer is member add's answer for handle: the document naming the handle the serving
+// side chose, with the bundle that carries the password.
+func issuedAnswer(handle string) string {
+	return `{"v":1,"changed":[],"handle":"` + handle + `","bundle":{"secret":"` + answerMark + `"}}`
+}
 
 // fakeSudo answers each Capture from first while it lasts (one answer per call), then res and
-// captureErr; argv is the last call's, calls every call's.
+// captureErr; with no res set, it answers the issue of seat chosen (default 1) under the
+// prefix asked. argv is the last call's, calls every call's.
 type fakeSudo struct {
 	readyErr   error
 	res        execx.Result
 	captureErr error
 	first      []sudoAnswer
+	chosen     string
 	readied    bool
 	argv       []string
 	calls      [][]string
+}
+
+// chosenHandle is the handle the fake serving side chose for argv's prefix.
+func (s *fakeSudo) chosenHandle(argv []string) string {
+	seat := s.chosen
+	if seat == "" {
+		seat = "1"
+	}
+	return strings.Replace(argv[slices.Index(argv, "--prefix")+1], "+", "."+seat+"+", 1)
 }
 
 type sudoAnswer struct {
@@ -57,6 +70,9 @@ func (s *fakeSudo) Capture(_ context.Context, argv ...string) (execx.Result, err
 		s.first = s.first[1:]
 		return a.res, a.err
 	}
+	if s.res.Stdout == nil && s.res.Stderr == nil && s.captureErr == nil {
+		return execx.Result{Stdout: []byte(issuedAnswer(s.chosenHandle(argv)) + "\n")}, nil
+	}
 	return s.res, s.captureErr
 }
 
@@ -71,14 +87,6 @@ func stateRefusal(handle, state string) sudoAnswer {
 		},
 		err: errors.New("exit status 70"),
 	}
-}
-
-func (w *world) seatsAsked() []string {
-	var seats []string
-	for _, argv := range w.sudo.calls {
-		seats = append(seats, argv[slices.Index(argv, "--seat")+1])
-	}
-	return seats
 }
 
 type world struct {
@@ -111,7 +119,7 @@ func newWorld(t *testing.T) *world {
 		env:    map[string]string{"HOME": root, "XDG_STATE_HOME": filepath.Join(root, "state"), "XDG_RUNTIME_DIR": filepath.Join(root, "run")},
 		record: status.Record{Team: alpha(t)}, found: true,
 		origin: "git@github.com:owner/Fedora-Desktop.git",
-		sudo:   &fakeSudo{res: execx.Result{Stdout: []byte(issuedAnswer + "\n")}},
+		sudo:   &fakeSudo{},
 	}
 }
 
@@ -186,8 +194,7 @@ func (w *world) adder() *Adder {
 			}
 			name := w.placeAs
 			if name == "" {
-				name = w.sudo.argv[slices.Index(w.sudo.argv, "--prefix")+1]
-				name = strings.Replace(name, "+", "."+w.sudo.argv[slices.Index(w.sudo.argv, "--seat")+1]+"+", 1)
+				name = w.sudo.chosenHandle(w.sudo.argv)
 			}
 			seatName, err := paths.ParseSeatName(name)
 			if err != nil {
@@ -205,9 +212,10 @@ func (w *world) noSecretShown() {
 	}
 }
 
-// The seat's name is derived, never typed: repo from origin, site from teamchat_site (local when
-// undeclared), type podman; the number is the lowest free one. It is issued by one password sudo
-// and the answer goes straight into this checkout's pool, never to a screen.
+// The seat's prefix is derived, never typed: repo from origin, site from teamchat_site (local when
+// undeclared), type podman; the number is the serving side's choice (`--seat next`, SPEC-seat-add
+// S20). It is issued by one password sudo and the answer goes straight into this checkout's
+// pool, never to a screen; no note names the seat's number or handle (S34).
 func TestAddDerivesIssuesAndPlaces(t *testing.T) {
 	w := newWorld(t)
 	if code := w.run("alpha"); code != term.ExitOK {
@@ -215,13 +223,16 @@ func TestAddDerivesIssuesAndPlaces(t *testing.T) {
 	}
 	want := []string{
 		paths.AdminBinaryPath, "member", "add", "--team", "alpha", "--prefix", "fedora-desktop+local.podman",
-		"--seat", "1", "--kind", "podman", "--human-text", "false", "--credential", "password",
+		"--seat", "next", "--kind", "podman", "--human-text", "false", "--credential", "password",
 	}
 	if !slices.Equal(w.sudo.argv, want) {
 		t.Errorf("argv %q\nwant %q", w.sudo.argv, want)
 	}
-	if string(w.placed) != issuedAnswer+"\n" {
+	if string(w.placed) != issuedAnswer("fedora-desktop.1+local.podman")+"\n" {
 		t.Errorf("placed %q, want member add's answer", w.placed)
+	}
+	if strings.Contains(w.err.String(), "fedora-desktop.1+local.podman") {
+		t.Errorf("a note names the handle:\n%s", w.err.String())
 	}
 	_, key, state, err := system.Here(w.getenv, func() (string, error) { return w.checkout, nil })
 	if err != nil {
@@ -233,7 +244,7 @@ func TestAddDerivesIssuesAndPlaces(t *testing.T) {
 	if w.out.String() != "1@alpha\n" {
 		t.Errorf("stdout %q, want the seat to launch", w.out.String())
 	}
-	for _, s := range []string{"fedora-desktop.1+local.podman", "Launch it here: ccy --teams 1@alpha"} {
+	for _, s := range []string{"Issuing a new seat of team alpha on this machine", "Launch it here: ccy --teams 1@alpha"} {
 		if !strings.Contains(w.err.String(), s) {
 			t.Errorf("stderr does not say %q:\n%s", s, w.err.String())
 		}
@@ -241,21 +252,50 @@ func TestAddDerivesIssuesAndPlaces(t *testing.T) {
 	w.noSecretShown()
 }
 
-// The number skips every seat part this checkout's pool holds (the launch chooses by seat part
-// alone) and every number the roster keeps under the same prefix, in any state (parked and lost
-// keep theirs; a retired one never returns). Another prefix's numbers do not count.
-func TestAddTakesTheLowestFreeNumber(t *testing.T) {
+// SPEC-seat-add S20 (Plan 00269 Task 2.1): the serving side chooses the number under its team
+// lock; the add names only the seat parts this checkout's pool holds (a launch chooses by seat
+// part alone) as --avoid, sorted, and reads no roster to choose.
+func TestAddLetsTheServingSideChoose(t *testing.T) {
 	w := newWorld(t)
-	w.pool("fedora-desktop.1+elsewhere.podman")
-	w.member("fedora-desktop.2+local.podman", "parked")
-	w.member("fedora-desktop.3+local.podman", "retired")
-	w.member("fedora-desktop.4+local.lxc", "enrolled")
-	w.member("other.5+local.podman", "enrolled")
+	w.pool("fedora-desktop.4+elsewhere.podman")
+	w.pool("fedora-desktop.2+local.host")
+	w.member("fedora-desktop.1+local.podman", "enrolled")
+	w.sudo.chosen = "3"
 	if code := w.run("alpha"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, w.err.String())
 	}
-	if got := w.sudo.argv[slices.Index(w.sudo.argv, "--seat")+1]; got != "4" {
-		t.Errorf("seat %s, want 4", got)
+	argv := strings.Join(w.sudo.argv, " ")
+	if !strings.Contains(argv, "--seat next --avoid 2,4 ") {
+		t.Errorf("argv %q, want --seat next --avoid 2,4", argv)
+	}
+	if w.out.String() != "3@alpha\n" {
+		t.Errorf("stdout %q, want the seat the serving side chose", w.out.String())
+	}
+}
+
+// SPEC-seat-add S22: the document must name a handle under this checkout's prefix whose seat part
+// it did not avoid; any other answer (another prefix, an avoided seat, no handle, not JSON) is
+// refused (1) and nothing is placed.
+func TestAddRefusesAnAnswerThatIsNotThisCheckouts(t *testing.T) {
+	for name, stdout := range map[string]string{
+		"another prefix":  issuedAnswer("other.1+local.podman"),
+		"an avoided seat": issuedAnswer("fedora-desktop.2+local.podman"),
+		"no handle":       `{"v":1,"changed":[],"bundle":{"secret":"` + answerMark + `"}}`,
+		"not JSON":        answerMark,
+	} {
+		w := newWorld(t)
+		w.pool("fedora-desktop.2+local.podman")
+		w.sudo.res = execx.Result{Stdout: []byte(stdout + "\n")}
+		if code := w.run("alpha"); code != term.ExitFailure {
+			t.Errorf("%s: exit %d, want 1", name, code)
+		}
+		if w.placed != nil {
+			t.Errorf("%s: placed %q", name, w.placed)
+		}
+		if !strings.Contains(w.err.String(), "answered a seat that is not this checkout's") {
+			t.Errorf("%s: stderr does not say why:\n%s", name, w.err.String())
+		}
+		w.noSecretShown()
 	}
 }
 
@@ -358,45 +398,13 @@ func TestAddReportsAFailedIssue(t *testing.T) {
 	w.noSecretShown()
 }
 
-// SPEC-seat-add S25 (Plan 00269 Task 1.2): member add refusing the number it was asked for, by its
-// state and not its words (another adder took it since the status record was read), is a named
-// recovery: the number is avoided and the next free one asked, never the words read. Bounded:
-// three refusals in a row end the run (1) with no seat placed.
-func TestAddChoosesAgainWhenTheNumberWasTakenMeanwhile(t *testing.T) {
-	w := newWorld(t)
-	w.sudo.first = []sudoAnswer{stateRefusal("fedora-desktop.1+local.podman", "enrolled")}
-	if code := w.run("alpha"); code != term.ExitOK {
-		t.Fatalf("exit %d: %s", code, w.err.String())
-	}
-	if got := w.seatsAsked(); !slices.Equal(got, []string{"1", "2"}) {
-		t.Errorf("seats asked %q, want 1 and then 2", got)
-	}
-	if w.out.String() != "2@alpha\n" || string(w.placed) != issuedAnswer+"\n" {
-		t.Errorf("stdout %q placed %q, want seat 2 placed", w.out.String(), w.placed)
-	}
-	w.noSecretShown()
-
-	w = newWorld(t)
-	w.sudo.first = []sudoAnswer{
-		stateRefusal("fedora-desktop.1+local.podman", "enrolled"), stateRefusal("fedora-desktop.2+local.podman", "parked"),
-		stateRefusal("fedora-desktop.3+local.podman", "enrolled"), stateRefusal("fedora-desktop.4+local.podman", "enrolled"),
-	}
-	if code := w.run("alpha"); code != term.ExitFailure {
-		t.Fatalf("three refusals: exit %d, want 1", code)
-	}
-	if got := w.seatsAsked(); !slices.Equal(got, []string{"1", "2", "3"}) || w.placed != nil {
-		t.Errorf("seats asked %q placed %q, want three tries and nothing placed", got, w.placed)
-	}
-	if !strings.Contains(w.err.String(), "another adder took each seat chosen; run this again") {
-		t.Errorf("stderr does not say why it stopped:\n%s", w.err.String())
-	}
-}
-
-// A refusal naming a handle other than the one asked, or with no error object, is no race: it is
-// reported as it is (1), and nothing is asked again.
-func TestAddDoesNotChooseAgainOnAnotherRefusal(t *testing.T) {
+// A refusal is reported as it is (1) and nothing is asked again: with the number chosen under the
+// serving side's lock no add races another (SPEC-seat-add S20, which retired S25's retry), so a
+// state refusal, a refusal with no error object or of another class is no cue to choose again,
+// and a document holding a bundle beside its failure is never parsed.
+func TestAddDoesNotAskAgainOnARefusal(t *testing.T) {
 	for name, first := range map[string]sudoAnswer{
-		"another handle":  stateRefusal("fedora-desktop.7+local.podman", "enrolled"),
+		"a state refusal": stateRefusal("fedora-desktop.1+local.podman", "enrolled"),
 		"no error object": {res: execx.Result{Stdout: []byte(`{"v":1,"changed":[]}` + "\n"), Stderr: []byte("teamchat-admin: refused\n")}, err: errors.New("exit status 70")},
 		"another class":   {res: execx.Result{Stdout: []byte(`{"v":1,"changed":[],"error":{"class":"refused"}}` + "\n"), Stderr: []byte("teamchat-admin: refused\n")}, err: errors.New("exit status 70")},
 		// An issue whose status refresh failed prints its bundle beside the failure: never parsed.
@@ -483,7 +491,7 @@ func TestAdderInProcess(t *testing.T) {
 	if got.Handle.String() != "fedora-desktop.1+local.host" || got.List != "1@alpha" || got.Launcher != "cc" {
 		t.Errorf("added %+v", got)
 	}
-	if len(notes) != 2 || w.out.Len() != 0 || w.err.Len() != 0 {
+	if len(notes) != 3 || w.out.Len() != 0 || w.err.Len() != 0 {
 		t.Errorf("notes %q, out %q, err %q", notes, w.out.String(), w.err.String())
 	}
 	if !strings.Contains(strings.Join(w.sudo.argv, " "), "--human-text false") {
@@ -518,6 +526,7 @@ func TestNewSeatAddsTheLaunchersSeat(t *testing.T) {
 		t.Errorf("argv %q, said %q", w.sudo.argv, said)
 	}
 	w.pool("fedora-desktop.1+local.host")
+	w.sudo.chosen = "2"
 	if got, code = newSeat(context.Background(), "alpha", "podman"); code != term.ExitOK || got != "2@alpha" {
 		t.Fatalf("podman: %q %d; said %q", got, code, said)
 	}

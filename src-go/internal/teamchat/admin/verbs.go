@@ -256,7 +256,11 @@ func awaitEnter(ctx context.Context, e Env) error {
 
 func memberArgs(op string, args []string) (paths.TeamID, []proto.Member, error) {
 	names := memberFlags[op]
-	flags, err := parseFlags(args, append([]string{flagTeam}, names...))
+	values := append([]string{flagTeam}, names...)
+	if op == apply.OpMemberAdd {
+		values = append(values, keyAvoid)
+	}
+	flags, err := parseFlags(args, values)
 	if err != nil {
 		return paths.TeamID{}, nil, err
 	}
@@ -276,7 +280,34 @@ func memberArgs(op string, args []string) (paths.TeamID, []proto.Member, error) 
 		}
 		members = append(members, proto.M(strings.ReplaceAll(name, "-", "_"), arg))
 	}
+	if v, given := flags[keyAvoid]; given {
+		if flags[keySeat] != seatNext {
+			return paths.TeamID{}, nil, usagef("--avoid goes with --seat %s only", seatNext)
+		}
+		avoid, err := avoidFlag(v)
+		if err != nil {
+			return paths.TeamID{}, nil, err
+		}
+		members = append(members, proto.M(keyAvoid, avoid))
+	}
 	return team, members, nil
+}
+
+// avoidFlag is --avoid's comma-separated seat parts as the child's array (SPEC-seat-add S20).
+func avoidFlag(v string) (proto.Value, error) {
+	var items []proto.Value
+	var seen []string
+	for part := range strings.SplitSeq(v, ",") {
+		if !proto.ValidSeat(part) || slices.Contains(seen, part) {
+			return proto.Value{}, usagef("--avoid is distinct seat parts joined by commas, not %q", v)
+		}
+		seen = append(seen, part)
+		items = append(items, proto.Str(part))
+	}
+	if len(items) > apply.MaxAvoid {
+		return proto.Value{}, usagef("--avoid names at most %d seats", apply.MaxAvoid)
+	}
+	return proto.Arr(items...), nil
 }
 
 func teamFlag(flags map[string]string) (paths.TeamID, error) {
@@ -291,14 +322,17 @@ func teamFlag(flags map[string]string) (paths.TeamID, error) {
 	return team, nil
 }
 
-// flagArg is a flag's value as the child's arg: --seat a number from 1,
+// flagArg is a flag's value as the child's arg: --seat a number from 1 or next,
 // --human-text true or false, --credential password or token.
 func flagArg(name, v string) (proto.Value, error) {
 	switch name {
 	case keySeat:
+		if v == seatNext {
+			return proto.Str(v), nil
+		}
 		n, err := strconv.Atoi(v)
 		if err != nil || !paths.ValidLXCSeat(n) || strconv.Itoa(n) != v {
-			return proto.Value{}, usagef("--seat is a number from 1 to %d", paths.MaxLXCSeat)
+			return proto.Value{}, usagef("--seat is a number from 1 to %d, or %s", paths.MaxLXCSeat, seatNext)
 		}
 		return proto.Int(int64(n)), nil
 	case flagHumanText:
@@ -449,6 +483,9 @@ func answeredHandle(req apply.MemberRequest, handle string) bool {
 			return false
 		}
 		n, numbered := h.SeatNumber()
+		if req.Next {
+			return numbered && !slices.Contains(req.Avoid, h.Seat)
+		}
 		return numbered && n == req.Seat
 	}
 	return handle == req.Handle

@@ -72,15 +72,20 @@ var fromStates = map[string][]string{
 }
 
 // MemberRequest is one member verb: the handle, or for `add` the prefix, the seat (a number
-// from 1, MO4) and the kind; human_text for `add` and `set`; the credential kind for
-// `add`, `return` and `reissue`.
+// from 1, MO4, or Next with the seat parts to Avoid, SPEC-seat-add S20) and the kind;
+// human_text for `add` and `set`; the credential kind for `add`, `return` and `reissue`.
 type MemberRequest struct {
 	Op, Handle, Prefix string
 	Seat               int
+	Next               bool
+	Avoid              []string
 	Kind               string
 	HumanText          bool
 	Credential         string
 }
+
+// MaxAvoid is the most seat parts one `add --seat next` avoids (SPEC-seat-add S15).
+const MaxAvoid = 64
 
 // Credential is an issued credential (C 3.6.3); no format of it shows the secret.
 type Credential struct {
@@ -165,6 +170,9 @@ func (r *run) settle(ctx context.Context, req MemberRequest) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if pendingNext(req, p) {
+		handle = p.Handle
+	}
 	retry, err := r.retryOf(req, handle, p)
 	switch {
 	case err != nil:
@@ -175,6 +183,18 @@ func (r *run) settle(ctx context.Context, req MemberRequest) (bool, error) {
 	r.res.Handle = p.Handle
 	err = r.resume(ctx, p, req.Credential)
 	return err != nil || req.Op != OpMemberSet, err
+}
+
+// pendingNext is whether req, an add of the next seat, asks again for the pending add p (n2d-D15):
+// p's handle is numbered under req's prefix and its seat part is not one req avoids. Treating it
+// as another verb's would leave the seat enrolled with its credential revoked and no holder.
+func pendingNext(req MemberRequest, p *Pending) bool {
+	if !req.Next || p.Op != OpMemberAdd {
+		return false
+	}
+	h := mustHandle(p.Handle)
+	_, numbered := h.SeatNumber()
+	return numbered && h.Prefix().String() == req.Prefix && !slices.Contains(req.Avoid, h.Seat)
 }
 
 // admit is the handle req takes once MO3's refusals pass. An add or a return whose account is
@@ -251,7 +271,9 @@ func (r *run) target(req MemberRequest) (string, error) {
 	return req.Handle, nil
 }
 
-// addTarget is the handle an `add` claims: the prefix numbered by the seat (MO4).
+// addTarget is the handle an `add` claims: the prefix numbered by the seat (MO4), or with Next
+// the one nextFree chooses from the roster this run holds under the team lock (SPEC-seat-add
+// S20), so two adders never choose one number.
 func (r *run) addTarget(req MemberRequest) (string, error) {
 	p, ok := proto.ParsePrefix(req.Prefix)
 	switch {
@@ -259,6 +281,13 @@ func (r *run) addTarget(req MemberRequest) (string, error) {
 		return "", refusedf("%q is not a handle prefix", req.Prefix)
 	case req.Kind != p.Type:
 		return "", refusedf("the kind %q is not the prefix's type %q", req.Kind, p.Type)
+	case req.Next && req.Seat != 0:
+		return "", refusedf("the seat is a number or next, not both")
+	case req.Next:
+		h, err := nextFree(p, func(h string) bool { _, known := r.files.roster.Members[h]; return known }, req.Avoid)
+		return h.String(), err
+	case len(req.Avoid) > 0:
+		return "", refusedf("avoid goes with the seat next only")
 	case req.Seat < 1:
 		return "", refusedf("the seat is a number from 1")
 	}
@@ -267,6 +296,28 @@ func (r *run) addTarget(req MemberRequest) (string, error) {
 		return "", refusedf("seat %d of %s is not a member handle", req.Seat, p)
 	}
 	return h.String(), nil
+}
+
+// nextFree is the lowest numbered handle under p that the roster keeps for no handle (known), in
+// any state, and whose seat part avoid does not name (SPEC-seat-add S20, S21).
+func nextFree(p proto.Prefix, known func(string) bool, avoid []string) (proto.Handle, error) {
+	if len(avoid) > MaxAvoid {
+		return proto.Handle{}, refusedf("avoid names %d seats, over %d", len(avoid), MaxAvoid)
+	}
+	for _, seat := range avoid {
+		if _, ok := p.Named(seat); !ok {
+			return proto.Handle{}, refusedf("avoid %q is not a seat part", seat)
+		}
+	}
+	for n := 1; ; n++ {
+		h, ok := p.Numbered(n)
+		if !ok {
+			return proto.Handle{}, refusedf("there is no free seat under %s", p)
+		}
+		if !h.IsProbe() && !known(h.String()) && !slices.Contains(avoid, h.Seat) {
+			return h, nil
+		}
+	}
 }
 
 func issues(op string) bool {
