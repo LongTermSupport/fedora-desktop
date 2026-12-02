@@ -110,13 +110,17 @@ fi
 
 # There is no confirmation prompt. Running this script IS the consent — a second
 # gate is ceremony that only ever hangs the batch until someone notices it.
-# PLAN_ASSUME_YES is still exported so any plan script that asks its own question
-# does not stop the run either.
+# A META-DEPLOY ENTRY NEVER PROMPTS THE OWNER (CLAUDE/AgentNotes.md). PLAN_ASSUME_YES is
+# exported so a plan script's plan_confirm answers itself, and every unit runs with stdin from
+# /dev/null, so a question reads end of input at once instead of holding the batch. sudo's
+# password prompt opens the terminal itself.
 export PLAN_ASSUME_YES=1
 # A playbook entry runs through run.bash, which offers to file a GitHub issue when a play
 # fails. That question would hold the batch (and its summary) until someone answered it;
-# the failure is in the unit's log and the summary instead.
-export RUN_BASH_OFFER_ISSUE=0
+# the failure is in the unit's log and the summary instead. RUN_BASH_HEADLESS=0 keeps run.bash in
+# its desktop mode: a RUN_BASH_* variable with stdin not a terminal would otherwise switch it to
+# headless provisioning, which reads a different configuration.
+export RUN_BASH_OFFER_ISSUE=0 RUN_BASH_HEADLESS=0
 
 # --- run ---------------------------------------------------------------------
 # Most plan scripts write their own run log, but not all: 00099's acceptance.bash
@@ -157,7 +161,7 @@ for planDir in "${PLAN_DIRS[@]}"; do
         fi
         unit="${planName}${triageArgs[*]:+ ${triageArgs[*]}}"
         printf '\n===> %s\n' "${unit}"
-        "${planDir}" "${triageArgs[@]}" 2>&1 | tee "${CAPTURE_DIR}/${planName}.log" || status="${PIPESTATUS[0]}"
+        "${planDir}" "${triageArgs[@]}" </dev/null 2>&1 | tee "${CAPTURE_DIR}/${planName}.log" || status="${PIPESTATUS[0]}"
     else
 
         # ACCEPTANCE IS SKIPPED WHEN THE DEPLOY FAILED, and this is not tidiness.
@@ -182,7 +186,7 @@ for planDir in "${PLAN_DIRS[@]}"; do
         # reason to refuse to deploy.
         if [[ -x "${planDir}/triage.bash" ]]; then
             printf '\n===> %s / triage.bash (before)\n' "${planName}"
-            if "${planDir}/triage.bash" "${triageArgs[@]}" 2>&1 | tee "${CAPTURE_DIR}/${planName}-triage-before.log"; then
+            if "${planDir}/triage.bash" "${triageArgs[@]}" </dev/null 2>&1 | tee "${CAPTURE_DIR}/${planName}-triage-before.log"; then
                 RESULTS+=("PASS  ${planName}/triage.bash (before)")
             else
                 RESULTS+=("FAIL  ${planName}/triage.bash (before) (exit ${PIPESTATUS[0]}, non-gating: read-only, does not gate the deploy)"); NONGATING=$((NONGATING + 1))
@@ -195,7 +199,7 @@ for planDir in "${PLAN_DIRS[@]}"; do
             # PIPESTATUS[0] is the script's status, not tee's; the `||` branch runs only when the
             # pipeline failed (pipefail), and keeps errexit from ending the batch before the verdict.
             # status is still the 0 set at the top of the loop: triage never writes it.
-            "${planDir}/deploy.bash" 2>&1 | tee "${CAPTURE_DIR}/${planName}-deploy.log" || status="${PIPESTATUS[0]}"
+            "${planDir}/deploy.bash" </dev/null 2>&1 | tee "${CAPTURE_DIR}/${planName}-deploy.log" || status="${PIPESTATUS[0]}"
             if [[ "${status}" == "0" ]]; then
                 RESULTS+=("PASS  ${planName}/deploy.bash")
             else
@@ -209,7 +213,7 @@ for planDir in "${PLAN_DIRS[@]}"; do
         # gates that want a pair read it from triage's own run logs.
         if [[ -x "${planDir}/triage.bash" && -x "${planDir}/deploy.bash" && "${deployOk}" == "1" ]]; then
             printf '\n===> %s / triage.bash (after)\n' "${planName}"
-            if "${planDir}/triage.bash" "${triageArgs[@]}" 2>&1 | tee "${CAPTURE_DIR}/${planName}-triage-after.log"; then
+            if "${planDir}/triage.bash" "${triageArgs[@]}" </dev/null 2>&1 | tee "${CAPTURE_DIR}/${planName}-triage-after.log"; then
                 RESULTS+=("PASS  ${planName}/triage.bash (after)")
             else
                 RESULTS+=("FAIL  ${planName}/triage.bash (after) (exit ${PIPESTATUS[0]}, non-gating: read-only, does not gate acceptance)"); NONGATING=$((NONGATING + 1))
@@ -220,7 +224,7 @@ for planDir in "${PLAN_DIRS[@]}"; do
             if [[ "${deployOk}" == "1" ]]; then
                 printf '\n===> %s / acceptance.bash\n' "${planName}"
                 unit="${planName}/acceptance.bash"
-                "${planDir}/acceptance.bash" 2>&1 | tee "${CAPTURE_DIR}/${planName}-acceptance.log" || status="${PIPESTATUS[0]}"
+                "${planDir}/acceptance.bash" </dev/null 2>&1 | tee "${CAPTURE_DIR}/${planName}-acceptance.log" || status="${PIPESTATUS[0]}"
             else
                 printf '\n===> %s / acceptance.bash SKIPPED — its deploy failed\n' "${planName}"
                 RESULTS+=("SKIP  ${planName}/acceptance.bash (deploy failed; a verdict here would judge the previous deploy)")

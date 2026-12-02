@@ -142,6 +142,20 @@ nonGatingClaim="no false all-passed"
 [[ "${out}" == *"all 3 unit(s) passed."* ]] && nonGatingClaim="claims all passed"
 check "the closing line never says all passed over a failed triage ${NG_ID}" "0 no false all-passed" "" "${status} ${nonGatingClaim}" "${out}"
 
+# A meta-deploy entry never prompts the owner (#466; CLAUDE/AgentNotes.md): every unit runs with
+# stdin from /dev/null, so a question reads end of input at once instead of holding the batch,
+# even when meta-deploy's own stdin has something to give.
+mkdir -p "${SCRATCH}/CLAUDE/Plan/00006-asks"
+printf '#!/usr/bin/env bash\nif IFS= read -r a; then echo "UNIT READ %s"; else echo "UNIT GOT EOF"; fi\n' "\${a}" \
+    | tee "${SCRATCH}/CLAUDE/Plan/00006-asks/asks.bash" >"${SCRATCH}/CLAUDE/Plan/00006-asks/deploy.bash"
+chmod +x "${SCRATCH}/CLAUDE/Plan/00006-asks/asks.bash" "${SCRATCH}/CLAUDE/Plan/00006-asks/deploy.bash"
+printf '00006-asks/asks.bash\n00006-asks\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
+out="$(printf 'typed\ntyped\n' | "${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+status=$?
+stdinSeen="no unit read stdin"
+[[ "${out}" == *"UNIT READ"* ]] && stdinSeen="a unit read meta-deploy's stdin"
+check "a unit's stdin is /dev/null: a read ends at once (script and plan deploy)" "0 no unit read stdin" "UNIT GOT EOF" "${status} ${stdinSeen}" "${out}"
+
 rm -f "${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
 out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" --list 2>&1)"
 check "missing list file is fatal" 1 "meta-deploy.list" "$?" "${out}"

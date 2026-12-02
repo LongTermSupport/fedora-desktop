@@ -132,7 +132,15 @@ entry below), is, at every commit, exactly what needs running **now**:
   is `untracked/plan-runs/_meta-deploy/<newest>/summary.txt`. As soon as the owner says a
   run has finished, read it, take every unit that PASSed out of the list, and commit that
   with the results, before starting other work. Only a unit that failed, or a run that is
-  still owed, stays in.
+  still owed, stays in. That summary lives only on the machine that ran it (it is untracked),
+  so a run on the owner's or host agent's machine is invisible here until it is read back:
+  every request to run meta asks for the summary's PASS and FAIL lines in the reply, and the
+  prune is made from that reply. Owner, 2 Dec: "i am also wondering why this step si still in
+  meta - surely its done now?"
+- **A done entry leaves the list.** The commit that records a plan's run as passed, or
+  marks the plan Complete, removes that plan's entries in the same commit; an entry never
+  outlives the plan or play change it was queued for. Each entry left is one whose run is
+  still owed, and its description says what it waits for.
 - **It cannot usefully run yet: leave it out.** A triage that reads the next boot's journal
   goes in once the reboot has happened, not before. A run that would only repeat one
   already passed is not pending.
@@ -159,12 +167,24 @@ entry below), is, at every commit, exactly what needs running **now**:
   (`wsi-model-manager`, `vmtest`, `reclaim`) whenever they choose. A plan may deploy,
   test or triage such a tool through meta-deploy, but never runs the job itself there,
   and a repeatable job is not a plan task.
-- **Never hand over a second command.** A step a plan's run needs, even an interactive one
-  such as a GitHub scope refresh, belongs in that plan's `deploy.bash`, not in a message
-  telling the owner to type it before or after meta.
-- **No yes/no questions inside a unit.** Being in the list is the consent: a unit that
-  calls a command which asks "run these now?" passes that command's own yes flag (see
+- **Never hand over a second command.** A step a plan's run needs belongs in that plan's
+  `deploy.bash`, not in a message telling the owner to type it before or after meta. The one
+  exception is the next rule: a step that must ask the owner something is never queued.
+- **A meta-deploy entry never prompts the owner.** Owner, 2 Dec: "meta should not be
+  interactive", and "the meta should be totally deterministic, you shuold know exactly what its
+  going to do, not have some random human questions" (#466). Before queuing an entry, read
+  what it runs, including what it sources, for anything that asks: `read`, `[[ -t 0 ]]`,
+  `/dev/tty`, a `[y/N]`, `select`, `gum`/`fzf`, `vault-list add`, a vault password prompt, a
+  play's `pause:` or `vars_prompt`. Being in the list is the consent, so a unit that calls a
+  command which asks "run these now?" passes that command's own yes flag (see
   [R8](PlanScriptStandards.md#r8--no-blanket-confirmation-prompt-running-the-script-is-the-consent)).
+  A step that needs the owner's input (secret names) or choice (a disruptive container reboot,
+  never a per-item y/N) is an owner-run tool, run by hand in one line at a terminal, whose
+  header says it is never queued; hand that line over with what it asks. `meta-deploy.bash`
+  runs every unit with stdin from `/dev/null`, so a prompt fails at once instead of hanging
+  the batch (one that opens `/dev/tty` itself still waits: hence the reading). sudo's
+  password prompt is accepted (prime it once, at the start). The owner asked for guidance, not
+  a gate: "dont build loads of CI gates etc on this" (#466).
 - **Order by dependency:** deploys that others build on come first, and read-only triage
   that judges what the deploys left behind comes last.
 - **Stale plays are one `changed-plays` entry, not a hand-copied list.** It runs

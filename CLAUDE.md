@@ -17,7 +17,8 @@ on the host (a plan's `deploy.bash`, a play no plan owns) is added to the queue 
 will do. Never hand over
 individual plays or scripts, and never say `git pull` first: this container works in the
 host's own checkout. Only a reboot, a login, a look at the screen, a decision or another
-machine is asked for separately. Full rule: [AgentNotes.md](CLAUDE/AgentNotes.md#meta-deploybash-is-how-host-runs-reach-the-owner--keep-its-list-exact).
+machine is asked for separately. **A meta-deploy entry never prompts the owner** ("meta should
+not be interactive"): a step that asks is an owner-run tool, never queued. Full rule: [AgentNotes.md](CLAUDE/AgentNotes.md#meta-deploybash-is-how-host-runs-reach-the-owner--keep-its-list-exact).
 
 **Full container rules and the retired ctrl+z patch:** [CLAUDE/ContainerRules.md](CLAUDE/ContainerRules.md)
 
