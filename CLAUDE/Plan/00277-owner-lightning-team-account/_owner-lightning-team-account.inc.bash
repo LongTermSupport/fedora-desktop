@@ -20,6 +20,8 @@ readonly oltScriptRel="shellscripts/owner-lightning.bash"
 readonly oltOverrideVar="team_admin_checkout"
 readonly oltWorkDir="${PLAN_REPO_ROOT}/untracked/owner-lightning-team-account"
 readonly oltOverrideFile="${oltWorkDir}/team-admin-checkout"
+# The team-admin checkout's bus-CA play; its first pass installs this team's CA on this machine.
+readonly oltCaPlay="playbooks/home-server/guests/play-home-server-operator-bus-ca.yml"
 # deploy.bash writes here the path of its last successful run's output, so triage.bash, which
 # meta-deploy runs again after the deploy, can repeat the sign-in steps at the end.
 readonly oltLastOutputRecord="${oltWorkDir}/last-deploy-output"
@@ -139,6 +141,41 @@ olt_run_owner_lightning() {
         olt_refuse "the script passed, but its output could not be kept in ${output}"
         return 1
     fi
+}
+
+# The bus-CA play's first pass, from the team-admin checkout: it installs the team's CA, which
+# owner-lightning.bash's preflight needs and its own second pass of the same play only checks. The desktop id is the play's key for this machine in operator_desktops:
+# <user>@<short host name>. stdin is closed, so a play that asked anything would fail, not wait.
+olt_run_bus_ca_first_pass() {
+    local user host desktop unsetArgs=() name rc=0
+    if [[ -z "${oltCheckout}" ]]; then
+        olt_refuse "the team-admin checkout was not found (the leg above says why), so the bus-CA play is not run"
+        return 1
+    fi
+    user="$(id -un)" || return 1
+    host="$(hostname -s)" || return 1
+    desktop="${user}@${host}"
+    for name in "${oltPlanlibEnv[@]}"; do
+        unsetArgs+=(-u "${name}")
+    done
+    local args=(home-server -- ansible-playbook "${oltCaPlay}" -e "operator_desktop_id=${desktop}")
+    olt_say "==> in ${oltCheckout}:" "    ./shellscripts/ansible-run.bash ${args[*]}" ""
+    (cd "${oltCheckout}" && exec env "${unsetArgs[@]}" ./shellscripts/ansible-run.bash "${args[@]}") </dev/null || rc=$?
+    if [[ "${rc}" -ne 0 ]]; then
+        olt_refuse "the bus-CA play exited ${rc}; its output above says why"
+        return 1
+    fi
+}
+
+# triage.bash: owner-lightning.bash --check stops in preflight until the team's CA is installed,
+# and only the deploy's first leg installs it. Until a deploy has passed here (its record is
+# absent), there is nothing to check yet; after one, the check runs and a missing CA fails it.
+olt_check_after_a_deploy() {
+    if [[ ! -f "${oltLastOutputRecord}" ]]; then
+        olt_say "    no deploy has passed here yet: deploy.bash installs the team's CA first (the bus-CA play), so owner-lightning.bash --check is not run"
+        return 0
+    fi
+    olt_run_owner_lightning "$1" --check
 }
 
 # deploy.bash, after a run that passed: the output's path, for triage.bash to repeat.

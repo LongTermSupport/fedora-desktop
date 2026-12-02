@@ -59,6 +59,13 @@ checkout, run the script with this team and this checkout, and end on the sign-i
   or two, two (at one depth or across both), the override, the run's directory and arguments, a failing script failing the leg
 - [x] ✅ **Task 1.4**: `team_admin_checkout` documented in `localhost.yml.dist`
 - [x] ✅ **Task 1.5**: the folder queued first in `meta-deploy.list`
+- [x] ✅ **Task 1.6**: the first deploy on the laptop stopped in `owner-lightning.bash`'s preflight:
+  the team's CA was not installed. Only the first pass of the team-admin checkout's bus-CA play
+  installs it, and `owner-lightning.bash` runs only the second pass. `deploy.bash` now runs the
+  first pass itself, before `owner-lightning.bash` and with stdin closed, for
+  `<user>@<short host name>`. `triage.bash` runs `owner-lightning.bash --check` only once a deploy
+  has passed here (its record), saying until then that the deploy installs the CA first. Tested with
+  the play stubbed: where and how it runs, that a failure fails the leg, and the legs' order.
 
 ### Phase 2: On the owner's laptop
 
