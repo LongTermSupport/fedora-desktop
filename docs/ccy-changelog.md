@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.211 (F44) — container 2.84.104
+
+- The F44 landing of 3.124.210 and 3.124.99 together; no change of its own.
+
 ## 3.124.210 (F44) — container 2.84.102
 
 - The F44 landing of 3.124.98 and 3.124.96 together; no change of its own.
@@ -42,6 +46,17 @@ Two version numbers move independently — see
   desired.json, the newer where both are left, none for a launch without the bus), so both show
   the same teams and roles. They are not read from the file `teamchat status` reads: that lives
   in the container's private `/tmp`, which the host cannot read. No image change.
+
+## 3.124.99 — container 2.84.104
+
+- A restore (`ccy-sessions restore`, `ccy-teams restart`) adds `--supervise` to a ccy session
+  only when its checkout ships the supervisor (`.claude/ccy/claude-supervise.py`, deployed by
+  the hooks daemon). A checkout without one is started unsupervised, as a plain launch there
+  runs, instead of failing at start with "No such file" (lts-agentic-ccy#63). A recorded
+  `--supervise` or `--no-supervise` is replayed as recorded.
+- `--supervise` (or a wrapper running the supervisor) in a checkout without the supervisor is
+  refused before the session starts, naming the missing file, that it comes with the hooks
+  daemon, and that launching without `--supervise` is the other fix.
 
 ## 3.124.93 — container 2.84.102
 
