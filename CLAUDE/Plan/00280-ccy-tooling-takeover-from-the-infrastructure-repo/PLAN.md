@@ -21,8 +21,12 @@ tokens, which machines) stay there as inventory; the code that acts on them move
 
 The owner, later the same day: the list of misplaced tooling and each item's state are tracked
 on the infrastructure repository's side, in one plan there that pushes the tooling here. Its
-coordinator is re-sweeping for anything else (partly-ccy items marked with which part). This
-plan is the receiving end: it ports and installs what that list names.
+coordinator re-swept and keeps that hand-off plan: 18 items, each with a state ladder (not
+started, ported, deployed and proven, removed there), the failover tool first. Beyond the first
+inventory it adds the dev machines' container-keeping pieces, the CI runners' ccy image builds,
+and the upgrade and teardown plays that call `ccy-sessions`. This plan is the receiving end: it
+ports and installs what that list names, and tells that coordinator each item's commit here so
+the item's state moves there.
 
 ## Goals
 
