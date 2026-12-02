@@ -57,10 +57,11 @@ ask() {
 # A unit list with no v1 unit is exit 0 and "0 loaded units listed".
 ask "v1 units on this host (all states)" systemctl list-units --no-pager --all 'agent-bus*'
 ask "v1 unit files installed" systemctl list-unit-files --no-pager 'agent-bus*'
-ask "v1 homeserver journal lines since 2026-11-20" journalctl --no-pager -u 'agent-bus-hs@*' -o short-iso --since 2026-11-20
+ask "journal lines of any v1 unit since 2026-11-20" journalctl --no-pager -u 'agent-bus*' -o short-iso --since 2026-11-20
 ask "teams ccy-teams lists on this host" ccy-teams --list
-ask "teams applied by v1 (stamps)" sudo -n ls /var/lib/agent-bus-applied/
-ask "v1 state roots present" sudo -n ls -d /etc/agent-bus /var/lib/agent-bus /var/lib/agent-bus-applied /var/lib/agent-bus-hs
+# One find for every v1 state root and what is in it (the applied-team stamps included), by the
+# family name rather than a list of roots, so a root this script does not know is found too.
+ask "v1 state roots, and the applied-team stamps in them" sudo -n find /etc /var/lib -maxdepth 2 -path '*/agent-bus*'
 ask "v1 installed files" bash -c 'ls -d /usr/local/bin/agent-bus* /usr/local/sbin/agent-bus* /usr/local/lib/agent-bus* /usr/local/share/agent-bus* /etc/sudoers.d/agent-bus*'
 ask "network connections (agentbus0 is v1's)" nmcli -t -f NAME connection show
 
