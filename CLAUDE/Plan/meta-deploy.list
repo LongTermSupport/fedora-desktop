@@ -73,6 +73,18 @@
 # remote and keeps app data, the copies and the Flathub build.
 00276-lightning-local-build
 
+# Plan 00279: places the fedora-desktop team's own host seat on this laptop. It finds the
+# team-admin checkout (the other estate's repository, as Plan 00277 did) and runs its
+# shellscripts/bus-seats-place-laptop.bash --team fedora-desktop -y from there, stdin closed:
+# the script reads the already-issued seat's handle from that estate's seat list, pulls the held
+# answer over sudo -n (no password asked) and places it in this checkout's seat pool. It needs,
+# on this laptop, gh logged in with read access to that estate's seat repository, jq and PyYAML,
+# and that checkout at a commit carrying the --team-only form (it refuses, saying to update
+# that checkout, if not). triage.bash first runs the same script with --check, read-only. The run
+# ends on a box: start the seat at a terminal on this laptop, outside ccy's tmux, in this
+# checkout, with cc --teams fedora-desktop, then tell the coordinator.
+00279-fedora-desktop-laptop-host-seat
+
 # Issue #452: rebuilds and installs the ccc command, which now refuses to start ("ccc is
 # turned off for now ..."), exit 1, before it touches ~/CCC, runs git or starts a container:
 # a ccc session can make the host run code through the folder's .git, which ccc commits on

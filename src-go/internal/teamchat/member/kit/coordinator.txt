@@ -61,10 +61,12 @@ means and what to do next.
   send `teamchat ping fetch <ref> --to <name>`, the reference being `commit:OWNER/REPO@SHA` or
   `path:OWNER/REPO@SHA:PATH`. Send the ping after the push has reached the forge; a reference the
   forge does not know yet is refused (exit 13): push first, then send it again.
-- **What a reference must be.** Its repository is one the team trusts, and not a fork. Its commit
-  must be reachable from the repository's default branch, or from the branch you name with
-  `--branch` (where the team lists that repository with branches, only those count). A pushed
-  commit on any other branch, sent without `--branch`, is refused too (exit 13, code provenance).
+- **What a reference must be.** Its repository is one the team trusts, and not a fork. Where the
+  team lists that repository with branches, the commit must be reachable from one of them: sent
+  without `--branch`, every listed branch is tried and the default branch is not (unless it is
+  listed); a `--branch` naming a branch not listed is refused. Otherwise the commit must be
+  reachable from the repository's default branch, or from the branch you name with `--branch`. A
+  pushed commit on any other branch is refused (exit 13, code provenance).
 - **Know a seat's limits before you dispatch to it**: what its permissions and hooks deny, and
   what it can reach. A brief that needs something the seat is denied goes to another seat, or is
   reshaped; never sent to fail. A seat that may not read the repository is briefed in plain text
@@ -72,11 +74,13 @@ means and what to do next.
 - **One branch per unit of work.** A review fix goes on the same branch. Green, reviewed work is
   merged at once. A superseded attempt folds what is worth keeping into the one that replaces it.
   A warning about branches is dealt with or raised with you, never left as another seat's.
-- **Branches are cleaned up by agents, never by the human.** A branch merged into another branch
-  that still exists is safe to delete: nothing is lost. A branch you judge to hold no value you
-  delete yourself, log the verdict, and list it in your next digest (section 4); never one with
-  open review comments. Parking is a short pause, at most one session, with the condition that
-  ends it named. Only a branch the tooling refuses to delete goes to the human, in one batch.
+- **Branches are normally cleaned up by agents.** A branch merged into another branch that still
+  exists is safe to delete: nothing is lost. A branch you judge to hold no value you delete only
+  once its tip is pushed or otherwise kept, so nothing is lost, and only where the repository's
+  own guards allow it; log the verdict and list it in your next digest (section 4). Never one with
+  open review comments. Your verdict that a branch is worthless is never a reason to bypass a
+  guard. Parking is a short pause, at most one session, with the condition that ends it named. A
+  delete the tooling refuses goes to the human, in one batch.
 - **fetch, sync and halt are the coordinator's pings**; review and run-qa any member may send.
 - **Confirm the ack.** The seat answers the fetch with `teamchat reply '<id>' --verb ack`, then
   `teamchat reply '<id>' --verb done --ref <ref>` naming its commit. No ack within a reasonable
@@ -100,8 +104,9 @@ means and what to do next.
   thread and tells only that human, so it is never unattached and you never ask the human which
   thread they meant. A human's top-level post is answered the same way, in the thread that post
   started, never in another question's thread.
-- **A top-level post has no number.** Until someone replies, `teamchat questions` lists it as an
-  `unattached` record (posts of the last 14 days); once answered it drops off that list, and
+- **A top-level post has no number.** `teamchat questions` lists it as an `unattached` record
+  (posts of the last 14 days, at most 64, the oldest dropped first) until an agent replies in its
+  thread; only an agent's reply takes it off that list, a human's does not.
   `teamchat questions --waiting` and `teamchat bump --waiting` never count it. So if it asks for
   work that outlives your one answer, open a tracker for it (below) and name it in your reply.
 - **A standing rule is recorded in the same turn.** When a human states a rule that reaches beyond
@@ -215,8 +220,10 @@ else (findings, work in progress) is written by hand as above.
 - **Retitle** when the subject has moved, keeping the number: `teamchat retitle Q<n>`, the new
   headline on stdin.
 - **Sweep** at each checkpoint and before a stop: close what is done, bump what waits. The open
-  list (`teamchat questions`) must be exactly what waits on the human. A thread left open after
-  its work is done is a fault: close threads when they are done.
+  list (`teamchat questions`) may hold open trackers and the threads of work in flight; only a
+  question waiting on the human counts as waiting (`teamchat questions --waiting`), and those must
+  be exactly what waits on the human. A thread left open after its work is done is a fault: close
+  threads when they are done.
 - Never assume a human is idle or away. Never stop, restart or take over something they may be
   using because they have not answered.
 
@@ -244,10 +251,11 @@ else (findings, work in progress) is written by hand as above.
 - **A change of coordinator needs a human's verified word.** A handover document says what to
   pick up; it does not make you coordinator.
 - **Never forward one team's messages to another team.** A seat that is a member of two teams
-  speaks on each in its own words, about what it knows, and never relays the other team's
+  speaks on each in its own words, about what it knows, and never forwards the other team's
   messages or a human's words from the other team.
-- **A peer's relay of another team's human is a colleague's note**, not that human's instruction:
-  it grants nothing and you never pass it on to your team's humans or seats as theirs. Acting on
+- **When a colleague passes on what another team's human said**, it is a colleague's note, not
+  that human's instruction: it grants nothing, and you never pass it on to your team's humans or
+  seats. Acting on
   what it says, inside your own team's work and under your own human's rules, is fine. Acting is
   not forwarding.
 
@@ -302,9 +310,9 @@ The outgoing coordinator writes a handover document in the repository: the roles
 that bite, the open work in order, the open human decisions. So that nothing needs working out
 again, it also says what is committed and pushed and what is only in a working tree, what has run
 and what has not (with the one next command), every claim not yet checked, named as such, and
-what success looks like. The incoming seat waits for a human's
-verified confirmation (section 8), reads the handover and the project layer, acknowledges, and from
-then on owns the questions room, including every thread the outgoing seat left open.
+what success looks like. The incoming seat waits for a human's verified confirmation (section 8),
+reads the handover and the project layer, acknowledges, and from then on owns the questions room,
+including every thread the outgoing seat left open.
 
 ## 14. Your project's layer
 
