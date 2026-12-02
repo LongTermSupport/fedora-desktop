@@ -103,7 +103,10 @@ func (a *App) windDownSessions(ctx context.Context, args []string) term.ExitCode
 	var names, listed []string
 	own := ""
 	if given.team != "" {
-		own = a.ownSession(ctx)
+		var ownErr error
+		if own, ownErr = a.ownSession(ctx); ownErr != nil {
+			a.sayf("Warning: could not tell which session runs this command (%s); every session of the team is wound down.\n", ownErr)
+		}
 	}
 	for _, s := range live {
 		rec, getErr := store.Get(s.Name)
@@ -141,18 +144,22 @@ func (a *App) windDownSessions(ctx context.Context, args []string) term.ExitCode
 	return a.reportWindDown(listed, lines)
 }
 
-// ownSession is the name of the ccy session this command runs in, from its tmux pane, or "" when
-// it runs in none or tmux cannot name it: then no session is left out.
-func (a *App) ownSession(ctx context.Context) string {
+// ownSession is the name of the ccy session this command runs in, from its tmux pane; "" when it
+// runs in no pane. An error is tmux not naming the pane: the caller says so and leaves no
+// session out.
+func (a *App) ownSession(ctx context.Context) (string, error) {
 	pane := a.Getenv("TMUX_PANE")
 	if pane == "" {
-		return ""
+		return "", nil
 	}
 	res, err := a.Tmux.Run(ctx, "display-message", "-p", "-t", pane, "#{session_name}")
-	if err != nil || res.ExitCode != 0 {
-		return ""
+	if err != nil {
+		return "", err
 	}
-	return strings.TrimSpace(string(res.Stdout))
+	if res.ExitCode != 0 {
+		return "", fmt.Errorf("tmux exit %d: %s", res.ExitCode, strings.TrimSpace(string(res.Stderr)))
+	}
+	return strings.TrimSpace(string(res.Stdout)), nil
 }
 
 // reportWindDown prints one line per listed session, in the server's order, and is the exit.

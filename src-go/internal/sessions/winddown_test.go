@@ -216,6 +216,7 @@ func TestWindDownTeamKeepsEverySessionWhenItsOwnIsUnknown(t *testing.T) {
 	if !slices.Equal(fake.asked, []string{"ccy-a"}) {
 		t.Fatalf("asked %v", fake.asked)
 	}
+	contains(t, "said", h.stderr(), "could not tell which session runs this command", "can't find pane: %7")
 }
 
 // A team none of whose seats is live here is nothing to do, and says so.
