@@ -174,7 +174,8 @@ func TestWindDownTeamTakesOnlyThatTeamsSessions(t *testing.T) {
 	teamRecord(t, h, "ccy-c", "repo.3@other,repo.4@myteam")
 	teamRecord(t, h, "ccy-d", "")
 	teamRecord(t, h, "ccy-gone", "repo.5@myteam")
-	h.sessions("ccy-a 0 /srv/a", "ccy-b 0 /srv/a", "ccy-c 0 /srv/a", "ccy-d 0 /srv/a")
+	teamRecord(t, h, "ccy-e", "@myteam")
+	h.sessions("ccy-a 0 /srv/a", "ccy-b 0 /srv/a", "ccy-c 0 /srv/a", "ccy-d 0 /srv/a", "ccy-e 0 /srv/a")
 	exitCodeIs(t, h.run("wind-down", "--team", "myteam"), term.ExitOK, h)
 	if !slices.Equal(fake.asked, []string{"ccy-a", "ccy-c"}) {
 		t.Fatalf("asked %v", fake.asked)

@@ -69,7 +69,7 @@ func parseWindDown(args []string) (windDownArgs, string) {
 // "seat@team".
 func joinsTeam(rec registry.Record, team string) bool {
 	for ref := range strings.SplitSeq(discover.RecordTeams(rec), ",") {
-		if _, t, ok := strings.Cut(ref, "@"); ok && t == team {
+		if seat, t, ok := strings.Cut(ref, "@"); ok && seat != "" && t == team {
 			return true
 		}
 	}

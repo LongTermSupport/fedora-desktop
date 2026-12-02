@@ -110,7 +110,7 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
 - [ ] ⬜ **Task 3.2** (waits for Plan 00282 Task 2.1): LXC seats on the machine: the same step
   through `lxc-attach`, as `shutdown`'s v2 LXC resolver does. Task 3.1's `--team` reaches the
   sessions on ccy's tmux of this machine only; an LXC seat's session is inside its container, so
-  it is not compacted until this task lands. Task 1.4's split gives 00282 the machine-local reuse
+  it is not compacted until this task lands. Task 1.4 proposes that 00282 takes the machine-local reuse
   of `resolveV2Host` and `resolveV2Lxc`, so building it here as well would replace the refusal
   twice; it is left for that plan's owner to settle.
 - [ ] ⬜ **Task 3.3** (waits for Plan 00282 Task 2.1, as 3.2): `ccy-teams wind-down <team>` and `ccy-teams shutdown <team>` for a v2 team
