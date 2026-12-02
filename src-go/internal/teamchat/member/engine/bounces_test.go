@@ -8,6 +8,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
@@ -55,6 +56,34 @@ func TestARedactedItemIsBounced(t *testing.T) {
 	outgoingIs(t, s, bounce(1, alice(ops)), bounce(2, agent(ops, 2)))
 	w.persistBatch(team.Batch{Team: ops, NextBatch: "s3", Redacts: []string{evID(2)}})
 	outgoingIs(t, w.store(ops), bounce(1, alice(ops)), bounce(2, agent(ops, 2)))
+}
+
+// An item the session may already have read (handed to a recv, or in a delivery watched as
+// missed) is left to its ack or late find when the admin redacts it: it is neither dropped nor
+// bounced `redacted`, so its delivered receipt is still owed (Plan 00267 Phase 4 review).
+func TestARedactionLeavesAnItemTheSessionMayHaveRead(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	s := w.newStore(ops)
+	s.Pending = append(s.Pending, peerItem(ops, 2, 2, "b").Pending)
+	s.Missed = append(s.Missed, state.Missed{Nonce: "0badf00d", IDs: []string{evID(2)}, AtMS: 1})
+	w.heldWith(ops, s)
+	untouched := func(tm paths.TeamID, what string) {
+		t.Helper()
+		if s := w.store(tm); len(s.Pending) != 1 || len(s.Drops) != 0 || len(s.Outgoing) != 0 {
+			t.Fatalf("a redaction of an item %s: pending %+v, drops %+v, owed %+v", what, s.Pending, s.Drops, s.Outgoing)
+		}
+	}
+	w.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Redacts: []string{evID(2)}})
+	untouched(ops, "watched as missed")
+	dev := tid(t, "dev")
+	w.held(dev)
+	w.persist(dev, peerItem(dev, 1, 1, "a"))
+	if _, out := w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{}); out.kinds() != "peer" {
+		t.Fatalf("recv = %s", out.kinds())
+	}
+	w.persistBatch(team.Batch{Team: dev, NextBatch: "s3", Redacts: []string{evID(1)}})
+	untouched(dev, "handed to a recv")
 }
 
 // Tasks 2.1 and 2.3 of Plan 00267: a batch's drops and their bounces are written with it, each

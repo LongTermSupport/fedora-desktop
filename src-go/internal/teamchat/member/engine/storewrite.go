@@ -410,13 +410,19 @@ func owed(s *state.Store, b team.Batch, dw *dropWriter, now int64) error {
 }
 
 // redact takes the items b's admin redactions name out of pending, each a loss its sender is
-// bounced for, `redacted` (Plan 00267 C2). An item awaiting proof was shown already; its proof,
-// not a redaction, settles it.
+// bounced for, `redacted` (Plan 00267 C2). An item the session may have read already (awaiting
+// proof, in a delivery watched as missed, or handed to a recv) is settled by its proof, late
+// find or ack, not by a redaction.
 func redact(s *state.Store, b team.Batch, dw *dropWriter, now int64) error {
 	awaiting := awaitingIDs(s)
+	for _, m := range s.Missed {
+		for _, id := range m.IDs {
+			awaiting[id] = true
+		}
+	}
 	var gone []string
 	for _, p := range s.Pending {
-		if !slices.Contains(b.Redacts, p.ID) || awaiting[p.ID] {
+		if !slices.Contains(b.Redacts, p.ID) || awaiting[p.ID] || p.Handed != nil {
 			continue
 		}
 		if d, bounces, lost := s.Lost(p, proto.ReasonRedacted, now); lost {

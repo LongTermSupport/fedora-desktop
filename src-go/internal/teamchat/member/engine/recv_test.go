@@ -203,15 +203,19 @@ func TestARestoredItemIsJudgedAgain(t *testing.T) {
 	ops := tid(t, "ops")
 	ignored := humanItem(ops, 1, 100, "").Verdict
 	ignored.Outcome, ignored.Reason = proto.Ignore, "redacted"
+	seen := ignored
+	seen.Reason = proto.IgnoreSeen
 	for name, tc := range map[string]struct {
 		verdict proto.Verdict
 		log     string
 		// bounce is the reason the drop is bounced for (Plan 00267 Task 4.1), "" for none: an
-		// item its room's floor covers was settled already, so its rejudge loses nothing.
+		// item its room's floor covers was settled already, and an ignore whose reason no bounce
+		// takes (seen, not-addressed) loses nothing its sender is owed word of.
 		bounce string
 	}{
-		"its verdict": {ignored, "no longer passes: redacted", proto.ReasonRedacted},
-		"the floor":   {humanItem(ops, 1, 40, "").Verdict, "not newer than its room's floor", ""},
+		"its verdict":    {ignored, "no longer passes: redacted", proto.ReasonRedacted},
+		"a plain ignore": {seen, "no longer passes: seen", ""},
+		"the floor":      {humanItem(ops, 1, 40, "").Verdict, "not newer than its room's floor", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, state.DeliverySocket)
@@ -235,7 +239,7 @@ func TestARestoredItemIsJudgedAgain(t *testing.T) {
 			}
 			if tc.bounce == "" {
 				if s := w.store(ops); len(s.Drops) != 0 || len(s.Outgoing) != 0 {
-					t.Fatalf("a floor's rejudge ledgered %+v and owes %+v", s.Drops, s.Outgoing)
+					t.Fatalf("a rejudge owing no bounce ledgered %+v and owes %+v", s.Drops, s.Outgoing)
 				}
 				return
 			}

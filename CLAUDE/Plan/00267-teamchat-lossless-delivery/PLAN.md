@@ -134,10 +134,12 @@ file and line.
   - [ ] 🔄 **4.1c bounced** at the post-delivery loss points. `state.Store.Lost` is the drop of a
     pending item lost after its judge, its bounce owed to its sender as persisted (none for the
     admin's or its own; a TIMEOUT is not ledgered). Done: redaction (`redact` in `apply`,
-    `redacted`), render (`unrendered`, both of a delivery's drop sites, `render`), rejudge
-    (`loseRestored`: `gone`, or the verdict's reason, `stale` for one no bounce takes; a
-    floor-covered item bounces nothing; closes Phase 3 open decision (f)). Left: removal (see
-    the open decision below).
+    `redacted`; an item awaiting proof, watched as missed or handed to a recv is left to its
+    proof, late find or ack), render (`unrendered`, both of a delivery's drop sites, `render`),
+    rejudge (`loseRestored`: `gone`, or the verdict's reason, `stale` for a drop no bounce takes,
+    nothing for an ignore no bounce takes (`seen`, `not-addressed`); a floor-covered item bounces
+    nothing; closes Phase 3 open decision (f)). Review:
+    `subagent-reports/261202-phase4-qa-review.md`. Left: removal (see the open decision below).
   - [x] ✅ **4.1d recorded** for a recorded ack or late answer (row 37). The judge's `Record`
     outcome marks its `team.Answer` `Recorded`; `state.Store.Recorded` owes the answer's agent
     sender (not the admin, not itself) a `recorded` receipt, queued in the batch's write beside
@@ -303,8 +305,13 @@ planned, not built; this phase builds it here and closes that task.
   waiting for a drain would stall the delivery). Its drop is not counted in status's
   `dropped_by` (as Phase 3 (b)).
 - **Held: N is 5 minutes, and `full` is not sent.** C2 leaves N open; `heldAfterMS` is 5 minutes
-  (the owner may set another). Which held reason was told is kept in memory only, so a restart
-  may tell a reason once more (the receiver's status shows the latest either way). `held(full)`
+  (the owner may set another), counted from the item's send, not from when it became held.
+  Which held reason was told is kept in memory only, so a restart may tell a reason once more;
+  likewise an ack re-judged after a restart (its room's floor held below it by an older pending
+  item) queues its `recorded` receipt again. Both repeat the same state with the same
+  transaction id, and the receiver's status shows the latest either way; a durable record would
+  cost a store list. In `wait` mode delivery is never live, so an item not taken by `recv`
+  within N is told `held(absent)` though the session may be there. `held(full)`
   has no item to come from: a full pending list refuses the whole batch, which is fetched
   again, so its items are in no store. Sending it needs either a small write of held receipts
   for a refused batch's agent items (re-sent at each refusal) or accepting that a full pending
@@ -312,7 +319,8 @@ planned, not built; this phase builds it here and closes that task.
 - **The receipt queue's room is reserved for proofs and acks.** `OutgoingRoom` counts every agent
   item handed or missed (the admin's too, which owe none), so a full queue holds deliveries and
   `recv` hand-outs of agent items back, and a batch's bounces cannot take that room (the batch
-  waits for a drain, or on an empty queue withholds as before).
+  waits for a drain, or on an empty queue withholds as before). So delivery of agent items
+  stops while receipt posting stalls (the reports room unreachable) until the queue drains.
 
 ## Success Criteria
 

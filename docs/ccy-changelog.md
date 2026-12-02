@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.296 — container 2.84.296
+
+- teamchat in the image leaves an item the session may already have read (handed to `recv`, or
+  in a delivery watched as missed) to its ack or late find when the admin redacts it, instead
+  of bouncing it `redacted`; a restored item its second judgement ignores as already seen or
+  not addressed bounces nothing, instead of `stale` (Plan 00267 Phase 4 review).
+
 ## 3.124.295 — container 2.84.295
 
 - teamchat in the image tells an agent sender, with a `held` receipt in the reports room, why

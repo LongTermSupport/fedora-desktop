@@ -341,12 +341,17 @@ func unhanded(s *state.Store) int64 {
 }
 
 // rejudge is why a re-fetched item fails its second judgement, and the reason its sender is bounced for:
-// its verdict (a reason no bounce takes is `stale`), or its room's floor, which covers an item
-// already settled and bounces nothing; "" when it passes.
+// its verdict (a drop whose reason no bounce takes is `stale`; an ignore whose reason no bounce
+// takes, such as seen or not-addressed, bounces nothing), or its room's floor, which covers an
+// item already settled and bounces nothing; "" when it passes.
 func (e *Engine) rejudge(h *held, id string, v proto.Verdict) (string, string) {
 	if v.Outcome != proto.Deliver {
 		reason := v.Reason
-		if !slices.Contains(proto.BounceReasons, reason) {
+		switch {
+		case slices.Contains(proto.BounceReasons, reason):
+		case v.Outcome == proto.Ignore:
+			reason = ""
+		default:
 			reason = proto.ReasonStale
 		}
 		return "it no longer passes: " + v.Reason, reason
