@@ -73,8 +73,9 @@
 # build is still killed for memory, the run says so and names that variable to raise.
 # Before installing it copies ~/.var/app/org.lightning_matrix.Lightning (without cache/) to
 # ~/lightning-data-backups/<stamp>-before-58b90b7e7b0a/, and copies a system override of the
-# app to a user one if there is none. QUIT LIGHTNING FIRST: the install refuses while it runs
-# (quit and run again; the build is cached). Afterwards the team launchers and a bare flatpak
+# app to a user one if there is none. Lightning may stay open: with 58b90b7e already installed
+# the run passes with nothing to do; otherwise it builds, passes and prints "built <commit>;
+# installs on the next run with Lightning closed" (keep this entry until a run installs). Afterwards the team launchers and a bare flatpak
 # run start the fixed build; the Flathub one is flatpak run --system
 # org.lightning_matrix.Lightning//stable. To remove it later, queue
 # 00276-lightning-local-build/remove.bash: it uninstalls //lts-local and its lightning-local
