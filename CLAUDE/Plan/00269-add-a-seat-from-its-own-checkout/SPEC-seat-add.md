@@ -93,7 +93,7 @@ Judged in this order, before anything is issued. "Status record" is the team's
   (exit 255) is S12's refusal; any other non-zero exit means sudo would want a password, and the
   verb refuses 78: "The serving host has no rule that lets your login issue seats without a
   password. Its own IaC adds this sudoers rule:
-  `<owner-login> ALL=(root) NOPASSWD: /usr/local/sbin/teamchat-admin member serve ""`". The
+  `<owner-login> ALL=(root) NOPASSWD: /usr/local/sbin/teamchat-admin member serve`". The
   case is told by exit codes, never by matching sudo's words.
 
 - **S15. The request** is one JSON object on stdin, at most 4 KiB, decoded strictly (no unknown,
@@ -123,8 +123,10 @@ Judged in this order, before anything is issued. "Status record" is the team's
   own functions, not a child `teamchat-admin`), and answers what that verb answers, with its exit.
 
 - **S18. The sudoers rule** D1 gives is exactly
-  `<owner-login> ALL=(root) NOPASSWD: /usr/local/sbin/teamchat-admin member serve ""`: one
-  command line, no `*`. This repository installs no sudoers rule; the docs give this line as the
+  `<owner-login> ALL=(root) NOPASSWD: /usr/local/sbin/teamchat-admin member serve`: one
+  command line, its arguments matched whole: no wildcard, and no `""` (which means "no
+  arguments" only as a Cmnd's whole argument list, so after `member serve` it would match
+  nothing). This repository installs no sudoers rule; the docs give this line as the
   serving host's IaC to declare. A test holds the docs' line to the argv of S13.
 
 - **S19. A failure of the issue** carries `ssh`'s exit and the last line of stderr, never stdout

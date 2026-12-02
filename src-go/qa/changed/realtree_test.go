@@ -169,8 +169,9 @@ func TestTheRealRoutingSendsAWorkflowToTheGoCheck(t *testing.T) {
 	checkSemgrepRoute(t, root, ".github/workflows/qa.yml", "check:go")
 }
 
-// goPathLiteral is a Go string literal that names a repository path outside src-go/.
-var goPathLiteral = regexp.MustCompile(`"((?:files|helpers|playbooks|tasks|vars|tests|CLAUDE|scripts|extensions|\.github)/[^"\\]*)"`)
+// goPathLiteral is a Go string literal that names a repository path outside src-go/, from the
+// repository root or relative to a test's package directory (leading ../ steps).
+var goPathLiteral = regexp.MustCompile(`"(?:\.\./)*((?:docs|files|helpers|playbooks|tasks|vars|tests|CLAUDE|scripts|extensions|\.github)/[^"\\]*)"`)
 
 // goMentionsOnlyPackages name routed paths without reading the real files, whatever the path, with
 // why. The routing tests name every routed path as a sample; the only real files they read are the

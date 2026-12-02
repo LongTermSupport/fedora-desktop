@@ -14,9 +14,11 @@ import (
 )
 
 // SudoersRule is the one sudoers line the serving host's own IaC declares so that SSHIssuer can
-// issue (Plan 00269 D1, SPEC-seat-add S18): exactly the command sshServeArgv runs under sudo -n,
-// with no argument allowed (`""`) and no wildcard. This repository installs no sudoers rule.
-const SudoersRule = `<owner-login> ALL=(root) NOPASSWD: ` + paths.AdminBinaryPath + ` member serve ""`
+// issue (Plan 00269 D1, SPEC-seat-add S18): exactly the command sshServeArgv runs under sudo -n.
+// With no wildcard sudo matches the arguments whole, so `member serve` and nothing more is
+// allowed; `""` is not added, as it means "no arguments" only as the whole argument list. This
+// repository installs no sudoers rule.
+const SudoersRule = `<owner-login> ALL=(root) NOPASSWD: ` + paths.AdminBinaryPath + ` member serve`
 
 // ErrNoSudoRule is a serving host whose sudo would ask a password for member serve (78).
 var ErrNoSudoRule = errors.New("the serving host has no rule that lets your login issue seats without a password")
@@ -74,10 +76,10 @@ func (s *SSHIssuer) check(ctx context.Context, team paths.TeamID) error {
 	unreachable := func(err error) error {
 		return fmt.Errorf("the serving host of team %s could not be reached over ssh (%s): %s. Nothing was issued", team, s.Route, lastLine(err))
 	}
-	if _, err := s.run(ctx, nil, "ssh", "-T", s.Route, paths.AdminBinaryPath, "version"); err != nil {
+	if _, err := s.ssh(ctx, nil, "-T", s.Route, paths.AdminBinaryPath, "version"); err != nil {
 		return unreachable(err)
 	}
-	if _, err := s.run(ctx, nil, "ssh", "-T", s.Route, "sudo", "-n", "-l", paths.AdminBinaryPath, "member", "serve"); err != nil {
+	if _, err := s.ssh(ctx, nil, "-T", s.Route, "sudo", "-n", "-l", paths.AdminBinaryPath, "member", "serve"); err != nil {
 		if exit, ok := errors.AsType[*execx.ExitError](err); ok && exit.Signal == 0 && exit.Code != sshExitOwn {
 			return fmt.Errorf("%w (%s). Its own IaC adds this sudoers rule: %s", ErrNoSudoRule, s.Route, SudoersRule)
 		}
@@ -99,7 +101,7 @@ func (s *SSHIssuer) serve(ctx context.Context, team paths.TeamID, request any, w
 		return nil, fmt.Errorf("the request: %w", err)
 	}
 	argv := sshServeArgv(s.Route)
-	res, err := s.run(ctx, req, argv[0], argv[1:]...)
+	res, err := s.ssh(ctx, req, argv[1:]...)
 	if err != nil {
 		cause := fmt.Sprintf("member serve's %s on %s failed (%s): %s", what, s.Route, exitOf(err), lastLine(err))
 		return nil, failed(team, res.Stdout, o, cause)
@@ -126,8 +128,9 @@ func (s *SSHIssuer) List(ctx context.Context, team paths.TeamID, pre proto.Prefi
 	return s.serve(ctx, team, serveList{V: 1, Op: "list", Team: team.String(), Prefix: pre.String()}, "list", opList)
 }
 
-func (s *SSHIssuer) run(ctx context.Context, stdin []byte, name string, args ...string) (execx.Result, error) {
-	c := execx.Cmd{Name: name, Args: args}
+// ssh runs ssh with args, stdin given when not nil.
+func (s *SSHIssuer) ssh(ctx context.Context, stdin []byte, args ...string) (execx.Result, error) {
+	c := execx.Cmd{Name: "ssh", Args: args}
 	if stdin != nil {
 		c.Stdin = bytes.NewReader(stdin)
 	}

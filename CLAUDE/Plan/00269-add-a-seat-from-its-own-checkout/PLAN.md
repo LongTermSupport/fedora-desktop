@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phases 2 and 3 done, but a new seat issued and not placed still names the reissue pipe until R90's detector is red on it (Task 2.5, review item 3); Phase 4 next; open: decision 3.1-a, member list's last login is null)
+**Status**: In Progress (Phases 2 and 3 done; Task 4.2 done; blocked on Plan 00265 Task 4.2: Task 4.1 and review item 3 (a new seat issued and not placed still names the reissue pipe); open: the #416 row after landing, Task 4.4 acceptance on real hosts (owner), decision 3.1-a (member list's last login is null))
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -93,12 +93,14 @@ The team coordinator, 26 Nov 11:07Z, answering Q1 and Q2. Each is reversible on 
 - **The sudoers rule, for the serving host's IaC to add** (`/etc/sudoers.d/`, `visudo -c` checked):
 
   ```
-  <owner-login> ALL=(root) NOPASSWD: /usr/local/sbin/teamchat-admin member serve ""
+  <owner-login> ALL=(root) NOPASSWD: /usr/local/sbin/teamchat-admin member serve
   ```
 
   `<owner-login>` is the owner's existing login there. The path is `paths.AdminBinaryPath`, the
-  link `play-teamchat.yml` installs (`tc_admin_link`). `""` permits no arguments, so the rule allows
-  this one command line and nothing else.
+  link `play-teamchat.yml` installs (`tc_admin_link`). With no wildcard sudo matches the arguments
+  whole, so the rule allows this one command line and nothing else. Correction (Phase 4 review):
+  the rule first ended in `""`, which means "no arguments" only as a Cmnd's whole argument list,
+  so after `member serve` it would have matched nothing. Unverified on a real host until Task 4.4.
 
 - **Why a fixed verb, not a rule over `member add` and `member reissue`:** their values are free
   text, so such a rule needs `*`, and sudoers' `*` matches spaces, so no such rule is narrow.
@@ -264,19 +266,33 @@ document. The local-team path uses the same, so the choice has one home on the s
 
 ### Phase 4: fit, docs, retirement
 
-- [ ] ⬜ **Task 4.1**: the R90 picker's "add a seat" and "recover" rows call this path (with Plan
+- [ ] 🚫 **Task 4.1**: the R90 picker's "add a seat" and "recover" rows call this path (with Plan
   00265 Task 4.2).
-- [ ] ⬜ **Task 4.2**: docs: `docs/agent-bus-cross-network.md` "A member on another machine" names the
+  **Blocked:** Plan 00265 Task 4.2 (the R90 picker and its detector) is not built; the picker's rows
+  call `Adder.Add`/`Adder.NewSeat` once it is. Review item (3) (Task 2.5) waits on the same.
+- [x] ✅ **Task 4.2**: docs: `docs/agent-bus-cross-network.md` "A member on another machine" names the
   verb first, replaces the password-sudo pipe with `member serve` and gives D1's sudoers rule as the
   serving host's to declare; `served_by` beside the `teamchat_teams` example; `docs/agent-bus.md`'s
   seats section; the `ccy-teams` usage text.
-- [ ] ⬜ **Task 4.3**: a row on #416 for this verb; R91's add half pointed at this plan in the Plan
+  Done: the docs' pipes are gone (a seat issued but not placed is recovered by the next add; the
+  code's own issued-not-placed message still prints a reissue pipe, review item 3); the rule's
+  `""` dropped (D1's correction); the docs
+  name that an older serving host without `member serve`'s `list` refuses every add over the route.
+  `TestDocsGiveTheSudoersRuleAndTheServeArgv` holds the docs to `SudoersRule` and the ssh argv
+  (red on the old docs, green on the new).
+- [ ] 🔄 **Task 4.3**: a row on #416 for this verb; R91's add half pointed at this plan in the Plan
   00265 register.
+  Done: R91's add half in the register. **Open:** the #416 row waits until this branch is on F44,
+  so its "exists today" column is true when written.
 - [ ] ⬜ **Task 4.4**: acceptance on the laptop against a real serving host whose IaC has declared
   D1's rule: a new seat of a remote team, and the live lost seat recovered; `acceptance.bash` in this
   folder, run through `meta-deploy.bash` on the machine it judges. Then the other repository's team
   is told to delete the two scripts.
-- [ ] ⬜ **Task 4.5**: `qa-reviewer` over the plan's full diff.
+  **Open (owner and host):** needs the serving host's IaC to declare the rule (checked there with
+  `sudo -n -l`), a laptop with the team declared `served_by`, and this branch deployed on both.
+- [ ] 🔄 **Task 4.5**: `qa-reviewer` over the plan's full diff.
+  A pass over the diff to Task 4.2: [261202-qa-review-phase4.md](subagent-reports/261202-qa-review-phase4.md),
+  every finding fixed (its disposition at the end). A last pass is due once Tasks 4.1 and 4.4 are done.
 
 ## Owner questions
 

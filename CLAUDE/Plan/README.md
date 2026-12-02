@@ -46,7 +46,7 @@ Use these Unicode icons in plan documents:
 
 - [00271-teamchat-linked-digest](00271-teamchat-linked-digest/) - In Progress. Issue #450: the coordinator skill's status digests to the human (done); `teamchat status` prints each room's id; `questions --digest` posts matrix.to permalinks in numbered parts; Lightning check and tracker option for the owner.
 
-- [00269-add-a-seat-from-its-own-checkout](00269-add-a-seat-from-its-own-checkout/) - In Progress (Phase 2 done: issue over the served_by route, the launch asks; Phase 3 next). Adding a seat is one owner step in the team's own checkout on the machine where it runs, even when the team is served elsewhere: issued over the owner's ssh and sudo, placed from memory, no seat number; an enrolled seat whose credential this machine lost is recovered by a reissue on the owner's word. Replaces another repository's two seat scripts.
+- [00269-add-a-seat-from-its-own-checkout](00269-add-a-seat-from-its-own-checkout/) - In Progress (Phases 2 and 3 and Task 4.2 done; Task 4.1 blocked on Plan 00265 Task 4.2; Task 4.4 acceptance on real hosts open). Adding a seat is one owner step in the team's own checkout on the machine where it runs, even when the team is served elsewhere: issued over the owner's ssh and sudo, placed from memory, no seat number; an enrolled seat whose credential this machine lost is recovered by a reissue on the owner's word. Replaces another repository's two seat scripts.
 
 - [00268-lightning-memory-leak](00268-lightning-memory-leak/) - In Progress (research done; laptop evidence next). Find and fix, upstream where it lives, the memory growth that took a busy team's Lightning to 84.7G and an oomd kill.
 
@@ -459,8 +459,6 @@ Use these Unicode icons in plan documents:
 - [00082-run-bash-github-accounts-none](Completed/00082-run-bash-github-accounts-none/) - Lets `run.bash` headless v1 provision with `RUN_BASH_GITHUB_ACCOUNTS=none`, which previously failed preflight as an unsupported follow-up. Merged as PR #33 (`68f1596f`); Phase 5's live proof came from Plan 00110's lab run, whose `vmtest` default provisions with `none` and asserts a clone in a guest with no GitHub identity.
 
 - [00076-bash-gate-coverage-hole-nonexecutable-scripts](Completed/00076-bash-gate-coverage-hole-nonexecutable-scripts/) - `qa-all.bash` reported 125 bash files OK against 152 in the repo: the other 27 were never opened, having neither a shell extension nor an execute bit, and hid 34 gating findings. Discovery now keys on the shebang, with a coverage assertion behind it. Task 4.5, found while closing and outside every success criterion, became Plan 00129.
-
-- [00125-ci-qa-gate-red-and-machine-dependent](Completed/00125-ci-qa-gate-red-and-machine-dependent/) - The `QA` workflow had been red for three weeks and `qa-all.bash` answered differently per machine; the docs gate now asks trackedness rather than existence, and a failing gate no longer aborts the suite.
 
 **Older completed plans** — everything beyond the most recent 30 — are in
 [Completed/README.md](Completed/README.md), moved there verbatim. The retention window

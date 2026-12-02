@@ -133,7 +133,8 @@ also matches `member add --team <t> --kind lxc --credential token --prefix ... -
 The first two words still fix the verb, but which credential and kind are issued would be held only
 by `teamchat-admin` refusing a duplicated flag, not by the rule. No `*` pattern is narrow here.
 
-So the rule names one fixed command line with no arguments (`member serve ""`), and the request
+So the rule names one fixed command line, `member serve` matched whole with no wildcard (not
+`member serve ""`: `""` means "no arguments" only as the whole argument list), and the request
 moves to stdin, where `member serve` checks it strictly: add, reissue or list; type podman or host;
 credential password. The "tiny fixed wrapper" is a verb of `teamchat-admin`, not a separate script,
 so it is typed, tested and installed with the verbs it calls (`/usr/local/sbin/teamchat-admin`,

@@ -114,47 +114,60 @@ pool without showing it. The seat takes no human text unless you add `--human-te
 default; a coordinator needs it). It prints `<N>@<team>`; launch with `ccy --teams <N>@<team>`.
 A bare `ccy --teams <team>` (or `cc --teams <team>`) with no free seat of its kind runs the same
 add and launches the new seat. A team
-whose homeserver is elsewhere is refused there; use the pipe below. `ccy-teams --help` has the
-detail. The model a seat starts on is set per team or per seat with `ccy-teams seats model`
+whose homeserver is elsewhere is added by the same command once it is declared `served_by`
+(below). `ccy-teams --help` has the detail. The model a seat starts on is set per team or per seat with `ccy-teams seats model`
 ([agent-bus.md](agent-bus.md)) on the machine that launches the seat, wherever the homeserver is.
 It is kept in that machine's seat store, not in the team's declaration, so a model set on one
 machine does not follow the team to another: set it again on each machine that launches seats.
 
 ## A member on another machine
 
-The credential is issued on the homeserver host and sent to the machine that will use it. Nothing
-ssh-es out of the homeserver host (its egress is DNS, NTP and web only): the ssh runs into it,
-from the member machine or from the issuing person's own machine, with their own keys and agent,
-and nothing runs as root over ssh. The sudo is a password sudo, its password given on the ssh's
-stdin with `sudo -S`: there is no tty (never `ssh -t`, which would put the document through a
-pty) and no NOPASSWD rule. `member add` reads no stdin, so the password line is all that goes in.
-
-Pull from the member machine:
-
-```
-read -rs pw; printf '%s\n' "$pw" | ssh <bus> sudo -S -p '' teamchat-admin member add ... --credential password | teamchat seat place-issued --checkout <dir>; unset pw
-```
-
-Relay from the issuing person's machine:
+The credential is issued on the homeserver host and placed on the machine that will use it. In
+the team's checkout on that machine, with the team declared `served_by` (below), the same
+`ccy-teams seats add <team> [--host]` does both (Plan 00269), as does a bare `ccy --teams <team>`
+or `cc --teams <team>` with no seat, after asking "Fetch a seat". Nothing ssh-es out of the
+homeserver host (its egress is DNS, NTP and web only): the verb ssh-es into it with the owner's
+own login, keys and agent, never `ssh -t` (which would put the document through a pty), checks
+the route (`teamchat-admin version`, no sudo) and the rule (`sudo -n -l`), and issues with one
+fixed command under `sudo -n`, which never asks a password:
 
 ```
-read -rs pw; printf '%s\n' "$pw" | ssh <bus> sudo -S -p '' teamchat-admin member add ... --credential password | ssh <member> teamchat seat place-issued --checkout <dir>; unset pw
+ssh -T <route> sudo -n /usr/local/sbin/teamchat-admin member serve
 ```
 
-A host `cc --teams` seat (Plan 00209 Task 5.1) is issued the same way, with
-`--prefix <repo>+<site>.host`, and placed with `--checkout` at the checkout `cc` is started in.
+`member serve` takes no argument. It reads one JSON request on stdin (an `add` with the next
+free number, a `reissue` of one handle, or a read-only `list`; podman or host seats, password
+credentials only, every other key refused) and answers on stdout. The verb places the answer in
+the checkout's pool from memory. For that one command line, the serving host's own IaC declares
+a NOPASSWD sudoers rule for the owner's existing login (`visudo -c` checked); this repository's
+plays install none:
 
-`<bus>` and `<member>` are entries in the issuing person's own ssh configuration; no hostname
-belongs in a declaration, a file of this repository or a handle. A sudoers rule for the verb is
-the homeserver host's own configuration to make or not; the play installs none. `seat place-issued` reads one issued
+```
+<owner-login> ALL=(root) NOPASSWD: /usr/local/sbin/teamchat-admin member serve
+```
+
+With no wildcard, sudo matches the arguments whole, so the rule allows that line and nothing
+else (do not add `""`: it means "no arguments" only as the whole argument list, and after
+`member serve` would match nothing). Without the rule the verb refuses (78), quoting it. A serving host older than `member serve`'s `list` refuses every
+add over the route, since the verb lists the checkout's seats first.
+
+A seat of this checkout that is enrolled on the team but whose credential no checkout on this
+machine holds is offered for recovery in words, never by number: a new credential, its history
+kept, anything still signed in with the old one signed out. Only on the owner's word; headless,
+the run refuses (78) and names the command that asks. A seat another checkout here holds is
+never offered.
+
+`<route>` is an entry in the owner's own ssh configuration; no hostname
+belongs in a declaration, a file of this repository or a handle. The verb places through
+`teamchat seat place-issued`'s checks, which a pipe can also reach: it reads one issued
 document on stdin, checks it, and places the seat in that machine's pool for the checkout: the
 password only in the pool, mode 0600. Nothing secret is in its arguments or its output. Run
 bare on a terminal, `teamchat-admin` shows an issued document on the terminal's alternate screen
 and clears it on Enter, so the password stays in no scrollback; piped it writes the plain line. A
 pool seat keeps a password, so it is issued with `--credential password`: `seat place-issued`
 refuses a bundle issued with `--credential token`, which is for an LXC guest seat that the lxc
-apply places itself. If the ssh step fails, the seat was issued but not placed on that machine:
-run the same pipe with `teamchat-admin member reissue --team <team> --handle <handle> --credential password` in place of `member add`, for the handle `member add` claimed.
+apply places itself. A seat issued but not placed is enrolled and held nowhere, so the next
+`ccy-teams seats add` in that checkout offers it for recovery.
 
 A seat is keyed on the homeserver's URL. The first bundle a checkout takes for a team records the
 team's server name and its canonical URL (`https`, lower-case host, explicit port); a later bundle
