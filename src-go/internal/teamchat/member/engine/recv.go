@@ -212,32 +212,43 @@ func (e *Engine) rejudgeAll(got map[key]fetched, names map[paths.TeamID]namer, c
 		if (f.err != nil && !gone) || h == nil || !eligible(h, nil) {
 			continue
 		}
-		var why string
+		var why, reason string
 		if gone {
-			why = "it can no longer be fetched (" + f.err.Error() + ")"
+			why, reason = "it can no longer be fetched ("+f.err.Error()+")", proto.ReasonGone
 		} else {
 			if e.forgeRecheck(h, k.id, f.v, names[k.team], c) {
 				continue
 			}
-			why = e.rejudge(h, k.id, f.v)
+			why, reason = e.rejudge(h, k.id, f.v)
 		}
 		if why == "" {
 			h.content[k.id] = f.v
 			continue
 		}
-		if s := c.of(h); s != nil {
-			i := slices.IndexFunc(s.Pending, func(it state.Pending) bool { return it.ID == k.id })
-			if i < 0 {
-				continue
-			}
-			left := s.Pending[i]
-			s.Pending = slices.Delete(s.Pending, i, i+1)
-			if floor, moved := raiseFloors(s, []state.Pending{left}); moved {
-				c.raised[h.id] = floor
-			}
-			e.logf("team %s: restored item %s dropped: %s", h.id, k.id, why)
-		}
+		e.dropRestored(h, k.id, why, reason, c)
 	}
+}
+
+// dropRestored takes restored item id out of h's copy, dropped at its rejudge for why, its drop
+// ledgered and bounced for reason (none for ""); a ledger that refuses keeps it pending.
+func (e *Engine) dropRestored(h *held, id, why, reason string, c *copies) {
+	s := c.of(h)
+	if s == nil {
+		return
+	}
+	i := slices.IndexFunc(s.Pending, func(it state.Pending) bool { return it.ID == id })
+	if i < 0 {
+		return
+	}
+	left := s.Pending[i]
+	if !e.loseRestored(h.id, s, left, reason) {
+		return
+	}
+	s.Pending = slices.Delete(s.Pending, i, i+1)
+	if floor, moved := raiseFloors(s, []state.Pending{left}); moved {
+		c.raised[h.id] = floor
+	}
+	e.logf("team %s: restored item %s dropped: %s", h.id, id, why)
 }
 
 // choose marks the candidates within the caps handed by ack, in their copies, and is their
@@ -254,6 +265,11 @@ func (e *Engine) choose(p plan, names map[paths.TeamID]namer, ack string, c *cop
 		}
 		s, i, r, ok := e.render(cand, names, c)
 		if !ok {
+			continue
+		}
+		if _, owes := s.Delivered(s.Pending[i], 0); owes && !s.OutgoingRoom(1) {
+			// Plan 00267 Task 4.1: its ack owes a delivered receipt the queue has no room for.
+			e.logf("team %s: item %s waits: the outgoing queue has no room for the receipt its ack would owe", cand.team, cand.id)
 			continue
 		}
 		line, err := records.Encode(r)
@@ -324,20 +340,46 @@ func unhanded(s *state.Store) int64 {
 	return n
 }
 
-// rejudge is why a re-fetched item no longer passes: its verdict, or its room's floor; "" when
-// it passes.
-func (e *Engine) rejudge(h *held, id string, v proto.Verdict) string {
+// rejudge is why a re-fetched item fails its second judgement, and the reason its sender is bounced for:
+// its verdict (a reason no bounce takes is `stale`), or its room's floor, which covers an item
+// already settled and bounces nothing; "" when it passes.
+func (e *Engine) rejudge(h *held, id string, v proto.Verdict) (string, string) {
 	if v.Outcome != proto.Deliver {
-		return "it no longer passes: " + v.Reason
+		reason := v.Reason
+		if !slices.Contains(proto.BounceReasons, reason) {
+			reason = proto.ReasonStale
+		}
+		return "it no longer passes: " + v.Reason, reason
 	}
 	i := slices.IndexFunc(h.store.Pending, func(it state.Pending) bool { return it.ID == id })
 	if i < 0 {
-		return ""
+		return "", ""
 	}
 	if floor, ok := h.store.Sync.Floor(h.store.Pending[i].Room); ok && floor.Covers(v.Event.OriginTs, id) {
-		return "it is not newer than its room's floor"
+		return "it is not newer than its room's floor", ""
 	}
-	return ""
+	return "", ""
+}
+
+// loseRestored records restored item p, dropped at its rejudge for reason, in the drop ledger of
+// copy s with the bounce its sender is owed (Plan 00267 C2); nothing for reason "". A bounce the
+// queue has no room for is withheld and logged; a ledger that refuses keeps the item pending,
+// false.
+func (e *Engine) loseRestored(t paths.TeamID, s *state.Store, p state.Pending, reason string) bool {
+	if reason == "" {
+		return true
+	}
+	d, bounces, lost := s.Lost(p, reason, e.cfg.Clock.WallMS())
+	if !lost {
+		return true
+	}
+	dw := &dropWriter{s: s, spill: true}
+	if err := dw.add(d, bounces); err != nil {
+		e.logf("team %s: restored item %s stays pending, its drop (%s) not recorded: %v", t, p.ID, reason, err)
+		return false
+	}
+	e.logWithheld(t, dw.withheld)
+	return true
 }
 
 // recv is LN4's recv: items handed and persisted, then their records, then more when items are
@@ -476,21 +518,29 @@ func (e *Engine) inbox(ctx context.Context, only *paths.TeamID, out RecordWriter
 // Ack delivers the items a recv handed by ack (B 2.4.4): out of pending and into the ledger,
 // one write per store. An ack for a removed team is ignored and recreates nothing (T2).
 func (e *Engine) Ack(ctx context.Context, ack string) error {
-	return e.settle(ctx, ack, func(s *state.Store, it state.Pending, now int64) bool {
+	return e.settle(ctx, ack, func(s *state.Store, it state.Pending, now int64) (bool, error) {
 		s.AddLedger(state.LedgerOf(it, now))
-		return true
+		if o, owed := s.Delivered(it, now); owed {
+			// The hand-out kept its room (choose), so a refusal here is a fault, refused loudly.
+			return true, s.AddOutgoing(o)
+		}
+		return true, nil
 	})
 }
 
 // Return gives the items a recv handed by ack back to pending, marked repeat (no ack in 10 s,
 // a closed connection, a failed write), one write per store.
 func (e *Engine) Return(ctx context.Context, ack string) error {
-	return e.settle(ctx, ack, func(_ *state.Store, _ state.Pending, _ int64) bool { return false })
+	return e.settle(ctx, ack, func(_ *state.Store, _ state.Pending, _ int64) (bool, error) { return false, nil })
 }
+
+// settleFunc is an ack's end for one item handed by it, in its store's copy: whether it leaves
+// pending (into the ledger) or stays, marked repeat; an error refuses the store's write.
+type settleFunc func(*state.Store, state.Pending, int64) (bool, error)
 
 // settle applies an ack's end to every held team's items handed by it: deliver says whether
 // an item leaves pending (into the ledger) or stays, marked repeat.
-func (e *Engine) settle(ctx context.Context, ack string, deliver func(*state.Store, state.Pending, int64) bool) error {
+func (e *Engine) settle(ctx context.Context, ack string, deliver settleFunc) error {
 	var errs []error
 	if err := e.do(ctx, func() {
 		now := e.cfg.Clock.WallMS()
@@ -517,15 +567,18 @@ func (e *Engine) settle(ctx context.Context, ack string, deliver func(*state.Sto
 // settleTeam is settle's one write of team id's store, the failpoint between two stores'
 // writes hit before it when an earlier store was written; it is whether it wrote, and whether
 // an item went back to pending.
-func (e *Engine) settleTeam(id paths.TeamID, ack string, now int64, wrote bool, deliver func(*state.Store, state.Pending, int64) bool) (bool, bool, error) {
+func (e *Engine) settleTeam(id paths.TeamID, ack string, now int64, wrote bool, deliver settleFunc) (bool, bool, error) {
 	var (
 		floor          state.Floor
 		moved, changed bool
 		back           bool
 	)
 	err := e.changeLocked(id, func(h *held, s *state.Store) (bool, error) {
-		var left []state.Pending
-		left, back = settleStore(h, s, ack, now, deliver)
+		left, gone, err := settleStore(h, s, ack, now, deliver)
+		if err != nil {
+			return false, err
+		}
+		back = gone
 		floor, moved = raiseFloors(s, left)
 		changed = len(left) > 0 || back
 		if changed && wrote {
@@ -543,8 +596,8 @@ func (e *Engine) settleTeam(id paths.TeamID, ack string, now int64, wrote bool, 
 }
 
 // settleStore is settle in one store's copy; it is the items that left pending, and whether
-// any went back to pending.
-func settleStore(h *held, s *state.Store, ack string, now int64, deliver func(*state.Store, state.Pending, int64) bool) ([]state.Pending, bool) {
+// any went back to pending. An item's error refuses the copy, and no item's content is let go.
+func settleStore(h *held, s *state.Store, ack string, now int64, deliver settleFunc) ([]state.Pending, bool, error) {
 	var left []state.Pending
 	back := false
 	// An item awaiting proof is handed to its delivery's nonce; only its proof settles it.
@@ -555,8 +608,11 @@ func settleStore(h *held, s *state.Store, ack string, now int64, deliver func(*s
 			kept = append(kept, it)
 			continue
 		}
-		if deliver(s, it, now) {
-			delete(h.content, it.ID)
+		leaves, err := deliver(s, it, now)
+		if err != nil {
+			return nil, false, err
+		}
+		if leaves {
 			left = append(left, it)
 			continue
 		}
@@ -565,7 +621,10 @@ func settleStore(h *held, s *state.Store, ack string, now int64, deliver func(*s
 		kept = append(kept, it)
 	}
 	s.Pending = kept
-	return left, back
+	for _, it := range left {
+		delete(h.content, it.ID)
+	}
+	return left, back, nil
 }
 
 // floorRaised tells t's team goroutine its store's main floor rose outside a sync answer, once

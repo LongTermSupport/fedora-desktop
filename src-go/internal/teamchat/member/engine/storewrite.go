@@ -232,7 +232,7 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 		)
 		now := e.cfg.Clock.WallMS()
 		out = e.changeLocked(b.Team, func(_ *held, s *state.Store) (bool, error) {
-			a, err := apply(s, b)
+			a, err := apply(s, b, now)
 			if err != nil {
 				return false, err
 			}
@@ -327,7 +327,7 @@ func (h *held) keepUncounted(b team.Batch) {
 }
 
 // apply is b in a copy of its store (Plan 00267 C2, C4).
-func apply(s *state.Store, b team.Batch) (applied, error) {
+func apply(s *state.Store, b team.Batch, now int64) (applied, error) {
 	added := map[string]proto.Verdict{}
 	var overflowed []string
 	if !b.Page {
@@ -374,13 +374,32 @@ func apply(s *state.Store, b team.Batch) (applied, error) {
 		}
 		known[it.Pending.ID] = true
 	}
-	// An item awaiting proof was shown already; its proof, not a redaction, settles it.
-	awaiting := awaitingIDs(s)
-	s.Pending = slices.DeleteFunc(s.Pending, func(p state.Pending) bool {
-		return slices.Contains(b.Redacts, p.ID) && !awaiting[p.ID]
-	})
+	if err := redact(s, b, dw, now); err != nil {
+		return applied{}, fmt.Errorf("engine: team %s: %w", b.Team, err)
+	}
 	ownedFloors(s)
 	return applied{added: added, overflowed: overflowed, withheld: dw.withheld}, nil
+}
+
+// redact takes the items b's admin redactions name out of pending, each a loss its sender is
+// bounced for, `redacted` (Plan 00267 C2). An item awaiting proof was shown already; its proof,
+// not a redaction, settles it.
+func redact(s *state.Store, b team.Batch, dw *dropWriter, now int64) error {
+	awaiting := awaitingIDs(s)
+	var gone []string
+	for _, p := range s.Pending {
+		if !slices.Contains(b.Redacts, p.ID) || awaiting[p.ID] {
+			continue
+		}
+		if d, bounces, lost := s.Lost(p, proto.ReasonRedacted, now); lost {
+			if err := dw.add(d, bounces); err != nil {
+				return err
+			}
+		}
+		gone = append(gone, p.ID)
+	}
+	s.Pending = slices.DeleteFunc(s.Pending, func(p state.Pending) bool { return slices.Contains(gone, p.ID) })
+	return nil
 }
 
 // applied is what a batch's apply did beyond the store: the items added, with their verdicts,
@@ -417,7 +436,7 @@ func (w *dropWriter) add(d state.Drop, bounces []state.Outgoing) error {
 	if slices.ContainsFunc(s.Drops, func(x state.Drop) bool { return x.ID == d.ID }) {
 		return nil
 	}
-	if w.spill && d.Bounce == state.BounceOwed && s.OutgoingFull() {
+	if w.spill && d.Bounce == state.BounceOwed && !s.OutgoingRoom(1) {
 		d.Bounce, bounces = state.BounceNone, nil
 		w.withheld = append(w.withheld, d)
 	}
@@ -428,7 +447,7 @@ func (w *dropWriter) add(d state.Drop, bounces []state.Outgoing) error {
 		if o.Of != d.ID {
 			continue
 		}
-		if err := s.AddOutgoing(o); err != nil {
+		if err := s.AddBounce(o); err != nil {
 			return err
 		}
 	}

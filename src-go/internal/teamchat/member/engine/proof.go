@@ -486,7 +486,7 @@ func (e *Engine) prove(s *state.Store, a state.Awaiting, wall int64) ([]state.Pe
 		if a.Written != state.WrittenYes {
 			s.AddLedger(ledgerOf(p, wall))
 		}
-		if err := receipt(s, p); err != nil {
+		if err := receipt(s, p, wall); err != nil {
 			return nil, err
 		}
 	}
@@ -497,13 +497,18 @@ func ledgerOf(p state.Pending, wall int64) state.Ledger {
 	return state.LedgerOf(p, wall)
 }
 
-// receipt queues p's read receipt when it is HUMAN (DV5). The queue keeps room for every proof
-// owed (state.ReceiptRoom, asked before a delivery goes), so a full one is refused, not lost.
-func receipt(s *state.Store, p state.Pending) error {
-	if p.Item != records.KindHuman {
-		return nil
+// receipt queues p's receipt at its proof at wall: its read receipt when it is HUMAN (DV5), else
+// the delivered receipt its agent sender is owed (Plan 00267 Task 4.1). Each queue keeps room
+// for every proof owed (state.ReceiptRoom, state.OutgoingRoom, asked before a delivery goes),
+// so a full one is refused, not lost.
+func receipt(s *state.Store, p state.Pending, wall int64) error {
+	if p.Item == records.KindHuman {
+		return s.AddReceipt(state.Receipt{ID: p.ID, Room: p.Room})
 	}
-	return s.AddReceipt(state.Receipt{ID: p.ID, Room: p.Room})
+	if o, owed := s.Delivered(p, wall); owed {
+		return s.AddOutgoing(o)
+	}
+	return nil
 }
 
 // declareMissing moves a due entry to missed in s: its items pending again, repeat and held from
@@ -542,7 +547,7 @@ func (e *Engine) findLate(s *state.Store, m state.Missed, wall int64) ([]state.P
 	left := takePending(s, ids)
 	for _, p := range left {
 		s.AddLedger(ledgerOf(p, wall))
-		if err := receipt(s, p); err != nil {
+		if err := receipt(s, p, wall); err != nil {
 			return nil, nil, err
 		}
 	}

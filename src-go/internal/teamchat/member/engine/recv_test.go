@@ -132,6 +132,51 @@ func TestAckDeliversAndReturnRepeats(t *testing.T) {
 	}
 }
 
+// Plan 00267 Task 4.1: an ack is the session reading the item through the verb, so the agent
+// item's sender is owed its delivered receipt in the ack's write; a return owes none, and a
+// HUMAN item's ack owes no receipt (m.read is its proof's).
+func TestAnAckOwesTheDeliveredReceipt(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	w.persist(ops, humanItem(ops, 1, 1, "hello"), peerItem(ops, 2, 2, "peer"))
+	d := w.done(wire.OpRecv, wire.TeamsArgs{})
+	check(t, w.e.Return(t.Context(), d.Ack))
+	outgoingIs(t, w.store(ops))
+	d = w.done(wire.OpRecv, wire.TeamsArgs{})
+	outgoingIs(t, w.store(ops))
+	check(t, w.e.Ack(t.Context(), d.Ack))
+	outgoingIs(t, w.store(ops), delivered(2, agent(ops, 2)))
+}
+
+// Plan 00267 Task 4.1: a recv hands out no agent item while the outgoing queue lacks room for
+// the delivered receipt its ack will owe, so an ack never finds the queue full; it says so.
+func TestARecvWaitsForRoomForTheDeliveredReceipt(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	check(t, w.e.change(t.Context(), ops, func(_ *held, s *state.Store) (bool, error) {
+		for i := 0; s.OutgoingRoom(1); i++ {
+			if err := s.AddOutgoing(state.Outgoing{Of: evID(100 + i), To: []string{agent(ops, 2)}, State: proto.ReceiptBounced, Reason: proto.ReasonVerb, AtMS: 1}); err != nil {
+				return false, err
+			}
+		}
+		return true, nil
+	}))
+	w.persist(ops, humanItem(ops, 1, 1, "hello"), peerItem(ops, 2, 2, "peer"))
+	d, out := w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{})
+	if out.kinds() != "human,more" && out.kinds() != "human" {
+		t.Fatalf("a recv with no room for the peer item's receipt showed %s", out.kinds())
+	}
+	check(t, w.e.Ack(t.Context(), d.Ack))
+	if s := w.store(ops); len(s.Pending) != 1 || s.Pending[0].ID != evID(2) || s.Pending[0].Handed != nil {
+		t.Fatalf("the peer item is not left pending: %+v", s.Pending)
+	}
+	if !strings.Contains(w.log.String(), evID(2)) || !strings.Contains(w.log.String(), "outgoing") {
+		t.Fatalf("no line says why the item waits: %s", w.log.String())
+	}
+}
+
 func TestAClosedConnectionReturnsTheItems(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
@@ -161,9 +206,12 @@ func TestARestoredItemIsJudgedAgain(t *testing.T) {
 	for name, tc := range map[string]struct {
 		verdict proto.Verdict
 		log     string
+		// bounce is the reason the drop is bounced for (Plan 00267 Task 4.1), "" for none: an
+		// item its room's floor covers was settled already, so its rejudge loses nothing.
+		bounce string
 	}{
-		"its verdict": {ignored, "no longer passes: redacted"},
-		"the floor":   {humanItem(ops, 1, 40, "").Verdict, "not newer than its room's floor"},
+		"its verdict": {ignored, "no longer passes: redacted", proto.ReasonRedacted},
+		"the floor":   {humanItem(ops, 1, 40, "").Verdict, "not newer than its room's floor", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, state.DeliverySocket)
@@ -185,8 +233,25 @@ func TestARestoredItemIsJudgedAgain(t *testing.T) {
 			if !strings.Contains(w.log.String(), tc.log) {
 				t.Fatalf("link.log = %q", w.log.String())
 			}
+			if tc.bounce == "" {
+				if s := w.store(ops); len(s.Drops) != 0 || len(s.Outgoing) != 0 {
+					t.Fatalf("a floor's rejudge ledgered %+v and owes %+v", s.Drops, s.Outgoing)
+				}
+				return
+			}
+			rejudgeBounced(t, w.store(ops), alice(ops), tc.bounce)
 		})
 	}
+}
+
+// rejudgeBounced fails unless s's ledger holds item 1 dropped at its rejudge for reason, its
+// sender from owed the bounce (Plan 00267 Task 4.1).
+func rejudgeBounced(t *testing.T, s state.Store, from, reason string) {
+	t.Helper()
+	if len(s.Drops) != 1 || s.Drops[0].ID != evID(1) || s.Drops[0].Reason != reason || s.Drops[0].Bounce != state.BounceOwed {
+		t.Fatalf("the drop ledger after the rejudge: %+v", s.Drops)
+	}
+	outgoingIs(t, s, state.Outgoing{Of: evID(1), To: []string{from}, State: proto.ReceiptBounced, Reason: reason})
 }
 
 func TestARefetchThatFailsKeepsTheItemPending(t *testing.T) {
@@ -234,6 +299,7 @@ func TestARestoredItemThatIsGoneIsDroppedAndHoldsNothing(t *testing.T) {
 	if !strings.Contains(w.log.String(), "restored item "+evID(1)+" dropped: it can no longer be fetched") {
 		t.Fatalf("link.log = %q", w.log.String())
 	}
+	rejudgeBounced(t, w.store(ops), alice(ops), proto.ReasonGone)
 }
 
 // A4 (B 2.3.2): an ack that leaves the store owing less raises the floor, to just below the

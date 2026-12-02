@@ -17,6 +17,18 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.294 — container 2.84.294
+
+- teamchat in the image owes an agent sender a `delivered` receipt when its item is proven in
+  the session's transcript (also at a late find) or acknowledged after `recv`, queued in the
+  same store write and posted in the reports room. A delivery or `recv` hand-out waits while
+  the receipt queue lacks room for the receipts its items will owe, and a bounce never takes
+  that room, so no receipt is lost (Plan 00267 Task 4.1).
+- teamchat in the image keeps an item lost after it was judged deliverable (the admin redacted
+  it, it would not render, or it failed its second judgement when read again) in the drop
+  ledger, its sender bounced `redacted`, `render`, `gone` or the verdict's reason, instead of
+  removing it with only a log line (Plan 00267 Task 4.1).
+
 ## 3.124.293 — container 2.84.293
 
 - teamchat in the image drops a ping held for a forge recheck that went stale while held (an

@@ -2,6 +2,7 @@ package state
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,13 +110,10 @@ func TestDropLedgerRefusesLoudlyWhenFull(t *testing.T) {
 func TestOutgoingQueue(t *testing.T) {
 	s := sampleStore(t)
 	for i := range capOutgoing {
-		if s.OutgoingFull() {
-			t.Fatalf("the queue reads full at %d of %d", i, capOutgoing)
-		}
 		check(t, s.AddOutgoing(bounceOf(i)))
 	}
-	if !s.OutgoingFull() {
-		t.Fatal("a queue at its cap does not read full")
+	if s.OutgoingRoom(1) {
+		t.Fatal("a queue at its cap has room")
 	}
 	check(t, s.AddOutgoing(bounceOf(3)))
 	if err := s.AddOutgoing(bounceOf(capOutgoing)); !errors.Is(err, ErrFull) {
@@ -190,4 +188,73 @@ func TestOutgoingTxnIsTheReceipts(t *testing.T) {
 			t.Errorf("%s has the same txn", name)
 		}
 	}
+}
+
+// TestDeliveredIsOwedToAnAgentSenderAlone is Task 4.1's delivered receipt: owed at a proof to
+// the agent that sent the item; never for a HUMAN item (its m.read is its receipt), a TIMEOUT
+// (the link made it), the admin's item (software) or this member's own.
+func TestDeliveredIsOwedToAnAgentSenderAlone(t *testing.T) {
+	s := NewStore(teamID(t), agentID, StoreRun{ID: runID(t)}, Gate{})
+	item := func(kind, from string) Pending {
+		return Pending{ID: eventID(7), Room: proto.PurposeMain, Item: kind, SentMS: 1, From: from}
+	}
+	o, owed := s.Delivered(item(records.KindPeer, otherID), 40)
+	want := Outgoing{Of: eventID(7), To: []string{otherID}, State: proto.ReceiptDelivered, AtMS: 40}
+	if !owed || o.Of != want.Of || !slices.Equal(o.To, want.To) || o.State != want.State || o.Reason != "" || o.AtMS != 40 {
+		t.Fatalf("a peer item's delivered receipt = %+v, %t; want %+v", o, owed, want)
+	}
+	if _, owed := s.Delivered(item(records.KindPing, otherID), 40); !owed {
+		t.Fatal("an agent's ping owes no delivered receipt")
+	}
+	for name, p := range map[string]Pending{
+		"human":   item(records.KindHuman, aliceID),
+		"timeout": item(records.KindTimeout, otherID),
+		"admin":   item(records.KindNotice, proto.AdminID(server)),
+		"own":     item(records.KindPeer, agentID),
+	} {
+		if o, owed := s.Delivered(p, 40); owed {
+			t.Errorf("%s: owes %+v", name, o)
+		}
+	}
+	check(t, s.AddOutgoing(o))
+	if _, err := s.encode(); err != nil {
+		t.Fatalf("a store owing a delivered receipt does not encode: %v", err)
+	}
+}
+
+// TestOutgoingRoomKeepsAReceiptForEveryProofOwed: the outgoing queue keeps room for a delivered
+// receipt for each agent item handed (to a delivery or a recv) or watched as missed, so a
+// delivery or hand-out that would leave a proof or an ack with no room is refused before it
+// goes, a bounce never takes that room, and a proof never finds the queue full.
+func TestOutgoingRoomKeepsAReceiptForEveryProofOwed(t *testing.T) {
+	s := NewStore(teamID(t), agentID, StoreRun{ID: runID(t)}, Gate{})
+	for i := range capOutgoing - 4 {
+		check(t, s.AddOutgoing(bounceOf(i)))
+	}
+	peer := func(n int, handed *string) Pending {
+		return Pending{ID: eventID(n), Room: proto.PurposeMain, Item: records.KindPeer, SentMS: 1, From: otherID, Handed: handed}
+	}
+	s.Pending = []Pending{
+		peer(9001, new("0badf00d")),
+		peer(9002, nil),
+		{ID: eventID(9003), Room: proto.PurposeMain, Item: records.KindHuman, SentMS: 1, From: aliceID, Handed: new("0badf00d")},
+		peer(9004, nil),
+		peer(9005, new("acc0ffee")),
+	}
+	s.Awaiting = []Awaiting{{Nonce: "0badf00d", IDs: []string{eventID(9001), eventID(9003)}, AtMS: 1, Written: WrittenYes}}
+	s.Missed = []Missed{{Nonce: "0badf00e", IDs: []string{eventID(9004)}, AtMS: 1}}
+	// Owed already: 9001 (handed to a delivery), 9004 (missed) and 9005 (a recv took it, and its
+	// ack owes the receipt); 9002 is not handed, and 9003 is HUMAN.
+	if !s.OutgoingRoom(1) || s.OutgoingRoom(2) {
+		t.Fatalf("with %d receipts queued and 3 owed: room for 1 %t, for 2 %t; want room for exactly 1",
+			len(s.Outgoing), s.OutgoingRoom(1), s.OutgoingRoom(2))
+	}
+	if !s.OutgoingRoom(0) {
+		t.Fatal("a delivery owing no receipt is refused")
+	}
+	check(t, s.AddBounce(bounceOf(capOutgoing)))
+	if err := s.AddBounce(bounceOf(capOutgoing + 1)); !errors.Is(err, ErrFull) {
+		t.Fatalf("a bounce into the room a proof is owed = %v", err)
+	}
+	check(t, s.AddOutgoing(bounceOf(capOutgoing+1)))
 }

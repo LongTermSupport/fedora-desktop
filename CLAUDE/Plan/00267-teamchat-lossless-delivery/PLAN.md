@@ -116,9 +116,24 @@ file and line.
 
 ### Phase 4: receipts at each point (C2)
 
-- [ ] ⬜ **Task 4.1**: delivered at the transcript proof and at `recv` + ack; held on each held
+- [ ] 🔄 **Task 4.1**: delivered at the transcript proof and at `recv` + ack; held on each held
   transition; bounced at each verdict and at the post-delivery loss points (render, rejudge,
-  removal, redaction); recorded for a recorded ack.
+  removal, redaction); recorded for a recorded ack. Bounced at each verdict is Phase 2's.
+  - [x] ✅ **4.1a delivered.** `state.Store.Delivered` owes an agent item's sender (not HUMAN,
+    whose m.read is its receipt; not a TIMEOUT, the admin's or its own) a `delivered` receipt,
+    queued in the proof's write (`prove`, `findLate`) and the ack's (`Ack`). The room is kept:
+    `OutgoingRoom` counts every agent item handed (to a delivery or a recv) or missed, a
+    delivery (`handTo`) and a `recv` hand-out (`choose`, which logs the wait) are refused
+    without it, and a bounce (`AddBounce`, the batch's and the forge recheck's) never takes it.
+  - [ ] ⬜ **4.1b held** on each held transition (C2's list, once per reason).
+  - [ ] 🔄 **4.1c bounced** at the post-delivery loss points. `state.Store.Lost` is the drop of a
+    pending item lost after its judge, its bounce owed to its sender as persisted (none for the
+    admin's or its own; a TIMEOUT is not ledgered). Done: redaction (`redact` in `apply`,
+    `redacted`), render (`unrendered`, both of a delivery's drop sites, `render`), rejudge
+    (`loseRestored`: `gone`, or the verdict's reason, `stale` for one no bounce takes; a
+    floor-covered item bounces nothing; closes Phase 3 open decision (f)). Left: removal (see
+    the open decision below).
+  - [ ] ⬜ **4.1d recorded** for a recorded ack or late answer (row 37).
 
 ### Phase 5: verbs and text (C5, C6, C7)
 
@@ -264,6 +279,24 @@ planned, not built; this phase builds it here and closes that task.
   rejudge" covers it. Review: `subagent-reports/261202-phase3e-qa-review.md` (findings 1, 2
   fixed: a held answer gone stale is dropped `stale` into the ledger and bounced, not lost;
   the delivery loop's recheck has its own test).
+
+## Open decisions (Phase 4)
+
+- **A removal loses what the store owes.** `Remove` (teams.go `drop`) deletes the team's store,
+  and with it its pending items and every receipt still queued in `outgoing` (bounces owed
+  included); a removed member may also no longer post in the reports room. Bouncing `removed`
+  needs either a final drain of `outgoing` (with the new bounces) before the store goes, bounded
+  like the removal's other steps, or accepting the loss and naming it in link.log. Open for the
+  owner; Task 4.1c's removal point waits on it.
+- **A post-delivery loss (render, rejudge, redaction) bounces the item's sender as persisted,**
+  without asking today's roster (a sender since removed is still bounced); a bounce the queue has
+  no room for is withheld and logged, as a forge recheck's is (render would only fail again, so
+  waiting for a drain would stall the delivery). Its drop is not counted in status's
+  `dropped_by` (as Phase 3 (b)).
+- **The receipt queue's room is reserved for proofs and acks.** `OutgoingRoom` counts every agent
+  item handed or missed (the admin's too, which owe none), so a full queue holds deliveries and
+  `recv` hand-outs of agent items back, and a batch's bounces cannot take that room (the batch
+  waits for a drain, or on an empty queue withholds as before).
 
 ## Success Criteria
 

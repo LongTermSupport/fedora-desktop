@@ -15,7 +15,10 @@ import (
 // held for the forge, and for one its room's floor covers, which the common rejudge settles.
 func (e *Engine) forgeRecheck(h *held, id string, v proto.Verdict, n namer, c *copies) bool {
 	i := slices.IndexFunc(h.store.Pending, func(p state.Pending) bool { return p.ID == id })
-	if i < 0 || !h.store.Pending[i].ForgeHeld() || v.Outcome == proto.Deliver && e.rejudge(h, id, v) != "" {
+	if i < 0 || !h.store.Pending[i].ForgeHeld() {
+		return false
+	}
+	if why, reason := e.rejudge(h, id, v); v.Outcome == proto.Deliver && why+reason != "" {
 		return false
 	}
 	if v.Outcome != proto.Deliver && v.Outcome != proto.Drop {

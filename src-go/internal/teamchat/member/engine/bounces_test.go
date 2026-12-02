@@ -32,6 +32,31 @@ func bouncedBatch(ops paths.TeamID, next string, from, to int) team.Batch {
 	return b
 }
 
+// Plan 00267 Task 4.1: the admin's redaction of a pending item is a loss its sender is bounced
+// for (`redacted`), the drop in the ledger in the batch's write; a HUMAN's too. An item awaiting
+// its proof is left to the proof, and one already settled owes nothing more.
+func TestARedactedItemIsBounced(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	w.persist(ops, humanItem(ops, 1, 1, "a"), peerItem(ops, 2, 2, "b"), peerItem(ops, 3, 3, "c"))
+	w.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Redacts: []string{evID(1), evID(2), evID(9)}})
+	s := w.store(ops)
+	if len(s.Pending) != 1 || s.Pending[0].ID != evID(3) {
+		t.Fatalf("pending after the redaction: %+v", s.Pending)
+	}
+	if len(s.Drops) != 2 || s.Drops[0].ID != evID(1) || s.Drops[1].ID != evID(2) ||
+		s.Drops[0].Reason != proto.ReasonRedacted || s.Drops[1].Bounce != state.BounceOwed || s.Drops[1].From != agent(ops, 2) {
+		t.Fatalf("the drop ledger after the redaction: %+v", s.Drops)
+	}
+	bounce := func(n int, to string) state.Outgoing {
+		return state.Outgoing{Of: evID(n), To: []string{to}, State: proto.ReceiptBounced, Reason: proto.ReasonRedacted}
+	}
+	outgoingIs(t, s, bounce(1, alice(ops)), bounce(2, agent(ops, 2)))
+	w.persistBatch(team.Batch{Team: ops, NextBatch: "s3", Redacts: []string{evID(2)}})
+	outgoingIs(t, w.store(ops), bounce(1, alice(ops)), bounce(2, agent(ops, 2)))
+}
+
 // Tasks 2.1 and 2.3 of Plan 00267: a batch's drops and their bounces are written with it, each
 // once though the batch is judged again; when the store cannot hold a bounce owed, the whole
 // batch is refused, loudly, and nothing of it is kept, so it is fetched and judged again.

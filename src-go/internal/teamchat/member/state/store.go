@@ -721,9 +721,8 @@ func (s *Store) AddReceipt(r Receipt) error { return grow(&s.Receipts, r, capRec
 func (s *Store) ReceiptRoom(n int) bool {
 	owed := 0
 	for _, p := range s.Pending {
-		missed := slices.ContainsFunc(s.Missed, func(m Missed) bool { return slices.Contains(m.IDs, p.ID) })
 		awaiting := p.Handed != nil && slices.ContainsFunc(s.Awaiting, func(a Awaiting) bool { return a.Nonce == *p.Handed })
-		if p.Item == records.KindHuman && (awaiting || missed) {
+		if p.Item == records.KindHuman && (awaiting || s.missed(p)) {
 			owed++
 		}
 	}
@@ -782,8 +781,62 @@ func (s *Store) AddOutgoing(o Outgoing) error {
 	return grow(&s.Outgoing, o, capOutgoing, "outgoing")
 }
 
-// OutgoingFull is whether the queue of owed receipts is at its cap.
-func (s *Store) OutgoingFull() bool { return len(s.Outgoing) >= capOutgoing }
+// Delivered is the delivered receipt pending item p owes at its proof, at atMS (Plan 00267 Task
+// 4.1), false for none.
+// A HUMAN item's receipt is its m.read, a TIMEOUT is the link's own, and the admin's items are
+// software's, so none of these owes one; nor does this member's own item.
+func (s *Store) Delivered(p Pending, atMS int64) (Outgoing, bool) {
+	if !agentItem(p) || p.From == s.UserID || p.From == proto.AdminID(paths.ServerName(s.Team)) {
+		return Outgoing{}, false
+	}
+	return Outgoing{Of: p.ID, To: []string{p.From}, State: proto.ReceiptDelivered, AtMS: atMS}, true
+}
+
+// Lost is the drop of pending item p, lost after the judge delivered it (Plan 00267 C2: render,
+// rejudge, removal, redaction), at atMS with reason, and the bounce its sender is owed: none for
+// the admin's item or this member's own. False for a TIMEOUT, which no sender sent.
+func (s *Store) Lost(p Pending, reason string, atMS int64) (Drop, []Outgoing, bool) {
+	if p.Item == records.KindTimeout {
+		return Drop{}, nil, false
+	}
+	d := Drop{ID: p.ID, Room: p.Room, From: p.From, SentMS: p.SentMS, Reason: reason, AtMS: atMS, Bounce: BounceNone}
+	if p.From == s.UserID || p.From == proto.AdminID(paths.ServerName(s.Team)) {
+		return d, nil, true
+	}
+	d.Bounce = BounceOwed
+	return d, []Outgoing{{Of: p.ID, To: []string{p.From}, State: proto.ReceiptBounced, Reason: reason, AtMS: atMS}}, true
+}
+
+// agentItem is whether p is an item an agent sent: neither HUMAN nor a TIMEOUT.
+func agentItem(p Pending) bool { return p.Item != records.KindHuman && p.Item != records.KindTimeout }
+
+// OutgoingRoom is whether the outgoing queue holds n more receipts beside the delivered receipt
+// each agent item handed (to a delivery or a recv) or watched as missed may owe at its proof or
+// ack. Every agent item is counted, the admin's too, which owes none: a reserve too large waits
+// for a drain, one too small would lose a receipt.
+func (s *Store) OutgoingRoom(n int) bool {
+	owed := 0
+	for _, p := range s.Pending {
+		if agentItem(p) && (p.Handed != nil || s.missed(p)) {
+			owed++
+		}
+	}
+	return len(s.Outgoing)+owed+n <= capOutgoing
+}
+
+// AddBounce queues a bounce, once, outside the room OutgoingRoom keeps for the receipts proofs
+// and acks owe; a queue without that room refuses it loudly.
+func (s *Store) AddBounce(o Outgoing) error {
+	if !slices.ContainsFunc(s.Outgoing, o.same) && !s.OutgoingRoom(1) {
+		return &FullError{List: "outgoing"}
+	}
+	return s.AddOutgoing(o)
+}
+
+// missed is whether p is in a delivery watched as missed.
+func (s *Store) missed(p Pending) bool {
+	return slices.ContainsFunc(s.Missed, func(m Missed) bool { return slices.Contains(m.IDs, p.ID) })
+}
 
 // OutgoingPosted takes the receipt o out of the queue once the homeserver has it, and a posted
 // bounce settles its drop; false when the queue held no such receipt.

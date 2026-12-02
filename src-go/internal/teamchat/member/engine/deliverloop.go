@@ -379,7 +379,10 @@ func (e *Engine) dropFailed(h *held, ids []string) {
 		moved bool
 	)
 	if err := e.changeLocked(h.id, func(_ *held, s *state.Store) (bool, error) {
-		left := takePending(s, ids)
+		left, err := e.unrendered(h.id, s, ids)
+		if err != nil {
+			return false, err
+		}
 		floor, moved = raiseFloors(s, left)
 		return len(left) > 0, nil
 	}); err != nil {
@@ -390,6 +393,25 @@ func (e *Engine) dropFailed(h *held, ids []string) {
 		e.floorRaised(h.id, floor)
 	}
 	e.countRender(h, ids)
+}
+
+// unrendered takes the items ids names out of pending in s, each a loss its sender is bounced
+// for, `render` (Plan 00267 C2), its drop in the ledger in the same write. A bounce the queue has
+// no room for is withheld and logged, as a forge recheck's is: a render failure would only fail
+// again, so waiting for a drain would stall the delivery.
+func (e *Engine) unrendered(t paths.TeamID, s *state.Store, ids []string) ([]state.Pending, error) {
+	left := takePending(s, ids)
+	dw := &dropWriter{s: s, spill: true}
+	now := e.cfg.Clock.WallMS()
+	for _, p := range left {
+		if d, bounces, lost := s.Lost(p, proto.ReasonRender, now); lost {
+			if err := dw.add(d, bounces); err != nil {
+				return nil, err
+			}
+		}
+	}
+	e.logWithheld(t, dw.withheld)
+	return left, nil
 }
 
 // connect dials the session's socket (step 5): a socket gone stops delivery until a hook tells
@@ -449,7 +471,11 @@ func (e *Engine) await(j *job, d dial, size int64) (bool, bool) {
 		moved bool
 	)
 	if err := e.changeLocked(j.id, func(_ *held, s *state.Store) (bool, error) {
-		floor, moved = raiseFloors(s, takePending(s, failed))
+		lost, err := e.unrendered(j.id, s, failed)
+		if err != nil {
+			return false, err
+		}
+		floor, moved = raiseFloors(s, lost)
 		if len(ids) == 0 {
 			return true, nil
 		}
@@ -474,11 +500,16 @@ func (e *Engine) await(j *job, d dial, size int64) (bool, bool) {
 }
 
 // handTo adds the awaiting entry a to s, its items handed to its nonce; refused, loudly, when the
-// read receipt queue has no room for the receipts their proofs will owe (Plan 00267 Task 2.3),
-// so the delivery waits for the queue to drain and no receipt is lost.
+// read receipt queue or the outgoing queue has no room for the receipts their proofs will owe
+// (Plan 00267 Tasks 2.3, 4.1), so the delivery waits for the queue to drain and no receipt is
+// lost.
 func handTo(s *state.Store, a state.Awaiting) error {
-	if n := humanCount(s, a.IDs); n > 0 && !s.ReceiptRoom(n) {
+	humans := humanCount(s, a.IDs)
+	if humans > 0 && !s.ReceiptRoom(humans) {
 		return &state.FullError{List: "receipts"}
+	}
+	if agents := len(a.IDs) - humans; agents > 0 && !s.OutgoingRoom(agents) {
+		return &state.FullError{List: "outgoing"}
 	}
 	if err := s.AddAwaiting(a); err != nil {
 		return err
