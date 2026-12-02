@@ -277,6 +277,33 @@ func wrapText(text string, width int) string {
 	return strings.Join(out, "\n")
 }
 
+// cardIndent is how far past its own indent a carried card line starts.
+const cardIndent = 2
+
+// wrapCard is a card (a row of several lines) with each line wider than width carried onto
+// further lines at its spaces, else between grapheme clusters, each carried line indented
+// cardIndent columns past the line it continues: nothing is left for fzf to cut.
+func wrapCard(card string, width int) string {
+	var out []string
+	for l := range strings.SplitSeq(card, "\n") {
+		if Width(l) <= width {
+			out = append(out, l)
+			continue
+		}
+		text := strings.TrimLeft(l, " ")
+		own := len(l) - len(text)
+		hang := min(own+cardIndent, max(width-1, 0)/2)
+		for i, w := range strings.Split(wrapText(text, width-hang), "\n") {
+			lead := hang
+			if i == 0 {
+				lead = min(own, hang)
+			}
+			out = append(out, strings.Repeat(" ", lead)+w)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // What a screen takes from the terminal's width before its header, in columns, measured on a
 // pseudo-terminal against fzf with the house frame: the framed picker loses RowChrome (its
 // margin, border, padding and fzf's pointer and marker columns) and two more; Picker.Choose has

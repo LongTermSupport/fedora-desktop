@@ -168,6 +168,9 @@ type App struct {
 	// Tokens judges a ccy record's --token as its launch would: the file it starts on and the
 	// usage left on it (restore --check and declare, fedora-desktop#283).
 	Tokens TokenReader
+	// Teams says which teams each session is a seat of, and its role in each: the picker's
+	// cards show them.
+	Teams Memberships
 
 	// Now is the clock. Pause waits d, or until a signal arrives on sig, and reports whether
 	// it was interrupted. Signals starts listening for INT and TERM and returns the channel
@@ -318,6 +321,9 @@ func (a *App) wireCloser() {
 func (a *App) wireTokens() {
 	if a.Tokens == nil {
 		a.Tokens = a.newLaunchTokens()
+	}
+	if a.Teams == nil {
+		a.Teams = seatStoreTeams{getenv: a.Getenv}
 	}
 }
 

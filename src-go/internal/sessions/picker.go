@@ -143,23 +143,27 @@ func (a *App) newPickState(ctx context.Context) *pickState {
 	st.header = ui.Header("Enter lists what can be done to the session   Ctrl-T take it over   Ctrl-X end it   Ctrl-N start a new one   Esc or q quit",
 		`"open elsewhere" is attached in another terminal: taking it over detaches that terminal and attaches this one; the session keeps running`,
 		`CPU: since the list last redrew ("-" until it has), 100% is one core`,
+		`"team-x: seat 1 (coordinator)": a team the session is a seat of, its seat there and its role in the team`,
 		`network, token, SSH key: what its container is on and was started with — "no container" and "-" mean nothing to ask`)
 	return st
 }
 
-// choose shows the rows and returns the one picked. Each row carries its index as a hidden tag,
-// so what is acted on is the row's data, never its text.
+// choose shows the sessions and returns the one picked. Each session is a card of one fact a
+// line (its teams and roles among them), wrapped to the window and never cut, however long its
+// name. Each carries its index as a hidden tag, so what is acted on is the row's data, never its
+// text.
 func (a *App) choose(ctx context.Context, st *pickState, rows []tableRow) (ui.Picked, error) {
 	home := a.Getenv("HOME")
+	rows = a.withTeams(rows)
 	texts := make([]string, len(rows))
 	tags := make([]string, len(rows))
 	menus := make([]ui.Menu, len(rows))
 	for i, r := range rows {
-		texts[i], tags[i], menus[i] = r.text(home), strconv.Itoa(i), sessionMenu(r)
+		texts[i], tags[i], menus[i] = r.card(home), strconv.Itoa(i), sessionMenu(r)
 	}
 	picked, err := a.Picker.Pick(ctx, st.heading(len(rows)), ui.PickSpec{
 		Title: "CCY sessions", Header: st.header, Rows: texts, Tags: tags,
-		Actions: []ui.Action{st.newAction}, Menus: menus,
+		Actions: []ui.Action{st.newAction}, Menus: menus, Cards: true,
 	})
 	return picked, err
 }
@@ -199,8 +203,10 @@ func sessionMenu(r tableRow) ui.Menu {
 		ui.Action{ID: actClose, Label: "Close it: /compact, then /exit (it ends cleanly, and its next resume starts small)"},
 		ui.Action{ID: actCloseOnly, Label: "Close it without compacting: /exit only"},
 		ui.Action{ID: actEnd, Label: "End it, and everything running in it", Key: "ctrl-x"})
+	// The frame's label is never wrapped, so it does not carry the name, which may be wider than
+	// the window; the heading and the header, which wrap, name the session.
 	return ui.Menu{
-		Title:   r.Name,
+		Title:   "Session",
 		Header:  ui.Header("Enter choose   Esc or q back to the list", r.Name+": what to do"),
 		Actions: acts,
 		Heading: ui.Here(sessionsCrumb, r.Name).About("session " + r.Name + " · " + state),

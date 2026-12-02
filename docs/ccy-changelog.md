@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.93 — container 2.84.100
+
+- ccy-sessions: the picker shows each session as a card of one fact a line (its name; attach
+  state, CPU and directory; each team it is a seat of, its seat and its role there, from the
+  session's teamchat membership record; network, token and SSH key), wrapped to the window, so
+  nothing is cut with fzf's `··` however long the name or narrow the terminal. The help lines
+  and a session's menu wrap the same way (#485). No image change.
+
 ## 3.124.91 — container 2.84.100
 
 - teamchat: `questions --digest` checks every part's limits (the hour's reports, the duplicate

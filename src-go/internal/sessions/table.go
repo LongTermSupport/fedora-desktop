@@ -19,6 +19,10 @@ type tableRow struct {
 	Token    string
 	Keys     string
 	CPU      string
+	// Teams is each team the session is a seat of, and TeamsErr why they could not be read; the
+	// picker reads them (withTeams), the table does not.
+	Teams    []TeamSeat
+	TeamsErr string
 }
 
 // elsewhere says whether another terminal is on the session. The picker acts on this, never

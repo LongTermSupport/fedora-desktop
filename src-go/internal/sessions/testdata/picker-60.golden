@@ -1,0 +1,39 @@
+header:
+Sessions
+2 running · ~/proj is not a project folder
+──────────────────────────────────────────
+↑↓ choose   Enter lists what can be done to
+the session   Ctrl-T take it over   Ctrl-X
+end it   Ctrl-N start a new one   Esc or q
+quit
+"open elsewhere" is attached in another
+terminal: taking it over detaches that
+terminal and attaches this one; the session
+keeps running
+CPU: since the list last redrew ("-" until it
+has), 100% is one core
+"team-x: seat 1 (coordinator)": a team the
+session is a seat of, its seat there and its
+role in the team
+network, token, SSH key: what its container
+is on and was started with — "no container"
+and "-" mean nothing to ask
+cards:
+session-a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  xxxxxxxxxxxxxx-seat-one
+  open elsewhere · CPU - · ~/src/project-a
+  team-x: seat 1 (coordinator)
+  team-y: seat 2 (worker)
+  network net-a · token token-a ·
+    SSH key key-a
+
+session-b
+  detached · CPU - · /srv/other dir
+  in no team
+  network no container · token - · SSH key -
+
+Start a new ccy session here: unavailable,
+  ~/proj is not a project folder (no git
+  repository)   (Ctrl-N)
+
+Exit
