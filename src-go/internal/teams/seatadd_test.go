@@ -12,6 +12,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatadd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
@@ -63,6 +64,16 @@ func (f *fakeIssuer) Issue(_ context.Context, is seatadd.Issue) ([]byte, error) 
 		return nil, errors.New("no seat 1 under " + is.Prefix.String())
 	}
 	return json.Marshal(map[string]string{"handle": h.String()})
+}
+
+// Reissue is never reached here: the list names no seat to recover.
+func (f *fakeIssuer) Reissue(context.Context, paths.TeamID, proto.Handle) ([]byte, error) {
+	return nil, errors.New("no seat was offered to recover")
+}
+
+// List answers no seat under the prefix asked, so nothing is lost.
+func (f *fakeIssuer) List(_ context.Context, team paths.TeamID, pre proto.Prefix) ([]byte, error) {
+	return json.Marshal(map[string]any{"v": 1, "team": team.String(), "prefix": pre.String(), "members": []any{}})
 }
 
 // Register R5, through the App: a bare `choose-teams --type=podman <team>` on a teamchat team

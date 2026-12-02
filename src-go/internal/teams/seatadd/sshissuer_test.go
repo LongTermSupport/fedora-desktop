@@ -3,6 +3,7 @@ package seatadd
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"slices"
@@ -23,11 +24,15 @@ var (
 )
 
 // sshWorld is a serving host reached over a fake ssh: the route check and the rule probe pass,
-// and member serve answers seat 1 under the podman prefix unless serve is set.
+// and member serve's add answers seat 1 under the podman prefix unless serve is set; its list
+// answers list (an empty list for the prefix asked when unset), its reissue the handle's issued
+// answer. request is the last add's, requests every request's.
 type sshWorld struct {
-	fake    *execx.Fake
-	request []byte
-	serve   func(req []byte) (execx.Result, error)
+	fake     *execx.Fake
+	request  []byte
+	requests [][]byte
+	list     string
+	serve    func(req []byte) (execx.Result, error)
 }
 
 func newSSHWorld(t *testing.T) *sshWorld {
@@ -42,6 +47,19 @@ func newSSHWorld(t *testing.T) *sshWorld {
 		req, err := io.ReadAll(c.Stdin)
 		if err != nil {
 			return execx.Result{}, err
+		}
+		w.requests = append(w.requests, req)
+		var asked struct{ Op, Team, Prefix, Handle string }
+		if err := json.Unmarshal(req, &asked); err != nil {
+			return execx.Result{}, err
+		}
+		switch {
+		case asked.Op == "list" && w.list != "":
+			return execx.Result{Stdout: []byte(w.list + "\n")}, nil
+		case asked.Op == "list":
+			return execx.Result{Stdout: []byte(`{"v":1,"team":"` + asked.Team + `","prefix":"` + asked.Prefix + `","members":[]}` + "\n")}, nil
+		case asked.Op == "reissue":
+			return execx.Result{Stdout: []byte(issuedAnswer(asked.Handle) + "\n")}, nil
 		}
 		w.request = req
 		if w.serve != nil {
@@ -63,7 +81,7 @@ func mustPrefix(t *testing.T, s string) proto.Prefix {
 
 func (w *sshWorld) issueAs(t *testing.T, is Issue) ([]byte, error) {
 	t.Helper()
-	return SSHIssuer{Runner: w.fake, Route: route}.Issue(context.Background(), is)
+	return (&SSHIssuer{Runner: w.fake, Route: route}).Issue(context.Background(), is)
 }
 
 func (w *sshWorld) issue(t *testing.T) ([]byte, error) {

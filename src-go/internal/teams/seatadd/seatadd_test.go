@@ -32,7 +32,9 @@ func issuedAnswer(handle string) string {
 
 // fakeSudo answers each Capture from first while it lasts (one answer per call), then res and
 // captureErr; with no res set, it answers the issue of seat chosen (default 1) under the
-// prefix asked. argv is the last call's, calls every call's.
+// prefix asked. argv is the last add's, calls every add's. member list and member reissue are
+// answered apart: list by listDoc (an empty list for the prefix asked when unset) and listErr,
+// reissue by reissueRes and reissueErr (the handle's issued answer when unset).
 type fakeSudo struct {
 	readyErr   error
 	res        execx.Result
@@ -42,6 +44,17 @@ type fakeSudo struct {
 	readied    bool
 	argv       []string
 	calls      [][]string
+	listDoc    string
+	listErr    error
+	lists      [][]string
+	reissueRes execx.Result
+	reissueErr error
+	reissues   [][]string
+}
+
+// argAfter is the value after flag in argv.
+func argAfter(argv []string, flag string) string {
+	return argv[slices.Index(argv, flag)+1]
 }
 
 // chosenHandle is the handle the fake serving side chose for argv's prefix.
@@ -64,6 +77,21 @@ func (s *fakeSudo) Ready(context.Context, string) error {
 }
 
 func (s *fakeSudo) Capture(_ context.Context, argv ...string) (execx.Result, error) {
+	switch argv[2] {
+	case "list":
+		s.lists = append(s.lists, argv)
+		doc := s.listDoc
+		if doc == "" {
+			doc = `{"v":1,"team":"` + argAfter(argv, "--team") + `","prefix":"` + argAfter(argv, "--prefix") + `","members":[]}`
+		}
+		return execx.Result{Stdout: []byte(doc + "\n")}, s.listErr
+	case "reissue":
+		s.reissues = append(s.reissues, argv)
+		if s.reissueRes.Stdout == nil && s.reissueErr == nil {
+			return execx.Result{Stdout: []byte(issuedAnswer(argAfter(argv, "--handle")) + "\n")}, nil
+		}
+		return s.reissueRes, s.reissueErr
+	}
 	s.argv = argv
 	s.calls = append(s.calls, argv)
 	if len(s.first) > 0 {
@@ -381,8 +409,8 @@ func TestAddIssuesOverTheDeclaredRoute(t *testing.T) {
 	if w.sudo.readied || w.sudo.argv != nil {
 		t.Error("local sudo was used for a team served elsewhere")
 	}
-	if n := len(w.remote.fake.Calls()); n != 3 {
-		t.Errorf("%d ssh commands, want the check, the probe and the issue", n)
+	if n := len(w.remote.fake.Calls()); n != 4 {
+		t.Errorf("%d ssh commands, want the check, the probe, the list and the issue (one check for both)", n)
 	}
 	if !bytes.Contains(w.placed, []byte(answerMark)) {
 		t.Errorf("the answer was not placed: %q", w.placed)
@@ -488,6 +516,12 @@ func TestAddDoesNotAskAgainOnARefusal(t *testing.T) {
 		}
 		if len(w.sudo.calls) != 1 || w.placed != nil {
 			t.Errorf("%s: %d issues, placed %q; want one and nothing placed", name, len(w.sudo.calls), w.placed)
+		}
+		// S28: a failure whose document holds a bundle was issued; it is never "nothing was issued".
+		issued := strings.Contains(w.err.String(), "a seat of team alpha was issued for this checkout but could not be placed here") &&
+			strings.Contains(w.err.String(), "Run ccy-teams seats add alpha again; it offers to recover that seat")
+		if bundled := name == "a bundle beside it"; issued != bundled || bundled == strings.Contains(w.err.String(), "nothing was issued") {
+			t.Errorf("%s: stderr does not say whether the seat was issued:\n%s", name, w.err.String())
 		}
 		w.noSecretShown()
 	}

@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phase 2 and Task 3.1 done; Task 3.2 in progress, its classification built; open: decision 3.1-a, member list's last login is null)
+**Status**: In Progress (Phases 2 and 3 done, but a new seat issued and not placed still names the reissue pipe until R90's detector is red on it (Task 2.5, review item 3); Phase 4 next; open: decision 3.1-a, member list's last login is null)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -244,17 +244,23 @@ document. The local-team path uses the same, so the choice has one home on the s
   status record's `members` through `status.Member`) or a new child op. That widens the child's
   answer, so it is left for the owner. Until it is decided, Task 3.2's question cannot give a
   last sign-in, and must not say "never signed in" for a null.
-- [ ] ⬜ **Task 3.2**: the lost-seat classification and the owner's question (D4), test first over a
+- [x] ✅ **Task 3.2**: the lost-seat classification and the owner's question (D4), test first over a
   fake roster and the fake pools of two checkouts; a seat another checkout holds is never offered.
-  In progress. Done: the classification (`seatadd/lost.go`): `enrolledListed` reads `member list`'s document (refusing another version, team, prefix or a handle outside it) and
-  `lostHere` keeps the enrolled handles no checkout's pool on this machine holds. A seat a
-  session holds keeps its pool record (`PoolSeat.Held`), so the pools alone say what this
-  machine holds; an unreadable pool is an error, never "none held". Decision: a seat being placed
-  (its claim directory) is held, never offered for reissue. Left: the `Lister` seam
-  (`SSHIssuer` sending `list`, `SudoIssuer` running `member list`), S31's question and S33's
-  headless refusal in `Add` and `NewSeat`, and review items (2) and (3) below (S28's words).
-- [ ] ⬜ **Task 3.3**: the reissue run: `member serve`'s `reissue` over the route, placed; the old
+  Done: the classification (`seatadd/lost.go`): `enrolledListed` reads `member list`'s document
+  (refusing another version, team, prefix or a handle outside it) and `lostHere` keeps the
+  enrolled handles no checkout's pool on this machine holds. A seat a session holds keeps its pool
+  record (`PoolSeat.Held`), so the pools alone say what this machine holds; an unreadable pool is
+  an error, never "none held". Decision: a seat being placed (its claim directory) is held, never
+  offered for reissue. `Issuer` gains `List` and `Reissue` (`SudoIssuer` through the same sudo,
+  `SSHIssuer` as member serve's `list` and `reissue`, the route checked once per run). `Add`, and
+  so `NewSeat`, lists first; with a lost seat it asks S31's question at a terminal (`flow.Here`
+  crumbs, or the launch's) or refuses 78 headless in S33's words. Decision: a list that fails or
+  is not this checkout's stops the add before any issue. Review item (2) done: a failure holding
+  a bundle says S28's words. Item (3) stays open with Task 2.5's (R90's detector).
+- [x] ✅ **Task 3.3**: the reissue run: `member serve`'s `reissue` over the route, placed; the old
   pool record, if any, quarantined by `Place` as today.
+  Done with Task 3.2: "Recover" reissues the chosen handle and places it; an answer for another
+  handle, a refusal or a failed placement is 1, the last in S28's words.
 
 ### Phase 4: fit, docs, retirement
 
@@ -344,3 +350,5 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
   `member serve`'s `list` runs it, carry-gated. Open: decision 3.1-a (`last_login_ms` is null).
 - Task 3.2, first part: S30's classification (`seatadd.enrolledListed`, `seatadd.lostHere`) over
   every checkout's pool on this machine.
+- Tasks 3.2 and 3.3: the list, S31's question, S33's headless refusal and the reissue run in
+  `Adder.Add` (`seatadd/lost.go`); review item (2) done, (3) open with Task 2.5's.

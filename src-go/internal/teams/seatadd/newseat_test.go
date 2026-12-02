@@ -59,8 +59,8 @@ func TestNewSeatAsksBeforeFetchingFromTheServingHost(t *testing.T) {
 	if crumbs := w.heading[0].Crumbs; !slices.Equal(crumbs, []string{"New session", "Team alpha"}) {
 		t.Errorf("heading %q", crumbs)
 	}
-	if n := len(w.remote.fake.Calls()); n != 3 {
-		t.Errorf("%d ssh commands", n)
+	if n := len(w.remote.fake.Calls()); n != 4 {
+		t.Errorf("%d ssh commands, want the check, the probe, the list and the issue", n)
 	}
 }
 

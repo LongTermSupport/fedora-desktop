@@ -21,8 +21,12 @@
 // password, is kept in memory and handed to placeissued.Place for the checkout's pool, so it
 // never reaches a screen, a file outside the pool, or argv (C13). A team removed or declared and
 // not installed is refused (78, register R59), and so is one with neither a record nor an entry
-// (S11), naming the served_by entry to add. A seat issued but not placed names the reissue pipe
-// for its handle (Plan 00269 Task 3.2 replaces it with the recovery in words). The allocation lock is taken by the placement,
+// (S11), naming the served_by entry to add. Before issuing, the issuer lists the seats under the
+// prefix (member list, S29); an enrolled seat no pool on this machine holds is lost (S30, lost.go)
+// and is offered at a terminal, in words, to be given a new credential (member reissue) and
+// placed, or passed over for a new seat (S31, S32); headless, a lost seat is refused 78 (S33). A
+// new seat issued but not placed still names the reissue pipe for its handle, until R90's
+// detector (Plan 00265 Task 4.2) is red on it. The allocation lock is taken by the placement,
 // not across the issue as C 3.7.3 draws it. A refusal by the handle's state is read from the
 // document's error object (Refused), never its words.
 package seatadd
@@ -85,10 +89,13 @@ type Issue struct {
 	HumanText bool
 }
 
-// Issuer issues a seat and answers member add's document, which holds the seat's password and
-// must reach no stream.
+// Issuer issues a seat, gives a seat a new credential, and lists the seats under a prefix. Issue
+// and Reissue answer member add's and member reissue's documents, which hold the seat's password
+// and must reach no stream; List answers member list's (S29), which holds nothing secret.
 type Issuer interface {
 	Issue(ctx context.Context, is Issue) ([]byte, error)
+	Reissue(ctx context.Context, team paths.TeamID, handle proto.Handle) ([]byte, error)
+	List(ctx context.Context, team paths.TeamID, pre proto.Prefix) ([]byte, error)
 }
 
 // Sudo is the part of internal/sudo SudoIssuer uses: the credential made ready on the terminal,
@@ -103,26 +110,70 @@ type SudoIssuer struct{ Sudo Sudo }
 
 // Issue runs member add for is and answers its stdout; a failure carries its stderr only.
 func (s SudoIssuer) Issue(ctx context.Context, is Issue) ([]byte, error) {
-	if err := s.Sudo.Ready(ctx, "Issuing the seat runs teamchat-admin member add as root."); err != nil {
-		return nil, fmt.Errorf("nothing was issued: sudo is not ready (%w)", err)
-	}
 	argv := []string{paths.AdminBinaryPath, "member", "add", "--team", is.Team.String(), "--prefix", is.Prefix.String(), "--seat", "next"}
 	if len(is.Avoid) > 0 {
 		argv = append(argv, "--avoid", strings.Join(is.Avoid, ","))
 	}
 	argv = append(argv, "--kind", is.Prefix.Type, "--human-text", strconv.FormatBool(is.HumanText), "--credential", "password")
+	return s.root(ctx, is.Team, "Issuing the seat runs teamchat-admin member add as root.", opIssue, argv)
+}
+
+// Reissue runs member reissue of handle with a password and answers its stdout.
+func (s SudoIssuer) Reissue(ctx context.Context, team paths.TeamID, handle proto.Handle) ([]byte, error) {
+	return s.root(ctx, team, "Giving the seat a new credential runs teamchat-admin member reissue as root.", opReissue,
+		[]string{paths.AdminBinaryPath, "member", "reissue", "--team", team.String(), "--handle", handle.String(), "--credential", "password"})
+}
+
+// List runs member list of pre and answers its document.
+func (s SudoIssuer) List(ctx context.Context, team paths.TeamID, pre proto.Prefix) ([]byte, error) {
+	return s.root(ctx, team, "Listing the team's seats runs teamchat-admin member list as root.", opList,
+		[]string{paths.AdminBinaryPath, "member", "list", "--team", team.String(), "--prefix", pre.String()})
+}
+
+// op is one of the issuer's three runs, by what a failure of it says was not done.
+type op string
+
+const (
+	opIssue   op = "nothing was issued"
+	opReissue op = "no new credential was given"
+	opList    op = "nothing was listed"
+)
+
+// root runs argv through password sudo, answering its stdout.
+func (s SudoIssuer) root(ctx context.Context, team paths.TeamID, why string, o op, argv []string) ([]byte, error) {
+	if err := s.Sudo.Ready(ctx, why); err != nil {
+		return nil, fmt.Errorf("%s: sudo is not ready (%w)", o, err)
+	}
 	res, err := s.Sudo.Capture(ctx, argv...)
 	if err != nil {
-		refusal := RefusalOf(res.Stdout)
-		clear(res.Stdout)
-		err = fmt.Errorf("nothing was issued: sudo %s failed (%w): %s", strings.Join(argv, " "), err, strings.TrimSpace(string(res.Stderr)))
-		if refusal != nil {
-			refusal.err = err
-			return nil, refusal
-		}
-		return nil, err
+		return nil, failed(team, res.Stdout, o, fmt.Sprintf("sudo %s failed (%v): %s", strings.Join(argv, " "), err, strings.TrimSpace(string(res.Stderr))))
 	}
 	return res.Stdout, nil
+}
+
+// failed is the error of a teamchat-admin run o that failed for cause, its stdout cleared. A
+// stdout holding a bundle was issued (an issue whose status refresh failed after it), so it is
+// S28's issued-but-not-placed, never "nothing was issued"; else a state refusal is read from its
+// error object (Refused).
+func failed(team paths.TeamID, stdout []byte, o op, cause string) error {
+	issued := bytes.Contains(stdout, []byte(`"bundle"`))
+	refusal := RefusalOf(stdout)
+	clear(stdout)
+	if issued {
+		return notPlaced(team, errors.New(cause))
+	}
+	err := errors.New(string(o) + ": " + cause)
+	if refusal != nil {
+		refusal.err = err
+		return refusal
+	}
+	return err
+}
+
+// notPlaced is S28's refusal of a seat issued (or given a new credential) for this checkout but
+// not placed here; the next run finds it lost and offers to recover it.
+func notPlaced(team paths.TeamID, cause error) error {
+	return fmt.Errorf("a seat of team %s was issued for this checkout but could not be placed here: %w. Run ccy-teams seats add %s again; it offers to recover that seat", team, cause, team)
 }
 
 // Refused is member add's refusal by the roster state of the handle it was asked for, read from
@@ -198,6 +249,9 @@ type Adder struct {
 	Pick func(ctx context.Context, h ui.Heading, s ui.PickSpec) (ui.Picked, error)
 	// Note says progress to a person; nil says nothing.
 	Note func(string)
+
+	// launch is an add for a launch (NewSeat): its question has the launch's heading.
+	launch bool
 }
 
 // Add derives the seat's handle, issues it and places it in the checkout's pool. ErrNotHere is a
@@ -219,25 +273,35 @@ func (a *Adder) Add(ctx context.Context, r Request) (Added, error) {
 	if err != nil {
 		return Added{}, err
 	}
-	avoid := seatParts(pool)
-	a.note("Issuing a new seat of team " + r.Team.String() + " " + on + "...")
-	doc, err := issuer.Issue(ctx, Issue{Team: r.Team, Prefix: pre, Avoid: avoid, HumanText: r.HumanText})
+	lost, err := a.lost(ctx, issuer, store, r.Team, pre)
 	if err != nil {
 		return Added{}, err
 	}
-	defer clear(doc)
-	handle, err := issuedHandle(doc, pre, avoid)
+	handle, recovering, err := a.chooseLost(ctx, r.Team, lost)
 	if err != nil {
 		return Added{}, err
 	}
-	a.note("Placing it in this checkout...")
-	placed, err := a.Place(ctx, placeissued.OS(state, a.Getenv("XDG_RUNTIME_DIR"), key), bytes.NewReader(doc))
-	if err == nil && placed.Seat.String() != handle.String() {
-		err = fmt.Errorf("member add answered seat %s, not %s", placed.Seat, handle)
-	}
-	if err != nil {
-		return Added{}, fmt.Errorf("seat %s was issued but not placed: %w. Place it again with: sudo %s member reissue --team %s --handle %s --credential password | teamchat seat place-issued --checkout %s",
-			handle, err, paths.AdminBinaryPath, r.Team, handle, shellword.Quote(r.Checkout))
+	deps := placeissued.OS(state, a.Getenv("XDG_RUNTIME_DIR"), key)
+	if recovering {
+		a.note("Giving a seat of team " + r.Team.String() + " a new credential " + on + "...")
+		if err := a.reissue(ctx, issuer, r.Team, handle, deps); err != nil {
+			return Added{}, err
+		}
+	} else {
+		avoid := seatParts(pool)
+		a.note("Issuing a new seat of team " + r.Team.String() + " " + on + "...")
+		doc, err := issuer.Issue(ctx, Issue{Team: r.Team, Prefix: pre, Avoid: avoid, HumanText: r.HumanText})
+		if err != nil {
+			return Added{}, err
+		}
+		defer clear(doc)
+		if handle, err = issuedHandle(doc, pre, avoid); err != nil {
+			return Added{}, err
+		}
+		if err := a.place(ctx, deps, doc, handle); err != nil {
+			return Added{}, fmt.Errorf("seat %s was issued but not placed: %w. Place it again with: sudo %s member reissue --team %s --handle %s --credential password | teamchat seat place-issued --checkout %s",
+				handle, err, paths.AdminBinaryPath, r.Team, handle, shellword.Quote(r.Checkout))
+		}
 	}
 	added := Added{Handle: handle, List: handle.Seat + "@" + r.Team.String(), Launcher: "ccy"}
 	if r.Host {
@@ -259,7 +323,7 @@ func (a *Adder) issuer(team paths.TeamID) (Issuer, string, error) {
 	case where.Here:
 		return a.Issuer, "on this machine", nil
 	case where.Route != "":
-		return SSHIssuer{Runner: a.SSH, Route: where.Route}, "on the serving host (" + where.Route + ")", nil
+		return &SSHIssuer{Runner: a.SSH, Route: where.Route}, "on the serving host (" + where.Route + ")", nil
 	}
 	return nil, "", fmt.Errorf("%w: team %s has no status record on this machine and host_vars does not say which machine serves it. "+
 		"Add served_by: <ssh host> to its teamchat_teams entry in %s, then run this again", ErrNotHere, team, a.HostVars)
@@ -288,10 +352,12 @@ func (a *Adder) NewSeat(getwd func() (string, error), say func(string)) func(ctx
 			return "", code
 		}
 		adder := *a
-		adder.Note = say
+		adder.Note, adder.launch = say, true
 		added, err := adder.Add(ctx, Request{Team: id, Checkout: checkout, Host: memberType == "host"})
 		switch {
-		case errors.Is(err, ErrNotHere), errors.Is(err, system.ErrTeamGone), errors.Is(err, ErrNoSudoRule):
+		case errors.Is(err, ErrCancelled):
+			return "", term.ExitCancelled
+		case isConfig(err):
 			say("ccy-teams: no new seat of " + team + " could be added here: " + err.Error() + ".")
 			return "", term.ExitConfig
 		case err != nil:
@@ -434,10 +500,18 @@ func (c *Cmd) Run(ctx context.Context, args []string) term.ExitCode {
 		return term.ExitOK
 	case errors.Is(err, errUsage):
 		return c.say(term.ExitUsage, prefix+err.Error()+". Usage: "+usageLine+". See ccy-teams --help.")
-	case errors.Is(err, ErrNotHere), errors.Is(err, system.ErrTeamGone), errors.Is(err, ErrNoSudoRule):
+	case errors.Is(err, ErrCancelled):
+		return term.ExitCancelled
+	case isConfig(err):
 		return c.say(term.ExitConfig, prefix+err.Error())
 	}
 	return c.say(term.ExitFailure, prefix+err.Error())
+}
+
+// isConfig is a refusal S36 calls a configuration the owner changes (78).
+func isConfig(err error) bool {
+	var lostHeadless *LostHeadless
+	return errors.As(err, &lostHeadless) || errors.Is(err, ErrNotHere) || errors.Is(err, system.ErrTeamGone) || errors.Is(err, ErrNoSudoRule)
 }
 
 func (c *Cmd) run(ctx context.Context, args []string) error {
