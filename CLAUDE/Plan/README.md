@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00283-v2-team-wind-down-and-shutdown](00283-v2-team-wind-down-and-shutdown/) - Not Started (design drafted; owner decisions D1-D7 open). A coordinator winds down every seat of a v2 team on every machine (cancel crons, commit, push, journal, then a compact typed by code) and a separate shut-down verb ends them too. Addresses #291 and #290 (its team half; the machine-local half is built).
+
 - [00281-coordinator-procedure-from-field-practice](00281-coordinator-procedure-from-field-practice/) - In Progress (Tasks 1.1-1.3 done; review, CI and F44 next). The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, generic and checked by that coordinator; fedora-desktop gets its own coordinator layer.
 
 - [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (issued; the place entry is queued in meta-deploy; the owner's run and start are next). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live.
