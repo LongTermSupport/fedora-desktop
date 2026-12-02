@@ -517,6 +517,21 @@ func TestARecheckThatCannotReadTheLockClosesNothing(t *testing.T) {
 		"it cannot be read now: flock: no locks available")
 }
 
+// lts-agentic-ccy#65: a seats-only team has no member rows to name, so a seat store that cannot be
+// found is named for the team itself: never "has no running session" and a clean exit.
+func TestASeatsOnlyV2TeamWhoseSeatStoreCannotBeFoundIsNotReachable(t *testing.T) {
+	m := newMachine(t)
+	teamtest.MustWrite(t, filepath.Join(m.Env["HOME"], ".local/state/ccy/sessions/ccy-v2host"),
+		"ccy-session-record 1\nname=ccy-v2host\ndir=/srv/proj\nlauncher=/x/ccy\nprefix=ccy\nrestore=yes\narg=--teams\narg=1@"+teamtest.V2Team+"\n")
+	m.sessions = append(m.sessions, &session{name: "ccy-v2host", dir: "/srv/proj", pane: paneReady})
+	m.build()
+	m.s.SeatStore = func() (paths.Store, error) { return paths.Store{}, errors.New("no state home") }
+	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
+	}
+	m.errHas(t, "the seats of "+teamtest.V2Team+" on this machine", "the seat store: no state home", "1 member not reachable from here")
+}
+
 // TC12: a seat store that cannot be found, or whose pool cannot be listed, decides nothing:
 // each host member is named once as not reachable, with why, and the run exits 1.
 func TestASeatStoreThatCannotBeReadDecidesNothing(t *testing.T) {

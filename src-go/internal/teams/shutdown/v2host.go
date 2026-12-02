@@ -52,30 +52,36 @@ func (s *Shutdown) resolveV2Host(snap *board.Snapshot, team string, p *plan) {
 			rows = append(rows, row)
 		}
 	}
+	// A team known only from this machine's seats has no member to name; the team is named, so a
+	// store that cannot be read is never taken for "no running session".
+	failed := rows
+	if len(failed) == 0 {
+		failed = []board.Row{{Team: team, Handle: "the seats of " + team + " on this machine"}}
+	}
 	id, err := paths.ParseTeamID(team)
 	if err != nil {
-		p.notReached(err.Error(), rows...)
+		p.notReached(err.Error(), failed...)
 		return
 	}
 	store, err := s.SeatStore()
 	if err != nil {
-		p.notReached(whyUnreachable+"the seat store: "+err.Error(), rows...)
+		p.notReached(whyUnreachable+"the seat store: "+err.Error(), failed...)
 		return
 	}
 	keys, bad, err := checkouts(store)
 	if err != nil {
-		p.notReached(whyUnreachable+"the seat store's pool: "+err.Error(), rows...)
+		p.notReached(whyUnreachable+"the seat store's pool: "+err.Error(), failed...)
 		return
 	}
 	p.unreached = append(p.unreached, bad...)
 	holdings, err := teamHoldings(store, keys, id)
 	if err != nil {
-		p.notReached(whyUnreachable+"the seat store's holdings: "+err.Error(), rows...)
+		p.notReached(whyUnreachable+"the seat store's holdings: "+err.Error(), failed...)
 		return
 	}
 	live, notLive, err := s.byKeeper(store, holdings)
 	if err != nil {
-		p.notReached(whyUnreachable+"the seat store's seat locks: "+err.Error(), rows...)
+		p.notReached(whyUnreachable+"the seat store's seat locks: "+err.Error(), failed...)
 		return
 	}
 	closed := p.closeHolders(snap, store, id, live)

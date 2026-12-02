@@ -172,7 +172,8 @@ playbooks/imports/play-claude-code-consumer.yml
 # `teamchat questions --all` there.
 # lts-agentic-ccy#65 (ccy 3.124.201): ccy-teams is rebuilt so a machine that runs only a teamchat
 # team's seats shows the team and its seats (read from the ccy session records), and a v1-only
-# verb given such a team gives the v2 refusal naming ccy-sessions wind-down. The image is unchanged.
+# verb given such a team gives the v2 refusal naming ccy-teams shutdown and ccy-sessions
+# wind-down. The image is unchanged.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC
