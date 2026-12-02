@@ -11,6 +11,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -53,6 +54,9 @@ func TestEveryKindEncodesAsBRendersIt(t *testing.T) {
 		{Unattached{Team: a, ID: id43, From: "alice", SentMS: 1760000000000}, `{"kind":"unattached","v":1,"team":"alpha","id":"` + id43 + `","from":"alice","sent_ms":1760000000000}`},
 		{History{Team: a, Dir: "in", To: []string{"myrepo.2+desk.podman"}, ForMe: true, Item: human}, `{"kind":"history","v":1,"team":"alpha","dir":"in","to":["myrepo.2+desk.podman"],"for_me":true,"item":{"kind":"human","v":1,"team":"alpha","id":"` + id43 + `","from":"alice","from_id":"@alice:alpha.teamchat.internal","sent_ms":1760000000000,"room":"main","text":"Please push the branch.","question":null,"headline":null,"revises":null,"restored":false}}`},
 		{Verified{Team: a, ID: id43, Item: "human", From: "alice", Room: "main", Text: "t", BodySHA256: strings.Repeat("ab", 32), SentMS: 1, Human: true}, `{"kind":"verified","v":1,"team":"alpha","id":"` + id43 + `","item":"human","from":"alice","room":"main","text":"t","body_sha256":"` + strings.Repeat("ab", 32) + `","sent_ms":1,"human":true,"question":null,"headline":null}`},
+		{Dropped{Team: a, ID: id43, Room: "main", From: "repo.2+site.podman", SentMS: 1760000000000, Reason: "rate", AtMS: 1760000000500, Bounce: "sent"}, `{"kind":"dropped","v":1,"team":"alpha","id":"` + id43 + `","room":"main","from":"repo.2+site.podman","sent_ms":1760000000000,"reason":"rate","at_ms":1760000000500,"bounce":"sent","redelivered":false}`},
+		{SendState{Team: a, ID: id43, SentMS: 1, To: "repo.3+site.lxc", State: SendBounced, Reason: new("rate"), AtMS: new(int64(5)), Kit: new(int64(1))}, `{"kind":"send-state","v":1,"team":"alpha","id":"` + id43 + `","sent_ms":1,"to":"repo.3+site.lxc","state":"bounced","reason":"rate","at_ms":5,"kit":1}`},
+		{SendState{Team: a, ID: id43, SentMS: 1, To: "repo.3+site.lxc", State: SendUnconfirmable}, `{"kind":"send-state","v":1,"team":"alpha","id":"` + id43 + `","sent_ms":1,"to":"repo.3+site.lxc","state":"unconfirmable","reason":null,"at_ms":null,"kit":null}`},
 		{More{Pending: 14}, `{"kind":"more","v":1,"team":null,"pending":14}`},
 		{Team{Team: a, Name: "Alpha team", Handle: "repo.2+site.podman", Role: "worker", About: "Release work for the desktop", Trust: "trusted", Delivery: "socket"}, `{"kind":"team","v":1,"team":"alpha","name":"Alpha team","handle":"repo.2+site.podman","role":"worker","about":"Release work for the desktop","trust":"trusted","delivery":"socket","pending":0,"down":false,"counts":{"ignored":0,"dropped":0,"dropped_by":{},"unheard":0,"gaps":0,"redacted":0,"seen_twice":0,"unsent":0,"human_over_limit":0}}`},
 		{Member{Team: a, Handle: "repo.1+site.podman", Role: "coordinator", Present: true, Presence: "online"}, `{"kind":"member","v":1,"team":"alpha","handle":"repo.1+site.podman","role":"coordinator","present":true,"presence":"online"}`},
@@ -79,6 +83,17 @@ func TestEveryKindEncodesAsBRendersIt(t *testing.T) {
 	}
 	if len(kinds) != len(Kinds) {
 		t.Errorf("%d kinds tested, %d declared", len(kinds), len(Kinds))
+	}
+}
+
+func TestItemOf(t *testing.T) {
+	for k, want := range map[string]string{
+		proto.KindHuman: KindHuman, proto.KindPeer: KindPeer, proto.KindPing: KindPing,
+		proto.KindTimeout: KindTimeout, proto.KindNotice: KindNotice,
+	} {
+		if got := ItemOf(k); got != want {
+			t.Errorf("ItemOf(%s) = %s", k, got)
+		}
 	}
 }
 

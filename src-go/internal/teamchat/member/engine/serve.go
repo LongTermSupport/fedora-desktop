@@ -60,6 +60,12 @@ func (e *Engine) Serve(ctx context.Context, req wire.Request, out RecordWriter) 
 			return doneOf(err)
 		}
 		return e.history(ctx, a, out)
+	case wire.OpDropped:
+		var a wire.DroppedArgs
+		if err := wire.DecodeArgs(req.Args, &a); err != nil {
+			return doneOf(err)
+		}
+		return e.dropped(ctx, a, out)
 	case wire.OpSay, wire.OpPing, wire.OpReply, wire.OpReport:
 		return e.serveSend(ctx, req, out)
 	case wire.OpAskHuman, wire.OpThread, wire.OpClose, wire.OpRetitle, wire.OpBump, wire.OpQuestions:
@@ -215,7 +221,8 @@ func (e *Engine) single(ctx context.Context, flag *paths.TeamID, event string) (
 
 func knows(s *state.Store, event string) bool {
 	return slices.ContainsFunc(s.Ledger, func(l state.Ledger) bool { return l.ID == event }) ||
-		slices.ContainsFunc(s.Pending, func(p state.Pending) bool { return p.ID == event })
+		slices.ContainsFunc(s.Pending, func(p state.Pending) bool { return p.ID == event }) ||
+		slices.ContainsFunc(s.Drops, func(d state.Drop) bool { return d.ID == event })
 }
 
 // verify is LN6's link half: the team goroutine re-fetches and judges the event.

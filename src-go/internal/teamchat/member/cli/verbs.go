@@ -141,6 +141,7 @@ var (
 	checkAnswer    = &checker{proto.IsAnswerVerb, "--{} is one of ack, nack, done, blocked"}
 	checkBranch    = &checker{proto.ValidBranch, "--{} takes a branch name"}
 	checkEvent     = &checker{proto.ValidEventID, "<{}> is an event id: $ and 43 characters"}
+	checkEventFlag = &checker{proto.ValidEventID, "--{} takes an event id: $ and 43 characters"}
 	checkQ         = &checker{proto.ValidQuestion, "<{}> is a question as Q<n>, such as Q4"}
 	checkHook      = &checker{oneOf(HookEvents...), "<{}> is one of session-start, user-prompt-submit, stop, session-end"}
 )
@@ -278,7 +279,18 @@ var table = []Verb{
 		Does:  "the room's recent messages, oldest first, each with its addressees and whether it was for this member",
 	},
 	{Name: "verify", Team: TeamOne, Agent: true, Args: []Arg{eventArg}, Flags: []Flag{{Name: "room", Value: "main|questions", check: checkRoom}}, Does: "re-fetches one event from the homeserver: its verified kind, sender, team, room, full text and SHA-256"},
-	{Name: "status", Team: TeamMulti, Agent: true, Does: "this session's teams, roles, members, side rooms, delivery state, open pings and runtime"},
+	{
+		Name: "status", Team: TeamMulti, Agent: true,
+		Args:  []Arg{{Name: "event-id", Optional: true, check: checkEvent}},
+		Flags: []Flag{{Name: "all-open"}},
+		Does:  "this session's teams, roles, members, side rooms, delivery state, open pings and runtime; with an event id, the state of that own send at each addressee; --all-open, each own recent send not yet delivered or bounced everywhere",
+		Notes: statusNotes,
+	},
+	{
+		Name: "dropped", Team: TeamMulti, Agent: true,
+		Flags: []Flag{{Name: "since", Value: "MS", check: checkCount}, {Name: "redeliver", Value: "ID", check: checkEventFlag}},
+		Does:  "the addressed events this member dropped or lost, each with its sender, reason and whether its bounce went; --since keeps those at or after a wall time in ms; --redeliver puts one back pending when it still passes the trust rules",
+	},
 	{Name: verbVersion, Agent: true, Does: "the binary's source digest (image-source-digest: the ccy image's source, so the host's and the image's builds of one teamchat source print one digest) and the record version it prints"},
 	{
 		Name: verbHelp, Agent: true,
@@ -443,6 +455,32 @@ func questionsNotes() string {
 		"      every part's limits are checked before the first posts, and a refusal of any part posts nothing:",
 		"      10 body: one question's line is longer than a report holds, or the parts are more than the team's reports an hour or its send_burst; 14 report-rate: the hour's reports left cannot take every part; 14 rate: the send rate cannot take every part now; 15 duplicate: a part was posted in the last minute",
 		"      a part refused after others were posted ends the verb with its refusal, after the sent records of those posted",
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+// statusNotes is help status's account of the team record's counts (register R71) and of the
+// states of an own send (Plan 00267 C5, C7), each defined by its key.
+func statusNotes() string {
+	lines := []string{
+		"    the team record's counts, since the link started:",
+		"      ignored: events this member read and did not deliver because they were not for it (not addressed, a type or schema it does not take, its own); a repeat of one already seen is not counted",
+		"      dropped: events addressed to this member that it did not deliver (a trust rule, a limit past its hold, stale, gone, redacted); each is listed, with its bounce, by teamchat dropped",
+		"      dropped_by: dropped split by reason, one key per reason",
+		"      unheard: human posts that addressed no agent of the team, counted once each; the coordinator bounces them to the human",
+		"      gaps: syncs whose timeline the homeserver cut short, so events were read back from the room rather than taken live",
+		"      redacted: events the team's admin redacted",
+		"      seen_twice: items recv already showed when a delivery declared missing was found in the transcript later",
+		"      unsent: queued sends the current roster refused when they were posted",
+		"      human_over_limit: a team human's posts delivered past recv_per_sender_minute, never held back",
+		"    status <event-id> gives a send-state record per addressee of that own send; --all-open, one per addressee of each own recent send not yet delivered or bounced everywhere:",
+		"      delivered: the addressee's session showed it (the transcript proof, or recv and its acknowledgement)",
+		"      held: the addressee holds it to deliver later; reason says why (absent, missing, rate, budget, full, forge-rate, unresolved)",
+		"      bounced: the addressee will not deliver it; reason says why, and teamchat dropped at the addressee lists it",
+		"      recorded: an answer the addressee took and recorded without showing it",
+		"      awaiting: no receipt yet from an addressee whose kit sends them",
+		"      unconfirmable: no receipt from an addressee never seen with a kit that sends receipts: accepted, cannot confirm (an old kit cannot bounce)",
+		"    kit: the addressee's kit level as last seen on its events, null when never seen with one",
 	}
 	return strings.Join(lines, "\n") + "\n"
 }

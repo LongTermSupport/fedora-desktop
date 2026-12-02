@@ -176,17 +176,6 @@ func TestAWorkerWithoutHumanTextTakesItsCoordinatorsSay(t *testing.T) {
 	}
 }
 
-func TestItemKind(t *testing.T) {
-	for k, want := range map[string]string{
-		proto.KindHuman: records.KindHuman, proto.KindPeer: records.KindPeer, proto.KindPing: records.KindPing,
-		proto.KindTimeout: records.KindTimeout, proto.KindNotice: records.KindNotice,
-	} {
-		if got := itemKind(k); got != want {
-			t.Errorf("itemKind(%s) = %s", k, got)
-		}
-	}
-}
-
 // fetches counts the related-event fetches fakehs received.
 func (w *world) fetches() int { return w.requests("/event/") }
 

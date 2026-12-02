@@ -269,6 +269,7 @@ func TestDeadlineIsLN2sTable(t *testing.T) {
 		OpReply: 30 * time.Second, OpSay: 30 * time.Second, OpPing: 30 * time.Second, OpVerify: 30 * time.Second,
 		OpReport:  30 * time.Second, // RP6: a send's deadline, the reports state read and the join inside it
 		OpHistory: time.Minute, OpQuestions: time.Minute,
+		OpDropped: 30 * time.Second, OpSendState: time.Minute,
 		OpAskHuman: 30 * time.Second, OpThread: 30 * time.Second, OpClose: 30 * time.Second,
 		OpRetitle: 30 * time.Second, OpBump: 30 * time.Second,
 		OpWait: 110 * time.Second,

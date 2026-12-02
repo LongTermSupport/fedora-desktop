@@ -42,6 +42,10 @@ const (
 	OpStatus  = "status"
 	OpVerify  = "verify"
 	OpHistory = "history"
+	// OpDropped is dropped's (Plan 00267 C6); OpSendState is status with an event id or
+	// --all-open (C5), which reads the rooms and so takes a longer deadline than status's.
+	OpDropped   = "dropped"
+	OpSendState = "status.sent"
 
 	OpReply     = "reply"
 	OpSay       = "say"
@@ -70,11 +74,13 @@ var deadlines = map[string]time.Duration{
 	OpAskHuman: 30 * time.Second, OpThread: 30 * time.Second, OpClose: 30 * time.Second,
 	OpRetitle: 30 * time.Second, OpBump: 30 * time.Second,
 	OpHistory: time.Minute, OpQuestions: time.Minute,
+	OpDropped: 30 * time.Second, OpSendState: time.Minute,
 	OpWait: 0,
 }
 
 // Deadline is op's deadline by LN2's table: hooks 300 ms; recv, inbox and status 2 s; sends
-// and verify 30 s (n3c-D4); history and questions 60 s; wait its waitTimeout. An op not in the
+// and verify 30 s (n3c-D4), dropped too (its --redeliver re-fetches); history, questions and
+// status of a send 60 s; wait its waitTimeout. An op not in the
 // table has none (0): the link refuses it.
 func Deadline(op string, waitTimeout time.Duration) time.Duration {
 	if op == OpWait {
@@ -194,6 +200,21 @@ type VerifyArgs struct {
 	Team *paths.TeamID `json:"team"`
 	ID   string        `json:"id"`
 	Room *string       `json:"room"`
+}
+
+// DroppedArgs are dropped's: the --team (null for every active team), --since (0 for every
+// drop) and --redeliver, null for none.
+type DroppedArgs struct {
+	Team      *paths.TeamID `json:"team"`
+	SinceMS   int64         `json:"since_ms"`
+	Redeliver *string       `json:"redeliver"`
+}
+
+// SendStateArgs are status's with an event id or --all-open: exactly one of the two.
+type SendStateArgs struct {
+	Team    *paths.TeamID `json:"team"`
+	ID      *string       `json:"id"`
+	AllOpen bool          `json:"all_open"`
 }
 
 // HistoryArgs are history's.

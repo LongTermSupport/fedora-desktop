@@ -59,6 +59,7 @@ const (
 	msgNoSession exits.Template = "this is not a teamchat session: TEAMCHAT_RUNTIME is not set; tell a human"
 	msgTimeout   exits.Template = "wait --timeout is 1 to 3600 seconds"
 	msgLimit     exits.Template = "history --limit is 1 to 100"
+	msgStatusOne exits.Template = "status takes an event id or --all-open, not both"
 	msgLink      exits.Template = "the link answered with a line that is not a record or a done; tell a human"
 	msgInternal  exits.Template = "the client could not {}; tell a human"
 	// msgWaitTimedOut is the engine's wording for the same end, reached with no link up.
@@ -132,6 +133,11 @@ func request(e cli.Env, inv cli.Invocation, op string, clk clock.Clock) (wire.Re
 			room = historyRoom
 		}
 		args = wire.HistoryArgs{Team: inv.Team, Room: room, Limit: int(limit)}
+	case wire.OpDropped, wire.OpStatus:
+		var err error
+		if op, args, err = receiptArgs(inv, op); err != nil {
+			return wire.Request{}, 0, err
+		}
 	case wire.OpQuestions:
 		args = wire.QuestionsArgs{Team: inv.Team, All: inv.Has("all"), Waiting: inv.Has("waiting"), For: optionalFlag(inv, "for"), Digest: inv.Has("digest")}
 	}
@@ -145,6 +151,35 @@ func request(e cli.Env, inv cli.Invocation, op string, clk clock.Clock) (wire.Re
 		return wire.Request{}, 0, exits.New(exits.CodeInternal, inv.Team, msgInternal, exits.Words("frame its request"))
 	}
 	return req, timeout, nil
+}
+
+// receiptArgs are dropped's args, or status's: its plain form, or the status of a send (an
+// event id or --all-open, never both), which is its own op.
+func receiptArgs(inv cli.Invocation, op string) (string, any, error) {
+	if op == wire.OpDropped {
+		since, err := strconv.ParseInt(stringFlag(inv, "since", "0"), 10, 64)
+		if err != nil {
+			// The parser checked --since as a whole number, so this is a parser and client at odds.
+			return "", nil, exits.New(exits.CodeInternal, inv.Team, msgInternal, exits.Words("read --since"))
+		}
+		return op, wire.DroppedArgs{Team: inv.Team, SinceMS: since, Redeliver: optionalFlag(inv, "redeliver")}, nil
+	}
+	id, all := optional(inv.Args, 0), inv.Has("all-open")
+	switch {
+	case id != nil && all:
+		return "", nil, exits.New(exits.CodeUsage, inv.Team, msgStatusOne)
+	case id != nil || all:
+		return wire.OpSendState, wire.SendStateArgs{Team: inv.Team, ID: id, AllOpen: all}, nil
+	}
+	return op, wire.TeamsArgs{Team: inv.Team}, nil
+}
+
+// stringFlag is a flag's value, def when it is not given.
+func stringFlag(inv cli.Invocation, flag, def string) string {
+	if s, given := inv.Flag(flag); given {
+		return s
+	}
+	return def
 }
 
 // count is a whole-number flag of 1 or more, def when it is not given; false when it is given

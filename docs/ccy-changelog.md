@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.330 — container 2.84.330
+
+- teamchat in the image adds `teamchat dropped`: the addressed events this member dropped or
+  lost, each with its sender, reason and whether its bounce went; `--since` keeps the newer
+  ones, and `--redeliver <id>` re-fetches one and puts it back pending when it still passes the
+  trust rules (Plan 00267 Task 5.2).
+- `teamchat help status` defines every count of the team record and every state of an own
+  send (register R71). `status <event-id>` and `--all-open` are parsed, but the link does not
+  serve them yet (Plan 00267 Task 5.1).
+
 ## 3.124.296 — container 2.84.296
 
 - teamchat in the image leaves an item the session may already have read (handed to `recv`, or

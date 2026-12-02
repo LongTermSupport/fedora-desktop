@@ -37,6 +37,8 @@ const (
 	KindUnattached = "unattached"
 	KindHistory    = "history"
 	KindVerified   = "verified"
+	KindDropped    = "dropped"
+	KindSendState  = "send-state"
 	KindMore       = "more"
 	KindTeam       = "team"
 	KindMember     = "member"
@@ -49,8 +51,23 @@ const (
 // Kinds is every record kind.
 var Kinds = []string{
 	KindHuman, KindPeer, KindPing, KindTimeout, KindNotice, KindFact, KindOutbox, KindSent,
-	KindQueued, KindPending, KindQuestion, KindBump, KindUnattached, KindHistory, KindVerified, KindMore, KindTeam,
+	KindQueued, KindPending, KindQuestion, KindBump, KindUnattached, KindHistory, KindVerified, KindDropped, KindSendState, KindMore, KindTeam,
 	KindMember, KindRoom, KindRuntime, KindTeamFailed, KindVersion,
+}
+
+// ItemOf is the item kind a store and its records give a delivered verdict of kind k.
+func ItemOf(k string) string {
+	switch k {
+	case proto.KindHuman:
+		return KindHuman
+	case proto.KindPeer:
+		return KindPeer
+	case proto.KindPing:
+		return KindPing
+	case proto.KindTimeout:
+		return KindTimeout
+	}
+	return KindNotice
 }
 
 // QuestionNone is the `question` of a human post in the questions room that no question holds;
@@ -400,6 +417,51 @@ type Verified struct {
 	Headline *string `json:"headline"`
 }
 
+// Dropped is one addressed event this member dropped, or lost after its verdict (Plan 00267
+// C6): its sender (a handle on the team's server, else the user ID), the reason, when it was
+// recorded, and its bounce: none owed, owed and queued, or sent. Redelivered is the answer of
+// dropped --redeliver: the event is pending again.
+type Dropped struct {
+	Team        paths.TeamID `json:"team"`
+	ID          string       `json:"id"`
+	Room        string       `json:"room"`
+	From        string       `json:"from"`
+	SentMS      int64        `json:"sent_ms"`
+	Reason      string       `json:"reason"`
+	AtMS        int64        `json:"at_ms"`
+	Bounce      string       `json:"bounce"`
+	Redelivered bool         `json:"redelivered"`
+}
+
+// The states status gives an own send at one addressee (Plan 00267 C5): the addressee's latest
+// receipt's state; awaiting, no receipt yet from a member whose kit sends them; unconfirmable, no
+// receipt from a member never seen with a kit that does (accepted, cannot confirm).
+const (
+	SendDelivered     = "delivered"
+	SendHeld          = "held"
+	SendBounced       = "bounced"
+	SendRecorded      = "recorded"
+	SendAwaiting      = "awaiting"
+	SendUnconfirmable = "unconfirmable"
+)
+
+// SendStates is every state a send-state record shows.
+var SendStates = []string{SendDelivered, SendHeld, SendBounced, SendRecorded, SendAwaiting, SendUnconfirmable}
+
+// SendState is an own send's state at one addressee (status <event-id>, --all-open): the
+// receipt's reason and time when one came, and the addressee's kit level as last seen, null when
+// it was never seen with one.
+type SendState struct {
+	Team   paths.TeamID `json:"team"`
+	ID     string       `json:"id"`
+	SentMS int64        `json:"sent_ms"`
+	To     string       `json:"to"`
+	State  string       `json:"state"`
+	Reason *string      `json:"reason"`
+	AtMS   *int64       `json:"at_ms"`
+	Kit    *int64       `json:"kit"`
+}
+
 // More ends a recv or wait that stopped at the caps; its team is null, as it counts all teams.
 type More struct {
 	Pending int64
@@ -586,6 +648,12 @@ func (History) Kind() string { return KindHistory }
 func (Verified) Kind() string { return KindVerified }
 
 // Kind is the record kind.
+func (Dropped) Kind() string { return KindDropped }
+
+// Kind is the record kind.
+func (SendState) Kind() string { return KindSendState }
+
+// Kind is the record kind.
 func (More) Kind() string { return KindMore }
 
 // Kind is the record kind.
@@ -621,6 +689,8 @@ func (Bump) record()       {}
 func (Unattached) record() {}
 func (History) record()    {}
 func (Verified) record()   {}
+func (Dropped) record()    {}
+func (SendState) record()  {}
 func (More) record()       {}
 func (Team) record()       {}
 func (Member) record()     {}

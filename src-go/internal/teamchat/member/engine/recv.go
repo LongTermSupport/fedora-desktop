@@ -357,7 +357,7 @@ func (e *Engine) rejudge(h *held, id string, v proto.Verdict) (string, string) {
 		return "it no longer passes: " + v.Reason, reason
 	}
 	i := slices.IndexFunc(h.store.Pending, func(it state.Pending) bool { return it.ID == id })
-	if i < 0 {
+	if i < 0 || h.store.Pending[i].Redelivered {
 		return "", ""
 	}
 	if floor, ok := h.store.Sync.Floor(h.store.Pending[i].Room); ok && floor.Covers(v.Event.OriginTs, id) {

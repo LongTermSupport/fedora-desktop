@@ -911,7 +911,7 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 			return
 		}
 		p := state.Pending{
-			ID: v.Event.ID, Room: room, Item: itemKind(v.Kind), SentMS: v.Event.OriginTs,
+			ID: v.Event.ID, Room: room, Item: records.ItemOf(v.Kind), SentMS: v.Event.OriginTs,
 			From: v.Event.Sender, Restored: restored != nil && restored(v.Event.OriginTs),
 			NotBefore: v.NotBefore, HeldWhy: v.HeldWhy, Late: v.Late,
 		}
@@ -1047,20 +1047,6 @@ func (s *sess) unheard(v proto.Verdict, lk proto.Lookup) bool {
 		return proto.ReachedNoAgent(v.Human, s.roster, lk)
 	}
 	return false
-}
-
-func itemKind(k string) string {
-	switch k {
-	case proto.KindHuman:
-		return records.KindHuman
-	case proto.KindPeer:
-		return records.KindPeer
-	case proto.KindPing:
-		return records.KindPing
-	case proto.KindTimeout:
-		return records.KindTimeout
-	}
-	return records.KindNotice
 }
 
 func copyWindow(w proto.Window) proto.Window {

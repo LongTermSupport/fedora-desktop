@@ -148,11 +148,22 @@ file and line.
 
 ### Phase 5: verbs and text (C5, C6, C7)
 
-- [ ] ⬜ **Task 5.1**: `teamchat status <id>` and `--all-open`.
-- [ ] ⬜ **Task 5.2**: `teamchat dropped [--since] [--redeliver <id>]`. This also closes register
-  R71's lost-items verb.
-- [ ] ⬜ **Task 5.3**: Kit display in the roster view; the skill text; the help defines every
-  status count (R71).
+- [ ] 🔄 **Task 5.1**: `teamchat status <id>` and `--all-open`. Done: the verb's forms (an
+  event id or `--all-open`, never both), the wire op `status.sent` (60 s) and its args, the
+  `send-state` record (states `delivered`, `held`, `bounced`, `recorded`, `awaiting`,
+  `unconfirmable`; the addressee's kit). Left: the link's half (reading the own sends and the
+  reports room's receipts), which the link does not serve yet.
+- [x] ✅ **Task 5.2**: `teamchat dropped [--since] [--redeliver <id>]`. This also closes register
+  R71's lost-items verb. The verb lists each held team's drop ledger (`dropped` records, the
+  sender as a handle, the bounce none/owed/sent). `--redeliver` re-fetches the event and judges
+  it as a restored item (`Team.Refetch`: trust rules hold, stale/rate/budget do not); one that
+  passes is pending again (`Pending.Redelivered`, late), out of the ledger in the same write,
+  and its room's floor never covers it at its rejudge; its proof owes the delivered receipt
+  that supersedes the bounce. Refused: not in the ledger, or gone from the server (not-found),
+  still failing its judgement (untrusted).
+- [ ] 🔄 **Task 5.3**: Kit display in the roster view; the skill text; the help defines every
+  status count (R71). Done: help status defines every team-record count by its key and every
+  send state. Left: the kit in the member records, the skill text.
 
 ### Phase 6: proof (DESIGN.md D)
 

@@ -207,6 +207,9 @@ type Pending struct {
 	// Late is an item judged stale on replay, delivered marked late (Plan 00267 Task 3.2);
 	// never a TIMEOUT, which the link makes itself.
 	Late bool `json:"late,omitempty"`
+	// Redelivered is a dropped item the member put back with `dropped --redeliver` (Plan 00267
+	// C6): its room's floor, which passed it at the drop, never covers it at its rejudge.
+	Redelivered bool `json:"redelivered,omitempty"`
 }
 
 // validHold is a hold on an agent item alone, its time and its limit (or forge recheck)

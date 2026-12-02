@@ -431,6 +431,11 @@ func TestTheVerbsArgs(t *testing.T) {
 		{[]string{"verify", eventID, "--room", "questions"}, wire.OpVerify, `{"id":"$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","room":"questions","team":null}`},
 		{[]string{"history"}, wire.OpHistory, `{"limit":20,"room":"main","team":null}`},
 		{[]string{"history", "--room", "questions", "--limit", "5"}, wire.OpHistory, `{"limit":5,"room":"questions","team":null}`},
+		{[]string{"dropped"}, wire.OpDropped, `{"redeliver":null,"since_ms":0,"team":null}`},
+		{[]string{"dropped", "--since", "17", "--redeliver", eventID}, wire.OpDropped, `{"redeliver":"$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","since_ms":17,"team":null}`},
+		{[]string{"status"}, wire.OpStatus, `{"team":null}`},
+		{[]string{"status", eventID}, wire.OpSendState, `{"all_open":false,"id":"$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","team":null}`},
+		{[]string{"status", "--all-open", "--team", "beta"}, wire.OpSendState, `{"all_open":true,"id":null,"team":"beta"}`},
 		{[]string{"wait"}, wire.OpWait, `{"team":null,"timeout_s":110}`},
 		{[]string{"wait", "--timeout", "7", "--team", "beta"}, wire.OpWait, `{"team":"beta","timeout_s":7}`},
 	} {
