@@ -120,7 +120,7 @@ check "the sync prints nothing on stdout" "" "$(cat "$work/stdout.log")"
 rm "$dist"
 mkdir "$dist"
 check "a dist that cannot be written: the sync fails" "1" "$(run_sync "$proj")"
-check "a dist that cannot be written: the launch says so" "yes" "$(log_has "$proj/.claude/ccy/ccy.env.local.dist is not a regular file")"
+check "a dist that cannot be written: the launch says so" "yes" "$(log_has "$proj/.claude/ccy/ccy.env.local.dist is a directory, not a regular file")"
 rmdir "$dist"
 run_sync "$proj" >"$work/rewrite.code"
 

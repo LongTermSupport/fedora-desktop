@@ -165,62 +165,27 @@ The human reads on a client that renders markdown, often on a phone.
 
 ### Status digests to the human
 
-A digest is a short report of where things stand, with a link on every item, so the human can
-open each one in one tap and keep on top of many threads at once.
+A digest is a short report of where things stand, a link on every item, so the human can open
+each in one tap and keep on top of many threads.
 
 - **Where**: the reports room, sent with `teamchat report` (the headline, then the body, on
-  stdin). Post one whenever the human asks, and at least once a day while anything waits on a
-  human. A digest only points at threads: the asks and answers stay in their threads in the
-  questions room.
+  stdin), whenever the human asks and at least daily while anything waits on a human. A digest
+  only points at threads: asks and answers stay in their questions-room threads.
 - **Shape**: the point first, in one bold line. Then the items in three parts, each under its own
   heading: what needs the human, what can wait, and what is in flight. One line per item: a status
-  emoji (as above), a title in plain words (no ids), and the link to its thread or message. A
-  summary of findings is grouped by severity, most severe first, and each item names who it is
-  handed to.
-  The last line says what the human must do, or "Nothing for you to do".
-- **Size**: a report's body has a size limit. A report refused as too long (exit 10, code body)
-  is split into numbered parts ("1/3", "2/3", "3/3"), each sent as its own report, split only at
-  line ends. Never cut a line short or drop items to make it fit.
-- **Links**: each link is `https://matrix.to/#/<room id>/<event id>?via=<server name>`.
-  `teamchat status` prints each of the team's rooms as a `room` record whose `room_id` and
-  `server` fields are the room id and the server name. The event id is the message's `id`: a
-  question's in `teamchat questions`, a message's in its delivery. Use the id of the room the
-  message is in. Build every link yourself; never ask a human to copy one. Write the ids as Matrix
-  gives them, percent-encoding any character other than letters, digits and `-._~!$&'()*+,;=:@`.
-  Put the link behind plain words, `[open thread](<link>)`, so the line shows no ids.
-- **Truth**: every line is checked, or labelled unchecked (section 7). The state you report is the
-  one `teamchat questions`, the commit or the file shows now, not the one you remember.
-
-`teamchat questions --digest` posts the questions waiting on the humans in this shape: each line
-links to its question's thread, and a long digest goes as numbered parts. A digest of anything
-else (findings, work in progress) is written by hand as above.
-
-### Status digests to the human
-
-A digest is a short report of where things stand, with a link on every item, so the human can
-open each one in one tap and keep on top of many threads at once.
-
-- **Where**: the reports room, sent with `teamchat report` (the headline, then the body, on
-  stdin). Post one whenever the human asks, and at least once a day while anything waits on a
-  human. A digest only points at threads: the asks and answers stay in their threads in the
-  questions room.
-- **Shape**: the point first, in one bold line. Then one line per item: a status emoji (as
-  above), a title in plain words (no ids), and the link to its thread or message. A summary of
-  findings is grouped by severity, most severe first, and each item names who it is handed to.
-  The last line says what the human must do, or "Nothing for you to do".
-- **Size**: a report's body has a size limit. A report refused as too long (exit 10, code body)
-  is split into numbered parts ("1/3", "2/3", "3/3"), each sent as its own report and split
-  between lines. Never cut a line short or drop items to make it fit.
-- **Links**: `teamchat permalink '<id>'` prints a message's link (the record's `url`) when it was
-  delivered to you, pending or dropped, a say or ping you sent to an agent, or a question you
-  coordinate; not your reports or thread posts. Any other link is
-  `https://matrix.to/#/<room id>/<event id>?via=<server name>`. `teamchat status` prints each
-  of the team's rooms as a `room` record whose `room_id` and `server` fields are the room id and
-  the server name. The event id is the message's `id`: a
-  question's in `teamchat questions`, a message's in its delivery. Use the id of the room the
-  message is in. Build every link yourself; never ask a human to copy one. Write the ids as Matrix
-  gives them, percent-encoding any character other than letters, digits and `-._~!$&'()*+,;=:@`.
-  Put the link behind plain words, `[open thread](<link>)`, so the line shows no ids.
+  emoji, a title in plain words (no ids), and the link to its thread or message. Findings go by
+  severity, most severe first, each naming who it is handed to. The last line says what the
+  human must do, or "Nothing for you to do".
+- **Size**: a report refused as too long (exit 10, code body) is split into numbered parts
+  ("1/3", "2/3", "3/3"), each its own report, split only at line ends. Never cut a line short or
+  drop items to make it fit.
+- **Links**: `teamchat permalink '<id>'` prints the link (its `url`) of a message delivered to
+  you, pending or dropped, a say or ping you sent, or a question you coordinate. Build any other
+  as `https://matrix.to/#/<room id>/<event id>?via=<server name>`: `teamchat status` gives each
+  room's `room_id` and `server`; the event id is the message's `id` (a question's in
+  `teamchat questions`, a message's in its delivery), in the room it is in. Never ask a human to
+  copy a link. Write ids as Matrix gives them, percent-encoding any character but letters, digits
+  and `-._~!$&'()*+,;=:@`. Put the link behind plain words, `[open thread](<link>)`.
 - **Truth**: every line is checked, or labelled unchecked (section 7). The state you report is the
   one `teamchat questions`, the commit or the file shows now, not the one you remember.
 

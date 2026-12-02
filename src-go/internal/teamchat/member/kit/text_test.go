@@ -637,6 +637,23 @@ func TestTheSkillWeighsTheCoordinatorsEntry(t *testing.T) {
 	}
 }
 
+// A merge that takes both lines' copy of one section leaves it twice, and the cap then fails for
+// the wrong reason: no heading of either skill appears twice.
+func TestNoSkillHeadingAppearsTwice(t *testing.T) {
+	for name, text := range map[string]string{"skill": shippedSkill(t), "coordinator": shippedCoordinatorSkill(t)} {
+		seen := map[string]bool{}
+		for line := range strings.SplitSeq(text, "\n") {
+			if !strings.HasPrefix(line, "#") {
+				continue
+			}
+			if seen[line] {
+				t.Errorf("%s: the heading %q appears twice", name, line)
+			}
+			seen[line] = true
+		}
+	}
+}
+
 // pluginSkillDir is the checked-in plugin copy of the kit's skills, which the ccy image ships.
 const pluginSkillDir = "../../../../../files/opt/claude-yolo/optional/teamchat/plugin/teamchat/skills"
 

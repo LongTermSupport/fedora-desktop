@@ -619,9 +619,6 @@ read -r SELF_GUARD <<'EOF'
 [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]
 EOF
 FRONT_QUESTIONS=(-e "$FIXED_NAME --read-launch-config " -e "$FIXED_NAME --check-network " -e "$FIXED_NAME --claude-versions ")
-read -r SELF_GUARD <<'EOF'
-[ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]
-EOF
 check "the launcher gives both modes, and the restart, the launch's own program; no fixed name" "2 1 0" \
     "$(grep -cF -- "$FRONT_ARG" "$LAUNCHER") $(grep -cF -- "$RELAUNCH" "$LAUNCHER") \
 $(grep -F -- "$FIXED_NAME" "$LAUNCHER" | grep -vE -- "$FRONT_QUESTION" | grep -cvF -- "$SELF_GUARD")"

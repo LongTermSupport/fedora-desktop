@@ -59,8 +59,10 @@ def findings(root: Path) -> list[str]:
     if value is None:
         found.append(f"core.hooksPath is not set, so git runs none of {HOOKS_DIR} (it looks in .git/hooks)")
     else:
-        named = Path(value) if os.path.isabs(value) else root / value
-        if os.path.realpath(named) != os.path.realpath(hooks_dir):
+        named = value
+        if not os.path.isabs(named):
+            named = os.path.join(root, named)
+        if not (os.path.isdir(named) and os.path.samefile(named, hooks_dir)):
             found.append(f"core.hooksPath is {value}, which is not this checkout's {HOOKS_DIR}")
     for hook in hooks:
         if not hook.stat().st_mode & stat.S_IXUSR:

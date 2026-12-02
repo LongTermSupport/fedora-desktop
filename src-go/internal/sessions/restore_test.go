@@ -453,10 +453,19 @@ func TestACheckoutWithoutTheSupervisorIsRestoredWithoutSupervise(t *testing.T) {
 	bare := bareDir(t, h, "bare")
 	record(t, h, registry.Record{Name: "ccy-bare", Dir: bare, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
 	record(t, h, registry.Record{Name: "ccy-asked", Dir: bare, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Args: []string{"--supervise"}})
-	exitCodeIs(t, h.run("restore", "--dry-run"), 0, h)
-	contains(t, "dry run", h.stderr(),
-		"would start ccy-asked in "+bare+": /launch/ccy --supervise --resume "+conversationOf("ccy-asked")+"\n",
-		"would start ccy-bare in "+bare+": /launch/ccy --resume "+conversationOf("ccy-bare")+"\n")
+	exitCodeIs(t, h.run("restore"), 0, h)
+	started := map[string]string{}
+	for _, c := range startedSessions(h) {
+		line := strings.Join(c.Args, " ")
+		for _, name := range []string{"ccy-asked", "ccy-bare"} {
+			if strings.Contains(line, " -s "+name+" ") {
+				started[name] = line
+			}
+		}
+	}
+	contains(t, "recorded --supervise", started["ccy-asked"], " /launch/ccy --supervise --resume "+conversationOf("ccy-asked")+" ")
+	contains(t, "no supervisor", started["ccy-bare"], " /launch/ccy --resume "+conversationOf("ccy-bare")+" ")
+	lacks(t, "no supervisor", started["ccy-bare"], "--supervise")
 }
 
 // Issue lts-agentic-ccy#64: the manifest says supervised only for a session the restore starts

@@ -291,13 +291,16 @@ func closingListener(t *testing.T) (string, chan struct{}) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	hits := make(chan struct{}, 8)
+	done := make(chan struct{})
 	t.Cleanup(func() {
 		if err := l.Close(); err != nil {
 			t.Error(err)
 		}
+		<-done
 	})
-	hits := make(chan struct{}, 8)
 	go func() {
+		defer close(done)
 		for {
 			conn, err := l.Accept()
 			if err != nil {

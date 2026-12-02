@@ -126,7 +126,7 @@ func linkFreeGitDir(dir string) error {
 	entries := 0
 	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return fmt.Errorf("walking the git directory %s: %w", dir, err)
+			return walkError(dir, path, d, err)
 		}
 		rel, err := filepath.Rel(dir, path)
 		if err != nil {
@@ -147,6 +147,21 @@ func linkFreeGitDir(dir string) error {
 	})
 }
 
+// walkError is the walk's answer to an entry it could not read. A git running beside it removes
+// temporary objects, lock files and its own scratch directories between the directory read and
+// the entry's check; an entry that is gone holds nothing git could follow, so the walk passes
+// over it (a directory's rest is skipped). The git directory itself gone, or any other error, is
+// a failure.
+func walkError(dir, path string, d fs.DirEntry, err error) error {
+	if path != dir && errors.Is(err, fs.ErrNotExist) {
+		if d != nil && d.IsDir() {
+			return fs.SkipDir
+		}
+		return nil
+	}
+	return fmt.Errorf("walking the git directory %s: %w", dir, err)
+}
+
 // within is the repository whose work tree holds dir, found as git finds it (the nearest
 // directory upward with a .git), but by this package. A dir in no repository is pinned to its
 // own .git, so git refuses it as it would (not a git repository). "" is the working directory.
@@ -162,16 +177,35 @@ func withinWalked(dir, walked string) (repo, error) {
 	if err != nil {
 		return repo{}, err
 	}
+	ceilings := ceilingDirs()
 	for top := start; ; top = filepath.Dir(top) {
 		r, found, err := repoAt(start, top, walked)
 		if err != nil || found {
 			return r, err
 		}
-		if top == filepath.Dir(top) {
+		if top == filepath.Dir(top) || slices.Contains(ceilings, filepath.Dir(top)) {
 			gitDir := filepath.Join(start, gitEntry)
 			return pinned(start, gitDir, gitDir, start, "")
 		}
 	}
+}
+
+// ceilingDirs is GIT_CEILING_DIRECTORIES as git reads it: the absolute entries, link-free, that
+// the search upward never enters (nor anything above them); the starting directory is always
+// searched. A relative entry is ignored, as git ignores it.
+func ceilingDirs() []string {
+	var dirs []string
+	for _, entry := range filepath.SplitList(os.Getenv("GIT_CEILING_DIRECTORIES")) {
+		if !filepath.IsAbs(entry) {
+			continue
+		}
+		dir := filepath.Clean(entry)
+		if linkFree, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = linkFree
+		}
+		dirs = append(dirs, dir)
+	}
+	return dirs
 }
 
 // exactly is the repository whose work tree is dir itself, never one above it: the verbs that

@@ -3,6 +3,7 @@ package gitx
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -506,5 +507,73 @@ func TestRealGitFindsTheTopFromBelow(t *testing.T) {
 	}
 	if in, err := g.ProjectHere(ctx, elsewhere); err != nil || in {
 		t.Fatalf("elsewhere in a project: %v %v", in, err)
+	}
+}
+
+// A git running beside the walk (a fetch, gc, or git show --remerge-diff's temporary object
+// directory) removes entries between the directory read and their check. An entry that is gone
+// holds nothing git could follow: the walk passes over it, and still fails on any other error.
+func TestTheGitDirWalkPassesOverAnEntryThatVanished(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "objects")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "index.lock")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	entry := func(path string) fs.DirEntry {
+		info, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fs.FileInfoToDirEntry(info)
+	}
+	gone := &fs.PathError{Op: "lstat", Path: "x", Err: fs.ErrNotExist}
+	if err := walkError(root, file, entry(file), gone); err != nil {
+		t.Errorf("a vanished file: %v, want nil", err)
+	}
+	if err := walkError(root, sub, entry(sub), gone); !errors.Is(err, fs.SkipDir) {
+		t.Errorf("a vanished directory: %v, want fs.SkipDir", err)
+	}
+	if err := walkError(root, root, entry(root), gone); err == nil || errors.Is(err, fs.SkipDir) {
+		t.Errorf("the git directory itself gone: %v, want a failure", err)
+	}
+	denied := &fs.PathError{Op: "open", Path: "x", Err: fs.ErrPermission}
+	if err := walkError(root, sub, entry(sub), denied); err == nil || !strings.Contains(err.Error(), "walking the git directory") {
+		t.Errorf("an unreadable directory: %v, want a failure naming the walk", err)
+	}
+}
+
+// The repository a directory is in is found as git finds it, so GIT_CEILING_DIRECTORIES stops the
+// search upward as it stops git's: a directory below a ceiling is in no repository above it
+// (a test suite's scratch tree inside a checkout, or a person's own ceiling).
+func TestTheSearchUpwardStopsAtACeiling(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	scratch := filepath.Join(root, "untracked", "scratch")
+	inner := filepath.Join(scratch, "not-a-project")
+	if err := os.MkdirAll(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CEILING_DIRECTORIES", "")
+	if r, err := within(inner); err != nil || r.workTree != root {
+		t.Fatalf("no ceiling: %+v %v, want the work tree %s", r, err, root)
+	}
+	for _, ceiling := range []string{scratch, "/nowhere:" + scratch, scratch + "/", filepath.Join(root, "untracked")} {
+		t.Setenv("GIT_CEILING_DIRECTORIES", ceiling)
+		if r, err := within(inner); err != nil || r.workTree != inner {
+			t.Errorf("ceiling %q: %+v %v, want no repository above %s", ceiling, r, err, inner)
+		}
+	}
+	t.Setenv("GIT_CEILING_DIRECTORIES", inner)
+	if r, err := within(inner); err != nil || r.workTree != root {
+		t.Errorf("the directory itself a ceiling: %+v %v, want the work tree %s (git never excludes the start)", r, err, root)
 	}
 }

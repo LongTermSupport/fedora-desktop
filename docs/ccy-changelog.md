@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.321 — container 2.84.321
+
+- The teamchat member and coordinator skills fit their size limits again: the coordinator's
+  "Status digests to the human" section, which the merge held twice, is one section, with the
+  `teamchat permalink` line. Finding the repository a directory is in stops at
+  `GIT_CEILING_DIRECTORIES`, as git does, and the check of a checkout's git directory no longer
+  fails when a git running beside it removes a temporary entry.
+
 ## 3.124.320 — container 2.84.320
 
 - The v2-smoke line (Plans 00265 and 00266) merged onto F44: every change listed below under
