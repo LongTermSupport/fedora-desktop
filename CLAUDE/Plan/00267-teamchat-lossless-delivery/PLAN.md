@@ -92,9 +92,13 @@ file and line.
   overflowed item leaves the `held back:` count (phase 3 review, findings 1, 2, 4). A ping whose
   verb waits for an answer is held no later than its deadline (`proto.HoldBound`), past which it
   drops `expired`; an overflowed answer settles no own ping (second review, findings 1, 2).
-  Open from the second review (`261202-phase3b-qa-review.md`): finding 3 (a batch owing more
-  bounces than `outgoing` has room for is refused, and refused again) and finding 4 (one
-  teamsync-to-`Persist` round trip with a full share).
+  A batch owing more bounces than `outgoing` can ever hold (a gap fill reads up to 2000 events)
+  is written once it meets an empty queue: the judged drops' bounces are queued first, and each
+  bounce past the queue's room is withheld (its drop owes none) and logged; one meeting a
+  non-empty queue still waits for the drain (second review, finding 3, proven red; third
+  review, `261202-phase3c-qa-review.md`, findings 1-5).
+  `wiring/e2e_overflow_test.go` drives the overflow through the real judge and store write
+  (finding 4).
 - [ ] 🔄 **Task 3.2**: A transient forge failure retries to a deadline. A stale item on replay is
   delivered marked late with its send time; a waiting-only verb whose sender gave up bounces
   `expired`. Done: the stale half (`Judge.Replayed`, `Verdict.Late`, pending's `late`, the
@@ -192,24 +196,37 @@ planned, not built; this phase builds it here and closes that task.
 - **A full queue of owed receipts stalls the sync** (the batch is refused and fetched again)
   until the receipt sender drains it. The 128-entry `outgoing` queue fills before the 256-entry
   drop ledger can fill with owed entries, so `outgoing` is where the stall starts. That is the loud refusal C2 asks for; if the reports room
-  stays unreachable, the seat stops taking messages until it is reachable.
+  stays unreachable, the seat stops taking messages until it is reachable. A batch that owes
+  more bounces than the queue's cap could never be written, so one meeting an empty queue is
+  written with the bounces past the cap withheld (Phase 3; see the next section).
 
 ## Open decisions (Phase 3)
 
 - **How long a limit may hold an item.** Built with the proposed default,
   `proto.HoldHorizonMs` = one hour: a flood or budget slot later than that is refused, and the
   item is dropped `rate`, its sender bounced (review finding 1). At the budget's default of 10
-  per 600 s, a sender has at most 60 items held (70 within the hour). Open: whether one hour is
-  right, and whether it should be a roster limit rather than a constant.
+  per 600 s, a sender has at most 60 items held (70 within the hour). **Decided:** it stays a
+  constant for now, not a roster limit (decided by the coordinator on the recommended answer,
+  reversible by the owner).
 - **An item owing no bounce overflows silently.** When pending's agent share is full, an agent
   item that owes no bounce (an admin's notice, one carrying a receipt) is dropped `rate` with
   bounce `none`, kept in the ledger for Phase 5's `dropped --redeliver` (review finding 2). No
   one is told at the time; the alternative is to let such items use the HUMAN/TIMEOUT reserve.
+  **Decided:** it overflows silently as built (decided by the coordinator on the recommended
+  answer, reversible by the owner).
+- **A batch owing more bounces than the receipt queue's cap (128) withholds the rest.** Built:
+  once the queue is empty, such a batch is written; the bounces past the queue's room are not
+  sent, each named in link.log, and their drops owe none. The drop ledger keeps its newest 256
+  drops owing none, so past that a withheld drop is not kept for `dropped --redeliver` either.
+  Open for the owner: whether this loss (a sender not told, of a flood of 129 or more drops in
+  one batch) is acceptable, or a batch should instead be split so each part fits.
 - **An `ExpectsAnswer` ping that goes stale on replay bounces `expired`**, even when its
   sender's TIMEOUT may not have fired yet (a link that was away for less than the verb's
   timeout cannot judge it stale).
 - **How Task 3.2's forge retry holds the item (DESIGN row 42).** Today `forgeCheck`'s
   transient `unresolved` or `forge-rate` is a drop. Two ways to retry it to a deadline:
+  **Decided:** design A (decided by the coordinator on the recommended answer, reversible by the
+  owner).
   - **A, pending with a recheck state (recommended).** The item enters pending held
     (`held_why: unresolved` or `forge-rate`, `not_before` a backoff), with the ping's reference;
     the deliver loop asks the forge again when it falls due and delivers on `proven`, drops

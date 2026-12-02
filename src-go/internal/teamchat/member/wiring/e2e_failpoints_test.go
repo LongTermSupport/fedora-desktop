@@ -242,19 +242,6 @@ func TestFailpointMidEndSends(t *testing.T) {
 	}
 }
 
-// storePath is alpha's store in the world's state root.
-func (w *world) storePath() string { return w.state + "/" + teamName + "/store.json" }
-
-// store is alpha's store as it is on disk.
-func (w *world) store() state.Store {
-	w.t.Helper()
-	data, err := os.ReadFile(w.storePath())
-	check(w.t, err)
-	var st state.Store
-	check(w.t, json.Unmarshal(data, &st))
-	return st
-}
-
 // P5: the keeper killed after CMD's exit and before end is sent: the link sees its keeper go
 // and posts disconnected, once.
 func TestFailpointKeeperBeforeEnd(t *testing.T) {

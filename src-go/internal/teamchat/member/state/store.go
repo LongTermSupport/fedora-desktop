@@ -774,6 +774,9 @@ func (s *Store) AddOutgoing(o Outgoing) error {
 	return grow(&s.Outgoing, o, capOutgoing, "outgoing")
 }
 
+// OutgoingFull is whether the queue of owed receipts is at its cap.
+func (s *Store) OutgoingFull() bool { return len(s.Outgoing) >= capOutgoing }
+
 // OutgoingPosted takes the receipt o out of the queue once the homeserver has it, and a posted
 // bounce settles its drop; false when the queue held no such receipt.
 func (s *Store) OutgoingPosted(o Outgoing) bool {

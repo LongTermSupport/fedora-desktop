@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.291 — container 2.84.291
+
+- teamchat in the image no longer stalls for ever on one batch that owes more bounces than its
+  receipt queue can hold (a gap fill reads up to 2000 events at once): once the queue is empty
+  the batch is written, the bounces that fit are queued first for the judged drops (an expired
+  ping before a rate overflow), and each bounce past the queue's room is withheld and named in
+  the link log; its drop owes none, and the ledger keeps the newest 256 of those (Plan 00267
+  Phase 3 review). A batch meeting a queue that still holds receipts waits for it to drain, as
+  before.
+
 ## 3.124.290 — container 2.84.290
 
 - The landing of F44's 3.124.263 into Plan 00267's Phase 3 work; no change of its own. The

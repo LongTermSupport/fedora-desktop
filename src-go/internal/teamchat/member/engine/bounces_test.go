@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
@@ -57,6 +58,44 @@ func TestPersistWritesTheDropLedgerAndRefusesWhenFull(t *testing.T) {
 	w.local(func() { counts = w.e.teams[ops].counts })
 	if counts.Ignored != 3 {
 		t.Fatalf("a refused batch's counts were kept: %+v", counts)
+	}
+}
+
+// Plan 00267 C2: a batch whose own drops owe more bounces than the queue can ever hold, met by
+// an empty queue, is written rather than refused on every fetch: the bounces that fit are
+// queued, and each drop past them owes none, its withheld bounce named in link.log.
+func TestABatchOwingMoreBouncesThanTheQueueCapIsWrittenOnAnEmptyQueue(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	n := outgoingCap + 3
+	w.persistBatch(bouncedBatch(ops, "s1", 1, n))
+	s := w.store(ops)
+	if len(s.Drops) != n || len(s.Outgoing) != outgoingCap || s.Drops[n-1].Bounce != state.BounceNone || s.Drops[outgoingCap-1].Bounce != state.BounceOwed {
+		t.Fatalf("drops %d (last %s), outgoing %d; want all %d drops, the first %d owing a queued bounce", len(s.Drops), s.Drops[len(s.Drops)-1].Bounce, len(s.Outgoing), n, outgoingCap)
+	}
+	if l := w.log.String(); !strings.Contains(l, evID(n)+": verb, its bounce withheld") || strings.Contains(l, evID(outgoingCap)+": verb, its bounce withheld") {
+		t.Fatalf("link.log does not name exactly the withheld bounces: %q", l)
+	}
+}
+
+// The drop ledger keeps its newest 256 drops owing no bounce: a batch past that many keeps every
+// owed bounce queued and the ledger at its cap, and is still written.
+func TestABatchPastTheLedgerCapKeepsTheOwedBounces(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	n := 300
+	w.persistBatch(bouncedBatch(ops, "s1", 1, n))
+	s := w.store(ops)
+	owed := 0
+	for _, d := range s.Drops {
+		if d.Bounce == state.BounceOwed {
+			owed++
+		}
+	}
+	if len(s.Drops) != 256 || owed != outgoingCap || len(s.Outgoing) != outgoingCap {
+		t.Fatalf("drops %d owing %d, outgoing %d; want the ledger at 256, every queued bounce's drop kept", len(s.Drops), owed, len(s.Outgoing))
 	}
 }
 

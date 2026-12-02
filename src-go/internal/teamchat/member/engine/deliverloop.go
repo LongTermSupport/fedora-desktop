@@ -13,6 +13,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
 // B 2.7.3's pace, on the boot clock: one delivery (or membership notice) per paceWait; after a
@@ -229,7 +230,7 @@ func lookAt(h *held, now time.Duration, wallMS int64) (looked, time.Duration) {
 			continue
 		}
 		if p.NotBefore > wallMS {
-			if at := now + time.Duration(p.NotBefore-wallMS)*time.Millisecond; due == 0 || at < due {
+			if at := now + holdWait(p.NotBefore-wallMS); due == 0 || at < due {
 				due = at
 			}
 			continue
@@ -248,6 +249,15 @@ func lookAt(h *held, now time.Duration, wallMS int64) (looked, time.Duration) {
 		}
 	}
 	return l, due
+}
+
+// holdWait is the wait for a hold ms milliseconds ahead, at most the hold horizon: a hold is
+// written no further ahead than that, so a longer one is a wall clock stepped back since.
+func holdWait(ms int64) time.Duration {
+	if ms > proto.HoldHorizonMs {
+		return time.Duration(proto.HoldHorizonMs) * time.Millisecond
+	}
+	return time.Duration(ms) * time.Millisecond
 }
 
 // plan is the job's re-fetch candidates: HUMAN items first, then by sent_ms.

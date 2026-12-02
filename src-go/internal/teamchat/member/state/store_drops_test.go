@@ -109,7 +109,13 @@ func TestDropLedgerRefusesLoudlyWhenFull(t *testing.T) {
 func TestOutgoingQueue(t *testing.T) {
 	s := sampleStore(t)
 	for i := range capOutgoing {
+		if s.OutgoingFull() {
+			t.Fatalf("the queue reads full at %d of %d", i, capOutgoing)
+		}
 		check(t, s.AddOutgoing(bounceOf(i)))
+	}
+	if !s.OutgoingFull() {
+		t.Fatal("a queue at its cap does not read full")
 	}
 	check(t, s.AddOutgoing(bounceOf(3)))
 	if err := s.AddOutgoing(bounceOf(capOutgoing)); !errors.Is(err, ErrFull) {
