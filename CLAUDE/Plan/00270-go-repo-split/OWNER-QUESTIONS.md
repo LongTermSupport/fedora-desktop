@@ -4,7 +4,12 @@ Each question carries the recommendation it was asked with. A decided one quotes
 and names the tasks that apply it. [PLAN.md](PLAN.md) keeps the one-line state of each.
 
 - **Q1. Names.** Recommendation: `ccy`, `teamchat` and `lts-go-kit`, all public, MIT like this
-  repository. Not `go-kit`: that is the name of a well-known Go project.
+  repository. Not `go-kit`: that is the name of a well-known Go project. **DECIDED** (owner,
+  2026-12-02, in the team's questions room): "lts-agentic as prefix so its consistently lts
+  prefixed. use go-qa-ci". Created public and empty: `LongTermSupport/lts-agentic-ccy` and
+  `LongTermSupport/lts-agentic-teamchat`. No kit repository: the shared leaves go into
+  go-qa-ci (the coordinator's reading of "use go-qa-ci", told to the owner to correct if
+  wrong). A go-qa-ci seat for the team is requested.
 - **Q2. History. DECIDED** (owner, 2026-11-26): "defintely no force pushign history to
   fedora-desktop, I'm not even hugely attached to the history - some initial commit is fine.
   Make sure full hooks daemon setup is done for each repo with full planning etc and theh the
