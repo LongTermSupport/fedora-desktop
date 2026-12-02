@@ -54,6 +54,12 @@ func (e *Engine) Serve(ctx context.Context, req wire.Request, out RecordWriter) 
 			return doneOf(err)
 		}
 		return e.verify(ctx, a, out)
+	case wire.OpPermalink:
+		var a wire.PermalinkArgs
+		if err := wire.DecodeArgs(req.Args, &a); err != nil {
+			return doneOf(err)
+		}
+		return e.permalink(ctx, a, out)
 	case wire.OpHistory:
 		var a wire.HistoryArgs
 		if err := wire.DecodeArgs(req.Args, &a); err != nil {
@@ -64,6 +70,18 @@ func (e *Engine) Serve(ctx context.Context, req wire.Request, out RecordWriter) 
 		return e.serveSend(ctx, req, out)
 	case wire.OpAskHuman, wire.OpThread, wire.OpClose, wire.OpRetitle, wire.OpBump, wire.OpQuestions:
 		return e.serveQuestions(ctx, req, out)
+	case wire.OpSentStatus:
+		var a wire.SentArgs
+		if err := wire.DecodeArgs(req.Args, &a); err != nil {
+			return doneOf(err)
+		}
+		return e.sentStatus(ctx, a, out)
+	case wire.OpDropped:
+		var a wire.DroppedArgs
+		if err := wire.DecodeArgs(req.Args, &a); err != nil {
+			return doneOf(err)
+		}
+		return e.dropped(ctx, a, out)
 	}
 	return doneOf(exits.New(exits.CodeInternal, nil, msgUnbuilt, exits.Name(req.Op)))
 }
@@ -215,7 +233,9 @@ func (e *Engine) single(ctx context.Context, flag *paths.TeamID, event string) (
 
 func knows(s *state.Store, event string) bool {
 	return slices.ContainsFunc(s.Ledger, func(l state.Ledger) bool { return l.ID == event }) ||
-		slices.ContainsFunc(s.Pending, func(p state.Pending) bool { return p.ID == event })
+		slices.ContainsFunc(s.Pending, func(p state.Pending) bool { return p.ID == event }) ||
+		slices.ContainsFunc(s.Sent, func(r state.Sent) bool { return r.ID == event }) ||
+		slices.ContainsFunc(s.Dropped, func(d state.Dropped) bool { return d.ID == event })
 }
 
 // verify is LN6's link half: the team goroutine re-fetches and judges the event.

@@ -34,32 +34,72 @@ func (w *world) peerTexts(n int) {
 	}
 }
 
-// T19 (B 2.7.3, 15b): an agent's 11th PEER item within 600 s never enters pending and is one in
-// the batch's HeldBack; the window slides on the clock, so the item after it is admitted; a
-// human's items are never held back.
-func TestAFloodingPeerIsHeldBack(t *testing.T) {
+// T19 (B 2.7.3, 15b), Plan 00267 C4: an agent's 11th PEER item within 600 s enters pending held
+// to the budget window's next free slot, never dropped and never a HeldBack; the slots reserved
+// count, so the next is held to the same slot; past the window an item is not held; a human's
+// items are never held.
+func TestAFloodingPeerIsHeldToTheNextFreeSlot(t *testing.T) {
 	w := newWorld(t)
 	_, release := w.gated(w.newTeam())
+	now := w.clk.WallMS()
 	w.peerTexts(11)
 	for range 11 {
 		w.say(alice, human("from a human", user(me)))
 	}
 	release()
 	b := w.batch()
-	if len(b.Items) != 21 || b.HeldBack[user(peer)] != 1 || len(b.HeldBack) != 1 {
+	if len(b.Items) != 22 || len(b.HeldBack) != 0 {
 		t.Fatalf("items %d, held back %v", len(b.Items), b.HeldBack)
 	}
-	w.clk.StepWall(300_000)
-	w.peerTexts(1)
-	release()
-	if b := w.batch(); len(b.Items) != 0 || b.HeldBack[user(peer)] != 1 {
-		t.Fatalf("within the window: items %d, held back %v", len(b.Items), b.HeldBack)
+	var held []int64
+	for _, it := range b.Items {
+		if it.Pending.NotBefore != 0 {
+			held = append(held, it.Pending.NotBefore)
+			if it.Held != proto.ReasonBudget {
+				t.Errorf("an item held by the budget gives %q as its held reason", it.Held)
+			}
+		} else if it.Held != "" {
+			t.Errorf("an item not held gives %q as its held reason", it.Held)
+		}
+	}
+	if len(held) != 1 || held[0] != now+proto.DeliveryWindowMs {
+		t.Fatalf("held to %v, want one item to %d", held, now+proto.DeliveryWindowMs)
 	}
 	w.clk.StepWall(300_000)
 	w.peerTexts(1)
 	release()
-	if b := w.batch(); len(b.Items) != 1 || len(b.HeldBack) != 0 {
-		t.Fatalf("past the window: items %d, held back %v", len(b.Items), b.HeldBack)
+	if b := w.batch(); len(b.Items) != 1 || b.Items[0].Pending.NotBefore != now+proto.DeliveryWindowMs {
+		t.Fatalf("within the window: %+v", b.Items)
+	}
+	w.clk.StepWall(300_000)
+	w.peerTexts(1)
+	release()
+	if b := w.batch(); len(b.Items) != 1 || b.Items[0].Pending.NotBefore != 0 || len(b.HeldBack) != 0 {
+		t.Fatalf("past the window: %+v, held back %v", b.Items, b.HeldBack)
+	}
+}
+
+// Plan 00267 Task 4.1: an item's held reason is its forge check still to run, else whichever of
+// the receive window and the delivery budget holds it the later; none for an item not held.
+func TestHeldWhy(t *testing.T) {
+	const now = 1000
+	for _, tc := range []struct {
+		rate, budget int64
+		forge, want  string
+	}{
+		{0, 0, "", ""},
+		{now, now, "", ""},
+		{now + 5, 0, "", proto.ReasonRate},
+		{0, now + 5, "", proto.ReasonBudget},
+		{now + 9, now + 5, "", proto.ReasonRate},
+		{now + 5, now + 9, "", proto.ReasonBudget},
+		{now + 5, now + 5, "", proto.ReasonRate},
+		{0, 0, proto.ReasonUnresolved, proto.ReasonUnresolved},
+		{now + 5, now + 9, proto.ReasonForgeRate, proto.ReasonForgeRate},
+	} {
+		if got := heldWhy(tc.rate, tc.budget, now, tc.forge); got != tc.want {
+			t.Errorf("heldWhy(%d, %d, %d, %q) = %q, want %q", tc.rate, tc.budget, now, tc.forge, got, tc.want)
+		}
 	}
 }
 

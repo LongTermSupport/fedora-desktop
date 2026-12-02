@@ -26,6 +26,12 @@ const (
 	maxBytes   = 12 << 10
 )
 
+// maxRefetch bounds the restored items one turn re-fetches: a recv hands out no more than
+// maxEntries, and a delivery's restored items past it stay pending, counted on its pending
+// line, and are fetched on its next turn. A delivery has no count of entries (Plan 00267 Task
+// 7.6); this bounds the homeserver calls one turn makes, not what a delivery holds.
+const maxRefetch = maxEntries
+
 // refetchWait bounds a restored item's re-fetch: a team whose homeserver does not answer in
 // time keeps its items pending for the next recv, and every other team's items go now.
 const refetchWait = 2 * time.Second
@@ -91,13 +97,13 @@ func (e *Engine) plan(only *paths.TeamID) plan {
 	return p
 }
 
-// refetch re-fetches the restored items among the first maxEntries candidates (B 2.7.3
+// refetch re-fetches the restored items among the first maxRefetch candidates (B 2.7.3
 // "Content"), each team on its own goroutine, its items in order until one fails transiently
 // (an item that is gone is dropped by rejudgeAll and holds none after it); bounded by
 // refetchWait, so one team that does not answer holds no other team's items.
 func (e *Engine) refetch(ctx context.Context, p plan) map[key]fetched {
 	byTeam := map[paths.TeamID][]candidate{}
-	for _, c := range p.cands[:min(len(p.cands), maxEntries)] {
+	for _, c := range p.cands[:min(len(p.cands), maxRefetch)] {
 		if c.fetch && p.teams[c.team] != nil {
 			byTeam[c.team] = append(byTeam[c.team], c)
 		}
@@ -133,6 +139,17 @@ func (e *Engine) refetch(ctx context.Context, p plan) map[key]fetched {
 	return out
 }
 
+// teamKits are each team's members' kits as last seen (C7), read off the state goroutine.
+func teamKits(teams map[paths.TeamID]team.Team) map[paths.TeamID]map[string]int64 {
+	out := map[paths.TeamID]map[string]int64{}
+	for id, tm := range teams {
+		if tm != nil {
+			out[id] = tm.Kits()
+		}
+	}
+	return out
+}
+
 // rosters are the teams' rosters, read off the state goroutine.
 func rosters(teams map[paths.TeamID]team.Team) map[paths.TeamID]namer {
 	out := map[paths.TeamID]namer{}
@@ -150,10 +167,11 @@ func rosters(teams map[paths.TeamID]team.Team) map[paths.TeamID]namer {
 // that no longer passes, or is not newer than its room's floor, is dropped, B44), then the
 // items chosen within the caps marked handed by ack, one write per store, before any record is
 // sent.
-func (e *Engine) handOut(p plan, got map[key]fetched, names map[paths.TeamID]namer, ack string) handout {
+func (e *Engine) handOut(p plan, got map[key]fetched, names map[paths.TeamID]namer, kits map[paths.TeamID]map[string]int64, ack string) handout {
 	c := copies{e: e, stores: map[paths.TeamID]*state.Store{}, raised: map[paths.TeamID]state.Floor{}}
 	e.rejudgeAll(got, &c)
-	chosen, recs := e.choose(p, names, ack, &c)
+	chosen, recs, total := e.choose(p, names, ack, &c)
+	rows, receipts := e.chooseRows(chosen, kits, total)
 	failed := e.commit(c.stores)
 	for id, floor := range c.raised {
 		if !failed[id] {
@@ -165,6 +183,17 @@ func (e *Engine) handOut(p plan, got map[key]fetched, names map[paths.TeamID]nam
 		if !failed[k.team] {
 			out.recs = append(out.recs, recs[i])
 		}
+	}
+	for _, r := range receipts {
+		if !failed[r.Team] {
+			out.recs = append(out.recs, r)
+		}
+	}
+	for id := range failed {
+		delete(rows, id)
+	}
+	if len(rows) > 0 {
+		e.recvRows[ack] = rows
 	}
 	for id := range p.teams {
 		if h := e.teams[id]; h != nil && eligible(h, nil) {
@@ -205,34 +234,59 @@ func (e *Engine) rejudgeAll(got map[key]fetched, c *copies) {
 		if (f.err != nil && !gone) || h == nil || !eligible(h, nil) {
 			continue
 		}
-		var why string
+		if !gone && e.forgeHeld(h, k.id, f.v, c) {
+			continue
+		}
+		var why, reason string
 		if gone {
-			why = "it can no longer be fetched (" + f.err.Error() + ")"
+			why, reason = "it can no longer be fetched ("+f.err.Error()+")", proto.ReasonGone
 		} else {
-			why = e.rejudge(h, k.id, f.v)
+			why, reason = e.rejudge(h, k.id, f.v)
 		}
 		if why == "" {
 			h.content[k.id] = f.v
 			continue
 		}
-		if s := c.of(h); s != nil {
-			i := slices.IndexFunc(s.Pending, func(it state.Pending) bool { return it.ID == k.id })
-			if i < 0 {
-				continue
-			}
-			left := s.Pending[i]
-			s.Pending = slices.Delete(s.Pending, i, i+1)
-			if floor, moved := raiseFloors(s, []state.Pending{left}); moved {
-				c.raised[h.id] = floor
-			}
+		dropped, err := c.drop(h, k.id, reason)
+		switch {
+		case err != nil:
+			e.logf("team %s: restored item %s is kept: it no longer passes (%s), and its bounce was refused: %v", h.id, k.id, reason, err)
+		case dropped:
 			e.logf("team %s: restored item %s dropped: %s", h.id, k.id, why)
 		}
 	}
 }
 
+// drop takes the item id out of h's copy, its floor raised as B 2.3.2 says, bounced first with
+// reason (Plan 00267 C2): listed in the drop ledger and a bounced receipt owed its sender, none
+// for "" (no loss). False when the copy cannot be made or holds no such item; the store's
+// refusal of the bounce is the error, and the item stays pending for the next re-fetch, so it is
+// never lost unbounced.
+func (c *copies) drop(h *held, id, reason string) (bool, error) {
+	s := c.of(h)
+	if s == nil {
+		return false, nil
+	}
+	i := slices.IndexFunc(s.Pending, func(it state.Pending) bool { return it.ID == id })
+	if i < 0 {
+		return false, nil
+	}
+	left := s.Pending[i]
+	if reason != "" {
+		if err := bounceItem(s, left, reason, c.e.cfg.Clock.WallMS()); err != nil {
+			return false, err
+		}
+	}
+	s.Pending = slices.Delete(s.Pending, i, i+1)
+	if floor, moved := raiseFloors(s, []state.Pending{left}); moved {
+		c.raised[h.id] = floor
+	}
+	return true, nil
+}
+
 // choose marks the candidates within the caps handed by ack, in their copies, and is their
-// keys and records in order.
-func (e *Engine) choose(p plan, names map[paths.TeamID]namer, ack string, c *copies) ([]key, []records.Record) {
+// keys and records in order, and the bytes the records take.
+func (e *Engine) choose(p plan, names map[paths.TeamID]namer, ack string, c *copies) ([]key, []records.Record, int) {
 	var (
 		chosen []key
 		recs   []records.Record
@@ -260,7 +314,44 @@ func (e *Engine) choose(p plan, names map[paths.TeamID]namer, ack string, c *cop
 		chosen = append(chosen, key{cand.team, cand.id})
 		recs = append(recs, r)
 	}
-	return chosen, recs
+	return chosen, recs, total
+}
+
+// chooseRows are the unfetched receipt rows (Plan 00267 Task 7.2) of each team an item was
+// chosen from, in team order, as receipt records within the bytes total leaves of the cap: a
+// receipt never makes a recv of its own, and rides after the items. It is the rows' keys by
+// team, for the ack to mark fetched, and their records.
+func (e *Engine) chooseRows(chosen []key, kits map[paths.TeamID]map[string]int64, total int) (map[paths.TeamID][]state.SentKey, []records.Receipt) {
+	rows := map[paths.TeamID][]state.SentKey{}
+	var recs []records.Receipt
+	var teams []paths.TeamID
+	for _, k := range chosen {
+		if !slices.Contains(teams, k.team) {
+			teams = append(teams, k.team)
+		}
+	}
+	slices.SortFunc(teams, compareTeams)
+	for _, id := range teams {
+		h := e.teams[id]
+		if h == nil || !eligible(h, nil) {
+			continue
+		}
+		for _, row := range h.store.Unfetched() {
+			rec, ok := receiptRecords(id, []state.Sent{row}, kits[id])[0].(records.Receipt)
+			line, err := records.Encode(rec)
+			if !ok || err != nil {
+				e.logf("team %s: receipt row %s has no record: %v", id, row.ID, err)
+				continue
+			}
+			if total+len(line)+1 > maxBytes {
+				return rows, recs
+			}
+			total += len(line) + 1
+			rows[id] = append(rows[id], state.KeyOf(row))
+			recs = append(recs, rec)
+		}
+	}
+	return rows, recs
 }
 
 // render is a candidate's record, its copy and its index there; false when it can no longer
@@ -299,7 +390,9 @@ func (e *Engine) commit(stores map[paths.TeamID]*state.Store) map[paths.TeamID]b
 			failed[id] = true
 			continue
 		}
+		before := receiptListsOf(h.store)
 		h.store = s
+		h.tellReceipts(before)
 	}
 	return failed
 }
@@ -314,20 +407,66 @@ func unhanded(s *state.Store) int64 {
 	return n
 }
 
-// rejudge is why a re-fetched item no longer passes: its verdict, or its room's floor; "" when
-// it passes.
-func (e *Engine) rejudge(h *held, id string, v proto.Verdict) string {
+// rejudge is why a re-fetched item no longer passes, "" when it passes, and the reason its
+// sender is bounced: its verdict's, when that is a bounce reason; none for its room's floor,
+// which covers an event already judged (B44), no loss.
+func (e *Engine) rejudge(h *held, id string, v proto.Verdict) (string, string) {
 	if v.Outcome != proto.Deliver {
-		return "it no longer passes: " + v.Reason
+		reason := ""
+		if slices.Contains(proto.BounceReasons, v.Reason) {
+			reason = v.Reason
+		}
+		return "it no longer passes: " + v.Reason, reason
 	}
 	i := slices.IndexFunc(h.store.Pending, func(it state.Pending) bool { return it.ID == id })
 	if i < 0 {
-		return ""
+		return "", ""
 	}
 	if floor, ok := h.store.Sync.Floor(h.store.Pending[i].Room); ok && floor.Covers(v.Event.OriginTs, id) {
-		return "it is not newer than its room's floor"
+		return "it is not newer than its room's floor", ""
 	}
-	return ""
+	return "", ""
+}
+
+// forgeHeld is a re-judged item whose forge check failed (Plan 00267 Task 3.2), in its copy: a
+// transient failure before its deadline (Pending.ForgeUntil, set now for an item never checked
+// before) is kept, unproven, until its next check; at the deadline, or on a provenance answer,
+// it is dropped into the drop ledger and bounced to its sender. False for any other verdict.
+// An item whose bounce the store refuses is kept, so it is never lost.
+func (e *Engine) forgeHeld(h *held, id string, v proto.Verdict, c *copies) bool {
+	if v.Outcome != proto.Drop || !proto.ForgeTransient(v.Reason) && v.Reason != proto.ReasonProvenance {
+		return false
+	}
+	s := c.of(h)
+	if s == nil {
+		return true
+	}
+	i := slices.IndexFunc(s.Pending, func(it state.Pending) bool { return it.ID == id })
+	if i < 0 {
+		return true
+	}
+	wall := e.cfg.Clock.WallMS()
+	p := &s.Pending[i]
+	until := p.ForgeUntil
+	if until == 0 {
+		until = wall + proto.ForgeRetryLimitMs
+	}
+	if proto.ForgeTransient(v.Reason) && wall < until {
+		p.ForgeUntil, p.NotBefore = until, wall+proto.ForgeRetryEveryMs
+		// Its held receipt, owed once per reason; a refused one is owed again at the next check.
+		if err := owe(s, *p, proto.ReceiptHeld, v.Reason, wall); err != nil {
+			e.logf("team %s: item %s: its held receipt was refused, the next check owes it: %v", h.id, id, err)
+		}
+		e.logf("team %s: item %s: its forge check gave %s; it is checked again until %s",
+			h.id, id, v.Reason, time.UnixMilli(until).UTC().Format(time.RFC3339))
+		return true
+	}
+	if _, err := c.drop(h, id, v.Reason); err != nil {
+		e.logf("team %s: item %s is kept: its forge check gave %s, and its bounce was refused: %v", h.id, id, v.Reason, err)
+		return true
+	}
+	e.logf("team %s: item %s dropped and bounced: its forge check gave %s", h.id, id, v.Reason)
+	return true
 }
 
 // recv is LN4's recv: items handed and persisted, then their records, then more when items are
@@ -344,10 +483,10 @@ func (e *Engine) recv(ctx context.Context, only *paths.TeamID, out RecordWriter)
 	if len(p.cands) == 0 {
 		return wire.Done{}
 	}
-	names := rosters(p.teams)
+	names, kits := rosters(p.teams), teamKits(p.teams)
 	got := e.refetch(ctx, p)
 	var h handout
-	if err := e.do(ctx, func() { h = e.handOut(p, got, names, ack.Ack) }); err != nil {
+	if err := e.do(ctx, func() { h = e.handOut(p, got, names, kits, ack.Ack) }); err != nil {
 		return internal(err)
 	}
 	if len(h.recs) == 0 {
@@ -466,16 +605,43 @@ func (e *Engine) inbox(ctx context.Context, only *paths.TeamID, out RecordWriter
 // Ack delivers the items a recv handed by ack (B 2.4.4): out of pending and into the ledger,
 // one write per store. An ack for a removed team is ignored and recreates nothing (T2).
 func (e *Engine) Ack(ctx context.Context, ack string) error {
-	return e.settle(ctx, ack, func(s *state.Store, it state.Pending, now int64) bool {
+	err := e.settle(ctx, ack, func(s *state.Store, it state.Pending, now int64) bool {
 		s.AddLedger(state.LedgerOf(it, now))
 		return true
 	})
+	return errors.Join(err, e.printed(ctx, ack, true))
 }
 
 // Return gives the items a recv handed by ack back to pending, marked repeat (no ack in 10 s,
-// a closed connection, a failed write), one write per store.
+// a closed connection, a failed write), one write per store; its receipt rows stay unfetched.
 func (e *Engine) Return(ctx context.Context, ack string) error {
-	return e.settle(ctx, ack, func(_ *state.Store, _ state.Pending, _ int64) bool { return false })
+	err := e.settle(ctx, ack, func(_ *state.Store, _ state.Pending, _ int64) bool { return false })
+	return errors.Join(err, e.printed(ctx, ack, false))
+}
+
+// printed settles the receipt rows a recv printed under ack (Plan 00267 Task 7.2): marked
+// fetched, one write per store, when the ack says the records arrived; else left unfetched,
+// to ride in a later delivery or recv.
+func (e *Engine) printed(ctx context.Context, ack string, arrived bool) error {
+	var errs []error
+	if err := e.do(ctx, func() {
+		rows := e.recvRows[ack]
+		delete(e.recvRows, ack)
+		if !arrived {
+			return
+		}
+		for _, id := range slices.SortedFunc(maps.Keys(rows), compareTeams) {
+			if h := e.teams[id]; h == nil || !eligible(h, nil) {
+				continue
+			}
+			errs = append(errs, e.changeLocked(id, func(_ *held, s *state.Store) (bool, error) {
+				return s.MarkRowsFetched(rows[id]), nil
+			}))
+		}
+	}); err != nil {
+		return err
+	}
+	return errors.Join(errs...)
 }
 
 // settle applies an ack's end to every held team's items handed by it: deliver says whether
@@ -513,9 +679,15 @@ func (e *Engine) settleTeam(id paths.TeamID, ack string, now int64, wrote bool, 
 		moved, changed bool
 		back           bool
 	)
-	err := e.changeLocked(id, func(h *held, s *state.Store) (bool, error) {
-		var left []state.Pending
-		left, back = settleStore(h, s, ack, now, deliver)
+	var left []state.Pending
+	err := e.changeLocked(id, func(_ *held, s *state.Store) (bool, error) {
+		left, back = settleStore(s, ack, now, deliver)
+		// An item a recv showed and its ack settled is delivered (Plan 00267 C2).
+		for _, p := range left {
+			if err := owe(s, p, proto.ReceiptDelivered, "", now); err != nil {
+				return false, err
+			}
+		}
 		floor, moved = raiseFloors(s, left)
 		changed = len(left) > 0 || back
 		if changed && wrote {
@@ -526,6 +698,10 @@ func (e *Engine) settleTeam(id paths.TeamID, ack string, now int64, wrote bool, 
 	if err != nil {
 		return false, false, err
 	}
+	// Memory follows the disk: the delivered items' content is forgotten once the write holds.
+	for _, p := range left {
+		delete(e.teams[id].content, p.ID)
+	}
 	if moved {
 		e.floorRaised(id, floor)
 	}
@@ -534,7 +710,7 @@ func (e *Engine) settleTeam(id paths.TeamID, ack string, now int64, wrote bool, 
 
 // settleStore is settle in one store's copy; it is the items that left pending, and whether
 // any went back to pending.
-func settleStore(h *held, s *state.Store, ack string, now int64, deliver func(*state.Store, state.Pending, int64) bool) ([]state.Pending, bool) {
+func settleStore(s *state.Store, ack string, now int64, deliver func(*state.Store, state.Pending, int64) bool) ([]state.Pending, bool) {
 	var left []state.Pending
 	back := false
 	// An item awaiting proof is handed to its delivery's nonce; only its proof settles it.
@@ -546,7 +722,6 @@ func settleStore(h *held, s *state.Store, ack string, now int64, deliver func(*s
 			continue
 		}
 		if deliver(s, it, now) {
-			delete(h.content, it.ID)
 			left = append(left, it)
 			continue
 		}

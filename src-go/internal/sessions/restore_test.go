@@ -196,7 +196,7 @@ func TestRestoreDryRunSaysWhatItWouldStartAndWritesNothing(t *testing.T) {
 	a := realDir(t, h, "a")
 	record(t, h, registry.Record{Name: "ccy-a", Dir: a, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
 	exitCodeIs(t, h.run("restore", "--dry-run"), 0, h)
-	contains(t, "dry run", h.stderr(), "would start ccy-a in "+a+": /launch/ccy --supervise --resume "+conversationOf("ccy-a")+"\n",
+	contains(t, "dry run", h.stderr(), "would start ccy-a in "+a+", resuming its conversation.\n",
 		"ccy session restore: 0 started, 0 failed.\n")
 	if len(startedSessions(h)) != 0 {
 		t.Fatal("a dry run starts nothing")
@@ -486,7 +486,57 @@ func TestADryRunSaysAMarkedRecordWouldStartFresh(t *testing.T) {
 	a := realDir(t, h, "a")
 	recordOnly(t, h, registry.Record{Name: "ccy-new", Dir: a, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, FreshIfNoConversation: true})
 	exitCodeIs(t, h.run("restore", "--dry-run"), 0, h)
-	contains(t, "dry run", h.stderr(), "would start ccy-new fresh in "+a+" (no conversation to resume): /launch/ccy --supervise\n")
+	contains(t, "dry run", h.stderr(), "would start ccy-new fresh in "+a+" (no conversation to resume).\n")
+}
+
+// Plan 00265 R89/R90: a dry run says what it would start in words, its teams by name; the
+// replayed command line, whose --teams list names each seat, is not shown.
+func TestADryRunNamesTheTeamsAndNoSeat(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	a := realDir(t, h, "a")
+	rec := registry.Record{Name: "ccy-t", Dir: a, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true}
+	rec.Args = []string{"--token", "work", "--teams", "2@lts,dev1@qa"}
+	record(t, h, rec)
+	exitCodeIs(t, h.run("restore", "--dry-run"), 0, h)
+	contains(t, "dry run", h.stderr(), "would start ccy-t in "+a+", resuming its conversation, on teams lts and qa.\n")
+	lacks(t, "dry run", h.stderr(), "2@lts", "--token")
+}
+
+// Plan 00265 R13: a dry run says what the next restore would do for a running session, as if it
+// were gone, in a stopped record's words; a record it could not start is named with why. Neither
+// is a failure of this run, and nothing is started.
+func TestADryRunSaysWhatItWouldDoForARunningSession(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	a := realDir(t, h, "a")
+	rec := registry.Record{Name: "ccy-a", Dir: a, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true}
+	rec.Args = []string{"--teams", "2@lts"}
+	record(t, h, rec)
+	record(t, h, registry.Record{Name: "ccy-gone", Dir: filepath.Join(a, "missing"), Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	h.sessions("ccy-a 0 "+a, "ccy-gone 0 "+a)
+	exitCodeIs(t, h.run("restore", "--dry-run"), 0, h)
+	contains(t, "dry run", h.stderr(), "skip ccy-a: already running.\n",
+		"if it were not running, restore would start ccy-a in "+a+", resuming its conversation, on team lts.\n",
+		"skip ccy-gone: already running.\n",
+		"if it were not running, restore could not start ccy-gone: its directory no longer exists: "+filepath.Join(a, "missing"),
+		"ccy session restore: 0 started, 0 failed.\n")
+	lacks(t, "dry run", h.stderr(), "2@lts")
+	if len(startedSessions(h)) != 0 {
+		t.Fatal("a dry run starts nothing")
+	}
+}
+
+// A real restore of a running session plans nothing and says only that it is running.
+func TestARealRestoreOfARunningSessionSaysOnlyItIsRunning(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	a := realDir(t, h, "a")
+	record(t, h, registry.Record{Name: "ccy-a", Dir: a, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	h.sessions("ccy-a 0 " + a)
+	exitCodeIs(t, h.run("restore"), 0, h)
+	contains(t, "real run", h.stderr(), "skip ccy-a: already running.\n")
+	lacks(t, "real run", h.stderr(), "if it were not running")
 }
 
 // --check judges a marked never-run record restorable, so the self-update cycle's
@@ -643,9 +693,11 @@ func TestRestoreCheckJudgesTheRecordsTokenAsTheLaunchWould(t *testing.T) {
 	for name, args := range recs {
 		record(t, h, registry.Record{Name: name, Dir: dir, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Args: args})
 	}
+	// A cc record's --token is not cc's (cc passes it to claude on the host), so it is never judged
+	// as a token: Plan 00266 Task A.5 refuses the record for the word instead.
 	record(t, h, registry.Record{Name: "cc-spent", Dir: realDir(t, h, "c"), Launcher: "/launch/cc", Prefix: "cc", Restore: true, Args: []string{"--bus", "--token", "spent"}})
 	exitCodeIs(t, h.run("restore", "--check"), 1, h)
-	want := "cc-spent RESTORABLE\nccy-broken UNRESTORABLE token-check-failed\nccy-dark RESTORABLE\nccy-fine RESTORABLE\n" +
+	want := "cc-spent UNRESTORABLE arguments-refused\nccy-broken UNRESTORABLE token-check-failed\nccy-dark RESTORABLE\nccy-fine RESTORABLE\n" +
 		"ccy-gone UNRESTORABLE token-missing\nccy-none RESTORABLE\nccy-old UNRESTORABLE token-expired\nccy-spent UNRESTORABLE token-used-up\n"
 	if h.stdout() != want {
 		t.Fatalf("stdout %q, want %q; stderr %q", h.stdout(), want, h.stderr())
@@ -656,16 +708,17 @@ func TestRestoreCheckJudgesTheRecordsTokenAsTheLaunchWould(t *testing.T) {
 		"ERROR: ccy-old cannot be restored: its token file old.1969-01-01.token has expired or expires today, and renewing it needs a person at a browser: ccy --update-token=old",
 		"ERROR: ccy-broken cannot be restored: the usage left on its token broken could not be checked (needs curl (run play-claude-yolo.yml)), and the launch stops when its usage check fails (the record is kept at",
 		"ccy-dark: the usage left on its token dark could not be read (could not reach the API); the launch starts on it anyway, so it counts as restorable.\n",
-		"ERROR: 4 recorded session(s) could not be restored after a reboot: ccy-broken, ccy-gone, ccy-old, ccy-spent.")
+		"ERROR: 5 recorded session(s) could not be restored after a reboot: cc-spent, ccy-broken, ccy-gone, ccy-old, ccy-spent.")
 	if h.tokens.asked != 4 {
 		t.Fatalf("usage read %d times, want once per valid ccy token (4)", h.tokens.asked)
 	}
 
 	h.out.Reset()
 	h.errOut.Reset()
-	exitCodeIs(t, h.run("restore"), 0, h)
-	if calls := startedSessions(h); len(calls) != len(recs)+1 {
-		t.Fatalf("the restore starts every record (%d): %v", len(calls), h.ran())
+	// The restore starts every ccy record, whatever its token; the cc record's word is refused.
+	exitCodeIs(t, h.run("restore"), 1, h)
+	if calls := startedSessions(h); len(calls) != len(recs) {
+		t.Fatalf("the restore starts every ccy record (%d): %v", len(calls), h.ran())
 	}
 }
 

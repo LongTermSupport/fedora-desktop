@@ -174,16 +174,16 @@ func unrefused(answered, refused []string) []string {
 
 func TestScanFrontReadsEveryForm(t *testing.T) {
 	text := `# the sibling front ($SCRIPT_DIR/claude-yolo) answers it
-x=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$config_file") || exit 1
-"${SCRIPT_DIR}/claude-yolo" --check-network "$CONTAINER_ENGINE" "$net"
+x=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" read f) || exit 1
+"${SCRIPT_DIR}/claude-yolo" --env-local-copy "$PWD" "$tmp"
 "$SCRIPT_DIR/claude-yolo" \
-    --list-containers "$CONTAINER_ENGINE" "name=_x"
+    --checkout-files "$PWD" gitignore
 print_error "ccy $1 is answered by the Go front, $SCRIPT_DIR/claude-yolo; run it"
 if [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]; then
 [ "$(realpath -e -- "$CCY_LAUNCHER_FRONT")" = "$(realpath -e -- "$SCRIPT_DIR/claude-yolo")" ]
 `
 	s := scanFront(text)
-	if want := []string{"--read-launch-config", "--check-network", "--list-containers"}; !slices.Equal(s.flags, want) {
+	if want := []string{"--checkout-file", "--env-local-copy", "--checkout-files"}; !slices.Equal(s.flags, want) {
 		t.Errorf("flags %v, want %v", s.flags, want)
 	}
 	want := map[string]int{"call": 3, "comment": 1, "message": 1, "self-guard": 1, "realpath": 1}
@@ -197,12 +197,12 @@ if [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]; then
 
 func TestScanFrontRefusesAFormItCannotRead(t *testing.T) {
 	for name, text := range map[string]string{
-		"through a variable":                 "front=\"$SCRIPT_DIR/claude-yolo\"\n\"$front\" --list-containers \"$CONTAINER_ENGINE\"\n",
+		"through a variable":                 "front=\"$SCRIPT_DIR/claude-yolo\"\n\"$front\" --checkout-files \"$PWD\" gitignore\n",
 		"a flag not a literal":               "\"$SCRIPT_DIR/claude-yolo\" \"$flag\" \"$PWD\"\n",
-		"unquoted":                           "$SCRIPT_DIR/claude-yolo --list-containers \"$CONTAINER_ENGINE\"\n",
+		"unquoted":                           "$SCRIPT_DIR/claude-yolo --checkout-files \"$PWD\" gitignore\n",
 		"braced, in a test":                  "[ -x \"${SCRIPT_DIR}/claude-yolo\" ] || exit 1\n",
 		"after a quoted hash":                "echo \" # \" \"$SCRIPT_DIR/claude-yolo\"\n",
-		"after a closed print_error message": "print_error \"x\"; $SCRIPT_DIR/claude-yolo --list-containers podman\n",
+		"after a closed print_error message": "print_error \"x\"; $SCRIPT_DIR/claude-yolo --checkout-files .\n",
 	} {
 		if s := scanFront(text); len(s.unread) != 1 {
 			t.Errorf("%s: unread %q, want the one mention", name, s.unread)

@@ -62,6 +62,10 @@ type Batch struct {
 	// Handover sets `outbox.questions_handover`, the ready line owed (QX1): the first page write of
 	// a build begun with no `questions` key.
 	Handover bool
+	// Bounces are the events this batch dropped that this member bounces (Plan 00267 C2,
+	// proto.Judge.Bounce): the write lists each in the drop ledger and owes its sender a
+	// bounced receipt, or refuses the whole batch when either list is full.
+	Bounces []Bounce
 	// Relays are the coordinator's relays this batch owes (A 10.6): one per human post the sync
 	// folded onto a question with `asked_by` and per asking seat. The write queues each in
 	// `sending`, under its derived transaction ID, unless that ID is there already.
@@ -80,6 +84,13 @@ type Relay struct {
 type Answer struct {
 	Ping, From, Verb, ID string
 	OriginMS             int64
+}
+
+// Bounce is a dropped event this member bounces: the event, the room purpose it was judged in,
+// its sender and origin time, and the reason.
+type Bounce struct {
+	ID, Room, From, Reason string
+	SentMS                 int64
 }
 
 // Echo is an own ping come back in sync, with the origin_server_ts its deadline is counted from
@@ -116,6 +127,10 @@ type Forge interface {
 type Item struct {
 	Pending state.Pending
 	Verdict proto.Verdict
+	// Held is why the item is held from delivery (proto.HeldReasons: the receive rate, the
+	// delivery budget, a forge check still to run), "" for one not held; the engine owes its
+	// sender a held receipt with it (Plan 00267 C2).
+	Held string
 }
 
 // Counts are a batch's counters (UH1), counted once per event. DroppedBy splits Dropped by its
@@ -278,6 +293,17 @@ type Receipts interface {
 	PendingReceipts(t paths.TeamID) (rs []state.Receipt, changed <-chan struct{})
 	// ReceiptSent drops the receipt for id once the homeserver has it.
 	ReceiptSent(ctx context.Context, t paths.TeamID, id string) error
+	// PendingOwed is the team's owed `teamchat.receipt`s not yet posted (Plan 00267 C2), and a
+	// channel closed when they or the read receipts next change.
+	PendingOwed(t paths.TeamID) (owed []state.Owed, changed <-chan struct{})
+	// OwedSent removes the owed receipt o once the homeserver has its post.
+	OwedSent(ctx context.Context, t paths.TeamID, o state.Owed) error
+	// OpenSent is whether a send of this member's waits on a receipt still worth reading for
+	// (Plan 00267 C5), the time of the oldest such send, and a channel closed when the receipt
+	// lists next change.
+	OpenSent(t paths.TeamID) (sinceMS int64, open bool, changed <-chan struct{})
+	// Heard takes the receipts to this member read from the reports room.
+	Heard(ctx context.Context, t paths.TeamID, hs []state.Heard) error
 }
 
 // Team is one team goroutine, as the engine and the link see it.
@@ -295,6 +321,9 @@ type Team interface {
 	Wake()
 	// FlushFloor puts the teamchat.floor marker, at a removal before the store goes (SY10).
 	FlushFloor(ctx context.Context) error
+	// FlushOwed posts the receipts owed, each once in the reports room, at a removal before the
+	// store goes (Plan 00267 C2); each is tried, and the failures are its error.
+	FlushOwed(ctx context.Context, owed []state.Owed) error
 	// FloorRaised is the store's main floor raised outside a sync answer (an ack or a drop
 	// settled what it owed, B 2.3.2), once written; the marker follows. It must not block: the
 	// engine's state goroutine calls it.
@@ -309,6 +338,13 @@ type Team interface {
 	VerifyReports(ctx context.Context) error
 	// ReportsRoom is the reports room's state as the team last found it, from memory, for status.
 	ReportsRoom() ReportsRoom
+	// ReadReceipts is the receipts to this member posted in the reports room at or after sinceMS,
+	// oldest first (Plan 00267 C5). It makes the team's requests, so it is not for the engine's
+	// state goroutine.
+	ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, error)
+	// Kits is each member's highest kit seen since the link started, by user id, from memory
+	// (C7): 0 for one seen only on an older kit; one not seen is absent.
+	Kits() map[string]int64
 	// Questions runs compose with the questions index, one compose at a time per team, on the
 	// hold the team's judging and commits take (QX4): once the room is ready and no own post of
 	// an earlier run waits for its echo (QX3), else at ctx's end 20 not-ready; a room that is

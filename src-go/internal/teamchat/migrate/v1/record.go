@@ -270,6 +270,20 @@ func (e *MismatchError) Error() string {
 	return fmt.Sprintf("the record %s does not match its digest: %s", e.Record, strings.Join(e.Problems, "; "))
 }
 
+// readDirIn lists root's own directory, sorted by name, through the root itself: os.ReadDir of
+// its path would list whatever a link swapped in for it after the Lstat named (rule
+// project_root_read_blocks).
+func readDirIn(root *os.Root) (entries []fs.DirEntry, err error) {
+	d, err := root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, d.Close()) }()
+	entries, err = d.ReadDir(-1)
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return entries, err
+}
+
 // verifyDir re-reads the record at dir against its digest (E18) and returns the digest's bytes. A
 // digest that cannot be read is an error; files that do not match are a *MismatchError.
 func verifyDir(dir, teamName string) (digestRaw []byte, err error) {
@@ -294,7 +308,7 @@ func verifyDir(dir, teamName string) (digestRaw []byte, err error) {
 		return nil, fmt.Errorf("%s/%s %w", dir, digestName, err)
 	}
 	var problems []string
-	entries, err := os.ReadDir(dir)
+	entries, err := readDirIn(root)
 	if err != nil {
 		return nil, err
 	}

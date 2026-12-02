@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
@@ -83,7 +84,7 @@ func parseList(list string) ([]membership.Seat, error) {
 		return nil, fmt.Errorf("the seats %q: %w", list, err)
 	}
 	if len(seats) == 0 {
-		return nil, errors.New("no seat is named: give <seat>@<team>[,<seat>@<team>...]")
+		return nil, errors.New("no seat is named: give the teams (ccy --teams <team>)")
 	}
 	return seats, nil
 }
@@ -291,9 +292,77 @@ func (e *SeatError) Error() string { return e.Err.Error() }
 func (e *SeatError) Unwrap() error { return e.Err }
 
 // WaysOn is the two ways on from a refusal for list: repair the record, or start fresh on purpose.
+// Both name the list's teams, never its seats (Plan 00265 R90): the launch finds the seat.
 func WaysOn(list string) string {
-	return "  Repair: point the seats at their conversation: ccy-teams seats conversation " + list + " --set <id>\n" +
-		"  Fresh:  start a new conversation on purpose:    ccy --teams " + list + " --fresh"
+	launch := membership.Launch("ccy", list)
+	return "  Repair: resume the conversation and point the seats at it: " + launch + " --resume <id> --rebind\n" +
+		"  Fresh:  start a new conversation on purpose:              " + launch + " --fresh"
+}
+
+// SeatsOfTeams is list with each item that is a team alone replaced by the one seat of it whose
+// conversation checkout records (Plan 00265 R90: a person names the team, never the seat). A team
+// with no record here, or with several, is refused in words.
+func SeatsOfTeams(checkout, list string) (string, error) {
+	var items []string
+	for item := range strings.SplitSeq(list, ",") {
+		item = strings.Join(strings.Fields(item), "")
+		if item == "" || strings.Contains(item, "@") {
+			items = append(items, item)
+			continue
+		}
+		seat, err := recordedSeatOf(checkout, item)
+		if err != nil {
+			return "", err
+		}
+		items = append(items, seat+"@"+item)
+	}
+	return strings.Join(items, ","), nil
+}
+
+// recordedSeatOf is the one seat of team with a seat record in checkout.
+func recordedSeatOf(checkout, team string) (string, error) {
+	entries, err := teamRecordEntries(checkout, team)
+	if err != nil {
+		return "", fmt.Errorf("the seat records of team %s: %w", team, err)
+	}
+	var seats []string
+	for _, e := range entries {
+		if name, ok := strings.CutSuffix(e.Name(), ".json"); ok && e.Type().IsRegular() {
+			seats = append(seats, name)
+		}
+	}
+	switch len(seats) {
+	case 0:
+		return "", fmt.Errorf("no seat of team %s has a conversation recorded in this checkout; start it with ccy --teams %s", team, team)
+	case 1:
+		return seats[0], nil
+	}
+	return "", fmt.Errorf("team %s has %d seats with a conversation recorded in this checkout; resume the one you mean with ccy --teams %s --resume <id> --rebind, which asks which seat", team, len(seats), team)
+}
+
+// teamRecordEntries is the entries of team's seat-record directory in checkout, by name, none
+// when it is not there, read through an os.Root of the checkout so a link a container planted on the way
+// cannot list a directory outside it.
+func teamRecordEntries(checkout, team string) (entries []fs.DirEntry, err error) {
+	root, err := os.OpenRoot(checkout)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+	dir, err := fsx.OpenDirIn(root, filepath.Join(seatRecordDir, team))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, dir.Close()) }()
+	entries, err = dir.ReadDir(-1)
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return entries, err
 }
 
 // NeverUsed is whether the seats of list were never used in checkout: no named seat has a record
@@ -310,6 +379,55 @@ func NeverUsed(checkout, list string, where Where) (bool, error) {
 		return false, err
 	}
 	return false, nil
+}
+
+// SeatLastRan is when s last ran in checkout, in Unix milliseconds: its seat record's time, while
+// that conversation's transcript is here. 0 is a seat with no conversation to resume: no record,
+// or one whose transcript is gone. A record that cannot be read is an error.
+func SeatLastRan(checkout string, s membership.Seat) (int64, error) {
+	ran, err := SeatRan(checkout, s)
+	return ran.MS, err
+}
+
+// Ran is what a seat ran in a checkout, read from its seat record.
+type Ran struct {
+	// Recorded is whether the seat has a record here at all.
+	Recorded bool
+	// MS is when its conversation last ran, Unix milliseconds, while the transcript is here; 0 is
+	// no conversation to resume (no record, or its transcript is gone).
+	MS int64
+	// Prompt is that conversation's first prompt, cut to one line (transcript.FirstPrompt); ""
+	// when MS is 0 or it has none.
+	Prompt string
+}
+
+// SeatRan is what s ran in checkout (Plan 00265 R89, R90): its record, when its conversation last
+// ran while the transcript is here, and that conversation's first prompt. A record or transcript
+// that cannot be read is an error.
+func SeatRan(checkout string, s membership.Seat) (Ran, error) {
+	r, found, err := readSeatRecord(checkout, s)
+	if err != nil || !found {
+		return Ran{}, err
+	}
+	dir, err := transcript.Dir(membership.KindCcy, checkout, "")
+	if err != nil {
+		return Ran{}, err
+	}
+	path := filepath.Join(dir, r.SessionID+".jsonl")
+	fi, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return Ran{Recorded: true}, nil
+	case err != nil:
+		return Ran{}, fmt.Errorf("the transcript of seat %s@%s's conversation: %w", s.Seat, s.Team, err)
+	case !fi.Mode().IsRegular():
+		return Ran{Recorded: true}, nil
+	}
+	prompt, err := transcript.FirstPrompt(path)
+	if err != nil {
+		return Ran{}, fmt.Errorf("the first prompt of seat %s@%s's conversation: %w", s.Seat, s.Team, err)
+	}
+	return Ran{Recorded: true, MS: r.WrittenMS, Prompt: prompt}, nil
 }
 
 // TranscriptOf is the ccy transcript of the conversation id in checkout, refused when it is not

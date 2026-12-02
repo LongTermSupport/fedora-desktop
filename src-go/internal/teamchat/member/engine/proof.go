@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/proof"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
 // B 2.7.4's clocks, on the boot clock (n3e-D9): an entry is missing once the transcript has
@@ -42,6 +43,9 @@ type proofState struct {
 	// kick wakes the proof loop for a round; rounds counts the rounds made.
 	kick   chan struct{}
 	rounds atomic.Int64
+	// found are the nonces a round found whose settle was not written (issue #443): the marks
+	// are past them, so the next round settles them from here.
+	found map[string]bool
 }
 
 // pathMark is one transcript as the proof last read it: the mark the next scan starts from,
@@ -208,6 +212,7 @@ func (e *Engine) proofRound() {
 	sk := e.sought()
 	if len(sk.nonces) == 0 {
 		clear(e.proof.marks)
+		clear(e.proof.found)
 		e.armProof()
 		return
 	}
@@ -222,6 +227,9 @@ func (e *Engine) proofRound() {
 	now := e.cfg.Clock.Boot()
 	e.startReread(now)
 	found, caught := map[string]bool{}, true
+	for _, n := range sk.nonces {
+		found[n] = e.proof.found[n]
+	}
 	for _, path := range slices.Sorted(maps.Keys(sk.from)) {
 		m := e.proof.marks[path]
 		if m == nil {
@@ -244,7 +252,20 @@ func (e *Engine) proofRound() {
 			e.settleProof(h, found, caught, now)
 		}
 	}
+	e.proof.found = e.unsettled(found)
 	e.armProof()
+}
+
+// unsettled are the nonces of found still awaiting or missed in a provable store: those whose
+// settle was not written.
+func (e *Engine) unsettled(found map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for _, n := range e.sought().nonces {
+		if found[n] {
+			out[n] = true
+		}
+	}
+	return out
 }
 
 // scanPath reads path on from m for nonces, up to scanRound bytes, adding what it finds; it is
@@ -393,13 +414,22 @@ func (e *Engine) settleProof(h *held, found map[string]bool, caught bool, now ti
 	err := e.changeLocked(h.id, func(_ *held, s *state.Store) (bool, error) {
 		wall, at := e.cfg.Clock.WallMS(), now.Milliseconds()
 		for _, a := range st.proven {
-			left = append(left, e.prove(s, a, wall)...)
+			proven, err := e.prove(s, a, wall)
+			if err != nil {
+				return false, err
+			}
+			left = append(left, proven...)
 		}
 		for _, a := range st.missing {
-			declareMissing(s, a, offset(a), at)
+			if err := declareMissing(s, a, offset(a), at, wall); err != nil {
+				return false, err
+			}
 		}
 		for _, m := range st.late {
-			gone, shown := e.findLate(s, m, wall)
+			gone, shown, err := e.findLate(s, m, wall)
+			if err != nil {
+				return false, err
+			}
 			left, twice = append(left, gone...), append(twice, shown...)
 		}
 		s.Missed = slices.DeleteFunc(s.Missed, func(m state.Missed) bool { return now >= expiresAt(m) })
@@ -407,7 +437,7 @@ func (e *Engine) settleProof(h *held, found map[string]bool, caught bool, now ti
 		return true, nil
 	})
 	if err != nil {
-		e.logf("team %s: the proof's write failed, the next round tries again: %v", h.id, err)
+		e.logf("team %s: the proof's write failed, the next round settles what it found: %v", h.id, err)
 		return
 	}
 	e.provedNote(h, st, left, twice)
@@ -464,9 +494,12 @@ func (e *Engine) provedNote(h *held, st roundSettled, left []state.Pending, twic
 }
 
 // prove settles a found entry in s: its items out of pending (the ledger already holds a
-// written-yes entry's; an unknown one's go in now), and a receipt for each HUMAN item.
-func (e *Engine) prove(s *state.Store, a state.Awaiting, wall int64) []state.Pending {
+// written-yes entry's; an unknown one's go in now), a read receipt for each HUMAN item, a
+// delivered receipt owed each other item's sender (Plan 00267 C2), and the receipt rows its
+// STATUS section carried marked fetched (Task 7.2); the owed queue's refusal refuses the write.
+func (e *Engine) prove(s *state.Store, a state.Awaiting, wall int64) ([]state.Pending, error) {
 	s.Awaiting = slices.DeleteFunc(s.Awaiting, func(x state.Awaiting) bool { return x.Nonce == a.Nonce })
+	s.MarkRowsFetched(a.Rows)
 	var ids []string
 	for _, p := range s.Pending {
 		if p.Handed != nil && *p.Handed == a.Nonce {
@@ -478,43 +511,50 @@ func (e *Engine) prove(s *state.Store, a state.Awaiting, wall int64) []state.Pen
 		if a.Written != state.WrittenYes {
 			s.AddLedger(ledgerOf(p, wall))
 		}
-		e.receipt(s, p)
+		receipt(s, p)
+		if err := owe(s, p, proto.ReceiptDelivered, "", wall); err != nil {
+			return nil, err
+		}
 	}
-	return left
+	return left, nil
 }
 
 func ledgerOf(p state.Pending, wall int64) state.Ledger {
 	return state.LedgerOf(p, wall)
 }
 
-// receipt queues p's read receipt when it is HUMAN (DV5); a full queue loses the receipt, never
-// the proof.
-func (e *Engine) receipt(s *state.Store, p state.Pending) {
+// receipt queues p's read receipt when it is HUMAN (DV5); a full queue keeps each room's latest
+// receipt, which covers the earlier ones, so none is lost.
+func receipt(s *state.Store, p state.Pending) {
 	if p.Item != records.KindHuman {
 		return
 	}
-	if err := s.AddReceipt(state.Receipt{ID: p.ID, Room: p.Room}); err != nil {
-		e.logf("team %s: no read receipt for %s: %v", s.Team, p.ID, err)
-	}
+	s.AddReceipt(state.Receipt{ID: p.ID, Room: p.Room, SentMS: p.SentMS})
 }
 
 // declareMissing moves a due entry to missed in s: its items pending again, repeat and held from
-// the socket, and out of the ledger (B 2.7.4).
-func declareMissing(s *state.Store, a state.Awaiting, offset, at int64) {
+// the socket, out of the ledger (B 2.7.4), and each owing its sender held(missing) at wall (Plan
+// 00267 C2); the owed queue's refusal refuses the write.
+func declareMissing(s *state.Store, a state.Awaiting, offset, at, wall int64) error {
 	s.Awaiting = slices.DeleteFunc(s.Awaiting, func(x state.Awaiting) bool { return x.Nonce == a.Nonce })
 	for i := range s.Pending {
 		if h := s.Pending[i].Handed; h != nil && *h == a.Nonce {
 			s.Pending[i].Handed, s.Pending[i].Repeat, s.Pending[i].Held = nil, true, true
+			if err := owe(s, s.Pending[i], proto.ReceiptHeld, proto.ReasonMissing, wall); err != nil {
+				return err
+			}
 		}
 	}
 	s.Ledger = slices.DeleteFunc(s.Ledger, func(l state.Ledger) bool { return slices.Contains(a.IDs, l.ID) })
 	s.AddMissed(state.Missed{Nonce: a.Nonce, IDs: slices.Clone(a.IDs), Offset: offset, AtMS: at})
+	return nil
 }
 
 // findLate is a missed entry found (P9): its items still pending leave as proven; those recv has
 // shown (in the ledger, or handed to a recv now) are seen twice, and a handed one leaves pending
-// too, so a return cannot show it a third time. It is the items that left, and those seen twice.
-func (e *Engine) findLate(s *state.Store, m state.Missed, wall int64) ([]state.Pending, []string) {
+// too, so a return cannot show it a third time. It is the items that left, each owing delivered
+// (Plan 00267 C2), and those seen twice; the owed queue's refusal refuses the write.
+func (e *Engine) findLate(s *state.Store, m state.Missed, wall int64) ([]state.Pending, []string, error) {
 	s.Missed = slices.DeleteFunc(s.Missed, func(x state.Missed) bool { return x.Nonce == m.Nonce })
 	awaiting := awaitingIDs(s)
 	var ids, twice []string
@@ -534,19 +574,22 @@ func (e *Engine) findLate(s *state.Store, m state.Missed, wall int64) ([]state.P
 	left := takePending(s, ids)
 	for _, p := range left {
 		s.AddLedger(ledgerOf(p, wall))
-		e.receipt(s, p)
+		receipt(s, p)
+		if err := owe(s, p, proto.ReceiptDelivered, "", wall); err != nil {
+			return nil, nil, err
+		}
 	}
-	return left, twice
+	return left, twice, nil
 }
 
-// setIdle is SetSession's hunk: the session's idleness, and at its start (the first Stop, or a
+// setIdle is SetSession's hunk: the session's idleness, and while it is idle (a Stop, or a
 // SessionStart with no prompt since) every awaiting entry without a stop gets one, one write per
-// store, which starts its quiet clock (B 2.7.4).
+// store, which starts its quiet clock (B 2.7.4). An entry written idle has its stop already, so
+// only the first idle report after a prompt finds any, or one after a write the store refused.
 func (e *Engine) setIdle(idle bool) {
-	was := e.sess.idle
 	e.sess.idle = idle
 	e.pokeProof()
-	if !idle || was {
+	if !idle {
 		return
 	}
 	at := e.cfg.Clock.Boot().Milliseconds()

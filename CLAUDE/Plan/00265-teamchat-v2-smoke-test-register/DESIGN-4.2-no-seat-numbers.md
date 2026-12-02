@@ -166,10 +166,13 @@ unit already runs it, and it already has `--dry-run` and per-name `NAME...`
 1. Every checkout in `seat-checkouts`. For each, hash it to its `CheckoutKey` and read its pool
    seats, holdings and seat records.
 2. A seat with a recorded conversation that no running session holds, and that no restored
-   session record already covers (matched by the seats in its replay argv,
-   `tmux-session.bash:182`), is started as the plain launch: `ccy --teams <team>` (or `cc`) in
-   its checkout, detached. The launch runs `Pick`, so the same seat and conversation come back,
-   and the seat stays out of the argv a person reads.
+   session record already covers (matched in Go by `recordCovers` in `seatpass.go`, from the
+   record's `--teams` value read by `discover.RecordTeams`), gets a session record of its own: `ccy`, restore on, `--teams <seat>@<team>`. It is then started from that record, detached in its checkout, the way every
+   record is (`internal/sessions/seatpass.go`). The record names the seat, not only its team.
+   The sessions this same restore has just started do not hold their seats yet, so a launch by
+   team running `Pick` could take one of theirs. Naming the seat is deterministic. The record is
+   machine data, and everything a person reads stays in words (decided by the coordinator,
+   26 Nov; see the plan journal). Host (`cc`) seats are named, not started.
 3. A pool key with no checkout in `seat-checkouts`, a record whose transcript is gone, and a
    genuine choice are each named as not started, with the reason and the command that fixes it.
 
@@ -207,6 +210,19 @@ finding, outside this design: the seat pass does not need those records.
   seat example. The no-terminal refusal says "run it at a terminal".
 
 ## 5. Open questions for the owner
+
+**Decided, 26 Nov 12:17Z, by the coordinator, all seven as recommended below.** Each follows
+from the owner's words, or has a best-practice answer, and each is reversible on the owner's
+word.
+
+- 1: yes, with `cc --no-teams` to opt out. The owner expected a plain `cc` in a team's checkout
+  to start its seat.
+- 2: yes. This is not a narrowing: the recorded rule is about what a human must know or is
+  shown, and logs and agent docs are neither.
+- 3, 4, 5, 7: yes.
+- 6: extend `ccy-sessions restore`.
+
+The build follows batch 24.
 
 1. **Should a plain `cc` in a checkout holding a host seat join it?** Today it joins nothing
    (`cc-teams.bash:54`). *Recommend yes:* the rule names `cc`, and a checkout with a seat means

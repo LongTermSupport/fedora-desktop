@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxccmd"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcset"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcstate"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 )
@@ -24,6 +28,7 @@ const (
 	recordRunningVerb = "lxc record-running"
 	bootVerb          = "lxc boot"
 	stepRunningFile   = "running"
+	stepSetStatus     = "set status"
 )
 
 // RecordRunning is `lxc record-running`: the containers running now, written as the record
@@ -56,6 +61,73 @@ func RecordRunning(ctx context.Context, d Deps) ([]paths.ContainerName, error) {
 		return nil, &host.Error{Verb: recordRunningVerb, Step: stepRunningFile, Err: err}
 	}
 	return lxcstate.ReadRunning(d.Root)
+}
+
+// bootIDFile is the kernel's id of this boot, which the set status carries.
+const bootIDFile = "/proc/sys/kernel/random/boot_id"
+
+// WriteSetStatus is the end of the boot unit's verb (Plan 00266 C.3): the set checkRunning finds
+// written to paths.LXCSetStatusFile, 0640 to the owner group, with this boot's id and the time,
+// so ccy-sessions verify-restore reads it as the user. Could not look, or no boot id, is an
+// error with the last status left as it was; its reader tells that apart by the boot id.
+func WriteSetStatus(ctx context.Context, d Deps, verb string) error {
+	lines, err := checkRunning(ctx, d, verb)
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(filepath.Clean(d.Root + bootIDFile))
+	if err != nil {
+		return &host.Error{Verb: verb, Step: stepSetStatus, Err: err}
+	}
+	s := lxcset.Status{BootID: strings.TrimSpace(string(raw)), WrittenMS: d.Clock.Now().UnixMilli(), Lines: lines}
+	if err := lxcset.Write(d.Root, s, d.OwnerGID); err != nil {
+		return &host.Error{Verb: verb, Step: stepSetStatus, Err: err}
+	}
+	return nil
+}
+
+// checkRunning is the containers the record of the last shutdown names, each Up or Down by its
+// state now, in the record's order, then each running container the record does not name,
+// Unrecorded; a record never written is a NoRecord line first. It only reads. Could not look (the
+// record, the list or a state) is an error, never a line.
+func checkRunning(ctx context.Context, d Deps, verb string) ([]lxcset.Line, error) {
+	recorded, found, err := lxcstate.ReadRunningRecord(d.Root)
+	if err != nil {
+		return nil, &host.Error{Verb: verb, Step: stepRunningFile, Err: err}
+	}
+	names, err := d.LXC.Containers(ctx)
+	if err != nil {
+		return nil, &host.Error{Verb: verb, Step: stepState, Err: err}
+	}
+	states := make(map[string]lxccmd.State, len(names))
+	for _, n := range names {
+		if states[n], err = d.LXC.State(ctx, n); err != nil {
+			return nil, &host.Error{Verb: verb, Step: stepState, Err: err}
+		}
+	}
+	var lines []lxcset.Line
+	if !found {
+		lines = append(lines, lxcset.Line{Kind: lxcset.NoRecord, Why: paths.LXCRunningFile})
+	}
+	inRecord := map[string]bool{}
+	for _, c := range recorded {
+		inRecord[c.String()] = true
+		st, listed := states[c.String()]
+		switch {
+		case !listed:
+			lines = append(lines, lxcset.Line{Kind: lxcset.Down, Container: c.String(), Why: lxcset.Absent})
+		case st == lxccmd.Running:
+			lines = append(lines, lxcset.Line{Kind: lxcset.Up, Container: c.String()})
+		default:
+			lines = append(lines, lxcset.Line{Kind: lxcset.Down, Container: c.String(), Why: string(st)})
+		}
+	}
+	for _, n := range names {
+		if states[n] == lxccmd.Running && !inRecord[n] {
+			lines = append(lines, lxcset.Line{Kind: lxcset.Unrecorded, Container: n})
+		}
+	}
+	return lines, nil
 }
 
 // BootKind is a container line's first field.

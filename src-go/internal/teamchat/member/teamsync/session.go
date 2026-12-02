@@ -768,6 +768,31 @@ type judged struct {
 	now    int64
 	// q is the questions room's fold, nil when the answer did not hold the room.
 	q *qfold
+	// unproven is each event whose forge check failed transiently, taken as a ping checked
+	// again before delivery, until its deadline (Plan 00267 Task 3.2).
+	unproven map[string]unproven
+}
+
+// unproven is a ping's transient forge failure: the deadline of its checks, and the reason the
+// check gave, which its held receipt carries.
+type unproven struct {
+	until  int64
+	reason string
+}
+
+// heldWhy is the held reason of a delivered item at now: its forge check still to run, else
+// whichever of the receive window's slot (rate) and the delivery budget's (budget) holds it the
+// later; "" for an item not held.
+func heldWhy(rateAt, budgetAt, now int64, forge string) string {
+	switch {
+	case forge != "":
+		return forge
+	case max(rateAt, budgetAt) <= now:
+		return ""
+	case rateAt >= budgetAt:
+		return proto.ReasonRate
+	}
+	return proto.ReasonBudget
 }
 
 // judgeAll is SY4 with SY4a's resolve first: main's events judged oldest first over a Lookup
@@ -780,25 +805,43 @@ func (s *sess) judgeAll(ctx context.Context, events []json.RawMessage, restored 
 	if err != nil || len(jr.evs) == 0 {
 		return j, err
 	}
+	unchecked := slices.Clone(jr.vs)
 	j.forge = t.forgeCheck(ctx, s.roster.Forge, jr.vs)
 	if err := ctx.Err(); err != nil {
 		return judged{}, err
 	}
 	counted := map[string]bool{}
 	for i, e := range jr.evs {
-		v, room := jr.vs[i], proto.PurposeMain
-		if isRelay(v) {
-			if v, err = s.relayed(ctx, &j, v); err != nil {
-				return judged{}, err
-			}
-			room = proto.PurposeQuestions
+		v := jr.vs[i]
+		if v.Outcome == proto.Drop && proto.ForgeTransient(v.Reason) && e.id != "" &&
+			itemKind(unchecked[i].Kind) == records.KindPing && !isRelay(unchecked[i]) {
+			// A transient failure is no drop (Plan 00267 DESIGN A row 42): the ping is taken
+			// unproven, held to its next check, and checked again before it is delivered.
+			j.holdUnproven(e.id, v.Reason)
+			v = unchecked[i]
 		}
-		s.take(&j, v, e.id, restored, jr.lk, counted, room)
+		if err := s.takeMain(ctx, &j, v, e.id, restored, jr, counted); err != nil {
+			return judged{}, err
+		}
 	}
 	if s.floor.Below(jr.floor) {
 		j.batch.Floors = map[string]state.Floor{proto.PurposeMain: jr.floor}
 	}
 	return j, nil
+}
+
+// takeMain is take for a verdict of main, a relay's in the questions room.
+func (s *sess) takeMain(ctx context.Context, j *judged, v proto.Verdict, id string, restored func(int64) bool, jr roomJudged, counted map[string]bool) error {
+	room := proto.PurposeMain
+	if isRelay(v) {
+		var err error
+		if v, err = s.relayed(ctx, j, v); err != nil {
+			return err
+		}
+		room = proto.PurposeQuestions
+	}
+	s.take(j, v, id, restored, jr, counted, room)
+	return nil
 }
 
 // roomJudge is one room's events to judge: the room, its purpose, and the resolver of its
@@ -825,6 +868,8 @@ type roomJudged struct {
 	vs    []proto.Verdict
 	lk    *memLookup
 	floor state.Floor
+	// judge is the room's judge, which also says who bounces a drop (proto.Judge.Bounce).
+	judge proto.Judge
 }
 
 // judgeRoom is SY4 with SY4a's resolve first over one room's events, oldest first, over a
@@ -866,11 +911,13 @@ func (s *sess) judgeRoom(ctx context.Context, j *judged, rj roomJudge) (roomJudg
 		return roomJudged{}, err
 	}
 	lk := &memLookup{view: view, resolved: resolved, judged: map[string]bool{}}
+	// A resume's answer (replayed set) is the history a starting link reads: staleness never
+	// drops an addressed event there (Plan 00267 Task 3.2).
 	judge := proto.Judge{
 		Server: s.a.Server, Self: s.a.Self, RoomID: rj.room, Purpose: rj.purpose,
-		Roster: s.roster, NowMs: j.now, Lookup: lk, Flood: &j.flood,
+		Roster: s.roster, NowMs: j.now, Lookup: lk, Flood: &j.flood, Replay: rj.replayed != nil,
 	}
-	out := roomJudged{evs: evs, lk: lk, floor: rj.floor, vs: make([]proto.Verdict, 0, len(evs))}
+	out := roomJudged{evs: evs, lk: lk, floor: rj.floor, vs: make([]proto.Verdict, 0, len(evs)), judge: judge}
 	for _, e := range evs {
 		ej := judge
 		if rj.replayed != nil && rj.replayed(originTs(e.v), e.id) {
@@ -899,19 +946,32 @@ func (s *sess) resolveInput(view team.View, room string) resolveInput {
 }
 
 // take is one verdict's outcome in the batch (the table of SY4), its item in the room of
-// purpose room, and UH1's count.
-func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) bool, lk proto.Lookup, counted map[string]bool, room string) {
+// purpose room, UH1's count, and the bounce this member owes for a drop (Plan 00267 C2).
+func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) bool, jr roomJudged, counted map[string]bool, room string) {
+	lk := jr.lk
+	if reason, owed := jr.judge.Bounce(v); owed && id != "" {
+		j.batch.Bounces = append(j.batch.Bounces, team.Bounce{ID: id, Room: room, From: v.Event.Sender, Reason: reason, SentMS: v.Event.OriginTs})
+	}
+	s.t.noteVerdictKit(v)
 	switch v.Outcome {
 	case proto.Deliver:
-		if !s.admit(j, v) {
-			return
-		}
 		p := state.Pending{
 			ID: v.Event.ID, Room: room, Item: itemKind(v.Kind), SentMS: v.Event.OriginTs,
-			From: v.Event.Sender, Restored: restored != nil && restored(v.Event.OriginTs),
+			From: v.Event.Sender, Restored: restored != nil && restored(v.Event.OriginTs), Late: v.Late,
+		}
+		// Past the receive window or the delivery budget the item is held, never dropped (Plan
+		// 00267 C4): its receive slot is reserved first, then its budget slot.
+		budgetAt := s.admit(j, v)
+		if at := max(v.NotBefore, budgetAt); at > j.now {
+			p.NotBefore = at
 		}
 		if p.Item == records.KindPing {
 			p.Verb = new(v.Content.Ping.Verb)
+		}
+		forge := ""
+		if u, held := j.unproven[id]; held && p.Item == records.KindPing {
+			p.ForgeUntil, p.NotBefore = u.until, max(p.NotBefore, j.now+proto.ForgeRetryEveryMs)
+			forge = u.reason
 		}
 		if r := v.Relayed; r != nil {
 			// The relay's account is kept with the item (A 10.6): the store's validRelay holds
@@ -921,7 +981,7 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 				p.RelayedBy, p.Q = local, r.Q
 			}
 		}
-		j.batch.Items = append(j.batch.Items, team.Item{Pending: p, Verdict: v})
+		j.batch.Items = append(j.batch.Items, team.Item{Pending: p, Verdict: v, Held: heldWhy(v.NotBefore, budgetAt, j.now, forge)})
 		if v.OverLimit {
 			j.overLimit(v.Event.ID, s.roster.Limits.RecvPerSenderMinute)
 		}
@@ -954,6 +1014,18 @@ func (s *sess) ignored(j *judged, v proto.Verdict, id string, lk proto.Lookup, c
 		j.unheard = append(j.unheard, id)
 		j.lines = append(j.lines, fmt.Sprintf("unheard %s: %s", id, v.Reason))
 	}
+}
+
+// holdUnproven takes the event id, whose forge check failed transiently with reason, as a ping
+// checked again until its deadline, with one log line.
+func (j *judged) holdUnproven(id, reason string) {
+	until := j.now + proto.ForgeRetryLimitMs
+	if j.unproven == nil {
+		j.unproven = map[string]unproven{}
+	}
+	j.unproven[id] = unproven{until: until, reason: reason}
+	j.lines = append(j.lines, fmt.Sprintf("held %s: its forge check gave %s; it is checked again until %s",
+		id, reason, time.UnixMilli(until).UTC().Format(time.RFC3339)))
 }
 
 // drop is the one way an event is counted dropped: under its reason (status's `dropped_by`)

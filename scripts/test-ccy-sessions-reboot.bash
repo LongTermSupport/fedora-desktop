@@ -167,6 +167,11 @@ cat >"$BIN/systemctl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 printf 'systemctl %s\n' "$*" >>"$TEST_LOG"
+# verify-restore asks whether the LXC boot unit is enabled; this host has no LXC seat restore.
+if [ "$1" = is-enabled ]; then
+    echo disabled
+    exit 1
+fi
 if [ -n "${TEST_SYSTEMCTL_TERM_CALLER:-}" ] && [[ "$*" == reboot* || "$*" == poweroff* ]]; then
     kill -TERM "$PPID"
     sleep 0.2
@@ -240,6 +245,11 @@ if [ -n "${TEST_CLI_HANG_MATCH:-}" ] && [[ "$*" == *"$TEST_CLI_HANG_MATCH"* ]]; 
 fi
 EOF
         chmod 755 "$dir/.claude/hooks-daemon/bin/hooks-daemon"
+    fi
+    if [ "$with_cli" != "without-cli" ]; then
+        # One session's context sidecar: how the daemon finds a session to warn (R85).
+        mkdir -p "$dir/.claude/hooks-daemon/untracked/context-sidecar"
+        echo '{}' >"$dir/.claude/hooks-daemon/untracked/context-sidecar/s1.json"
     fi
 }
 
@@ -534,6 +544,17 @@ TEST_PANES="$CT/panes" TEST_PS="$CT/ps" run reboot --in 2 --dry-run
 check "the dry run says it would signal inside the container" "yes" \
     "$([[ "$out" == *"would signal reboot-warning --minutes 2 to $CCYONLY (in container c_yolo)"* ]] && echo yes || echo no)"
 check "  and signals nothing" "0" "$(calls | grep -c 'signal [a-z-]*\(warning\|cancelled\)')"
+
+# R85: the daemon finds a session to warn by its context sidecar; a ccy project with none is
+# named before anything is signalled, never a bare exit 1 from the daemon mid-delivery.
+mv "$CCYONLY/.claude/hooks-daemon/untracked/context-sidecar" "$CT/sidecar-away"
+TEST_PANES="$CT/panes" TEST_PS="$CT/ps" run reboot --in 2
+check "a ccy project with no session sidecar refuses the reboot" "1" "$rc"
+check "  naming its session and the fix" "yes" \
+    "$([[ "$out" == *"ccy-c  in $CCYONLY (in container c_yolo)"* && "$out" == *"context_sidecar"* ]] && echo yes || echo no)"
+check "  warning no project" "0" "$(calls | grep -c 'signal [a-z-]*warning')"
+check "  and rebooting nothing" "0" "$(calls | grep -c '^systemctl')"
+mv "$CT/sidecar-away" "$CCYONLY/.claude/hooks-daemon/untracked/context-sidecar"
 
 : >"$SESSIONS"
 run reboot --in 2

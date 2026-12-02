@@ -1,6 +1,9 @@
-// The status line's East Asian Width tables, generated from Python 3.11.2's unicodedata
-// (Unicode 14.0.0), which the oracle's width rule reads (S27). Regenerate them from that
-// Python rather than editing a span by hand. The linters check this file like any other.
+// The status line's width tables, written out from the oracle's Python 3.11.2 unicodedata
+// (Unicode 14.0.0), not by hand. To write them again, with that Python: for every code point c
+// from 0 to 0x10FFFF, wideSpans holds c when east_asian_width(chr(c)) is "W" or "F", and
+// zeroSpans when combining(chr(c)) is not 0 or category(chr(c)) is "Cf"; adjacent code points
+// merge into one inclusive span, one span to a line. A newer Python's Unicode differs, and
+// width_test.go pins samples of the oracle's measure.
 
 package statusline
 

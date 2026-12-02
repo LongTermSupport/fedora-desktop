@@ -200,6 +200,9 @@ func TestMappingGoldens(t *testing.T) {
 	relayedRestored := human('h', sentMS, "Use port 8080.")
 	relayedRestored.Pending.Room, relayedRestored.Pending.Restored = proto.PurposeQuestions, true
 	relayedRestored.Pending.RelayedBy, relayedRestored.Pending.Q = "myrepo.1+desk.podman", 4
+	// Judged on replay past its age limit, an item is delivered marked late (Plan 00267 Task 3.2).
+	late := human('h', sentMS, "are you still on the refactor?")
+	late.Pending.Late = true
 	peerBody := peer('e', sentMS, "")
 	peerBody.Verdict.Content.Body = "the body, when the text is empty"
 	for name, item := range map[string]deliver.Item{
@@ -208,7 +211,7 @@ func TestMappingGoldens(t *testing.T) {
 		"ping-check": check, "notice-left": notice('n', sentMS), "notice-added": added, "notice-moved": moved,
 		"carried-ping": carriedPing, "carried-text": carriedText, "timeout": timeout('t'), "timeout-ref": withRef,
 		"timeout-reminder": reminder, "restored": restored, "human-relayed": relayed,
-		"human-relayed-restored": relayedRestored,
+		"human-relayed-restored": relayedRestored, "late": late,
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := build(t, []deliver.Item{item}, deliver.Facts{})
@@ -359,19 +362,33 @@ func TestAFoldIsBounded(t *testing.T) {
 	}
 }
 
-func TestEightEntriesAndANinth(t *testing.T) {
-	items := make([]deliver.Item, 0, 9)
-	for i := range 9 {
-		items = append(items, peer(byte('a'+i), sentMS+int64(i), "n"))
+// TestNoCountOfEntriesLimitsADelivery is Plan 00267 Task 7.6: nine small items go in one
+// delivery, and of many more the most that fit the bytes go, the rest counted pending.
+func TestNoCountOfEntriesLimitsADelivery(t *testing.T) {
+	const ids = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	items := make([]deliver.Item, 0, len(ids))
+	for i := range len(ids) {
+		items = append(items, peer(ids[i], sentMS+int64(i), "n"))
 	}
-	b := build(t, items[:8], deliver.Facts{})
-	if len(b.IDs) != 8 || len(b.Left) != 0 || strings.Contains(b.Text, "more pending") {
-		t.Fatalf("eight: %+v", b)
-	}
-	b = build(t, items, deliver.Facts{})
-	if len(b.IDs) != 8 || !slices.Equal(b.Left, []string{id('i')}) || !strings.HasSuffix(b.Text, "\n1 more pending: they follow in the next delivery") {
+	b := build(t, items[:9], deliver.Facts{})
+	if len(b.IDs) != 9 || len(b.Left) != 0 || strings.Contains(b.Text, "more pending") {
 		t.Fatalf("nine: ids %d left %v\n%s", len(b.IDs), b.Left, b.Text)
 	}
+	b = build(t, items, deliver.Facts{})
+	n := len(b.IDs)
+	if n <= 9 || n+len(b.Left) != len(items) || !slices.Equal(b.Left, idsOf(items[n:])) ||
+		!strings.HasSuffix(b.Text, fmt.Sprintf("\n%d more pending: they follow in the next delivery", len(b.Left))) ||
+		proto.WireBytes(b.Text) > proto.MaxDeliveryBytes {
+		t.Fatalf("%d items: ids %d left %d, %d bytes", len(items), n, len(b.Left), proto.WireBytes(b.Text))
+	}
+}
+
+func idsOf(items []deliver.Item) []string {
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.Pending.ID)
+	}
+	return out
 }
 
 // TestTwelveKiBExactlyAndOneByteOver finds the last body that brings the user line's text to
@@ -380,7 +397,7 @@ func TestTwelveKiBExactlyAndOneByteOver(t *testing.T) {
 	items := func(n int) []deliver.Item {
 		var out []deliver.Item
 		for i := range 5 {
-			out = append(out, peer(byte('a'+i), sentMS+int64(i), strings.Repeat("x", 1900)))
+			out = append(out, peer(byte('a'+i), sentMS+int64(i), strings.Repeat("x", 1800)))
 		}
 		return append(out, peer('f', sentMS+5, strings.Repeat("y", n)))
 	}
@@ -426,6 +443,81 @@ func TestBuildFailsFast(t *testing.T) {
 	}
 	if _, err := deliver.Build(team, self, nil, deliver.Facts{Gap: true}, names, func() (string, error) { return "XYZ", nil }); err == nil {
 		t.Fatal("a bad nonce rendered")
+	}
+}
+
+// sentRow is a row of the sent list: item c's addressee to, its receipt heard at at.
+func sentRow(c byte, to, st, reason string, at int64) state.Sent {
+	return state.Sent{ID: id(c), To: to, AtMS: sentMS, State: st, Reason: reason, StateMS: at}
+}
+
+// onTeam is an agent's user id on the team's own server, as the sent list holds it.
+func onTeam(handle string) string { return proto.UserID(handle, paths.ServerName(team)) }
+
+// unfetched are rows of each state, the receipts of this session's own sends not yet read.
+func unfetched() []state.Sent {
+	return []state.Sent{
+		sentRow('s', onTeam("myrepo.2+desk.podman"), proto.ReceiptDelivered, "", sentMS+10),
+		sentRow('s', onTeam("myrepo.1+desk.podman"), proto.ReceiptHeld, proto.ReasonRate, sentMS+11),
+		sentRow('t', onTeam("myrepo.2+desk.podman"), proto.ReceiptBounced, proto.ReasonStale, sentMS+12),
+	}
+}
+
+func keysOf(rows []state.Sent) []state.SentKey {
+	out := make([]state.SentKey, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, state.KeyOf(r))
+	}
+	return out
+}
+
+// Plan 00267 Task 7.2: the unfetched receipts ride in the next delivery, after its entries in a
+// STATUS section, each addressee by its handle; Built.Rows are the keys of the rows that rode.
+func TestUnfetchedReceiptsRideInTheNextDelivery(t *testing.T) {
+	b := build(t, []deliver.Item{peer('e', sentMS, "pushed")}, deliver.Facts{Receipts: unfetched()})
+	pin(t, "receipts", b.Text)
+	if !slices.Equal(b.Rows, keysOf(unfetched())) || !strings.Contains(b.Text, "\nreceipt: '"+id('s')+"' to myrepo.1+desk.podman: held (rate)\n") {
+		t.Fatalf("rows %+v in\n%s", b.Rows, b.Text)
+	}
+	// A row whose addressee is no agent of the team has no line, and stays for status.
+	stray := append(unfetched(), sentRow('u', alice, proto.ReceiptDelivered, "", sentMS+13))
+	if b := build(t, []deliver.Item{peer('e', sentMS, "pushed")}, deliver.Facts{Receipts: stray}); !slices.Equal(b.Rows, keysOf(unfetched())) {
+		t.Errorf("a row to a human rode: %+v", b.Rows)
+	}
+}
+
+// Plan 00267 Task 7.2: a receipt never makes a delivery of its own, nor rides in one of
+// trailing facts alone.
+func TestReceiptsMakeNoDeliveryOfTheirOwn(t *testing.T) {
+	b, err := deliver.Build(team, self, nil, deliver.Facts{Receipts: unfetched()}, names, func() (string, error) {
+		t.Fatal("a nonce was drawn for receipts alone")
+		return "", nil
+	})
+	if err != nil || b.Text != "" || len(b.Rows) != 0 {
+		t.Fatalf("receipts alone built %+v, %v", b, err)
+	}
+	b = build(t, nil, deliver.Facts{Gap: true, Receipts: unfetched()})
+	if len(b.Rows) != 0 || strings.Contains(b.Text, "STATUS") {
+		t.Fatalf("receipts rode with facts alone: %+v\n%s", b.Rows, b.Text)
+	}
+}
+
+// The awaiting entry's bound (Awaiting.Fits, which Facts.Holds asks): a delivery carries no more
+// items and rows than its awaiting entry holds, so its write is never refused for its size; the
+// rows are cut first, then the entries, which stay pending and are counted.
+func TestADeliveryCarriesWhatItsAwaitingEntryHolds(t *testing.T) {
+	items := []deliver.Item{peer('a', sentMS, "x"), peer('b', sentMS+1, "y"), peer('c', sentMS+2, "z")}
+	room := func(n int) func([]string, []state.SentKey) bool {
+		return func(ids []string, rows []state.SentKey) bool { return len(ids)+len(rows) <= n }
+	}
+	b := build(t, items, deliver.Facts{Receipts: unfetched(), Holds: room(4)})
+	if len(b.IDs) != 3 || !slices.Equal(b.Rows, keysOf(unfetched()[:1])) || !strings.Contains(b.Text, "STATUS, 1 receipt:") {
+		t.Fatalf("room for 4: ids %v rows %+v", b.IDs, b.Rows)
+	}
+	b = build(t, items, deliver.Facts{Receipts: unfetched(), Holds: room(2)})
+	if !slices.Equal(b.IDs, idsOf(items[:2])) || !slices.Equal(b.Left, idsOf(items[2:])) || len(b.Rows) != 0 ||
+		strings.Contains(b.Text, "STATUS") || !strings.HasSuffix(b.Text, "\n1 more pending: they follow in the next delivery") {
+		t.Fatalf("room for 2: ids %v left %v rows %+v\n%s", b.IDs, b.Left, b.Rows, b.Text)
 	}
 }
 

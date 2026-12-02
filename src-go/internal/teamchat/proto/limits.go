@@ -97,6 +97,20 @@ const (
 	DeliveryWindowMs  = 600_000
 )
 
+// A ping whose forge check fails transiently (ForgeTransient) is checked again every
+// ForgeRetryEveryMs, until ForgeRetryLimitMs after it was first judged, then dropped and
+// bounced (Plan 00267 DESIGN A row 42).
+const (
+	ForgeRetryEveryMs = 30_000
+	ForgeRetryLimitMs = 600_000
+)
+
+// ForgeTransient is whether a forge check's drop reason may pass if the check is made again:
+// the forge did not answer in time, or a rate limit refused it. Provenance is final.
+func ForgeTransient(reason string) bool {
+	return reason == ReasonUnresolved || reason == ReasonForgeRate
+}
+
 // ForgeChecksPerSender is a sender's uncached receive checks per ReceiveWindowMs, past which its
 // pings drop unresolved with no request: one of the member's own bounds on forge requests
 // (n3d-D31), not a roster limit.
@@ -261,6 +275,23 @@ func (w *Window) Admit(key string, limit int64, spanMs, nowMs int64) bool {
 	}
 	w.Times[key] = append(slices.Clone(times), nowMs)
 	return true
+}
+
+// Reserve admits one event of key at the window's next free slot (Plan 00267 C4) and is that
+// slot: now while fewer than limit are within the span, else the time the limit-th latest
+// admission leaves it. A reserved slot counts as admitted, so each later admission or
+// reservation is judged after it.
+func (w *Window) Reserve(key string, limit int64, spanMs, nowMs int64) int64 {
+	times := w.recent(key, spanMs, nowMs)
+	at := nowMs
+	if n := int64(len(times)); limit > 0 && n >= limit {
+		at = max(nowMs, times[n-limit]+spanMs)
+	}
+	if w.Times == nil {
+		w.Times = map[string][]int64{}
+	}
+	w.Times[key] = append(slices.Clone(times), at)
+	return at
 }
 
 // SeedWindow is a window holding times, the admissions of key a store remembers, oldest first

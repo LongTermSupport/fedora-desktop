@@ -34,6 +34,7 @@ ccy-start-claude	scripts/test-ccy-image-build-lock.bash
 git-fetch-age	qa-go
 histclean	qa-go
 git-prompt-fetch	qa-go
+git-prompt-git	scripts/test-git-prompt-hardened.bash
 convert	qa-go
 rclone-cache-status	qa-go
 rclone-tail	qa-go
@@ -52,8 +53,10 @@ scp-with-key	qa-go
 ssh-copy-id-with-key	qa-go
 container-images	scripts/test-ccy-image-build-lock.bash
 teamchat-admin	qa-go
+teamchat-loadgen	qa-go
 teamchat	scripts/test-ccy-image-build-lock.bash
 release-plan	qa-go
 tls-trust-check	qa-go
 agent-bus-lightning	qa-go
 meta-deploy	scripts/test-meta-deploy.bash
+checkout-gate	qa-go

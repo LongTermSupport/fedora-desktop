@@ -55,12 +55,13 @@ It is written beside the registry at `<state>/ccy/last-restore`, never inside it
 
 - `planRestore`: the dir must be a directory, then `conversation.StartPlan` runs [checked sessions/restore.go:155-170].
 - `judgeRestore` adds: the hostname rule, `--ssh-key` must be a file, the token pool must not be all expired, the engine, and the network [checked restore.go:177-201, refusals.go:53-200].
-- **argv:** `env CCY_SESSION_RESTORE=1 [passphrase-file var] <rec.Launcher> <args>` [checked restore.go:552-560], placed after `bash -c <trampoline> ccy-tmux` [checked tmuxccy/start.go:82-84]. The trampoline runs it as `"$@"`, and only the record path, stop path and prefix are quoted into it [checked registry/restore.go:503-519]. **No free-form string reaches a shell.**
+- **argv:** `env CCY_SESSION_RESTORE=1 [passphrase-file var] <launcher> <args>` [checked restore.go:552-560], where `<launcher>` is the fixed table's program for the record's prefix (`registry.Launcher`; Task A.4), never the record's `launcher=` path, placed after `bash -c <trampoline> ccy-tmux` [checked tmuxccy/start.go:82-84]. The trampoline runs it as `"$@"`, and only the record path, stop path and prefix are quoted into it [checked registry/restore.go:503-519]. **No free-form string reaches a shell.**
 - **Arguments:**
   - `ReplayArgs` drops the one-shot flags (`--prompt`, `--run-for`, `--until`, bare first messages and others) [checked replay.go:23-42, registry/restore.go:57-60].
   - It **keeps every unknown `-flag`, the word after it, and everything after `--` verbatim** [checked replay.go:31-41].
   - `startArgs` removes the conversation selectors and adds `--supervise`, `--compose` and `--resume <id>` [checked registry/restore.go:105-157].
-  - For `cc`, every word is claude's on the host [checked registry.go:256-268]. So a cc record can carry `-- --mcp-config … / --settings …` to a host claude.
+  - For `cc`, every word is claude's on the host [checked registry.go:256-268]. So a cc record could carry `-- --mcp-config … / --settings …` to a host claude.
+  - **Since Task A.5**, `registry.ReplayRefusal` judges the words after the selectors are removed, inside `startArgs` itself (so no caller replays unchecked) and first in `planRestore` and the team restart (so `--check` and `declare` agree and the reason is `arguments-refused`). cc replays only `--bus`, `--teams <v>`, `--teams=<v>`, and claude's `--model <v>`, `--model=<v>` and `--verbose`, which load no code, configuration or prompt (Plan 00203 C5 specifies a `cc --model opus` restore; refusing it would take that away). ccy refuses its drop classes (host actions no launch records), a value flag with no value, and a bare word no launch records; its unknown flags and words after `--` still replay, because ccy hands them to the claude inside its container (`ccy_agent_arg`), and refusing them would make every `ccy --model …` session unrestorable. cc's `--bus` stays out of `FlagClass`, which is ccy's list: cc's words are judged by their own list.
 - **Conversation id:**
   - It is read from the session's teamchat record, or from the checkout's `.claude/ccy/seat-conversations/` for a seated ccy session [checked conversation/start.go:41-66, seatrecord.go:33].
   - It must match the UUID pattern [checked conversation.go:260-262, registry/restore.go:84-87, 105-108], and a transcript must exist [checked conversation.go:263-269].
@@ -116,6 +117,52 @@ The container can write `/workspace`, which is the checkout, and anything mounte
 - An edited compose file runs as host rootless podman with whatever volumes it names.
 
 Neither is boot-specific, but the boot makes both unattended. Under Defence Before Fix they are a class to name, put a detector on, and sweep: "host-side launcher reads container-writable checkout config". The registry record itself is not reachable from a container. Its `launcher` and `arg` fields are still the worst-case shape, so tighten them in the same change, even though it was not the coordinator's concern.
+
+### Git in a mounted checkout
+
+**The rule.** Every git that our tooling runs on the host is treated as running in a checkout a
+container mounts, since any directory a person or a launcher names can be one: gitx's verbs, the
+launcher's bash, and `image-source-digest` (run by `play-teamchat.yml` at this checkout's HEAD).
+The QA tools in `src-go/qa` are out of scope: they build and run the checkout's own code, so the
+checkout's config is no more trusted than what they already execute. Git that a person runs on
+the host is #445.
+
+- **Every gitx git** runs under command-scope configuration (`GIT_CONFIG_COUNT` and its pairs),
+  which outranks the repository's own value of every key with a fixed name that starts a program,
+  with no read of the config first (security review 2, S3: a container can write it between such
+  a read and git's own): `core.fsmonitor`, `core.hooksPath`, the pager and editors (also
+  `GIT_PAGER`, `GIT_EDITOR`, `GIT_SEQUENCE_EDITOR`), `core.askPass`,
+  `core.alternateRefsCommand`, every `gpg.*program` and `gpg.ssh.defaultKeyCommand`, signing and
+  verifying off (`commit`/`tag`/`push.gpgSign`, `log.showSignature`, `merge.verifySignatures`),
+  `protocol.allow=never` with file, http, https and ssh allowed (so `ext::`, `remote.<n>.vcs`
+  and a `url.insteadOf` to another helper are refused; git:// too, so `core.gitProxy` has nothing
+  to run), submodules off, auto gc off, and `core.sshCommand`. `credential.helper=` empties the
+  helper list, URL-scoped helpers included (checked on git 2.47), and only the host's own system
+  and global helpers are named again after it. The remote verbs pass `--upload-pack` on their own
+  command line, which outranks `remote.<any name>.uploadpack`.
+- **A verb that can start a program by a name of the repository's choosing**, which no override
+  reaches, first reads `git config --list --show-scope --includes`: a filter
+  (`filter.<driver>.clean`/`smudge`/`process`, the driver named by an attribute that
+  `.git/info/attributes` sets above anything the command line can say; `attr.tree` does not
+  cover it, checked on git 2.47). Only status, add, commit and merge reach one (no verb here
+  prints a diff or merges content, so no diff or merge driver is reached). It refuses a local or
+  worktree key of those kinds, naming the key and the `--unset` that clears it; a config git
+  cannot read is a refusal, never "clean". That read is a check, so for filters a container
+  writing the config between it and git's own read is the one residual. `project_git_unhardened`
+  holds that every such verb, and every remote verb, goes through the check.
+- **A repository's own `core.sshCommand`** is used only in the per-account shape
+  `play-github-cli-multi.yml` writes (`ssh` with `-F /dev/null`, `-p`, `-i`, and the options
+  HostName, Port, User, IdentitiesOnly, AddKeysToAgent, BatchMode); any other is refused. The
+  host's global or system value is used as it is.
+- **The launcher's bash** gives `-c core.fsmonitor=false -c core.hooksPath=/dev/null` to every
+  git but `rev-parse`, `config`, `remote` and `--version`, which start no program (checked on git
+  2.47: `ls-files` and `check-ignore` start the fsmonitor).
+- **System and global config** are the host's own files and are read as they are; so
+  `GIT_CONFIG_NOSYSTEM` is not set, and `include.path` reaches only what those scopes name.
+
+**Open, the owner's decision: #445.** Host `cc` in a mounted checkout loads
+its `.claude/settings.json` hooks, `.mcp.json` and `CLAUDE.md`, and git a person runs there reads
+its `.git/config` as it is.
 
 The LXC snapshot file must be root-owned under `/var/lib`. Restore must start only names that are both in the snapshot and declared in `agent_bus_lxc_members`, or that exist under root's lxcpath. Member units are started only by their derived name `agent-bus-claude-<user>.service`, with the user checked against `_USER_RE` [checked members.py:962-963].
 

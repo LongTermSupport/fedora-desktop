@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
 // B 2.7.3's pace, on the boot clock: one delivery (or membership notice) per paceWait; after a
@@ -189,7 +191,7 @@ func (e *Engine) pick(ctx context.Context) (*job, time.Duration) {
 // handle), its deliverable items and whether its facts alone are due; on the state goroutine.
 // A restored item still to be fetched waits out a failed re-fetch's backoff.
 func (e *Engine) look() ([]looked, time.Duration) {
-	now := e.cfg.Clock.Boot()
+	now, wall := e.cfg.Clock.Boot(), e.cfg.Clock.WallMS()
 	var (
 		out []looked
 		due time.Duration
@@ -199,7 +201,7 @@ func (e *Engine) look() ([]looked, time.Duration) {
 		if !eligible(h, nil) || h.team == nil || h.handle() == "" || !e.begun(h) {
 			continue
 		}
-		l, at := lookAt(h, now)
+		l, at := lookAt(h, now, wall)
 		if hold := e.coalescing.dueAt(h.delivery.arrivals(l.items, now)); hold > now {
 			// The team's items wait out the coalesce window (Plan 00267 Tasks 7.1, 7.5), its
 			// trailing facts with them.
@@ -219,12 +221,19 @@ func (e *Engine) look() ([]looked, time.Duration) {
 	return out, due
 }
 
-// lookAt is one team's look at now, and the earliest time it falls due (0 for none).
-func lookAt(h *held, now time.Duration) (looked, time.Duration) {
+// lookAt is one team's look at now (wall on the wall clock), and the earliest time it falls due
+// (0 for none). An item held to a later slot (Plan 00267 C3) waits for it.
+func lookAt(h *held, now time.Duration, wall int64) (looked, time.Duration) {
 	l := looked{job: job{id: h.id, h: h, tm: h.team, known: map[string]bool{}}}
 	var due time.Duration
 	for _, p := range h.store.Pending {
 		if p.Handed != nil || p.Held {
+			continue
+		}
+		if p.NotBefore > wall {
+			if at := now + heldWait(p.NotBefore-wall); due == 0 || at < due {
+				due = at
+			}
 			continue
 		}
 		_, known := h.content[p.ID]
@@ -241,6 +250,18 @@ func lookAt(h *held, now time.Duration) (looked, time.Duration) {
 		}
 	}
 	return l, due
+}
+
+// maxHeldWait bounds the loop's wait for a held item's slot, whatever time a store gives it:
+// the loop looks again then, so a slot further off is reached in steps.
+const maxHeldWaitMs = 24 * 60 * 60 * 1000
+
+// heldWait is ms as the loop's wait for a held slot, at most maxHeldWaitMs.
+func heldWait(ms int64) time.Duration {
+	if ms > maxHeldWaitMs {
+		return maxHeldWaitMs * time.Millisecond
+	}
+	return time.Duration(ms) * time.Millisecond
 }
 
 // plan is the job's re-fetch candidates: HUMAN items first, then by sent_ms.
@@ -333,7 +354,9 @@ func (e *Engine) prepare(j *job, got map[key]fetched) (dial, pace) {
 		e.publish()
 	}
 	t := h.delivery.take(h.health.Stopped, j.names)
-	built, err := deliver.Build(j.id, h.handle(), deliveryItems(h), t.facts, j.names.sender, func() (string, error) { return newNonce(h.store) })
+	f := t.facts
+	f.Receipts, f.Holds = h.store.Unfetched(), holds(e.sess.transcript)
+	built, err := deliver.Build(j.id, h.handle(), deliveryItems(h), f, j.names.sender, func() (string, error) { return newNonce(h.store) })
 	if err != nil {
 		e.logf("team %s: its trailing facts are dropped, they do not render: %v", j.id, err)
 		h.delivery.drop(h.health.Stopped)
@@ -349,7 +372,24 @@ func (e *Engine) prepare(j *job, got map[key]fetched) (dial, pace) {
 	}, paceSlot
 }
 
-// dropFailed drops the items whose entry failed a slot, in one write; on the state goroutine.
+// holds is whether the awaiting entry of a delivery to transcript, carrying ids and rows, fits
+// the store (state.Awaiting.Fits), and the missed entry it becomes if it is declared missing
+// (state.Missed.Fits), their other fields at their widest: so a delivery is never built that
+// its entries cannot persist.
+func holds(transcript string) func([]string, []state.SentKey) bool {
+	return func(ids []string, rows []state.SentKey) bool {
+		widest := int64(math.MaxInt64)
+		a := state.Awaiting{
+			Nonce: "ffffffff", IDs: ids, Rows: rows, Transcript: state.TranscriptMark{Path: transcript, Offset: widest},
+			AtMS: proto.MaxSentMs, Written: state.WrittenUnknown, StopMS: new(int64(proto.MaxSentMs)),
+		}
+		m := state.Missed{Nonce: a.Nonce, IDs: ids, Offset: widest, AtMS: proto.MaxSentMs}
+		return a.Fits() == nil && m.Fits() == nil
+	}
+}
+
+// dropFailed drops the items whose entry failed a slot, each bounced `render` to its sender
+// (Plan 00267 C2), in one write; on the state goroutine.
 func (e *Engine) dropFailed(h *held, ids []string) {
 	if len(ids) == 0 {
 		return
@@ -360,6 +400,9 @@ func (e *Engine) dropFailed(h *held, ids []string) {
 	)
 	if err := e.changeLocked(h.id, func(_ *held, s *state.Store) (bool, error) {
 		left := takePending(s, ids)
+		if err := bounceItems(s, left, proto.ReasonRender, e.cfg.Clock.WallMS()); err != nil {
+			return false, err
+		}
 		floor, moved = raiseFloors(s, left)
 		return len(left) > 0, nil
 	}); err != nil {
@@ -429,28 +472,9 @@ func (e *Engine) await(j *job, d dial, size int64) (bool, bool) {
 		moved bool
 	)
 	if err := e.changeLocked(j.id, func(_ *held, s *state.Store) (bool, error) {
-		floor, moved = raiseFloors(s, takePending(s, failed))
-		if len(ids) == 0 {
-			return true, nil
-		}
-		at := e.cfg.Clock.Boot().Milliseconds()
-		a := state.Awaiting{
-			Nonce: d.built.Delivery.Nonce, IDs: slices.Clone(ids),
-			Transcript: state.TranscriptMark{Path: d.transcript, Offset: size}, AtMS: at, Written: state.WrittenUnknown,
-		}
-		if e.sess.idle {
-			a.StopMS = &at
-		}
-		if err := s.AddAwaiting(a); err != nil {
-			return false, err
-		}
-		for i := range s.Pending {
-			if slices.Contains(ids, s.Pending[i].ID) {
-				nonce := a.Nonce
-				s.Pending[i].Handed = &nonce
-			}
-		}
-		return true, nil
+		var err error
+		floor, moved, err = e.awaitIn(s, d, size)
+		return err == nil, err
 	}); err != nil {
 		e.logf("team %s: the delivery is not sent, its awaiting entry was not persisted: %v", j.id, err)
 		return false, false
@@ -460,6 +484,39 @@ func (e *Engine) await(j *job, d dial, size int64) (bool, bool) {
 	}
 	e.countRender(h, failed)
 	return true, len(ids) > 0
+}
+
+// awaitIn is await's write in s: the failed slots dropped, each bounced `render` to its sender
+// (Plan 00267 C2), and with items to show the awaiting entry added, its items handed to the
+// nonce. It is main's floor after the drop and whether it moved.
+func (e *Engine) awaitIn(s *state.Store, d dial, size int64) (state.Floor, bool, error) {
+	ids := d.built.IDs
+	dropped := takePending(s, d.built.Failed)
+	if err := bounceItems(s, dropped, proto.ReasonRender, e.cfg.Clock.WallMS()); err != nil {
+		return state.Floor{}, false, err
+	}
+	floor, moved := raiseFloors(s, dropped)
+	if len(ids) == 0 {
+		return floor, moved, nil
+	}
+	at := e.cfg.Clock.Boot().Milliseconds()
+	a := state.Awaiting{
+		Nonce: d.built.Delivery.Nonce, IDs: slices.Clone(ids), Rows: slices.Clone(d.built.Rows),
+		Transcript: state.TranscriptMark{Path: d.transcript, Offset: size}, AtMS: at, Written: state.WrittenUnknown,
+	}
+	if e.sess.idle {
+		a.StopMS = &at
+	}
+	if err := s.AddAwaiting(a); err != nil {
+		return state.Floor{}, false, err
+	}
+	for i := range s.Pending {
+		if slices.Contains(ids, s.Pending[i].ID) {
+			nonce := a.Nonce
+			s.Pending[i].Handed = &nonce
+		}
+	}
+	return floor, moved, nil
 }
 
 // after is step 7's outcome, on the state goroutine. A full write is `written: "yes"` and the

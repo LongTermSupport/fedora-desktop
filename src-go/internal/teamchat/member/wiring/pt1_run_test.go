@@ -176,14 +176,16 @@ var pt1Provokers = map[failpoint.Name]func(*pt1Runner){
 
 // pt1Unreached is each failpoint no row of TestPT1Points makes fire, and why.
 var pt1Unreached = map[failpoint.Name]string{
-	failpoint.LinkAfterMissing:        "a delivery is missing after 180 s of quiet or an hour, which no real-process run reaches without a clock seam the link does not have: the engine's fake-clock tests own it",
-	failpoint.LinkBetweenStoreWrites:  "it needs two stores written by one hand-out, so two teams in one session: the engine's tests own it",
-	failpoint.LinkInRemove:            "a removal: its row is TestFailpointInRemove (P4, P5)",
-	failpoint.LinkAfterRemoveAnswered: "a removal: its row is TestFailpointAfterRemoveAnswered (P4, P5)",
-	failpoint.KeeperBeforeStoreDelete: "a removal that times out: its row is TestFailpointKeeperBeforeStoreDelete (P4's pinned exception)",
-	failpoint.LinkMidEndSends:         "a session's end: its row is TestFailpointMidEndSends (P5)",
-	failpoint.KeeperBeforeEnd:         "a session's end: its row is TestFailpointKeeperBeforeEnd (P5)",
-	failpoint.KeeperLinkWriting:       "a keeper kill at its link's first state: its row is TestFailpointKeeperLinkWriting (P1, P6)",
+	failpoint.LinkAfterMissing:              "a delivery is missing after 180 s of quiet or an hour, which no real-process run reaches without a clock seam the link does not have: the engine's fake-clock tests own it",
+	failpoint.LinkBetweenStoreWrites:        "it needs two stores written by one hand-out, so two teams in one session: the engine's tests own it",
+	failpoint.LinkInRemove:                  "a removal: its row is TestFailpointInRemove (P4, P5)",
+	failpoint.LinkAfterRemoveAnswered:       "a removal: its row is TestFailpointAfterRemoveAnswered (P4, P5)",
+	failpoint.KeeperBeforeStoreDelete:       "a removal that times out: its row is TestFailpointKeeperBeforeStoreDelete (P4's pinned exception)",
+	failpoint.LinkMidEndSends:               "a session's end: its row is TestFailpointMidEndSends (P5)",
+	failpoint.KeeperBeforeEnd:               "a session's end: its row is TestFailpointKeeperBeforeEnd (P5)",
+	failpoint.KeeperLinkWriting:             "a keeper kill at its link's first state: its row is TestFailpointKeeperLinkWriting (P1, P6)",
+	failpoint.LinkBeforeOwedPost:            "a bounce's receipt, which PT1's sends never force: its row is TestFailpointBeforeOwedPost (Plan 00267 Task 6.3)",
+	failpoint.LinkAfterOwedPostBeforeRecord: "a bounce's receipt, which PT1's sends never force: its row is TestFailpointAfterOwedPostBeforeRecord (Plan 00267 Task 6.3)",
 }
 
 // provokeDelivery posts a human's item and waits for the link to be killed delivering it.

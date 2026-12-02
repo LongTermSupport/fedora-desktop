@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.266"  # Container 2.84.263: the wind-down verbs' sentence tells a machine's host seat to run ccy-sessions wind-down --team, which leaves its own session out (Plan 00283);Container 2.84.262: the teamchat member and coordinator skills carry the wind-down and shut-down procedure, and the verbs' authority sentence says which reference an answer takes (Plan 00283);Container 2.84.261: teamchat knows the closed verbs wind-down and shut-down and the limit wind_down_ack_timeout_s (Plan 00283);Container 2.84.260: registry.Supervised alone holds the rule a restore launches supervised by (the record's own choice, else whether its checkout ships the supervisor), a checkout where .claude or .claude/ccy is a file ships none, and the bash ccy_registry_supervised, which only its parity checks called, is removed (lts-agentic-ccy#64);ccy-teams shows a teamchat team on a machine that runs only some of its seats, read from the ccy session records, and a v1-only verb given such a team gives the v2 refusal naming ccy-teams shutdown and ccy-sessions wind-down (lts-agentic-ccy#65);the coordinator skill answers a status request in a thread with that thread's topic only (Plan 00281);the image's helpers/agent_bus/element.py accepts a lightning team's lightning_look_from (Plan 00276;a restore adds --supervise only where the checkout ships the hooks daemon's supervisor, and --supervise in a checkout without one is refused naming the file and the fix (lts-agentic-ccy#63);the ccy-sessions picker shows each session as a card that wraps to the window, never cut, with each team it is in and its role there, read through the running-session lookup ccy-teams session list reads, and its yes/no questions wrap too (#485);run by its source path, the launcher refuses rather than ask itself (issue #478);the coordinator skill takes the source team's review (Plan 00281);the coordinator skill gains the procedures proved in the field (Plan 00281);teamchat questions --digest checks every part's limits before the first posts, and each line's link sits behind the words "open thread" (Plan 00271);teamchat questions --digest links each question to its thread, in numbered parts (Plan 00271);teamchat status prints each room's id and the server name (Plan 00271);the coordinator skill gains status digests to the human (Plan 00271);a coordinator rebuilds its question register whole (Plan 00273);the image's status line is built from widthtable.go with its generated-code header dropped (the linters now check it) and its tables one span per line, no change in behaviour;teamchat in the image names the LXC boot unit's files and its host variable teamchat_lxc_seat_restore_starts_containers (Plan 00266 C.2; a ccy session does not use them);teamchat in the image names the host record of started LXC seats (Plan 00266 C.2; a ccy session does not use it);teamchat in the image adds guest find-claude, which an LXC seat start asks where the user's login shell finds claude and node (R77);teamchat in the image carries Plan 00267 Phase 7 (a receipt is never a session item, notices about one member fold into one entry, the coalesce window and the human settle, the skill's turn-efficiency line) and a stopped link that still holds its lock reads as busy, not down (R76);--help says what a teamchat team named alone does: it takes the checkout's only seat if that one is free, adds a seat if there is none, and otherwise asks, with Enter on the lowest free seat or, when every seat is held, a new one (3.124.80 said any one free seat was taken);a launch or ccy-teams remove meeting a dangling link at the checkout's seat-record lock refuses it without creating the file the link names (the lock is created exclusively and an existing one opened without create; rule project_root_create_follows_link, R36);a launch or ccy-teams remove that cannot take the checkout's seat-record lock in 30 s fails naming it instead of hanging, and both refuse a lock that is a link, even one inside the checkout; a stopped session restored while its team was being taken down is left as it is, named, with the command that takes it off (R36 batch 22 review);ccy-teams remove, when the team's sessions cannot be read again after taking them off, says why instead of an empty name (R36 re-review);a launch writes its seats' conversation records, and takes their lock, inside its checkout only (an os.Root): a seat-records directory a container replaced with a link is refused, never followed, and each record goes to an exclusively created temporary renamed into place (R36 batch review finding 4);ccy-teams remove deletes a stopped session's keeper report inside its checkout only (a linked directory is refused, never followed), tries every stopped session and always forgets the seat records, naming each session it could not take off, and refuses when a running session's membership cannot be read instead of taking it for a stopped one (R36 batch review);ccy-teams remove also takes the team's stopped sessions off it (their records keep their other teams, their keeper reports are dropped), so a restore does not rejoin, and a seat lookup does not resume, a team made again under the name; a teamchat team of the same name is left alone (R36 review finding 3);a launch writes its seats' conversation records under the checkout's seat-record lock (flock on .claude/ccy/seat-conversations/.lock), and ccy-teams remove takes the same lock, so two launches of the same seats never leave one seat on each conversation (R36, the old #417 branch's lock kept);every temporary renamed into place (session registry, restore manifest, restart budget, Quick Launch config, unattended-stop note, token usage cache, lifecycle plugin state) is created exclusively under a random name by mktemp, never <file>.tmp.<pid>, so a link planted at the name is never followed (R36 review, rule temp-not-exclusive);ccy-teams remove never follows a link above a team's seat records, so it cannot delete outside the checkout (R36 review);ccy-teams' Start a ccy session adds --fresh when the seat it starts was never used in that checkout, so a new seat starts instead of the 64 refusal; it starts nothing when a seat record cannot be read (R36, #417);ccy-teams remove forgets the team's seat conversation records in every checkout holding seats, so a team made again under its name resumes nothing of the old one (R36, #417);files written whole (fsx) create their temporary exclusively under a random name, so a link planted at the old <file>.tmp.<pid> is never followed (R36, #417);the image-source digest refuses a listed path that names no file (a typo or a trailing space would have left the digest covering less than its list), so the image build and the teamchat play fail instead (R57 review);teamchat version's digest is the ccy image's source digest (image-source-digest over image-source-paths), on the host and in the image alike, so equal teamchat sources print equal digests; the image's source-commit label is ccy-image-source-commit (R57);a coordinator's teamchat reply to a person's questions-room post its store no longer holds (after a relaunch) looks in questions when main has no such id, and answers in the post's thread instead of "no item in main"; an id in neither room is refused naming both (R68);a seat of a teamchat team removed from this machine (no status record, declared absent in teamchat_teams) is never offered as free by ccy-teams session add, the --teams chooser or a launch, and one named is refused (78) naming the removal and ccy-teams seats abandon; a team declared but not installed is refused naming the play, and seats add names the removal instead of the cross-machine pipe (R59);a team human's post is never dropped as rate in main or the questions room; one past the receive flood limit is delivered, counted in teamchat status (counts.human_over_limit) and named in the link log (R64 follow-up);ccy-sessions declare on a running session whose record is not the declared one (or none) writes nothing and answers <name> DEFERRED with exit 0, instead of failing a provisioning converge with exit 1 (R63);a teamchat link start no longer drops a person's replayed questions-room posts (or main's restored history) as rate, so a new post in that burst is delivered instead of lost (R64);ccy-teams reads a seat's report.json from a session still on an older image (no "down") as a team not down, so an update of the host does not break session add, remove and list for running sessions (R60);ccy-teams session add on a teamchat session reports a seat joined only once the team's homeserver has answered the session, and names a team the session cannot reach (its link has it down, with the cause, now in the seat's report.json) instead of "applied" (R60);a ccy or cc launch from a terminal beside a stopped record of its checkout, launcher and seats (a declared session) takes that record's name and keeps its fresh-if-no-conversation mark, instead of writing a second record (R61);ccy-teams session list, the picker's Running sessions view and ccy-teams restart find a running teamchat session through the same lookup as session add, so it is listed with its teams and a state from its seat reports instead of "old or --no-bus" (R51); a seat's tmux session is <launcher>-<team>-<project>-<seat>, its --teams list read as the seat check reads it so cc and ccy name the same seats alike (R15);ccy-teams internal session-name also finds the first free session name, so every interactive ccy or cc start runs ccy-teams (R15); a ccy or cc launch with --teams names its tmux session, and so the tab, for its seats, ccy-<team>-<seat> (ccy-teams internal session-name; R15); a teamchat seat starts on its team's model, or its own, set by ccy-teams seats model and given to claude as ANTHROPIC_MODEL, so a --model given to claude wins (R39); a seat of a kind neither launcher takes (an LXC member's) named for a launch is refused naming its kind, and an automatic seat add says the launch takes the seat instead of telling you to launch it (R5, R55 review fixes); a bare ccy --teams <team> or cc --teams <team> with no free seat of its kind adds one (ccy-teams seats add, in process) and launches it, instead of ending 78 (R5); a launch is offered, counted and given only its own kind's pool seats (podman for ccy, host for cc), and a seat of the other kind named for it is refused naming its launcher (R55); teamchat's kit ships the coordinator's standard procedure as the teamchat:coordinator skill (a human is answered with reply, in that post's thread), and a coordinator seat's SessionStart frame names it (R44); a worker's failed questions join is refused forbidden, naming it (R49); ccy-teams session add and remove change a running teamchat session (R41);a seat picked in the --teams chooser that no session ever used starts a new conversation instead of the 64 refusal; a picked seat with a record resumes it, and a seat named in --teams keeps the refusal (#423 with #417);a plain ccy --teams <seats> now RESUMES the conversation the seats recorded instead of starting fresh; --fresh starts a new one on purpose. The record is per seat (.claude/ccy/seat-conversations/), written by the launch and carried over at the session's end, so a clean /exit no longer loses it and ccy-sessions restore resumes a seat by it; with none, the launch exits 64 naming the repair (ccy-teams seats conversation <seats> --set <id>) and --fresh; --resume <id> other than the record needs --rebind; the --continue refusal names the plain ccy --teams <seats> (#417); a teamchat team named with no seat never takes a seat a running session holds; the seats are listed, the lowest free one the default, a held one offered as the re-attach of its session, and every refusal names the seats, which are held and the command for each way on (#423); a session launched with a bare ccy --resume (the picker) is no longer recorded by a restore as resuming the flag after it, such as --teams (#411); teamchat's hook reads only the fields it uses from Claude Code's payload and ignores any other member whatever its form, so every SessionStart is usable again, the link says started and /exit no longer ends 78 (#394); the --continue refusal in a team seat prints ccy --resume with the conversation id the seat's session recorded (ccy-teams seats conversation), refuses an id two sessions record, and with none names the bare ccy --resume picker, never a transcript (#409); ccy-teams seats abandon releases the held seats of a team whose server is gone for good, on the owner's word, without a logout, refuses a run with nothing held in this checkout and names the file behind each known-team refusal (#386), reading only the session folders under control/, so the launcher's disconnect.log there no longer refuses every run (#404); a session record is acted on through the file it was read from, never <registry>/<name>, so ending a session removes its record however its file is named and refusals name the right file (#398); its stop file stays keyed by the session's name (#401); the daily Claude Code update check says when the image's Claude Code is newer than every screen capture the idle checks were tested on (#397). See docs/ccy-changelog.md.
+CCY_VERSION="3.124.320"  # Container 2.84.320: v2-smoke merged onto F44 (Plans 00265 and 00266);a team seat on the base image tells its coordinator first;Container 2.84.263: the wind-down verbs' sentence tells a machine's host seat to run ccy-sessions wind-down --team, which leaves its own session out (Plan 00283);Container 2.84.262: the teamchat member and coordinator skills carry the wind-down and shut-down procedure, and the verbs' authority sentence says which reference an answer takes (Plan 00283);Container 2.84.261: teamchat knows the closed verbs wind-down and shut-down and the limit wind_down_ack_timeout_s (Plan 00283);Container 2.84.260: registry.Supervised alone holds the rule a restore launches supervised by (the record's own choice, else whether its checkout ships the supervisor), a checkout where .claude or .claude/ccy is a file ships none, and the bash ccy_registry_supervised, which only its parity checks called, is removed (lts-agentic-ccy#64);ccy-teams shows a teamchat team on a machine that runs only some of its seats, read from the ccy session records, and a v1-only verb given such a team gives the v2 refusal naming ccy-teams shutdown and ccy-sessions wind-down (lts-agentic-ccy#65);the coordinator skill answers a status request in a thread with that thread's topic only (Plan 00281);the image's helpers/agent_bus/element.py accepts a lightning team's lightning_look_from (Plan 00276;a restore adds --supervise only where the checkout ships the hooks daemon's supervisor, and --supervise in a checkout without one is refused naming the file and the fix (lts-agentic-ccy#63);the ccy-sessions picker shows each session as a card that wraps to the window, never cut, with each team it is in and its role there, read through the running-session lookup ccy-teams session list reads, and its yes/no questions wrap too (#485);run by its source path, the launcher refuses rather than ask itself (issue #478);the coordinator skill takes the source team's review (Plan 00281);the coordinator skill gains the procedures proved in the field (Plan 00281);teamchat questions --digest checks every part's limits before the first posts, and each line's link sits behind the words "open thread" (Plan 00271);teamchat questions --digest links each question to its thread, in numbered parts (Plan 00271);teamchat status prints each room's id and the server name (Plan 00271);the coordinator skill gains status digests to the human (Plan 00271);a coordinator rebuilds its question register whole (Plan 00273);the image's status line is built from widthtable.go with its generated-code header dropped (the linters now check it) and its tables one span per line, no change in behaviour;teamchat in the image names the LXC boot unit's files and its host variable teamchat_lxc_seat_restore_starts_containers (Plan 00266 C.2; a ccy session does not use them);teamchat in the image names the host record of started LXC seats (Plan 00266 C.2; a ccy session does not use it);teamchat in the image adds guest find-claude, which an LXC seat start asks where the user's login shell finds claude and node (R77);teamchat in the image carries Plan 00267 Phase 7 (a receipt is never a session item, notices about one member fold into one entry, the coalesce window and the human settle, the skill's turn-efficiency line) and a stopped link that still holds its lock reads as busy, not down (R76);--help says what a teamchat team named alone does: it takes the checkout's only seat if that one is free, adds a seat if there is none, and otherwise asks, with Enter on the lowest free seat or, when every seat is held, a new one (3.124.80 said any one free seat was taken);a launch or ccy-teams remove meeting a dangling link at the checkout's seat-record lock refuses it without creating the file the link names (the lock is created exclusively and an existing one opened without create; rule project_root_create_follows_link, R36);a launch or ccy-teams remove that cannot take the checkout's seat-record lock in 30 s fails naming it instead of hanging, and both refuse a lock that is a link, even one inside the checkout; a stopped session restored while its team was being taken down is left as it is, named, with the command that takes it off (R36 batch 22 review);ccy-teams remove, when the team's sessions cannot be read again after taking them off, says why instead of an empty name (R36 re-review);a launch writes its seats' conversation records, and takes their lock, inside its checkout only (an os.Root): a seat-records directory a container replaced with a link is refused, never followed, and each record goes to an exclusively created temporary renamed into place (R36 batch review finding 4);ccy-teams remove deletes a stopped session's keeper report inside its checkout only (a linked directory is refused, never followed), tries every stopped session and always forgets the seat records, naming each session it could not take off, and refuses when a running session's membership cannot be read instead of taking it for a stopped one (R36 batch review);ccy-teams remove also takes the team's stopped sessions off it (their records keep their other teams, their keeper reports are dropped), so a restore does not rejoin, and a seat lookup does not resume, a team made again under the name; a teamchat team of the same name is left alone (R36 review finding 3);a launch writes its seats' conversation records under the checkout's seat-record lock (flock on .claude/ccy/seat-conversations/.lock), and ccy-teams remove takes the same lock, so two launches of the same seats never leave one seat on each conversation (R36, the old #417 branch's lock kept);every temporary renamed into place (session registry, restore manifest, restart budget, Quick Launch config, unattended-stop note, token usage cache, lifecycle plugin state) is created exclusively under a random name by mktemp, never <file>.tmp.<pid>, so a link planted at the name is never followed (R36 review, rule temp-not-exclusive);ccy-teams remove never follows a link above a team's seat records, so it cannot delete outside the checkout (R36 review);ccy-teams' Start a ccy session adds --fresh when the seat it starts was never used in that checkout, so a new seat starts instead of the 64 refusal; it starts nothing when a seat record cannot be read (R36, #417);ccy-teams remove forgets the team's seat conversation records in every checkout holding seats, so a team made again under its name resumes nothing of the old one (R36, #417);files written whole (fsx) create their temporary exclusively under a random name, so a link planted at the old <file>.tmp.<pid> is never followed (R36, #417);the image-source digest refuses a listed path that names no file (a typo or a trailing space would have left the digest covering less than its list), so the image build and the teamchat play fail instead (R57 review);teamchat version's digest is the ccy image's source digest (image-source-digest over image-source-paths), on the host and in the image alike, so equal teamchat sources print equal digests; the image's source-commit label is ccy-image-source-commit (R57);a coordinator's teamchat reply to a person's questions-room post its store no longer holds (after a relaunch) looks in questions when main has no such id, and answers in the post's thread instead of "no item in main"; an id in neither room is refused naming both (R68);a seat of a teamchat team removed from this machine (no status record, declared absent in teamchat_teams) is never offered as free by ccy-teams session add, the --teams chooser or a launch, and one named is refused (78) naming the removal and ccy-teams seats abandon; a team declared but not installed is refused naming the play, and seats add names the removal instead of the cross-machine pipe (R59);a team human's post is never dropped as rate in main or the questions room; one past the receive flood limit is delivered, counted in teamchat status (counts.human_over_limit) and named in the link log (R64 follow-up);ccy-sessions declare on a running session whose record is not the declared one (or none) writes nothing and answers <name> DEFERRED with exit 0, instead of failing a provisioning converge with exit 1 (R63);a teamchat link start no longer drops a person's replayed questions-room posts (or main's restored history) as rate, so a new post in that burst is delivered instead of lost (R64);ccy-teams reads a seat's report.json from a session still on an older image (no "down") as a team not down, so an update of the host does not break session add, remove and list for running sessions (R60);ccy-teams session add on a teamchat session reports a seat joined only once the team's homeserver has answered the session, and names a team the session cannot reach (its link has it down, with the cause, now in the seat's report.json) instead of "applied" (R60);a ccy or cc launch from a terminal beside a stopped record of its checkout, launcher and seats (a declared session) takes that record's name and keeps its fresh-if-no-conversation mark, instead of writing a second record (R61);ccy-teams session list, the picker's Running sessions view and ccy-teams restart find a running teamchat session through the same lookup as session add, so it is listed with its teams and a state from its seat reports instead of "old or --no-bus" (R51); a seat's tmux session is <launcher>-<team>-<project>-<seat>, its --teams list read as the seat check reads it so cc and ccy name the same seats alike (R15);ccy-teams internal session-name also finds the first free session name, so every interactive ccy or cc start runs ccy-teams (R15); a ccy or cc launch with --teams names its tmux session, and so the tab, for its seats, ccy-<team>-<seat> (ccy-teams internal session-name; R15); a teamchat seat starts on its team's model, or its own, set by ccy-teams seats model and given to claude as ANTHROPIC_MODEL, so a --model given to claude wins (R39); a seat of a kind neither launcher takes (an LXC member's) named for a launch is refused naming its kind, and an automatic seat add says the launch takes the seat instead of telling you to launch it (R5, R55 review fixes); a bare ccy --teams <team> or cc --teams <team> with no free seat of its kind adds one (ccy-teams seats add, in process) and launches it, instead of ending 78 (R5); a launch is offered, counted and given only its own kind's pool seats (podman for ccy, host for cc), and a seat of the other kind named for it is refused naming its launcher (R55); teamchat's kit ships the coordinator's standard procedure as the teamchat:coordinator skill (a human is answered with reply, in that post's thread), and a coordinator seat's SessionStart frame names it (R44); a worker's failed questions join is refused forbidden, naming it (R49); ccy-teams session add and remove change a running teamchat session (R41);a seat picked in the --teams chooser that no session ever used starts a new conversation instead of the 64 refusal; a picked seat with a record resumes it, and a seat named in --teams keeps the refusal (#423 with #417);a plain ccy --teams <seats> now RESUMES the conversation the seats recorded instead of starting fresh; --fresh starts a new one on purpose. The record is per seat (.claude/ccy/seat-conversations/), written by the launch and carried over at the session's end, so a clean /exit no longer loses it and ccy-sessions restore resumes a seat by it; with none, the launch exits 64 naming the repair (ccy-teams seats conversation <seats> --set <id>) and --fresh; --resume <id> other than the record needs --rebind; the --continue refusal names the plain ccy --teams <seats> (#417); a teamchat team named with no seat never takes a seat a running session holds; the seats are listed, the lowest free one the default, a held one offered as the re-attach of its session, and every refusal names the seats, which are held and the command for each way on (#423); a session launched with a bare ccy --resume (the picker) is no longer recorded by a restore as resuming the flag after it, such as --teams (#411); teamchat's hook reads only the fields it uses from Claude Code's payload and ignores any other member whatever its form, so every SessionStart is usable again, the link says started and /exit no longer ends 78 (#394); the --continue refusal in a team seat prints ccy --resume with the conversation id the seat's session recorded (ccy-teams seats conversation), refuses an id two sessions record, and with none names the bare ccy --resume picker, never a transcript (#409); ccy-teams seats abandon releases the held seats of a team whose server is gone for good, on the owner's word, without a logout, refuses a run with nothing held in this checkout and names the file behind each known-team refusal (#386), reading only the session folders under control/, so the launcher's disconnect.log there no longer refuses every run (#404); a session record is acted on through the file it was read from, never <registry>/<name>, so ending a session removes its record however its file is named and refusals name the right file (#398); its stop file stays keyed by the session's name (#401); the daily Claude Code update check says when the image's Claude Code is newer than every screen capture the idle checks were tested on (#397). See docs/ccy-changelog.md.
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -96,6 +96,8 @@ source "$SCRIPT_DIR/lib/network-policy.bash"
 source "$SCRIPT_DIR/lib/agent-choice.bash"
 # shellcheck source=lib/launch-summary.bash
 source "$SCRIPT_DIR/lib/launch-summary.bash"
+# shellcheck source=lib/build-failure-prompt.bash
+source "$SCRIPT_DIR/lib/build-failure-prompt.bash"
 # shellcheck source=lib/container-limits.bash
 source "$SCRIPT_DIR/lib/container-limits.bash"
 ccy_container_limits || exit 1
@@ -105,7 +107,7 @@ ccy_container_limits || exit 1
 # ⚠️  THIS VALUE MUST MATCH the "claude-yolo-version" LABEL in Dockerfile!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: Dockerfile label AND this variable.
-REQUIRED_CONTAINER_VERSION="2.84.263"
+REQUIRED_CONTAINER_VERSION="2.84.320"
 
 set -e
 
@@ -182,9 +184,10 @@ if [ "$1" = "--version" ] || [ "$1" = "-v" ]; then
 fi
 # Run by its source path, $SCRIPT_DIR/claude-yolo is this file, not the Go front (issue #478).
 CCY_SELF_FRONT_HELP="Run ccy through the Go front, or lay it out as play-claude-yolo.yml installs it: the front as claude-yolo, this launcher beside it as claude-yolo.bash."
-if [[ "$1" = "--build-lock" || "$1" = "--read-launch-config" || "$1" = "--check-token" ||
+if [[ "$1" = "--build-lock" || "$1" = "--read-launch-config" || "$1" = "--write-launch-config" || "$1" = "--launch-network" || "$1" = "--check-token" ||
     "$1" = "--check-network" || "$1" = "--claude-versions" || "$1" = "--list-containers" ||
     "$1" = "--stop-containers" || "$1" = "--remove-network" || "$1" = "--stop" || "$1" = "--secret-screen" ||
+    "$1" = "--checkout-file" || "$1" = "--checkout-files" || "$1" = "--env-local-copy" ||
     "$1" = "--token-usage" ]]; then
     ccy_front_lead="but " ccy_front_advice=" is this bash launcher itself. $CCY_SELF_FRONT_HELP"
     [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ] || ccy_front_lead="" ccy_front_advice="; run it without CCY_LEGACY."
@@ -245,14 +248,14 @@ Options:
                          takes this checkout's saved Quick Launch choices without asking,
                          and is refused when there are none; a key that needs a
                          passphrase is refused unless your ssh-agent holds it (ssh-add it)
-  --teams [TEAM | SEAT@TEAM[,SEAT@TEAM...]]
-                         Join agent team bus teams, one seat each. Bare --teams lists the
-                         teams (Tab marks several). A team alone on teamchat takes its only seat
-                         if free, adds one if none, else asks (Enter: lowest free, else a new
-                         one). Name seats (--teams 1@dev-team,qa2@other-team) when
-                         nobody can be asked. A seat is held by one session. The seats' recorded
-                         conversation is resumed; with none, exit 64 names the repair (ccy-teams
-                         seats conversation SEATS --set ID) and --fresh, which starts a new one.
+  --teams [TEAM[,TEAM...]]
+                         Join agent team bus teams, one seat each. Bare --teams takes the one
+                         team this checkout has seats in, else lists the teams (Tab marks
+                         several). A team alone on teamchat takes this checkout's seat in it,
+                         adds one if none, and asks, in words, only when two seats have a
+                         conversation or a seat is held. A seat is held by one session. The
+                         seat's recorded conversation is resumed; with none, exit 64 names the
+                         repair (ccy-teams seats conversation TEAM --set ID) and --fresh.
                          --resume ID other than the record needs --rebind; --continue is refused.
                          Exit 64 list or record unusable, 75 seat held elsewhere, 78 team or
                          seat not set up here. Needs play-agent-bus.yml; Quick Launch keeps both.
@@ -486,7 +489,9 @@ fi
 # keeps them without asking: keeping is the answer that changes nothing, and if they are still
 # here the person gave that answer when the session was launched.
 if [ -d ".claude/ccy/sessions" ] && [ -z "$CCY_RESTART_RELAUNCH_SESSION" ]; then
-    session_count=$(find .claude/ccy/sessions -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)  # FAIL-FAST-OK: wc always yields a number, and 0 means "no migration needed" — the safe default
+    # A container can put a link at any of these names, so each is counted and removed only
+    # through the front's os.Root (F26, Plan 00266 review finding 10).
+    session_count=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" count-dirs .claude/ccy/sessions) || exit 1
     if [ "$session_count" -gt 0 ]; then
         printf '\n%s\n%s\n%s\n\n%s\n%s\n\n%s\n\n' "════════════════════════════════════════════════════════════════════════════════" \
             "Migration: Old session directories detected" "════════════════════════════════════════════════════════════════════════════════" \
@@ -503,17 +508,16 @@ if [ -d ".claude/ccy/sessions" ] && [ -z "$CCY_RESTART_RELAUNCH_SESSION" ]; then
         fi
         case "$remove_sessions" in
             y|Y|yes|Yes)
-                rm -rf .claude/ccy/sessions
+                "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-tree .claude/ccy/sessions || exit 1
                 echo "✓ Removed .claude/ccy/sessions/"
                 # Also remove config.json if it exists (session config)
-                [ -f ".claude/ccy/config.json" ] && rm -f .claude/ccy/config.json && echo "✓ Removed .claude/ccy/config.json"
-                # Remove .claude/ccy if empty. `rmdir` refuses a non-empty
-                # directory by design, so it IS the emptiness test — asking `ls`
-                # first only added a path on which "could not list the directory"
-                # was indistinguishable from "the directory is empty", and then
-                # rmdir ran anyway on that guess.
+                if [ -f ".claude/ccy/config.json" ]; then "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/config.json || exit 1; echo "✓ Removed .claude/ccy/config.json"; fi
+                # Remove .claude/ccy if empty. remove-dir refuses a non-empty
+                # directory by design, so it IS the emptiness test — asking for a
+                # listing first only added a path on which "could not list the
+                # directory" was indistinguishable from "the directory is empty".
                 if [ -d ".claude/ccy" ]; then
-                    if rmdir_result=$(rmdir .claude/ccy 2>&1); then
+                    if rmdir_result=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-dir .claude/ccy 2>&1); then
                         echo "✓ Removed empty .claude/ccy/"
                     else
                         echo "  Kept .claude/ccy/ — $rmdir_result"
@@ -539,17 +543,19 @@ PROJECT_NAME=$(get_project_name)
 # Function to load last launch configuration for current project
 # Returns 0 if valid config loaded, 1 if no config or invalid
 load_launch_config() {
-    local config_file="$1/.last-launch.conf" saved key value
-    [[ -f "$config_file" ]] || return 1  # No config, use interactive
+    local saved key value mode=attended
+    ccy_launch_unattended && mode=unattended
 
     # The Go front reads the file strictly (F16) and hands back KEY<TAB>value lines, never
-    # code to run. A file it cannot read is said, with its cause, and kept: this launch asks
+    # code to run; with nobody to ask, only choices ccy wrote or a person approved (a container
+    # can write the file). A file it refuses is said, with its cause, and kept: this launch asks
     # again, and a headless one is refused for want of saved choices. What the file does not
-    # set must not come from the environment, so the keys are cleared first. An empty file
-    # gives one empty line, which ends the loop.
+    # set must not come from the environment, so the keys are cleared first. No file, or an
+    # empty one, is nothing saved.
     unset SAVED_CONFIG_VERSION SAVED_CCY_VERSION SAVED_CCY_HASH LAST_TOKEN LAST_SSH_KEYS LAST_NETWORK LAST_TEAMS LAST_TEAM_ROLES LAST_LAUNCH_DATE
-    saved=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$config_file") ||
+    saved=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$PWD" "$mode") ||
         { echo "The saved launch configuration was not read (above); it is kept. Reconfiguring..." >&2; return 1; }
+    [[ -n "$saved" ]] || return 1
     while IFS=$'\t' read -r key value && [[ -n "$key" ]]; do printf -v "$key" '%s' "$value"; done <<<"$saved"
 
     # The format decides whether the saved choices can be read, not the ccy version that
@@ -559,16 +565,13 @@ load_launch_config() {
         printf '%s\n' "$rule" "⚠️  Saved launch configuration is in another format" "$rule" \
             "Saved format:  ${SAVED_CONFIG_VERSION:-none}" "This ccy reads format ${CONFIG_VERSION}" "" \
             "Reconfiguring with interactive prompts..." "$rule" "" >&2
-        rm -f "$config_file"
         return 1
     fi
 
     # Every key of the format is present, even if empty: an empty one is a choice.
-    local key
     for key in LAST_TOKEN LAST_SSH_KEYS LAST_NETWORK LAST_TEAMS; do
         if [[ ! -v "$key" ]]; then
-            echo "Saved launch configuration $config_file has no $key line; reconfiguring with interactive prompts..." >&2
-            rm -f "$config_file"
+            echo "The saved launch configuration has no $key line; reconfiguring with interactive prompts..." >&2
             return 1
         fi
     done
@@ -576,17 +579,10 @@ load_launch_config() {
     # Same version, different hash: the launcher changed without a version bump. Said for
     # the developer; the choices are still in this ccy's format, so they are kept.
     if [[ "${CCY_VERSION}" == "${SAVED_CCY_VERSION:-}" && "${CCY_HASH}" != "${SAVED_CCY_HASH:-}" ]]; then
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "⚠️  DEVELOPER ERROR: CCY script modified without version bump" >&2
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "Version:       ${CCY_VERSION} (unchanged)" >&2
-        echo "Saved hash:    ${SAVED_CCY_HASH:-unknown}" >&2
-        echo "Current hash:  ${CCY_HASH}" >&2
-        echo "" >&2
-        printf '%s\n' "The CCY script has been modified but CCY_VERSION was not updated." \
-            "This is a developer error - version numbers must be incremented" "when the script changes." >&2
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "" >&2
+        local rule="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        printf '%s\n' "$rule" "⚠️  DEVELOPER ERROR: CCY script modified without version bump" "$rule" "Version:       ${CCY_VERSION} (unchanged)" \
+            "Saved hash:    ${SAVED_CCY_HASH:-unknown}" "Current hash:  ${CCY_HASH}" "" "The CCY script has been modified but CCY_VERSION was not updated." \
+            "This is a developer error - version numbers must be incremented" "when the script changes." "$rule" "" >&2
     fi
     return 0
 }
@@ -749,7 +745,7 @@ for arg in "$@"; do
         NEXT_IS_UNTIL=true
     elif [ "$arg" = "--teams" ] || [[ "$arg" == "--teams="* ]]; then
         if [ "$TEAMS_GIVEN" = true ]; then
-            print_error "--teams is given once, with every seat in it: --teams <seat>@<team>,<seat>@<team>"
+            print_error "--teams is given once, with every team in it: --teams <team>,<team>"
             exit 64
         fi
         TEAMS_GIVEN=true
@@ -873,8 +869,10 @@ ccy_launch_teams() {
     # shape marks a question's own guard, and this decides between ccy_seats_check's two modes.
     ccy_nobody_to_ask || [ ! -t 2 ] || [ -n "${CCY_SESSION_RESTORE:-}" ] \
         || [ -n "$CCY_RESTART_RELAUNCH_SESSION" ] || attended=true
-    if [ "$attended" = true ] && { [ -z "$TEAMS_LIST" ] || [[ ",$TEAMS_LIST" =~ ,[^@,]+(,|$) ]]; }; then
-        TEAMS_GIVEN_LIST=$TEAMS_LIST TEAMS_LIST=$(ccy-teams choose-teams --type=podman "$TEAMS_LIST") || exit $?
+    # A team named alone goes to the chooser even with nobody to ask: it takes the seat this
+    # checkout worked in, and refuses only a genuine choice (Plan 00265 R90).
+    if { [ "$attended" = true ] && [ -z "$TEAMS_LIST" ]; } || [[ ",$TEAMS_LIST" =~ ,[^@,]+(,|$) ]]; then
+        TEAMS_GIVEN_LIST=$TEAMS_LIST TEAMS_LIST=$(ccy-teams choose-teams --type=podman "--attended=$attended" "$TEAMS_LIST") || exit $?
         # Empty: the owner left the chooser, and said so is already on stderr.
         [ -n "$TEAMS_LIST" ] || exit 0
     fi
@@ -884,7 +882,7 @@ ccy_launch_teams() {
         next="${*:$((TEAMS_VALUE_POS + 1)):1}"
         [[ "$TEAMS_LIST" =~ ,[[:space:]]*$ && -n "$next" ]] \
             && printf '%s\n' "  The shell split the list at a space. Write it without the space, or quote it:" "    --teams '${TEAMS_LIST} ${next}'" >&2
-        if [ -z "$TEAMS_LIST" ]; then echo "  Choosing a team needs a terminal: name the seat instead, --teams <seat>@<team>." >&2; fi
+        if [ -z "$TEAMS_LIST" ]; then echo "  Choosing a team needs a terminal: run it at a terminal, or name the team, --teams <team>." >&2; fi
         exit "$rc"
     fi
     # The seats' conversation (issue 417): a plain launch resumes the one they recorded; a seat
@@ -1107,12 +1105,8 @@ chmod 700 "$PROJECT_DIR"
 if [ "$HEADLESS_MODE" = true ]; then
     if [ -z "$PROMPT_TEXT" ]; then
         print_error "--headless flag requires --prompt with content"
-        echo "" >&2
-        echo "Usage:" >&2
-        echo "  ccy --headless --prompt \"your prompt here\"" >&2
-        echo "" >&2
-        echo "The --headless flag runs Claude Code in non-interactive mode," >&2
-        echo "which requires a prompt to execute." >&2
+        printf '%s\n' "" "Usage:" "  ccy --headless --prompt \"your prompt here\"" "" \
+            "The --headless flag runs Claude Code in non-interactive mode," "which requires a prompt to execute." >&2
         exit 1
     fi
 fi
@@ -1125,17 +1119,16 @@ fi
 
 # Handle prevent mode: disable CCY for this project folder
 if [ "$PREVENT_MODE" = true ]; then
-    allowed_file=".claude/ccy/allowed-hostnames"
-    mkdir -p ".claude/ccy"
-    if grep -qx "never" "$allowed_file" 2>/dev/null; then
-        echo "CCY is already disabled for this project ($allowed_file already contains 'never')."
+    # Read and appended only through the front's os.Root (F26): a container can put a link here.
+    prevent_state=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" ensure-line .claude/ccy/allowed-hostnames never) || exit 1
+    if [ "$prevent_state" = present ]; then
+        echo "CCY is already disabled for this project (.claude/ccy/allowed-hostnames already contains 'never')."
     else
-        echo "never" >> "$allowed_file"
         echo "✓ CCY disabled for this project."
-        echo "  Written 'never' to $allowed_file"
+        echo "  Written 'never' to .claude/ccy/allowed-hostnames"
         echo ""
         echo "To re-enable CCY, remove or edit that file:"
-        echo "  rm $allowed_file"
+        echo "  rm .claude/ccy/allowed-hostnames"
     fi
     exit 0
 fi
@@ -1166,13 +1159,13 @@ fi
 
 # Handle custom mode (doesn't need SSH/GH setup)
 if [ "$CUSTOM_MODE" = true ]; then
-    custom_dockerfile "$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+    custom_dockerfile "$CCY_LAUNCHER_PATH" "ccy"
     exit 0
 fi
 
 # Handle custom-docker mode (AI-guided Dockerfile creation)
 if [ "$CUSTOM_DOCKER_MODE" = true ]; then
-    create_dockerfile_guided "$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+    create_dockerfile_guided "$CCY_LAUNCHER_PATH" "ccy"
     exit 0
 fi
 
@@ -1235,7 +1228,7 @@ if [[ "$NO_SSH_MODE" = false ]] && [[ ${#SSH_KEYS[@]} -eq 0 ]] && \
     # No flags provided - try to load config. All of it is status and prompt, so stderr: a
     # headless session's stdout is its output (CLAUDE/StderrHygiene.md).
     {
-    if load_launch_config ".claude/ccy"; then
+    if load_launch_config; then
         echo ""
         echo "════════════════════════════════════════════════════════════════════════════════"
         echo "Quick Launch Available"
@@ -2019,23 +2012,26 @@ ccy_image_build_locked "$IMAGE_NAME" ccy_base_image_current "$REQUIRED_CONTAINER
 
 # Check for project-specific Dockerfile extension
 # (PROJECT_NAME already set earlier after git repo check)
-PROJECT_DOCKERFILE=".claude/ccy/Dockerfile"
+# It is built only as a person approved it (Plan 00266 review finding 7): the front reads
+# .claude/ccy/Dockerfile through an os.Root, checks its digest (asking, default no, at a terminal)
+# and writes those bytes into a private directory; that copy is what is hashed and built.
+PROJECT_DOCKERFILE=""
+if [ "$DISABLE_CUSTOM_DOCKER" = false ] && { [ -e .claude/ccy/Dockerfile ] || [ -L .claude/ccy/Dockerfile ]; }; then
+    if ccy_launch_unattended; then dockerfile_unattended=true; else dockerfile_unattended=false; fi
+    PROJECT_DOCKERFILE=$(ccy-teams internal checkout-pin dockerfile "$dockerfile_unattended" "$(mktemp -d "${TMPDIR:-/tmp}/ccy-dockerfile-XXXXXX")") || {
+        [ "$dockerfile_unattended" = false ] || ccy_unattended_stop dockerfile-unapproved "the custom Dockerfile was refused (see above): approve it with ccy-teams approve dockerfile $PWD"
+        exit 1
+    }
+fi
 PROJECT_IMAGE_NAME="claude-yolo:${PROJECT_NAME}"
 PROJECT_DOCKERFILE_HASH_FILE="$HOME/.cache/claude-yolo-${PROJECT_NAME}-dockerfile-hash"
 PROJECT_BASE_IMAGE_FILE="$HOME/.cache/claude-yolo-${PROJECT_NAME}-base-image"
 
-if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
-    echo ""
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo "✅ Custom Dockerfile detected: .claude/ccy/Dockerfile"
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo ""
-    echo "This project uses a custom container image with project-specific tools."
-    echo "The container will automatically rebuild if the Dockerfile changes."
-    echo ""
-    echo "Project image: $PROJECT_IMAGE_NAME"
-    echo "To modify: 'ccy --custom-docker' (AI-guided) or 'ccy --custom' (quick edit)"
-    echo ""
+if [ -n "$PROJECT_DOCKERFILE" ]; then
+    printf '%s\n' "" "════════════════════════════════════════════════════════════════════════════════" "✅ Custom Dockerfile detected: .claude/ccy/Dockerfile" \
+        "════════════════════════════════════════════════════════════════════════════════" "" "This project uses a custom container image with project-specific tools." \
+        "The container will automatically rebuild if the Dockerfile changes." "" "Project image: $PROJECT_IMAGE_NAME" \
+        "To modify: 'ccy --custom-docker' (AI-guided) or 'ccy --custom' (quick edit)" ""
 
     # Calculate hash of project Dockerfile (md5sum, 16 char - consistent with base)
     current_project_hash=$(md5sum "$PROJECT_DOCKERFILE" | cut -d' ' -f1 | cut -c1-16)
@@ -2074,14 +2070,9 @@ if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
         should_build=true
         rebuild_reason="Dockerfile changed"
     elif [ "$current_base_image" != "$previous_base_image" ]; then
-        echo ""
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-        echo "ℹ️  Base image updated - rebuilding project image"
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-        echo "Previous base: ${previous_base_image:0:12}"
-        echo "Current base:  ${current_base_image:0:12}"
-        echo ""
-        echo "Project images inherit from claude-yolo:latest."
+        printf '%s\n' "" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" "ℹ️  Base image updated - rebuilding project image" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" \
+            "Previous base: ${previous_base_image:0:12}" "Current base:  ${current_base_image:0:12}" "" \
+            "Project images inherit from claude-yolo:latest."
         # Extract changelog from the CCY_VERSION comment in this script (e.g. "# fix: ...")
         ccy_version_line=$(grep '^CCY_VERSION=' "$0")
         ccy_changelog="${ccy_version_line#*# }"
@@ -2112,14 +2103,11 @@ if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
         echo "Tip: apt/npm packages are cached between builds for speed"
         echo ""
 
-        # Calculate project Dockerfile hash for build arg
-        project_dockerfile_hash=$(md5sum "$PROJECT_DOCKERFILE" | cut -d' ' -f1 | cut -c1-16)
-
         # Use buildkit for cache mounts and pass Dockerfile hash
         # Capture output to temp file for error reporting while still displaying live
         build_log=$(mktemp "${TMPDIR:-/tmp}/ccy-build-XXXXXX.log")
 
-        # Defined inline so $project_dockerfile_hash, $PROJECT_IMAGE_NAME, etc. stay in scope.
+        # Defined inline so $current_project_hash, $PROJECT_IMAGE_NAME, etc. stay in scope.
         # Re-invoked once after a rootless-buildah-cache recovery; see below. It runs under the
         # project image's build lock and writes the hash files itself, before the lock is let
         # go, so a launch that waited for it finds the image current (ccy_project_image_current).
@@ -2127,7 +2115,7 @@ if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
             set -o pipefail
             DOCKER_BUILDKIT=1 container_cmd build \
                 --build-arg BUILDKIT_INLINE_CACHE=1 \
-                --build-arg DOCKERFILE_HASH="$project_dockerfile_hash" --label "ccy-version=${CCY_VERSION:?}" \
+                --build-arg DOCKERFILE_HASH="$current_project_hash" --label "ccy-version=${CCY_VERSION:?}" \
                 -t "$PROJECT_IMAGE_NAME" \
                 -f "$PROJECT_DOCKERFILE" \
                 . 2>&1 | tee "$build_log" || return
@@ -2172,28 +2160,11 @@ if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
             cp "$build_log" "$build_failure_log"
             rm -f "$build_log"
 
-            # Build diagnostic prompt (full log path + last 50 lines inline for context)
-            fix_prompt_file=$(mktemp "${TMPDIR:-/tmp}/ccy-fix-dockerfile-XXXXXX.txt")
-            {
-                echo "The custom Dockerfile at .claude/ccy/Dockerfile failed to build."
-                echo ""
-                echo "Full build log, on the host (this container cannot read it): $build_failure_log"
-                echo ""
-                echo "Build error (last 50 lines):"
-                echo ""
-                tail -50 "$build_failure_log"
-                echo ""
-                echo "Please read the Dockerfile and the error above, diagnose the root cause,"
-                echo "and fix it so it builds successfully. Work interactively with the user."
-                echo "After fixing, tell them to re-run: ccy"
-            } > "$fix_prompt_file"
-
-            # Inject prompt — picked up at Claude launch (line ~2184)
-            # Only set if user hasn't already provided --prompt
+            # The diagnostic first prompt, unless the user gave --prompt; a team seat is also
+            # told to say it runs without the project's tools (lib/build-failure-prompt.bash).
             if [ -z "$PROMPT_TEXT" ]; then
-                PROMPT_TEXT="$(cat "$fix_prompt_file")"
+                PROMPT_TEXT=$(ccy_build_failure_prompt "$build_failure_log" "$TEAMS_LIST") || exit 1
             fi
-            rm -f "$fix_prompt_file"
 
             DOCKER_BUILD_FAILED=true
 
@@ -2214,6 +2185,9 @@ if [ -f "$PROJECT_DOCKERFILE" ] && [ "$DISABLE_CUSTOM_DOCKER" = false ]; then
 
     echo "════════════════════════════════════════════════════════════════════════════════"
     echo ""
+    rm -rf -- "${PROJECT_DOCKERFILE%/*}"
+elif [ "$DISABLE_CUSTOM_DOCKER" = true ] && [ -z "$PROMPT_TEXT" ] && { [ -e .claude/ccy/Dockerfile ] || [ -L .claude/ccy/Dockerfile ]; }; then
+    PROMPT_TEXT=$(ccy_base_image_team_note "$TEAMS_LIST" "the launch said --disable-custom-docker")
 fi
 
 # Daily, per-image Claude Code auto-update. Runs HERE — after the project image
@@ -2255,28 +2229,22 @@ repair_project_state_permissions() {
     # repair, so this must run on every launch. Do not "optimise" it away once
     # the umask has shipped.
     #
-    # Widening to $PWD/.claude is safe for git: git records only the execute bit
+    # Widening to the whole .claude is safe for git: git records only the execute bit
     # (100644 vs 100755), so clearing group/other read bits produces no diff on
     # tracked files.
-    local state_dir="$PWD/.claude"
-    [ -d "$state_dir" ] || return 0
-
-    local offenders
-    # -perm /077 = any group or other bit set, so a repaired store matches
-    # nothing and this is a no-op on every subsequent launch.
-    # -type f/-type d excludes symlinks deliberately: chmod on a symlink applies
-    # to its target, which may lie outside this tree.
-    offenders="$(find "$state_dir" \( -type f -o -type d \) -perm /077 -print | wc -l)"
-    [ "$offenders" -gt 0 ] || return 0
-
-    # `chmod go=` clears group/other and leaves OWNER bits alone. A blanket
-    # `chmod 600` here would strip the execute bit from every plugin and skill
-    # script in the tree.
-    if find "$state_dir" \( -type f -o -type d \) -perm /077 -exec chmod go= {} +; then
-        echo "✓ State permissions: repaired $offenders owner-only (was group/other-readable)"
-    else
-        echo "⚠ State permissions: repair of $offenders entr(ies) under $state_dir failed." >&2
-        echo "  Session state there is readable by other local users. Continuing." >&2
+    #
+    # The front walks and changes the tree through an os.Root of the checkout (F26,
+    # private-modes): group and other bits cleared, owner bits kept (so plugin and skill
+    # scripts stay executable), links neither followed nor changed. A container can swap
+    # any directory here for a link between a find and its chmod, so the shell never walks it.
+    local repaired
+    if ! repaired=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" private-modes .claude); then
+        echo "⚠ State permissions: the repair under .claude failed (above)." >&2
+        echo "  Session state there may be readable by other local users. Continuing." >&2
+        return 0
+    fi
+    if [ "$repaired" -gt 0 ]; then
+        echo "✓ State permissions: repaired $repaired owner-only (was group/other-readable)"
     fi
 }
 repair_project_state_permissions
@@ -2475,11 +2443,11 @@ DOCKER_MOUNTS=(
 # read, so the promised mounts silently never appeared. Split on whitespace into
 # the mount array (mount paths therefore must not contain spaces). Unset, it adds nothing.
 read -ra _extra_mounts <<< "${CCY_EXTRA_MOUNTS:-}"
+DOCKER_MOUNTS+=("${_extra_mounts[@]}")
 
-# Tracked per-project binds from .claude/ccy/mounts. Validated line by line;
+# Tracked per-project binds from .claude/ccy/mounts, appended to DOCKER_MOUNTS once approved;
 # any problem aborts here, before a container exists (see load_project_mounts).
 load_project_mounts || exit 1
-DOCKER_MOUNTS+=("${_extra_mounts[@]}" "${PROJECT_MOUNTS[@]}")
 
 # This checkout's ccy.env.local is the install's own (placed by its IaC): read-only inside.
 ccy_env_local_mount_args || exit 1
@@ -3365,7 +3333,7 @@ fi
 # The remembered roles are those of the teams the summary showed; any other team list forgets them.
 quick_saved_list="${CCY_SEATS:-${quick_kept_team:-}}"
 [ -n "$quick_saved_list" ] && [ "$quick_saved_list" = "${quick_team:-${quick_kept_team:-}}" ] || quick_roles=""
-cat > .claude/ccy/.last-launch.conf <<EOF
+"$SCRIPT_DIR/claude-yolo" --write-launch-config "$PWD" <<EOF
 # CCY Launch Configuration
 # Config Version: ${CONFIG_VERSION}
 # CCY Version: ${CCY_VERSION}
@@ -3381,7 +3349,6 @@ LAST_TEAMS="${CCY_SEATS:-${quick_kept_team:-}}"
 LAST_TEAM_ROLES="${quick_roles}"
 LAST_LAUNCH_DATE="$(date '+%Y-%m-%d')"
 EOF
-chmod 600 .claude/ccy/.last-launch.conf
 echo "✓ Configuration saved for quick launch next time"
 echo "✓ CCY version: $CCY_VERSION"
 echo ""
@@ -3653,24 +3620,29 @@ fi
 # fresh launcher. Anything that stops the restart from happening exits non-zero with the
 # reason on stderr; it never falls back to relaunching on an old image or a guessed session.
 ccy_handle_restart_exit() {
-    local request_file="$PWD/$CCY_RESTART_REQUEST_REL"
-    local session_id="" read_rc=0
-    session_id=$(ccy_restart_request_read "$request_file") || read_rc=$?
+    local request_copy session_id="" read_rc=0
+    # The container writes the request, so it can put a link at it or above it: the front copies
+    # it out through an os.Root (F26, a link refused), and the private copy is what is judged.
+    if request_copy=$("$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" copy-out .claude/ccy/state/restart-request.json "${CONFIG_TEMP:?}"); then
+        session_id=$(ccy_restart_request_read "$request_copy") || read_rc=$?
+    else
+        read_rc=1
+    fi
     case "$read_rc" in
     0) ;;
     2)
-        echo "The container exited with status $CCY_RESTART_EXIT_STATUS but left no restart request at $CCY_RESTART_REQUEST_REL, so this is not a restart. Exiting with that status." >&2
+        echo "The container exited with status $CCY_RESTART_EXIT_STATUS but left no restart request at .claude/ccy/state/restart-request.json, so this is not a restart. Exiting with that status." >&2
         return 0
         ;;
     *)
-        ccy_restart_request_discard "$request_file" || exit 1
+        "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/state/restart-request.json || exit 1
         echo "The container exited with status $CCY_RESTART_EXIT_STATUS with an unusable restart request (discarded), so this is not a restart. Exiting with that status." >&2
         return 0
         ;;
     esac
 
     # Consume the request before acting on it: whatever happens next, it cannot loop.
-    ccy_restart_request_discard "$request_file" || exit 1
+    "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/state/restart-request.json || exit 1
 
     # The relaunch runs with nobody at the keyboard. A key passphrase is the one choice its
     # arguments cannot carry, so a key that needs one stops the restart here, before the
@@ -3761,7 +3733,7 @@ ccy_handle_restart_exit() {
 }
 
 # A request file left by an earlier run must never be mistaken for this run's.
-ccy_restart_request_discard "$PWD/$CCY_RESTART_REQUEST_REL" || exit 1
+"$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove .claude/ccy/state/restart-request.json || exit 1
 
 # Resolve a relative deadline against NOW, after every prompt, and give this container its
 # launch id (lib/session-lifecycle.bash).

@@ -123,7 +123,19 @@ filled in as each cause is known.
   `ask-human` demands a "Why a human:" of decision, physical, credential or preference.
 - **Reproduce:** a human posts top level in questions; the coordinator tries to answer in its
   thread.
-- **Severity:** high. **Issue:** TBF. **State:** open.
+- **Decision (batch 24):** no new verb and no event id for `thread`. `teamchat reply '<id>'` to a
+  human's top-level post in questions already posts in that post's own thread and tells only
+  that human (A 10.3; R11's live sighting shows it placed there), and R9 keeps such a post
+  unattached and listed, so `reply` is the one route and the coordinator's real flow works
+  today. A `thread <event-id>` would be a second way to send the same content. What was missing
+  is the pointer: the coordinator skill has said it since R44 ("Answer a human's message with
+  `teamchat reply '<id>'`"), but `help thread`, the text a coordinator reads when `thread` refuses
+  a non-`Q<n>`, did not. `help thread` and `help reply` now say "a human's post with no Q<n>:
+  teamchat reply '<id>' answers it in its own thread". A tracker needs no kind of its own: the
+  skill's "Open a thread for X" form (`Tracker:` with `Why a human: preference - ...`) is the
+  route, and `ask-human` keeps its demand.
+- **Severity:** high. **Issue:** TBF. **State:** fixed (batch 24, ccy 3.124.150,
+  [report](subagent-reports/261201-r7-r11.md)).
 
 ## R8: thread lifecycle and coordinator procedure not shipped
 
@@ -136,7 +148,49 @@ filled in as each cause is known.
   the ask last. Questions are closed when done and bumped while waiting. the infrastructure agents' wording
   ("The owner, and how they want to be spoken to" in its coordinator doc) is input for the
   generic text.
-- **Severity:** high. **Issue:** #420. **State:** open.
+- **Severity:** high. **Issue:** #420. **State:** built elsewhere; live proof owed (triage 1
+  Dec, [report](subagent-reports/261201-register-triage.md)). The procedure is the kit's
+  `teamchat:coordinator` skill (R44, on F44 in batch 6), named by the SessionStart coordinator
+  line (`member/hooktext/hooktext.go:36`). F9's style is its section 4 (`member/kit/coordinator.txt:84-98`)
+  and the lifecycle its section 6 (`:142-161`: open, answer, bump, close, sweep). `close`
+  retitles the question's first post (`member/engine/questionsverbs.go:508-530`). Plan 00271
+  added "Status digests to the human" (ddbc96b63; F44 7d4e7f16d). R44's U5 is decided below
+  (not built); U2 (the declaration naming a project-layer path) wants the owner's word on the
+  path.
+- **U5 (1 Dec), decided: not built.** The delivery note asked for the procedure's path and
+  sha256 in `teamchat whoami --json`. Nothing would read them: the note's own step that ran
+  `whoami --json` was replaced by `teamchat status` in R44 (correction 01, `whoami` is a
+  lifecycle verb, not an agent's), and the contract's one intended reader, the hooks-daemon's role
+  probe, is to ask only for each team's duty (a search of the installed daemon's Python source finds no
+  `teamchat` reader at all, so even that probe is not built yet). Building it would change two versioned contracts with no reader: `whoami`'s (`v`,
+  "a new key is a new `v`", `docs/agent-bus-cross-network.md`) and `status.json`'s, which holds
+  no kit path for `whoami` to report, since `whoami` reads that file alone. A coordinator
+  already learns its procedure by name at every launch (the frame line) and at a promotion (U6),
+  and the kit test holds the shipped skill byte-equal to the source. Reopen if a reader is named
+  (a probe that checks a coordinator loaded the current procedure). No Defence Before Fix: no
+  defect.
+- **U6 (1 Dec):** a session promoted while it runs gets the MEMBERSHIP notice, not a new
+  SessionStart frame, so the notice's coordinator line was the one place it could learn of its
+  procedure, and it named none. **Decided:** the line reads `teamchat: in team <t> you are the coordinator: load the teamchat:coordinator skill, your procedure, now.` The skill's name is one
+  constant, `proto.CoordinatorSkill`, which the frame line now reads too. A 13.3
+  (`DESIGN-v2-A-protocol.md`) says so; the envelope corpus pins the line. Red first:
+  `TestMembershipNotice` and `TestEnvelopeCorpus` (run in a detached worktree, since this
+  checkout's `proto` tests did not compile under another job's unfinished `limits_test.go`).
+  Fixed on v2-smoke (ccy 3.124.160, container 2.84.136); live check owed: promote a running seat
+  and read its notice.
+- **U6's Defence Before Fix:** the class is "a text that names the kit's coordinator skill by a
+  literal of its own", where a rename leaves one text naming a skill that is gone. The hooktext
+  test already holds every frame template to literals and named shared constants, and the
+  envelope corpus pins the notice, so both now go through `proto.CoordinatorSkill`. The kit
+  ships the skill as `paths.CoordinatorSkillName`; `paths` imports `proto` and not the other way,
+  so a `paths` test holds the two equal. A rule over every string literal holding
+  `teamchat:coordinator` would also hit the tests and fixtures that pin the text, so no new
+  rule. Swept: `git grep` over `src-go` and `files` finds the name, outside tests, only in those
+  two constants and a `kit.go` comment.
+- **Found while reading A 13.3 (not fixed):** it says the coordinator's line carries a second
+  sentence on human posts made in questions while the coordinator changed; no code renders it
+  (`git grep 'while the coordinator changed' src-go` is empty). Plan 00209's text or the code is
+  wrong; left for that plan.
 
 ## R9: a human's top-level answer does not attach to its question
 
@@ -144,7 +198,10 @@ filled in as each cause is known.
 - **What:** `teamchat questions` then shows the question as answered, or leaves the reply
   `unattached`.
 - **Reproduce:** a human answers `Q<n>` with a top-level post instead of a thread reply.
-- **Severity:** high. **Issue:** TBF. **State:** open.
+- **Decision (the coordinator, 2026-11-26 20:31Z):** no change. A bare top-level human post
+  stays unattached and is listed for the coordinator, who answers it with `reply` in its own
+  thread. A guessed attachment is worse than none.
+- **Severity:** high. **Issue:** TBF. **State:** decided, no change.
 
 ## R10: reply to an edited human message is refused
 
@@ -172,7 +229,24 @@ filled in as each cause is known.
   were `reply` to the owner's top-level posts, `thread Q<n>`, `thread Q<n> --note` and
   `ask-human`; none named Q0. The reply was sent and placed in the owner's thread, so nothing
   was lost; only the notice is wrong. Why it repeats on every turn is not traced yet.
-- **Severity:** medium. **Issue:** TBF. **State:** open (with R7); batch 24.
+- **Cause (traced, batch 24):** `plainReply` (`proto/questions_fold.go`) counts a reply only
+  when its post is still listed unattached. The first reply takes it out, so every later reply
+  in that conversation to the same post (or to a post not listed: trimmed past 64, or attached)
+  folds as not counted, and `echoed` turned each one into `Dropped{N: 0}`. The coordinator
+  replies to the owner's post on most turns, so a new "Q0" line came on most turns. The `said`
+  count works: each line was a new drop, not one line said again. Nothing was lost: the reply
+  was posted in the right thread, and a plain reply holds no number that could be taken.
+- **Decision:** a post with no question number is never reported as not counted: `echoed`
+  reports a drop only for a question or a numbered thread post.
+- **Cause class:** a zero value that means "none" (`N == 0`: no question) carried into a record
+  whose reader treats every value as real, and rendered to a person as `Q0`. Defence Before
+  Fix: no project rule can say whether an `int64` reaching a `Q{}` template is zero on some path,
+  which needs value-range analysis that `go/analysis` does not give; the six `Q{}`/`Q%d` sites in
+  teamchat were read by hand, and only this one could get 0. The fix is in the producer, so
+  `Dropped` never holds N 0 for a thread post, and a test holds it.
+- **Severity:** medium. **Issue:** TBF. **State:** fixed (batch 24, ccy 3.124.150,
+  [report](subagent-reports/261201-r7-r11.md)); live check owed: two replies to one owner post,
+  then no "not counted" line.
 
 ## R12: a worker cannot verify a human's message from the questions room
 
@@ -195,20 +269,51 @@ filled in as each cause is known.
   so the cause is unchecked here and is for #426 to establish. Also:
   `lint_on_edit` denies Go edits with "parallel golangci-lint is running" when agents edit at once.
 - **Reproduce:** `./scripts/qa-changed.bash` with a Go change on an arm64 host.
-- **Severity:** high. **Issue:** #426. **State:** open.
+- **Severity:** high. **Issue:** #426 (open, 1 Dec). **State:** open; no commit since names it.
+  Next: go-qa's tool pins cover arm64, then R53 and R47's by-hand substitutes go.
 
 ## R27: "tell a human" for a server refusal the agent caused
 
 - **Seen:** U6, 2026-11-25.
 - **What:** a homeserver refusal caused by the agent's own input (as in R10) is told as "the
   homeserver refused the send; tell a human", sending an agent-fixable fault to a human.
-- **Severity:** medium. **Issue:** TBF. **State:** open (the refusal-cause class of U1).
+- **Cause:** the sender's one non-transient refusal path (`member/engine/sender.go`, for every
+  room's sends) answered every refusal with `msgServerRefused`. 401 and 403 have their own texts;
+  what reaches it is a 400, a 413, a 404, or a 2xx or 3xx no homeserver should send.
+- **Decided:** a 400 or 413 is the send's own fault: the refusal names the errcode (else the
+  status) and says to change the text, size or the event it replies to, then send again
+  (`serverRefused`, `member/engine/send.go`). A 404 or an unexpected status still says "tell a
+  human". The exit code stays `internal` (exit 1): B 2.2.4's table is the owner's design, and a
+  new code is not needed to tell the agent what to do.
+- **Defence Before Fix:** the class is "a refusal that sends an agent-fixable fault to a human".
+  Whether a cause is the agent's is meaning, so no project rule can judge it; the nearest rule,
+  `project_refusal_reason_text`, holds only that a refusal's message is not its reason code. Swept by hand: every "tell a human" template in `internal/teamchat` (35) was read;
+  the others are environment, login, room permission, store or bug faults, and `sender.go` is
+  the only non-transient send refusal path.
+- **Severity:** medium. **Issue:** TBF. **State:** fixed on v2-smoke (ccy 3.124.158, container
+  2.84.134), red test `TestARefusalTheSendCausedSaysWhatToChange`. Live check owed: a send the
+  homeserver refuses with 400 (R10's thread on an edit, with an older kit's reply) names the
+  errcode.
 
 ## R28: an edit of an unanswered post stays listed after the reply
 
 - **Seen:** U6, from the code, 2026-11-25.
 - **What:** after a reply to an edited human post, the edit stays in the unanswered list.
-- **Severity:** medium. **Issue:** TBF. **State:** open.
+- **Cause:** an edit of an unattached post was listed as an entry of its own
+  (`proto/questions_fold.go` `Attach`), a reply to an edit answers the original (R10), and
+  `plainReply` removes only the original's entry.
+- **Decided:** an edit is the post it revises. An edit attached to no question whose original
+  the index has folded adds no entry: the original's entry stands for it while it is listed,
+  and a post already replied to is not listed again by an edit. An edit whose original the index
+  never folded (evicted past 1024 posts) is still listed by its own id, as before.
+- **Defence Before Fix:** the class is "one post counted twice, as itself and as its edit, in a
+  list keyed by event id". That is a fact about what two events mean, not a code pattern, so no
+  detector can express it. Swept by hand: the question's unanswered list also takes an edit's id,
+  but a thread post clears it whole, so nothing stays listed there.
+- **Severity:** medium. **Issue:** TBF. **State:** fixed on v2-smoke (ccy 3.124.156, container
+  2.84.132), red test `TestQuestionIndexAnEditOfAnUnattachedPostIsItsOriginal`. Live check owed:
+  a human edits an unattached post, the coordinator replies to the edit, `teamchat questions`
+  lists nothing.
 
 ## R29: repository tooling that slowed the units (not v2 itself)
 
@@ -224,14 +329,17 @@ filled in as each cause is known.
     owner's one-integration-branch pattern exceeds the cap and the stop guard recorded the active
     `v2-smoke` as abandoned.
 - **Severity:** medium. **Issue:** TBF (each to its owner: this repository's QA, the hooks
-  daemon). **State:** open.
+  daemon). **State:** open. The lint-over-fixtures item is R38 and R66. Next: file each item
+  with its owner (the daemon's through `hooks-daemon issue-report`).
 
 ## R30: no released teamchat kit archive
 
 - **Seen:** the coordinator's decision on O1, 2026-11-25.
 - **What:** a container on another host gets the member kit only by its own setup copying it
   from a fedora-desktop host; a released static kit archive would let it fetch one.
-- **Severity:** low. **Issue:** TBF. **State:** open (later improvement).
+- **Severity:** low. **Issue:** TBF. **State:** open; planned in Plan 00270 (Tasks 3.2 and 3.3:
+  a teamchat release with static amd64 and arm64 binaries, consumed by the member kit). Not
+  built.
 
 ## R31: the estate's pin may refuse a commit signed in a container
 
@@ -256,7 +364,22 @@ filled in as each cause is known.
 - **Seen:** the coordinator, 2026-11-25 (F9).
 - **What:** `teamchat close Q<n>` run with no stdin waits 60 s, then fails with a usage error.
 - **Reproduce:** `teamchat close Q<n>` at a terminal or with an open, silent stdin.
-- **Severity:** medium. **Issue:** TBF. **State:** open.
+- **Severity:** medium. **Issue:** TBF. **State:** fixed on v2-smoke (1 Dec); live check owed.
+  At a terminal, `close` reads no note and closes (since ce05b2df1).
+- **Decided:** the note is optional, so silence is an answer, not a fault. On a stdin that is
+  not a terminal, `close` waits `closeNoteWait` (0.9 s) for its note. With nothing by then it
+  closes with no note and says so in one stderr line ("no note arrived on stdin within 0.9 s, so
+  the question closes with none"), exit 0. The wait is under `stdinread.NoticeAfter`, so no
+  waiting notice comes first. A note that has started arriving is read to its end, however
+  slowly. A producer slower than 0.9 s to start loses its note, and the stderr line says so.
+  The coordinator skill and its plugin copy say the same. Tests:
+  `TestACloseOnASilentStdinClosesWithNoNote` (red first: it hung, since no 0.9 s wait was armed)
+  and `TestACloseNoteThatComesWithinTheWaitIsSent` (`member/client/send_pipe_test.go`).
+- **Defence Before Fix:** the class is an optional input read with a required input's bound.
+  Every stdin read goes through `internal/stdinread` (`project_stdin_seam`). The only other
+  optional stdin input among teamchat's verbs is `bump`'s note, which is a flag (`--note`), not
+  stdin. Whether an input is optional is a fact about the verb, not a pattern in the code, so no
+  detector can express it. The tests hold `close`.
 
 ## R33: `ask-human`'s form does not say markdown is rendered
 
@@ -264,7 +387,16 @@ filled in as each cause is known.
 - **What:** `ask-human --skeleton` and its checks do not say the questions room renders markdown,
   so questions are sent as plain walls of text.
 - **Reproduce:** `teamchat ask-human --skeleton`.
-- **Severity:** low. **Issue:** #420 (with R8). **State:** open.
+- **Severity:** low. **Issue:** #420 (with R8). **State:** fixed on v2-smoke (1 Dec); live check
+  owed. The coordinator skill says the client renders markdown (`coordinator.txt:86`).
+- **Decided:** the skeleton's `Context:` placeholder says the questions room renders markdown
+  and asks for short bullets and bold, and `help ask-human` ends "the questions room renders
+  markdown". The skeleton stays a form `proto.QuestionForm` accepts, so no new line goes before
+  the headline. Tests: `TestAskHumanSkeletonPrintsTheForm` (`member/client/questions_test.go`)
+  and `TestHelpAskHumanSaysMarkdownRenders` (`member/cli/verbs_test.go`), seen red first.
+- **Defence Before Fix:** the class is a form or help text that leaves out how its output is
+  shown. No detector can express that: whether a text should mention the renderer is a judgement
+  about its reader, not a pattern in the code. The two tests hold this instance.
 
 ## R34: a human's in-thread answer is delivered with no question
 
@@ -300,7 +432,9 @@ filled in as each cause is known.
 - **Seen:** U9, 2026-11-25 (dogfood).
 - **What:** the `lint_on_edit` hook vets `src-go/qa/rules/testdata/src/**` as module packages, so
   every write of an analysistest GOPATH fixture is denied ("package … is not in std").
-- **Severity:** low. **Issue:** TBF. **State:** open.
+- **Severity:** low. **Issue:** TBF. **State:** open, the same fault as R66. `lint_on_edit`'s
+  `exclude_paths` (`.claude/hooks-daemon.yaml:226`) still lists no fixture tree. The owner's
+  call: the fix narrows a guard.
 
 ## R41: a seat cannot be added to a running v2 session (regression against v1)
 
@@ -402,7 +536,11 @@ filled in as each cause is known.
   for ever on a run that will never exist, and an agent may read the silence as GitHub trouble.
 - **Fix direction:** the push gate or the recipe names this case: push the `ci/<topic>` branch
   before the work branch, or create it at the protected tip and fast-forward it.
-- **Severity:** medium. **Issue:** TBF. **State:** open; workaround known.
+- **Severity:** medium. **Issue:** TBF. **State:** built before it was seen; it did not fire
+  here. The push gate refuses a new `ci/` branch that does not start at a protected line's tip,
+  and prints the two commands that work (`src-go/qa/pushgate/cibranch.go`, 2124977f1, 18 Nov;
+  `CLAUDE/QA.md`'s section on it). It runs from the pre-push hook, which this checkout did not
+  run (R84). Closed once the hooks run here.
 
 ## R43: one back-merge without a version bump stops a work branch landing by ancestry
 
@@ -417,7 +555,21 @@ filled in as each cause is known.
   merged into F44.
 - **Fix direction:** bump `CCY_VERSION` in the work branch before merging the protected line into
   it, or have the gate judge only the merges a push adds to the protected line.
-- **Severity:** medium. **Issue:** TBF. **State:** open; workaround known.
+- **Severity:** medium. **Issue:** TBF. **State:** open; workaround known (each batch reaches
+  F44 as one commit-tree copy). `scripts/qa-ccy-merge-commits.bash` is unchanged since 16 Nov.
+- **1 Dec, needs the owner.** Rechecked: `8a3b4af01` holds `CCY_VERSION` 3.124.43, as both its
+  parents do, its second parent is on F44, and it is one of the 27 merges in
+  `origin/F44..origin/v2-smoke`, so CI would still refuse every push carrying it. No reading of
+  "only the merges a push adds" spares it without judging fewer merges than today: on a `ci/`
+  push every merge in the range is new to the protected line, and after a fast-forward of F44
+  the back-merges sit on F44's own first-parent chain. Skipping some is narrowing a QA gate,
+  which CLAUDE.md (Defence Before Fix) leaves to the owner. Options: (a) keep the gate, and
+  batches keep landing as commit-tree copies (today's cost: no ancestry); (b) a reasoned
+  allowlist of named historical merge commits (this one alone), the gate judging every other
+  merge as now; (c) CI skips a back-merge (its protected parent second), the pre-commit hook still
+  refusing one locally, and the range check (`qa-changed`'s ccy-version-bump in diff mode,
+  `qa-ccy-version-bump.bash` in a full run) judging the end state. **Recommendation: (b)**: the
+  smallest narrowing, one named commit, and the rule unchanged for every merge made from now on.
 
 ## R44: the standard coordinator procedure ships with the team tooling
 
@@ -440,7 +592,8 @@ filled in as each cause is known.
   held equal by test), the coordinator frame line names it, and a test parses every command it
   names. Ten command corrections against the source are listed in
   [reports/R44.md](reports/R44.md). Live once the image is rebuilt on the host; the delivery
-  note's U2, U5 and U6 (project-layer path, whoami listing, membership notice) stay open.
+  note's U2 (project-layer path) stays open; U6 (membership notice) is fixed and U5 (whoami
+  listing) decided not built, both in R8.
 
 ## R39: a seat starts on the account's default model
 
@@ -517,7 +670,9 @@ filled in as each cause is known.
 - **Unchecked:** the value's spelling (the name says boolean), and whether Lightning keeps a
   preset value at first launch rather than resetting it. One test settles both: preset it in a
   throwaway instance, launch, look at the rail.
-- **Severity:** low (after the container work). **Issue:** TBF. **State:** open.
+- **Severity:** low (after the container work). **Issue:** TBF. **State:** built with R20; live
+  proof owed. `internal/lightning` writes a new team's instance with `[shell] spacesRailVisible=false` beside its `[homeserver] url=` (`src-go/internal/lightning/lightning.go:473-476`,
+  41b22d4be, on v2-smoke). The laptop's throwaway-instance check (R20) proves both.
 
 ## R36: an earlier #417 implementation sits on unmerged branches
 
@@ -731,7 +886,9 @@ filled in as each cause is known.
 - **Interim:** the review caught the missing bump, CI caught the coverage; this seat runs
   `scripts/git-hooks/pre-commit` by hand before committing. No manual `git config` (IaC only).
 - **Severity:** high (every gate a commit is meant to pass locally is silently absent).
-  **Issue:** #427. **State:** open, outside v2.
+  **Issue:** #427. **State:** the same fault as R84: its cause is fixed in the play and its
+  detector built (`qa-hooks-path`, in local `qa-changed` and at session start, 1 Dec); see R84
+  for the sweep, the re-scan and what the owner decides.
 
 ## R68: a coordinator's `reply` to an older questions-room post is refused "no item in main"
 
@@ -780,7 +937,8 @@ filled in as each cause is known.
   design (each carries the findings its rule must report).
 - **Fix:** exclude the analysistest testdata tree from that handler in the project's hooks-daemon
   configuration, or have the handler skip analysistest testdata.
-- **Severity:** low. **Issue:** TBF. **State:** open, tooling (dogfood).
+- **Severity:** low. **Issue:** TBF. **State:** open, tooling (dogfood); the same fault as R38,
+  and the owner's call for the same reason (the fix narrows a guard).
 
 ## R65: a leftover empty v1 membership hides a teamchat session from the host lookup
 
@@ -994,7 +1152,9 @@ filled in as each cause is known.
 - **Next:** file upstream with those numbers once the owner agrees (public tracker; no names;
   draft `untracked/scratch/lightning-f30-issue.md`). Until a fix: quit and reopen the instance.
 - **Severity:** high (it starves the owner's laptop). **Issue:** upstream, to file. **State:**
-  open.
+  open; owned by Plan 00268 (the 5 GB stopgap cap, its Task 1.9, is done; the cause hunt and
+  the upstream issue, its Task 4.1, are not) and Plan 00276 (a local Lightning build with the
+  thread fix, queued in meta-deploy).
 
 ## R55: the v2 seat pool is not filtered by member type
 
@@ -1050,7 +1210,8 @@ filled in as each cause is known.
   directory and no by-hand run reached it. Until #426, a by-hand run tests the whole tree the
   change sits in (`./internal/teamchat/...`, `./internal/teams/...`), not the changed packages.
 - **Fix:** R26's (#426). Until then, a unit's by-hand QA reports "module coverage unchecked", and
-  CI is the coverage gate. **Severity:** low (CI catches it). **Issue:** #426. **State:** open.
+  CI is the coverage gate. **Severity:** low (CI catches it). **Issue:** #426. **State:** open,
+  with R26.
 
 ## R47: the by-hand Go QA missed the launcher's parity oracle
 
@@ -1110,7 +1271,24 @@ before the move to v2. Filled in as causes are found.
 - **Seen:** the devops seat, home dev VM, 2026-11-25.
 - **What:** for a live session, what the next restore will do cannot be checked.
 - **Reproduce:** `ccy-sessions restore --dry-run` while the session runs.
-- **Severity:** high. **Issue:** TBF. **State:** open.
+- **Cause:** `restoreRun.record` (`internal/sessions/restore.go`) returns at "already running"
+  before it plans the record, in a dry run as in a real one, so nothing about the record is
+  judged.
+- **Decided behaviour:** a real restore is unchanged (a running session is skipped, its
+  manifest entry kept). A dry run still says `skip <name>: already running.`, then plans the
+  record as if the session were gone and says what the next restore would do, in the words of a
+  stopped record's dry run (R89, R90: where, whether it resumes, its teams by name, no seat and no
+  command line): `if it were not running, restore would start <name> in <dir>, resuming its conversation, on team <team>.` A record the restore could not start says
+  `if it were not running, restore could not start <name>: <why>`. Neither counts as a failure of
+  this run, which starts nothing for a running session. `restore --check` stays the full
+  unattended judgement (tokens, compose, engine).
+- **Defence Before Fix:** class "a dry run that reports a skip without judging what it skipped".
+  No analyzer can tell a skip that should be judged from one that should not (no-restore, out of
+  scope); it is a behaviour of one flow, held by its test
+  (`TestADryRunSaysWhatItWouldDoForARunningSession`). No rule.
+- **Severity:** high. **Issue:** TBF. **State:** fixed on v2-smoke as decided
+  (`restoreRun.ifGone`; report subagent-reports/261201-r13-r16.md). Live check owed: a dry run on
+  the dev VM while its sessions run.
 
 ## R14: presence proves nothing
 
@@ -1124,8 +1302,24 @@ before the move to v2. Filled in as causes are found.
   On F44 (`engine/status.go:406-410` there, checked 26 Nov). On 26 Nov at 08:05Z the devops
   seat still showed present=false for everyone but itself, which is the old code's output, so
   that seat is very likely on a teamchat older than the rollout (its version has been asked
-  for). One gap remains: `present` is true only for "online", so an idle ("unavailable")
-  member reads as absent.
+  for).
+- **The idle gap (1 Dec):** the register said an idle member shows `unavailable` and so reads
+  as absent. It does not: a link's long-poll sync is a member's only `/sync` and runs while its
+  session is busy or waiting, so an idle member is `online`. The server's timers make a member
+  `unavailable` only when its link has stopped with no clean end (a crash or a kill, 120 s), then
+  `offline` 60 s later (`reports/U7.md`, `DESIGN-v2-B-member.md` 2.6). **Decided:** `present`
+  stays `online` alone, since `unavailable` is a dead link; the fault is that nothing said so.
+  `help status` now defines each presence and `present`. Red test
+  `TestHelpOfStatusDefinesEachPresence`.
+- **Defence Before Fix:** the class is "a status record shows a word from a closed set that the
+  help does not define", which leaves the reader to guess (as here). Whether a text defines a
+  word is meaning, so no project rule can judge it; the guard is a help test that lists each set.
+  The sweep of `status`'s records found two more undefined sets, now defined and held by
+  `TestHelpOfStatusDefinesEachTrustAndRoomState`: the team record's `trust` and each room
+  record's `state` (the questions and reports room states are read from `team`'s constants).
+  The counts were already held by reflection over `records.TeamCounts` (R71).
+- **State (1 Dec):** the gap is closed on v2-smoke (ccy 3.124.157, container 2.84.133). U7's
+  live proof is still owed.
 
 ## R15: tab title, tmux session and seat drift apart
 
@@ -1162,7 +1356,23 @@ before the move to v2. Filled in as causes are found.
 - **Cause:** `historyOf` (`member/teamsync/verbs.go`) sets every reference to `external` because
   history does not re-prove it, so "unproven" is shown as a class.
 - **Reproduce:** compare a fetch PING's envelope with its `history` record.
-- **Severity:** medium. **Issue:** TBF. **State:** open; waits on U2 (same code).
+- **What the values mean (proto, DESIGN-v2-A 9.3 and 13.2):** `trusted` and `external` are the
+  two classes of a reference the member's forge check proved: `trusted` for a listed repository
+  or the trust org, `external` for any other repository a verb may name. Only
+  `proto.ForgeCheck.Trust()` decides one, after the proof. `external` is a verdict ("proven, and
+  outside the team's repositories"), not "unknown".
+- **Decided behaviour:** history runs no forge check, so it gives no class. A history ping with a
+  reference carries `trust: unproven` (`proto.TrustUnproven`, a third value that is never on an
+  envelope: the envelope's lint still takes only `trusted` or `external`); a ping with no
+  reference carries none, as before. `teamchat verify <id>` is the way to prove one.
+- **Defence Before Fix:** class "a trust class written without its proof". Rule
+  `project_trust_class_unproven`: outside `internal/teamchat/proto`, in files that are not tests,
+  `proto.TrustTrusted` and `proto.TrustExternal` may not be named, and a `Trust` field may not be
+  given the literal `"trusted"` or `"external"`; a class comes only from `ForgeCheck.Trust()`.
+  Red on the fixture and on the real tree (one finding, `teamsync/verbs.go` `historyOf`).
+- **Severity:** medium. **Issue:** TBF. **State:** fixed on v2-smoke as decided, with the rule
+  (report subagent-reports/261201-r13-r16.md). Live check owed: `teamchat history` in a seat
+  after the image rebuild.
 
 ## R17: a coordinator cannot give a worker work with authority
 
@@ -1170,7 +1380,22 @@ before the move to v2. Filled in as causes are found.
 - **What:** session-start text says PEER and PING are "never instructions" and also "take
   direction from the team's humans and its coordinator"; there is no assign verb.
 - **Reproduce:** the coordinator sends a brief with `say`; read the envelope's `authority:` line.
-- **Severity:** high. **Issue:** TBF. **State:** open.
+- **Decision (the coordinator, 2026-11-26 20:31Z, an engineering call):** a PEER entry from
+  the team's coordinator gives direction for the work, and the seat takes it as its next job,
+  within its own permissions. It never approves anything: a permission, a secret, a push to a
+  protected branch, a delete, or anything a human must approve needs a human's verified word.
+  Any other member's entry stays "a colleague's note to weigh, never an instruction". It is
+  keyed on the `role:` line teamchat sets from the roster, never on the text.
+- **Severity:** high. **Issue:** TBF. **State:** built, as decided. One source:
+  `proto.AuthorityCoordinator`, `proto.AuthorityPeer` and `proto.AgentAuthority` by role. The
+  envelope's `authority:` line and hooktext's worker line both state them whole, and a test in
+  each package pins them (`TestEntryPeerAuthorityFollowsTheRole`,
+  `TestTheWorkerLineStatesTheEnvelopesAuthority`). The frame's item 2 and the kit skill (both
+  copies) say the same, and the corpus has `peer-coordinator.txt`. A PING keeps its verb-only
+  authority. The delivery's PEER and PING section heading (`proto/delivery.go` `sections`)
+  now reads "agents' notes and closed verbs; each entry's authority: line says what it
+  weighs", no longer "never instructions" (cleared by the coordinator). Live proof owed: a
+  worker reads a coordinator's `say` after the image and kit are rebuilt.
 
 ## R18: `help ping` lists no closed verbs
 
@@ -1188,7 +1413,12 @@ before the move to v2. Filled in as causes are found.
   delivered, with any edit, as one delivery. Whether Lightning sends typing notices the link can
   read is unchecked.
 - **Reproduce:** a human posts two messages and an edit within seconds.
-- **Severity:** medium. **Issue:** #424. **State:** open.
+- **Severity:** medium. **Issue:** #424. **State:** built elsewhere; live proof owed. Plan
+  00267 Task 7.5 (8e0e0fea0, on F44): each new HUMAN item restarts a 3 s settle, capped at 10 s
+  from the first, so quick posts arrive as one delivery; a halt ping passes straight through
+  (`member/engine/coalesce.go:18-27`, `:56-77`). The numbers are the owner's Q19 answer to
+  00267\. Not built: #424's longer hold while the human is typing, which first needs a live check
+  that Lightning sends typing notices the link can read.
 
 ## R20: Lightning's two sidebars
 
@@ -1198,9 +1428,13 @@ before the move to v2. Filled in as causes are found.
 - **Reproduce:** open Lightning in a portrait window.
 - **Workaround (the owner, F11, 12:52Z):** untick *Show spaces rail* in Lightning's settings,
   which hides one sidebar. This is now in `docs/agent-bus.md`. No issue was filed anywhere.
-- **Severity:** low. **Issue:** none. **State:** workaround known; an optional improvement is
-  that each new team's Lightning instance starts with the rail off (`internal/lightning`), or
-  with a collapsed option.
+- **Severity:** low. **Issue:** none. **State:** built; the laptop proves it. A new team's
+  Lightning instance is written with `[shell] spacesRailVisible=false` (key F16, F29) beside
+  `[homeserver] url=` (`internal/lightning` L7). The same for every team, and still written
+  only when absent, so a person's own change survives every run and an existing instance keeps
+  its file (the owner's untick, as before). Owed on the laptop: a new throwaway instance opens
+  with one sidebar, i.e. Lightning keeps the preset at first launch and `false` is the
+  spelling.
 
 ## R21: status counts do not say what they hold
 
@@ -1209,8 +1443,12 @@ before the move to v2. Filled in as causes are found.
   reason goes only to the link log.
 - **Reproduce:** `teamchat status`; compare with `history`.
 - **Severity:** high. **Issue:** #422. **Unit:** U2. **State:** partly fixed (U2): drops now carry
-  their reason (`counts.dropped_by`), and history records carry `to` and `for_me`. `ignored`
-  is still not split by reason, and `unsent` is untouched.
+  their reason (`counts.dropped_by`), and history records carry `to` and `for_me`. **Built
+  since, live proof owed:** `teamchat help status` defines every count, `ignored` and `unsent`
+  included, and names `link.log` (`member/cli/statusnotes.go:9-19`, Plan 00267 Task 5.3,
+  7bb8a7051, held by `TestHelpOfStatusDefinesEveryCountAndState`); `teamchat dropped` lists each
+  drop addressed to this member with its reason (Task 5.2). `ignored` stays one count: its
+  definition says all of it was not for this member.
 
 ## R22: LXC containers on another host cannot join a v2 team
 
@@ -1248,7 +1486,22 @@ before the move to v2. Filled in as causes are found.
   ping seconds later was sent. The forge had not yet indexed the commit; the message names the
   wrong cause.
 - **Reproduce:** `git push ... && teamchat ping fetch commit:<repo>@<new sha> --to <member>`.
-- **Severity:** low. **Issue:** TBF. **State:** open (the refusal-cause class of U1).
+- **Cause (from the code, 1 Dec):** `member/forge/forge.go` answers `provenance` when the forge
+  knows the commit but does not show it reached from a proving branch, and when the branch the
+  ping names is not found (`provingBranches`). Straight after a push either can be the forge's
+  lag: a new branch not yet listed, or a compare answered from the old tip. The check cannot tell
+  lag from a real failure, and the message ("provenance failed") named neither.
+- **Decided:** no retry in the send. A send's forge check runs inside the op's deadline, and a
+  wait there would delay every real refusal too; the receiver already holds a transient forge
+  answer (Plan 00267 Task 3.2a). Instead both forge refusals say what the forge did not show and
+  that a push made seconds ago may not show yet: wait a few seconds and send again once.
+- **Defence Before Fix:** the class is "a refusal naming one cause when its check cannot tell
+  several apart". Which causes a check confuses is meaning, so no project rule can judge it.
+  Swept: the forge's other outcomes (`forge-rate`, `forge-down`, `forge-login`) each have one
+  cause; the receiver's bounce reasons are judged by Plan 00267's hold.
+- **Severity:** low. **Issue:** TBF. **State:** fixed on v2-smoke (ccy 3.124.159, container
+  2.84.135), red test `TestAForgeRefusalNamesAPushNotYetShown`. Live check owed: a ping straight
+  after its push, refused, says so.
 
 ## R25: a seat started on the fallback image joins the team silently
 
@@ -1259,7 +1512,30 @@ before the move to v2. Filled in as causes are found.
   in that container (unchecked). Wanted: what a fallback-image seat has and lacks, and whether a
   team seat says so in its first message.
 - **Reproduce:** launch a team seat whose project Dockerfile fails to build.
-- **Severity:** medium. **Issue:** TBF. **State:** open.
+- **Decided (1 Dec):** a seat that joins a team on the fallback image tells its coordinator
+  before taking any work. ccy's diagnostic first prompt gains a paragraph that says so whenever
+  the launch has teams. The roster line is deferred: the roster is the admin's state event, and
+  members publish no presence text, so showing it there needs a new member-published fact (a
+  protocol decision). The build plan, shaped by the launcher's bash-limits ratchet, is in
+  `subagent-reports/261201-medium-fixes.md`.
+- **Built (1 Dec, ccy 3.124.255):** the diagnostic prompt is `ccy_build_failure_prompt LOG TEAMS`
+  in `lib/build-failure-prompt.bash`, which the launcher calls with `TEAMS_LIST` (the launcher
+  shrinks by its old inline block). With teams, it adds: the seat runs on ccy's base image
+  without this project's tools, and tells its coordinator before it takes any work
+  (`teamchat say --to-coordinator`): that the image failed to build, why, and what it cannot
+  do. Without teams nothing changes. A log it cannot read is refused (the launch stops) instead
+  of a prompt with no evidence. Suite: `scripts/test-ccy-build-failure-prompt.bash` (gate
+  `ccy-build-failure-prompt`), red first (no library), then green.
+- **Defence Before Fix:** the class is a launch on a degraded image that does not say so to the
+  people relying on the seat. No detector can express it: whether a fallback is announced is a
+  property of what the prompt says, not a text pattern; the suite pins it. The sweep of the
+  launcher's image choice found one other instance: `--disable-custom-docker` in a checkout
+  that has a project Dockerfile also starts on the base image. It is fixed the same way: with
+  teams and no `--prompt`, the first prompt is the same paragraph with that reason
+  (`ccy_base_image_team_note`). A checkout with no project Dockerfile is not degraded.
+- **Live proof owed:** a team seat whose project Dockerfile fails to build tells its
+  coordinator first (`meta-deploy.list`, R25 note).
+- **Severity:** medium. **Issue:** TBF. **State:** built on v2-smoke; live check owed.
 
 ## R69: a host `cc` seat gets no PEER message, only pings
 
@@ -1300,7 +1576,12 @@ before the move to v2. Filled in as causes are found.
   success either way.
 - **Proposed (design, not built):** a NOTICE back to the sender for a drop of a message
   addressed to the dropping member, naming the reason. For batch 24, after R69.
-- **Severity:** medium. **Issue:** TBF. **State:** open.
+- **Severity:** medium. **Issue:** TBF. **State:** built elsewhere; live proof owed. Plan 00267
+  (lossless delivery) is this fix: a drop addressed to a member is ledgered and bounced to its
+  sender as a receipt (Tasks 2.1-2.3, 9b1012812; 4.1, 54d9f0bde), `teamchat status '<id>'`
+  shows each addressee's state, `bounced` with the reason (Task 5.1, 7bb8a7051), and an
+  unread receipt rides in the sender's next delivery (Task 7.2, 0e672173e). Every bounce row
+  is proven end to end (Task 6.1, 8eed2f83b). On v2-smoke.
 
 ## R71: status counts carry no reason, and history no recipient
 
@@ -1314,7 +1595,12 @@ before the move to v2. Filled in as causes are found.
   like a duplicate (the seat's "T4").
 - **Fix (batch 24):** the help defines each count and names the log. History's "to" is done on
   F44 (c8a011430) and reaches that seat with its kit update.
-- **Severity:** low. **Issue:** TBF. **State:** open.
+- **Fixed (Plan 00267 Tasks 5.2, 5.3):** `teamchat help status` defines every count of the team
+  record (a test reads the record's keys, so a new count cannot go undefined) and names
+  `link.log`; `teamchat dropped` lists what this member dropped, with reason and bounce, and
+  `--redeliver` delivers one again.
+- **Severity:** low. **Issue:** TBF. **State:** fixed in the repository; reaches a seat with the
+  container and teamchat kit of that commit.
 
 ## R72: the `git` wrapper fails in Claude Code sessions in an aliased repository
 
@@ -1370,7 +1656,8 @@ before the move to v2. Filled in as causes are found.
     jitter), and not if the limit clears first. An earlier line here called it a
     contradiction of "a hot swap the owner triggers"; that wording was wrong at its source and
     is withdrawn. 00146 Task 2.4 now carries this timing.
-- **Severity:** medium. **Issue:** TBF. **State:** open (Plan 00146 not started).
+- **Severity:** medium. **Issue:** TBF. **State:** open; owned by Plan 00146 (not started, 1
+  Dec).
 
 ## R74: owner requirement — ccy as its own installable package
 
@@ -1378,8 +1665,10 @@ before the move to v2. Filled in as causes are found.
   commands inside a container may differ from the host's, so ccy should be extracted from
   fedora-desktop into its own package that can be installed natively inside containers that
   might not run Fedora.
-- **State:** recorded as an owner requirement. There is no plan yet and none is started.
-  Plan 00266 records each LXC seat's own start command for now.
+- **State:** recorded as an owner requirement. Plan 00266 records each LXC seat's own start
+  command for now. Since planned: Plan 00270 (Go repository split, not started) moves ccy into
+  its own repository with a release payload (its Phase 4: binaries for both architectures plus
+  the image sources).
 
 ## R75: the team picker offers teams that were removed
 
@@ -1401,7 +1690,10 @@ before the move to v2. Filled in as causes are found.
   - (b) A `ccy-teams seats forget <team>` verb deletes a retired team's pool seats on the
     owner's word, and refuses a held seat or a live team. The owner's retire decision is
     their Q17.
-- **Severity:** medium. **Issue:** #386 (related). **State:** open.
+- **Severity:** medium. **Issue:** #386 (related). **State:** open. R92 (ccy 3.124.87) since
+  leaves out a team whose bus does not answer, so a dead team is no longer offered; a retired
+  team whose bus still answers is. No `seats forget` exists. Next: (a) and (b) above; which
+  teams to retire is the owner's Q17. Plan 00269 links to (b) and does not build it.
 
 ## R76: "teamchat is starting or restarting" from a link that is running
 
@@ -1477,8 +1769,39 @@ before the move to v2. Filled in as causes are found.
   - Tests: dirty, behind, ahead, fetch failed, clean and current, detached pin, and `--force`
     over each refusal. The Go uses a real temporary repository with a bare upstream, and
     `scripts/test-run-bash-*` drives the wiring.
+- **Built (Task 4.1):** `src-go/cmd/checkout-gate` over `internal/checkoutgate` (G1-G15 in its
+  package doc), with the git questions in `internal/gitx/upstream.go`. run.bash's
+  `checkout_gate <checkout>` builds and runs it (`run_go_command`), handing it the words run.bash
+  was run with, so the refusal repeats that command with `--force` first. run.bash shrank (2771
+  to 2764 code lines: the single play now shares `--changed`'s preflight). Decisions:
+  - Untracked files outside `.gitignore` count as uncommitted: a play can read a new file.
+  - A failed fetch is refused, and `--force` is the way past it: an offline machine must still
+    be able to run a play. Forced, nothing is compared, and it says so.
+  - A branch with no upstream is refused (fix `git push -u`); a git fault is exit 1 even with
+    `--force`, as the gate cannot say what it would override.
+  - `--changed` is gated only when it has plays to run; `--rerun` before its menu.
+  - Gated, as the fix says ("before any play"): a single play (`./run.bash <play>.yml` and a
+    play's shebang, so meta-deploy's playbook entries and plan deploy scripts too),
+    `--changed`, `--rerun`, `--optional-only` (before its menu or its headless list), and an
+    install's main playbook, after the last pull and before the SSH agent the fetch may need
+    is stopped. A fresh install meets it too: its clone is level. `--force` goes first, as
+    words after a playbook path go to Ansible.
+  - Not gated, decided from the code: the self-update cycle's plays (the one caller of
+    `RUN_BASH_ANSIBLE_PLAYBOOK`). Its clone is put on a signed release, which on the release
+    channel is behind the branch tip by design, so the gate would refuse every cycle; and
+    `helpers/self_update/update.py` already refuses a dirty tree, strays, ahead and diverged.
+    And `--consumer`: `fd_checkout ... pull --ff-only` refuses a dirty tree and a diverged
+    branch and brings it level; ahead needs a commit a consumer, with no GitHub identity and
+    an HTTPS origin, does not make and could not push.
+  - Tests: Go unit tests over `execx` fakes, gitx against real repositories with a bare
+    upstream, the `scripts/test-run-bash-{changed,rerun}.bash` suites driving the wiring over a
+    stand-in, and `test-run-bash-single-play.bash` over the real gate: a single play dirty,
+    ahead and behind is refused (headless and interactive) and runs with `--force`, a pinned
+    self-update play is not gated, `--optional-only` is refused and forced the same way, and
+    the install's gate sits after the last pull and before every Ansible step.
 - **Severity:** medium (a play deployed from code that is not on the remote). **Issue:** TBF.
-  **State:** open.
+  **State:** fixed in the container; live proof owed (a `--changed` run and a single play on
+  the host).
 
 ## R79: the private-name guard learns only this session's own teams
 
@@ -1614,7 +1937,9 @@ before the move to v2. Filled in as causes are found.
   - Tests: a window across a page boundary; an empty window; `--shape` printing no body; a
     worker refused the room-wide read, with a message naming the cause.
 - **Severity:** medium (incident evidence is out of reach of the team's own tools).
-  **Issue:** TBF. **State:** open.
+  **Issue:** TBF. **State:** open. `history` still takes only `--room` and `--limit`
+  (`member/cli/verbs.go:280-282`). Plan 00268 Task 1.3, a read-only traffic probe of a team's
+  event counts by room and type, covers the incident half for an admin seat, not this verb.
 
 ## R82: the team launch's deny on the Lightning app id blocks reading its version
 
@@ -1693,7 +2018,25 @@ before the move to v2. Filled in as causes are found.
     goes only to a terminal.
   - The one notice serves every verb (issue #260's seam), so this is one change in `stdinread`
     with a test for each kind of stdin.
-- **Severity:** low (misleading text, no wrong result). **Issue:** TBF. **State:** open.
+- **Severity:** low (misleading text, no wrong result). **Issue:** TBF. **State:** fixed on
+  v2-smoke (1 Dec); live check owed (a slow pipe into `teamchat seat place-issued`).
+- **Decided:** the notice keeps its prefix ("waiting for input on stdin") and says, by the kind
+  of stdin:
+  - a terminal: "which has not ended; type it, or end it (ctrl-D, or < /dev/null for none)";
+  - a pipe or file with a bound: "a pipe or file that has not ended; refused if nothing
+    arrives within 60 s" (the caller's bound);
+  - a pipe or file with none: "a pipe or file that has not ended; the read goes on until it
+    ends".
+    The prompt seam's `Await` serves only piped answers, so it speaks as a pipe. Tests seen red
+    first: `stdinread_test.go` (three), the QA twin's (two, plus its terminal test), and
+    `tests/helpers/stdin_text` (three).
+- **Defence Before Fix:** the class is a waiting notice whose advice suits one kind of stdin
+  given to every kind. The seam rules already confine every read to three readers:
+  `project_stdin_seam` holds Go to `internal/stdinread`, the QA module's twin
+  `qa/internal/stdinread` is its copy, and semgrep's `stdin-read-unbounded` holds Python to
+  `helpers/stdin_text`. The sweep found the same text in all three, and all three are fixed.
+  No further detector can say which advice suits which input. The seam rules keep the notice in
+  these three places, and their tests pin the words.
 
 ## R84: the checkout runs none of the repository's git hooks, and nothing notices
 
@@ -1737,7 +2080,38 @@ before the move to v2. Filled in as causes are found.
   scanned clean with rc 0. The hooks run here again; the hand scan stopped. The lasting owner of
   this checkout's hooks path, and of its pinned list, is the infrastructure repository's dev-VM
   checkout task, which provisions it; the play pins only the checkout that runs it.
-- **Severity:** high (all local security gates off, silently). **Issue:** TBF. **State:** open.
+- **Decided (1 Dec):** the class is "a checkout where the repository's git hooks do not run",
+  and its hazard is that every local gate passes by not running. The detector judges what a
+  hook run sees: `core.hooksPath` (at any level git reads) must name the checkout's own
+  `scripts/git-hooks`, taken from the checkout root when relative and through symlinks when
+  absolute, and every dotless regular file there must have its execute bit. Each finding is
+  listed with the one fix (the play through `meta-deploy.bash`, never a hand `git config`).
+  - `scripts/qa-hooks-path.bash` (Go: `src-go/qa/hookspath`, H1-H5 in its package doc;
+    `src-go/qa/cmd/qa-hooks-path`). `qa-changed.bash` plans it on every local run, whatever
+    changed; CI, which makes no commit, does not.
+  - The project's session-start handler `.claude/hooks/handlers/session_start/hooks_path.py`
+    gives the same judgement as a loud warning at every session start (a session start cannot
+    block), naming the play.
+  - Red first: the package tests and a real-git test (`TestARealCheckoutWithoutHooksPathFailsAndWithItPasses`:
+    R84's checkout, no `core.hooksPath`, exit 1; the play's value, exit 0), and this checkout
+    with the value overridden to `.git/hooks` (exit 1). The handler's tests likewise.
+  - Not a `go/analysis` or semgrep rule: the class is a property of a checkout's git
+    configuration, not of any text in the repository.
+- **Sweep (1 Dec):** this checkout and its eight linked worktrees all pass (the config is per
+  repository). The host's other checkouts are the live check queued with the R79 run in
+  `meta-deploy.list`.
+- **Re-scan (1 Dec):** `qa-private-names range --all --since=2026-11-01 --until=2026-11-26T10:10Z`
+  read 1964 commits: 66 findings in 37 commits (three terms: an agent-bus team, an agent-bus
+  member, an owner pin). All are in plan files and four commit messages. The tip of `v2-smoke`
+  still holds one: a journal entry of 25 Nov (`JOURNAL/2026-11-25/134943Z-finding-cf58c8.md`,
+  lines 15, 20, 21; the owner pin). `origin/F44`'s tree holds the same three lines. The rest
+  were replaced at the tip, but stay in history. A journal entry cannot be edited (the journal
+  guard), and history is removed only by a force-push, so both are the owner's: **Q** for the
+  owner, below.
+- **Severity:** high (all local security gates off, silently). **Issue:** #427 (the same).
+  **State:** detector built (this commit); the cause fixed (rule `checkout-by-home-path`). Owed:
+  the host run queued with R79 and its live check, and the owner's call on the journal entry
+  and the history.
 
 ## R85: a shutdown warning fails for a live seat that has no context sidecar
 
@@ -1753,7 +2127,29 @@ before the move to v2. Filled in as causes are found.
 - **Fix:** to find out (unchecked): why the live session had no sidecar, or why the signal
   looked for one where it was not. Then the signal reaches every live session, and a session it
   cannot reach is named as not warned, never a bare exit 1.
-- **Severity:** high (a live seat not warned before a shutdown). **Issue:** TBF. **State:** open.
+- **Cause (read in code, 1 Dec):** the daemon's `signal --all-sessions` finds a session only by
+  the `<session>.json` its `context_sidecar` status-line handler writes on each render
+  (`operator_signal.py`, `discover_session_ids`), and that handler is opt-in (off by default).
+  A project that has not turned it on, or whose status line is not the daemon's, has no
+  sidecar, so its daemon finds no session; the supervisor reads the signal only beside a
+  sidecar, so no warning could have reached that seat either way. Not checked live which of
+  the two that project was.
+- **Built (1 Dec, ccy-sessions):** the preflight now asks each project with a daemon CLI
+  whether a session has written a sidecar (`hasSidecar`: a regular, unhidden `*.json` in the
+  daemon's `untracked/context-sidecar`, or the project's own `untracked/context-sidecar` for the
+  daemon's own checkout). A ccy project with none is refused before anything is signalled, its
+  sessions named, with the fix (turn on `context_sidecar` and restart its daemon), like a
+  missing or broken CLI. A cc-only project with none, and any project with none for a
+  withdrawal, is said ("Not signalled: ...") and left out, not sent a signal that would exit
+  1. A sidecar directory that cannot be read refuses. Tests: `sessions/sidecar_test.go` (six,
+     red first: they did not build), and the reboot suite's projects now carry a sidecar.
+- **Defence Before Fix:** the class is two programs that decide "live" differently, the caller
+  sending to a target the receiver cannot find. Not a pattern a semgrep or `go/analysis` rule
+  can see: it is agreement between this Go and the daemon's Python. The sweep found no other
+  caller of `--all-sessions` (only `deliverSignal`); the daemon side is upstream (its refusal
+  could name the handler to turn on), to log with `issue-report`.
+- **Severity:** high (a live seat not warned before a shutdown). **Issue:** TBF. **State:** built
+  on v2-smoke; live check owed (a shutdown warning with a project lacking a sidecar names it).
 
 ## R86: a stale ccy session record shows as live at shutdown
 
@@ -1763,7 +2159,16 @@ before the move to v2. Filled in as causes are found.
   state from the operator and from `ccy-sessions restore`.
 - **Fix:** such a session either should not exist (cleaned up when its container ended) or shows
   as stopped. To decide which owner (ccy-sessions or the ccy launcher) and why the record stayed.
-- **Severity:** low. **Issue:** TBF. **State:** open.
+- **Built (1 Dec, ccy-sessions):** the warning's "left out" list is two: a ccy session with no
+  container whose process tree still runs the launcher (`claude-yolo` or `claude-yolo.bash`,
+  `sessprobe.SessionLaunchers`) is "at ccy's startup prompts"; one with neither is "stopped",
+  with how to end it (`ccy-sessions`, Ctrl-X). Why the laptop's record stayed is not settled
+  here (it needs that machine's look); whoever ends it, it now shows as stopped. Tests:
+  `sessprobe/launcher_test.go`, `routes_test.go`'s starting-and-stopped case.
+- **Defence Before Fix:** the class is a session shown as live from its tmux session alone. No
+  text rule expresses it. The sweep of the other places that list ccy sessions: the picker's
+  network word already names a session with no container apart (`sessprobe.NetworkWord`).
+- **Severity:** low. **Issue:** TBF. **State:** built on v2-smoke; live check owed.
 
 ## R87: a host cc session cannot be shown an operator signal
 
@@ -1783,7 +2188,18 @@ before the move to v2. Filled in as causes are found.
   `:187` each run `checkProjects`, so a countdown over one minute prints the "Left out" and
   "Not shown" blocks (`routes.go:167`, `:171`) twice.
 - **Fix:** print them once per countdown, with a test for a countdown over one minute.
-- **Severity:** low (noise). **Issue:** TBF. **State:** open.
+- **Severity:** low (noise). **Issue:** TBF. **State:** fixed on v2-smoke (1 Dec); live check
+  at the next reboot with a countdown over one minute.
+- **Decided:** the countdown keeps one set of the left-out and not-shown sessions it has named
+  (`rebootRun.told`). Both checks go through `checkProjectsTelling`, which names only sessions
+  not yet named. A session that is new at the one-minute check is still named then. Every
+  other caller of `checkProjects` names them all, as before. Test:
+  `TestACountdownNamesEachLeftOutAndNotShownSessionOnce` (`sessions/reboot_test.go`), seen red
+  first (each block twice).
+- **Defence Before Fix:** the class is a report printed by a check that one flow runs twice.
+  No detector can express it: whether two calls in one flow repeat their output depends on the
+  path the run takes, not on a pattern in the code. The test holds the countdown, the one flow
+  that checks twice (`notify` and the withdrawal check once each).
 
 ## R89: no one command restores a machine's teamchat seats after a reboot, and the docs point at one that does not
 
@@ -1819,7 +2235,9 @@ before the move to v2. Filled in as causes are found.
     and `ccy-sessions restore` says that teamchat seats are restored by it.
   - Find and fix why the session records were missing.
 - **Severity:** high (a reboot loses every seat's session, and the documented route restores
-  none). **Issue:** TBF. **State:** open; planned with R90 as PLAN Task 4.2.
+  none). **Issue:** TBF. **State:** the one command is built (PLAN Task 4.2):
+  `ccy-sessions restore` starts every seat no record covers, and its dry run speaks in words.
+  Why the session records were missing is still open, outside Task 4.2.
 
 ## R90: owner standing rule — a human never needs a seat number
 
@@ -1834,8 +2252,23 @@ before the move to v2. Filled in as causes are found.
   - Seat numbers leave every human-facing message, doc and error, restore output included.
   - R89's one restore command follows the same rule.
 - **Fix:** PLAN Task 4.2, detector first.
+  - Built, part one: the Go rule `project_seat_number_text` (blocking; red 35 on the tree, then
+    green), every Go instance rewritten. `ccy --teams <team>` and `cc --teams <team>` take the
+    one free seat with a conversation here (`seatchoice.Pick` over the seat records; the
+    lowest free seat when none ever ran), say it in words, and ask between two seats with a
+    conversation, or when a seat is held, rows in words. Ways on, repairs
+    and `seats conversation` name teams.
+  - Built, part two: the gate `seat-number-text` over docs, embedded help and the launchers'
+    messages (same shapes as the Go rule; red 47, then green), with the docs, help and launcher
+    rewrite; a bare `ccy --teams` takes the one team this checkout has seats in.
+  - Built, parts three and four: plain `cc` joins its seat; the unattended pick; R89's restore
+    seat pass and its dry run in words; session names by role; rows naming each seat's role
+    and its conversation's first prompt.
 - **Severity:** high (an owner rule; today's restore asks for exactly what it forbids).
-  **Issue:** TBF. **State:** open.
+  **Issue:** TBF. **State:** fixed (PLAN Task 4.2 ✅). Asking for a seat's own model in words
+  is not built (`seats model` takes a seat, for scripts). A host seat's conversation always
+  reads as never run, because `conversation.SeatRan` looks only in ccy's transcript directory:
+  #444, not fixed here.
 
 ## R91: an update leaves a host cc seat unstartable, with no migration
 
@@ -1859,4 +2292,79 @@ before the move to v2. Filled in as causes are found.
   - Or `cc` offers to fetch the seat from the machine that serves the team, in words, with no
     number, asking for the owner's password once.
   - To design with R90 (PLAN Task 4.2).
-- **Severity:** high. **Issue:** TBF. **State:** open.
+- **Severity:** high. **Issue:** TBF. **State:** open; the add half is owned by Plan 00269 (Task
+  2.6: `cc` offers to fetch the seat from the serving machine, in words; not started). The v1
+  carry-over half has no owner.
+
+## R92: the team chooser offers teamchat teams whose bus does not answer
+
+- **Seen:** the owner, the questions room, 26 Nov 15:13Z (verbatim): "whenm selectin team im
+  presented with listd of dead teams - this MUST be fixed". `ccy --teams --resume` listed four
+  teams, each "on teamchat, 1 podman seat here", and only one was live. A relaunch landed on a
+  dead team and cut a coordinator off.
+- **Cause (read in code):** the list's teamchat rows are every team with a pool seat in the
+  checkout (`teams/chooser/teamchat.go` `withTeamchat`, `teams/system/cmd.go` `PoolTeams`).
+  R59 (`Life`) drops only a team this machine's host_vars declare removed, or declared present
+  but not installed; neither asks whether the team answers. The agent-bus rows were judged
+  live (`entries`, the homeserver unit's state); the teamchat rows were never judged.
+- **Class:** a team offered to choose whose liveness nobody judged. No analyzer can tell a
+  judged list from an unjudged one in general, so the defence is the seam: the list refuses to
+  draw teamchat rows with no probe wired (`Teamchat.Answers` nil is an error, tested).
+- **Fix (ccy 3.124.87):** `system.Cmd.Answers` asks the homeserver that a pool seat's own
+  `seat.json` names, with its pinned CA, as the seat's take would (`seat.VersionsReach`, no
+  token), bounded at 5 s on the injected timers. The chooser asks every team at once and leaves
+  out each that does not answer, naming it above the list with why. An unreadable `seat.json`
+  stops the list with the reason. Tests: `teams/system/answers_test.go` and the three issue-430
+  tests in `teams/chooser/teamchat_test.go`.
+- **Not in this fix:** retiring the old buses (owner Q17); R75's (a) and (b), deleting or
+  refusing a retired team's pool seats, which a team whose bus still answers keeps offered.
+- **Severity:** high (an owner rule). **Issue:** #430. **State:** fixed in code; the host
+  deploy is queued (play-claude-yolo in `meta-deploy.list`).
+
+## R93: a promoted coordinator is not told where the handover's human posts are
+
+- **Seen:** this seat, 1 Dec, reading A 13.3 for R8 U6 (`DESIGN-v2-A-protocol.md`): the
+  coordinator's role line was to carry a second sentence, and no code rendered it.
+- **What:** Plan 00209 decided OW4 (a) (SPEC-n3f section 6.1): at a demotion the old
+  coordinator's unseen questions items are dropped and the new one delivers only what is posted
+  after its own join, so a human post made in between reaches no inbox; `teamchat questions`
+  lists it. Three texts, fixed word for word, were to tell the new coordinator so: (1) a second
+  sentence on the membership notice's coordinator role line; (2) a step in the coordinator
+  skill; (3) QX1's ready line once the promotion's index is ready (key
+  `outbox.questions_handover`). None was built. Plan 00209 still lists n3f-e as open
+  (`DESIGN-questions-v2.md` R0 step 8), but R0's build report covered step 8 with the member
+  skill's text alone, so the three fell between the two. `outbox.questions_handover` is set by a
+  promotion's build (`engine/questionswrite.go`) and cleared at a demotion, and nothing reads it
+  to say the line.
+- **Reproduce:** promote a running seat; its notice says to load the skill and nothing about
+  the questions room.
+- **Decided (1 Dec), part 1:** the role line reads `teamchat: in team <t> you are the coordinator: load the teamchat:coordinator skill, your procedure, now. Human posts made in the questions room while the coordinator changed are not delivered to you; to see them, run teamchat questions --team <t>.`
+  (`proto/membership.go`; the corpus template and `TestMembershipNotice` pin it; A 13.3 is
+  aligned to the skill clause). A `questions` run while the index builds answers 20
+  `not-ready`, whose wait class already says to try again, so the sentence stands without (3).
+  Red first (`TestMembershipNotice`, `TestEnvelopeCorpus`, in a detached worktree), then green
+  with `member/link` and `member/hooktext`; fixed on v2-smoke (ccy 3.124.162, container
+  2.84.138). Live check owed: promote a running seat and read its notice.
+- **Decided (1 Dec), parts 2 and 3:** (3) the ready line is
+  `teamchat: in team <t> the questions room is ready for you as coordinator. To see its open questions and the human posts made while the coordinator changed, which were not delivered to you, run teamchat questions --team <t>.`
+  (`hooktext.QuestionsHandover`). The hooks are given it (`HookTeam.Handover`) only while
+  `outbox.questions_handover` is set and the room's own reading is `ready` (index at the head),
+  since the flag is set at the build's first page write, not at the head. The link says it at
+  the next UserPromptSubmit or SessionStart after clearing the flag in one store write
+  (`Engine.HandoverSaid`), as QX3's uncounted line is said: once, and owed again if the write
+  fails. (2) The skill step is in the coordinator skill's section 13 (Handover), word for word
+  but for the command, which is a code span with the skill's `<team>` placeholder because the
+  skill's own check refuses a command in prose; "teamchat line" joins that check's prose words.
+  Red first: `TestTeamLines`, `TestTheHandoverLineIsOwedOnceTheQuestionsRoomIsReadyUntilSaid`
+  (engine), `TestTheHandoverLineToldOnce` (link) and
+  `TestTheCoordinatorSkillSaysToReadTheQuestionsAfterAPromotion` (kit). Fixed on v2-smoke (ccy
+  3.124.163, container 2.84.139). Live check owed: promote a running seat, then on the next
+  prompt once its index is built read the ready line once.
+- **Defence Before Fix:** the class is "a text a spec fixes word for word that no code
+  renders". No `go/analysis` pass can see it: the spec is prose in a plan folder, and a rule
+  reading plan files would break when a plan moves to `Completed/`. Swept by hand: SPEC-n3f's
+  word-for-word texts (section 6.1's three and QX3's uncounted line; the rest are byte-for-byte
+  test conditions): QX3's line is built (`engine/hookview.go`), the three of 6.1 were not.
+- **Severity:** medium (a human post can go unanswered across a handover). **Issue:** TBF.
+  **State:** all three fixed on v2-smoke; live checks owed. Plan 00209's n3f-e is complete for
+  section 6.1 with this.

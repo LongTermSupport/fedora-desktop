@@ -207,6 +207,6 @@ func (t *Team) noteForge(news forgeNews) {
 	t.loginSaid = (t.loginSaid || news.noLogin) && !news.answered
 	t.mu.Unlock()
 	if say {
-		t.log.Printf("the forge checks have no gh login (forge-login): referenced pings are dropped unresolved")
+		t.log.Printf("the forge checks have no gh login (forge-login): referenced pings are held unresolved and checked again")
 	}
 }

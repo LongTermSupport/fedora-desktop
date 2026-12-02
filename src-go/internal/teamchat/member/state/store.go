@@ -14,10 +14,11 @@ import (
 )
 
 // MaxStore is the seat store's file cap (B 2.3.2): the list caps' sum, rounded up to the next
-// 256 KiB (n3d-D1), so a list cap always fires first. The sum is n3d's lists, about 3.0 MB, and
-// the questions room's, about 1.1 MB (SPEC-n3f 12.6, QX6): 4 185 860 bytes counted as written, so
-// 4 MiB.
-const MaxStore = 16 * 256 << 10
+// 256 KiB (n3d-D1), so a list cap always fires first. The sum is n3d's lists, about 3.0 MB, the
+// questions room's, about 1.1 MB (SPEC-n3f 12.6, QX6), and Plan 00267's receiver bookkeeping
+// (DESIGN C2, C6) and the sender's sent list (C5): 4 765 188 bytes as TestStoreFullFitsTheFileCap
+// counts them, so 19 x 256 KiB.
+const MaxStore = 19 * 256 << 10
 
 // B 2.3.2's caps: entries per list, and bytes per entry as the store writes it (writtenSize).
 const (
@@ -31,11 +32,22 @@ const (
 	sizeLedger     = 448
 	sizePing       = 3 << 10
 	capReceipts    = 1024
-	sizeReceipt    = 80
+	sizeReceipt    = 104 // the event id, the longest room purpose and a 13-digit sent_ms
 	capAwaiting    = 32
-	sizeAwaiting   = 2252 // 2.2 KiB
-	capMissed      = 16
-	sizeMissed     = 640
+	// sizeAwaiting is 2.2 KiB for the transcript and the items, and 4 KiB for the keys of the
+	// receipt rows that rode (Plan 00267 Task 7.2). A delivery holds no more of either than
+	// Awaiting.Fits allows, so the entry is never refused for its size.
+	sizeAwaiting = 2252 + 4<<10
+	capMissed    = 16
+	// sizeMissed holds the item ids of a delivery declared missing: as many as an awaiting
+	// entry's 2.2 KiB, and no delivery carries more than it holds (Missed.Fits).
+	sizeMissed = 2252
+	// The drop ledger and the receipts owed (Plan 00267 C6, C2): an entry is an event id, a
+	// user id of A4's 128 bytes, the longest room and reason, and two times.
+	capDropped  = 512
+	sizeDropped = 304
+	capOwed     = 256
+	sizeOwed    = 272
 	// n3d-D1: a send in flight carries its content, so B's 64 of 128 bytes are 32 of 20 KiB.
 	sizeSending = 20 << 10
 	// maxSendContent is A 11.2's cap on a composed content.
@@ -88,6 +100,9 @@ var listCaps = []listCap{
 	{"missed", []string{"missed"}, capMissed, sizeMissed, func(s *Store) []any { return anys(s.Missed) }},
 	{"ledger", []string{"ledger"}, capLedger, sizeLedger, func(s *Store) []any { return anys(s.Ledger) }},
 	{"receipts", []string{"receipts"}, capReceipts, sizeReceipt, func(s *Store) []any { return anys(s.Receipts) }},
+	{"dropped", []string{"dropped"}, capDropped, sizeDropped, func(s *Store) []any { return anys(s.Dropped) }},
+	{"owed", []string{"owed"}, capOwed, sizeOwed, func(s *Store) []any { return anys(s.Owed) }},
+	{"sent", []string{"sent"}, capSent, sizeSent, func(s *Store) []any { return anys(s.Sent) }},
 	{"pings", []string{keyOutbox, "pings"}, MaxPings, sizePing, func(s *Store) []any { return anys(s.Outbox.Pings) }},
 	{"sending", []string{keyOutbox, "sending"}, MaxSending, sizeSending, func(s *Store) []any { return anys(s.Outbox.Sending) }},
 	{"gate keys", []string{keyOutbox, "gate", "recent"}, capGateKeys, sizeGateKey, func(s *Store) []any { return anys(s.Outbox.Gate.Recent) }},
@@ -144,7 +159,13 @@ type Store struct {
 	Missed   []Missed     `json:"missed"`
 	Ledger   []Ledger     `json:"ledger"`
 	Receipts []Receipt    `json:"receipts"`
-	Outbox   Outbox       `json:"outbox"`
+	// Dropped is the drop ledger, Owed the receipts owed to senders, and Sent this member's own
+	// sends in main, a row per addressee with the receipt it heard (Plan 00267 C6, C2, C5);
+	// absent from a store written before them, and when empty.
+	Dropped []Dropped `json:"dropped,omitempty"`
+	Owed    []Owed    `json:"owed,omitempty"`
+	Sent    []Sent    `json:"sent,omitempty"`
+	Outbox  Outbox    `json:"outbox"`
 	// Questions is the room's question index, null for a seat with none (SPEC-n3f QX5).
 	Questions *proto.QuestionsState `json:"questions"`
 	// RemindedMS is the latest due time this seat has reminded; RemindLate the open questions a
@@ -184,6 +205,17 @@ type Pending struct {
 	// within sizePending.
 	RelayedBy string `json:"relayed_by,omitempty"`
 	Q         int64  `json:"q,omitempty"`
+	// NotBefore is when a held agent item may be delivered over the socket, in wall
+	// milliseconds (Plan 00267 C3, C4): the next free slot of the receive window or the delivery
+	// budget it was over; absent for an item not held.
+	NotBefore int64 `json:"not_before,omitempty"`
+	// Late marks an item delivered past its age limit because it was judged on replay (Plan
+	// 00267 Task 3.2): its delivery says so. Never on a TIMEOUT or a NOTICE, which have none.
+	Late bool `json:"late,omitempty"`
+	// ForgeUntil marks a PING whose forge check failed transiently (Plan 00267 Task 3.2): it is
+	// checked again before it is delivered, at its slot, until this wall time, then dropped
+	// and bounced; absent for a ping proven or never checked.
+	ForgeUntil int64 `json:"forge_until,omitempty"`
 }
 
 // OfQuestionsSync is whether p is an item of the questions room's own sync, which a member that
@@ -215,8 +247,12 @@ func validRelay(p Pending, server string) bool {
 
 // Awaiting is a delivery whose proof is not settled.
 type Awaiting struct {
-	Nonce      string         `json:"nonce"`
-	IDs        []string       `json:"ids"`
+	Nonce string   `json:"nonce"`
+	IDs   []string `json:"ids"`
+	// Rows are the sent list's rows that rode in its STATUS section (Plan 00267 Task 7.2),
+	// marked fetched at its proof; a delivery never proven leaves them unfetched. Null in an
+	// entry an older kit wrote, which carried none.
+	Rows       []SentKey      `json:"rows"`
 	Transcript TranscriptMark `json:"transcript"`
 	AtMS       int64          `json:"at_ms"`
 	Written    string         `json:"written"`
@@ -249,10 +285,42 @@ type Ledger struct {
 	Verb *string `json:"verb"`
 }
 
-// Receipt is a read receipt still to send.
+// Receipt is a read receipt still to send, with its event's origin time (0 for one queued
+// before the time was kept), which orders it among its room's.
 type Receipt struct {
-	ID   string `json:"id"`
-	Room string `json:"room"`
+	ID     string `json:"id"`
+	Room   string `json:"room"`
+	SentMS int64  `json:"sent_ms,omitempty"`
+}
+
+// DroppedKeepMS is how long the drop ledger keeps an entry: a week, which `teamchat dropped
+// --since` reads within. Its bounce is owed apart (Owed), so pruning an entry loses no receipt.
+const DroppedKeepMS = 7 * 24 * 3600 * 1000
+
+// Dropped is an event addressed to this member, or one it is the bouncer of, that it dropped
+// (Plan 00267 C6): the event, its room and sender, its origin time, when it was dropped and why.
+type Dropped struct {
+	ID     string `json:"id"`
+	Room   string `json:"room"`
+	From   string `json:"from"`
+	SentMS int64  `json:"sent_ms"`
+	AtMS   int64  `json:"at_ms"`
+	Reason string `json:"reason"`
+}
+
+// Owed is a `teamchat.receipt` this member owes the sender To of item Of (A 7.8): its state,
+// the reason a held or bounced state takes ("" for the others), and when it was reached.
+type Owed struct {
+	Of     string `json:"of"`
+	To     string `json:"to"`
+	State  string `json:"state"`
+	Reason string `json:"reason"`
+	AtMS   int64  `json:"at_ms"`
+}
+
+// same is whether o and x are one receipt: the item, the addressee's sender, state and reason.
+func (o Owed) same(x Owed) bool {
+	return o.Of == x.Of && o.To == x.To && o.State == x.State && o.Reason == x.Reason
 }
 
 // Outbox is the sends: pings awaiting answers, sends in flight, the send gate, and the event
@@ -401,7 +469,8 @@ func (s *Sync) check(c *rules) {
 	}
 }
 
-func (a *Awaiting) check(c *rules) {
+func (a *Awaiting) check(c *rules, server string) {
+	checkRows(c, a.Rows, server)
 	c.need(nonceRe.MatchString(a.Nonce) && itemIDs(a.IDs) && validMS(a.AtMS), "an awaiting entry is not well formed")
 	c.need(validTranscript(a.Transcript.Path) && a.Transcript.Offset >= 0, "an awaiting entry's transcript is not an absolute .jsonl path and an offset")
 	c.need((a.Written == WrittenUnknown || a.Written == WrittenYes) && (a.StopMS == nil || validMS(*a.StopMS)), "an awaiting entry's written or stop_ms is not well formed")
@@ -437,6 +506,41 @@ func (o *Outbox) checkQuestionsRoom(c *rules) {
 	c.need(o.QuestionsUnechoed == nil || proto.ValidEventID(*o.QuestionsUnechoed), "questions_unechoed is not an event id")
 	u := o.QuestionsUncounted
 	c.need(u.Said >= 0 && u.Said <= u.Count, "questions_uncounted is not counts with said at most count")
+}
+
+// ErrMissedTooLarge is a missed entry over its size as the store writes it.
+var ErrMissedTooLarge = errors.New("state: a missed entry is larger than the store holds")
+
+// Fits is nil when m's entry, as the store writes it, is within a missed entry's size, and
+// ErrMissedTooLarge when it is not: the store's own rule, asked before a delivery is built,
+// since a delivery declared missing moves its item ids into one.
+func (m *Missed) Fits() error {
+	n, err := writtenSize(m)
+	if err != nil {
+		return fmt.Errorf("state: size a missed entry: %w", err)
+	}
+	if n > sizeMissed {
+		return ErrMissedTooLarge
+	}
+	return nil
+}
+
+// ErrAwaitingTooLarge is an awaiting entry over its size as the store writes it: more items or
+// rows than a delivery may carry beside its transcript's path.
+var ErrAwaitingTooLarge = errors.New("state: an awaiting entry is larger than the store holds")
+
+// Fits is nil when a's entry, as the store writes it, is within an awaiting entry's size, and
+// ErrAwaitingTooLarge when it is not: the store's own rule (checkLists), asked before a
+// delivery is built, so the most it carries is what its awaiting entry can hold.
+func (a *Awaiting) Fits() error {
+	n, err := writtenSize(a)
+	if err != nil {
+		return fmt.Errorf("state: size an awaiting entry: %w", err)
+	}
+	if n > sizeAwaiting {
+		return ErrAwaitingTooLarge
+	}
+	return nil
 }
 
 // ErrTooLarge is a send in flight whose entry, as the store writes it, is over its size: a
@@ -626,8 +730,62 @@ func (s *Store) AddAwaiting(a Awaiting) error {
 	return grow(&s.Awaiting, a, capAwaiting, "awaiting")
 }
 
-// AddReceipt queues a read receipt.
-func (s *Store) AddReceipt(r Receipt) error { return grow(&s.Receipts, r, capReceipts, "receipts") }
+// AddReceipt queues a read receipt, and never loses one (Plan 00267 C2). An m.read on an event
+// says its room is read up to it, so a full queue keeps only each room's latest receipt (by
+// origin time, the later in the queue on a tie), in queue order, then takes r unless one of
+// its room's is as late: every receipt it held is then sent or covered by a later one.
+func (s *Store) AddReceipt(r Receipt) {
+	if len(s.Receipts) < capReceipts {
+		s.Receipts = append(s.Receipts, r)
+		return
+	}
+	latest := map[string]int{}
+	for i, q := range s.Receipts {
+		if j, ok := latest[q.Room]; !ok || q.SentMS >= s.Receipts[j].SentMS {
+			latest[q.Room] = i
+		}
+	}
+	kept := make([]Receipt, 0, len(latest)+1)
+	for i, q := range s.Receipts {
+		if latest[q.Room] == i {
+			kept = append(kept, q)
+		}
+	}
+	if j, ok := latest[r.Room]; !ok || s.Receipts[j].SentMS < r.SentMS {
+		kept = append(kept, r)
+	}
+	s.Receipts = kept
+}
+
+// AddDropped lists d in the drop ledger: false for an event listed already, and a refusal when
+// the ledger is full, never an entry dropped to make room (B 2.3.2). PruneDropped makes room.
+func (s *Store) AddDropped(d Dropped) (bool, error) {
+	if slices.ContainsFunc(s.Dropped, func(x Dropped) bool { return x.ID == d.ID }) {
+		return false, nil
+	}
+	return true, grow(&s.Dropped, d, capDropped, "dropped")
+}
+
+// PruneDropped removes the drop ledger's entries dropped before beforeMS.
+func (s *Store) PruneDropped(beforeMS int64) {
+	s.Dropped = slices.DeleteFunc(s.Dropped, func(d Dropped) bool { return d.AtMS < beforeMS })
+}
+
+// AddOwed queues a receipt owed to a sender: once per item, addressee, state and reason, and a
+// refusal when the queue is full.
+func (s *Store) AddOwed(o Owed) error {
+	if slices.ContainsFunc(s.Owed, o.same) {
+		return nil
+	}
+	return grow(&s.Owed, o, capOwed, "owed")
+}
+
+// OwedSent removes the receipt o once the homeserver has it; whether it was queued.
+func (s *Store) OwedSent(o Owed) bool {
+	n := len(s.Owed)
+	s.Owed = slices.DeleteFunc(s.Owed, o.same)
+	return len(s.Owed) != n
+}
 
 // AddPing records a sent ping.
 func (s *Store) AddPing(p Ping) error { return grow(&s.Outbox.Pings, p, MaxPings, "pings") }
@@ -717,6 +875,9 @@ func (s *Store) checkPending(c *rules, server string) {
 		c.need(validPendingID(p.ID, p.Item) && slices.Contains(storeRooms, p.Room) && slices.Contains(storeItems, p.Item) &&
 			validMS(p.SentMS) && validUser(p.From, server) && (p.Handed == nil || nonceRe.MatchString(*p.Handed)) && validVerb(p.Item, p.Verb), "a pending entry is not well formed")
 		c.need(validRelay(p, server), "a pending entry's relay account is not a coordinator's on a HUMAN item of questions")
+		c.need(validMS(p.NotBefore) && (p.NotBefore == 0 || !reserved(p.Item)), "a pending entry's slot is not a time, or is on a HUMAN or TIMEOUT item")
+		c.need(!p.Late || p.Item != records.KindTimeout && p.Item != records.KindNotice, "a pending TIMEOUT or NOTICE is marked late")
+		c.need(validMS(p.ForgeUntil) && (p.ForgeUntil == 0 || p.Item == records.KindPing), "a pending entry's forge deadline is not a time, or is not on a PING")
 		c.need(reminderPlaced(p.ID, p.Room, p.Item), reminderRule)
 		c.need(!seen[p.ID], "pending holds an id twice")
 		seen[p.ID] = true
@@ -730,7 +891,7 @@ func (s *Store) checkPending(c *rules, server string) {
 // checkDelivered holds the awaiting, missed, ledger and receipt entries well formed.
 func (s *Store) checkDelivered(c *rules, server string) {
 	for _, a := range s.Awaiting {
-		a.check(c)
+		a.check(c, server)
 	}
 	for _, m := range s.Missed {
 		c.need(nonceRe.MatchString(m.Nonce) && itemIDs(m.IDs) && m.Offset >= 0 && validMS(m.AtMS), "a missed entry is not well formed")
@@ -739,8 +900,40 @@ func (s *Store) checkDelivered(c *rules, server string) {
 		l.check(c, server)
 	}
 	for _, r := range s.Receipts {
-		c.need(proto.ValidEventID(r.ID) && slices.Contains(storeRooms, r.Room), "a receipt is not well formed")
+		c.need(proto.ValidEventID(r.ID) && slices.Contains(storeRooms, r.Room) && validMS(r.SentMS), "a receipt is not well formed")
 	}
+	s.checkBookkeeping(c, server)
+}
+
+// checkBookkeeping holds the drop ledger and the receipts owed well formed (Plan 00267): each
+// dropped event once, with a bounce reason; each receipt owed once, its reason as its state
+// takes (A 7.8: held and bounced name one of theirs, delivered and recorded none).
+func (s *Store) checkBookkeeping(c *rules, server string) {
+	ids := make([]string, 0, len(s.Dropped))
+	for _, d := range s.Dropped {
+		c.need(proto.ValidEventID(d.ID) && slices.Contains(storeRooms, d.Room) && validUser(d.From, server) &&
+			validMS(d.SentMS) && validMS(d.AtMS) && slices.Contains(proto.BounceReasons, d.Reason), "a dropped entry is not well formed")
+		ids = append(ids, d.ID)
+	}
+	c.need(distinct(ids), "the drop ledger holds an event twice")
+	for i, o := range s.Owed {
+		c.need(proto.ValidEventID(o.Of) && validUser(o.To, server) && validMS(o.AtMS) && owedReason(o.State, o.Reason), "a receipt owed is not well formed")
+		c.need(!slices.ContainsFunc(s.Owed[:i], o.same), "a receipt is owed twice")
+	}
+	s.checkSent(c, server)
+}
+
+// owedReason is a receipt's state with the reason it takes.
+func owedReason(state, reason string) bool {
+	switch state {
+	case proto.ReceiptHeld:
+		return slices.Contains(proto.HeldReasons, reason)
+	case proto.ReceiptBounced:
+		return slices.Contains(proto.BounceReasons, reason)
+	case proto.ReceiptDelivered, proto.ReceiptRecorded:
+		return reason == ""
+	}
+	return false
 }
 
 func (l *Ledger) check(c *rules, server string) {

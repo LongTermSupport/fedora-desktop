@@ -236,9 +236,14 @@ server, `cc` in a project directory offers a detached one back, and `ccy-session
 both kinds. From the keyboard the two feel identical; only the container differs.
 
 A launch with `--teams` names its session for its seats instead:
-`<launcher>-<team>-<project>-<seat>`, so `ccy --teams 4@team-a` in the fedora-desktop checkout
-starts `ccy-team-a-fedora-desktop-4`, and the tab, whose title is the session name, shows the
-team, the project, the seat and the launcher. tmux keeps no `.` or `:` in a session name, so the
+the launcher, the team, the project and the seat's role, so `ccy --teams team-a` in the
+fedora-desktop checkout, taking the team's coordinator seat, starts
+`ccy-team-a-fedora-desktop-coordinator`, and the tab, whose title is the session name, shows the
+team, the project, the role and the launcher. The role is the one the team's status record names
+for the seat; where two seats of the team in the checkout have the same role (two workers), each
+is named by its seat's number instead, which is the only thing that tells them apart, and a seat
+with no role known (an agent-bus team's) is named by its seat too. The name is only shown: a
+session is never chosen by typing it. tmux keeps no `.` or `:` in a session name, so the
 parts are joined with `-`, and the launcher stays first because the `ccy-`/`cc-` prefix is how
 the re-attach offer and `ccy-sessions` tell the two kinds apart. A `cc --teams <team>` whose seat
 is chosen inside the session keeps `cc-<project>`. The form has one home,
@@ -247,7 +252,7 @@ is chosen inside the session keeps `cc-<project>`. The form has one home,
 A launch that would start a new session takes over a stopped record of its own instead: when
 the session registry holds exactly one record of the same folder and launcher, for the same
 seats (in any order; none for a launch in none), whose session is not running, the session gets
-that record's name. So `ccy --teams 4@team-a` beside a session declared as `ccy-fixed` with
+that record's name. So `ccy --teams team-a` taking that coordinator seat, beside a session declared as `ccy-fixed` with
 `ccy-sessions declare` starts `ccy-fixed`, and its record replaces the declared one rather than
 standing beside it for the next restore to start too. The declared record's
 `fresh-if-no-conversation` mark is kept; its arguments become this launch's. Two such records
@@ -341,14 +346,24 @@ is wanted, `ccy-sessions forget <name>` removes it (refused for a live session).
 neighbour cannot fail it; `restore --dry-run` prints `would fail <name>: <why>` on stdout for
 each record that would fail, and exits 1 (fedora-desktop#396).
 
+**A restore brings back team seats as well as sessions.** After the records, `ccy-sessions restore` (with no names) looks at every checkout that holds agent team seats. It starts each
+teamchat seat that has a conversation recorded there, that no running session holds and that no
+record covers, in its checkout, resuming that conversation. Each seat gets a record of its own,
+so later boots restore it like any other session. A seat is reported in words:
+`would start the coordinator of <team> in <checkout>, resuming "<first prompt>" (last ran 2 hours ago)`.
+A seat whose conversation's transcript is gone, or a host (`cc`) seat, is not started; the
+restore says so and names the launch that brings it back (`ccy --teams <team>` or
+`cc --teams <team>` in that checkout). None of these counts as a failed restore.
+
 **A record resumes by its recorded id.** A restore appends `--resume <id>`, so a session
 launched without `--continue` comes back on the conversation it recorded, not fresh
 (fedora-desktop#108).
 
 **Provisioning can mark a never-run session to start fresh.** A record written by
 provisioning for a session the machine should keep running, before it has ever run, can
-carry the line `fresh-if-no-conversation=yes`. If no conversation is recorded for it (no
-`conversation.json`), the restore starts it fresh instead of refusing it: the same
+carry the line `fresh-if-no-conversation=yes`. If it has no conversation to resume (no
+`conversation.json` of its own, one whose conversation never took a turn, and none its seats
+name), the restore starts it fresh instead of refusing it: the same
 arguments, `--compose` and `--supervise` as a resume, no `--resume` and never `--continue`,
 and on a headless server the same SSH key unlock. A marked record whose conversation is
 recorded is resumed by its id as usual. The mark does not cover a launch without the bus or a
@@ -357,6 +372,17 @@ record keeps the mark. The restore says `started <name> fresh`, its manifest ent
 detail `fresh` and no resume id, `set-going` types nothing into it, and `restore --check`
 reports it `RESTORABLE`. Unmarked records are unchanged. Plan 00135 Phase 13 has the
 owner's decision.
+
+**Not while the checkout holds a conversation under another name.** A rename, or a move of a
+session's teams to teamchat, leaves its conversation in the checkout's `conversation.json`
+under the old name. So while the checkout records a conversation with a transcript (or an
+unreadable record) under a session name no record owns, the restore refuses the record,
+marked or not, and names each one, how to resume it as this session's, and how to start fresh
+on purpose with no terminal: `ccy-sessions retire-conversation CHECKOUT OLD-NAME` (it renames
+that file `conversation.retired.json`), then `ccy-sessions restore NAME` (an unmarked record
+is declared again with the mark first; the message gives the line). `ccy-sessions forget`
+retires the forgotten session's own record, so it holds back nothing; a session ended by
+`/exit` leaves its record, and the refusal names it (fedora-desktop#431).
 
 **`ccy-sessions declare` writes that record.** Run as the user whose session it is (never
 root), it writes the record a `ccy` launch with the same arguments in that folder would write
@@ -535,7 +561,14 @@ restore wrote (`~/.local/state/ccy/last-restore`) and prints one line per sessio
 `STARTING`, `SETTING-GOING`, `NOT-SET-GOING <reason>`, `WAITING-AT-PROMPT <prompt>`,
 `DEAD <reason>` or `NOT-STARTED <reason>` (a record the restore could not start:
 `no-conversation`, `directory-gone`, `record-unreadable`, `arguments-unworkable`,
-`start-failed`). A session at Claude Code's conversation picker (a restore of a `--resume`
+`launcher-unknown`, `arguments-refused`, `start-failed`). A restore starts each session by the
+installed launcher of its prefix (ccy or cc), never the path its record holds; any other prefix
+is `launcher-unknown`. It replays only the words a launch records: a cc session's own `--bus`
+and `--teams`, and claude's `--model` and `--verbose` (any other word would reach claude on
+the host), and for ccy every word but a
+flag ccy acts on at launch and never records (`--export-token`, `--remove-network`,
+`--custom-docker` and the like). A record holding another word is `arguments-refused`, naming
+the word; declare a ccy session again, or launch a cc session again without it. A session at Claude Code's conversation picker (a restore of a `--resume`
 launch) is `WAITING-AT-PROMPT thread-picker`. `NOT-SET-GOING` is a session left alone, or one whose transcript shows no
 input within two minutes of the keys being typed (`continue-not-started`). It exits non-zero unless every session is `OK`. `--wait` polls
 until the restore has settled: nothing `STARTING` or `SETTING-GOING`, and the same answer
@@ -543,6 +576,35 @@ twice running. It also stops when the time runs out. For a session still `SETTIN
 that set-going has not typed into, it says on stderr whether a `ccy-sessions set-going` is
 running to do it, or that none is and `ccy-sessions set-going` is the command to run once the
 boot's own `ccy-sessions-set-going` unit has ended.
+
+On a host where play-teamchat enabled `teamchat-lxc-boot.service` (an LXC member is declared
+present), the report goes on with the LXC containers that boot unit brings back (Plan 00266
+C.3), one line each after the sessions'. The record of the last shutdown and the container
+list are root's, so the boot unit's own verb (`lxc boot`, or `lxc reconcile` where the host's
+IaC starts the containers) writes what it found, once its starts are done, to
+`/var/lib/teamchat-status/lxc-set.json`: root's, readable by the teamchat owner group, with
+this boot's id and the time. verify-restore reads that file as you, with no sudo, and says on
+stderr when the boot unit looked.
+
+- `lxc:<c> RUNNING`: recorded and running.
+- `lxc:<c> NOT-RUNNING <state>`: recorded and not running. `<state>` is lxc-info's word, or
+  `ABSENT` when the host has no such container. It fails the check. The boot unit writes the
+  file once, so `--wait` does not change this line.
+- `lxc:<c> NOT-RECORDED`: running, but the shutdown did not record it, so something else
+  started it (`lxc.start.auto`, or the host's own IaC). It is said on stderr and passes.
+- `lxc NO-RECORD`: no record of the last shutdown exists, so the set to bring back is unknown.
+  It fails.
+- `lxc NO-STATUS`: the boot unit is enabled but has written no status, and `lxc STALE`: the
+  status is from another boot. The boot unit has not finished this boot, or failed before it
+  wrote. Both fail, and `--wait` looks again until a status of this boot appears or the time
+  is up. A status file the user cannot read (not in the owner group) also fails.
+
+The LXC lines are printed even when a session failed, and the exit is 0 only when both halves
+pass. With the boot unit disabled or not installed, it says so on stderr and asks nothing.
+A sudo that wants a password, a check that fails, or a line it cannot read fails the run;
+could not look is never a state. Whether each container's seats came back is reported by
+`journalctl -u teamchat-lxc-boot -b --no-pager | cat` (the boot unit's `lxc reconcile` lines),
+not by verify-restore.
 
 | Situation at boot                         | What restore does                                                                                                                 |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -1138,21 +1200,21 @@ are forwarded unchanged.
 
 ### Session
 
-| Flag                                        | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ccy`                                       | Start a session in the current directory                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `ccy "task"`                                | Start an interactive session with an opening instruction                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `--prompt "text"`                           | Start with a preseeded prompt                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `--headless`                                | Run non-interactively — requires `--prompt` (not the positional form). With no launch-choice flag it takes the saved Quick Launch choices (never the saved team) without asking, or is refused when there are none (no saved network is the default `podman` network, never `--no-network`); a key that needs a passphrase is refused unless your ssh-agent holds it (`ssh-add` it; that one key is then forwarded)                                                                                                      |
-| `--teams`, `--teams T` or `--teams S@T[,…]` | Put this session in agent team bus teams, one seat per team: bare, choose the teams from a list with their descriptions; a team alone asks which seat (`--teams dev-team`), except on teamchat when the checkout's only seat is free (it is taken) or there is none (one is added); otherwise Enter takes the lowest free seat, or a new one when every seat is held, or name them (`--teams dev1@dev-team,qa2@other-team`) (see [the agent team bus](#--teams--the-agent-team-bus)); without it a session is in no team |
-| `--supervise`                               | Wrap `claude` in the in-container supervisor                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `--opencode`, `-oc`                         | Run opencode instead of Claude Code (see [opencode](#opencode))                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `--no-restore`                              | Do not bring this session back after a reboot (see [restore](#sessions-survive-a-reboot))                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `--top`                                     | Container manager: list and stop running CCY containers                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `--build-lock`                              | Show the image build in progress (a launch waits for another's build of the same image) and stop a hung one after asking                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `ccy-sessions`                              | Separate command: every CCY tmux session with its CPU, network, token and SSH key, attach or end one; `--list` prints the table; `reboot --in N` warns them and reboots; `restore` brings them back                                                                                                                                                                                                                                                                                                                      |
-| `--debug`                                   | Interactive debug-layer selection (CCY, entrypoint, Claude Code)                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `--`                                        | End of CCY options; everything after is forwarded raw to `claude`                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Flag                         | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ccy`                        | Start a session in the current directory                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `ccy "task"`                 | Start an interactive session with an opening instruction                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `--prompt "text"`            | Start with a preseeded prompt                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `--headless`                 | Run non-interactively — requires `--prompt` (not the positional form). With no launch-choice flag it takes the saved Quick Launch choices (never the saved team) without asking, or is refused when there are none (no saved network is the default `podman` network, never `--no-network`); a key that needs a passphrase is refused unless your ssh-agent holds it (`ssh-add` it; that one key is then forwarded)                                                                       |
+| `--teams` or `--teams T[,…]` | Put this session in agent team bus teams, one seat per team: bare, the one team this checkout has seats in, else choose the teams from a list with their descriptions; a team alone (`--teams dev-team`) on teamchat takes this checkout's seat in it and resumes its conversation, adds one when there is none, and asks in words only when two seats have a conversation or a seat is held (see [the agent team bus](#--teams--the-agent-team-bus)); without it a session is in no team |
+| `--supervise`                | Wrap `claude` in the in-container supervisor                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `--opencode`, `-oc`          | Run opencode instead of Claude Code (see [opencode](#opencode))                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `--no-restore`               | Do not bring this session back after a reboot (see [restore](#sessions-survive-a-reboot))                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `--top`                      | Container manager: list and stop running CCY containers                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--build-lock`               | Show the image build in progress (a launch waits for another's build of the same image) and stop a hung one after asking                                                                                                                                                                                                                                                                                                                                                                  |
+| `ccy-sessions`               | Separate command: every CCY tmux session with its CPU, network, token and SSH key, attach or end one; `--list` prints the table; `reboot --in N` warns them and reboots; `restore` brings them back                                                                                                                                                                                                                                                                                       |
+| `--debug`                    | Interactive debug-layer selection (CCY, entrypoint, Claude Code)                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `--`                         | End of CCY options; everything after is forwarded raw to `claude`                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ### Image and updates
 
@@ -1279,17 +1341,16 @@ are not given the limits.
 
 **Running sessions** keep the cgroup and limits they started with until relaunched; `podman update` cannot move a running container into the slice.
 
-**Team seats resume their conversation.** A plain `ccy --teams <seats>` resumes the conversation
-the seats recorded (`.claude/ccy/seat-conversations/`, written by the launch and at the session's
-end; `ccy-teams seats conversation <seats>` prints it). `--fresh` starts a new one on purpose.
-With none to name the launch exits 64 saying why, with the repair
-(`ccy-teams seats conversation <seats> --set <id>`) and `--fresh`, so the first launch of a seat
-named in `--teams` says `--fresh`. A seat picked in the chooser (`ccy --teams <team>` or a bare
-`--teams`) that was never used starts fresh by itself, and ccy-teams' Start a ccy session adds
+**Team seats resume their conversation.** A plain `ccy --teams <team>` finds this checkout's
+seat by itself and resumes the conversation it recorded (`.claude/ccy/seat-conversations/`,
+written by the launch and at the session's end; `ccy-teams seats conversation <team>` prints
+it). `--fresh` starts a new one on purpose. With none to name the launch exits 64 saying why,
+with the repair (`ccy-teams seats conversation <team> --set <id>`) and `--fresh`. A seat taken
+by `ccy --teams <team>` or a bare `--teams` that was never used starts fresh by itself, and ccy-teams' Start a ccy session adds
 `--fresh` when the seat it starts was never used in that checkout. `--resume <id>` other than the
 record needs `--rebind`; claude's `-c`/`--continue` is refused (it would resume the checkout's
 newest conversation, maybe another seat's), naming the plain form. A bare
-`ccy --resume --teams <seats>` is Claude Code's picker, as before. See
+`ccy --resume --teams <team>` is Claude Code's picker, as before. See
 [ccy-changelog.md](ccy-changelog.md) 3.124.45.
 
 The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is
@@ -1490,11 +1551,12 @@ login, which the container sets up at start; it reads no credential variable.
 
 ```bash
 ccy --teams                                  # choose teams from a list, with descriptions (Tab marks several)
-ccy --teams dev-team                         # choose the seat
-ccy --teams dev1@dev-team,qa2@other-team    # name the seats; quote a list written with spaces
+ccy --teams dev-team                         # this checkout's seat in the team
+ccy --teams dev-team,other-team              # several teams; quote a list written with spaces
 ```
 
-Bare `--teams` opens the shared chooser (`ccy-teams choose-teams`), which `cc --teams` uses
+Bare `--teams` takes the one team this checkout has seats in, when there is exactly one;
+otherwise it opens the shared chooser (`ccy-teams choose-teams`), which `cc --teams` uses
 too, on agent-bus and on teamchat teams alike ([A cc session](agent-bus.md#a-cc-session)). It lists every team on the machine with a description of what it is for, covering teams
 first, and a row to create a team; Tab marks several, and each marked team gets its own seat
 question, so one session can be on several teams. Choosing a team that does not cover this
@@ -1511,11 +1573,9 @@ machine's teams instead, start the rest of the list without it, or start nothing
 launcher then checks the resolved list on the host (`agent-bus seat check`, exit 64 for a
 malformed list, 78 for a team whose homeserver is not running on this machine) before
 anything else runs; with no terminal that check refuses the list at once. For a team named
-alone it then asks, in a chooser, which of this checkout's seats in the team to take. Each
-row shows the member's full handle, `ccy (podman)`, and whether the
-seat is free or held by a running session. The default is the lowest free seat, else a new
-number. ccy says the handle before it takes the seat, and the chosen `<seat>@<team>` goes
-into the launch's arguments. With several teams, every question is headed by its team and
+alone it then takes this checkout's seat in the team, and asks only for a genuine choice
+([seats in agent-bus.md](agent-bus.md#a-ccy-session-seats)). ccy says the handle before it
+takes the seat, and the chosen seats go into the launch's arguments. With several teams, every question is headed by its team and
 its place in the sequence (`New session › Team 2 of 3: <team> · step 1/2 Seat`). For a seat that exists it then asks the seat's role: keep it
 (the default), make it the coordinator of a team that has none, or, for the coordinator, stop
 it being one. A team has one coordinator, so on a team that has one the choice is a takeover,
@@ -2025,17 +2085,49 @@ mount, declare it once and commit it. One bind per line, `#` comments allowed:
 run code or read other variables. Symlinks inside the checkout do not work for this:
 the link is carried into the container, its target is not.
 
-Because the file is tracked, a clone declares binds of the cloner's host paths. So
-every line is validated on the host and **any problem refuses the launch** with every
-finding listed, before a container exists:
+Because the file is tracked, a clone declares binds of the cloner's host paths, and a
+session writes its own checkout, so a container could widen the binds of its next launch.
+So the file is applied only as **you approved it**, and every line is validated on the
+host (`ccy-teams internal project-mounts`); **any problem refuses the launch** with every
+finding listed, before a container exists.
+
+**Approving.** The first launch with a mounts file, and the first after any change to it,
+refuses and names the file and the verb. Read the file, then run, at a terminal on the
+host:
+
+```bash
+ccy-teams approve mounts <checkout>     # <checkout> defaults to this directory
+```
+
+It shows each host path resolved and the container path it binds to, and asks `[y/N]`. A
+yes records the SHA-256 of the file and of where each host path resolves under
+`~/.local/state/ccy/approved/` (beside the session registry, outside every checkout and out
+of reach of any mounts line); from then on that exact content, resolving to those same
+paths, applies at every launch and restore. A link on the way retargeted after the approval
+is refused like an edit of the file. An approval made by a ccy older than 3.124.122 covers
+the text only and is refused: approve the file again. It needs a terminal, so neither a
+session nor a pipe can approve, and a restore after a reboot never asks: it stops, names
+the file, and `ccy-sessions verify-restore` reports it. The rules each line meets:
 
 - Both paths must be absolute, with no `..` segments.
-- The host path may not be `/`, your home directory itself, a credential or launcher
-  state directory (`~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.claude`,
-  `~/.claude-tokens`, `~/.config/gh`, keyrings, `~/.password-store`), a system
-  directory (`/etc`, `/root`, `/run`, `/proc`, `/sys`, `/dev`, `/boot`), or the project
-  directory or any directory above it (that would expose sibling projects).
-- The host path must already exist. A FUSE mount that is not up yet binds as an empty
+- The host path may not be `/`, your home directory itself, the project directory or any
+  directory above it (that would expose sibling projects), nor be under, or hold, a
+  denied path: credentials (`~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.claude`,
+  `~/.claude.json`, `~/.claude-tokens`, `~/.config/gh`, keyrings, `~/.password-store`),
+  the launcher's state (`~/.local/state`, or `$CCY_STATE_DIR`'s directory, and
+  `~/.cache/ccy`), what the host runs as you (`~/.local/bin`, `~/bin`, the shell start-up
+  files, `~/.gitconfig`, `~/.config/git`, user systemd units, autostart and
+  `environment.d`, the container engine's configuration and storage, desktop entries,
+  GNOME Shell extensions, tmux's configuration, editor and language-tool configuration),
+  the system directories (`/etc`, `/root`, `/run`, `/var/run`, `/var/local`, `/proc`,
+  `/sys`, `/dev`, `/boot`), and the shared and runtime directories where tmux's and podman's
+  sockets live (`/tmp`, `/var/tmp`, `$XDG_RUNTIME_DIR`, `$TMUX_TMPDIR`). So `~/.config` and
+  `~/.local` are refused whole; bind the folder inside them you need.
+- The host path may not lie inside the checkout, nor at or inside another read-write host
+  path of the same launch (another line of the file, or `CCY_EXTRA_MOUNTS`): a container
+  writes those, so it could turn a part of the path into a link to any host path.
+- At launch the host path must exist, and the path it resolves to (a link followed) meets
+  the same rules. An approval may name one not there yet. A FUSE mount that is not up yet binds as an empty
   directory, so start the mount first. Restart ccy after the mount restarts: the bind
   captured the old instance.
 - The container path may not be `/`, `/workspace` itself, anything under
@@ -2058,6 +2150,33 @@ CCY_NO_PROJECT_MOUNTS=1 ccy
 
 Or comment the line out. To reject a cloned project's mounts permanently, delete or
 edit the file; the launcher never re-creates it.
+
+**Compose files.** A restore (and a restart's relaunch, or any launch nobody attends)
+replays `--compose start` as `up -d` on the host, so it starts only compose content a
+person approved. The approval covers the SHA-256 of everything compose reads from the
+checkout: the compose files, their overrides, `.env`, every file they `include` or
+`extend`, each build's Dockerfile, each `env_file` and `label_file`, and each config's and
+secret's file. A launch at a terminal whose compose files are not the approved content
+says so, shows every line of every file, and asks `[y/N]`; only a yes starts them and
+records them. A launch nobody attends refuses them, naming
+`ccy-teams approve compose <checkout>`, which shows every line and asks the same way. Refused
+outright, since no approval could cover what they read: a file read from outside the
+checkout, a link in a compose file's place or anywhere in a bind source, build context,
+config or secret path in the checkout, a `.env` setting `COMPOSE_FILE`, a path interpolated
+from a variable other than `${PWD}`, and a compose key ccy does not know (`x-` extensions
+pass). A build context's other files are not covered: they are the project's source.
+
+**Saved Quick Launch choices.** `.claude/ccy/.last-launch.conf` names the token, the SSH
+keys forwarded and the network joined, and a launch nobody attends (a restore, a restart's
+relaunch, `--headless`, no terminal) takes them unasked. A session can write that file too,
+so ccy records the SHA-256 of each one it saves, beside the approvals above, and a launch
+nobody attends refuses a file ccy did not write, naming it and
+`ccy-teams approve last-launch <checkout>`, which shows every saved choice and asks as
+above. A launch at a terminal shows the choices and asks as before, warning when ccy did
+not write them, and its own save records them again. A file saved by a ccy older than
+3.124.107 has no record: launch the checkout once at a terminal, or approve it, before
+the next unattended launch. `ccy --disconnect` blanks a saved network only in a file ccy
+wrote; a file it did not write that names the network is removed instead.
 
 ### Per launch: `CCY_EXTRA_MOUNTS`
 
@@ -2336,7 +2455,5 @@ behind it are in Plan 00140; find it by number under `CLAUDE/Plan/`.
 - [Containerization Technologies](containerization.md#custom-dockerfiles) — the
   custom-Dockerfile workflow and what the base image includes
 - [CCY Debug Mounts](ccy-debug-mounts.md) — read-only host access for debugging
-- [Claude Devtools (`ccdt`)](features/claude-devtools.md) — the separate helper for
-  inspecting Claude Code sessions
 - [Container Engines](../CLAUDE/ContainerEngines.md) — why Podman is the default
 - [Container Rules](../CLAUDE/ContainerRules.md) — agent rules, version bumps, the retired ctrl+z patch

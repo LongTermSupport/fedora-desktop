@@ -379,7 +379,7 @@ func (e *Engine) sendFailed(ctx context.Context, h *held, entry state.Sending, u
 	if me, ok := errors.AsType[*matrix.Error](err); ok && !me.Transient() {
 		var s *sendHold
 		if doErr := e.do(ctx, func() {
-			s = e.dropSend(h, entry, sendResult{err: exits.New(exits.CodeInternal, &h.id, msgServerRefused)},
+			s = e.dropSend(h, entry, sendResult{err: serverRefused(h.id, me)},
 				fmt.Sprintf("the homeserver refused a %s, which is not posted: %v", entry.Kind, me))
 		}); doErr != nil {
 			return nil
@@ -420,7 +420,7 @@ func (e *Engine) refuseWaiting(h *held, refused error) {
 // later), expired pings pruned; then
 // the TIMEOUT timer re-armed and the waiting op answered with id. On the state goroutine.
 func (e *Engine) recordPosted(t paths.TeamID, entry state.Sending, id string, sentMS int64) error {
-	var pruned []string
+	var pruned, pushed []string
 	now := e.cfg.Clock.WallMS()
 	if err := e.changeLocked(t, func(_ *held, s *state.Store) (bool, error) {
 		i := sendingIndex(s, entry.Txn)
@@ -432,6 +432,7 @@ func (e *Engine) recordPosted(t paths.TeamID, entry state.Sending, id string, se
 		case proto.PurposeMain:
 			// Only main's events bound a recovery's search (n3d-D4).
 			s.Outbox.LastSent = &id
+			pushed = trackSent(s, entry, id, sentMS)
 		case proto.PurposeQuestions:
 			// Posted and not yet echoed until the write that folds it (QX3).
 			s.Outbox.QuestionsUnechoed = &id
@@ -451,12 +452,39 @@ func (e *Engine) recordPosted(t paths.TeamID, entry state.Sending, id string, se
 	}
 	h := e.teams[t]
 	h.forget(pruned)
+	for _, old := range pushed {
+		e.logf("team %s: send %s, still waiting on a receipt, left the sent list for a newer send; status no longer shows it", t, old)
+	}
 	if entry.Room == proto.PurposeQuestions && h.team != nil {
 		h.team.QuestionPosted(entry.Txn, id)
 	}
 	e.arm()
 	e.answer(h, entry.Txn, sendResult{id: id})
 	return nil
+}
+
+// trackSent adds a posted text or ping in main to s's sent list (Plan 00267 C5), a row per
+// member it names: a human posts no receipt, and this member owes itself none. It is the open
+// sends the list pushed out.
+func trackSent(s *state.Store, entry state.Sending, id string, sentMS int64) []string {
+	if entry.Kind != state.SendText && entry.Kind != state.SendPing {
+		return nil
+	}
+	content, err := proto.Parse(entry.Content)
+	if err != nil {
+		return nil
+	}
+	server := paths.ServerName(s.Team)
+	var to []string
+	for _, u := range proto.RawAddressees(content) {
+		if _, agent := proto.AgentHandle(u, server); agent && u != s.UserID {
+			to = append(to, u)
+		}
+	}
+	if len(to) == 0 {
+		return nil
+	}
+	return s.AddSent(id, to, sentMS)
 }
 
 // ownSend is a posted send as the resolver's own-sends map holds it (SY4a): the flags the

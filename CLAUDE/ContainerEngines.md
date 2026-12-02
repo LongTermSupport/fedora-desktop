@@ -38,7 +38,6 @@ coexist cleanly — different sockets, different storage, different networking s
 ### What uses Podman in this repo
 
 - **CCY (`claude-yolo`)** — the main daily-driver container
-- **Claude devtools** (`play-claude-devtools.yml`)
 - Any new container work should default here
 
 ### Rules of thumb

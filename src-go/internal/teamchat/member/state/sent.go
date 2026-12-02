@@ -1,0 +1,200 @@
+package state
+
+import (
+	"cmp"
+	"slices"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+)
+
+// The sent list (Plan 00267 C5): a row per addressee of each item this member sent in main, an
+// event id, a user id of A4's 128 bytes, the longest state and reason, and two times.
+const (
+	capSent  = 1024
+	sizeSent = 320
+)
+
+// Sent is one addressee To of item ID this member sent at AtMS (Plan 00267 C5): the latest
+// receipt its addressee posted, State "" while none was heard, with its reason and time, and
+// whether the session has read it (`teamchat status`, or a delivery's status section).
+type Sent struct {
+	ID      string `json:"id"`
+	To      string `json:"to"`
+	AtMS    int64  `json:"at_ms"`
+	State   string `json:"state"`
+	Reason  string `json:"reason"`
+	StateMS int64  `json:"state_ms"`
+	Fetched bool   `json:"fetched"`
+}
+
+// Heard is a receipt this member read in the reports room: item Of's addressee From reached
+// State (with Reason) at AtMS.
+type Heard struct {
+	Of     string
+	From   string
+	State  string
+	Reason string
+	AtMS   int64
+}
+
+// Terminal is whether a receipt state ends an item for its addressee: delivered, bounced or
+// recorded; held is the interim.
+func Terminal(state string) bool {
+	return state == proto.ReceiptDelivered || state == proto.ReceiptBounced || state == proto.ReceiptRecorded
+}
+
+// Open is whether the row still waits on a terminal receipt.
+func (r Sent) Open() bool { return !Terminal(r.State) }
+
+// AddSent tracks item id, sent at atMS, once per distinct addressee; an item tracked already is
+// left as it is. Past the cap whole items go, oldest first, an item every addressee closed
+// before any still open; it is the ids of the open items pushed out.
+func (s *Store) AddSent(id string, to []string, atMS int64) []string {
+	if slices.ContainsFunc(s.Sent, func(r Sent) bool { return r.ID == id }) {
+		return nil
+	}
+	for _, t := range to {
+		if !slices.ContainsFunc(s.Sent, func(r Sent) bool { return r.ID == id && r.To == t }) {
+			s.Sent = append(s.Sent, Sent{ID: id, To: t, AtMS: atMS})
+		}
+	}
+	var out []string
+	for len(s.Sent) > capSent {
+		victim, open := s.oldestSent(id)
+		if open {
+			out = append(out, victim)
+		}
+		s.Sent = slices.DeleteFunc(s.Sent, func(r Sent) bool { return r.ID == victim })
+	}
+	return out
+}
+
+// oldestSent is the item AddSent pushes out, never keep: the oldest closed item, else the oldest
+// item; and whether it is still open.
+func (s *Store) oldestSent(keep string) (string, bool) {
+	open := map[string]bool{}
+	var order []string
+	for _, r := range s.Sent {
+		if _, seen := open[r.ID]; !seen {
+			order = append(order, r.ID)
+		}
+		open[r.ID] = open[r.ID] || r.Open()
+	}
+	order = slices.DeleteFunc(order, func(id string) bool { return id == keep })
+	for _, id := range order {
+		if !open[id] {
+			return id, false
+		}
+	}
+	return order[0], true
+}
+
+// SentOf is item id's rows, in the order its addressees were named.
+func (s *Store) SentOf(id string) []Sent {
+	var out []Sent
+	for _, r := range s.Sent {
+		if r.ID == id {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// OpenSent is every row still waiting on a terminal receipt, oldest item first.
+func (s *Store) OpenSent() []Sent {
+	var out []Sent
+	for _, r := range s.Sent {
+		if r.Open() {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// Hear moves the row of h's item and addressee to h, when h is later than the receipt it holds
+// (on the same time, a terminal state over held); the row is then not yet fetched. A receipt of
+// an item or addressee not tracked, or one malformed, changes nothing. It is whether it did.
+func (s *Store) Hear(h Heard) bool {
+	if !proto.ValidEventID(h.Of) || !validMS(h.AtMS) || !owedReason(h.State, h.Reason) {
+		return false
+	}
+	i := slices.IndexFunc(s.Sent, func(r Sent) bool { return r.ID == h.Of && r.To == h.From })
+	if i < 0 {
+		return false
+	}
+	r := &s.Sent[i]
+	later := r.State == "" || h.AtMS > r.StateMS || h.AtMS == r.StateMS && Terminal(h.State) && !Terminal(r.State)
+	if !later || r.State == h.State && r.Reason == h.Reason {
+		return false
+	}
+	r.State, r.Reason, r.StateMS, r.Fetched = h.State, h.Reason, h.AtMS, false
+	return true
+}
+
+// MarkFetched marks every row of item id that holds a receipt fetched; whether any changed.
+func (s *Store) MarkFetched(id string) bool {
+	changed := false
+	for i := range s.Sent {
+		if r := &s.Sent[i]; r.ID == id && r.State != "" && !r.Fetched {
+			r.Fetched, changed = true, true
+		}
+	}
+	return changed
+}
+
+// SentKey is a row exactly as a delivery carried it (Plan 00267 Task 7.2): its item and
+// addressee, and the receipt it held then, so a row moved to a later receipt since is not it.
+type SentKey struct {
+	ID    string `json:"id"`
+	To    string `json:"to"`
+	State string `json:"state"`
+	AtMS  int64  `json:"at_ms"`
+}
+
+// KeyOf is r's key as it is now.
+func KeyOf(r Sent) SentKey { return SentKey{ID: r.ID, To: r.To, State: r.State, AtMS: r.StateMS} }
+
+// Unfetched is every row holding a receipt the session has not read, oldest receipt first:
+// what rides in its next delivery's STATUS section (Plan 00267 Task 7.2).
+func (s *Store) Unfetched() []Sent {
+	var out []Sent
+	for _, r := range s.Sent {
+		if r.State != "" && !r.Fetched {
+			out = append(out, r)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Sent) int { return cmp.Compare(a.StateMS, b.StateMS) })
+	return out
+}
+
+// MarkRowsFetched marks fetched each row whose key is one of keys, as it is now; whether any
+// changed.
+func (s *Store) MarkRowsFetched(keys []SentKey) bool {
+	changed := false
+	for i := range s.Sent {
+		if r := &s.Sent[i]; !r.Fetched && r.State != "" && slices.Contains(keys, KeyOf(*r)) {
+			r.Fetched, changed = true, true
+		}
+	}
+	return changed
+}
+
+// checkRows holds an awaiting entry's rows well formed: each a row's key with a receipt, once.
+func checkRows(c *rules, rows []SentKey, server string) {
+	for i, k := range rows {
+		c.need(proto.ValidEventID(k.ID) && validUser(k.To, server) && slices.Contains(proto.ReceiptStates, k.State) && validMS(k.AtMS) &&
+			!slices.ContainsFunc(rows[:i], func(x SentKey) bool { return x.ID == k.ID && x.To == k.To }),
+			"an awaiting entry's rows are not distinct rows of the sent list with a receipt")
+	}
+}
+
+// checkSent holds the sent list well formed: each row's item, addressee and time, no receipt
+// (no reason, time or fetch) or a receipt with the reason its state takes, each pair once.
+func (s *Store) checkSent(c *rules, server string) {
+	for i, r := range s.Sent {
+		none := r.State == "" && r.Reason == "" && r.StateMS == 0 && !r.Fetched
+		heard := r.State != "" && owedReason(r.State, r.Reason) && validMS(r.StateMS)
+		c.need(proto.ValidEventID(r.ID) && validUser(r.To, server) && validMS(r.AtMS) && (none || heard), "a sent entry is not well formed")
+		c.need(!slices.ContainsFunc(s.Sent[:i], func(x Sent) bool { return x.ID == r.ID && x.To == r.To }), "the sent list holds an addressee of an item twice")
+	}
+}

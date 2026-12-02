@@ -666,9 +666,23 @@ for tool in podman ssh ssh-add; do
     chmod 755 "$stub_bin/$tool"
 done
 
+# The launcher runs as play-claude-yolo.yml installs it: the Go front, built here, as
+# claude-yolo, this checkout's launcher beside it as claude-yolo.bash, and its lib/. Run by its
+# source path, its sibling claude-yolo would be the launcher itself, which refuses to ask itself
+# its first question (issue #478). The same front reads the saved launch choices below.
+mkdir -p "$work/front" "$work/front-fails"
+front_build=$(go -C "$REPO_ROOT/src-go" build -trimpath -buildvcs=false -o "$work/front/claude-yolo" ./cmd/claude-yolo 2>&1)
+check "the Go front builds" "" "$front_build"
+cp -r "$LIB_DIR" "$work/front/lib"
+cp "$LAUNCHER" "$work/front/claude-yolo.bash"
+INSTALLED_LAUNCHER="$work/front/claude-yolo.bash"
+check "the installed launcher's sibling claude-yolo is the front, not itself" "no" \
+    "$([ "$work/front/claude-yolo" -ef "$INSTALLED_LAUNCHER" ] && echo yes || echo no)"
+
 RC=0
-# run_ccy <with-bus|teams-only|no-bus> <args...>: the launcher in the throwaway repository,
-# stderr in ccy.err, its exit code in RC. teams-only has ccy-teams but no agent-bus.
+# run_ccy <with-bus|teams-only|no-bus> <args...>: the installed launcher in the throwaway
+# repository, stderr in ccy.err, its exit code in RC (124 if it ran past the timeout, as a
+# launch that asks itself would). teams-only has ccy-teams but no agent-bus.
 run_ccy() {
     local path="$stub_bin:/usr/bin:/bin"
     [ "$1" = with-bus ] && path="$bus_bin:$path"
@@ -679,7 +693,7 @@ run_ccy() {
     RC=0
     (cd "$repo" && env HOME="$home" PATH="$path" CCY_CONTAINER_ENGINE=podman TERM=dumb XDG_RUNTIME_DIR="$work/run" \
         GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        bash "$installed/claude-yolo.bash" "$@" </dev/null >"$work/ccy.out" 2>"$work/ccy.err") || RC=$?
+        timeout -k 5 60 bash "$INSTALLED_LAUNCHER" "$@" </dev/null >"$work/ccy.out" 2>"$work/ccy.err") || RC=$?
 }
 nothing_ran() {
     if [ "$(bus_calls)" = none ] && ! grep -q '^podman run\|^ssh' "$work/tools.log"; then echo yes; else echo no; fi
@@ -693,7 +707,7 @@ for bare in "--headless --teams" "--teams --headless" "--teams= --headless" "--h
     # shellcheck disable=SC2086  # the words are the case
     run_ccy with-bus $bare
     check "bare '$bare', nobody to choose: 64" "64" "$RC"
-    check "  it says why: choosing a team needs a terminal, name the seat" "yes" "$(has 'needs a terminal: name the seat instead, --teams <seat>@<team>' "$work/ccy.err")"
+    check "  it says why: choosing a team needs a terminal, name the team" "yes" "$(has 'needs a terminal: run it at a terminal, or name the team, --teams <team>' "$work/ccy.err")"
     check "  only the check ran, on the empty list, and no chooser" "seat check  --resolved" "$(bus_calls)"
 done
 FAKE_CHOOSE_TEAMS_RC=1 run_ccy with-bus --teams dev1@team-a --headless
@@ -744,9 +758,14 @@ check "  which is the one after the parsing" "yes" "$(has "--headless flag requi
 check "  seat check got the list as given, and take was not called yet" \
     "seat check  dev1@team-a , qa2@team-b --resolved|ccy-teams internal seat-resume --relaunch= dev1@team-a,qa2@team-b --given= dev1@team-a , qa2@team-b" "$(bus_calls)"
 
+# Plan 00265 R90: a team alone with nobody to ask still goes to the chooser, told so; it takes
+# the seat this checkout worked in, and refuses (64) only a genuine choice.
 run_ccy with-bus --headless --prompt go --teams team-a
-check "a team alone with nobody to choose (headless): refused, 64" "64" "$RC"
-check "  nothing but the check ran, and no chooser" "seat check team-a --resolved" "$(bus_calls)"
+check "a team alone with nobody to choose (headless): the chooser is told nobody is there, its seat checked" \
+    "ccy-teams choose-teams --type=podman --attended=false team-a|seat check 2@team-a --resolved" \
+    "$(bus_calls | cut -d'|' -f1-2)"
+FAKE_CHOOSE_TEAMS_RC=64 run_ccy with-bus --headless --prompt go --teams team-a
+check "  the chooser refusing a genuine choice is the launch's 64" "64" "$RC"
 check "  no SSH, engine or token work" "yes" "$(no_session_tools)"
 
 run_ccy with-bus --headless
@@ -761,15 +780,12 @@ echo "=== headless Quick Launch: the saved choices, never the prompt ==="
 awk '/^load_launch_config\(\) \{$/ {p=1} p {print} p && /^}$/ {exit}' "$LAUNCHER" >"$work/quick.bash"
 awk '/^# Try to load previous launch configuration/ {p=1} /^# A headless launch never unlocks an SSH key/ {exit} p' \
     "$LAUNCHER" >>"$work/quick.bash"
-check "the Quick Launch block was found" "yes" "$(has 'load_launch_config ".claude/ccy"' "$work/quick.bash")"
+check "the Quick Launch block was found" "yes" "$(has 'if load_launch_config; then' "$work/quick.bash")"
 proj="$work/proj"
 mkdir -p "$proj/.claude/ccy"
 # The saved file is read by the Go front beside the launcher (--read-launch-config, F16): the
-# real one, built here, in QUICK_FRONT_DIR (a case may point it at a stand-in).
-mkdir -p "$work/front" "$work/front-fails"
+# real one, built above, in QUICK_FRONT_DIR (a case may point it at a stand-in).
 export QUICK_FRONT_DIR="$work/front"
-front_build=$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false -o "$work/front/claude-yolo" ./cmd/claude-yolo 2>&1)
-check "the Go front builds" "" "$front_build"
 # A front that cannot read the file, as for a permissions or read error (which root, running
 # this suite in ccy, cannot be given on a regular file).
 printf '#!/bin/bash\necho "ccy: cannot read the saved launch configuration %s: permission denied" >&2\nexit 1\n' \
@@ -796,6 +812,7 @@ quick() {
         }
         ccy_launch_teams() { printf "%s\n" "$TEAMS_LIST" >"$TEAMS_LOG"; CCY_SEATS="$TEAMS_LIST"; }
         ccy_nobody_to_ask() { [ "${QUICK_NOBODY:-false}" = true ]; }
+        ccy_launch_unattended() { [ "$HEADLESS_MODE" = true ] || ccy_nobody_to_ask || [ "$SESSION_RESTORE" = true ]; }
         ccy-teams() {
             if [ "$1" = describe-seats ]; then printf "%s%s%s\n" "$3" "${4:-none}" "${4:+ (worker)}"; return 0; fi
             printf "%s\n" "$*" >>"$TEAMS_REC"; return "${FAKE_RECORD_RC:-0}"
@@ -836,11 +853,17 @@ recorded_after() {
     quick "$@" >/dev/null
     if [ -s "$TEAMS_REC" ]; then paste -sd'|' "$TEAMS_REC"; else echo none; fi
 }
-# save <token> <keys> <network> [teams]: a format-2 file, as the launcher writes it.
+# save_text <token> <keys> <network> [teams]: a format-2 file's text, as the launcher writes it.
+save_text() {
+    printf 'SAVED_CONFIG_VERSION=2\nSAVED_CCY_VERSION="9.9.9"\nSAVED_CCY_HASH="h"\nLAST_TOKEN="%s"\nLAST_SSH_KEYS="%s"\nLAST_NETWORK="%s"\nLAST_TEAMS="%s"\n' \
+        "$1" "$2" "$3" "${4:-}"
+}
+# save <token> <keys> <network> [teams]: the file written through the front, as the launcher
+# writes it, so it is the pinned content a launch nobody attends takes (Plan 00266 K5).
 save() {
     : >"$PROMPT_LOG"
-    printf 'SAVED_CONFIG_VERSION=2\nSAVED_CCY_VERSION="9.9.9"\nSAVED_CCY_HASH="h"\nLAST_TOKEN="%s"\nLAST_SSH_KEYS="%s"\nLAST_NETWORK="%s"\nLAST_TEAMS="%s"\n' \
-        "$1" "$2" "$3" "${4:-}" >"$proj/.claude/ccy/.last-launch.conf"
+    save_text "$@" | "$work/front/claude-yolo" --write-launch-config "$proj" ||
+        { echo "FATAL: the front did not save the launch choices" >&2; exit 1; }
 }
 # teams_after <quick output args...>: whether the team launch ran, for what list, and the
 # arguments a restart would replay.
@@ -878,6 +901,24 @@ rm -f "$proj/.claude/ccy/.last-launch.conf"
 check "headless with no saved choices: refused, no prompt" "yes" \
     "$(grep -q 'rc=1 prompt=no' <<<"$(quick true)" && echo yes || echo no)"
 check "  it says how to launch instead" "yes" "$(has "--token" "$work/quick.err")"
+: >"$PROMPT_LOG"
+# The hazard: a container rewrote the saved choices (another key, its own network). A launch
+# nobody attends refuses them, naming the file and the verb that approves it. An attended one
+# shows them at a terminal and asks, default no, before the Quick Launch offer (Plan 00266
+# review finding 8; the front's own tests drive that question); with no terminal on its stdin
+# and stderr, as here, the front refuses them as for a launch nobody attends, and the launcher
+# asks each choice instead of offering them.
+save personal /keys/id_a proj_net
+save_text personal /home/u/.ssh/id_other evil_net >"$proj/.claude/ccy/.last-launch.conf"
+check "headless, choices ccy did not write: refused, no prompt" "yes" \
+    "$(grep -q 'rc=1 prompt=no' <<<"$(quick true)" && echo yes || echo no)"
+check "  it names the file and the approve verb" "yes yes" \
+    "$(has "$proj/.claude/ccy/.last-launch.conf" "$work/quick.err") $(has "ccy-teams approve last-launch $proj" "$work/quick.err")"
+: >"$PROMPT_LOG"
+check "  interactive with no terminal to ask at: the choices are not taken" "no" \
+    "$(grep -q 'id_other\|evil_net' <<<"$(quick false)" && echo yes || echo no)"
+check "  it names the approve verb, and asks each choice instead" "yes yes" \
+    "$(has "ccy-teams approve last-launch $proj" "$work/quick.err") $(has "Reconfiguring" "$work/quick.err")"
 : >"$PROMPT_LOG"
 check "headless with a launch-choice flag: the block is not entered" \
     "token= keys= no_ssh=true net= no_net=false rc=0 prompt=no" "$(quick true --no-ssh)"
@@ -1035,7 +1076,8 @@ save_as() {
         [ -z "$1" ] || printf '%s\n' "$1"
         printf 'SAVED_CCY_VERSION="%s"\nSAVED_CCY_HASH="%s"\n' "$2" "$3"
         printf '%s\n' 'LAST_TOKEN="personal"' 'LAST_SSH_KEYS="/keys/id_a"' 'LAST_NETWORK="proj_net"' 'LAST_TEAMS=""'
-    } | grep -v "^${4:-NOTHING}=" >"$conf"
+    } | grep -v "^${4:-NOTHING}=" | "$work/front/claude-yolo" --write-launch-config "$proj" ||
+        { echo "FATAL: the front did not save the launch choices" >&2; exit 1; }
 }
 kept_choices="token=personal keys=/keys/id_a no_ssh=false net=proj_net no_net=false rc=0 prompt=no"
 refused="rc=1 prompt=no"
@@ -1053,19 +1095,19 @@ check "same version, another hash (an unbumped change): warned, choices kept" "$
 check "  the warning names the developer error" "yes" "$(has "without version bump" "$work/quick.err")"
 
 save_as SAVED_CONFIG_VERSION=3 9.9.9 h
-check "another format: discarded, so headless is refused" "$refused" "$(quick true | grep -o 'rc=.*')"
-check "  the file is removed" "removed" "$(file_left)"
+check "another format: not taken, so headless is refused" "$refused" "$(quick true | grep -o 'rc=.*')"
+check "  the file is kept, for this launch's own save to replace" "kept" "$(file_left)"
 check "  the discard names the format" "yes" "$(has "format" "$work/quick.err")"
 save_as "" 3.80.0 old
-check "no format line: discarded" "$refused removed" "$(quick true | grep -o 'rc=.*') $(file_left)"
+check "no format line: not taken" "$refused kept" "$(quick true | grep -o 'rc=.*') $(file_left)"
 save_as SAVED_CONFIG_VERSION=2 3.80.0 old LAST_NETWORK
-check "a format-2 file missing a key: discarded" "$refused removed" "$(quick true | grep -o 'rc=.*') $(file_left)"
+check "a format-2 file missing a key: not taken" "$refused kept" "$(quick true | grep -o 'rc=.*') $(file_left)"
 check "  it names the missing key" "yes" "$(has "LAST_NETWORK" "$work/quick.err")"
 save_as SAVED_CONFIG_VERSION=2 3.80.0 old LAST_TEAMS
-check "a format-2 file without LAST_TEAMS: discarded" "$refused removed" "$(quick true | grep -o 'rc=.*') $(file_left)"
+check "a format-2 file without LAST_TEAMS: not taken" "$refused kept" "$(quick true | grep -o 'rc=.*') $(file_left)"
 check "  it names the missing key" "yes" "$(has "LAST_TEAMS" "$work/quick.err")"
 save_as SAVED_CONFIG_VERSION=2 3.80.0 old LAST_TOKEN
-check "a missing key is not filled from the environment" "$refused removed" \
+check "a missing key is not filled from the environment" "$refused kept" \
     "$(LAST_TOKEN=leaked quick true | grep -o 'rc=.*') $(file_left)"
 
 echo "=== a saved file that does not read is kept, never deleted on a guess ==="
@@ -1135,7 +1177,7 @@ insulate_line=$(grep -n -F "ccy_token_handoff_insulate \"\$PROJECT_NAME\"" "$LAU
 check "the canonical list replaces the given one before tmux records the session" "yes" \
     "$([ -n "$rewrite_line" ] && [ -n "$insulate_line" ] && [ "$rewrite_line" -lt "$insulate_line" ] \
         && echo yes || echo no)"
-choose_call="ccy-teams choose-teams --type=podman \"\$TEAMS_LIST\""
+choose_call="ccy-teams choose-teams --type=podman \"--attended=\$attended\" \"\$TEAMS_LIST\""
 choose_line=$(grep -n -F "$choose_call" "$LAUNCHER" | cut -d: -f1)
 check "the chooser runs once, before the rewrite (so the chosen seat is what is replayed)" "yes" \
     "$([ "$(grep -c -F "$choose_call" "$LAUNCHER")" = 1 ] && [ -n "$rewrite_line" ] \
@@ -1143,9 +1185,11 @@ check "the chooser runs once, before the rewrite (so the chosen seat is what is 
 check "the launcher keeps no chooser logic of its own: no for-checkout, no resolve loop" "0" \
     "$(cat "$LAUNCHER" "$LIB_DIR/agent-bus-seats.bash" | grep -c -E 'for-checkout|ccy_seats_resolve|choose-seat' || true)"
 # The chooser is asked, attended, for a bare --teams and for a team named alone, never for a
-# list that already names every seat (so a saved Quick Launch list needs no ccy-teams).
+# list that already names every seat (so a saved Quick Launch list needs no ccy-teams). With
+# nobody to ask it is still asked for a team alone, told so, and takes a clear seat (Plan
+# 00265 R90); a bare --teams then goes to the seat check, which refuses it.
 needs_chooser() {
-    local TEAMS_LIST="$1" attended=true cond
+    local TEAMS_LIST="$1" attended="${2:-true}" cond
     cond=$(grep -F 'TEAMS_LIST" =~ ,[^@,]+' "$LAUNCHER")
     [ -n "$cond" ] || { echo missing; return; }
     : "$TEAMS_LIST" "$attended" # read by the condition eval'd below
@@ -1155,6 +1199,8 @@ check "a bare --teams asks the chooser" "yes" "$(needs_chooser '')"
 check "a team alone asks it" "yes" "$(needs_chooser 'team-a')"
 check "  and so does a team alone among seats" "yes" "$(needs_chooser '1@team-a, team-b')"
 check "a list naming every seat does not" "no" "$(needs_chooser '1@team-a,qa2@team-b')"
+check "with nobody to ask a team alone still asks it" "yes" "$(needs_chooser 'team-a' false)"
+check "  but a bare --teams does not" "no" "$(needs_chooser '' false)"
 check "a restore, a restart, headless and no terminal count as nobody to choose" "yes" \
     "$(grep -qF '|| attended=true' <<<"$(grep -A2 '^    ccy_nobody_to_ask || \[ ! -t 2 \]' "$LAUNCHER" | tr '\n' ' ' | grep -F 'ccy_nobody_to_ask' \
         | grep -F 'CCY_SESSION_RESTORE' | grep -F 'CCY_RESTART_RELAUNCH_SESSION')" && echo yes || echo no)"

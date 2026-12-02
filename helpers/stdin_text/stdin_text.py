@@ -41,15 +41,26 @@ def _descriptor(stream: IO[AnyStr]) -> int | None:
         return None
 
 
+def notice(*, terminal: bool, give_up_s: float | None) -> str:
+    """The waiting notice's words (Plan 00265 R83): only a terminal is told how to end the input;
+    a pipe or file, whose producer may only be slow, is told when the read refuses or that it
+    waits for the end. The same words as src-go/internal/stdinread's."""
+    if terminal:
+        return "waiting for input on stdin, which has not ended; type it, or end it (ctrl-D, or < /dev/null for none)"
+    if give_up_s is not None:
+        return f"waiting for input on stdin, a pipe or file that has not ended; refused if nothing arrives within {give_up_s:g} s"
+    return "waiting for input on stdin, a pipe or file that has not ended; the read goes on until it ends"
+
+
 def _await(stream: IO[AnyStr], *, prog: str, err: TextIO, give_up_s: float | None,
            refuse_terminal: bool, wait: Wait) -> None:
-    if refuse_terminal and stream.isatty():
+    terminal = stream.isatty()
+    if refuse_terminal and terminal:
         raise NoInput("stdin is a terminal; give the input with a pipe or a file (< FILE)")
     fd = _descriptor(stream)
     if fd is None or wait(fd, NOTICE_AFTER_S):
         return
-    err.write(f"{prog}: waiting for input on stdin, which has not ended; pipe it in, "
-              "or end it (ctrl-D, or < /dev/null for none)\n")
+    err.write(f"{prog}: {notice(terminal=terminal, give_up_s=give_up_s)}\n")
     err.flush()
     if give_up_s is not None and not wait(fd, max(give_up_s - NOTICE_AFTER_S, 0.0)):
         raise NoInput(f"no input arrived on stdin within {give_up_s:g} s")

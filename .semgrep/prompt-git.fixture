@@ -1,0 +1,40 @@
+# Fixture for .semgrep/prompt-git.yml (the gate's self-test). Each "ruleid" line marks the line
+# below it as a finding; each "ok" line marks the line below it as clean.
+
+# --- bash-git-prompt sourced with nothing after it: the ~/.bashrc block as it was ---
+
+# ruleid: host-prompt-git-unhardened
+          source ~/.bash-git-prompt/gitprompt.sh
+          function async_run() {
+            { git-prompt-fetch > ~/.cache/git-prompt-fetch.log 2>&1; } &
+          }
+
+# ruleid: host-prompt-git-unhardened
+. "$HOME/.bash-git-prompt/gitprompt.sh"
+
+# ruleid: host-prompt-git-unhardened
+source ~/.bash-git-prompt/gitprompt.sh
+# a comment between them is not the hook
+source /var/local/git-prompt-hardened.bash
+
+# --- the hook on the next line: clean ---
+
+# ok: host-prompt-git-unhardened
+          source ~/.bash-git-prompt/gitprompt.sh
+          source /var/local/git-prompt-hardened.bash
+
+# --- git's own prompt helper, and a PS1 that runs git ---
+
+# ruleid: host-prompt-git-unhardened
+PS1='\u@\h \w$(__git_ps1 " (%s)")\$ '
+# ruleid: host-prompt-git-unhardened
+export PS1="\w \$(git branch --show-current) \$ "
+# ruleid: host-prompt-git-unhardened
+PS1='\w `git rev-parse --abbrev-ref HEAD` $ '
+
+# --- a PS1 that runs a git-named program that is not git, and a comment: clean ---
+
+# ok: host-prompt-git-unhardened
+export PS1='$(screenSession)$(yellow "$(git-fetch-age)")\n '
+# ok: host-prompt-git-unhardened
+# __git_ps1 is git's prompt helper, which this project does not use

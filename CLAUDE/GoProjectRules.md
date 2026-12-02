@@ -33,75 +33,88 @@ and the per-rule pages are not written; this catalogue stands in for them.
 
 ## The rules
 
-| Rule                               | Defect class                                                                                                                                                                                                                   | Found in                                                                                                                                                                                                                |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `project_seam_exec`                | a process started outside the runner, so no fake sees it                                                                                                                                                                       | `teams`: `syscall.Exec` in the launcher hand-over                                                                                                                                                                       |
-| `project_seam_commands`            | a program run outside the package that owns it, or a command the rule cannot judge (run-time name, hidden wrapper argv, shell `-c`)                                                                                            | `sessions`: `systemctl reboot`; `teams`: the take-down heading via `gum style`                                                                                                                                          |
-| `project_tmux_targets`             | a tmux `-t` target in the wrong form for its command (fedora-desktop#69)                                                                                                                                                       | the bash library, before the port                                                                                                                                                                                       |
-| `project_testclock`                | wall-clock reads in tests (date-dependent tests failed in the hour after midnight)                                                                                                                                             | `transcript` and `sessprobe` tests: 23 `time.Now()` fixtures                                                                                                                                                            |
-| `project_waitdelay`                | a function that sets `exec.Cmd.WaitDelay` and never names `exec.ErrWaitDelay`, so a finished command's output is dropped                                                                                                       | `qa/internal/proc`: bug B25 of the qa-all port                                                                                                                                                                          |
-| `project_package_tests`            | a package with no `_test.go` file, whose code the module-wide coverage floor can hide behind the rest of the module                                                                                                            | the old Go gate's every-package-has-tests check, kept when go-qa-ci replaced it                                                                                                                                         |
-| `project_homeabbrev`               | a hand-rolled `~` home abbreviation (a bare prefix replace turned `/home/<user>X` into `~X`)                                                                                                                                   | `teams` tests: `strings.Replace(..., "~", 1)` twice                                                                                                                                                                     |
-| `project_hidden_bindings`          | an action reachable only by a key, with no visible, named choice for it (also in shell fzf and Python Textual: `qa-hidden-bindings.bash`)                                                                                      | `teams` picker: Ctrl-A/X/O on Running sessions; `ccy-sessions`: Ctrl-T/X/N                                                                                                                                              |
-| `project_lifecycle_turn`           | a member's lifecycle notice decided from a read of main and posted outside the team's turn, so another post of the run can come between                                                                                        | teamchat `ends`: `back` posted after the run's own `disconnected` (Plan 00209)                                                                                                                                          |
-| `project_keeper_log_barrier`       | a keeper test reading keeper.log past the harness's turn-aware reader, so a wait on a line releases before its turn has done the rest                                                                                          | teamchat `keeper`: `TestOwedNotice` saw the seat held after its line (Plan 00209)                                                                                                                                       |
-| `project_fakeclock_count`          | a test that judges a fake clock's timers by the number armed, which a timer it did not mean changes: a wait advances too early, an assertion lies                                                                              | `link` tests: `TestAnOpBeforeThePIDIsNotAnswered` hung; `engine` TIMEOUT tests at a merge                                                                                                                               |
-| `project_goroutine_end`            | a goroutine that signals no end, so no owner can wait for it, and a stop missed on one path leaks it for the life of the process                                                                                               | `link`: `go l.read()`, about 145 control readers left blocked in one test binary                                                                                                                                        |
-| `project_rawconn_probe`            | a RawConn readiness callback that answers without testing its descriptor, so readiness the poller saw and Read reset is missed and the wait never ends                                                                         | `link`: the pidfd watch never saw a keeper that died before the watch first ran                                                                                                                                         |
-| `project_leakcheck_once`           | a second `leakcheck.Check` on one test, which judges before the cleanups registered between the two run and reports a world they stop as a leak                                                                                | `engine`: `TestLiveNeedsEveryFact`'s second world reported the first's transcript watcher                                                                                                                               |
-| `project_refusal_kind`             | a declare.py refusal recovered by its type and never by its kind, so a refusal of the host_vars file is asked again as if the answer were wrong                                                                                | `teams lxc-add`: "entries 5 and 6 both declare" asked three times (Plan 00201)                                                                                                                                          |
-| `project_realtime_bound`           | a bound on real time that a test can shorten, which then races the step the test asserts; a test that passes when a real timer fires                                                                                           | teamchat `host/lxc`: 1 of 4 probes reached the fake hang before a 20 ms bound (Plan 00209)                                                                                                                              |
-| `project_esc_joined`               | a screen that loses an Esc typed just before another key, which arrives as that key with Alt (also in shell fzf: `qa-hidden-bindings.bash`)                                                                                    | `teams` row menu: Esc then Down left the menu open and moved its cursor (Plan 00177)                                                                                                                                    |
-| `project_duration_overflow`        | a `time.Duration` built from a number with no bound that keeps it inside int64 nanoseconds, so a large input comes out negative                                                                                                | `vmtest prune-runs --older-than 200000` pruned every failed run (Plan 00192 Task 3.10)                                                                                                                                  |
-| `project_command_failure_dropped`  | a command's failure only tested, never carried, so the person sees a guessed cause                                                                                                                                             | `ccy --token-usage`: any curl failure was "could not reach the API" for 15 minutes (Plan 00191 Task 4.9)                                                                                                                |
-| `project_self_erasing_clipboard`   | a secret kept short-lived by a clipboard meant to erase itself after a paste, or text promising it (also in shell: `bash-self-erasing-clipboard`)                                                                              | `teams` login: `wl-copy --paste-once`, and "for one paste" (Plan 00201 Task 2.12)                                                                                                                                       |
-| `project_liveness_word`            | a status word read as running ("active", "online", "listening", "alive") spelled where no live source decides it                                                                                                               | `teams` board: every member not parked shown green "active" (Plan 00177)                                                                                                                                                |
-| `project_agent_branch`             | a teamchat branch on the run's launch value outside the agent seam, so a second agent program is a refactor of every comparison and not an adapter                                                                             | teamchat `keeper` and `link`: the launch comparisons the agent seam replaced (Plan 00209)                                                                                                                               |
-| `project_transport_home`           | a teamchat `http.Transport` or `tls.Config` built outside package matrix, so a second place decides whom a client trusts and which name it verifies                                                                            | teamchat `hostnet` probe and `forge`: each built its own transport (Plan 00246 Task 8.8)                                                                                                                                |
-| `project_hostname_read`            | a teamchat read of the machine's hostname (a call, or a constant naming its variable or file) or of an address's name, so a hostname can reach a handle's site                                                                 | teamchat `guestfacts`: the guest's `HOOKS_DAEMON_HOSTNAME` read into a site (Plan 00246 Task 8.8, X25)                                                                                                                  |
-| `project_problem_error_text`       | an error's own text in a teamchat status problem, which the record refuses past 512 bytes or with a control character, losing the team's whole record                                                                          | teamchat `health`: the leaf renewal's first draft put the CA's long refusal in a problem, and the record was not written (Plan 00246 Task 8.8, X31)                                                                     |
-| `project_test_chown`               | a test that gives a file to another user, which needs root: it passes in an agent container and fails for CI's unprivileged user                                                                                               | the first CI run of the Go tests: `homefs`, `proof`, `bundle`, `state`, `host/lxc` (Plan 00246)                                                                                                                         |
-| `project_listing_order`            | a test that asserts the order of a directory listing nothing sorted, which is the filesystem's: it passes on one machine and fails on a CI runner                                                                              | teamchat `restore`: `TestOSReadDir` expected `[2 5]` and CI listed `[5 2]` (fedora-desktop#140)                                                                                                                         |
-| `project_test_spin`                | a wait in a test that yields in a loop and has no way to fail, so a condition that never holds spins one CPU to the package's timeout                                                                                          | `engine` `TestSD3_8bAQueuedSendOutlivesA401`: 29 minutes at `[runnable]` in CI, twice (issue 140)                                                                                                                       |
-| `project_test_conn_read`           | a test's read of a connection, or accept on a listener, that nothing bounds, so code under test that never answers blocks the test to the package's timeout                                                                    | `tlsterm` `closed(c)`: CI hung for 30 minutes (fedora-desktop#300, #307)                                                                                                                                                |
-| `project_poll_pure`                | a condition handed to `leakcheck.Poll` or `Drive` that moves a fake clock, sends or closes, so the read after the idle reading moves the world it judged still                                                                 | `engine` `TestWaitRetriesARestoredItemThatCouldNotBeFetched`: the clock advanced inside the condition, a false failure when the engine was idle at the sample (issue 140)                                               |
-| `project_room_default`             | a teamchat send's room tested against one side room, so every other room (a later one too) takes main's path: posted, re-checked or refused as main's                                                                          | teamchat `engine`: `postRoom`, `recheck`, `sendFailed` after the reports room (Plan 00209, n3f-b3)                                                                                                                      |
-| `project_questions_item_by_room`   | a pending item's room tested against the questions room in the engine or teamsync, which cannot tell a relayed answer in flight from the room's stale items, so a drop of the room loses the answer                            | teamchat `holdsQuestions` and `applyQuestions`: a session restart deleted a worker's undelivered relayed answer (Plan 00209, R0 step 7 review)                                                                          |
-| `project_ledger_built_by_hand`     | a teamchat seat-store ledger entry built field by field outside the store, so a field the store's check requires (a ping's verb) can be dropped and every write that settles the delivery is refused                           | teamchat `engine`: the socket delivery's written-yes write and the proof's `ledgerOf` dropped a ping's verb, and the link retried the refused write every round (fedora-desktop#392)                                    |
-| `project_defer_assign_lost`        | a deferred function literal that assigns a variable of its enclosing function that is not a named result, so the value (a joined Close error) is lost at the return                                                            | teamchat `migrate/v1` `verifyDir`: the record directory's Close error was joined into an unnamed `err` and dropped (Plan 00178)                                                                                         |
-| `project_seat_hold_unrecorded`     | a teamchat seat holding made outside `seat.Store.Take`, or in it before the session record is asked, so a session the sweep judges over (no ccy record) is given a seat the sweep takes back a minute later                    | teamchat `seat.Store.Take` took a seat for a `ccy --teams` launch from a pane on ccy's tmux, which has no record, and the sweep released it under the running session (fedora-desktop#393)                              |
-| `project_fake_restart`             | a test that stops or restarts a fake server in a function literal or a go statement, off the goroutine that then uses it                                                                                                       | `teamsync` `TestARestartedServerBetweenPolls`: the persist hook restarted fakehs while the test posted, `no answer` in CI (fedora-desktop#149)                                                                          |
-| `project_shared_due`               | a test that names a fake-clock due (`AwaitDue`, `Armed`) two Duration limits of the package under test share, so the other limit's timer can answer (in teamsync, `reportsJoinLimit` before `reportsSettled`)                  | `teamsync` `TestARestoreUnderALongPoll`: hung to the 30-minute timeout in CI (the failpoints test stage), passing locally; `tlsterm` `TestT10ASilentClientIsClosedAtRequestLimit` under `qa-changed`'s loaded go-qa run |
-| `project_walk_open`                | an entry a directory walk found opened with no regular-file check guarding the open, so a named pipe among the entries blocks the open for ever                                                                                | `stt`, `vmtest`, `registry` and 17 more of fedora-desktop#195: the Go side of #191, where `run.bash --changed` hung on a pipe under `untracked/`                                                                        |
-| `project_walk_entry_type`          | a path beneath an entry a directory listing found (a file inside it, or a listing of it) used in a loop that never asks the entry's type, so a regular file, socket or broken link among the entries is read as a directory    | `seatsweep` `seats abandon`: the launcher's `disconnect.log` under the seat store's `control/` read as a session folder, refusing every run (fedora-desktop#404)                                                        |
-| `project_zombie_exit`              | a process judged ended by its leader's zombie state in /proc stat, while its other threads still hold its files                                                                                                                | teamchat `wiring` `TestClaudeStatusLine`: the status line read once the killed link showed Z found link.lock held (fedora-desktop#182)                                                                                  |
-| `project_coordinator_absence`      | an absence clause written outside the `CoordinatorAbsent` case of `proto.ClaimCoordinator`, so a seat is told it from a record not known to be current                                                                         | teamchat: a seat told "no coordinator" from a stale record, then acting on it (issue 192)                                                                                                                               |
-| `project_container_pids_limit`     | a container run without ccy's whole limit set (`--cgroup-parent`, `--pids-limit`, `--memory`, `--memory-reservation`), so a fork bomb runs to the engine's pids default and the containers together can take the host's memory | `ccc`'s session and sign-in runs (no limit, then no memory caps), after the ccy launcher's Go probes had taken the pids limit (the Go counterpart of the Semgrep rule `ccy-container-default-pids-limit`)               |
-| `project_child_exit`               | another program's exit code handed on as the tool's own, which no usage documents and no shell names                                                                                                                           | `ccy --teams`: agent-bus seat choose's 78, "Unknown error code" (Plan 00177)                                                                                                                                            |
-| `project_row_kind`                 | a board row with a member's handle and a constant KIND, so the board names the wrong environment                                                                                                                               | `ccy-teams` board: a host cc seat shown as ccy (Plan 00177)                                                                                                                                                             |
-| `project_session_kind`             | a seat session asked as `Kind == KindCcy`, which a cc seat is not                                                                                                                                                              | `ccy-teams --graph`: a host seat lost its session line (Plan 00245 Task 4.4)                                                                                                                                            |
-| `project_seat_member_type`         | an agent-bus seat call for a session given a constant member type, so a cc session is offered ccy's seats                                                                                                                      | `ccy-teams` picker: Add to a team asked `seat choose --type=podman` for a cc session (Plan 00203)                                                                                                                       |
-| `project_identity_fold`            | a GitHub owner or OWNER/REPO a person, a flag or a play gave handed to teamchat's lower-case grammar without the ASCII fold, so a name typed as GitHub shows it is refused                                                     | teamchat-admin `team approve`: a team's trust org in mixed case refused (Plan 00209)                                                                                                                                    |
-| `project_semgrep_test_runner`      | a semgrep rule proven with semgrep's own test runner, whose 5 s limit per rule no flag raises, so a loaded host fails a sound rule as a Timeout or a "rule id mismatch"                                                        | the real-semgrep tests of `qa-walk-open` and six more gates, red only under a loaded `qa-all` (fedora-desktop#206)                                                                                                      |
-| `project_unit_no_install`          | a systemd unit kept running (`Restart=always`) with no `[Install]`, so it is static: enable does nothing and no boot starts it                                                                                                 | teamchat `unitfiles`: `teamchat-server@.service` and `teamchat-tls@.service`, down after a reboot, and `team apply` reporting `CHANGED unit enabled` every run (fedora-desktop#247)                                     |
-| `project_inbox_socket_dir`         | a resolver of Claude Code's inbox socket (cc-socks) directory that does not apply Claude Code's own order of places, so it and Claude Code disagree on the socket path                                                         | teamchat `link`: every hook refused in a ccy session with no `XDG_RUNTIME_DIR` (fedora-desktop#266)                                                                                                                     |
-| `project_self_child_stderr`        | a child of the test binary required to say nothing on stderr, which a `-cover` build with no instrumented package (qa-changed's diff mode) makes it say                                                                        | teamchat `kit` and `wiring` tests, red only in `qa-changed` (fedora-desktop#155)                                                                                                                                        |
-| `project_submit_unchecked`         | text typed into a TUI pane and submitted with one Enter nothing checks, which a TUI not yet ready loses; a lone Enter pressed past the pane's tmux mode check, which copy mode takes unseen                                    | `ccy-sessions` restore: `/compact` left unsubmitted in two sessions after a reboot (fedora-desktop#264); a dialog answer copy mode would take (Plan 00257)                                                              |
-| `project_class_without_detail`     | a log or report line that prints a failed call's class (`matrix.Class`) where its detail, the cause an operator acts on, is available                                                                                          | teamchat `teamsync`: "down: the homeserver did not answer usably" for a seat whose pinned CA refused the server (fedora-desktop#265)                                                                                    |
-| `project_start_decision`           | a recorded session's start (resume or fresh) decided outside `conversation.StartPlan`, so the restore, its check and a team restart disagree on when a record starts fresh                                                     | `ccy-sessions` restore: a declared session that never took a turn was unrestorable (fedora-desktop#270)                                                                                                                 |
-| `project_stdin_seam`               | a read of stdin outside `internal/stdinread` and the ui prompt seam, so an open pipe nothing writes to holds the command silently for ever                                                                                     | teamchat `client/send.go` `readStdin` (`thread --close`'s Python twin waited minutes; issue #260)                                                                                                                       |
-| `project_screen_state_compared`    | what Claude's input box shows judged by `==` or `!=` against one `screen.State`, so every other screen, one the reader does not know included, takes the opposite verdict                                                      | `ccy-sessions` set-going: a `/compact` held by Claude Code for review taken as submitted (fedora-desktop#288)                                                                                                           |
-| `project_tmux_gone_text`           | tmux's "not there" answer read by a loose match on a fragment, which another program in front of tmux (lxc-attach, runuser, env) also prints                                                                                   | `ccy-teams shutdown`: a guest server lxc-attach never reached read as empty, "no session running", exit 0 (Plan 00257 B.13 review)                                                                                      |
-| `project_conversation_record`      | a host reader naming a session's conversation record's path outside `conversation.Locate`, so it knows one system's record only                                                                                                | `conversation.read`: joined v1's `SessionDir` and `File`, so no host reader found a v2 session's conversation (Plan 00209 Task 5.1)                                                                                     |
-| `project_record_file_by_name`      | a session record's file found by the record's name (`Store.Remove`, or `<registry dir>/<name>` built) rather than by the reading that found it, so a record whose file is named otherwise is left behind or named wrongly      | `ccy-sessions` picker: End removed `<registry>/<name>`, and the restore's refusals named it (fedora-desktop#398, after #396)                                                                                            |
-| `project_foreign_strict_parse`     | input from outside teamchat's protocol (stdin, an environment variable) decoded whole by the wire's strict parser `proto.Parse`, so a field the program never reads refuses the fields it reads                                | teamchat `hook`: every Claude Code SessionStart payload unusable, no `started`, every `/exit` ending 78 (fedora-desktop#394)                                                                                            |
-| `project_selector_parse`           | claude's conversation selectors (`--resume`, `-r`, `--continue`, `-c`, `--session-id`) read from a recorded launch outside registry's `selectorOf`, so two readers of one grammar disagree on what a bare `--resume` takes     | `ccy-sessions` restore: `ResumeID` named `--teams` the conversation of a session launched `ccy --resume --teams <seats>` (fedora-desktop#411)                                                                           |
-| `project_refusal_reason_text`      | a teamchat refusal's reason code put into its message, so the agent is told only the code the object already carries and not the cause or the next step                                                                        | teamchat `engine` `refusal`: "the send was refused (ref); fix the message" for `done` with no `--ref` (fedora-desktop#421)                                                                                              |
-| `project_question_unresolved`      | which question a questions-room event is in shown by a path that does not ask the one resolver (`proto.QuestionIndex.QuestionIn`, through `team.InQuestion`), so two paths derive the same fact differently, or one not at all | teamchat delivery and `recv`: a human's in-thread reply delivered `question: none` while `verify` named its question (Plan 00265 R34)                                                                                   |
-| `project_floor_by_time`            | an event-ordering floor in teamchat's member tree held as a millisecond alone, or a wall-clock since bound cut by `<=` or `>`, so the events sharing its millisecond are dropped                                               | `teamsync` qtake and relays: an owner's answer posted in the millisecond of the post before it was skipped as below the questions floor (Plan 00209 R0 step 7)                                                          |
-| `project_temp_not_exclusive`       | a temporary created without O_EXCL and then renamed or linked into place, so a link planted at its predictable name is followed and the write lands where it points                                                            | `fsx.WriteAtomic`: `<path>.tmp.<pid>` written by `os.WriteFile`, in a directory a container shares (fedora-desktop#417 review)                                                                                          |
-| `project_root_create_follows_link` | a create through an `os.Root` without O_EXCL, which follows a link inside the root at the last name, O_NOFOLLOW or not, so a dangling link there gets its target created                                                       | the seat-record lock, opened `O_RDWR\|O_CREATE` through the checkout's `os.Root` (Plan 00265 R36, the batch 22b review)                                                                                                 |
-| `project_multipart_send_unchecked` | a teamchat send of several parts made in a loop with no whole check of every part's limits first, so a later part can be refused after earlier ones posted                                                                     | teamchat `engine`: `questions --digest` checked the report window alone, so the send bucket could post part 1 and refuse part 2 (Plan 00271 review)                                                                     |
+| Rule                               | Defect class                                                                                                                                                                                                                                                                                                              | Found in                                                                                                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project_seam_exec`                | a process started outside the runner, so no fake sees it                                                                                                                                                                                                                                                                  | `teams`: `syscall.Exec` in the launcher hand-over                                                                                                                                                                       |
+| `project_seam_commands`            | a program run outside the package that owns it, or a command the rule cannot judge (run-time name, hidden wrapper argv, shell `-c`)                                                                                                                                                                                       | `sessions`: `systemctl reboot`; `teams`: the take-down heading via `gum style`                                                                                                                                          |
+| `project_tmux_targets`             | a tmux `-t` target in the wrong form for its command (fedora-desktop#69)                                                                                                                                                                                                                                                  | the bash library, before the port                                                                                                                                                                                       |
+| `project_tmux_command_word`        | a word of an `execx.Cmd` that runs tmux, past tmux's own options, that is neither a constant nor escaped by `tmuxccy`'s `commandWord`/`commandWords`, so a word ending in `;` ends the tmux command and the words after it run as tmux commands (`run-shell` among them)                                                  | `tmuxccy`'s start, `Run`, attach and detach (Plan 00266 security review, finding 2; its bash half is the semgrep rule `tmux-command-word-unescaped`)                                                                    |
+| `project_testclock`                | wall-clock reads in tests (date-dependent tests failed in the hour after midnight)                                                                                                                                                                                                                                        | `transcript` and `sessprobe` tests: 23 `time.Now()` fixtures                                                                                                                                                            |
+| `project_waitdelay`                | a function that sets `exec.Cmd.WaitDelay` and never names `exec.ErrWaitDelay`, so a finished command's output is dropped                                                                                                                                                                                                  | `qa/internal/proc`: bug B25 of the qa-all port                                                                                                                                                                          |
+| `project_package_tests`            | a package with no `_test.go` file, whose code the module-wide coverage floor can hide behind the rest of the module                                                                                                                                                                                                       | the old Go gate's every-package-has-tests check, kept when go-qa-ci replaced it                                                                                                                                         |
+| `project_homeabbrev`               | a hand-rolled `~` home abbreviation (a bare prefix replace turned `/home/<user>X` into `~X`)                                                                                                                                                                                                                              | `teams` tests: `strings.Replace(..., "~", 1)` twice                                                                                                                                                                     |
+| `project_hidden_bindings`          | an action reachable only by a key, with no visible, named choice for it (also in shell fzf and Python Textual: `qa-hidden-bindings.bash`)                                                                                                                                                                                 | `teams` picker: Ctrl-A/X/O on Running sessions; `ccy-sessions`: Ctrl-T/X/N                                                                                                                                              |
+| `project_lifecycle_turn`           | a member's lifecycle notice decided from a read of main and posted outside the team's turn, so another post of the run can come between                                                                                                                                                                                   | teamchat `ends`: `back` posted after the run's own `disconnected` (Plan 00209)                                                                                                                                          |
+| `project_keeper_log_barrier`       | a keeper test reading keeper.log past the harness's turn-aware reader, so a wait on a line releases before its turn has done the rest                                                                                                                                                                                     | teamchat `keeper`: `TestOwedNotice` saw the seat held after its line (Plan 00209)                                                                                                                                       |
+| `project_fakeclock_count`          | a test that judges a fake clock's timers by the number armed, which a timer it did not mean changes: a wait advances too early, an assertion lies                                                                                                                                                                         | `link` tests: `TestAnOpBeforeThePIDIsNotAnswered` hung; `engine` TIMEOUT tests at a merge                                                                                                                               |
+| `project_goroutine_end`            | a goroutine that signals no end, so no owner can wait for it, and a stop missed on one path leaks it for the life of the process                                                                                                                                                                                          | `link`: `go l.read()`, about 145 control readers left blocked in one test binary                                                                                                                                        |
+| `project_rawconn_probe`            | a RawConn readiness callback that answers without testing its descriptor, so readiness the poller saw and Read reset is missed and the wait never ends                                                                                                                                                                    | `link`: the pidfd watch never saw a keeper that died before the watch first ran                                                                                                                                         |
+| `project_leakcheck_once`           | a second `leakcheck.Check` on one test, which judges before the cleanups registered between the two run and reports a world they stop as a leak                                                                                                                                                                           | `engine`: `TestLiveNeedsEveryFact`'s second world reported the first's transcript watcher                                                                                                                               |
+| `project_refusal_kind`             | a declare.py refusal recovered by its type and never by its kind, so a refusal of the host_vars file is asked again as if the answer were wrong                                                                                                                                                                           | `teams lxc-add`: "entries 5 and 6 both declare" asked three times (Plan 00201)                                                                                                                                          |
+| `project_realtime_bound`           | a bound on real time that a test can shorten, which then races the step the test asserts; a test that passes when a real timer fires                                                                                                                                                                                      | teamchat `host/lxc`: 1 of 4 probes reached the fake hang before a 20 ms bound (Plan 00209)                                                                                                                              |
+| `project_esc_joined`               | a screen that loses an Esc typed just before another key, which arrives as that key with Alt (also in shell fzf: `qa-hidden-bindings.bash`)                                                                                                                                                                               | `teams` row menu: Esc then Down left the menu open and moved its cursor (Plan 00177)                                                                                                                                    |
+| `project_duration_overflow`        | a `time.Duration` built from a number with no bound that keeps it inside int64 nanoseconds, so a large input comes out negative                                                                                                                                                                                           | `vmtest prune-runs --older-than 200000` pruned every failed run (Plan 00192 Task 3.10)                                                                                                                                  |
+| `project_command_failure_dropped`  | a command's failure only tested, never carried, so the person sees a guessed cause                                                                                                                                                                                                                                        | `ccy --token-usage`: any curl failure was "could not reach the API" for 15 minutes (Plan 00191 Task 4.9)                                                                                                                |
+| `project_self_erasing_clipboard`   | a secret kept short-lived by a clipboard meant to erase itself after a paste, or text promising it (also in shell: `bash-self-erasing-clipboard`)                                                                                                                                                                         | `teams` login: `wl-copy --paste-once`, and "for one paste" (Plan 00201 Task 2.12)                                                                                                                                       |
+| `project_liveness_word`            | a status word read as running ("active", "online", "listening", "alive") spelled where no live source decides it                                                                                                                                                                                                          | `teams` board: every member not parked shown green "active" (Plan 00177)                                                                                                                                                |
+| `project_agent_branch`             | a teamchat branch on the run's launch value outside the agent seam, so a second agent program is a refactor of every comparison and not an adapter                                                                                                                                                                        | teamchat `keeper` and `link`: the launch comparisons the agent seam replaced (Plan 00209)                                                                                                                               |
+| `project_transport_home`           | a teamchat `http.Transport` or `tls.Config` built outside package matrix, so a second place decides whom a client trusts and which name it verifies                                                                                                                                                                       | teamchat `hostnet` probe and `forge`: each built its own transport (Plan 00246 Task 8.8)                                                                                                                                |
+| `project_hostname_read`            | a teamchat read of the machine's hostname (a call, or a constant naming its variable or file) or of an address's name, so a hostname can reach a handle's site                                                                                                                                                            | teamchat `guestfacts`: the guest's `HOOKS_DAEMON_HOSTNAME` read into a site (Plan 00246 Task 8.8, X25)                                                                                                                  |
+| `project_problem_error_text`       | an error's own text in a teamchat status problem, which the record refuses past 512 bytes or with a control character, losing the team's whole record                                                                                                                                                                     | teamchat `health`: the leaf renewal's first draft put the CA's long refusal in a problem, and the record was not written (Plan 00246 Task 8.8, X31)                                                                     |
+| `project_test_chown`               | a test that gives a file to another user, which needs root: it passes in an agent container and fails for CI's unprivileged user                                                                                                                                                                                          | the first CI run of the Go tests: `homefs`, `proof`, `bundle`, `state`, `host/lxc` (Plan 00246)                                                                                                                         |
+| `project_listing_order`            | a test that asserts the order of a directory listing nothing sorted, which is the filesystem's: it passes on one machine and fails on a CI runner                                                                                                                                                                         | teamchat `restore`: `TestOSReadDir` expected `[2 5]` and CI listed `[5 2]` (fedora-desktop#140)                                                                                                                         |
+| `project_test_spin`                | a wait in a test that yields in a loop and has no way to fail, so a condition that never holds spins one CPU to the package's timeout                                                                                                                                                                                     | `engine` `TestSD3_8bAQueuedSendOutlivesA401`: 29 minutes at `[runnable]` in CI, twice (issue 140)                                                                                                                       |
+| `project_test_conn_read`           | a test's read of a connection, or accept on a listener, that nothing bounds, so code under test that never answers blocks the test to the package's timeout                                                                                                                                                               | `tlsterm` `closed(c)`: CI hung for 30 minutes (fedora-desktop#300, #307)                                                                                                                                                |
+| `project_poll_pure`                | a condition handed to `leakcheck.Poll` or `Drive` that moves a fake clock, sends or closes, so the read after the idle reading moves the world it judged still                                                                                                                                                            | `engine` `TestWaitRetriesARestoredItemThatCouldNotBeFetched`: the clock advanced inside the condition, a false failure when the engine was idle at the sample (issue 140)                                               |
+| `project_room_default`             | a teamchat send's room tested against one side room, so every other room (a later one too) takes main's path: posted, re-checked or refused as main's                                                                                                                                                                     | teamchat `engine`: `postRoom`, `recheck`, `sendFailed` after the reports room (Plan 00209, n3f-b3)                                                                                                                      |
+| `project_questions_item_by_room`   | a pending item's room tested against the questions room in the engine or teamsync, which cannot tell a relayed answer in flight from the room's stale items, so a drop of the room loses the answer                                                                                                                       | teamchat `holdsQuestions` and `applyQuestions`: a session restart deleted a worker's undelivered relayed answer (Plan 00209, R0 step 7 review)                                                                          |
+| `project_ledger_built_by_hand`     | a teamchat seat-store ledger entry built field by field outside the store, so a field the store's check requires (a ping's verb) can be dropped and every write that settles the delivery is refused                                                                                                                      | teamchat `engine`: the socket delivery's written-yes write and the proof's `ledgerOf` dropped a ping's verb, and the link retried the refused write every round (fedora-desktop#392)                                    |
+| `project_defer_assign_lost`        | a deferred function literal that assigns a variable of its enclosing function that is not a named result, so the value (a joined Close error) is lost at the return                                                                                                                                                       | teamchat `migrate/v1` `verifyDir`: the record directory's Close error was joined into an unnamed `err` and dropped (Plan 00178)                                                                                         |
+| `project_seat_hold_unrecorded`     | a teamchat seat holding made outside `seat.Store.Take`, or in it before the session record is asked, so a session the sweep judges over (no ccy record) is given a seat the sweep takes back a minute later                                                                                                               | teamchat `seat.Store.Take` took a seat for a `ccy --teams` launch from a pane on ccy's tmux, which has no record, and the sweep released it under the running session (fedora-desktop#393)                              |
+| `project_fake_restart`             | a test that stops or restarts a fake server in a function literal or a go statement, off the goroutine that then uses it                                                                                                                                                                                                  | `teamsync` `TestARestartedServerBetweenPolls`: the persist hook restarted fakehs while the test posted, `no answer` in CI (fedora-desktop#149)                                                                          |
+| `project_shared_due`               | a test that names a fake-clock due (`AwaitDue`, `Armed`) two Duration limits of the package under test share, so the other limit's timer can answer (in teamsync, `reportsJoinLimit` before `reportsSettled`)                                                                                                             | `teamsync` `TestARestoreUnderALongPoll`: hung to the 30-minute timeout in CI (the failpoints test stage), passing locally; `tlsterm` `TestT10ASilentClientIsClosedAtRequestLimit` under `qa-changed`'s loaded go-qa run |
+| `project_walk_open`                | an entry a directory walk found opened with no regular-file check guarding the open, so a named pipe among the entries blocks the open for ever                                                                                                                                                                           | `stt`, `vmtest`, `registry` and 17 more of fedora-desktop#195: the Go side of #191, where `run.bash --changed` hung on a pipe under `untracked/`                                                                        |
+| `project_walk_entry_type`          | a path beneath an entry a directory listing found (a file inside it, or a listing of it) used in a loop that never asks the entry's type, so a regular file, socket or broken link among the entries is read as a directory                                                                                               | `seatsweep` `seats abandon`: the launcher's `disconnect.log` under the seat store's `control/` read as a session folder, refusing every run (fedora-desktop#404)                                                        |
+| `project_zombie_exit`              | a process judged ended by its leader's zombie state in /proc stat, while its other threads still hold its files                                                                                                                                                                                                           | teamchat `wiring` `TestClaudeStatusLine`: the status line read once the killed link showed Z found link.lock held (fedora-desktop#182)                                                                                  |
+| `project_coordinator_absence`      | an absence clause written outside the `CoordinatorAbsent` case of `proto.ClaimCoordinator`, so a seat is told it from a record not known to be current                                                                                                                                                                    | teamchat: a seat told "no coordinator" from a stale record, then acting on it (issue 192)                                                                                                                               |
+| `project_container_pids_limit`     | a container run without ccy's whole limit set (`--cgroup-parent`, `--pids-limit`, `--memory`, `--memory-reservation`), so a fork bomb runs to the engine's pids default and the containers together can take the host's memory                                                                                            | `ccc`'s session and sign-in runs (no limit, then no memory caps), after the ccy launcher's Go probes had taken the pids limit (the Go counterpart of the Semgrep rule `ccy-container-default-pids-limit`)               |
+| `project_child_exit`               | another program's exit code handed on as the tool's own, which no usage documents and no shell names                                                                                                                                                                                                                      | `ccy --teams`: agent-bus seat choose's 78, "Unknown error code" (Plan 00177)                                                                                                                                            |
+| `project_row_kind`                 | a board row with a member's handle and a constant KIND, so the board names the wrong environment                                                                                                                                                                                                                          | `ccy-teams` board: a host cc seat shown as ccy (Plan 00177)                                                                                                                                                             |
+| `project_session_kind`             | a seat session asked as `Kind == KindCcy`, which a cc seat is not                                                                                                                                                                                                                                                         | `ccy-teams --graph`: a host seat lost its session line (Plan 00245 Task 4.4)                                                                                                                                            |
+| `project_seat_member_type`         | an agent-bus seat call for a session given a constant member type, so a cc session is offered ccy's seats                                                                                                                                                                                                                 | `ccy-teams` picker: Add to a team asked `seat choose --type=podman` for a cc session (Plan 00203)                                                                                                                       |
+| `project_identity_fold`            | a GitHub owner or OWNER/REPO a person, a flag or a play gave handed to teamchat's lower-case grammar without the ASCII fold, so a name typed as GitHub shows it is refused                                                                                                                                                | teamchat-admin `team approve`: a team's trust org in mixed case refused (Plan 00209)                                                                                                                                    |
+| `project_semgrep_test_runner`      | a semgrep rule proven with semgrep's own test runner, whose 5 s limit per rule no flag raises, so a loaded host fails a sound rule as a Timeout or a "rule id mismatch"                                                                                                                                                   | the real-semgrep tests of `qa-walk-open` and six more gates, red only under a loaded `qa-all` (fedora-desktop#206)                                                                                                      |
+| `project_unit_no_install`          | a systemd unit kept running (`Restart=always`) with no `[Install]`, so it is static: enable does nothing and no boot starts it                                                                                                                                                                                            | teamchat `unitfiles`: `teamchat-server@.service` and `teamchat-tls@.service`, down after a reboot, and `team apply` reporting `CHANGED unit enabled` every run (fedora-desktop#247)                                     |
+| `project_inbox_socket_dir`         | a resolver of Claude Code's inbox socket (cc-socks) directory that does not apply Claude Code's own order of places, so it and Claude Code disagree on the socket path                                                                                                                                                    | teamchat `link`: every hook refused in a ccy session with no `XDG_RUNTIME_DIR` (fedora-desktop#266)                                                                                                                     |
+| `project_self_child_stderr`        | a child of the test binary required to say nothing on stderr, which a `-cover` build with no instrumented package (qa-changed's diff mode) makes it say                                                                                                                                                                   | teamchat `kit` and `wiring` tests, red only in `qa-changed` (fedora-desktop#155)                                                                                                                                        |
+| `project_submit_unchecked`         | text typed into a TUI pane and submitted with one Enter nothing checks, which a TUI not yet ready loses; a lone Enter pressed past the pane's tmux mode check, which copy mode takes unseen                                                                                                                               | `ccy-sessions` restore: `/compact` left unsubmitted in two sessions after a reboot (fedora-desktop#264); a dialog answer copy mode would take (Plan 00257)                                                              |
+| `project_class_without_detail`     | a log or report line that prints a failed call's class (`matrix.Class`) where its detail, the cause an operator acts on, is available                                                                                                                                                                                     | teamchat `teamsync`: "down: the homeserver did not answer usably" for a seat whose pinned CA refused the server (fedora-desktop#265)                                                                                    |
+| `project_start_decision`           | a recorded session's start (resume or fresh) decided outside `conversation.StartPlan`, so the restore, its check and a team restart disagree on when a record starts fresh                                                                                                                                                | `ccy-sessions` restore: a declared session that never took a turn was unrestorable (fedora-desktop#270)                                                                                                                 |
+| `project_stdin_seam`               | a read of stdin outside `internal/stdinread` and the ui prompt seam, so an open pipe nothing writes to holds the command silently for ever                                                                                                                                                                                | teamchat `client/send.go` `readStdin` (`thread --close`'s Python twin waited minutes; issue #260)                                                                                                                       |
+| `project_screen_state_compared`    | what Claude's input box shows judged by `==` or `!=` against one `screen.State`, so every other screen, one the reader does not know included, takes the opposite verdict                                                                                                                                                 | `ccy-sessions` set-going: a `/compact` held by Claude Code for review taken as submitted (fedora-desktop#288)                                                                                                           |
+| `project_tmux_gone_text`           | tmux's "not there" answer read by a loose match on a fragment, which another program in front of tmux (lxc-attach, runuser, env) also prints                                                                                                                                                                              | `ccy-teams shutdown`: a guest server lxc-attach never reached read as empty, "no session running", exit 0 (Plan 00257 B.13 review)                                                                                      |
+| `project_conversation_record`      | a host reader naming a session's conversation record's path outside `conversation.Locate`, so it knows one system's record only                                                                                                                                                                                           | `conversation.read`: joined v1's `SessionDir` and `File`, so no host reader found a v2 session's conversation (Plan 00209 Task 5.1)                                                                                     |
+| `project_record_file_by_name`      | a session record's file found by the record's name (`Store.Remove`, or `<registry dir>/<name>` built) rather than by the reading that found it, so a record whose file is named otherwise is left behind or named wrongly                                                                                                 | `ccy-sessions` picker: End removed `<registry>/<name>`, and the restore's refusals named it (fedora-desktop#398, after #396)                                                                                            |
+| `project_foreign_strict_parse`     | input from outside teamchat's protocol (stdin, an environment variable) decoded whole by the wire's strict parser `proto.Parse`, so a field the program never reads refuses the fields it reads                                                                                                                           | teamchat `hook`: every Claude Code SessionStart payload unusable, no `started`, every `/exit` ending 78 (fedora-desktop#394)                                                                                            |
+| `project_selector_parse`           | claude's conversation selectors (`--resume`, `-r`, `--continue`, `-c`, `--session-id`) read from a recorded launch outside registry's `selectorOf`, so two readers of one grammar disagree on what a bare `--resume` takes                                                                                                | `ccy-sessions` restore: `ResumeID` named `--teams` the conversation of a session launched `ccy --resume --teams <seats>` (fedora-desktop#411)                                                                           |
+| `project_refusal_reason_text`      | a teamchat refusal's reason code put into its message, so the agent is told only the code the object already carries and not the cause or the next step                                                                                                                                                                   | teamchat `engine` `refusal`: "the send was refused (ref); fix the message" for `done` with no `--ref` (fedora-desktop#421)                                                                                              |
+| `project_question_unresolved`      | which question a questions-room event is in shown by a path that does not ask the one resolver (`proto.QuestionIndex.QuestionIn`, through `team.InQuestion`), so two paths derive the same fact differently, or one not at all                                                                                            | teamchat delivery and `recv`: a human's in-thread reply delivered `question: none` while `verify` named its question (Plan 00265 R34)                                                                                   |
+| `project_floor_by_time`            | an event-ordering floor in teamchat's member tree held as a millisecond alone, or a wall-clock since bound cut by `<=` or `>`, so the events sharing its millisecond are dropped                                                                                                                                          | `teamsync` qtake and relays: an owner's answer posted in the millisecond of the post before it was skipped as below the questions floor (Plan 00209 R0 step 7)                                                          |
+| `project_temp_not_exclusive`       | a temporary created without O_EXCL and then renamed or linked into place, so a link planted at its predictable name is followed and the write lands where it points                                                                                                                                                       | `fsx.WriteAtomic`: `<path>.tmp.<pid>` written by `os.WriteFile`, in a directory a container shares (fedora-desktop#417 review)                                                                                          |
+| `project_seat_number_text`         | text a person is told to type or pick from that spells out a seat (a launch with the seat, a seat placeholder, a hand-over or a repair naming the seat, a row labelled by its seat or handle), when only the machine knows it                                                                                             | `ccy --teams <team>`'s chooser rows (`seat 2  <handle>  free`) and its ways on (`ccy --teams 3@<team>`), the owner having to know a seat number (Plan 00265 R90)                                                        |
+| `project_root_create_follows_link` | a create through an `os.Root` without O_EXCL, which follows a link inside the root at the last name, O_NOFOLLOW or not, so a dangling link there gets its target created                                                                                                                                                  | the seat-record lock, opened `O_RDWR\|O_CREATE` through the checkout's `os.Root` (Plan 00265 R36, the batch 22b review)                                                                                                 |
+| `project_store_refusal_lost`       | a teamchat seat-store add's refusal (its list full) that reaches no return, so the write goes ahead without the entry and what it stood for is lost                                                                                                                                                                       | teamchat `engine`: the proof logged a full read-receipt queue and went on, so the human never saw the message read (Plan 00267 C2)                                                                                      |
+| `project_pending_loss_unsettled`   | a teamchat function that takes items out of a seat store's pending list and neither bounces nor owes them a receipt, nor hands them to a caller that does, so an addressed message is gone with no one told                                                                                                               | teamchat `engine`: a coordinator's demotion dropped the questions room's items with a log line only, unbounced (Plan 00267 DESIGN A row 48)                                                                             |
+| `project_teamchat_root_read`       | a teamchat machine record (paths' status-root names) handed to a call in ccy-teams with no `TeamchatRoot` in front, so a test world reads the machine's own teams                                                                                                                                                         | `teams` wiring: the session-name role lookup and four more read the status record through `system.StatusRecord`, past `teamtest`'s root (Plan 00265 batch 26 review)                                                    |
+| `project_checkout_config_pin`      | a constant naming a checkout file the host launcher applies (`.claude/ccy/mounts`, `.claude/ccy/.last-launch.conf`, a compose file or override) outside `internal/checkoutpin`, so a container session's write to its checkout reaches the host unapproved                                                                | `sessions` restore's own compose file list (Plan 00266 Task A.1; its bash half is the semgrep rule `ccy-host-applies-checkout-config`)                                                                                  |
+| `project_record_launcher_exec`     | a read of a session record's `Launcher` field (its `launcher=` path) outside `internal/registry`, other than in a comparison, so a planted record line is a program the next boot or a team restart runs                                                                                                                  | `sessions` restore's start of a recorded session and `teams/restart`'s start of a stopped one (Plan 00266 Task A.4)                                                                                                     |
+| `project_pin_record_unconfirmed`   | a `checkoutpin.Store.Record` with no `Confirm` or `YesNo` asked before it in the same function, so a container's write to its checkout is recorded as a person's approval                                                                                                                                                 | the attended compose check's record of whatever the files held (Plan 00266 security review, finding 3)                                                                                                                  |
+| `project_checkout_path_seam`       | a call that opens, reads, writes, makes, removes or walks a path under a checkout's `.claude/ccy` by its name (`os.ReadFile`/`WriteFile`/`Open`/`MkdirAll`/`ReadDir`/..., `filepath.Walk`, `fsx.WriteAtomic`) outside an `os.Root` of the checkout and `internal/checkoutpin`, so it follows a link a container put there | the launcher's `.gitignore` write through a planted link, and ccy-teams' twin of it (Plan 00266 security review, findings 6 and 10; its bash half is the semgrep rule `ccy-host-checkout-path-by-name`)                 |
+| `project_root_read_blocks`         | an open through an `os.Root` that waits for a FIFO's other end (`ReadFile`, `Open` but `Open(".")`, `OpenFile` read-only or write-only without `O_NONBLOCK`), so a FIFO a container puts at a checkout name between the type check and the read hangs the host for ever                                                   | `checkoutpin`'s `readPinned` (`Lstat` then `ReadFile`), which an unattended restore runs (Plan 00266 security review 2, N1)                                                                                             |
+| `project_git_unhardened`           | an `execx.Cmd` literal whose `Name` is `git` built anywhere but `gitx`'s `command`, so a git the host runs in a checkout a container mounts reads that checkout's own `.git/config` unhardened (its fsmonitor, hooks, ssh command)                                                                                        | `gitx`'s own `run` and `ProjectHere`, the prompt fetch and the checkout gate's fetch (Plan 00266 Phase A; its bash half is the semgrep rule `ccy-host-git-unhardened`)                                                  |
+| `project_multipart_send_unchecked` | a teamchat send of several parts made in a loop with no whole check of every part's limits first, so a later part can be refused after earlier ones posted                                                                                                                                                                | teamchat `engine`: `questions --digest` checked the report window alone, so the send bucket could post part 1 and refuse part 2 (Plan 00271 review)                                                                     |
+| `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                     |
+| `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                             |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -219,16 +232,60 @@ real tmux refuses the bare `=name` for panes), and the `-t` target of a session 
 commands are classified in the `paneCommands` and `sessionCommands` tables. A `-t` beside a
 command in neither table is flagged so the table is extended, and so is a function that builds
 both kinds, so each target can be judged. `-s` targets (`detach-client -s`, a session) are not
-checked.
+checked. A target passed through `commandWord` (the escape `project_tmux_command_word` requires)
+is judged as the word it is given: `commandWord("=" + name)` is a session target,
+`commandWord(name)` is not.
 
 - Red, fixture: `testdata/src/fix/internal/tmuxccy` (good pane and session forms clean; bare
   `=name` for a pane, `paneTarget` or `=name:` or a bare name for a session, a mixed function and
-  an unclassified command flagged).
+  an unclassified command flagged). The escaped forms (CI batch 29): `commandWord("=" + name)` and
+  `commandWord(paneTarget(name))` were flagged before the rule looked inside the escape, and are
+  clean after; `commandWord(name)`, `commandWord("=" + name + ":")` for a session and
+  `commandWord("=" + name)` for a pane stay flagged.
 - Real tree: clean. The review claimed `tmuxccy/panes.go:84` (`"="+name`) was a missing colon; it
   is `kill-session`, a session command, so `=name` is the correct form.
 - Judged per function: the command words found in the function against the `-t` in the same
   argument list. Not caught: a target built elsewhere and passed in, and an argv assembled from a
   variable. `scripts/test-ccy-tmux-targets.bash` runs the real forms against a real tmux.
+
+### project_tmux_command_word
+
+**What it is about.** tmux reads its arguments after its own options as commands, and a word
+ending in `;` ends the command it is in: the words after it run as the next tmux command. A
+replayed record word `x;` ended `new-session`, and `run-shell` after it ran a host command,
+whatever the fixed launcher table said (Plan 00266 security review, finding 2; class "words
+handed to tmux's command parser unescaped"). A person's own `ccy -- 'x;'` broke its own launch
+the same way.
+
+**What it flags**, in every package of both modules except test files: in an `execx.Cmd`
+literal that runs tmux (its `Name`, or a constant word of its `Args`, has the base name `tmux`,
+as under `systemd-run` or `env`), each element of the argv after tmux and its own options (the
+value after `-L`, `-S`, `-f`, `-c` or `-T` is getopt's, not the parser's) that is not a string
+constant and is not a call to `internal/tmuxccy`'s `commandWord` (one word) or `commandWords` (a
+list spread in). An argv the source does not show (a variable, another call) is flagged the same
+way, so it is built where its words can be judged.
+
+**Red.** `go vet -vettool=<driver> -project_tmux_command_word ./...` on the tree before the fix
+flagged nine words at four sites: `tmuxccy/start.go:82-84` (`StartDetached`: the name, the
+directory, the trampoline, the launcher's words and the hook), `tmuxccy/tmuxccy.go:101` (`Run`:
+its server options and its caller's words), `:230` (`Attach`'s target) and
+`tmuxccy/takeover.go:91` (the detach's target). The fixture `qa/rules/testdata/src/fix/word`
+holds the start as it was, `Run` as it was, an attach target, a hidden argv and a look-alike
+escape outside tmuxccy, and the clean forms. The real-tmux tests
+`tmuxccy.TestStartDetachedWithRealTmuxHandsEveryWordOverVerbatim` (a launcher word `word;`
+followed by `set-option` and `run-shell`, a name and a directory ending in `;`) and
+`TestRunWithRealTmuxKeepsAWordEndingInASemicolon` failed on the same tree. Green: the module is
+clean and both pass on tmux 3.5a; `scripts/test-ccy-tmux-targets.bash` runs them, and the shell
+library's start with the same words.
+
+**Not caught.** A tmux command line built as text (the LXC seat unit's `ExecStart`, whose every
+value is held to a grammar with no `;`), and tmux run from a shell, which the semgrep rule
+`tmux-command-word-unescaped` holds ([QA.md](QA.md#tmux-command-word-unescaped)).
+
+**How to fix.** `commandWord(w)` for a word, `commandWords(ws)` for a list; `Tmux.Run` escapes
+every word it is given. tmux drops a word's final `;` unless a backslash precedes it, which it
+turns into the `;`, so the escape adds one backslash before a final `;` and changes no other
+word.
 
 ### project_testclock
 
@@ -2223,6 +2280,17 @@ on whole.
   as "a team not running here". The words for it are `term.Explain`'s last line and the usage
   text, not a different number.
 
+**The named pass-through (issue #471 question 2).** `git-prompt-git` hands git's code on directly
+(`term.ExitCode(exitErr.Code)`), so the rule flagged it, though its spec makes git's exit its
+own (P1, P2) and the hazard cannot arise. The owner's standing rule of 2 Dec, "We should always
+fix a stricter than purpose problem", settled it: `term.PassThrough(code)` keeps a child's code
+whole (a value no process can exit with is 1), and the rule flags a call of it anywhere but the
+packages in `passThroughPkgs`: `internal/promptgit` and `internal/vmtest`, whose `member-ssh` and
+`verify` now call it too, so every documented pass-through is one named call. A conversion of an
+error's `Code` stays flagged everywhere. **Fixtures:** `badexit`'s `passedOn` (a call outside the
+list) is red; `fix/internal/promptgit`'s `Run` is clean. The red was not run separately: the
+fixtures and the rule were written in one change. **Green:** the rule test, and the real tree.
+
 **The next wider rule, not built:** every conversion to `term.ExitCode` of a value known only at
 run time. Not built because the tools' own codes (a signal's `128 + n`, `pingbus status-line`'s
 own statuses) are most of them and carry no hazard; telling a child's code from the tool's own
@@ -2593,9 +2661,23 @@ fresh.
 exported error of `internal/conversation` outside that package. Uses are matched through
 `types.Info`, so a call, a function value and a variable holding an error are all seen.
 
+**It also flags**, in `conversation.StartPlan` itself, a use of `FreshArgs` when `StartPlan`
+never calls `recordedElsewhere` keeping what it found (a call as a statement, or one whose first
+result goes to `_`, does not count). fedora-desktop#431: a renamed teamchat session, marked
+`fresh-if-no-conversation`, had no record under its new name and no seat record, so it was
+started fresh while its checkout's agent-bus record under its old name held its conversation. A
+restore finds a conversation by keys (the session name, the system its teams are on) that a
+rename or a move to teamchat changes; a miss by those keys is not "nothing recorded". So fresh
+is for a session that never recorded a conversation under any name, and otherwise the record is
+refused, naming each record found and the repair.
+
 **Not caught**: a start decided from the text of `conversation.For`'s error or from an error
 type the package exports (its `ArgsError` marks arguments that could not be worked out, which
 is not a lookup error), and start arguments built by hand without the registry's builders.
+Nor does it follow `recordedElsewhere`'s kept result to the fresh start: a `StartPlan` that keeps
+it and then starts fresh whatever it holds (logs it, say) passes. That needs a data-flow check
+from the result to the branch that reaches `FreshArgs`, which `go/analysis` gives only through
+SSA, a weight this one function does not repay; the tests of `elsewhere_test.go` hold it.
 The bash launcher builds no restore arguments (the Go restore passes them), so the class has
 no shell or Python side.
 
@@ -2622,6 +2704,16 @@ do not decide a start, and the rule would flag reads that carry no hazard.
   `conversation.TestStartPlanStartsAMarkedRecordWhoseConversationHasNoTranscriptFresh`,
   `sessions.TestAMarkedRecordWhoseSessionNeverTookATurnStartsFresh` and
   `restart.TestAStoppedMarkedSessionThatNeverTookATurnIsStartedFresh` reproduce the defect.
+- fedora-desktop#431, red: fixture `fix/unguarded/internal/conversation` (a `StartPlan` that
+  starts fresh asking nothing; `fix/internal/conversation`'s guarded one is clean); real tree,
+  one finding, `conversation/start.go:59` at `84fcc3375` (the tree the fix was made on), the one
+  fresh start the rule's first half already holds to `StartPlan`. Green: `StartPlan` asks
+  `recordedElsewhere`; `conversation.TestStartPlanRefusesARenamedTeamchatSessionAndResumesItOnceItsSeatsAreSet`
+  and the four other tests of `elsewhere_test.go` reproduce the defect and its bounds.
+- fedora-desktop#431 review, red: fixtures `fix/ignored/internal/conversation` (the call as a
+  statement) and `fix/discarded/internal/conversation` (its findings assigned to `_`, its error
+  kept), each one finding while the rule took any call as asking. Green: the rule counts only a
+  call whose first result is kept; the real tree stays clean (`start.go` keeps `found`).
 
 ### project_screen_state_compared
 
@@ -3294,6 +3386,21 @@ bash they replaced and in the Go during review; each instance is in the audit re
   (also as a `.j2`), red on a tracked fixture and on a fixture checkout; the play installs what
   `teamchat-admin units print` writes (package `unitfiles`). Not caught: a unit text inlined in a
   YAML `content:` or a script.
+
+- **Engine memory moved in an earlier step than the store write that records its result**
+  (issue #443: a proof round's scan moved each transcript's mark past the nonces it found, and
+  the round's settle was written after; a refused write lost the finds, as the next round read
+  on from the moved mark). Which memory a later write "records" is a fact about the design (a
+  mark records how far the store's entries were looked for), not a shape in the syntax tree: a
+  mark, a count or a cache moved before a write is also often right. The in-write form is
+  `project_memory_ahead_of_store`. What holds this one: the proof keeps the nonces a round found
+  until a write settles them (`proofState.found`, `TestAFailedProofWriteIsProvenByTheNextRound`).
+  The sweep read every engine write whose refusal is logged and not returned (the proof,
+  `setIdle`, the delivery loop's `dropFailed`, `await`, `delivered`, `unawait`, the sender's
+  `nextSend`, `dropSend`, `refuseWaiting`, `makeTimeouts`): one more instance, `setIdle`, whose
+  `idle` flag made a refused Stop write never retried until a prompt and another Stop; it now
+  writes at every idle report (`TestAFailedStopWriteIsRecordedAtTheNextStop`). The rest change
+  memory only after their write.
 
 Classes the bundled linters already hold, each seen firing on a minimal case in the audit: an
 error or status thrown away (the bash's `|| true`, unchecked process substitutions and
@@ -4200,6 +4307,578 @@ to open.
   (`writeAllowlist`, the tracked allowlist rewritten in place) and
   `qa/internal/semgrepreport/selftest.go` (`writeIn`, into an `os.MkdirTemp` directory).
 
+### project_seat_number_text
+
+**What it is about.** A teamchat seat is a name only the machine knows: the seat store keys it by
+a hash of the checkout's path, and the seat records say which one this checkout worked in. A
+person names the team (`ccy --teams <team>`, `cc --teams <team>`, `ccy-teams`), and the launch
+finds the seat, asking in words only when there is a genuine choice.
+
+**Why it exists.** Plan 00265 R90 (the owner, 26 Nov): the chooser listed `seat 2  <handle>  free`
+rows with the lowest free seat as the default, and the ways on said `ccy --teams 3@<team>`, so
+the owner had to know which seat number this checkout last worked in.
+
+**What it flags**, in `internal/teams`, `internal/sessions`, `internal/conversation`,
+`internal/ccylaunch`, `internal/registry`, `cmd/ccy-teams` and `cmd/ccy-sessions` and below,
+outside `_test.go`: a string (a literal, a constant, a concatenation, or a `fmt` format with its
+arguments) holding a launch with the seat spelt out (`--teams <seat>@`, `SEAT@`, `2@`, a value
+filled in before the `@`), a seat placeholder (`<seat>`, `SEAT@`, `S@T`), a hand-over told as
+`hand-to=<...>` or a seat repair with a seat before an `@`, a launch or a seat repair whose list
+is filled by a value spelt as a seat, a ref, a list, a handle or a member; and, in a function
+whose name ends in `row`, `rows`, `choices`, `options` or `label`, a row labelled `seat <value>`
+or showing a `.Handle`. The decided scope is what a human must know or is shown: an info,
+progress or error line naming a seat for diagnosis is not flagged, nor are keeper logs and
+agent-facing text (teamchat). The allowance table has one row: `shutdown`'s `v2Label`, the
+not-reached line's name for an LXC seat with no handle yet.
+
+**Not caught:** a seat list joined into an argv and printed whole (restore's replayed command);
+a row built outside a row builder. Help text and docs outside Go (embedded `usage.txt` and
+`help.txt`, markdown, the launchers' messages) are held by the gate `seat-number-text`
+(`scripts/qa-seat-text.bash`, [QA.md](QA.md)), which judges them by the same shapes
+(`src-go/qa/seattext.Finding`; a seat name such as `dev1@` counts as a seat spelt out).
+
+**How to fix:** name the command by its team (`membership.Launch` turns a seat list into the
+launch by team), say a seat by when it last ran or its role (`seatchoice.Row`), and let the
+chooser map a row back to its seat.
+
+- Red, fixture: `testdata/src/fix/internal/teams/badseattext` (a launch by concatenation, by a
+  format and by a placeholder, a placeholder constant, a hand-over, a seat repair by format and
+  by a filled list, a filled seat list, a `seat %s` row, a handle row: 10 findings), beside
+  `cleanseattext` (the launch by team, an argv, a seat named for diagnosis, a hand-over echoed
+  back, a record's `--teams`, a row in words: clean) and `outsideseattext` (outside the trees,
+  clean). Each finding is a `want`, so an analyzer reporting nothing fails all 10.
+- Red, real tree (the driver as `go vet -vettool` over the trees above): 41 findings on the
+  first draft, 35 once a record's `--teams`, an echoed hand-over value and the `shutdown` label
+  were judged diagnosis, in `seatchoice`, `chooser`, `choose`, `seats`, `seatadd`, `seatmodel`,
+  `membership`, `teamchatlaunch`, `hot`, `picker`, the `teams` seat verbs and `conversation`;
+  one more (`conversation/elsewhere.go`, `seats conversation <list> --set`) once the filled-list
+  shape took the seat repair.
+- Green, the fix: 0 findings. The chooser takes the seat this checkout worked in
+  (`seatchoice.Pick` over the seat records, `conversation.SeatLastRan`), rows are words, the ways
+  on and repairs name teams (`seats conversation` takes a team and finds its one recorded seat).
+
+### project_store_refusal_lost
+
+**What it is about.** The seat store's capped lists refuse an entry when full (B 2.3.2: "the
+operation is refused loudly, never dropped"). The refusal is what makes the whole write fail,
+so nothing is lost and the work is tried again. A caller that answers it with a log line (or
+with "no change, no error") lets the write go ahead without the entry, and what the entry
+stood for is gone with no one told.
+
+**Why it exists.** Plan 00267 (lossless delivery), DESIGN C2: the proof queued each HUMAN item's
+`m.read` receipt with `AddReceipt` and, when the queue was full, logged `no read receipt for`
+and settled the proof, so the human never saw their message read.
+
+**What it flags**, outside `internal/teamchat/member/state` and outside test files: a call of a
+`state.Store` method named `Add...` whose last result is an error, when that error reaches no
+return of the function (or function literal) the call is in: the result discarded as a statement
+or into `_`; held in a variable that no return names and no `if` tests with a body returning an
+error of its own (a return whose last result is not `nil`); or passed anywhere but a return.
+
+**Not flagged**: package `state`, which owns the lists; an add with no error result (the ledger
+and missed lists roll, and the read-receipt queue keeps each room's latest receipt when full);
+a test file, which fills a store past its cap on purpose.
+
+**How to fix a violation.** Return the refusal, wrapped or translated into a refusal of your
+own, so the write is refused and tried again; or make the add one that cannot lose (the
+read-receipt queue: an `m.read` covers its room up to the event, so a full queue keeps each
+room's latest).
+
+- Red, fixture: `testdata/src/storeadd/internal/teamchat/member/engine` (the if-init form with a
+  log line, the error held first, a discarded result as a statement and into `_`, `ErrFull`
+  matched and swallowed, `return false, nil`, a loss inside a function literal, the error of a
+  two-result add (`added, err :=`) swallowed: 8 findings; returned, wrapped, held then returned,
+  translated and a two-result add returned: clean; an add with no error: clean; the test file
+  and `member/state`: not judged). The two-result form was added with `AddDropped`: the first
+  draft took every multi-name assignment for a loss, a false finding on `engine.applyBounces`.
+- Red, real tree (the driver as `go vet -vettool` over `./internal/teamchat/...`): one finding,
+  `engine/proof.go` (`receipt`). `engine/send.go`'s `AddSending`, which answers with its own
+  refusal, was a finding of the first draft and is not one now.
+- Green: `AddReceipt` cannot refuse (`TestAFullReceiptQueueKeepsEachRoomsLatest`), so the proof
+  calls it with nothing to lose: 0 findings.
+
+### project_pending_loss_unsettled
+
+**What it is about.** Plan 00267's rule: no addressed message is discarded without a drop-ledger
+entry and a receipt, so its sender sees it delivered or bounced. An item that leaves a seat
+store's pending list any other way is gone with no one told.
+
+**Why it exists.** Plan 00267 Task 6.1's sweep: a coordinator's demotion (QS9) took the
+questions room's items out of pending with a log line and nothing else (DESIGN A row 48), so a
+human's question to the old coordinator was lost unbounced, though `role-changed` was in the
+receipt's reason set.
+
+**What it flags**, outside `internal/teamchat/member/state` and outside test files: a function
+that removes items from a `state.Store`'s `Pending` and neither settles them nor hands them on.
+It removes items when it assigns the field (growth goes through `AddPending`, so every
+assignment removes or rewrites), or calls a function of its package that hands removed items on.
+It settles when it calls the store's `AddDropped` or `AddOwed`, itself, in a function literal it
+holds, or through a function of its package that does. It hands items on when it settles nothing
+and one of its results is a `[]state.Pending`; its callers are then judged as removers.
+
+**Not flagged**: package `state`; a test file. **Known limit**: the rule asks that the removing
+function settle something, not each item it removed; review holds the rest.
+
+**How to fix a violation.** Bounce each removed item (the drop ledger and a bounced receipt to
+its sender), or owe its delivered receipt where it was shown, in the same function; or return
+the removed items to a caller that does.
+
+- Red, fixture: `testdata/src/pendingloss/internal/teamchat/member/engine` (the demotion's drop
+  returning ids only, a remove returning a bool, a caller dropping what a hand-off gave it: 3
+  findings; a removal that bounces, a hand-off whose caller bounces or owes through a function
+  literal: clean; the test file and `member/state`: not judged).
+- Red, real tree (the driver as `go vet -vettool` over `./internal/teamchat/...`): two findings,
+  `engine/questionswrite.go` (`applyQuestions`, the demotion drop) and `engine/recv.go`
+  (`copies.remove`, whose callers bounced before it).
+- Green: the demotion bounces each item it drops `role-changed`
+  (`TestPersistDropsTheQuestionsRoomForADemotion`), and `copies.remove` became `copies.drop`,
+  which bounces the item itself: 0 findings.
+
+### project_teamchat_root_read
+
+**What it is about.** ccy-teams' configuration carries `TeamchatRoot`, the root the v2 records
+are read under: "" on a host, a scratch directory in a test world (`teamtest`), so a test never
+reads the machine's own teams. A record read at its fixed path ignores it.
+
+**Why it exists.** Plan 00265, the batch 26 review: the session-name wiring's role lookup (and
+the seat adder, the system and launch verbs, the team lifecycle and the seat sweep) read the
+status record through `system.StatusRecord`, at `/var/lib/teamchat-status`, so the teams unit
+tests read whatever teams the machine running them had installed.
+
+**What it flags**, in the non-test files of `internal/teams` and the packages under it: a call
+argument naming one of `internal/teamchat/paths`' machine records (`StatusRoot`,
+`StatusInstalledFile`, `LXCRecordDir`, `StatusTeamDir`, `StatusFile`, `StampFile`,
+`ApprovedFile`, `LXCOnlineFile`, `SetRecord`) that is not a `+` chain whose leftmost operand is a
+name or field called `TeamchatRoot` (any case). Calls of `fmt` and `errors` are not judged: they
+word a message and read nothing.
+
+**Not caught**: a fixed path built from a literal; a record path held in a variable and passed
+later; a read outside `internal/teams` (`internal/sessions` and `internal/conversation` still
+read through `system.StatusRecord`, having no root to honour); a unit test that resolves a
+made-up checkout on the real filesystem (that half of the defect is a runtime property no
+analyzer here can see: the tests now give a real checkout).
+
+**How to fix a violation.** Read under the run's root: `h.TeamchatRoot + paths.StatusFile(id)`,
+or `system.StatusUnder(h.TeamchatRoot)` for a `Status` func.
+
+- Red, fixture: `testdata/src/teamchatroot/internal/teams/system` (the status reader given the
+  fixed path, os reads of a record, a directory and a constant, a root after the path, a constant
+  in front: 6 findings; the rooted forms, a name that is not a record, messages and a held path:
+  clean; the test file and `internal/elsewhere`: not judged).
+- Red, real tree (the driver as `go vet -vettool` over `./internal/teams/...`): one finding,
+  `system/system.go` (`StatusRecord`).
+- Green: `system.StatusUnder(root)`, wired with `h.TeamchatRoot` at all five ccy-teams callers;
+  `StatusRecord` is `StatusUnder("")`: 0 findings.
+
+### project_memory_ahead_of_store
+
+**What it is about.** The teamchat engine's store writes go through `change`/`changeLocked`: the
+change function edits a copy of the store, and the copy is written and kept only when the write
+succeeds, so the store in memory never runs ahead of the disk. Memory the change function
+changes as it goes (a held team's content, a count, an engine field) is changed before the
+write, and stays changed when the write is refused.
+
+**Why it exists.** Issue #443, the proof's lost finds: a proof round moved each transcript's mark
+past the nonces it found, then wrote the round's settles; a refused write lost the finds, since
+the next round read on from the moved mark. That form is not this rule's (see below). The sweep
+of the engine's other writes found the in-write form: recv's `settleStore` deleted each
+delivered item's content from `h.content` inside the ack's write, so a refused ack left the
+items pending and handed with no content to render.
+
+**What it flags**, in the non-test files of `internal/teamchat/member/engine`: inside the
+function literal passed to `(*Engine).change` or `(*Engine).changeLocked`, and in every function
+of the package it calls (followed through any depth), an assignment, `++` or `--` whose target
+is reached through a `*Engine` or a `*held`, and a `delete` or `clear` of a map reached through
+one. A write in a called function is reported at the call in the change function.
+
+**Not flagged**: the store copy and the closure's own variables (read once the write returns);
+`Engine.logf` (the link log's lost-line count) and `Engine.hit` (a failpoint); a write through a
+local alias of another type (a `*pathMark` read out of the proof's map); a mutating call of a
+library function (`maps.Copy` into memory); memory moved in an earlier step, before the write is
+called, which is the proof's own form.
+
+**How to fix a violation.** Compute into closure variables in the change function, and change
+memory after the write returned nil (`settleTeam` forgets the content of `left` once its write
+holds).
+
+- Red, fixture: `testdata/src/memahead/internal/teamchat/member/engine` (a helper the change
+  function calls deleting content, a held field raised, an engine field set, a map cleared, a
+  team's field through the engine's map, a write two calls deep: 6 findings; closure variables,
+  the store copy, memory changed after the write, the log and the failpoint: clean; the test
+  file and `member/other`: not judged).
+- Red, real tree (the driver as `go vet -vettool` over `./internal/teamchat/...`, untagged and
+  with `busfailpoints`): one finding, `engine/recv.go` (`settleStore`, called by `settleTeam`).
+- Green: `settleStore` takes no `*held`, and `settleTeam` deletes the content of the items that
+  left once the write returned (`TestAFailedAckKeepsTheContent`): 0 findings.
+
+### project_checkout_config_pin
+
+**What it is about.** A ccy container writes its checkout, `.claude/ccy/` included, so it writes
+the files the host launcher applies there: `.claude/ccy/mounts`, whose lines become the binds of
+the session's next container, and the compose files, which a restore runs `up -d` on as the host
+user. Applied unasked, either lets a container widen its own next launch, unattended after a
+reboot (Plan 00266 Phase A, class "host launcher applies container-writable checkout config").
+`internal/checkoutpin` reads them only when their content is what a person approved (`ccy-teams approve mounts|compose`), whose SHA-256 it keeps outside every checkout.
+
+**What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, whose
+gates scan these files and never apply them; not test files, which plant them), every constant
+string expression, judged whole, whose value is `.claude/ccy/mounts` or a compose file or override
+name (`compose`, `docker-compose`, `podman-compose`, `container-compose`, `.yml` or `.yaml`,
+with or without `.override`), outside `internal/checkoutpin`.
+
+**Red.** `go vet -vettool=<driver> -project_checkout_config_pin ./internal/... ./cmd/...` on the
+tree before the fix flagged `internal/sessions/restore.go:220` six times (restore's own compose
+file list); the fixture `qa/rules/testdata/checkoutpin` holds that defect, the mounts path spelt
+whole and in a `+` expression, a command naming a file, and the owner, a test file and a qa
+package. Green: restore asks `checkoutpin.ComposeFiles`.
+
+**Extended (Plan 00266, the saved launch choices).** `.claude/ccy/.last-launch.conf` and its own
+name `.last-launch.conf` are names of the class too: a restore or a headless launch takes the
+file's SSH keys and network unasked. No Go named it before the fix (the bash half was red on it),
+so the red is the fixture: `testdata/checkoutpin/.../sessions/restore.go` spells both, and
+`TestCheckoutConfigPin` failed on the two new `want` lines until the names joined the list.
+Green: the claude-yolo front reads and writes it only through `checkoutpin.LastLaunchDigest`,
+`WriteLastLaunch` and `LastLaunchPath`.
+
+**Extended (Plan 00266 review finding 10, `container-compose`).** podman-compose also reads
+`container-compose.yml`/`.yaml` and their overrides, which neither `checkoutpin.ComposeFiles` nor
+this rule named, so a container could add an override the compose digest did not cover. No Go
+named them, so the red is the fixture (`ContainerCompose` in `testdata/checkoutpin/.../restore.go`,
+two `want` lines) and `checkoutpin`'s `TestComposeDigest` (both files changed and the digest did
+not). Green: both lists hold the four names.
+
+**Extended (Plan 00266 review finding 7, the custom Dockerfile).** `.claude/ccy/Dockerfile`
+chooses the session image, so it is a name of the class too: `checkoutpin` pins it
+(`KindDockerfile`, `ccy-teams internal checkout-pin dockerfile`). Red on the tree: one site,
+`internal/ccylaunch/inrepo.go:64`, the prelude's presence list spelling it; the fixture's
+`customDockerfile` `want` line failed until the name joined the list.
+
+**Review 2: the owner's constants are reported at each use.** Treating every other package's
+constant as reported where it is written let `checkoutpin.ReadFile(dir, checkoutpin.Mounts)`
+read a pinned file with no digest check, unflagged, since `internal/checkoutpin` is not judged.
+A constant of a judged package is still reported where it is written; one of `checkoutpin` is
+reported at each use outside it. The original false positive (the launcher's in-repo check
+naming `checkoutpin.Dockerfile` for an `Lstat`) is removed by giving that question its own
+answer, `checkoutpin.DockerfilePresent`, which names nothing. **Red:** the fixture's `present`
+and `Bypass` (the raw read). **Green:** the fixture's `Presence`, and the tree.
+
+**Not caught.** A name built at run time, a path joined from pieces each only part of a name
+(`".claude", "ccy", "mounts"`), a file found by listing a directory.
+
+**How to fix.** Ask `internal/checkoutpin`: its names, `MountsDigest`, `ComposeDigest` and
+`Store.Verify`.
+
+### project_record_launcher_exec
+
+**What it is about.** A session record is a file in the user's state directory that any process
+of that user can write: the launcher, `ccy-sessions declare`, a host `cc` session's claude. A
+restore and a team restart started the session by the path its `launcher=` line held, so a
+planted line was a program the next boot ran unasked, past every refusal a launch has (Plan
+00266 Task A.4, class "host executes a session record's launcher path"). `registry.Launcher`
+gives the fixed table's program for the record's prefix (`ccy`, `cc`) and refuses any other.
+
+**What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, not test
+files, not `internal/registry`, which reads and writes the line), every read of the `Launcher`
+field of `registry.Record`, except as an operand of `==` or `!=`. A write (an assignment's left
+side, a composite literal's key) is not a read.
+
+**Red.** `go vet -vettool=<driver> -project_record_launcher_exec ./internal/... ./cmd/...` on the
+tree before the fix flagged exactly `internal/sessions/restore.go:565` and
+`internal/teams/restart/jobs.go:302`; the fixture `qa/rules/testdata/recordlauncher` holds both,
+a read kept in a variable, and the clean forms (the table, a comparison, a write, a test file, a
+`Launcher` field of another type). Green: both start `registry.Launcher`'s program.
+
+**Not caught.** The path read from the record's file by other means (a line parsed by hand), or
+handed out of `internal/registry` in a copy.
+
+**How to fix.** `registry.Launcher(getenv, rec)`.
+
+### project_pin_record_unconfirmed
+
+**What it is about.** A digest recorded in `internal/checkoutpin`'s store is an approval: every
+later launch nobody attends (a restore after a reboot, a team restart) applies the content it
+covers unasked. A ccy container writes its checkout, so a record of whatever the checkout holds,
+made without showing it, launders a container's write into an approval (Plan 00266 security
+review, finding 3, class "an approval does not cover what is actually run or mounted").
+
+**What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, not test
+files), every call of `checkoutpin.Store.Record` in a function body with no call of a method or
+function field named `Confirm` or `YesNo` before it (a closure is judged as its own body).
+`checkoutpin.WriteLastLaunch` is exempt: it records the digest of the bytes it has just written.
+
+**Red.** `go vet -vettool=<driver> -project_pin_record_unconfirmed ./internal/... ./cmd/...` on the
+tree before the fix flagged exactly `internal/checkoutpin/command.go:161` (`Compose`, the attended
+compose check, which recorded the files' digest unshown after a `[Y/n]` question whose Enter meant
+yes); the fixture `qa/rules/testdata/pinrecord` holds it, a record in a closure that asks nobody,
+a record in another package, and the clean forms (the approve verb, a `YesNo` first,
+`WriteLastLaunch`, a test file). Green: `Compose` shows every file and asks `Confirm` (default no)
+before it records.
+
+**Not caught.** A question whose answer is not consulted, a question asked in another function
+before this one is called, and a digest written to the store by other means.
+
+**How to fix.** Show the content (`Shown`, `showFiles`), ask with `Confirm` or `YesNo` defaulting
+to no, and record only on a yes.
+
+### project_git_unhardened
+
+**What it is about.** A checkout a ccy container mounts is the container's to write, `.git/config`
+and `.git/hooks` included, and `gitx` runs git on the host in such checkouts (cc-project-dir, the
+teams flows, the launcher's in-repo check, the shell prompt's fetch, run.bash's checkout gate).
+git reads the repository's own config, so a planted `core.fsmonitor`, `core.hooksPath` or
+`core.sshCommand` was a program the host ran (Plan 00266 Phase A, class "host git runs a mounted
+checkout's own config"). `gitx`'s `command` gives every git command-scope configuration
+(`GIT_CONFIG_*`) that outranks the repository's value of each such key; `checkedRun` first
+refuses a repository whose own config names a filter, a diff or merge driver, a credential
+helper or another remote's upload-pack, which no override can reach.
+
+**What it flags**, in every package of both modules except test files: a composite literal of
+`internal/execx`'s `Cmd` whose `Name` is the constant `"git"` (spelled out, or a constant of that
+value), except in the function `command` of `internal/gitx`.
+
+**Red.** `go vet -vettool=<driver> -project_git_unhardened ./internal/... ./cmd/...` on the tree
+before the fix flagged exactly `internal/gitx/gitx.go:44` (`ProjectHere`), `:175` (`run`),
+`internal/gitx/promptfetch.go:33` (`FetchUnattended`) and `internal/gitx/upstream.go:84`
+(`FetchUpstream`); the fixture `qa/rules/testdata/githarden` holds the package constant, the
+name spelled out, git outside gitx and a function merely named `command`, and the clean forms (the
+seam, a verb through it, another program, a test file, a `Cmd` of another package). The real-git
+test `gitx/harden_real_test.go` failed on the same tree: the checkout's fsmonitor ran eight times
+on the reads and its pre-commit hook refused the commit. Green: every git is built by `command`.
+
+**Review 2 (S3): the check is a read, so the hardening must not need it.** The container can
+write the config between `checked`'s read and git's own. Every key with a fixed name that starts
+a program (signing and `log.showSignature` through `gpg.*.program`, `core.alternateRefsCommand`,
+the editors, the pager, submodules, auto gc, every remote helper by `protocol.allow`) is now an
+override in `command`; credential helpers are reset and only the host's own named again after
+the reset; the remote verbs pass `--upload-pack` on their own command line. What no override
+reaches is a driver of the checkout's naming (`filter.<driver>.*`, chosen by an attribute that
+`.git/info/attributes` sets above any command line); only status, add, commit and merge reach
+one, and they stay behind the check, the one residual. So the rule also flags, inside `gitx`, a
+verb of `checkedVerbs` (index, checkout and remote verbs) given to `g.run`, or given to
+`command` by a function that never calls `g.checked`, and git arguments it cannot read (a spread
+slice, a variable before the verb). **Red:** the fixture's `Add`, `Commit` (the verb behind `-c`
+pairs, as `CommitAll` ran its commit through `g.run`), `FetchBare`, `Any` and `Named`; the
+real-git test `TestRealGitOverridesHoldWithoutTheCheck` ran the planted gpg and alternate-refs
+programs on the old hardening. **Green:** the tree, and the same test.
+
+**Review 3 (B1): the checkout also chooses where git works.** Its `core.worktree` (relative to
+`.git`, so `../../.ssh` reaches the home folder), `core.bare`, or a `.git` gitfile or link sent the
+host's `status`, `add` and `commit` to any directory, whose files then landed in objects the
+container reads (ccc commits its folder after every session). `gitx` now finds the repository
+itself (`repo.go`: the nearest `.git` upward, or exactly the directory named for the writing
+verbs; a link refused, a gitfile only when it is a linked worktree git made, proved by the back
+link in the main repository's `worktrees/<name>/gitdir`), and `command` pins `GIT_DIR` and
+`GIT_WORK_TREE` with `core.worktree` and `core.bare` in the command scope. So the rule also
+flags the seam when it sets no `GIT_DIR=` or no `GIT_WORK_TREE=`, and, elsewhere in `gitx`, a
+string constant naming a repository variable (`GIT_DIR=`, `GIT_WORK_TREE=`, `GIT_COMMON_DIR=`,
+`GIT_INDEX_FILE=`, `GIT_OBJECT_DIRECTORY=`, `GIT_NAMESPACE=`) or option (`-C`, `--git-dir`,
+`--work-tree`, `--bare`, `--namespace`), and an assignment to a built `Cmd`'s `Dir`, or to its
+`Env` or `Unset` other than an append to the same field. **Red:** HEAD's `gitx` (the seam
+without either pin, and `FetchUnattended`'s `c.Unset = ...`, which would have dropped the seam's
+unsets) and the fixtures `Elsewhere`, `Moved`, `Replaced`, `ChangeDir`, `GitDirOption` and the
+package `fix/unpinned/internal/gitx`; the real-git test `TestRealGitIgnoresTheCheckoutsWorkTreeChoice`
+committed the second directory's file without the pins. **Green:** the tree, and the tests
+`TestRealGitRefusesARedirectingDotGit`, `TestRealGitLinkedWorktree`, `TestRealGitFindsTheTopFromBelow`.
+The residual: a `.git` swapped for a link to another host repository between the check and git's
+start sends git there (the pinned work tree's files into that repository; nothing of it reaches
+the checkout).
+
+**Review 4 (B1′): a `.git` directory redirects from inside.** A `commondir` file (absolute or
+relative), or `refs` and `objects` linked into another repository, took `add` and `commit` to
+that repository's branch with both pins set; alternates read its objects. `command` now pins
+`GIT_COMMON_DIR` too, and the one maker of a `repo` with a git directory, `pinned`, first walks
+the git directory (`linkFreeGitDir`: any entry not a directory or regular file, a `commondir` or
+object alternates refused; bounded at 500,000 entries and 16 levels). So the rule also flags the
+seam without `GIT_COMMON_DIR=`, a `repo` literal that sets `gitDir` (or sets fields by position)
+outside `pinned`, and a `pinned` that never calls `linkFreeGitDir`. **Red:** HEAD's `gitx` (the
+seam, and the four `repo` literals in `within`, `exactly` and `repoAt`) and the fixtures
+`Unwalked`, `Positional` and the unpinned package's `pinned`; the real-git test
+`TestRealGitRefusesAGitDirThatReachesAnother` moved the other repository's branch for absolute
+and relative `commondir` and linked `refs` and `objects`. **Green:** the tree and that test. The
+residual widens to a link planted inside `.git` between the walk and git's start.
+
+**Owner, issue #471 (1a): `rev-parse --git-dir` is a query.** The shell prompt asks
+`rev-parse --git-dir` and `--git-common-dir`, and `promptgit.go` holds the list of queries it
+lets through, so the repository-option check flagged a word that only asks where the repository
+is. The owner chose to teach the rule the difference: inside `gitx`, an option is not flagged
+when it is an argument after a constant `rev-parse` in a git call, or the exact option word (no
+`=value`) as a constant of `gitx`'s type `revParseOperand`; a `revParseOperand` value made any
+other type is flagged unless it is such an argument, so the word cannot reach git before the
+verb. **Red:** the fixtures `looseQueries` (a plain string list), `GitDirBeforeVerb`,
+`GitDirAfterLog`, `QueryAsOption`, `QueryLeaked` and `QueryWithValue`, beside the clean
+`revParseQueries`, `GitDirQuery` and `AskedQuery`; the rule test failed on them before the change.
+**Green:** that test, and `promptgit.go`'s lists typed `revParseOperand`.
+
+**Owner, issue #471 (question 3): the host's logins reach only the host's trusted remotes.** The
+checkout's config names the remote a fetch reaches (its URL and URL rewrites), so the host's ssh
+keys and credential helpers could copy any repository they read into a checkout a container
+mounts. `command` now runs ssh only through a shell gate that reads the port, host and remote
+command git hands ssh and runs the real ssh only for `git-upload-pack` of a remote in
+`/etc/git-trusted-remotes` (written by `play-git-configure-and-tools.yml`; gitx's `trusted.go`),
+and names the host's credential helpers only under `credential.<trusted URL>.helper`; it removes
+`GIT_SSH_COMMAND` and `GIT_SSH` and sets `GIT_SSH_VARIANT=ssh`. So the rule also flags, in `gitx`
+outside `command`, a string constant that assigns `GIT_SSH_COMMAND`, `GIT_SSH` or
+`GIT_SSH_VARIANT`, or is a `-c` pair of `core.sshCommand` or a `credential.*` key: each outranks
+the gate. **Red:** the original tree's `promptfetch.go:36` (`FetchUnattended` appended
+`GIT_SSH_COMMAND=` after `command`, so its ssh reached any remote) and the fixtures `LoginByEnv`,
+`LoginByConfig` and `LoginSSHByConfig`, beside the clean `NoAskPass`. **Green:** the tree (no other
+instance in either module), and gitx's real-git tests `TestRealGitSSHGate`,
+`TestRealGitCredentialScope` and `TestRealGitBuiltinTrust`.
+
+**Not caught.** A `Cmd` whose `Name` is set after it is built, or git run under another name (a
+path to it, a shell); a `checked` whose answer is ignored; which config keys start a program
+(held by gitx's tests, not this rule); a repository named by a non-constant string; a login
+chosen by a non-constant string; a `trust` with `localRemotes` set outside a test (only tests set
+`Git.localRemotes`).
+
+**How to fix.** `command(r, t, args...)` through `g.runCmd`, or `g.run`/`g.runIn` and
+`g.checkedRun`/`g.checkedRunIn`, the verb a constant; a repository is found by `within` or
+`exactly`, never named.
+
+### project_checkout_path_seam
+
+**What it is about.** A ccy container writes its checkout, `.claude/ccy` included, so it can put
+a link at any name there, or make `.claude/ccy` itself a link. Host code that opens such a path by
+name follows the link: it reads, binds, truncates, creates or deletes a host file the container
+chose (Plan 00266 security review, findings 1, 6 and 7: the `ccy.env.local` bind, the
+`.gitignore` and `ccy.env.local.dist` writes, the custom Dockerfile build; finding 10 named the
+class too narrow, by file name). The class is "host code acts on a path in a container-writable
+checkout without the `checkoutpin` or `os.Root` seam".
+
+**What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, not
+`internal/checkoutpin`, not test files, not `internal/teams/teamtest`, the fake machine the teams
+tests run on; review 2 narrowed this from "any function taking a testing type", which reached
+production code by signature: fixture `front.PlantSeat` and `PlantWith` are red, `teamtest` is
+green), a call of `os.ReadFile`,
+`WriteFile`, `Open`, `OpenFile`, `Create`, `Mkdir`, `MkdirAll`, `Remove`, `RemoveAll`, `Rename`,
+`ReadDir`, `Chmod`, `Chown`, `Lchown`, `Truncate`, `Symlink`, `Link`, `Chtimes`, `DirFS` or
+`OpenRoot`, `filepath.Walk` or `WalkDir`, or `fsx.WriteAtomic` whose path argument names
+`.claude/ccy` (one piece, or `.claude` then `ccy`), followed through constants, joins,
+concatenation, a local, a package function's result and a helper's arguments.
+
+**Red.** `go vet -vettool=<driver> -project_checkout_path_seam ./internal/... ./cmd/...` (and the
+tagged builds of `qa/go-qa.toml`, and the `qa` module) on the tree before the sweep flagged:
+`internal/allowedhosts/allowedhosts.go:63` (the `allowed-hostnames` read, which followed a
+link), `internal/conversation/seatrecord.go:323` (a team's seat-record directory listed by
+name), `internal/teams/membership/report.go:82` (the keeper's report opened by name),
+`internal/teams/chooser/ccydir.go:43,47` (finding 6's twin: ccy-teams made `.claude/ccy` and
+wrote its `.gitignore` by name after an `Lstat`, so a linked `.claude` sent both outside the
+checkout), and `internal/teams/teamtest/world.go:366,406` (test helpers, which are not host
+code: the `*testing.T` exemption). Before them, `internal/ccylaunch/inrepo.go`'s four calls
+(fixed with findings 1 and 6). The fixture `qa/rules/testdata/checkoutpath` holds the
+`.gitignore` defect, the path reached through a constant, a local, a package function, a join's
+pieces, the atomic writer and a walk, and the clean forms (an `os.Root`, the home `~/.claude`,
+a message, two test helpers, the seam's own package, a test file, the qa module). Green: each
+site reads, lists or writes through an `os.Root` of the checkout (`allowedhosts` also refuses a
+link at the rule's name, H7), each with a test that plants the link.
+
+**Not caught.** A path built at run time from words that are each not a piece of the name, one
+held in a field or a parameter, and a call through a wrapper of another package.
+
+**How to fix.** Open the checkout with `os.OpenRoot` and act through the `*os.Root` (`Lstat` to
+refuse a link at the name, an exclusive create, a temporary renamed into place for a write), or
+use `internal/checkoutpin`'s `ReadFile`, `WriteFile`, `CopyOut`, `RemoveFile`, `RemoveTree`,
+`RemoveEmptyDir`, `CountDirs` and `PrivateModes`. Bash asks the front for the same
+(`claude-yolo --checkout-file`, F26), which the semgrep rule `ccy-host-checkout-path-by-name`
+holds ([QA.md](QA.md#ccy-host-checkout-path-by-name)).
+
+### project_root_read_blocks
+
+**What it is about.** An `os.Root` is chosen because its directory is not trusted: a checkout a
+container writes as its own. A read-only (or write-only) open of a FIFO waits until something
+opens its other end. A check of the name's type (`Lstat`) and the open are two steps, so a
+container can put a FIFO at the name in between, and nothing ever opens the other end: the host
+waits for ever, with no timeout.
+
+**Why it exists.** Plan 00266 security review 2, N1: `checkoutpin`'s `readPinned` checked the
+name with `Lstat`, then read it with `os.Root.ReadFile`, and an unattended restore after a reboot
+runs it.
+
+**What it flags**, in non-test files: `os.Root`'s `ReadFile` and `Open` (but `Open(".")`, the
+root's own directory), and its `OpenFile` whose flags (a constant expression, or a local the
+function assigns one) hold neither `O_NONBLOCK`, nor `O_RDWR`, nor `O_CREATE` with `O_EXCL`.
+
+It also flags (Plan 00266 security review 3, item 2) a read with no bound of a file opened in
+such a directory (`os.Root`'s `Open` and `OpenFile` to read, `os.OpenInRoot`, `fsx.OpenRegularIn`
+and `fsx.OpenDirIn`, assigned to a local): the file handed to any call but `io.LimitReader`,
+`io.ReadFull`, `io.ReadAtLeast`, `io.CopyN` and `fsx.ReadUpTo`, or copied out by its `WriteTo`.
+A container plants a sparse file of any size at no cost; `checkoutpin`'s `readUpTo` read every
+compose file, `.env` and included file whole, so one could push the host's `ccy-teams` into an
+out-of-memory kill. And it flags a call that acts by name (`project_checkout_path_seam`'s list)
+on a path built on a directory the same function opened an `os.Root` on: the function knows the
+directory is untrusted, and the by-name call follows a link the root would refuse.
+
+**Not caught:** flags the function does not spell (a parameter, a field); an open through a
+wrapper of `os.Root`; a file or directory held in a field or returned to a caller (fsx's own
+`OpenRegularIn`, `membership`'s opener); a directory listing of any length; a by-name read in a
+function that opens no root.
+
+**How to fix:** `internal/fsx`'s `OpenRegularIn`, `OpenDirIn` or `ReadRegularIn` (bounded): open with
+`O_RDONLY|O_NONBLOCK`, then judge the file opened, not the name (`f.Stat` a regular file or the
+directory asked for, and `os.SameFile` with the name's `Lstat`), and read from that file. The
+nested `qa` module cannot import `fsx`, so its two readers spell the same open inline.
+
+- Red, fixture: `testdata/rootreadblocks/src/fix`: `internal/badread` (`Lstat` then `ReadFile`,
+  `Open`, `O_RDONLY|O_NOFOLLOW`, a write-only open with flags in a local, a directory `Open`: 5
+  findings), `internal/goodread` (`O_NONBLOCK` spelled and in a constant, `O_RDWR`, an exclusive
+  create, `Open(".")`, flags from a parameter, a test: clean).
+- Red, real tree (the driver as `go vet -vettool -project_root_read_blocks ./...`, both
+  modules): 10 findings, all fixed: `checkoutpin/pin.go` (twice, the defect),
+  `allowedhosts/allowedhosts.go`, `release/app.go`, `ccylaunch/difftest/pinclock/pinclock.go`,
+  `conversation/seatrecord.go` (a directory), `teamchat/testfiles/testfiles.go`,
+  `teams/membership/report.go`, `qa/bashlimits/app.go` and
+  `qa/internal/semgrepreport/selftestfake/selftestfake.go`.
+- Red, fixture (review 3): `internal/unbounded` (`io.ReadAll` of `fsx.OpenRegularIn`'s file,
+  the defect; a helper of the package, `io.Copy`, `WriteTo`, a `bufio.Scanner`, `os.OpenInRoot`,
+  `os.ReadFile` and `os.Open` by name past the root: 8 findings; bounded reads, write-only and
+  exclusive opens, `Open(".")` and a by-name read with no root: clean).
+- Red, real tree (review 3, both modules, after `checkoutpin`'s reads were bounded):
+  `teamchat/testfiles/testfiles.go` (`io.ReadAll`) and `teamchat/migrate/v1/record.go`
+  (`os.ReadDir` of the directory it had opened a root on), both fixed; the HEAD before review 3
+  also had `checkoutpin/pin.go`'s `readUpTo`.
+- Review 4, item 3: a by-name read (`os.ReadFile`, `os.Open`, `os.OpenFile`) of a path holding a
+  `.git` piece, followed as `project_checkout_path_seam` follows one, and here also through one
+  result of a package function that returns several. The prompt's `git-fetch-age` read the
+  config, the `.git` file and the `commondir` so in whatever checkout the shell was in: a FIFO
+  hung the prompt (the new `TestPlantedFilesAreRefusedNotRead` hung), a sparse file was read
+  whole. Not caught: a git path held in a parameter, or found at run time with no `.git` in its
+  making (fetchage's `.git` file and `commondir` reads, fixed with the rest). Red, fixture
+  `internal/gitread` (a join, a local, a tuple result, a concatenation: 4 findings; `.gitignore`,
+  a host file, a result that is no git path: clean). Red, real tree: `fetchage/fetchage.go:70`;
+  fixed by `fsx.ReadRegularIn` through an `os.Root` for all three reads (config 1 MiB, the
+  others 4096 bytes). The sweep of every package that names `.git` found nothing else.
+
+### project_trust_class_unproven
+
+**What it is about.** A ping's reference carries a trust class, `trusted` (a listed repository or
+the trust org) or `external` (any other repository a verb may name), decided by the member's forge
+check (DESIGN-v2-A 9.3, 13.2). `proto.ForgeCheck.Trust()` is the one decision, made after the
+proof. A class written anywhere else claims a check nobody ran.
+
+**Why it exists.** Plan 00265 R16: `teamchat history`, which proves no reference, labelled every
+one `external`, while the delivery envelope of the same ping said `trusted`, so "not checked" read
+as a verdict.
+
+**What it flags**, under `internal/teamchat` but outside `internal/teamchat/proto`, in files
+that are not tests: any use of `proto.TrustTrusted` or `proto.TrustExternal` (assigned, a
+composite literal key, compared, passed); and the literal `"trusted"` or `"external"` given to a
+field named `Trust` (an assignment to `x.Trust` or a `Trust:` key).
+
+**Not caught**: a class spelled as a literal anywhere but a `Trust` field, a class carried
+through a variable of another name, a value copied from a record that was itself unproven.
+
+**How to fix a violation.** Take the class from the proof, `ForgeCheck.Trust()`; where nothing
+proved the reference, say so with `proto.TrustUnproven` (never on an envelope: its lint takes only
+the two classes).
+
+- Red, fixture: `testdata/src/trustclass/internal/teamchat/member/teamsync` (a class assigned, as
+  a key, compared, and each literal into a `Trust` field: 5 findings; `ForgeCheck.Trust()`,
+  `TrustUnproven` and another word in a `Trust` field: clean; proto itself, the test file and
+  `internal/unrelated`: not judged).
+- Red, real tree (the driver as `go vet -vettool` over `./internal/...` and `./cmd/...`): one
+  finding, `teamchat/member/teamsync/verbs.go:398` (`historyOf`, the defect).
+- Green: `historyOf` gives `proto.TrustUnproven`: 0 findings.
+
 ### project_multipart_send_unchecked
 
 **What it is about.** Each teamchat send spends the sender's budgets in its own `Admit`: the
@@ -4210,8 +4889,9 @@ have seen coming.
 
 **Why it exists.** Plan 00271's QA review, finding 1: `questions --digest` checked the report
 window alone before its parts. The bucket (shared with `say` and `ping`, `send_burst` as low as
-1\) and the duplicate window could still refuse a later part, though the plan said the room never
-holds half a digest.
+
+1. and the duplicate window could still refuse a later part, though the plan said the room never
+   holds half a digest.
 
 **What it flags**, in the non-test files of `internal/teamchat/member/engine`: a send made inside
 a `for` or `range` loop (a call of `(*Engine).send`, or of a function of the package that calls

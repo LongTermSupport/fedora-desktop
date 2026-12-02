@@ -372,6 +372,32 @@ func TestUncountedToldOnce(t *testing.T) {
 	}
 }
 
+// SPEC-n3f QX1 (section 6.1): once a promotion's questions index is ready, the next prompt says
+// the ready line word for word, once; SessionStart says it the same way.
+func TestTheHandoverLineToldOnce(t *testing.T) {
+	a := tid(t, "alpha")
+	w := newHookWorld(t, a)
+	eng := w.link().eng
+	promote := func(token string) {
+		t.Helper()
+		_, err := eng.Persist(t.Context(), team.Batch{Team: a, NextBatch: token, Page: true, Questions: headKey(a, token), Handover: true})
+		check(t, err)
+		eng.SetHealth(a, team.Health{Questions: team.QuestionsHealth{State: team.QuestionsReady}})
+	}
+	promote("s1")
+	line := hooktext.QuestionsHandover(a)
+	if text := contextOf(t, w.hook(wire.OpHookPrompt)); !strings.Contains(text, line) {
+		t.Fatalf("prompt %q lacks %q", text, line)
+	}
+	if text := w.hook(wire.OpHookPrompt); strings.Contains(text, "is ready for you as coordinator") {
+		t.Fatalf("the line was said twice: %q", text)
+	}
+	promote("s2")
+	if text := contextOf(t, w.hook(wire.OpHookSessionStart)); !strings.Contains(text, line) {
+		t.Fatalf("SessionStart %q lacks %q", text, line)
+	}
+}
+
 // headKey is a questions key of an empty index at the head, at token.
 func headKey(id paths.TeamID, token string) *proto.QuestionsState {
 	st := proto.NewQuestionIndex(paths.ServerName(id), 0).State()

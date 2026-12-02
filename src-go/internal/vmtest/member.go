@@ -480,7 +480,7 @@ func (c *cli) cmdMemberSSH(ctx context.Context, args []string) error {
 		c.errorLine("member-ssh " + name + ": the command did not finish within " + strconv.Itoa(int(limit.Seconds())) + "s (VMTEST_MEMBER_SSH_TIMEOUT)")
 	}
 	if code != 0 {
-		return &exitStatusError{code: term.ExitCode(code)}
+		return &exitStatusError{code: term.PassThrough(code)}
 	}
 	return nil
 }

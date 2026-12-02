@@ -58,7 +58,7 @@ const (
 // The four flag groups are one list with the launcher's parser: a value-taking flag consumes the
 // NEXT word whatever it is.
 var (
-	dropFlags      = []string{"--rebuild", "--create-token", "--list-tokens", "--token-usage", "--custom", "--custom-docker", "--top", "--prevent", "--debug", "--headless", "--disable-custom-docker", "--ssh-agent", flagNoRestore, "--list-containers", "--stop-containers", "--help", "--version", "-h", "-v", "--build-lock", "--read-launch-config", "--check-token", "--check-network", "--claude-versions", "--remove-network", "--stop", "--secret-screen", FlagFresh, FlagRebind}
+	dropFlags      = []string{"--rebuild", "--create-token", "--list-tokens", "--token-usage", "--custom", "--custom-docker", "--top", "--prevent", "--debug", "--headless", "--disable-custom-docker", "--ssh-agent", flagNoRestore, "--list-containers", "--stop-containers", "--help", "--version", "-h", "-v", "--build-lock", "--read-launch-config", "--write-launch-config", "--launch-network", "--check-token", "--check-network", "--claude-versions", "--remove-network", "--stop", "--secret-screen", "--checkout-file", "--checkout-files", "--env-local-copy", FlagFresh, FlagRebind}
 	dropValueFlags = []string{"--update-token", "--export-token", "--connect", "--disconnect", "--prompt", "--run-for", "--until", flagCompose}
 	keepValueFlags = []string{"--token", "--ssh-key", "--network", "--engine", "--max-age", "--teams"}
 	keepFlags      = []string{"--no-ssh", "--github-443", "--no-network", flagSupervise, flagNoSupervise, "--no-bus", flagOpencode, flagOpencodeShort}
@@ -134,9 +134,12 @@ func startArgs(compose, prefix, dir string, args []string, fresh bool) ([]string
 	if prefix == "" {
 		return nil, errors.New("restore arguments need a launcher prefix")
 	}
+	if err := ReplayRefusal(Record{Prefix: prefix, Args: args}); err != nil {
+		return nil, err
+	}
 	var ccyFlags []string
 	if prefix == prefixCCY && compose != "" {
-		composeFlags, err := composeArgs(compose)
+		composeFlags, err := ComposeArgs(compose)
 		if err != nil {
 			return nil, err
 		}
@@ -333,8 +336,8 @@ func selectorValue(next string) bool {
 	return !strings.HasPrefix(next, "-")
 }
 
-// composeArgs is the --compose flag a compose outcome maps to.
-func composeArgs(outcome string) ([]string, error) {
+// ComposeArgs is the --compose flag a compose outcome maps to (a record's compose=, never empty).
+func ComposeArgs(outcome string) ([]string, error) {
 	switch outcome {
 	case "started", "running":
 		return []string{flagCompose, "start"}, nil

@@ -141,6 +141,7 @@ var (
 	checkAnswer    = &checker{proto.IsAnswerVerb, "--{} is one of ack, nack, done, blocked"}
 	checkBranch    = &checker{proto.ValidBranch, "--{} takes a branch name"}
 	checkEvent     = &checker{proto.ValidEventID, "<{}> is an event id: $ and 43 characters"}
+	checkEventFlag = &checker{proto.ValidEventID, "--{} takes an event id: $ and 43 characters"}
 	checkQ         = &checker{proto.ValidQuestion, "<{}> is a question as Q<n>, such as Q4"}
 	checkHook      = &checker{oneOf(HookEvents...), "<{}> is one of session-start, user-prompt-submit, stop, session-end"}
 )
@@ -153,6 +154,9 @@ const (
 	verbAsk       = "ask-human"
 	verbReport    = "report"
 	verbQuestions = "questions"
+	verbDropped   = "dropped"
+	// verbPermalink is not `link`, which names the link process the keeper starts.
+	verbPermalink = "permalink"
 )
 
 // The hook and the status line, verbs built outside this package.
@@ -182,7 +186,9 @@ const (
 	flagTo   = "to"
 	flagToC  = "to-coordinator"
 	flagVerb = "verb"
-	argVerb  = "verb"
+	// flagAllOpen is status's --all-open (Plan 00267 C5).
+	flagAllOpen = "all-open"
+	argVerb     = "verb"
 )
 
 const roomQuestions = "questions"
@@ -220,13 +226,13 @@ var (
 // table is B 2.2.1's verbs in its order: the agent verbs, then the lifecycle ones. An agent verb
 // with a team use gains --team when the table is read.
 var table = []Verb{
-	{Name: "recv", Team: TeamMulti, Agent: true, Does: "prints pending items up to a delivery's caps, then a more record if more pend"},
-	{Name: "wait", Team: TeamMulti, Agent: true, Flags: []Flag{{Name: "timeout", Value: "S", check: checkCount}}, Does: "blocks until something is pending, then acts as recv; for sessions with no inbox socket"},
+	{Name: "recv", Team: TeamMulti, Agent: true, Does: "prints pending items up to a delivery's caps, then a more record if more pend", Notes: recvNotes},
+	{Name: "wait", Team: TeamMulti, Agent: true, Flags: []Flag{{Name: "timeout", Value: "S", check: checkCount}}, Does: "blocks until something is pending, then acts as recv; for sessions with no inbox socket", Notes: recvNotes},
 	{Name: "inbox", Team: TeamMulti, Agent: true, Does: "lists what is pending without delivering it (no bodies)"},
 	{
 		Name: "reply", Team: TeamOne, Agent: true, Args: []Arg{eventArg},
 		Flags: []Flag{{Name: flagVerb, Value: "V", check: checkAnswer}, {Name: "ref", Value: "R"}, {Name: flagToC}},
-		Does:  "answers one item; text on stdin. --verb answers a ping with a closed verb",
+		Does:  "answers one item; text on stdin. --verb answers a ping with a closed verb. " + unnumberedHumanPost,
 		Notes: answerNotes,
 	},
 	{
@@ -250,15 +256,15 @@ var table = []Verb{
 			{Name: "check"},
 			{Name: "skeleton"},
 		},
-		Does: "the coordinator asks the team's humans a numbered question, notifying them; text on stdin. --check sends nothing; --skeleton prints the form",
+		Does: "the coordinator asks the team's humans a numbered question, notifying them; text on stdin. --check sends nothing; --skeleton prints the form; the questions room renders markdown",
 	},
 	{
 		Name: "thread", Team: TeamOne, Agent: true, Args: []Arg{qArg}, Flags: []Flag{{Name: "note"}},
-		Does: "the coordinator posts in a question's thread, notifying the humans (--note: quietly); text on stdin",
+		Does: "the coordinator posts in a question's thread, notifying the humans (--note: quietly); text on stdin. " + unnumberedHumanPost,
 	},
 	{
 		Name: "close", Team: TeamOne, Agent: true, Args: []Arg{qsArg},
-		Does: "the coordinator closes questions with a quiet thread post (a note on stdin, if given) and retitles its own",
+		Does: "the coordinator closes questions with a quiet thread post (a note on stdin, if given; a stdin silent for 0.9 s is none) and retitles its own",
 	},
 	{Name: "retitle", Team: TeamOne, Agent: true, Args: []Arg{qArg}, Does: "the coordinator edits its own question's headline; the new headline on stdin"},
 	{
@@ -278,7 +284,22 @@ var table = []Verb{
 		Does:  "the room's recent messages, oldest first, each with its addressees and whether it was for this member",
 	},
 	{Name: "verify", Team: TeamOne, Agent: true, Args: []Arg{eventArg}, Flags: []Flag{{Name: "room", Value: "main|questions", check: checkRoom}}, Does: "re-fetches one event from the homeserver: its verified kind, sender, team, room, full text and SHA-256"},
-	{Name: "status", Team: TeamMulti, Agent: true, Does: "this session's teams, roles, members, side rooms, delivery state, open pings and runtime"},
+	{
+		Name: verbPermalink, Team: TeamOne, Agent: true, Args: []Arg{eventArg},
+		Does: "the matrix.to link, for a human to open, of a message this member holds a record of: delivered to it, pending or dropped, a say or ping it sent to an agent, or a question it coordinates; its room from that record, the team's server as via",
+	},
+	{
+		Name: "status", Team: TeamMulti, Agent: true,
+		Args:  []Arg{{Name: "event-id", Optional: true, check: checkEvent}},
+		Flags: []Flag{{Name: flagAllOpen}},
+		Does:  "this session's teams, roles, members, side rooms, delivery state, open pings and runtime; with an <event-id> of a send, each addressee's receipt of it; --all-open, every send not yet delivered, bounced or recorded",
+		Notes: statusNotes,
+	},
+	{
+		Name: verbDropped, Team: TeamMulti, Agent: true,
+		Flags: []Flag{{Name: "since", Value: "S", check: checkCount}, {Name: "redeliver", Value: "ID", check: checkEventFlag}},
+		Does:  "the items addressed to this member that it dropped (kept a week), each with its sender, reason and whether its bounce was posted; --since S the last S seconds; --redeliver ID fetches one again and, if it passes the trust checks (sender, schema, provenance; never stale, rate or budget), delivers it",
+	},
 	{Name: verbVersion, Agent: true, Does: "the binary's source digest (image-source-digest: the ccy image's source, so the host's and the image's builds of one teamchat source print one digest) and the record version it prints"},
 	{
 		Name: verbHelp, Agent: true,
@@ -434,24 +455,15 @@ func sendVerbs() []string {
 	return verbs
 }
 
-// questionsNotes is help questions' account of --digest (Plan 00271): what it posts, its parts
-// and its refusals.
-func questionsNotes() string {
-	lines := []string{
-		"    --digest posts the questions waiting on the humans to the reports room, nothing beyond the headline of each: one line per question with its name, age, the seats it is for, its headline and the link to its thread behind the words \"open thread\", https://matrix.to/#/<questions room id>/<question id>?via=<server>",
-		"      one report when it fits, else numbered parts (1/N after the headline), split between lines and never cut; a sent record per part; nothing waiting posts nothing",
-		"      every part's limits are checked before the first posts, and a refusal of any part posts nothing:",
-		"      10 body: one question's line is longer than a report holds, or the parts are more than the team's reports an hour or its send_burst; 14 report-rate: the hour's reports left cannot take every part; 14 rate: the send rate cannot take every part now; 15 duplicate: a part was posted in the last minute",
-		"      a part refused after others were posted ends the verb with its refusal, after the sent records of those posted",
-	}
-	return strings.Join(lines, "\n") + "\n"
-}
-
 // pingNotes are help ping's closed verbs an agent sends, each with the reference it takes, from
 // the protocol's verb table.
 func pingNotes() string {
 	return verbRefNotes("the verbs, and the reference each takes after the verb:", false)
 }
+
+// unnumberedHumanPost is help thread's and help reply's route for a human's post with no
+// question number, which thread cannot name (Plan 00265 R7).
+const unnumberedHumanPost = "a human's post with no Q<n>: teamchat reply '<id>' answers it in its own thread"
 
 // answerNotes are help reply's answer verbs, each with the --ref it takes.
 func answerNotes() string {

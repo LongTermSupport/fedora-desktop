@@ -79,6 +79,7 @@ each one separately. One play per tiny tool multiplies that for no benefit.
       GIT_PROMPT_THEME=Solarized
       GIT_PROMPT_START=$PS1
       source ~/.bash-git-prompt/gitprompt.sh
+      source /var/local/git-prompt-hardened.bash
 ```
 
 ### Marker Patterns

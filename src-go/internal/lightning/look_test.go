@@ -160,9 +160,9 @@ func TestL18TheSourcesSpacesRailWinsOverThePreset(t *testing.T) {
 	}
 }
 
-// newSeed is a new instance's settings file with no look source: its homeserver, and Enter
-// inserting a newline in the composer (the owner's choice).
-const newSeed = "[homeserver]\nurl=" + baseURL + "\n\n[composer]\nenterInsertsNewline=true\n"
+// newSeed is a new instance's settings file with no look source: its homeserver, Enter
+// inserting a newline in the composer (the owner's choice), and the spaces rail hidden (R20).
+const newSeed = "[homeserver]\nurl=" + baseURL + "\n\n[composer]\nenterInsertsNewline=true\n\n[shell]\nspacesRailVisible=false\n"
 
 // TestL18EnterInsertsANewlineUnlessTheSourceSaysOtherwise holds the composer's Enter key: a new
 // team's seed makes it insert a newline; a look source's own value, when its file has one, wins,

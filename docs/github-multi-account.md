@@ -218,6 +218,21 @@ network:
 github-ssh-443 auto && eval "$(github-ssh-443 env)"
 ```
 
+## Which Remotes the Tooling's Fetches May Log In To
+
+The shell prompt's background fetch and the other tooling fetches use your ssh keys and
+credential helpers only for a remote in `/etc/git-trusted-remotes`, which
+`play-git-configure-and-tools.yml` writes root-owned. Any other https remote is fetched with
+no login; any other ssh remote is not fetched.
+
+By default the list is derived from `github_accounts`: every repository of each account's
+user and of each organisation it administers, over https, ssh to `github.com` and ssh to its
+`github.com-<alias>` host. The organisations are asked of GitHub when the play runs, so after
+joining a new one run the play again. Add anything else (an organisation you are only a member
+of, another forge) with `git_trusted_remotes` in `localhost.yml`; the commented example in
+`localhost.yml.dist` shows the forms. A list that cannot be read, or holds a line of another
+form, trusts only this repository's own remote, and every fetch that fails says so.
+
 ## Troubleshooting
 
 | Symptom                                              | Cause / Fix                                                                                                                                                                                                        |

@@ -257,11 +257,12 @@ func (t tree) seedSettings(w *writer, e entry) (string, error) {
 	return withLook(seed, lookFrom(text)), nil
 }
 
-// newSettings is a new instance's settings file with no look source (L7): its homeserver, and
-// Enter inserting a newline in the composer (composer/enterInsertsNewline, false in Lightning
-// by default), so a message is sent with Ctrl+Enter or the send button.
+// newSettings is a new instance's settings file with no look source (L7): its homeserver, Enter
+// inserting a newline in the composer (composer/enterInsertsNewline, false in Lightning by
+// default), so a message is sent with Ctrl+Enter or the send button, and the spaces rail hidden
+// (shell/spacesRailVisible), so a new team opens with one sidebar (Plan 00265 R20).
 func newSettings(baseURL string) string {
-	return "[homeserver]\nurl=" + baseURL + "\n\n[composer]\nenterInsertsNewline=true\n"
+	return "[homeserver]\nurl=" + baseURL + "\n\n[composer]\nenterInsertsNewline=true\n\n[shell]\nspacesRailVisible=false\n"
 }
 
 // copyLookArgs is copy-look's two teams, from --from and --to, each given once (L19).

@@ -50,6 +50,7 @@ podman image inspect claude-yolo:latest --format '{{index .Config.Labels "claude
 podman image inspect claude-yolo:latest --format '{{index .Config.Labels "claude-yolo-dockerfile-hash"}}'
 podman run --rm --cgroup-parent agents.slice --pids-limit 16384 --memory 8192m --memory-reservation 6144m --entrypoint claude claude-yolo:latest --version
 curl -fsSL https://registry.npmjs.org/@anthropic-ai/claude-code/latest
+ccy-teams internal project-mounts
 ccy-teams internal go-cache difftest-project
 === files
 dir  home/.cache 0700
@@ -102,7 +103,7 @@ file project/.claude/ccy/ccy.env.local.dist 0600
      | # role, e.g. the one install that runs a role-scoped cron job. Only matters in a
      | # project that uses the hooks daemon.
      | # It also names the host part of the handle of an agent team bus seat that
-     | # "ccy --teams <seat>@<team>" creates in this checkout; unset, that part is "local".
+     | # "ccy --teams <team>" creates in this checkout; unset, that part is "local".
      | # A team is chosen by each launch, never here: the container refuses to start when
      | # this file sets a bus variable.
      | #export HOOKS_DAEMON_HOSTNAME=<role-name>

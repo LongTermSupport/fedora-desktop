@@ -12,16 +12,28 @@
 //   - F3 BatchMode is added to the ssh command git would have used, never in its place:
 //     GIT_SSH_COMMAND from the environment, else core.sshCommand (a per-account key), else
 //     GIT_SSH as one quoted word, else ssh.
-//   - F4 a core.sshCommand lookup that fails other than "not set" is exit 1 and fetches
-//     nothing.
+//   - F4 a config git cannot read is exit 1 and fetches nothing.
 //   - F5 a failed fetch is exit 1 with git's words on stderr.
 //   - F6 any argument is a usage error (exit 64), and nothing runs.
+//   - F7 the checkout may be one a container mounts, whose .git/config the container can write
+//     (Plan 00266 Phase A): a core.sshCommand of the repository's own scope is used only in
+//     play-github-cli-multi.yml's per-account shape, and a repository whose own config sets
+//     another, or names any program git would start (gitx's checked), is exit 1 and fetches
+//     nothing.
+//   - F8 the run is bounded by FetchBound, so a remote that never answers cannot keep a fetch
+//     running into the next one bash-git-prompt starts.
+//   - F9 the host's logins reach only the host's trusted remotes (Plan 00266 review 5, owner
+//     question 3; gitx's trusted.go): ssh runs behind gitx's gate, which refuses any other
+//     remote before ssh starts, and the host's credential helpers are named only for a trusted
+//     https URL, so another https remote is fetched with no login. The checkout's own config,
+//     which a container can write, cannot add to the list (/etc/git-trusted-remotes).
 package promptfetch
 
 import (
 	"context"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
@@ -31,6 +43,11 @@ import (
 
 // batchMode makes ssh fail rather than ask for a passphrase, a password or a host key.
 const batchMode = " -o BatchMode=yes"
+
+// FetchBound is the most one run may take. bash-git-prompt starts a fetch when the last is five
+// minutes old; a no-op fetch takes under a second (Plan 00266, the measurement), so this only
+// ends a fetch that is stuck.
+const FetchBound = 4 * time.Minute
 
 // App is the command: the checkout it fetches, the environment it reads, the runner it starts
 // git through (by gitx), and where its diagnostics go.
@@ -46,6 +63,8 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	if len(args) > 0 {
 		return a.fail(term.ExitUsage, "takes no arguments; usage: git-prompt-fetch")
 	}
+	ctx, cancel := context.WithTimeout(ctx, FetchBound)
+	defer cancel()
 	git := gitx.New(a.Runner)
 	ssh, err := a.sshCommand(ctx, git)
 	if err != nil {

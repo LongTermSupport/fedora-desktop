@@ -410,3 +410,9 @@ plugins:
       event_type: "pre_tool_use"
       handlers: ["HiddenGitMutationHandler"]
       enabled: true
+
+    # A session starts told when the repository's git hooks do not run here (Plan 00265 R84)
+    - path: ".claude/hooks/handlers/session_start/hooks_path.py"
+      event_type: "session_start"
+      handlers: ["HooksPathHandler"]
+      enabled: true

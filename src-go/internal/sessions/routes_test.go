@@ -98,11 +98,34 @@ func TestACcySessionWithNoContainerIsLeftOutNotRefused(t *testing.T) {
 	if err != nil || len(projects) != 1 || projects[0].Dir != a {
 		t.Fatalf("%+v %v", projects, err)
 	}
-	contains(t, "left out", h.stderr(), "Left out: no container was found in these ccy sessions' process trees",
+	contains(t, "left out", h.stderr(), "Left out, stopped: these ccy sessions have no container and no ccy launcher",
 		"  ccy-s  in "+broken)
 	if h.count(cli(broken)) != 0 {
 		t.Fatal("a left-out session's CLI is never asked anything")
 	}
+}
+
+// Plan 00265 R86: a ccy session whose container has ended and whose launcher is gone shows as
+// stopped, apart from one still at ccy's startup prompts.
+func TestAStoppedCcySessionIsToldApartFromOneStarting(t *testing.T) {
+	h := newHarness(t)
+	a, b := h.project("a", true), h.project("b", true)
+	h.sessions("ccy-starting 0 "+a, "ccy-stopped 0 "+b)
+	h.tmuxOut("list-panes", "ccy-starting 100\nccy-stopped 200\n")
+	h.fake.On([]string{"ps"}, execx.Result{Stdout: []byte("100 1 bash\n110 100 bash /var/local/claude-yolo/claude-yolo.bash\n200 1 bash\n")})
+	projects, err := h.app.checkProjects(context.Background(), "reboot-warning")
+	if err != nil || len(projects) != 0 {
+		t.Fatalf("%+v %v", projects, err)
+	}
+	out := h.stderr()
+	starting := strings.Index(out, "Left out, at ccy's startup prompts")
+	stopped := strings.Index(out, "Left out, stopped")
+	if starting < 0 || stopped < 0 ||
+		!strings.Contains(out[starting:stopped], "  ccy-starting  in "+a) ||
+		!strings.Contains(out[stopped:], "  ccy-stopped  in "+b) {
+		t.Fatalf("each session is under its own heading:\n%s", out)
+	}
+	contains(t, "what to do", out, "run ccy-sessions and press Ctrl-X on it")
 }
 
 func TestAProjectWithACcySessionIsReachedInItsContainer(t *testing.T) {

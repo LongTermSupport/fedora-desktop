@@ -5,8 +5,8 @@
 //
 // What it does, numbered as its tests are:
 //
-//   - C0. Turned off (issue #452): after -h/--help, every run says why on stderr and exits 1,
-//     before the folder is touched, git runs or a container starts. Enabled is the test seam.
+//   - C0. Turned off until fedora-desktop issue #452 is fixed: every run, --help included, exits
+//     1 with turnedOff, before ~/CCC is made or any program runs (Plan 00266 review 4).
 //   - C1. -h/--help prints the usage on stdout, exit 0. --claude (the default agent),
 //     --continue and --token NAME are taken; anything else, a second agent flag, or a token
 //     name outside letters, digits, _ and - is a usage error, exit 64, nothing run.
@@ -88,17 +88,19 @@ type App struct {
 	RequiredVersion string
 	// Limits is ccy's limit set (internal/ccylimits), which every container ccc runs gets.
 	Limits ccylimits.Limits
-	// Enabled lets a run go past the turned-off refusal (C0); nothing but a test sets it.
-	Enabled bool
 	// SetupErr is a failure found while these fields were gathered (no home directory, no
 	// account); it stops the run before anything else.
 	SetupErr error
 
 	// answers asks the sign-in's questions on Stdin, made when the run starts.
 	answers *ui.Lines
+	// enabled turns ccc on. Nothing outside this package can set it, so the built command
+	// refuses every run (C0) until fedora-desktop issue #452 is fixed; the tests turn it on to
+	// keep the rest of ccc proven for when it comes back.
+	enabled bool
 }
 
-// turnedOff is why ccc refuses to start (C0).
+// turnedOff is what every run of a ccc nobody turned on says (C0).
 const turnedOff = "ccc is turned off for now: a known security issue (fedora-desktop issue #452) lets a session make this computer run code. It comes back when that is fixed."
 
 // stopError is a failure already reported, carrying the exit code to end with.
@@ -120,6 +122,10 @@ func (a *App) Run(ctx context.Context, args []string) term.ExitCode {
 }
 
 func (a *App) run(ctx context.Context, args []string) (term.ExitCode, error) {
+	if !a.enabled {
+		a.sayf("ccc: %s", turnedOff)
+		return term.ExitFailure, stopError{code: term.ExitFailure}
+	}
 	o, err := parseArgs(args)
 	if err != nil {
 		a.sayf("ccc: %v\n%s", err, strings.TrimRight(usage, "\n"))
@@ -130,10 +136,6 @@ func (a *App) run(ctx context.Context, args []string) (term.ExitCode, error) {
 			return term.ExitFailure, fmt.Errorf("write the usage: %w", werr)
 		}
 		return term.ExitOK, nil
-	}
-	if !a.Enabled {
-		a.sayf("ccc: %s", turnedOff)
-		return term.ExitFailure, nil
 	}
 	if a.SetupErr != nil {
 		return term.ExitFailure, a.SetupErr

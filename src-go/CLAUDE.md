@@ -169,8 +169,15 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   with a record in it (an empty one is a fetch that failed or is running), read from files
   only; it starts no process.
 - `internal/promptfetch/` — `git-prompt-fetch`, bash-git-prompt's background fetch made unable
-  to prompt (Plan 00183, F1-F6 in its package doc): `git fetch` with ssh in BatchMode (added to
-  the ssh command git would use), no terminal prompt, no askpass, stdin from `/dev/null`.
+  to prompt (Plan 00183, F1-F9 in its package doc): `git fetch` with ssh in BatchMode (added to
+  the ssh command git would use), no terminal prompt, no askpass, stdin from `/dev/null`,
+  bounded by `FetchBound`; the host's logins reach only the remotes in `/etc/git-trusted-remotes`
+  (gitx's `trusted.go`, Plan 00266 review 5).
+- `internal/promptgit/` — `git-prompt-git`, the shell prompt's own git (Plan 00266 review 4,
+  P1-P6 in its package doc): installed as `/usr/local/libexec/git-prompt/git`, which the prompt
+  hook puts first on PATH for bash-git-prompt's calls only; each call runs through
+  `gitx.PromptGit` (hardened, pinned, only the verbs the prompt uses), and a checkout whose
+  `.git` points elsewhere is exit 78 with no git run.
 - `internal/releasever/` — the next release version from the commits since the last release
   (Plan 00153 Task 5.2, issue 82; V1-V6 in its package doc): `feat` is a minor, `fix` a patch, a
   breaking marker is refused on a Fedora-major branch that already has a release, no releasable
@@ -194,6 +201,11 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   whole, `--only <entry>` (repeatable) selecting entries, each unit run through `execx` with
   its output teed to a capture log, and the summary and exit status. `scripts/test-meta-deploy.bash`
   drives the wrapper end to end.
+- `internal/teamchat/loadgen/` — `teamchat-loadgen` (Plan 00268 Task 2.1, LG1-LG8 in its
+  package doc): a test team on a lab homeserver (named under `.test`, on a loopback IP; anything
+  else is refused) and teamchat's traffic sent into it through `proto.Composer`, by pattern and
+  rate or as a replay of `teamchat-admin team traffic --json`. A test tool, run from the
+  checkout and never deployed.
 - `internal/release/` — `release-plan`, the release workflow's one Go command (Plan 00153 Task
   5.3, R1-R7 in its package doc): what a push to `F<major>` calls for (`decide`: nothing, prepare a
   release, or tag a merged release commit), the changelog entry to commit (`prepare`) and the
@@ -357,6 +369,8 @@ at its old path. A new deployed command takes a row in
 checkout (before any play, and to edit its `host_vars`), so `scripts/gh-account-setup.bash`,
 `scripts/setup-rclone.bash`, `scripts/vault-list.bash` and `scripts/consumer-install.bash` build them there (`run_go_command` in
 `scripts/lib/go-tool.bash`, the same flags) and execs it, so a signal sent to a wrapper reaches its command.
+`checkout-gate` is not deployed either: `run.bash` builds and runs it the same way, in a subshell,
+before any play it runs.
 `nvidia-status` is not deployed either: `play-nvidia.yml` tells the person to run
 `scripts/nvidia-status.bash` from the checkout, which builds it the same way, as
 `CLAUDE/Plan/meta-deploy.bash` builds `meta-deploy` (it hands the units a clean environment:

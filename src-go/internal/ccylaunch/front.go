@@ -122,10 +122,13 @@
 //     quota on each), and prints the used-up mark on stdout ("   ✗ no usage left: ...", led
 //     by three spaces because the chooser prints it straight after the token's row), nothing
 //     otherwise; exit 0. Anything but `[--mark] [--] FILE` is exit 64.
-//   - F16. `--read-launch-config FILE` (launchconfig.go) reads the bash launcher's saved launch
-//     configuration strictly and hands it back one KEY<TAB>value line per key; a file that
-//     cannot be read or is malformed is exit 1, its path and cause on stderr, and is never
-//     changed. Answered under CCY_LEGACY too: the bash asks it.
+//   - F16. `--read-launch-config CHECKOUT attended|unattended`, `--write-launch-config CHECKOUT`
+//     and `--launch-network CHECKOUT [--forget NETWORK]` (launchconfig.go) are the bash
+//     launcher's only way to its saved launch configuration, through internal/checkoutpin: read
+//     strictly and handed back one KEY<TAB>value line per key, a launch nobody attends taking
+//     only content the launcher wrote or a person approved; a file that cannot be read or is
+//     malformed is exit 1, its path and cause on stderr, and is never changed. Answered under
+//     CCY_LEGACY too: the bash asks them.
 //   - F17. `--check-token ENGINE IMAGE` (checktoken.go) asks the API, from inside the image,
 //     whether it accepts the token in CLAUDE_CODE_OAUTH_TOKEN: exit 0 accepted, 3 refused (the
 //     one case for token recovery), 1 a check that could not be made, its cause on stderr and
@@ -164,6 +167,8 @@
 //     (exit 1 when none can be read, the screen left all the same); not a terminal, the text
 //     byte for byte. Any argument is exit 64. Answered under CCY_LEGACY too: the bash's token
 //     flows pipe a token through it.
+//   - F25 and F26 (checkoutfiles.go, checkoutop.go): the checkout files the bash reads, writes,
+//     binds and removes, each through an os.Root of the checkout.
 //
 // Intended divergences from the bash, where it only replicated incidental behaviour that the
 // goldens (C locale, UTC, a pinned clock) do not exercise; each goes when the bash retires:
@@ -302,6 +307,9 @@ type Front struct {
 	Pause func(time.Duration)
 	// Closer closes the sessions --stop names (F23); sessclose over Runner when nil.
 	Closer sessclose.Closing
+	// Foreground runs the person's editor on a checkout file's copy (F26 edit); execx.OS when
+	// nil.
+	Foreground execx.Foregrounder
 }
 
 // launcher is what the front read of the bash launcher beside it.
@@ -358,7 +366,7 @@ func (f Front) Run(ctx context.Context) term.ExitCode {
 // other run.
 func (f Front) ownFlag(ctx context.Context) (term.ExitCode, bool) {
 	if len(f.Args) > 0 && f.Args[0] == launchConfigFlag {
-		return f.launchConfig(), true
+		return f.launchConfig(ctx), true
 	}
 	if len(f.Args) > 0 {
 		if answer, ok := bashQuestions[f.Args[0]]; ok {
@@ -389,6 +397,11 @@ var bashQuestions = map[string]func(Front, context.Context) term.ExitCode{
 	listContainersFlag: Front.listContainers,
 	stopContainersFlag: Front.stopContainers,
 	removeNetworkFlag:  Front.removeNetwork,
+	writeConfigFlag:    func(f Front, _ context.Context) term.ExitCode { return f.writeLaunchConfig() },
+	launchNetworkFlag:  func(f Front, _ context.Context) term.ExitCode { return f.launchNetwork() },
+	envLocalCopyFlag:   func(f Front, _ context.Context) term.ExitCode { return f.envLocalCopy() },
+	checkoutFilesFlag:  func(f Front, _ context.Context) term.ExitCode { return f.checkoutFiles() },
+	checkoutFileFlag:   func(f Front, _ context.Context) term.ExitCode { return f.checkoutFile() },
 }
 
 // flagKind is the run the front answers itself, or flagNone.

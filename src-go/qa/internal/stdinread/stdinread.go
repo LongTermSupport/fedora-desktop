@@ -52,6 +52,9 @@ type Options struct {
 	GiveUpAfter time.Duration
 	// Clock times the notice and the give-up; nil is System().
 	Clock Clock
+	// IsTerminal is the terminal test, for the notice's words (Plan 00265 R83); nil is a
+	// character device test of an *os.File.
+	IsTerminal func(any) bool
 }
 
 // Read is stdin's input, at most o.Limit bytes, read by the rules in the package doc.
@@ -62,6 +65,10 @@ func Read(stdin io.Reader, o Options) ([]byte, error) {
 	if o.Clock == nil {
 		o.Clock = System()
 	}
+	if o.IsTerminal == nil {
+		o.IsTerminal = isTerminal
+	}
+	terminal := o.IsTerminal(stdin)
 	src := stdin
 	if o.Limit > 0 {
 		src = io.LimitReader(stdin, o.Limit)
@@ -69,7 +76,7 @@ func Read(stdin io.Reader, o Options) ([]byte, error) {
 	w := &watched{r: src, started: make(chan struct{})}
 	done := make(chan result, 1)
 	go w.readAll(done)
-	if err := o.await(w.started); err != nil {
+	if err := o.await(w.started, terminal); err != nil {
 		// The background read stays blocked on the pipe until it ends or the process does; a
 		// command refused here exits, which ends it.
 		return nil, err
@@ -82,7 +89,7 @@ func Read(stdin io.Reader, o Options) ([]byte, error) {
 }
 
 // await waits for started: the notice once NoticeAfter has passed, the refusal at GiveUpAfter.
-func (o Options) await(started <-chan struct{}) error {
+func (o Options) await(started <-chan struct{}, terminal bool) error {
 	// The bound is armed before the notice, so once the notice's timer is armed both are: a
 	// test that waits for the notice's timer and then moves the clock moves it past both.
 	var giveUp <-chan time.Time
@@ -99,7 +106,7 @@ func (o Options) await(started <-chan struct{}) error {
 			return nil
 		case <-notice:
 			notice = nil
-			o.say()
+			o.say(terminal)
 		case <-giveUp:
 			// Input that started by the bound wins over it: select picks at random among
 			// cases ready together.
@@ -111,7 +118,7 @@ func (o Options) await(started <-chan struct{}) error {
 			// A bound that passed with the notice still pending (both ready together) says
 			// the notice first, so the refusal never comes without it.
 			if notice != nil && o.GiveUpAfter >= NoticeAfter {
-				o.say()
+				o.say(terminal)
 			}
 			return &NoInputError{After: o.GiveUpAfter}
 		}
@@ -120,14 +127,44 @@ func (o Options) await(started <-chan struct{}) error {
 
 // say is the notice that the read is waiting. A stderr that cannot be written has nowhere left
 // to say so; the wait goes on either way.
-func (o Options) say() {
+func (o Options) say(terminal bool) {
 	prefix := ""
 	if o.Prog != "" {
 		prefix = o.Prog + ": "
 	}
-	if _, err := io.WriteString(o.Err, prefix+"waiting for input on stdin, which has not ended; pipe it in, or end it (ctrl-D, or < /dev/null for none)\n"); err != nil {
+	if _, err := io.WriteString(o.Err, prefix+notice(terminal, o.GiveUpAfter)+"\n"); err != nil {
 		return
 	}
+}
+
+// notice is the waiting notice's words, as src-go/internal/stdinread's (Plan 00265 R83): a
+// terminal is told how to end the input; a pipe or file when the read refuses, or that it waits
+// for the end.
+func notice(terminal bool, giveUpAfter time.Duration) string {
+	switch {
+	case terminal:
+		return "waiting for input on stdin, which has not ended; type it, or end it (ctrl-D, or < /dev/null for none)"
+	case giveUpAfter > 0:
+		return "waiting for input on stdin, a pipe or file that has not ended; refused if nothing arrives within " +
+			strconv.FormatFloat(giveUpAfter.Seconds(), 'g', -1, 64) + " s"
+	default:
+		return "waiting for input on stdin, a pipe or file that has not ended; the read goes on until it ends"
+	}
+}
+
+// isTerminal is a character device: a terminal, as stdin's kind goes (the QA module has no
+// term package; /dev/null is one too, but ends at once, so it never sees the notice). Anything
+// that is not an *os.File, or cannot be asked, is not one.
+func isTerminal(r any) bool {
+	f, ok := r.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return info.Mode()&os.ModeCharDevice != 0
 }
 
 // result is the background read's answer.

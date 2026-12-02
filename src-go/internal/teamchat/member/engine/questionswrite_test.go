@@ -100,6 +100,20 @@ func TestPersistDropsTheQuestionsRoomForADemotion(t *testing.T) {
 	if kept {
 		t.Error("a dropped item's content is still in memory")
 	}
+	// Plan 00267 DESIGN A row 48: each item the demotion drops is bounced `role-changed` to its
+	// sender, listed in the drop ledger and owed its receipt; the kept items owe nothing.
+	for _, id := range []string{evID(2), evID(3)} {
+		listed := slices.ContainsFunc(got.Dropped, func(d state.Dropped) bool { return d.ID == id && d.Reason == proto.ReasonRoleChanged })
+		owed := slices.ContainsFunc(got.Owed, func(o state.Owed) bool {
+			return o.Of == id && o.To == alice(ops) && o.State == proto.ReceiptBounced && o.Reason == proto.ReasonRoleChanged
+		})
+		if !listed || !owed {
+			t.Errorf("%s dropped with the questions room: in the ledger %v, owed %v; dropped %+v, owed %+v", id, listed, owed, got.Dropped, got.Owed)
+		}
+	}
+	if len(got.Dropped) != 2 || len(got.Owed) != 2 {
+		t.Errorf("dropped %+v, owed %+v: only the two items the demotion took", got.Dropped, got.Owed)
+	}
 }
 
 // QX1 (the engine's half): a builder's page write carries its items, the questions floor and

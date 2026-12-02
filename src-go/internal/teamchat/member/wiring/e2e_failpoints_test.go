@@ -12,6 +12,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/failpoint"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
 // Each n3c failpoint in a real session (SPEC-n3 PT1, handoff section 8): the point's process is
@@ -392,4 +393,34 @@ func sendCrashedOn(t *testing.T, hs homeserver, point failpoint.Name) {
 	cs.seatedIn()
 	ks.recvUntil(cs.postedOnce(text))
 	cs.oneLink()
+}
+
+// Plan 00267 Task 6.3: a link killed between a bounce's drop-ledger write and its receipt's
+// post, or between the post and its record, posts exactly one receipt after the restart, and
+// the restarted link records it posted (K's dropped says so).
+func TestFailpointBeforeOwedPost(t *testing.T) { owedCrashed(t, failpoint.LinkBeforeOwedPost) }
+
+func TestFailpointAfterOwedPostBeforeRecord(t *testing.T) {
+	owedCrashed(t, failpoint.LinkAfterOwedPostBeforeRecord)
+}
+
+func owedCrashed(t *testing.T, point failpoint.Name) {
+	t.Helper()
+	w := armed(t, arm("link", point))
+	s := w.seated()
+	m := composed(w, "a text from a newer major, across "+string(point))
+	textObj(m)["v"] = 2
+	id := w.postAs(peer, m)
+	s.awaitLinkKilled(false)
+	s.seatedIn()
+	want := receiptSeen{of: id, sender: w.user(me), to: w.user(peer), reason: proto.ReasonVersion}
+	eventually(t, func() bool {
+		return slices.ContainsFunc(s.records("dropped", "--team", teamName), func(r map[string]any) bool {
+			return r["id"] == id && r["bounce"] == "posted"
+		})
+	}, s.describe)
+	if got := w.bounces(); countOf(got, id) != 1 || !slices.Contains(got, want) {
+		t.Fatalf("the reports room's bounces %s, want %+v once", describeReceipts(got), want)
+	}
+	s.oneLink()
 }

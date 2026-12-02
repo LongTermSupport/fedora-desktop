@@ -87,3 +87,45 @@ func TestASendWhoseTextComesWithinTheBoundIsSent(t *testing.T) {
 		t.Fatalf("stdin %v", req.Stdin)
 	}
 }
+
+// close's note is optional, so a stdin that stays silent is no note (Plan 00265 R32): after
+// closeNoteWait with nothing, close sends no note and says so on stderr, with no waiting notice
+// and no 64.
+func TestACloseOnASilentStdinClosesWithNoNote(t *testing.T) {
+	w := newWorld(t)
+	w.stdin = newOpenPipe(t).r
+	l := w.listen(doneOK)
+	got := w.async("close", "Q4")
+	w.due(closeNoteWait)
+	if code := <-got; code != term.ExitOK {
+		t.Fatalf("exit %d %q", code, w.stderr.String())
+	}
+	if req := l.request(t); req.Stdin != nil {
+		t.Fatalf("a silent stdin sent the note %q", *req.Stdin)
+	}
+	want := "teamchat close: no note arrived on stdin within 0.9 s, so the question closes with none\n"
+	if w.stderr.String() != want {
+		t.Fatalf("stderr %q, want %q", w.stderr.String(), want)
+	}
+}
+
+// A note that comes on an open pipe before the wait ends is sent.
+func TestACloseNoteThatComesWithinTheWaitIsSent(t *testing.T) {
+	w := newWorld(t)
+	p := newOpenPipe(t)
+	w.stdin = p.r
+	l := w.listen(doneOK)
+	got := w.async("close", "Q4")
+	if _, err := p.w.WriteString("settled\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if code := <-got; code != term.ExitOK {
+		t.Fatalf("exit %d %q", code, w.stderr.String())
+	}
+	if req := l.request(t); req.Stdin == nil || *req.Stdin != "settled" {
+		t.Fatalf("stdin %v", req.Stdin)
+	}
+}

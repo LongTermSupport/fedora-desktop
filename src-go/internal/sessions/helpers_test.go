@@ -14,6 +14,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylaunch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessprobe"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
@@ -99,6 +100,8 @@ func newHarness(t *testing.T) *harness {
 		"CCY_STATE_DIR": filepath.Join(root, "state"), "CCY_BOOT_ID_FILE": filepath.Join(root, "boot_id"),
 		"CCY_SESSIONS_POLL_SECONDS": "5", "CCY_SESSIONS_MINUTE_SECONDS": "60",
 		"CCY_SESSIONS_SUBMIT_DELAY": "0.2", "NO_COLOR": "1",
+		// The fixed launcher table, in a directory of the test's own (/launch/ccy, /launch/cc).
+		registry.LauncherDirEnv: "/launch",
 	}
 	if err := os.WriteFile(h.env["CCY_BOOT_ID_FILE"], []byte("this-boot\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -199,7 +202,7 @@ func (h *harness) count(prefix string) int {
 }
 
 // project makes a directory under the scratch root holding an executable hooks-daemon CLI
-// (when withCLI) and returns its path.
+// and one session's context sidecar (when withCLI) and returns its path.
 func (h *harness) project(name string, withCLI bool) string {
 	h.t.Helper()
 	dir := filepath.Join(h.root, name)
@@ -213,8 +216,31 @@ func (h *harness) project(name string, withCLI bool) string {
 			h.t.Fatal(err)
 		}
 		chmod(h.t, path, 0o700)
+		h.sidecar(dir, ".claude/hooks-daemon/untracked/context-sidecar/s1.json")
 	}
 	return dir
+}
+
+// sidecar writes a file under a project, its directories made first.
+func (h *harness) sidecar(dir, rel string) {
+	h.t.Helper()
+	path := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		h.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// noSidecars removes every context sidecar a project has.
+func (h *harness) noSidecars(dir string) {
+	h.t.Helper()
+	for _, d := range sidecarDirs(dir) {
+		if err := os.RemoveAll(d); err != nil {
+			h.t.Fatal(err)
+		}
+	}
 }
 
 // cli is the daemon CLI path of a project.

@@ -17,6 +17,8 @@ import (
 	"io/fs"
 	"os"
 	"time"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // SandboxEnv names the scenario's sandbox in every program the harness starts.
@@ -53,13 +55,16 @@ func (c Clock) Pinned(machine int64) int64 {
 	return pinned
 }
 
+// maxFakesBytes bounds the read of the fakes file, a few lines of JSON the harness writes.
+const maxFakesBytes = 1 << 20
+
 // Read is the clock of the sandbox at dir.
 func Read(dir string) (Clock, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return Clock{}, fmt.Errorf("read the pinned clock: %w", err)
 	}
-	raw, err := root.ReadFile(FakesFile)
+	raw, err := fsx.ReadRegularIn(root, FakesFile, maxFakesBytes)
 	err = errors.Join(err, root.Close())
 	if err != nil {
 		return Clock{}, fmt.Errorf("read the pinned clock: %w", err)

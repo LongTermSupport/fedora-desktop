@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -64,7 +65,7 @@ func newWorld(t *testing.T) *world {
 		TimeZone:        "Europe/London",
 		RequiredVersion: "2.79.15",
 		Limits:          testLimits,
-		Enabled:         true,
+		enabled:         true,
 	}
 	return w
 }
@@ -90,23 +91,27 @@ func (w *world) gitArgs() [][]string {
 	return got
 }
 
-// C0. ccc is turned off (issue #452): unless enabled, it refuses before it touches the folder,
-// runs git or starts a container.
-func TestATurnedOffCccRefusesBeforeTouchingAnything(t *testing.T) {
-	w := newWorld(t)
-	w.putToken(t, "ccc.2027-06-01.token")
-	w.app.Enabled = false
-	if code := w.app.Run(context.Background(), nil); code != term.ExitFailure {
-		t.Fatalf("exit %d", code)
+// C0. ccc is turned off until fedora-desktop issue #452 is fixed: an App nobody turned on
+// refuses every run, before ~/CCC is made or git or podman runs, naming the issue.
+func TestTurnedOffRefusesBeforeAnything(t *testing.T) {
+	for _, args := range [][]string{nil, {"--help"}, {"--continue"}, {"--bogus"}} {
+		w := newWorld(t)
+		w.app.enabled = false
+		if code := w.app.Run(context.Background(), args); code != term.ExitFailure {
+			t.Fatalf("%v: exit %d", args, code)
+		}
+		if got := w.stderr.String(); got != "ccc: "+turnedOff+"\n" {
+			t.Fatalf("%v: stderr %q", args, got)
+		}
+		if len(w.run.Calls()) != 0 || w.stdout.Len() != 0 {
+			t.Fatalf("%v: ran %v, stdout %q", args, w.run.Calls(), w.stdout)
+		}
+		if _, err := os.Lstat(filepath.Join(w.home, FolderName)); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%v: ~/CCC touched: %v", args, err)
+		}
 	}
-	if got, want := w.stderr.String(), "ccc: "+turnedOff+"\n"; got != want {
-		t.Fatalf("stderr %q, want %q", got, want)
-	}
-	if !strings.Contains(turnedOff, "issue #452") || len(w.run.Calls()) != 0 || len(w.guard.cmds) != 0 {
-		t.Fatalf("message %q, calls %v, sessions %v", turnedOff, w.run.Calls(), w.guard.cmds)
-	}
-	if _, err := os.Lstat(filepath.Join(w.home, FolderName)); !os.IsNotExist(err) {
-		t.Fatalf("the folder was touched: %v", err)
+	if turnedOff != "ccc is turned off for now: a known security issue (fedora-desktop issue #452) lets a session make this computer run code. It comes back when that is fixed." {
+		t.Fatalf("message %q", turnedOff)
 	}
 }
 
