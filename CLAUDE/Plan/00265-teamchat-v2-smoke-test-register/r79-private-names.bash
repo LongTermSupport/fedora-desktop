@@ -24,7 +24,11 @@
 # nothing, and a generated pinned list is not the stopgap, so it is neither imported nor removed.
 # --check leaves host_vars and the stopgap alone and runs the play with --check.
 #
-# WHERE TO RUN: on the HOST, at a terminal (meta-deploy runs it as its R79 entry).
+# WHERE TO RUN: on the HOST, BY HAND at a terminal, from the checkout's root:
+#   ./CLAUDE/Plan/00265-teamchat-v2-smoke-test-register/r79-private-names.bash
+# NEVER QUEUE IT in meta-deploy.list: it asks for names, and a meta-deploy entry never prompts
+# the owner (what a prompt does under meta-deploy: CLAUDE/AgentNotes.md, meta-deploy section).
+# It runs its play itself.
 set -euo pipefail
 
 # ── R1 bootstrap: script-relative, filesystem-only, bounded at the repo boundary ──────────

@@ -61,5 +61,6 @@ plan_deploy_leg "the bus-CA play's first pass: the ${oltTeam} CA onto this machi
 plan_deploy_leg "owner-lightning.bash -y --add-entry for ${oltTeam}" \
     olt_run_owner_lightning "${oltOutput}" -y --add-entry
 olt_record_output "${oltOutput}"
+olt_hand_steps_to_meta_deploy "${oltOutput}"
 olt_sign_in_box
 plan_finish

@@ -1536,8 +1536,11 @@ before the move to v2. Filled in as causes are found.
   host and site, and `teamchat_site`; the guard's message no longer says to hand-edit the
   pinned list. Owed by the owner before the run: the existing hand-written pinned list is
   refused by pin, so its names move into `private_name_terms` and the file is deleted.
-- **The owner's setup is one script:** `r79-private-names.bash` (this folder), the R79 entry
-  of `meta-deploy.list`.
+- **The owner's setup is one script:** `r79-private-names.bash` (this folder), RUN BY HAND at
+  a terminal, never queued: it asks for names, and a meta-deploy entry never prompts the owner
+  (owner, 2 Dec: "meta should not be interactive"; its queued run stopped at the names
+  question). The owner's one line, from the checkout's root:
+  `./CLAUDE/Plan/00265-teamchat-v2-smoke-test-register/r79-private-names.bash` (#466).
   - It asks for each private name that is not a team name, with the echo off, until an empty
     line.
   - It imports the names of the hand-written pinned list, adds each one vault-encrypted to
@@ -1550,8 +1553,8 @@ before the move to v2. Filled in as causes are found.
     block, encrypts through `./vault.bash encrypt`, and never shows a value.
   - `vault.bash` is on the bash-limits ratchet and may not grow, so the list mode is Go. Its
     host_vars handling is shared with setup-rclone as `internal/hostvars`.
-  - **Owner, once batch 23 is on F44: run `./CLAUDE/Plan/meta-deploy.bash`** (its R79 entry
-    is that script; it asks for the names at the terminal).
+  - **Owner: run the script above by hand** (it asks for the names at the terminal and runs
+    play-git-hooks-security.yml itself). It is not in `meta-deploy.list`.
   - **Its qa-reviewer (FIX-BEFORE-MERGE, fixed in the next commit):**
     - The stopgap is now moved aside and put back if the play fails, so the guard never runs
       with no pinned list.
@@ -1713,8 +1716,8 @@ before the move to v2. Filled in as causes are found.
     play to run. Prove it red on today's checkout.
   - Sweep: every checkout and worktree the host has (the hooks config is per repository, so
     one run covers its worktrees).
-  - Then fix this checkout by running `play-git-hooks-security.yml` on the host, which is
-    queued in `meta-deploy.list` (R79). Never by a hand `git config` (IaC).
+  - Then fix this checkout by running `play-git-hooks-security.yml` on the host, which the
+    R79 script runs (by hand, never queued; see R79). Never by a hand `git config` (IaC).
   - Meanwhile, this seat runs `./scripts/qa-private-names.bash staged` itself before each
     commit (a workaround, logged here).
   - Re-scan every commit made here since the hooks stopped (`qa-private-names range`), to

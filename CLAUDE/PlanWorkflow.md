@@ -149,7 +149,10 @@ will do), holds, at every commit, exactly what needs running now: a plan folder 
 owns, or `changed-plays` for every play changed since it ran here. When work needs a host run, the same commit adds it to that file, and the team's host agent
 is asked to run `./CLAUDE/Plan/meta-deploy.bash` (the owner only where there is no host
 agent), with what it will do. Never hand over individual plays or scripts, and never say `git pull` first (the
-container works in the host's own checkout). Remove an entry once it has run and passed.
+container works in the host's own checkout). Remove an entry once it has run and passed, in
+the commit that records the pass (ask for the run's summary lines back: they live only on the
+machine that ran it), and at the latest when the plan is marked Complete. No entry asks the
+owner anything: a step that must is run by hand, never queued.
 A run that needs a logout before its acceptance can judge it goes in two rounds: the deploy
 now, the plan (deploy again, then acceptance) after the logout. The full standing rule:
 [AgentNotes.md](AgentNotes.md#meta-deploybash-is-how-host-runs-reach-the-owner--keep-its-list-exact).

@@ -52,6 +52,8 @@ fi
 if [[ -n "${RUN_CHILD:-}" ]]; then
     plan_deploy_leg "run" olt_run_owner_lightning "${CHILD_OUTPUT}" -y --add-entry
     printf 'CHILD-PASSED\n'
+    plan_deploy_leg "hand" olt_hand_steps_to_meta_deploy "${CHILD_OUTPUT}"
+    printf 'HANDED\n'
 fi
 if [[ -n "${RUN_TRIAGE:-}" ]]; then
     plan_deploy_leg "triage" olt_check_after_a_deploy "${CHILD_OUTPUT}"
@@ -118,10 +120,19 @@ class FindTeamAdminCheckout(unittest.TestCase):
         run_ca: bool = False,
         ca_rc: int = 0,
         run_triage: bool = False,
+        owner_steps: str = "",
     ):
         env = dict(os.environ)
-        for name in ("PLAN_MODE", "PLAN_CHECK", "PLAN_ASSUME_YES", "PLAN_REPO_ROOT"):
+        for name in (
+            "PLAN_MODE",
+            "PLAN_CHECK",
+            "PLAN_ASSUME_YES",
+            "PLAN_REPO_ROOT",
+            "META_DEPLOY_OWNER_STEPS",
+        ):
             env.pop(name, None)
+        if owner_steps:
+            env["META_DEPLOY_OWNER_STEPS"] = owner_steps
         env.update(
             PATH=f"{self.bin}:{env['PATH']}",
             FAKE_REPO=str(self.repo),
@@ -233,6 +244,23 @@ class FindTeamAdminCheckout(unittest.TestCase):
         )
         self.assertIn("planlib-env=\n", events, "this run's planlib state leaked into the child")
         self.assertIn("NEXT, by hand", (self.tmp / "child-output.txt").read_text())
+
+    def test_under_meta_deploy_the_sign_in_steps_go_to_its_owner_steps(self) -> None:
+        self.sibling("admin")
+        steps = self.tmp / "owner-steps"
+        steps.mkdir()
+        result = self.run_harness(run_child=True, owner_steps=str(steps))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("HANDED", result.stdout)
+        handed = (steps / "00277-owner-lightning-sign-in.txt").read_text()
+        self.assertIn("NEXT, by hand", handed)
+        self.assertIn("NOW SIGN IN to fedora-desktop", handed)
+
+    def test_outside_meta_deploy_nothing_is_handed_on(self) -> None:
+        self.sibling("admin")
+        result = self.run_harness(run_child=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("HANDED", result.stdout)
 
     def test_a_failing_script_fails_the_leg(self) -> None:
         self.sibling("admin")

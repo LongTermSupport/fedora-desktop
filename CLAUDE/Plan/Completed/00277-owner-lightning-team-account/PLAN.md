@@ -1,6 +1,6 @@
 # Plan 00277: the owner's Lightning account for the fedora-desktop team
 
-**Status**: In Progress (built; queued first in meta-deploy for the owner's laptop)
+**Status**: Complete (2026-12-02: the owner is signed in to fedora-desktop)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -69,15 +69,21 @@ checkout, run the script with this team and this checkout, and end on the sign-i
 
 ### Phase 2: On the owner's laptop
 
-- [ ] ⬜ **Task 2.1**: the owner runs `./CLAUDE/Plan/meta-deploy.bash`; the deploy passes
-- [ ] ⬜ **Task 2.2**: the owner signs in as the printed steps say and runs the proof they name
-- [ ] ⬜ **Task 2.3**: the coordinator sees the owner in `teamchat status --team fedora-desktop`
+- [x] ✅ **Task 2.1**: the owner runs `./CLAUDE/Plan/meta-deploy.bash`; the deploy passes
+  (2 Dec, second run: triage before, deploy and triage after all PASS). Its sign-in steps were
+  buried under later units, so meta-deploy now prints a unit's owner steps after its summary.
+- [x] ✅ **Task 2.2**: the owner signed in (the proof script was not reported run; Task 2.3's
+  evidence stands in for it)
+- [x] ✅ **Task 2.3**: the coordinator received the owner's first post in the team's questions
+  room, verified as a team human. `teamchat status` lists agent members only, so the post, not
+  status, is the evidence.
 
 ## Success Criteria
 
-- [ ] The owner signs in to the `fedora-desktop` team in Lightning.
-- [ ] The coordinator sees the owner in `teamchat status --team fedora-desktop`.
+- [x] The owner signs in to the `fedora-desktop` team in Lightning.
+- [x] The coordinator sees the owner in the team: a verified human post (status lists agents only).
 
 ## Delivery & Milestones
 
 - Scripts and tests: the commit that added this plan.
+- The bus-CA first pass: 0138c2feb. The owner's steps after meta-deploy's summary: 47f93e940.

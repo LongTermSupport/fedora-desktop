@@ -13,6 +13,10 @@
 #
 # A container that is not running is offline: named in the report and not judged.
 #
+# RUN BY HAND on the host, at a terminal, never queued in meta-deploy.list: the reboot question
+# is the owner's decision, and a meta-deploy entry never prompts the owner (#466):
+#   ./CLAUDE/Plan/00257-cross-host-lxc-team-members/lxc-no-autostart-acceptance.bash
+#
 # Exit 0: proven. Exit 1: a member session would start, or did start, at boot. Exit 2: COULD NOT
 # ESTABLISH (nothing declared; nothing judged, as when every container is offline; fewer units
 # found than online service members declared, per generation; a probe that did not answer; an

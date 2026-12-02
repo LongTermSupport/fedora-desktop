@@ -42,22 +42,13 @@
 # playbooks/ entry only for a play that must run at a fixed point between two plan steps.
 # Its description says which changed plays the agent expects it to pick up and why.
 #
+# NO ENTRY PROMPTS THE OWNER ("meta should not be interactive"): a script that asks for names,
+# a password, a choice or a yes/no is run by hand, never queued. What a prompt does under
+# meta-deploy is in CLAUDE/AgentNotes.md (meta-deploy section). A done entry leaves the list.
+#
 # A line starting with # is a comment and is the description of the entry below it: it is how
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
-
-# Plan 00277 (first): your Lightning account for this repository's agent team, fedora-desktop.
-# It finds the team-admin checkout (the one directory one or two levels under this checkout's
-# parent holding shellscripts/owner-lightning.bash, or the one team_admin_checkout in host_vars
-# names; none or
-# two is refused, saying which to set) and runs that script from it: triage does its --check dry
-# run, the deploy runs it with --team fedora-desktop --fedora-desktop <this checkout> -y
-# --add-entry. That installs Lightning, makes it trust the team's CA and adds the team to this
-# checkout's host_vars team lists, with a backup. It needs this checkout's tracked tree clean.
-# The run ends on YOUR steps, which nothing runs for you: fetch the password and sign in to
-# fedora-desktop in Lightning as the printed lines say, then run the proof they name. The
-# coordinator then checks that it sees you in teamchat status --team fedora-desktop.
-00277-owner-lightning-team-account
 
 # Plan 00276 (urgent): builds Lightning from upstream main at 58b90b7e, which carries
 # the fix for threads freezing the window (lightning-matrix/lightning#111), and installs it into
@@ -192,19 +183,6 @@ playbooks/imports/play-claude-yolo.yml
 # the questions room). Member sessions started after the run get it.
 playbooks/imports/play-teamchat.yml
 
-# Plan 00265 R79: finishes the private-name guard's setup. It ASKS at the terminal for each
-# private name that is not a team name (a client or project name), one at a time with nothing
-# shown as you type, until an empty line; a name already listed is skipped. Each is vault-encrypted into
-# private_name_terms in host_vars (nothing else there changes), and the names in the pinned list
-# you wrote by hand (<git dir>/private-terms-pinned) are imported the same way; the list is
-# decrypted again to check it, and only then is the hand-written file moved aside. It then runs
-# play-git-hooks-security.yml (one sudo, to list /var/lib/teamchat-ctl), which writes the pinned
-# list again (mode 0600) from host_vars' team, member and container names, the teams this bus
-# host serves and private_name_terms, and prints how many names are pinned, never the names.
-# The moved-aside file is deleted once the new list is written, or put back if the play fails.
-# A second run is safe: press Enter at the first question to add nothing.
-00265-teamchat-v2-smoke-test-register/r79-private-names.bash
-
 # Plan 00268 Tasks 1.4, 1.7 (Lightning memory leak): rebuilds agent-bus-lightning and rewrites
 # the Lightning launchers. A lightning team whose agent_bus_element_teams entry has
 # lightning_diagnostics: true (set it first, in host_vars, for the busy team) is launched with a
@@ -224,15 +202,6 @@ playbooks/imports/play-teamchat.yml
 # manager is reloaded; the cap holds for instances opened after the run (close and reopen each).
 playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-lightning
 
-# Plan 00257 B.12 proof. Its checks are read-only: in each declared LXC member container that
-# is running, the session units are present, not enabled and not linked in
-# multi-user.target.wants. A stopped container is reported offline and skipped. It then ASKS,
-# per running container, whether to reboot it (default no; asked at the terminal even under
-# meta-deploy) and reboots only on the owner's yes, then checks no claude runs for its members'
-# users. Exit 2 means it could not establish the answer: nothing judged (every container
-# offline, say), fewer units found than members declared, a probe that did not answer, or a
-# failed lxc-stop or lxc-start.
-00257-cross-host-lxc-team-members/lxc-no-autostart-acceptance.bash
 # Issue #322 (ccy 3.124.18): line-based listings are captured first instead of read through a
 # process substitution and its wait "$!". Besides the launcher, cc and agent-bus-install (whose
 # plays have run), the change reaches the user tools imgpaste, qnap-finder, raw-prune,

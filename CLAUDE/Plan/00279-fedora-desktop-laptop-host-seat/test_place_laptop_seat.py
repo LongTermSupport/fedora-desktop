@@ -65,12 +65,11 @@ def write_exec(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
+COMPLETED = "CLAUDE/Plan/Completed"
+
+
 def discovery_inc_source() -> Path:
-    for folder in (REPO / "CLAUDE/Plan", REPO / "CLAUDE/Plan/Completed"):
-        candidate = folder / DISCOVERY_PLAN / DISCOVERY_INC
-        if candidate.is_file():
-            return candidate
-    raise FileNotFoundError(f"{DISCOVERY_PLAN}/{DISCOVERY_INC} is in neither plan folder")
+    return REPO / COMPLETED / DISCOVERY_PLAN / DISCOVERY_INC
 
 
 class PlaceLaptopSeat(unittest.TestCase):
@@ -89,7 +88,7 @@ class PlaceLaptopSeat(unittest.TestCase):
         shutil.copy(REPO / "CLAUDE/Plan/_planlib.inc.bash", self.repo / "CLAUDE/Plan")
         for name in THIS_INCS:
             shutil.copy(PLAN_DIR / name, plan)
-        self.place_discovery(self.repo / "CLAUDE/Plan")
+        self.place_discovery(self.repo / COMPLETED)
         self.bin = self.tmp / "bin"
         write_exec(self.bin / "ansible", ANSIBLE_STUB)
         self.events = self.tmp / "events"
@@ -186,16 +185,8 @@ class PlaceLaptopSeat(unittest.TestCase):
         self.assertIn("cc --teams fedora-desktop", result.stdout)
         self.assertIn("outside ccy's tmux", result.stdout)
 
-    def test_discovery_is_found_once_plan_00277_is_completed(self) -> None:
-        shutil.rmtree(self.repo / "CLAUDE/Plan" / DISCOVERY_PLAN)
-        self.place_discovery(self.repo / "CLAUDE/Plan/Completed")
-        admin = self.admin()
-        result = self.run_harness("check")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(f"FOUND={admin}\n", result.stdout)
-
     def test_missing_discovery_fails_before_anything_runs(self) -> None:
-        shutil.rmtree(self.repo / "CLAUDE/Plan" / DISCOVERY_PLAN)
+        shutil.rmtree(self.repo / COMPLETED / DISCOVERY_PLAN)
         self.admin()
         result = self.run_harness("place")
         self.assertNotEqual(result.returncode, 0, result.stdout)
