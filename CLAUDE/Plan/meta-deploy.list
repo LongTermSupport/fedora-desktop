@@ -47,8 +47,9 @@
 # that is not an entry is a fatal error naming its line number.
 
 # Plan 00277 (first): your Lightning account for this repository's agent team, fedora-desktop.
-# It finds the team-admin checkout (the one directory beside this checkout holding
-# shellscripts/owner-lightning.bash, or the one team_admin_checkout in host_vars names; none or
+# It finds the team-admin checkout (the one directory one or two levels under this checkout's
+# parent holding shellscripts/owner-lightning.bash, or the one team_admin_checkout in host_vars
+# names; none or
 # two is refused, saying which to set) and runs that script from it: triage does its --check dry
 # run, the deploy runs it with --team fedora-desktop --fedora-desktop <this checkout> -y
 # --add-entry. That installs Lightning, makes it trust the team's CA and adds the team to this

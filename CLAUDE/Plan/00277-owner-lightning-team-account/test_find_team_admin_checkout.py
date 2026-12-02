@@ -109,31 +109,53 @@ class FindTeamAdminCheckout(unittest.TestCase):
 
     def test_zero_matches_refuses_naming_the_remedy(self) -> None:
         self.sibling("unrelated", with_script=False)
+        self.sibling("group/unrelated", with_script=False)
+        # Three levels down is out of reach.
+        self.sibling("a/b/too-deep")
         result = self.run_harness()
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertIn("no directory beside this checkout", result.stderr)
+        self.assertIn("no directory in", result.stderr)
         self.assertIn("team_admin_checkout", result.stderr)
         self.assertNotIn("FOUND=", result.stdout)
 
-    def test_one_match_is_found(self) -> None:
+    def test_one_match_at_depth_one_is_found(self) -> None:
         admin = self.sibling("admin")
         self.sibling("unrelated", with_script=False)
         result = self.run_harness()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"FOUND={admin}\n", result.stdout)
 
-    def test_this_checkout_is_never_its_own_match(self) -> None:
+    def test_one_match_at_depth_two_is_found(self) -> None:
+        admin = self.sibling("group/admin")
+        self.sibling("group/unrelated", with_script=False)
+        self.sibling("unrelated", with_script=False)
+        result = self.run_harness()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"FOUND={admin}\n", result.stdout)
+
+    def test_this_checkout_and_its_contents_never_match(self) -> None:
         write_exec(self.repo / SCRIPT_REL, CHILD_STUB)
+        write_exec(self.repo / "inner" / SCRIPT_REL, CHILD_STUB)
         result = self.run_harness()
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertIn("no directory beside this checkout", result.stderr)
+        self.assertIn("no directory in", result.stderr)
 
-    def test_two_matches_refuse_and_name_both(self) -> None:
+    def test_two_matches_at_depth_one_refuse_and_name_both(self) -> None:
         first = self.sibling("admin-a")
         second = self.sibling("admin-b")
         result = self.run_harness()
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertIn("2 directories beside this checkout", result.stderr)
+        self.assertIn("2 directories in", result.stderr)
+        self.assertIn(str(first), result.stderr)
+        self.assertIn(str(second), result.stderr)
+        self.assertNotIn("FOUND=", result.stdout)
+
+    def test_one_match_at_each_depth_refuses_and_names_both(self) -> None:
+        first = self.sibling("admin")
+        second = self.sibling("group/admin")
+        result = self.run_harness()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("2 directories in", result.stderr)
         self.assertIn(str(first), result.stderr)
         self.assertIn(str(second), result.stderr)
         self.assertNotIn("FOUND=", result.stdout)

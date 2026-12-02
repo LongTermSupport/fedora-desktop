@@ -11,8 +11,9 @@
 # (--add-entry) and prints the owner's sign-in steps, which it never runs. It is run from its own
 # checkout, on the host, never in a container.
 #
-# The checkout is found as the one directory beside this checkout (in the same parent directory)
-# that holds that script, unless host_vars names it with team_admin_checkout.
+# The checkout is found as the one directory under this checkout's parent directory, one or two
+# levels down (<parent>/*/ or <parent>/*/*/), that holds that script, unless host_vars names it
+# with team_admin_checkout.
 
 readonly oltTeam="fedora-desktop"
 readonly oltScriptRel="shellscripts/owner-lightning.bash"
@@ -59,7 +60,7 @@ olt_read_override() {
     if [[ -n "${oltOverride}" ]]; then
         olt_say "    ${oltOverrideVar} in host_vars: ${oltOverride}"
     else
-        olt_say "    ${oltOverrideVar} is not set in host_vars: the checkout is looked for beside this one"
+        olt_say "    ${oltOverrideVar} is not set in host_vars: the checkout is looked for near this one"
     fi
 }
 
@@ -75,16 +76,17 @@ olt_find_checkout() {
     if [[ -n "${oltOverride}" ]]; then
         if [[ "${oltOverride}" != /* ]] || [[ ! -f "${oltOverride}/${oltScriptRel}" ]]; then
             olt_refuse "${oltOverrideVar} in host_vars is '${oltOverride}', which is not an absolute path to a directory holding ${oltScriptRel}." \
-                "Set it to the team-admin checkout's absolute path, or remove it to have the checkout found beside this one."
+                "Set it to the team-admin checkout's absolute path, or remove it to have the checkout found near this one."
             return 1
         fi
         oltCheckout="$(cd "${oltOverride}" && pwd -P)" || return 1
         olt_say "    the team-admin checkout, from ${oltOverrideVar}: ${oltCheckout}"
     else
         parent="$(dirname "${PLAN_REPO_ROOT}")"
-        for candidate in "${parent}"/*/; do
+        # One and two levels down; this checkout and anything inside it never count.
+        for candidate in "${parent}"/*/ "${parent}"/*/*/; do
             candidate="${candidate%/}"
-            if [[ "${candidate}" -ef "${PLAN_REPO_ROOT}" ]]; then
+            if [[ "${candidate}" -ef "${PLAN_REPO_ROOT}" ]] || [[ "$(dirname "${candidate}")" -ef "${PLAN_REPO_ROOT}" ]]; then
                 continue
             fi
             if [[ -f "${candidate}/${oltScriptRel}" ]]; then
@@ -92,18 +94,18 @@ olt_find_checkout() {
             fi
         done
         if [[ "${#found[@]}" -eq 0 ]]; then
-            olt_refuse "no directory beside this checkout (in ${parent}) holds ${oltScriptRel}." \
-                "Check out the team-admin repository beside this checkout, or set ${oltOverrideVar} in host_vars to its absolute path."
+            olt_refuse "no directory in ${parent}/*/ or ${parent}/*/*/ holds ${oltScriptRel}." \
+                "Check out the team-admin repository there, or set ${oltOverrideVar} in host_vars to its absolute path."
             return 1
         fi
         if [[ "${#found[@]}" -gt 1 ]]; then
-            olt_refuse "${#found[@]} directories beside this checkout hold ${oltScriptRel}, and the run will not guess:" \
+            olt_refuse "${#found[@]} directories in ${parent}/*/ and ${parent}/*/*/ hold ${oltScriptRel}, and the run will not guess:" \
                 "${found[@]/#/    }" \
                 "Set ${oltOverrideVar} in host_vars to the absolute path of the one to use."
             return 1
         fi
         oltCheckout="$(cd "${found[0]}" && pwd -P)" || return 1
-        olt_say "    the team-admin checkout, the one beside this checkout holding ${oltScriptRel}: ${oltCheckout}"
+        olt_say "    the team-admin checkout, the one under ${parent} holding ${oltScriptRel}: ${oltCheckout}"
     fi
     if [[ ! -x "${oltCheckout}/${oltScriptRel}" ]]; then
         olt_refuse "${oltCheckout}/${oltScriptRel} is not executable; update that checkout so it is, then run again."

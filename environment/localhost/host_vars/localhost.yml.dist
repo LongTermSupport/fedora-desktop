@@ -270,8 +270,8 @@ passwordless_sudo_for_unattended_deploys: false
 #
 # Plan 00277 runs shellscripts/owner-lightning.bash from the team-admin checkout (another
 # repository on this machine) to give the owner a Lightning account for the fedora-desktop team.
-# It finds that checkout as the one directory beside this checkout holding the script; when there
-# is none, or more than one, set its absolute path here.
+# It finds that checkout as the one directory one or two levels under this checkout's parent
+# holding the script; when there is none, or more than one, set its absolute path here.
 # team_admin_checkout: /path/to/the/team-admin/checkout
 #
 # agents.slice, which caps every ccy and ccc container together (docs/ccy.md, "Container
