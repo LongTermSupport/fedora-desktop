@@ -131,10 +131,11 @@ export PLAN_ASSUME_YES=1 RUN_BASH_OFFER_ISSUE=0 RUN_BASH_HEADLESS=0
 #
 # A unit that leaves the owner something to do by hand (a sign-in, say) writes it as a .txt
 # file into META_DEPLOY_OWNER_STEPS; the summary prints those files last, so the steps are not
-# buried under the units that ran after it.
+# buried under the units that ran after it, in file-name order. The empty first file keeps
+# that glob from ever matching nothing.
 CAPTURE_DIR="${repoRoot}/untracked/plan-runs/_meta-deploy/$(date +%Y%m%d-%H%M%S)"
 export META_DEPLOY_OWNER_STEPS="${CAPTURE_DIR}/owner-steps"
-mkdir -p "${META_DEPLOY_OWNER_STEPS}"
+install -D -m 0644 /dev/null "${META_DEPLOY_OWNER_STEPS}/00000-none.txt"
 printf 'capturing each unit to %s\n\n' "${CAPTURE_DIR}"
 
 RESULTS=()
@@ -273,7 +274,7 @@ closing="all ${#RESULTS[@]} unit(s) passed."
     printf '==============================================================\n'
     printf '%s\n' "${RESULTS[@]}"
     printf '\n%s\n' "${closing}"
-    find "${META_DEPLOY_OWNER_STEPS}" -type f -name '*.txt' -exec cat {} +
+    cat -- "${META_DEPLOY_OWNER_STEPS}"/*.txt
 } | tee "${CAPTURE_DIR}/summary.txt"
 
 # A batch is only useful if a failure anywhere is visible in the exit status. The count is
