@@ -1278,18 +1278,20 @@ homeserver-attested, and it lives in the **reports room**, never main.
 Kept from v1 (P19, `protocol.py:252-262`), with one change: an answer's `re` is the relation. In
 the table, "Reply relation" means the answer form of 7.2 (a reply in the ping's thread).
 
-| Verb      | `ref`     | Forms            | Reply relation | Answer expected | Senders             | External ref |
-| --------- | --------- | ---------------- | -------------- | --------------- | ------------------- | ------------ |
-| `fetch`   | required  | path, commit     | forbidden      | yes             | coordinator         | yes          |
-| `sync`    | required  | path, commit     | forbidden      | yes             | coordinator         | no           |
-| `review`  | required  | path, commit, pr | forbidden      | yes             | coordinator, worker | yes          |
-| `run-qa`  | required  | commit, pr       | forbidden      | yes             | coordinator, worker | no           |
-| `halt`    | forbidden | -                | forbidden      | yes             | coordinator         | no           |
-| `check`   | forbidden | -                | forbidden      | yes             | probe               | no           |
-| `ack`     | forbidden | -                | required       | no              | coordinator, worker | no           |
-| `nack`    | optional  | any              | required       | no              | coordinator, worker | yes          |
-| `done`    | required  | any              | optional       | no              | coordinator, worker | yes          |
-| `blocked` | required  | any              | optional       | no              | coordinator, worker | yes          |
+| Verb        | `ref`     | Forms            | Reply relation | Answer expected | Senders             | External ref |
+| ----------- | --------- | ---------------- | -------------- | --------------- | ------------------- | ------------ |
+| `fetch`     | required  | path, commit     | forbidden      | yes             | coordinator         | yes          |
+| `sync`      | required  | path, commit     | forbidden      | yes             | coordinator         | no           |
+| `review`    | required  | path, commit, pr | forbidden      | yes             | coordinator, worker | yes          |
+| `run-qa`    | required  | commit, pr       | forbidden      | yes             | coordinator, worker | no           |
+| `halt`      | forbidden | -                | forbidden      | yes             | coordinator         | no           |
+| `wind-down` | forbidden | -                | forbidden      | yes             | coordinator         | no           |
+| `shut-down` | forbidden | -                | forbidden      | yes             | coordinator         | no           |
+| `check`     | forbidden | -                | forbidden      | yes             | probe               | no           |
+| `ack`       | forbidden | -                | required       | no              | coordinator, worker | no           |
+| `nack`      | optional  | any              | required       | no              | coordinator, worker | yes          |
+| `done`      | required  | any              | optional       | no              | coordinator, worker | yes          |
+| `blocked`   | required  | any              | optional       | no              | coordinator, worker | yes          |
 
 - Addressable: a non-parked coordinator or worker; for `ack`, `nack`, `done` and `blocked` also a
   listed human (P20, P22), and the probe for an answer to its own `check` only. A worker's ping
@@ -1318,7 +1320,8 @@ member sent, from a sender that ping addressed. v1 counted only `ack` and `nack`
 have to send an `ack` first only to stop a TIMEOUT.
 
 The **deadline** of a ping is its own `origin_server_ts` plus its timeout: `halt_ack_timeout_s` for
-`halt`, `ack_timeout_s` for the other verbs that expect an answer. An answer counts when its
+`halt`, `wind_down_ack_timeout_s` for `wind-down` and `shut-down`, `ack_timeout_s` for the other
+verbs that expect an answer. An answer counts when its
 `origin_server_ts` is at or before the deadline, however late the member reads it (R42). Both times
 are the server's: v1 took the deadline from the sender's local clock and compared it with the
 answer's server time, so a skewed member clock moved deadlines. The sender learns its ping's
@@ -1654,16 +1657,17 @@ notified there; the coordinator still owns the work's direction and may add to t
 Set in the roster's `limits`, the same for every member (AR25). Values from v1 (P59,
 `limits.py:26-47`); a value outside its bounds makes the roster invalid.
 
-| Key                      | Default | Bounds      | Enforced by             | What                                                                                                                                                                                                                                  |
-| ------------------------ | ------- | ----------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `send_per_minute`        | 20      | 1-60        | sender                  | token bucket refill per minute (P61)                                                                                                                                                                                                  |
-| `send_burst`             | 10      | 1-30        | sender                  | bucket capacity                                                                                                                                                                                                                       |
-| `recv_per_sender_minute` | 60      | 10-600      | receiver                | events admitted per sender per sliding minute; refusals not counted (P65); the admin is not flood-limited and its items are never stale (7.6 rule 10); a team human is not flood-limited either (below)                               |
-| `ack_timeout_s`          | 900     | 60-86400    | sender and receiver     | answer deadline; ping staleness                                                                                                                                                                                                       |
-| `halt_ack_timeout_s`     | 300     | 30-3600     | sender and receiver     | the same for `halt`                                                                                                                                                                                                                   |
-| `human_max_age_s`        | 86400   | 3600-604800 | receiver                | human and agent text staleness                                                                                                                                                                                                        |
-| `report_per_hour`        | 6       | 1-60        | sender                  | reports in any 3600 s                                                                                                                                                                                                                 |
-| `deliver_per_sender`     | 10      | 1-60        | receiver (B's delivery) | PEER, PING and member-sent NOTICE items admitted for delivery per (team, sender) per rolling 600 s; the rest are not delivered and are counted on a `held back:` line (11.4, E19); HUMAN, TIMEOUT and admin items are never held back |
+| Key                       | Default | Bounds      | Enforced by             | What                                                                                                                                                                                                                                  |
+| ------------------------- | ------- | ----------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `send_per_minute`         | 20      | 1-60        | sender                  | token bucket refill per minute (P61)                                                                                                                                                                                                  |
+| `send_burst`              | 10      | 1-30        | sender                  | bucket capacity                                                                                                                                                                                                                       |
+| `recv_per_sender_minute`  | 60      | 10-600      | receiver                | events admitted per sender per sliding minute; refusals not counted (P65); the admin is not flood-limited and its items are never stale (7.6 rule 10); a team human is not flood-limited either (below)                               |
+| `ack_timeout_s`           | 900     | 60-86400    | sender and receiver     | answer deadline; ping staleness                                                                                                                                                                                                       |
+| `halt_ack_timeout_s`      | 300     | 30-3600     | sender and receiver     | the same for `halt`                                                                                                                                                                                                                   |
+| `wind_down_ack_timeout_s` | 1800    | 60-7200     | sender and receiver     | the same for `wind-down` and `shut-down` (Plan 00283)                                                                                                                                                                                 |
+| `human_max_age_s`         | 86400   | 3600-604800 | receiver                | human and agent text staleness                                                                                                                                                                                                        |
+| `report_per_hour`         | 6       | 1-60        | sender                  | reports in any 3600 s                                                                                                                                                                                                                 |
+| `deliver_per_sender`      | 10      | 1-60        | receiver (B's delivery) | PEER, PING and member-sent NOTICE items admitted for delivery per (team, sender) per rolling 600 s; the rest are not delivered and are counted on a `held back:` line (11.4, E19); HUMAN, TIMEOUT and admin items are never held back |
 
 `wait_timeout_s` is a property of B's CLI, not of the team, and leaves this table.
 

@@ -173,6 +173,10 @@ playbooks/imports/play-claude-code-consumer.yml
 # restore manifest's supervised= and ccy-teams restart's in-place check follow that rule too: a
 # session in a checkout with no supervisor is no longer taken for a supervised one. The image is
 # unchanged.
+# Plan 00283 (ccy 3.124.266, container 2.84.263): the image is rebuilt once so every seat's
+# teamchat knows the closed verbs wind-down and shut-down and their limit, and its skills carry
+# the procedure; ccy-sessions is rebuilt so wind-down takes --team. The host's and the LXC
+# members' teamchat take the same code with the play-teamchat.yml run queued below.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC
