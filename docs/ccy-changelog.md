@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.96 — container 2.84.100
+## 3.124.96 — container 2.84.102
 
 - ccy-sessions: the picker shows each session as a card of one fact a line (its name; attach
   state, CPU and directory; each team it is in and its role there, `team-x: coordinator`;
@@ -28,6 +28,26 @@ Two version numbers move independently — see
   desired.json, the newer where both are left, none for a launch without the bus), so both show
   the same teams and roles. They are not read from the file `teamchat status` reads: that lives
   in the container's private `/tmp`, which the host cannot read. No image change.
+
+## 3.124.93 — container 2.84.102
+
+- The coordinator skill takes the review of the team whose practice it distils (Plan 00281):
+  agents clean up branches themselves (a no-value branch deleted, logged and listed); work is run
+  by a seat, not the human; every issue tracked; handover contents; several messages in one
+  reply; a seat that cannot read a repository briefed in plain text; a state-changing script
+  reviewed before a human runs it; no second start of a seat; digests in three parts; the
+  coordinator's model checked at launch.
+
+## 3.124.92 — container 2.84.101
+
+- The coordinator skill gains the procedures another team's coordinator proved in the field
+  (Plan 00281): never send the human an unchecked cause; where the answer to an un-numbered
+  top-level post lands and how it is tracked; what `ping fetch` accepts (a commit reached from
+  the default branch, or the branch named with `--branch`); a seat's limits known before
+  dispatch; every command handed to a human names its checkout; acting on a peer's relay is not
+  forwarding it; a timed-out wait is re-armed, never polled; right-sizing and stopping doom
+  loops; one short thread per piece of work, and threads closed when done; standing rules
+  recorded in the same turn; branch hygiene.
 
 ## 3.124.91 — container 2.84.100
 
