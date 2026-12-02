@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/screen"
@@ -344,15 +345,20 @@ func composeArgs(outcome string) ([]string, error) {
 }
 
 // supervisorShipped is whether the checkout dir ships the supervisor as a regular file, as
-// ccy-start-claude looks for it; only its absence is "no", any other failure to look is an error.
+// ccy-start-claude looks for it. A checkout that is no directory cannot be looked in, and any
+// other failure to look is an error; only its absence is "no", and a file where one of the
+// supervisor's directories should be is an absence (the checkout ships none).
 func supervisorShipped(dir string) (bool, error) {
 	if dir == "" {
 		return false, errors.New("a ccy record with no checkout cannot be told whether it ships the supervisor")
 	}
+	if top, err := os.Stat(dir); err == nil && !top.IsDir() {
+		return false, fmt.Errorf("could not look for the supervisor in the checkout %s: it is not a directory", dir)
+	}
 	path := filepath.Join(dir, SupervisorPath)
 	info, err := os.Stat(path)
 	switch {
-	case errors.Is(err, os.ErrNotExist):
+	case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
 		return false, nil
 	case err != nil:
 		return false, fmt.Errorf("could not look for the supervisor in the checkout %s: %w", dir, err)
@@ -363,15 +369,8 @@ func supervisorShipped(dir string) (bool, error) {
 // recordedSupervise says whether the recorded words already carry a supervise choice before
 // any `--`.
 func recordedSupervise(args []string) bool {
-	for _, a := range args {
-		if a == "--" {
-			return false
-		}
-		if a == flagSupervise || a == flagNoSupervise {
-			return true
-		}
-	}
-	return false
+	_, said := supervisedChoice(args)
+	return said
 }
 
 // ResumeID is the conversation id the launch resumes: the value of --resume <id>, --resume=<id>
@@ -438,26 +437,37 @@ func Opencode(prefix string, args []string) bool {
 	return false
 }
 
-// Supervised is whether a ccy supervisor carries the session on after a compaction. Only ccy
-// has one; it is on unless the launch says --no-supervise (the last of --supervise and
-// --no-supervise before `--` wins, as in the launcher's flat loop).
-func Supervised(prefix string, args []string) bool {
+// Supervised is whether a ccy supervisor carries the session on after a compaction, which is
+// whether a restore of the record runs it supervised. Only ccy has one. The last of --supervise
+// and --no-supervise before `--` wins, as in the launcher's flat loop; a record that says
+// neither runs supervised only where its checkout dir ships the supervisor (SupervisorPath), as
+// startArgs decides, so the answer here and the restore's launch agree (issue
+// lts-agentic-ccy#64). A record with no checkout and no choice cannot be told: an error.
+func Supervised(prefix, dir string, args []string) (bool, error) {
 	if prefix != prefixCCY {
-		return false
+		return false, nil
 	}
-	answer := true
+	if choice, said := supervisedChoice(args); said {
+		return choice, nil
+	}
+	return supervisorShipped(dir)
+}
+
+// supervisedChoice is the record's own --supervise or --no-supervise (the last before `--`),
+// and whether it says one.
+func supervisedChoice(args []string) (choice, said bool) {
 	for _, word := range args {
 		if word == "--" {
 			break
 		}
 		switch word {
 		case flagSupervise:
-			answer = true
+			choice, said = true, true
 		case flagNoSupervise:
-			answer = false
+			choice, said = false, true
 		}
 	}
-	return answer
+	return choice, said
 }
 
 // ExitUnattendedStop is the launcher's status when a launch nobody attends (a restore, a
