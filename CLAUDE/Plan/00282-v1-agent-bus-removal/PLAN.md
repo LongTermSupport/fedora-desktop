@@ -1,0 +1,325 @@
+# Plan 00282: v1 agent bus removal
+
+**Status**: Not Started (plan written; owner decisions D1-D3 open)
+**Created**: 2026-12-02
+**Owner**: dev
+**Priority**: High
+
+## Overview
+
+The owner's request, verbatim: "v1 is DEAD and NOT IN USE ANYWHERE AT ALL ANYMORE - we MUST fully
+remove it and stop being confused by it. We DO need to do a final sweep (fable) to check for v1
+features and capabiloities that have not been replicated into v2 ... some we migth genuinely want
+ot dorp, but i suspect many are simply not done yet". On the shape of the plan: "I dont have any
+opinion on this really its too low level so I'm happy to go with a well audited and researched
+plan here".
+
+v1 is the agent bus (`agent-bus`, `agent-bus-install`, `pingbus`, `play-agent-bus.yml`,
+`agent_bus_*` variables, the v1 kit in the ccy image). v2 is `teamchat` (`teamchat`,
+`teamchat-admin`, `play-teamchat.yml`, `teamchat_*` variables). This plan takes v1 out of the
+repository and off every host, after first moving the few things v2 still borrows from v1's
+files, and records which v1 capabilities v2 should gain (ports), which go for good (drops), and
+which the owner decides.
+
+It rests on two research files, both read from `origin/F44` at `dfa402d2d`:
+
+- [RESEARCH-sweep.md](RESEARCH-sweep.md): the final gap sweep. Parts A (`ccy-teams`), B (the
+  member side), C (host and admin), D (deletion inventory and order), E (what the plans record).
+- [RESEARCH-review.md](RESEARCH-review.md): an independent review of the sweep. It confirms every
+  blocker, corrects five statements, adds the usage evidence (section 3) and changes priorities
+  (sections 4 and 6). Where the two disagree, this plan follows the review.
+
+Plan 00209 owns v1's retirement (its Task 6.5); this plan is that task's execution. Plan 00178
+owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
+
+## Goals
+
+- No host runs, holds or can start anything of v1: software, units, sudoers file, user,
+  `agentbus0` network, state roots (the purge waits on Plan 00178 Task 2.2).
+- The main playbook runs the v2 play; Element and the Lightning client keep working for v2 teams
+  under v2 names and variables.
+- No v1 code, config, test, gate row or doc remains in the tree, except the v2 separation gate's
+  name list that keeps v1 names from coming back.
+- `ccy-teams` is one program over one system, with no v1 branch.
+- Each v1 capability is ported, dropped with a stated reason, or decided by the owner.
+
+## Non-Goals
+
+- Migrating a v1 team or importing v1 history (decided against: Plan 00209 OD-D4; the history is
+  exported by Plan 00178).
+- Tying the ports to the deletion. The ports are their own work and the removal does not wait on
+  them (review section 6, item 4).
+- `teamchat-admin redact`: not a v1 feature (review section 2, item 4). It stays in Plan 00209's
+  own backlog.
+- Plan 00209 backlog items R12 (b), (c) (conversation lock, `--continue` ban) and R8 (host load
+  in the container): v2 backlog, not v1 capabilities (review section 2, item 5).
+
+## Context & Background
+
+- Last dated v1 use: 2026-11-24 (the v1 play left the deploy queue; the v1 history export ran).
+  The first `teamchat` command in the reviewed transcripts is 2026-11-25 (review section 1).
+- Four findings change the removal itself (sweep top section): the main playbook imports only the
+  v1 play (`playbooks/playbook-main.yml:48`); v2's Element and Lightning CA tasks are imported
+  only by the v1-named `play-agent-bus-element.yml:215,229`; no removal play exists
+  (`agent-bus-install remove` is per team); the ccy image ships the v1 kit and
+  `ccy-start-claude` requires it when the v1 mount is passed (`ccystart.go:179-199`).
+- `src-go/internal/teams` has 35 subpackages, 22 of which import a v1 package: it is a rewrite,
+  not a deletion (sweep Part A 4, Part D 3).
+- The review re-read the code claims and the usage. Its corrections: "no file matches
+  `absent`" is true of file names only; the dropped "dry run" is the verb `pingbus validate`;
+  `wait`'s default is at `tc/member/client/client.go:118`; `redact` is not a v1 gap; the host
+  `cc` route never refused in v1 (the refusal was `agent-bus-claude`'s). 24 of the 48 port and
+  drop rows were not re-read by the review and stand on the sweep's word.
+
+## Tasks
+
+### Phase 0: Prove no host runs v1
+
+- [ ] ⬜ **Task 0.1**: Write `triage.bash` in this folder (on `_planlib.inc.bash`, read-only)
+  carrying the review's host probes (review section 3.2, commands 4 and 5): `agent-bus*` units
+  and their last journal lines since 2026-11-20, `ccy-teams --list`, the applied-team stamps
+  under `/var/lib/agent-bus-applied/`. It also counts the v1 export's event types, pings by verb
+  and question types (command 1), sudo's log of `agent-bus` verbs (command 2) and the humans'
+  shell history for `ccy-teams`, `agent-bus`, `pingbus` (command 3). Verdict line: v1 live or
+  not, with a coverage line.
+  - Acceptance: the script runs on a host with no v1 and on the host that held v1 data, and
+    names any v1 unit active, any team applied, any v1 declaration.
+- [ ] ⬜ **Task 0.2**: Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
+  host that ran v1. Record each host's verdict, anonymised, in `JOURNAL/`.
+  - Acceptance: every host reports no v1 unit running and no v1 team declared or applied. A host
+    that reports v1 live stops Phase 1's host run until the owner says otherwise.
+- [ ] ⬜ **Task 0.3**: Plan 00178 Task 2.2 (the owner reads one `history.md`) is answered, or the
+  owner waives it in writing. This gates the purge of v1 state (Task 1.3's purge leg) only, not
+  the code deletion.
+
+### Phase 1: Removal blockers
+
+These are the only steps whose absence takes something away from a v2 human today, so they land
+and run before anything is deleted (review section 6, item 3).
+
+- [ ] ⬜ **Task 1.1**: The main playbook imports `play-teamchat.yml` where it imports
+  `play-agent-bus.yml` today (`playbook-main.yml:48`), and stops importing the v1 play. Drop
+  `RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS` from `run.bash` (`:680,1118`).
+  - Acceptance: `ansible-playbook --syntax-check` of the main playbook passes; a host run of the
+    main playbook applies the declared v2 teams and touches no v1 object.
+- [ ] ⬜ **Task 1.2**: Element and Lightning move to v2 names and variables (sweep Port 8 and 14,
+  Part C H8-H14). A teamchat Element/Lightning play on `teamchat_*` variables imports
+  `tasks/element-team-ca.yml`, `tasks/lightning-team-ca.yml` and `tasks/https-team-ca.yml`
+  (renaming their `agent_bus_element_*` inputs), keeps the watchdog, memory cap and notification
+  units under v2 unit names, and renames `cmd/agent-bus-lightning` and `internal/lightning`'s v1
+  inputs. The `meta-deploy.list` entry for `play-agent-bus-element.yml --tags agent-bus-lightning` is replaced by the new play. `internal/matrixclients/clients.json` becomes
+  its own source of truth (no byte-equal test against `helpers/pingbus/matrix_clients.json`).
+  - Acceptance: on a host, a v2 team's human still trusts the team CA in Element and Lightning,
+    the Lightning units run under their new names, and the old v1-named units are gone.
+- [ ] ⬜ **Task 1.3**: Write the v1 removal play (Plan 00209 Task 6.5; design
+  `DESIGN-v2-D-migration.md` 7.2 steps 4-7). It refuses to run while any v1 team is declared or
+  applied; removes v1's unit templates and instances, `/usr/local/{bin,sbin,lib,share}/agent-bus*`,
+  the sudoers file, the `agent-bus` user, the `agentbus0` connection, v1's firewall rules and the
+  v1-named Lightning units; and, behind an explicit purge switch gated on Task 0.3, the state
+  roots `/etc/agent-bus` and `/var/lib/agent-bus*`. It is written while `agent-bus-install` and
+  the v1 file list still exist in the tree. Plan-local `deploy.bash` and `acceptance.bash` (with
+  a coverage line) drive it; the plan is queued in `meta-deploy.list`.
+  - Acceptance: run twice on a host that held v1, it removes every listed object and then changes
+    nothing; `acceptance.bash` finds none of them; it refuses on a host with a v1 team.
+- [ ] ⬜ **Task 1.4**: The ccy image drops the v1 kit: `Dockerfile` (`:27-28,86-91,566-576,586-588`),
+  `tasks/claude-yolo-image.yml` (`:11,284-336,435-436,460`), `image-source-paths`, the git-hook
+  image libs, `entrypoint.sh`'s `PINGBUS_*` guard, `internal/ccystart`'s v1 branch and its parity
+  test, `claude-yolo`'s two v1 libs and v1 lines, `cc` and `cc-teams.bash` (rewritten to the v2
+  path, not deleted). CCY version bump and changelog entry.
+  - Acceptance: the image builds; a ccy seat and a host `cc` seat join a v2 team; a launch
+    passing the old v1 variables is refused with a clear message.
+
+### Phase 2: Ports (not tied to the deletion)
+
+In the review's priority order (review section 4). Each is its own commit and acceptance; none
+blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
+
+- [ ] ⬜ **Task 2.1** \[Port 1\]: `ccy-teams wind-down <team>` and its menu line work on a v2 team,
+  using shutdown's v2 resolvers to find the panes. Asked for on a v2 team on 2026-12-02.
+  - Acceptance: on a v2 team, wind-down types the instruction and compacts every seat's session,
+    coordinator first, and ends none.
+- [ ] ⬜ **Task 2.2** \[Port 4\]: from the picker and `session add`, add a running session to a v2
+  team, move it, change its role, repair it (the picker's add gets the v2 pool chooser; move is
+  add then remove). Asked for on 2026-12-02; regression R41 of 2026-11-25.
+  - Acceptance: each line acts on a v2 session; none answers "not built".
+- [ ] ⬜ **Task 2.3** \[Port 2\]: `ccy-teams restart <team>` on a v2 team; the in-place restart
+  stops reading the v1 membership generation (`restart/jobs.go:229-239`).
+  - Acceptance: every v2 seat restarts and resumes its conversation.
+- [ ] ⬜ **Task 2.4** \[Port 3, 5\]: seat rows and roles on the board: SESSION and RESTORE columns,
+  Attach, restore on or off, Remove and Park over `teamchat-admin member retire` and `park`;
+  make, stop or replace the coordinator over `role apply` and `member set`; `--role`,
+  `--demote-current`, `--coordinator=` on hot add and remove.
+  - Acceptance: the two v2 refusals in `hot/teamchat.go:32-33` are gone and the route they named
+    exists.
+- [ ] ⬜ **Task 2.5** \[Port 6, 7\]: humans on the board (rows from the record's humans, new
+  password, sessions signed in) and opening a team in Element or Lightning from the board.
+  - Acceptance: a v2 team's humans are rows; their menu sets a password and opens the client.
+- [ ] ⬜ **Task 2.6** \[Port 9-13\]: the `ccy-teams` wizards over a v2 team: `create` (and rename),
+  `apply` with an applied-against-declared verdict, `remove` (guided take-down), edit settings,
+  `lxc-add`, writing `teamchat_teams` and `teamchat_lxc_members` through `tc/declare/hostvars`.
+  Each was used for real in v1 (review section 4). One sub-task each.
+  - Acceptance: each wizard writes a valid declaration and the play applies it.
+- [ ] ⬜ **Task 2.7** \[Port 15, 17, 18\]: lift the production restore refusal after host checks
+  H-C5 and H-C15; build `teamchat-admin status` and `check` (Plan 00246 Task 8.10 keeps
+  `declare check`).
+  - Acceptance: a backup restores on a host; `status` prints the record; `check` reports drift.
+- [ ] ⬜ **Task 2.8** \[Port 21, 22, 23\]: hot changes to a running host `cc` session; the launch
+  summary's team rows for v2; the board's offline state read live (Plan 00209 Task 7.4).
+  - Acceptance: none of the three answers "not built" or shows the last record for a live state.
+- [ ] ⬜ **Task 2.9** \[Port 26, 27, 28, 29\]: the seat take-over pointer to `history`; the member
+  skill's line protocol, "pings first", report duty and house style; one docs page on joining a
+  docker or VM member; `gh` check in `lxc apply` if v2 LXC seats push with `gh`.
+  - Acceptance: each item is in the v2 kit or docs, or recorded here as dropped with its reason.
+- [ ] ⬜ **Task 2.10**: confirm `teamchat status` reports a bad bundle and a missing forge login
+  as clearly as v1's `config check` did (review section 4). If it does not, port the missing half;
+  until confirmed, `config check` is not a settled drop.
+  - Acceptance: both conditions, made on a test seat, are named by `teamchat status`.
+- [ ] ⬜ **Task 2.11** (demoted, build only on request): [Port 24] `say --all`; [Port 25] ping's
+  branch default; [Port 16] `ccy-teams backup` and `restore` pass-through; [Port 20] `human lock`
+  and `unlock` (also waits on n2h-D12). No recorded use of any (review section 4).
+
+### Phase 3: Shared code rewritten
+
+- [ ] ⬜ **Task 3.1**: Rewrite the v1-only branches in shared code (sweep Part A 4a, Part D 3):
+  `picker`, `board`, `hot`, `chooser`, `choose`, `shutdown`, `lxcsession`, `teamchatlaunch`,
+  `restart`, `winddown`, `system`, `forgetteam`, `app.go`'s `newSystem` and `newLaunch`,
+  `usage.txt`, `picker/help.txt`. Each v2 row keeps what it has today; ports are Phase 2.
+- [ ] ⬜ **Task 3.2**: Cut every `src-go/internal/teams` import of `internal/agentbus`,
+  `internal/declare`, `internal/lightning`, `internal/pingbus/pyjson` and `internal/bus/*`.
+  `membership`, `lxcrecord`, `seatcheckouts` keep only what v2 uses. `internal/conversation`
+  loses its v1 record path.
+  - Acceptance: `go list -deps` of the Go packages outside the v1 packages names no v1 package.
+- [ ] ⬜ **Task 3.3**: The v1 constants in `internal/sudo`, `internal/systemd`, `internal/netpolicy`
+  (`agentbus0`), `internal/marker`, `internal/lxcfreeze`, `internal/hostcheckout`,
+  `internal/ccclaude`; the v1 row of `src-go/qa/privatenames`' `busStatus`, which runs
+  `pingbus status` (`main.go:303-319`, missed by the sweep).
+- [ ] ⬜ **Task 3.4**: Retire the v1-shaped project rules in `src-go/qa/rules` (`seatmembertype`,
+  the agentbus parts of `livenessword`, `secretscrollback`, `childexit`, `conversationrecord`,
+  `table.go`) with their fixtures, and update `CLAUDE/GoProjectRules.md`. Narrowing a rule is the
+  owner's decision under Defence Before Fix: each is retired only where its target code is gone,
+  and the owner is told which.
+
+### Phase 4: Deletion
+
+In the sweep's order (Part D 5), each step one commit with QA green:
+
+- [ ] ⬜ **Task 4.1**: Delete the now-unreferenced Go: `cmd/agent-bus-lightning` (after Task 1.2
+  renamed what v2 keeps), `cmd/pingbus-status-line`, `internal/agentbus`, `internal/bus`,
+  `internal/pingbus`, the v1 parts of `internal/lightning`, `internal/declare`,
+  `internal/teamchat/migrate/v1` and the twelve unbuilt `migrate` verb rows.
+- [ ] ⬜ **Task 4.2**: Delete `helpers/pingbus`, `helpers/agent_bus`, `helpers/agent_bus_lxc` and
+  their tests; move the `fixtures/tuwunel` tree `internal/teamchat/matrix/fakehs` reads; fix the
+  staying tests and helpers that read v1 (`plan_acceptance`, `self_update`, `qa_environment`).
+- [ ] ⬜ **Task 4.3**: Delete the deployed files, plays and test scripts (`agent-bus`,
+  `agent-bus-install`, v1 units, sudoers template, the v1 kit, `play-agent-bus.yml`,
+  `play-agent-bus-element.yml`, `test-agent-bus-install.bash`; rename `test-ccy-agent-bus.bash`
+  for its v2 half). In the same commit remove their rows from `qa-gates.tsv`, `qa-routing.tsv`,
+  `go-binary-suites.tsv`, `bash-limits.allowlist`, `qa/deployeddrift/run.go`,
+  `vars/version-pins.yml`, and regenerate the `qa/all` and `qa/changed` testdata.
+- [ ] ⬜ **Task 4.4**: Docs and examples last: move the v2 text of `docs/agent-bus.md`,
+  `docs/agent-bus-lxc-members.md` and `docs/agent-bus-cross-network.md` into `docs/teamchat*.md`
+  and delete the rest with `docs/agent-bus-protocol.md`; `docs/ccy.md`, `docs/playbooks.md`,
+  `docs/architecture.md`, `docs/README.md`; `CLAUDE/*.md`, `CLAUDE.md` (pingbus as a shipped
+  tool), `src-go/CLAUDE.md`, `.claude/` pointers; the `agent_bus_*` keys in `localhost.yml.dist`
+  and `group_vars/desktop.yml`, and `play-git-hooks-security.yml:150-152`.
+- [ ] ⬜ **Task 4.5**: The v2 declaration check refuses `agent_bus_*` keys (D 7.2 step 7); the
+  `teamchat-keeps-off-v1` gate keeps its name list, loses the `migrate/v1` exemption and the
+  `allowed.tsv` rows of deleted files; `internal/teamchat/v1names` stays as the same kind of
+  tripwire.
+- [ ] ⬜ **Task 4.6**: Re-scope or close the plans the sweep lists (Part E 2, "Other active plans")
+  and close Plan 00209's moot tasks (Part E 3) with a pointer here.
+
+### Phase 5: Verification
+
+- [ ] ⬜ **Task 5.1**: `git grep -i -E 'agent-bus|agent_bus|agentbus|pingbus'` outside
+  `CLAUDE/Plan`, changelogs and the separation gate's name list finds nothing.
+- [ ] ⬜ **Task 5.2**: CI green on the full `qa-all.bash`; `qa-reviewer` run over the plan's diff
+  with every BLOCK and FIX-BEFORE-MERGE finding resolved.
+- [ ] ⬜ **Task 5.3**: Host acceptance through `meta-deploy.bash`: the main playbook runs clean,
+  Task 1.3's acceptance finds no v1 object, a v2 team's members and humans work (a ccy seat, a
+  host `cc` seat, an LXC seat, Element and Lightning).
+
+## Drop list
+
+Each goes with v1, for the reason given. The review found recorded use for none of them except
+`config check` (Task 2.10).
+
+| Item                                                         | Reason                                                                               |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Chooser standing and "add this repository to the team scope" | v2 seats are issued per checkout; the pool is the scope                              |
+| Describe-a-team offer and its "ask me again" lines           | cosmetic; a v2 team's description is on its roster                                   |
+| `pingbus validate` (the send dry run)                        | sends refuse with a code and a next step; `ask-human --check` covers the costly case |
+| `config check`                                               | folded into `status` by design; settled only once Task 2.10 confirms it              |
+| Relay delivery, its sent log and PostToolUse echo            | never finished in v1; v2 decided against it (D4) and delivers through the keeper     |
+| Sibling seats listed at SessionStart                         | `teamchat status` lists members                                                      |
+| A full user ID in `--to`                                     | handles and localparts are enough                                                    |
+| Team inference from names                                    | dropped on purpose as a wrong guess                                                  |
+| `questions --retitle-closed`                                 | a one-off repair for old v1 questions                                                |
+| The `wait_timeout_s` limit                                   | `wait --timeout` covers it (default at `tc/member/client/client.go:118`)             |
+| `human devices` without a password                           | v2 board rows read owner-group files; no sudo rule needed                            |
+| The bus address variable                                     | the v2 play refuses it on purpose; LXC uses the bridge                               |
+| A readable export of a v2 team                               | no request recorded; v1 gained it only for its retirement                            |
+| History import (OD-D4)                                       | decided; v1 histories are exported and verified (Plan 00178)                         |
+| Per-handle `set-role`                                        | the declaration is the one source of roles in v2                                     |
+| The single-file installer                                    | the play takes any inventory                                                         |
+| The seat broker (Plan 00197)                                 | never built; a Plan 00209 non-goal                                                   |
+| Docker and VM deployment tooling                             | "when a team needs one" (Plan 00209 Task 5.2); a docs page is Task 2.9               |
+| Compact before a cold wake                                   | never built anywhere; needs upstream changes                                         |
+| `ccy-teams for-checkout`                                     | no caller in the tree (review section 5); revisit if Task 0.1's history shows use    |
+| v1 plumbing (sweep "Plumbing only")                          | no user value once v1 is gone; the dual-bus session and v1 coexistence are moot      |
+
+## Owner decisions
+
+None blocks the removal (review section 5).
+
+- **D1**: whether v2 software-enforces "no agent text to a human in the main room", or keeps it
+  as a written rule only. v1 refused it (Plan 00211 Task 2.14, the owner's own defect report). v2
+  sends to a human by design so Element notifies them, and closes the original harm another way:
+  a human's reply under a member's event is delivered to that member
+  (`tc/proto/verdict.go:405-409`). The rule survives as coordinator-skill text only. Default if
+  not decided: written rule only.
+- **D2**: whether `teamchat run --kind lxc` or `--kind other` refuses to run beside a human's
+  Matrix client profile. v1's `agent-bus-claude` refused there; the host `cc` route keeps v1's
+  behaviour (consent in the chooser, deny rules). An LXC seat runs as its own user, so the
+  exposed case is a `--kind other` member on a desktop. Default if not decided: no refusal,
+  recorded as a decision.
+- **D3**: the question `--type` and its title icon: port or drop. An owner request of 2026-11-17
+  that reached a host for at most a week; v2's required `Why a human:` field replaces part of it.
+  Task 0.1's export count shows whether any question ever carried a type. Default if not
+  decided: drop.
+
+## Dependencies
+
+- Executes Plan 00209 Task 6.5 ([00209-agent-bus-v2-in-go](../00209-agent-bus-v2-in-go/PLAN.md));
+  Plan 00209 remains the owner of v1's retirement and of the v2 backlog.
+- Purge gated by Plan 00178 Task 2.2
+  ([00178-agent-team-history-export](../00178-agent-team-history-export/PLAN.md)).
+- Plan 00209 Task 6.5 names issue #299 as a prerequisite; Task 1.3 checks it.
+- Plan 00246 Task 8.10 owns `declare check`.
+
+## Success Criteria
+
+- [ ] Every host's triage reports no v1 (Phase 0)
+- [ ] No v1 object on any host after the removal play (Task 1.3 acceptance)
+- [ ] The main playbook runs v2; Element and Lightning work for v2 teams under v2 names
+- [ ] Task 5.1's grep is empty; CI's full `qa-all.bash` is green on F44
+- [ ] Each port is done, demoted with its reason, or dropped; D1-D3 answered or defaulted
+- [ ] `qa-reviewer` run over the plan's diff, findings resolved
+
+## Risks & Mitigations
+
+| Risk                                                            | Impact | Probability | Mitigation                                                     |
+| --------------------------------------------------------------- | ------ | ----------- | -------------------------------------------------------------- |
+| A host still runs v1 when the code goes                         | H      | L           | Phase 0 on every host; the removal play refuses with a v1 team |
+| Deleting the v1 Element play takes CA trust and Lightning away  | H      | M           | Task 1.2 lands and runs on a host before any deletion          |
+| The purge deletes v1 state before the owner has read the export | H      | L           | purge switch gated on Task 0.3                                 |
+| The ports stall the removal                                     | M      | H           | ports are Phase 2 and not tied to deletion                     |
+| The 24 rows the review did not re-read hold a wrong claim       | M      | M           | each port task re-reads its evidence before building           |
+
+## Delivery & Milestones
+
+<!-- Curated milestones + delivery commit hashes only (git is the SSoT for
+     "when" — do not add dates). The blow-by-blow activity log lives in
+     JOURNAL/ — see CLAUDE/PlanJournalling.md. -->
+
+- Plan written from the sweep and its review
