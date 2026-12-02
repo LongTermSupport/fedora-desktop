@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# triage.bash — READ-ONLY. Finds the team-admin checkout (the one directory beside this checkout
-# holding shellscripts/owner-lightning.bash, or the one host_vars names with team_admin_checkout),
+# triage.bash — READ-ONLY. Finds the team-admin checkout (the one directory one or two levels
+# under this checkout's parent holding shellscripts/owner-lightning.bash, or the one host_vars
+# names with team_admin_checkout),
 # says what it found, and runs that script's dry run for the fedora-desktop team:
 #   shellscripts/owner-lightning.bash --check --team fedora-desktop --fedora-desktop <this checkout>
 # Under --check it edits no team list and threads --check into every play it runs. After a deploy

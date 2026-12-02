@@ -31,8 +31,9 @@ checkout, run the script with this team and this checkout, and end on the sign-i
 
 ## How the scripts work
 
-- **Finding the checkout** (`_owner-lightning-team-account.inc.bash`): the one directory beside
-  this checkout (in its parent directory) that holds `shellscripts/owner-lightning.bash`, unless
+- **Finding the checkout** (`_owner-lightning-team-account.inc.bash`): the one directory one or
+  two levels under this checkout's parent (`<parent>/*/` or `<parent>/*/*/`; this checkout and
+  anything inside it never count) that holds `shellscripts/owner-lightning.bash`, unless
   host_vars names it with `team_admin_checkout` (an absolute path; documented in
   `localhost.yml.dist`). Zero matches or more than one is refused, naming what to do. The
   variable is read through an Ansible ad-hoc copy, as Plan 00276 reads its host_vars value.
@@ -54,8 +55,8 @@ checkout, run the script with this team and this checkout, and end on the sign-i
 
 - [x] ✅ **Task 1.1**: the discovery and run logic in `_owner-lightning-team-account.inc.bash`
 - [x] ✅ **Task 1.2**: `triage.bash` (read-only, `--check`) and `deploy.bash` (`-y --add-entry`)
-- [x] ✅ **Task 1.3**: `test_find_team_admin_checkout.py`: zero, one and two matches, the
-  override, the run's directory and arguments, a failing script failing the leg
+- [x] ✅ **Task 1.3**: `test_find_team_admin_checkout.py`: zero matches, one at depth one
+  or two, two (at one depth or across both), the override, the run's directory and arguments, a failing script failing the leg
 - [x] ✅ **Task 1.4**: `team_admin_checkout` documented in `localhost.yml.dist`
 - [x] ✅ **Task 1.5**: the folder queued first in `meta-deploy.list`
 
