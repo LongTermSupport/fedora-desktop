@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.166 — container 2.84.140
+
+- The container version moves with 3.124.165's `internal/term` change, which the image's Go
+  commands are built from; 3.124.165 was committed without it.
+
 ## 3.124.165 — container 2.84.139
 
 - `term.PassThrough` keeps a child's own exit code as the tool's, for the commands whose spec
