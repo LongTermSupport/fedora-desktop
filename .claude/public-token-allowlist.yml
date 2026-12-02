@@ -26,3 +26,6 @@ public_tokens:
   - md-viewer
   # A common git word that happens to equal an agent-bus member name; owner's decision.
   - checkout
+  # Public repositories of the organisation whose names are also seat names; owner's decision.
+  - lightning
+  - go-qa-ci

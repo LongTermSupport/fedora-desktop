@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.212 (F44) — container 2.84.210
+
+- The F44 landing of 3.124.211 and 3.124.97 together; no change of its own. The image
+  carries both sides' changes, so it is rebuilt.
+
 ## 3.124.211 (F44) — container 2.84.104
 
 - The F44 landing of 3.124.210 and 3.124.99 together; no change of its own.
@@ -57,6 +62,12 @@ Two version numbers move independently — see
 - `--supervise` (or a wrapper running the supervisor) in a checkout without the supervisor is
   refused before the session starts, naming the missing file, that it comes with the hooks
   daemon, and that launching without `--supervise` is the other fix.
+
+## 3.124.97 — container 2.84.103
+
+- The image carries `helpers/agent_bus/element.py` with the new `lightning_look_from` key of an
+  `agent_bus_element_teams` entry (Plan 00276: a new team's Lightning seeded with another team's
+  look). A ccy session does not use it; the rebuild only keeps the image's copy current.
 
 ## 3.124.93 — container 2.84.102
 

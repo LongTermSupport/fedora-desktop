@@ -16,10 +16,11 @@ const (
 	clientLightning = "lightning"
 )
 
-// entry is one validated team of the list; diagnostics is its lightning_diagnostics (L16).
+// entry is one validated team of the list; diagnostics is its lightning_diagnostics (L16) and
+// lookFrom its lightning_look_from (L18), "" when it names none.
 type entry struct {
-	team, baseURL, client string
-	diagnostics           bool
+	team, baseURL, client, lookFrom string
+	diagnostics                     bool
 }
 
 // The list's grammar, element.py's and the pingbus rules it calls: protocol.TEAM_NAME_PATTERN,
@@ -42,12 +43,13 @@ const (
 	keyCAFile      = "ca_file"
 	keyClient      = "client"
 	keyDiagnostics = "lightning_diagnostics"
+	keyLookFrom    = "lightning_look_from"
 	keyServerName  = "server_name"
 	keyTeam        = "team"
 )
 
 // entryKeys are the keys in the order a refusal lists them.
-var entryKeys = []string{keyBaseURL, keyCAFile, keyClient, keyDiagnostics, keyServerName, keyTeam}
+var entryKeys = []string{keyBaseURL, keyCAFile, keyClient, keyDiagnostics, keyLookFrom, keyServerName, keyTeam}
 
 // parseEntries is element.py parse_profiles over the stdin text (L3).
 func parseEntries(text string) ([]entry, error) {
@@ -69,6 +71,12 @@ func parseEntries(text string) ([]entry, error) {
 			return nil, refuse("the team list: a team is listed more than once")
 		}
 		entries = append(entries, e)
+	}
+	for _, e := range entries {
+		named := func(other entry) bool { return other.team == e.lookFrom && other.client == clientLightning }
+		if e.lookFrom != "" && !slices.ContainsFunc(entries, named) {
+			return nil, refuse("team %s: %s must name a team listed for %s", e.team, keyLookFrom, clientLightning)
+		}
 	}
 	return entries, nil
 }
@@ -132,7 +140,31 @@ func parseTeam(team string, d *pycompat.Dict) (entry, error) {
 	if why != "" {
 		return entry{}, refuseKey(keyDiagnostics, why)
 	}
-	return entry{team: team, baseURL: baseURL, client: client, diagnostics: diagnostics}, nil
+	lookFrom, why := checkLookFrom(d, team, client)
+	if why != "" {
+		return entry{}, refuseKey(keyLookFrom, why)
+	}
+	return entry{team: team, baseURL: baseURL, client: client, diagnostics: diagnostics, lookFrom: lookFrom}, nil
+}
+
+// checkLookFrom is element.py _check_look_from: lightning_look_from, when named, is another
+// team's name, on a lightning team (L18); that the team is listed for lightning is
+// parseEntries' check. It is the value and the refusal, "" when there is none.
+func checkLookFrom(d *pycompat.Dict, team, client string) (string, string) {
+	found, ok := d.Get(keyLookFrom)
+	if !ok {
+		return "", ""
+	}
+	from, isText := found.(pycompat.Str)
+	switch {
+	case !isText || !teamName.MatchString(string(from)):
+		return "", "must name a team (" + teamPattern + ")"
+	case client != clientLightning:
+		return "", "is only for a team whose client is " + clientLightning
+	case string(from) == team:
+		return "", "must name another team"
+	}
+	return string(from), ""
 }
 
 // checkDiagnostics is element.py _check_diagnostics: lightning_diagnostics, false when absent, is

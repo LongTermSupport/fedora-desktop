@@ -21,7 +21,10 @@
 # then writes each lightning team's own instance, settings file and launcher through the Go
 # command agent-bus-lightning (src-go/internal/lightning), and runs that command's diagnostics
 # watchdog as the user service agent-bus-lightning-watch only while a lightning team has
-# lightning_diagnostics true (Plan 00268). It caps every Lightning instance's memory
+# lightning_diagnostics true (Plan 00268). A new lightning team whose entry names
+# lightning_look_from: <team> has its settings seeded with that team's look (theme, fonts,
+# layout); the tag agent-bus-lightning-look alone (never run otherwise) copies that look into
+# the team's existing instance while it is closed (Plan 00276 look.bash). It caps every Lightning instance's memory
 # (agent_bus_lightning_memory_max, 5G by default, no swap) with a drop-in on the app's Flatpak
 # scopes, and a kill at the cap raises a desktop notification. Both Lightning steps are Go binaries
 # built here, so the Go toolchain is installed first; play-golang.yml stays its one source of
@@ -163,7 +166,7 @@
         chdir: "{{ root_dir }}"   # repo root on sys.path so the helpers package imports
       changed_when: false
       check_mode: false
-      tags: [agent-bus-element, agent-bus-lightning]
+      tags: [agent-bus-element, agent-bus-lightning, agent-bus-lightning-look]
 
     - name: Enable Flathub remote
       become: true
@@ -240,12 +243,12 @@
       ansible.builtin.getent:
         database: passwd
         key: "{{ user_login }}"
-      tags: [agent-bus-lightning]
+      tags: [agent-bus-lightning, agent-bus-lightning-look]
 
     - name: Name the per-team Lightning command's path
       ansible.builtin.set_fact:
         agent_bus_lightning_command: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.local/libexec/agent-bus-lightning"
-      tags: [agent-bus-lightning]
+      tags: [agent-bus-lightning, agent-bus-lightning-look]
 
     - name: Ensure the directory the per-team Lightning command is installed in exists
       become: true
@@ -302,6 +305,57 @@
         - not ansible_check_mode
         - agent_bus_lightning_kept | length > 0
       tags: [agent-bus-lightning]
+
+    # A new team named another team for its look before that team had a settings file, so it was
+    # seeded without one; the look can be copied later with the agent-bus-lightning-look tag.
+    - name: Show each new Lightning team seeded without a look, the named team having no settings yet
+      ansible.builtin.debug:
+        msg: >-
+          Seeded without a look, no settings file yet at: {{ agent_bus_lightning_nolook | join(', ') }}.
+          Open that team once, then run Plan 00276's look.bash.
+      vars:
+        agent_bus_lightning_nolook: >-
+          {{ agent_bus_lightning_apply.stdout_lines | select('match', '^NOLOOK\t')
+             | map('regex_replace', '^NOLOOK\t', '') | list }}
+      when:
+        - not ansible_check_mode
+        - agent_bus_lightning_nolook | length > 0
+      tags: [agent-bus-lightning]
+
+    # Only on request (tag agent-bus-lightning-look, Plan 00276 look.bash): each lightning team
+    # with lightning_look_from gets that team's look in its existing settings file, only while
+    # its instance is closed (the command prints "skipped: <team> is open" otherwise). Never on
+    # an ordinary run, which would undo a look the owner changed in that team since.
+    - name: Copy the named team's look into each Lightning team's existing settings
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.command:
+        argv:
+          - "{{ agent_bus_lightning_command }}"
+          - copy-look
+          - --from
+          - "{{ item.lightning_look_from }}"
+          - --to
+          - "{{ item.team }}"
+      loop: "{{ agent_bus_element_lightning_teams | selectattr('lightning_look_from', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.team }}"
+      register: agent_bus_lightning_look
+      changed_when: agent_bus_lightning_look.stdout_lines | select('match', agent_bus_element_changed_re) | list | length > 0
+      when: not ansible_check_mode
+      tags: [never, agent-bus-lightning-look]
+
+    - name: Show each Lightning team whose look was not copied, and why
+      ansible.builtin.debug:
+        msg: "{{ agent_bus_lightning_look_skipped }}"
+      vars:
+        agent_bus_lightning_look_skipped: >-
+          {{ agent_bus_lightning_look.results | default([]) | map(attribute='stdout_lines')
+             | flatten | select('match', '^skipped: ') | list }}
+      when:
+        - not ansible_check_mode
+        - agent_bus_lightning_look_skipped | length > 0
+      tags: [never, agent-bus-lightning-look]
 
     # The diagnostics watchdog (Plan 00268 Task 1.7): agent-bus-lightning watch, a user service
     # that records a stalled instance's threads once, beside its diagnostic log. It runs only
