@@ -209,8 +209,8 @@ func TestEntryWindDownPings(t *testing.T) {
 	id := qid('p')
 	tidy := "the coordinator's request to wind down the team. Delete your crons (the session's and any declared one), " +
 		"finish or park your current step, commit and push what passes your QA gate, write your journal, update your plans, " +
-		"stop your sub-agents and start nothing new. Then answer with teamchat reply '" + id + "' --verb done, " +
-		"or --verb blocked naming the one thing left. You stay running and idle."
+		"stop your sub-agents and start nothing new. Then answer with teamchat reply '" + id + "' --verb done --ref <the commit your work is pushed at>, " +
+		"or --verb blocked --ref <the same commit> with the one thing left as its text. You stay running and idle."
 	for verb, want := range map[string]string{
 		VerbWindDown: tidy,
 		VerbShutDown: tidy + " Expect to be ended after you answer.",

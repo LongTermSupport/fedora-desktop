@@ -81,7 +81,16 @@ means and what to do next.
   open review comments. Your verdict that a branch is worthless is never a reason to bypass a
   guard. Parking is a short pause, at most one session, with the condition that ends it named. A
   delete the tooling refuses goes to the human, in one batch.
-- **fetch, sync and halt are the coordinator's pings**; review and run-qa any member may send.
+- **fetch, sync, halt, wind-down and shut-down are the coordinator's pings**; review and run-qa
+  any member may send.
+- **Winding the team down.** Only when the owner asks. `teamchat ping wind-down --to <every member but you>` asks each seat to delete its crons, finish or park its step, commit and push
+  what passes its gate, journal, update its plans and answer `done --ref <its commit>` (or
+  `blocked`, with what is left as the text). A seat that does not answer in time gives you a
+  TIMEOUT. Once the answers are in, each machine's compact is a command on that machine:
+  `ccy-sessions wind-down --team <team>`, which the machine's own host seat runs after its
+  team-mates there have answered. Last, wind yourself down. `shut-down` is the same ask with the
+  seats then ended; the owner has to say which. Report per seat to the owner: clean and
+  compacted, clean but not compacted (and why), not clean (what is left), or no answer.
 - **Confirm the ack.** The seat answers the fetch with `teamchat reply '<id>' --verb ack`, then
   `teamchat reply '<id>' --verb done --ref <ref>` naming its commit. No ack within a reasonable
   wait: chase it, and check in `teamchat status` whether the seat is present.
@@ -97,25 +106,31 @@ means and what to do next.
 - **The questions room is the only human surface.** Every ask, every answer to a human, every
   "waiting on you" goes there. Never only to a terminal, never in the main room, never as a report.
   A status digest in the reports room links to these threads but asks nothing (section 4).
+
 - **Find the thread before answering.** Run `teamchat verify '<id>'` on every human message. Its
   record names the question the message belongs to (`Q<n>`, none, or not known) and whether the
   sender is a declared human, even when the delivery shows no question.
+
 - **Answer a human's message with `teamchat reply '<id>'`.** The answer lands in that message's
   thread and tells only that human, so it is never unattached and you never ask the human which
   thread they meant. A human's top-level post is answered the same way, in the thread that post
   started, never in another question's thread.
+
 - **A top-level post has no number.** `teamchat questions` lists it as an `unattached` record
   (posts of the last 14 days, at most 64, the oldest dropped first) until an agent replies in its
   thread; only an agent's reply takes it off that list, a human's does not.
   `teamchat questions --waiting` and `teamchat bump --waiting` never count it. So if it asks for
   work that outlives your one answer, open a tracker for it (below) and name it in your reply.
+
 - **A standing rule is recorded in the same turn.** When a human states a rule that reaches beyond
   the task, write it in their register (section 14): the rule in one sentence, its source (the
   question or message id, or the terminal and the time when they said it there), and the work that
   delivers it, or "not tracked yet", which is then your open work.
+
 - **`teamchat thread Q<n>` is for what waits on the humans:** it tells every human and marks the
   question as waiting on them, so `teamchat bump --waiting` will remind them of it. An update
   that needs no answer is `teamchat thread Q<n> --note`.
+
 - **"Open a thread for X"** means one numbered question in the questions room, not a repository
   plan. Write it in the form `teamchat ask-human --skeleton` prints, with these two lines:
 
@@ -124,6 +139,7 @@ means and what to do next.
 
   Check it with `teamchat ask-human --check` before you send it with `teamchat ask-human`. Post
   each outcome in that thread; close it when X is done.
+
 - Only the coordinator answers a human. A worker that sees a human's post leaves it to you.
 
 ## 4. Writing for a human

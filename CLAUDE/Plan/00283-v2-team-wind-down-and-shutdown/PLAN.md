@@ -128,8 +128,10 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
 
 ### Phase 5: skill, docs, acceptance
 
-- [ ] ⬜ **Task 5.1**: The coordinator skill and the member skill carry the procedure; the member
-  skill carries the fixed wind-down checklist (crons, commit, push, journal, plan updates).
+- [x] ✅ **Task 5.1** (for the verbs built so far): the coordinator skill and the member skill carry
+  the procedure; the member skill carries the fixed wind-down checklist (crons, commit, push,
+  journal, plan updates) and what an answer takes as its reference. The skills change again when
+  the machine-local step's trigger (D2) is built out.
 - [ ] ⬜ **Task 5.2**: `docs/` and `ccy-teams`/`ccy-sessions` help; the changelog and version bump
   the CCY rules require for each ccy file touched.
 - [ ] ⬜ **Task 5.3**: Acceptance on a real two-machine team: a wind-down reaches the seat on the

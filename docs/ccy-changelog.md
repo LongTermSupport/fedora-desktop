@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.265 — container 2.84.262
+
+- The teamchat member skill tells a seat what a `wind-down` or `shut-down` ping asks and how to
+  answer it, and the coordinator skill carries the procedure for sending one (Plan 00283). The
+  verbs' authority sentence now says an answer takes the commit the seat's work is pushed at as its
+  reference, which `done` and `blocked` require. The image is rebuilt with the skills.
+
 ## 3.124.264 — container 2.84.261
 
 - teamchat knows two more closed verbs, `wind-down` and `shut-down` (coordinator-only, no
