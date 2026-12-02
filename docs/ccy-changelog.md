@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.95 (F44) — container 2.84.102
+## 3.124.98 (F44) — container 2.84.102
 
 - Run by its source path (not through the Go front), the bash launcher's sibling
   `claude-yolo` is the launcher itself, so each question it asks the front starts the same
