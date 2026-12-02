@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00281-coordinator-procedure-from-field-practice](00281-coordinator-procedure-from-field-practice/) - In Progress (Tasks 1.1 and 1.2 done; the source team's check is next). The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, generic and checked by that coordinator; fedora-desktop gets its own coordinator layer.
+
 - [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (queued in meta-deploy; the host run is next). Builds upstream Lightning main at a commit with the thread-freeze fix and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build, until a Flathub release carries the fix.
 
 - [00274-agents-slice-desktop-headless-reserve](00274-agents-slice-desktop-headless-reserve/) - In Progress (built and tested; awaits the host run of play-claude-yolo.yml). agents.slice keeps 16 GiB outside it on a desktop and 2 GiB on a headless server (provisioning_profile, or the host's ccy_agents_slice_reserve_mb), plus a declared ccy_agents_slice_extra_reserve_mb; worked out by the tested helper helpers/agents_slice. Addresses #458: user-level drop-ins turn off systemd-oomd's per-slice pressure kill on the user manager's root slice, agents.slice and every agents-\*.slice.

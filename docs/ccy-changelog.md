@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.92 — container 2.84.101
+
+- The coordinator skill gains the procedures another team's coordinator proved in the field
+  (Plan 00281): never send the human an unchecked cause; where the answer to an un-numbered
+  top-level post lands and how it is tracked; what `ping fetch` accepts (a commit reached from
+  the default branch, or the branch named with `--branch`); a seat's limits known before
+  dispatch; every command handed to a human names its checkout; acting on a peer's relay is not
+  forwarding it; a timed-out wait is re-armed, never polled; right-sizing and stopping doom
+  loops; one short thread per piece of work, and threads closed when done; standing rules
+  recorded in the same turn; branch hygiene.
+
 ## 3.124.91 — container 2.84.100
 
 - teamchat: `questions --digest` checks every part's limits (the hour's reports, the duplicate

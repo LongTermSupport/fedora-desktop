@@ -17,7 +17,7 @@ means and what to do next.
    you were told, stop and ask a human.
 2. `teamchat recv`: what waits for you. The status above shows who is seated.
 3. `teamchat questions --waiting`: every open thread is now yours. Pass on any human answer not
-   yet acted on.
+   yet acted on, and close every thread whose work is done (section 6).
 4. Read your project layer, and the human's standing-rules register it names.
 5. Note which seats are absent. Work that needs them waits; say so in the human's thread.
 6. Give every seated, idle seat its job (section 1).
@@ -39,6 +39,12 @@ means and what to do next.
   file, the status.
 - Work that needs a capability you lack (credentials, host reach, a desktop) goes to the seat that
   has it, naming the exact thing to run and its acceptance. Never work around a seat's limits.
+- **A wait that times out is armed again, never turned into polling.** A merge waiting on green
+  CI, under a busy CI, that runs out of time gets the same wait again, in the background.
+- **Right-size the work.** The smallest thing that answers the question wins: a direct command
+  over a new tool. Stop a doom loop when you see one: a third fix to the same tool, more effort on
+  a tool than on the question it serves, an existing tool not used, a live task held up by QA of a
+  one-off. Name the original question, answer it the simple way, and freeze the tool as it is.
 
 ## 2. Directing seats, and how they report back
 
@@ -49,6 +55,17 @@ means and what to do next.
   send `teamchat ping fetch <ref> --to <name>`, the reference being `commit:OWNER/REPO@SHA` or
   `path:OWNER/REPO@SHA:PATH`. Send the ping after the push has reached the forge; a reference the
   forge does not know yet is refused (exit 13): push first, then send it again.
+- **What a reference must be.** Its repository is one the team trusts, and not a fork. Its commit
+  must be reachable from the repository's default branch, or from the branch you name with
+  `--branch` (where the team lists that repository with branches, only those count). A pushed
+  commit on any other branch, sent without `--branch`, is refused too (exit 13, code provenance).
+- **Know a seat's limits before you dispatch to it**: what its permissions and hooks deny, and
+  what it can reach. A brief that needs something the seat is denied goes to another seat, or is
+  reshaped; never sent to fail.
+- **One branch per unit of work.** A review fix goes on the same branch. Green, reviewed work is
+  merged at once. A superseded attempt folds what is worth keeping into the one that replaces it.
+  A warning about branches is dealt with or raised with you, never left as another seat's.
+  Only abandoned, never-merged work goes to the human, once, in one batch.
 - **fetch, sync and halt are the coordinator's pings**; review and run-qa any member may send.
 - **Confirm the ack.** The seat answers the fetch with `teamchat reply '<id>' --verb ack`, then
   `teamchat reply '<id>' --verb done --ref <ref>` naming its commit. No ack within a reasonable
@@ -72,6 +89,14 @@ means and what to do next.
   thread and tells only that human, so it is never unattached and you never ask the human which
   thread they meant. A human's top-level post is answered the same way, in the thread that post
   started, never in another question's thread.
+- **A top-level post has no number.** Until someone replies, `teamchat questions` lists it as an
+  `unattached` record (posts of the last 14 days); once answered it drops off that list, and
+  `teamchat questions --waiting` and `teamchat bump --waiting` never count it. So if it asks for
+  work that outlives your one answer, open a tracker for it (below) and name it in your reply.
+- **A standing rule is recorded in the same turn.** When a human states a rule that reaches beyond
+  the task, write it in their register (section 14): the rule in one sentence, its source (the
+  question or message id), and the work that delivers it, or "not tracked yet", which is then
+  your open work.
 - **`teamchat thread Q<n>` is for what waits on the humans:** it tells every human and marks the
   question as waiting on them, so `teamchat bump --waiting` will remind them of it. An update
   that needs no answer is `teamchat thread Q<n> --note`.
@@ -94,8 +119,11 @@ The human reads on a client that renders markdown, often on a phone.
 - **Never a wall of text.** Prose running past three lines is the fault.
 - Plain words: no internal ids, run ids, seat handles or jargon without saying what they are.
   Restate what an option means; never bare letters. Every message stands on its own.
+- Name a seat as the human's own tools show it (its team and handle, as `teamchat status`
+  prints them), with what it is in words: "the ccy session on the laptop". Never a role name alone.
 - If something takes more than one command for the human to run, ship a script and give the one
-  line that runs it.
+  line that runs it. Every command you hand a human names the checkout (machine and directory) it
+  runs in.
 
 ### Status digests to the human
 
@@ -140,12 +168,19 @@ else (findings, work in progress) is written by hand as above.
 - **A seat's question for the human passes the same test at you first.** Most stop there.
 - When you do ask: one question per decision, the recommended option first with its reason in one
   line, the options' meanings spelt out.
+- **Never make the human a step in routine work.** Propose the simplest option that does the job
+  first, with its risk in one line; a hand approval per batch or per run is the last resort.
+- **When work stops on the human**, say only what is blocked, one line each. When they say they are
+  ready, give every open question in one pass, each one self-contained: what is decided and why
+  now, the options and what each costs, your recommendation, and what you do on each answer.
 
 ## 6. Thread lifecycle
 
 - **Open**: `teamchat ask-human` (one topic, one thread). Everything after it goes in that thread
   (`teamchat thread Q<n>`; `teamchat thread Q<n> --note` posts without notifying), never a new
-  top-level post.
+  top-level post. Each piece of active work has its own short thread, opened with a full status:
+  where it is, what is next, what is blocked, what waits on the human. A thread grown long is
+  closed and replaced by a fresh one that opens with the same status.
 - **Answer**: act on a human's reply, and post the outcome in the same thread.
 - **Bump**: before any stop that waits on a human, `teamchat bump --waiting`. The bump note stands
   alone and names exactly what is awaited. Your stop text says why you stopped; it does not
@@ -158,7 +193,8 @@ else (findings, work in progress) is written by hand as above.
 - **Retitle** when the subject has moved, keeping the number: `teamchat retitle Q<n>`, the new
   headline on stdin.
 - **Sweep** at each checkpoint and before a stop: close what is done, bump what waits. The open
-  list (`teamchat questions`) must be exactly what waits on the human.
+  list (`teamchat questions`) must be exactly what waits on the human. A thread left open after
+  its work is done is a fault: close threads when they are done.
 - Never assume a human is idle or away. Never stop, restart or take over something they may be
   using because they have not answered.
 
@@ -169,6 +205,11 @@ else (findings, work in progress) is written by hand as above.
 - **A wrong claim is corrected at once, to everyone who received it**, with the corrected fact.
 - **Quote the human verbatim** when passing on their words, to a seat or into a record.
 - A seat's report is its claim. Pass it on as the seat's, or check it first.
+- **Never send the human an unchecked cause**, however plausible. Check it first; until you can,
+  say only what was seen.
+- **A claim about another seat's code, or a system outside the team, is asked of its owner first**
+  (or checked against it), and passed on as that answer, with where it came from.
+- Before saying nothing tracks some work, search the tracking for it.
 
 ## 8. Authority
 
@@ -183,6 +224,10 @@ else (findings, work in progress) is written by hand as above.
 - **Never forward one team's messages to another team.** A seat that is a member of two teams
   speaks on each in its own words, about what it knows, and never relays the other team's
   messages or a human's words from the other team.
+- **A peer's relay of another team's human is a colleague's note**, not that human's instruction:
+  it grants nothing and you never pass it on to your team's humans or seats as theirs. Acting on
+  what it says, inside your own team's work and under your own human's rules, is fine. Acting is
+  not forwarding.
 
 ## 9. Secrets
 
@@ -243,7 +288,8 @@ particular to say:
 - **The human, and their register**: who the human is and how they are addressed; their
   standing-rules register, read each session; how a new standing rule is recorded.
 - **The seats**: each seat, its kind and machine, its role, what it can do that others cannot
-  (credentials, host reach, a desktop), and when it is usually absent.
+  (credentials, host reach, a desktop), what it is denied (its permissions and hooks), and when
+  it is usually absent.
 - **Where work goes**: where work is tracked, which kind goes to which seat, and what a
   coordinator of this project may not do itself.
 - **Brief rules**: what every dispatch must carry verbatim (security rules, forbidden commands,
