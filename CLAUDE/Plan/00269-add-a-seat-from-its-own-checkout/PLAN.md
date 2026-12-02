@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: Not Started (design; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
+**Status**: In Progress (Phase 1; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -176,7 +176,7 @@ document. The local-team path uses the same, so `freeHandle` has one home on the
 
 ### Phase 1: buildable now
 
-- [ ] ⬜ **Task 1.1**: `SPEC-seat-add.md` in this folder: the verb's expectations, numbered (S1...),
+- [x] ✅ **Task 1.1**: [SPEC-seat-add.md](SPEC-seat-add.md) in this folder: the verb's expectations, numbered (S1...),
   each testable through fakes: inputs, the words each screen and refusal says (no seat number, no
   handle to type), exit codes (0, 1, 64, 78, cancelled), the secret rules (argv, stdin, memory,
   clear), the headless refusals, the `member serve` request schema and its refusals, and D1-D5's
