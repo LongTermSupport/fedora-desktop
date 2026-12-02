@@ -80,7 +80,7 @@ func TestARecordOfAV1TeamOrABadNameIsNoV2Team(t *testing.T) {
 // gives: a team with a status directory is not also a seats-only team.
 func TestATeamWithAStatusDirectoryIsNotSeatsOnlyToo(t *testing.T) {
 	h := populated(t)
-	withV2Team(t, h, true)
+	withV2Team(t, h)
 	writeSeatRecord(t, h, "ccy-seat2", h.Checkout(), "2@"+teamtest.V2Team)
 	s, err := h.c.Collect(t.Context())
 	if err != nil {

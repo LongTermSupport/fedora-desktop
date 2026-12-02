@@ -56,7 +56,8 @@ func (s *Shutdown) resolveV2Host(snap *board.Snapshot, team string, p *plan) {
 	// store that cannot be read is never taken for "no running session".
 	failed := rows
 	if len(failed) == 0 {
-		failed = []board.Row{{Team: team, Handle: "the seats of " + team + " on this machine"}}
+		handle := "the seats of " + team + " on this machine"
+		failed = []board.Row{{Team: team, Handle: handle, Kind: board.KindOf(handle)}}
 	}
 	id, err := paths.ParseTeamID(team)
 	if err != nil {
