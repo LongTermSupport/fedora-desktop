@@ -83,7 +83,10 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   ([GoProjectRules.md](../../GoProjectRules.md#project_git_unhardened)).
 - [ ] ⬜ **Review 5, owner question 2** (#471): review `project_child_exit` against
   `git-prompt-git`, whose contract is git's own exit code (128 included), then put the review's
-  answer to the owner. Final answer pending.
+  answer to the owner. **Reviewed** ([261202-review-child-exit.md](subagent-reports/261202-review-child-exit.md)):
+  the rule is stricter than its purpose there; recommended a named pass-through
+  (`term.PassThrough`), callable only from the commands whose spec makes the child's code their
+  own. Final answer pending.
 - [ ] ⬜ **Review 5, owner question 3** (#471): recommended option A (the prompt's unattended
   fetch uses no credentials) plus a hooks-daemon rule for changes that arrive from a remote.
   Final answer pending.
