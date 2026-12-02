@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="branding/logo.jpg" alt="fedora-desktop logo: a desktop monitor showing a gear and a ticked checklist" width="200">
+</p>
+
 # Fedora Desktop Configuration Manager
 
 Transform your fresh Fedora installation into a fully-configured development powerhouse in minutes, not hours.

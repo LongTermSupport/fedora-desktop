@@ -27,7 +27,7 @@
 # WHERE TO RUN: on the HOST, BY HAND at a terminal, from the checkout's root:
 #   ./CLAUDE/Plan/00265-teamchat-v2-smoke-test-register/r79-private-names.bash
 # NEVER QUEUE IT in meta-deploy.list: it asks for names, and a meta-deploy entry never prompts
-# the owner (meta-deploy gives every unit stdin from /dev/null, so it would fail at once there).
+# the owner (what a prompt does under meta-deploy: CLAUDE/AgentNotes.md, meta-deploy section).
 # It runs its play itself.
 set -euo pipefail
 
