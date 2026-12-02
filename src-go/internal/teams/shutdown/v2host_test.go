@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -183,6 +184,25 @@ func TestAV2HostSeatsSessionIsClosed(t *testing.T) {
 		"ops: 2 exited cleanly, 0 stopped, 0 failed.",
 	)
 	m.errLacks(t, "not reachable")
+}
+
+// lts-agentic-ccy#65: a machine that runs only a v2 team's seats (no status record of the team
+// here, only the session record joining the seat to it) shuts the seat's session down as any host
+// seat's is, and says nothing of a member out of reach: its rows name no member.
+func TestASeatsOnlyV2TeamsHostSessionIsClosed(t *testing.T) {
+	m := newMachine(t)
+	teamtest.MustWrite(t, filepath.Join(m.Env["HOME"], ".local/state/ccy/sessions/ccy-v2host"),
+		"ccy-session-record 1\nname=ccy-v2host\ndir=/srv/proj\nlauncher=/x/ccy\nprefix=ccy\nrestore=yes\narg=--teams\narg=1@"+teamtest.V2Team+"\n")
+	m.withV2HostSession()
+	m.build()
+	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitOK {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
+	}
+	if got := m.typedInto("ccy-v2host"); !slices.Contains(got, "/exit") {
+		t.Fatalf("the seat's session was not sent /exit: %q", got)
+	}
+	m.errHas(t, "Team ops: 1 session to shut down.", "ccy-v2host: exited cleanly")
+	m.errLacks(t, "not reachable", "there is no team")
 }
 
 // TC4: a v2 host member whose seat is in this host's pool but held by no live session has no

@@ -173,5 +173,5 @@ func (s *Snapshot) IsV2(team string) bool { return slices.Contains(s.V2Teams, te
 // "there is no team": what the team is, and what reaches it.
 func V2Refusal(team string) string {
 	return team + " is a v2 (teamchat) team, and this acts on agent-bus (v1) teams only; ccy-teams shutdown " +
-		team + " closes its LXC seats' sessions, and ccy-sessions wind-down winds down this machine's sessions."
+		team + " closes the team's sessions on this machine (its ccy seats and its LXC seats), and ccy-sessions wind-down winds down all of this machine's sessions."
 }

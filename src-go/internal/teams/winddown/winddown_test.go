@@ -413,7 +413,8 @@ func TestAV2TeamIsRefusedByWhatItIs(t *testing.T) {
 		t.Fatalf("exit %d", got)
 	}
 	m.errHas(t, "ERROR: ops is a v2 (teamchat) team, and this acts on agent-bus (v1) teams only; "+
-		"ccy-teams shutdown ops closes its LXC seats' sessions, and ccy-sessions wind-down winds down this machine's sessions.")
+		"ccy-teams shutdown ops closes the team's sessions on this machine (its ccy seats and its LXC seats), "+
+		"and ccy-sessions wind-down winds down all of this machine's sessions.")
 }
 
 // A machine that only runs some of a v2 team's seats has no status directory for it, only session

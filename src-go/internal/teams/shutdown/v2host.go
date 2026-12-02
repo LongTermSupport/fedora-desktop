@@ -21,7 +21,10 @@ func v2Members(snap *board.Snapshot, team string) []board.Row {
 	var rows []board.Row
 	for _, row := range snap.Rows {
 		parked := strings.HasPrefix(row.State, "parked") || strings.HasPrefix(row.State, "retired")
-		if row.Team == team && row.V2 && row.Kind != board.KindTeam && !parked {
+		// A seat row of a seats-only team (no status record here) has no member handle ("-"): its
+		// session is found by the seat store's holdings, so it is no member to be out of reach.
+		named := row.Handle != "-"
+		if row.Team == team && row.V2 && row.Kind != board.KindTeam && !parked && named {
 			rows = append(rows, row)
 		}
 	}
