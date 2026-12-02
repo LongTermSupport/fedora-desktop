@@ -159,8 +159,8 @@ func withLook(text string, look map[string]string) string {
 	out := make([]string, 0, len(lines)+len(look)+2*len(missing))
 	for i, line := range lines {
 		out = append(out, line)
-		for group, end := range ends {
-			if end == i {
+		for _, group := range slices.Sorted(maps.Keys(ends)) {
+			if ends[group] == i {
 				out = append(out, missing[group]...)
 				delete(missing, group)
 			}
