@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.170"  # Container 2.84.141: the three front flags the launcher refuses are classified for replay; the history is in docs/ccy-changelog.md.
+CCY_VERSION="3.124.255"  # Container 2.84.141: a team seat on the base image tells its coordinator first; the history is in docs/ccy-changelog.md.
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -96,6 +96,8 @@ source "$SCRIPT_DIR/lib/network-policy.bash"
 source "$SCRIPT_DIR/lib/agent-choice.bash"
 # shellcheck source=lib/launch-summary.bash
 source "$SCRIPT_DIR/lib/launch-summary.bash"
+# shellcheck source=lib/build-failure-prompt.bash
+source "$SCRIPT_DIR/lib/build-failure-prompt.bash"
 # shellcheck source=lib/container-limits.bash
 source "$SCRIPT_DIR/lib/container-limits.bash"
 ccy_container_limits || exit 1
@@ -2182,28 +2184,11 @@ if [ -n "$PROJECT_DOCKERFILE" ]; then
             cp "$build_log" "$build_failure_log"
             rm -f "$build_log"
 
-            # Build diagnostic prompt (full log path + last 50 lines inline for context)
-            fix_prompt_file=$(mktemp "${TMPDIR:-/tmp}/ccy-fix-dockerfile-XXXXXX.txt")
-            {
-                echo "The custom Dockerfile at .claude/ccy/Dockerfile failed to build."
-                echo ""
-                echo "Full build log, on the host (this container cannot read it): $build_failure_log"
-                echo ""
-                echo "Build error (last 50 lines):"
-                echo ""
-                tail -50 "$build_failure_log"
-                echo ""
-                echo "Please read the Dockerfile and the error above, diagnose the root cause,"
-                echo "and fix it so it builds successfully. Work interactively with the user."
-                echo "After fixing, tell them to re-run: ccy"
-            } > "$fix_prompt_file"
-
-            # Inject prompt — picked up at Claude launch (line ~2184)
-            # Only set if user hasn't already provided --prompt
+            # The diagnostic first prompt, unless the user gave --prompt; a team seat is also
+            # told to say it runs without the project's tools (lib/build-failure-prompt.bash).
             if [ -z "$PROMPT_TEXT" ]; then
-                PROMPT_TEXT="$(cat "$fix_prompt_file")"
+                PROMPT_TEXT=$(ccy_build_failure_prompt "$build_failure_log" "$TEAMS_LIST") || exit 1
             fi
-            rm -f "$fix_prompt_file"
 
             DOCKER_BUILD_FAILED=true
 
@@ -2225,6 +2210,8 @@ if [ -n "$PROJECT_DOCKERFILE" ]; then
     echo "════════════════════════════════════════════════════════════════════════════════"
     echo ""
     rm -rf -- "${PROJECT_DOCKERFILE%/*}"
+elif [ "$DISABLE_CUSTOM_DOCKER" = true ] && [ -z "$PROMPT_TEXT" ] && { [ -e .claude/ccy/Dockerfile ] || [ -L .claude/ccy/Dockerfile ]; }; then
+    PROMPT_TEXT=$(ccy_base_image_team_note "$TEAMS_LIST" "the launch said --disable-custom-docker")
 fi
 
 # Daily, per-image Claude Code auto-update. Runs HERE — after the project image

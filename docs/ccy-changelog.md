@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.255 — container 2.84.141
+
+- A session started on ccy's base image because the project's Dockerfile failed to build, and
+  launched with teams, is told in its diagnostic first prompt that it runs without the
+  project's tools and must tell its coordinator so (`teamchat say --to-coordinator`) before it
+  takes any work. A team launch with `--disable-custom-docker` in a checkout that has a project
+  Dockerfile gets the same paragraph as its first prompt. The prompt is built by
+  `lib/build-failure-prompt.bash`, tested by `scripts/test-ccy-build-failure-prompt.bash`
+  (Plan 00265 R25).
+
 ## 3.124.170 — container 2.84.141
 
 - `--checkout-file`, `--checkout-files` and `--env-local-copy`, which the launcher refuses as
