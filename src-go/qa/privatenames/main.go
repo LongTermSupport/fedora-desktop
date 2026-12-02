@@ -106,6 +106,12 @@ knows and the owner's vault-encrypted private_name_terms. It is not edited by ha
                      or hand-written (a list pin would refuse); never its content
   -h, --help         this text
 
+A member or team name that is also the name of a public repository of the organisation that owns
+this checkout is not private (#490): the origin remote names the organisation, 'gh repo list'
+gives its public repositories, and <git dir>/public-repos keeps them (fetched when absent and on
+refresh, never on a commit). A listing that fails is reported and keeps what was kept; the gate
+still runs, and the name stays private until the list is kept.
+
 go-qa-ci's GQACI_DENYLIST repository secret is set from the denylist mode's output; refresh it
 when the bus's members change. Terms named in <git dir>/private-terms-export-skip (one per
 line, by the owner's decision) are left out of it and still blocked here.
@@ -139,7 +145,7 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }}
+	a := app{env: env, run: func(c proc.Cmd) (proc.Result, error) { return env.Run.Run(ctx, c) }, refresh: args[0] == "refresh"}
 	switch args[0] {
 	case "denylist":
 		return a.denylist(args[1:], errOut)
@@ -162,6 +168,9 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 type app struct {
 	env Env
 	run func(proc.Cmd) (proc.Result, error)
+	// refresh is the refresh command: it asks GitHub again for the public repository names
+	// instead of reading the kept ones.
+	refresh bool
 }
 
 // result is what one command looked at and found.
@@ -221,6 +230,11 @@ func (a app) terms(errOut *emit.Emitter) ([]Term, ExitCode, bool) {
 	if err != nil {
 		return nil, fail(errOut, err), false
 	}
+	repos, err := a.publicRepoNames(strings.TrimSpace(common), a.refresh, errOut)
+	if err != nil {
+		return nil, fail(errOut, err), false
+	}
+	public = append(public, repos...)
 	fresh := Derive(Inputs{Status: bus.status, Hostnames: a.env.Hostnames, Public: public})
 	if a.env.Container && len(fresh) == 0 {
 		return nil, fail(errOut, fmt.Errorf("in a ccy container the private-name guard learned no names (agent bus found: %t, host names: %d); a gate that cannot build its list has not passed, it has not run", bus.found, len(a.env.Hostnames))), false
@@ -579,6 +593,16 @@ func perTerm(hits []Hit) []termCount {
 	return out
 }
 
+// holdsMemberOrTeam is whether any finding came from an agent-bus member or team name.
+func holdsMemberOrTeam(hits []Hit) bool {
+	for _, h := range hits {
+		if h.Source == SourceMember || h.Source == SourceTeam {
+			return true
+		}
+	}
+	return false
+}
+
 func report(res result, cmd string, m *Matcher, out, errOut *emit.Emitter, context bool) ExitCode {
 	hits := res.hits
 	sort.SliceStable(hits, func(i, j int) bool {
@@ -613,5 +637,12 @@ func report(res result, cmd string, m *Matcher, out, errOut *emit.Emitter, conte
 client or project name of an install belongs in it. Replace each with a placeholder (container-A,
 project B, <repo>). The names are not printed; the list is <git dir>/private-terms. A name that
 is public by design goes in .claude/public-token-allowlist.yml, by the owner's decision.`)
+	if holdsMemberOrTeam(hits) {
+		errOut.Block(`A finding from an agent-bus member or team source is a team member's name. When that name
+is also a public project (a repository of the organisation), it is not private: it belongs under
+public_tokens in .claude/public-token-allowlist.yml, by the owner's decision, and the text needs
+no rewrite. The organisation's public repositories are cleared on their own once
+` + PublicReposName + ` in the git directory lists them (qa-private-names refresh fetches it).`)
+	}
 	return ExitFindings
 }

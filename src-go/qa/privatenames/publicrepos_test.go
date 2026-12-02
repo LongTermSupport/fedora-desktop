@@ -1,0 +1,161 @@
+package privatenames
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+)
+
+// Every name below is invented: this file is committed to a public repository. In these tests
+// "acme" is the organisation that owns the repository, and zebra-billing is one of its public
+// repositories that a seat is also named after (#490).
+
+const (
+	remoteKey       = "git remote get-url origin"
+	ghKey           = "gh repo list acme --visibility public --limit 1000 --json name --jq .[].name"
+	publicReposFile = "/repo/.git/" + PublicReposName
+)
+
+func TestOwnerOfARemoteURL(t *testing.T) {
+	for url, want := range map[string]string{
+		"git@github.com:acme/shop.git":             "acme",
+		"git@github.com-alias:acme/shop":           "acme",
+		"https://github.com/acme/shop.git":         "acme",
+		"ssh://git@github.com/acme/shop.git":       "acme",
+		"https://github.com/acme/shop/":            "acme",
+		"/srv/local/path/shop.git":                 "",
+		"":                                         "",
+		"https://github.com/shop.git":              "",
+		"git@github.com:acme/team/sub/shop.git":    "",
+		"https://github.com/ac me/shop.git":        "",
+		"https://github.com/acme$(id)/shop.git":    "",
+		"git@github.com:-oProxyCommand=x/shop.git": "",
+	} {
+		if got := ownerOf(url); got != want {
+			t.Errorf("ownerOf(%q) = %q, want %q", url, got, want)
+		}
+	}
+}
+
+// A member project named after a public repository of the owning organisation is not a private
+// term, and neither is its handle (project.seat), while the other members stay private.
+func TestDeriveDropsAMemberNamedAfterAPublicRepository(t *testing.T) {
+	got := termTexts(Derive(Inputs{Status: status, PublicRepos: []string{"Zebra-Billing", "other"}}))
+	for _, unwanted := range []string{"zebra-billing", "zebra-billing.2", "zebra-billing.2+local.host"} {
+		if strings.Contains(got, "|"+unwanted+"|") {
+			t.Errorf("%q names a public repository and must not be a term: %s", unwanted, got)
+		}
+	}
+	for _, want := range []string{"acme-ops", "shop-front", "pump.1"} {
+		if !strings.Contains(got, "|"+want+"|") {
+			t.Errorf("%q must stay a term: %s", want, got)
+		}
+	}
+}
+
+func TestPublicRepositoryNamesAreReadOneToALine(t *testing.T) {
+	got := parseRepoNames("zebra-billing\n\n  other-repo \r\nthird\n")
+	if strings.Join(got, ",") != "zebra-billing,other-repo,third" {
+		t.Errorf("got %v", got)
+	}
+}
+
+func publicRepoRig(fl files) rig {
+	return newRig(true, map[string]proc.Result{
+		stagedKey: {Stdout: diff}, "pingbus status": {Stdout: status},
+		remoteKey: {Stdout: "git@github.com:acme/shop.git\n"},
+		ghKey:     {Stdout: "zebra-billing\nanother-public\n"},
+	}, fl, "")
+}
+
+// The scan fetches the organisation's public repository names when it has none, keeps them in
+// the git directory, and a seat named after one of them no longer blocks the project's name.
+func TestAMemberNamedAfterAPublicRepositoryDoesNotBlockItsName(t *testing.T) {
+	r := publicRepoRig(files{})
+	if code := r.run("staged"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if got := r.files[publicReposFile]; !strings.Contains(got, "zebra-billing") || !strings.Contains(got, "another-public") {
+		t.Fatalf("the public repository names were not kept: %q", got)
+	}
+}
+
+// A later scan reads the kept names and does not ask GitHub again: a hook runs on every commit.
+func TestAKeptListIsReadWithoutAskingGitHubAgain(t *testing.T) {
+	r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
+	r.fake.fails = map[string]error{ghKey: errors.New("must not be called")}
+	if code := r.run("staged"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if strings.Contains(r.text(), "could not be listed") {
+		t.Fatalf("GitHub was asked although the names were kept: %s", r.text())
+	}
+}
+
+// refresh asks again and replaces the kept names.
+func TestRefreshReplacesTheKeptNames(t *testing.T) {
+	r := publicRepoRig(files{publicReposFile: "old-name\n"})
+	if code := r.run("refresh"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	got := r.files[publicReposFile]
+	if strings.Contains(got, "old-name") || !strings.Contains(got, "zebra-billing") {
+		t.Fatalf("the kept names were not replaced: %q", got)
+	}
+}
+
+// A listing that fails keeps what was kept, and says so; it is never a reason to skip the gate.
+func TestAFailedListingKeepsTheKeptNamesAndSaysSo(t *testing.T) {
+	r := publicRepoRig(files{publicReposFile: "zebra-billing\n"})
+	r.fake.fails = map[string]error{ghKey: errors.New("HTTP 502")}
+	if code := r.run("refresh"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if r.files[publicReposFile] != "zebra-billing\n" {
+		t.Fatalf("the kept names changed: %q", r.files[publicReposFile])
+	}
+	if !strings.Contains(r.text(), "public repository names could not be listed") {
+		t.Fatalf("the failure was not reported: %s", r.text())
+	}
+}
+
+// With no listing and nothing kept the name stays private (the gate still judges), and the
+// refusal says why and what the fix is.
+func TestWithNoListingTheNameStaysPrivateAndTheRefusalNamesItsCause(t *testing.T) {
+	r := publicRepoRig(files{})
+	r.fake.fails = map[string]error{ghKey: errors.New("HTTP 502")}
+	if code := r.run("staged"); code != ExitFindings {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	for _, want := range []string{
+		"public repository names could not be listed",
+		"a team member's name",
+		"public_tokens",
+	} {
+		if !strings.Contains(r.text(), want) {
+			t.Errorf("the output lacks %q: %s", want, r.text())
+		}
+	}
+}
+
+// gh not installed, or no remote to name the organisation: nothing extra is public, and the gate
+// runs as before without a complaint about a tool most hosts of this repository have.
+func TestWithoutGhOrARemoteNothingExtraIsPublic(t *testing.T) {
+	r := newRig(true, map[string]proc.Result{stagedKey: {Stdout: diff}, "pingbus status": {Stdout: status}}, files{}, "")
+	if code := r.run("staged"); code != ExitFindings {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+}
+
+// Any refusal over a term learned from a member or team name names that cause.
+func TestARefusalOverAMemberNameNamesItsCause(t *testing.T) {
+	r := newRig(true, map[string]proc.Result{stagedKey: {Stdout: diff}, "pingbus status": {Stdout: status}}, files{}, "")
+	if code := r.run("staged"); code != ExitFindings {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if !strings.Contains(r.text(), "a team member's name") || !strings.Contains(r.text(), "public_tokens") {
+		t.Fatalf("the refusal does not name its cause: %s", r.text())
+	}
+}
