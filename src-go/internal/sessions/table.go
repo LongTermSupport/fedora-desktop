@@ -21,7 +21,7 @@ type tableRow struct {
 	CPU      string
 	// Teams is each team the session is a seat of, and TeamsErr why they could not be read; the
 	// picker reads them (withTeams), the table does not.
-	Teams    []TeamSeat
+	Teams    []TeamRole
 	TeamsErr string
 }
 

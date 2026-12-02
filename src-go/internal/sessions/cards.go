@@ -7,16 +7,17 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
-// TeamSeat is one team a session is a seat of: the team, the seat it holds there and its role
-// (the seat's duty: coordinator, worker or host), "" where the record gives none.
-type TeamSeat struct {
-	Team, Seat, Role string
+// TeamRole is one team a session is a seat of and its role there (the seat's duty:
+// coordinator, worker or host), "" where the record gives none. The seat number is left out on
+// purpose: a person never needs it (Plan 00265 R90).
+type TeamRole struct {
+	Team, Role string
 }
 
 // Memberships reads which teams a session is a seat of, and its role in each.
 type Memberships interface {
 	// Of is the session's teams in its record's order, none when it has no record.
-	Of(session string) ([]TeamSeat, error)
+	Of(session string) ([]TeamRole, error)
 }
 
 // seatStoreTeams is the teams of a session from its teamchat membership record, the
@@ -27,14 +28,14 @@ type seatStoreTeams struct {
 	getenv func(string) string
 }
 
-func (s seatStoreTeams) Of(session string) ([]TeamSeat, error) {
+func (s seatStoreTeams) Of(session string) ([]TeamRole, error) {
 	d, found, err := conversation.DesiredOf(session, s.getenv)
 	if err != nil || !found {
 		return nil, err
 	}
-	out := make([]TeamSeat, 0, len(d.Seats))
+	out := make([]TeamRole, 0, len(d.Seats))
 	for _, seat := range d.Seats {
-		out = append(out, TeamSeat{Team: seat.Team.String(), Seat: seat.Seat, Role: string(seat.Duty)})
+		out = append(out, TeamRole{Team: seat.Team.String(), Role: string(seat.Duty)})
 	}
 	return out, nil
 }
@@ -47,7 +48,7 @@ const cardIndent = "  "
 
 // card is the session as the picker shows it, one fact a line, so ui wraps each line to the
 // window rather than fzf cutting a wide row: its name; whether another terminal has it, its CPU
-// and its directory; each team it is a seat of, with the seat and the role; then what its
+// and its directory; each team it is a seat of, with its role there; then what its
 // container is on and was started with.
 func (r tableRow) card(home string) string {
 	state := "detached"
@@ -69,7 +70,7 @@ func (r tableRow) card(home string) string {
 		if role == "" {
 			role = noRole
 		}
-		lines = append(lines, cardIndent+t.Team+": "+labelled("seat", t.Seat)+" ("+role+")")
+		lines = append(lines, cardIndent+t.Team+": "+role)
 	}
 	lines = append(lines, cardIndent+labelled("network", r.Network)+" · "+labelled("token", r.Token)+" · "+labelled("SSH key", r.Keys))
 	return strings.Join(lines, "\n")

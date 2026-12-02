@@ -24,21 +24,21 @@ var longSession = "session-a-" + strings.Repeat("x", 48) + "-seat-one"
 
 // fakeTeams is a Memberships of a test: each session's teams, or the error reading them gives.
 type fakeTeams struct {
-	teams map[string][]TeamSeat
+	teams map[string][]TeamRole
 	errs  map[string]error
 	asked []string
 }
 
-func (f *fakeTeams) Of(session string) ([]TeamSeat, error) {
+func (f *fakeTeams) Of(session string) ([]TeamRole, error) {
 	f.asked = append(f.asked, session)
 	return f.teams[session], f.errs[session]
 }
 
 // twoTeams is the long session as a coordinator in one team and a worker in another.
 func twoTeams() *fakeTeams {
-	return &fakeTeams{teams: map[string][]TeamSeat{longSession: {
-		{Team: "team-x", Seat: "1", Role: "coordinator"},
-		{Team: "team-y", Seat: "2", Role: "worker"},
+	return &fakeTeams{teams: map[string][]TeamRole{longSession: {
+		{Team: "team-x", Role: "coordinator"},
+		{Team: "team-y", Role: "worker"},
 	}}}
 }
 
@@ -144,7 +144,7 @@ func wholeAt(t *testing.T, cols int, got string, cards []string) {
 	long := strings.Join(strings.Fields(cards[0]), "")
 	for _, field := range []string{
 		longSession, "open elsewhere", "CPU", "~/src/project-a", "net-a", "token-a", "key-a",
-		"team-x: seat 1 (coordinator)", "team-y: seat 2 (worker)",
+		"team-x: coordinator", "team-y: worker",
 	} {
 		if !strings.Contains(long, strings.Join(strings.Fields(field), "")) {
 			t.Errorf("the long session's card lacks %q:\n%s", field, cards[0])
@@ -194,19 +194,19 @@ func TestALongSessionsMenuIsWholeOnANarrowTerminal(t *testing.T) {
 // The teams and roles a card shows are those its membership record gives, in its order, and
 // the record is asked for by the session's own name.
 func TestACardsTeamsAreTheSessionsMembershipRecord(t *testing.T) {
-	teams := &fakeTeams{teams: map[string][]TeamSeat{
-		longSession: {{Team: "team-z", Seat: "9", Role: "worker"}, {Team: "team-x", Seat: "1", Role: "coordinator"}},
-		"session-b": {{Team: "team-y", Seat: "3", Role: ""}},
+	teams := &fakeTeams{teams: map[string][]TeamRole{
+		longSession: {{Team: "team-z", Role: "worker"}, {Team: "team-x", Role: "coordinator"}},
+		"session-b": {{Team: "team-y", Role: ""}},
 	}}
 	_, cards := shownToFzf(t, cardWorld(t, 120, teams))
 	if strings.Join(teams.asked, ",") != longSession+",session-b" {
 		t.Fatalf("asked %v", teams.asked)
 	}
 	first := strings.Split(cards[0], "\n")
-	if len(first) < 4 || flat(first[2]) != "team-z: seat 9 (worker)" || flat(first[3]) != "team-x: seat 1 (coordinator)" {
+	if len(first) < 4 || flat(first[2]) != "team-z: worker" || flat(first[3]) != "team-x: coordinator" {
 		t.Fatalf("the long session's teams:\n%s", cards[0])
 	}
-	if !strings.Contains(flat(cards[1]), " team-y: seat 3 (role not recorded) ") {
+	if !strings.Contains(flat(cards[1]), " team-y: role not recorded ") {
 		t.Fatalf("a seat with no duty recorded says so:\n%s", cards[1])
 	}
 }
@@ -251,8 +251,8 @@ func TestTheDefaultTeamsAreReadFromTheSeatStore(t *testing.T) {
 	rel := strings.TrimPrefix(store.DesiredFile(name), h.root+"/")
 	h.write(rel, string(data))
 	got, err := h.app.Teams.Of(longSession)
-	if err != nil || len(got) != 2 || got[0] != (TeamSeat{Team: "team-x", Seat: "1", Role: "coordinator"}) ||
-		got[1] != (TeamSeat{Team: "team-y", Seat: "2", Role: "worker"}) {
+	if err != nil || len(got) != 2 || got[0] != (TeamRole{Team: "team-x", Role: "coordinator"}) ||
+		got[1] != (TeamRole{Team: "team-y", Role: "worker"}) {
 		t.Fatalf("Of = %+v, %v", got, err)
 	}
 	if got, err := h.app.Teams.Of("session-b"); len(got) != 0 || err != nil {

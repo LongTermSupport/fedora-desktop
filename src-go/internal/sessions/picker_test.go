@@ -205,7 +205,7 @@ func TestThePickerListsEveryActionAndTakesOnlyTheirKeys(t *testing.T) {
 		"Enter lists what can be done to the session Ctrl-T take it over Ctrl-X end it Ctrl-N start a new one Esc or q quit",
 		`"open elsewhere" is attached in another terminal: taking it over detaches that terminal and attaches this one; the session keeps running`,
 		`CPU: since the list last redrew ("-" until it has), 100% is one core`,
-		`"team-x: seat 1 (coordinator)": a team the session is a seat of, its seat there and its role in the team`,
+		`"team-x: coordinator": a team the session is in, and its role there (coordinator or worker)`,
 		`network, token, SSH key: what its container is on and was started with — "no container" and "-" mean nothing to ask`)
 	contains(t, "rows", flat(rig.shown[0]),
 		"Start a new ccy session here: unavailable, ~/proj is not a project folder (no git repository) (Ctrl-N)")
