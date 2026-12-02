@@ -150,14 +150,15 @@ Nothing that needs D4 to D7 is built until the owner answers them.
 ## Related plans
 
 A search of the plan tree found these neighbours; none is the same deliverable, because none
-reaches a seat on another machine.
+winds down a seat on another machine.
 
 - **Plan 00203** (In Progress): the host-local team wind-down, shut-down, compact and resume of
   `ccy-teams`. This plan reuses its per-session steps and adds the cross-machine ask.
 - **Plan 00257** (In Progress): its Task B.13 closes every seat of a team with `/compact` then
   `/exit` on the local host, the local half of this plan's shut-down.
-- **Plan 00135** (In Progress): the pre-reboot compact of every session of one machine
-  (#290's machine-local half, built as `ccy-sessions wind-down`).
+- **Plan 00135** (In Progress): the warning before a reboot and the restore of sessions
+  after it. The pre-reboot compact itself is #290's `ccy-sessions wind-down`, which no plan
+  owns.
 - **Plan 00256** (Dormant): the idle stand-down; its end state is inside this plan's shut-down,
   and it names the #290 and #291 wind-down as its trigger.
 - **Plan 00266** (In Progress): restores LXC seats after a reboot, which D5's restore relies on.
