@@ -2,6 +2,7 @@ package picker
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -156,6 +157,15 @@ func TestATeamsMenuRestartsItsDesktopSessions(t *testing.T) {
 		Seats: []membership.Seat{{Team: "alpha", Seat: "1"}}, Farewell: []membership.Farewell{},
 	}
 	if err := membership.Write(membership.DirOf(h.Env["XDG_RUNTIME_DIR"], "ccy", "ccy-proj"), desired); err != nil {
+		t.Fatal(err)
+	}
+	// A session whose record says neither --supervise nor --no-supervise is restarted in place
+	// only where its checkout ships the supervisor (lts-agentic-ccy#64).
+	supervisorDir := filepath.Join(h.Checkout(), ".claude", "ccy")
+	if err := os.MkdirAll(supervisorDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(supervisorDir, "claude-supervise.py"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	h.Script.Fzf = []string{"|alpha", "|Restart the team's desktop sessions", "|EXIT", "|ABORT"}
