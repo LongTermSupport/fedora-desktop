@@ -197,6 +197,22 @@ type Pending struct {
 	// within sizePending.
 	RelayedBy string `json:"relayed_by,omitempty"`
 	Q         int64  `json:"q,omitempty"`
+	// NotBefore and HeldWhy are an agent item held by a limit until its next free time (Plan
+	// 00267 C3): rule 10's rate or the delivery budget. Absent on every other item, so they fit
+	// sizePending beside the agent's largest item, and a store an older link wrote reads.
+	NotBefore int64  `json:"not_before,omitempty"`
+	HeldWhy   string `json:"held_why,omitempty"`
+	// Late is an item judged stale on replay, delivered marked late (Plan 00267 Task 3.2);
+	// never a TIMEOUT, which the link makes itself.
+	Late bool `json:"late,omitempty"`
+}
+
+// validHold is a hold on an agent item alone, its time and its limit together.
+func validHold(p Pending) bool {
+	if p.NotBefore == 0 && p.HeldWhy == "" {
+		return true
+	}
+	return !reserved(p.Item) && validMS(p.NotBefore) && p.NotBefore > 0 && (p.HeldWhy == proto.ReasonRate || p.HeldWhy == proto.ReasonBudget)
 }
 
 // OfQuestionsSync is whether p is an item of the questions room's own sync, which a member that
@@ -842,6 +858,8 @@ func (s *Store) checkPending(c *rules, server string) {
 		c.need(validPendingID(p.ID, p.Item) && slices.Contains(storeRooms, p.Room) && slices.Contains(storeItems, p.Item) &&
 			validMS(p.SentMS) && validUser(p.From, server) && (p.Handed == nil || nonceRe.MatchString(*p.Handed)) && validVerb(p.Item, p.Verb), "a pending entry is not well formed")
 		c.need(validRelay(p, server), "a pending entry's relay account is not a coordinator's on a HUMAN item of questions")
+		c.need(validHold(p), "a pending entry's hold is not a time and a limit on an agent item")
+		c.need(!p.Late || p.Item != records.KindTimeout, "a TIMEOUT pending entry is marked late")
 		c.need(reminderPlaced(p.ID, p.Room, p.Item), reminderRule)
 		c.need(!seen[p.ID], "pending holds an id twice")
 		seen[p.ID] = true

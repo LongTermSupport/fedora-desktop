@@ -82,11 +82,16 @@ file and line.
 
 ### Phase 3: never lose under limits (C3, C4)
 
-- [ ] ⬜ **Task 3.1**: Rate and budget hold the item (`NotBefore`) instead of dropping it. A full
-  agent share of pending bounces `rate`.
-- [ ] ⬜ **Task 3.2**: A transient forge failure retries to a deadline. A stale item on replay is
+- [x] ✅ **Task 3.1**: Rate and budget hold the item (`NotBefore`) instead of dropping it. A full
+  agent share of pending bounces `rate`. `proto.Window.Slot` gives a limit's next free time;
+  pending's `not_before`/`held_why` (agent items only) keep it, and the deliver loop waits for
+  it. Each agent item carries its rate drop and bounce (`team.Overflow`), which the store write
+  uses when the agent share is full. The `held back:` line now says "delivered later".
+- [ ] 🔄 **Task 3.2**: A transient forge failure retries to a deadline. A stale item on replay is
   delivered marked late with its send time; a waiting-only verb whose sender gave up bounces
-  `expired`.
+  `expired`. Done: the stale half (`Judge.Replayed`, `Verdict.Late`, pending's `late`, the
+  entry's `late:` line; a ping whose verb expects an answer bounces `expired`). Left: the forge
+  retry.
 
 ### Phase 4: receipts at each point (C2)
 
@@ -180,6 +185,18 @@ planned, not built; this phase builds it here and closes that task.
   until the receipt sender drains it. The 128-entry `outgoing` queue fills before the 256-entry
   drop ledger can fill with owed entries, so `outgoing` is where the stall starts. That is the loud refusal C2 asks for; if the reports room
   stays unreachable, the seat stops taking messages until it is reachable.
+
+## Open decisions (Phase 3)
+
+- **How long a limit may hold an item.** Today the hold has no ceiling: a sender who keeps
+  flooding pushes `not_before` further out without end (review finding 1). The proposal is a
+  one-hour horizon, past which the item is bounced `rate` instead of held. At the budget's
+  default of 10 per 600 s, that holds at most 60 items per sender.
+- **An `ExpectsAnswer` ping that goes stale on replay bounces `expired`**, even when its
+  sender's TIMEOUT may not have fired yet (a link that was away for less than the verb's
+  timeout cannot judge it stale).
+- **`recv` reads a held item before its time.** The limits keep pushed deliveries from flooding
+  a session, and `recv` is the session pulling the item itself.
 
 ## Success Criteria
 

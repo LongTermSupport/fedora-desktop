@@ -274,12 +274,14 @@ func fullStore(t *testing.T) Store {
 	s.Pending, s.Ledger, s.Receipts = nil, nil, nil
 	s.Pending = []Pending{}
 	for i := range capPending {
-		// The largest entries: an agent's ping with its verb, and in the reserve a TIMEOUT keyed
+		// The largest entries: an agent's ping with its verb, held for the budget until the
+		// furthest time (Plan 00267 C3), and in the reserve a TIMEOUT keyed
 		// on the longest localpart and a relayed HUMAN item with the longest relayer and question.
 		p := Pending{ID: eventID(i) + "~" + longLocal, Room: proto.PurposeQuestions, Item: records.KindTimeout, SentMS: farMS, From: longID, Handed: new("0badf00d")}
 		switch {
 		case i < capPending-pendingReserve:
 			p.ID, p.Item, p.Verb = eventID(i), records.KindPing, new(proto.VerbBlocked)
+			p.NotBefore, p.HeldWhy, p.Late = farMS, proto.ReasonBudget, true
 		case i%2 == 0:
 			p.ID, p.Item, p.RelayedBy, p.Q = eventID(i), records.KindHuman, longLocal, proto.MaxQuestionN
 		}

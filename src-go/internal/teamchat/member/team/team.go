@@ -120,6 +120,16 @@ type Forge interface {
 type Item struct {
 	Pending state.Pending
 	Verdict proto.Verdict
+	// Overflow is what an agent item becomes when pending's agent share is full (Plan 00267
+	// C4): a drop for rate in the ledger and its bounce owed, so it is never lost and never
+	// stalls the sync. Nil for an item that owes no bounce, which a full share still refuses.
+	Overflow *Overflow
+}
+
+// Overflow is an item's rate drop and the bounce it owes its sender.
+type Overflow struct {
+	Drop   state.Drop
+	Bounce state.Outgoing
 }
 
 // Counts are a batch's counters (UH1), counted once per event. DroppedBy splits Dropped by its

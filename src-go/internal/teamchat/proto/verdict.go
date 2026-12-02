@@ -164,6 +164,13 @@ type Verdict struct {
 	// OverLimit marks a team human's post delivered past recv_per_sender_minute: a human is not
 	// flood-limited (A 11.1), and the link counts and logs such a post, a runaway client's trace.
 	OverLimit bool
+	// NotBefore and HeldWhy hold a delivered item back to a limit's next free time (Plan 00267
+	// C3, C4): rule 10's ReasonRate, or the delivery budget's ReasonBudget; 0 and "" for none.
+	NotBefore int64
+	HeldWhy   string
+	// Late marks an item judged stale on replay and delivered anyway, with its send time (Plan
+	// 00267 Task 3.2).
+	Late bool
 }
 
 // Relayed is the relay's account of the human post it named: the coordinator who relayed it and
@@ -181,6 +188,9 @@ type Judge struct {
 	NowMs                         int64
 	Lookup                        Lookup
 	Flood                         *Window
+	// Replayed is an event of history the link reads again (a floor it already passed, or a
+	// restore): its staleness delivers it late rather than dropping it (Plan 00267 Task 3.2).
+	Replayed bool
 }
 
 func ignore(v Verdict, reason string) Verdict {
@@ -384,7 +394,10 @@ func (j Judge) human(v Verdict, main bool) Verdict {
 	case main && !j.humanAddressed(h, original):
 		return ignore(v, IgnoreNotAddressed)
 	case main && TextStale(v.Event.OriginTs, j.NowMs, j.Roster.Limits):
-		return drop(v, ReasonStale)
+		if !j.Replayed {
+			return drop(v, ReasonStale)
+		}
+		v.Late = true
 	}
 	// A team human is not flood-limited (A 11.1): a human's words are never dropped for rate. A
 	// post past the limit is delivered and marked, for the link to count and log.
@@ -490,14 +503,36 @@ func (j Judge) agent(v Verdict) Verdict {
 		// delivers is a team human's post, fetched and verified, which a member takes once.
 		// Dropped here, a relay is lost, as nothing sends it again.
 	case j.stale(v):
-		return drop(v, ReasonStale)
-	case !j.admit(v.Event.Sender):
-		return drop(v, ReasonRate)
+		if late, reason := j.lateOnReplay(v); !late {
+			return drop(v, reason)
+		}
+		v.Late = true
+		fallthrough
+	default:
+		// Past the flood limit the item is held to the window's next free time, never dropped
+		// (Plan 00267 C4); pending's agent share bounds what is held.
+		if at := j.Flood.Slot(v.Event.Sender, j.Roster.Limits.RecvPerSenderMinute, ReceiveWindowMs, j.NowMs); at > j.NowMs {
+			v.NotBefore, v.HeldWhy = at, ReasonRate
+		}
 	}
 	if isAnswer {
 		v.Answer = &answer
 	}
 	return deliver(v, kind)
+}
+
+// lateOnReplay is whether a stale item is delivered marked late (Plan 00267, rows 20 and 38):
+// only one judged on replay, history the link reads again, and never a ping whose verb waits
+// for an answer, whose sender has had its TIMEOUT by now, which bounces `expired`. Otherwise
+// it is the drop's reason.
+func (j Judge) lateOnReplay(v Verdict) (bool, string) {
+	switch {
+	case !j.Replayed:
+		return false, ReasonStale
+	case v.Content.Key == KeyPing && Verbs[v.Content.Ping.Verb].ExpectsAnswer:
+		return false, ReasonExpired
+	}
+	return true, ""
 }
 
 // stale is rule 10's age for a ping (A 8.5) and agent text; a notice has none.

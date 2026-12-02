@@ -248,7 +248,7 @@ func (d Delivery) heldBackLines(history string, shown int) ([]string, error) {
 			rest = min(rest+h.Count, maxCount)
 			continue
 		}
-		out = append(out, "held back: "+strconv.Itoa(h.Count)+" from "+h.From+" (flood limit), not delivered; read them with "+history)
+		out = append(out, "held back: "+strconv.Itoa(h.Count)+" from "+h.From+" (flood limit), delivered later, or read with "+history)
 	}
 	if rest > 0 {
 		out = append(out, "held back: "+strconv.Itoa(rest)+" more from other senders; see "+history)

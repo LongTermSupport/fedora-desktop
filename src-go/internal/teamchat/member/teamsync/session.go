@@ -875,8 +875,9 @@ func (s *sess) judgeRoom(ctx context.Context, j *judged, rj roomJudge) (roomJudg
 		ej := judge
 		if rj.replayed != nil && rj.replayed(originTs(e.v), e.id) {
 			// Replayed history is judged against a window of its own, so it never fills the
-			// flood window a new post is admitted by (R64).
-			ej.Flood = &proto.Window{}
+			// flood window a new post is admitted by (R64), and a stale item in it is delivered
+			// late rather than dropped (Plan 00267 Task 3.2).
+			ej.Flood, ej.Replayed = &proto.Window{}, true
 		}
 		out.vs = append(out.vs, t.judge(ej, e.v))
 		if e.id != "" {
@@ -903,12 +904,11 @@ func (s *sess) resolveInput(view team.View, room string) resolveInput {
 func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) bool, lk proto.Lookup, counted map[string]bool, room string) {
 	switch v.Outcome {
 	case proto.Deliver:
-		if !s.admit(j, v) {
-			return
-		}
+		s.budget(j, &v)
 		p := state.Pending{
 			ID: v.Event.ID, Room: room, Item: itemKind(v.Kind), SentMS: v.Event.OriginTs,
 			From: v.Event.Sender, Restored: restored != nil && restored(v.Event.OriginTs),
+			NotBefore: v.NotBefore, HeldWhy: v.HeldWhy, Late: v.Late,
 		}
 		if p.Item == records.KindPing {
 			p.Verb = new(v.Content.Ping.Verb)
@@ -921,7 +921,7 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 				p.RelayedBy, p.Q = local, r.Q
 			}
 		}
-		j.batch.Items = append(j.batch.Items, team.Item{Pending: p, Verdict: v})
+		j.batch.Items = append(j.batch.Items, team.Item{Pending: p, Verdict: v, Overflow: s.overflow(j, v, lk, room)})
 		if v.OverLimit {
 			j.overLimit(v.Event.ID, s.roster.Limits.RecvPerSenderMinute)
 		}
@@ -962,15 +962,34 @@ func (s *sess) ignored(j *judged, v proto.Verdict, id string, lk proto.Lookup, c
 // bounce is C2 and C6 of Plan 00267: an event this member owes its sender a bounce for goes in
 // the drop ledger, its bounced receipt queued, in the batch's one write.
 func (s *sess) bounce(j *judged, v proto.Verdict, lk proto.Lookup, room string, unheard bool) {
+	if o := s.bounceOf(j, v, lk, room, unheard); o != nil {
+		j.batch.Drops = append(j.batch.Drops, o.Drop)
+		j.batch.Bounces = append(j.batch.Bounces, o.Bounce)
+	}
+}
+
+// overflow is the rate drop and bounce a delivered agent item becomes should pending's agent
+// share be full when it is written (Plan 00267 C4); nil for a HUMAN or TIMEOUT item, which the
+// reserve holds, and for an item that owes no bounce.
+func (s *sess) overflow(j *judged, v proto.Verdict, lk proto.Lookup, room string) *team.Overflow {
+	if v.Kind == proto.KindHuman || v.Kind == proto.KindTimeout {
+		return nil
+	}
+	v.Outcome, v.Reason = proto.Drop, proto.ReasonRate
+	return s.bounceOf(j, v, lk, room, false)
+}
+
+// bounceOf is the drop and the bounce this member owes v's sender, nil when it owes none.
+func (s *sess) bounceOf(j *judged, v proto.Verdict, lk proto.Lookup, room string, unheard bool) *team.Overflow {
 	b, owed := proto.Bouncer{Self: s.a.Self, Server: s.a.Server, Roster: s.roster, Lookup: lk}.Bounce(v, room, unheard)
 	if !owed {
-		return
+		return nil
 	}
 	ev := v.Event
-	j.batch.Drops = append(j.batch.Drops, state.Drop{
-		ID: ev.ID, Room: room, From: ev.Sender, SentMS: ev.OriginTs, Reason: b.Reason, AtMS: j.now, Bounce: state.BounceOwed,
-	})
-	j.batch.Bounces = append(j.batch.Bounces, state.Outgoing{Of: ev.ID, To: b.To, State: proto.ReceiptBounced, Reason: b.Reason, AtMS: j.now})
+	return &team.Overflow{
+		Drop:   state.Drop{ID: ev.ID, Room: room, From: ev.Sender, SentMS: ev.OriginTs, Reason: b.Reason, AtMS: j.now, Bounce: state.BounceOwed},
+		Bounce: state.Outgoing{Of: ev.ID, To: b.To, State: proto.ReceiptBounced, Reason: b.Reason, AtMS: j.now},
+	}
 }
 
 // drop is the one way an event is counted dropped: under its reason (status's `dropped_by`)

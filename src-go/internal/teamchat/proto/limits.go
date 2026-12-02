@@ -261,6 +261,23 @@ func (w *Window) Admit(key string, limit int64, spanMs, nowMs int64) bool {
 	return true
 }
 
+// Slot is the earliest time, at or after nowMs, that key has room within the span, recorded as
+// one admission then (Plan 00267 C4: a limit holds an item, never refuses it). At the limit it
+// is when the oldest admission keeping the window full leaves it; slots only rise, so the
+// times stay oldest first. A limit below one is taken as one.
+func (w *Window) Slot(key string, limit, spanMs, nowMs int64) int64 {
+	times := w.recent(key, spanMs, nowMs)
+	at := nowMs
+	if n, l := int64(len(times)), max(limit, 1); n >= l {
+		at = max(nowMs, times[n-l]+spanMs)
+	}
+	if w.Times == nil {
+		w.Times = map[string][]int64{}
+	}
+	w.Times[key] = append(slices.Clone(times), at)
+	return at
+}
+
 // SeedWindow is a window holding times, the admissions of key a store remembers, oldest first
 // whatever order they are given (the caller's slice is not changed): the report window of a
 // `report`, seeded from `outbox.reports` (n3f-D6).

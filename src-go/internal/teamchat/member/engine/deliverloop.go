@@ -199,7 +199,7 @@ func (e *Engine) look() ([]looked, time.Duration) {
 		if !eligible(h, nil) || h.team == nil || h.handle() == "" || !e.begun(h) {
 			continue
 		}
-		l, at := lookAt(h, now)
+		l, at := lookAt(h, now, e.cfg.Clock.WallMS())
 		if hold := e.coalescing.dueAt(h.delivery.arrivals(l.items, now)); hold > now {
 			// The team's items wait out the coalesce window (Plan 00267 Tasks 7.1, 7.5), its
 			// trailing facts with them.
@@ -219,12 +219,19 @@ func (e *Engine) look() ([]looked, time.Duration) {
 	return out, due
 }
 
-// lookAt is one team's look at now, and the earliest time it falls due (0 for none).
-func lookAt(h *held, now time.Duration) (looked, time.Duration) {
+// lookAt is one team's look at now (wallMS on the wall clock), and the earliest time it falls
+// due (0 for none). An item a limit holds waits for its time (Plan 00267 C3).
+func lookAt(h *held, now time.Duration, wallMS int64) (looked, time.Duration) {
 	l := looked{job: job{id: h.id, h: h, tm: h.team, known: map[string]bool{}}}
 	var due time.Duration
 	for _, p := range h.store.Pending {
 		if p.Handed != nil || p.Held {
+			continue
+		}
+		if p.NotBefore > wallMS {
+			if at := now + time.Duration(p.NotBefore-wallMS)*time.Millisecond; due == 0 || at < due {
+				due = at
+			}
 			continue
 		}
 		_, known := h.content[p.ID]

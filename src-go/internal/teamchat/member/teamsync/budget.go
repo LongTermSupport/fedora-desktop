@@ -13,21 +13,25 @@ func budgeted(v proto.Verdict) bool {
 	return !v.Carried && (v.Kind == proto.KindPeer || v.Kind == proto.KindPing || v.Kind == proto.KindNotice)
 }
 
-// admit is the delivery budget applied as v would enter pending: deliver_per_sender items per
-// (team, sender) per DeliveryWindowMs. An item over it never enters pending and is one more in
-// the batch's HeldBack for its sender (n3e-D1). The window lives in memory only, so a link
-// restart resets it.
-func (s *sess) admit(j *judged, v proto.Verdict) bool {
-	if !budgeted(v) {
-		return true
+// budget is the delivery budget applied as v enters pending: deliver_per_sender items per
+// (team, sender) per DeliveryWindowMs. An item over it is held until the window's next free
+// time, never lost (Plan 00267 C4), held for the budget unless rule 10 already holds it later,
+// and is one more in the batch's HeldBack for its sender (n3e-D1). The window lives in memory
+// only, so a link restart resets it.
+func (s *sess) budget(j *judged, v *proto.Verdict) {
+	if !budgeted(*v) {
+		return
 	}
 	key := proto.DeliveryKey(s.a.Team, v.Event.Sender)
-	if j.budget.Admit(key, s.roster.Limits.DeliverPerSender, proto.DeliveryWindowMs, j.now) {
-		return true
+	at := j.budget.Slot(key, s.roster.Limits.DeliverPerSender, proto.DeliveryWindowMs, j.now)
+	if at <= j.now {
+		return
+	}
+	if at > v.NotBefore {
+		v.NotBefore, v.HeldWhy = at, proto.ReasonBudget
 	}
 	if j.batch.HeldBack == nil {
 		j.batch.HeldBack = map[string]int64{}
 	}
 	j.batch.HeldBack[v.Event.Sender]++
-	return false
 }

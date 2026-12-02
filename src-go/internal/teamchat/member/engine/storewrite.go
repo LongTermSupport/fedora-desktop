@@ -210,7 +210,8 @@ func roomID(main string, r proto.Roster, purpose string) string {
 // expired pings pruned; then a wake of every wait and the TIMEOUT timer re-armed. It returns the
 // store's main floor after the write. An item already pending or delivered is not added twice.
 // A full pending list refuses the whole batch, loudly (B 2.3.2), so nothing is dropped and the
-// batch is fetched again; an answer in a refused batch is not counted until it is (SY7 case 4).
+// batch is fetched again, except an agent item that owes a bounce, which a full agent share
+// turns into a rate drop, its sender told (Plan 00267 C4); an answer in a refused batch is not counted until it is (SY7 case 4).
 func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error) {
 	var (
 		out   error
@@ -219,17 +220,18 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 	if err := e.do(ctx, func() {
 		defer e.arm()
 		var (
-			added   map[string]proto.Verdict
-			notes   map[string][]answerNote
-			unknown []string
-			pruned  []string
-			lines   []proto.Answered
-			dropped questionsDrop
+			added      map[string]proto.Verdict
+			overflowed []string
+			notes      map[string][]answerNote
+			unknown    []string
+			pruned     []string
+			lines      []proto.Answered
+			dropped    questionsDrop
 		)
 		now := e.cfg.Clock.WallMS()
 		out = e.changeLocked(b.Team, func(_ *held, s *state.Store) (bool, error) {
 			var err error
-			if added, err = apply(s, b); err != nil {
+			if added, overflowed, err = apply(s, b); err != nil {
 				return false, err
 			}
 			if dropped, err = applyQuestions(s, b); err != nil {
@@ -258,7 +260,7 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 		}
 		e.afterQuestions(h, b.Team, dropped)
 		h.keepUncounted(b)
-		h.counts = h.counts.Add(b.Counts)
+		h.counts = h.counts.Add(b.Counts).Add(e.overflowCounts(b.Team, overflowed))
 		h.delivery.hold(b, lines)
 		h.note(notes, pruned)
 		for _, id := range unknown {
@@ -269,6 +271,17 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 		return state.Floor{}, err
 	}
 	return floor, out
+}
+
+// overflowCounts are the rate drops a full agent share made of a written batch's items, each
+// logged by its event (Plan 00267 C4).
+func (e *Engine) overflowCounts(tm paths.TeamID, ids []string) team.Counts {
+	var c team.Counts
+	for _, id := range ids {
+		c.Drop(proto.ReasonRate)
+		e.logf("team %s: dropped %s: rate (pending's agent share is full), its sender told", tm, id)
+	}
+	return c
 }
 
 // keepUncounted is a written batch's uncounted own posts kept for their hook line (QX3), as the
@@ -282,9 +295,11 @@ func (h *held) keepUncounted(b team.Batch) {
 	}
 }
 
-// apply is b in a copy of its store; it is the items added, with their verdicts.
-func apply(s *state.Store, b team.Batch) (map[string]proto.Verdict, error) {
+// apply is b in a copy of its store; it is the items added, with their verdicts, and the agent
+// items pending's full agent share turned into rate drops (Plan 00267 C4).
+func apply(s *state.Store, b team.Batch) (map[string]proto.Verdict, []string, error) {
 	added := map[string]proto.Verdict{}
+	var overflowed []string
 	if !b.Page {
 		s.Sync.NextBatch, s.Sync.RestoreEpoch, s.Sync.Fresh = b.NextBatch, b.RestoreEpoch, b.Fresh
 	}
@@ -306,14 +321,22 @@ func apply(s *state.Store, b team.Batch) (map[string]proto.Verdict, error) {
 		if verb := it.Verdict.Content.Ping.Verb; p.Item == records.KindPing && verb != "" {
 			p.Verb = &verb // n3d-D30: a ping's verb from its verdict
 		}
-		if err := s.AddPending(p); err != nil {
-			return nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
+		err := s.AddPending(p)
+		switch {
+		case err == nil:
+			added[it.Pending.ID] = it.Verdict
+		case errors.Is(err, state.ErrFull) && it.Overflow != nil:
+			if err := addDrop(s, it.Overflow.Drop, []state.Outgoing{it.Overflow.Bounce}); err != nil {
+				return nil, nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
+			}
+			overflowed = append(overflowed, it.Pending.ID)
+		default:
+			return nil, nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
 		}
 		known[it.Pending.ID] = true
-		added[it.Pending.ID] = it.Verdict
 	}
 	if err := applyDrops(s, b); err != nil {
-		return nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
+		return nil, nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
 	}
 	// An item awaiting proof was shown already; its proof, not a redaction, settles it.
 	awaiting := awaitingIDs(s)
@@ -321,26 +344,34 @@ func apply(s *state.Store, b team.Batch) (map[string]proto.Verdict, error) {
 		return slices.Contains(b.Redacts, p.ID) && !awaiting[p.ID]
 	})
 	ownedFloors(s)
-	return added, nil
+	return added, overflowed, nil
 }
 
-// applyDrops is b's drops in the ledger and their bounces queued (C2, C6 of Plan 00267). A drop
-// the ledger holds already was judged before, and its bounce queued then, so it adds nothing.
+// applyDrops is b's drops in the ledger and their bounces queued (C2, C6 of Plan 00267).
 func applyDrops(s *state.Store, b team.Batch) error {
 	for _, d := range b.Drops {
-		if slices.ContainsFunc(s.Drops, func(x state.Drop) bool { return x.ID == d.ID }) {
-			continue
-		}
-		if err := s.AddDrop(d); err != nil {
+		if err := addDrop(s, d, b.Bounces); err != nil {
 			return err
 		}
-		for _, o := range b.Bounces {
-			if o.Of != d.ID {
-				continue
-			}
-			if err := s.AddOutgoing(o); err != nil {
-				return err
-			}
+	}
+	return nil
+}
+
+// addDrop is d in the ledger and the bounces of it queued. A drop the ledger holds already was
+// judged before, and its bounce queued then, so it adds nothing.
+func addDrop(s *state.Store, d state.Drop, bounces []state.Outgoing) error {
+	if slices.ContainsFunc(s.Drops, func(x state.Drop) bool { return x.ID == d.ID }) {
+		return nil
+	}
+	if err := s.AddDrop(d); err != nil {
+		return err
+	}
+	for _, o := range bounces {
+		if o.Of != d.ID {
+			continue
+		}
+		if err := s.AddOutgoing(o); err != nil {
+			return err
 		}
 	}
 	return nil

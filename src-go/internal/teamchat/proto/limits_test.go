@@ -183,6 +183,34 @@ func TestSlidingWindows(t *testing.T) {
 	}
 }
 
+// Plan 00267 C4: a slot is the window's next free time, never a refusal. Under the limit it is
+// now; at the limit it is when the oldest admission that keeps the window full leaves it, and
+// each slot taken is an admission, so a burst is spread one window's limit at a time.
+func TestASlotIsTheWindowsNextFreeTime(t *testing.T) {
+	var w Window
+	const span = 1000
+	for i := range 3 {
+		if at := w.Slot("me", 3, span, int64(10*i)); at != int64(10*i) {
+			t.Fatalf("slot %d under the limit = %d, want now", i, at)
+		}
+	}
+	want := []int64{1000, 1010, 1020, 2000, 2010}
+	for i, at := range want {
+		if got := w.Slot("me", 3, span, 30); got != at {
+			t.Fatalf("slot %d past the limit = %d, want %d", i+4, got, at)
+		}
+	}
+	if got := w.Slot("me", 3, span, 2500); got != 2500 {
+		t.Fatalf("a slot once the burst has left the window = %d, want now", got)
+	}
+	if got := w.Slot("other", 3, span, 30); got != 30 {
+		t.Fatalf("keys share slots: %d", got)
+	}
+	if w.Admit("me", 3, span, 2500) {
+		t.Fatal("a window full of slots admitted one more")
+	}
+}
+
 // n3f G6 (RP3, n3f-D6): the report window is seeded from the store's `outbox.reports` at each
 // report, names its oldest time for the refusal's message, and gives back the times to store.
 func TestTheReportWindowIsSeededFromTheStore(t *testing.T) {

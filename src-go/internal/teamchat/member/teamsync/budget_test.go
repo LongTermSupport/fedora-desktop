@@ -2,6 +2,7 @@ package teamsync
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
@@ -34,31 +35,54 @@ func (w *world) peerTexts(n int) {
 	}
 }
 
-// T19 (B 2.7.3, 15b): an agent's 11th PEER item within 600 s never enters pending and is one in
-// the batch's HeldBack; the window slides on the clock, so the item after it is admitted; a
-// human's items are never held back.
+// heldItems are a batch's items held for why, by their not-before times.
+func heldItems(b team.Batch, why string) []int64 {
+	var out []int64
+	for _, it := range b.Items {
+		if it.Pending.HeldWhy == why {
+			out = append(out, it.Pending.NotBefore)
+		}
+	}
+	return out
+}
+
+// T19 (B 2.7.3, 15b) with Plan 00267 C4: an agent's 11th PEER item within 600 s is one in the
+// batch's HeldBack and enters pending held for the budget until the window's next free time,
+// never lost; the window slides on the clock, so the item after it is not held; a human's items
+// are never held back. Each agent item carries the rate bounce it becomes should pending's agent
+// share be full; a human's carries none.
 func TestAFloodingPeerIsHeldBack(t *testing.T) {
 	w := newWorld(t)
 	_, release := w.gated(w.newTeam())
+	start := w.clk.WallMS()
 	w.peerTexts(11)
 	for range 11 {
 		w.say(alice, human("from a human", user(me)))
 	}
 	release()
 	b := w.batch()
-	if len(b.Items) != 21 || b.HeldBack[user(peer)] != 1 || len(b.HeldBack) != 1 {
+	if len(b.Items) != 22 || b.HeldBack[user(peer)] != 1 || len(b.HeldBack) != 1 {
 		t.Fatalf("items %d, held back %v", len(b.Items), b.HeldBack)
+	}
+	if held := heldItems(b, proto.ReasonBudget); len(held) != 1 || held[0] != start+proto.DeliveryWindowMs {
+		t.Fatalf("held for the budget %v, want one until %d", held, start+proto.DeliveryWindowMs)
+	}
+	for _, it := range b.Items {
+		human := it.Verdict.Kind == proto.KindHuman
+		if o := it.Overflow; human != (o == nil) || o != nil && (o.Drop.Reason != proto.ReasonRate || o.Bounce.Reason != proto.ReasonRate || o.Drop.ID != it.Pending.ID) {
+			t.Fatalf("item %s (%s): overflow %+v; want a rate bounce on an agent item alone", it.Pending.ID, it.Verdict.Kind, o)
+		}
 	}
 	w.clk.StepWall(300_000)
 	w.peerTexts(1)
 	release()
-	if b := w.batch(); len(b.Items) != 0 || b.HeldBack[user(peer)] != 1 {
+	if b := w.batch(); len(b.Items) != 1 || b.HeldBack[user(peer)] != 1 || len(heldItems(b, proto.ReasonBudget)) != 1 {
 		t.Fatalf("within the window: items %d, held back %v", len(b.Items), b.HeldBack)
 	}
 	w.clk.StepWall(300_000)
 	w.peerTexts(1)
 	release()
-	if b := w.batch(); len(b.Items) != 1 || len(b.HeldBack) != 0 {
+	if b := w.batch(); len(b.Items) != 1 || len(b.HeldBack) != 0 || len(heldItems(b, proto.ReasonBudget)) != 0 {
 		t.Fatalf("past the window: items %d, held back %v", len(b.Items), b.HeldBack)
 	}
 }
@@ -126,5 +150,34 @@ func TestCarriedItemsAreNeverHeldBack(t *testing.T) {
 	release()
 	if b := w.batch(); len(b.Items) != 11 || len(b.HeldBack) != 0 {
 		t.Fatalf("items %d, held back %v", len(b.Items), b.HeldBack)
+	}
+}
+
+// Plan 00267 C4: an item rule 10 held for rate enters pending held until the time its verdict
+// gives; the budget, which holds a later time, holds it for the budget instead.
+func TestAnItemHeldForRateEntersPendingHeld(t *testing.T) {
+	w := newWorld(t)
+	tm := w.newTeam()
+	start := w.clk.WallMS()
+	tm.judge = func(j proto.Judge, v proto.Value) proto.Verdict {
+		got := j.Judge(v)
+		if got.Outcome == proto.Deliver {
+			got.NotBefore, got.HeldWhy, got.Late = start+5, proto.ReasonRate, true
+		}
+		return got
+	}
+	_, release := w.held(tm)
+	w.peerTexts(11)
+	release()
+	b := w.batch()
+	if rate := heldItems(b, proto.ReasonRate); len(rate) != 10 || rate[0] != start+5 {
+		t.Fatalf("held for rate %v, want ten until %d", rate, start+5)
+	}
+	if budget := heldItems(b, proto.ReasonBudget); len(budget) != 1 || budget[0] != start+proto.DeliveryWindowMs {
+		t.Fatalf("held for the budget %v, want the eleventh until %d", budget, start+proto.DeliveryWindowMs)
+	}
+	// Task 3.2: a verdict's late mark goes with its item.
+	if slices.ContainsFunc(b.Items, func(it team.Item) bool { return !it.Pending.Late }) {
+		t.Fatal("an item judged late entered pending not marked late")
 	}
 }

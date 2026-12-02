@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.265 — container 2.84.265
+
+- teamchat in the image carries Plan 00267 Phase 3, first part: the flood limit and the
+  delivery budget hold an agent's item and deliver it later instead of dropping it, and a full
+  pending list bounces a held item `rate` instead of losing it. An item read again from history
+  after its age limit is delivered marked `late:`. A ping whose answer is no longer awaited
+  bounces `expired`.
+
 ## 3.124.250 — container 2.84.250
 
 - teamchat in the image carries Plan 00267 Phase 2: a drop addressed to this member is kept in
