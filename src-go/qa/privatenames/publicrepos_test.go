@@ -25,6 +25,9 @@ func TestOwnerOfARemoteURL(t *testing.T) {
 		"https://github.com/acme/shop.git":         "acme",
 		"ssh://git@github.com/acme/shop.git":       "acme",
 		"https://github.com/acme/shop/":            "acme",
+		"git@gitlab.com:acme/shop.git":             "",
+		"https://example.org/acme/shop.git":        "",
+		"git@github.com.evil.example:acme/shop":    "",
 		"/srv/local/path/shop.git":                 "",
 		"":                                         "",
 		"https://github.com/shop.git":              "",
@@ -137,6 +140,58 @@ func TestWithNoListingTheNameStaysPrivateAndTheRefusalNamesItsCause(t *testing.T
 		if !strings.Contains(r.text(), want) {
 			t.Errorf("the output lacks %q: %s", want, r.text())
 		}
+	}
+}
+
+// A first listing that fails is kept as an empty list, so a hook does not call gh again on every
+// commit; refresh and pin ask again.
+func TestAFailedFirstListingIsKeptSoACommitDoesNotAskAgain(t *testing.T) {
+	r := publicRepoRig(files{})
+	r.fake.fails = map[string]error{ghKey: errors.New("HTTP 502")}
+	if code := r.run("staged"); code != ExitFindings {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if got, kept := r.files[publicReposFile]; !kept || got != "" {
+		t.Fatalf("the failed listing was not kept as an empty list: %q, %t", got, kept)
+	}
+	r.errOut.Reset()
+	r.out.Reset()
+	r.run("staged")
+	if strings.Contains(r.text(), "could not be listed") {
+		t.Fatalf("GitHub was asked again on a second commit: %s", r.text())
+	}
+}
+
+// A listing that reached the limit may be cut off: the names beyond it stay private, and it says so.
+func TestAListingAtTheLimitSaysItMayBeCutOff(t *testing.T) {
+	var names strings.Builder
+	for i := range publicRepoLimit {
+		names.WriteString("repo-" + strings.Repeat("x", i%7) + "\n")
+	}
+	r := publicRepoRig(files{})
+	r.fake.answers[ghKey] = proc.Result{Stdout: names.String()}
+	r.run("staged")
+	if !strings.Contains(r.text(), "may be cut off") {
+		t.Fatalf("the limit was not reported: %s", r.text())
+	}
+}
+
+// The pinned list is judged by the same public names: a seat handle equal to a public repository
+// is not pinned, and pin asks GitHub again, so a list kept long ago does not decide it.
+func TestPinLeavesOutAHandleOfAPublicRepositoryAndRefreshesTheKeptNames(t *testing.T) {
+	fl := files{publicReposFile: "stale-name\n"}
+	w := pinRig(`{"teamchat_teams": [{"team": "quillworks", "coordinator": "zebra-billing.1+local.host"}]}`, fl)
+	w.fake.answers[remoteKey] = proc.Result{Stdout: "git@github.com:acme/shop.git\n"}
+	w.fake.answers[ghKey] = proc.Result{Stdout: "zebra-billing\n"}
+	if code := w.run("pin"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, w.text())
+	}
+	got := strings.Join(pinnedBody(t, fl[pinnedFile]), "|")
+	if strings.Contains(got, "zebra-billing") || !strings.Contains(got, "quillworks") {
+		t.Fatalf("pinned names: %s", got)
+	}
+	if strings.Contains(fl[publicReposFile], "stale-name") || !strings.Contains(fl[publicReposFile], "zebra-billing") {
+		t.Fatalf("the kept names were not refreshed: %q", fl[publicReposFile])
 	}
 }
 

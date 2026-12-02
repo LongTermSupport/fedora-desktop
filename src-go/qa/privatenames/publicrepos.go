@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
@@ -28,20 +29,23 @@ var githubLogin = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`)
 // remote does not name exactly owner/repository: a local path, a nested path, a malformed name.
 func ownerOf(remote string) string {
 	remote = strings.TrimSpace(remote)
-	var path string
+	var host, path string
 	switch {
 	case strings.Contains(remote, "://"):
 		u, err := url.Parse(remote)
 		if err != nil {
 			return ""
 		}
-		path = u.Path
+		host, path = u.Hostname(), u.Path
 	default:
-		host, rest, found := strings.Cut(remote, ":")
-		if !found || strings.Contains(host, "/") {
+		hostPart, rest, found := strings.Cut(remote, ":")
+		if !found || strings.Contains(hostPart, "/") {
 			return ""
 		}
-		path = rest
+		host, path = afterLast(hostPart, "@"), rest
+	}
+	if !githubHost(host) {
+		return ""
 	}
 	segments := strings.Split(strings.Trim(path, "/"), "/")
 	if len(segments) != 2 || segments[1] == "" || !githubLogin.MatchString(segments[0]) {
@@ -49,6 +53,25 @@ func ownerOf(remote string) string {
 	}
 	return segments[0]
 }
+
+// githubHost is whether a remote's host is GitHub, the only host gh asks (a lookalike, or another
+// forge where the same owner name belongs to someone else, clears nothing). An ssh alias that
+// begins github.com- is how this repository's own checkouts name it.
+func githubHost(host string) bool {
+	host = strings.ToLower(host)
+	return host == "github.com" || (strings.HasPrefix(host, "github.com-") && githubLogin.MatchString(strings.TrimPrefix(host, "github.com-")))
+}
+
+// afterLast is what follows the last sep in s, or s when it holds none.
+func afterLast(s, sep string) string {
+	if i := strings.LastIndex(s, sep); i >= 0 {
+		return s[i+len(sep):]
+	}
+	return s
+}
+
+// publicRepoLimit is how many repositories one listing asks for.
+const publicRepoLimit = 1000
 
 // parseRepoNames reads the repository names one to a line.
 func parseRepoNames(out string) []string {
@@ -69,9 +92,11 @@ func parseRepoNames(out string) []string {
 func (a app) publicRepoNames(common string, refresh bool, errOut *emit.Emitter) ([]string, error) {
 	path := filepath.Join(common, PublicReposName)
 	var kept []string
+	haveKept := false
 	data, err := a.env.ReadFile(path)
 	switch {
 	case err == nil:
+		haveKept = true
 		kept = parseRepoNames(string(data))
 		if !refresh {
 			return kept, nil
@@ -96,9 +121,18 @@ func (a app) publicRepoNames(common string, refresh bool, errOut *emit.Emitter) 
 	case listNoGh:
 		return kept, nil
 	case listFailed:
-		errOut.Line("private-names: the public repository names could not be listed (gh repo list failed); a member named after a public repository stays private until the list is kept")
+		errOut.Line("private-names: the public repository names could not be listed (gh repo list failed); a member named after a public repository stays private until refresh or pin lists them")
+		if !haveKept {
+			// An empty kept list, so a hook does not ask again on every commit.
+			if werr := a.env.WriteFile(path, nil); werr != nil {
+				return nil, errors.New("the public repository names cannot be kept: " + werr.Error())
+			}
+		}
 		return kept, nil
 	case listed:
+	}
+	if len(names) >= publicRepoLimit {
+		errOut.Line("private-names: the organisation has " + strconv.Itoa(publicRepoLimit) + " or more public repositories, so the list may be cut off; a member named after one beyond it stays private")
 	}
 	if werr := a.env.WriteFile(path, []byte(strings.Join(names, "\n")+"\n")); werr != nil {
 		return nil, errors.New("the public repository names cannot be kept: " + werr.Error())
@@ -116,7 +150,7 @@ const (
 )
 
 func (a app) listPublic(owner string) ([]string, listOutcome) {
-	res, err := a.run(proc.Cmd{Argv: []string{"gh", "repo", "list", owner, "--visibility", "public", "--limit", "1000", "--json", "name", "--jq", ".[].name"}, Dir: a.env.Cwd})
+	res, err := a.run(proc.Cmd{Argv: []string{"gh", "repo", "list", owner, "--visibility", "public", "--limit", strconv.Itoa(publicRepoLimit), "--json", "name", "--jq", ".[].name"}, Dir: a.env.Cwd})
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
 		return nil, listNoGh

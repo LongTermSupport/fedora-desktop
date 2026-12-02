@@ -108,9 +108,11 @@ knows and the owner's vault-encrypted private_name_terms. It is not edited by ha
 
 A member or team name that is also the name of a public repository of the organisation that owns
 this checkout is not private (#490): the origin remote names the organisation, 'gh repo list'
-gives its public repositories, and <git dir>/public-repos keeps them (fetched when absent and on
-refresh, never on a commit). A listing that fails is reported and keeps what was kept; the gate
-still runs, and the name stays private until the list is kept.
+gives its public repositories (GitHub remotes only), and <git dir>/public-repos keeps them. The
+list is fetched when absent (a failed first listing is kept empty, so a commit does not ask
+again) and by refresh and pin, which the host's play runs; pin also leaves a handle of a public
+repository out of the pinned list. A listing that fails is reported and keeps what was kept; the
+gate still runs, and the name stays private until refresh or pin lists them.
 
 go-qa-ci's GQACI_DENYLIST repository secret is set from the denylist mode's output; refresh it
 when the bus's members change. Terms named in <git dir>/private-terms-export-skip (one per
@@ -235,7 +237,7 @@ func (a app) terms(errOut *emit.Emitter) ([]Term, ExitCode, bool) {
 		return nil, fail(errOut, err), false
 	}
 	public = append(public, repos...)
-	fresh := Derive(Inputs{Status: bus.status, Hostnames: a.env.Hostnames, Public: public})
+	fresh := Derive(Inputs{Status: bus.status, Hostnames: a.env.Hostnames, Public: public, PublicRepos: repos})
 	if a.env.Container && len(fresh) == 0 {
 		return nil, fail(errOut, fmt.Errorf("in a ccy container the private-name guard learned no names (agent bus found: %t, host names: %d); a gate that cannot build its list has not passed, it has not run", bus.found, len(a.env.Hostnames))), false
 	}
