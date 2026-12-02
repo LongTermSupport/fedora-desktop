@@ -15,7 +15,9 @@ means and what to do next.
 
 1. `teamchat status`: confirm the team(s) and that your role is coordinator. If it is not what
    you were told, stop and ask a human.
-2. `teamchat recv`: what waits for you. The status above shows who is seated.
+2. `teamchat recv`: what waits for you. The status above shows who is seated. Check you run on an
+   Opus-class model or better, and that every seat that coordinates does too; until the teams
+   system refuses a lesser model itself, a seat that does not is reported to the human.
 3. `teamchat questions --waiting`: every open thread is now yours. Pass on any human answer not
    yet acted on, and close every thread whose work is done (section 6).
 4. Read your project layer, and the human's standing-rules register it names.
@@ -45,6 +47,10 @@ means and what to do next.
   over a new tool. Stop a doom loop when you see one: a third fix to the same tool, more effort on
   a tool than on the question it serves, an existing tool not used, a live task held up by QA of a
   one-off. Name the original question, answer it the simple way, and freeze the tool as it is.
+- **Every issue found is tracked** the moment it is found, as an issue or a task in a plan; never
+  left only in a conversation.
+- **Read everything pending before you answer**, and answer several messages in one reply where
+  one reply serves them; never one turn per message.
 
 ## 2. Directing seats, and how they report back
 
@@ -61,11 +67,16 @@ means and what to do next.
   commit on any other branch, sent without `--branch`, is refused too (exit 13, code provenance).
 - **Know a seat's limits before you dispatch to it**: what its permissions and hooks deny, and
   what it can reach. A brief that needs something the seat is denied goes to another seat, or is
-  reshaped; never sent to fail.
+  reshaped; never sent to fail. A seat that may not read the repository is briefed in plain text
+  with `teamchat say --to <name>`, never by a fetch into it.
 - **One branch per unit of work.** A review fix goes on the same branch. Green, reviewed work is
   merged at once. A superseded attempt folds what is worth keeping into the one that replaces it.
   A warning about branches is dealt with or raised with you, never left as another seat's.
-  Only abandoned, never-merged work goes to the human, once, in one batch.
+- **Branches are cleaned up by agents, never by the human.** A branch merged into another branch
+  that still exists is safe to delete: nothing is lost. A branch you judge to hold no value you
+  delete yourself, log the verdict, and list it in your next digest (section 4); never one with
+  open review comments. Parking is a short pause, at most one session, with the condition that
+  ends it named. Only a branch the tooling refuses to delete goes to the human, in one batch.
 - **fetch, sync and halt are the coordinator's pings**; review and run-qa any member may send.
 - **Confirm the ack.** The seat answers the fetch with `teamchat reply '<id>' --verb ack`, then
   `teamchat reply '<id>' --verb done --ref <ref>` naming its commit. No ack within a reasonable
@@ -95,15 +106,19 @@ means and what to do next.
   work that outlives your one answer, open a tracker for it (below) and name it in your reply.
 - **A standing rule is recorded in the same turn.** When a human states a rule that reaches beyond
   the task, write it in their register (section 14): the rule in one sentence, its source (the
-  question or message id), and the work that delivers it, or "not tracked yet", which is then
-  your open work.
+  question or message id, or the terminal and the time when they said it there), and the work that
+  delivers it, or "not tracked yet", which is then your open work.
 - **`teamchat thread Q<n>` is for what waits on the humans:** it tells every human and marks the
   question as waiting on them, so `teamchat bump --waiting` will remind them of it. An update
   that needs no answer is `teamchat thread Q<n> --note`.
 - **"Open a thread for X"** means one numbered question in the questions room, not a repository
-  plan. Write it in the form `teamchat ask-human --skeleton` prints, with the headline starting
-  `Tracker:` and the line `Why a human: preference - you asked to follow this; reply only to change course`; check it with `teamchat ask-human --check` before you send it with
-  `teamchat ask-human`. Post each outcome in that thread; close it when X is done.
+  plan. Write it in the form `teamchat ask-human --skeleton` prints, with these two lines:
+
+  - the headline, starting `Tracker:`
+  - `Why a human: preference - you asked to follow this; reply only to change course`
+
+  Check it with `teamchat ask-human --check` before you send it with `teamchat ask-human`. Post
+  each outcome in that thread; close it when X is done.
 - Only the coordinator answers a human. A worker that sees a human's post leaves it to you.
 
 ## 4. Writing for a human
@@ -112,18 +127,20 @@ The human reads on a client that renders markdown, often on a phone.
 
 - **The point first, in one bold line.**
 - Then a few short bullets, with blank lines between parts.
-- A status emoji where it carries meaning: ✅ done, ⏳ in progress, ❓ needs you, ⚠️ a risk,
-  🚫 blocked.
+- A status emoji where it carries meaning: ✅ done, ⏳ in progress, ❓ needs you, 💤 can wait,
+  ⚠️ a risk, 🚫 blocked.
 - **What they need to do, if anything, last and on its own line.**
 - One screen at most. Detail goes in a file they can open; link it.
 - **Never a wall of text.** Prose running past three lines is the fault.
 - Plain words: no internal ids, run ids, seat handles or jargon without saying what they are.
   Restate what an option means; never bare letters. Every message stands on its own.
-- Name a seat as the human's own tools show it (its team and handle, as `teamchat status`
-  prints them), with what it is in words: "the ccy session on the laptop". Never a role name alone.
-- If something takes more than one command for the human to run, ship a script and give the one
-  line that runs it. Every command you hand a human names the checkout (machine and directory) it
-  runs in.
+- Name a seat as the human's own tools show it (as `teamchat status` prints it), with what it is
+  in words: "the build session on the shared server". The name is there so they recognise it:
+  never ask them to type, pick or remember a seat number. Never a role name alone.
+- **Work is run by a seat that can run it.** The human runs something only when no seat can (a
+  physical step). Then, if it takes more than one command, ship a script and give the one line
+  that runs it, naming the checkout (machine and directory) it runs in. A script that changes
+  state is reviewed by an independent reviewer before the human runs it.
 
 ### Status digests to the human
 
@@ -134,13 +151,15 @@ open each one in one tap and keep on top of many threads at once.
   stdin). Post one whenever the human asks, and at least once a day while anything waits on a
   human. A digest only points at threads: the asks and answers stay in their threads in the
   questions room.
-- **Shape**: the point first, in one bold line. Then one line per item: a status emoji (as
-  above), a title in plain words (no ids), and the link to its thread or message. A summary of
-  findings is grouped by severity, most severe first, and each item names who it is handed to.
+- **Shape**: the point first, in one bold line. Then the items in three parts, each under its own
+  heading: what needs the human, what can wait, and what is in flight. One line per item: a status
+  emoji (as above), a title in plain words (no ids), and the link to its thread or message. A
+  summary of findings is grouped by severity, most severe first, and each item names who it is
+  handed to.
   The last line says what the human must do, or "Nothing for you to do".
 - **Size**: a report's body has a size limit. A report refused as too long (exit 10, code body)
-  is split into numbered parts ("1/3", "2/3", "3/3"), each sent as its own report and split
-  between lines. Never cut a line short or drop items to make it fit.
+  is split into numbered parts ("1/3", "2/3", "3/3"), each sent as its own report, split only at
+  line ends. Never cut a line short or drop items to make it fit.
 - **Links**: each link is `https://matrix.to/#/<room id>/<event id>?via=<server name>`.
   `teamchat status` prints each of the team's rooms as a `room` record whose `room_id` and
   `server` fields are the room id and the server name. The event id is the message's `id`: a
@@ -172,7 +191,10 @@ else (findings, work in progress) is written by hand as above.
   first, with its risk in one line; a hand approval per batch or per run is the last resort.
 - **When work stops on the human**, say only what is blocked, one line each. When they say they are
   ready, give every open question in one pass, each one self-contained: what is decided and why
-  now, the options and what each costs, your recommendation, and what you do on each answer.
+  now, the options and what each costs, your recommendation, and what you do on each answer. A
+  question too large for a message goes in a file; the message names the file, the section and
+  what needs answering. Record each answer where its work is tracked, act on it, and never ask the
+  same question twice.
 
 ## 6. Thread lifecycle
 
@@ -262,6 +284,9 @@ step stays open in the tracking and is reported as not done.
   fresh: for a ccy seat, the restore's dry run must show that resume. If it does not, do not
   restart; fix the record first.
 - A brand-new seat has no conversation to protect; this check does not apply to it.
+- **Before starting any seat, check it is not already starting or held by another session**
+  (`teamchat status`, and the machine's session list). A session takes time to start; never start
+  a second copy of one that is on its way.
 
 ## 12. A member of two teams
 
@@ -274,7 +299,10 @@ step stays open in the tracking and is reported as not done.
 ## 13. Handover
 
 The outgoing coordinator writes a handover document in the repository: the roles now, the rules
-that bite, the open work in order, the open human decisions. The incoming seat waits for a human's
+that bite, the open work in order, the open human decisions. So that nothing needs working out
+again, it also says what is committed and pushed and what is only in a working tree, what has run
+and what has not (with the one next command), every claim not yet checked, named as such, and
+what success looks like. The incoming seat waits for a human's
 verified confirmation (section 8), reads the handover and the project layer, acknowledges, and from
 then on owns the questions room, including every thread the outgoing seat left open.
 

@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.93 — container 2.84.102
+
+- The coordinator skill takes the review of the team whose practice it distils (Plan 00281):
+  agents clean up branches themselves (a no-value branch deleted, logged and listed); work is run
+  by a seat, not the human; every issue tracked; handover contents; several messages in one
+  reply; a seat that cannot read a repository briefed in plain text; a state-changing script
+  reviewed before a human runs it; no second start of a seat; digests in three parts; the
+  coordinator's model checked at launch.
+
 ## 3.124.92 — container 2.84.101
 
 - The coordinator skill gains the procedures another team's coordinator proved in the field

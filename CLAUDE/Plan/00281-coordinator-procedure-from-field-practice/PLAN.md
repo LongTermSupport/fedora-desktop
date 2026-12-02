@@ -1,6 +1,6 @@
 # Plan 00281: coordinator procedure from field practice
 
-**Status**: In Progress (Tasks 1.1 and 1.2 done; the source team's check is next)
+**Status**: In Progress (Tasks 1.1-1.3 done; review, CI and F44 next)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -44,7 +44,9 @@ The skill has a slot for each project's own layer (section 14). fedora-desktop h
 - [x] ✅ **Task 1.2**: Write the additions into the skill, in the kit's Go source and the
   tracked copy together, with the kit equality test green; ccy version bump (on F44: ccy
   3.124.92, container 2.84.101).
-- [ ] ⬜ **Task 1.3**: The source team's coordinator checks the result; its corrections taken.
+- [x] ✅ **Task 1.3**: The source team's coordinator checks the result; its corrections taken
+  (all generic, into the skill; see [distil-261202.md](distil-261202.md); ccy 3.124.93,
+  container 2.84.102).
 - [ ] ⬜ **Task 1.4**: Review, CI, F44; the next image build carries it.
 
 ### Phase 2: fedora-desktop's own layer
