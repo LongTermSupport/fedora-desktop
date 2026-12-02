@@ -268,6 +268,12 @@ passwordless_sudo_for_unattended_deploys: false
 # ends. A whole number and K, M or G, or infinity for no limit; 16G by default.
 # agent_bus_lightning_build_memory_max: 16G
 #
+# Plan 00277 runs shellscripts/owner-lightning.bash from the team-admin checkout (another
+# repository on this machine) to give the owner a Lightning account for the fedora-desktop team.
+# It finds that checkout as the one directory beside this checkout holding the script; when there
+# is none, or more than one, set its absolute path here.
+# team_admin_checkout: /path/to/the/team-admin/checkout
+#
 # agents.slice, which caps every ccy and ccc container together (docs/ccy.md, "Container
 # limits"): by default the RAM less 16 GiB on a desktop or 2 GiB on a server
 # (provisioning_profile). The MiB this host keeps outside it, in place of that reserve:

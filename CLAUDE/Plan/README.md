@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00277-owner-lightning-team-account](00277-owner-lightning-team-account/) - In Progress (queued first in meta-deploy). Runs the team-admin checkout's `owner-lightning.bash` for the `fedora-desktop` team on the owner's laptop, so the owner gets a Lightning account for this repository's agent team; the run ends on the sign-in steps.
+
 - [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (queued in meta-deploy; the host run is next). Builds upstream Lightning main at a commit with the thread-freeze fix and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build, until a Flathub release carries the fix.
 
 - [00274-agents-slice-desktop-headless-reserve](00274-agents-slice-desktop-headless-reserve/) - In Progress (built and tested; awaits the host run of play-claude-yolo.yml). agents.slice keeps 16 GiB outside it on a desktop and 2 GiB on a headless server, plus ccy_agents_slice_extra_reserve_mb (helpers/agents_slice). Addresses #458: user-level drop-ins turn off systemd-oomd's pressure kill on the manager's root slice, agents.slice and every agents-\*.slice.
