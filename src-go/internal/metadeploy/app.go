@@ -1,0 +1,156 @@
+package metadeploy
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+)
+
+// Env is everything a run touches outside its own memory. PlanRoot is the directory holding
+// meta-deploy.list (CLAUDE/Plan of the checkout); the checkout's root is the nearest parent
+// with an ansible.cfg, the walk bounded at the first .git.
+type Env struct {
+	Runner   execx.Runner
+	Stdout   io.Writer
+	Stderr   io.Writer
+	Now      func() time.Time
+	PlanRoot string
+}
+
+// NewEnv is the production environment for a run whose queue sits in planRoot.
+func NewEnv(planRoot string) Env {
+	return Env{Runner: execx.OS{}, Stdout: os.Stdout, Stderr: os.Stderr, Now: time.Now, PlanRoot: planRoot}
+}
+
+// App is one meta-deploy invocation.
+type App struct {
+	Env Env
+}
+
+type options struct {
+	list bool
+	help bool
+	only []string
+}
+
+func parseArgs(args []string) (options, error) {
+	var o options
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--list":
+			o.list = true
+		case a == "-h" || a == "--help":
+			o.help = true
+		case a == "--only":
+			if i+1 >= len(args) || args[i+1] == "" {
+				return o, errors.New("--only needs an entry name, as written in meta-deploy.list")
+			}
+			i++
+			o.only = append(o.only, args[i])
+		case strings.HasPrefix(a, "--only="):
+			name := strings.TrimPrefix(a, "--only=")
+			if name == "" {
+				return o, errors.New("--only needs an entry name, as written in meta-deploy.list")
+			}
+			o.only = append(o.only, name)
+		default:
+			return o, fmt.Errorf("unknown argument: %s", a)
+		}
+	}
+	return o, nil
+}
+
+const usage = `meta-deploy: run the queued entries of CLAUDE/Plan/meta-deploy.list, in order.
+
+  meta-deploy.bash                  run every entry
+  meta-deploy.bash --list           show what would run, change nothing
+  meta-deploy.bash --only <entry>   run just the named entry (repeatable); the rest stay queued.
+                                    The name is the entry's first word as written in the list.
+
+The list is written by hand and validated whole before anything runs. HOST ONLY: every plan
+script refuses to run in the CCY container.
+`
+
+// Run is the whole command; it returns the exit code.
+func (a App) Run(ctx context.Context, args []string) term.ExitCode {
+	env := a.Env
+	var diag term.Printer
+	opts, err := parseArgs(args)
+	if err != nil {
+		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s\n", err))
+		return term.ExitUsage
+	}
+	if opts.help {
+		var p term.Printer
+		p.Print(env.Stdout, usage)
+		return finish(&p)
+	}
+	repoRoot, err := findRepoRoot(env.PlanRoot)
+	if err != nil {
+		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s\n", err))
+		return term.ExitFailure
+	}
+	listFile := filepath.Join(env.PlanRoot, "meta-deploy.list")
+	entries, err := ReadList(listFile, env.PlanRoot, repoRoot)
+	if err != nil {
+		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s\n", err))
+		return term.ExitFailure
+	}
+	if len(opts.only) == 0 && len(entries) == 0 {
+		var p term.Printer
+		p.Print(env.Stdout, fmt.Sprintf("The queue is empty (%s). Nothing to run.\n", listFile))
+		return finish(&p)
+	}
+	entries, err = Select(entries, opts.only)
+	if err != nil {
+		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s\n", err))
+		return term.ExitUsage
+	}
+	b := &batch{env: env, repoRoot: repoRoot}
+	b.say(fmt.Sprintf("%d plan(s):\n", len(entries)))
+	for _, e := range entries {
+		b.say(fmt.Sprintf("  %s %s\n", filepath.Base(e.Path), strings.Join(e.Words, " ")))
+	}
+	b.say("\n")
+	if opts.list {
+		b.say("--list changed nothing.\n")
+		return finish(&b.out)
+	}
+	return b.run(ctx, entries)
+}
+
+// finish is success, unless what the run printed could not be written.
+func finish(p *term.Printer) term.ExitCode {
+	if p.Err() != nil {
+		return term.ExitFailure
+	}
+	return term.ExitOK
+}
+
+// findRepoRoot is the script-relative, filesystem-only walk from the plan folder up to the
+// nearest ansible.cfg, bounded at the repository's own .git so another repository's marker is
+// never taken for this one.
+func findRepoRoot(planRoot string) (string, error) {
+	dir := planRoot
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "ansible.cfg")); err == nil {
+			return dir, nil
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return "", fmt.Errorf("no ansible.cfg between %s and the repo root %s", planRoot, dir)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf("no ansible.cfg above %s", planRoot)
+		}
+		dir = parent
+	}
+}

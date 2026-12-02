@@ -18,6 +18,9 @@ PASSED=0
 mkdir -p "${SCRATCH}/.git" "${SCRATCH}/CLAUDE/Plan/00001-demo"
 : >"${SCRATCH}/ansible.cfg"
 cp "${REPO_ROOT}/CLAUDE/Plan/meta-deploy.bash" "${SCRATCH}/CLAUDE/Plan/"
+# The wrapper builds the Go command through scripts/lib/go-tool.bash, found beside the checkout's
+# scripts; the scratch tree borrows the real ones.
+ln -s "${REPO_ROOT}/scripts" "${SCRATCH}/scripts"
 printf '#!/usr/bin/env bash\n' >"${SCRATCH}/CLAUDE/Plan/00001-demo/deploy.bash"
 chmod +x "${SCRATCH}/CLAUDE/Plan/00001-demo/deploy.bash"
 
@@ -204,6 +207,23 @@ status=$?
 order="the steps are not in file-name order"
 [[ "${out##*Summary}" == *"OWNER STEP: first"*"OWNER STEP: sign in"* ]] && order="the steps are in file-name order"
 check "owner steps print in file-name order" "0 the steps are in file-name order" "" "${status} ${order}" "${out}"
+
+# --only <entry> (#488): just the named entries run, the rest stay queued; an unknown name is
+# refused, naming it and listing the queued entries, before anything runs.
+printf '#!/usr/bin/env bash\necho "RAN seven"\n' >"${SCRATCH}/CLAUDE/Plan/00007-steps/deploy.bash"
+printf '#!/usr/bin/env bash\necho "RAN eight"\n' >"${SCRATCH}/CLAUDE/Plan/00008-steps/deploy.bash"
+printf '00007-steps\n00008-steps\n00003-triage\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
+out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" --only 00008-steps 2>&1)"
+status=$?
+only="ran only the named entry"
+[[ "${out}" == *"RAN eight"* && "${out}" != *"RAN seven"* && "${out}" == *"all 1 unit(s) passed."* ]] || only="ran something else"
+check "--only runs just the named entry" "0 ran only the named entry" "" "${status} ${only}" "${out}"
+out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" --only 00099-gone 2>&1)"
+status=$?
+check "--only refuses an unknown entry, naming it" 64 "00099-gone" "${status}" "${out}"
+check "--only lists the queued entries when it refuses" 64 "00007-steps" "${status}" "${out}"
+queued="$(grep -c . "${SCRATCH}/CLAUDE/Plan/meta-deploy.list")"
+check "--only leaves the queue file as it was" 0 "3" 0 "${queued}"
 
 rm -f "${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
 out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" --list 2>&1)"

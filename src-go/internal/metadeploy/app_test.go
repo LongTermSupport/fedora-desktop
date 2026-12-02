@@ -1,0 +1,308 @@
+package metadeploy
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+)
+
+type run struct {
+	code   term.ExitCode
+	out    string
+	errOut string
+	fake   *execx.Fake
+	tr     tree
+}
+
+func (r run) captureDir() string {
+	r.tr.t.Helper()
+	dirs, err := filepath.Glob(filepath.Join(r.tr.root, "untracked", "plan-runs", "_meta-deploy", "*"))
+	if err != nil || len(dirs) != 1 {
+		r.tr.t.Fatalf("capture dirs = %v, %v", dirs, err)
+	}
+	return dirs[0]
+}
+
+func (tr tree) exec(fake *execx.Fake, args ...string) run {
+	tr.t.Helper()
+	var out, errOut bytes.Buffer
+	env := Env{
+		Runner: fake, Stdout: &out, Stderr: &errOut, PlanRoot: tr.planRoot,
+		Now: func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
+	}
+	code := App{Env: env}.Run(context.Background(), args)
+	return run{code: code, out: out.String(), errOut: errOut.String(), fake: fake, tr: tr}
+}
+
+func (tr tree) script(rel string) string {
+	tr.file(rel, "#!/usr/bin/env bash\n", 0o755)
+	return filepath.Join(tr.root, rel)
+}
+
+func mustContain(t *testing.T, what, got string, wants ...string) {
+	t.Helper()
+	for _, w := range wants {
+		if !strings.Contains(got, w) {
+			t.Errorf("%s lacks %q:\n%s", what, w, got)
+		}
+	}
+}
+
+func TestListChangesNothing(t *testing.T) {
+	tr := newTree(t)
+	tr.list("# why\n00001-demo --flag\n")
+	r := tr.exec(&execx.Fake{}, "--list")
+	if r.code != term.ExitOK {
+		t.Fatalf("exit %d: %s", r.code, r.errOut)
+	}
+	mustContain(t, "stdout", r.out, "1 plan(s):", "00001-demo --flag", "--list changed nothing")
+	if len(r.fake.Calls()) != 0 {
+		t.Errorf("--list ran %v", r.fake.Calls())
+	}
+}
+
+func TestEmptyQueue(t *testing.T) {
+	tr := newTree(t)
+	tr.list("# nothing\n")
+	r := tr.exec(&execx.Fake{})
+	mustContain(t, "stdout", r.out, "The queue is empty", "Nothing to run")
+	if r.code != term.ExitOK {
+		t.Errorf("exit %d", r.code)
+	}
+}
+
+func TestMissingListIsFatal(t *testing.T) {
+	r := newTree(t).exec(&execx.Fake{}, "--list")
+	if r.code != term.ExitFailure {
+		t.Errorf("exit %d", r.code)
+	}
+	mustContain(t, "stderr", r.errOut, "meta-deploy.list")
+}
+
+func TestUnknownArgument(t *testing.T) {
+	tr := newTree(t)
+	tr.list("00001-demo\n")
+	r := tr.exec(&execx.Fake{}, "--bogus")
+	if r.code != term.ExitUsage {
+		t.Errorf("exit %d", r.code)
+	}
+	mustContain(t, "stderr", r.errOut, "unknown argument: --bogus")
+}
+
+func TestOnlyNeedsAName(t *testing.T) {
+	tr := newTree(t)
+	tr.list("00001-demo\n")
+	r := tr.exec(&execx.Fake{}, "--only")
+	if r.code != term.ExitUsage {
+		t.Errorf("exit %d", r.code)
+	}
+	mustContain(t, "stderr", r.errOut, "--only needs an entry name")
+}
+
+func TestFailingUnitFailsTheBatchAndIsNamed(t *testing.T) {
+	tr := newTree(t)
+	acc := tr.script("CLAUDE/Plan/00001-demo/acceptance.bash")
+	tr.list("00001-demo/acceptance.bash\n")
+	fake := &execx.Fake{}
+	fake.On([]string{acc}, execx.Result{ExitCode: 3})
+	r := tr.exec(fake)
+	if r.code != term.ExitFailure {
+		t.Errorf("exit %d", r.code)
+	}
+	mustContain(t, "stdout", r.out, "FAIL  00001-demo-acceptance.bash (exit 3)", "0 of 1 unit(s) passed: 1 failed")
+}
+
+func TestExitTwoIsCouldNotEstablishOnlyForAcceptance(t *testing.T) {
+	tr := newTree(t)
+	acc := tr.script("CLAUDE/Plan/00001-demo/acceptance.bash")
+	stage := tr.script("CLAUDE/Plan/00001-demo/deploy-stage-2.bash")
+	play := tr.script("playbooks/demo.yml")
+	fake := &execx.Fake{}
+	for _, p := range []string{acc, stage, play} {
+		fake.On([]string{p}, execx.Result{ExitCode: 2})
+	}
+	tr.list("00001-demo/acceptance.bash\n00001-demo/deploy-stage-2.bash\nplaybooks/demo.yml\n")
+	r := tr.exec(fake)
+	mustContain(t, "stdout", r.out,
+		"UNSET 00001-demo-acceptance.bash (exit 2 — COULD NOT ESTABLISH",
+		"FAIL  00001-demo-deploy-stage-2.bash (exit 2)",
+		"FAIL  demo.yml (exit 2)",
+		"0 of 3 unit(s) passed: 3 failed, were skipped or could not establish; 0 non-gating triage run(s) failed.")
+	if r.code != term.ExitFailure {
+		t.Errorf("exit %d", r.code)
+	}
+}
+
+func TestPlanFolderBracketsTheDeployWithTriage(t *testing.T) {
+	tr := newTree(t)
+	tri := tr.script("CLAUDE/Plan/00005-noisy/triage.bash")
+	dep := tr.script("CLAUDE/Plan/00005-noisy/deploy.bash")
+	tr.list("00005-noisy --words\n")
+	fake := &execx.Fake{}
+	fake.On([]string{tri}, execx.Result{ExitCode: 1})
+	fake.On([]string{dep}, execx.Result{Stdout: []byte("deploying\n")})
+	r := tr.exec(fake)
+	if r.code != term.ExitOK {
+		t.Errorf("a failed non-gating triage must keep exit 0, got %d", r.code)
+	}
+	mustContain(t, "stdout", r.out,
+		"PASS  00005-noisy/deploy.bash",
+		"FAIL  00005-noisy/triage.bash (before) (exit 1, non-gating",
+		"1 of 3 unit(s) passed: 0 failed, were skipped or could not establish; 2 non-gating triage run(s) failed.")
+	if strings.Contains(r.out, "all 3 unit(s) passed.") {
+		t.Error("the closing line claims all passed over a failed triage")
+	}
+	var lines []string
+	for _, c := range fake.Calls() {
+		lines = append(lines, c.Line())
+	}
+	want := []string{tri + " --words", dep, tri + " --words"}
+	if strings.Join(lines, "|") != strings.Join(want, "|") {
+		t.Errorf("calls = %v, want %v", lines, want)
+	}
+	log, err := os.ReadFile(filepath.Join(r.captureDir(), "00005-noisy-deploy.log"))
+	if err != nil || string(log) != "deploying\n" {
+		t.Errorf("deploy log = %q, %v", log, err)
+	}
+}
+
+func TestAcceptanceIsSkippedWhenDeployFailed(t *testing.T) {
+	tr := newTree(t)
+	dep := tr.script("CLAUDE/Plan/00001-demo/deploy.bash")
+	acc := tr.script("CLAUDE/Plan/00001-demo/acceptance.bash")
+	tr.list("00001-demo\n")
+	fake := &execx.Fake{}
+	fake.On([]string{dep}, execx.Result{ExitCode: 5})
+	r := tr.exec(fake)
+	mustContain(t, "stdout", r.out, "FAIL  00001-demo/deploy.bash (exit 5)", "SKIP  00001-demo/acceptance.bash")
+	if r.code != term.ExitFailure || fake.Called(acc) {
+		t.Errorf("exit %d, acceptance ran: %v", r.code, fake.Called(acc))
+	}
+}
+
+func TestPlaybookWordsAndUnitEnvironment(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml --tags sometag\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{})
+	r := tr.exec(fake)
+	mustContain(t, "stdout", r.out, "PASS  demo.yml --tags sometag")
+	calls := fake.Calls()
+	if len(calls) != 1 || strings.Join(calls[0].Args, " ") != "--tags sometag" {
+		t.Fatalf("calls = %v", calls)
+	}
+	env := strings.Join(calls[0].Env, "\n")
+	mustContain(t, "unit environment", env, "PLAN_ASSUME_YES=1", "RUN_BASH_OFFER_ISSUE=0", "RUN_BASH_HEADLESS=0",
+		"META_DEPLOY_OWNER_STEPS="+filepath.Join(r.captureDir(), "owner-steps"))
+	if calls[0].Stdin != nil {
+		t.Error("a unit's stdin must be /dev/null (a nil Stdin), not meta-deploy's")
+	}
+}
+
+func TestChangedPlaysRunsRunBashAtItsPlaceInTheList(t *testing.T) {
+	tr := newTree(t)
+	first := tr.script("CLAUDE/Plan/00004-order/first.bash")
+	second := tr.script("CLAUDE/Plan/00004-order/second.bash")
+	runBash := tr.script("run.bash")
+	tr.list("00004-order/first.bash\nchanged-plays\n00004-order/second.bash\n")
+	fake := &execx.Fake{}
+	for _, p := range []string{first, second, runBash} {
+		fake.On([]string{p}, execx.Result{})
+	}
+	r := tr.exec(fake)
+	var lines []string
+	for _, c := range fake.Calls() {
+		lines = append(lines, c.Line())
+	}
+	want := []string{first, runBash + " --changed --yes", second}
+	if strings.Join(lines, "|") != strings.Join(want, "|") {
+		t.Errorf("calls = %v, want %v", lines, want)
+	}
+	mustContain(t, "stdout", r.out, "PASS  run.bash --changed --yes", "00004-order-first.bash")
+}
+
+func TestOwnerStepsPrintAfterTheSummaryInFileNameOrder(t *testing.T) {
+	tr := newTree(t)
+	a := tr.script("CLAUDE/Plan/00007-steps/deploy.bash")
+	b := tr.script("CLAUDE/Plan/00008-steps/deploy.bash")
+	tr.list("00007-steps\n00008-steps\n")
+	write := func(name, text string) func(execx.Cmd) (execx.Result, error) {
+		return func(c execx.Cmd) (execx.Result, error) {
+			dir := ""
+			for _, kv := range c.Env {
+				if v, ok := strings.CutPrefix(kv, "META_DEPLOY_OWNER_STEPS="); ok {
+					dir = v
+				}
+			}
+			return execx.Result{}, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)
+		}
+	}
+	fake := &execx.Fake{}
+	fake.OnFunc([]string{a}, write("00007.txt", "OWNER STEP: sign in\n"))
+	fake.OnFunc([]string{b}, write("00002.txt", "OWNER STEP: first\n"))
+	r := tr.exec(fake)
+	_, after, ok := strings.Cut(r.out, "Summary")
+	if !ok || !strings.Contains(after, "OWNER STEP: first\nOWNER STEP: sign in") {
+		t.Errorf("owner steps are not after the summary in file-name order:\n%s", r.out)
+	}
+	sum, err := os.ReadFile(filepath.Join(r.captureDir(), "summary.txt"))
+	if err != nil || !strings.Contains(string(sum), "OWNER STEP: sign in") {
+		t.Errorf("summary.txt = %q, %v", sum, err)
+	}
+}
+
+func TestOnlyRunsJustTheNamedEntriesAndRefusesUnknownOnes(t *testing.T) {
+	tr := newTree(t)
+	a := tr.script("CLAUDE/Plan/00007-steps/deploy.bash")
+	b := tr.script("CLAUDE/Plan/00008-steps/deploy.bash")
+	c := tr.script("CLAUDE/Plan/00009-steps/deploy.bash")
+	tr.list("00007-steps\n00008-steps\n00009-steps\n")
+	fake := &execx.Fake{}
+	for _, p := range []string{a, b, c} {
+		fake.On([]string{p}, execx.Result{})
+	}
+	r := tr.exec(fake, "--only", "00009-steps", "--only=00007-steps")
+	if r.code != term.ExitOK {
+		t.Fatalf("exit %d: %s", r.code, r.errOut)
+	}
+	var lines []string
+	for _, call := range fake.Calls() {
+		lines = append(lines, call.Line())
+	}
+	if strings.Join(lines, "|") != a+"|"+c {
+		t.Errorf("ran %v, want only the named two in list order", lines)
+	}
+	mustContain(t, "stdout", r.out, "2 plan(s):", "all 2 unit(s) passed.")
+
+	fake = &execx.Fake{}
+	r = tr.exec(fake, "--only", "00099-gone")
+	if r.code != term.ExitUsage || len(fake.Calls()) != 0 {
+		t.Errorf("exit %d, calls %v", r.code, fake.Calls())
+	}
+	mustContain(t, "stderr", r.errOut, "00099-gone", "00007-steps", "00008-steps", "00009-steps")
+
+	fake = &execx.Fake{}
+	r = tr.exec(fake, "--list", "--only", "00008-steps")
+	mustContain(t, "stdout", r.out, "1 plan(s):", "--list changed nothing")
+}
+
+func TestUnitThatCannotStartFailsTheBatch(t *testing.T) {
+	tr := newTree(t)
+	p := tr.script("CLAUDE/Plan/00001-demo/deploy-stage-2.bash")
+	tr.list("00001-demo/deploy-stage-2.bash\n")
+	fake := &execx.Fake{}
+	fake.OnError([]string{p}, &execx.NotInstalledError{Name: p})
+	r := tr.exec(fake)
+	if r.code != term.ExitFailure {
+		t.Errorf("exit %d", r.code)
+	}
+	mustContain(t, "stdout", r.out, "FAIL  00001-demo-deploy-stage-2.bash")
+}
