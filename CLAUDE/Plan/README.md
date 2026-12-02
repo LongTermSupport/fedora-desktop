@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00281-coordinator-procedure-from-field-practice](00281-coordinator-procedure-from-field-practice/) - In Progress (sources received; distilling). The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, generic and checked by that coordinator; fedora-desktop gets its own coordinator layer.
+
 - [00280-ccy-tooling-takeover-from-the-infrastructure-repo](00280-ccy-tooling-takeover-from-the-infrastructure-repo/) - In Progress (inventory received, nothing moved yet). ccy and teamchat client tooling the estate's infrastructure repository built moves here (or to the split repositories): first the session-token failover timer, ported to Go as `_ccy-session-token-failover`; each old copy removed only once ours is proven.
 
 - [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (declared; issue and the place script's change are the administering estate's). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live. After Plan 00277, before Plan 00278.

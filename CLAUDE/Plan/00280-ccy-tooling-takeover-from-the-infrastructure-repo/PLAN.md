@@ -19,6 +19,11 @@ its intended home is this repository, issues #415 and #416); the human client (L
 and trust scripts; and ccy on the CI runners. The estate's own decisions (which sessions, which
 tokens, which machines) stay there as inventory; the code that acts on them moves.
 
+The owner, later the same day: the list of misplaced tooling and each item's state are tracked
+on the infrastructure repository's side, in one plan there that pushes the tooling here. Its
+coordinator is re-sweeping for anything else (partly-ccy items marked with which part). This
+plan is the receiving end: it ports and installs what that list names.
+
 ## Goals
 
 - Each ccy or teamchat client tool runs from this repository's code (or the split
