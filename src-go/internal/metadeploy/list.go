@@ -3,6 +3,30 @@
 // summary whose exit status is the batch's verdict. The list is written by hand and validated
 // whole before anything runs; --only <entry> runs just the named entries and leaves the rest
 // queued.
+//
+// Expectations (each has a test in list_test.go or app_test.go):
+//
+//	M1  The whole list is validated before anything runs: a line that is neither blank, a
+//	    whole-line comment nor an entry is refused naming its line; an entry with nothing
+//	    runnable behind it is refused.
+//	M2  An empty queue prints that there is nothing to run and exits 0.
+//	M3  --only <entry> (repeatable, also --only=<entry>) runs just the entries carrying that
+//	    name, in list order, and leaves the queue file as it was. The name is the entry's
+//	    first word as written in the list; --list shows it beside each entry whose file name
+//	    differs.
+//	M4  An --only name no entry carries is refused with exit 64, before anything runs, naming it
+//	    and listing the queued entries; an --only without a name is exit 64 too.
+//	M5  Every unit runs with stdin from /dev/null, PLAN_ASSUME_YES, RUN_BASH_OFFER_ISSUE=0 and
+//	    RUN_BASH_HEADLESS=0, the owner-steps directory, and without the wrapper's GOFLAGS,
+//	    GOTOOLCHAIN and META_DEPLOY_PLAN_ROOT.
+//	M6  A plan folder runs triage (non-gating), deploy, triage again (only after a deploy that
+//	    passed) and acceptance; acceptance is skipped, and counted bad, when the deploy failed.
+//	M7  Exit 2 is COULD NOT ESTABLISH for an acceptance script and a failure for any other unit;
+//	    a unit that exited 0 with a process still holding its output has passed.
+//	M8  Every unit's output is teed to a log in the capture directory; the summary names each
+//	    unit, counts failed, skipped and non-gating runs, prints the owner's steps last in
+//	    file-name order, is written to summary.txt, and the exit status is 1 if any unit is bad.
+//	M9  CLAUDE/Plan/meta-deploy.bash is the one way in: it builds this command and execs it.
 package metadeploy
 
 import (

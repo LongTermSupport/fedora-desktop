@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -84,14 +85,20 @@ func (b *batch) exec(ctx context.Context, path string, args []string, logName st
 	}
 	// One writer for both streams: the unit's stdout and stderr interleave as it wrote them.
 	w := io.MultiWriter(b.env.Stdout, logFile)
-	_, runErr := b.env.Runner.Run(ctx, execx.Cmd{Name: path, Args: args, Env: b.unitEnv(), Stdout: w, Stderr: w})
+	// GOFLAGS and GOTOOLCHAIN are the wrapper's settings for building this command (-mod=vendor,
+	// the local toolchain); a unit that builds a Go tool of the nested qa module, which has no
+	// vendor/, fails with them. META_DEPLOY_PLAN_ROOT is the wrapper's hand-over, not the unit's.
+	cmd := execx.Cmd{Name: path, Args: args, Env: b.unitEnv(), Unset: []string{"GOFLAGS", "GOTOOLCHAIN", "META_DEPLOY_PLAN_ROOT"}, Stdout: w, Stderr: w}
+	_, runErr := b.env.Runner.Run(ctx, cmd)
 	status := 0
 	if exit, ok := errors.AsType[*execx.ExitError](runErr); ok {
 		status = exit.Code
 		if exit.Signal != 0 {
 			status = 128 + int(exit.Signal)
 		}
-	} else if runErr != nil {
+	} else if runErr != nil && !errors.Is(runErr, exec.ErrWaitDelay) {
+		// ErrWaitDelay is a unit that exited 0 while a process it started still held its
+		// output: finished, and its output complete, so not a failure to start.
 		status = 127
 		if _, err := fmt.Fprintf(w, "meta-deploy: %s\n", runErr); err != nil {
 			b.fault = errors.Join(b.fault, err)

@@ -3,7 +3,9 @@ package metadeploy
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -202,6 +204,11 @@ func TestPlaybookWordsAndUnitEnvironment(t *testing.T) {
 	env := strings.Join(calls[0].Env, "\n")
 	mustContain(t, "unit environment", env, "PLAN_ASSUME_YES=1", "RUN_BASH_OFFER_ISSUE=0", "RUN_BASH_HEADLESS=0",
 		"META_DEPLOY_OWNER_STEPS="+filepath.Join(r.captureDir(), "owner-steps"))
+	// The wrapper's own build settings (-mod=vendor, the local toolchain) are for building this
+	// command: a unit that builds a Go tool of the nested qa module, which has no vendor/, fails
+	// with them. They never reach a unit.
+	unset := strings.Join(calls[0].Unset, " ")
+	mustContain(t, "unit's unset variables", unset, "GOFLAGS", "GOTOOLCHAIN", "META_DEPLOY_PLAN_ROOT")
 	if calls[0].Stdin != nil {
 		t.Error("a unit's stdin must be /dev/null (a nil Stdin), not meta-deploy's")
 	}
@@ -292,6 +299,32 @@ func TestOnlyRunsJustTheNamedEntriesAndRefusesUnknownOnes(t *testing.T) {
 	fake = &execx.Fake{}
 	r = tr.exec(fake, "--list", "--only", "00008-steps")
 	mustContain(t, "stdout", r.out, "1 plan(s):", "--list changed nothing")
+}
+
+// A unit that exited 0 but left a process holding its output is a finished unit: the runner says
+// so with exec.ErrWaitDelay, and reporting it as one that could not start would fail a good
+// deploy and skip its acceptance.
+func TestUnitWithAProcessStillHoldingItsOutputHasPassed(t *testing.T) {
+	tr := newTree(t)
+	dep := tr.script("CLAUDE/Plan/00001-demo/deploy.bash")
+	acc := tr.script("CLAUDE/Plan/00001-demo/acceptance.bash")
+	tr.list("00001-demo\n")
+	fake := &execx.Fake{}
+	fake.OnError([]string{dep}, fmt.Errorf("run deploy: a process it started still held its output: %w", exec.ErrWaitDelay))
+	fake.On([]string{acc}, execx.Result{})
+	r := tr.exec(fake)
+	if r.code != term.ExitOK {
+		t.Errorf("exit %d\n%s", r.code, r.out)
+	}
+	mustContain(t, "stdout", r.out, "PASS  00001-demo/deploy.bash", "PASS  00001-demo/acceptance.bash")
+}
+
+func TestListShowsTheNameOnlyTakes(t *testing.T) {
+	tr := newTree(t)
+	tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml --tags sometag\n")
+	r := tr.exec(&execx.Fake{}, "--list")
+	mustContain(t, "stdout", r.out, "demo.yml --tags sometag", "--only playbooks/demo.yml")
 }
 
 func TestUnitThatCannotStartFailsTheBatch(t *testing.T) {

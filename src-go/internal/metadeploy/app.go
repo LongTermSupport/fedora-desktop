@@ -117,7 +117,12 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	b := &batch{env: env, repoRoot: repoRoot}
 	b.say(fmt.Sprintf("%d plan(s):\n", len(entries)))
 	for _, e := range entries {
-		b.say(fmt.Sprintf("  %s %s\n", filepath.Base(e.Path), strings.Join(e.Words, " ")))
+		line := fmt.Sprintf("  %s %s", filepath.Base(e.Path), strings.Join(e.Words, " "))
+		if e.Name != filepath.Base(e.Path) {
+			// The name --only takes is the one written in the list, not the file's own.
+			line += fmt.Sprintf("  (--only %s)", e.Name)
+		}
+		b.say(line + "\n")
 	}
 	b.say("\n")
 	if opts.list {
