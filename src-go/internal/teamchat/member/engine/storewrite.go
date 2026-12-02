@@ -76,9 +76,9 @@ func (e *Engine) changeLocked(t paths.TeamID, f func(h *held, s *state.Store) (b
 	if err := h.writer.Write(s); err != nil {
 		return fmt.Errorf("engine: team %s: %w", t, err)
 	}
-	before := h.store.Receipts
+	before, owed := h.store.Receipts, h.store.Outgoing
 	h.store = &s
-	h.tellReceipts(before)
+	h.tellReceipts(before, owed)
 	e.publish()
 	return nil
 }
@@ -312,6 +312,9 @@ func apply(s *state.Store, b team.Batch) (map[string]proto.Verdict, error) {
 		known[it.Pending.ID] = true
 		added[it.Pending.ID] = it.Verdict
 	}
+	if err := applyDrops(s, b); err != nil {
+		return nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
+	}
 	// An item awaiting proof was shown already; its proof, not a redaction, settles it.
 	awaiting := awaitingIDs(s)
 	s.Pending = slices.DeleteFunc(s.Pending, func(p state.Pending) bool {
@@ -319,6 +322,28 @@ func apply(s *state.Store, b team.Batch) (map[string]proto.Verdict, error) {
 	})
 	ownedFloors(s)
 	return added, nil
+}
+
+// applyDrops is b's drops in the ledger and their bounces queued (C2, C6 of Plan 00267). A drop
+// the ledger holds already was judged before, and its bounce queued then, so it adds nothing.
+func applyDrops(s *state.Store, b team.Batch) error {
+	for _, d := range b.Drops {
+		if slices.ContainsFunc(s.Drops, func(x state.Drop) bool { return x.ID == d.ID }) {
+			continue
+		}
+		if err := s.AddDrop(d); err != nil {
+			return err
+		}
+		for _, o := range b.Bounces {
+			if o.Of != d.ID {
+				continue
+			}
+			if err := s.AddOutgoing(o); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // ownedFloors is B 2.3.2's floor rule: a room the store owes items in has its floor just below

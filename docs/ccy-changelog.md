@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.250 — container 2.84.250
+
+- teamchat in the image carries Plan 00267 Phase 2: a drop addressed to this member is kept in
+  the store's drop ledger with its bounce, which is posted as a `teamchat.receipt` in the
+  reports room and never dropped; a delivery waits while the read receipt queue lacks room, so
+  no read receipt is lost.
+
 ## 3.124.212 (F44) — container 2.84.210
 
 - The F44 landing of 3.124.211 and 3.124.97 together; no change of its own. The image

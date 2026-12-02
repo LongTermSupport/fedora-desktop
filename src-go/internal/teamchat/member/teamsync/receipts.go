@@ -9,6 +9,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
 // startReceipts runs B 2.7.5's receipt sender beside the session's long-poll, on its client, and
@@ -42,25 +43,64 @@ const (
 func (s *sess) receipts(ctx context.Context) {
 	t := s.t
 	delay := time.Duration(0)
+	sent := func(out receiptOutcome) receiptOutcome {
+		if out == receiptSent {
+			delay = 0
+		}
+		return out
+	}
 	for {
 		rs, changed := t.cfg.Receipts.PendingReceipts(t.cfg.Team)
-		retry := false
-	send:
-		for _, r := range rs {
-			switch s.receipt(ctx, r) {
-			case receiptEnd:
-				return
-			case receiptRetry:
-				retry = true
-				break send
-			case receiptSent:
-				delay = 0
-			}
+		out := sendEach(rs, func(r state.Receipt) receiptOutcome { return sent(s.receipt(ctx, r)) })
+		if out == receiptSent {
+			owed := t.cfg.Receipts.OwedReceipts(t.cfg.Team)
+			out = sendEach(owed, func(o state.Outgoing) receiptOutcome { return sent(s.owedReceipt(ctx, o)) })
 		}
-		if !s.waitReceipts(ctx, changed, retry, &delay) {
+		if out == receiptEnd || !s.waitReceipts(ctx, changed, out == receiptRetry, &delay) {
 			return
 		}
 	}
+}
+
+// sendEach sends each of list in turn: receiptSent when every one went, else the outcome that
+// stopped it.
+func sendEach[T any](list []T, send func(T) receiptOutcome) receiptOutcome {
+	for _, x := range list {
+		if out := send(x); out != receiptSent {
+			return out
+		}
+	}
+	return receiptSent
+}
+
+// errNoReportsRoom is a roster that names no reports room, where receipts are posted.
+var errNoReportsRoom = errors.New("teamsync: the roster names no reports room")
+
+// owedReceipt posts the `teamchat.receipt` o in the reports room under its own transaction id
+// (Plan 00267 C2), then reports it posted. Every failure but a refused token keeps it for the
+// team's backoff: an owed receipt is never dropped, and a room not joined yet is joined by then.
+func (s *sess) owedReceipt(ctx context.Context, o state.Outgoing) receiptOutcome {
+	t := s.t
+	roster, verified := t.Roster()
+	content, err := proto.ReceiptContent(o.Receipt())
+	switch {
+	case err != nil:
+	case roster.Rooms.Reports == "":
+		err = errNoReportsRoom
+	default:
+		_, err = s.c.Send(ctx, roster.Rooms.Reports, proto.MessageType, o.Txn(), content.Compact())
+	}
+	switch {
+	case ctx.Err() != nil:
+		return receiptEnd
+	case errors.Is(err, matrix.ErrAuthRefused):
+		t.log.Printf("receipts wait for the next session: %s", matrix.Cause(err))
+		return receiptEnd
+	case err != nil:
+		t.log.Printf("the %s receipt for %s is kept to post again (roster verified %t): %v", o.State, o.Of, verified, err)
+		return receiptRetry
+	}
+	return s.reported(ctx, t.cfg.Receipts.ReceiptPosted(ctx, t.cfg.Team, o))
 }
 
 // waitReceipts waits for the receipts to change or, after a failure, for the next backoff; false
@@ -107,7 +147,13 @@ func (s *sess) receipt(ctx context.Context, r state.Receipt) receiptOutcome {
 	case err != nil:
 		return receiptRetry
 	}
-	switch err := t.cfg.Receipts.ReceiptSent(ctx, t.cfg.Team, r.ID); {
+	return s.reported(ctx, t.cfg.Receipts.ReceiptSent(ctx, t.cfg.Team, r.ID))
+}
+
+// reported is a sent receipt's outcome once the engine was told: err is the engine's answer.
+func (s *sess) reported(ctx context.Context, err error) receiptOutcome {
+	t := s.t
+	switch {
 	case err == nil:
 		return receiptSent
 	case errors.Is(err, team.ErrRemoved):

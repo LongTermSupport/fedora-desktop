@@ -441,16 +441,7 @@ func (e *Engine) await(j *job, d dial, size int64) (bool, bool) {
 		if e.sess.idle {
 			a.StopMS = &at
 		}
-		if err := s.AddAwaiting(a); err != nil {
-			return false, err
-		}
-		for i := range s.Pending {
-			if slices.Contains(ids, s.Pending[i].ID) {
-				nonce := a.Nonce
-				s.Pending[i].Handed = &nonce
-			}
-		}
-		return true, nil
+		return true, handTo(s, a)
 	}); err != nil {
 		e.logf("team %s: the delivery is not sent, its awaiting entry was not persisted: %v", j.id, err)
 		return false, false
@@ -460,6 +451,37 @@ func (e *Engine) await(j *job, d dial, size int64) (bool, bool) {
 	}
 	e.countRender(h, failed)
 	return true, len(ids) > 0
+}
+
+// handTo adds the awaiting entry a to s, its items handed to its nonce; refused, loudly, when the
+// read receipt queue has no room for the receipts their proofs will owe (Plan 00267 Task 2.3),
+// so the delivery waits for the queue to drain and no receipt is lost.
+func handTo(s *state.Store, a state.Awaiting) error {
+	if n := humanCount(s, a.IDs); n > 0 && !s.ReceiptRoom(n) {
+		return &state.FullError{List: "receipts"}
+	}
+	if err := s.AddAwaiting(a); err != nil {
+		return err
+	}
+	for i := range s.Pending {
+		if slices.Contains(a.IDs, s.Pending[i].ID) {
+			nonce := a.Nonce
+			s.Pending[i].Handed = &nonce
+		}
+	}
+	return nil
+}
+
+// humanCount is how many of ids are HUMAN items pending in s, each owing a read receipt at its
+// proof.
+func humanCount(s *state.Store, ids []string) int {
+	n := 0
+	for _, p := range s.Pending {
+		if p.Item == records.KindHuman && slices.Contains(ids, p.ID) {
+			n++
+		}
+	}
+	return n
 }
 
 // after is step 7's outcome, on the state goroutine. A full write is `written: "yes"` and the

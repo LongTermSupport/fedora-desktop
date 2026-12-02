@@ -66,12 +66,19 @@ file and line.
 
 ### Phase 2: receiver bookkeeping (C2, C6)
 
-- [ ] ⬜ **Task 2.1**: A bounded drop ledger in the store that refuses loudly when full, never
-  drops.
-- [ ] ⬜ **Task 2.2**: Bounce selection: addressees only, with the coordinator as bouncer for
-  undecodable content and for unheard human posts.
-- [ ] ⬜ **Task 2.3**: A durable receipt queue and its sender loop. The existing `m.read` queue
-  stops losing when full.
+- [x] ✅ **Task 2.1**: A bounded drop ledger in the store that refuses loudly when full, never
+  drops. Store keys `drops` (256) and `outgoing` (128), absent while empty so an older store
+  reads; a full ledger forgets its oldest settled drop, and refuses the batch when every entry
+  still owes its bounce. The file cap is 4.25 MiB.
+- [x] ✅ **Task 2.2**: Bounce selection: addressees only, with the coordinator as bouncer for
+  undecodable content and for unheard human posts. `proto.Bouncer.Bounce`, the raw `to` reader
+  `proto.RawTo`, wired into teamsync's `take`: the drop and its bounce go in the batch's write.
+- [x] ✅ **Task 2.3**: A durable receipt queue and its sender loop. The existing `m.read` queue
+  stops losing when full. The `outgoing` queue is posted in the reports room by the team's
+  receipt sender, under a transaction id fixed by item, state and reason; every failure but a
+  refused token keeps it. A delivery is refused while the `m.read` queue lacks room for the
+  receipts its HUMAN items' proofs will owe, and a proof that finds no room is refused and
+  retried, never proven without its receipt.
 
 ### Phase 3: never lose under limits (C3, C4)
 
@@ -156,6 +163,23 @@ planned, not built; this phase builds it here and closes that task.
 - [ ] ⬜ **Task 7.8**: A survey of the whole agent-side surface for further turn savings
   (deliveries, verb outputs, `status`, `recv` and `verify` outputs, the skill's procedures):
   each opportunity with its saving and its cost, in `TURN-SURVEY.md` in this plan folder.
+
+## Open decisions (Phase 2, for the owner or the coordinator)
+
+- **A bounce to a human** is queued like any receipt and, until the reply form of decision 3
+  is built, posted as a typed receipt in the reports room, which a human sees only if they are
+  in it. The reply in the human's own room and thread needs a composer every kit's judge
+  accepts there (an untyped notice in main is dropped `schema` by every kit).
+- **Not ledgered:** unparseable JSON (row 4: no id, no sender), the admin's malformed events
+  (rows 23-25: software, a fault), outsiders (row 10), and the questions index's malformed
+  posts (row 8: the poster is the coordinator, the only bouncer there).
+- **A store with drops cannot be read by an older link** (its strict decoder refuses the new
+  keys). Rolling a seat's kit back after it recorded a drop needs the store's `drops` and
+  `outgoing` keys removed first.
+- **A full queue of owed receipts stalls the sync** (the batch is refused and fetched again)
+  until the receipt sender drains it. The 128-entry `outgoing` queue fills before the 256-entry
+  drop ledger can fill with owed entries, so `outgoing` is where the stall starts. That is the loud refusal C2 asks for; if the reports room
+  stays unreachable, the seat stops taking messages until it is reachable.
 
 ## Success Criteria
 

@@ -1,0 +1,142 @@
+package engine
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+)
+
+// outgoingCap is the store's cap on receipts owed, which fills before the drop ledger's.
+const outgoingCap = 128
+
+// bounced is the n-th event's drop, owed its bounce, and that bounce, as a batch carries them.
+func bounced(ops paths.TeamID, n int) (state.Drop, state.Outgoing) {
+	from := agent(ops, 2)
+	return state.Drop{ID: evID(n), Room: proto.PurposeMain, From: from, SentMS: 1, Reason: proto.ReasonVerb, AtMS: 2, Bounce: state.BounceOwed},
+		state.Outgoing{Of: evID(n), To: []string{from}, State: proto.ReceiptBounced, Reason: proto.ReasonVerb, AtMS: 2}
+}
+
+// bouncedBatch is a batch at position next carrying the drops and bounces of events from..to.
+func bouncedBatch(ops paths.TeamID, next string, from, to int) team.Batch {
+	b := team.Batch{Team: ops, NextBatch: next, Counts: team.Counts{Ignored: 1}}
+	for n := from; n <= to; n++ {
+		d, o := bounced(ops, n)
+		b.Drops, b.Bounces = append(b.Drops, d), append(b.Bounces, o)
+	}
+	return b
+}
+
+// Tasks 2.1 and 2.3 of Plan 00267: a batch's drops and their bounces are written with it, each
+// once though the batch is judged again; when the store cannot hold a bounce owed, the whole
+// batch is refused, loudly, and nothing of it is kept, so it is fetched and judged again.
+func TestPersistWritesTheDropLedgerAndRefusesWhenFull(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	b := bouncedBatch(ops, "s1", 1, 1)
+	w.persistBatch(b)
+	w.persistBatch(b)
+	s := w.store(ops)
+	if len(s.Drops) != 1 || s.Drops[0] != b.Drops[0] || len(s.Outgoing) != 1 || s.Outgoing[0].Of != evID(1) {
+		t.Fatalf("the store's drops %+v, outgoing %+v", s.Drops, s.Outgoing)
+	}
+	w.persistBatch(bouncedBatch(ops, "s2", 2, outgoingCap))
+	if _, err := w.e.Persist(t.Context(), bouncedBatch(ops, "s3", outgoingCap+1, outgoingCap+1)); err == nil {
+		t.Fatal("a bounce past a full queue was persisted")
+	}
+	s = w.store(ops)
+	if len(s.Drops) != outgoingCap || len(s.Outgoing) != outgoingCap || s.Sync.NextBatch != "s2" {
+		t.Fatalf("part of a refused batch was kept: %d drops, %d owed, position %s", len(s.Drops), len(s.Outgoing), s.Sync.NextBatch)
+	}
+	var counts team.Counts
+	w.local(func() { counts = w.e.teams[ops].counts })
+	if counts.Ignored != 3 {
+		t.Fatalf("a refused batch's counts were kept: %+v", counts)
+	}
+}
+
+// Task 2.3 of Plan 00267: an owed receipt is the team's until the homeserver has it, after a
+// restart too; posting it takes it out, settles its drop and wakes the sender's wait.
+func TestOwedReceiptsAreKeptUntilPosted(t *testing.T) {
+	w := newWorld(t, state.DeliveryWait)
+	ops := tid(t, "ops")
+	w.held(ops)
+	w.persistBatch(bouncedBatch(ops, "s1", 1, 2))
+	w.restart(state.DeliveryWait)
+	w.readd(ops)
+	owed := w.e.OwedReceipts(ops)
+	if len(owed) != 2 || owed[0].Of != evID(1) {
+		t.Fatalf("owed after a restart: %+v", owed)
+	}
+	_, changed := w.e.PendingReceipts(ops)
+	check(t, w.e.ReceiptPosted(t.Context(), ops, owed[0]))
+	select {
+	case <-changed:
+	default:
+		t.Fatal("posting a receipt did not wake the sender")
+	}
+	s := w.store(ops)
+	if len(s.Outgoing) != 1 || s.Outgoing[0].Of != evID(2) || s.Drops[0].Bounce != state.BounceSent || s.Drops[1].Bounce != state.BounceOwed {
+		t.Fatalf("after posting: outgoing %+v, drops %+v", s.Outgoing, s.Drops)
+	}
+	check(t, w.e.ReceiptPosted(t.Context(), ops, owed[0]))
+	if got := w.e.OwedReceipts(tid(t, "none")); got != nil {
+		t.Fatalf("a team not held owes %+v", got)
+	}
+}
+
+// Task 2.3: the deliver loop's write refuses a delivery of HUMAN items while the read receipt
+// queue has no room for the receipts their proofs will owe, and hands nothing; a delivery of
+// agent items, which owe none, still goes.
+func TestADeliveryWaitsForRoomForItsReadReceipts(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	s := w.newStore(ops)
+	for i := range 1024 {
+		check(t, s.AddReceipt(state.Receipt{ID: evID(10_000 + i), Room: proto.PurposeMain}))
+	}
+	peer := humanItem(ops, 2, 2, "")
+	peer.Pending.Item, peer.Pending.From = records.KindPeer, agent(ops, 2)
+	s.Pending = append(s.Pending, humanItem(ops, 1, 1, "hello").Pending, peer.Pending)
+	a := state.Awaiting{Nonce: "0badf00d", IDs: []string{evID(1)}, AtMS: 1, Written: state.WrittenUnknown}
+	if err := handTo(&s, a); !errors.Is(err, state.ErrFull) || len(s.Awaiting) != 0 || s.Pending[0].Handed != nil {
+		t.Fatalf("a HUMAN delivery with no room for its receipt: %v, awaiting %+v", err, s.Awaiting)
+	}
+	a.IDs = []string{evID(2)}
+	if err := handTo(&s, a); err != nil || len(s.Awaiting) != 1 || s.Pending[1].Handed == nil {
+		t.Fatalf("an agent delivery: %v, awaiting %+v", err, s.Awaiting)
+	}
+}
+
+// Task 2.3: a proof whose read receipt finds the queue full is refused, so the round tries again,
+// never proven without its receipt.
+func TestAProofNeverLosesItsReadReceipt(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	nonce := "0badf00d"
+	full := func() state.Store {
+		s := w.newStore(ops)
+		for i := range 1024 {
+			check(t, s.AddReceipt(state.Receipt{ID: evID(10_000 + i), Room: proto.PurposeMain}))
+		}
+		it := humanItem(ops, 1, 1, "hello")
+		it.Pending.Handed = &nonce
+		s.Pending = append(s.Pending, it.Pending)
+		return s
+	}
+	s := full()
+	a := state.Awaiting{Nonce: nonce, IDs: []string{evID(1)}, AtMS: 1, Written: state.WrittenYes}
+	if _, err := w.e.prove(&s, a, 5); err == nil {
+		t.Fatal("a proof with no room for its read receipt was taken")
+	}
+	s = full()
+	m := state.Missed{Nonce: nonce, IDs: []string{evID(1)}, AtMS: 1}
+	if _, _, err := w.e.findLate(&s, m, 5); err == nil {
+		t.Fatal("a late find with no room for its read receipt was taken")
+	}
+}

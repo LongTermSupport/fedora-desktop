@@ -27,10 +27,13 @@ type fakeReceipts struct {
 	// failOnce is the next ReceiptSent's error, once.
 	failOnce error
 	sent     chan string
+	// owed are the typed receipts owed (Plan 00267 C2), and posted those the team posted.
+	owed   []state.Outgoing
+	posted chan state.Outgoing
 }
 
 func newFakeReceipts() *fakeReceipts {
-	return &fakeReceipts{changed: make(chan struct{}), sent: make(chan string, 16)}
+	return &fakeReceipts{changed: make(chan struct{}), sent: make(chan string, 16), posted: make(chan state.Outgoing, 16)}
 }
 
 func (f *fakeReceipts) PendingReceipts(paths.TeamID) ([]state.Receipt, <-chan struct{}) {
@@ -56,6 +59,28 @@ func (f *fakeReceipts) ReceiptSent(_ context.Context, _ paths.TeamID, id string)
 	f.changeLocked()
 	f.sent <- id
 	return nil
+}
+
+func (f *fakeReceipts) OwedReceipts(paths.TeamID) []state.Outgoing {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.owed)
+}
+
+func (f *fakeReceipts) ReceiptPosted(_ context.Context, _ paths.TeamID, o state.Outgoing) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.owed = slices.DeleteFunc(f.owed, func(x state.Outgoing) bool { return x.Txn() == o.Txn() })
+	f.changeLocked()
+	f.posted <- o
+	return nil
+}
+
+func (f *fakeReceipts) owe(o state.Outgoing) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.owed = append(f.owed, o)
+	f.changeLocked()
 }
 
 func (f *fakeReceipts) add(r state.Receipt) {

@@ -356,7 +356,7 @@ func (e *Engine) drop(h *held) error {
 	err = errors.Join(err, e.removeRoster(h))
 	delete(e.teams, h.id)
 	delete(e.sent, h.id)
-	h.tellReceipts(nil)
+	h.tellReceipts(nil, nil)
 	e.publish()
 	e.arm()
 	return errors.Join(err, h.writer.Close(), h.lock.Close())

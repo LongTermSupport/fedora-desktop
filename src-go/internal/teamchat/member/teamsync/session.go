@@ -927,9 +927,10 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 		}
 		answered(j, v)
 	case proto.Ignore:
-		s.ignored(j, v, id, lk, counted)
+		s.ignored(j, v, id, lk, counted, room)
 	case proto.Drop:
 		j.drop(id, v.Reason)
+		s.bounce(j, v, lk, room, false)
 	case proto.Redact:
 		j.batch.Redacts = append(j.batch.Redacts, v.Redacts)
 		j.batch.Counts.Redacted++
@@ -941,19 +942,35 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 }
 
 // ignored is an ignored event's count, an own ping's echo (A 7.6 rule 3, n3d-D9) and UH1.
-func (s *sess) ignored(j *judged, v proto.Verdict, id string, lk proto.Lookup, counted map[string]bool) {
+func (s *sess) ignored(j *judged, v proto.Verdict, id string, lk proto.Lookup, counted map[string]bool, room string) {
 	if v.Reason != proto.IgnoreSeen {
 		j.batch.Counts.Ignored++
 	}
 	if _, own := lk.OwnPing(id); own && v.Reason == proto.IgnoreSelf {
 		j.batch.Echoes = append(j.batch.Echoes, team.Echo{ID: id, OriginMS: v.Event.OriginTs})
 	}
-	if s.unheard(v, lk) && id != "" && !counted[id] && !s.t.unheard.has(id) {
+	unheard := s.unheard(v, lk)
+	if unheard && id != "" && !counted[id] && !s.t.unheard.has(id) {
 		counted[id] = true
 		j.batch.Counts.Unheard++
 		j.unheard = append(j.unheard, id)
 		j.lines = append(j.lines, fmt.Sprintf("unheard %s: %s", id, v.Reason))
 	}
+	s.bounce(j, v, lk, room, unheard)
+}
+
+// bounce is C2 and C6 of Plan 00267: an event this member owes its sender a bounce for goes in
+// the drop ledger, its bounced receipt queued, in the batch's one write.
+func (s *sess) bounce(j *judged, v proto.Verdict, lk proto.Lookup, room string, unheard bool) {
+	b, owed := proto.Bouncer{Self: s.a.Self, Server: s.a.Server, Roster: s.roster, Lookup: lk}.Bounce(v, room, unheard)
+	if !owed {
+		return
+	}
+	ev := v.Event
+	j.batch.Drops = append(j.batch.Drops, state.Drop{
+		ID: ev.ID, Room: room, From: ev.Sender, SentMS: ev.OriginTs, Reason: b.Reason, AtMS: j.now, Bounce: state.BounceOwed,
+	})
+	j.batch.Bounces = append(j.batch.Bounces, state.Outgoing{Of: ev.ID, To: b.To, State: proto.ReceiptBounced, Reason: b.Reason, AtMS: j.now})
 }
 
 // drop is the one way an event is counted dropped: under its reason (status's `dropped_by`)

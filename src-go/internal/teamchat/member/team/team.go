@@ -33,6 +33,10 @@ type Batch struct {
 	Echoes []Echo
 	// Redacts are admin redactions of pending or handed items.
 	Redacts []string
+	// Drops are the addressed events this batch dropped that this member bounces, and Bounces
+	// their receipts (C2, C6 of Plan 00267): written in the one write, or the batch is refused.
+	Drops   []state.Drop
+	Bounces []state.Outgoing
 	Counts  Counts
 	// HeldBack is B 2.7.3's delivery budget: agent sender user id -> the items over its
 	// budget in this batch, which never entered pending (n3e-D1).
@@ -278,6 +282,11 @@ type Receipts interface {
 	PendingReceipts(t paths.TeamID) (rs []state.Receipt, changed <-chan struct{})
 	// ReceiptSent drops the receipt for id once the homeserver has it.
 	ReceiptSent(ctx context.Context, t paths.TeamID, id string) error
+	// OwedReceipts is the team's `teamchat.receipt`s owed (Plan 00267 C2); PendingReceipts'
+	// channel is closed when they change too.
+	OwedReceipts(t paths.TeamID) []state.Outgoing
+	// ReceiptPosted takes an owed receipt out once the homeserver has it.
+	ReceiptPosted(ctx context.Context, t paths.TeamID, o state.Outgoing) error
 }
 
 // Team is one team goroutine, as the engine and the link see it.
