@@ -104,6 +104,8 @@ type world struct {
 	placeAs  string
 	life     error
 	noLife   bool
+	route    string
+	remote   *sshWorld
 	out, err bytes.Buffer
 }
 
@@ -120,6 +122,7 @@ func newWorld(t *testing.T) *world {
 		record: status.Record{Team: alpha(t)}, found: true,
 		origin: "git@github.com:owner/Fedora-Desktop.git",
 		sudo:   &fakeSudo{},
+		remote: newSSHWorld(t),
 	}
 }
 
@@ -167,14 +170,23 @@ func (w *world) cmd() *Cmd {
 }
 
 func (w *world) adder() *Adder {
-	var life func(paths.TeamID) error
+	var where func(paths.TeamID) (system.Where, error)
 	if !w.noLife {
-		life = func(paths.TeamID) error { return w.life }
+		where = func(paths.TeamID) (system.Where, error) {
+			switch {
+			case w.found:
+				return system.Where{Here: true}, nil
+			case w.life != nil:
+				return system.Where{}, w.life
+			}
+			return system.Where{Route: w.route}, nil
+		}
 	}
 	return &Adder{
-		Getenv: w.getenv,
-		Status: func(paths.TeamID) (status.Record, bool, error) { return w.record, w.found, nil },
-		Life:   life,
+		Getenv:   w.getenv,
+		Where:    where,
+		HostVars: "inventory/host_vars/this-machine.yml",
+		SSH:      w.remote.fake,
 		Origin: func(_ context.Context, dir string) (string, error) {
 			if dir != w.checkout {
 				w.t.Errorf("origin asked of %s, not the checkout", dir)
@@ -328,19 +340,64 @@ func TestAddHostSeat(t *testing.T) {
 	}
 }
 
-// A team whose status record is not on this machine has its homeserver elsewhere: this verb
-// issues only where the homeserver runs, and names the cross-machine pipe instead. No sudo.
-func TestAddRefusesATeamNotServedHere(t *testing.T) {
+// SPEC-seat-add S11: a team with no status record here and no entry in the host_vars is refused
+// 78, naming the served_by entry to add and the host_vars file, never a hand pipe. Nothing runs.
+func TestAddRefusesAnUndeclaredTeam(t *testing.T) {
 	w := newWorld(t)
 	w.found = false
 	if code := w.run("alpha"); code != term.ExitConfig {
 		t.Fatalf("exit %d, want 78", code)
 	}
-	if w.sudo.readied || w.sudo.argv != nil {
-		t.Error("sudo was used for a team not served here")
+	if w.sudo.readied || w.sudo.argv != nil || len(w.remote.fake.Calls()) != 0 {
+		t.Error("an issue was tried for an undeclared team")
 	}
-	if !strings.Contains(w.err.String(), "place-issued") {
-		t.Errorf("the refusal does not name the cross-machine route:\n%s", w.err.String())
+	got := w.err.String()
+	want := "team alpha has no status record on this machine and host_vars does not say which machine serves it. " +
+		"Add served_by: <ssh host> to its teamchat_teams entry in inventory/host_vars/this-machine.yml, then run this again"
+	if !strings.Contains(got, want) || strings.Contains(got, "place-issued") || strings.Contains(got, "|") {
+		t.Errorf("the refusal:\n%s", got)
+	}
+}
+
+// S8, S13: a team declared served_by is issued over that route (SSHIssuer), never through local
+// sudo, and the answer is placed in this checkout's pool; the note names the serving host.
+func TestAddIssuesOverTheDeclaredRoute(t *testing.T) {
+	w := newWorld(t)
+	w.found, w.route, w.placeAs = false, route, "fedora-desktop.1+local.podman"
+	if code := w.run("alpha"); code != term.ExitOK {
+		t.Fatalf("exit %d; stderr:\n%s", code, w.err.String())
+	}
+	if w.sudo.readied || w.sudo.argv != nil {
+		t.Error("local sudo was used for a team served elsewhere")
+	}
+	if n := len(w.remote.fake.Calls()); n != 3 {
+		t.Errorf("%d ssh commands, want the check, the probe and the issue", n)
+	}
+	if !bytes.Contains(w.placed, []byte(answerMark)) {
+		t.Errorf("the answer was not placed: %q", w.placed)
+	}
+	if !strings.Contains(w.err.String(), "Issuing a new seat of team alpha on the serving host (serve-host)...") || w.out.String() != "1@alpha\n" {
+		t.Errorf("out %q err %q", w.out.String(), w.err.String())
+	}
+	w.noSecretShown()
+}
+
+// S14, S36: a serving host with no sudoers rule is 78; a route down is 1. Nothing is placed.
+func TestAddOverARouteRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		argv []string
+		code int
+		want term.ExitCode
+	}{{ruleProbeArgv, 1, term.ExitConfig}, {routeCheckArgv, 255, term.ExitFailure}} {
+		w := newWorld(t)
+		w.found, w.route = false, route
+		w.remote.fake.On(tc.argv, execx.Result{ExitCode: tc.code, Stderr: []byte("refused\n")})
+		if code := w.run("alpha"); code != tc.want {
+			t.Errorf("%q exit %d: exit %d, want %d; stderr:\n%s", tc.argv, tc.code, code, tc.want, w.err.String())
+		}
+		if w.placed != nil {
+			t.Error("a seat was placed")
+		}
 	}
 }
 
@@ -456,8 +513,8 @@ func TestAddStopsOnASeamFailure(t *testing.T) {
 	boom := errors.New("boom")
 	for name, spoil := range map[string]func(*Cmd){
 		"working directory": func(c *Cmd) { c.Getwd = func() (string, error) { return "", boom } },
-		"status record": func(c *Cmd) {
-			c.Adder.Status = func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, false, boom }
+		"where the team is served": func(c *Cmd) {
+			c.Adder.Where = func(paths.TeamID) (system.Where, error) { return system.Where{}, boom }
 		},
 		"origin": func(c *Cmd) { c.Adder.Origin = func(context.Context, string) (string, error) { return "", boom } },
 		"site":   func(c *Cmd) { c.Adder.Site = func() (string, error) { return "", boom } },
@@ -540,8 +597,8 @@ func TestNewSeatAddsTheLaunchersSeat(t *testing.T) {
 	said = nil
 	w.found = false
 	if _, code = newSeat(context.Background(), "alpha", "podman"); code != term.ExitConfig ||
-		!strings.Contains(strings.Join(said, "\n"), "no new seat of alpha could be added here") || !strings.Contains(strings.Join(said, "\n"), "place-issued") {
-		t.Errorf("a team served elsewhere: %d, said %q", code, said)
+		!strings.Contains(strings.Join(said, "\n"), "no new seat of alpha could be added here") || !strings.Contains(strings.Join(said, "\n"), "served_by") {
+		t.Errorf("an undeclared team: %d, said %q", code, said)
 	}
 	w.found = true
 	w.sudo.readyErr = errors.New("no password")

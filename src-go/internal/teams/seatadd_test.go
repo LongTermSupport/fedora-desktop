@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatadd"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -22,8 +23,8 @@ import (
 func TestDispatchSeatsAdd(t *testing.T) {
 	h := newHarness(t)
 	c := h.app.SeatAdd
-	if c == nil || c.Getwd == nil || c.Adder == nil || c.Adder.Status == nil || c.Adder.Origin == nil ||
-		c.Adder.Site == nil || c.Adder.Issuer == nil || c.Adder.Place == nil {
+	if c == nil || c.Getwd == nil || c.Adder == nil || c.Adder.Where == nil || c.Adder.Origin == nil ||
+		c.Adder.Site == nil || c.Adder.Issuer == nil || c.Adder.SSH == nil || c.Adder.HostVars == "" || c.Adder.Place == nil {
 		t.Fatalf("seats add is not wired: %+v", c)
 	}
 	// Register R5: a launch with no free seat adds one through the same adder.
@@ -79,7 +80,8 @@ func TestChooseTeamsAddsASeatThroughTheRealAdder(t *testing.T) {
 	issuer := &fakeIssuer{}
 	var origins []string
 	var placed []string
-	adder.Status, adder.Issuer = v2, issuer
+	adder.Where = func(paths.TeamID) (system.Where, error) { return system.Where{Here: true}, nil }
+	adder.Issuer = issuer
 	adder.Origin = func(_ context.Context, dir string) (string, error) {
 		origins = append(origins, dir)
 		return "git@github.com:example-org/proj.git", nil

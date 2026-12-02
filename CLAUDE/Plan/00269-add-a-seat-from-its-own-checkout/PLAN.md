@@ -208,11 +208,16 @@ document. The local-team path uses the same, so the choice has one home on the s
   request holds none, S15); the route check and the rule probe run inside `Issue`, so S8's order
   has one home. S18's line is `seatadd.SudoersRule`, held to the argv by a test; Task 4.2's docs
   quote it, and that task adds the test holding the docs to the constant.
-- [ ] ⬜ **Task 2.5**: `Adder.Add` for a team declared `served_by` takes the route instead of
+- [x] ✅ **Task 2.5**: `Adder.Add` for a team declared `served_by` takes the route instead of
   refusing 78; removed, undeclared and declared-not-installed teams are still refused (R59). The two
   hand-typed pipes in `seatadd.go` (the not-served-here and issued-not-placed errors) go: an
   issued-not-placed seat is recovered by D4, in words. They are instances of R90's class; R90's
   detector (Plan 00265 Task 4.2) must be red on them before they are removed.
+  Done: `Adder.Where` (`system.Life.Where`) chooses `SudoIssuer` (here) or `SSHIssuer` (route);
+  `ErrNoSudoRule` is 78. The not-served-here pipe went with S11's refusal, because its message
+  claimed a route the verb now takes itself. **Open:** R90's detector does not exist yet (Plan
+  00265 Task 4.2 unticked), so the issued-not-placed pipe stays as the instance it must be proven
+  red on; Task 3.2's recovery replaces it after that.
 - [ ] ⬜ **Task 2.6**: `Adder.NewSeat` (the launch) offers the same, in words, at a terminal; refuses
   headless, naming the command that asks.
 

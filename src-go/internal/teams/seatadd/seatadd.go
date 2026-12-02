@@ -13,14 +13,16 @@
 // whose seat part was not avoided (S22), else nothing is placed. A new seat takes no human text
 // unless asked (the owner's word for worker seats).
 //
-// The issue is an Issuer. SudoIssuer, the one built, runs `teamchat-admin member add ...
-// --credential password` on this machine through password sudo (C10): sudo asks the owner's
-// password on the terminal, never in argv. The answer, which holds the seat's password, is kept
-// in memory and handed to placeissued.Place for the checkout's pool, so it never reaches a
-// screen, a file outside the pool, or argv (C13). A team with no status record on this machine
-// is served elsewhere and is refused (78), naming the cross-machine pipe; one the host_vars
-// declare is refused (78) naming its removal or its missing install instead (register R59). A seat issued but not
-// placed names the reissue pipe for its handle. The allocation lock is taken by the placement,
+// The issue is an Issuer, chosen by where system.Life says the team is served (Plan 00269
+// SPEC-seat-add's decision table): a team with a status record here through SudoIssuer, which
+// runs `teamchat-admin member add ... --credential password` through password sudo (C10; sudo
+// asks the owner's password on the terminal, never in argv); a team the host_vars declare
+// served_by a route through SSHIssuer, over that route. The answer, which holds the seat's
+// password, is kept in memory and handed to placeissued.Place for the checkout's pool, so it
+// never reaches a screen, a file outside the pool, or argv (C13). A team removed or declared and
+// not installed is refused (78, register R59), and so is one with neither a record nor an entry
+// (S11), naming the served_by entry to add. A seat issued but not placed names the reissue pipe
+// for its handle (Plan 00269 Task 3.2 replaces it with the recovery in words). The allocation lock is taken by the placement,
 // not across the issue as C 3.7.3 draws it. A refusal by the handle's state is read from the
 // document's error object (Refused), never its words.
 package seatadd
@@ -42,7 +44,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -50,7 +51,8 @@ import (
 // Verb is the word after `ccy-teams seats`.
 const Verb = "add"
 
-// ErrNotHere is a team this machine does not serve: no status record of it here.
+// ErrNotHere is a team this machine does not serve and whose server the host_vars do not name:
+// no status record of it here and no teamchat_teams entry (SPEC-seat-add S11).
 var ErrNotHere = errors.New("the team is not served here")
 
 // Request is one seat to add.
@@ -173,11 +175,14 @@ const stateClass = "state"
 // Adder adds a seat over its seams.
 type Adder struct {
 	Getenv func(string) string
-	// Status is the team's status record on this machine; false when it has none.
-	Status func(paths.TeamID) (status.Record, bool, error)
-	// Life tells a team with no status record that was removed from this machine (or declared
-	// and not installed) from one served on another (system.Life.Check, register R59).
-	Life func(paths.TeamID) error
+	// Where is where the team is served (system.Life.Where): here, over a declared route, or
+	// neither; system.ErrTeamGone for a team removed or declared and not installed (R59).
+	Where func(paths.TeamID) (system.Where, error)
+	// HostVars is the host_vars file the teamchat_teams entries are read from, named in S11's
+	// refusal.
+	HostVars string
+	// SSH runs SSHIssuer's ssh for a team served over a route.
+	SSH execx.Runner
 	// Origin is the checkout's origin URL, "" when it has none (gitx.Git.RemoteURL).
 	Origin func(ctx context.Context, dir string) (string, error)
 	// Site is the machine's declared teamchat_site, "" when undeclared.
@@ -195,20 +200,9 @@ func (a *Adder) Add(ctx context.Context, r Request) (Added, error) {
 	if err != nil {
 		return Added{}, err
 	}
-	_, found, err := a.Status(r.Team)
+	issuer, on, err := a.issuer(r.Team)
 	if err != nil {
-		return Added{}, fmt.Errorf("the status record of team %s: %w", r.Team, err)
-	}
-	if !found {
-		if a.Life == nil {
-			return Added{}, fmt.Errorf("team %s has no status record here, and whether it was removed cannot be judged: no lifecycle is wired", r.Team)
-		}
-		if err = a.Life(r.Team); err != nil {
-			return Added{}, err
-		}
-		return Added{}, fmt.Errorf("%w: team %s has no status record on this machine, so its homeserver runs on another one. "+
-			"Issue the seat there and place it here: teamchat-admin member add ... --credential password | teamchat seat place-issued --checkout %s "+
-			"(docs/agent-bus-cross-network.md, A member on another machine)", ErrNotHere, r.Team, shellword.Quote(r.Checkout))
+		return Added{}, err
 	}
 	pre, err := a.prefix(ctx, r.Checkout, r.Host)
 	if err != nil {
@@ -219,8 +213,8 @@ func (a *Adder) Add(ctx context.Context, r Request) (Added, error) {
 		return Added{}, err
 	}
 	avoid := seatParts(pool)
-	a.note("Issuing a new seat of team " + r.Team.String() + " on this machine...")
-	doc, err := a.Issuer.Issue(ctx, Issue{Team: r.Team, Prefix: pre, Avoid: avoid, HumanText: r.HumanText})
+	a.note("Issuing a new seat of team " + r.Team.String() + " " + on + "...")
+	doc, err := issuer.Issue(ctx, Issue{Team: r.Team, Prefix: pre, Avoid: avoid, HumanText: r.HumanText})
 	if err != nil {
 		return Added{}, err
 	}
@@ -246,6 +240,24 @@ func (a *Adder) Add(ctx context.Context, r Request) (Added, error) {
 	return added, nil
 }
 
+// issuer is the Issuer for where team is served, and the words for where the issue runs.
+func (a *Adder) issuer(team paths.TeamID) (Issuer, string, error) {
+	if a.Where == nil {
+		return nil, "", fmt.Errorf("where team %s is served cannot be judged: no lifecycle is wired", team)
+	}
+	where, err := a.Where(team)
+	switch {
+	case err != nil:
+		return nil, "", fmt.Errorf("where team %s is served: %w", team, err)
+	case where.Here:
+		return a.Issuer, "on this machine", nil
+	case where.Route != "":
+		return SSHIssuer{Runner: a.SSH, Route: where.Route}, "on the serving host (" + where.Route + ")", nil
+	}
+	return nil, "", fmt.Errorf("%w: team %s has no status record on this machine and host_vars does not say which machine serves it. "+
+		"Add served_by: <ssh host> to its teamchat_teams entry in %s, then run this again", ErrNotHere, team, a.HostVars)
+}
+
 // NewSeat is the launcher's add of a seat (register R5), the chooser's Teamchat.NewSeat: when a
 // team named alone has no free seat of the launcher's kind (memberType podman for ccy, host for
 // cc), a seat of that kind is added to the working directory's checkout, as `ccy-teams seats
@@ -267,7 +279,7 @@ func (a *Adder) NewSeat(getwd func() (string, error), say func(string)) func(ctx
 		adder.Note = say
 		added, err := adder.Add(ctx, Request{Team: id, Checkout: checkout, Host: memberType == "host"})
 		switch {
-		case errors.Is(err, ErrNotHere), errors.Is(err, system.ErrTeamGone):
+		case errors.Is(err, ErrNotHere), errors.Is(err, system.ErrTeamGone), errors.Is(err, ErrNoSudoRule):
 			say("ccy-teams: no new seat of " + team + " could be added here: " + err.Error() + ".")
 			return "", term.ExitConfig
 		case err != nil:
@@ -371,7 +383,7 @@ func (c *Cmd) Run(ctx context.Context, args []string) term.ExitCode {
 		return term.ExitOK
 	case errors.Is(err, errUsage):
 		return c.say(term.ExitUsage, prefix+err.Error()+". Usage: "+usageLine+". See ccy-teams --help.")
-	case errors.Is(err, ErrNotHere), errors.Is(err, system.ErrTeamGone):
+	case errors.Is(err, ErrNotHere), errors.Is(err, system.ErrTeamGone), errors.Is(err, ErrNoSudoRule):
 		return c.say(term.ExitConfig, prefix+err.Error())
 	}
 	return c.say(term.ExitFailure, prefix+err.Error())
