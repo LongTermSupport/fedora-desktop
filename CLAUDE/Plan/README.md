@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00282-v1-agent-bus-removal](00282-v1-agent-bus-removal/) - Not Started (plan written; owner decisions D1-D3 open). v1 (the agent bus) is removed from the tree and every host, executing Plan 00209 Task 6.5: prove no host runs it, move Element and Lightning to v2 names and put the v2 play in the main playbook, a removal play (purge gated by Plan 00178 Task 2.2), the ccy image without the v1 kit, then the v1 branches of `ccy-teams` rewritten and v1 deleted. The v1-to-v2 gap sweep and its review are the research; ports are listed in priority order and not tied to the deletion, drops each with a reason.
+
 - [00281-coordinator-procedure-from-field-practice](00281-coordinator-procedure-from-field-practice/) - In Progress (Tasks 1.1-1.3 done; review, CI and F44 next). The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, generic and checked by that coordinator; fedora-desktop gets its own coordinator layer.
 
 - [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (issued; the place entry is queued in meta-deploy; the owner's run and start are next). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live.
