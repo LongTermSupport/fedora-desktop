@@ -200,7 +200,7 @@ func TestParseRefusals(t *testing.T) {
 // A bare ping exits 64 listing the verbs and saying that status shows who is live (B 2.2.1).
 func TestABarePingListsTheVerbs(t *testing.T) {
 	e := usageOf(t, []string{"ping", "--to", "repo.2"})
-	for _, verb := range []string{"review", "fetch", "sync", "run-qa", "halt", "check"} {
+	for _, verb := range []string{"review", "fetch", "sync", "run-qa", "halt", "wind-down", "shut-down", "check"} {
 		if !strings.Contains(e.Message, verb) {
 			t.Errorf("%q does not list %s", e.Message, verb)
 		}

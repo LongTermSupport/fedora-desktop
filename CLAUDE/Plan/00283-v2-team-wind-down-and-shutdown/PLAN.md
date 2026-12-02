@@ -81,19 +81,21 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
 
 ### Phase 2: the protocol (needs D1, D2)
 
-- [x] ✅ **Task 2.1** (verbs, limit and authority sentences built; the protocol document's
-  section 8.1 table still to update): the new closed verbs `wind-down` and `shut-down` in
+- [x] ✅ **Task 2.1** (also in the protocol document's 8.1 and 11.1 tables): the new closed verbs `wind-down` and `shut-down` in
   `tc/proto`'s verb table (coordinator-only, no reference, answer expected), the new limit
   `wind_down_ack_timeout_s` (default 1800, bounds 60 to 7200) and each verb's fixed authority
   sentence, tests first. The mirrored tables in `internal/bus/seat/member.go` and
   `internal/pingbus/statusline/member.go` are v1's own limit set (they carry `wait_timeout_s`,
   which v2 has not), so they gain nothing.
-- [ ] ⬜ **Task 2.2**: The receiving side: the PING envelope text for each verb (what the seat is
-  told to do, in the fixed words of the verb), the answer forms (`done`, `blocked`, `nack`), and
-  the TIMEOUT notice for a seat that never answers.
-- [ ] ⬜ **Task 2.3**: The coordinator's verb: `teamchat wind-down` (and `shut-down`) that sends
-  once to every addressable member, waits for the answers under the deadline, and prints the
-  report. Both are test-first through the member engine fakes.
+- [x] ✅ **Task 2.2**: The receiving side: the PING envelope's authority sentence for each verb
+  (what the seat is told to do, in the fixed words of the verb), tested in `envelope_test.go`.
+  The answer forms (`done`, `blocked`) and the TIMEOUT notice for a seat that never answers are
+  the generic ones, driven by the verb's deadline, so they needed no change.
+- [x] ✅ **Task 2.3** (reduced): the coordinator sends the verbs with the existing
+  `teamchat ping wind-down --to <members>` (and `shut-down`), which `help ping` now lists from the
+  verb table; the answers and TIMEOUT notices are its report. A fan-out command that waits and
+  prints one line per seat is not built in teamchat: the report belongs to the owner's local entry
+  (Task 3.3), which also knows the machine-local result, so it is built once there.
 
 ### Phase 3: the machine-local step (needs D2, D3)
 
