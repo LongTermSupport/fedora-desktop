@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.97 — container 2.84.103
+
+- The image carries `helpers/agent_bus/element.py` with the new `lightning_look_from` key of an
+  `agent_bus_element_teams` entry (Plan 00276: a new team's Lightning seeded with another team's
+  look). A ccy session does not use it; the rebuild only keeps the image's copy current.
+
 ## 3.124.91 — container 2.84.100
 
 - teamchat: `questions --digest` checks every part's limits (the hour's reports, the duplicate

@@ -173,8 +173,43 @@ class TestParseProfiles(unittest.TestCase):
     def test_the_unknown_key_refusal_lists_every_key_as_go_does(self) -> None:
         with self.assertRaises(element.ElementError) as caught:
             element.parse_profiles([{"team": "team-a", "base_url": BASE_URL, "port": 8448}])
-        self.assertIn("base_url, ca_file, client, lightning_diagnostics, server_name, team",
-                      str(caught.exception))
+        self.assertIn("base_url, ca_file, client, lightning_diagnostics, lightning_look_from, "
+                      "server_name, team", str(caught.exception))
+
+    def test_lightning_look_from_names_another_lightning_team(self) -> None:
+        # Plan 00276: agent-bus-lightning seeds a new team's settings with that team's look.
+        self.assertIn("lightning_look_from", element.PROFILE_KEYS)
+        element.parse_profiles([
+            {"team": "team-b", "base_url": BASE_URL, "client": "lightning",
+             "lightning_look_from": "team-a"},
+            {"team": "team-a", "base_url": BASE_URL, "client": "lightning"},
+        ])
+
+    def test_lightning_look_from_refusals(self) -> None:
+        team_a = {"team": "team-a", "base_url": BASE_URL, "client": "lightning"}
+
+        def team_b(**overrides: object) -> dict:
+            data = {"team": "team-b", "base_url": BASE_URL, "client": "lightning"}
+            data.update(overrides)
+            return data
+
+        cases = {
+            "not a string": ([team_a, team_b(lightning_look_from=1)], "must name a team"),
+            "null": ([team_a, team_b(lightning_look_from=None)], "must name a team"),
+            "a bad name": ([team_b(lightning_look_from="Secret_Name")], "must name a team"),
+            "on element": ([team_a, team_b(client="element", lightning_look_from="team-a")],
+                           "is only for a team whose client is lightning"),
+            "itself": ([team_b(lightning_look_from="team-b")], "must name another team"),
+            "not listed": ([team_b(lightning_look_from="secret-team")],
+                           "must name a team listed for lightning"),
+            "an element team": ([{**team_a, "client": "element"}, team_b(lightning_look_from="team-a")],
+                                "must name a team listed for lightning"),
+        }
+        for name, (data, want) in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(
+                    element.ElementError, "team team-b: lightning_look_from " + want) as caught:
+                element.parse_profiles(data)
+            self.assertNotIn("ecret", str(caught.exception))
 
     def test_no_ca_file_is_none(self) -> None:
         self.assertIsNone(profile().ca_file)
