@@ -122,3 +122,26 @@ An independent review of fb468fb31 found six points; all are fixed in the commit
 
 Red: the five new and changed tests failed against the old detector's behaviour (one spelling,
 a hand list). The full output is in the commit message.
+
+## Review 2 fixes (test only, no ccy bump)
+
+The second review is `261202-review-2.md`.
+
+- **The belt test checked the wrong line.** It found the guard's test text, which since
+  3.124.168 also appears inside the flag refusal. `beltProblem` now anchors on the guard as
+  its own top-level line, `if [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]; then`.
+  `TestABeltMovedPastTheFirstQuestionGoesRed` moves that block after
+  `check_ccy_gitignore_safety` in a copy of the launcher and must see it refused.
+
+- **The scanner judged a whole line, not the mention.** `shellQuoting` reads the text before a
+  mention as the shell would:
+
+  - a comment begins only at a `#` outside quotes, at the start of the line or after a blank;
+  - a message is a mention inside a still-open double-quoted string that `print_error` opened.
+
+  Two fixtures prove each case is now unread: a mention after a quoted `" # "`, and one after
+  a closed `print_error` message.
+
+Red: the three new checks failed against the old code (the guard moved past the first question
+passed; both fixtures were read as a comment and a message). Green: the selfcall tests and the
+belt test pass (44 calls, 5 forms, 27 files); `go vet` with the project rules is clean.

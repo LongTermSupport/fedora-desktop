@@ -101,13 +101,42 @@ func scanFront(text string) frontScan {
 }
 
 // frontForm is the form of the mention at i in line, and the flag of a call; "" when unread.
+// shellQuoting reads the text before a mention as the shell would, as far as this scan needs:
+// whether a comment began in it (a # outside quotes, at the start or after a blank), and where
+// the double-quoted string the mention sits in opened (-1 when it sits in none).
+func shellQuoting(before string) (comment bool, open int) {
+	open = -1
+	single := false
+	for k := 0; k < len(before); k++ {
+		c := before[k]
+		switch {
+		case single:
+			single = c != '\''
+		case open >= 0 && c == '\\':
+			k++
+		case open >= 0:
+			if c == '"' {
+				open = -1
+			}
+		case c == '\'':
+			single = true
+		case c == '"':
+			open = k
+		case c == '#' && (k == 0 || before[k-1] == ' ' || before[k-1] == '\t'):
+			return true, -1
+		}
+	}
+	return false, open
+}
+
 func frontForm(line string, i int) (form, flag string) {
 	before := line[:i]
-	if strings.HasPrefix(strings.TrimSpace(line), "#") || strings.Contains(before, " # ") {
+	comment, open := shellQuoting(before)
+	if comment {
 		return "comment", ""
 	}
 	if !strings.HasSuffix(before, `"`) {
-		if strings.Contains(before, `print_error "`) {
+		if open >= 0 && strings.HasSuffix(before[:open], "print_error ") {
 			return "message", ""
 		}
 		return "", ""
@@ -168,10 +197,12 @@ if [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]; then
 
 func TestScanFrontRefusesAFormItCannotRead(t *testing.T) {
 	for name, text := range map[string]string{
-		"through a variable":   "front=\"$SCRIPT_DIR/claude-yolo\"\n\"$front\" --checkout-files \"$PWD\" gitignore\n",
-		"a flag not a literal": "\"$SCRIPT_DIR/claude-yolo\" \"$flag\" \"$PWD\"\n",
-		"unquoted":             "$SCRIPT_DIR/claude-yolo --checkout-files \"$PWD\" gitignore\n",
-		"braced, in a test":    "[ -x \"${SCRIPT_DIR}/claude-yolo\" ] || exit 1\n",
+		"through a variable":                 "front=\"$SCRIPT_DIR/claude-yolo\"\n\"$front\" --checkout-files \"$PWD\" gitignore\n",
+		"a flag not a literal":               "\"$SCRIPT_DIR/claude-yolo\" \"$flag\" \"$PWD\"\n",
+		"unquoted":                           "$SCRIPT_DIR/claude-yolo --checkout-files \"$PWD\" gitignore\n",
+		"braced, in a test":                  "[ -x \"${SCRIPT_DIR}/claude-yolo\" ] || exit 1\n",
+		"after a quoted hash":                "echo \" # \" \"$SCRIPT_DIR/claude-yolo\"\n",
+		"after a closed print_error message": "print_error \"x\"; $SCRIPT_DIR/claude-yolo --checkout-files .\n",
 	} {
 		if s := scanFront(text); len(s.unread) != 1 {
 			t.Errorf("%s: unread %q, want the one mention", name, s.unread)
@@ -266,21 +297,62 @@ func TestEveryFrontCallUsesARefusedFlag(t *testing.T) {
 // The belt: whatever the flag, the bash refuses to run when its sibling claude-yolo is itself,
 // before its first question to the front.
 func TestTheBashRefusesToBeItsOwnFront(t *testing.T) {
+	if why := beltProblem(checkoutFile(t, launcherRel)); why != "" {
+		t.Fatal(why)
+	}
+}
+
+// The belt test judges the guard line itself, not the copy of its test inside the flag
+// refusal: moved after check_ccy_gitignore_safety, the guard is refused.
+func TestABeltMovedPastTheFirstQuestionGoesRed(t *testing.T) {
 	launcher := checkoutFile(t, launcherRel)
-	guard := strings.Index(launcher, `[ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]`)
+	start := strings.Index(launcher, beltLine)
+	if start < 0 {
+		t.Fatal("the launcher has no guard line")
+	}
+	end := strings.Index(launcher[start:], "\nfi\n")
+	if end < 0 {
+		t.Fatal("the guard has no closing fi")
+	}
+	block := launcher[start+1 : start+end+len("\nfi\n")]
+	without := launcher[:start+1] + launcher[start+end+len("\nfi\n"):]
+	ask := strings.Index(without, gitignoreCheck)
+	if ask < 0 {
+		t.Fatal("the launcher has no check_ccy_gitignore_safety call")
+	}
+	moved := without[:ask+len(gitignoreCheck)] + block + without[ask+len(gitignoreCheck):]
+	if beltProblem(moved) == "" {
+		t.Fatal("a guard moved after check_ccy_gitignore_safety passed the belt test")
+	}
+}
+
+const (
+	beltLine       = "\nif [ \"$SCRIPT_DIR/claude-yolo\" -ef \"${BASH_SOURCE[0]}\" ]; then\n"
+	gitignoreCheck = "\ncheck_ccy_gitignore_safety || exit 1\n"
+)
+
+// beltProblem is why the launcher's top-level guard (its own line, at column 0) does not come
+// before its first question to the front and before check_ccy_gitignore_safety, or "".
+func beltProblem(launcher string) string {
+	guard := strings.Index(launcher, beltLine)
 	if guard < 0 {
-		t.Fatal("the launcher has no refusal to run as its own front")
+		return "the launcher has no top-level refusal to run as its own front"
 	}
 	first := frontCall.FindStringIndex(launcher)
 	if first == nil {
-		t.Fatal("no call of the front was found")
+		return "no call of the front was found"
 	}
 	if guard > first[0] {
-		t.Fatal("the refusal to run as its own front comes after the first call of the front")
+		return "the refusal to run as its own front comes after the first call of the front"
 	}
-	if g := strings.Index(launcher, "\ncheck_ccy_gitignore_safety "); g >= 0 && guard > g {
-		t.Fatal("the refusal to run as its own front comes after check_ccy_gitignore_safety, which asks the front")
+	g := strings.Index(launcher, gitignoreCheck)
+	if g < 0 {
+		return "the launcher has no check_ccy_gitignore_safety call"
 	}
+	if guard > g {
+		return "the refusal to run as its own front comes after check_ccy_gitignore_safety, which asks the front"
+	}
+	return ""
 }
 
 // packageConsts are the string constants of this package's non-test files, by name.
