@@ -210,10 +210,25 @@ olt_repeat_sign_in() {
         return 0
     fi
     olt_say "" "==> the sign-in steps of the last deploy that passed (its output: ${output}):" ""
-    if ! grep -q 'NEXT, by hand' "${output}"; then
-        olt_say "    (it has no 'NEXT, by hand' line, so nothing is repeated here: read the end of that file)"
+    olt_sign_in_steps "${output}"
+}
+
+# The owner's steps from a saved owner-lightning.bash output: from its 'NEXT, by hand' line to
+# the end (its WHAT YOU DO NOW box), then this plan's box; or where to read them.
+olt_sign_in_steps() {
+    if ! grep -q 'NEXT, by hand' "$1"; then
+        olt_say "    the sign-in steps are at the end of $1 (it has no 'NEXT, by hand' line)"
         return 0
     fi
-    awk '/NEXT, by hand/ { on = 1 } on { print }' "${output}" || return 1
+    awk '/NEXT, by hand/ { on = 1 } on { print }' "$1" || return 1
     olt_sign_in_box
+}
+
+# deploy.bash under meta-deploy: the steps go to meta-deploy's owner-steps directory too, which
+# its summary prints last, after every other unit's output.
+olt_hand_steps_to_meta_deploy() {
+    if [[ -z "${META_DEPLOY_OWNER_STEPS:-}" ]]; then
+        return 0
+    fi
+    olt_sign_in_steps "$1" >"${META_DEPLOY_OWNER_STEPS}/00277-owner-lightning-sign-in.txt" 2>&1 || return 1
 }

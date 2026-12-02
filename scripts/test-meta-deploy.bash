@@ -156,6 +156,19 @@ stdinSeen="no unit read stdin"
 [[ "${out}" == *"UNIT READ"* ]] && stdinSeen="a unit read meta-deploy's stdin"
 check "a unit's stdin is /dev/null: a read ends at once (script and plan deploy)" "0 no unit read stdin" "UNIT GOT EOF" "${status} ${stdinSeen}" "${out}"
 
+# A unit's steps for the owner (a sign-in, say) are printed after the summary, not buried under
+# the units that ran after it: the unit writes them into META_DEPLOY_OWNER_STEPS.
+mkdir -p "${SCRATCH}/CLAUDE/Plan/00007-steps"
+printf '#!/usr/bin/env bash\necho "OWNER STEP: sign in" >"%s/00007.txt"\n' "\${META_DEPLOY_OWNER_STEPS}" \
+    >"${SCRATCH}/CLAUDE/Plan/00007-steps/deploy.bash"
+chmod +x "${SCRATCH}/CLAUDE/Plan/00007-steps/deploy.bash"
+printf '00007-steps\n00003-triage\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
+out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+status=$?
+stepsAfter="the owner's steps are not after the summary"
+[[ "${out##*Summary}" == *"OWNER STEP: sign in"* ]] && stepsAfter="the owner's steps follow the summary"
+check "a unit's owner steps are printed after the summary" "0 the owner's steps follow the summary" "" "${status} ${stepsAfter}" "${out}"
+
 rm -f "${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
 out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" --list 2>&1)"
 check "missing list file is fatal" 1 "meta-deploy.list" "$?" "${out}"

@@ -42,9 +42,7 @@ PLAN_ROOT="${scriptDir}"
 # lines as the description of the entry below, blank lines ignored. That file explains the
 # entry kinds and the standing rule for what belongs in it. Changing the queue never touches
 # this script, which is on the bash-limits ratchet.
-LIST_FILE="${PLAN_ROOT}/meta-deploy.list"
-
-LIST_ONLY=0
+LIST_FILE="${PLAN_ROOT}/meta-deploy.list" LIST_ONLY=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -114,13 +112,12 @@ fi
 # exported so a plan script's plan_confirm answers itself, and every unit runs with stdin from
 # /dev/null, so a question reads end of input at once instead of holding the batch. sudo's
 # password prompt opens the terminal itself.
-export PLAN_ASSUME_YES=1
 # A playbook entry runs through run.bash, which offers to file a GitHub issue when a play
 # fails. That question would hold the batch (and its summary) until someone answered it;
 # the failure is in the unit's log and the summary instead. RUN_BASH_HEADLESS=0 keeps run.bash in
 # its desktop mode: a RUN_BASH_* variable with stdin not a terminal would otherwise switch it to
 # headless provisioning, which reads a different configuration.
-export RUN_BASH_OFFER_ISSUE=0 RUN_BASH_HEADLESS=0
+export PLAN_ASSUME_YES=1 RUN_BASH_OFFER_ISSUE=0 RUN_BASH_HEADLESS=0
 
 # --- run ---------------------------------------------------------------------
 # Most plan scripts write their own run log, but not all: 00099's acceptance.bash
@@ -131,8 +128,13 @@ export RUN_BASH_OFFER_ISSUE=0 RUN_BASH_HEADLESS=0
 # `cmd | tee` and NOT `> >(tee …)`: the shell waits for every member of a pipeline, but it
 # cannot wait on a process substitution, so the latter loses the last chunk — reliably the
 # part naming what failed. That is the whole subject of Plan 00130.
+#
+# A unit that leaves the owner something to do by hand (a sign-in, say) writes it as a .txt
+# file into META_DEPLOY_OWNER_STEPS; the summary prints those files last, so the steps are not
+# buried under the units that ran after it.
 CAPTURE_DIR="${repoRoot}/untracked/plan-runs/_meta-deploy/$(date +%Y%m%d-%H%M%S)"
-mkdir -p "${CAPTURE_DIR}"
+export META_DEPLOY_OWNER_STEPS="${CAPTURE_DIR}/owner-steps"
+mkdir -p "${META_DEPLOY_OWNER_STEPS}"
 printf 'capturing each unit to %s\n\n' "${CAPTURE_DIR}"
 
 RESULTS=()
@@ -271,6 +273,7 @@ closing="all ${#RESULTS[@]} unit(s) passed."
     printf '==============================================================\n'
     printf '%s\n' "${RESULTS[@]}"
     printf '\n%s\n' "${closing}"
+    find "${META_DEPLOY_OWNER_STEPS}" -type f -name '*.txt' -exec cat {} +
 } | tee "${CAPTURE_DIR}/summary.txt"
 
 # A batch is only useful if a failure anywhere is visible in the exit status. The count is
