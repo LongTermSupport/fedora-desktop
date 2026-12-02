@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00278-v1-teams-full-removal](00278-v1-teams-full-removal/) - Not Started (after #478). The owner's full removal of v1 (pingbus / agent-bus) teams everywhere: v2 stops needing v1 first, a second history export the owner reads, then the laptop's v1 teams, the v1 software and plays, and the retired v2 teams; proof is the five surveys finding nothing. Takes over Plan 00209 Task 6.5.
+
 - [00277-owner-lightning-team-account](00277-owner-lightning-team-account/) - In Progress (queued first in meta-deploy). Runs the team-admin checkout's `owner-lightning.bash` for the `fedora-desktop` team on the owner's laptop, so the owner gets a Lightning account for this repository's agent team; the run ends on the sign-in steps.
 
 - [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (queued in meta-deploy; the host run is next). Builds upstream Lightning main at a commit with the thread-freeze fix and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build, until a Flathub release carries the fix.
