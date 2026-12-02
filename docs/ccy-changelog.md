@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.280 — container 2.84.280
+
+- The landing of 3.124.275 (Plan 00269) and 3.124.263 (F44) together; no change of its own. The
+  image carries both sides' changes, so it is rebuilt.
+
 ## 3.124.275 — container 2.84.275
 
 - The landing of 3.124.201 (Plan 00269) and 3.124.260 (F44) together; no change of its own. The
@@ -36,6 +41,26 @@ Two version numbers move independently — see
   host alias, beside `team` and `state` only (Plan 00269). ccy-teams' team lifecycle reads it as
   a team whose seats can be taken there; the teamchat play installs nothing for it; the
   private-name guard pins the alias. The number leaves room for the lines in flight.
+
+## 3.124.263 — container 2.84.260
+
+- A restore runs a ccy session supervised where its record says `--supervise`, else where its
+  checkout ships the supervisor (3.124.99), and `registry.Supervised` alone holds that rule: the
+  restore manifest's `supervised=` and `ccy-teams restart`'s in-place check follow it, so a session
+  in a checkout with no supervisor is no longer taken for a supervised one and its restart is
+  refused in words that name the cause. A checkout where `.claude` or `.claude/ccy` is a file ships
+  no supervisor; a checkout that is itself no directory stays an error. A restore keeps a session
+  that already runs even when its checkout cannot be looked in (its `supervised=` is no, and a note
+  says why). The bash `ccy_registry_supervised`, which only its parity checks called, is removed
+  (lts-agentic-ccy#64). The image is unchanged.
+
+## 3.124.261 — container 2.84.260
+
+- `ccy-teams` shows a teamchat (v2) team on a machine that runs only some of its seats: the team
+  and its seats are read from the ccy session records (lts-agentic-ccy#65). A v1-only verb
+  (`restart`, `wind-down`) given such a team gives the v2 refusal, which names what reaches it
+  (`ccy-teams shutdown <team>` and `ccy-sessions wind-down`). `ccy-teams --list` and `--graph` now
+  read the sessions on a machine with no team at all. The image is unchanged.
 
 ## 3.124.260 (F44) — container 2.84.260
 

@@ -631,6 +631,8 @@ func TestCollectWithNoTeamsHasNoRows(t *testing.T) {
 	h.WriteHostVars(t, "")
 	h.OnDeclare("status", "")
 	h.On("systemctl list-units", "", 0)
+	h.On("tmux -L ccy list-sessions", "", 0)
+	h.OnNotARepository()
 	s, err := h.c.Collect(t.Context())
 	if err != nil || len(s.Rows) != 0 {
 		t.Fatalf("rows %v err %v", s.Rows, err)
