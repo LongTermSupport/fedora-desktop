@@ -43,8 +43,8 @@
 # Its description says which changed plays the agent expects it to pick up and why.
 #
 # NO ENTRY PROMPTS THE OWNER ("meta should not be interactive"): a script that asks for names,
-# a password, a choice or a yes/no is run by hand, never queued. Every unit runs with stdin from
-# /dev/null, so a prompt fails at once (CLAUDE/AgentNotes.md). A done entry leaves the list.
+# a password, a choice or a yes/no is run by hand, never queued. What a prompt does under
+# meta-deploy is in CLAUDE/AgentNotes.md (meta-deploy section). A done entry leaves the list.
 #
 # A line starting with # is a comment and is the description of the entry below it: it is how
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
