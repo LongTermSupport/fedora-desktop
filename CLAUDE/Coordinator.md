@@ -1,0 +1,132 @@
+# Coordinator: fedora-desktop's project layer
+
+Read this after the `teamchat:coordinator` skill, which holds the standard procedure; this file
+holds only what is particular to fedora-desktop and never restates the skill. Where the two
+differ, this file wins for this repository. Each rule below lives in the topic file it links to;
+this file says which of them a coordinator acts on, and where.
+
+## The human, and their register
+
+- **The owner.** In every tracked file, journal and commit message they are "the owner", never a
+  name: this is a public repository
+  ([CLAUDE.md, Public Repository](../CLAUDE.md#public-repository--never-commit-secrets)).
+- **Their register is the tracked docs**, not a separate file: the hard rules in `CLAUDE.md`, and
+  the entries headed "Standing rule from the owner" in [AgentNotes.md](AgentNotes.md). Read both
+  each session.
+- **A new standing rule** goes into the topic file that owns its subject (the
+  [CLAUDE.md topic index](../CLAUDE.md#claude-topic-files-index)), or into AgentNotes' Working
+  Practices when none does, in the same commit as the work it changes or on its own. Write it as
+  the existing entries are written: the rule, the owner's words quoted with the day they said it
+  ("Owner, 2 Dec: ..."), and the plan or issue that delivers it. Never a room id, an event id or
+  a seat handle as the source.
+- **At the terminal** the owner answers by dictation: questions go in the chat text, in one
+  numbered batch, never through the question tool
+  ([AgentNotes](AgentNotes.md#questions-for-the-owner-go-in-the-chat-in-one-batch-then-stop)).
+- **Standing authorisations** (no need to ask): dispatching sub-agents, the `qa-reviewer` included
+  ([AgentNotes](AgentNotes.md#sub-agents-are-pre-authorised--dispatch-them-do-not-ask)); a plain
+  push of a work or `ci/` branch ([CLAUDE.md, Always Push](../CLAUDE.md#always-push--github-is-the-backup));
+  the watch list's issue and plan filing ([Watchlist.md](Watchlist.md)). The daemon's record of
+  them is `standing_authorisations` in `.claude/hooks-daemon.yaml`.
+- **Always the owner's, never an agent's:** a force-push, a release or tag
+  ([Release.md](Release.md)), deleting a remote branch not merged into F44, merging a pull
+  request the unattended worker opened
+  ([AgentNotes](AgentNotes.md#worker-prs-are-merged-from-the-owners-desktop-session-never-by-the-worker)),
+  and leaving a known defect unfixed or narrowing a QA rule (Defence Before Fix, `CLAUDE.md`).
+
+## The seats
+
+Described by role and kind; `teamchat status` shows who holds each now.
+
+- **The coordinator**: a ccy container seat on a dev machine. Like every container session it
+  edits and commits only: no Ansible, no host changes
+  ([ContainerRules.md](ContainerRules.md)).
+- **Container worker seats** (ccy): all development work, in any repository: code, tests,
+  branches, pull requests, even for a defect that only shows on the host. No host reach.
+- **The host seat** (on the owner's desktop or laptop host): triage and deployment only. It runs
+  `meta-deploy.bash`, host checks and read-only probes, and never dev work
+  ([AgentNotes](AgentNotes.md#meta-deploybash-is-how-host-runs-reach-the-owner--keep-its-list-exact)).
+  It alone reaches the host, and it never looks at the owner's screen
+  ([AgentNotes](AgentNotes.md#never-look-at-the-owners-desktop--no-screenshots-no-windows-unless-asked)).
+  It goes offline with its machine; meta-deploy runs then wait for it. The owner is asked to run
+  meta only when no host seat is on the team.
+- **Denied to every seat in this repository**: what the hooks daemon blocks (the rule table in
+  `CLAUDE.md`), among them reading the vault password file or any secret file by any route, `sed`,
+  pipes into `head` or `tail`, stash, amend, `reset --hard`, `checkout --`, `clean -f` and force
+  pushes. A brief that needs one of these is reshaped before it is sent.
+- **An offline seat blocks nothing**; work that needs it waits, and nothing else does
+  ([AgentNotes](AgentNotes.md#an-offline-team-member-never-blocks-anything)).
+- **Seat records** (declaration, issuing, placing) are held in the administering estate's
+  repository today, not here; the seat and team verbs meant to replace its scripts are tracked
+  in issue #416. A seat request (the skill's section 10) goes to the seat issuer there.
+
+## Where work goes
+
+- **Tracking**: a plan in `CLAUDE/Plan/`, made with `CLAUDE/Plan/mkplan.bash`
+  ([PlanWorkflow.md](PlanWorkflow.md)); its narrative in `JOURNAL/`, written only by
+  `mkplan.bash --journal` ([PlanJournalling.md](PlanJournalling.md)); a dispatched agent's full
+  report in the plan's `subagent-reports/`, committed. A defined, self-contained item is a GitHub
+  issue in this repository, its body scrubbed first
+  ([AgentNotes](AgentNotes.md#scrub-identifiers-before-posting-to-any-publicexternal-surface)).
+  A fault in this repository's own tooling is logged the moment it is met (Dogfood, `CLAUDE.md`).
+- **Host runs** go into `CLAUDE/Plan/meta-deploy.list` in the same commit, and the host seat is
+  asked to run `./CLAUDE/Plan/meta-deploy.bash`, naming what it will do and asking for the
+  summary's PASS and FAIL lines. Never a list of commands, never an interactive step, and the
+  list is pruned from that reply (the AgentNotes meta-deploy rule above).
+- **Sub-agents** run in their own worktree (`isolation: "worktree"`, or a detached
+  `git worktree add` under `untracked/`), never as a named in-process teammate and never in the
+  main checkout.
+- **Reaching F44**: a work commit goes to a `ci/<topic>` branch created at F44's tip, CI runs the
+  diff gate, and the coordinator then pushes that same commit to F44, where the full suite runs
+  and a red run is fixed forward
+  ([QA.md, push-without-qa-verdict](QA.md#push-without-qa-verdict)). Workers push their `ci/`
+  branch and never F44. A plan is marked Complete only after the `qa-reviewer` agent has passed
+  it ([QA.md](QA.md#the-qa-reviewer-agent--required-before-marking-a-plan-complete)).
+- **Branch clean-up at every checkpoint**, in the order and with the limits in
+  [Worktree.md](Worktree.md#what-filled-the-cap-and-the-rule-against-each-cause):
+  `branch-sweep`, `worktree-reap --reap --reap-branches`, then `branch-sweep --clean`. A bulk
+  delete of remote branches is built only by `scripts/branch-delete-list.bash`
+  ([QA.md, Branch hygiene](QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
+
+## Brief rules
+
+Every dispatch carries this block verbatim, with the plan folder, worktree name and report path
+filled in:
+
+```text
+PUBLIC REPOSITORY: nothing install-specific in tracked files, commits or journals: no
+hostnames, usernames, paths, room or event ids, person names, and no team name but
+fedora-desktop. Seats by role and kind, never by handle. The human is "the owner".
+Never read the vault password file or any secret file, by any route.
+No sed (not even sed -n). No pipes to head or tail. No /tmp paths (scratch is
+untracked/scratch/). No git stash, amend, reset --hard, checkout --, clean -f or force push.
+Work in your own worktree (git worktree add --detach untracked/<name> origin/F44); never
+edit or commit in the main checkout. Foreground commands short; long ones in the background.
+A defect is fixed by Defence Before Fix; a fault in this repository's tooling is fixed or logged.
+Before committing: ./scripts/qa-changed.bash (never qa-all). Push after every commit:
+git push origin origin/F44:refs/heads/ci/<topic>, then git push origin HEAD:refs/heads/ci/<topic>.
+Never push F44. Commit messages end with the Co-Authored-By line; issue refs are non-closing
+("Addresses #N").
+Journal only with ./CLAUDE/Plan/mkplan.bash --journal <plan> <category> <body-file>, the body
+under untracked/scratch/. Full report to <plan>/subagent-reports/<yymmdd>-<topic>.md,
+committed; reply in under 1500 characters with the commit, the QA and review verdicts.
+Leave the worktree in place; the coordinator reaps it.
+```
+
+## Hazards
+
+- **The main checkout is shared** by every lane and is often dirty with their work: never edit,
+  stage or commit there.
+- **A meta-deploy run in progress**: the containers work in the host's own checkout, so a commit
+  or an edit to a tracked file during a run changes what the run is testing. Keep work under
+  `untracked/` until its summary appears
+  ([AgentNotes](AgentNotes.md#meta-deploybash-is-how-host-runs-reach-the-owner--keep-its-list-exact)).
+- **QA runs one at a time** across every checkout and container: a second run queues behind the
+  first ([QA.md](QA.md#qa-runs-one-at-a-time-the-qa-lock-and-low-priority)). Workers run
+  `qa-changed.bash` only.
+- **The release lines (F44, F43, F44-arm, F42) are never a clean-up candidate**: the owner's
+  account bypasses their protection, so nothing on the forge stops a wrong delete
+  ([QA.md, Branch hygiene](QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
+- **A disruptive fix (a logout, a reboot, a container restart) is never automated**, not even
+  behind an opt-in flag: it is reported to the owner
+  ([AgentNotes](AgentNotes.md#a-confirmed-no-reboot-free-fix-exists-finding-must-be-reported-never-routed-around)).
+- **The agent bus v1 takes bug fixes only**; a new bus feature goes to v2.
