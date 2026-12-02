@@ -33,7 +33,11 @@ func (s *sess) budget(j *judged, v *proto.Verdict) (dropped string, heldBack boo
 		return "", false
 	}
 	if at > v.NotBefore {
-		v.NotBefore, v.HeldWhy = at, proto.ReasonBudget
+		// A forge hold keeps its reason (Plan 00267 Task 3.2): the item is rechecked, later.
+		v.NotBefore = at
+		if !proto.ForgeHeld(v.HeldWhy) {
+			v.HeldWhy = proto.ReasonBudget
+		}
 	}
 	if j.batch.HeldBack == nil {
 		j.batch.HeldBack = map[string]int64{}

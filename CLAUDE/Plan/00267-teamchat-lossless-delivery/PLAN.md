@@ -99,11 +99,20 @@ file and line.
   review, `261202-phase3c-qa-review.md`, findings 1-5).
   `wiring/e2e_overflow_test.go` drives the overflow through the real judge and store write
   (finding 4).
-- [ ] 🔄 **Task 3.2**: A transient forge failure retries to a deadline. A stale item on replay is
+- [x] ✅ **Task 3.2**: A transient forge failure retries to a deadline. A stale item on replay is
   delivered marked late with its send time; a waiting-only verb whose sender gave up bounces
-  `expired`. Done: the stale half (`Judge.Replayed`, `Verdict.Late`, pending's `late`, the
-  entry's `late:` line; a ping whose verb expects an answer bounces `expired`). Left: the forge
-  retry.
+  `expired`. The stale half: `Judge.Replayed`, `Verdict.Late`, pending's `late`, the entry's
+  `late:` line; a ping whose verb expects an answer bounces `expired`. The forge retry (design
+  A): teamsync's `forgeCheck` holds a transiently answered item (`held_why` `unresolved` or
+  `forge-rate`, `not_before` from `proto.ForgeRetry`: its age, 30 s to 10 min, no later than
+  an hour from its send or a ping's answer deadline; past the deadline a drop as before); the
+  budget keeps the forge reason. The engine re-fetches a forge-held item when it falls due
+  (`Team.Refetch`, which asks the forge again), never shows it before (delivery, `recv`), and
+  settles the recheck in `forgeRecheck`: proven clears the hold, transient holds again, a drop
+  goes into the ledger with its bounce (`forgeDrop`, through `dropWriter`). Found on the way and
+  fixed: a delivery showed an item a limit held to a later time beside one that fell due first
+  (`deliveryItems` read no time, red journalled); `Refetch` judged a restored item stale past
+  its age, so it now judges as replayed (delivered late).
 
 ### Phase 4: receipts at each point (C2)
 
@@ -238,7 +247,16 @@ planned, not built; this phase builds it here and closes that task.
     retry holds the floor back for every later item, so a restart re-reads and re-judges all of
     them, and the list must survive a restart to keep its deadline.
 - **`recv` reads a held item before its time.** The limits keep pushed deliveries from flooding
-  a session, and `recv` is the session pulling the item itself.
+  a session, and `recv` is the session pulling the item itself. A forge-held item is the
+  exception: `recv` neither shows nor rechecks it before its time (Task 3.2).
+- **Task 3.2's forge hold, as built (open for the owner).** (a) A forge-held answer settles no
+  own ping while held, and a later proof does not settle it either, so that ping may time out
+  though answered; the alternative is to carry the answer through the hold. (b) A recheck's drop
+  is in the ledger and bounced but not counted in status's `dropped_by` (a restored item's
+  rejudged drop is not counted either; Phase 5's status). (c) The `held back:` line still names
+  the flood limit only; a forge hold is named in link.log (`held <id> for a forge recheck`), and
+  Phase 5's status is where it would show. (d) The deadline runs from the item's send, so an
+  item first read more than an hour after its send, transient, drops at once.
 
 ## Success Criteria
 

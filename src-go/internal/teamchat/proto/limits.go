@@ -114,6 +114,35 @@ func HoldBound(v Verdict, l Limits, nowMs int64) (int64, string) {
 	return latest, ReasonRate
 }
 
+// ForgeRetryMinMs and ForgeRetryMaxMs bound the wait before a transient forge answer is asked
+// again (Plan 00267 Task 3.2): the item's age, so the waits grow as the forge stays unsure.
+const (
+	ForgeRetryMinMs = 30_000
+	ForgeRetryMaxMs = 600_000
+)
+
+// ForgeHeld is whether reason is a transient forge answer, `unresolved` or `forge-rate`, which
+// holds an item for a recheck rather than dropping it (Plan 00267 Task 3.2).
+func ForgeHeld(reason string) bool { return reason == ReasonUnresolved || reason == ReasonForgeRate }
+
+// ForgeRetry is when v, whose forge check answered transiently at nowMs, is asked again: after
+// its age, within ForgeRetryMinMs and ForgeRetryMaxMs, and no later than its deadline,
+// HoldHorizonMs from its send or a ping's answer deadline when sooner. False from the deadline
+// on: the item is then dropped with the forge's reason, and its sender bounced.
+func ForgeRetry(v Verdict, l Limits, nowMs int64) (int64, bool) {
+	deadline := v.Event.OriginTs + HoldHorizonMs
+	if v.Content.Key == KeyPing {
+		if d, ok := PingDeadlineMs(v.Event.OriginTs, v.Content.Ping.Verb, l); ok && d < deadline {
+			deadline = d
+		}
+	}
+	if nowMs >= deadline {
+		return 0, false
+	}
+	wait := min(max(nowMs-v.Event.OriginTs, ForgeRetryMinMs), ForgeRetryMaxMs)
+	return min(nowMs+wait, deadline), true
+}
+
 // ForgeChecksPerSender is a sender's uncached receive checks per ReceiveWindowMs, past which its
 // pings drop unresolved with no request: one of the member's own bounds on forge requests
 // (n3d-D31), not a roster limit.

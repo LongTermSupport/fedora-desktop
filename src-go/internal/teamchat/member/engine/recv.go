@@ -71,8 +71,12 @@ func eligible(h *held, only *paths.TeamID) bool {
 	return !h.removed && !h.refused && h.store != nil && (only == nil || *only == h.id)
 }
 
+// plan is a recv's candidates. An item held for a forge recheck (Plan 00267 Task 3.2) is not
+// one before its time, and from its time it is re-fetched, which asks the forge again; render
+// shows it only once a recheck cleared the hold.
 func (e *Engine) plan(only *paths.TeamID) plan {
 	p := plan{teams: map[paths.TeamID]team.Team{}}
+	wallMS := e.cfg.Clock.WallMS()
 	for _, id := range e.order() {
 		h := e.teams[id]
 		if !eligible(h, only) {
@@ -80,10 +84,11 @@ func (e *Engine) plan(only *paths.TeamID) plan {
 		}
 		p.teams[id] = h.team
 		for _, it := range h.store.Pending {
-			if it.Handed != nil {
+			if it.Handed != nil || it.ForgeHeld() && it.NotBefore > wallMS {
 				continue
 			}
 			_, known := h.content[it.ID]
+			known = known && !it.ForgeHeld()
 			p.cands = append(p.cands, candidate{team: id, id: it.ID, room: it.Room, sent: it.SentMS, fetch: needsContent(it) && !known})
 		}
 	}
@@ -152,7 +157,7 @@ func rosters(teams map[paths.TeamID]team.Team) map[paths.TeamID]namer {
 // sent.
 func (e *Engine) handOut(p plan, got map[key]fetched, names map[paths.TeamID]namer, ack string) handout {
 	c := copies{e: e, stores: map[paths.TeamID]*state.Store{}, raised: map[paths.TeamID]state.Floor{}}
-	e.rejudgeAll(got, &c)
+	e.rejudgeAll(got, names, &c)
 	chosen, recs := e.choose(p, names, ack, &c)
 	failed := e.commit(c.stores)
 	for id, floor := range c.raised {
@@ -197,8 +202,10 @@ func (c *copies) of(h *held) *state.Store {
 }
 
 // rejudgeAll keeps each re-fetched item's verdict in memory, or drops the item from its copy:
-// one that no longer passes, and one the server will never serve again (team.ErrItemGone).
-func (e *Engine) rejudgeAll(got map[key]fetched, c *copies) {
+// one that no longer passes, and one the server will never serve again (team.ErrItemGone). An
+// item held for a forge recheck is settled by recheck; names are the teams' rosters, read off
+// the state goroutine.
+func (e *Engine) rejudgeAll(got map[key]fetched, names map[paths.TeamID]namer, c *copies) {
 	for k, f := range got {
 		h := e.teams[k.team]
 		gone := errors.Is(f.err, team.ErrItemGone)
@@ -209,6 +216,9 @@ func (e *Engine) rejudgeAll(got map[key]fetched, c *copies) {
 		if gone {
 			why = "it can no longer be fetched (" + f.err.Error() + ")"
 		} else {
+			if e.forgeRecheck(h, k.id, f.v, names[k.team], c) {
+				continue
+			}
 			why = e.rejudge(h, k.id, f.v)
 		}
 		if why == "" {
@@ -275,7 +285,7 @@ func (e *Engine) render(cand candidate, names map[paths.TeamID]namer, c *copies)
 		return nil, 0, nil, false
 	}
 	i := slices.IndexFunc(s.Pending, func(it state.Pending) bool { return it.ID == cand.id && it.Handed == nil })
-	if i < 0 {
+	if i < 0 || s.Pending[i].ForgeHeld() {
 		return nil, 0, nil, false
 	}
 	v, known := h.content[cand.id]

@@ -32,7 +32,8 @@ func TestAHeldItemRoundTrips(t *testing.T) {
 	if !got.Pending[0].Late || got.Pending[2].Late {
 		t.Fatalf("late read back %v %v", got.Pending[0].Late, got.Pending[2].Late)
 	}
-	for _, why := range []string{proto.ReasonRate, proto.ReasonBudget} {
+	// Task 3.2: a transient forge answer holds the item for a recheck, as a limit does.
+	for _, why := range []string{proto.ReasonRate, proto.ReasonBudget, proto.ReasonUnresolved, proto.ReasonForgeRate} {
 		heldPing(&s, why, 99)
 		data, err = s.encode()
 		check(t, err)
@@ -49,6 +50,7 @@ func TestAHeldItemsRules(t *testing.T) {
 		"a time, no reason":    func(s *Store) { heldPing(s, "", 99) },
 		"a reason, no time":    func(s *Store) { heldPing(s, proto.ReasonRate, 0) },
 		"a reason not a limit": func(s *Store) { heldPing(s, proto.ReasonAbsent, 99) },
+		"a forge drop held":    func(s *Store) { heldPing(s, proto.ReasonProvenance, 99) },
 		"a bad time":           func(s *Store) { heldPing(s, proto.ReasonRate, -1) },
 		"a HUMAN item held":    func(s *Store) { s.Pending[0].NotBefore, s.Pending[0].HeldWhy = 99, proto.ReasonRate },
 		"a TIMEOUT held":       func(s *Store) { s.Pending[1].NotBefore, s.Pending[1].HeldWhy = 99, proto.ReasonBudget },

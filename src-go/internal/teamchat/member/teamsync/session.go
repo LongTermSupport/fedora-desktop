@@ -780,7 +780,7 @@ func (s *sess) judgeAll(ctx context.Context, events []json.RawMessage, restored 
 	if err != nil || len(jr.evs) == 0 {
 		return j, err
 	}
-	j.forge = t.forgeCheck(ctx, s.roster.Forge, jr.vs)
+	j.forge = t.forgeCheck(ctx, s.roster.Forge, s.roster.Limits, jr.vs)
 	if err := ctx.Err(); err != nil {
 		return judged{}, err
 	}

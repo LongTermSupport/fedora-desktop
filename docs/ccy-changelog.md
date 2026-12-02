@@ -17,6 +17,20 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.292 — container 2.84.292
+
+- teamchat in the image holds a referenced ping whose forge check answers transiently
+  (`unresolved`, `forge-rate`, a forge that is down or has no login) instead of dropping it,
+  and asks the forge again after the ping's age (at least 30 s, at most 10 min), until an hour
+  from its send or, for a verb that waits for an answer, its answer deadline. Proven, it is
+  delivered (marked late when held past its age); disproved, or still unsure at the deadline,
+  it is dropped into the ledger and its sender bounced with the reason (Plan 00267 Task 3.2).
+  A held item is never shown, by a delivery or `recv`, before the forge proves it.
+- teamchat in the image no longer delivers an item that the flood limit or the delivery budget
+  holds to a later time early, beside another item of its team that falls due first.
+- A restored item fetched again after a restart is judged as replayed history: one held past
+  its age is delivered marked late instead of dropped `stale`.
+
 ## 3.124.291 — container 2.84.291
 
 - teamchat in the image no longer stalls for ever on one batch that owes more bounces than its

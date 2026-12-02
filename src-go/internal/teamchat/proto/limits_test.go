@@ -364,3 +364,39 @@ func TestTheForgeBoundsAreN3dD31s(t *testing.T) {
 		t.Fatalf("reserve %d of 5000, %d with no limit; want 1000", ForgeReceiveReserve(5000), ForgeReceiveReserve(0))
 	}
 }
+
+// Plan 00267 Task 3.2: a transient forge answer holds the item and asks again after its age,
+// within the retry bounds, until its deadline: the hold horizon from its send, or a ping's
+// answer deadline when sooner; at the deadline it is no longer held.
+func TestAForgeRetryWaitsItsAgeUntilItsDeadline(t *testing.T) {
+	l := DefaultLimits()
+	note := Verdict{Event: Event{OriginTs: 1_000}, Content: Content{Key: KeyPing, Ping: Ping{Verb: "done"}}}
+	review := Verdict{Event: Event{OriginTs: 1_000}, Content: Content{Key: KeyPing, Ping: Ping{Verb: "review"}}}
+	cases := []struct {
+		name string
+		v    Verdict
+		now  int64
+		at   int64
+		ok   bool
+	}{
+		{"a young item waits the least", note, 2_000, 2_000 + ForgeRetryMinMs, true},
+		{"an older item waits its age", note, 1_000 + 120_000, 1_000 + 240_000, true},
+		{"the wait is capped", note, 1_000 + 2_000_000, 1_000 + 2_000_000 + ForgeRetryMaxMs, true},
+		{"no later than the horizon", note, 1_000 + HoldHorizonMs - 10, 1_000 + HoldHorizonMs, true},
+		{"at the horizon it drops", note, 1_000 + HoldHorizonMs, 0, false},
+		{"a sender's clock ahead waits the least", note, 0, ForgeRetryMinMs, true},
+		{"no later than a ping's answer deadline", review, 1_000 + 800_000, 1_000 + 900_000, true},
+		{"at a ping's answer deadline it drops", review, 1_000 + 900_000, 0, false},
+	}
+	for _, c := range cases {
+		at, ok := ForgeRetry(c.v, l, c.now)
+		if at != c.at || ok != c.ok {
+			t.Errorf("%s: ForgeRetry = %d, %v; want %d, %v", c.name, at, ok, c.at, c.ok)
+		}
+	}
+	for reason, held := range map[string]bool{ReasonUnresolved: true, ReasonForgeRate: true, ReasonProvenance: false, ReasonRate: false, "": false} {
+		if ForgeHeld(reason) != held {
+			t.Errorf("ForgeHeld(%q) = %v", reason, !held)
+		}
+	}
+}

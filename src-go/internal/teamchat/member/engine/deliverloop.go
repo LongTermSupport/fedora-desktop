@@ -221,7 +221,9 @@ func (e *Engine) look() ([]looked, time.Duration) {
 }
 
 // lookAt is one team's look at now (wallMS on the wall clock), and the earliest time it falls
-// due (0 for none). An item a limit holds waits for its time (Plan 00267 C3).
+// due (0 for none). An item a limit holds waits for its time (Plan 00267 C3); one held for a
+// forge recheck is then re-fetched, which asks the forge again, whatever memory holds of it
+// (Task 3.2).
 func lookAt(h *held, now time.Duration, wallMS int64) (looked, time.Duration) {
 	l := looked{job: job{id: h.id, h: h, tm: h.team, known: map[string]bool{}}}
 	var due time.Duration
@@ -236,6 +238,7 @@ func lookAt(h *held, now time.Duration, wallMS int64) (looked, time.Duration) {
 			continue
 		}
 		_, known := h.content[p.ID]
+		known = known && !p.ForgeHeld()
 		if needsContent(p) && !known && now < h.delivery.fetchAfter {
 			due = h.delivery.fetchAfter
 			continue
@@ -339,7 +342,7 @@ func (e *Engine) prepare(j *job, got map[key]fetched) (dial, pace) {
 		}
 	}
 	c := copies{e: e, stores: map[paths.TeamID]*state.Store{}, raised: map[paths.TeamID]state.Floor{}}
-	e.rejudgeAll(got, &c)
+	e.rejudgeAll(got, map[paths.TeamID]namer{j.id: j.names}, &c)
 	if failed := e.commit(c.stores); failed[j.id] {
 		return dial{}, paceRetry
 	}
@@ -350,7 +353,7 @@ func (e *Engine) prepare(j *job, got map[key]fetched) (dial, pace) {
 		e.publish()
 	}
 	t := h.delivery.take(h.health.Stopped, j.names)
-	built, err := deliver.Build(j.id, h.handle(), deliveryItems(h), t.facts, j.names.sender, func() (string, error) { return newNonce(h.store) })
+	built, err := deliver.Build(j.id, h.handle(), deliveryItems(h, e.cfg.Clock.WallMS()), t.facts, j.names.sender, func() (string, error) { return newNonce(h.store) })
 	if err != nil {
 		e.logf("team %s: its trailing facts are dropped, they do not render: %v", j.id, err)
 		h.delivery.drop(h.health.Stopped)

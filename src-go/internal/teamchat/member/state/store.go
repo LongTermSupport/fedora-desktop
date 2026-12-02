@@ -198,8 +198,10 @@ type Pending struct {
 	RelayedBy string `json:"relayed_by,omitempty"`
 	Q         int64  `json:"q,omitempty"`
 	// NotBefore and HeldWhy are an agent item held by a limit until its next free time (Plan
-	// 00267 C3): rule 10's rate or the delivery budget. Absent on every other item, so they fit
-	// sizePending beside the agent's largest item, and a store an older link wrote reads.
+	// 00267 C3): rule 10's rate or the delivery budget; or held for a recheck after a transient
+	// forge answer (Task 3.2), `unresolved` or `forge-rate`, which the item is never shown
+	// before. Absent on every other item, so they fit sizePending beside the agent's largest
+	// item, and a store an older link wrote reads.
 	NotBefore int64  `json:"not_before,omitempty"`
 	HeldWhy   string `json:"held_why,omitempty"`
 	// Late is an item judged stale on replay, delivered marked late (Plan 00267 Task 3.2);
@@ -207,13 +209,19 @@ type Pending struct {
 	Late bool `json:"late,omitempty"`
 }
 
-// validHold is a hold on an agent item alone, its time and its limit together.
+// validHold is a hold on an agent item alone, its time and its limit (or forge recheck)
+// together.
 func validHold(p Pending) bool {
 	if p.NotBefore == 0 && p.HeldWhy == "" {
 		return true
 	}
-	return !reserved(p.Item) && validMS(p.NotBefore) && p.NotBefore > 0 && (p.HeldWhy == proto.ReasonRate || p.HeldWhy == proto.ReasonBudget)
+	why := p.HeldWhy == proto.ReasonRate || p.HeldWhy == proto.ReasonBudget || proto.ForgeHeld(p.HeldWhy)
+	return !reserved(p.Item) && validMS(p.NotBefore) && p.NotBefore > 0 && why
 }
+
+// ForgeHeld is whether p waits for a forge recheck (Plan 00267 Task 3.2): it is shown only once
+// the forge proves it.
+func (p Pending) ForgeHeld() bool { return proto.ForgeHeld(p.HeldWhy) }
 
 // OfQuestionsSync is whether p is an item of the questions room's own sync, which a member that
 // no longer coordinates the room drops with it (QS9). A relayed item is not: it is a delivery
