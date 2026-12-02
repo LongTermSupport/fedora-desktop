@@ -17,7 +17,7 @@ was written on). A claim not read is marked UNVERIFIED and is a Phase 1 task.
 | hooks-daemon persistent crons and session modes                                              | A declared cron is re-established on each session start; a session mode (awaiting-human, focus, goal-blocked) suppresses a declared cron's ticks.                                                                      | Inside each session                                                                 |
 
 Plan 00282 (v1 removal) lists "wind-down on v2" as port 1 and "restart on v2" as port 2, and
-research's R7 states the intent: "one command: each seat commits, pushes, idles, reports". This
+research's R7 (row "NOT BUILT") and its port row state the intent: "one command: each seat commits, pushes, idles, reports". This
 plan is where that port is designed, because the reach problem below is the larger part of it.
 
 ## 2. Why laptop sessions were not wound down
@@ -108,7 +108,7 @@ What acts on a machine must be on that machine. The candidates, in the order the
 The command, `ccy-sessions wind-down --team <team>`, is new in one respect only: it limits the
 existing machine compact to the team's seats. Which seats belong to the team on this machine is
 what `shutdown` already works out: the seat store's holdings and the seat locks for host seats
-(`resolveV2Host`), `lxc-attach` for LXC seats (`resolveV2Lxc`). #65 (a v2 team shown on a machine
+(`resolveV2Host`), `lxc-attach` for LXC seats (`resolveV2Lxc`). lts-agentic-ccy#65 (a v2 team shown on a machine
 that has only seats of it) is the same board fact; this plan depends on that fix.
 
 A seat in a **bare terminal** (a host `cc` started outside any tmux) cannot be compacted by code.
@@ -121,7 +121,7 @@ It is told to tidy up and answer, and the report names it "clean, not compacted:
   hooks-daemon re-establishes declared crons each session start and the failsafe cron on a
   schedule. The wind-down therefore sets a **wound-down state** the assertor honours until
   something wakes the seat (D4). The daemon already has the mechanism for modes that suppress
-  declared crons (awaiting-human, focus, goal-blocked: `CLAUDE/SessionModes.md`); this would be
+  declared crons (awaiting-human, focus, goal-blocked: `CLAUDE/core/SessionModes.core.md`); this would be
   one more mode, or a project handler. A change inside the vendored daemon is an upstream issue,
   not an edit here.
 - **Waking.** A real message (human text, a coordinator ping other than the wind-down verbs)

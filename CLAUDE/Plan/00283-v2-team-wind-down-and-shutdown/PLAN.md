@@ -25,7 +25,7 @@ The owner's words, verbatim:
 
 Today `ccy-sessions wind-down` compacts every live ccy session of **one machine** and asks no
 session to tidy anything. `ccy-teams wind-down <team>` types the tidy-up instruction and the
-compact, but for a **v1** team only (it refuses a v2 team; #65 is about that refusal's wording,
+compact, but for a **v1** team only (it refuses a v2 team; lts-agentic-ccy#65 is about that refusal's wording,
 and Plan 00282 removes v1). `ccy-teams shutdown <team>` reaches a v2 team's ccy and LXC seats
 **on the machine it runs on** only. Nothing reaches a seat on another machine, which is why the
 laptop's sessions were missed: a command run on one machine cannot type into another's tmux.
@@ -69,18 +69,23 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
   ccy's tmux, in another tmux, or in a bare terminal. `sessclose` types into a tmux pane; a
   session in a bare terminal cannot be compacted by code (D3).
 - [ ] ⬜ **Task 1.3**: Read the hooks-daemon's persistent-cron assertor and session modes
-  (`CLAUDE/SessionModes.md`) and state exactly what a wound-down mode would suppress and what ends
+  (`CLAUDE/core/SessionModes.core.md`, the modes' home) and state exactly what a wound-down mode would suppress and what ends
   it (D4). The daemon is a vendored upstream: a change there is an upstream issue, not an edit.
-- [ ] ⬜ **Task 1.4**: Confirm what #65 (v2 team seen on a machine with seats only) and Plan 00282
+- [ ] ⬜ **Task 1.4**: Confirm what lts-agentic-ccy#65 (v2 team seen on a machine with seats only) and Plan 00282
   port 1 (wind-down on v2) already cover, so this plan owns the verbs and the cross-machine step
-  and does not rebuild the machine-local seat finding.
+  and does not rebuild the machine-local seat finding. Plan 00282 Task 2.1 (port 1) and this
+  plan's Task 3.3 both replace the v2 refusal in `ccy-teams wind-down`: settle with that plan's
+  owner that 00282 takes the machine-local reuse of `resolveV2Host`/`resolveV2Lxc` and this plan
+  takes the verbs and the cross-machine step, so the refusal is replaced once.
 
 ### Phase 2: the protocol (needs D1, D2)
 
 - [ ] ⬜ **Task 2.1**: Specify the new closed verbs in `DESIGN-v2-A-protocol.md` section 8.1
   terms (senders, reference, answer expected, timeout, authority sentence), with the verbs' tests
   first: `tc/proto` verb table, roster addressing for "every member", a new limit
-  `wind_down_ack_timeout_s`.
+  `wind_down_ack_timeout_s`, which must also be added to the mirrored limit tables in
+  `internal/bus/seat/member.go` and `internal/pingbus/statusline/member.go` (v1 code that Plan
+  00282 deletes: if it is gone by then, only the v2 table remains).
 - [ ] ⬜ **Task 2.2**: The receiving side: the PING envelope text for each verb (what the seat is
   told to do, in the fixed words of the verb), the answer forms (`done`, `blocked`, `nack`), and
   the TIMEOUT notice for a seat that never answers.
