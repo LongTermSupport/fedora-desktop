@@ -45,11 +45,33 @@ source "${PLAN_SCRIPT_DIR}/_owner-lightning-team-account.inc.bash"
 plan_deploy_leg "read" olt_read_override
 plan_deploy_leg "find" olt_find_checkout
 printf 'FOUND=%s\n' "${oltCheckout}"
+if [[ -n "${RUN_CA:-}" ]]; then
+    plan_deploy_leg "ca" olt_run_bus_ca_first_pass
+    printf 'CA-PASSED\n'
+fi
 if [[ -n "${RUN_CHILD:-}" ]]; then
     plan_deploy_leg "run" olt_run_owner_lightning "${CHILD_OUTPUT}" -y --add-entry
     printf 'CHILD-PASSED\n'
 fi
+if [[ -n "${RUN_TRIAGE:-}" ]]; then
+    plan_deploy_leg "triage" olt_check_after_a_deploy "${CHILD_OUTPUT}"
+    printf 'TRIAGE-PASSED\n'
+fi
 """
+
+ANSIBLE_RUN_STUB = r"""#!/usr/bin/env bash
+set -euo pipefail
+printf 'ca-cwd=%s\n' "$(pwd -P)" >>"${STUB_EVENTS}"
+printf 'ca-args=%s\n' "$*" >>"${STUB_EVENTS}"
+if [[ -t 0 ]]; then stdin=terminal; else stdin=not-a-terminal; fi
+printf 'ca-stdin=%s\n' "${stdin}" >>"${STUB_EVENTS}"
+printf 'ca-planlib-env=%s\n' "${PLAN_MODE:-}${PLAN_REPO_ROOT:-}${PLAN_ASSUME_YES:-}" >>"${STUB_EVENTS}"
+exit "${STUB_CA_RC:-0}"
+"""
+
+
+def command_output(*argv: str) -> str:
+    return subprocess.run(argv, capture_output=True, text=True, check=True).stdout.strip()
 
 
 def write_exec(path: Path, text: str) -> None:
@@ -82,9 +104,21 @@ class FindTeamAdminCheckout(unittest.TestCase):
         path.mkdir(parents=True)
         if with_script:
             write_exec(path / SCRIPT_REL, CHILD_STUB)
+            write_exec(path / "shellscripts" / "ansible-run.bash", ANSIBLE_RUN_STUB)
         return path
 
-    def run_harness(self, override: str = "", run_child: bool = False, rc: int = 0):
+    def deploy_record(self) -> Path:
+        return self.repo / "untracked/owner-lightning-team-account/last-deploy-output"
+
+    def run_harness(
+        self,
+        override: str = "",
+        run_child: bool = False,
+        rc: int = 0,
+        run_ca: bool = False,
+        ca_rc: int = 0,
+        run_triage: bool = False,
+    ):
         env = dict(os.environ)
         for name in ("PLAN_MODE", "PLAN_CHECK", "PLAN_ASSUME_YES", "PLAN_REPO_ROOT"):
             env.pop(name, None)
@@ -97,6 +131,10 @@ class FindTeamAdminCheckout(unittest.TestCase):
             STUB_RC=str(rc),
             CHILD_OUTPUT=str(self.tmp / "child-output.txt"),
             RUN_CHILD="1" if run_child else "",
+            RUN_CA="1" if run_ca else "",
+            STUB_CA_RC=str(ca_rc),
+            RUN_TRIAGE="1" if run_triage else "",
+            HOME=str(self.tmp / "home"),
         )
         return subprocess.run(
             ["bash", "-c", HARNESS],
@@ -202,6 +240,56 @@ class FindTeamAdminCheckout(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("CHILD-PASSED", result.stdout)
         self.assertIn("exited 3", result.stderr)
+
+    def test_the_bus_ca_play_runs_from_the_checkout_for_this_desktop(self) -> None:
+        admin = self.sibling("admin")
+        result = self.run_harness(run_ca=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("CA-PASSED", result.stdout)
+        events = self.events.read_text()
+        self.assertIn(f"ca-cwd={admin}\n", events)
+        desktop = f"{command_output('id', '-un')}@{command_output('hostname', '-s')}"
+        self.assertIn(
+            "ca-args=home-server -- ansible-playbook "
+            "playbooks/home-server/guests/play-home-server-operator-bus-ca.yml "
+            f"-e operator_desktop_id={desktop}\n",
+            events,
+        )
+        self.assertIn("ca-stdin=not-a-terminal\n", events, "the play could wait on a prompt")
+        self.assertIn("ca-planlib-env=\n", events, "this run's planlib state leaked into the play")
+
+    def test_a_failing_bus_ca_play_fails_the_leg(self) -> None:
+        self.sibling("admin")
+        result = self.run_harness(run_ca=True, ca_rc=2)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("CA-PASSED", result.stdout)
+        self.assertIn("exited 2", result.stderr)
+
+    def test_triage_before_any_deploy_says_the_deploy_installs_the_ca(self) -> None:
+        self.sibling("admin")
+        result = self.run_harness(run_triage=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("TRIAGE-PASSED", result.stdout)
+        self.assertIn("deploy.bash installs the team's CA first", result.stdout)
+        self.assertFalse(self.events.exists(), "owner-lightning.bash --check ran before any deploy")
+
+    def test_triage_after_a_deploy_runs_the_check_and_its_failure_fails(self) -> None:
+        self.sibling("admin")
+        self.deploy_record().parent.mkdir(parents=True)
+        self.deploy_record().write_text("/nowhere/owner-lightning-output.txt\n")
+        result = self.run_harness(run_triage=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("args=--team fedora-desktop", self.events.read_text())
+        self.assertIn("--check\n", self.events.read_text())
+        failed = self.run_harness(run_triage=True, rc=1)
+        self.assertNotEqual(failed.returncode, 0, failed.stdout)
+        self.assertNotIn("TRIAGE-PASSED", failed.stdout)
+
+    def test_deploy_runs_the_ca_play_before_owner_lightning(self) -> None:
+        text = (PLAN_DIR / "deploy.bash").read_text()
+        ca_leg = text.index("olt_run_bus_ca_first_pass")
+        child_leg = text.index("olt_run_owner_lightning")
+        self.assertLess(ca_leg, child_leg, "the CA's first pass must run before owner-lightning.bash")
 
 
 if __name__ == "__main__":
