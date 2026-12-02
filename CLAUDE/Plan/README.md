@@ -34,7 +34,7 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (declared; issue and the place script's change are the administering estate's). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live.
+- [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (issued; the place entry is queued in meta-deploy; the owner's run and start are next). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live.
 
 - [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (queued in meta-deploy; the host run is next). Builds upstream Lightning main at a commit with the thread-freeze fix and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build, until a Flathub release carries the fix.
 

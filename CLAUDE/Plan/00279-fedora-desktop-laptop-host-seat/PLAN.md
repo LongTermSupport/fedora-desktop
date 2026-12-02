@@ -1,6 +1,6 @@
 # Plan 00279: the fedora-desktop team's host seat on the owner's laptop
 
-**Status**: In Progress (declared; issue waits on the administering estate; the place entry is built, queued once the seat is issued)
+**Status**: In Progress (issued; the place entry is queued in meta-deploy; the owner's run and start are next)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -52,12 +52,13 @@ script, as it does the owner's Lightning account (Plan 00277):
 ### Phase 1: Make the seat
 
 - [x] ✅ **Task 1.1**: declared by the administering estate (its coordinator checked its seat list)
-- [ ] ⬜ **Task 1.2**: issued by the administering estate; it says when
+- [x] ✅ **Task 1.2**: issued by the administering estate (its coordinator, 2 Dec); its place
+  script resolves the handle with `--team` alone at its pinned commit
 - [x] ✅ **Task 1.3**: `deploy.bash` runs `bus-seats-place-laptop.bash --team fedora-desktop -y`
   from the team-admin checkout (found by Plan 00277's include), stdin closed, then names
   `cc --teams fedora-desktop`; `triage.bash` runs it with `--check`; tested against a stub
   (`test_place_laptop_seat.py`)
-- [ ] ⬜ **Task 1.4**: queued in `meta-deploy.list` once issued; the owner runs
+- [ ] 🔄 **Task 1.4**: queued in `meta-deploy.list`; the owner runs
   `./CLAUDE/Plan/meta-deploy.bash`, then starts the seat (one question, with the line)
 - [ ] ⬜ **Task 1.5**: proven live: the seat in `teamchat status --team fedora-desktop`, a done
   reply to the coordinator's fetch, and its own report that delivery works
