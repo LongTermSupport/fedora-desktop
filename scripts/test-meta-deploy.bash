@@ -193,6 +193,18 @@ stepsAfter="the owner's steps are not after the summary"
 [[ "${out##*Summary}" == *"OWNER STEP: sign in"* ]] && stepsAfter="the owner's steps follow the summary"
 check "a unit's owner steps are printed after the summary" "0 the owner's steps follow the summary" "" "${status} ${stepsAfter}" "${out}"
 
+# Several units' steps print in file-name order, whatever order the units ran in.
+mkdir -p "${SCRATCH}/CLAUDE/Plan/00008-steps"
+printf '#!/usr/bin/env bash\necho "OWNER STEP: first" >"%s/00002.txt"\n' "\${META_DEPLOY_OWNER_STEPS}" \
+    >"${SCRATCH}/CLAUDE/Plan/00008-steps/deploy.bash"
+chmod +x "${SCRATCH}/CLAUDE/Plan/00008-steps/deploy.bash"
+printf '00007-steps\n00008-steps\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
+out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+status=$?
+order="the steps are not in file-name order"
+[[ "${out##*Summary}" == *"OWNER STEP: first"*"OWNER STEP: sign in"* ]] && order="the steps are in file-name order"
+check "owner steps print in file-name order" "0 the steps are in file-name order" "" "${status} ${order}" "${out}"
+
 rm -f "${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
 out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" --list 2>&1)"
 check "missing list file is fatal" 1 "meta-deploy.list" "$?" "${out}"
