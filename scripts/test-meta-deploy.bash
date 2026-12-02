@@ -143,18 +143,42 @@ nonGatingClaim="no false all-passed"
 check "the closing line never says all passed over a failed triage ${NG_ID}" "0 no false all-passed" "" "${status} ${nonGatingClaim}" "${out}"
 
 # A meta-deploy entry never prompts the owner (#466; CLAUDE/AgentNotes.md): every unit runs with
-# stdin from /dev/null, so a question reads end of input at once instead of holding the batch,
-# even when meta-deploy's own stdin has something to give.
+# stdin from /dev/null, so a read gets end of input instead of holding the batch, even when
+# meta-deploy's own stdin has something to give. Every unit also sees RUN_BASH_HEADLESS=0, so
+# run.bash stays in desktop mode under that closed stdin. One unit of each run site reads stdin
+# and prints what it got; its capture log is then checked, one row per run site.
 mkdir -p "${SCRATCH}/CLAUDE/Plan/00006-asks"
-printf '#!/usr/bin/env bash\nif IFS= read -r a; then echo "UNIT READ %s"; else echo "UNIT GOT EOF"; fi\n' "\${a}" \
-    | tee "${SCRATCH}/CLAUDE/Plan/00006-asks/asks.bash" >"${SCRATCH}/CLAUDE/Plan/00006-asks/deploy.bash"
-chmod +x "${SCRATCH}/CLAUDE/Plan/00006-asks/asks.bash" "${SCRATCH}/CLAUDE/Plan/00006-asks/deploy.bash"
-printf '00006-asks/asks.bash\n00006-asks\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
-out="$(printf 'typed\ntyped\n' | "${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+ASKS="${SCRATCH}/CLAUDE/Plan/00006-asks"
+cat >"${ASKS}/asks.bash" <<'READER'
+#!/usr/bin/env bash
+echo "HEADLESS=${RUN_BASH_HEADLESS-unset}"
+if IFS= read -r a; then echo "UNIT READ ${a}"; else echo "UNIT GOT EOF"; fi
+READER
+for reader in "${ASKS}/triage.bash" "${ASKS}/deploy.bash" "${ASKS}/acceptance.bash" "${SCRATCH}/playbooks/asks.yml" "${SCRATCH}/run.bash"; do
+    cp "${ASKS}/asks.bash" "${reader}"
+done
+chmod +x "${ASKS}"/*.bash "${SCRATCH}/playbooks/asks.yml" "${SCRATCH}/run.bash"
+printf '00006-asks/asks.bash\nplaybooks/asks.yml\nchanged-plays\n00006-asks\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
+out="$(printf 'typed\n%.0s' {1..20} | "${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
 status=$?
-stdinSeen="no unit read stdin"
-[[ "${out}" == *"UNIT READ"* ]] && stdinSeen="a unit read meta-deploy's stdin"
-check "a unit's stdin is /dev/null: a read ends at once (script and plan deploy)" "0 no unit read stdin" "UNIT GOT EOF" "${status} ${stdinSeen}" "${out}"
+captureDir="${out#*capturing each unit to }"
+captureDir="${captureDir%%$'\n'*}"
+# <run site> <capture log>
+while read -r site log; do
+    seen="$(cat "${captureDir}/${log}" 2>&1)"
+    verdict="stdin closed, desktop mode"
+    [[ "${seen}" == *"UNIT GOT EOF"* ]] || verdict="the unit read meta-deploy's stdin or did not run"
+    [[ "${seen}" == *"HEADLESS=0"* ]] || verdict="${verdict}; RUN_BASH_HEADLESS is not 0"
+    check "a unit's stdin is /dev/null and RUN_BASH_HEADLESS=0: ${site}" "0 stdin closed, desktop mode" "" "${status} ${verdict}" "${seen}"
+done <<'SITES'
+script-entry 00006-asks-asks.bash.log
+playbook-entry asks.yml.log
+changed-plays run.bash.log
+triage-before 00006-asks-triage-before.log
+deploy 00006-asks-deploy.log
+triage-after 00006-asks-triage-after.log
+acceptance 00006-asks-acceptance.log
+SITES
 
 # A unit's steps for the owner (a sign-in, say) are printed after the summary, not buried under
 # the units that ran after it: the unit writes them into META_DEPLOY_OWNER_STEPS.

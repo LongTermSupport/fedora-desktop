@@ -110,7 +110,7 @@ fi
 # gate is ceremony that only ever hangs the batch until someone notices it.
 # A META-DEPLOY ENTRY NEVER PROMPTS THE OWNER (CLAUDE/AgentNotes.md). PLAN_ASSUME_YES is
 # exported so a plan script's plan_confirm answers itself, and every unit runs with stdin from
-# /dev/null, so a question reads end of input at once instead of holding the batch. sudo's
+# /dev/null, so nothing waits on stdin; what a prompt then gets is in AgentNotes. sudo's
 # password prompt opens the terminal itself.
 # A playbook entry runs through run.bash, which offers to file a GitHub issue when a play
 # fails. That question would hold the batch (and its summary) until someone answered it;

@@ -181,8 +181,11 @@ entry below), is, at every commit, exactly what needs running **now**:
   A step that needs the owner's input (secret names) or choice (a disruptive container reboot,
   never a per-item y/N) is an owner-run tool, run by hand in one line at a terminal, whose
   header says it is never queued; hand that line over with what it asks. `meta-deploy.bash`
-  runs every unit with stdin from `/dev/null`, so a prompt fails at once instead of hanging
-  the batch (one that opens `/dev/tty` itself still waits: hence the reading). sudo's
+  runs every unit with stdin from `/dev/null`, so nothing waits on stdin, but a prompt does
+  not fail either: a bash `read` gets end of input (its script decides what that means), and
+  an Ansible `pause:` gets an empty answer and the play carries on with it
+  (`play-basic-configs.yml` takes its default that way). One that opens `/dev/tty` itself
+  still waits. Hence the reading: the closed stdin stops a hang, not a wrong answer. sudo's
   password prompt is accepted (prime it once, at the start). The owner asked for guidance, not
   a gate: "dont build loads of CI gates etc on this" (#466).
 - **Order by dependency:** deploys that others build on come first, and read-only triage
