@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Unit-test scripts/qa-ccy-merge-commits.bash (issue #311): CI judges every merge commit of a range
-# by the pre-commit ccy version gates, as if each were being committed, so a merge made with
+# Unit-test scripts/qa-ccy-merge-commits.bash (issues #311, #472): CI judges the merge at a range's
+# tip by the pre-commit ccy version gates, as if it were being committed, so a merge made with
 # --no-verify, or completed by a client with no hooks, cannot carry an unbumped ccy change past the
 # protected line. It runs against throwaway repositories whose merges were all committed with
 # --no-verify, and the real hook, libraries and Go tool of this checkout.
@@ -59,7 +59,7 @@ judge() {
     echo "$rc"
 }
 
-echo "=== qa-ccy-merge-commits (issue #311) ==="
+echo "=== qa-ccy-merge-commits (issues #311, #472) ==="
 
 # F44 and a work branch both move to 1.0.1 with different library changes: identical version lines,
 # so git merges cleanly, and the merge owes a bump it never made.
@@ -79,8 +79,12 @@ put "$m" 1.0.2 b 2 bumped
 git -C "$m" switch -q F44
 git -C "$m" merge -q --no-verify --no-ff -m land work
 land=$(git -C "$m" rev-parse HEAD)
-check "the bump made after it does not excuse it, and the later merge is judged too" "1 yes yes no" \
-    "$(judge "$m" "$tip" "$tip..HEAD") $(has "✗ merge $sync is refused") $(has "🔍 merge $land") $(has "✗ merge $land")"
+# Owner, issue #472: only the merge that lands is judged. The unbumped sync is buried in the work
+# branch, and the landing merge above F44's version holds what it brought.
+check "a merge buried under the tip is not judged; the tip is, and passes" "0 no yes no" \
+    "$(judge "$m" "$tip" "$tip..HEAD") $(has "🔍 merge $sync") $(has "🔍 merge $land") $(has "✗ merge $land")"
+check "a range whose tip is not a merge passes, its merges unjudged" "0 no yes" \
+    "$(judge "$m" "$tip" "$tip..work") $(has "🔍 merge") $(has 'is not a merge commit')"
 
 # Two syncs of F44 changing the same library: the second merge's checkout must not trip over the
 # first merge's tree, left staged in the scratch clone.
@@ -101,7 +105,7 @@ git -C "$m" merge -q --no-verify --no-ff --no-commit F44
 put "$m" 1.0.4 a 2 b 1 sync-two
 two=$(git -C "$m" rev-parse HEAD)
 first_tip=$(git -C "$m" rev-parse F44~1)
-check "two syncs changing one library are both judged, and pass" "0 yes yes" \
+check "of two syncs changing one library only the tip is judged, and passes" "0 no yes" \
     "$(judge "$m" "$first_tip" "$first_tip..HEAD") $(has "🔍 merge $one") $(has "🔍 merge $two")"
 
 # The same work merged above F44's version passes, as does a range with no merge at all.
@@ -115,7 +119,7 @@ git -C "$m" switch -q work
 git -C "$m" merge -q --no-verify --no-ff --no-commit F44
 put "$m" 1.0.2 a 1 b 1 sync
 check "a merge above F44's version passes" "0" "$(judge "$m" "$tip" "$tip..HEAD")"
-check "a range with no merge passes" "0 yes" "$(judge "$m" "$tip" "$tip..$tip") $(has 'no merge commits')"
+check "a range with no merge passes" "0 yes" "$(judge "$m" "$tip" "$tip..$tip") $(has 'is not a merge commit')"
 
 # The tip is the line before the merges: one that is not a commit cannot judge.
 check "a tip that is not a commit cannot judge" "2" "$(judge "$m" 0000000000000000000000000000000000000000 "$tip..HEAD")"

@@ -93,8 +93,10 @@ version) must be at least every parent's, and above the F44 parent's when the me
 differ from that parent's. A merge of two work branches owes no bump: it is made when the work
 lands on F44. `scripts/qa-ccy-version-base.bash` (Go, `src-go/qa/ccyversionbase`) names the base
 for the `pre-commit` hook and refuses a version below a parent's. A merge git completes without a
-conflict runs `pre-merge-commit`, which runs the same gates (issue #311), and CI judges every merge
-commit of a run the same way (`scripts/qa-ccy-merge-commits.bash`), since a local hook can be skipped.
+conflict runs `pre-merge-commit`, which runs the same gates (issue #311), and CI judges the merge at
+a run's tip the same way (`scripts/qa-ccy-merge-commits.bash`), since a local hook can be skipped.
+Only the tip, the merge that lands, is judged (owner, issue #472): a merge buried in a work branch
+is history no push can fix, and the range's own bump check judges the end state.
 
 **What happens if you forget:**
 
