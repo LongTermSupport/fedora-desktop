@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (steps sent; waiting on the issuing team and the owner). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live. After Plan 00277, before Plan 00278.
+
 - [00278-v1-teams-full-removal](00278-v1-teams-full-removal/) - Not Started (after #478). The owner's full removal of v1 (pingbus / agent-bus) teams everywhere: v2 stops needing v1 first, a second history export the owner reads, then the laptop's v1 teams, the v1 software and plays, and the retired v2 teams; proof is the five surveys finding nothing. Takes over Plan 00209 Task 6.5.
 
 - [00277-owner-lightning-team-account](00277-owner-lightning-team-account/) - In Progress (queued first in meta-deploy). Runs the team-admin checkout's `owner-lightning.bash` for the `fedora-desktop` team on the owner's laptop, so the owner gets a Lightning account for this repository's agent team; the run ends on the sign-in steps.
