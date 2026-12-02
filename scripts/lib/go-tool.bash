@@ -22,7 +22,7 @@ run_go_tool() {
 
 run_go_command() {
     GOFLAGS=-mod=vendor GOTOOLCHAIN=local _go_build_and_run "src-go" \
-        "the Go gate (qa-go-qa.bash) checks it, and the go installed must be at least go.mod's go line" \
+        "the Go gate (qa-go-qa.bash) checks it, and the go installed must be at least go.mod's go line (update it with ./run.bash playbooks/imports/play-golang.yml)" \
         --release "$@"
 }
 
