@@ -34,8 +34,6 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00277-owner-lightning-team-account](00277-owner-lightning-team-account/) - In Progress (queued first in meta-deploy). Runs the team-admin checkout's `owner-lightning.bash` for the `fedora-desktop` team on the owner's laptop, so the owner gets a Lightning account for this repository's agent team; the run ends on the sign-in steps.
-
 - [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (queued in meta-deploy; the host run is next). Builds upstream Lightning main at a commit with the thread-freeze fix and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build, until a Flathub release carries the fix.
 
 - [00274-agents-slice-desktop-headless-reserve](00274-agents-slice-desktop-headless-reserve/) - In Progress (built and tested; awaits the host run of play-claude-yolo.yml). agents.slice keeps 16 GiB outside it on a desktop and 2 GiB on a headless server (provisioning_profile, or the host's ccy_agents_slice_reserve_mb), plus a declared ccy_agents_slice_extra_reserve_mb; worked out by the tested helper helpers/agents_slice. Addresses #458: user-level drop-ins turn off systemd-oomd's per-slice pressure kill on the user manager's root slice, agents.slice and every agents-\*.slice.
@@ -395,6 +393,8 @@ Use these Unicode icons in plan documents:
 - [004-comprehensive-feature-documentation](004-comprehensive-feature-documentation/) - Dormant (owner to keep or cancel). User documentation for the major features.
 
 ## Completed Plans
+
+- [00277-owner-lightning-team-account](Completed/00277-owner-lightning-team-account/) - The owner's Lightning account for this repository's agent team, `fedora-desktop`, from one meta-deploy run: it finds the team-admin checkout, runs its bus-CA play's first pass and `owner-lightning.bash`, and hands the sign-in steps to meta-deploy's summary. The owner signed in on 2 Dec.
 
 - [00228-consumer-install-without-github](Completed/00228-consumer-install-without-github/) - `./run.bash --consumer` sets fedora-desktop up for someone who does not write code: no GitHub account, the public repo over HTTPS, and only the plays whose `audience` key is `all`, through a Go `consumer-install` that run.bash hands over to; attended only, headless and the server profile refused. VM-accepted (consumer 20 of 20, fresh 16 of 16, server-fast 13 of 13 at be1611132). The launcher, the route to a developer box and Tasks 6.1-6.4 moved to Plan 00242.
 

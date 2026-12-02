@@ -50,19 +50,6 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# Plan 00277 (first): your Lightning account for this repository's agent team, fedora-desktop.
-# It finds the team-admin checkout (the one directory one or two levels under this checkout's
-# parent holding shellscripts/owner-lightning.bash, or the one team_admin_checkout in host_vars
-# names; none or
-# two is refused, saying which to set) and runs that script from it: triage does its --check dry
-# run, the deploy runs it with --team fedora-desktop --fedora-desktop <this checkout> -y
-# --add-entry. That installs Lightning, makes it trust the team's CA and adds the team to this
-# checkout's host_vars team lists, with a backup. It needs this checkout's tracked tree clean.
-# The run ends on YOUR steps, which nothing runs for you: fetch the password and sign in to
-# fedora-desktop in Lightning as the printed lines say, then run the proof they name. The
-# coordinator then checks that it sees you in teamchat status --team fedora-desktop.
-00277-owner-lightning-team-account
-
 # Plan 00276 (urgent): builds Lightning from upstream main at 58b90b7e, which carries
 # the fix for threads freezing the window (lightning-matrix/lightning#111), and installs it into
 # YOUR user flatpak installation as org.lightning_matrix.Lightning//lts-local, beside the
