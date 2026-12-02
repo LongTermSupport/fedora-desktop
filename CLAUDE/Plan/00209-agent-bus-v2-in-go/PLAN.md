@@ -256,8 +256,9 @@ What each slice built and its reviews: [BUILT-n3.md](BUILT-n3.md).
   steps; no v1 team is retired before its replacement passes step 4 (the pilot round trip).
   [In full](TASKS-in-full.md#task-64).
 - [x] ❌ **Task 6.5**: Cancelled here: removing v1 is owned end to end by
-  [Plan 00278](../00278-v1-teams-full-removal/PLAN.md), and the owner dropped the second history
-  export that waited on #299 (2 Dec: "drop it lets just wrap this up - time to move on").
+  [Plan 00278](../00278-v1-teams-full-removal/PLAN.md), which carries this task's precondition
+  (issue #299) with it; the owner also dropped a second history export before the removal (2 Dec:
+  "drop it lets just wrap this up - time to move on").
   [The original task](TASKS-in-full.md#task-65).
 
 ### Phase 7: v1 while it runs
