@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.230 — container 2.84.141
+
+- gitx (Plan 00266 review 5, owner question 3, third review): https fetches keep no cookie jar a
+  checkout names (`http.cookieFile` empty and `http.saveCookies` false unless the host's own
+  config sets them; a checkout's URL-scoped one refuses the fetch), an inherited
+  `GIT_CONFIG_PARAMETERS` (which git ranks above the hardening's own command-scope values) is
+  removed from every git's environment, and with no `/etc/git-trusted-remotes` a failed fetch
+  names the file and `play-git-configure-and-tools.yml`.
+
 ## 3.124.213 — container 2.84.141
 
 - gitx (Plan 00266 review 5, owner question 3, re-review): a checkout's `remote.<name>.proxy`,

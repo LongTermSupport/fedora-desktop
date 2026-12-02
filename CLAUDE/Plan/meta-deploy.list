@@ -444,7 +444,11 @@ playbooks/imports/optional/common/play-claude-devtools.yml
 # /etc/git-trusted-remotes: each account's user and those organisations, over https, ssh
 # github.com and ssh github.com-<alias>, plus git_trusted_remotes. From then on the tooling's
 # fetches use the host's logins only for those remotes and this repository's own: another ssh
-# remote is refused, another https one is fetched with no login. Expected: changed for the file.
+# remote is refused, another https one is fetched with no login. Their https runs with TLS
+# verified, no proxy, no address override and no cookie jar unless the host's own git config sets
+# them, and a checkout that sets one for a URL or a remote, or its own CA, has its fetch refused
+# (ccy 3.124.213 and 3.124.230). With no list yet, a failed fetch names the file and this play.
+# Expected: changed for the file and for git-prompt-git and git-prompt-fetch (rebuilt).
 # A private repository of an organisation you are only a member of needs a git_trusted_remotes
 # entry in host_vars, then this play again.
 playbooks/imports/play-git-configure-and-tools.yml

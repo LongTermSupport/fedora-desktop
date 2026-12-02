@@ -66,11 +66,13 @@ var builtinSSH = func() []sshRemote {
 
 // trustedRemotes is the host's list, parsed: https URLs (prefixes keep their trailing /) and ssh
 // remotes. problem is why the host's list is not in use (unreadable, or a line of the wrong form),
-// nil when it is.
+// nil when it is; missing is the list's path when there is none (the play has not written it), a
+// state the gate keeps quiet about and a failed fetch names.
 type trustedRemotes struct {
 	https   []string
 	ssh     []sshRemote
 	problem error
+	missing string
 }
 
 // errTrusted is a trusted-remotes list the host cannot use; errors.Is matches every such refusal.
@@ -88,6 +90,7 @@ func loadTrusted(file string) trustedRemotes {
 	var set trustedRemotes
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
+		set.missing = file
 	case err != nil:
 		set.problem = fmt.Errorf("%w %s: %w", errTrusted, file, err)
 	default:
@@ -100,13 +103,18 @@ func loadTrusted(file string) trustedRemotes {
 	return set
 }
 
-// noted is err with, when the host's list is not in use, why: a fetch that failed for want of a
-// login says which list to repair.
+// noted is err with, when the host's list is not in use or not there, why: a fetch that failed
+// for want of a login says which list to repair or write.
 func (s trustedRemotes) noted(err error) error {
-	if err == nil || s.problem == nil {
-		return err
+	switch {
+	case err == nil:
+		return nil
+	case s.problem != nil:
+		return fmt.Errorf("%w (the host's logins reach only this repository's own remote: %w; play-git-configure-and-tools.yml writes the list from git_trusted_remotes)", err, s.problem)
+	case s.missing != "":
+		return fmt.Errorf("%w (there is no trusted remotes list at %s, so the host's logins reach only this repository's own remote; play-git-configure-and-tools.yml writes it)", err, s.missing)
 	}
-	return fmt.Errorf("%w (the host's logins reach only this repository's own remote: %w; play-git-configure-and-tools.yml writes the list from git_trusted_remotes)", err, s.problem)
+	return err
 }
 
 // parseTrusted reads a list's text; any line that is not an https or ssh remote is an error.

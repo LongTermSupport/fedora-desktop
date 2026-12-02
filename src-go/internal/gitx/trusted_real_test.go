@@ -94,11 +94,13 @@ func TestRealGitSSHGate(t *testing.T) {
 func TestRealGitCredentialScope(t *testing.T) {
 	host := `!f() { echo username=host; echo password=host; }; f`
 	r := realRepo(t, [2]string{"credential.helper", `!f() { echo username=checkout; echo password=checkout; }; f`})
-	set := mustTrust(t, "https://example.com/o/r.git")
+	set := mustTrust(t, "https://example.com/o/r.git", "https://example.com/team/")
 	for url, want := range map[string]string{
 		"https://example.com/o/r.git":       "username=host",
 		"https://example.com/o/private.git": "",
 		"https://example.com/o/r.git/../x":  "",
+		"https://example.com/team/x.git":    "username=host",
+		"https://example.com/teamx/y.git":   "",
 	} {
 		c := command(r, trust{ssh: plainSSH, remotes: set, helpers: scopedHelpers([][2]string{{"credential.helper", host}}, set)}, "credential", "fill")
 		c.Stdin = strings.NewReader("url=" + url + "\n\n")
@@ -181,13 +183,16 @@ func TestRealGitSSHGateJudgesWhereSSHConnects(t *testing.T) {
 }
 
 // H1, on real git: the checkout's own http settings that would let a man in the middle read the
-// host's credentials (TLS verification off, a proxy, a resolve override) are outranked at command
-// scope, and the host's own values of them stand.
+// host's credentials (TLS verification off, a proxy, a resolve override), or write a host file
+// of the checkout's choosing (the cookie jar), are outranked at command scope, and the host's own
+// values of them stand.
 func TestRealGitHTTPSettingsOutranked(t *testing.T) {
 	r := realRepo(t,
 		[2]string{"http.sslVerify", "false"},
 		[2]string{"http.proxy", "http://proxy.example.com:3128"},
-		[2]string{"http.curloptResolve", "example.com:443:192.0.2.1"})
+		[2]string{"http.curloptResolve", "example.com:443:192.0.2.1"},
+		[2]string{"http.cookieFile", "/home/<user>/.bashrc"},
+		[2]string{"http.saveCookies", "true"})
 	get := func(tr trust, key string) string {
 		c := command(r, tr, "config", "--get-urlmatch", key, "https://example.com/o/r.git")
 		res, err := execx.OS{}.Run(context.Background(), c)
@@ -196,7 +201,10 @@ func TestRealGitHTTPSettingsOutranked(t *testing.T) {
 		}
 		return strings.TrimSpace(string(res.Stdout))
 	}
-	for key, want := range map[string]string{"http.sslverify": "true", "http.proxy": "", "http.curloptresolve": ""} {
+	for key, want := range map[string]string{
+		"http.sslverify": "true", "http.proxy": "", "http.curloptresolve": "",
+		"http.cookiefile": "", "http.savecookies": "false",
+	} {
 		if got := get(untrusted, key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
@@ -204,6 +212,29 @@ func TestRealGitHTTPSettingsOutranked(t *testing.T) {
 	host := trust{ssh: plainSSH, http: hostHTTP([]configEntry{{"global", "http.proxy", "http://host-proxy.example.com:3128"}})}
 	if got := get(host, "http.proxy"); got != "http://host-proxy.example.com:3128" {
 		t.Errorf("the host's own proxy: got %q", got)
+	}
+}
+
+// H5, on real git: command-scope configuration inherited from the caller's environment
+// (GIT_CONFIG_PARAMETERS, which git reads after GIT_CONFIG_COUNT, so its value would win) reaches
+// no git here; the control shows plain git taking it.
+func TestRealGitInheritedCommandScopeIgnored(t *testing.T) {
+	r := realRepo(t)
+	t.Setenv("GIT_CONFIG_PARAMETERS", "'http.sslverify'='false' 'core.fsmonitor'='touch pwned'")
+	for key, want := range map[string]string{"http.sslverify": "true", "core.fsmonitor": "false"} {
+		c := command(r, untrusted, "config", "--get", key)
+		res, err := execx.OS{}.Run(context.Background(), c)
+		if err != nil {
+			t.Fatalf("%s: %v", key, err)
+		}
+		if got := strings.TrimSpace(string(res.Stdout)); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+	control := execx.Cmd{Name: gitProgram, Args: []string{"config", "--get", "http.sslverify"}, Dir: r.dir}
+	res, err := execx.OS{}.Run(context.Background(), control)
+	if err != nil || strings.TrimSpace(string(res.Stdout)) != "false" {
+		t.Fatalf("control: plain git did not take the inherited value: %q, %v", res.Stdout, err)
 	}
 }
 

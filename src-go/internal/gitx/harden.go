@@ -95,6 +95,9 @@ var hardening = [][2]string{
 	{"http.sslVerify", "true"},
 	{"http.proxy", ""},
 	{"http.curloptResolve", ""},
+	// No cookie jar of the checkout's naming: a saved jar is a host file the fetch overwrites.
+	{"http.cookieFile", ""},
+	{"http.saveCookies", "false"},
 	// git ranks remote.<name>.proxy above http.proxy; origin's is pinned here (and to the host's
 	// own http.proxy by hostHTTP), any other remote's is refused by checkedRemote (mitmHTTPKey).
 	{originProxy, ""},
@@ -105,7 +108,7 @@ const originProxy = "remote.origin.proxy"
 
 // hostHTTPKeys are the plain http keys whose host value (system or global) is named again after
 // hardening's own: the host's choice of these stands, the checkout's does not.
-var hostHTTPKeys = []string{"http.sslverify", "http.proxy", "http.curloptresolve", "http.sslcainfo", "http.sslcapath"}
+var hostHTTPKeys = []string{"http.sslverify", "http.proxy", "http.curloptresolve", "http.sslcainfo", "http.sslcapath", "http.cookiefile", "http.savecookies"}
 
 // hostHTTP is every host-scope entry of hostHTTPKeys, in git's order.
 func hostHTTP(entries []configEntry) [][2]string {
@@ -122,7 +125,8 @@ func hostHTTP(entries []configEntry) [][2]string {
 }
 
 // mitmHTTPKey is whether a repository-scope key (as git --list prints it) changes how an https
-// request is verified or routed in a way command scope cannot outrank: any of hostHTTPKeys scoped
+// request is verified or routed, or where its cookies are written, in a way command scope cannot
+// outrank: any of hostHTTPKeys scoped
 // to a URL (git ranks a longer URL match above every scope), and the CA file or directory, which
 // has no neutral value to set. checkedRemote refuses them.
 func mitmHTTPKey(key string) bool {
@@ -150,6 +154,11 @@ var hardeningEnv = []string{"GIT_PAGER=cat", "GIT_EDITOR=" + refusedProgram, "GI
 // its CA, or write the https exchange (credentials included) to a file; a checkout's .envrc can
 // set them in the host's shell.
 var httpEnv = []string{"GIT_SSL_NO_VERIFY", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "GIT_CURL_VERBOSE", "GIT_TRACE_CURL"}
+
+// configEnv is inherited command-scope configuration: git reads GIT_CONFIG_PARAMETERS after
+// GIT_CONFIG_COUNT, so its value of any key would outrank hardening's. GIT_CONFIG_GLOBAL and
+// GIT_CONFIG_SYSTEM stay: they name the host's own files, which this package trusts.
+var configEnv = []string{"GIT_CONFIG_PARAMETERS"}
 
 // sshEnv are the variables that would replace the ssh gate: GIT_SSH_COMMAND outranks
 // core.sshCommand, and GIT_SSH stands in when none is set.
@@ -217,10 +226,10 @@ func command(r repo, t trust, args ...string) execx.Cmd {
 	env = append(env, "GIT_SSH_VARIANT=ssh")
 	c := execx.Cmd{Name: gitProgram, Args: args, Dir: r.dir, Env: env}
 	if r.gitDir == "" {
-		c.Unset = slices.Concat(repoEnv, sshEnv, httpEnv)
+		c.Unset = slices.Concat(repoEnv, sshEnv, httpEnv, configEnv)
 		return c
 	}
-	c.Unset = slices.Concat(repoEnv[3:], sshEnv, httpEnv)
+	c.Unset = slices.Concat(repoEnv[3:], sshEnv, httpEnv, configEnv)
 	c.Env = append(c.Env, "GIT_DIR="+r.gitDir, "GIT_COMMON_DIR="+r.commonDir, "GIT_WORK_TREE="+r.workTree)
 	return c
 }

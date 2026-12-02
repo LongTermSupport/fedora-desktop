@@ -153,6 +153,24 @@ func TestBadTrustedListTrustsOnlyTheBuiltin(t *testing.T) {
 	}
 }
 
+// T5: with no list on the host, a failed fetch says so and names the play that writes it, so a
+// private remote that lost its login is not a silent failure; a fetch that works says nothing.
+func TestMissingTrustedListIsNamedOnFailure(t *testing.T) {
+	list := filepath.Join(t.TempDir(), "absent")
+	f := &execx.Fake{}
+	f.OnError([]string{"git"}, &execx.ExitError{Code: 128, Stderr: "fatal: could not read Username"})
+	f.On(configList, listing(remotes...))
+	err := gitx.NewTrusting(f, list).FetchUpstream(context.Background(), dir)
+	if err == nil || !strings.Contains(err.Error(), list) || !strings.Contains(err.Error(), "play-git-configure-and-tools.yml") {
+		t.Errorf("a failed fetch does not name the missing list: %v", err)
+	}
+	f = probed()
+	f.On([]string{"git"}, execx.Result{})
+	if err := gitx.NewTrusting(f, list).FetchUpstream(context.Background(), dir); err != nil {
+		t.Errorf("a working fetch failed over a missing list: %v", err)
+	}
+}
+
 // H3: a checkout's own http setting that command scope cannot outrank (one scoped to a URL, or
 // its own CA) refuses every verb that reaches a remote; the plain keys hardening outranks do not.
 func TestCheckoutHTTPSettingRefusesTheFetch(t *testing.T) {
@@ -162,6 +180,10 @@ func TestCheckoutHTTPSettingRefusesTheFetch(t *testing.T) {
 		"http.https://*.example.com.curloptresolve": true,
 		"http.sslcainfo":                            true,
 		"http.sslcapath":                            true,
+		"http.https://example.com.cookiefile":       true,
+		"http.https://example.com.savecookies":      true,
+		"http.cookiefile":                           false,
+		"http.savecookies":                          false,
 		"remote.up.proxy":                           true,
 		"remote.origin.proxy":                       true,
 		"http.sslverify":                            false,

@@ -102,16 +102,23 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   [subagent-reports/261202-q3-trusted-remotes.md](subagent-reports/261202-q3-trusted-remotes.md).
   **Its review's fixes** (ccy 3.124.202): the gate judges where ssh really connects (the ssh
   command's own `-p`, `-l`, `-o HostName/Port/User`; `ssh.github.com:443` is `github.com`);
-  https runs verified, unproxied (`http.proxy` and `remote.origin.proxy` pinned) and unresolved
-  unless the host's own config says otherwise, a checkout's URL-scoped `http.*`, own CA or
-  `remote.<name>.proxy` refuses the fetch, and the `GIT_SSL_*`/curl-trace variables are removed.
+  https runs verified and unresolved unless the host's own config says otherwise, a checkout's
+  URL-scoped `http.*` or own CA refuses the fetch, and the `GIT_SSL_*`/curl-trace variables are
+  removed; a bad list trusts only the built-in remote, says so in every refusal and failed
+  fetch, and is never read by a verb that reaches no remote; the play derives the default list
+  from `github_accounts` (users, organisations they administer, alias hosts) and asserts each
+  `git_trusted_remotes` entry's form. Choices in the journal entry of this review. **The second
+  review's fixes** (ccy 3.124.213): https also runs unproxied (`http.proxy` and
+  `remote.origin.proxy` pinned), and a checkout's `remote.<name>.proxy` refuses the fetch.
+  **The third review's fixes** (ccy 3.124.230): no cookie jar (`http.cookieFile` empty, `http.saveCookies`
+  false, a URL-scoped one refuses the fetch), an inherited `GIT_CONFIG_PARAMETERS` (which git
+  reads after the gate's own command-scope pairs) is removed, and with no list on the host a
+  failed fetch names the file and the play; report
+  [subagent-reports/261202-qa-review-trusted-remotes-3.md](subagent-reports/261202-qa-review-trusted-remotes-3.md).
   **Open, for the owner:** that refusal is a read before git's own, so a container rewriting
   `http.<url>.sslVerify` in between still wins (git ranks a longer URL match above every scope;
   nothing at command scope outranks it), the same race as the filter residual; the alternative
-  is to give the host's https logins to no checkout a container mounts (ssh keys only); a bad list trusts only the built-in remote, says so in every refusal
-  and failed fetch, and is never read by a verb that reaches no remote; the play derives the
-  default list from `github_accounts` (users, organisations they administer, alias hosts) and
-  asserts each `git_trusted_remotes` entry's form. Choices in the journal entry of this review.
+  is to give the host's https logins to no checkout a container mounts (ssh keys only).
 
 ### Phase B: host cc seats and field validation
 
