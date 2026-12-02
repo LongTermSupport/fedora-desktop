@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00280-ccy-tooling-takeover-from-the-infrastructure-repo](00280-ccy-tooling-takeover-from-the-infrastructure-repo/) - In Progress (inventory received, nothing moved yet). ccy and teamchat client tooling the estate's infrastructure repository built moves here (or to the split repositories): first the session-token failover timer, ported to Go as `_ccy-session-token-failover`; each old copy removed only once ours is proven.
+
 - [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (declared; issue and the place script's change are the administering estate's). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live. After Plan 00277, before Plan 00278.
 
 - [00278-v1-teams-full-removal](00278-v1-teams-full-removal/) - In Progress (after #478; the second export cancelled by the owner). The owner's full removal of v1 (pingbus / agent-bus) teams everywhere: v2 stops needing v1 first, then the laptop's v1 teams, the v1 software and plays, and the retired v2 teams; proof is the five surveys finding nothing. Takes over Plan 00209 Task 6.5.
