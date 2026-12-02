@@ -43,3 +43,40 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a script or recipe that polls GitHub more often than once a minute
+
+  # Rule: a commit's workflow runs are never looked up through a filter GitHub applies (Defence
+  # Before Fix, issue #491; CLAUDE/QA.md "github-runs-filtered-lookup").
+  #
+  # GitHub answers a filtered runs listing (head_sha, event, branch, status, ...) from an index
+  # that can lag by hours: a run that exists and passed is answered as none, so the push gate
+  # refused every protected-branch move and the release check would call a green commit unrun.
+  # The unfiltered listing of one workflow's runs (actions/workflows/<file>/runs, gh run list
+  # --workflow) is current: read it newest first, a bounded number of pages, and match here.
+  #
+  # WRONG: gh api "repos/$repo/actions/runs?head_sha=$sha&event=push"
+  # WRONG: gh run list --commit "$sha" --workflow qa.yml
+  # RIGHT: gh run list --workflow qa.yml --limit 300 --json headSha,event,status,conclusion
+  #        (then select the commit's runs from the answer)
+  - id: github-runs-filtered-lookup
+    pattern-either:
+      - pattern-regex: 'actions/(?:workflows/[^/\s"''`]+/)?runs\?(?:(?:per_page|page)=[^&\s"''`]*&)*(?!(?:per_page|page)=)[A-Za-z_]+='
+      - pattern-regex: '\bgh[ \t]+run[ \t]+list\b[^\n#]*?[ \t](?:--commit|--event|--branch|--status|--user|--created|-c|-e|-b|-s|-u)(?:[ \t=]|$)'
+    message: >
+      github-runs-filtered-lookup: GitHub answers a filtered runs listing from an index that can
+      lag by hours, so a run that exists reads as none. Read the workflow's unfiltered listing
+      (gh run list --workflow <file> --json headSha,..., or actions/workflows/<file>/runs with
+      only per_page and page) and select the commit's runs yourself. See CLAUDE/QA.md
+      "github-runs-filtered-lookup".
+    paths:
+      exclude:
+        - '.semgrep/gh-poll.*'
+        - 'CLAUDE/Plan/**/*.md'
+        - 'docs/*changelog*.md'
+        # Finished plans' probes are records: nothing runs them again (as .semgrep/stdin-wait.yml).
+        - 'CLAUDE/Plan/Completed/**'
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a lookup of a commit's workflow runs that relies on GitHub filtering the runs listing

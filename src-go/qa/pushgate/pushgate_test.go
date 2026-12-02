@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ const (
 	old       = "3333333333333333333333333333333333333333"
 	cwd       = "/repo"
 	remoteURL = "git@github.com:owner/repo.git"
-	runs      = "gh api repos/owner/repo/actions/runs?head_sha=" + tip + "&event=push&per_page=100 --jq " + runsFilter
+	runs      = "gh api repos/owner/repo/actions/workflows/qa.yml/runs?per_page=100&page=1 --jq " + runsFilter
 	qa        = `"path":".github/workflows/qa.yml","event":"push","headSha":"` + tip + `"`
 )
 
@@ -136,6 +137,110 @@ func TestAProtectedBranchMovesToACommitCIPassed(t *testing.T) {
 	r.says("refs/heads/F44", tip[:12], "https://example.com/run/1")
 }
 
+// GitHub answers a filtered runs listing (head_sha, event) from an index that lags by hours
+// (issue #491): the gate finds the run through the workflow's unfiltered listing and never asks
+// GitHub to filter.
+func TestARunTheFilteredListingCannotSeeIsFound(t *testing.T) {
+	r := newRig(t)
+	// Split so the rule github-runs-filtered-lookup does not read the refused form as a use.
+	filtered := "gh api repos/owner/repo/actions/runs?" + "head_sha=" + tip + "&event=push&per_page=100 --jq " + runsFilter
+	r.runner.answers[filtered] = proc.Result{Stdout: listing()}
+	r.ci(run("completed", "success", "2026-11-11T10:00:00Z", "https://example.com/run/1"))
+	if code := r.run(pushF44); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if slices.Contains(r.runner.ran, filtered) {
+		t.Fatalf("asked GitHub to filter the runs listing: %v", r.runner.ran)
+	}
+}
+
+// page answers page n of the workflow's runs with these runs, of total runs in all.
+func (r *rig) page(n, total int, objects ...string) {
+	wrapped := make([]string, 0, len(objects))
+	for _, o := range objects {
+		wrapped = append(wrapped, "{"+o+"}")
+	}
+	key := "gh api repos/owner/repo/actions/workflows/qa.yml/runs?per_page=100&page=" + strconv.Itoa(n) + " --jq " + runsFilter
+	r.runner.answers[key] = proc.Result{Stdout: `{"totalCount":` + strconv.Itoa(total) + `,"runs":[` + strings.Join(wrapped, ",") + "]}"}
+}
+
+// ghAsked is the questions put to GitHub.
+func (r *rig) ghAsked() []string {
+	var out []string
+	for _, c := range r.runner.ran {
+		if strings.HasPrefix(c, "gh ") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// others is a full page of passing runs of another commit.
+func others() []string {
+	out := make([]string, 0, runsPage)
+	for range runsPage {
+		out = append(out, strings.Replace(run("completed", "success", "2026-11-11T12:00:00Z", "https://example.com/run/other"), tip, old, 1))
+	}
+	return out
+}
+
+func TestTheListingIsReadPageByPage(t *testing.T) {
+	r := newRig(t)
+	r.page(1, 101, others()...)
+	r.page(2, 101, run("completed", "success", "2026-11-11T10:00:00Z", "https://example.com/run/1"))
+	if code := r.run(pushF44); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	r.says("https://example.com/run/1")
+}
+
+func TestTheSearchStopsAtItsBound(t *testing.T) {
+	r := newRig(t)
+	for n := 1; n <= runsPages; n++ {
+		r.page(n, 10000, others()...)
+	}
+	if code := r.run(pushF44); code != ExitRefused {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	r.says("no QA run", strconv.Itoa(runsPages*runsPage))
+	if asked := r.ghAsked(); len(asked) != runsPages {
+		t.Fatalf("asked %d pages, want %d: %v", len(asked), runsPages, asked)
+	}
+}
+
+func TestAPassFoundEndsTheSearch(t *testing.T) {
+	r := newRig(t)
+	full := others()
+	full[0] = run("completed", "success", "2026-11-11T13:00:00Z", "https://example.com/run/1")
+	r.page(1, 10000, full...)
+	if code := r.run(pushF44); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if asked := r.ghAsked(); len(asked) != 1 {
+		t.Fatalf("asked %v after a pass was found", asked)
+	}
+}
+
+func TestAnOlderPassOnALaterPageCounts(t *testing.T) {
+	r := newRig(t)
+	full := others()
+	full[0] = run("completed", "failure", "2026-11-11T13:00:00Z", "https://example.com/run/new")
+	r.page(1, 101, full...)
+	r.page(2, 101, run("completed", "success", "2026-11-11T09:00:00Z", "https://example.com/run/old"))
+	if code := r.run(pushF44); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+}
+
+func TestAListingCutShortCannotJudge(t *testing.T) {
+	r := newRig(t)
+	r.page(1, 150, others()...)
+	r.page(2, 150, run("completed", "failure", "2026-11-11T10:00:00Z", "https://example.com/run/1"))
+	if code := r.run(pushF44); code != ExitCannotRun {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+}
+
 func TestEveryProtectedBranchOfThePolicyIsJudged(t *testing.T) {
 	for _, branch := range []string{"F43", "F44-arm"} {
 		r := newRig(t)
@@ -218,7 +323,6 @@ func TestEveryRefIsJudged(t *testing.T) {
 	r.ci(run("completed", "success", "2026-11-11T10:00:00Z", "https://example.com/run/1"))
 	other := "5555555555555555555555555555555555555555"
 	r.rangeOf(other, "scripts/qa-all.bash")
-	r.runner.answers["gh api repos/owner/repo/actions/runs?head_sha="+other+"&event=push&per_page=100 --jq "+runsFilter] = proc.Result{Stdout: listing()}
 	code := r.run(pushF44 + "refs/heads/x " + other + " refs/heads/F43 " + old + "\n")
 	if code != ExitRefused {
 		t.Fatalf("exit %d: %s", code, r.text())
