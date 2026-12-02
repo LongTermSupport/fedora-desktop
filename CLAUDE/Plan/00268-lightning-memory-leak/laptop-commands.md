@@ -85,8 +85,10 @@ and GPU memory the driver reports.
 ## 5. Which thread is busy
 
 ```bash
-ps -L -o tid,pcpu,cputime,comm -p <pid> --sort=-pcpu | awk 'NR<=15'
+ps -L -o tid,pcpu,cputime,comm -p <pid> | sort -k3,3 -r | awk 'NR<=15'
 ```
+
+Sort outside `ps`: with `-L`, its own `--sort=-pcpu` prints the main thread's row alone.
 
 Answers: the GUI thread, a QML render thread, or a tokio worker: the owner of a loop (H1).
 
@@ -117,8 +119,12 @@ can say.
 journalctl --user --since '2026-11-25 11:00:00 UTC' --until '2026-11-25 18:10:00 UTC' --no-pager -o short-iso \
   | grep -i -E 'lightning|flatpak' | awk '{$1=""; $2=""; print}' | cut -c1-160 \
   | sort | uniq -c | sort -rn | awk 'NR<=40'
-journalctl -b -t systemd-oomd --no-pager -o short-iso | cat
+journalctl -t systemd-oomd --since '2026-11-25 11:00:00 UTC' --until '2026-11-25 18:20:00 UTC' --no-pager -o short-iso | cat
 ```
+
+Name the incident's time with `--since`/`--until` (or its boot with `-b <id>` from
+`journalctl --list-boots`), never a bare `-b`: that reads the current boot only, and the laptop
+has rebooted since the incident.
 
 Answers: repeated lines with their counts (a loop often logs), truncated to 160 characters so no
 message body is quoted whole.
@@ -160,9 +166,9 @@ The killed instance started about 25 Nov 11:00Z and died at 18:08:56Z.
 
 ```bash
 # systemd's own accounting when the scope stopped: CPU time used and memory peak.
-journalctl --user -b --no-pager -o short-iso --since '2026-11-25 10:00:00 UTC' --until '2026-11-25 18:20:00 UTC' \
+journalctl --user --no-pager -o short-iso --since '2026-11-25 10:00:00 UTC' --until '2026-11-25 18:20:00 UTC' \
   | grep -F 'org.lightning_matrix.Lightning' | grep -i -E 'consumed|memory peak|oom|killed|deactivated|failed' | cut -c1-240 | cat
-journalctl -b --no-pager -o short-iso -u systemd-oomd | cat
+journalctl --no-pager -o short-iso -u systemd-oomd --since '2026-11-25 10:00:00 UTC' --until '2026-11-25 18:20:00 UTC' | cat
 ```
 
 A steady, high CPU time over the instance's life points at a loop (H1); little CPU at a large
@@ -170,9 +176,10 @@ peak points at accumulation (H2, H3).
 
 ```bash
 # Which journal identifiers Lightning writes under, if it was opened from the app grid.
-journalctl --user -b -F SYSLOG_IDENTIFIER | grep -i -E 'lightning|flatpak' | cat
+# No -b here: journalctl refuses -F together with an option that limits the journal.
+journalctl --user -F SYSLOG_IDENTIFIER | grep -i -E 'lightning|flatpak' | cat
 # Its memory readings from the trim, and its stall and repeat summaries, in that window.
-journalctl --user -b --no-pager -o short-iso --since '2026-11-25 10:00:00 UTC' --until '2026-11-25 18:10:00 UTC' \
+journalctl --user --no-pager -o short-iso --since '2026-11-25 10:00:00 UTC' --until '2026-11-25 18:10:00 UTC' \
   | grep -E 'idle trim:|GUI stall|repeated|scroll-memory' | cut -c1-200 | cat
 ```
 
