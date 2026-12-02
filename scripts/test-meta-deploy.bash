@@ -142,6 +142,69 @@ nonGatingClaim="no false all-passed"
 [[ "${out}" == *"all 3 unit(s) passed."* ]] && nonGatingClaim="claims all passed"
 check "the closing line never says all passed over a failed triage ${NG_ID}" "0 no false all-passed" "" "${status} ${nonGatingClaim}" "${out}"
 
+# A meta-deploy entry never prompts the owner (#466; CLAUDE/AgentNotes.md): every unit runs with
+# stdin from /dev/null, so a read gets end of input instead of holding the batch, even when
+# meta-deploy's own stdin has something to give. Every unit also sees RUN_BASH_HEADLESS=0, so
+# run.bash stays in desktop mode under that closed stdin. One unit of each run site reads stdin
+# and prints what it got; its capture log is then checked, one row per run site.
+mkdir -p "${SCRATCH}/CLAUDE/Plan/00006-asks"
+ASKS="${SCRATCH}/CLAUDE/Plan/00006-asks"
+cat >"${ASKS}/asks.bash" <<'READER'
+#!/usr/bin/env bash
+echo "HEADLESS=${RUN_BASH_HEADLESS-unset}"
+if IFS= read -r a; then echo "UNIT READ ${a}"; else echo "UNIT GOT EOF"; fi
+READER
+for reader in "${ASKS}/triage.bash" "${ASKS}/deploy.bash" "${ASKS}/acceptance.bash" "${SCRATCH}/playbooks/asks.yml" "${SCRATCH}/run.bash"; do
+    cp "${ASKS}/asks.bash" "${reader}"
+done
+chmod +x "${ASKS}"/*.bash "${SCRATCH}/playbooks/asks.yml" "${SCRATCH}/run.bash"
+printf '00006-asks/asks.bash\nplaybooks/asks.yml\nchanged-plays\n00006-asks\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
+out="$(printf 'typed\n%.0s' {1..20} | "${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+status=$?
+captureDir="${out#*capturing each unit to }"
+captureDir="${captureDir%%$'\n'*}"
+# <run site> <capture log>
+while read -r site log; do
+    seen="$(cat "${captureDir}/${log}" 2>&1)"
+    verdict="stdin closed, desktop mode"
+    [[ "${seen}" == *"UNIT GOT EOF"* ]] || verdict="the unit read meta-deploy's stdin or did not run"
+    [[ "${seen}" == *"HEADLESS=0"* ]] || verdict="${verdict}; RUN_BASH_HEADLESS is not 0"
+    check "a unit's stdin is /dev/null and RUN_BASH_HEADLESS=0: ${site}" "0 stdin closed, desktop mode" "" "${status} ${verdict}" "${seen}"
+done <<'SITES'
+script-entry 00006-asks-asks.bash.log
+playbook-entry asks.yml.log
+changed-plays run.bash.log
+triage-before 00006-asks-triage-before.log
+deploy 00006-asks-deploy.log
+triage-after 00006-asks-triage-after.log
+acceptance 00006-asks-acceptance.log
+SITES
+
+# A unit's steps for the owner (a sign-in, say) are printed after the summary, not buried under
+# the units that ran after it: the unit writes them into META_DEPLOY_OWNER_STEPS.
+mkdir -p "${SCRATCH}/CLAUDE/Plan/00007-steps"
+printf '#!/usr/bin/env bash\necho "OWNER STEP: sign in" >"%s/00007.txt"\n' "\${META_DEPLOY_OWNER_STEPS}" \
+    >"${SCRATCH}/CLAUDE/Plan/00007-steps/deploy.bash"
+chmod +x "${SCRATCH}/CLAUDE/Plan/00007-steps/deploy.bash"
+printf '00007-steps\n00003-triage\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
+out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+status=$?
+stepsAfter="the owner's steps are not after the summary"
+[[ "${out##*Summary}" == *"OWNER STEP: sign in"* ]] && stepsAfter="the owner's steps follow the summary"
+check "a unit's owner steps are printed after the summary" "0 the owner's steps follow the summary" "" "${status} ${stepsAfter}" "${out}"
+
+# Several units' steps print in file-name order, whatever order the units ran in.
+mkdir -p "${SCRATCH}/CLAUDE/Plan/00008-steps"
+printf '#!/usr/bin/env bash\necho "OWNER STEP: first" >"%s/00002.txt"\n' "\${META_DEPLOY_OWNER_STEPS}" \
+    >"${SCRATCH}/CLAUDE/Plan/00008-steps/deploy.bash"
+chmod +x "${SCRATCH}/CLAUDE/Plan/00008-steps/deploy.bash"
+printf '00007-steps\n00008-steps\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
+out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+status=$?
+order="the steps are not in file-name order"
+[[ "${out##*Summary}" == *"OWNER STEP: first"*"OWNER STEP: sign in"* ]] && order="the steps are in file-name order"
+check "owner steps print in file-name order" "0 the steps are in file-name order" "" "${status} ${order}" "${out}"
+
 rm -f "${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
 out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" --list 2>&1)"
 check "missing list file is fatal" 1 "meta-deploy.list" "$?" "${out}"

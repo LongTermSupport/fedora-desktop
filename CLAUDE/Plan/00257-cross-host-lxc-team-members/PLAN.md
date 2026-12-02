@@ -152,7 +152,8 @@ Related plans:
   `Restart=no`, apply never enables, links or starts it, and removes an earlier wants link
   (stopping that session). The only start is on demand: ccy-teams' Start its session in its LXC
   container (v1), `teamchat-admin lxc start --member` (v2). Host proof:
-  `lxc-no-autostart-acceptance.bash`. Report: `subagent-reports/lxc-no-autostart-report.md`.
+  `lxc-no-autostart-acceptance.bash`, run by hand at a terminal, never queued in meta-deploy
+  (it asks whether to reboot each container). Report: `subagent-reports/lxc-no-autostart-report.md`.
 - [x] ✅ **Task B.13**: close every active seat of a team (owner's request: "wind down a whole
   team… all active seats get the compact and exit"): ccy-teams' Close every session reaches v1 and v2
   LXC seats (`/compact` then `/exit`, never killed, the container and unit untouched), and v2

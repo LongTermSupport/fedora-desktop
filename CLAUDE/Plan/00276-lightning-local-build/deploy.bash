@@ -9,23 +9,24 @@
 #   - for the build only, raises the memory limit on Lightning's Flatpak scopes (the build runs
 #     under their name) with a runtime systemd drop-in, agent_bus_lightning_build_memory_max
 #     from host_vars (16G by default), and removes it however the run ends (issue #463);
-#   - copies ~/.var/app/org.lightning_matrix.Lightning (without cache/) to
-#     ~/lightning-data-backups/<stamp>-before-<commit>/ before installing;
-#   - copies a system override of the app to a user override, if there is no user one;
-#   - adds the local user remote lightning-local and installs the lts-local branch from it.
+#   - only when lts-local is not already the commit built AND Lightning is closed: copies
+#     ~/.var/app/org.lightning_matrix.Lightning (without cache/) to
+#     ~/lightning-data-backups/<stamp>-before-<commit>/, copies a system override of the app to a
+#     user override if there is no user one, adds the local user remote lightning-local and
+#     installs the lts-local branch from it.
 # remove.bash beside it uninstalls the build and its remote; app data is never deleted.
 #
 # WHERE TO RUN: on the HOST, as the desktop user (never sudo), through meta-deploy.bash. It needs
 # flatpak, git and Python 3, network, several GB of disk under untracked/, and a long while for
-# the first build. Lightning may stay open during the build; the install step refuses while it
-# runs (quit it and run again: the build is cached). A Lightning STARTED during the build runs
-# under the build's limit, not its cap, until it is quit; the install step then refuses until
-# it is, and every later start has the cap.
+# the first build. A run never fails or prompts because Lightning is open: with the built commit
+# already installed it has nothing to do; otherwise it builds and prints "built <commit>; installs
+# on the next run with Lightning closed", and that next run installs from the cached build. A
+# Lightning STARTED during the build runs under the build's limit, not its cap, until it is quit.
 #
 # Usage: ./CLAUDE/Plan/00276-lightning-local-build/deploy.bash
 #            [--commit SHA | --latest] [--check] [-y|--yes] [-h|--help]
-# Idempotent: yes. A re-run reuses the cached build and reinstalls the same commit; each run
-# that installs takes a new data copy.
+# Idempotent: yes. A re-run reuses the cached build; with the commit installed it copies and
+# installs nothing. Each run that installs takes a new data copy first.
 set -euo pipefail
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repoRoot="${scriptDir}"
@@ -103,7 +104,9 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
         "    5. read ${llbBuildMemoryVar} from host_vars (${llbBuildMemoryDefault} by default); place ${llbBuildDropIn}" \
         "       with that MemoryMax; flatpak-builder --user: SDK and extensions from ${llbFlathubName} (user), build," \
         "       export to ${llbRepoDir}; remove the drop-in (also on failure or a signal)" \
-        "    6. refuse while Lightning runs; copy ${llbDataDir} (without cache/) to ${llbBackupRoot}/" \
+        "    6. if ${llbBranch} is already that commit: stop, passing, with nothing installed or copied;" \
+        "       if Lightning runs: stop, passing: built, installs on the next run with Lightning closed;" \
+        "       otherwise copy ${llbDataDir} (without cache/) to ${llbBackupRoot}/" \
         "    7. copy the system override to a user override if there is no user one" \
         "    8. add the local user remote ${llbRemote}; install ${llbAppId}//${llbBranch} (user); check its commit"
     plan_finish
@@ -118,17 +121,5 @@ plan_deploy_leg "write the build manifest" llb_write_manifest
 plan_deploy_leg "flatpak-builder reads the manifest as intended" llb_check_manifest
 plan_deploy_leg "the crate list matches Cargo.lock" llb_check_crates
 llb_build_legs
-plan_deploy_leg "Lightning is not running" llb_check_not_running
-plan_deploy_leg "copy the app data aside" llb_backup_data
-plan_deploy_leg "the overrides of the app reach ${llbBranch}" llb_sync_overrides
-plan_deploy_leg "install ${llbAppId}//${llbBranch} (user)" llb_install
-plan_deploy_leg "verify the installed commit" llb_verify
-
-llb_say "" "==> LIGHTNING ${llbSha:0:12} INSTALLED AS ${llbBranch} (user installation)" \
-    "    run it:          flatpak run ${llbAppId}//${llbBranch}" \
-    "    the Flathub one: flatpak run --system ${llbAppId}//stable" \
-    "    a bare 'flatpak run ${llbAppId}' (the team launchers; the menu entry too, unchecked) now starts ${llbBranch}: the user installation wins" \
-    "    both builds share ${llbDataDir}; quit one before starting the other" \
-    "    data copy taken before this install: ${llbBackupDir:-none, there was no data yet}" \
-    "    remove it: CLAUDE/Plan/00276-lightning-local-build/remove.bash (through meta-deploy)"
+llb_install_legs
 plan_finish

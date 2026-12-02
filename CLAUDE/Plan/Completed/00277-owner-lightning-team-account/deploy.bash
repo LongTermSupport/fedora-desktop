@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # deploy.bash — STATE-CHANGING. Gives the owner a Lightning account for this repository's agent
 # team, fedora-desktop. It finds the team-admin checkout as triage.bash does, then runs, from it:
+#   shellscripts/ansible-run.bash home-server -- ansible-playbook <the bus-CA play> -e operator_desktop_id=<user>@<host>
+#     (the first pass, which installs the team's CA; owner-lightning.bash runs only the second)
 #   shellscripts/owner-lightning.bash --team fedora-desktop --fedora-desktop <this checkout> -y --add-entry
 # That script installs Lightning, makes it trust the team's CA, adds the team's item to this
 # checkout's host_vars team lists (--add-entry: without asking, with a backup), and prints the
@@ -54,9 +56,11 @@ plan_start_log auto
 oltOutput="${PLAN_RUN_DIR}/owner-lightning-output.txt"
 plan_deploy_leg "read ${oltOverrideVar} from host_vars" olt_read_override
 plan_deploy_leg "find the team-admin checkout" olt_find_checkout
+plan_deploy_leg "the bus-CA play's first pass: the ${oltTeam} CA onto this machine" olt_run_bus_ca_first_pass
 # The last leg prints the owner's steps; nothing but the box below is printed after them.
 plan_deploy_leg "owner-lightning.bash -y --add-entry for ${oltTeam}" \
     olt_run_owner_lightning "${oltOutput}" -y --add-entry
 olt_record_output "${oltOutput}"
+olt_hand_steps_to_meta_deploy "${oltOutput}"
 olt_sign_in_box
 plan_finish

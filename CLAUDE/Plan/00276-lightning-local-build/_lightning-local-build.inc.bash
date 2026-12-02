@@ -63,6 +63,8 @@ llbManifestDir=""
 llbBuildLog=""
 llbBackupDir=""
 llbBuildMemoryMax=""
+llbInstalledIsBuilt=0
+llbInstallState=""
 
 # The run report is the payload of a plan script (R13): progress to stdout, failures to stderr.
 llb_say() {
@@ -371,14 +373,75 @@ llb_build() {
     fi
 }
 
-# flatpak ps lists the instances of both installations.
-llb_check_not_running() {
-    if llb_has_line "$(flatpak ps --columns=application)" "${llbAppId}"; then
-        llb_fail "[FAIL] Lightning is running (either build). Quit it, including from the tray, then run this again;" \
-            "       the build is cached, so the re-run goes quickly to the install. One started during the build" \
-            "       ran under the build's memory limit, not ${llbCapMemoryVar}; started again, it has the cap."
-        return 1
+# llb_read_installed: sets llbInstalledIsBuilt to 1 when the installed lts-local deploy was
+# built from llbSha. flatpak-builder records the build manifest in /app/manifest.json; it is
+# read from the deploy on disk, so no Lightning process starts. Fails on a flatpak error.
+llb_read_installed() {
+    local refs location manifest
+    llbInstalledIsBuilt=0
+    refs="$(llb_user_app_refs)" || return 1
+    if ! llb_has_line "${refs}" "${llbAppId}/$(uname -m)/${llbBranch}"; then
+        return 0
     fi
+    location="$(flatpak info --user --show-location "${llbAppId}//${llbBranch}")" || return 1
+    manifest="$(<"${location}/files/manifest.json")" || return 1
+    if grep -Fq -- "\"${llbSha}\"" <<<"${manifest}"; then
+        llbInstalledIsBuilt=1
+    fi
+}
+
+# Sets llbInstallState: current (the built commit is installed), deferred (Lightning runs, so
+# nothing is copied or installed this run) or install. flatpak ps lists both installations.
+llb_decide_install() {
+    local running
+    llb_read_installed || return 1
+    if [[ "${llbInstalledIsBuilt}" == "1" ]]; then
+        llbInstallState="current"
+        llb_say "    ${llbAppId}//${llbBranch} is already built from ${llbSha}"
+        return 0
+    fi
+    running="$(flatpak ps --columns=application)" || return 1
+    if llb_has_line "${running}" "${llbAppId}"; then
+        llbInstallState="deferred"
+        llb_say "    Lightning is running; the install of ${llbSha:0:12} waits for a run with it closed." \
+            "    One started during the build runs under the build's memory limit, not ${llbCapMemoryVar}," \
+            "    until it is quit; started again, it has the cap."
+        return 0
+    fi
+    llbInstallState="install"
+    llb_say "    ${llbSha:0:12} is not installed and Lightning is closed: copying the data, then installing"
+}
+
+# A run never fails or waits for an open Lightning: the owner talks to the team in it. With the
+# built commit already installed there is nothing to do; with Lightning open the install (and
+# the data copy before it) waits for the next run with Lightning closed, which reuses the cached
+# build. Called by deploy.bash as one top-level statement, and by test_install_deferred.py.
+llb_install_legs() {
+    plan_deploy_leg "is ${llbSha:0:12} installed, and is Lightning running" llb_decide_install
+    case "${llbInstallState}" in
+        current)
+            llb_say "" "==> LIGHTNING: ${llbSha:0:12} is the installed ${llbBranch} (user installation); nothing to install, no data copy taken"
+            return 0
+            ;;
+        deferred)
+            llb_say "" "==> LIGHTNING: built ${llbSha:0:12}; installs on the next run with Lightning closed" \
+                "    Lightning is running (either build), so the data copy and the install did not run." \
+                "    Keep this plan in meta-deploy.list; the next run with Lightning closed copies the data and" \
+                "    installs from the cached build. The installed ${llbBranch}, if any, is unchanged."
+            return 0
+            ;;
+    esac
+    plan_deploy_leg "copy the app data aside" llb_backup_data
+    plan_deploy_leg "the overrides of the app reach ${llbBranch}" llb_sync_overrides
+    plan_deploy_leg "install ${llbAppId}//${llbBranch} (user)" llb_install
+    plan_deploy_leg "verify the installed commit" llb_verify
+    llb_say "" "==> LIGHTNING ${llbSha:0:12} INSTALLED AS ${llbBranch} (user installation)" \
+        "    run it:          flatpak run ${llbAppId}//${llbBranch}" \
+        "    the Flathub one: flatpak run --system ${llbAppId}//stable" \
+        "    a bare 'flatpak run ${llbAppId}' (the team launchers; the menu entry too, unchecked) now starts ${llbBranch}: the user installation wins" \
+        "    both builds share ${llbDataDir}; quit one before starting the other" \
+        "    data copy taken before this install: ${llbBackupDir:-none, there was no data yet}" \
+        "    remove it: CLAUDE/Plan/00276-lightning-local-build/remove.bash (through meta-deploy)"
 }
 
 # Both builds read and write the same ~/.var/app/<app id>. A newer build may migrate the stores
@@ -440,13 +503,9 @@ llb_install() {
     flatpak install --user --noninteractive --reinstall "${llbRemote}" "app/${llbAppId}/$(uname -m)/${llbBranch}"
 }
 
-# flatpak-builder records the build manifest in /app/manifest.json; the copy in the installed
-# deploy must name this commit. Read from the deploy on disk, so no Lightning process starts.
 llb_verify() {
-    local location manifest
-    location="$(flatpak info --user --show-location "${llbAppId}//${llbBranch}")"
-    manifest="$(<"${location}/files/manifest.json")"
-    if ! grep -Fq -- "\"${llbSha}\"" <<<"${manifest}"; then
+    llb_read_installed || return 1
+    if [[ "${llbInstalledIsBuilt}" != "1" ]]; then
         llb_fail "[FAIL] the manifest of the installed ${llbBranch} build does not name ${llbSha}"
         return 1
     fi

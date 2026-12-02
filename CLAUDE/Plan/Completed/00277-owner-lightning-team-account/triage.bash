@@ -47,7 +47,7 @@ plan_start_log auto
 
 plan_gather_leg "read ${oltOverrideVar} from host_vars" olt_read_override
 plan_gather_leg "find the team-admin checkout" olt_find_checkout
-plan_gather_leg "owner-lightning.bash --check for ${oltTeam}" \
-    olt_run_owner_lightning "${PLAN_RUN_DIR}/owner-lightning-check-output.txt" --check
+plan_gather_leg "owner-lightning.bash --check for ${oltTeam}, once a deploy has passed" \
+    olt_check_after_a_deploy "${PLAN_RUN_DIR}/owner-lightning-check-output.txt"
 olt_repeat_sign_in
 plan_finish
