@@ -75,7 +75,10 @@ func TestACommitAlreadyOnACIBranchIsStillJudgedForF44(t *testing.T) {
 		Stdin: strings.NewReader(line), Stdout: &out, Stderr: &errOut, Runner: gh, Cwd: "../../../..",
 		Getenv: func(string) string { return "" }, ReadFile: os.ReadFile,
 	})
-	if code != pushgate.ExitRefused || len(gh.asked) != 1 || !strings.Contains(gh.asked[0], "head_sha="+work) {
+	// GitHub is asked for the workflow's unfiltered listing (issue #491), and the refusal names
+	// the work commit, the one judged.
+	if code != pushgate.ExitRefused || len(gh.asked) != 1 || !strings.Contains(gh.asked[0], "actions/workflows/qa.yml/runs?per_page=100&page=1") ||
+		!strings.Contains(errOut.String(), "no QA run on GitHub for "+work[:12]) {
 		t.Fatalf("exit %d, asked %v: %s%s", code, gh.asked, out.String(), errOut.String())
 	}
 }

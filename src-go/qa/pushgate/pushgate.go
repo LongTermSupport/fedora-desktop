@@ -8,7 +8,8 @@
 // The protected branches are the release and architecture lines that scripts/branch-policy.toml
 // exempts (read by branchhygiene.ReadPolicy, as branch hygiene and branch-delete-list read it).
 // A push to any other ref, a deletion and a push that leaves a branch's tip where it was are not
-// judged. GitHub is asked through gh for the workflow runs of the commit filtered by event=push,
+// judged. GitHub is asked through gh for the QA workflow's runs, unfiltered and newest first
+// (a filtered listing lags by hours, issue #491), and the push runs of the commit are kept here,
 // so a pull request's run, which judges a merge of the commit rather than the commit, never
 // counts. Any run of the commit that completed with success passes it; otherwise the newest run
 // is named with its state (queued, in progress, failed, cancelled) and its URL.
@@ -33,8 +34,10 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -71,6 +74,13 @@ const ghTimeout = 60 * time.Second
 
 const short = 12
 
+// runsPage is the runs asked for per page, GitHub's most; runsPages bounds the pages read, newest
+// first. A page holds about a week of qa.yml runs, so the bound reaches back about three weeks.
+const (
+	runsPage  = 100
+	runsPages = 3
+)
+
 const usageText = `usage: qa-push-gate REMOTE [URL]   (git's pre-push arguments; the ref lines on stdin)
 
 The pre-push gate on CI's QA verdict (rule ` + RuleID + `). A protected branch (one exempt in
@@ -82,7 +92,7 @@ remote already holds, it carries no commit, and qa.yml's push filter would see n
 
   git push origin origin/F44:refs/heads/ci/<topic>
   git push origin HEAD:refs/heads/ci/<topic>
-  gh run watch --interval 60   (or: gh run list --commit <sha>)
+  gh run watch --interval 60   (or: gh run list --workflow qa.yml)
   git push origin <sha>:F44
   git push origin --delete ci/<topic>
 
@@ -196,7 +206,7 @@ func (g *gate) refused(errOut *emit.Emitter, ref prepush.Ref, branch, msg string
 	}
 	errOut.Line("    git push " + g.remote + " " + start + ":refs/heads/ci/<topic>")
 	errOut.Line("    git push " + g.remote + " " + ref.LocalID + ":refs/heads/ci/<topic>")
-	errOut.Line("    gh run watch --interval 60    (or: gh run list --commit " + ref.LocalID + ")")
+	errOut.Line("    gh run watch --interval 60    (or: gh run list --workflow qa.yml)")
 	errOut.Line("    git push " + g.remote + " " + ref.LocalID + ":" + branch)
 	errOut.Line("  See CLAUDE/QA.md#" + RuleID)
 }
@@ -307,7 +317,7 @@ func (g *gate) ciVerdict(ctx context.Context, repo, sha string) (string, error) 
 		return "", err
 	}
 	if len(runs) == 0 {
-		return "", refuse("no QA run on GitHub for %s: CI has not run %s on a push of this commit", sha[:short], QAWorkflow)
+		return "", refuse("no QA run on GitHub for %s among the newest %d runs of %s: CI has not run it on a push of this commit", sha[:short], runsPage*runsPages, QAWorkflow)
 	}
 	if i := slices.IndexFunc(runs, func(r workflowRun) bool { return r.Status == "completed" && r.Conclusion == "success" }); i >= 0 {
 		return runs[i].HTMLURL, nil
@@ -319,46 +329,80 @@ func (g *gate) ciVerdict(ctx context.Context, repo, sha string) (string, error) 
 	return "", refuse("CI's QA run of %s concluded %s: %s", sha[:short], newest.Conclusion, newest.HTMLURL)
 }
 
-// qaRuns is the push runs of the QA workflow on sha, newest first.
+type datedRun struct {
+	run workflowRun
+	at  time.Time
+}
+
+// qaRuns is the push runs of the QA workflow on sha, newest first. GitHub answers a filtered
+// runs listing (head_sha, event) from an index that can lag by hours (issue #491), so the
+// workflow's unfiltered listing is read, newest first, and matched here: page by page until a
+// passing run of sha is found, the listing ends, or runsPages pages are read.
 func (g *gate) qaRuns(ctx context.Context, repo, sha string) ([]workflowRun, error) {
-	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
-	defer cancel()
-	endpoint := "repos/" + repo + "/actions/runs?head_sha=" + sha + "&event=push&per_page=100"
-	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: []string{"gh", "api", endpoint, "--jq", runsFilter}})
-	switch {
-	case err != nil:
-		return nil, fmt.Errorf("gh api %s: %w", endpoint, err)
-	case res.TimedOut:
-		return nil, fmt.Errorf("gh api %s: no answer within %s", endpoint, ghTimeout)
-	case res.Code != 0 || res.Leftover:
-		return nil, fmt.Errorf("gh api %s: exit %d: %s", endpoint, res.Code, strings.TrimSpace(res.Stderr))
-	}
-	var list runList
-	if err := json.Unmarshal([]byte(res.Stdout), &list); err != nil {
-		return nil, fmt.Errorf("gh api %s: not a list of workflow runs: %w", endpoint, err)
-	}
-	if list.TotalCount == nil || *list.TotalCount != len(list.Runs) {
-		return nil, fmt.Errorf("gh api %s: the listing is not whole (%d runs listed of the total_count given)", endpoint, len(list.Runs))
-	}
-	type dated struct {
-		run workflowRun
-		at  time.Time
-	}
-	var found []dated
-	for _, r := range list.Runs {
-		if r.Event != "push" || r.HeadSHA != sha || (r.Path != QAWorkflow && !strings.HasPrefix(r.Path, QAWorkflow+"@")) {
-			continue
-		}
-		at, err := time.Parse(time.RFC3339, r.CreatedAt)
+	var found []datedRun
+	for page := 1; page <= runsPages; page++ {
+		list, endpoint, err := g.listPage(ctx, repo, page)
 		if err != nil {
-			return nil, fmt.Errorf("gh api %s: a run's created_at: %w", endpoint, err)
+			return nil, err
 		}
-		found = append(found, dated{run: r, at: at})
+		ofSHA, err := pushRunsOf(list.Runs, sha)
+		if err != nil {
+			return nil, fmt.Errorf("gh api %s: %w", endpoint, err)
+		}
+		found = append(found, ofSHA...)
+		passed := slices.ContainsFunc(ofSHA, func(d datedRun) bool { return d.run.Status == "completed" && d.run.Conclusion == "success" })
+		listed := (page-1)*runsPage + len(list.Runs)
+		if len(list.Runs) < runsPage && listed < *list.TotalCount {
+			return nil, fmt.Errorf("gh api %s: the listing is not whole (%d runs listed of the %d it counts)", endpoint, listed, *list.TotalCount)
+		}
+		if passed || len(list.Runs) < runsPage {
+			break
+		}
 	}
-	slices.SortStableFunc(found, func(a, b dated) int { return b.at.Compare(a.at) })
+	slices.SortStableFunc(found, func(a, b datedRun) int { return b.at.Compare(a.at) })
 	runs := make([]workflowRun, 0, len(found))
 	for _, d := range found {
 		runs = append(runs, d.run)
 	}
 	return runs, nil
+}
+
+// pushRunsOf is the push runs of the QA workflow on sha among runs, with their start times.
+func pushRunsOf(runs []workflowRun, sha string) ([]datedRun, error) {
+	var out []datedRun
+	for _, r := range runs {
+		if r.Event != "push" || r.HeadSHA != sha || (r.Path != QAWorkflow && !strings.HasPrefix(r.Path, QAWorkflow+"@")) {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339, r.CreatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("a run's created_at: %w", err)
+		}
+		out = append(out, datedRun{run: r, at: at})
+	}
+	return out, nil
+}
+
+// listPage is one page of the QA workflow's runs, newest first, and the endpoint it was asked at.
+func (g *gate) listPage(ctx context.Context, repo string, page int) (runList, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
+	defer cancel()
+	endpoint := "repos/" + repo + "/actions/workflows/" + path.Base(QAWorkflow) + "/runs?per_page=" + strconv.Itoa(runsPage) + "&page=" + strconv.Itoa(page)
+	res, err := g.env.Runner.Run(ctx, proc.Cmd{Argv: []string{"gh", "api", endpoint, "--jq", runsFilter}})
+	switch {
+	case err != nil:
+		return runList{}, endpoint, fmt.Errorf("gh api %s: %w", endpoint, err)
+	case res.TimedOut:
+		return runList{}, endpoint, fmt.Errorf("gh api %s: no answer within %s", endpoint, ghTimeout)
+	case res.Code != 0 || res.Leftover:
+		return runList{}, endpoint, fmt.Errorf("gh api %s: exit %d: %s", endpoint, res.Code, strings.TrimSpace(res.Stderr))
+	}
+	var list runList
+	if err := json.Unmarshal([]byte(res.Stdout), &list); err != nil {
+		return runList{}, endpoint, fmt.Errorf("gh api %s: not a list of workflow runs: %w", endpoint, err)
+	}
+	if list.TotalCount == nil || len(list.Runs) > runsPage {
+		return runList{}, endpoint, fmt.Errorf("gh api %s: not a page of workflow runs (no total_count, or more than %d runs)", endpoint, runsPage)
+	}
+	return list, endpoint, nil
 }

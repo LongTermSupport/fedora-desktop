@@ -181,7 +181,10 @@ jobs:
           fi
           git verify-commit "$COMMIT"
           git merge-base --is-ancestor "$COMMIT" "origin/$BRANCH"
-          state=$(gh run list --commit "$COMMIT" --workflow qa.yml --json status,conclusion --jq '
+          # The workflow's unfiltered listing, matched here: GitHub answers a filtered one
+          # (--commit) from an index that can lag by hours (issue #491).
+          state=$(gh run list --workflow qa.yml --limit 300 --json headSha,status,conclusion --jq '
+            map(select(.headSha == env.COMMIT)) |
             if length == 0 then "no run"
             elif any(.[]; .status != "completed") then "still running"
             elif any(.[]; .conclusion != "success" and .conclusion != "cancelled" and .conclusion != "skipped") then "failed"

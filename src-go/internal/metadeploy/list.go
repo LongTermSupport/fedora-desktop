@@ -1,0 +1,176 @@
+// Package metadeploy is the meta-deploy command (issue 488): it runs the entries of
+// CLAUDE/Plan/meta-deploy.list, in order, each unit's output captured to a log, and prints a
+// summary whose exit status is the batch's verdict. The list is written by hand and validated
+// whole before anything runs; --only <entry> runs just the named entries and leaves the rest
+// queued.
+//
+// Expectations (M1-M8 have a test in list_test.go or app_test.go, M9 one in
+// scripts/test-meta-deploy.bash, which drives the wrapper):
+//
+//	M1  The whole list is validated before anything runs: a line that is neither blank, a
+//	    whole-line comment nor an entry is refused naming its line; an entry with nothing
+//	    runnable behind it is refused.
+//	M2  An empty queue prints that there is nothing to run and exits 0.
+//	M3  --only <entry> (repeatable, also --only=<entry>) runs just the entries carrying that
+//	    name, in list order, and leaves the queue file as it was. The name is the entry's
+//	    first word as written in the list; --list shows it beside each entry whose file name
+//	    differs.
+//	M4  An --only name no entry carries is refused with exit 64, before anything runs, naming it
+//	    and listing the queued entries; an --only without a name is exit 64 too.
+//	M5  Every unit runs with stdin from /dev/null, PLAN_ASSUME_YES, RUN_BASH_OFFER_ISSUE=0 and
+//	    RUN_BASH_HEADLESS=0, the owner-steps directory, and without the wrapper's GOFLAGS,
+//	    GOTOOLCHAIN and META_DEPLOY_PLAN_ROOT.
+//	M6  A plan folder runs triage (non-gating), deploy, triage again (only after a deploy that
+//	    passed) and acceptance; acceptance is skipped, and counted bad, when the deploy failed.
+//	M7  Exit 2 is COULD NOT ESTABLISH for an acceptance script and a failure for any other unit;
+//	    a unit that exited 0 with a process still holding its output has passed.
+//	M8  Every unit's output is teed to a log in the capture directory; the summary names each
+//	    unit, counts failed, skipped and non-gating runs, prints the owner's steps last in
+//	    file-name order, is written to summary.txt, and the exit status is 1 if any unit is bad.
+//	M9  CLAUDE/Plan/meta-deploy.bash is the one way in: it builds this command and execs it.
+package metadeploy
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+var (
+	blankOrComment = regexp.MustCompile(`^\s*(#.*)?$`)
+	entryName      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$`)
+	unitName       = regexp.MustCompile(`^(playbooks/.+\.yml|[^/]+/[^/]+\.bash|changed-plays)$`)
+)
+
+const changedPlays = "changed-plays"
+
+// Entry is one queued run: its name as written in the list, the words after it, and what it
+// runs. A plan folder runs its triage, deploy and acceptance scripts; any other entry is one
+// executable unit.
+type Entry struct {
+	Name  string
+	Words []string
+	Path  string
+	// dir is true when Path is a plan folder.
+	dir bool
+}
+
+// IsPlanFolder reports whether the entry is a plan folder, not one script or playbook.
+func (e Entry) IsPlanFolder() bool { return e.dir }
+
+// ReadList reads and validates the whole list at listFile. A line that is neither blank, a
+// comment nor an entry is an error naming its line, and so is an entry with nothing runnable
+// behind it: a green run that deployed less than the list says is worse than a refusal.
+func ReadList(listFile, planRoot, repoRoot string) ([]Entry, error) {
+	body, err := os.ReadFile(listFile)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the queue %s: %w", listFile, err)
+	}
+	var entries []Entry
+	for i, line := range strings.Split(string(body), "\n") {
+		if blankOrComment.MatchString(line) {
+			continue
+		}
+		e, err := parseEntry(line, planRoot, repoRoot)
+		if err != nil {
+			return nil, fmt.Errorf("%s line %d: %w", listFile, i+1, err)
+		}
+		if err := e.runnable(); err != nil {
+			return nil, fmt.Errorf("%w. Fix %s", err, listFile)
+		}
+		entries = append(entries, e)
+	}
+	return entries, nil
+}
+
+func parseEntry(line, planRoot, repoRoot string) (Entry, error) {
+	words := strings.Fields(line)
+	name := words[0]
+	rest := words[1:]
+	bad := !entryName.MatchString(name) || strings.Contains(line, "#")
+	if !bad && (strings.Contains(name, "/") || name == changedPlays) {
+		bad = !unitName.MatchString(name) || (len(rest) > 0 && !strings.HasPrefix(name, "playbooks/"))
+	}
+	if bad {
+		return Entry{}, fmt.Errorf("is not an entry: %s (an entry is a plan folder named as it sits in CLAUDE/Plan/, without CLAUDE/Plan/ in front, with optional triage words, a playbooks/ path with optional ansible-playbook arguments such as --tags, <plan folder>/<script>.bash or changed-plays alone; a comment is a whole line starting with #)", line)
+	}
+	e := Entry{Name: name, Words: rest, Path: filepath.Join(planRoot, name)}
+	switch {
+	case strings.HasPrefix(name, "playbooks/"):
+		e.Path = filepath.Join(repoRoot, name)
+	case name == changedPlays:
+		// The checkout's own run.bash, asked for every play changed since it ran here; which
+		// plays is decided when the entry runs, after the entries above it.
+		e.Path = filepath.Join(repoRoot, "run.bash")
+		e.Words = []string{"--changed", "--yes"}
+	}
+	if info, err := os.Stat(e.Path); err == nil && info.IsDir() {
+		e.dir = true
+	}
+	return e, nil
+}
+
+func executable(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode()&0o111 != 0
+}
+
+func (e Entry) runnable() error {
+	if !executable(e.Path) {
+		return errors.New(e.nothingRunnable())
+	}
+	if e.dir {
+		for _, s := range []string{"deploy.bash", "acceptance.bash", "triage.bash"} {
+			if executable(filepath.Join(e.Path, s)) {
+				return nil
+			}
+		}
+		return errors.New(e.nothingRunnable())
+	}
+	return nil
+}
+
+func (e Entry) nothingRunnable() string {
+	return fmt.Sprintf("nothing runnable at %s: a plan folder needs an executable triage.bash, deploy.bash or acceptance.bash (it may have been archived into Completed/ or renamed), an entry may also be an executable playbook or plan script", e.Path)
+}
+
+// Select is the entries named by only, in list order; with no names it is every entry. A name
+// no entry carries is refused, listing the queued entries, so a typo never reads as a run that
+// did less than asked.
+func Select(entries []Entry, only []string) ([]Entry, error) {
+	if len(only) == 0 {
+		return entries, nil
+	}
+	queued := map[string]bool{}
+	var names []string
+	for _, e := range entries {
+		if !queued[e.Name] {
+			names = append(names, e.Name)
+		}
+		queued[e.Name] = true
+	}
+	var unknown []string
+	want := map[string]bool{}
+	for _, n := range only {
+		want[n] = true
+		if !queued[n] {
+			unknown = append(unknown, n)
+		}
+	}
+	if len(unknown) > 0 {
+		if len(names) == 0 {
+			return nil, fmt.Errorf("--only %s: the queue is empty, so there is no entry to run", strings.Join(unknown, ", "))
+		}
+		return nil, fmt.Errorf("--only names no queued entry: %s. The queued entries are:\n  %s", strings.Join(unknown, ", "), strings.Join(names, "\n  "))
+	}
+	var picked []Entry
+	for _, e := range entries {
+		if want[e.Name] {
+			picked = append(picked, e)
+		}
+	}
+	return picked, nil
+}

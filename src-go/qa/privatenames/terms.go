@@ -68,6 +68,9 @@ type Inputs struct {
 	Hostnames []string
 	// Public are the tokens that are public by design (the allowlist); never terms.
 	Public []string
+	// PublicRepos are the names of the public repositories of the organisation that owns this
+	// one: a member project named after one is a public project's name, never a term (#490).
+	PublicRepos []string
 }
 
 // Derive turns the sources into the terms that may block a commit. The rule that keeps a short
@@ -77,7 +80,7 @@ type Inputs struct {
 // Output is sorted and free of duplicates.
 func Derive(in Inputs) []Term {
 	public := map[string]bool{}
-	for _, p := range in.Public {
+	for _, p := range append(append([]string(nil), in.Public...), in.PublicRepos...) {
 		public[strings.ToLower(strings.TrimSpace(p))] = true
 	}
 	d := &deriver{public: public, seen: map[string]bool{}}

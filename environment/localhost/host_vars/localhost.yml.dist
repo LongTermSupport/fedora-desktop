@@ -265,6 +265,18 @@ passwordless_sudo_for_unattended_deploys: false
 #     client: lightning
 #     lightning_diagnostics: true
 #
+# A lightning team's look from another lightning team (Plan 00276): a new team's Lightning
+# settings are seeded with the appearance of the named team's (theme, fonts, scale, layout, pane
+# widths, timeline style, the spaces rail, the composer's Enter key; never its account,
+# homeserver, window place or paths). Every new lightning team's Enter inserts a newline unless
+# the named team's settings say otherwise. An existing
+# team's settings are never touched by the play; Plan 00276's look.bash copies the look into
+# them, only while that team's Lightning is closed. Another team listed for lightning, not itself.
+#   - team: <new team>
+#     base_url: http://<bus_ip>:<port>
+#     client: lightning
+#     lightning_look_from: fedora-desktop
+#
 # The memory cap on every Lightning instance on this desktop, whichever team (or none) opened it
 # (Plan 00268): systemd's MemoryMax on the app's Flatpak scopes, with no swap beyond it. An
 # instance that reaches it is killed by the kernel and a desktop notification says so; nothing

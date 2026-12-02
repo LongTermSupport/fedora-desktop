@@ -58,7 +58,8 @@ func TestPasswordForSomeoneSignedInNamesTheSessionsItEndsAndDefaultsToNo(t *test
 	if _, err := h.l.PasswordRow(context.Background(), snap, h.row(t, snap, "guest")); err != nil {
 		t.Fatal(err)
 	}
-	header := h.HeaderOf(0)
+	// The question is wrapped to the window: read with its line breaks as spaces.
+	header := strings.Join(strings.Fields(h.HeaderOf(0)), " ")
 	if !strings.Contains(header, "Sets a new password for guest on alpha's homeserver and shows it here, once: it is stored nowhere.") ||
 		!strings.Contains(header, "This signs out guest's 2 sessions on the homeserver.") {
 		t.Fatalf("header %q", header)
@@ -336,7 +337,7 @@ func TestPasswordOffersTheClipboardOnWaylandAndPutsItOnStdin(t *testing.T) {
 	if slices.Contains(h.Script.FzfArgs[0], "--bind=start:last") {
 		t.Fatal("the copy question defaults to Yes")
 	}
-	if !strings.Contains(h.HeaderOf(0), copyQuestion) {
+	if !strings.Contains(strings.Join(strings.Fields(h.HeaderOf(0)), " "), copyQuestion) {
 		t.Fatalf("header %q", h.HeaderOf(0))
 	}
 	h.Script.HeadingAt(0, "Teams › alpha › owner › Element password › Copy\nowner in team alpha · 0 sessions on the homeserver")

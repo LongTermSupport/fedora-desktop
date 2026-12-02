@@ -284,3 +284,7 @@ func (c *Console) HeaderOf(n int) string {
 	}
 	return ""
 }
+
+// Flat is text with every run of white space one space: a question ui wraps to the window, read
+// as it was written.
+func Flat(text string) string { return strings.Join(strings.Fields(text), " ") }

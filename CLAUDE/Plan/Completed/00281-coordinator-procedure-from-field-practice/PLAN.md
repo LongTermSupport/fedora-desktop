@@ -1,6 +1,6 @@
 # Plan 00281: coordinator procedure from field practice
 
-**Status**: In Progress (Tasks 1.1-1.3 done; review, CI and F44 next)
+**Status**: Complete (2026-12-02: the skill is on F44 and fedora-desktop's layer passed review)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -47,19 +47,24 @@ The skill has a slot for each project's own layer (section 14). fedora-desktop h
 - [x] ✅ **Task 1.3**: The source team's coordinator checks the result; its corrections taken
   (all generic, into the skill; see [distil-261202.md](distil-261202.md); ccy 3.124.93,
   container 2.84.102).
-- [ ] ⬜ **Task 1.4**: Review, CI, F44; the next image build carries it.
+- [x] ✅ **Task 1.4**: Review, CI, F44; the next image build carries it (review passed, CI run
+  46923580281 green, F44 at dfa402d2d).
 
 ### Phase 2: fedora-desktop's own layer
 
-- [ ] ⬜ **Task 2.1**: Write fedora-desktop's coordinator layer (section 14's headings: the
+- [x] ✅ **Task 2.1**: Write fedora-desktop's coordinator layer (section 14's headings: the
   human and their register, the seats, where work goes, brief rules, hazards) and point
-  `CLAUDE.md` at it.
+  `CLAUDE.md` at it: [CLAUDE/Coordinator.md](../../Coordinator.md), from the distillation's
+  P1-P10. Where this repository records nothing, the layer says so rather than inventing it: P9,
+  no reboot window or untouchable machine, so its Hazards hold this repository's own; P6, no
+  standing authorisation to restart sessions or upgrade the hooks daemon, so the layer says ask;
+  P4, no seat reads the vault password file, and anything that asks for a secret is owner-run.
 
 ## Success Criteria
 
-- [ ] The skill on F44 holds the distilled procedures and the source team's coordinator has
+- [x] The skill on F44 holds the distilled procedures and the source team's coordinator has
   checked them.
-- [ ] fedora-desktop's coordinator layer exists and is linked from `CLAUDE.md`.
+- [x] fedora-desktop's coordinator layer exists and is linked from `CLAUDE.md`.
 
 ## Delivery & Milestones
 

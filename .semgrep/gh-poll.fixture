@@ -7,9 +7,9 @@
 # ruleid: github-poll-too-often
 timeout 3300 gh run watch "$id" --exit-status > /dev/null 2>&1
 # ruleid: github-poll-too-often
-2. `gh run watch` (or `gh run list --commit <sha>`)
+2. `gh run watch` (or `gh run list --workflow qa.yml`)
 # ruleid: github-poll-too-often
-	errOut.Line("    gh run watch    (or: gh run list --commit " + ref.LocalID + ")")
+	errOut.Line("    gh run watch    (or: gh run list --workflow qa.yml, for " + ref.LocalID + ")")
 # ruleid: github-poll-too-often
 gh pr checks 123 --watch
 # ruleid: github-poll-too-often
@@ -34,13 +34,47 @@ gh run watch --interval=300 "$id"
 # ok: github-poll-too-often
 gh pr checks 123 --watch --interval 60
 # ok: github-poll-too-often
-2. `gh run watch --interval 60` (or `gh run list --commit <sha>`)
+2. `gh run watch --interval 60` (or `gh run list --workflow qa.yml`)
 
 # --- not a poll: clean ---
 
 # ok: github-poll-too-often
-gh run list --commit "$sha" --json status,conclusion
+gh run list --workflow qa.yml --json headSha,status,conclusion
 # ok: github-poll-too-often
 gh pr checks 123
 # ok: github-poll-too-often
 gh run view 4321 --log-failed
+
+# === github-runs-filtered-lookup ===
+
+# --- a filtered runs listing: reported ---
+
+# ruleid: github-runs-filtered-lookup
+	endpoint := "repos/" + repo + "/actions/runs?head_sha=" + sha + "&event=push&per_page=100"
+# ruleid: github-runs-filtered-lookup
+gh api "repos/$repo/actions/runs?event=push"
+# ruleid: github-runs-filtered-lookup
+gh api "repos/$repo/actions/workflows/qa.yml/runs?per_page=100&branch=F44"
+# ruleid: github-runs-filtered-lookup
+runs="$(gh run list --commit "$1" --workflow qa.yml --json status,conclusion)"
+# ruleid: github-runs-filtered-lookup
+          state=$(gh run list --commit "$COMMIT" --workflow qa.yml --json status,conclusion --jq '
+# ruleid: github-runs-filtered-lookup
+2. `gh run watch --interval 60` (or `gh run list --commit <sha>`)
+# ruleid: github-runs-filtered-lookup
+gh run list -b ci/topic --workflow qa.yml
+# ruleid: github-runs-filtered-lookup
+gh run list --workflow qa.yml --event=push
+
+# --- the unfiltered listing of one workflow: clean ---
+
+# ok: github-runs-filtered-lookup
+	endpoint := "repos/" + repo + "/actions/workflows/qa.yml/runs?per_page=" + strconv.Itoa(runsPage) + "&page=" + strconv.Itoa(page)
+# ok: github-runs-filtered-lookup
+gh api "repos/$repo/actions/workflows/qa.yml/runs?per_page=100&page=2"
+# ok: github-runs-filtered-lookup
+gh run list --workflow qa.yml --limit 300 --json headSha,event,status,conclusion
+# ok: github-runs-filtered-lookup
+gh api "repos/$repo/commits/$sha/check-runs"
+# ok: github-runs-filtered-lookup
+gh run view 4321 --json status,conclusion

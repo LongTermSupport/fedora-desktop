@@ -144,7 +144,8 @@ func (r *rig) saves() []string {
 func (r *rig) summaryHas(t *testing.T, n int, wants ...string) {
 	t.Helper()
 	for _, want := range wants {
-		if !strings.Contains(r.HeaderOf(n), want) {
+		// A long summary is wrapped to the window, so it is also read with its breaks as spaces.
+		if !strings.Contains(r.HeaderOf(n), want) && !strings.Contains(teamtest.Flat(r.HeaderOf(n)), want) {
 			t.Fatalf("the summary lacks %q: %s", want, r.HeaderOf(n))
 		}
 	}

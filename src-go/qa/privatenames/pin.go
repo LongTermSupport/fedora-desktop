@@ -107,7 +107,12 @@ func (a app) pin(rest []string, out, errOut *emit.Emitter) ExitCode {
 	if err != nil {
 		return fail(errOut, err)
 	}
-	auto, teams := inventoryTerms(in, public)
+	// The play that writes the pin asks GitHub again, so a list kept long ago never decides it.
+	repos, err := a.publicRepoNames(strings.TrimSpace(common), true, errOut)
+	if err != nil {
+		return fail(errOut, err)
+	}
+	auto, teams := inventoryTerms(in, append(public, repos...))
 	names := pinnedUnion(auto, owner)
 	if teams > 0 && len(names) == 0 {
 		return fail(errOut, fmt.Errorf("this machine has %d team(s), but none of their names is specific enough to block (at least %d characters, not only generic words); put the names to guard in private_name_terms, each item vault-encrypted", teams, MinSpecificLength))

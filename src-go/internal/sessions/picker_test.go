@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ type pickerRig struct {
 	h       *harness
 	answers []string
 	argv    []string
+	args    [][]string
 	shown   []string
 	drains  []bool // whether each screen discarded the keys typed before it drew
 	n       int
@@ -41,6 +43,7 @@ func (r *pickerRig) answer(c execx.Cmd) (execx.Result, error) {
 		return execx.Result{}, err
 	}
 	r.argv = append(r.argv, strings.Join(c.Args, " "))
+	r.args = append(r.args, c.Args)
 	r.shown = append(r.shown, string(rows))
 	r.drains = append(r.drains, c.DrainInput)
 	if r.n >= len(r.answers) {
@@ -51,6 +54,10 @@ func (r *pickerRig) answer(c execx.Cmd) (execx.Result, error) {
 		key, choice = "", key
 	}
 	r.n++
+	items := strings.Split(string(rows), "\n")
+	if slices.Contains(c.Args, "--read0") {
+		items = strings.Split(string(rows), "\x00")
+	}
 	var row string
 	switch choice {
 	case "ABORT":
@@ -58,9 +65,11 @@ func (r *pickerRig) answer(c execx.Cmd) (execx.Result, error) {
 	case "EXIT":
 		row = "Exit"
 	case "YES":
-		row = firstLineWithPrefix(string(rows), "Yes, ")
+		row = firstWithPrefix(items, "Yes, ")
 	default:
-		row = firstLineWithPrefix(string(rows), choice+" ")
+		// A session's card starts with its name and then a space or its next line; a name wider
+		// than the window is carried onto the card's next lines.
+		row = cmp.Or(firstWithPrefix(items, choice+" "), firstWithPrefix(items, choice+"\n"), firstUnwrapped(items, choice))
 	}
 	out := row + "\n"
 	if strings.Contains(strings.Join(c.Args, " "), "--expect") {
@@ -69,10 +78,21 @@ func (r *pickerRig) answer(c execx.Cmd) (execx.Result, error) {
 	return execx.Result{Stdout: []byte(out)}, nil
 }
 
-func firstLineWithPrefix(text, prefix string) string {
-	for line := range strings.SplitSeq(text, "\n") {
-		if strings.HasPrefix(line, prefix) {
-			return line
+// firstUnwrapped is the first item that starts with name once its wrapping is taken out.
+func firstUnwrapped(items []string, name string) string {
+	for _, item := range items {
+		if strings.HasPrefix(strings.Join(strings.Fields(item), ""), name) {
+			return item
+		}
+	}
+	return ""
+}
+
+// firstWithPrefix is the first of the items fed to fzf (lines, or cards) that starts with prefix.
+func firstWithPrefix(items []string, prefix string) string {
+	for _, item := range items {
+		if strings.HasPrefix(item, prefix) {
+			return item
 		}
 	}
 	return ""
@@ -179,14 +199,20 @@ func TestThePickerListsEveryActionAndTakesOnlyTheirKeys(t *testing.T) {
 		t.Fatalf("%v", rig.argv)
 	}
 	contains(t, "argv", rig.argv[0], "--expect=ctrl-n,ctrl-t,ctrl-x", "--border-label= CCY sessions ",
-		"--header=Sessions\n1 running · ~/proj is not a project folder\n───",
-		"Enter lists what can be done to the session   Ctrl-T take it over   Ctrl-X end it   Ctrl-N start a new one   Esc or q quit",
+		"--header=Sessions\n1 running · ~/proj is not a project folder\n───")
+	// The header is wrapped to the window, so it is read with its line breaks as spaces.
+	contains(t, "header", flat(rig.argv[0]),
+		"Enter lists what can be done to the session Ctrl-T take it over Ctrl-X end it Ctrl-N start a new one Esc or q quit",
 		`"open elsewhere" is attached in another terminal: taking it over detaches that terminal and attaches this one; the session keeps running`,
 		`CPU: since the list last redrew ("-" until it has), 100% is one core`,
+		`"team-x: coordinator": a team the session is in, and its role there: coordinator, worker or host, or "role not recorded" where its membership names none`,
 		`network, token, SSH key: what its container is on and was started with — "no container" and "-" mean nothing to ask`)
-	contains(t, "rows", rig.shown[0],
-		"Start a new ccy session here: unavailable, ~/proj is not a project folder (no git repository)   (Ctrl-N)")
+	contains(t, "rows", flat(rig.shown[0]),
+		"Start a new ccy session here: unavailable, ~/proj is not a project folder (no git repository) (Ctrl-N)")
 }
+
+// flat is text with every run of white space one space: wrapped text read as it was written.
+func flat(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // A redraw must not wait out a CPU sampling interval, so the picker measures against its last draw.
 func TestThePickerKeepsItsCPUSamplesBetweenRedraws(t *testing.T) {
@@ -276,9 +302,11 @@ func TestCtrlTTakesOverAnOpenSessionAfterAYes(t *testing.T) {
 	if h.count("tmux -L ccy detach-client -s =ccy-a") != 1 || len(s.attached) != 1 || s.attached[0] != "ccy-a" {
 		t.Fatalf("%v", h.ran())
 	}
-	contains(t, "question", rig.argv[1], "It is open on /dev/pts/3 (idle 3 h). That terminal is detached, not closed, and the session keeps running.",
-		"--border-label= Sessions ", "--bind=start:last",
-		"--header=Sessions › ccy-a › Take over\nsession ccy-a · open on /dev/pts/3 (idle 3 h)\n───", "Take over ccy-a? It is open")
+	contains(t, "question", rig.argv[1], "--border-label= Sessions ", "--bind=start:last",
+		"--header=Sessions › ccy-a › Take over\nsession ccy-a · open on /dev/pts/3 (idle 3 h)\n───")
+	// The question is wrapped to the window, so it is read with its line breaks as spaces.
+	contains(t, "question", flat(rig.argv[1]),
+		"Take over ccy-a? It is open on /dev/pts/3 (idle 3 h). That terminal is detached, not closed, and the session keeps running.")
 	contains(t, "yes row", rig.shown[1], "Yes, take over 'ccy-a'")
 	if h.count("tmux -L ccy kill") != 0 {
 		t.Fatal("no session is killed")
@@ -550,9 +578,9 @@ func TestCloseOnASessionClosesItThroughSessclose(t *testing.T) {
 		h.app.Closer = fake
 		rig := newPickerRig(h, "|ccy-a", "|"+tc.choice, "|YES", "|ABORT")
 		exitCodeIs(t, h.run(), 0, h)
-		contains(t, "menu", rig.shown[1], "Close it: /compact, then /exit (it ends cleanly, and its next resume starts small)",
+		contains(t, "menu", flat(rig.shown[1]), "Close it: /compact, then /exit (it ends cleanly, and its next resume starts small)",
 			"Close it without compacting: /exit only")
-		contains(t, "question", rig.argv[2], tc.question)
+		contains(t, "question", flat(rig.argv[2]), tc.question)
 		if want := []sessclose.Target{{Name: "ccy-a", NoCompact: tc.noCompact}}; !slices.Equal(fake.asked, want) {
 			t.Fatalf("%s: asked %+v", tc.choice, fake.asked)
 		}
@@ -659,7 +687,7 @@ func TestThePickerNeverStartsASessionInAContainersCheckout(t *testing.T) {
 	top := inLxcCheckout(h)
 	rig := newPickerRig(h, "ctrl-n|ccy-a", "ctrl-n|ccy-a", "ctrl-n|ccy-a")
 	exitCodeIs(t, h.run(), 1, h)
-	contains(t, "rows", rig.shown[0], "Start a new ccy session here: unavailable, "+top+" is LXC container box's checkout")
+	contains(t, "rows", flat(rig.shown[0]), "Start a new ccy session here: unavailable, "+top+" is LXC container box's checkout")
 	contains(t, "argv", rig.argv[0], "--header=Sessions\n1 running · no new session can start in ~/proj\n───")
 	contains(t, "stderr", h.stderr(), top+" is LXC container box's checkout", "ccy-teams lxc-add", "Nothing attached after 3 tries.")
 	if len(h.fake.Execs()) != 0 {

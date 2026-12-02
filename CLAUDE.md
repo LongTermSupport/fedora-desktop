@@ -140,7 +140,7 @@ The host's tool inventory is owned by Ansible. A missing tool is an IaC gap, not
 While iterating, run `./scripts/qa-changed.bash` before each commit (only the checks the diff needs, ESLint for extension JavaScript included); it also covers the two checks CI cannot run (the hooks-daemon handler tests and `qa-deployed-drift`). **GitHub CI is the gate for a protected branch** (F44, F43, F44-arm): the pre-push hook lets one move only to a commit CI passed on a push. **Diff gate, full after:** on a `ci/<topic>` branch CI runs `qa-changed.bash` in diff mode against the tip of the protected line the branch is built on; that pass lets the same commit move the protected branch, whose push then runs the full `qa-all.bash` in CI (a red one is fixed forward). No local `qa-all.bash` is required before a push:
 
 1. `git push origin HEAD:refs/heads/ci/<topic>` — CI runs diff-mode `qa-changed.bash`
-2. `gh run watch --interval 60` (or `gh run list --commit <sha>`); never poll GitHub more
+2. `gh run watch --interval 60` (or `gh run list --workflow qa.yml`); never poll GitHub more
    often than once a minute (rule [github-poll-too-often](CLAUDE/QA.md#github-poll-too-often))
 3. `git push origin <sha>:F44` — the same commit, once CI is green; CI then runs `qa-all.bash` on F44
 4. `git push origin --delete ci/<topic>`
@@ -266,6 +266,7 @@ the topic file that owns the fact — never a copy.
 ## CLAUDE/ Topic Files Index
 
 Each of these is the single source of truth for its subject. Follow the row you need.
+A team's coordinator reads [Coordinator.md](CLAUDE/Coordinator.md) after the `teamchat:coordinator` skill.
 
 | File                                                        | Content                                                                         |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -289,6 +290,7 @@ Each of these is the single source of truth for its subject. Follow the row you 
 | [Worktree.md](CLAUDE/Worktree.md)                           | Git worktree discipline (extends `CLAUDE/core/Worktree.core.md`)                |
 | [DocumentationStrategy.md](CLAUDE/DocumentationStrategy.md) | Doc-tree roles (extends `CLAUDE/core/DocumentationStrategy.core.md`)            |
 | [AgentNotes.md](CLAUDE/AgentNotes.md)                       | Working practices and project gotchas (feedback + project knowledge)            |
+| [Coordinator.md](CLAUDE/Coordinator.md)                     | A team coordinator's project layer: the owner, seats, where work goes, briefs   |
 | [AgentMailbox.md](CLAUDE/AgentMailbox.md)                   | Dormant ccy ⇄ desktop-agent file mailbox: protocol, watcher, teardown           |
 | [SessionModes.md](CLAUDE/SessionModes.md)                   | Session modes (awaiting-human, focus, goal-blocked); extends the daemon's core  |
 | [Release.md](CLAUDE/Release.md)                             | Release tags `44.x.y`: agents never tag; the release command's rules            |

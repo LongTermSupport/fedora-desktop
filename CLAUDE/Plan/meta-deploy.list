@@ -73,18 +73,6 @@
 # remote and keeps app data, the copies and the Flathub build.
 00276-lightning-local-build
 
-# Plan 00279: places the fedora-desktop team's own host seat on this laptop. It finds the
-# team-admin checkout (the other estate's repository, as Plan 00277 did) and runs its
-# shellscripts/bus-seats-place-laptop.bash --team fedora-desktop -y from there, stdin closed:
-# the script reads the already-issued seat's handle from that estate's seat list, pulls the held
-# answer over sudo -n (no password asked) and places it in this checkout's seat pool. It needs,
-# on this laptop, gh logged in with read access to that estate's seat repository, jq and PyYAML,
-# and that checkout at a commit carrying the --team-only form (it refuses, saying to update
-# that checkout, if not). triage.bash first runs the same script with --check, read-only. The run
-# ends on a box: start the seat at a terminal on this laptop, outside ccy's tmux, in this
-# checkout, with cc --teams fedora-desktop, then tell the coordinator.
-00279-fedora-desktop-laptop-host-seat
-
 # Issue #452: rebuilds and installs the ccc command, which now refuses to start ("ccc is
 # turned off for now ..."), exit 1, before it touches ~/CCC, runs git or starts a container:
 # a ccc session can make the host run code through the folder's .git, which ccc commits on
@@ -164,12 +152,19 @@ playbooks/imports/play-claude-code-consumer.yml
 # Plan 00265 R82: the same run builds and installs /var/local/claude-code/chat-client-info, the
 # one command a cc --teams seat may use to read the chat clients' flatpak info, permissions and
 # running instances (no arguments, no other flatpak verb). The deny rules are unchanged.
+# Plan 00276 (ccy 3.124.97, container 2.84.103): the image is rebuilt once more because its copy
+# of helpers/agent_bus/element.py accepts the new lightning_look_from key; nothing a ccy session
+# does changes.
 # Plan 00273 (ccy 3.124.87, container 2.84.96): the same run rebuilds the image for its
 # teamchat, whose coordinator builds its question register again whole: a container recreated
 # empties the seat's store, and the rebuild from the questions room no longer skips the event
 # where its backward and forward reads meet on Tuwunel. Afterwards, recreating the coordinator's
 # container brings back every question with its number, state and thread; check with
 # `teamchat questions --all` there.
+# lts-agentic-ccy#63 (ccy 3.124.99, container 2.84.104): ccy-sessions and ccy-teams are rebuilt
+# so a restore adds --supervise only where the checkout ships the hooks daemon's supervisor (a
+# repository without the daemon is restored unsupervised instead of failing at start), and the
+# image is rebuilt so --supervise in such a checkout is refused naming the missing file and fix.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC
@@ -212,7 +207,23 @@ playbooks/imports/play-teamchat.yml
 # the app's Flatpak scopes, and places agent-bus-lightning-capped@.service, which a kill at the
 # cap starts to raise a critical desktop notification; nothing reopens Lightning. The user
 # manager is reloaded; the cap holds for instances opened after the run (close and reopen each).
+# Plan 00276 (the teams' look): the same run rebuilds agent-bus-lightning so a NEW lightning
+# team whose agent_bus_element_teams entry names lightning_look_from: <team> has its Lightning
+# settings seeded with that team's look (theme, fonts, scale, layout, pane widths, timeline
+# style; never its account, homeserver, window place or paths), the spaces rail shown or hidden
+# as in that team. Every new lightning team's settings also make Enter insert a newline in the
+# composer (Ctrl+Enter or the send button sends), unless the look source says otherwise.
+# Existing teams' settings are not touched by this run.
 playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-lightning
+
+# Plan 00276 look.bash (after the play above, which builds the command it runs): for each
+# lightning team whose entry names lightning_look_from, copies that team's look (with its spaces
+# rail and its Enter key setting) into the
+# team's EXISTING Lightning settings, every other setting kept (its homeserver, accounts,
+# window). Only while that team's Lightning is closed: an open one prints "skipped: <team> is
+# open" and is left alone (close it and keep this entry for the next run). Set the key in
+# host_vars first; with none set it changes nothing. One sudo prompt is primed at the start.
+00276-lightning-local-build/look.bash
 
 # Issue #322 (ccy 3.124.18): line-based listings are captured first instead of read through a
 # process substitution and its wait "$!". Besides the launcher, cc and agent-bus-install (whose

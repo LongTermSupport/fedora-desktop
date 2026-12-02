@@ -209,6 +209,9 @@ else (findings, work in progress) is written by hand as above.
   where it is, what is next, what is blocked, what waits on the human. A thread grown long is
   closed and replaced by a fresh one that opens with the same status.
 - **Answer**: act on a human's reply, and post the outcome in the same thread.
+- **Threads stay on their topic.** When a human asks for status inside a thread, answer with that
+  thread's topic only, never a roll-up of the whole team. A whole-team digest is asked for in the
+  reports room (section 4).
 - **Bump**: before any stop that waits on a human, `teamchat bump --waiting`. The bump note stands
   alone and names exactly what is awaited. Your stop text says why you stopped; it does not
   restate the questions. Never bump an answered or closed thread; one waiting less than the

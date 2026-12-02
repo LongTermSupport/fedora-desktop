@@ -79,7 +79,16 @@ func converse(t *testing.T, h *harness, rec registry.Record) {
 }
 
 // project makes a project directory for a record and returns it.
+// realDir is a checkout that ships the hooks daemon's supervisor, as most do.
 func realDir(t *testing.T, h *harness, name string) string {
+	t.Helper()
+	dir := bareDir(t, h, name)
+	h.write(filepath.Join(name, registry.SupervisorPath), "# the supervisor\n")
+	return dir
+}
+
+// bareDir is a checkout without the supervisor: a repository that does not use the hooks daemon.
+func bareDir(t *testing.T, h *harness, name string) string {
 	t.Helper()
 	dir := filepath.Join(h.root, name)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -408,6 +417,20 @@ func TestABareResumeLaunchIsNeverResumedAsTheFlagAfterIt(t *testing.T) {
 			t.Errorf("%s: manifest %q, want %q", name, got[name], w)
 		}
 	}
+}
+
+// Issue lts-agentic-ccy#63: a checkout without the hooks daemon's supervisor is restored without
+// --supervise, which ccy would refuse there; a recorded --supervise is replayed as recorded.
+func TestACheckoutWithoutTheSupervisorIsRestoredWithoutSupervise(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	bare := bareDir(t, h, "bare")
+	record(t, h, registry.Record{Name: "ccy-bare", Dir: bare, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	record(t, h, registry.Record{Name: "ccy-asked", Dir: bare, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Args: []string{"--supervise"}})
+	exitCodeIs(t, h.run("restore", "--dry-run"), 0, h)
+	contains(t, "dry run", h.stderr(),
+		"would start ccy-asked in "+bare+": /launch/ccy --supervise --resume "+conversationOf("ccy-asked")+"\n",
+		"would start ccy-bare in "+bare+": /launch/ccy --resume "+conversationOf("ccy-bare")+"\n")
 }
 
 func TestADryRunSaysAMarkedRecordWouldStartFresh(t *testing.T) {

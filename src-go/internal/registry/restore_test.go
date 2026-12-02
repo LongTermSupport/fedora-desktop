@@ -54,8 +54,9 @@ func TestResumeArgsGoldenCases(t *testing.T) {
 		{"compose declined", "declined", "ccy", []string{"--"}, "--compose|skip|--supervise|--|" + r},
 		{"compose is ccy's flag only", "started", "cc", []string{"-x"}, "-x|" + r},
 	}
+	shipped := shippedCheckout(t)
 	for _, c := range cases {
-		got, err := ResumeArgs(c.compose, c.prefix, c.args, conversation)
+		got, err := ResumeArgs(c.compose, c.prefix, shipped, c.args, conversation)
 		if err != nil || joinArgs(got) != c.want {
 			t.Errorf("%s: got %q, %v; want %q", c.name, joinArgs(got), err, c.want)
 		}
@@ -81,13 +82,14 @@ func TestFreshArgsAreTheResumeArgsWithoutTheResume(t *testing.T) {
 		{"compose replayed", "declined", "ccy", []string{"--", "--model", "opus", "-c"}, "--compose|skip|--supervise|--|--model|opus"},
 		{"cc gets its own words only", "started", "cc", []string{"--bus", "--resume"}, "--bus"},
 	}
+	shipped := shippedCheckout(t)
 	for _, c := range cases {
-		got, err := FreshArgs(c.compose, c.prefix, c.args)
+		got, err := FreshArgs(c.compose, c.prefix, shipped, c.args)
 		if err != nil || joinArgs(got) != c.want {
 			t.Errorf("%s: got %q, %v; want %q", c.name, joinArgs(got), err, c.want)
 		}
 	}
-	if _, err := FreshArgs("maybe", "ccy", nil); err == nil {
+	if _, err := FreshArgs("maybe", "ccy", shipped, nil); err == nil {
 		t.Fatal("a bad compose outcome is an error")
 	}
 }
@@ -106,13 +108,14 @@ func TestFreshArgsOfASeatedCcyRecordSayFresh(t *testing.T) {
 		{"a token value is not teams", "ccy", []string{"--token", "--teams"}, "--token|--teams|--supervise"},
 		{"cc is never told", "cc", []string{"--teams", "1@alpha"}, "--teams|1@alpha"},
 	}
+	shipped := shippedCheckout(t)
 	for _, c := range cases {
-		got, err := FreshArgs("", c.prefix, c.args)
+		got, err := FreshArgs("", c.prefix, shipped, c.args)
 		if err != nil || joinArgs(got) != c.want {
 			t.Errorf("%s: got %q, %v; want %q", c.name, joinArgs(got), err, c.want)
 		}
 	}
-	got, err := ResumeArgs("", "ccy", []string{"--teams", "1@alpha", "--fresh", "--rebind"}, conversation)
+	got, err := ResumeArgs("", "ccy", shipped, []string{"--teams", "1@alpha", "--fresh", "--rebind"}, conversation)
 	if err != nil || joinArgs(got) != "--teams|1@alpha|--supervise|--resume|"+conversation {
 		t.Errorf("a resume drops a recorded --fresh and --rebind and adds none: got %q, %v", joinArgs(got), err)
 	}
@@ -159,23 +162,108 @@ func TestSelectorsOfClaudesArguments(t *testing.T) {
 	if got := Selectors(nil); got.Count() != 0 {
 		t.Errorf("no selector counted %d", got.Count())
 	}
-	if _, err := FreshArgs("", "", nil); err == nil {
+	if _, err := FreshArgs("", "", t.TempDir(), nil); err == nil {
 		t.Fatal("an empty prefix is an error")
 	}
 }
 
 func TestResumeArgsErrors(t *testing.T) {
-	if _, err := ResumeArgs("maybe", "ccy", nil, conversation); err == nil || err.Error() != "compose outcome 'maybe' is not one of started declined running" {
+	shipped := shippedCheckout(t)
+	if _, err := ResumeArgs("maybe", "ccy", shipped, nil, conversation); err == nil || err.Error() != "compose outcome 'maybe' is not one of started declined running" {
 		t.Fatalf("got %v", err)
 	}
-	if _, err := ResumeArgs("", "", nil, conversation); err == nil {
+	if _, err := ResumeArgs("", "", shipped, nil, conversation); err == nil {
 		t.Fatal("an empty prefix is an error")
 	}
 	for _, id := range []string{"", "abc", "--continue", conversation + "x", "0f1e2d3c-4b5a-4968-8776-65544332211g"} {
-		if _, err := ResumeArgs("", "ccy", nil, id); err == nil || !strings.Contains(err.Error(), "not a Claude session id") {
+		if _, err := ResumeArgs("", "ccy", shipped, nil, id); err == nil || !strings.Contains(err.Error(), "not a Claude session id") {
 			t.Errorf("%q: got %v", id, err)
 		}
 	}
+}
+
+// shippedCheckout is a checkout that ships the hooks daemon's supervisor.
+func shippedCheckout(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	supervisor := filepath.Join(dir, SupervisorPath)
+	if err := os.MkdirAll(filepath.Dir(supervisor), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(supervisor, []byte("# the supervisor\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// Issue lts-agentic-ccy#63: a restore defaults a ccy session to --supervise only where its
+// checkout ships the supervisor (the hooks daemon deploys it); without one ccy runs the session
+// unsupervised, as a launch with neither flag does. A recorded choice is replayed either way.
+func TestASuperviseDefaultOnlyWhereTheCheckoutShipsTheSupervisor(t *testing.T) {
+	bare := t.TempDir()
+	cases := []struct {
+		name string
+		dir  string
+		args []string
+		want string
+	}{
+		{"shipped gets the default", shippedCheckout(t), []string{"--token", "work"}, "--token|work|--supervise"},
+		{"none shipped gets no default", bare, []string{"--token", "work"}, "--token|work"},
+		{"a recorded supervise is kept", bare, []string{"--supervise"}, "--supervise"},
+		{"a recorded no-supervise is kept", bare, []string{"--no-supervise"}, "--no-supervise"},
+		{"a supervisor that is a directory is none", dirAsSupervisor(t), nil, ""},
+	}
+	for _, c := range cases {
+		got, err := FreshArgs("", "ccy", c.dir, c.args)
+		if err != nil || joinArgs(got) != c.want {
+			t.Errorf("fresh, %s: got %q, %v; want %q", c.name, joinArgs(got), err, c.want)
+		}
+		got, err = ResumeArgs("", "ccy", c.dir, c.args, conversation)
+		want := strings.TrimPrefix(c.want+"|--resume|"+conversation, "|")
+		if err != nil || joinArgs(got) != want {
+			t.Errorf("resume, %s: got %q, %v; want %q", c.name, joinArgs(got), err, want)
+		}
+	}
+	if _, err := FreshArgs("", "ccy", "", nil); err == nil || !strings.Contains(err.Error(), "no checkout") {
+		t.Errorf("a ccy record with no checkout: got %v", err)
+	}
+	got, err := FreshArgs("", "cc", "", []string{"--model", "opus"})
+	if err != nil || joinArgs(got) != "--model|opus" {
+		t.Errorf("cc is never asked about a supervisor: got %q, %v", joinArgs(got), err)
+	}
+}
+
+// A checkout whose supervisor cannot be looked at is an error, never taken as one without it.
+func TestAnUnreadableCheckoutIsAnError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a directory whatever its mode")
+	}
+	dir := t.TempDir()
+	ccy := filepath.Join(dir, ".claude")
+	if err := os.Mkdir(ccy, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(ccy, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(ccy, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := FreshArgs("", "ccy", dir, nil); err == nil || !strings.Contains(err.Error(), dir) {
+		t.Errorf("got %v", err)
+	}
+}
+
+// dirAsSupervisor is a checkout whose supervisor's path is a directory.
+func dirAsSupervisor(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, SupervisorPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func TestSessionIDIsAUUID(t *testing.T) {

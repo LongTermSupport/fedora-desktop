@@ -167,7 +167,7 @@ func TestL3AnInvalidListIsRefused(t *testing.T) {
 		"a duplicate key":        {`[{"team": "a", "team": "b"}]`, "not valid JSON"},
 		"not a list":             {lightningTeam("team-a"), "must be a JSON array"},
 		"an entry not object":    {`["team-a"]`, "entry 1: must be an object"},
-		"an unknown key":         {entry(`, "port": 1`), "entry 1: the only keys are base_url, ca_file, client, lightning_diagnostics, server_name, team"},
+		"an unknown key":         {entry(`, "port": 1`), "entry 1: the only keys are base_url, ca_file, client, lightning_diagnostics, lightning_look_from, server_name, team"},
 		"diagnostics a string":   {entry(`, "client": "lightning", "lightning_diagnostics": "yes"`), "team team-a: lightning_diagnostics must be true or false"},
 		"diagnostics null":       {entry(`, "client": "lightning", "lightning_diagnostics": null`), "team team-a: lightning_diagnostics must be true or false"},
 		"diagnostics a number":   {entry(`, "client": "lightning", "lightning_diagnostics": 1`), "team team-a: lightning_diagnostics must be true or false"},
@@ -361,7 +361,7 @@ func TestL6ToL8ApplyWritesEachLightningTeam(t *testing.T) {
 			t.Errorf("%s: mode %o, want 700", dir, got)
 		}
 	}
-	if got := w.read(w.settings()); got != "[homeserver]\nurl="+baseURL+"\n" {
+	if got := w.read(w.settings()); got != newSeed {
 		t.Errorf("settings %q", got)
 	}
 	if got := w.mode(w.settings()); got != 0o600 {

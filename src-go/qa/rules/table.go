@@ -168,6 +168,11 @@ var dynamicNames = []allowance{
 		reason: "the container engine (podman or docker) found in a session's process tree; sessprobe owns both",
 	},
 	{
+		pkg:    "internal/metadeploy",
+		fn:     "batch.exec",
+		reason: "a queued unit: the plan script, playbook or run.bash that meta-deploy.list names, as an executable file of this checkout (issue 488)",
+	},
+	{
 		pkg:    "internal/sessions",
 		fn:     "route.run",
 		reason: "a project's daemon CLI path, or the container engine that execs it inside the project's container",

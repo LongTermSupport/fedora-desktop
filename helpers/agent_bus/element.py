@@ -16,9 +16,10 @@ refuse a `host` member beside a Matrix client profile (`config.MATRIX_CLIENTS`).
 
 Usage, as the human's desktop user, the profiles as JSON on stdin
 (`[{"team": ..., "base_url": ..., "server_name": ..., "ca_file": ..., "client": ...,
-"lightning_diagnostics": ...}]`, all but `team` and `base_url` optional;
-`lightning_diagnostics`, true only for a Lightning team, is read by agent-bus-lightning, not
-here (Plan 00268 Task 1.4); `ca_file` names the team CA on this machine,
+"lightning_diagnostics": ..., "lightning_look_from": ...}]`, all but `team` and `base_url`
+optional; `lightning_diagnostics`, true only for a Lightning team, and `lightning_look_from`,
+another Lightning team whose look a new Lightning team's settings are seeded with, are read by
+agent-bus-lightning, not here (Plan 00268 Task 1.4, Plan 00276); `ca_file` names the team CA on this machine,
 for an https team whose homeserver is elsewhere, and is read by the CA tasks, not here;
 `client`, `element` (the default) or `lightning`, is the client the team opens in. Only an
 Element team gets a profile and launcher; a team declared for Lightning keeps its Element
@@ -66,7 +67,7 @@ SPELLCHECK_SEED = {"spellCheckerEnabled": False}
 APPLICATIONS_DIR = pathlib.PurePosixPath(".local/share/applications")
 
 PROFILE_KEYS = frozenset({"team", "base_url", "server_name", "ca_file", "client",
-                          "lightning_diagnostics"})
+                          "lightning_diagnostics", "lightning_look_from"})
 REQUIRED_PROFILE_KEYS = ("team", "base_url")
 #: The Matrix client a team opens in (Plan 00254 DESIGN-client-choice.md). Only an Element team
 #: is written here; a Lightning team's is src-go/cmd/agent-bus-lightning's.
@@ -96,6 +97,9 @@ class Profile:
     # 4.4). The CA tasks read it; Element's own config does not change.
     ca_file: str | None = None
     client: str = CLIENT_ELEMENT
+    # The Lightning team whose look a new instance of this one is seeded with (Plan 00276);
+    # agent-bus-lightning reads it.
+    lightning_look_from: str | None = None
 
     @property
     def host(self) -> str:
@@ -152,7 +156,23 @@ def _parse_one(position: int, data: object) -> Profile:
         raise refuse("client", f"must be one of {', '.join(CLIENTS)}")
     _check_diagnostics(data, client, refuse)
     return Profile(team=team, base_url=base_url, server_name=server_name, ca_file=ca_file,
-                   client=client)
+                   client=client, lightning_look_from=_check_look_from(data, team, client, refuse))
+
+
+def _check_look_from(data: dict, team: str, client: str,
+                     refuse: Callable[[str, str], ElementError]) -> str | None:
+    """lightning_look_from (Plan 00276), when named, is another team's name, on a Lightning
+    team; that the team is listed for Lightning is parse_profiles' check."""
+    if "lightning_look_from" not in data:
+        return None
+    named = data["lightning_look_from"]
+    if not protocol.is_team_name(named):
+        raise refuse("lightning_look_from", f"must name a team ({protocol.TEAM_NAME_PATTERN})")
+    if client != CLIENT_LIGHTNING:
+        raise refuse("lightning_look_from", f"is only for a team whose client is {CLIENT_LIGHTNING}")
+    if named == team:
+        raise refuse("lightning_look_from", "must name another team")
+    return named
 
 
 def _check_diagnostics(data: dict, client: str,
@@ -187,6 +207,11 @@ def parse_profiles(data: object) -> tuple[Profile, ...]:
     teams = [p.team for p in profiles]
     if len(set(teams)) != len(teams):
         raise ElementError("profiles: a team is listed more than once")
+    lightning = {p.team for p in profiles if p.client == CLIENT_LIGHTNING}
+    for p in profiles:
+        if p.lightning_look_from is not None and p.lightning_look_from not in lightning:
+            raise ElementError(f"team {p.team}: lightning_look_from must name a team listed for "
+                               f"{CLIENT_LIGHTNING}")
     return profiles
 
 
