@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.167 — container 2.84.140
+
+- Run by its source path (not through the Go front), the bash launcher asked itself the
+  questions meant for the front, and `--checkout-files`, `--checkout-file` and
+  `--env-local-copy` started the same launch again, without end: a fork chain that filled a
+  container's memory. The launcher now refuses those flags, as it refuses the front's others, and
+  refuses to run at all when its sibling `claude-yolo` is itself, saying how to run ccy instead
+  (issue #478).
+
 ## 3.124.166 — container 2.84.140
 
 - The container version moves with 3.124.165's `internal/term` change, which the image's Go

@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.166"  # Container 2.84.140: the image's teamchat and status line are built with term.PassThrough; the history is in docs/ccy-changelog.md.
+CCY_VERSION="3.124.167"  # Container 2.84.140: run by its source path, the launcher refuses rather than ask itself; the history is in docs/ccy-changelog.md.
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -182,7 +182,8 @@ if [ "$1" = "--version" ] || [ "$1" = "-v" ]; then
 fi
 if [[ "$1" = "--build-lock" || "$1" = "--read-launch-config" || "$1" = "--write-launch-config" || "$1" = "--launch-network" || "$1" = "--check-token" ||
     "$1" = "--check-network" || "$1" = "--claude-versions" || "$1" = "--list-containers" ||
-    "$1" = "--stop-containers" || "$1" = "--remove-network" || "$1" = "--stop" || "$1" = "--secret-screen" ]]; then
+    "$1" = "--stop-containers" || "$1" = "--remove-network" || "$1" = "--stop" || "$1" = "--secret-screen" ||
+    "$1" = "--checkout-file" || "$1" = "--checkout-files" || "$1" = "--env-local-copy" ]]; then
     print_error "ccy $1 is answered by the Go front, $SCRIPT_DIR/claude-yolo; run it without CCY_LEGACY."
     exit 1
 fi
@@ -456,6 +457,13 @@ fi
 
 # Fail fast: Must be run from a git repository root
 check_git_repo || exit 1
+
+# Run by its source path, the sibling claude-yolo is this file, not the Go front: every question
+# below would start this launch again, a fork chain with no bound (issue #478).
+if [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]; then
+    print_error "ccy: $SCRIPT_DIR/claude-yolo is this bash launcher itself, not the Go front it asks, so each question would start this launch again. Run ccy through the Go front, or lay it out as play-claude-yolo.yml installs it: the front as claude-yolo, this launcher beside it as claude-yolo.bash."
+    exit 1
+fi
 
 # Security check: Ensure no dangerous files are tracked in .claude/ccy/
 check_ccy_gitignore_safety || exit 1
