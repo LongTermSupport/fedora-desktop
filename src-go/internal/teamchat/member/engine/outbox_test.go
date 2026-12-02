@@ -432,6 +432,26 @@ func TestSY7_4AnAnswerInARefusedBatchLeavesThePingUnanswered(t *testing.T) {
 	}
 }
 
+// Plan 00267 C4: an answer a full agent share drops for rate is never delivered, so it does not
+// settle the own ping either; its TIMEOUT is still made.
+func TestAnOverflowedAnswerLeavesThePingUnanswered(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	p := outPing(1, startWall, agent(ops, 2))
+	s := w.pingStore(ops, p)
+	for n := range agentShare {
+		s.Pending = append(s.Pending, agentItem(ops, 1000+n, false).Pending)
+	}
+	w.heldWith(ops, s)
+	done := agentItem(ops, 50, true)
+	w.persistBatch(team.Batch{Team: ops, NextBatch: "s1", Items: []team.Item{done}, Answered: []team.Answer{ans(p, agent(ops, 2), 50, startWall+1)}})
+	w.advanceTo(p.DueMS + timeoutGraceMS + 1)
+	got := w.store(ops)
+	if len(got.Drops) != 1 || len(got.Outbox.Pings[0].Answered) != 0 || len(timeouts(got)) != 1 {
+		t.Fatalf("drops %d, the ping = %+v, TIMEOUTs %d; want the answer dropped and the ping timed out", len(got.Drops), got.Outbox.Pings[0], len(timeouts(got)))
+	}
+}
+
 // A removal drops the team's outbox with its store, counted in the log line, and disarms its
 // TIMEOUTs.
 func TestARemovalDropsTheOutboxAndItsTimer(t *testing.T) {

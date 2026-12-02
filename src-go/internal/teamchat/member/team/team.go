@@ -121,15 +121,19 @@ type Item struct {
 	Pending state.Pending
 	Verdict proto.Verdict
 	// Overflow is what an agent item becomes when pending's agent share is full (Plan 00267
-	// C4): a drop for rate in the ledger and its bounce owed, so it is never lost and never
-	// stalls the sync. Nil for an item that owes no bounce, which a full share still refuses.
+	// C4): a drop for rate in the ledger, with its bounce when one is owed, so it is never lost
+	// and never stalls the sync. Nil for a HUMAN or TIMEOUT item, which the reserve holds.
 	Overflow *Overflow
+	// HeldBack is whether the delivery budget counted the item in the batch's HeldBack, which
+	// leaves it out should it overflow.
+	HeldBack bool
 }
 
-// Overflow is an item's rate drop and the bounce it owes its sender.
+// Overflow is an item's rate drop and the bounce it owes its sender, nil when it owes none (the
+// drop then says BounceNone, kept for `dropped --redeliver`).
 type Overflow struct {
 	Drop   state.Drop
-	Bounce state.Outgoing
+	Bounce *state.Outgoing
 }
 
 // Counts are a batch's counters (UH1), counted once per event. DroppedBy splits Dropped by its

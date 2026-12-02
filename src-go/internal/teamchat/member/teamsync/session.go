@@ -904,7 +904,12 @@ func (s *sess) resolveInput(view team.View, room string) resolveInput {
 func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) bool, lk proto.Lookup, counted map[string]bool, room string) {
 	switch v.Outcome {
 	case proto.Deliver:
-		s.budget(j, &v)
+		dropped, heldBack := s.budget(j, &v)
+		if dropped != "" {
+			v.Outcome, v.Reason = proto.Drop, dropped
+			s.take(j, v, id, restored, lk, counted, room)
+			return
+		}
 		p := state.Pending{
 			ID: v.Event.ID, Room: room, Item: itemKind(v.Kind), SentMS: v.Event.OriginTs,
 			From: v.Event.Sender, Restored: restored != nil && restored(v.Event.OriginTs),
@@ -921,7 +926,7 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 				p.RelayedBy, p.Q = local, r.Q
 			}
 		}
-		j.batch.Items = append(j.batch.Items, team.Item{Pending: p, Verdict: v, Overflow: s.overflow(j, v, lk, room)})
+		j.batch.Items = append(j.batch.Items, team.Item{Pending: p, Verdict: v, Overflow: s.overflow(j, v, lk, room), HeldBack: heldBack})
 		if v.OverLimit {
 			j.overLimit(v.Event.ID, s.roster.Limits.RecvPerSenderMinute)
 		}
@@ -964,19 +969,24 @@ func (s *sess) ignored(j *judged, v proto.Verdict, id string, lk proto.Lookup, c
 func (s *sess) bounce(j *judged, v proto.Verdict, lk proto.Lookup, room string, unheard bool) {
 	if o := s.bounceOf(j, v, lk, room, unheard); o != nil {
 		j.batch.Drops = append(j.batch.Drops, o.Drop)
-		j.batch.Bounces = append(j.batch.Bounces, o.Bounce)
+		j.batch.Bounces = append(j.batch.Bounces, *o.Bounce)
 	}
 }
 
-// overflow is the rate drop and bounce a delivered agent item becomes should pending's agent
-// share be full when it is written (Plan 00267 C4); nil for a HUMAN or TIMEOUT item, which the
-// reserve holds, and for an item that owes no bounce.
+// overflow is the rate drop a delivered agent item becomes should pending's agent share be full
+// when it is written (Plan 00267 C4), with its bounce when one is owed; nil for a HUMAN or
+// TIMEOUT item, which the reserve holds. An item owing no bounce (an admin's notice, one
+// carrying a receipt) still has its drop, so it never stalls the sync.
 func (s *sess) overflow(j *judged, v proto.Verdict, lk proto.Lookup, room string) *team.Overflow {
 	if v.Kind == proto.KindHuman || v.Kind == proto.KindTimeout {
 		return nil
 	}
 	v.Outcome, v.Reason = proto.Drop, proto.ReasonRate
-	return s.bounceOf(j, v, lk, room, false)
+	if o := s.bounceOf(j, v, lk, room, false); o != nil {
+		return o
+	}
+	ev := v.Event
+	return &team.Overflow{Drop: state.Drop{ID: ev.ID, Room: room, From: ev.Sender, SentMS: ev.OriginTs, Reason: proto.ReasonRate, AtMS: j.now, Bounce: state.BounceNone}}
 }
 
 // bounceOf is the drop and the bounce this member owes v's sender, nil when it owes none.
@@ -988,7 +998,7 @@ func (s *sess) bounceOf(j *judged, v proto.Verdict, lk proto.Lookup, room string
 	ev := v.Event
 	return &team.Overflow{
 		Drop:   state.Drop{ID: ev.ID, Room: room, From: ev.Sender, SentMS: ev.OriginTs, Reason: b.Reason, AtMS: j.now, Bounce: state.BounceOwed},
-		Bounce: state.Outgoing{Of: ev.ID, To: b.To, State: proto.ReceiptBounced, Reason: b.Reason, AtMS: j.now},
+		Bounce: &state.Outgoing{Of: ev.ID, To: b.To, State: proto.ReceiptBounced, Reason: b.Reason, AtMS: j.now},
 	}
 }
 

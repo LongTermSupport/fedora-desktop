@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.270 — container 2.84.270
+
+- teamchat in the image bounds the Phase 3 holds (Plan 00267 Phase 3 review): a limit holds an
+  item at most one hour, and a ping whose verb waits for an answer no later than its deadline;
+  past that the item is dropped (`rate`, or `expired` for the ping) and its sender bounced. A
+  full pending share drops an item that owes no bounce (an admin's notice, one carrying a
+  receipt) with bounce `none` instead of stalling the sync; an answer so dropped leaves its ping
+  to time out, and the `held back:` count leaves it out.
+
 ## 3.124.265 — container 2.84.265
 
 - teamchat in the image carries Plan 00267 Phase 3, first part: the flood limit and the

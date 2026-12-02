@@ -86,7 +86,15 @@ file and line.
   agent share of pending bounces `rate`. `proto.Window.Slot` gives a limit's next free time;
   pending's `not_before`/`held_why` (agent items only) keep it, and the deliver loop waits for
   it. Each agent item carries its rate drop and bounce (`team.Overflow`), which the store write
-  uses when the agent share is full. The `held back:` line now says "delivered later".
+  uses when the agent share is full. The `held back:` line now says "delivered later". A hold
+  reaches at most `proto.HoldHorizonMs` ahead, past which the item drops `rate`; an item that
+  owes no bounce overflows with bounce `none`, so a full share never stalls the sync; an
+  overflowed item leaves the `held back:` count (phase 3 review, findings 1, 2, 4). A ping whose
+  verb waits for an answer is held no later than its deadline (`proto.HoldBound`), past which it
+  drops `expired`; an overflowed answer settles no own ping (second review, findings 1, 2).
+  Open from the second review (`261202-phase3b-qa-review.md`): finding 3 (a batch owing more
+  bounces than `outgoing` has room for is refused, and refused again) and finding 4 (one
+  teamsync-to-`Persist` round trip with a full share).
 - [ ] 🔄 **Task 3.2**: A transient forge failure retries to a deadline. A stale item on replay is
   delivered marked late with its send time; a waiting-only verb whose sender gave up bounces
   `expired`. Done: the stale half (`Judge.Replayed`, `Verdict.Late`, pending's `late`, the
@@ -188,13 +196,30 @@ planned, not built; this phase builds it here and closes that task.
 
 ## Open decisions (Phase 3)
 
-- **How long a limit may hold an item.** Today the hold has no ceiling: a sender who keeps
-  flooding pushes `not_before` further out without end (review finding 1). The proposal is a
-  one-hour horizon, past which the item is bounced `rate` instead of held. At the budget's
-  default of 10 per 600 s, that holds at most 60 items per sender.
+- **How long a limit may hold an item.** Built with the proposed default,
+  `proto.HoldHorizonMs` = one hour: a flood or budget slot later than that is refused, and the
+  item is dropped `rate`, its sender bounced (review finding 1). At the budget's default of 10
+  per 600 s, a sender has at most 60 items held (70 within the hour). Open: whether one hour is
+  right, and whether it should be a roster limit rather than a constant.
+- **An item owing no bounce overflows silently.** When pending's agent share is full, an agent
+  item that owes no bounce (an admin's notice, one carrying a receipt) is dropped `rate` with
+  bounce `none`, kept in the ledger for Phase 5's `dropped --redeliver` (review finding 2). No
+  one is told at the time; the alternative is to let such items use the HUMAN/TIMEOUT reserve.
 - **An `ExpectsAnswer` ping that goes stale on replay bounces `expired`**, even when its
   sender's TIMEOUT may not have fired yet (a link that was away for less than the verb's
   timeout cannot judge it stale).
+- **How Task 3.2's forge retry holds the item (DESIGN row 42).** Today `forgeCheck`'s
+  transient `unresolved` or `forge-rate` is a drop. Two ways to retry it to a deadline:
+  - **A, pending with a recheck state (recommended).** The item enters pending held
+    (`held_why: unresolved` or `forge-rate`, `not_before` a backoff), with the ping's reference;
+    the deliver loop asks the forge again when it falls due and delivers on `proven`, drops
+    `provenance` (bounced), or holds again until a deadline (proposed: the verb's answer
+    timeout), then drops and bounces. The floor moves on, so the sync never stalls, but the
+    engine needs the forge checker, which only teamsync holds today, and pending gains a state.
+  - **B, the floor kept below the item.** teamsync keeps a retry list and leaves the room's
+    floor below the oldest unproven item until its deadline. No new pending state, but a long
+    retry holds the floor back for every later item, so a restart re-reads and re-judges all of
+    them, and the list must survive a restart to keep its deadline.
 - **`recv` reads a held item before its time.** The limits keep pushed deliveries from flooding
   a session, and `recv` is the session pulling the item itself.
 

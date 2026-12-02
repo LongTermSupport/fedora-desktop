@@ -210,8 +210,9 @@ func roomID(main string, r proto.Roster, purpose string) string {
 // expired pings pruned; then a wake of every wait and the TIMEOUT timer re-armed. It returns the
 // store's main floor after the write. An item already pending or delivered is not added twice.
 // A full pending list refuses the whole batch, loudly (B 2.3.2), so nothing is dropped and the
-// batch is fetched again, except an agent item that owes a bounce, which a full agent share
-// turns into a rate drop, its sender told (Plan 00267 C4); an answer in a refused batch is not counted until it is (SY7 case 4).
+// batch is fetched again; but an agent item, which carries its overflow, a full agent share
+// turns into a rate drop, its sender told when a bounce is owed (Plan 00267 C4). An answer in
+// a refused batch is not counted until the batch is written (SY7 case 4).
 func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error) {
 	var (
 		out   error
@@ -234,6 +235,8 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 			if added, overflowed, err = apply(s, b); err != nil {
 				return false, err
 			}
+			// An answer dropped for rate is never delivered, so it settles no own ping.
+			b.Answered = slices.DeleteFunc(slices.Clone(b.Answered), func(a team.Answer) bool { return slices.Contains(overflowed, a.ID) })
 			if dropped, err = applyQuestions(s, b); err != nil {
 				return false, err
 			}
@@ -261,6 +264,7 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 		e.afterQuestions(h, b.Team, dropped)
 		h.keepUncounted(b)
 		h.counts = h.counts.Add(b.Counts).Add(e.overflowCounts(b.Team, overflowed))
+		b.HeldBack = heldBackWritten(b, overflowed)
 		h.delivery.hold(b, lines)
 		h.note(notes, pruned)
 		for _, id := range unknown {
@@ -282,6 +286,23 @@ func (e *Engine) overflowCounts(tm paths.TeamID, ids []string) team.Counts {
 		e.logf("team %s: dropped %s: rate (pending's agent share is full), its sender told", tm, id)
 	}
 	return c
+}
+
+// heldBackWritten is b's HeldBack less the items a full agent share dropped for rate: the
+// `held back:` line promises its items' delivery later.
+func heldBackWritten(b team.Batch, overflowed []string) map[string]int64 {
+	if len(overflowed) == 0 {
+		return b.HeldBack
+	}
+	out := maps.Clone(b.HeldBack)
+	for _, it := range b.Items {
+		if it.HeldBack && slices.Contains(overflowed, it.Pending.ID) {
+			if out[it.Pending.From]--; out[it.Pending.From] <= 0 {
+				delete(out, it.Pending.From)
+			}
+		}
+	}
+	return out
 }
 
 // keepUncounted is a written batch's uncounted own posts kept for their hook line (QX3), as the
@@ -326,7 +347,7 @@ func apply(s *state.Store, b team.Batch) (map[string]proto.Verdict, []string, er
 		case err == nil:
 			added[it.Pending.ID] = it.Verdict
 		case errors.Is(err, state.ErrFull) && it.Overflow != nil:
-			if err := addDrop(s, it.Overflow.Drop, []state.Outgoing{it.Overflow.Bounce}); err != nil {
+			if err := addOverflow(s, *it.Overflow); err != nil {
 				return nil, nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
 			}
 			overflowed = append(overflowed, it.Pending.ID)
@@ -355,6 +376,15 @@ func applyDrops(s *state.Store, b team.Batch) error {
 		}
 	}
 	return nil
+}
+
+// addOverflow is an agent item's overflow in the ledger, its bounce queued when one is owed.
+func addOverflow(s *state.Store, o team.Overflow) error {
+	var bounces []state.Outgoing
+	if o.Bounce != nil {
+		bounces = append(bounces, *o.Bounce)
+	}
+	return addDrop(s, o.Drop, bounces)
 }
 
 // addDrop is d in the ledger and the bounces of it queued. A drop the ledger holds already was

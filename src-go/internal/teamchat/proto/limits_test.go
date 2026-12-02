@@ -189,25 +189,71 @@ func TestSlidingWindows(t *testing.T) {
 func TestASlotIsTheWindowsNextFreeTime(t *testing.T) {
 	var w Window
 	const span = 1000
+	slot := func(key string, now int64) int64 {
+		t.Helper()
+		at, ok := w.Slot(key, 3, span, now)
+		if !ok {
+			t.Fatalf("a slot within the horizon was refused, now %d", now)
+		}
+		return at
+	}
 	for i := range 3 {
-		if at := w.Slot("me", 3, span, int64(10*i)); at != int64(10*i) {
+		if at := slot("me", int64(10*i)); at != int64(10*i) {
 			t.Fatalf("slot %d under the limit = %d, want now", i, at)
 		}
 	}
 	want := []int64{1000, 1010, 1020, 2000, 2010}
 	for i, at := range want {
-		if got := w.Slot("me", 3, span, 30); got != at {
+		if got := slot("me", 30); got != at {
 			t.Fatalf("slot %d past the limit = %d, want %d", i+4, got, at)
 		}
 	}
-	if got := w.Slot("me", 3, span, 2500); got != 2500 {
+	if got := slot("me", 2500); got != 2500 {
 		t.Fatalf("a slot once the burst has left the window = %d, want now", got)
 	}
-	if got := w.Slot("other", 3, span, 30); got != 30 {
+	if got := slot("other", 30); got != 30 {
 		t.Fatalf("keys share slots: %d", got)
 	}
 	if w.Admit("me", 3, span, 2500) {
 		t.Fatal("a window full of slots admitted one more")
+	}
+}
+
+// Plan 00267 C4's ceiling: a slot later than HoldHorizonMs from now is refused and not
+// recorded, so a sustained flood cannot push a sender's next real item out without bound; the
+// slot at the horizon itself is taken.
+func TestASlotPastTheHorizonIsRefused(t *testing.T) {
+	var w Window
+	const span = 1000
+	for i := range int64(2) + HoldHorizonMs/span*2 {
+		at, ok := w.Slot("me", 2, span, 0)
+		if want := i / 2 * span; !ok || at != want {
+			t.Fatalf("slot %d = %d, %v; want %d", i, at, ok, want)
+		}
+	}
+	before := len(w.Times["me"])
+	if at, ok := w.Slot("me", 2, span, 0); ok {
+		t.Fatalf("a slot past the horizon was taken, at %d", at)
+	}
+	if len(w.Times["me"]) != before {
+		t.Fatal("a refused slot was recorded")
+	}
+}
+
+// Admit keeps a key's times in order when slots already sit in the future (a sender whose class
+// changed between Slot and Admit), since the window's span check reads them oldest first.
+func TestAdmitKeepsTheTimesInOrder(t *testing.T) {
+	var w Window
+	for range 3 {
+		if _, ok := w.Slot("me", 1, 1000, 0); !ok {
+			t.Fatal("slot refused")
+		}
+	}
+	if !w.Admit("me", 4, 1000, 1500) {
+		t.Fatal("admit refused under its limit")
+	}
+	if got := w.Times["me"]; !slices.IsSorted(got) {
+		t.Fatalf("times %v, not in order", got)
 	}
 }
 

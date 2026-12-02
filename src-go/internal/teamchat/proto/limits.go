@@ -95,6 +95,25 @@ const (
 	DeliveryWindowMs  = 600_000
 )
 
+// HoldHorizonMs is the furthest a limit holds an item ahead of now (Plan 00267 C4): a slot later
+// than that is refused, and the item is dropped for rate, its sender told, so a flood cannot
+// push a sender's later items out without bound. One hour is the plan's proposal, recorded
+// there as an open decision.
+const HoldHorizonMs = 3_600_000
+
+// HoldBound is the latest time a limit may hold v to, and the reason it is dropped past it:
+// HoldHorizonMs ahead, `rate`; but a ping whose verb waits for an answer no later than its
+// deadline, `expired`, as its sender has its TIMEOUT by then (Plan 00267 C4, Task 3.2).
+func HoldBound(v Verdict, l Limits, nowMs int64) (int64, string) {
+	latest := nowMs + HoldHorizonMs
+	if v.Content.Key == KeyPing {
+		if d, ok := PingDeadlineMs(v.Event.OriginTs, v.Content.Ping.Verb, l); ok && d < latest {
+			return d, ReasonExpired
+		}
+	}
+	return latest, ReasonRate
+}
+
 // ForgeChecksPerSender is a sender's uncached receive checks per ReceiveWindowMs, past which its
 // pings drop unresolved with no request: one of the member's own bounds on forge requests
 // (n3d-D31), not a roster limit.
@@ -248,7 +267,8 @@ func (w *Window) Count(key string, spanMs, nowMs int64) int {
 	return len(w.recent(key, spanMs, nowMs))
 }
 
-// Admit records one admission of key unless limit are already within the span.
+// Admit records one admission of key unless limit are already within the span. It goes in
+// order, before any slot Slot booked ahead of now, as the span check reads the times oldest first.
 func (w *Window) Admit(key string, limit int64, spanMs, nowMs int64) bool {
 	times := w.recent(key, spanMs, nowMs)
 	if int64(len(times)) >= limit {
@@ -257,25 +277,39 @@ func (w *Window) Admit(key string, limit int64, spanMs, nowMs int64) bool {
 	if w.Times == nil {
 		w.Times = map[string][]int64{}
 	}
-	w.Times[key] = append(slices.Clone(times), nowMs)
+	i := slices.IndexFunc(times, func(t int64) bool { return t > nowMs })
+	if i < 0 {
+		i = len(times)
+	}
+	w.Times[key] = slices.Insert(slices.Clone(times), i, nowMs)
 	return true
 }
 
 // Slot is the earliest time, at or after nowMs, that key has room within the span, recorded as
-// one admission then (Plan 00267 C4: a limit holds an item, never refuses it). At the limit it
-// is when the oldest admission keeping the window full leaves it; slots only rise, so the
-// times stay oldest first. A limit below one is taken as one.
-func (w *Window) Slot(key string, limit, spanMs, nowMs int64) int64 {
+// one admission then (Plan 00267 C4: a limit holds an item rather than refuse it). At the limit
+// it is when the oldest admission keeping the window full leaves it; slots only rise, so the
+// times stay oldest first. A slot later than HoldHorizonMs from now is false and not recorded.
+// A limit below one is taken as one.
+func (w *Window) Slot(key string, limit, spanMs, nowMs int64) (int64, bool) {
+	return w.SlotBy(key, limit, spanMs, nowMs, nowMs+HoldHorizonMs)
+}
+
+// SlotBy is Slot with the latest time the slot may take, latestMs (HoldBound's), in place of
+// the horizon: a later slot is false and not recorded.
+func (w *Window) SlotBy(key string, limit, spanMs, nowMs, latestMs int64) (int64, bool) {
 	times := w.recent(key, spanMs, nowMs)
 	at := nowMs
 	if n, l := int64(len(times)), max(limit, 1); n >= l {
 		at = max(nowMs, times[n-l]+spanMs)
 	}
+	if at > latestMs {
+		return at, false
+	}
 	if w.Times == nil {
 		w.Times = map[string][]int64{}
 	}
 	w.Times[key] = append(slices.Clone(times), at)
-	return at
+	return at, true
 }
 
 // SeedWindow is a window holding times, the admissions of key a store remembers, oldest first

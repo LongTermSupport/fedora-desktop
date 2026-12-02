@@ -10,8 +10,9 @@ import (
 )
 
 // gated runs tm with every long-poll held until the test lets it go, so
-// what the test posts in between comes as one answer. The first answer (SY1) is taken.
-func (w *world) gated(tm *Team) (*running, func()) {
+// what the test posts in between comes as one answer. The first answer (SY1) is taken; the
+// release lets one long-poll go.
+func (w *world) gated(tm *Team) func() {
 	w.t.Helper()
 	gate := make(chan struct{})
 	tm.onPoll = func(string) {
@@ -22,7 +23,7 @@ func (w *world) gated(tm *Team) (*running, func()) {
 	}
 	r := w.startTeam(tm)
 	w.batch()
-	return r, func() {
+	return func() {
 		gate <- struct{}{}
 		r.poll(w.t)
 	}
@@ -53,7 +54,7 @@ func heldItems(b team.Batch, why string) []int64 {
 // share be full; a human's carries none.
 func TestAFloodingPeerIsHeldBack(t *testing.T) {
 	w := newWorld(t)
-	_, release := w.gated(w.newTeam())
+	release := w.gated(w.newTeam())
 	start := w.clk.WallMS()
 	w.peerTexts(11)
 	for range 11 {
@@ -84,6 +85,65 @@ func TestAFloodingPeerIsHeldBack(t *testing.T) {
 	release()
 	if b := w.batch(); len(b.Items) != 1 || len(b.HeldBack) != 0 || len(heldItems(b, proto.ReasonBudget)) != 0 {
 		t.Fatalf("past the window: items %d, held back %v", len(b.Items), b.HeldBack)
+	}
+}
+
+// Plan 00267 C4's ceiling: the budget holds an item no further than HoldHorizonMs; a flood
+// past what that admits is dropped for rate, its sender told, and is not counted held back,
+// so a flood cannot hold the sender's later items for ever.
+func TestAFloodPastTheHorizonIsDroppedForRate(t *testing.T) {
+	w := newWorld(t)
+	release := w.gated(w.newTeam())
+	per := w.roster.Limits.DeliverPerSender
+	admitted := per * (1 + proto.HoldHorizonMs/proto.DeliveryWindowMs)
+	w.peerTexts(int(admitted) + 10)
+	release()
+	b := w.batch()
+	if int64(len(b.Items)) != admitted || b.HeldBack[user(peer)] != admitted-per {
+		t.Fatalf("items %d, held back %v; want %d items, %d held back", len(b.Items), b.HeldBack, admitted, admitted-per)
+	}
+	var flagged int64
+	for _, it := range b.Items {
+		if it.Pending.NotBefore > w.clk.WallMS()+proto.HoldHorizonMs {
+			t.Fatalf("item %s held until %d, past the horizon", it.Pending.ID, it.Pending.NotBefore)
+		}
+		if it.HeldBack {
+			flagged++
+		}
+	}
+	if flagged != admitted-per {
+		t.Fatalf("%d items flagged held back, want %d (the engine leaves an overflowed one out)", flagged, admitted-per)
+	}
+	if len(b.Drops) != 10 || len(b.Bounces) != 10 || b.Counts.DroppedBy[proto.ReasonRate] != 10 {
+		t.Fatalf("drops %d, bounces %d, counts %+v; want ten rate drops, each bounced", len(b.Drops), len(b.Bounces), b.Counts)
+	}
+	for i, d := range b.Drops {
+		if d.Reason != proto.ReasonRate || b.Bounces[i].Reason != proto.ReasonRate || b.Bounces[i].Of != d.ID {
+			t.Fatalf("drop %+v, bounce %+v; want a rate drop and its bounce", d, b.Bounces[i])
+		}
+	}
+}
+
+// Plan 00267 C4 with Task 3.2: the budget holds a ping whose verb waits for an answer no later
+// than its deadline (halt_ack_timeout_s after a halt was sent, less than the budget's window);
+// one it would hold past that is dropped `expired` and bounced, as its sender has its TIMEOUT
+// by then.
+func TestTheBudgetHoldsAPingNoLaterThanItsDeadline(t *testing.T) {
+	w := newWorld(t)
+	release := w.gated(w.newTeam())
+	per := int(w.roster.Limits.DeliverPerSender)
+	var last string
+	for range per + 1 {
+		out, err := w.composer(coord).Ping(proto.Ping{Verb: proto.VerbHalt, To: []string{user(me)}}, "", "")
+		last = w.post(coord, out, err)
+	}
+	release()
+	b := w.batch()
+	if len(b.Items) != per || slices.ContainsFunc(b.Items, func(it team.Item) bool { return it.Pending.ID == last }) {
+		t.Fatalf("items %d (counts %+v); want %d, the last halt not among them", len(b.Items), b.Counts, per)
+	}
+	if len(b.Drops) != 1 || b.Drops[0].ID != last || b.Drops[0].Reason != proto.ReasonExpired || len(b.Bounces) != 1 || b.Bounces[0].Reason != proto.ReasonExpired {
+		t.Fatalf("drops %+v, bounces %+v; want the last ping dropped and bounced expired", b.Drops, b.Bounces)
 	}
 }
 

@@ -469,6 +469,40 @@ func TestVerdictRateHoldsTheItem(t *testing.T) {
 	}
 }
 
+// Plan 00267 C4's ceiling: an agent item whose flood slot would lie past HoldHorizonMs is not
+// held; rule 10 drops it for rate, a drop its addressee bounces.
+func TestVerdictRatePastTheHorizonDrops(t *testing.T) {
+	limit := testRoster(t).Limits.RecvPerSenderMinute
+	j := judge(t, coordID, PurposeMain)
+	ev := mustParse(t, event(workerID, 0, textContent([]string{coordID}, "")))
+	held := limit * (1 + HoldHorizonMs/ReceiveWindowMs)
+	for i := range held {
+		if v := j.Judge(ev); v.Outcome != Deliver || v.NotBefore > testNow+HoldHorizonMs {
+			t.Fatalf("event %d = %v, not before %d; want delivered within the horizon", i, v.Outcome, v.NotBefore)
+		}
+	}
+	if v := j.Judge(ev); v.Outcome != Drop || v.Reason != ReasonRate {
+		t.Fatalf("past the horizon = %v %q; want dropped for rate", v.Outcome, v.Reason)
+	}
+}
+
+// Plan 00267 C4 with Task 3.2: a ping whose verb waits for an answer is held no later than its
+// deadline, when its sender has its TIMEOUT; a slot past that drops it `expired`, a bounce.
+func TestVerdictRateHoldsAPingNoLaterThanItsDeadline(t *testing.T) {
+	j := judge(t, coordID, PurposeMain)
+	j.Roster.Limits.AckTimeoutS = 60
+	limit := j.Roster.Limits.RecvPerSenderMinute
+	ev := mustParse(t, event(workerID, 0, pingContent("review", []string{coordID}, commitRef, "")))
+	for i := range 2 * limit {
+		if v := j.Judge(ev); v.Outcome != Deliver {
+			t.Fatalf("ping %d = %v %q; want delivered by its deadline", i, v.Outcome, v.Reason)
+		}
+	}
+	if v := j.Judge(ev); v.Outcome != Drop || v.Reason != ReasonExpired {
+		t.Fatalf("a ping held past its deadline = %v %q; want dropped expired", v.Outcome, v.Reason)
+	}
+}
+
 // A 11.1 (R64's follow-up): a team human is not flood-limited. A human post past
 // recv_per_sender_minute is delivered, in main and in questions, and the verdict says it was
 // over the limit, so the link counts and logs it; an agent past the limit is still dropped.

@@ -509,9 +509,14 @@ func (j Judge) agent(v Verdict) Verdict {
 		v.Late = true
 		fallthrough
 	default:
-		// Past the flood limit the item is held to the window's next free time, never dropped
-		// (Plan 00267 C4); pending's agent share bounds what is held.
-		if at := j.Flood.Slot(v.Event.Sender, j.Roster.Limits.RecvPerSenderMinute, ReceiveWindowMs, j.NowMs); at > j.NowMs {
+		// Past the flood limit the item is held to the window's next free time (Plan 00267 C4),
+		// no later than HoldBound; past that it is dropped with HoldBound's reason, and bounced.
+		latest, reason := HoldBound(v, j.Roster.Limits, j.NowMs)
+		at, held := j.Flood.SlotBy(v.Event.Sender, j.Roster.Limits.RecvPerSenderMinute, ReceiveWindowMs, j.NowMs, latest)
+		if !held {
+			return drop(v, reason)
+		}
+		if at > j.NowMs {
 			v.NotBefore, v.HeldWhy = at, ReasonRate
 		}
 	}

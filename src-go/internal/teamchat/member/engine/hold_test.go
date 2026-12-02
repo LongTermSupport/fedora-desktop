@@ -22,7 +22,7 @@ func agentItem(ops paths.TeamID, n int, overflow bool) team.Item {
 	if overflow {
 		it.Overflow = &team.Overflow{
 			Drop:   state.Drop{ID: evID(n), Room: proto.PurposeMain, From: from, SentMS: 1, Reason: proto.ReasonRate, AtMS: 2, Bounce: state.BounceOwed},
-			Bounce: state.Outgoing{Of: evID(n), To: []string{from}, State: proto.ReceiptBounced, Reason: proto.ReasonRate, AtMS: 2},
+			Bounce: &state.Outgoing{Of: evID(n), To: []string{from}, State: proto.ReceiptBounced, Reason: proto.ReasonRate, AtMS: 2},
 		}
 	}
 	return it
@@ -55,7 +55,49 @@ func TestAFullAgentShareBouncesRate(t *testing.T) {
 		t.Fatalf("counts %+v, want one rate drop", counts)
 	}
 	if _, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s2", Items: []team.Item{agentItem(ops, 3, false)}}); err == nil {
-		t.Fatal("an item past a full agent share with no bounce owed was lost, not refused")
+		t.Fatal("an item with no overflow past a full agent share was lost, not refused")
+	}
+}
+
+// Plan 00267 C4 ("never stall"): an agent item that owes no bounce (an admin's notice, an item
+// carrying a receipt) still has its overflow, a rate drop with no bounce owed and none queued,
+// kept in the ledger for `dropped --redeliver`; a full agent share does not refuse its batch.
+func TestAFullAgentShareDropsAnItemOwingNoBounce(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	s := w.newStore(ops)
+	for i := range agentShare {
+		s.Pending = append(s.Pending, agentItem(ops, 10_000+i, false).Pending)
+	}
+	w.heldWith(ops, s)
+	quiet := agentItem(ops, 1, false)
+	quiet.Overflow = &team.Overflow{Drop: state.Drop{ID: evID(1), Room: proto.PurposeMain, From: agent(ops, 2), SentMS: 1, Reason: proto.ReasonRate, AtMS: 2, Bounce: state.BounceNone}}
+	if _, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s1", Items: []team.Item{quiet}}); err != nil {
+		t.Fatalf("a full agent share refused an item owing no bounce: %v", err)
+	}
+	got := w.store(ops)
+	if len(got.Pending) != agentShare || len(got.Drops) != 1 || got.Drops[0].Bounce != state.BounceNone || len(got.Outgoing) != 0 {
+		t.Fatalf("pending %d, drops %+v, outgoing %+v; want a rate drop owing no bounce, none queued", len(got.Pending), got.Drops, got.Outgoing)
+	}
+}
+
+// Plan 00267 C4: an item the budget counted held back and a full agent share then drops for
+// rate is not in the `held back:` line, which promises its delivery later.
+func TestAnOverflowedItemIsNotCountedHeldBack(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	s := w.newStore(ops)
+	for i := range agentShare {
+		s.Pending = append(s.Pending, agentItem(ops, 10_000+i, false).Pending)
+	}
+	w.heldWith(ops, s)
+	it := agentItem(ops, 1, true)
+	it.HeldBack = true
+	w.persistBatch(team.Batch{Team: ops, NextBatch: "s1", Items: []team.Item{it}, HeldBack: map[string]int64{agent(ops, 2): 1}})
+	var held map[string]int64
+	w.local(func() { held = w.e.teams[ops].delivery.heldBack })
+	if held[agent(ops, 2)] != 0 {
+		t.Fatalf("held back %v after the item overflowed; want none", held)
 	}
 }
 
