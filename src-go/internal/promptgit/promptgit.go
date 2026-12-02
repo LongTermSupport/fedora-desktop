@@ -70,7 +70,7 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		if _, werr := io.WriteString(a.Stderr, exitErr.Stderr); werr != nil {
 			return term.ExitFailure
 		}
-		return term.ExitCode(exitErr.Code)
+		return term.PassThrough(exitErr.Code)
 	}
 	switch {
 	case gitx.PromptRefused(err):

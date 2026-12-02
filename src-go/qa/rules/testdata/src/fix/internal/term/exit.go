@@ -18,3 +18,8 @@ func FromChild(code int) ExitCode {
 	}
 	return ExitFailure
 }
+
+// PassThrough is a child's own code kept as the tool's, for a command whose spec says so.
+func PassThrough(code int) ExitCode {
+	return ExitCode(code)
+}

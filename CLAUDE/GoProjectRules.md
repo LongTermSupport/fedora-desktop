@@ -2280,6 +2280,17 @@ on whole.
   as "a team not running here". The words for it are `term.Explain`'s last line and the usage
   text, not a different number.
 
+**The named pass-through (issue #471 question 2).** `git-prompt-git` hands git's code on directly
+(`term.ExitCode(exitErr.Code)`), so the rule flagged it, though its spec makes git's exit its
+own (P1, P2) and the hazard cannot arise. The owner's standing rule of 2 Dec, "We should always
+fix a stricter than purpose problem", settled it: `term.PassThrough(code)` keeps a child's code
+whole (a value no process can exit with is 1), and the rule flags a call of it anywhere but the
+packages in `passThroughPkgs`: `internal/promptgit` and `internal/vmtest`, whose `member-ssh` and
+`verify` now call it too, so every documented pass-through is one named call. A conversion of an
+error's `Code` stays flagged everywhere. **Fixtures:** `badexit`'s `passedOn` (a call outside the
+list) is red; `fix/internal/promptgit`'s `Run` is clean. The red was not run separately: the
+fixtures and the rule were written in one change. **Green:** the rule test, and the real tree.
+
 **The next wider rule, not built:** every conversion to `term.ExitCode` of a value known only at
 run time. Not built because the tools' own codes (a signal's `128 + n`, `pingbus status-line`'s
 own statuses) are most of them and carry no hazard; telling a child's code from the tool's own

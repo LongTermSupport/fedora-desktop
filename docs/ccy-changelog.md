@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.165 — container 2.84.139
+
+- `term.PassThrough` keeps a child's own exit code as the tool's, for the commands whose spec
+  says so: the shell prompt's git (`git-prompt-git`) and vmtest's `member-ssh` and `verify`. The
+  rule `project_child_exit` allows it only there (issue #471 question 2). A value no process can
+  exit with is now exit 1 there.
+
 ## 3.124.164 — container 2.84.139
 
 - The shell prompt's git (`git-prompt-git`) answers `rev-parse --git-dir` and `--git-common-dir`

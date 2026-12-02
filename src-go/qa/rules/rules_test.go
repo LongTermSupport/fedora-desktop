@@ -198,7 +198,7 @@ func TestRowKind(t *testing.T) {
 }
 
 func TestChildExit(t *testing.T) {
-	analysistest.Run(t, analysistest.TestData(), ChildExit, "fix/internal/term", "fix/internal/badexit")
+	analysistest.Run(t, analysistest.TestData(), ChildExit, "fix/internal/term", "fix/internal/badexit", "fix/internal/promptgit")
 }
 
 // A seat session asked as Kind == KindCcy misses a cc seat: the fixture compares both ways
