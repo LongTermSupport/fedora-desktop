@@ -19,6 +19,10 @@ Branch `ci/267-phase2`, worktree `untracked/wt267`. The commit carrying this fil
 
 ## Left
 
+- origin/F44 has moved past the branch: merge it in first (last time only the CCY_VERSION
+  line, the Dockerfile label and the changelog conflicted; keep the higher versions and both
+  changelog entries). CI on 99cb692f3 (Task 5.2) is still to be read.
+
 - Task 5.1, the link's half: `Serve` has no `wire.OpSendState` case yet (a `status <id>` is
   answered internal "not served yet"). Planned shape: `team.Team` gains
   `SendStates(ctx, id *string) ([]records.SendState, error)`, built in teamsync beside
