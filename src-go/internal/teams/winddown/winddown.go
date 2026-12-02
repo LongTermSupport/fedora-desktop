@@ -163,6 +163,11 @@ transcript is in its container, so it is compacted whatever its size, and the en
 compaction is read from its pane. One on another machine is named, with the text to give it by
 hand. Without --yes it asks first.
 
+A v2 (teamchat) team is wound down the same way, in the sessions ccy-teams shutdown would find
+for it: each host seat's ccy session on this desktop's ccy tmux, and each LXC seat's session in
+its container, reached through sudo lxc-attach. The team's coordinator, by its status record, is
+first. A member on another machine, a stopped container and a seat with no session are named.
+
 Exit codes:
   0   every running session was wound down, and no member was out of reach (offline ones included)
   1   a session failed, its compaction failed or could not be judged (no floor, no transcript),
@@ -268,14 +273,12 @@ func (w *WindDown) planV2(ctx context.Context, snap *board.Snapshot, team string
 }
 
 // v2Coordinator is whether any seat a session holds (handles, joined by ", ") is the team's
-// coordinator.
+// coordinator, by the role its status record gives that member's row.
 func v2Coordinator(snap *board.Snapshot, team, handles string) bool {
-	for h := range strings.SplitSeq(handles, ", ") {
-		if snap.RoleOf(team, h) == agentbus.RoleCoordinator {
-			return true
-		}
-	}
-	return false
+	held := strings.Split(handles, ", ")
+	return slices.ContainsFunc(snap.Rows, func(r board.Row) bool {
+		return r.V2 && r.Team == team && r.Role == agentbus.RoleCoordinator && slices.Contains(held, r.Handle)
+	})
 }
 
 // confirm is the question, default No, or --yes; with no terminal only --yes (W4).

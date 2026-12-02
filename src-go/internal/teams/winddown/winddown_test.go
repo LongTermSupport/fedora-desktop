@@ -11,6 +11,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/screen"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/shutdown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
@@ -452,6 +453,25 @@ func TestAV2TeamsHostSessionIsWoundDown(t *testing.T) {
 		"✓ ccy-proj: /goal clear and the wind-down typed",
 	)
 	m.errLacks(t, "is a v2 (teamchat) team")
+}
+
+// The coordinator of a v2 team is the seat its status record gives that role: it is told so in
+// its instruction, as a v1 coordinator is, and a worker is not.
+func TestAV2TeamsCoordinatorIsToldItIsTheCoordinator(t *testing.T) {
+	m := newMachine(t)
+	coord := teamtest.V2Member("proj.9+local.podman", "podman", false)
+	coord.Role = proto.RoleCoordinator
+	m.WriteV2Status(t, teamtest.V2Team, true, coord)
+	m.On("systemctl is-active teamchat-server@"+teamtest.V2Team+".service", "active\n", 0)
+	m.w.V2 = &fakeV2{found: shutdown.V2Found{Sessions: []shutdown.V2Session{
+		{Name: "ccy-proj", Handle: "proj.9+local.podman", Where: "seat proj.9+local.podman, its ccy session on this host"},
+	}}}
+	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitOK {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
+	}
+	if s := m.proj(); len(s.entered) != 2 || !strings.Contains(s.entered[1], "You are the team's coordinator") {
+		t.Fatalf("entered %q", s.entered)
+	}
 }
 
 // A machine that only runs some of a v2 team's seats has no status directory for it, only session

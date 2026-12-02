@@ -17,13 +17,13 @@ import (
 // Why a v2 member is out of reach.
 const (
 	whyV2Elsewhere = "no session on this host's ccy tmux holds it, and it is not a seat of this host's seat store " +
-		"(a session on another machine); end it where it runs"
+		"(a session on another machine); act on it where it runs"
 	whyV2NoLxcEntry = "an LXC member no entry of the team's LXC record names, so its container is not known here " +
 		"(teamchat-admin lxc apply writes the record)"
 	whyV2HeldOffTmux = "which is not a session on this host's ccy tmux (a ccy session started outside tmux " +
-		"holds its seats under its container's name); type /exit in it where it runs"
+		"holds its seats under its container's name); act on it where it runs"
 	whyV2HeldUnread = "its seat in this host's seat store is held, but the holding record cannot be read, so " +
-		"no session can be named for it; the seat sweep settles it, or end the session where it runs"
+		"no session can be named for it; the seat sweep settles it, or act on the session where it runs"
 )
 
 // whyV2Ended is why a v2 host seat whose holding names a session whose seat lock is free (its
@@ -44,14 +44,14 @@ func whyV2NotLive(k seat.Keeper) string {
 	case seat.KeeperNoLock:
 		return "whose seat lock is not there yet (still starting?): a launch writes the holding before " +
 			"its keeper makes the lock, so whether its run is live cannot be told; run the shutdown again " +
-			"once it has joined, or end it where it runs"
+			"once it has joined, or act on it where it runs"
 	case seat.KeeperRefused:
 		return "whose seat lock cannot be probed (a link, or a mode or owner its container set), so " +
-			"whether its run is live cannot be told; end it where it runs"
+			"whether its run is live cannot be told; act on it where it runs"
 	case seat.KeeperEnded:
 		return "whose seat lock is free, while a live ccy session carries that name (a later session, " +
 			"or the same one restarting), so whether it is the team's cannot be told and it is not typed " +
-			"into; end it where it runs"
+			"into; act on it where it runs"
 	case seat.KeeperRunning:
 	}
 	return "whose seat lock is held"
@@ -91,7 +91,7 @@ func (s *Shutdown) resolveV2Lxc(ctx context.Context, snap *board.Snapshot, team 
 	for i, e := range live {
 		labels[i] = v2Label(e)
 	}
-	if err = s.Sudo.Ready(ctx, "Closing the LXC seats' sessions runs lxc-ls and lxc-attach as root."); err != nil {
+	if err = s.Sudo.Ready(ctx, "Reaching the LXC seats' sessions runs lxc-ls and lxc-attach as root."); err != nil {
 		p.notReachedNamed(whyNoSudo+": "+err.Error(), labels...)
 		return
 	}

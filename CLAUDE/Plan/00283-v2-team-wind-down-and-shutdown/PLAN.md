@@ -76,7 +76,7 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
   Task 2.1 (shutdown's `ResolveV2` shares `resolveV2Host`/`resolveV2Lxc`; `ccy-teams wind-down`
   and the menu line use it, replacing the v2 refusal once) and Tasks 3.2 and 3.3 on top. Plan
   00282 records the same split. lts-agentic-ccy#65 (a v2 team seen on a machine with seats only)
-  is covered by the seats-only test of the wind-down.
+  is covered by the wind-down package's `TestASeatsOnlyV2TeamIsWoundDownNotRefusedAsNoTeam`.
 
 ### Phase 2: the protocol (needs D1, D2)
 
@@ -114,8 +114,8 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
 - [ ] ⬜ **Task 3.3** (the `ccy-teams wind-down` half and its menu line are built, with Plan 00282 Task 2.1;
   the cross-machine report waits): `ccy-teams wind-down <team>` and `ccy-teams shutdown <team>` for a v2 team
   become the owner's local entry to the same flow (replacing the v1 refusal), and say which
-  machines they did not reach (built for the wind-down: members elsewhere, offline and idle
-  seats are named and fail the run). This is where the one report is built (moved from Task 2.3): it
+  machines they did not reach (built for the wind-down: members on another machine are named and
+  fail the run; offline and idle seats are named as not running). This is where the one report is built (moved from Task 2.3): it
   prints per seat clean and compacted, clean but not compacted (and why), not clean (what is
   left), no answer, or offline, from the answers and TIMEOUT notices the room holds and the
   machine-local result of Task 3.1.
@@ -209,4 +209,4 @@ winds down a seat on another machine.
 
 - Plan drafted and fact-checked.
 - Phase 2 (verbs, limit, authority sentences, doc tables): built and reviewed.
-- Phase 3: Task 3.1 built; 3.2 to 3.4 next.
+- Phase 3: Tasks 3.1 and 3.2 built, 3.3's local wind-down half built; 3.3's report and 3.4 next.
