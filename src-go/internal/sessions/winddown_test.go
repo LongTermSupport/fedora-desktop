@@ -186,6 +186,38 @@ func TestWindDownTeamTakesOnlyThatTeamsSessions(t *testing.T) {
 	contains(t, "said", h.stderr(), "Winding down 2 session(s) of team myteam")
 }
 
+// The session that runs the command (its pane is in TMUX_PANE) is left out: its turn is waiting
+// for the command, so compacting it could only time out.
+func TestWindDownTeamLeavesOutTheSessionThatRunsIt(t *testing.T) {
+	h, fake := windRig(t)
+	teamRecord(t, h, "ccy-a", "repo.1@myteam")
+	teamRecord(t, h, "ccy-host", "repo.2@myteam")
+	h.sessions("ccy-a 0 /srv/a", "ccy-host 0 /srv/a")
+	h.env["TMUX_PANE"] = "%7"
+	h.tmuxOut("display-message", "ccy-host\n")
+	exitCodeIs(t, h.run("wind-down", "--team", "myteam"), term.ExitOK, h)
+	if !slices.Equal(fake.asked, []string{"ccy-a"}) {
+		t.Fatalf("asked %v", fake.asked)
+	}
+	if h.stdout() != "ccy-a COMPACTED\n" {
+		t.Fatalf("stdout %q", h.stdout())
+	}
+	contains(t, "said", h.stderr(), "Leaving out ccy-host")
+}
+
+// A pane that tmux cannot name, or no pane at all, leaves every session of the team in.
+func TestWindDownTeamKeepsEverySessionWhenItsOwnIsUnknown(t *testing.T) {
+	h, fake := windRig(t)
+	teamRecord(t, h, "ccy-a", "repo.1@myteam")
+	h.sessions("ccy-a 0 /srv/a")
+	h.env["TMUX_PANE"] = "%7"
+	h.tmuxFail("display-message", "can't find pane: %7")
+	exitCodeIs(t, h.run("wind-down", "--team", "myteam"), term.ExitOK, h)
+	if !slices.Equal(fake.asked, []string{"ccy-a"}) {
+		t.Fatalf("asked %v", fake.asked)
+	}
+}
+
 // A team none of whose seats is live here is nothing to do, and says so.
 func TestWindDownTeamWithNoLiveSeatOfItHere(t *testing.T) {
 	h, fake := windRig(t)

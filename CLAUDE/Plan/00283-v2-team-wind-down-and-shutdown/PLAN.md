@@ -105,8 +105,9 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
 - [x] ✅ **Task 3.1**: `ccy-sessions wind-down --team <team>`: the machine's compact limited to
   the live sessions whose record's `--teams` joins a seat of the team (the same reading
   `ccy-teams` uses), through `sessclose.CompactAll`; the others are neither compacted nor listed.
-  The seat host seat starts it after its team-mates there have answered (D2, in the verb's
-  instruction); the command itself only compacts.
+  It leaves out the session that runs it. The machine's host seat starts it after its
+  team-mates there have answered (D2, in the verbs' authority sentence); the command itself
+  only compacts.
 - [ ] ⬜ **Task 3.2** (waits for Plan 00282 Task 2.1): LXC seats on the machine: the same step
   through `lxc-attach`, as `shutdown`'s v2 LXC resolver does. Task 3.1's `--team` reaches the
   sessions on ccy's tmux of this machine only; an LXC seat's session is inside its container, so
@@ -137,7 +138,7 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
   the procedure; the member skill carries the fixed wind-down checklist (crons, commit, push,
   journal, plan updates) and what an answer takes as its reference. The skills change again when
   the machine-local step's trigger (D2) is built out.
-- [ ] ⬜ **Task 5.2** (for what is built: done): `docs/ccy.md` describes `ccy-sessions wind-down --team`, the protocol document's tables carry the verbs and the limit, and each ccy change has
+- [x] ✅ **Task 5.2** (for what is built): `docs/ccy.md` describes `ccy-sessions wind-down --team`, the protocol document's tables carry the verbs and the limit, and each ccy change has
   its changelog entry and version bump. The rest follows the tasks still open.
 - [ ] ⬜ **Task 5.3**: Acceptance on a real two-machine team: a wind-down reaches the seat on the
   second machine; a shut-down ends it and a restore brings it back. Run by a host agent through

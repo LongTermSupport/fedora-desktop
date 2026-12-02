@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.266 — container 2.84.263
+
+- `ccy-sessions wind-down --team TEAM` leaves out the session it runs in (found from its tmux
+  pane), since that session's turn is waiting for the command; and the `wind-down` and
+  `shut-down` verbs' authority sentence tells a machine's host seat to run it once the team's
+  other seats there have answered. Its `--help` lists `--team`. `shut-down` still only winds down:
+  ending the sessions waits on the owner's decision about the restore record (Plan 00283). The
+  image is rebuilt with the skills and sentence; `ccy-sessions` is rebuilt too.
+
 ## 3.124.265 — container 2.84.262
 
 - The teamchat member skill tells a seat what a `wind-down` or `shut-down` ping asks and how to

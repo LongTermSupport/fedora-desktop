@@ -210,10 +210,11 @@ func TestEntryWindDownPings(t *testing.T) {
 	tidy := "the coordinator's request to wind down the team. Delete your crons (the session's and any declared one), " +
 		"finish or park your current step, commit and push what passes your QA gate, write your journal, update your plans, " +
 		"stop your sub-agents and start nothing new. Then answer with teamchat reply '" + id + "' --verb done --ref <the commit your work is pushed at>, " +
-		"or --verb blocked --ref <the same commit> with the one thing left as its text. You stay running and idle."
+		"or --verb blocked --ref <the same commit> with the one thing left as its text. You stay running and idle. " +
+		"If you are this machine's host seat, once the team's other seats here have answered, run `ccy-sessions wind-down --team <this team>`, which compacts them and leaves you out."
 	for verb, want := range map[string]string{
 		VerbWindDown: tidy,
-		VerbShutDown: tidy + " Expect to be ended after you answer.",
+		VerbShutDown: tidy + " The coordinator means to end your session after you answer.",
 	} {
 		e := Entry{Kind: KindPing, Team: envTeam, Handle: envHandle, From: envCoord, Role: RoleCoordinator, EventID: id, SentMs: envSent, Verb: verb}
 		lines := mustLines(t, e)

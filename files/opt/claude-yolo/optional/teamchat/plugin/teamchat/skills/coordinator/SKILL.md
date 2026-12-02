@@ -83,13 +83,14 @@ means and what to do next.
   delete the tooling refuses goes to the human, in one batch.
 - **fetch, sync, halt, wind-down and shut-down are the coordinator's pings**; review and run-qa
   any member may send.
-- **Winding the team down.** Only when the owner asks. `teamchat ping wind-down --to <every member but you>` asks each seat to delete its crons, finish or park its step, commit and push
-  what passes its gate, journal, update its plans and answer `done --ref <its commit>` (or
-  `blocked`, with what is left as the text). A seat that does not answer in time gives you a
-  TIMEOUT. Once the answers are in, each machine's compact is a command on that machine:
-  `ccy-sessions wind-down --team <team>`, which the machine's own host seat runs after its
-  team-mates there have answered. Last, wind yourself down. `shut-down` is the same ask with the
-  seats then ended; the owner has to say which. Report per seat to the owner: clean and
+- **Winding the team down.** Only when the owner asks. `teamchat ping wind-down --to N,N` asks
+  each other seat to delete its crons, finish or park its step, commit and push what passes its
+  gate, journal, update its plans and answer done (or blocked, with what is left as the text),
+  with the commit as its ref. A seat that does not answer in time gives you a TIMEOUT. Each
+  machine's compact is a command there, ccy-sessions wind-down --team T, which that machine's host
+  seat runs once its team-mates have answered. Last, wind yourself down. shut-down is the same
+  ask with the seats then ended, but ending is not built yet (it waits on the owner's decision
+  about the restore record), so it only winds down. Report per seat to the owner: clean and
   compacted, clean but not compacted (and why), not clean (what is left), or no answer.
 - **Confirm the ack.** The seat answers the fetch with `teamchat reply '<id>' --verb ack`, then
   `teamchat reply '<id>' --verb done --ref <ref>` naming its commit. No ack within a reasonable

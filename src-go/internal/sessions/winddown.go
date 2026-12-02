@@ -101,9 +101,16 @@ func (a *App) windDownSessions(ctx context.Context, args []string) term.ExitCode
 	}
 	lines := make(map[string]string, len(live))
 	var names, listed []string
+	own := ""
+	if given.team != "" {
+		own = a.ownSession(ctx)
+	}
 	for _, s := range live {
 		rec, getErr := store.Get(s.Name)
 		switch {
+		case given.team != "" && s.Name == own:
+			a.sayf("Leaving out %s: it runs this command, so its turn cannot end before the command does.\n", own)
+			continue
 		case given.team != "" && getErr == nil && !joinsTeam(rec, given.team):
 			continue
 		case given.team != "" && errors.Is(getErr, registry.ErrNoRecord):
@@ -132,6 +139,20 @@ func (a *App) windDownSessions(ctx context.Context, args []string) term.ExitCode
 		}
 	}
 	return a.reportWindDown(listed, lines)
+}
+
+// ownSession is the name of the ccy session this command runs in, from its tmux pane, or "" when
+// it runs in none or tmux cannot name it: then no session is left out.
+func (a *App) ownSession(ctx context.Context) string {
+	pane := a.Getenv("TMUX_PANE")
+	if pane == "" {
+		return ""
+	}
+	res, err := a.Tmux.Run(ctx, "display-message", "-p", "-t", pane, "#{session_name}")
+	if err != nil || res.ExitCode != 0 {
+		return ""
+	}
+	return strings.TrimSpace(string(res.Stdout))
 }
 
 // reportWindDown prints one line per listed session, in the server's order, and is the exit.
