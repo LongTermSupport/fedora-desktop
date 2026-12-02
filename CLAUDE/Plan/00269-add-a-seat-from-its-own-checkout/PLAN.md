@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phase 2: Task 2.1 done, 2.2 next; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
+**Status**: In Progress (Phase 2: Tasks 2.1 and 2.2 done, 2.3 next; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -193,7 +193,7 @@ document. The local-team path uses the same, so the choice has one home on the s
 
 - [x] ✅ **Task 2.1**: `member add --seat next --avoid <parts>` on the serving side (D3), test first
   in `apply` and `admin`; `seatadd`'s local path uses it.
-- [ ] ⬜ **Task 2.2**: `served_by` on a `teamchat_teams` entry (D2), test first: the strict reader
+- [x] ✅ **Task 2.2**: `served_by` on a `teamchat_teams` entry (D2), test first: the strict reader
   (`teamchat/declare`) accepts it alone with `team` and `state`, refuses it beside an install field;
   the play installs nothing for it; `system.Life`'s fifth answer; the alias in the private-names
   pin; `localhost.yml.dist` and the docs' example.
@@ -284,3 +284,8 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
 - Task 2.1: `member add --seat next [--avoid]` chosen under the team lock (`apply.nextFree`,
   n2d-D15 kept by `pendingNext`); `seatadd` asks it and checks the answer's handle (S22), the
   S25 retry retired; SPEC-n2d MO4, MO5, D15 and D21 amended.
+- Task 2.2: `served_by` read into `declare.Declaration.Served` (never `Teams`, so no install path
+  sees it); `system.Life.Where` answers `{Here}` or `{Route}` (`DeclaredServed`, the Declared seam
+  now returns `system.Entry`); the play's `tc_teams` drops served entries; the route is pinned by
+  the private-name guard. Decision: a served entry may be `state: absent` (removed, refused as
+  R59's absent case).

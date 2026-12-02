@@ -184,6 +184,21 @@ declared `teamchat_site` (default `local`) and from nothing else. A declared sit
 machine's hostname, a dot-label of it, or a DNS label of a team's URL host is refused; that check
 is best effort, and the guarantee is that no code path reads a hostname into a handle.
 
+## A team served on another machine: `served_by`
+
+A machine whose seats join a team served elsewhere declares that team with its route alone: an
+entry of the owner's ssh configuration, never a hostname. The teamchat play installs and removes
+nothing for such an entry, and the reader refuses any install field beside it. `ccy-teams` reads
+the route to reach the serving host (Plan 00269). The alias is private: the private-name guard
+pins it.
+
+```yaml
+teamchat_teams:
+  - team: <team>
+    state: present
+    served_by: <ssh-host-alias>   # 1-64 of [A-Za-z0-9._-], not starting with -
+```
+
 ## A seat's duty, and `teamchat whoami --json`
 
 Each seat has a duty in each team: `coordinator` (the team's `coordinator` handle), `host` (a

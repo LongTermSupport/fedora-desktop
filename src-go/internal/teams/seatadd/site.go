@@ -22,24 +22,34 @@ func HostVarsSite(path string) func() (string, error) {
 }
 
 // HostVarsTeams is system.Life's Declared over the host_vars file at path: what its
-// teamchat_teams say of a team (register R59), read on each call by the same strict reader, so a
-// malformed declaration refuses rather than reads as no entry.
-func HostVarsTeams(path string) func(paths.TeamID) (system.Declared, error) {
-	return func(team paths.TeamID) (system.Declared, error) {
+// teamchat_teams say of a team (register R59), and the route of one served elsewhere (served_by,
+// Plan 00269 D2), read on each call by the same strict reader, so a malformed declaration
+// refuses rather than reads as no entry. A served team declared absent was removed.
+func HostVarsTeams(path string) func(paths.TeamID) (system.Entry, error) {
+	return func(team paths.TeamID) (system.Entry, error) {
 		d, err := readHostVars(path)
 		if err != nil {
-			return system.NotDeclared, err
+			return system.Entry{}, err
 		}
 		for _, t := range d.Teams {
 			if t.ID != team {
 				continue
 			}
 			if t.State == declare.StateAbsent {
-				return system.DeclaredAbsent, nil
+				return system.Entry{Declared: system.DeclaredAbsent}, nil
 			}
-			return system.DeclaredPresent, nil
+			return system.Entry{Declared: system.DeclaredPresent}, nil
 		}
-		return system.NotDeclared, nil
+		for _, s := range d.Served {
+			if s.ID != team {
+				continue
+			}
+			if s.State == declare.StateAbsent {
+				return system.Entry{Declared: system.DeclaredAbsent}, nil
+			}
+			return system.Entry{Declared: system.DeclaredServed, Route: s.Route}, nil
+		}
+		return system.Entry{}, nil
 	}
 }
 

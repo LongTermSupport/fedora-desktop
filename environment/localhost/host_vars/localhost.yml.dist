@@ -208,6 +208,15 @@ passwordless_sudo_for_unattended_deploys: false
 #     checkout: /home/<agent-user>/<repo>
 #     state: absent
 
+# Optional (Plan 00269): a teamchat team served on another machine, whose seats this machine
+# adds and runs. served_by is an entry of the owner's ssh configuration (an alias, never a
+# hostname); the entry takes team, state and served_by only, and the teamchat play installs
+# nothing for it. docs/agent-bus-cross-network.md, "A team served on another machine".
+# teamchat_teams:
+#   - team: <team>
+#     state: present
+#     served_by: <ssh-host-alias>
+
 # Optional (Plan 00161): the teams user_login watches in Element Desktop, applied by the
 # optional play playbooks/imports/optional/common/play-agent-bus-element.yml (a profile and
 # a launcher per team; DESIGN.md section 8). A team may be hosted here or elsewhere:

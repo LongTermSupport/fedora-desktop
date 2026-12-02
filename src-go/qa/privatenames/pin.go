@@ -56,6 +56,8 @@ type teamEntry struct {
 	Name        string            `json:"name"`
 	Coordinator string            `json:"coordinator"`
 	Duties      map[string]string `json:"duties"`
+	// ServedBy is the ssh host alias of a team served on another machine (Plan 00269 D2).
+	ServedBy string `json:"served_by"`
 	trustEntry
 	Trust trustEntry `json:"trust"`
 }
@@ -190,6 +192,7 @@ func inventoryTerms(in pinInput, public []string) ([]string, int) {
 			teams++
 			d.add(SourceTeam, t.Team)
 			d.add(SourceTeam, t.Name)
+			d.add(SourceTeam, t.ServedBy)
 			if t.Coordinator != "" {
 				d.handle(t.Coordinator)
 			}

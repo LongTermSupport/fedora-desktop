@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.200 — container 2.84.102
+
+- A `teamchat_teams` entry may declare a team served on another machine: `served_by`, an ssh
+  host alias, beside `team` and `state` only (Plan 00269). ccy-teams' team lifecycle reads it as
+  a team whose seats can be taken there; the teamchat play installs nothing for it; the
+  private-name guard pins the alias. The number leaves room for the lines in flight.
+
 ## 3.124.93 — container 2.84.102
 
 - The coordinator skill takes the review of the team whose practice it distils (Plan 00281):
