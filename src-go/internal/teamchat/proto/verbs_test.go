@@ -16,16 +16,18 @@ func TestVerbTableIsA81(t *testing.T) {
 	}
 	cw := []SenderClass{SenderCoordinator, SenderWorker}
 	want := map[string]row{
-		"fetch":   {Required, []string{RefPath, RefCommit}, Forbidden, []SenderClass{SenderCoordinator}, true, true},
-		"sync":    {Required, []string{RefPath, RefCommit}, Forbidden, []SenderClass{SenderCoordinator}, true, false},
-		"review":  {Required, []string{RefPath, RefCommit, RefPR}, Forbidden, cw, true, true},
-		"run-qa":  {Required, []string{RefCommit, RefPR}, Forbidden, cw, true, false},
-		"halt":    {Forbidden, nil, Forbidden, []SenderClass{SenderCoordinator}, true, false},
-		"check":   {Forbidden, nil, Forbidden, []SenderClass{SenderProbe}, true, false},
-		"ack":     {Forbidden, nil, Required, cw, false, false},
-		"nack":    {Optional, nil, Required, cw, false, true},
-		"done":    {Required, nil, Optional, cw, false, true},
-		"blocked": {Required, nil, Optional, cw, false, true},
+		"fetch":     {Required, []string{RefPath, RefCommit}, Forbidden, []SenderClass{SenderCoordinator}, true, true},
+		"sync":      {Required, []string{RefPath, RefCommit}, Forbidden, []SenderClass{SenderCoordinator}, true, false},
+		"review":    {Required, []string{RefPath, RefCommit, RefPR}, Forbidden, cw, true, true},
+		"run-qa":    {Required, []string{RefCommit, RefPR}, Forbidden, cw, true, false},
+		"halt":      {Forbidden, nil, Forbidden, []SenderClass{SenderCoordinator}, true, false},
+		"wind-down": {Forbidden, nil, Forbidden, []SenderClass{SenderCoordinator}, true, false},
+		"shut-down": {Forbidden, nil, Forbidden, []SenderClass{SenderCoordinator}, true, false},
+		"check":     {Forbidden, nil, Forbidden, []SenderClass{SenderProbe}, true, false},
+		"ack":       {Forbidden, nil, Required, cw, false, false},
+		"nack":      {Optional, nil, Required, cw, false, true},
+		"done":      {Required, nil, Optional, cw, false, true},
+		"blocked":   {Required, nil, Optional, cw, false, true},
 	}
 	if len(Verbs) != len(want) {
 		t.Fatalf("%d verbs", len(Verbs))
@@ -94,6 +96,14 @@ func TestDeadlinesAndStaleness(t *testing.T) {
 	}
 	if d, ok := PingDeadlineMs(1000, "halt", l); !ok || d != 1000+300_000 {
 		t.Fatalf("halt deadline %d, %v", d, ok)
+	}
+	for _, verb := range []string{"wind-down", "shut-down"} {
+		if d, ok := PingDeadlineMs(1000, verb, l); !ok || d != 1000+1_800_000 {
+			t.Fatalf("%s deadline %d, %v", verb, d, ok)
+		}
+		if PingStale(0, verb, 1_800_000, l) || !PingStale(0, verb, 1_800_001, l) {
+			t.Fatalf("%s staleness", verb)
+		}
 	}
 	if _, ok := PingDeadlineMs(1000, "done", l); ok {
 		t.Fatal("done has a deadline")

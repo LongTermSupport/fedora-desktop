@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.310 — container 2.84.310
+
+- The landing of 3.124.280 (Plan 00269) and 3.124.266 (F44) together; no change of its own. The
+  image carries both sides' changes, so it is rebuilt.
+
 ## 3.124.280 — container 2.84.280
 
 - The landing of 3.124.275 (Plan 00269) and 3.124.263 (F44) together; no change of its own. The
@@ -26,6 +31,31 @@ Two version numbers move independently — see
 
 - The landing of 3.124.201 (Plan 00269) and 3.124.260 (F44) together; no change of its own. The
   image carries both sides' changes, so it is rebuilt.
+
+## 3.124.266 — container 2.84.263
+
+- `ccy-sessions wind-down --team TEAM` leaves out the session it runs in (found from its tmux
+  pane), since that session's turn is waiting for the command; and the `wind-down` and
+  `shut-down` verbs' authority sentence tells a machine's host seat to run it once the team's
+  other seats there have answered. Its `--help` lists `--team`. `shut-down` still only winds down:
+  ending the sessions waits on the owner's decision about the restore record (Plan 00283). The
+  image is rebuilt with the skills and sentence; `ccy-sessions` is rebuilt too.
+
+## 3.124.265 — container 2.84.262
+
+- The teamchat member skill tells a seat what a `wind-down` or `shut-down` ping asks and how to
+  answer it, and the coordinator skill carries the procedure for sending one (Plan 00283). The
+  verbs' authority sentence now says an answer takes the commit the seat's work is pushed at as its
+  reference, which `done` and `blocked` require. The image is rebuilt with the skills.
+
+## 3.124.264 — container 2.84.261
+
+- teamchat knows two more closed verbs, `wind-down` and `shut-down` (coordinator-only, no
+  reference, an answer expected, like `halt`), a new limit `wind_down_ack_timeout_s` (default 1800,
+  60 to 7200) that is their deadline, and a fixed authority sentence for each that names the
+  tidy-up checklist (Plan 00283). The image is rebuilt once so every seat's teamchat accepts them.
+  The coordinator sends them with `teamchat ping wind-down --to ...`; the team-wide command that
+  also compacts each machine's seats comes with later changes.
 
 ## 3.124.201 — container 2.84.102
 

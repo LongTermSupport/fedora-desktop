@@ -30,6 +30,13 @@ Answer an entry with the command on its reply: line, the text on stdin: most oft
 A PING is answered with a closed verb, `teamchat reply '<id>' --verb <VERB>`, where <VERB> is
 ack, nack, done or blocked (with --ref when the verb takes one; the error says so).
 
+A wind-down or shut-down PING asks you to put the work down: delete your crons, park your step,
+commit and push what passes your gate, journal, update your plans, stop sub-agents, start nothing
+new. Answer done, or blocked with what is left as the text, --ref your pushed commit. Stay
+running and idle: your machine's host seat compacts you (if you are that seat, once the others
+here have answered, run ccy-sessions wind-down --team T). Nothing yet ends you after a
+shut-down. On waking read your journal and plan.
+
 When a delivery holds several messages, or more arrive while you work, answer them together:
 one reply per sender covering each of their messages, not one reply per message. A closed verb
 (ack, done) still goes to its own ping.
