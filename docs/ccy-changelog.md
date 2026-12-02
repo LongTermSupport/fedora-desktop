@@ -17,6 +17,18 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.263 — container 2.84.260
+
+- A restore runs a ccy session supervised where its record says `--supervise`, else where its
+  checkout ships the supervisor (3.124.99), and `registry.Supervised` alone holds that rule: the
+  restore manifest's `supervised=` and `ccy-teams restart`'s in-place check follow it, so a session
+  in a checkout with no supervisor is no longer taken for a supervised one and its restart is
+  refused in words that name the cause. A checkout where `.claude` or `.claude/ccy` is a file ships
+  no supervisor; a checkout that is itself no directory stays an error. A restore keeps a session
+  that already runs even when its checkout cannot be looked in (its `supervised=` is no, and a note
+  says why). The bash `ccy_registry_supervised`, which only its parity checks called, is removed
+  (lts-agentic-ccy#64). The image is unchanged.
+
 ## 3.124.261 — container 2.84.260
 
 - `ccy-teams` shows a teamchat (v2) team on a machine that runs only some of its seats: the team

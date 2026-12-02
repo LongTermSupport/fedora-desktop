@@ -904,27 +904,6 @@ ccy_registry_resume_id() {
     [[ -z "$id" ]] || printf '%s\n' "$id"
 }
 
-# ccy_registry_supervised <prefix> [restore-args...] — "yes" when a ccy supervisor carries
-# the session on after a compaction, else "no". PURE. Only ccy has one; it is on unless the
-# launch says --no-supervise (the last of --supervise/--no-supervise before `--` wins, as
-# in the launcher's flat loop).
-ccy_registry_supervised() {
-    local prefix="$1" word answer=yes
-    shift
-    if [[ "$prefix" != ccy ]]; then
-        printf 'no\n'
-        return 0
-    fi
-    for word in "$@"; do
-        [[ "$word" != "--" ]] || break
-        case "$word" in
-        --supervise) answer=yes ;;
-        --no-supervise) answer=no ;;
-        esac
-    done
-    printf '%s\n' "$answer"
-}
-
 # ── setting a restored session going (Plan 00135 Task 8.2, fedora-desktop#88) ──────────
 #
 # A session restored with --continue comes back at an empty prompt with its conversation
