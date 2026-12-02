@@ -1,6 +1,6 @@
 # Plan 00279: the fedora-desktop team's host seat on the owner's laptop
 
-**Status**: In Progress (steps sent; waiting on the issuing team and the owner)
+**Status**: In Progress (declared; issue waits on the administering estate; the place entry waits on its script's interface)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -30,17 +30,20 @@ removal).
 
 ## How the seat is made
 
-The seat is a pool seat of the laptop's checkout, made with the existing verbs
-([agent-bus-cross-network.md](../../../docs/agent-bus-cross-network.md#a-member-on-another-machine)):
+The seat is a pool seat of the laptop's checkout
+([agent-bus-cross-network.md](../../../docs/agent-bus-cross-network.md#a-member-on-another-machine)).
+The team's homeserver belongs to another estate, which declares, issues and supplies the place
+script, as it does the owner's Lightning account (Plan 00277):
 
-1. **Declare** (the team's administering estate): the seat in the team's tracked declaration,
-   if that declaration lists host seats.
-2. **Issue** (a seat holding the homeserver's issuing credentials):
-   `teamchat-admin member add --team fedora-desktop --prefix fedora-desktop+<site>.host --credential password`
-   on the homeserver host, `<site>` being the laptop's declared `teamchat_site`.
-3. **Place** (on the laptop): the issued document piped into
-   `teamchat seat place-issued --checkout <the laptop's checkout of this repository>`, by the
-   relay or the pull form of that doc. Nothing secret is in its arguments or output.
+1. **Declare** (the administering estate): done there, a host seat of `fedora-desktop` on the
+   laptop, so the handle is `fedora-desktop.<N>+<site>.host`.
+2. **Issue** (the administering estate, with its own laptop-seat issue tool): after its seat
+   repository is back to a single branch, which its config tool requires.
+3. **Place** (on the laptop): the administering estate's laptop place script, run from the
+   team-admin checkout. The owner's rule is that a host run is a meta-deploy entry, never an ad
+   hoc line, so this plan gets a `deploy.bash` that finds the team-admin checkout as Plan 00277's
+   does and runs that script with stdin from `/dev/null`. It is queued in `meta-deploy.list`
+   only once the seat is issued.
 4. **Start** (the owner, at a terminal on the laptop, outside ccy's tmux): `cc --teams fedora-desktop`
    in that checkout.
 
@@ -48,10 +51,14 @@ The seat is a pool seat of the laptop's checkout, made with the existing verbs
 
 ### Phase 1: Make the seat
 
-- [ ] ⬜ **Task 1.1**: the declare and issue steps sent to the issuing team; the issuer's done
-  reply names the handle issued
-- [ ] ⬜ **Task 1.2**: the owner places the seat and starts it (one question, with the lines)
-- [ ] ⬜ **Task 1.3**: proven live: the seat in `teamchat status --team fedora-desktop`, a done
+- [x] ✅ **Task 1.1**: declared by the administering estate (its coordinator checked its seat list)
+- [ ] ⬜ **Task 1.2**: issued by the administering estate; it says when
+- [ ] ⬜ **Task 1.3**: `deploy.bash` (and a read-only `triage.bash`) for the place script, built
+  on Plan 00277's checkout discovery, tested against a stub of the script's interface (asked
+  for: its arguments, where it reads the issued seat, that it never prompts), CI'd to F44
+- [ ] ⬜ **Task 1.4**: queued in `meta-deploy.list` once issued; the owner runs
+  `./CLAUDE/Plan/meta-deploy.bash`, then starts the seat (one question, with the line)
+- [ ] ⬜ **Task 1.5**: proven live: the seat in `teamchat status --team fedora-desktop`, a done
   reply to the coordinator's fetch, and its own report that delivery works
 
 ## Success Criteria
