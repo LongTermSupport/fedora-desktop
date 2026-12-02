@@ -513,6 +513,12 @@ changed-plays
 # countdown now names each left-out and not-shown session once, not again at one minute.
 # Expected: changed for ccy-sessions only; no ccy version change, no image rebuild. Nothing for
 # the owner to do.
+# Plan 00265 R85 and R86: the same run rebuilds ccy-sessions, whose reboot and shutdown warning
+# names, before any signal, a ccy project whose hooks daemon has no session sidecar to find
+# (refused, with the fix), leaves out with a line a cc-only project with none, and lists a ccy
+# session with no container and no launcher as stopped. Live check, at the next shutdown with
+# update: the warning reaches every ccy project or names the one it cannot, never a bare exit 1;
+# the laptop's stale session shows under "Left out, stopped". Nothing for the owner to do.
 # Plan 00265 R33 and R83 (ccy 3.124.153 and 3.124.154, container 2.84.129 and 2.84.130): the
 # play-claude-yolo.yml run above installs the launcher and rebuilds the image. Its teamchat's
 # ask-human form and help say the questions room renders markdown, and the stdin notice gives
@@ -548,3 +554,7 @@ changed-plays
 # the image, whose teamchat says once when a promoted coordinator's questions room is ready and
 # whose coordinator skill says to run teamchat questions after a promotion. Member sessions
 # started after the run get it. Nothing for the owner to do.
+# Plan 00265 R25 (ccy 3.124.255, image unchanged): the same play-claude-yolo.yml run installs
+# the launcher and its new lib/build-failure-prompt.bash. Live check, when a team seat's project
+# Dockerfile next fails to build: its first prompt tells it to tell its coordinator, and it does
+# so before taking work. Nothing for the owner to do.

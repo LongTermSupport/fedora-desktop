@@ -3,6 +3,9 @@ package sessions
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,25 +60,91 @@ func (r route) run(args ...string) execx.Cmd {
 }
 
 // sessionContainers is the engine and container found in each session's process tree, from
-// the live pane and process tables. A failed read is reported and returned: "could not look"
-// must not read as "no container".
-func (a *App) sessionContainers(ctx context.Context) ([]sessprobe.Owner, error) {
+// the live pane and process tables, and the sessions whose tree runs the ccy launcher. A failed
+// read is reported and returned: "could not look" must not read as "no container".
+func (a *App) sessionContainers(ctx context.Context) ([]sessprobe.Owner, map[string]bool, error) {
 	panes, err := a.Tmux.Panes(ctx)
 	if err != nil {
 		a.failErr(err)
-		return nil, errReported
+		return nil, nil, errReported
 	}
 	table, err := sessprobe.ProcessTable(ctx, a.Runner)
 	if err != nil {
 		a.fail("the process table could not be read, so no session can be matched to its container: " + strings.TrimSpace(err.Error()))
-		return nil, errReported
+		return nil, nil, errReported
 	}
 	procs, err := sessprobe.ParseProcs(table)
 	if err != nil {
 		a.failErr(err)
-		return nil, errReported
+		return nil, nil, errReported
 	}
-	return sessprobe.SessionContainers(panes, procs), nil
+	return sessprobe.SessionContainers(panes, procs), sessprobe.SessionLaunchers(panes, procs), nil
+}
+
+// sidecarDirs are where a project's hooks daemon keeps its sessions' context sidecars: its
+// untracked directory, which is the project's own untracked/ when the project is the daemon's
+// own checkout.
+func sidecarDirs(dir string) []string {
+	return []string{
+		filepath.Join(dir, ".claude", "hooks-daemon", "untracked", "context-sidecar"),
+		filepath.Join(dir, "untracked", "context-sidecar"),
+	}
+}
+
+// hasSidecar reports whether a session of the project has written a context sidecar, a regular
+// <session>.json that is not hidden: that is how its daemon's `signal --all-sessions` finds a
+// session to warn (Plan 00265 R85). A directory that does not exist holds none; one that
+// cannot be read is an error, never "none".
+func hasSidecar(dir string) (bool, error) {
+	for _, d := range sidecarDirs(dir) {
+		entries, err := os.ReadDir(d)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		for _, e := range entries {
+			if e.Type().IsRegular() && strings.HasSuffix(e.Name(), ".json") && !strings.HasPrefix(e.Name(), ".") {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// sidecarProjects splits the projects with a hooks-daemon CLI by whether their daemon can find a
+// session to signal. A project with no sidecar and a ccy session cannot be warned: it comes back
+// as unseen, for the refusal. One with only cc sessions (no supervisor would show a warning) or
+// one a withdrawal would reach (no warning reached it) is said and left out. A project with no
+// CLI is kept for probeProjects' refusal. False, reported, when a project's sidecars cannot be
+// read.
+func (a *App) sidecarProjects(kind string, projects []projectInfo, told map[string]bool) ([]projectInfo, []projectInfo, bool) {
+	var kept, unseen []projectInfo
+	var leftOut []string
+	for _, p := range projects {
+		if !a.Executable(daemonCLI(p.Dir)) {
+			kept = append(kept, p)
+			continue
+		}
+		has, err := hasSidecar(p.Dir)
+		if err != nil {
+			a.fail("the context sidecars of " + p.Dir + " could not be read, so nothing is signalled and nothing may reboot: " + err.Error())
+			return nil, nil, false
+		}
+		switch {
+		case has:
+			kept = append(kept, p)
+		case p.Container != "" && kind != kindCancelled:
+			unseen = append(unseen, p)
+		default:
+			leftOut = append(leftOut, "Not signalled: no session in "+p.Dir+" has written a context sidecar, which is how its hooks daemon finds a session to signal; it has no ccy session to show a warning, or no warning reached it.")
+		}
+	}
+	for _, line := range untold(told, leftOut) {
+		a.sayf("%s\n", line)
+	}
+	return kept, unseen, true
 }
 
 // signalFailure is why a project's signal command failed: its exit, its output having been
@@ -88,9 +157,10 @@ func signalFailure(err error) string {
 }
 
 // groupProjects splits the live sessions into projects (each directory once, in order of first
-// appearance) and the ccy sessions that have no container: those are at ccy's startup prompts,
-// or their container has exited, so there is no agent in them to warn.
-func groupProjects(sessions []tmuxccy.Session, owners []sessprobe.Owner) ([]projectInfo, []string) {
+// appearance) and the ccy sessions that have no container, so no agent in them to warn: those
+// whose launcher still runs are at ccy's startup prompts (starting), the rest have stopped
+// (Plan 00265 R86).
+func groupProjects(sessions []tmuxccy.Session, owners []sessprobe.Owner, launchers map[string]bool) ([]projectInfo, []string, []string) {
 	containers := map[string]sessprobe.Owner{}
 	for _, o := range owners {
 		if o.HasContainer() {
@@ -98,14 +168,18 @@ func groupProjects(sessions []tmuxccy.Session, owners []sessprobe.Owner) ([]proj
 		}
 	}
 	var projects []projectInfo
-	var idle []string
+	var starting, stopped []string
 	for _, s := range sessions {
 		if s.Name == "" || s.Path == "" {
 			continue
 		}
 		owner, hasContainer := containers[s.Name]
 		if strings.HasPrefix(s.Name, "ccy-") && !hasContainer {
-			idle = append(idle, "  "+s.Name+"  in "+s.Path)
+			if launchers[s.Name] {
+				starting = append(starting, "  "+s.Name+"  in "+s.Path)
+			} else {
+				stopped = append(stopped, "  "+s.Name+"  in "+s.Path)
+			}
 			continue
 		}
 		i := slices.IndexFunc(projects, func(p projectInfo) bool { return p.Dir == s.Path })
@@ -119,7 +193,7 @@ func groupProjects(sessions []tmuxccy.Session, owners []sessprobe.Owner) ([]proj
 			projects[i].Engine, projects[i].Container = owner.Engine, owner.Container
 		}
 	}
-	return projects, idle
+	return projects, starting, stopped
 }
 
 // ccSessions names each live cc session: cc runs claude on the host with no ccy supervisor,
@@ -164,26 +238,33 @@ func (a *App) checkProjectsTelling(ctx context.Context, kind string, told map[st
 	if len(sessions) == 0 {
 		return nil, nil
 	}
-	owners, err := a.sessionContainers(ctx)
+	owners, launchers, err := a.sessionContainers(ctx)
 	if err != nil {
 		a.fail("the live sessions could not be matched to their containers, so nothing is signalled and nothing may reboot.")
 		return nil, errReported
 	}
-	projects, idle := groupProjects(sessions, owners)
-	idle = untold(told, idle)
-	if len(idle) > 0 {
-		a.sayf("Left out: no container was found in these ccy sessions' process trees (still at ccy's startup prompts, or the container has exited), so there is no agent in them to warn:\n%s\n",
-			strings.Join(idle, "\n"))
+	projects, starting, stopped := groupProjects(sessions, owners, launchers)
+	if starting = untold(told, starting); len(starting) > 0 {
+		a.sayf("Left out, at ccy's startup prompts: these ccy sessions have no container yet, so there is no agent in them to warn:\n%s\n",
+			strings.Join(starting, "\n"))
+	}
+	if stopped = untold(told, stopped); len(stopped) > 0 {
+		a.sayf("Left out, stopped: these ccy sessions have no container and no ccy launcher running, so nothing in them can be warned. End each (run ccy-sessions and press Ctrl-X on it):\n%s\n",
+			strings.Join(stopped, "\n"))
 	}
 	if unshown := untold(told, ccSessions(sessions)); kind != kindCancelled && len(unshown) > 0 {
 		a.sayf("Not shown the warning: these cc sessions run claude on the host with no ccy supervisor, and the supervisor is what puts the warning in front of an agent. Their project is still signalled (any ccy session in it is told); finish or hand off in these yourself:\n%s\n",
 			strings.Join(unshown, "\n"))
 	}
+	projects, unseen, ok := a.sidecarProjects(kind, projects, told)
+	if !ok {
+		return nil, errReported
+	}
 	missing, broken := a.probeProjects(ctx, kind, projects)
-	if len(missing) == 0 && len(broken) == 0 {
+	if len(missing) == 0 && len(broken) == 0 && len(unseen) == 0 {
 		return projects, nil
 	}
-	a.reportRefusals(missing, broken)
+	a.reportRefusals(missing, broken, unseen)
 	return nil, errReported
 }
 
@@ -230,7 +311,8 @@ func (a *App) probeProjects(ctx context.Context, kind string, projects []project
 }
 
 // reportRefusals names every session that cannot be warned, and what to do about each.
-func (a *App) reportRefusals(missing []projectInfo, broken []brokenProject) {
+func (a *App) reportRefusals(missing []projectInfo, broken []brokenProject, unseen []projectInfo) {
+	a.reportUnseen(unseen)
 	if len(missing) > 0 {
 		a.fail("these live sessions cannot be warned: their project has no hooks-daemon CLI.")
 		for _, p := range missing {
@@ -252,6 +334,20 @@ func (a *App) reportRefusals(missing []projectInfo, broken []brokenProject) {
 		}
 	}
 	a.sayf("For each session above, either end it (run ccy-sessions and press Ctrl-X on it), or install or repair the daemon in its project (the hooks-daemon skill, 'install'). Nothing was signalled.\n")
+}
+
+// reportUnseen names every session of a ccy project whose daemon would find no session to warn
+// (Plan 00265 R85), and what turns the finding on.
+func (a *App) reportUnseen(unseen []projectInfo) {
+	if len(unseen) == 0 {
+		return
+	}
+	a.fail("these live sessions cannot be warned: no session in their project has written a context sidecar, which is how its hooks daemon finds a session to warn. Turn on the context_sidecar status-line handler in that project's .claude/hooks-daemon.yaml and restart its daemon.")
+	for _, p := range unseen {
+		for _, name := range p.Sessions {
+			a.sayf("  %s  in %s%s\n", name, p.Dir, p.route().via)
+		}
+	}
 }
 
 // minutesFlag is " --minutes N" for a warning, empty for a withdrawal.
