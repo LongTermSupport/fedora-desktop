@@ -12,14 +12,19 @@ import (
 // transiently before the deadline (teamsync held the verdict again), and the item is held to
 // the new time; or it is a drop (disproved, or the deadline passed), and the item goes into the
 // ledger with its reason, its sender bounced as a sync's drop is (C2). False for an item not
-// held for the forge, and for a verdict the common rejudge settles (an ignore, the floor).
+// held for the forge, and for one its room's floor covers, which the common rejudge settles.
 func (e *Engine) forgeRecheck(h *held, id string, v proto.Verdict, n namer, c *copies) bool {
 	i := slices.IndexFunc(h.store.Pending, func(p state.Pending) bool { return p.ID == id })
-	if i < 0 || !h.store.Pending[i].ForgeHeld() {
+	if i < 0 || !h.store.Pending[i].ForgeHeld() || v.Outcome == proto.Deliver && e.rejudge(h, id, v) != "" {
 		return false
 	}
-	if v.Outcome == proto.Deliver && e.rejudge(h, id, v) != "" || v.Outcome != proto.Deliver && v.Outcome != proto.Drop {
-		return false
+	if v.Outcome != proto.Deliver && v.Outcome != proto.Drop {
+		// An answer gone stale while held (Record, which settles silently) or an ignore is a
+		// drop too, so a held item is never lost unseen.
+		v.Outcome = proto.Drop
+		if v.Reason == "" {
+			v.Reason = proto.ReasonStale
+		}
 	}
 	s := c.of(h)
 	if s == nil {

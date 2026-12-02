@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.293 — container 2.84.293
+
+- teamchat in the image drops a ping held for a forge recheck that went stale while held (an
+  answer the recheck would only record) into the drop ledger, `stale`, and bounces its sender,
+  instead of removing it with no trace (Plan 00267 Task 3.2 review).
+
 ## 3.124.292 — container 2.84.292
 
 - teamchat in the image holds a referenced ping whose forge check answers transiently

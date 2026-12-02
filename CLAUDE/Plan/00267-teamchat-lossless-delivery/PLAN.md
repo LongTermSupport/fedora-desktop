@@ -255,8 +255,15 @@ planned, not built; this phase builds it here and closes that task.
   is in the ledger and bounced but not counted in status's `dropped_by` (a restored item's
   rejudged drop is not counted either; Phase 5's status). (c) The `held back:` line still names
   the flood limit only; a forge hold is named in link.log (`held <id> for a forge recheck`), and
-  Phase 5's status is where it would show. (d) The deadline runs from the item's send, so an
-  item first read more than an hour after its send, transient, drops at once.
+  Phase 5's status is where it would show. (d) The deadline runs from the item's send (an hour,
+  or a ping's answer deadline when sooner), so an item first read more than an hour after its
+  send, transient, drops at once. (e) A recheck whose drop the ledger refuses keeps the item
+  held and retries every 30 s with no deadline. (f) Since `Refetch` judges as replayed, a
+  restored (not forge-held) ping whose verb waits for an answer, past its deadline, is dropped
+  `expired` through the common rejudge, with no ledger entry or bounce: Phase 4's "bounced at
+  rejudge" covers it. Review: `subagent-reports/261202-phase3e-qa-review.md` (findings 1, 2
+  fixed: a held answer gone stale is dropped `stale` into the ledger and bounced, not lost;
+  the delivery loop's recheck has its own test).
 
 ## Success Criteria
 

@@ -478,7 +478,9 @@ func TestTheBudgetKeepsAForgeHold(t *testing.T) {
 	r.poll(t)
 	last := ids[n-1]
 	why, at := heldFor(b, last)
-	if why != proto.ReasonUnresolved || at <= w.clk.WallMS()+proto.ForgeRetryMinMs {
+	// The sender's forge checks past proto.ForgeChecksPerSender answer forge-rate, in an order
+	// the checks' goroutines choose: either transient answer holds.
+	if !proto.ForgeHeld(why) || at <= w.clk.WallMS()+proto.ForgeRetryMinMs {
 		t.Errorf("the item past the budget: held %q until %d; batch %+v", why, at, b.HeldBack)
 	}
 }

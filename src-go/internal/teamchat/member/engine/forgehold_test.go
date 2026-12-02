@@ -121,31 +121,44 @@ func TestATransientRecheckHoldsAgain(t *testing.T) {
 }
 
 // A recheck that disproves the item, or whose deadline passed, drops it into the ledger with
-// its reason and bounces its sender, as a sync's drop does (C2).
+// its reason and bounces its sender, as a sync's drop does (C2). An answer gone stale while held
+// (judged Record, which settles silently) is dropped `stale` the same way, never lost unseen.
 func TestAFailedRecheckDropsAndBounces(t *testing.T) {
-	for _, reason := range []string{proto.ReasonProvenance, proto.ReasonUnresolved} {
+	for reason, outcome := range map[string]proto.Outcome{
+		proto.ReasonProvenance: proto.Drop, proto.ReasonUnresolved: proto.Drop, proto.ReasonStale: proto.Record,
+	} {
 		t.Run(reason, func(t *testing.T) {
 			ops := tid(t, "ops")
 			dropped := forgePing(t, ops, "", 0).Verdict
-			dropped.Outcome, dropped.Reason = proto.Drop, reason
+			dropped.Outcome = outcome
+			if outcome == proto.Drop {
+				dropped.Reason = reason
+			}
 			w, f := forgeWorld(t, startWall, dropped)
 			if got := recvOnce(t, w, f); strings.Contains(got.kinds, "ping") {
 				t.Fatalf("recv = %s; a dropped item was shown", got.kinds)
 			}
-			s := w.store(ops)
-			if len(s.Pending) != 0 {
-				t.Fatalf("pending %+v", s.Pending)
-			}
-			if len(s.Drops) != 1 || s.Drops[0].ID != evID(1) || s.Drops[0].Reason != reason || s.Drops[0].Bounce != state.BounceOwed {
-				t.Fatalf("drops %+v", s.Drops)
-			}
-			if len(s.Outgoing) != 1 || s.Outgoing[0].Of != evID(1) || s.Outgoing[0].Reason != reason || s.Outgoing[0].To[0] != agent(ops, 2) {
-				t.Fatalf("outgoing %+v", s.Outgoing)
-			}
-			if !strings.Contains(w.log.String(), "dropped "+evID(1)+" at its forge recheck: "+reason) {
-				t.Fatalf("link.log = %q", w.log.String())
-			}
+			droppedAndBounced(t, w, ops, reason)
 		})
+	}
+}
+
+// droppedAndBounced holds that ops's store dropped its one item for reason, in the ledger with
+// its bounce to agent 2 queued, and said so in link.log.
+func droppedAndBounced(t *testing.T, w *world, ops paths.TeamID, reason string) {
+	t.Helper()
+	s := w.store(ops)
+	if len(s.Pending) != 0 {
+		t.Fatalf("pending %+v", s.Pending)
+	}
+	if len(s.Drops) != 1 || s.Drops[0].ID != evID(1) || s.Drops[0].Reason != reason || s.Drops[0].Bounce != state.BounceOwed {
+		t.Fatalf("drops %+v", s.Drops)
+	}
+	if len(s.Outgoing) != 1 || s.Outgoing[0].Of != evID(1) || s.Outgoing[0].Reason != reason || s.Outgoing[0].To[0] != agent(ops, 2) {
+		t.Fatalf("outgoing %+v", s.Outgoing)
+	}
+	if !strings.Contains(w.log.String(), "dropped "+evID(1)+" at its forge recheck: "+reason) {
+		t.Fatalf("link.log = %q", w.log.String())
 	}
 }
 
@@ -163,5 +176,30 @@ func TestADeliveryLeavesTheItemsStillHeld(t *testing.T) {
 	got := deliveryItems(h, 5_000)
 	if len(got) != 1 || got[0].Pending.ID != evID(3) {
 		t.Fatalf("delivered %+v; want only the item due", got)
+	}
+}
+
+// The delivery loop's own recheck (prepare, with the team's roster): a forge-held item that
+// falls due is re-fetched and, proven, delivered with its hold cleared.
+func TestTheDeliveryLoopRechecksAForgeHeldItem(t *testing.T) {
+	dw := newDeliveryWorld(t, state.DeliverySocket)
+	a := tid(t, "alpha")
+	s := dw.newStore(a)
+	s.Pending = []state.Pending{forgePing(t, a, proto.ReasonUnresolved, startWall).Pending}
+	f := dw.add(a, encodeStore(t, s))
+	<-f.running
+	f.setVerdict(evID(1), forgePing(t, a, "", 0).Verdict)
+	f.notices.set(roster(a))
+	dw.facts(false)
+	if ev := dw.next(); !strings.Contains(ev.text, evID(1)) {
+		t.Fatalf("the rechecked item's delivery: %q", ev.text)
+	}
+	if p := dw.store(a).Pending; len(p) != 1 || p[0].ForgeHeld() || p[0].NotBefore != 0 {
+		t.Fatalf("pending %+v; want the hold cleared", p)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.refetched) != 1 {
+		t.Fatalf("re-fetched %v; want the one recheck", f.refetched)
 	}
 }
