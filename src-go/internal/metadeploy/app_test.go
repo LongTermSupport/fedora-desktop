@@ -48,6 +48,19 @@ func (tr tree) script(rel string) string {
 	return filepath.Join(tr.root, rel)
 }
 
+// readRegular reads a file a test found under the capture directory, refusing anything that is not
+// a regular file (a named pipe would block the read for ever).
+func readRegular(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return os.ReadFile(path)
+}
+
 func mustContain(t *testing.T, what, got string, wants ...string) {
 	t.Helper()
 	for _, w := range wants {
@@ -169,7 +182,7 @@ func TestPlanFolderBracketsTheDeployWithTriage(t *testing.T) {
 	if strings.Join(lines, "|") != strings.Join(want, "|") {
 		t.Errorf("calls = %v, want %v", lines, want)
 	}
-	log, err := os.ReadFile(filepath.Join(r.captureDir(), "00005-noisy-deploy.log"))
+	log, err := readRegular(filepath.Join(r.captureDir(), "00005-noisy-deploy.log"))
 	if err != nil || string(log) != "deploying\n" {
 		t.Errorf("deploy log = %q, %v", log, err)
 	}
@@ -260,7 +273,7 @@ func TestOwnerStepsPrintAfterTheSummaryInFileNameOrder(t *testing.T) {
 	if !ok || !strings.Contains(after, "OWNER STEP: first\nOWNER STEP: sign in") {
 		t.Errorf("owner steps are not after the summary in file-name order:\n%s", r.out)
 	}
-	sum, err := os.ReadFile(filepath.Join(r.captureDir(), "summary.txt"))
+	sum, err := readRegular(filepath.Join(r.captureDir(), "summary.txt"))
 	if err != nil || !strings.Contains(string(sum), "OWNER STEP: sign in") {
 		t.Errorf("summary.txt = %q, %v", sum, err)
 	}

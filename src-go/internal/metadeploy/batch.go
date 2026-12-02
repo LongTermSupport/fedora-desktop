@@ -221,6 +221,14 @@ func (b *batch) summary() term.ExitCode {
 		return b.fatal(err)
 	}
 	for _, f := range steps {
+		info, err := os.Lstat(f)
+		if err != nil {
+			return b.fatal(err)
+		}
+		// A named pipe here would block the read for ever.
+		if !info.Mode().IsRegular() {
+			return b.fatal(fmt.Errorf("owner step %s is not a regular file", f))
+		}
 		body, err := os.ReadFile(f)
 		if err != nil {
 			return b.fatal(err)
