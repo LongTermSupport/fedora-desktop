@@ -1,6 +1,6 @@
 # Plan 00276: Lightning's fixed build, built and installed locally
 
-**Status**: In Progress (the first host run was OOM-killed by Plan 00268's cap, issue #463; the fix is built and the re-run is queued in meta-deploy)
+**Status**: In Progress (the 2 Dec run built and the morning's install is at the built commit, but the run failed because Lightning was open; Task 1.6 makes such a run pass, and the re-run is queued in meta-deploy)
 **Created**: 2026-12-01
 **Owner**: dev
 **Priority**: Urgent
@@ -70,8 +70,14 @@ its own tests.
    builds with `flatpak-builder --user --install-deps-from=flathub`, so the KDE SDK and its
    extensions go into the user installation from the user remote. The drop-in is removed when
    the build ends, and by a cleanup on every other way out of the run.
-7. Refuses while any Lightning runs, then copies `~/.var/app/org.lightning_matrix.Lightning`
-   (without `cache/`) to `~/lightning-data-backups/<stamp>-before-<commit>/`.
+7. Reads the commit of the installed `//lts-local` from its `files/manifest.json`. When it is
+   already the commit just built, the run passes with nothing installed and no data copy,
+   whether Lightning is open or not. Otherwise, when any Lightning runs, the run passes and
+   prints "built <commit>; installs on the next run with Lightning closed": no data copy, no
+   install, the plan stays in `meta-deploy.list`, and the next run with Lightning closed
+   installs from the cached build (see "Lightning open during a run" below). Otherwise it copies
+   `~/.var/app/org.lightning_matrix.Lightning` (without `cache/`) to
+   `~/lightning-data-backups/<stamp>-before-<commit>/`.
 8. Copies a system override of the app to a user override when there is none (system
    overrides do not reach a user-installed app).
 9. Adds the local user remote `lightning-local` and installs `//lts-local` from it, then checks
@@ -96,7 +102,7 @@ build cache stay.
 | SDK and extensions    | `--user --install-deps-from=flathub`       | same; works because the user remote now exists                      |
 | local remote, install | `--user`                                   | same                                                                |
 | verify, report        | `flatpak info --user`                      | same; the report reads `flatpak list --user` refs, not errors       |
-| running check         | `flatpak ps`                               | covers both installations                                           |
+| running check         | `flatpak ps`                               | covers both installations; defers the install, never fails the run  |
 | overrides             | system file copied to user                 | same                                                                |
 | remove                | `--user` uninstall and remote-delete       | same, and checks the ref is gone                                    |
 
@@ -165,12 +171,28 @@ systemd `9518b757`.
   build was killed for memory, names the limit it had, `agent_bus_lightning_build_memory_max`
   and the app's cap `agent_bus_lightning_memory_max`, and how to raise it.
 - **Lightning started during the build** runs under the build's limit, not its cap, because its
-  scope is created while the drop-in is in place. It keeps that until it is quit. The next leg,
-  "Lightning is not running", then refuses to install while it runs, and says this; every start
-  after the build has the cap. A Lightning already running when the drop-in is placed or removed
+  scope is created while the drop-in is in place. It keeps that until it is quit. The install
+  decision then defers the install while it runs, and says this; every start after the build
+  has the cap. A Lightning already running when the drop-in is placed or removed
   may have its limit changed by the reload (unchecked).
 - Side effect: a build scope killed at the limit fails, so the cap's `OnFailure=` raises the
   "Lightning instance stopped" notification for the build as well.
+
+## Lightning open during a run
+
+The owner talks to every team in Lightning, so a run must neither fail nor prompt while it is
+open. The 2 Dec run built and exported, then failed on the old "Lightning is not running" leg
+although the installed `//lts-local` was already the commit it built.
+
+- **Already installed**: the commit is read from the installed deploy's `files/manifest.json`
+  (the same read the verify leg uses). A match means nothing to install or copy: pass.
+- **Different commit, Lightning open**: pass, print "built <commit>; installs on the next run
+  with Lightning closed". The next run reuses the cached build (cache hits) and installs.
+- **Why not a deferred systemd unit** that installs when Lightning's scope exits: there is no
+  systemd trigger on a transient scope's exit, so it would need a long-lived waiter service, a
+  second copy of the backup and install legs outside the run's log and its fail-fast legs, and
+  an install the owner did not see. Leaving it to the next run keeps the data copy before every
+  install in one place, is idempotent, and costs one queued run.
 
 ## Tasks
 
@@ -192,6 +214,12 @@ systemd `9518b757`.
   16G; that a bad value stops before anything is placed; that an OOM kill (journal or SIGKILL in
   the log) names the cap and the variable; and that the drop-in's name sorts after the cap's
   name as the play writes it.
+- [x] ✅ **Task 1.6**: A run with Lightning open neither fails nor prompts ("Lightning open
+  during a run", above). Tests written first (`test_install_deferred.py`), red before the
+  change: `llb_install_legs` runs for real against a flatpak stub holding a fake installed
+  deploy. Built commit installed, Lightning open or closed: pass, no install, no data copy.
+  Other or no commit installed, Lightning open: pass, the deferral line, nothing changed. Other
+  commit, Lightning closed: the data copy exists before the install, then the verify passes.
 
 ### Phase 2: Host
 
