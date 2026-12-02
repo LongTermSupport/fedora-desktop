@@ -338,29 +338,58 @@ func TestResumeIDAndSupervisedGolden(t *testing.T) {
 			t.Errorf("Opencode %s %v: got %v", c.prefix, c.args, got)
 		}
 	}
+	// A checkout that ships the supervisor, and one that does not (issue lts-agentic-ccy#64).
+	shipping, bare := t.TempDir(), t.TempDir()
+	shipSupervisor(t, shipping)
 	supCases := []struct {
+		name   string
 		prefix string
+		dir    string
 		args   []string
 		want   bool
 	}{
-		{"ccy", []string{"--token", "work", "--supervise", "--continue"}, true},
-		{"ccy", []string{"--no-supervise", "--continue"}, false},
-		{"ccy", []string{"--supervise", "--", "--no-supervise"}, true},
-		{"ccy", []string{"--no-supervise", "--supervise"}, true},
-		{"cc", []string{"--model", "opus", "--continue"}, false},
+		{"recorded --supervise", "ccy", bare, []string{"--token", "work", "--supervise", "--continue"}, true},
+		{"recorded --no-supervise", "ccy", shipping, []string{"--no-supervise", "--continue"}, false},
+		{"after -- is claude's word", "ccy", bare, []string{"--supervise", "--", "--no-supervise"}, true},
+		{"the last choice wins", "ccy", bare, []string{"--no-supervise", "--supervise"}, true},
+		{"cc never is", "cc", shipping, []string{"--model", "opus", "--continue"}, false},
+		{"no choice, supervisor shipped", "ccy", shipping, []string{"--token", "work"}, true},
+		{"no choice, no supervisor", "ccy", bare, []string{"--token", "work"}, false},
+		{"only claude's word after --", "ccy", bare, []string{"--", "--supervise"}, false},
 	}
 	for _, c := range supCases {
-		if got := Supervised(c.prefix, c.args); got != c.want {
-			t.Errorf("%s %v: got %v", c.prefix, c.args, got)
+		got, err := Supervised(c.prefix, c.dir, c.args)
+		if err != nil || got != c.want {
+			t.Errorf("%s: got %v, %v", c.name, got, err)
 		}
 		want := "no"
 		if c.want {
 			want = "yes"
 		}
-		out := strings.TrimSpace(bashWithArgs(t, `ccy_registry_supervised "$@"`, append([]string{c.prefix}, c.args...)...))
+		out := strings.TrimSpace(bashWithArgs(t, `ccy_registry_supervised "$@"`, append([]string{c.prefix, c.dir}, c.args...)...))
 		if out != want {
-			t.Errorf("%s %v: bash %q", c.prefix, c.args, out)
+			t.Errorf("%s: bash %q, want %q", c.name, out, want)
 		}
+	}
+	// With no choice recorded, a record that names no checkout cannot be told: an error, never
+	// a guess (the bash twin refuses it too).
+	if _, err := Supervised("ccy", "", []string{"--token", "work"}); err == nil {
+		t.Error("a record with no checkout and no choice: want an error")
+	}
+	if out, err := bashFails(t, `ccy_registry_supervised "$@"`, "ccy", "", "--token", "work"); err == nil {
+		t.Errorf("bash answered %q for a record with no checkout", out)
+	}
+}
+
+// shipSupervisor puts the ccy supervisor where a checkout that uses the hooks daemon has it.
+func shipSupervisor(t *testing.T, dir string) {
+	t.Helper()
+	path := filepath.Join(dir, SupervisorPath)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("#!/usr/bin/env python3\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -716,4 +745,23 @@ func bashWithArgs(t *testing.T, snippet string, args ...string) string {
 		t.Fatalf("bash: %v\nstderr: %s", err, res.Stderr)
 	}
 	return string(res.Stdout)
+}
+
+// bashFails is bashWithArgs that returns the snippet's failure (a non-zero status, with its
+// stderr) instead of ending the test.
+func bashFails(t *testing.T, snippet string, args ...string) (string, error) {
+	t.Helper()
+	root := repoRoot(t)
+	script := "set -euo pipefail\nprint_error() { printf 'ERROR: %s\\n' \"$*\" >&2; }\nsource \"$1\"\nshift\n" + snippet
+	res, err := execx.OS{}.Run(context.Background(), execx.Cmd{
+		Name: "bash", Args: append([]string{"-c", script, "bash", filepath.Join(root, "files/var/local/claude-yolo/lib/session-registry.bash")}, args...),
+		Env: []string{"CCY_STATE_DIR=" + t.TempDir()},
+	})
+	if err != nil {
+		return "", err
+	}
+	if res.ExitCode != 0 {
+		return string(res.Stdout), fmt.Errorf("exit %d; stderr: %s", res.ExitCode, res.Stderr)
+	}
+	return string(res.Stdout), nil
 }

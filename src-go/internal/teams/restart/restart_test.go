@@ -304,7 +304,24 @@ func TestARunningCcySessionWithoutTheSupervisorFails(t *testing.T) {
 	if got := m.run("alpha", "--yes"); got != term.ExitFailure {
 		t.Fatalf("exit %d", got)
 	}
-	m.errHas(t, "✗ ccy-proj: it runs without the ccy supervisor (--no-supervise), which is what restarts it in place; /exit it, then run ccy-teams restart alpha again to start it")
+	m.errHas(t, "✗ ccy-proj: it runs without the ccy supervisor (--no-supervise, or its checkout ships none), which is what restarts it in place; /exit it, then run ccy-teams restart alpha again to start it")
+	if pending, err := membership.RelaunchPending(m.dir("ccy-proj")); err != nil || pending {
+		t.Fatalf("a request was written: %v %v", pending, err)
+	}
+}
+
+// lts-agentic-ccy#64: a record that says neither --supervise nor --no-supervise, in a checkout
+// that ships no supervisor, runs unsupervised, so it cannot be restarted in place either.
+func TestARunningCcySessionInACheckoutWithNoSupervisorFails(t *testing.T) {
+	m := newMachine(t)
+	m.noLxc()
+	if err := os.Remove(filepath.Join(m.Checkout(), registry.SupervisorPath)); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.run("alpha", "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
+	}
+	m.errHas(t, "✗ ccy-proj: it runs without the ccy supervisor (--no-supervise, or its checkout ships none), which is what restarts it in place")
 	if pending, err := membership.RelaunchPending(m.dir("ccy-proj")); err != nil || pending {
 		t.Fatalf("a request was written: %v %v", pending, err)
 	}

@@ -511,9 +511,16 @@ func (r *restoreRun) record(ctx context.Context, rec registry.Record, file strin
 	if !a.restoreTries(rec) {
 		return
 	}
+	supervised, superviseErr := registry.Supervised(rec.Prefix, rec.Dir, rec.Args)
 	entry := restore.Entry{
 		Name: rec.Name, Prefix: rec.Prefix, Dir: rec.Dir, Resume: registry.ResumeID(rec.Args),
-		Supervised: registry.Supervised(rec.Prefix, rec.Args), Going: restore.GoingPending,
+		Supervised: supervised, Going: restore.GoingPending,
+	}
+	if superviseErr != nil {
+		why := "whether it runs under the ccy supervisor could not be told: " + superviseErr.Error()
+		a.fail("cannot restore " + rec.Name + ": " + why)
+		r.notStarted(entry, why)
+		return
 	}
 	if r.live[rec.Name] {
 		// Still one of the sessions that should be up, so still one to verify. Not this

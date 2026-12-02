@@ -363,15 +363,8 @@ func supervisorShipped(dir string) (bool, error) {
 // recordedSupervise says whether the recorded words already carry a supervise choice before
 // any `--`.
 func recordedSupervise(args []string) bool {
-	for _, a := range args {
-		if a == "--" {
-			return false
-		}
-		if a == flagSupervise || a == flagNoSupervise {
-			return true
-		}
-	}
-	return false
+	_, said := supervisedChoice(args)
+	return said
 }
 
 // ResumeID is the conversation id the launch resumes: the value of --resume <id>, --resume=<id>
@@ -438,26 +431,37 @@ func Opencode(prefix string, args []string) bool {
 	return false
 }
 
-// Supervised is whether a ccy supervisor carries the session on after a compaction. Only ccy
-// has one; it is on unless the launch says --no-supervise (the last of --supervise and
-// --no-supervise before `--` wins, as in the launcher's flat loop).
-func Supervised(prefix string, args []string) bool {
+// Supervised is whether a ccy supervisor carries the session on after a compaction, which is
+// whether a restore of the record runs it supervised. Only ccy has one. The last of --supervise
+// and --no-supervise before `--` wins, as in the launcher's flat loop; a record that says
+// neither runs supervised only where its checkout dir ships the supervisor (SupervisorPath), as
+// startArgs decides, so the answer here and the restore's launch agree (issue
+// lts-agentic-ccy#64). A record with no checkout and no choice cannot be told: an error.
+func Supervised(prefix, dir string, args []string) (bool, error) {
 	if prefix != prefixCCY {
-		return false
+		return false, nil
 	}
-	answer := true
+	if choice, said := supervisedChoice(args); said {
+		return choice, nil
+	}
+	return supervisorShipped(dir)
+}
+
+// supervisedChoice is the record's own --supervise or --no-supervise (the last before `--`),
+// and whether it says one.
+func supervisedChoice(args []string) (choice, said bool) {
 	for _, word := range args {
 		if word == "--" {
 			break
 		}
 		switch word {
 		case flagSupervise:
-			answer = true
+			choice, said = true, true
 		case flagNoSupervise:
-			answer = false
+			choice, said = false, true
 		}
 	}
-	return answer
+	return choice, said
 }
 
 // ExitUnattendedStop is the launcher's status when a launch nobody attends (a restore, a

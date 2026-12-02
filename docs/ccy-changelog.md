@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.202 — container 2.84.104
+
+- `registry.Supervised` and its bash twin `ccy_registry_supervised` answer "supervised" for a
+  record that says neither `--supervise` nor `--no-supervise` only where its checkout ships the
+  supervisor, the rule a restore launches by (3.124.99). The restore manifest's `supervised=`
+  and `ccy-teams restart`'s in-place check no longer take a session in a checkout with no
+  supervisor for a supervised one: the restart is refused in words that name the cause
+  (lts-agentic-ccy#64). The image is unchanged.
+
 ## 3.124.99 — container 2.84.104
 
 - A restore (`ccy-sessions restore`, `ccy-teams restart`) adds `--supervise` to a ccy session

@@ -3,6 +3,7 @@ package sessions
 import (
 	"fmt"
 	"hash/crc32"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -431,6 +432,27 @@ func TestACheckoutWithoutTheSupervisorIsRestoredWithoutSupervise(t *testing.T) {
 	contains(t, "dry run", h.stderr(),
 		"would start ccy-asked in "+bare+": /launch/ccy --supervise --resume "+conversationOf("ccy-asked")+"\n",
 		"would start ccy-bare in "+bare+": /launch/ccy --resume "+conversationOf("ccy-bare")+"\n")
+}
+
+// Issue lts-agentic-ccy#64: the manifest says supervised only for a session the restore starts
+// under the supervisor: the checkout ships it, or the record asked for it.
+func TestTheManifestSaysSupervisedOnlyWhereTheRestoreSupervises(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	bare, ships := bareDir(t, h, "bare"), realDir(t, h, "ships")
+	record(t, h, registry.Record{Name: "ccy-bare", Dir: bare, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	record(t, h, registry.Record{Name: "ccy-asked", Dir: bare, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Args: []string{"--supervise"}})
+	record(t, h, registry.Record{Name: "ccy-ships", Dir: ships, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	record(t, h, registry.Record{Name: "ccy-off", Dir: ships, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Args: []string{"--no-supervise"}})
+	exitCodeIs(t, h.run("restore"), 0, h)
+	got := map[string]bool{}
+	for _, e := range manifestOf(t, h).Entries {
+		got[e.Name] = e.Supervised
+	}
+	want := map[string]bool{"ccy-bare": false, "ccy-asked": true, "ccy-ships": true, "ccy-off": false}
+	if !maps.Equal(got, want) {
+		t.Fatalf("supervised by session: %v, want %v", got, want)
+	}
 }
 
 func TestADryRunSaysAMarkedRecordWouldStartFresh(t *testing.T) {
