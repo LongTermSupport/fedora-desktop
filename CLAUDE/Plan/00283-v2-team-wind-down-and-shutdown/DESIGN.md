@@ -133,6 +133,9 @@ It is told to tidy up and answer, and the report names it "clean, not compacted:
 
 ## 7. Decisions, with a recommendation each
 
+D1, D2 and D3 are decided by the coordinator on the recommended answer (reversible by the owner);
+D4 to D7 are open for the owner.
+
 |     | Question                           | Recommendation                                                                                                                               | Cost of the other                                            |
 | --- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | D1  | Two verbs or one with a flag       | Two: the owner said "maybe as separate verb", a flag on a closed verb is a second axis in a table that has none                              | One verb needs a `ref`-like mode field in the envelope       |

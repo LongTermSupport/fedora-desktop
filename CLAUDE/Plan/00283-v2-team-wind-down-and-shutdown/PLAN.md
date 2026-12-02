@@ -1,6 +1,6 @@
 # Plan 00283: v2 team wind down and shutdown
 
-**Status**: Not Started (design drafted; owner decisions D1-D7 open)
+**Status**: Not Started (design drafted; D1-D3 decided by the coordinator, D4-D7 open for the owner)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -25,8 +25,9 @@ The owner's words, verbatim:
 
 Today `ccy-sessions wind-down` compacts every live ccy session of **one machine** and asks no
 session to tidy anything. `ccy-teams wind-down <team>` types the tidy-up instruction and the
-compact, but for a **v1** team only (it refuses a v2 team; lts-agentic-ccy#65 is about that refusal's wording,
-and Plan 00282 removes v1). `ccy-teams shutdown <team>` reaches a v2 team's ccy and LXC seats
+compact, but for a **v1** team only (it refuses a v2 team; lts-agentic-ccy#65 is about a machine that runs
+only a v2 team's seats not seeing the team, and about the refusal it should then give; Plan 00282
+removes v1). `ccy-teams shutdown <team>` reaches a v2 team's ccy and LXC seats
 **on the machine it runs on** only. Nothing reaches a seat on another machine, which is why the
 laptop's sessions were missed: a command run on one machine cannot type into another's tmux.
 
@@ -126,17 +127,18 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
 
 ## Open decisions for the owner
 
-Each has a recommendation in DESIGN.md section 7. Nothing is built past Phase 1 until the owner
-answers D1, D2 and D3.
+Each has a recommendation in DESIGN.md section 7. D1 to D3 are **decided by the coordinator on
+the recommended answer, so the build can proceed unattended; the owner can reverse any of them**.
+Nothing that needs D4 to D7 is built until the owner answers them.
 
-- **D1**: One verb or two? `wind-down` and `shut-down` as two closed verbs (recommended), or one
-  `wind-down` with a flag.
-- **D2**: Who does the machine-local compact and exit on a machine where the seats cannot reach
-  the tmux: a step the machine's host seat runs (recommended first), or a small per-machine
-  service that reads the room.
-- **D3**: A session in a bare terminal, outside any tmux, cannot be compacted by code. Accept it
-  as "cleaned but not compacted, named in the report" (recommended), or require ccy's tmux for
-  every seat.
+- **D1 (decided by the coordinator, reversible)**: two separate closed verbs, `wind-down` and
+  `shut-down` (the owner said "maybe as separate verb").
+- **D2 (decided by the coordinator, reversible)**: on a machine where the seats cannot reach the
+  tmux, the machine's host seat runs `ccy-sessions wind-down --team <team>` once its team-mates
+  there have answered; no new service. The per-machine service stays the alternative.
+- **D3 (decided by the coordinator, reversible)**: a session in a bare terminal, outside any
+  tmux, tidies up and answers, and is reported "clean, not compacted: no tmux pane"; ccy's tmux
+  is not required for every seat.
 - **D4**: Where "wound down" lives so crons stay off: a hooks-daemon session mode (upstream
   change) or a project handler of this repository.
 - **D5**: Does shut-down keep the restore record (recommended, so a restore brings the seat back)
@@ -144,6 +146,23 @@ answers D1, D2 and D3.
 - **D6**: Does a shut-down also stop the seat's compose services (Plan 00256's end state)?
 - **D7**: What a coordinator does about a seat that never answers: proceed and report it
   (recommended), or hold the whole compact until a human decides.
+
+## Related plans
+
+A search of the plan tree found these neighbours; none is the same deliverable, because none
+reaches a seat on another machine.
+
+- **Plan 00203** (In Progress): the host-local team wind-down, shut-down, compact and resume of
+  `ccy-teams`. This plan reuses its per-session steps and adds the cross-machine ask.
+- **Plan 00257** (In Progress): its Task B.13 closes every seat of a team with `/compact` then
+  `/exit` on the local host, the local half of this plan's shut-down.
+- **Plan 00135** (In Progress): the pre-reboot compact of every session of one machine
+  (#290's machine-local half, built as `ccy-sessions wind-down`).
+- **Plan 00256** (Dormant): the idle stand-down; its end state is inside this plan's shut-down,
+  and it names the #290 and #291 wind-down as its trigger.
+- **Plan 00266** (In Progress): restores LXC seats after a reboot, which D5's restore relies on.
+- **Plan 00282** (v1 removal): its ports 1 and 2 (wind-down and restart on v2) point here for
+  design; Task 1.4 splits the work between the two.
 
 ## Success Criteria
 
