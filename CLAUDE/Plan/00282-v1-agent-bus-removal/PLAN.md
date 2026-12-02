@@ -1,6 +1,6 @@
 # Plan 00282: v1 agent bus removal
 
-**Status**: Not Started (plan written; owner decisions D1-D3 open)
+**Status**: In Progress (Task 0.1 and Port 1 built; owner decisions D1-D3 open)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -75,7 +75,7 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
 
 ### Phase 0: Prove no host runs v1
 
-- [ ] ⬜ **Task 0.1**: Write `triage.bash` in this folder (on `_planlib.inc.bash`, read-only)
+- [x] ✅ **Task 0.1** (built and lint-clean; its acceptance is Task 0.2's host runs): Write `triage.bash` in this folder (on `_planlib.inc.bash`, read-only; `probe-state.bash` and `probe-usage.bash` are its two legs)
   carrying the review's host probes (review section 3.2, commands 4 and 5): `agent-bus*` units
   and their last journal lines since 2026-11-20, `ccy-teams --list`, the applied-team stamps
   under `/var/lib/agent-bus-applied/`. It also counts the v1 export's event types, pings by verb
@@ -84,7 +84,7 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   not, with a coverage line.
   - Acceptance: the script runs on a host with no v1 and on the host that held v1 data, and
     names any v1 unit active, any team applied, any v1 declaration.
-- [ ] ⬜ **Task 0.2**: Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
+- [ ] ⬜ **Task 0.2** (queued in `meta-deploy.list`; waits for each host's run): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
   host that ran v1. Record each host's verdict, anonymised, in `JOURNAL/`.
   - Acceptance: every host reports no v1 unit running and no v1 team declared or applied. A host
     that reports v1 live stops Phase 1's host run until the owner says otherwise.
@@ -97,7 +97,10 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
 These are the only steps whose absence takes something away from a v2 human today, so they land
 and run before anything is deleted (review section 6, item 3).
 
-- [ ] ⬜ **Task 1.1**: The main playbook imports `play-teamchat.yml` where it imports
+- [ ] ⬜ **Task 1.1** (not built unattended: `play-teamchat.yml` requires `teamchat_owner_group` and
+  builds from a clean `src-go` on the controller, so importing it unconditionally can fail the
+  main run on a host that declares no team; the guard to put on the import, and its host run, are
+  to be settled with a host in hand): The main playbook imports `play-teamchat.yml` where it imports
   `play-agent-bus.yml` today (`playbook-main.yml:48`), and stops importing the v1 play. Drop
   `RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS` from `run.bash` (`:680,1118`).
   - Acceptance: `ansible-playbook --syntax-check` of the main playbook passes; a host run of the

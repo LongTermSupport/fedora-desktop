@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# probe-state.bash — is anything of v1 present on THIS host: units, applied teams, declared teams.
+#
+# Fact-finding only: appends to the report file given as $1 and renders no verdict (R9). READ-ONLY.
+# Normally a leg of triage.bash; runnable on its own: ./probe-state.bash /tmp/report.md
+#
+# Each question is asked once and its answer printed with the command that gave it. A command
+# that cannot run (no sudo, no systemctl) FAILS the probe rather than reading as "none": absence
+# of an answer is not an answer. The declared v1 teams are what `ccy-teams --list` reads from
+# the host's declarations, so no declaration file is opened here.
+#
+# EXIT CODES: 0 every question answered; 1 a question could not be answered; 64 usage error.
+set -euo pipefail
+
+scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+repoRoot="${scriptDir}"
+while [[ "${repoRoot}" != "/" ]] && [[ ! -e "${repoRoot}/ansible.cfg" ]]; do
+    if [[ -e "${repoRoot}/.git" ]]; then
+        printf '[FATAL] no ansible.cfg between %s and the repo root %s\n' "${scriptDir}" "${repoRoot}" >&2
+        exit 1
+    fi
+    repoRoot="$(dirname "${repoRoot}")"
+done
+[[ -e "${repoRoot}/ansible.cfg" ]] || {
+    printf '[FATAL] no ansible.cfg above %s\n' "${scriptDir}" >&2
+    exit 1
+}
+# shellcheck source-path=SCRIPTDIR/..
+# shellcheck source=_planlib.inc.bash
+source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
+plan_init "${BASH_SOURCE[0]}"
+
+if [[ $# -ne 1 ]]; then
+    printf 'usage: probe-state.bash <report-file>\n' >&2
+    exit 64
+fi
+report="$1"
+failed=0
+
+# ask <title> <command...>: print the command, its output and its exit status into the report.
+ask() {
+    local title="$1" out status=0
+    shift
+    out="$("$@" 2>&1)" || status=$?
+    {
+        printf '\n## %s\n\n' "${title}"
+        printf 'command: %s\nexit: %s\n\n' "$*" "${status}"
+        printf '%s\n' "${out:-"(no output)"}"
+    } >>"${report}"
+    if [[ ${status} -ne 0 ]]; then
+        printf '[WARN] %s: exit %s\n' "${title}" "${status}" >&2
+        failed=1
+    fi
+    return 0
+}
+
+# A unit list with no v1 unit is exit 0 and "0 loaded units listed".
+ask "v1 units on this host (all states)" systemctl list-units --no-pager --all 'agent-bus*'
+ask "v1 unit files installed" systemctl list-unit-files --no-pager 'agent-bus*'
+ask "v1 homeserver journal lines since 2026-11-20" journalctl --no-pager -u 'agent-bus-hs@*' -o short-iso --since 2026-11-20
+ask "teams ccy-teams lists on this host" ccy-teams --list
+ask "teams applied by v1 (stamps)" sudo -n ls /var/lib/agent-bus-applied/
+ask "v1 state roots present" sudo -n ls -d /etc/agent-bus /var/lib/agent-bus /var/lib/agent-bus-applied /var/lib/agent-bus-hs
+ask "v1 installed files" bash -c 'ls -d /usr/local/bin/agent-bus* /usr/local/sbin/agent-bus* /usr/local/lib/agent-bus* /usr/local/share/agent-bus* /etc/sudoers.d/agent-bus*'
+ask "network connections (agentbus0 is v1's)" nmcli -t -f NAME connection show
+
+printf '\nfacts gathered into %s\n' "${report}" >&2
+exit "${failed}"
