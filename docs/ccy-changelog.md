@@ -27,6 +27,50 @@ Two version numbers move independently — see
   `lib/build-failure-prompt.bash`, tested by `scripts/test-ccy-build-failure-prompt.bash`
   (Plan 00265 R25).
 
+## 3.124.230 — container 2.84.141
+
+- gitx (Plan 00266 review 5, owner question 3, third review): https fetches keep no cookie jar a
+  checkout names (`http.cookieFile` empty and `http.saveCookies` false unless the host's own
+  config sets them; a checkout's URL-scoped one refuses the fetch), an inherited
+  `GIT_CONFIG_PARAMETERS` (which git ranks above the hardening's own command-scope values) is
+  removed from every git's environment, and with no `/etc/git-trusted-remotes` a failed fetch
+  names the file and `play-git-configure-and-tools.yml`.
+
+## 3.124.213 — container 2.84.141
+
+- gitx (Plan 00266 review 5, owner question 3, re-review): a checkout's `remote.<name>.proxy`,
+  which git ranks above `http.proxy`, no longer routes https: `remote.origin.proxy` is pinned
+  to the host's own `http.proxy` (or none), and any other remote's proxy refuses the fetch.
+
+## 3.124.202 — container 2.84.141
+
+- gitx (Plan 00266 review 5, the trusted-remotes review): the ssh gate judges where ssh really
+  connects, after the ssh command's own `-p`, `-l` and `-o HostName`/`Port`/`User` (a
+  checkout's per-account `core.sshCommand` could send a trusted path to another host);
+  `ssh.github.com` on 443 counts as `github.com`. https runs with TLS verified, no proxy and no
+  address override unless the host's own config sets them; a checkout's own URL-scoped
+  `http.*` verification, proxy or resolve setting, or its own CA, refuses the fetch, and
+  `GIT_SSL_NO_VERIFY`, `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `GIT_CURL_VERBOSE` and
+  `GIT_TRACE_CURL` are removed. A bad `/etc/git-trusted-remotes` no longer fails every verb:
+  it trusts only this repository's own remote and every failed fetch names it, and verbs that
+  reach no remote (the prompt's status) never read it. The play derives the default list from
+  `github_accounts`.
+
+## 3.124.172 — container 2.84.141
+
+- gitx (Plan 00266 review 5, owner question 3, #471): every git the host's tooling runs reaches
+  a remote with the host's logins only when that remote is in `/etc/git-trusted-remotes`
+  (`play-git-configure-and-tools.yml`, `git_trusted_remotes`) or is this repository's own ssh
+  remote. ssh runs behind a gate on the host, port and path git asks for; the host's credential
+  helpers are named only for trusted https URLs. A checkout's own config, which a container can
+  write, cannot add to the list. The shell prompt's fetch is bounded.
+
+## 3.124.171 — container 2.84.141
+
+- The launcher is back under its bash-limits record, which 3.124.167-168 (issue #478) had
+  passed: the version-bump warning and the `--headless` without `--prompt` usage are each one
+  `printf`, with the same output byte for byte.
+
 ## 3.124.170 — container 2.84.141
 
 - `--checkout-file`, `--checkout-files` and `--env-local-copy`, which the launcher refuses as

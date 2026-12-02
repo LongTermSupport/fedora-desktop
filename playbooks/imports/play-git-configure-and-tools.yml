@@ -264,6 +264,93 @@
               fi
           fi
 
+    # The remotes the host's git logins (ssh keys, credential helpers) may reach when the
+    # tooling's git fetches in a checkout (gitx's trusted.go, Plan 00266 review 5): a checkout
+    # a container mounts can rename its remotes, so only this host-owned list decides. Any
+    # other https remote is fetched with no login, any other ssh remote is refused. Root-owned,
+    # so nothing the login user runs can add to it.
+    #
+    # By default the list is what the host already declares: for each github_accounts entry,
+    # every repository of that GitHub user and of each organisation it administers, over https,
+    # ssh to github.com and ssh to its alias host github.com-<alias>. git_trusted_remotes in
+    # host_vars adds to it (an organisation you are only a member of, another forge). The
+    # organisations are asked of GitHub as each account at deploy time; one joined later is
+    # trusted once this play runs again.
+    - name: Find the Organisations Each GitHub Account Administers
+      ansible.builtin.shell: |
+        set -euo pipefail
+        GH_TOKEN=$(gh auth token --hostname github.com --user "$GH_LOGIN")
+        export GH_TOKEN
+        gh api --paginate user/memberships/orgs --jq '.[] | select(.state == "active" and .role == "admin") | .organization.login'
+      args:
+        executable: /bin/bash
+      environment:
+        GH_LOGIN: "{{ item.value }}"
+      loop: "{{ github_accounts | default({}) | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      register: git_trusted_account_orgs
+      changed_when: false
+      failed_when: false  # FAIL-FAST-OK: probe-then-fail, the assert below names the fix
+
+    - name: Assert Each GitHub Account Answered, and Every Name Is a Plain GitHub Name
+      ansible.builtin.assert:
+        that:
+          - item.rc == 0
+          - item.item.key is match('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+          - item.item.value is match('^[A-Za-z0-9][A-Za-z0-9-]*$')
+          - item.stdout_lines | reject('match', '^[A-Za-z0-9][A-Za-z0-9-]*$') | list | length == 0
+        fail_msg: >-
+          Could not list the organisations GitHub account {{ item.item.value }} (alias
+          {{ item.item.key }}) administers, which the host's trusted git remotes are derived
+          from: {{ item.stderr | default('') }}. Log the account in with
+          scripts/gh-account-setup.bash --add={{ item.item.key }}:{{ item.item.value }} and run
+          this play again.
+        quiet: true
+      loop: "{{ git_trusted_account_orgs.results }}"
+      loop_control:
+        label: "{{ item.item.key }}"
+
+    # The forms gitx's parseTrusted reads (trusted.go): https://host/path,
+    # ssh://[user@]host[:port]/path or [user@]host:path, no space, backslash or .. segment. A
+    # line of another form would make gitx trust nothing but this repository's own remote.
+    - name: Assert Each git_trusted_remotes Entry Is a Remote gitx Reads
+      ansible.builtin.assert:
+        that:
+          - item is string
+          - >-
+            item is match('^(https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?/[A-Za-z0-9._~/+-]*|ssh://([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?/[A-Za-z0-9._~+-][A-Za-z0-9._~/+-]*|([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9.-]*:/?[A-Za-z0-9._~+-][A-Za-z0-9._~/+-]*)$')
+          - item is not search('(^|[/:])[.][.](/|$)')
+        fail_msg: >-
+          git_trusted_remotes entry {{ item }} is not https://host/path,
+          ssh://[user@]host[:port]/path or [user@]host:path (no space, backslash or ..
+          segment; end it in / to cover every repository under it). Fix it in host_vars.
+        quiet: true
+      loop: "{{ git_trusted_remotes | default([]) }}"
+
+    - name: Write the Host's Trusted Git Remotes
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/git-trusted-remotes
+        content: |
+          # Written by play-git-configure-and-tools.yml from github_accounts and
+          # git_trusted_remotes; edit host_vars and run the play again.
+          {% for account in git_trusted_account_orgs.results %}
+          {% for owner in [account.item.value] + account.stdout_lines %}
+          https://github.com/{{ owner }}/
+          git@github.com:{{ owner }}/
+          ssh://git@github.com/{{ owner }}/
+          git@github.com-{{ account.item.key }}:{{ owner }}/
+          ssh://git@github.com-{{ account.item.key }}/{{ owner }}/
+          {% endfor %}
+          {% endfor %}
+          {% for url in git_trusted_remotes | default([]) %}
+          {{ url }}
+          {% endfor %}
+        owner: root
+        group: root
+        mode: "0644"
+
     # The prompt's background fetch, run from the bashrc block below, installed root-owned on
     # the system PATH before the block that names it.
     - name: Build and Install the git-prompt-fetch Command

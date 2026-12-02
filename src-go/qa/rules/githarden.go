@@ -62,6 +62,13 @@ https and ssh (review 5's B2: the prompt's fetch copied a host repository the ch
 path into the checkout); checkedRemote itself when it never calls checked; and arguments it
 cannot read given to checkedRun or checkedRunIn.
 
+Inside internal/gitx a login is flagged wherever it is spelled outside command: an assignment of
+GIT_SSH_COMMAND, GIT_SSH or GIT_SSH_VARIANT, or a -c pair of core.sshCommand or a credential.*
+key. command runs ssh only through the gate for the host's trusted remotes and names the host's
+credential helpers only for those remotes; any of these would outrank the gate (owner, issue
+#471 question 3: the prompt fetch set GIT_SSH_COMMAND after command, so its ssh keys reached any
+remote the checkout named).
+
 Inside internal/gitx a repository option (-C, --git-dir, --work-tree, ...) or variable (GIT_DIR=,
 ...) is flagged wherever it is spelled, except as a rev-parse query: an argument after a constant
 rev-parse in a git call, or the exact option word as a constant of gitx's type revParseOperand,
@@ -220,6 +227,9 @@ func judgeRepositoryChoice(pass *analysis.Pass, decl ast.Decl) {
 			if isConst && namesRepository(word) && !query {
 				pass.Reportf(node.Pos(), "git repository named outside gitx.command (%q)%s", word, gitPinFix)
 			}
+			if isConst && namesLogin(word) {
+				pass.Reportf(node.Pos(), "git login chosen outside gitx.command (%q)%s", word, gitLoginFix)
+			}
 		case *ast.CallExpr:
 			if isRevParseOperandOut(pass, node) && !queries[node] {
 				pass.Reportf(node.Pos(), "rev-parse operand given to git outside rev-parse%s", revParseFix)
@@ -267,6 +277,33 @@ func isRevParseOperandOut(pass *analysis.Pass, call *ast.CallExpr) bool {
 		return false
 	}
 	return isRevParseOperand(pass, pass.TypesInfo.TypeOf(call.Args[0]))
+}
+
+// loginEnv and loginConfig are the environment assignments and the -c pairs that choose the ssh
+// command or the credential helpers a git uses; each would outrank gitx's gate for the host's
+// trusted remotes (trusted.go), so only the seam may say them (Plan 00266 review 5, owner
+// question 3: the prompt fetch's GIT_SSH_COMMAND outranked core.sshCommand).
+var (
+	loginEnv    = []string{"GIT_SSH_COMMAND=", "GIT_SSH=", "GIT_SSH_VARIANT="}
+	loginConfig = []string{"core.sshcommand=", "credential."}
+)
+
+const gitLoginFix = " (project_git_unhardened): the checkout's config names the remote a fetch reaches, so the host's logins go only through gitx's gate for the host's trusted remotes, which command builds as core.sshCommand and URL-scoped credential helpers; an ssh command or helper chosen anywhere else outranks the gate and takes the logins to any repository they can read; pass the ssh command as the trust's ssh and let command gate it"
+
+// namesLogin is whether word assigns a login variable or is a -c pair naming a login key.
+func namesLogin(word string) bool {
+	for _, prefix := range loginEnv {
+		if strings.HasPrefix(word, prefix) {
+			return true
+		}
+	}
+	lower := strings.ToLower(word)
+	for _, prefix := range loginConfig {
+		if strings.HasPrefix(lower, prefix) && strings.Contains(word, "=") {
+			return true
+		}
+	}
+	return false
 }
 
 // namesRepository is whether word is a repository variable's assignment or a repository option.

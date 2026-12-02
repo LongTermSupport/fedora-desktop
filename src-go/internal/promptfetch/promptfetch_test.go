@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -60,6 +61,30 @@ func (w *world) fetch(t *testing.T) execx.Cmd {
 	return execx.Cmd{}
 }
 
+// realSSH is the ssh command the fetch's ssh gate runs for a trusted remote: core.sshCommand
+// (command scope, GIT_CONFIG_*) after its last "; exec ".
+func realSSH(t *testing.T, c execx.Cmd) string {
+	t.Helper()
+	keys := map[string]string{}
+	for _, kv := range c.Env {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			keys[k] = v
+		}
+	}
+	for k, v := range keys {
+		if n, ok := strings.CutPrefix(k, "GIT_CONFIG_KEY_"); ok && v == "core.sshCommand" {
+			gate := keys["GIT_CONFIG_VALUE_"+n]
+			_, ssh, found := strings.Cut(gate, "; exec ")
+			if !found || !strings.Contains(gate, "not a trusted remote") {
+				t.Fatalf("core.sshCommand %q is not the trusted-remote gate", gate)
+			}
+			return ssh
+		}
+	}
+	t.Fatalf("no core.sshCommand in %q", c.Env)
+	return ""
+}
+
 func envValue(c execx.Cmd, key string) string {
 	for _, kv := range c.Env {
 		if k, v, ok := strings.Cut(kv, "="); ok && k == key {
@@ -93,7 +118,6 @@ func TestFetchCanAskForNothing(t *testing.T) {
 	for key, want := range map[string]string{
 		"GIT_TERMINAL_PROMPT": "0",
 		"SSH_ASKPASS_REQUIRE": "never",
-		"GIT_SSH_COMMAND":     "ssh -o BatchMode=yes",
 	} {
 		if got := envValue(c, key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
@@ -129,8 +153,8 @@ func TestBatchModeIsAddedToTheSshCommandGitWouldUse(t *testing.T) {
 		if code, errOut := w.run(t, nil); code != term.ExitOK {
 			t.Fatalf("%s: exit %d, stderr %q", c.name, code, errOut)
 		}
-		if got := envValue(w.fetch(t), "GIT_SSH_COMMAND"); got != c.want {
-			t.Errorf("%s: GIT_SSH_COMMAND %q, want %q", c.name, got, c.want)
+		if got := realSSH(t, w.fetch(t)); got != c.want {
+			t.Errorf("%s: ssh %q, want %q", c.name, got, c.want)
 		}
 	}
 }
@@ -198,5 +222,35 @@ func TestArgumentsAreAUsageError(t *testing.T) {
 	}
 	if len(w.fake.Calls()) != 0 {
 		t.Fatalf("ran %v", w.fake.Calls())
+	}
+}
+
+// deadlineRunner records whether the context of each command it runs has a deadline.
+type deadlineRunner struct {
+	execx.Runner
+	bounded []bool
+}
+
+func (d *deadlineRunner) Run(ctx context.Context, c execx.Cmd) (execx.Result, error) {
+	_, ok := ctx.Deadline()
+	d.bounded = append(d.bounded, ok)
+	return d.Runner.Run(ctx, c)
+}
+
+// F8: the whole run is bounded by FetchBound, so a remote that never answers cannot leave a
+// fetch running into the next one bash-git-prompt starts.
+func TestTheFetchIsBounded(t *testing.T) {
+	w := newWorld(nil)
+	d := &deadlineRunner{Runner: w.fake}
+	var errOut bytes.Buffer
+	app := App{Dir: "/work/repo", Getenv: func(string) string { return "" }, Runner: d, Stderr: &errOut}
+	if code := app.Run(context.Background(), nil); code != term.ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, errOut.String())
+	}
+	if len(d.bounded) == 0 || slices.Contains(d.bounded, false) {
+		t.Fatalf("bounded runs %v, want every command under a deadline", d.bounded)
+	}
+	if FetchBound <= 0 || FetchBound >= 5*time.Minute {
+		t.Fatalf("FetchBound %v: it must end before bash-git-prompt's next fetch (five minutes)", FetchBound)
 	}
 }

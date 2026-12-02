@@ -4709,9 +4709,27 @@ verb. **Red:** the fixtures `looseQueries` (a plain string list), `GitDirBeforeV
 `revParseQueries`, `GitDirQuery` and `AskedQuery`; the rule test failed on them before the change.
 **Green:** that test, and `promptgit.go`'s lists typed `revParseOperand`.
 
+**Owner, issue #471 (question 3): the host's logins reach only the host's trusted remotes.** The
+checkout's config names the remote a fetch reaches (its URL and URL rewrites), so the host's ssh
+keys and credential helpers could copy any repository they read into a checkout a container
+mounts. `command` now runs ssh only through a shell gate that reads the port, host and remote
+command git hands ssh and runs the real ssh only for `git-upload-pack` of a remote in
+`/etc/git-trusted-remotes` (written by `play-git-configure-and-tools.yml`; gitx's `trusted.go`),
+and names the host's credential helpers only under `credential.<trusted URL>.helper`; it removes
+`GIT_SSH_COMMAND` and `GIT_SSH` and sets `GIT_SSH_VARIANT=ssh`. So the rule also flags, in `gitx`
+outside `command`, a string constant that assigns `GIT_SSH_COMMAND`, `GIT_SSH` or
+`GIT_SSH_VARIANT`, or is a `-c` pair of `core.sshCommand` or a `credential.*` key: each outranks
+the gate. **Red:** the original tree's `promptfetch.go:36` (`FetchUnattended` appended
+`GIT_SSH_COMMAND=` after `command`, so its ssh reached any remote) and the fixtures `LoginByEnv`,
+`LoginByConfig` and `LoginSSHByConfig`, beside the clean `NoAskPass`. **Green:** the tree (no other
+instance in either module), and gitx's real-git tests `TestRealGitSSHGate`,
+`TestRealGitCredentialScope` and `TestRealGitBuiltinTrust`.
+
 **Not caught.** A `Cmd` whose `Name` is set after it is built, or git run under another name (a
 path to it, a shell); a `checked` whose answer is ignored; which config keys start a program
-(held by gitx's tests, not this rule); a repository named by a non-constant string.
+(held by gitx's tests, not this rule); a repository named by a non-constant string; a login
+chosen by a non-constant string; a `trust` with `localRemotes` set outside a test (only tests set
+`Git.localRemotes`).
 
 **How to fix.** `command(r, t, args...)` through `g.runCmd`, or `g.run`/`g.runIn` and
 `g.checkedRun`/`g.checkedRunIn`, the verb a constant; a repository is found by `within` or

@@ -92,7 +92,7 @@ func (g *Git) FetchUpstream(ctx context.Context, dir string) error {
 	c := command(r, t, "fetch", "--quiet", uploadPackArg)
 	c.Env = append(c.Env, "GIT_TERMINAL_PROMPT=0")
 	_, err = g.runCmd(ctx, c)
-	return err
+	return t.remotes.noted(err)
 }
 
 // Upstream is the short name of the branch the checked-out branch tracks (origin/F44). An

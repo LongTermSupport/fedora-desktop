@@ -592,17 +592,10 @@ load_launch_config() {
     # Same version, different hash: the launcher changed without a version bump. Said for
     # the developer; the choices are still in this ccy's format, so they are kept.
     if [[ "${CCY_VERSION}" == "${SAVED_CCY_VERSION:-}" && "${CCY_HASH}" != "${SAVED_CCY_HASH:-}" ]]; then
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "⚠️  DEVELOPER ERROR: CCY script modified without version bump" >&2
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "Version:       ${CCY_VERSION} (unchanged)" >&2
-        echo "Saved hash:    ${SAVED_CCY_HASH:-unknown}" >&2
-        echo "Current hash:  ${CCY_HASH}" >&2
-        echo "" >&2
-        printf '%s\n' "The CCY script has been modified but CCY_VERSION was not updated." \
-            "This is a developer error - version numbers must be incremented" "when the script changes." >&2
-        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" >&2
-        echo "" >&2
+        local rule="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        printf '%s\n' "$rule" "⚠️  DEVELOPER ERROR: CCY script modified without version bump" "$rule" "Version:       ${CCY_VERSION} (unchanged)" \
+            "Saved hash:    ${SAVED_CCY_HASH:-unknown}" "Current hash:  ${CCY_HASH}" "" "The CCY script has been modified but CCY_VERSION was not updated." \
+            "This is a developer error - version numbers must be incremented" "when the script changes." "$rule" "" >&2
     fi
     return 0
 }
@@ -1125,12 +1118,8 @@ chmod 700 "$PROJECT_DIR"
 if [ "$HEADLESS_MODE" = true ]; then
     if [ -z "$PROMPT_TEXT" ]; then
         print_error "--headless flag requires --prompt with content"
-        echo "" >&2
-        echo "Usage:" >&2
-        echo "  ccy --headless --prompt \"your prompt here\"" >&2
-        echo "" >&2
-        echo "The --headless flag runs Claude Code in non-interactive mode," >&2
-        echo "which requires a prompt to execute." >&2
+        printf '%s\n' "" "Usage:" "  ccy --headless --prompt \"your prompt here\"" "" \
+            "The --headless flag runs Claude Code in non-interactive mode," "which requires a prompt to execute." >&2
         exit 1
     fi
 fi

@@ -16,7 +16,8 @@ import (
 // would reach that is not https or ssh, and git itself is told the same in the command scope
 // (hardening: protocol.file.allow and protocol.http.allow never), which no read made first can
 // race. A remote over https or ssh is fetched with the host's own credential helpers and ssh
-// keys; whether a checkout may choose which such remote is an open question of review 5.
+// keys only when the host's trusted list names it (trusted.go), and an https request is verified
+// and routed only as the host's own config says (hardening, mitmHTTPKey).
 
 // ErrRemoteTransport is a remote the host's git will not reach; errors.Is matches every such
 // refusal.
@@ -116,6 +117,14 @@ func (g *Git) checkedRemote(ctx context.Context, r repo, targets ...string) (tru
 	if err != nil {
 		return trust{}, err
 	}
+	for _, e := range t.config {
+		if slices.Contains(repositoryScopes, e.scope) && mitmHTTPKey(e.key) {
+			return trust{}, fmt.Errorf("%w: in %s, %s (its %s config) changes how an https request carrying the host's login is verified or routed, which a container that mounts the checkout can write; unset it there (git config --%s --unset-all %s), or set it in the host's own config",
+				ErrRemoteTransport, r.dir, e.key, e.scope, e.scope, e.key)
+		}
+	}
+	t.remotes = loadTrusted(g.trustedFile)
+	t.helpers = scopedHelpers(hostHelpers(t.config), t.remotes)
 	if g.localRemotes {
 		t.localRemotes = true
 		return t, nil
