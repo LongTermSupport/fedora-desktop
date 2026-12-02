@@ -84,6 +84,9 @@ type Relay struct {
 type Answer struct {
 	Ping, From, Verb, ID string
 	OriginMS             int64
+	// Recorded is an answer the judge recorded and did not show (an ack, or a stale answer),
+	// which owes its sender a `recorded` receipt (Plan 00267 row 37).
+	Recorded bool
 }
 
 // Echo is an own ping come back in sync, with the origin_server_ts its deadline is counted from

@@ -222,6 +222,27 @@ func TestDeliveredIsOwedToAnAgentSenderAlone(t *testing.T) {
 	}
 }
 
+// TestRecordedIsOwedToTheAnswersSender is Task 4.1d (row 37): an answer to an own ping that is
+// recorded and not shown owes its agent sender a `recorded` receipt, with no reason; the admin's
+// event and this member's own owe none.
+func TestRecordedIsOwedToTheAnswersSender(t *testing.T) {
+	s := NewStore(teamID(t), agentID, StoreRun{ID: runID(t)}, Gate{})
+	o, owed := s.Recorded(eventID(8), otherID, 50)
+	want := Outgoing{Of: eventID(8), To: []string{otherID}, State: proto.ReceiptRecorded, AtMS: 50}
+	if !owed || o.Of != want.Of || !slices.Equal(o.To, want.To) || o.State != want.State || o.Reason != "" || o.AtMS != 50 {
+		t.Fatalf("an ack's recorded receipt = %+v, %t; want %+v", o, owed, want)
+	}
+	for name, from := range map[string]string{"admin": proto.AdminID(server), "own": agentID} {
+		if o, owed := s.Recorded(eventID(8), from, 50); owed {
+			t.Errorf("%s: owes %+v", name, o)
+		}
+	}
+	check(t, s.AddOutgoing(o))
+	if _, err := s.encode(); err != nil {
+		t.Fatalf("a store owing a recorded receipt does not encode: %v", err)
+	}
+}
+
 // TestOutgoingRoomKeepsAReceiptForEveryProofOwed: the outgoing queue keeps room for a delivered
 // receipt for each agent item handed (to a delivery or a recv) or watched as missed, so a
 // delivery or hand-out that would leave a proof or an ack with no room is refused before it

@@ -125,7 +125,12 @@ file and line.
     `OutgoingRoom` counts every agent item handed (to a delivery or a recv) or missed, a
     delivery (`handTo`) and a `recv` hand-out (`choose`, which logs the wait) are refused
     without it, and a bounce (`AddBounce`, the batch's and the forge recheck's) never takes it.
-  - [ ] ⬜ **4.1b held** on each held transition (C2's list, once per reason).
+  - [ ] 🔄 **4.1b held** on each held transition (C2's list, once per reason). Done: an agent
+    item owing a delivered receipt, not handed and sent `heldAfterMS` (5 minutes) ago, owes a
+    `held` receipt naming its forge recheck, its limit (while `NotBefore` is ahead), `missing`,
+    or `absent` (delivery not live); once per reason, kept in memory (`held.heldSent`), queued
+    outside the proofs' reserve by `heldPass` on the status heartbeat. Left: `full` (see the
+    open decision below).
   - [ ] 🔄 **4.1c bounced** at the post-delivery loss points. `state.Store.Lost` is the drop of a
     pending item lost after its judge, its bounce owed to its sender as persisted (none for the
     admin's or its own; a TIMEOUT is not ledgered). Done: redaction (`redact` in `apply`,
@@ -133,7 +138,11 @@ file and line.
     (`loseRestored`: `gone`, or the verdict's reason, `stale` for one no bounce takes; a
     floor-covered item bounces nothing; closes Phase 3 open decision (f)). Left: removal (see
     the open decision below).
-  - [ ] ⬜ **4.1d recorded** for a recorded ack or late answer (row 37).
+  - [x] ✅ **4.1d recorded** for a recorded ack or late answer (row 37). The judge's `Record`
+    outcome marks its `team.Answer` `Recorded`; `state.Store.Recorded` owes the answer's agent
+    sender (not the admin, not itself) a `recorded` receipt, queued in the batch's write beside
+    its bounces (`dropWriter.receipt`: outside the proofs' reserve, so a full queue refuses the
+    batch, and a batch meeting an empty queue withholds and logs what it cannot hold).
 
 ### Phase 5: verbs and text (C5, C6, C7)
 
@@ -293,6 +302,13 @@ planned, not built; this phase builds it here and closes that task.
   no room for is withheld and logged, as a forge recheck's is (render would only fail again, so
   waiting for a drain would stall the delivery). Its drop is not counted in status's
   `dropped_by` (as Phase 3 (b)).
+- **Held: N is 5 minutes, and `full` is not sent.** C2 leaves N open; `heldAfterMS` is 5 minutes
+  (the owner may set another). Which held reason was told is kept in memory only, so a restart
+  may tell a reason once more (the receiver's status shows the latest either way). `held(full)`
+  has no item to come from: a full pending list refuses the whole batch, which is fetched
+  again, so its items are in no store. Sending it needs either a small write of held receipts
+  for a refused batch's agent items (re-sent at each refusal) or accepting that a full pending
+  list is reported in status and link.log only. Open for the owner.
 - **The receipt queue's room is reserved for proofs and acks.** `OutgoingRoom` counts every agent
   item handed or missed (the admin's too, which owe none), so a full queue holds deliveries and
   `recv` hand-outs of agent items back, and a batch's bounces cannot take that room (the batch

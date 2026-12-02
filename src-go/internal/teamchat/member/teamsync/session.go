@@ -930,7 +930,7 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 		if v.OverLimit {
 			j.overLimit(v.Event.ID, s.roster.Limits.RecvPerSenderMinute)
 		}
-		answered(j, v)
+		answered(j, v, false)
 	case proto.Ignore:
 		s.ignored(j, v, id, lk, counted, room)
 	case proto.Drop:
@@ -940,7 +940,7 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 		j.batch.Redacts = append(j.batch.Redacts, v.Redacts)
 		j.batch.Counts.Redacted++
 	case proto.Record:
-		answered(j, v)
+		answered(j, v, true)
 	case proto.Index, proto.Fault:
 		// n3f's questions and reports.
 	}
@@ -1024,12 +1024,13 @@ func (j *judged) overLimit(id string, limit int64) {
 
 // answered is SY4's answer to an own ping (A 8.2): a recorded ack or stale answer, or a
 // delivered nack, done or blocked. The engine judges whether it is on time (n3d-D8).
-func answered(j *judged, v proto.Verdict) {
+func answered(j *judged, v proto.Verdict, recorded bool) {
 	if v.Answer == nil {
 		return
 	}
 	j.batch.Answered = append(j.batch.Answered, team.Answer{
 		Ping: v.Answer.Ping, From: v.Event.Sender, Verb: v.Answer.Verb, ID: v.Event.ID, OriginMS: v.Event.OriginTs,
+		Recorded: recorded,
 	})
 }
 

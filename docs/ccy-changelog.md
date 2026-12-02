@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.295 — container 2.84.295
+
+- teamchat in the image tells an agent sender, with a `held` receipt in the reports room, why
+  its item waits once it has gone five minutes unproven: its limit, its forge recheck, missing
+  from the transcript, or a session not taking deliveries (`absent`); once per reason, sent
+  again only when the reason changes (Plan 00267 Task 4.1b).
+- teamchat in the image owes the sender of an ack, or of a stale answer, that it records and
+  does not show a `recorded` receipt (Plan 00267 Task 4.1d).
+
 ## 3.124.294 — container 2.84.294
 
 - teamchat in the image owes an agent sender a `delivered` receipt when its item is proven in

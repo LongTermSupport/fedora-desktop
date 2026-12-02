@@ -86,6 +86,34 @@ func TestPersistWritesTheDropLedgerAndRefusesWhenFull(t *testing.T) {
 	}
 }
 
+// Plan 00267 Task 4.1d (row 37): an answer the judge recorded and did not show (an ack, or a stale
+// answer) owes its sender a `recorded` receipt, queued in the batch's write, once though the batch
+// is written again; an answer that is shown owes none here (its proof owes delivered). A queue
+// with no room for it refuses the batch, loudly, as a bounce does.
+func TestARecordedAnswerOwesARecordedReceipt(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	from := agent(ops, 2)
+	answers := func(next string, n int) team.Batch {
+		return team.Batch{Team: ops, NextBatch: next, Answered: []team.Answer{
+			{Ping: evID(900), From: from, Verb: proto.VerbAck, ID: evID(n), OriginMS: 1, Recorded: true},
+			{Ping: evID(900), From: from, Verb: proto.VerbDone, ID: evID(n + 1), OriginMS: 1},
+		}}
+	}
+	b := answers("s1", 1)
+	w.persistBatch(b)
+	w.persistBatch(b)
+	outgoingIs(t, w.store(ops), state.Outgoing{Of: evID(1), To: []string{from}, State: proto.ReceiptRecorded})
+	w.persistBatch(bouncedBatch(ops, "s2", 10, 10+outgoingCap-2))
+	if _, err := w.e.Persist(t.Context(), answers("s3", 500)); err == nil {
+		t.Fatal("a recorded receipt past a full queue was persisted")
+	}
+	if s := w.store(ops); len(s.Outgoing) != outgoingCap || s.Sync.NextBatch != "s2" {
+		t.Fatalf("part of a refused batch was kept: %d owed, position %s", len(s.Outgoing), s.Sync.NextBatch)
+	}
+}
+
 // Plan 00267 C2: a batch whose own drops owe more bounces than the queue can ever hold, met by
 // an empty queue, is written rather than refused on every fetch: the bounces that fit are
 // queued, and each drop past them owes none, its withheld bounce named in link.log.

@@ -792,6 +792,16 @@ func (s *Store) Delivered(p Pending, atMS int64) (Outgoing, bool) {
 	return Outgoing{Of: p.ID, To: []string{p.From}, State: proto.ReceiptDelivered, AtMS: atMS}, true
 }
 
+// Recorded is the recorded receipt the answer id from sender from owes, at atMS (Plan 00267 row
+// 37): an answer to an own ping recorded and not shown. False for the admin's event or this
+// member's own.
+func (s *Store) Recorded(id, from string, atMS int64) (Outgoing, bool) {
+	if from == s.UserID || from == proto.AdminID(paths.ServerName(s.Team)) {
+		return Outgoing{}, false
+	}
+	return Outgoing{Of: id, To: []string{from}, State: proto.ReceiptRecorded, AtMS: atMS}, true
+}
+
 // Lost is the drop of pending item p, lost after the judge delivered it (Plan 00267 C2: render,
 // rejudge, removal, redaction), at atMS with reason, and the bounce its sender is owed: none for
 // the admin's item or this member's own. False for a TIMEOUT, which no sender sent.
