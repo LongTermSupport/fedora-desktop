@@ -237,6 +237,31 @@ func TestRestoreSkipsNoRestoreRecordsAndRunningSessionsKeepingTheirManifestEntry
 	}
 }
 
+// Issue lts-agentic-ccy#64: a checkout that cannot be looked in (its path is a file) does not
+// stop a session that already runs: it is kept and the note says why supervised= is no. One that
+// is not running is not started, and says it could not look for the supervisor.
+func TestACheckoutThatCannotBeLookedInDoesNotStopARunningSession(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	notDir := filepath.Join(h.root, "not-a-dir")
+	h.write("not-a-dir", "a file where a checkout should be\n")
+	record(t, h, registry.Record{Name: "ccy-up", Dir: notDir, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	record(t, h, registry.Record{Name: "ccy-down", Dir: notDir, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	h.sessions("ccy-up 0 " + notDir)
+	if got := h.run("restore"); got == 0 {
+		t.Fatalf("a session that cannot be started is a failed restore: %s", h.stderr())
+	}
+	contains(t, "notes", h.stderr(), "skip ccy-up: already running.\n", "note ccy-up: whether it runs under the ccy supervisor could not be told: ",
+		"cannot restore ccy-down: ")
+	kept := map[string]restore.Going{}
+	for _, e := range manifestOf(t, h).Entries {
+		kept[e.Name] = e.Going
+	}
+	if kept["ccy-up"] != restore.GoingNone || kept["ccy-down"] != restore.GoingNotStarted {
+		t.Fatalf("manifest entries %v", kept)
+	}
+}
+
 // Plan 00215: an opencode session (ccy --opencode or -oc before any "--") is not brought back,
 // even with its restore mark on: it has no Claude conversation to resume, and a resume would
 // hand opencode Claude's flags. A word after "--" is claude's and does not count.

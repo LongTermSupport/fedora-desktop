@@ -925,6 +925,11 @@ ccy_registry_supervised() {
     done
     if [[ -z "$answer" ]]; then
         [[ -n "$dir" ]] || { print_error "a ccy record with no checkout cannot be told whether it ships the supervisor."; return 1; }
+        # A checkout that exists but is no directory cannot be looked in (the Go twin's error).
+        if [[ -e "$dir" && ! -d "$dir" ]]; then
+            print_error "could not look for the supervisor in the checkout $dir: it is not a directory."
+            return 1
+        fi
         answer=no
         [[ ! -f "$dir/.claude/ccy/claude-supervise.py" ]] || answer=yes
     fi

@@ -174,7 +174,7 @@ playbooks/imports/play-claude-code-consumer.yml
 # so a restore adds --supervise only where the checkout ships the hooks daemon's supervisor (a
 # repository without the daemon is restored unsupervised instead of failing at start), and the
 # image is rebuilt so --supervise in such a checkout is refused naming the missing file and fix.
-# lts-agentic-ccy#64 (ccy 3.124.202): the same run rebuilds ccy-sessions and ccy-teams so the
+# lts-agentic-ccy#64 (ccy 3.124.203): the same run rebuilds ccy-sessions and ccy-teams so the
 # restore manifest's supervised= and ccy-teams restart's in-place check follow that rule too: a
 # session in a checkout with no supervisor is no longer taken for a supervised one. The image is
 # unchanged.

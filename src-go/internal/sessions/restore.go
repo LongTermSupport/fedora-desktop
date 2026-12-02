@@ -516,17 +516,15 @@ func (r *restoreRun) record(ctx context.Context, rec registry.Record, file strin
 		Name: rec.Name, Prefix: rec.Prefix, Dir: rec.Dir, Resume: registry.ResumeID(rec.Args),
 		Supervised: supervised, Going: restore.GoingPending,
 	}
-	if superviseErr != nil {
-		why := "whether it runs under the ccy supervisor could not be told: " + superviseErr.Error()
-		a.fail("cannot restore " + rec.Name + ": " + why)
-		r.notStarted(entry, why)
-		return
-	}
 	if r.live[rec.Name] {
 		// Still one of the sessions that should be up, so still one to verify. Not this
 		// restore's to set going: whoever started it is driving it, and an entry an earlier
-		// restore this boot made for it is kept as it is.
+		// restore this boot made for it is kept as it is. A checkout that cannot be looked in
+		// leaves its supervised= at no and is said; it does not stop a session that runs.
 		a.sayf("skip %s: already running.\n", rec.Name)
+		if superviseErr != nil {
+			a.sayf("note %s: whether it runs under the ccy supervisor could not be told: %v\n", rec.Name, superviseErr)
+		}
 		if id, convErr := conversation.For(rec, conversation.Here(a.Getenv)); convErr == nil {
 			entry.Resume = id
 		}

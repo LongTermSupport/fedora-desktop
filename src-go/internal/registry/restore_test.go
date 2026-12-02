@@ -338,7 +338,11 @@ func TestResumeIDAndSupervisedGolden(t *testing.T) {
 			t.Errorf("Opencode %s %v: got %v", c.prefix, c.args, got)
 		}
 	}
-	// A checkout that ships the supervisor, and one that does not (issue lts-agentic-ccy#64).
+}
+
+// Supervised and its bash twin agree on what a restore of a record runs: the record's own
+// choice, else whether its checkout ships the supervisor (issue lts-agentic-ccy#64).
+func TestSupervisedGolden(t *testing.T) {
 	shipping, bare := t.TempDir(), t.TempDir()
 	shipSupervisor(t, shipping)
 	supCases := []struct {
@@ -378,6 +382,28 @@ func TestResumeIDAndSupervisedGolden(t *testing.T) {
 	}
 	if out, err := bashFails(t, `ccy_registry_supervised "$@"`, "ccy", "", "--token", "work"); err == nil {
 		t.Errorf("bash answered %q for a record with no checkout", out)
+	}
+	// A checkout that is a file cannot be looked in: both twins refuse it. A directory where the
+	// supervisor should be is not the supervisor: both say no.
+	notDir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Supervised("ccy", notDir, []string{"--token", "work"}); err == nil {
+		t.Error("a checkout that is a file: want an error")
+	}
+	if out, err := bashFails(t, `ccy_registry_supervised "$@"`, "ccy", notDir, "--token", "work"); err == nil {
+		t.Errorf("bash answered %q for a checkout that is a file", out)
+	}
+	asDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(asDir, SupervisorPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Supervised("ccy", asDir, nil); err != nil || got {
+		t.Errorf("a directory at the supervisor's path: got %v, %v", got, err)
+	}
+	if out := strings.TrimSpace(bashWithArgs(t, `ccy_registry_supervised "$@"`, "ccy", asDir)); out != "no" {
+		t.Errorf("bash said %q for a directory at the supervisor's path", out)
 	}
 }
 

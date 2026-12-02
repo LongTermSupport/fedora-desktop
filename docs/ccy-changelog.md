@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.203 — container 2.84.104
+
+- A restore keeps a session that already runs even when its checkout cannot be looked in for the
+  supervisor (its `supervised=` is no, and a note says why), instead of reporting it as not
+  started. `ccy_registry_supervised` refuses a checkout that is no directory, as the Go
+  `registry.Supervised` does (lts-agentic-ccy#64). The image is unchanged.
+
 ## 3.124.202 — container 2.84.104
 
 - `registry.Supervised` and its bash twin `ccy_registry_supervised` answer "supervised" for a
