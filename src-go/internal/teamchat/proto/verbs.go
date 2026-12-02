@@ -14,12 +14,14 @@ const (
 
 // The verbs of A 8.1 that this package names.
 const (
-	VerbHalt    = "halt"
-	VerbCheck   = "check"
-	VerbAck     = "ack"
-	VerbNack    = "nack"
-	VerbDone    = "done"
-	VerbBlocked = "blocked"
+	VerbHalt     = "halt"
+	VerbWindDown = "wind-down"
+	VerbShutDown = "shut-down"
+	VerbCheck    = "check"
+	VerbAck      = "ack"
+	VerbNack     = "nack"
+	VerbDone     = "done"
+	VerbBlocked  = "blocked"
 )
 
 // VerbRule is one row of A 8.1's verb table. Forms nil means any form; "Reply relation" is
@@ -61,16 +63,18 @@ var (
 // Verbs is A 8.1's closed verb table. "Any role" is a coordinator or a worker: the probe sends
 // `check` and nothing else (A 6.7).
 var Verbs = map[string]VerbRule{
-	"fetch":     {Required, []string{RefPath, RefCommit}, Forbidden, coordinatorOnly, true, true},
-	"sync":      {Required, []string{RefPath, RefCommit}, Forbidden, coordinatorOnly, true, false},
-	"review":    {Required, []string{RefPath, RefCommit, RefPR}, Forbidden, coordinatorWorker, true, true},
-	"run-qa":    {Required, []string{RefCommit, RefPR}, Forbidden, coordinatorWorker, true, false},
-	VerbHalt:    {Forbidden, nil, Forbidden, coordinatorOnly, true, false},
-	VerbCheck:   {Forbidden, nil, Forbidden, []SenderClass{SenderProbe}, true, false},
-	VerbAck:     {Forbidden, nil, Required, coordinatorWorker, false, false},
-	VerbNack:    {Optional, nil, Required, coordinatorWorker, false, true},
-	VerbDone:    {Required, nil, Optional, coordinatorWorker, false, true},
-	VerbBlocked: {Required, nil, Optional, coordinatorWorker, false, true},
+	"fetch":      {Required, []string{RefPath, RefCommit}, Forbidden, coordinatorOnly, true, true},
+	"sync":       {Required, []string{RefPath, RefCommit}, Forbidden, coordinatorOnly, true, false},
+	"review":     {Required, []string{RefPath, RefCommit, RefPR}, Forbidden, coordinatorWorker, true, true},
+	"run-qa":     {Required, []string{RefCommit, RefPR}, Forbidden, coordinatorWorker, true, false},
+	VerbHalt:     {Forbidden, nil, Forbidden, coordinatorOnly, true, false},
+	VerbWindDown: {Forbidden, nil, Forbidden, coordinatorOnly, true, false},
+	VerbShutDown: {Forbidden, nil, Forbidden, coordinatorOnly, true, false},
+	VerbCheck:    {Forbidden, nil, Forbidden, []SenderClass{SenderProbe}, true, false},
+	VerbAck:      {Forbidden, nil, Required, coordinatorWorker, false, false},
+	VerbNack:     {Optional, nil, Required, coordinatorWorker, false, true},
+	VerbDone:     {Required, nil, Optional, coordinatorWorker, false, true},
+	VerbBlocked:  {Required, nil, Optional, coordinatorWorker, false, true},
 }
 
 // IsAnswerVerb is whether a verb can answer a ping (A 8.2).
@@ -105,8 +109,11 @@ func answerTimeoutS(verb string, l Limits) (int64, bool) {
 	if !Verbs[verb].ExpectsAnswer {
 		return 0, false
 	}
-	if verb == VerbHalt {
+	switch verb {
+	case VerbHalt:
 		return l.HaltAckTimeoutS, true
+	case VerbWindDown, VerbShutDown:
+		return l.WindDownAckTimeoutS, true
 	}
 	return l.AckTimeoutS, true
 }

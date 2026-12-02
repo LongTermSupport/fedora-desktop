@@ -15,6 +15,7 @@ type Limits struct {
 	RecvPerSenderMinute int64
 	AckTimeoutS         int64
 	HaltAckTimeoutS     int64
+	WindDownAckTimeoutS int64
 	HumanMaxAgeS        int64
 	ReportPerHour       int64
 	DeliverPerSender    int64
@@ -33,6 +34,7 @@ var limitKeys = []limitKey{
 	{"recv_per_sender_minute", 60, 10, 600, func(l *Limits) *int64 { return &l.RecvPerSenderMinute }},
 	{"ack_timeout_s", 900, 60, 86400, func(l *Limits) *int64 { return &l.AckTimeoutS }},
 	{"halt_ack_timeout_s", 300, 30, 3600, func(l *Limits) *int64 { return &l.HaltAckTimeoutS }},
+	{"wind_down_ack_timeout_s", 1800, 60, 7200, func(l *Limits) *int64 { return &l.WindDownAckTimeoutS }},
 	{"human_max_age_s", 86400, 3600, 604800, func(l *Limits) *int64 { return &l.HumanMaxAgeS }},
 	{"report_per_hour", 6, 1, 60, func(l *Limits) *int64 { return &l.ReportPerHour }},
 	{"deliver_per_sender", 10, 1, 60, func(l *Limits) *int64 { return &l.DeliverPerSender }},

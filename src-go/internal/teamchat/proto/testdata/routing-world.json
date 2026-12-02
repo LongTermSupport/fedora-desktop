@@ -99,6 +99,7 @@
       "recv_per_sender_minute": 60,
       "ack_timeout_s": 900,
       "halt_ack_timeout_s": 300,
+      "wind_down_ack_timeout_s": 1800,
       "human_max_age_s": 86400,
       "report_per_hour": 6,
       "deliver_per_sender": 10

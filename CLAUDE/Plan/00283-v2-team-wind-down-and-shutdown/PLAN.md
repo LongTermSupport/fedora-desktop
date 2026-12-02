@@ -81,12 +81,13 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
 
 ### Phase 2: the protocol (needs D1, D2)
 
-- [ ] ⬜ **Task 2.1**: Specify the new closed verbs in `DESIGN-v2-A-protocol.md` section 8.1
-  terms (senders, reference, answer expected, timeout, authority sentence), with the verbs' tests
-  first: `tc/proto` verb table, roster addressing for "every member", a new limit
-  `wind_down_ack_timeout_s`, which must also be added to the mirrored limit tables in
-  `internal/bus/seat/member.go` and `internal/pingbus/statusline/member.go` (v1 code that Plan
-  00282 deletes: if it is gone by then, only the v2 table remains).
+- [x] ✅ **Task 2.1** (verbs, limit and authority sentences built; the protocol document's
+  section 8.1 table still to update): the new closed verbs `wind-down` and `shut-down` in
+  `tc/proto`'s verb table (coordinator-only, no reference, answer expected), the new limit
+  `wind_down_ack_timeout_s` (default 1800, bounds 60 to 7200) and each verb's fixed authority
+  sentence, tests first. The mirrored tables in `internal/bus/seat/member.go` and
+  `internal/pingbus/statusline/member.go` are v1's own limit set (they carry `wait_timeout_s`,
+  which v2 has not), so they gain nothing.
 - [ ] ⬜ **Task 2.2**: The receiving side: the PING envelope text for each verb (what the seat is
   told to do, in the fixed words of the verb), the answer forms (`done`, `blocked`, `nack`), and
   the TIMEOUT notice for a seat that never answers.

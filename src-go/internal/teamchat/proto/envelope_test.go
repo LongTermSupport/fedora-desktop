@@ -205,6 +205,22 @@ func TestEntryPing(t *testing.T) {
 		"authority: the owner's check that this team reaches you. Answer with teamchat reply '"+id+"' --verb ack and do nothing else.")
 }
 
+func TestEntryWindDownPings(t *testing.T) {
+	id := qid('p')
+	tidy := "the coordinator's request to wind down the team. Delete your crons (the session's and any declared one), " +
+		"finish or park your current step, commit and push what passes your QA gate, write your journal, update your plans, " +
+		"stop your sub-agents and start nothing new. Then answer with teamchat reply '" + id + "' --verb done, " +
+		"or --verb blocked naming the one thing left. You stay running and idle."
+	for verb, want := range map[string]string{
+		VerbWindDown: tidy,
+		VerbShutDown: tidy + " Expect to be ended after you answer.",
+	} {
+		e := Entry{Kind: KindPing, Team: envTeam, Handle: envHandle, From: envCoord, Role: RoleCoordinator, EventID: id, SentMs: envSent, Verb: verb}
+		lines := mustLines(t, e)
+		wantLines(t, verb, lines[len(lines)-2:len(lines)-1], "authority: "+want)
+	}
+}
+
 func TestEntryNotices(t *testing.T) {
 	id := qid('n')
 	left := noticeEntry(EventLeft)

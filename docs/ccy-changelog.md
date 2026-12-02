@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.264 — container 2.84.261
+
+- teamchat knows two more closed verbs, `wind-down` and `shut-down` (coordinator-only, no
+  reference, an answer expected, like `halt`), a new limit `wind_down_ack_timeout_s` (default 1800,
+  60 to 7200) that is their deadline, and a fixed authority sentence for each that names the
+  tidy-up checklist (Plan 00283). The image is rebuilt once so every seat's teamchat accepts them.
+  Nothing sends them yet; the coordinator's verb comes with the next change.
+
 ## 3.124.263 — container 2.84.260
 
 - A restore runs a ccy session supervised where its record says `--supervise`, else where its
