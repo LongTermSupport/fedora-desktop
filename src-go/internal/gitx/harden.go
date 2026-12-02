@@ -86,10 +86,52 @@ var hardening = [][2]string{
 	{"status.submoduleSummary", "false"},
 	{"gc.auto", "0"},
 	{"maintenance.auto", "false"},
+	// https: TLS verified, no proxy (an empty http.proxy also stops curl reading the *_proxy
+	// variables) and no address override, unless the host's own config says otherwise (hostHTTP),
+	// so a checkout cannot put a man in the middle of a request that carries the host's login.
+	{"http.sslVerify", "true"},
+	{"http.proxy", ""},
+	{"http.curloptResolve", ""},
+}
+
+// hostHTTPKeys are the plain http keys whose host value (system or global) is named again after
+// hardening's own: the host's choice of these stands, the checkout's does not.
+var hostHTTPKeys = []string{"http.sslverify", "http.proxy", "http.curloptresolve", "http.sslcainfo", "http.sslcapath"}
+
+// hostHTTP is every host-scope entry of hostHTTPKeys, in git's order.
+func hostHTTP(entries []configEntry) [][2]string {
+	var out [][2]string
+	for _, e := range entries {
+		if slices.Contains(hostScopes, e.scope) && slices.Contains(hostHTTPKeys, strings.ToLower(e.key)) {
+			out = append(out, [2]string{e.key, e.value})
+		}
+	}
+	return out
+}
+
+// mitmHTTPKey is whether a repository-scope key (as git --list prints it) changes how an https
+// request is verified or routed in a way command scope cannot outrank: any of hostHTTPKeys scoped
+// to a URL (git ranks a longer URL match above every scope), and the CA file or directory, which
+// has no neutral value to set. checkedRemote refuses them.
+func mitmHTTPKey(key string) bool {
+	section, rest, ok := strings.Cut(strings.ToLower(key), ".")
+	if !ok || section != "http" {
+		return false
+	}
+	name := rest[strings.LastIndexByte(rest, '.')+1:]
+	if !slices.Contains(hostHTTPKeys, "http."+name) {
+		return false
+	}
+	return rest != name || name == "sslcainfo" || name == "sslcapath"
 }
 
 // hardeningEnv is the environment git ranks above the config for the same choice.
 var hardeningEnv = []string{"GIT_PAGER=cat", "GIT_EDITOR=" + refusedProgram, "GIT_SEQUENCE_EDITOR=" + refusedProgram}
+
+// httpEnv are the variables git ranks above the config that turn TLS verification off, replace
+// its CA, or write the https exchange (credentials included) to a file; a checkout's .envrc can
+// set them in the host's shell.
+var httpEnv = []string{"GIT_SSL_NO_VERIFY", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "GIT_CURL_VERBOSE", "GIT_TRACE_CURL"}
 
 // sshEnv are the variables that would replace the ssh gate: GIT_SSH_COMMAND outranks
 // core.sshCommand, and GIT_SSH stands in when none is set.
@@ -104,13 +146,15 @@ const credentialReset = ""
 const uploadPackArg = "--upload-pack=git-upload-pack"
 
 // trust is what a git run takes from config the host owns: the ssh command, run only through the
-// gate for remotes (the host's trusted list, trusted.go), and the host's own credential helpers
-// (system and global scope, in order) named again after the reset for those remotes only; config
-// is the whole config checked read, for checkedRemote. localRemotes is a test's own git, which
-// reaches repositories by path (never set outside tests: Git.localRemotes).
+// gate for remotes (the host's trusted list, trusted.go), the host's own credential helpers
+// (system and global scope, in order) named again after the reset for those remotes only, and
+// the host's own https settings (hostHTTP); config is the whole config checked read, for
+// checkedRemote. localRemotes is a test's own git, which reaches repositories by path (never set
+// outside tests: Git.localRemotes).
 type trust struct {
 	ssh          string
 	helpers      [][2]string
+	http         [][2]string
 	config       []configEntry
 	remotes      trustedRemotes
 	localRemotes bool
@@ -139,6 +183,7 @@ func command(r repo, t trust, args ...string) execx.Cmd {
 	if t.localRemotes {
 		ssh = t.ssh
 	}
+	pairs = append(pairs, t.http...)
 	pairs = append(pairs, [2]string{"core.sshCommand", ssh}, [2]string{"credential.helper", credentialReset})
 	pairs = append(pairs, t.helpers...)
 	if t.localRemotes {
@@ -154,10 +199,10 @@ func command(r repo, t trust, args ...string) execx.Cmd {
 	env = append(env, "GIT_SSH_VARIANT=ssh")
 	c := execx.Cmd{Name: gitProgram, Args: args, Dir: r.dir, Env: env}
 	if r.gitDir == "" {
-		c.Unset = append(slices.Clone(repoEnv), sshEnv...)
+		c.Unset = slices.Concat(repoEnv, sshEnv, httpEnv)
 		return c
 	}
-	c.Unset = append(slices.Clone(repoEnv[3:]), sshEnv...)
+	c.Unset = slices.Concat(repoEnv[3:], sshEnv, httpEnv)
 	c.Env = append(c.Env, "GIT_DIR="+r.gitDir, "GIT_COMMON_DIR="+r.commonDir, "GIT_WORK_TREE="+r.workTree)
 	return c
 }
@@ -321,9 +366,10 @@ func sshOptionAllowed(flag, value string) bool {
 	return false
 }
 
-// checked is what a program verb at r may take from the host's own config (its ssh command
-// and credential helpers), after refusing a repository whose own config names a program
-// (trustedSSH).
+// checked is what a program verb at r may take from the host's own config (its ssh command and
+// https settings), after refusing a repository whose own config names a program (trustedSSH).
+// It names no credential helper and trusts no remote: the verbs that reach one take those from
+// checkedRemote, so a verb that reaches none (the prompt's status) never reads the host's list.
 func (g *Git) checked(ctx context.Context, r repo) (trust, error) {
 	entries, err := g.repositoryConfig(ctx, r)
 	if err != nil {
@@ -336,11 +382,7 @@ func (g *Git) checked(ctx context.Context, r repo) (trust, error) {
 	if !set {
 		ssh = plainSSH
 	}
-	remotes, err := loadTrusted(g.trustedFile)
-	if err != nil {
-		return trust{}, err
-	}
-	return trust{ssh: ssh, helpers: scopedHelpers(hostHelpers(entries), remotes), config: entries, remotes: remotes}, nil
+	return trust{ssh: ssh, http: hostHTTP(entries), config: entries}, nil
 }
 
 // checkedRun runs a verb that can start a program in the repository holding dir, once checked

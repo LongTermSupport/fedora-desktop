@@ -17,6 +17,20 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.202 — container 2.84.141
+
+- gitx (Plan 00266 review 5, the trusted-remotes review): the ssh gate judges where ssh really
+  connects, after the ssh command's own `-p`, `-l` and `-o HostName`/`Port`/`User` (a
+  checkout's per-account `core.sshCommand` could send a trusted path to another host);
+  `ssh.github.com` on 443 counts as `github.com`. https runs with TLS verified, no proxy and no
+  address override unless the host's own config sets them; a checkout's own URL-scoped
+  `http.*` verification, proxy or resolve setting, or its own CA, refuses the fetch, and
+  `GIT_SSL_NO_VERIFY`, `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `GIT_CURL_VERBOSE` and
+  `GIT_TRACE_CURL` are removed. A bad `/etc/git-trusted-remotes` no longer fails every verb:
+  it trusts only this repository's own remote and every failed fetch names it, and verbs that
+  reach no remote (the prompt's status) never read it. The play derives the default list from
+  `github_accounts`.
+
 ## 3.124.172 — container 2.84.141
 
 - gitx (Plan 00266 review 5, owner question 3, #471): every git the host's tooling runs reaches

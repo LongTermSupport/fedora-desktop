@@ -2,6 +2,7 @@ package gitx_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -117,22 +118,79 @@ func TestSSHRunsThroughTheGate(t *testing.T) {
 	}
 }
 
-// T4: a trusted list that names anything but an https or ssh remote is an error, and no git
-// reaches a remote: a list the host cannot read is not taken as "trust nothing" or "trust all".
-func TestBadTrustedListRefusesTheFetch(t *testing.T) {
+// T4: a trusted list that names anything but an https or ssh remote is not used, and is said to
+// be: the host's logins reach only this repository's own remote (no list entry, no helper), the
+// gate's refusal names the bad line, and a failed fetch says the list is why. A verb that reaches
+// no remote (the prompt's status) does not read the list at all, so a bad list locks nothing
+// out: not the prompt, and not run.bash's checkout gate, the route that writes the list again.
+func TestBadTrustedListTrustsOnlyTheBuiltin(t *testing.T) {
 	for _, bad := range []string{
 		"http://example.com/r.git", "file:///srv/r.git", "/srv/r.git", "./r", "ext::sh -c x",
 		"https://example.com/a/../b.git", "git@example.com:a/../b", "https://", "git@example.com:",
 		"https://example.com/a b.git", "ssh://[::1]/r.git",
 	} {
+		list := trustFile(t, "https://example.com/r.git", "git@example.com:o/r.git", bad)
 		f := probed()
 		f.On([]string{"git"}, execx.Result{})
-		err := gitx.NewTrusting(f, trustFile(t, bad)).FetchUpstream(context.Background(), dir)
-		if err == nil || !strings.Contains(err.Error(), "trusted") {
-			t.Errorf("%q: got %v, want a refusal of the list", bad, err)
+		if _, err := gitx.NewTrusting(f, list).Dirty(context.Background(), dir); err != nil {
+			t.Errorf("%q: status refused over a bad list: %v", bad, err)
 		}
-		if slices.ContainsFunc(f.Calls(), func(c execx.Cmd) bool { return len(c.Args) > 0 && c.Args[0] == "fetch" }) {
-			t.Errorf("%q: fetched after a bad list", bad)
+		f = &execx.Fake{}
+		f.OnError([]string{"git"}, &execx.ExitError{Code: 128, Stderr: "fatal: could not read Username"})
+		f.On(configList, listing(append(remotes, [3]string{"global", "credential.helper", "store"})...))
+		err := gitx.NewTrusting(f, list).FetchUpstream(context.Background(), dir)
+		if err == nil || !strings.Contains(err.Error(), "line 3") || !strings.Contains(err.Error(), "only this repository's own remote") {
+			t.Errorf("%q: a failed fetch does not name the bad list: %v", bad, err)
+		}
+		c := last(f)
+		if pairs := helperPairs(t, c); len(pairs) != 1 {
+			t.Errorf("%q: helpers named over a bad list: %q", bad, pairs)
+		}
+		ssh := hardenedPairs(t, c)["core.sshCommand"]
+		if strings.Count(ssh, "return 0") != strings.Count(ssh, "fedora-desktop") || !strings.Contains(ssh, "line 3") {
+			t.Errorf("%q: gate %q", bad, ssh)
+		}
+	}
+}
+
+// H3: a checkout's own http setting that command scope cannot outrank (one scoped to a URL, or
+// its own CA) refuses every verb that reaches a remote; the plain keys hardening outranks do not.
+func TestCheckoutHTTPSettingRefusesTheFetch(t *testing.T) {
+	for key, refused := range map[string]bool{
+		"http.https://example.com/.sslverify":       true,
+		"http.https://example.com.proxy":            true,
+		"http.https://*.example.com.curloptresolve": true,
+		"http.sslcainfo":                            true,
+		"http.sslcapath":                            true,
+		"http.sslverify":                            false,
+		"http.proxy":                                false,
+		"http.postbuffer":                           false,
+		"http.https://example.com.extraheader":      false,
+	} {
+		f := &execx.Fake{}
+		f.On([]string{"git"}, execx.Result{})
+		f.On(configList, listing(append(remotes, [3]string{"local", key, "x"})...))
+		err := gitx.New(f).FetchUpstream(context.Background(), dir)
+		if refused != (err != nil) {
+			t.Errorf("%s: got %v, want refused %v", key, err, refused)
+		}
+		if refused && !errors.Is(err, gitx.ErrRemoteTransport) {
+			t.Errorf("%s: %v is not ErrRemoteTransport", key, err)
+		}
+	}
+}
+
+// H4: the variables that turn TLS verification off, replace the CA or log the exchange are
+// removed from every git's environment.
+func TestHTTPEnvironmentRemoved(t *testing.T) {
+	f := probed()
+	f.On([]string{"git"}, execx.Result{})
+	if err := gitx.New(f).FetchUpstream(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"GIT_SSL_NO_VERIFY", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "GIT_CURL_VERBOSE", "GIT_TRACE_CURL"} {
+		if !slices.Contains(last(f).Unset, name) {
+			t.Errorf("%s not unset", name)
 		}
 	}
 }

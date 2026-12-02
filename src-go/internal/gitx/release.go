@@ -97,7 +97,7 @@ func (g *Git) RemoteBranchExists(ctx context.Context, dir, remote, branch string
 	}
 	res, err := g.runCmd(ctx, command(r, t, "ls-remote", uploadPackArg, "--heads", remote, branch))
 	if err != nil {
-		return false, err
+		return false, t.remotes.noted(err)
 	}
 	ref := "refs/heads/" + branch
 	for _, l := range lines(res.Stdout) {

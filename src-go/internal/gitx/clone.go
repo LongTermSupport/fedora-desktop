@@ -18,7 +18,7 @@ func (g *Git) Clone(ctx context.Context, url, dest string) error {
 		return err
 	}
 	_, err = g.runCmd(ctx, command(nowhere, t, "clone", "--quiet", uploadPackArg, url, dest))
-	return err
+	return t.remotes.noted(err)
 }
 
 // origin is the remote a clone fetches from.
@@ -36,7 +36,7 @@ func (g *Git) FetchAll(ctx context.Context, dir string) error {
 		return err
 	}
 	_, err = g.runCmd(ctx, command(r, t, "fetch", "--quiet", uploadPackArg, "--tags", "--prune", origin))
-	return err
+	return t.remotes.noted(err)
 }
 
 // FastForwardToOriginHead moves the clone at dir's branch to origin's default branch as last
@@ -75,7 +75,7 @@ func (g *Git) Unshallow(ctx context.Context, dir string) error {
 		return err
 	}
 	_, err = g.runCmd(ctx, command(r, t, "fetch", "--quiet", uploadPackArg, "--unshallow", origin))
-	return err
+	return t.remotes.noted(err)
 }
 
 // Head is the full sha of the commit checked out in the clone at dir.

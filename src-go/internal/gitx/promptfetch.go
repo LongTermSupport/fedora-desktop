@@ -36,5 +36,5 @@ func (g *Git) FetchUnattended(ctx context.Context, dir, sshCommand string) error
 	c.Env = append(c.Env, "GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=never")
 	c.Unset = append(c.Unset, "GIT_ASKPASS", "SSH_ASKPASS")
 	_, err = g.runCmd(ctx, c)
-	return err
+	return t.remotes.noted(err)
 }

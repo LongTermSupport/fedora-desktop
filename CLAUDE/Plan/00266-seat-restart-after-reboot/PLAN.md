@@ -100,6 +100,14 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   `project_git_unhardened`'s login check ([GoProjectRules.md](../../GoProjectRules.md#project_git_unhardened));
   decision, measurement and residuals in
   [subagent-reports/261202-q3-trusted-remotes.md](subagent-reports/261202-q3-trusted-remotes.md).
+  **Its review's fixes** (ccy 3.124.202): the gate judges where ssh really connects (the ssh
+  command's own `-p`, `-l`, `-o HostName/Port/User`; `ssh.github.com:443` is `github.com`);
+  https runs verified, unproxied and unresolved unless the host's own config says otherwise, a
+  checkout's URL-scoped `http.*` or own CA refuses the fetch, and the `GIT_SSL_*`/curl-trace
+  variables are removed; a bad list trusts only the built-in remote, says so in every refusal
+  and failed fetch, and is never read by a verb that reaches no remote; the play derives the
+  default list from `github_accounts` (users, organisations they administer, alias hosts) and
+  asserts each `git_trusted_remotes` entry's form. Choices in the journal entry of this review.
 
 ### Phase B: host cc seats and field validation
 

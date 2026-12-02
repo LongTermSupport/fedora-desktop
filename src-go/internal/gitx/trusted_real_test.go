@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,9 +124,9 @@ func TestRealGitCredentialScope(t *testing.T) {
 // on github.com and on a per-account alias (run.bash's checkout gate runs before any play), and
 // nothing else is.
 func TestRealGitBuiltinTrust(t *testing.T) {
-	set, err := loadTrusted(filepath.Join(t.TempDir(), "absent"))
-	if err != nil {
-		t.Fatal(err)
+	set := loadTrusted(filepath.Join(t.TempDir(), "absent"))
+	if set.problem != nil {
+		t.Fatal(set.problem)
 	}
 	for url, want := range map[string]bool{
 		"git@github.com:LongTermSupport/fedora-desktop.git":       true,
@@ -143,4 +144,123 @@ func TestRealGitBuiltinTrust(t *testing.T) {
 			t.Errorf("%s: ssh reached %v, want %v", url, statErr == nil, want)
 		}
 	}
+}
+
+// G7, on real git: the gate judges where ssh really connects. An ssh command whose own options
+// name the host, port or user (a checkout's per-account core.sshCommand) outranks what git
+// passes, so the gate judges those; ssh.github.com on 443 is GitHub's own ssh service.
+func TestRealGitSSHGateJudgesWhereSSHConnects(t *testing.T) {
+	set := mustTrust(t, "git@example.com:o/r.git", "git@github.com:team/")
+	cases := []struct {
+		name, options, url string
+		reached            bool
+	}{
+		{"host replaced", "-o HostName=other.example.com", "git@example.com:o/r.git", false},
+		{"host replaced, any case", "-o hostname=other.example.com", "git@example.com:o/r.git", false},
+		{"trusted path sent to another host", "-F /dev/null -o HostName=github.com -p 22", "git@example.com:o/r.git", false},
+		{"port replaced", "-p 2222", "git@example.com:o/r.git", false},
+		{"port option replaced", "-o Port=2222", "git@example.com:o/r.git", false},
+		{"user replaced", "-o User=root", "git@example.com:o/r.git", false},
+		{"user replaced by -l", "-l root", "git@example.com:o/r.git", false},
+		{"default port named", "-p 22", "git@example.com:o/r.git", true},
+		{"per-account alias over 443", "-F /dev/null -o HostName=ssh.github.com -p 443 -o IdentitiesOnly=yes", "git@github.com-work:team/x.git", true},
+		{"per-account alias over 22", "-F /dev/null -o HostName=github.com -p 22", "git@github.com-work:team/x.git", true},
+		{"per-account alias, untrusted owner", "-F /dev/null -o HostName=github.com -p 22", "git@github.com-work:other/x.git", false},
+	}
+	for _, tc := range cases {
+		ssh, log := recorder(t)
+		c := command(realRepo(t), trust{ssh: ssh + " " + tc.options, remotes: set}, "ls-remote", uploadPackArg, tc.url)
+		res, err := execx.OS{}.Run(context.Background(), c)
+		if err == nil {
+			t.Fatalf("%s: ls-remote succeeded against a failing ssh", tc.name)
+		}
+		if _, statErr := os.Stat(log); (statErr == nil) != tc.reached {
+			t.Errorf("%s: ssh reached %v, want %v; git said %s", tc.name, statErr == nil, tc.reached, res.Stderr)
+		}
+	}
+}
+
+// H1, on real git: the checkout's own http settings that would let a man in the middle read the
+// host's credentials (TLS verification off, a proxy, a resolve override) are outranked at command
+// scope, and the host's own values of them stand.
+func TestRealGitHTTPSettingsOutranked(t *testing.T) {
+	r := realRepo(t,
+		[2]string{"http.sslVerify", "false"},
+		[2]string{"http.proxy", "http://proxy.example.com:3128"},
+		[2]string{"http.curloptResolve", "example.com:443:192.0.2.1"})
+	get := func(tr trust, key string) string {
+		c := command(r, tr, "config", "--get-urlmatch", key, "https://example.com/o/r.git")
+		res, err := execx.OS{}.Run(context.Background(), c)
+		if err != nil {
+			t.Fatalf("%s: %v", key, err)
+		}
+		return strings.TrimSpace(string(res.Stdout))
+	}
+	for key, want := range map[string]string{"http.sslverify": "true", "http.proxy": "", "http.curloptresolve": ""} {
+		if got := get(untrusted, key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+	host := trust{ssh: plainSSH, http: hostHTTP([]configEntry{{"global", "http.proxy", "http://host-proxy.example.com:3128"}})}
+	if got := get(host, "http.proxy"); got != "http://host-proxy.example.com:3128" {
+		t.Errorf("the host's own proxy: got %q", got)
+	}
+}
+
+// H2, on real git: a proxy named in the environment (which a checkout's .envrc can set in the
+// host's shell) carries no request; plain git, the control, does send it there.
+func TestRealGitEnvironmentProxyIgnored(t *testing.T) {
+	proxy, proxyHits := closingListener(t)
+	server, serverHits := closingListener(t)
+	for _, name := range []string{"https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"} {
+		t.Setenv(name, "http://"+proxy)
+	}
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
+	t.Setenv("GIT_TERMINAL_PROMPT", "0")
+	r := realRepo(t)
+	target := "https://" + server + "/o/r.git"
+	control := execx.Cmd{Name: gitProgram, Args: []string{"ls-remote", target}, Dir: r.dir}
+	if _, err := (execx.OS{}).Run(context.Background(), control); err == nil {
+		t.Fatal("control: ls-remote through a closing proxy succeeded")
+	}
+	if len(proxyHits) != 1 || len(serverHits) != 0 {
+		t.Fatalf("control: plain git reached the proxy %d times and the server %d, want 1 and 0, so this test proves nothing", len(proxyHits), len(serverHits))
+	}
+	<-proxyHits
+	c := command(r, untrusted, "ls-remote", uploadPackArg, target)
+	if _, err := (execx.OS{}).Run(context.Background(), c); err == nil {
+		t.Fatal("hardened ls-remote succeeded")
+	}
+	if len(proxyHits) != 0 || len(serverHits) != 1 {
+		t.Fatalf("hardened git reached the proxy %d times and the server %d, want 0 and 1", len(proxyHits), len(serverHits))
+	}
+}
+
+// closingListener is a local port that counts each connection and closes it at once.
+func closingListener(t *testing.T) (string, chan struct{}) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := l.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	hits := make(chan struct{}, 8)
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			hits <- struct{}{}
+			if err := conn.Close(); err != nil {
+				return
+			}
+		}
+	}()
+	return l.Addr().String(), hits
 }

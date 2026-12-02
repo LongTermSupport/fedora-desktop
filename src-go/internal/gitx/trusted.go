@@ -65,33 +65,48 @@ var builtinSSH = func() []sshRemote {
 }()
 
 // trustedRemotes is the host's list, parsed: https URLs (prefixes keep their trailing /) and ssh
-// remotes.
+// remotes. problem is why the host's list is not in use (unreadable, or a line of the wrong form),
+// nil when it is.
 type trustedRemotes struct {
-	https []string
-	ssh   []sshRemote
+	https   []string
+	ssh     []sshRemote
+	problem error
 }
 
 // errTrusted is a trusted-remotes list the host cannot use; errors.Is matches every such refusal.
 var errTrusted = errors.New("the host's trusted remotes list")
 
-// loadTrusted is the list at file (TrustedRemotesFile when file is ""), with builtinTrusted.
-func loadTrusted(file string) (trustedRemotes, error) {
+// loadTrusted is the list at file (TrustedRemotesFile when file is ""), with builtinSSH. A list
+// that cannot be read or holds a line of the wrong form trusts nothing but builtinSSH, and says
+// so (problem; gate refusals and noted name it): failing every verb instead would also stop
+// run.bash's checkout gate, the route by which the play writes the list again.
+func loadTrusted(file string) trustedRemotes {
 	if file == "" {
 		file = TrustedRemotesFile
 	}
 	data, err := os.ReadFile(filepath.Clean(file))
+	var set trustedRemotes
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		data = nil
 	case err != nil:
-		return trustedRemotes{}, fmt.Errorf("%w %s: %w", errTrusted, file, err)
-	}
-	set, err := parseTrusted(string(data))
-	if err != nil {
-		return trustedRemotes{}, fmt.Errorf("%s: %w", file, err)
+		set.problem = fmt.Errorf("%w %s: %w", errTrusted, file, err)
+	default:
+		set, err = parseTrusted(string(data))
+		if err != nil {
+			set = trustedRemotes{problem: fmt.Errorf("%s: %w", file, err)}
+		}
 	}
 	set.ssh = append(set.ssh, builtinSSH...)
-	return set, nil
+	return set
+}
+
+// noted is err with, when the host's list is not in use, why: a fetch that failed for want of a
+// login says which list to repair.
+func (s trustedRemotes) noted(err error) error {
+	if err == nil || s.problem == nil {
+		return err
+	}
+	return fmt.Errorf("%w (the host's logins reach only this repository's own remote: %w; play-git-configure-and-tools.yml writes the list from git_trusted_remotes)", err, s.problem)
 }
 
 // parseTrusted reads a list's text; any line that is not an https or ssh remote is an error.
@@ -175,7 +190,111 @@ func parseSSHRemote(url string) (sshRemote, error) {
 		return r, errTrustedDots
 	}
 	r.prefix = strings.HasSuffix(r.path, "/")
+	r.host, r.port = canonicalSSH(r.host, r.port)
 	return r, nil
+}
+
+// defaultSSHPort is ssh's own port; naming it is the same as naming none.
+const defaultSSHPort = "22"
+
+// GitHub serves the same ssh service on ssh.github.com port 443 (play-github-cli-multi.yml's
+// github_ssh_over_443), so that endpoint is judged as github.com.
+const (
+	githubSSHHost    = "github.com"
+	githubSSH443Host = "ssh.github.com"
+	githubSSH443Port = "443"
+)
+
+// canonicalSSH is [user@]host and port as the gate compares them: the default port as none, and
+// GitHub's 443 endpoint as github.com. The gate applies the same rule (sshGate).
+func canonicalSSH(host, port string) (string, string) {
+	if port == defaultSSHPort {
+		port = ""
+	}
+	user, name := "", host
+	if at := strings.LastIndexByte(host, '@'); at >= 0 {
+		user, name = host[:at+1], host[at+1:]
+	}
+	if name == githubSSH443Host && port == githubSSH443Port {
+		return user + githubSSHHost, ""
+	}
+	return host, port
+}
+
+// sshArgFlags are ssh's flags that take a value as the next word.
+const sshArgFlags = "BbcDEeFIiJLlmOoPpQRSWw"
+
+// sshTarget is what an ssh command's own options say about where it connects: a host name, port
+// or user each set only when the options name one.
+type sshTarget struct{ host, port, user string }
+
+// sshOverrides reads command's own -p, -l and -o HostName, Port and User. ssh takes the first
+// value given for each, and its own options come before the ones git appends, so these outrank
+// the host, port and user git asks for.
+func sshOverrides(command string) sshTarget {
+	var d sshTarget
+	first := func(p *string, v string) {
+		if *p == "" {
+			*p = v
+		}
+	}
+	words := strings.Fields(command)
+	for i := 1; i < len(words); i++ {
+		w := words[i]
+		if len(w) != 2 || w[0] != '-' || !strings.ContainsRune(sshArgFlags, rune(w[1])) || i+1 >= len(words) {
+			if opt, ok := strings.CutPrefix(w, "-o"); ok && opt != "" {
+				d.option(opt, first)
+			}
+			continue
+		}
+		i++
+		switch w {
+		case "-p":
+			first(&d.port, words[i])
+		case "-l":
+			first(&d.user, words[i])
+		case "-o":
+			d.option(words[i], first)
+		}
+	}
+	return d
+}
+
+// option records one -o name=value of the three sshOverrides reads.
+func (d *sshTarget) option(opt string, first func(*string, string)) {
+	name, v, ok := strings.Cut(opt, "=")
+	if !ok {
+		return
+	}
+	switch strings.ToLower(name) {
+	case "hostname":
+		first(&d.host, v)
+	case "port":
+		first(&d.port, v)
+	case "user":
+		first(&d.user, v)
+	}
+}
+
+// gateTarget is the shell that turns the host and port git passed ($h, $p) into where realSSH
+// really connects (sshOverrides), then into canonicalSSH's form.
+func gateTarget(realSSH string) string {
+	d := sshOverrides(realSSH)
+	var b strings.Builder
+	b.WriteString(`case "$h" in *@*) u=${h%@*}@ n=${h##*@};; *) u= n=$h;; esac; `)
+	if d.user != "" {
+		b.WriteString("u=" + shellword.Quote(d.user+"@") + "; ")
+	}
+	if d.host != "" {
+		b.WriteString("n=" + shellword.Quote(d.host) + "; ")
+	}
+	if d.port != "" {
+		b.WriteString("p=" + shellword.Quote(d.port) + "; ")
+	}
+	b.WriteString(`if [ "$p" = ` + defaultSSHPort + ` ]; then p=; fi; `)
+	b.WriteString(`if [ "$n" = ` + githubSSH443Host + ` ] && [ "$p" = ` + githubSSH443Port + ` ]; then n=` + githubSSHHost + ` p=; fi; `)
+	b.WriteString(`h=$u$n; `)
+	return b.String()
 }
 
 // dotSegment is whether path has a segment that is "..".
@@ -195,8 +314,9 @@ func uploadPackWord(path string, open bool) string {
 
 // sshGate is the core.sshCommand that runs realSSH only for a remote in set. git runs it as
 // sh -c '<gate> "$@"' with ssh's arguments ([-o option]... [-p port] [-4|-6] host command), so
-// the gate's last word, exec realSSH, takes them all. Port, host and command are matched each on
-// its own, so no pattern spans two of them.
+// the gate's last word, exec realSSH, takes them all. The host and port judged are where realSSH
+// really connects (gateTarget). Port, host and command are matched each on its own, so no
+// pattern spans two of them.
 func sshGate(realSSH string, set trustedRemotes) string {
 	var checks strings.Builder
 	for _, r := range set.ssh {
@@ -210,10 +330,13 @@ func sshGate(realSSH string, set trustedRemotes) string {
 		}
 		checks.WriteString(`[ "$p" = ` + shellword.Quote(r.port) + ` ] && case "$h" in ` + host + `) case "$c" in ` + cmd + `) return 0;; esac;; esac; `)
 	}
+	why := "not a trusted remote of this host (" + TrustedRemotesFile + ", written from git_trusted_remotes by play-git-configure-and-tools.yml)"
+	if set.problem != nil {
+		why = "the host's list is not in use, so only this repository's own remote is trusted: " + set.problem.Error()
+	}
 	return `gitx_ssh_gate() { p= h= c=; while [ "$#" -gt 0 ]; do if [ "$1" = -p ]; then p=$2; shift 2 || return 1; continue; fi; h=$c; c=$1; shift; done; ` +
-		`case "$c" in *..*) return 1;; esac; ` + checks.String() + `return 1; }; ` +
-		`gitx_ssh_gate "$@" || { printf 'git: ssh to %s for %s refused: not a trusted remote of this host (` + TrustedRemotesFile +
-		`, written from git_trusted_remotes by play-git-configure-and-tools.yml)\n' "$h" "$c" >&2; exit 1; }; exec ` + realSSH
+		gateTarget(realSSH) + `case "$c" in *..*) return 1;; esac; ` + checks.String() + `return 1; }; ` +
+		`gitx_ssh_gate "$@" || { printf 'git: ssh to %s for %s refused: %s\n' "$h" "$c" ` + shellword.Quote(why) + ` >&2; exit 1; }; exec ` + realSSH
 }
 
 // scopedHelpers are the host's credential helpers (hostHelpers, in order) named again for each

@@ -29,14 +29,17 @@ passwordless_sudo_for_unattended_deploys: false
 # github_443_extra_aliases:
 #   - myorg_deploy_*
 
-# Optional: the remotes your git logins may reach when the shell prompt's background fetch
-# (and the other tooling fetches) run in a checkout; written to /etc/git-trusted-remotes by
-# play-git-configure-and-tools.yml. Any other https remote is fetched with no login, any other
-# ssh remote is not fetched. A URL ending in / covers every repository under it. This
+# Optional: remotes your git logins may reach when the shell prompt's background fetch (and the
+# other tooling fetches) run in a checkout, added to the default list; play-git-configure-and-tools.yml
+# writes both to /etc/git-trusted-remotes. The default needs no entry here: every repository of
+# each github_accounts user and of each organisation it administers, over https, ssh to
+# github.com and ssh to its github.com-<alias> host. List here what that misses (an organisation
+# you are only a member of, another forge). Any other https remote is fetched with no login, any
+# other ssh remote is not fetched. A URL ending in / covers every repository under it. This
 # repository's own ssh remote is trusted without being listed.
 # git_trusted_remotes:
-#   - git@github.com:yourname/private-repo.git
-#   - https://github.com/yourname/
+#   - https://github.com/some-org-you-belong-to/
+#   - git@github.com:some-org-you-belong-to/
 #   - ssh://git@git.example.com:2222/team/
 
 # Optional Last.fm scrobbling (rescrobbled) credentials
