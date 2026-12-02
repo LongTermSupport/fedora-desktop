@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phase 2: Tasks 2.1 and 2.2 done, 2.3 next; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
+**Status**: In Progress (Phase 2: Tasks 2.1 to 2.3 done, 2.4 next; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -197,7 +197,7 @@ document. The local-team path uses the same, so the choice has one home on the s
   (`teamchat/declare`) accepts it alone with `team` and `state`, refuses it beside an install field;
   the play installs nothing for it; `system.Life`'s fifth answer; the alias in the private-names
   pin; `localhost.yml.dist` and the docs' example.
-- [ ] ⬜ **Task 2.3**: `teamchat-admin member serve` (D1), test first: no arguments accepted, one
+- [x] ✅ **Task 2.3**: `teamchat-admin member serve` (D1), test first: no arguments accepted, one
   strict capped JSON request on stdin, `add`/`reissue`/`list` only, `<type>` podman or host only,
   credential always password; every other field or value refused before any work.
 - [ ] ⬜ **Task 2.4**: `SSHIssuer`, test first over a fake `execx`: the argv is exactly
@@ -289,3 +289,7 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
   now returns `system.Entry`); the play's `tc_teams` drops served entries; the route is pinned by
   the private-name guard. Decision: a served entry may be `state: absent` (removed, refused as
   R59's absent case).
+- Task 2.3: `teamchat-admin member serve` (`admin/memberserve.go`): no arguments, one strict
+  request of at most 4 KiB on stdin, `add` and `reissue` run `memberVerb` in process with a
+  password and the prefix's type as the kind; `list` is in the schema and fails 1 until Task 3.1
+  builds `member list`. Decision: an empty `avoid` list sends no `--avoid`.

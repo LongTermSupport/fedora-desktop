@@ -95,6 +95,8 @@ func specVerbs() map[string]Class {
 	// The sealed carry's verbs (SPEC-carry sections 1-6).
 	add(ClassRoot, "team", "seal", "export", "import", "carry-check")
 	add(ClassRoot, "member", "add", "return", "park", "retire", "reissue", "set")
+	// The one command line a serving host's sudoers rule allows (Plan 00269 D1, SPEC-seat-add S15-S18).
+	add(ClassRoot, "member", "serve")
 	add(ClassRoot, "role", "apply")
 	add(ClassRoot, "human", "password", "devices", "logout", "lock", "unlock")
 	for _, v := range []string{"redact", "backup", "backups", "restore", "health", "check", "footprint"} {
