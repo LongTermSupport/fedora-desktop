@@ -189,6 +189,11 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   the `agent-bus-lightning-watch` user service runs: it reads only `/proc` and the logs'
   modification times, and records a stalled instance's threads once beside its log. Built and
   run by `play-agent-bus-element.yml`.
+- `internal/metadeploy/` — `meta-deploy` (issue 488), which `CLAUDE/Plan/meta-deploy.bash`
+  builds and execs through `scripts/lib/go-tool.bash`: the queue in `meta-deploy.list` validated
+  whole, `--only <entry>` (repeatable) selecting entries, each unit run through `execx` with
+  its output teed to a capture log, and the summary and exit status. `scripts/test-meta-deploy.bash`
+  drives the wrapper end to end.
 - `internal/release/` — `release-plan`, the release workflow's one Go command (Plan 00153 Task
   5.3, R1-R7 in its package doc): what a push to `F<major>` calls for (`decide`: nothing, prepare a
   release, or tag a merged release commit), the changelog entry to commit (`prepare`) and the
@@ -353,7 +358,9 @@ checkout (before any play, and to edit its `host_vars`), so `scripts/gh-account-
 `scripts/setup-rclone.bash`, `scripts/vault-list.bash` and `scripts/consumer-install.bash` build them there (`run_go_command` in
 `scripts/lib/go-tool.bash`, the same flags) and execs it, so a signal sent to a wrapper reaches its command.
 `nvidia-status` is not deployed either: `play-nvidia.yml` tells the person to run
-`scripts/nvidia-status.bash` from the checkout, which builds it the same way. Never
+`scripts/nvidia-status.bash` from the checkout, which builds it the same way, as
+`CLAUDE/Plan/meta-deploy.bash` builds `meta-deploy` (it hands the units a clean environment:
+the build's `GOFLAGS` and `GOTOOLCHAIN` are not theirs). Never
 install a binary by hand: the play is the only route
 ([InfrastructureAsCode.md](../CLAUDE/InfrastructureAsCode.md)).
 

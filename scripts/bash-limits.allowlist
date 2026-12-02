@@ -14,7 +14,6 @@
 # path <TAB> code lines <TAB> functions <TAB> statements <TAB> grandfathered flags (assoc, ui, data or -)
 # measurer: 2
 CLAUDE/Plan/_planlib.inc.bash	395	25	430	-
-CLAUDE/Plan/meta-deploy.bash	158	0	180	assoc
 extensions/scripts/gnome-shell-extract-js.bash	85	6	105	-
 fedora-install/pull-projects.bash	220	5	247	-
 fedora-install/push.bash	445	9	394	assoc,data

@@ -1,0 +1,249 @@
+package metadeploy
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+)
+
+// batch is one run of the selected entries: the capture directory every unit's output is
+// teed into, the rows of the summary, and the counts its verdict is made of.
+type batch struct {
+	env      Env
+	repoRoot string
+	out      term.Printer
+
+	captureDir string
+	stepsDir   string
+	results    []string
+	// bad counts units that failed, were skipped or could not establish; nongating counts
+	// failed triage runs, which do not fail the batch but are never reported as a pass. Each
+	// result row is exactly one of a pass, a bad or a nongating, and counting cannot alias the
+	// way a sum of exit codes wraps at 256.
+	bad, nongating int
+	// fault is the first error that is not a unit's verdict (a log that cannot be written).
+	fault error
+}
+
+func (b *batch) say(s string) { b.out.Print(b.env.Stdout, s) }
+
+// run executes the entries. There is no confirmation prompt: running meta-deploy is the
+// consent, and every unit runs with stdin from /dev/null so nothing can wait on it (a meta-deploy
+// entry never prompts the owner; CLAUDE/AgentNotes.md).
+func (b *batch) run(ctx context.Context, entries []Entry) term.ExitCode {
+	b.captureDir = filepath.Join(b.repoRoot, "untracked", "plan-runs", "_meta-deploy", b.env.Now().Format("20060102-150405"))
+	b.stepsDir = filepath.Join(b.captureDir, "owner-steps")
+	// The empty first file keeps the summary's glob from ever matching nothing.
+	if err := os.MkdirAll(b.stepsDir, 0o755); err != nil {
+		return b.fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(b.stepsDir, "00000-none.txt"), nil, 0o644); err != nil {
+		return b.fatal(err)
+	}
+	b.say(fmt.Sprintf("capturing each unit to %s\n\n", b.captureDir))
+	for _, e := range entries {
+		if e.IsPlanFolder() {
+			b.planFolder(ctx, e)
+		} else {
+			b.singleUnit(ctx, e)
+		}
+	}
+	return b.summary()
+}
+
+func (b *batch) fatal(err error) term.ExitCode {
+	var p term.Printer
+	p.Print(b.env.Stderr, fmt.Sprintf("[FATAL] %s\n", err))
+	return term.ExitFailure
+}
+
+// unitEnv is what every unit sees: PLAN_ASSUME_YES so a plan script's confirmation answers
+// itself; RUN_BASH_OFFER_ISSUE=0 so run.bash does not hold the batch asking to file an issue;
+// RUN_BASH_HEADLESS=0 so run.bash stays in desktop mode under a closed stdin, where a RUN_BASH_*
+// variable would otherwise switch it to headless provisioning; and the directory a unit writes
+// the owner's steps into.
+func (b *batch) unitEnv() []string {
+	return []string{"PLAN_ASSUME_YES=1", "RUN_BASH_OFFER_ISSUE=0", "RUN_BASH_HEADLESS=0", "META_DEPLOY_OWNER_STEPS=" + b.stepsDir}
+}
+
+// exec runs one unit with its output on the terminal and in logName under the capture
+// directory, and returns its exit status. A program killed by a signal is 128 plus the signal,
+// as a shell reports it; one that could not start is 127, with the reason in the log.
+func (b *batch) exec(ctx context.Context, path string, args []string, logName string) int {
+	logFile, err := os.Create(filepath.Join(b.captureDir, logName))
+	if err != nil {
+		b.fault = errors.Join(b.fault, err)
+		return 1
+	}
+	// One writer for both streams: the unit's stdout and stderr interleave as it wrote them.
+	w := io.MultiWriter(b.env.Stdout, logFile)
+	// GOFLAGS and GOTOOLCHAIN are the wrapper's settings for building this command (-mod=vendor,
+	// the local toolchain); a unit that builds a Go tool of the nested qa module, which has no
+	// vendor/, fails with them. META_DEPLOY_PLAN_ROOT is the wrapper's hand-over, not the unit's.
+	cmd := execx.Cmd{Name: path, Args: args, Env: b.unitEnv(), Unset: []string{"GOFLAGS", "GOTOOLCHAIN", "META_DEPLOY_PLAN_ROOT"}, Stdout: w, Stderr: w}
+	_, runErr := b.env.Runner.Run(ctx, cmd)
+	status := 0
+	if exit, ok := errors.AsType[*execx.ExitError](runErr); ok {
+		status = exit.Code
+		if exit.Signal != 0 {
+			status = 128 + int(exit.Signal)
+		}
+	} else if runErr != nil && !errors.Is(runErr, exec.ErrWaitDelay) {
+		// ErrWaitDelay is a unit that exited 0 while a process it started still held its
+		// output: finished, and its output complete, so not a failure to start.
+		status = 127
+		if _, err := fmt.Fprintf(w, "meta-deploy: %s\n", runErr); err != nil {
+			b.fault = errors.Join(b.fault, err)
+		}
+	}
+	if err := logFile.Close(); err != nil {
+		b.fault = errors.Join(b.fault, err)
+	}
+	return status
+}
+
+// verdict records a unit's row. Exit 2 is a third verdict for an acceptance script (ACCEPTED,
+// REJECTED, COULD NOT ESTABLISH): nothing failed but some check had no evidence, which still
+// counts as bad because an unanswered question is not a pass. Any other unit's 2 is a failure
+// (ansible-playbook exits 2 when a host failed).
+func (b *batch) verdict(unit string, status int) {
+	switch {
+	case status == 0:
+		b.results = append(b.results, "PASS  "+unit)
+	case status == 2 && strings.Contains(unit, "acceptance") && strings.HasSuffix(unit, ".bash"):
+		b.results = append(b.results, fmt.Sprintf("UNSET %s (exit 2 — COULD NOT ESTABLISH: nothing failed, but some check had no evidence)", unit))
+		b.bad++
+	default:
+		b.results = append(b.results, fmt.Sprintf("FAIL  %s (exit %d)", unit, status))
+		b.bad++
+	}
+}
+
+// singleUnit runs a playbook, a plan script or changed-plays: one unit, one log, one verdict.
+func (b *batch) singleUnit(ctx context.Context, e Entry) {
+	name := filepath.Base(e.Path)
+	if strings.HasSuffix(e.Path, ".bash") && strings.HasPrefix(e.Path, b.env.PlanRoot+string(filepath.Separator)) {
+		name = filepath.Base(filepath.Dir(e.Path)) + "-" + name
+	}
+	unit := name
+	if len(e.Words) > 0 {
+		unit += " " + strings.Join(e.Words, " ")
+	}
+	b.say(fmt.Sprintf("\n===> %s\n", unit))
+	b.verdict(unit, b.exec(ctx, e.Path, e.Words, name+".log"))
+}
+
+// planFolder runs a plan's triage, deploy, triage again and acceptance.
+//
+// Triage brackets the deploy: some gates need the pair (a check that asks whether the deploy
+// removed anything can only be answered with a before and an after), and when something fails
+// the pair is the evidence. Triage is read-only and renders no verdict, so its exit status is
+// recorded but does not gate the deploy.
+//
+// Acceptance is skipped when the deploy failed: it judges the machine's current state, so after
+// a failed deploy it would judge what the last good deploy left and pass for code that never
+// landed, a green verdict about something that did not happen. A skipped acceptance counts as
+// bad, since exiting 0 with an unjudged plan in the batch is the same false green.
+func (b *batch) planFolder(ctx context.Context, e Entry) {
+	name := filepath.Base(e.Path)
+	triage := filepath.Join(e.Path, "triage.bash")
+	deploy := filepath.Join(e.Path, "deploy.bash")
+	acceptance := filepath.Join(e.Path, "acceptance.bash")
+
+	if executable(triage) {
+		b.triage(ctx, name, triage, e.Words, "before", "does not gate the deploy")
+	}
+	deployOK := true
+	if executable(deploy) {
+		b.say(fmt.Sprintf("\n===> %s / deploy.bash\n", name))
+		status := b.exec(ctx, deploy, nil, name+"-deploy.log")
+		if status == 0 {
+			b.results = append(b.results, "PASS  "+name+"/deploy.bash")
+		} else {
+			b.results = append(b.results, fmt.Sprintf("FAIL  %s/deploy.bash (exit %d)", name, status))
+			deployOK = false
+			b.bad++
+		}
+	}
+	// Before acceptance: the gates that want a pair read it from triage's own run logs.
+	if executable(triage) && executable(deploy) && deployOK {
+		b.triage(ctx, name, triage, e.Words, "after", "does not gate acceptance")
+	}
+	if !executable(acceptance) {
+		return
+	}
+	if !deployOK {
+		b.say(fmt.Sprintf("\n===> %s / acceptance.bash SKIPPED — its deploy failed\n", name))
+		b.results = append(b.results, fmt.Sprintf("SKIP  %s/acceptance.bash (deploy failed; a verdict here would judge the previous deploy)", name))
+		b.bad++
+		return
+	}
+	b.say(fmt.Sprintf("\n===> %s / acceptance.bash\n", name))
+	b.verdict(name+"/acceptance.bash", b.exec(ctx, acceptance, nil, name+"-acceptance.log"))
+}
+
+func (b *batch) triage(ctx context.Context, name, script string, words []string, when, why string) {
+	b.say(fmt.Sprintf("\n===> %s / triage.bash (%s)\n", name, when))
+	status := b.exec(ctx, script, words, fmt.Sprintf("%s-triage-%s.log", name, when))
+	if status == 0 {
+		b.results = append(b.results, fmt.Sprintf("PASS  %s/triage.bash (%s)", name, when))
+		return
+	}
+	b.results = append(b.results, fmt.Sprintf("FAIL  %s/triage.bash (%s) (exit %d, non-gating: read-only, %s)", name, when, status, why))
+	b.nongating++
+}
+
+// summary prints the verdict, the owner's steps last so they are not buried under the units that
+// ran after them, and writes the same text to summary.txt: the agent that asked for the run
+// reads the verdict itself, and the file appearing marks the whole batch as finished.
+func (b *batch) summary() term.ExitCode {
+	closing := fmt.Sprintf("all %d unit(s) passed.", len(b.results))
+	if b.bad+b.nongating != 0 {
+		closing = fmt.Sprintf("%d of %d unit(s) passed: %d failed, were skipped or could not establish; %d non-gating triage run(s) failed.",
+			len(b.results)-b.bad-b.nongating, len(b.results), b.bad, b.nongating)
+	}
+	var sb strings.Builder
+	sb.WriteString("\n==============================================================\nSummary\n==============================================================\n")
+	for _, r := range b.results {
+		sb.WriteString(r + "\n")
+	}
+	sb.WriteString("\n" + closing + "\n")
+	steps, err := filepath.Glob(filepath.Join(b.stepsDir, "*.txt"))
+	if err != nil {
+		return b.fatal(err)
+	}
+	for _, f := range steps {
+		info, err := os.Lstat(f)
+		if err != nil {
+			return b.fatal(err)
+		}
+		// A named pipe here would block the read for ever.
+		if !info.Mode().IsRegular() {
+			return b.fatal(fmt.Errorf("owner step %s is not a regular file", f))
+		}
+		body, err := os.ReadFile(f)
+		if err != nil {
+			return b.fatal(err)
+		}
+		sb.Write(body)
+	}
+	b.say(sb.String())
+	if err := os.WriteFile(filepath.Join(b.captureDir, "summary.txt"), []byte(sb.String()), 0o644); err != nil {
+		return b.fatal(err)
+	}
+	if b.fault != nil {
+		return b.fatal(b.fault)
+	}
+	if b.bad > 0 {
+		return term.ExitFailure
+	}
+	return finish(&b.out)
+}
