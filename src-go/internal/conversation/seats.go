@@ -233,21 +233,6 @@ func v2Sessions(want []membership.Seat, getenv func(string) string) ([]session, 
 	return out, nil
 }
 
-// DesiredOf is the teamchat session's desired membership in the owner's seat store (the teams,
-// seats and duties its launch gave it), found false when it has none or session is not a name
-// the seat store can hold.
-func DesiredOf(session string, getenv func(string) string) (state.Desired, bool, error) {
-	name, nameErr := paths.ParseSessionName(session)
-	if nameErr == nil {
-		store, err := seatStore(getenv)
-		if err != nil {
-			return state.Desired{}, false, err
-		}
-		return readDesired(store.DesiredFile(name), name)
-	}
-	return state.Desired{}, false, nil
-}
-
 // readDesired is a teamchat session's desired.json, a regular file read capped; found is false
 // when there is none.
 func readDesired(path string, name paths.SessionName) (state.Desired, bool, error) {

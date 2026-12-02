@@ -26,6 +26,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessprobe"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/hot"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
@@ -323,7 +324,7 @@ func (a *App) wireTokens() {
 		a.Tokens = a.newLaunchTokens()
 	}
 	if a.Teams == nil {
-		a.Teams = seatStoreTeams{getenv: a.Getenv}
+		a.Teams = lookupTeams{getenv: a.Getenv, lookup: hot.Lookup{Teamchat: teamchatSeats(a.Getenv, a.Stderr)}}
 	}
 }
 

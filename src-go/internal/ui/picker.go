@@ -128,6 +128,18 @@ type PickSpec struct {
 	// to the window (wrapCard), fed to fzf as one record (--read0) with a gap between, and the
 	// header is wrapped as WrapHeader does. A row's menu is laid out the same way.
 	Cards bool
+	// wrapRows lays the screen out as Cards when a row, an action row or the Exit row is wider
+	// than the window, and leaves it a plain list when every one fits.
+	wrapRows bool
+}
+
+// widerThan is whether a row, an action row or the Exit row (exitRow) is wider than width.
+func (s PickSpec) widerThan(width int, exitRow string) bool {
+	rows := append([]string{exitRow}, s.Rows...)
+	for _, a := range s.Actions {
+		rows = append(rows, a.Line())
+	}
+	return slices.ContainsFunc(rows, func(r string) bool { return Width(r) > width })
 }
 
 // errHeaderCount is RowHeaders that do not pair up with Rows.
@@ -176,14 +188,15 @@ func (p *Picker) Pick(ctx context.Context, h Heading, s PickSpec) (Picked, error
 // Confirm is a yes/no in the picker under the heading h, so no prompt is a bare read: one
 // "Yes, <action>" row above Exit. The frame is titled with the heading's first crumb. The cursor
 // starts on Exit unless defaultYes (a harmless step the person came to take). Leaving is a no,
-// and drains the next screen as any leave does.
+// and drains the next screen as any leave does. The question is wrapped to the window, and a
+// "Yes" row wider than the window is wrapped as a card, so neither is cut whatever it names.
 func (p *Picker) Confirm(ctx context.Context, h Heading, question, action string, defaultYes bool) (bool, error) {
 	if err := h.check(); err != nil {
 		return false, err
 	}
 	picked, err := p.Pick(ctx, h, PickSpec{
 		Title: h.Crumbs[0], Header: Header("Enter choose   Esc or q exit", question),
-		Rows: []string{"Yes, " + action}, CursorLast: !defaultYes,
+		Rows: []string{"Yes, " + action}, CursorLast: !defaultYes, WrapHeader: true, wrapRows: true,
 	})
 	if errors.Is(err, ErrLeave) {
 		return false, nil
@@ -208,15 +221,18 @@ func (p *Picker) pick(ctx context.Context, h Heading, s PickSpec) (Picked, error
 	if err != nil {
 		return Picked{}, err
 	}
+	exitRow := ExitRow
+	if s.ExitLabel != "" {
+		exitRow = s.ExitLabel
+	}
+	if s.wrapRows && s.widerThan(width, exitRow) {
+		s.Cards = true
+	}
 	args, err := s.fzfArgs(h, !p.Plain, width)
 	if err != nil {
 		return Picked{}, err
 	}
 	lines := s.lines(width)
-	exitRow := ExitRow
-	if s.ExitLabel != "" {
-		exitRow = s.ExitLabel
-	}
 	sep := "\n"
 	if s.Cards {
 		exitRow, sep = wrapCard(exitRow, width), "\x00"

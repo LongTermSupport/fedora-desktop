@@ -114,6 +114,45 @@ func TestACardListsActionsAndMenusAreCardsToo(t *testing.T) {
 	}
 }
 
+// A yes/no wraps its question, and its "Yes" row only when the row is wider than the window: a
+// short one stays the plain list it always was.
+func TestAConfirmWrapsItsQuestionAndALongYesRow(t *testing.T) {
+	f := fakeColumns("40")
+	f.On([]string{"fzf"}, execx.Result{Stdout: []byte("Yes, end 'a-session-name-far-wider-than-a-window'\n")})
+	p := &Picker{Runner: f, Plain: true}
+	long := "a-session-name-far-wider-than-a-window"
+	yes, err := p.Confirm(context.Background(), testHead, "End "+long+"? Everything running in it will be killed.", "end '"+long+"'", false)
+	if err != nil || !yes {
+		t.Fatalf("got %v, %v", yes, err)
+	}
+	c := callOf(t, f, "fzf")
+	if !slices.Contains(c.Args, "--read0") {
+		t.Fatalf("a long yes row is not a card: %q", c.Args)
+	}
+	in, err := io.ReadAll(c.Stdin)
+	if err != nil || strings.Contains(string(in), "'"+long+"'") || !strings.HasPrefix(string(in), "Yes, end\n  '") {
+		t.Fatalf("the yes row is not wrapped: %q, %v", in, err)
+	}
+	for _, a := range c.Args {
+		if h, ok := strings.CutPrefix(a, "--header="); ok {
+			for l := range strings.SplitSeq(h, "\n") {
+				if Width(l) > 40 {
+					t.Fatalf("the question line %q is cut, not wrapped", l)
+				}
+			}
+		}
+	}
+	short := fakeColumns("40")
+	short.On([]string{"fzf"}, execx.Result{Stdout: []byte("Exit\n")})
+	p = &Picker{Runner: short, Plain: true}
+	if yes, err = p.Confirm(context.Background(), testHead, "End it?", "end 'a'", false); err != nil || yes {
+		t.Fatalf("got %v, %v", yes, err)
+	}
+	if c = callOf(t, short, "fzf"); slices.Contains(c.Args, "--read0") {
+		t.Fatalf("a short yes row became a card: %q", c.Args)
+	}
+}
+
 // fzf with --read0 hands back a card with its newlines; with --expect the key is the first line.
 func TestACardsKeyLineIsReadBeforeItsLines(t *testing.T) {
 	f := fakeColumns("40")

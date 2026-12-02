@@ -369,7 +369,7 @@ func TestAddingToASeatARestoredRecordNamesTakesItOverAfterAConfirm(t *testing.T)
 	if h.oldRestores(t) {
 		t.Fatal("the old session still restarts into the seat")
 	}
-	if !strings.Contains(h.HeaderOf(2), takeOverQuestion) {
+	if !strings.Contains(teamtest.Flat(h.HeaderOf(2)), takeOverQuestion) {
 		t.Fatalf("header %q", h.HeaderOf(2))
 	}
 	h.wantErr(t, "Session ccy-old will not be started again after a reboot.")

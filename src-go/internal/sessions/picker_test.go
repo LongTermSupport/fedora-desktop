@@ -205,7 +205,7 @@ func TestThePickerListsEveryActionAndTakesOnlyTheirKeys(t *testing.T) {
 		"Enter lists what can be done to the session Ctrl-T take it over Ctrl-X end it Ctrl-N start a new one Esc or q quit",
 		`"open elsewhere" is attached in another terminal: taking it over detaches that terminal and attaches this one; the session keeps running`,
 		`CPU: since the list last redrew ("-" until it has), 100% is one core`,
-		`"team-x: coordinator": a team the session is in, and its role there (coordinator or worker)`,
+		`"team-x: coordinator": a team the session is in, and its role there: coordinator, worker or host, or "role not recorded" where its membership names none`,
 		`network, token, SSH key: what its container is on and was started with — "no container" and "-" mean nothing to ask`)
 	contains(t, "rows", flat(rig.shown[0]),
 		"Start a new ccy session here: unavailable, ~/proj is not a project folder (no git repository) (Ctrl-N)")
@@ -302,9 +302,11 @@ func TestCtrlTTakesOverAnOpenSessionAfterAYes(t *testing.T) {
 	if h.count("tmux -L ccy detach-client -s =ccy-a") != 1 || len(s.attached) != 1 || s.attached[0] != "ccy-a" {
 		t.Fatalf("%v", h.ran())
 	}
-	contains(t, "question", rig.argv[1], "It is open on /dev/pts/3 (idle 3 h). That terminal is detached, not closed, and the session keeps running.",
-		"--border-label= Sessions ", "--bind=start:last",
-		"--header=Sessions › ccy-a › Take over\nsession ccy-a · open on /dev/pts/3 (idle 3 h)\n───", "Take over ccy-a? It is open")
+	contains(t, "question", rig.argv[1], "--border-label= Sessions ", "--bind=start:last",
+		"--header=Sessions › ccy-a › Take over\nsession ccy-a · open on /dev/pts/3 (idle 3 h)\n───")
+	// The question is wrapped to the window, so it is read with its line breaks as spaces.
+	contains(t, "question", flat(rig.argv[1]),
+		"Take over ccy-a? It is open on /dev/pts/3 (idle 3 h). That terminal is detached, not closed, and the session keeps running.")
 	contains(t, "yes row", rig.shown[1], "Yes, take over 'ccy-a'")
 	if h.count("tmux -L ccy kill") != 0 {
 		t.Fatal("no session is killed")
@@ -578,7 +580,7 @@ func TestCloseOnASessionClosesItThroughSessclose(t *testing.T) {
 		exitCodeIs(t, h.run(), 0, h)
 		contains(t, "menu", flat(rig.shown[1]), "Close it: /compact, then /exit (it ends cleanly, and its next resume starts small)",
 			"Close it without compacting: /exit only")
-		contains(t, "question", rig.argv[2], tc.question)
+		contains(t, "question", flat(rig.argv[2]), tc.question)
 		if want := []sessclose.Target{{Name: "ccy-a", NoCompact: tc.noCompact}}; !slices.Equal(fake.asked, want) {
 			t.Fatalf("%s: asked %+v", tc.choice, fake.asked)
 		}

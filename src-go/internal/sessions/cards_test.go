@@ -5,14 +5,18 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/hot"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
 
@@ -46,7 +50,15 @@ func twoTeams() *fakeTeams {
 // on net-a with token-a and key-a, open in another terminal, and session-b with no container.
 func cardWorld(t *testing.T, cols int, teams Memberships) *pickerRig {
 	t.Helper()
+	return cardWorldWith(t, cols, func(*harness) Memberships { return teams })
+}
+
+// cardWorldWith is cardWorld with the teams source made over the harness (its records, its
+// runtime directory).
+func cardWorldWith(t *testing.T, cols int, teamsOf func(*harness) Memberships) *pickerRig {
+	t.Helper()
 	h := newHarness(t)
+	teams := teamsOf(h)
 	h.fake.On([]string{"tput", "cols"}, execx.Result{Stdout: []byte(strconv.Itoa(cols) + "\n")})
 	home := h.env["HOME"]
 	h.sessions(longSession+" 1 "+home+"/src/project-a", "session-b 0 /srv/other dir")
@@ -220,35 +232,211 @@ func TestAnUnreadableMembershipIsSaidOnTheCard(t *testing.T) {
 	}
 }
 
-// The default source is the session's teamchat membership record in the owner's seat store,
-// desired.json: its teams, seats and duties.
-func TestTheDefaultTeamsAreReadFromTheSeatStore(t *testing.T) {
-	h := newHarness(t)
+// fakeSeats is a teamchat session's seats as the lookup's opener gives them: only its desired
+// membership is read by the picker.
+type fakeSeats struct {
+	hot.TeamchatSeats
+	desired state.Desired
+}
+
+func (f fakeSeats) Desired() state.Desired { return f.desired }
+
+// teamchatDesired is a desired.json of the long session written at ms, with team-x's
+// coordinator seat and team-y's worker seat.
+func teamchatDesired(t *testing.T, ms int64) state.Desired {
+	t.Helper()
 	name, err := paths.ParseSessionName(longSession)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return state.Desired{
+		Session: name, Generation: 1, WrittenMS: ms, Farewell: []state.Farewell{}, Inbound: state.InboundAccept,
+		Seats: []state.DesiredSeat{
+			{Team: mustTeamID(t, "team-x"), Seat: "1", Duty: duty.Coordinator},
+			{Team: mustTeamID(t, "team-y"), Seat: "2", Duty: duty.Worker},
+		},
+	}
+}
+
+func mustTeamID(t *testing.T, team string) paths.TeamID {
+	t.Helper()
+	id, err := paths.ParseTeamID(team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// lookupWorld is a harness whose long session has a ccy record (launched with args) in a
+// checkout, and a runtime directory; v1Seats, when not nil, is its agent-bus membership written
+// at v1MS, with a keeper's report telling it coordinator of team-v1. teamchat is the lookup's
+// teamchat opener, and opened counts its calls.
+type lookupWorld struct {
+	args     []string
+	v1Seats  []membership.Seat
+	v1MS     int64
+	teamchat func(checkout, session string) (hot.TeamchatSeats, bool, error)
+	opened   int
+}
+
+func (w *lookupWorld) teams(t *testing.T) func(*harness) Memberships {
+	t.Helper()
+	return func(h *harness) Memberships {
+		t.Helper()
+		checkout := filepath.Join(h.root, "home", "src", "project-a")
+		runtime := filepath.Join(h.root, "run")
+		h.env["XDG_RUNTIME_DIR"] = runtime
+		recordOnly(t, h, registry.Record{Name: longSession, Dir: checkout, Launcher: "/l", Prefix: "ccy", Args: w.args})
+		if w.v1Seats != nil {
+			err := membership.Write(membership.Dir(runtime, longSession), membership.Desired{
+				V: 1, Session: longSession, Kind: membership.KindCcy, Checkout: checkout, Generation: 1, WrittenMS: w.v1MS,
+				Seats: w.v1Seats, Farewell: []membership.Farewell{},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.write(strings.TrimPrefix(membership.ReportPath(checkout, longSession), h.root+"/"),
+				`{"v":1,"generation":1,"seats":[{"team":"team-v1","seat":"3","handle":"project-a.3+box.podman","state":"held"}],"refused":[],`+
+					`"told":{"generation":1,"roles":[{"team":"team-v1","handle":"project-a.3+box.podman","role":"coordinator"}]}}`)
+		}
+		return lookupTeams{getenv: h.app.Getenv, lookup: hot.Lookup{Teamchat: func(checkout, session string) (hot.TeamchatSeats, bool, error) {
+			w.opened++
+			return w.teamchat(checkout, session)
+		}}}
+	}
+}
+
+// teamchatMS is when teamchatFound's desired.json was written: after a v1 membership written at
+// 1000, before one written at 3000.
+const teamchatMS = 2000
+
+// teamchatFound is an opener that finds the long session's desired.json written at teamchatMS.
+func teamchatFound(t *testing.T) func(string, string) (hot.TeamchatSeats, bool, error) {
+	t.Helper()
+	return func(_, session string) (hot.TeamchatSeats, bool, error) {
+		if session != longSession {
+			return nil, false, nil
+		}
+		return fakeSeats{desired: teamchatDesired(t, teamchatMS)}, true, nil
+	}
+}
+
+// teamLines is a card's team lines, flattened.
+func teamLines(card string) []string {
+	var out []string
+	for l := range strings.SplitSeq(card, "\n") {
+		if strings.HasPrefix(l, cardIndent+"team-") || strings.HasPrefix(l, cardIndent+"in no team") || strings.HasPrefix(l, cardIndent+"teams cannot") {
+			out = append(out, flat(l))
+		}
+	}
+	return out
+}
+
+// Register R51: the picker reads a session's teams through the shared lookup ccy-teams session
+// list reads, so each card shows the teams and roles the list shows, for every bus.
+func TestACardsTeamsComeFromTheSharedLookup(t *testing.T) {
+	v1 := []membership.Seat{{Team: "team-v1", Seat: "3"}, {Team: "team-w", Seat: "1"}}
+	cases := []struct {
+		name  string
+		world lookupWorld
+		want  []string
+	}{
+		{
+			"teamchat",
+			lookupWorld{teamchat: teamchatFound(t)},
+			[]string{"team-x: coordinator", "team-y: worker"},
+		},
+		{
+			"agent-bus",
+			lookupWorld{v1Seats: v1, v1MS: 1000, teamchat: func(string, string) (hot.TeamchatSeats, bool, error) { return nil, false, nil }},
+			[]string{"team-v1: coordinator", "team-w: role not recorded"},
+		},
+		{
+			"both, teamchat newer (R65)",
+			lookupWorld{v1Seats: v1, v1MS: 1000, teamchat: teamchatFound(t)},
+			[]string{"team-x: coordinator", "team-y: worker"},
+		},
+		{
+			"both, agent-bus newer (R65)",
+			lookupWorld{v1Seats: v1, v1MS: 3000, teamchat: teamchatFound(t)},
+			[]string{"team-v1: coordinator", "team-w: role not recorded"},
+		},
+		{
+			"launched off the bus beside an old desired.json",
+			lookupWorld{args: []string{"--no-bus"}, v1Seats: v1, v1MS: 1000, teamchat: teamchatFound(t)},
+			[]string{"in no team"},
+		},
+		{"teamchat unreadable", lookupWorld{teamchat: func(string, string) (hot.TeamchatSeats, bool, error) {
+			return nil, false, errors.New("the desired membership: not JSON")
+		}}, []string{"teams cannot be read: the desired membership: not JSON"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := tc.world
+			_, cards := shownToFzf(t, cardWorldWith(t, 120, w.teams(t)))
+			if got := teamLines(cards[0]); strings.Join(got, "|") != strings.Join(tc.want, "|") {
+				t.Fatalf("the long session's teams %q, want %q:\n%s", got, tc.want, cards[0])
+			}
+			// session-b has no record, so no membership: nothing is opened for it.
+			if got := teamLines(cards[1]); strings.Join(got, "|") != "in no team" {
+				t.Fatalf("session-b's teams %q", got)
+			}
+			if slices.Contains(tc.world.args, "--no-bus") && w.opened != 0 {
+				t.Fatalf("a launch off the bus had its desired.json opened %d times", w.opened)
+			}
+		})
+	}
+}
+
+// The lookup's own failures are said on the card: no runtime directory, or a broken record.
+func TestALookupThatCannotRunIsSaidOnTheCard(t *testing.T) {
+	w := lookupWorld{teamchat: teamchatFound(t)}
+	_, cards := shownToFzf(t, cardWorldWith(t, 120, func(h *harness) Memberships {
+		m := w.teams(t)(h)
+		h.env["XDG_RUNTIME_DIR"] = "run"
+		return m
+	}))
+	if got := flat(cards[0]); !strings.Contains(got, "teams cannot be read: XDG_RUNTIME_DIR is not an absolute path") {
+		t.Fatalf("a relative runtime directory:\n%s", cards[0])
+	}
+	_, cards = shownToFzf(t, cardWorldWith(t, 120, func(h *harness) Memberships {
+		m := w.teams(t)(h)
+		h.write("state/sessions/"+longSession, "not a record\n")
+		return m
+	}))
+	if got := flat(cards[0]); !strings.Contains(got, "teams cannot be read:") {
+		t.Fatalf("a broken record:\n%s", cards[0])
+	}
+	_, cards = shownToFzf(t, cardWorldWith(t, 120, func(h *harness) Memberships {
+		m := w.teams(t)(h)
+		h.env["CCY_STATE_DIR"] = "state"
+		return m
+	}))
+	if got := flat(cards[0]); !strings.Contains(got, "teams cannot be read:") {
+		t.Fatalf("no registry:\n%s", cards[0])
+	}
+}
+
+// The default source is ccy-teams' own teamchat opener over the owner's seat store: a running
+// teamchat session's desired.json, its teams and duties.
+func TestTheDefaultTeamsAreReadThroughTheLookup(t *testing.T) {
+	h := newHarness(t)
+	checkout := filepath.Join(h.root, "home", "src", "project-a")
+	if err := os.MkdirAll(checkout, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	h.env["XDG_RUNTIME_DIR"] = filepath.Join(h.root, "run")
+	recordOnly(t, h, registry.Record{Name: longSession, Dir: checkout, Launcher: "/l", Prefix: "ccy"})
 	store, err := paths.SeatStore(filepath.Join(h.env["HOME"], ".local/state"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	teamX, err := paths.ParseTeamID("team-x")
-	if err != nil {
-		t.Fatal(err)
-	}
-	teamY, err := paths.ParseTeamID("team-y")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := state.Desired{
-		Session: name, Generation: 1, WrittenMS: 1, Farewell: []state.Farewell{}, Inbound: state.InboundAccept,
-		Seats: []state.DesiredSeat{{Team: teamX, Seat: "1", Duty: duty.Coordinator}, {Team: teamY, Seat: "2", Duty: duty.Worker}},
-	}
+	d := teamchatDesired(t, 1)
 	data, err := d.Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
-	rel := strings.TrimPrefix(store.DesiredFile(name), h.root+"/")
+	rel := strings.TrimPrefix(store.DesiredFile(d.Session), h.root+"/")
 	h.write(rel, string(data))
 	got, err := h.app.Teams.Of(longSession)
 	if err != nil || len(got) != 2 || got[0] != (TeamRole{Team: "team-x", Role: "coordinator"}) ||
@@ -261,5 +449,88 @@ func TestTheDefaultTeamsAreReadFromTheSeatStore(t *testing.T) {
 	h.write(rel, "{")
 	if _, err := h.app.Teams.Of(longSession); err == nil {
 		t.Fatal("a broken record is an error")
+	}
+	if err = os.Remove(filepath.Join(h.root, rel)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := h.app.Teams.Of(longSession); len(got) != 0 || err != nil {
+		t.Fatalf("a session with no membership is in no team: %+v, %v", got, err)
+	}
+}
+
+// name66 is a session name 66 columns wide: wider than any line a 60-column terminal holds.
+var name66 = "session-a-" + strings.Repeat("x", 47) + "-seat-one"
+
+// The End, Close and Take over questions at 60 columns: the question and its "Yes" row are
+// wrapped, never cut, however long the session's name.
+func TestTheYesNoQuestionsAreWholeAtSixtyColumns(t *testing.T) {
+	if len(name66) != 66 {
+		t.Fatalf("name66 is %d long", len(name66))
+	}
+	for _, tc := range []struct {
+		name, golden, yes string
+		attached          bool
+		answers           []string
+	}{
+		{"End", "confirm-end-60.golden", "Yes, end '" + name66 + "'", false, []string{"ctrl-x|" + name66, "|EXIT", "|ABORT"}},
+		{"Close", "confirm-close-60.golden", "Yes, close '" + name66 + "'", false, []string{"|" + name66, "|Close it:", "|EXIT", "|ABORT"}},
+		{"Take over", "confirm-take-over-60.golden", "Yes, take over '" + name66 + "'", true, []string{"ctrl-t|" + name66, "|EXIT", "|ABORT"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.fake.On([]string{"tput", "cols"}, execx.Result{Stdout: []byte("60\n")})
+			s := newServer(h)
+			spec := name66
+			if tc.attached {
+				spec += ":/dev/pts/3"
+			}
+			s.listSessions("/srv/a", spec)
+			notInProject(h)
+			h.app.Closer = &closingFake{}
+			h.app.Teams = &fakeTeams{}
+			rig := newPickerRig(h, tc.answers...)
+			exitCodeIs(t, h.run(), 0, h)
+			if len(rig.args) != len(tc.answers) {
+				t.Fatalf("screens %v", rig.argv)
+			}
+			// The question is the screen before the list comes back.
+			header, rows := confirmScreen(t, rig, len(tc.answers)-2)
+			got := "header:\n" + header + "\nrows:\n" + strings.Join(rows, "\n\n") + "\n"
+			checkGolden(t, tc.golden, got)
+			wholeConfirm(t, got, header, tc.name+" "+name66+"?", rows[0], tc.yes)
+		})
+	}
+}
+
+// confirmScreen is a yes/no screen's header and its records; the screen must be cards.
+func confirmScreen(t *testing.T, rig *pickerRig, at int) (string, []string) {
+	t.Helper()
+	if !slices.Contains(rig.args[at], "--read0") {
+		t.Fatalf("a yes row wider than the window is not a card: %q", rig.args[at])
+	}
+	header := ""
+	for _, a := range rig.args[at] {
+		if hd, ok := strings.CutPrefix(a, "--header="); ok {
+			header = strings.TrimSuffix(hd, "\n")
+		}
+	}
+	return header, strings.Split(strings.TrimSuffix(rig.shown[at], "\x00"), "\x00")
+}
+
+// wholeConfirm checks a yes/no screen drawn at 60 columns: no line past what the frame leaves,
+// the question asked in full, and the yes row whole.
+func wholeConfirm(t *testing.T, got, header, question, yesRow, yes string) {
+	t.Helper()
+	for l := range strings.SplitSeq(got, "\n") {
+		if ui.Width(l) > 60-ui.RowChrome {
+			t.Errorf("%q is %d wide: past the %d columns the frame leaves", l, ui.Width(l), 60-ui.RowChrome)
+		}
+	}
+	unspaced := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	if !strings.Contains(unspaced(header), unspaced(question)) {
+		t.Errorf("the question %q is not whole in:\n%s", question, header)
+	}
+	if unspaced(yesRow) != unspaced(yes) {
+		t.Errorf("the yes row %q is not %q whole", yesRow, yes)
 	}
 }
