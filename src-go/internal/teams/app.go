@@ -194,6 +194,7 @@ func Wire(h *host.Host) *App {
 	adder := &seatadd.Adder{
 		Getenv: h.Getenv, Where: teamWhere(h), HostVars: h.HostVars, SSH: h.Runner, Origin: h.Git.RemoteURL, Site: seatadd.HostVarsSite(h.HostVars),
 		Issuer: seatadd.SudoIssuer{Sudo: h.Sudo}, Place: placeissued.Place,
+		Interactive: func() bool { return h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) }, Pick: kit.Choose,
 	}
 	chosen.Teamchat = &chooser.Teamchat{
 		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams,
@@ -483,6 +484,17 @@ func newSystem(h *host.Host) *system.Cmd {
 		Status:   system.StatusRecord,
 		Sessions: teamchatlaunch.RegistrySessions{Open: h.Registry},
 		Life:     teamLife(h),
+		Served:   teamServed(h),
+	}
+}
+
+// teamServed is whether the host_vars declare a team served_by another machine, so a launch
+// naming it is a teamchat launch (Plan 00269 S38) and never v1's create wizard.
+func teamServed(h *host.Host) func(paths.TeamID) (bool, error) {
+	declared := seatadd.HostVarsTeams(h.HostVars)
+	return func(team paths.TeamID) (bool, error) {
+		entry, err := declared(team)
+		return entry.Declared == system.DeclaredServed, err
 	}
 }
 

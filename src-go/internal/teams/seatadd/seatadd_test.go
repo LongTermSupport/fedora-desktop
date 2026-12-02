@@ -18,6 +18,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
 
 // answerMark stands for the seat's password in member add's answer, so no stream may show it.
@@ -105,8 +106,11 @@ type world struct {
 	life     error
 	noLife   bool
 	route    string
-	remote   *sshWorld
-	out, err bytes.Buffer
+	// interactive and pick are the launch's terminal and its question (NewSeat).
+	interactive bool
+	pick        func(context.Context, ui.Heading, ui.PickSpec) (ui.Picked, error)
+	remote      *sshWorld
+	out, err    bytes.Buffer
 }
 
 func newWorld(t *testing.T) *world {
@@ -183,10 +187,17 @@ func (w *world) adder() *Adder {
 		}
 	}
 	return &Adder{
-		Getenv:   w.getenv,
-		Where:    where,
-		HostVars: "inventory/host_vars/this-machine.yml",
-		SSH:      w.remote.fake,
+		Getenv:      w.getenv,
+		Where:       where,
+		HostVars:    "inventory/host_vars/this-machine.yml",
+		SSH:         w.remote.fake,
+		Interactive: func() bool { return w.interactive },
+		Pick: func(ctx context.Context, h ui.Heading, s ui.PickSpec) (ui.Picked, error) {
+			if w.pick == nil {
+				return ui.Picked{}, errors.New("a question was asked where none is expected")
+			}
+			return w.pick(ctx, h, s)
+		},
 		Origin: func(_ context.Context, dir string) (string, error) {
 			if dir != w.checkout {
 				w.t.Errorf("origin asked of %s, not the checkout", dir)

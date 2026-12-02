@@ -24,8 +24,21 @@ func TestDispatchSeatsAdd(t *testing.T) {
 	h := newHarness(t)
 	c := h.app.SeatAdd
 	if c == nil || c.Getwd == nil || c.Adder == nil || c.Adder.Where == nil || c.Adder.Origin == nil ||
-		c.Adder.Site == nil || c.Adder.Issuer == nil || c.Adder.SSH == nil || c.Adder.HostVars == "" || c.Adder.Place == nil {
+		c.Adder.Site == nil || c.Adder.Issuer == nil || c.Adder.SSH == nil || c.Adder.HostVars == "" || c.Adder.Place == nil ||
+		c.Adder.Interactive == nil || c.Adder.Pick == nil {
 		t.Fatalf("seats add is not wired: %+v", c)
+	}
+	// Plan 00269 S38: a team declared served_by is a teamchat launch; alpha has no teamchat entry.
+	h.WriteHostVars(t, teamtest.HostVarsAlpha)
+	if h.app.System.Served == nil {
+		t.Fatal("the launch's served_by reader is not wired")
+	}
+	alpha, err := paths.ParseTeamID("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if served, servedErr := h.app.System.Served(alpha); servedErr != nil || served {
+		t.Errorf("alpha, no teamchat entry: served %v, %v", served, servedErr)
 	}
 	// Register R5: a launch with no free seat adds one through the same adder.
 	if h.app.Chooser.Teamchat == nil || h.app.Chooser.Teamchat.NewSeat == nil {

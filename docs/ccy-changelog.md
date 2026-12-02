@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.201 — container 2.84.102
+
+- A `ccy --teams <team>` or `cc --teams <team>` launch naming a team declared `served_by` takes it
+  as a teamchat team (Plan 00269). With no seat of it in the checkout, the launch asks "Fetch a
+  seat" or "Cancel" before fetching one from the serving host; with no terminal it refuses (78)
+  naming `ccy-teams seats add <team>`. It no longer opens the New agent team wizard for such a
+  team. `ccy-teams seats add` issues over the route itself.
+
 ## 3.124.200 — container 2.84.102
 
 - A `teamchat_teams` entry may declare a team served on another machine: `served_by`, an ssh

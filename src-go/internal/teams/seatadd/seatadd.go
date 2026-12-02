@@ -44,8 +44,10 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
 
 // Verb is the word after `ccy-teams seats`.
@@ -189,6 +191,11 @@ type Adder struct {
 	Site   func() (string, error)
 	Issuer Issuer
 	Place  func(ctx context.Context, d placeissued.Deps, doc io.Reader) (placeissued.Placed, error)
+	// Interactive is whether a person is at a terminal (stdin and stderr); nil is headless. Only
+	// NewSeat reads it: a launch asks before fetching a seat over a route (SPEC-seat-add S38).
+	Interactive func() bool
+	// Pick asks one question at the terminal (flow.Kit.Choose); leaving it is ui.ErrLeave.
+	Pick func(ctx context.Context, h ui.Heading, s ui.PickSpec) (ui.Picked, error)
 	// Note says progress to a person; nil says nothing.
 	Note func(string)
 }
@@ -261,8 +268,10 @@ func (a *Adder) issuer(team paths.TeamID) (Issuer, string, error) {
 // NewSeat is the launcher's add of a seat (register R5), the chooser's Teamchat.NewSeat: when a
 // team named alone has no free seat of the launcher's kind (memberType podman for ccy, host for
 // cc), a seat of that kind is added to the working directory's checkout, as `ccy-teams seats
-// add` would, and its <seat>@<team> is the launch's. Progress and refusals go to say (stderr): a
-// team served on another machine is 78, naming the route there, anything else 1.
+// add` would, and its <seat>@<team> is the launch's. A team served over a route is fetched only
+// after the person says so at a terminal (S38: "Fetch a seat" or "Cancel", 130); headless it is
+// refused 78 naming `ccy-teams seats add`. Progress and refusals go to say (stderr): the
+// refusals S36 calls configuration are 78, anything else 1.
 func (a *Adder) NewSeat(getwd func() (string, error), say func(string)) func(ctx context.Context, team, memberType string) (string, term.ExitCode) {
 	return func(ctx context.Context, team, memberType string) (string, term.ExitCode) {
 		id, err := paths.ParseTeamID(team)
@@ -274,6 +283,9 @@ func (a *Adder) NewSeat(getwd func() (string, error), say func(string)) func(ctx
 		if err != nil {
 			say("ccy-teams: no new seat of " + team + " could be added: the working directory: " + err.Error() + ".")
 			return "", term.ExitFailure
+		}
+		if code, fetch := a.askFetch(ctx, id, say); !fetch {
+			return "", code
 		}
 		adder := *a
 		adder.Note = say
@@ -289,6 +301,45 @@ func (a *Adder) NewSeat(getwd func() (string, error), say func(string)) func(ctx
 		say("This " + added.Launcher + " launch takes seat " + added.List + ".")
 		return added.List, term.ExitOK
 	}
+}
+
+// Fetch and Cancel are the two rows of S38's question.
+const (
+	rowFetch  = "Fetch a seat"
+	rowCancel = "Cancel"
+)
+
+// askFetch is whether a launch goes on to add a seat of team: always for a team served here or
+// one Add refuses (Add words those); for one served over a route, only once the person at a
+// terminal picks rowFetch. When it does not go on, code is the launch's exit.
+func (a *Adder) askFetch(ctx context.Context, team paths.TeamID, say func(string)) (code term.ExitCode, fetch bool) {
+	if a.Where == nil {
+		return term.ExitOK, true
+	}
+	where, err := a.Where(team)
+	if err != nil || where.Route == "" {
+		return term.ExitOK, true
+	}
+	if a.Interactive == nil || a.Pick == nil || !a.Interactive() {
+		say("ccy-teams: no new seat of " + team.String() + " could be added here: this checkout has no seat of team " + team.String() +
+			", which is served on another machine (" + where.Route + "), and a launch with no terminal does not fetch one unasked. " +
+			"Run ccy-teams seats add " + team.String() + " in this checkout to fetch it.")
+		return term.ExitConfig, false
+	}
+	question := "This checkout has no seat of team " + team.String() + ". Fetch one from the serving host (" + where.Route + ")?"
+	picked, err := a.Pick(ctx, flow.LaunchTeam(1, 1, team.String()), ui.PickSpec{
+		Title: flow.LaunchCrumb, Header: ui.Header("Enter choose   Esc or q exit", question), Rows: []string{rowFetch, rowCancel},
+	})
+	switch {
+	case errors.Is(err, ui.ErrLeave):
+		return term.ExitCancelled, false
+	case err != nil:
+		say("ccy-teams: no new seat of " + team.String() + " could be added: the question: " + err.Error() + ".")
+		return term.ExitFailure, false
+	case picked.Row != rowFetch:
+		return term.ExitCancelled, false
+	}
+	return term.ExitOK, true
 }
 
 func (a *Adder) note(msg string) {

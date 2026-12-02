@@ -218,8 +218,15 @@ document. The local-team path uses the same, so the choice has one home on the s
   claimed a route the verb now takes itself. **Open:** R90's detector does not exist yet (Plan
   00265 Task 4.2 unticked), so the issued-not-placed pipe stays as the instance it must be proven
   red on; Task 3.2's recovery replaces it after that.
-- [ ] ⬜ **Task 2.6**: `Adder.NewSeat` (the launch) offers the same, in words, at a terminal; refuses
+- [x] ✅ **Task 2.6**: `Adder.NewSeat` (the launch) offers the same, in words, at a terminal; refuses
   headless, naming the command that asks.
+  Done: for a team served over a route, `NewSeat` asks S38's question (`flow.Kit.Choose`, rows
+  "Fetch a seat" and "Cancel", 130 on cancel or leave) and headless refuses 78 naming
+  `ccy-teams seats add <team>`; a team served here is added unasked, as before. So that a launch
+  reaches that question at all (lts-agentic-ccy#61: the named team fell to v1's "no team called"
+  and its create wizard), `system.Resolve` takes a team the host_vars declare `served_by` as
+  teamchat (`Sources.Served`, wired as `teamServed`). #61's wider ask (never the wizard for any
+  unknown name) is not this plan's; it stays on that issue.
 
 ### Phase 3: recovery
 
