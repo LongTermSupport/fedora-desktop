@@ -107,20 +107,25 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
   `ccy-teams` uses), through `sessclose.CompactAll`; the others are neither compacted nor listed.
   The seat host seat starts it after its team-mates there have answered (D2, in the verb's
   instruction); the command itself only compacts.
-- [ ] ⬜ **Task 3.2**: LXC seats on the machine: the same step through `lxc-attach`, as
-  `shutdown`'s v2 LXC resolver does.
-- [ ] ⬜ **Task 3.3**: `ccy-teams wind-down <team>` and `ccy-teams shutdown <team>` for a v2 team
+- [ ] ⬜ **Task 3.2** (waits for Plan 00282 Task 2.1): LXC seats on the machine: the same step
+  through `lxc-attach`, as `shutdown`'s v2 LXC resolver does. Task 3.1's `--team` reaches the
+  sessions on ccy's tmux of this machine only; an LXC seat's session is inside its container, so
+  it is not compacted until this task lands. Task 1.4's split gives 00282 the machine-local reuse
+  of `resolveV2Host` and `resolveV2Lxc`, so building it here as well would replace the refusal
+  twice; it is left for that plan's owner to settle.
+- [ ] ⬜ **Task 3.3** (waits for Plan 00282 Task 2.1, as 3.2): `ccy-teams wind-down <team>` and `ccy-teams shutdown <team>` for a v2 team
   become the owner's local entry to the same flow (replacing the v1 refusal), and say which
   machines they did not reach. This is where the one report is built (moved from Task 2.3): it
   prints per seat clean and compacted, clean but not compacted (and why), not clean (what is
   left), no answer, or offline, from the answers and TIMEOUT notices the room holds and the
   machine-local result of Task 3.1.
-- [ ] ⬜ **Task 3.4**: Shut down: the same step with `/exit` after the compact (`sessclose.Close`),
-  record kept (D5).
+- [ ] ⬜ **Task 3.4** (stopped: needs D5): Shut down: the same step with `/exit` after the
+  compact (`sessclose.Close`), record kept (D5). Not built until the owner decides whether a
+  shut-down keeps the restore record.
 
 ### Phase 4: crons, idle state and wake (needs D4)
 
-- [ ] ⬜ **Task 4.1**: Cancelling crons survives the compact and the next session start: a
+- [ ] ⬜ **Task 4.1** (stopped: needs D4, upstream-or-project choice): Cancelling crons survives the compact and the next session start: a
   wound-down state that the cron assertor reads. Built where D4 decides (project handler, or an
   upstream hooks-daemon issue).
 - [ ] ⬜ **Task 4.2**: What ends the state (a human message, a coordinator ping) and what a seat
@@ -132,11 +137,23 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
   the procedure; the member skill carries the fixed wind-down checklist (crons, commit, push,
   journal, plan updates) and what an answer takes as its reference. The skills change again when
   the machine-local step's trigger (D2) is built out.
-- [ ] ⬜ **Task 5.2**: `docs/` and `ccy-teams`/`ccy-sessions` help; the changelog and version bump
-  the CCY rules require for each ccy file touched.
+- [ ] ⬜ **Task 5.2** (for what is built: done): `docs/ccy.md` describes `ccy-sessions wind-down --team`, the protocol document's tables carry the verbs and the limit, and each ccy change has
+  its changelog entry and version bump. The rest follows the tasks still open.
 - [ ] ⬜ **Task 5.3**: Acceptance on a real two-machine team: a wind-down reaches the seat on the
   second machine; a shut-down ends it and a restore brings it back. Run by a host agent through
   `meta-deploy.bash` where it needs the host.
+
+## Where the build stopped
+
+Built and tested: the two verbs, their limit and authority sentences, the protocol document's
+rows, the skills' procedure, and `ccy-sessions wind-down --team` (Phases 2 and 3.1, Tasks 5.1 and
+5.2 for these). Stopped, with the reason each:
+
+- Task 3.4 (shut-down's exit) needs D5; Phase 4 (crons stay off) needs D4. Both are the owner's.
+- Tasks 3.2 and 3.3 reuse Plan 00282's Task 2.1 resolvers and wait for that plan's owner (Task 1.4).
+- Task 1.1 to 1.3 (probes: a machine-local component, bare-terminal sessions, the cron assertor)
+  are facts to establish on a real machine and are not built unattended.
+- Task 5.3 (acceptance on a real two-machine team) needs the host and the laptop.
 
 ## Open decisions for the owner
 

@@ -664,7 +664,7 @@ under two names, deployed by `play-basic-configs.yml`.
 
 ### Winding the sessions down before a planned reboot
 
-`ccy-sessions wind-down [--wait SECONDS]` compacts every live recorded session while its
+`ccy-sessions wind-down [--wait SECONDS] [--team TEAM]` compacts every live recorded session while its
 prompt cache is still warm, so the restore after the reboot resumes each on a small summary
 instead of reading its whole context cold (issue #290). For each session it waits for a
 running turn to finish (it never interrupts one), gives an idle box a short settle so a
@@ -681,6 +681,11 @@ self-update cycle runs it after its warnings and reboots when it returns
 ([configuration.md](configuration.md#unattended-server-self-update)). The per-session step is
 `sessclose`'s `Compact`, the same compaction `ccy --stop` and ccy-teams shutdown use, without
 the `/exit`.
+
+`--team TEAM` limits it to the live sessions whose record joins a seat of that teamchat team, and
+lists only those. It is the machine's half of a team wind-down: the team's coordinator sends
+`teamchat ping wind-down`, each seat tidies up and answers, and then this command compacts the
+seats on its machine.
 
 ---
 
