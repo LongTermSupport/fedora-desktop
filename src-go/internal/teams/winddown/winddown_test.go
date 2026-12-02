@@ -1,6 +1,7 @@
 package winddown
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -412,5 +413,22 @@ func TestAV2TeamIsRefusedByWhatItIs(t *testing.T) {
 		t.Fatalf("exit %d", got)
 	}
 	m.errHas(t, "ERROR: ops is a v2 (teamchat) team, and this acts on agent-bus (v1) teams only; "+
-		"ccy-teams shutdown ops closes its LXC seats' sessions.")
+		"ccy-teams shutdown ops closes its LXC seats' sessions, and ccy-sessions wind-down winds down this machine's sessions.")
+}
+
+// A machine that only runs some of a v2 team's seats has no status directory for it, only session
+// records that join the team: the team is still not "no team on this machine" (lts-agentic-ccy#65),
+// and the verb that cannot act on it says what reaches it.
+func TestASeatsOnlyV2TeamIsRefusedAsV2NotAsNoTeam(t *testing.T) {
+	m := newMachine(t)
+	teamtest.MustWrite(t, filepath.Join(m.Root, "home/.local/state/ccy/sessions/ccy-seatsonly"),
+		"ccy-session-record 1\nname=ccy-seatsonly\ndir="+m.Checkout()+"\nlauncher=/x/ccy\nprefix=ccy\nrestore=yes\narg=--teams\narg=1@"+teamtest.V2Team+"\n")
+	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d", got)
+	}
+	m.errHas(t, "ERROR: ops is a v2 (teamchat) team")
+	m.errHas(t, "ccy-sessions wind-down")
+	if strings.Contains(m.ErrOut.String(), "there is no team") {
+		t.Fatalf("the team was said not to exist: %s", m.ErrOut.String())
+	}
 }

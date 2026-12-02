@@ -173,11 +173,12 @@ func (c *Collector) Collect(ctx context.Context) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(s.Teams) == 0 && len(s.V2Teams) == 0 {
-		return s, nil
-	}
 	if err := c.collectSessions(ctx, s); err != nil {
 		return nil, err
+	}
+	c.addSeatsOnlyTeams(s)
+	if len(s.Teams) == 0 && len(s.V2Teams) == 0 {
+		return s, nil
 	}
 	r := c.read(ctx, s)
 	seats := c.seatsRead(s, r)
