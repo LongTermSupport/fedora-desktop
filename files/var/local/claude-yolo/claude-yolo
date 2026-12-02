@@ -186,9 +186,9 @@ if [[ "$1" = "--build-lock" || "$1" = "--read-launch-config" || "$1" = "--check-
     "$1" = "--check-network" || "$1" = "--claude-versions" || "$1" = "--list-containers" ||
     "$1" = "--stop-containers" || "$1" = "--remove-network" || "$1" = "--stop" || "$1" = "--secret-screen" ||
     "$1" = "--token-usage" ]]; then
-    ccy_front_advice="$CCY_SELF_FRONT_HELP"
-    [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ] || ccy_front_advice="Run it without CCY_LEGACY."
-    print_error "ccy $1 is answered by the Go front, $SCRIPT_DIR/claude-yolo. $ccy_front_advice"
+    ccy_front_advice="but $SCRIPT_DIR/claude-yolo is this bash launcher itself. $CCY_SELF_FRONT_HELP"
+    [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ] || ccy_front_advice="$SCRIPT_DIR/claude-yolo; run it without CCY_LEGACY."
+    print_error "ccy $1 is answered by the Go front, $ccy_front_advice"
     exit 1
 fi
 

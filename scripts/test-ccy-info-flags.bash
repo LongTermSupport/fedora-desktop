@@ -223,6 +223,7 @@ for flag in --read-launch-config --claude-versions --check-network; do
     run_bounded "$flag"
     check "[bash] ccy $flag exits 1 at once (not 124, the timeout)" "1" "$RC"
     check "[bash] ccy $flag says the Go front answers it" "yes" "$(says "ccy $flag is answered by the Go front" "$ERR")"
+    check "[bash] ccy $flag says the launcher is not that front" "yes" "$(says "claude-yolo is this bash launcher itself" "$ERR")"
     check "[bash] ccy $flag says how to run ccy, not CCY_LEGACY" "yes no" \
         "$(says "Run ccy through the Go front" "$ERR") $(says "CCY_LEGACY" "$ERR")"
 done
