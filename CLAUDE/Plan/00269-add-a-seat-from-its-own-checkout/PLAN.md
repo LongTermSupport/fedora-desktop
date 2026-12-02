@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phase 2 and Task 3.1 done; Task 3.2 next; open: decision 3.1-a, member list's last login is null)
+**Status**: In Progress (Phase 2 and Task 3.1 done; Task 3.2 in progress, its classification built; open: decision 3.1-a, member list's last login is null)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -246,6 +246,13 @@ document. The local-team path uses the same, so the choice has one home on the s
   last sign-in, and must not say "never signed in" for a null.
 - [ ] ⬜ **Task 3.2**: the lost-seat classification and the owner's question (D4), test first over a
   fake roster and the fake pools of two checkouts; a seat another checkout holds is never offered.
+  In progress. Done: the classification (`seatadd/lost.go`): `enrolledListed` reads `member list`'s document (refusing another version, team, prefix or a handle outside it) and
+  `lostHere` keeps the enrolled handles no checkout's pool on this machine holds. A seat a
+  session holds keeps its pool record (`PoolSeat.Held`), so the pools alone say what this
+  machine holds; an unreadable pool is an error, never "none held". Decision: a seat being placed
+  (its claim directory) is held, never offered for reissue. Left: the `Lister` seam
+  (`SSHIssuer` sending `list`, `SudoIssuer` running `member list`), S31's question and S33's
+  headless refusal in `Add` and `NewSeat`, and review items (2) and (3) below (S28's words).
 - [ ] ⬜ **Task 3.3**: the reissue run: `member serve`'s `reissue` over the route, placed; the old
   pool record, if any, quarantined by `Place` as today.
 
@@ -335,3 +342,5 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
   served entry instead of refusing it, for Task 4.1 or a fix of Task 2.2.
 - Task 3.1: `teamchat-admin member list` (`admin/memberlist.go`), read from the roster file;
   `member serve`'s `list` runs it, carry-gated. Open: decision 3.1-a (`last_login_ms` is null).
+- Task 3.2, first part: S30's classification (`seatadd.enrolledListed`, `seatadd.lostHere`) over
+  every checkout's pool on this machine.
