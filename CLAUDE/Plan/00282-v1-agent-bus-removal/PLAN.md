@@ -147,6 +147,18 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   team, move it, change its role, repair it (the picker's add gets the v2 pool chooser; move is
   add then remove). Asked for on 2026-12-02; regression R41 of 2026-11-25.
   - Acceptance: each line acts on a v2 session; none answers "not built".
+  - Built (add, move, repair): a v2 team's menu has Add a running session (the seat comes from
+    the team's pool; no seat or role is asked); a v2 session's menu has Add to a team, Move and
+    Repair, over the v2 teams only; `session move` on a v2 session is the v2 add, then the v2
+    remove (a failed add changes nothing, a failed remove says to run the same move again);
+    `session repair` on a v2 session is a check that its keeper holds every seat, not a restart.
+  - Skipped, owned by Task 2.4: changing a role (`--role`, `--demote-current`, `session role`,
+    `move --coordinator`) stays a named refusal, and the picker offers no Change role line for a
+    v2 session, because the route is `teamchat-admin role apply` and `member set`.
+  - Skipped, needs a real machine: whether a v2 keeper can stop while its session lives is
+    unverified (RESEARCH-sweep.md row 13), so repair reports and names the way on (relaunch the
+    session) and starts nothing. If a real run shows a keeper can die alone, repair gets a restart.
+  - Not ticked: the role line of the goal is not built, so the task stays open until 2.4 lands.
 - [ ] ⬜ **Task 2.3** \[Port 2\]: `ccy-teams restart <team>` on a v2 team; the in-place restart
   stops reading the v1 membership generation (`restart/jobs.go:229-239`).
   - Acceptance: every v2 seat restarts and resumes its conversation.

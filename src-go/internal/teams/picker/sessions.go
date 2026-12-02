@@ -147,18 +147,29 @@ func (r *run) sessionChoices(s hot.Session) []sessionChoice {
 	return cs
 }
 
-// teamchatChoices is what can be done to a running teamchat (v2) session (register R51): what
-// is built for one (R41), its removal from each team as `session remove` (no coordinator
-// question: v2 refuses --coordinator, and the role stays with the member), and Attach. The
-// picker's add asks agent-bus (v1) seats, so adding it names the command that does it.
+// teamchatChoices is what can be done to a running teamchat (v2) session (register R51, Plan
+// 00282 Task 2.2): its add to a v2 team (the seat comes from the team's pool), its move to
+// another v2 team (an add, then a remove), Attach, a check that its keeper holds its seats
+// (repair), and its removal from each team as `session remove` (no coordinator question: v2
+// refuses --coordinator, and the role stays with the member). Changing its role is not offered:
+// it is built over teamchat-admin (Plan 00282 Task 2.4).
 func (r *run) teamchatChoices(s hot.Session) []sessionChoice {
 	var cs []sessionChoice
 	if s.Controllable {
-		why := teamchatAdd(s)
-		cs = append(cs, sessionChoice{unavailable("Add to a team", why), func(ctx context.Context) (flow.Result, error) { return r.p.Kit.Refuse(ctx, why+".") }})
+		cs = append(cs, sessionChoice{"Add to a team", func(ctx context.Context) (flow.Result, error) { return r.addToTeam(ctx, s) }})
+		for _, c := range s.Teams {
+			line := "Move to another team"
+			if len(s.Teams) > 1 {
+				line = "Move from " + c.Team + " to another team"
+			}
+			cs = append(cs, sessionChoice{line, func(ctx context.Context) (flow.Result, error) { return r.moveTeams(ctx, s, c) }})
+		}
 	}
 	cs = append(cs, sessionChoice{unavailable("Attach", r.sessionRefusal(s.Name)), func(ctx context.Context) (flow.Result, error) { return r.p.Seats.AttachSession(ctx, r.snap, s.Name) }})
 	if s.Controllable {
+		cs = append(cs, sessionChoice{"Repair (check that its keeper holds its seats)", func(ctx context.Context) (flow.Result, error) {
+			return r.session(ctx, []string{"repair", s.Name})
+		}})
 		for _, c := range s.Teams {
 			cs = append(cs, sessionChoice{"Remove from " + c.Team, func(ctx context.Context) (flow.Result, error) {
 				return r.session(ctx, []string{"remove", s.Name, c.Team})
@@ -166,11 +177,6 @@ func (r *run) teamchatChoices(s hot.Session) []sessionChoice {
 		}
 	}
 	return cs
-}
-
-// teamchatAdd is how a running teamchat (v2) session is added to a team.
-func teamchatAdd(s hot.Session) string {
-	return s.Name + " runs on teamchat (v2): ccy-teams session add " + s.Name + " <team> adds it to one"
 }
 
 // sessionMenu is Enter on a session: what can be done to it, in words. Leaving does nothing.
@@ -261,6 +267,9 @@ func (r *run) addToTeam(ctx context.Context, s hot.Session) (flow.Result, error)
 	if !ok {
 		return res, err
 	}
+	if s.V2 {
+		return r.session(ctx, []string{"add", s.Name, team.value})
+	}
 	return r.addSeatAndRole(ctx, s, team.value, h, "session "+s.Name+" · team "+team.value)
 }
 
@@ -315,12 +324,18 @@ func (r *run) addInRole(ctx context.Context, s hot.Session, team string, seat op
 // teamOptions is every team, each refused when s cannot join it now; leaving is left out.
 func (r *run) teamOptions(s hot.Session, leaving string) []option {
 	var opts []option
-	for _, team := range r.snap.Teams {
+	teams := r.snap.Teams
+	if s.V2 {
+		teams = r.snap.V2Teams
+	}
+	for _, team := range teams {
 		if team == leaving {
 			continue
 		}
 		o := option{line: r.teamLine(team), value: team}
-		if seat, in := cellOf(s, team); in {
+		if seat, in := cellOf(s, team); in && s.V2 {
+			o.refused = alreadyInV2(s, seat)
+		} else if in {
 			o.refused = r.alreadyIn(s, seat)
 		} else {
 			o.refused = r.cannotBeJoined(team)
@@ -332,6 +347,9 @@ func (r *run) teamOptions(s hot.Session, leaving string) []option {
 
 // cannotBeJoined is why nothing can join team now (not installed, homeserver down), or "".
 func (r *run) cannotBeJoined(team string) string {
+	if r.isV2Team(team) {
+		return "" // `session add` reads a v2 team's seat pool and homeserver itself
+	}
 	if !r.snap.Loaded[team] {
 		return team + " is not installed: ccy-teams apply " + team + " builds it."
 	}
@@ -407,10 +425,17 @@ func (r *run) removeFromTeam(ctx context.Context, s hot.Session, cell hot.Cell) 
 // moveTeams is `session move` out of the team from: the team it joins, and a coordinator's role.
 func (r *run) moveTeams(ctx context.Context, s hot.Session, from hot.Cell) (flow.Result, error) {
 	h := sessionHeading(s, "Move from "+from.Team)
-	to, res, ok, err := r.ask(ctx, h.About("session "+s.Name+" · "+r.seatLabel(s.Checkout, from)+" in team "+from.Team),
+	where := r.seatLabel(s.Checkout, from)
+	if s.V2 {
+		where = "seat " + from.Seat
+	}
+	to, res, ok, err := r.ask(ctx, h.About("session "+s.Name+" · "+where+" in team "+from.Team),
 		"Move "+s.Name+" from "+from.Team+" to which team?", r.teamOptions(s, from.Team))
 	if !ok {
 		return res, err
+	}
+	if s.V2 {
+		return r.session(ctx, []string{"move", s.Name, from.Team, to.value})
 	}
 	coordinator, res, ok, err := r.askCoordinator(ctx, s, from, h.About("session "+s.Name+" · from team "+from.Team+" to team "+to.value))
 	if !ok {

@@ -2,7 +2,6 @@ package hot
 
 import (
 	"errors"
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -131,8 +130,8 @@ func TestAV2SessionWithAnOlderEmptyV1MembershipIsV2(t *testing.T) {
 	if code := r.run(t, "list"); code != term.ExitOK || strings.Contains(r.Out.String(), "unguarded") {
 		t.Fatalf("list: exit %d: %q", code, r.Out.String())
 	}
-	if code := r.run(t, "repair", session, "--yes"); code != exitConfig ||
-		!strings.Contains(r.ErrOut.String(), fmt.Sprintf(v2VerbNotBuilt, "repair")) || r.Fake.Called("podman exec -d abc123 pingbus seat keep") {
+	if code := r.run(t, "repair", session, "--yes"); code != term.ExitOK ||
+		!strings.Contains(r.ErrOut.String(), "every seat of "+session+" is held by its keeper") || r.Fake.Called("podman exec -d abc123 pingbus seat keep") {
 		t.Fatalf("repair: exit %d:\n%s", code, r.ErrOut.String())
 	}
 }

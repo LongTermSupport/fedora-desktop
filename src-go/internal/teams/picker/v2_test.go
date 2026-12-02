@@ -36,7 +36,8 @@ func TestAV2TeamsRowOffersOnlyWhatReachesIt(t *testing.T) {
 		}
 	}
 	want := []string{
-		"Compact every session of " + teamtest.V2Team + " (stays open)", helpLabel,
+		"Compact every session of " + teamtest.V2Team + " (stays open)",
+		"Add a running session to " + teamtest.V2Team, helpLabel,
 		"Close every session of " + teamtest.V2Team + " (compact, then exit)",
 	}
 	if got := h.labels(r, team); !slices.Equal(got, want) {

@@ -28,7 +28,7 @@ type TeamchatSeats interface {
 // The refusals of what is not built for a v2 session yet (register R41): each names teamchat
 // and the way on, so none reads as v1's "launched without the kit".
 const (
-	v2VerbNotBuilt   = "'session %s' is not built for a teamchat (v2) session yet; add and remove are (a move is an add, then a remove)"
+	v2VerbNotBuilt   = "'session %s' is not built for a teamchat (v2) session yet; add, remove, move and repair are"
 	v2RoleNotBuilt   = "--role and --demote-current are not built for a teamchat (v2) session's add yet: add it, then set the role in ccy-teams (Enter on the member)"
 	v2RemoveNotBuilt = "--park and --coordinator are not built for a teamchat (v2) session's remove yet: the member stays in the team with its role; park or hand over the role in ccy-teams"
 )
@@ -75,8 +75,64 @@ func (x *Hot) changeV2(ctx context.Context, t *target, r request) term.ExitCode 
 		return x.refuseV2(t, v2RemoveNotBuilt)
 	case r.verb == verbRemove:
 		return x.removeV2(ctx, t, r)
+	case r.verb == verbMove && r.coordinator != "":
+		return x.refuseV2(t, v2RemoveNotBuilt)
+	case r.verb == verbMove:
+		return x.moveV2(ctx, t, r)
+	case r.verb == verbRepair:
+		return x.repairV2(t)
 	}
 	return x.refuseV2(t, fmt.Sprintf(v2VerbNotBuilt, r.verb))
+}
+
+// moveV2 is H24 for a v2 session: the add to the new team, then the remove from the old one. A
+// failed add leaves the old team untouched; a failed remove leaves the session in both, and the
+// same move again finishes it (each half is idempotent).
+func (x *Hot) moveV2(ctx context.Context, t *target, r request) term.ExitCode {
+	if !slices.ContainsFunc(t.v2.Desired().Seats, func(s state.DesiredSeat) bool { return s.Team.String() == r.team }) {
+		return x.usageError(t.session + " is not in " + r.team + ": nothing was changed.")
+	}
+	add := r
+	add.team, add.seat = r.to, r.toSeat
+	add.role, add.demoteCurrent = "", false
+	if code := x.addV2(ctx, t, add); code != term.ExitOK {
+		x.say("Not moved: " + t.session + " is still in " + r.team + ", and nothing else was changed.")
+		return code
+	}
+	if code := x.removeV2(ctx, t, r); code != term.ExitOK {
+		x.say(t.session + " is in " + r.to + ", and the move out of " + r.team + " is not finished: run the same move again to finish it.")
+		return code
+	}
+	x.say(fmt.Sprintf(movedText, t.session, r.to, r.team))
+	return term.ExitOK
+}
+
+// repairV2 is H10 for a v2 session: a v2 keeper is the session's own parent process, so there is
+// none to start again. It checks that the keeper holds every seat of the session (HotSeats.Applied)
+// and, for one it does not, says which and that the session is relaunched.
+func (x *Hot) repairV2(t *target) term.ExitCode {
+	var failed []string
+	for _, s := range t.v2.Desired().Seats {
+		team := s.Team.String()
+		held, why, err := t.v2.Applied(team, s.Seat)
+		switch {
+		case err != nil:
+			failed = append(failed, fmt.Sprintf("seat %s of %s could not be checked: %v", s.Seat, team, err))
+		case !held:
+			failed = append(failed, fmt.Sprintf("seat %s of %s is not held: %s", s.Seat, team, why))
+		}
+	}
+	if len(failed) == 0 {
+		x.mark(markSkip, "keeper: holds every seat")
+		x.say("Nothing to do: every seat of " + t.session + " is held by its keeper.")
+		return term.ExitOK
+	}
+	for _, f := range failed {
+		x.step(markFailed, stepKeeper, f)
+	}
+	x.say("A teamchat (v2) session's keeper is the session's own process and is not started again from outside: " +
+		"end " + t.session + " and relaunch it from ccy; its record replays its seats.")
+	return term.ExitFailure
 }
 
 func (x *Hot) refuseV2(t *target, why string) term.ExitCode {
