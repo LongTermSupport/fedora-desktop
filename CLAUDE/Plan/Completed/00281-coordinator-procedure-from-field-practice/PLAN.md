@@ -1,6 +1,6 @@
 # Plan 00281: coordinator procedure from field practice
 
-**Status**: In Progress (Phase 2 in review)
+**Status**: Complete (2026-12-02: the skill is on F44 and fedora-desktop's layer passed review)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
