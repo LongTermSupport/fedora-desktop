@@ -657,9 +657,23 @@ for tool in podman ssh ssh-add; do
     chmod 755 "$stub_bin/$tool"
 done
 
+# The launcher runs as play-claude-yolo.yml installs it: the Go front, built here, as
+# claude-yolo, this checkout's launcher beside it as claude-yolo.bash, and its lib/. Run by its
+# source path, its sibling claude-yolo would be the launcher itself, which refuses to ask itself
+# its first question (issue #478). The same front reads the saved launch choices below.
+mkdir -p "$work/front" "$work/front-fails"
+front_build=$(go -C "$REPO_ROOT/src-go" build -trimpath -buildvcs=false -o "$work/front/claude-yolo" ./cmd/claude-yolo 2>&1)
+check "the Go front builds" "" "$front_build"
+cp -r "$LIB_DIR" "$work/front/lib"
+cp "$LAUNCHER" "$work/front/claude-yolo.bash"
+INSTALLED_LAUNCHER="$work/front/claude-yolo.bash"
+check "the installed launcher's sibling claude-yolo is the front, not itself" "no" \
+    "$([ "$work/front/claude-yolo" -ef "$INSTALLED_LAUNCHER" ] && echo yes || echo no)"
+
 RC=0
-# run_ccy <with-bus|teams-only|no-bus> <args...>: the launcher in the throwaway repository,
-# stderr in ccy.err, its exit code in RC. teams-only has ccy-teams but no agent-bus.
+# run_ccy <with-bus|teams-only|no-bus> <args...>: the installed launcher in the throwaway
+# repository, stderr in ccy.err, its exit code in RC (124 if it ran past the timeout, as a
+# launch that asks itself would). teams-only has ccy-teams but no agent-bus.
 run_ccy() {
     local path="$stub_bin:/usr/bin:/bin"
     [ "$1" = with-bus ] && path="$bus_bin:$path"
@@ -670,7 +684,7 @@ run_ccy() {
     RC=0
     (cd "$repo" && env HOME="$home" PATH="$path" CCY_CONTAINER_ENGINE=podman TERM=dumb XDG_RUNTIME_DIR="$work/run" \
         GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        bash "$LAUNCHER" "$@" </dev/null >"$work/ccy.out" 2>"$work/ccy.err") || RC=$?
+        timeout -k 5 60 bash "$INSTALLED_LAUNCHER" "$@" </dev/null >"$work/ccy.out" 2>"$work/ccy.err") || RC=$?
 }
 nothing_ran() {
     if [ "$(bus_calls)" = none ] && ! grep -q '^podman run\|^ssh' "$work/tools.log"; then echo yes; else echo no; fi
@@ -761,11 +775,8 @@ check "the Quick Launch block was found" "yes" "$(has 'if load_launch_config; th
 proj="$work/proj"
 mkdir -p "$proj/.claude/ccy"
 # The saved file is read by the Go front beside the launcher (--read-launch-config, F16): the
-# real one, built here, in QUICK_FRONT_DIR (a case may point it at a stand-in).
-mkdir -p "$work/front" "$work/front-fails"
+# real one, built above, in QUICK_FRONT_DIR (a case may point it at a stand-in).
 export QUICK_FRONT_DIR="$work/front"
-front_build=$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false -o "$work/front/claude-yolo" ./cmd/claude-yolo 2>&1)
-check "the Go front builds" "" "$front_build"
 # A front that cannot read the file, as for a permissions or read error (which root, running
 # this suite in ccy, cannot be given on a regular file).
 printf '#!/bin/bash\necho "ccy: cannot read the saved launch configuration %s: permission denied" >&2\nexit 1\n' \

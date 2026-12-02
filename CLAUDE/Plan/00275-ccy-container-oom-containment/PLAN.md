@@ -62,7 +62,10 @@ alone (Q5). The full design, with the evidence cited by `file:line`, is
   (ccy 3.124.130): its hand list of the front's questions missed `--checkout-file`, and it
   still counted the Dockerfile calls with the directory argument that commit dropped. The check
   now reads every flag call as a question and counts the calls as they are. Report:
-  `subagent-reports/261202-selfcall-fix.md`.
+  `subagent-reports/261202-selfcall-fix.md`. Two suites the guard broke are fixed in ccy
+  3.124.170: `test-ccy-teams.bash` runs the launcher as installed (the built front beside
+  `claude-yolo.bash`), and the three newly refused flags are in the replay drop lists. Report:
+  `subagent-reports/261202-guard-regressions.md`.
 
 ### Phase 1: Facts
 

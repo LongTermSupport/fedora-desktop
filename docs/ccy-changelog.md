@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.170 — container 2.84.141
+
+- `--checkout-file`, `--checkout-files` and `--env-local-copy`, which the launcher refuses as
+  the Go front's own flags since 3.124.167, are in the session registry's drop list (bash and
+  Go), so every flag the launcher parses has a replay decision (issue #478).
+- `scripts/test-ccy-teams.bash` runs the launcher as `play-claude-yolo.yml` installs it, the Go
+  front as `claude-yolo` and the launcher beside it as `claude-yolo.bash`, under a timeout. By
+  its source path the launcher asks itself, which since 3.124.121 started a fork chain and
+  since 3.124.167 is refused.
+
 ## 3.124.169 — container 2.84.141
 
 - `teamchat permalink '<id>'` prints the `matrix.to` link of a message the member holds a
