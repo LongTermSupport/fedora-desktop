@@ -33,7 +33,10 @@ import (
 // filter (a diff or merge driver is reached by none: no verb prints a diff or merges content),
 // and for those checkedRun reads the config first and refuses one that names such a program.
 // That read is a check, so a container writing the config between it and git's own read is
-// not closed for filters; it is the one residual (Plan 00266 review 2, S3), and project rule
+// not closed for filters; it is a residual (Plan 00266 review 2, S3). The second is the same
+// race for https: an http.<url>.* key outranks every command-scope value (git ranks the longer
+// URL match first), so checkedRemote's refusal of one (mitmHTTPKey) is a read before git's own
+// (Plan 00266 review 5, owner question 3, open to the owner). Project rule
 // project_git_unhardened holds that every verb able to reach one goes through the check.
 //
 // The system and global config are the host's own files and are read as they are.
@@ -92,7 +95,13 @@ var hardening = [][2]string{
 	{"http.sslVerify", "true"},
 	{"http.proxy", ""},
 	{"http.curloptResolve", ""},
+	// git ranks remote.<name>.proxy above http.proxy; origin's is pinned here (and to the host's
+	// own http.proxy by hostHTTP), any other remote's is refused by checkedRemote (mitmHTTPKey).
+	{originProxy, ""},
 }
+
+// originProxy is the proxy key of the remote every verb here names.
+const originProxy = "remote.origin.proxy"
 
 // hostHTTPKeys are the plain http keys whose host value (system or global) is named again after
 // hardening's own: the host's choice of these stands, the checkout's does not.
@@ -104,6 +113,9 @@ func hostHTTP(entries []configEntry) [][2]string {
 	for _, e := range entries {
 		if slices.Contains(hostScopes, e.scope) && slices.Contains(hostHTTPKeys, strings.ToLower(e.key)) {
 			out = append(out, [2]string{e.key, e.value})
+			if strings.EqualFold(e.key, "http.proxy") {
+				out = append(out, [2]string{originProxy, e.value})
+			}
 		}
 	}
 	return out
@@ -115,10 +127,16 @@ func hostHTTP(entries []configEntry) [][2]string {
 // has no neutral value to set. checkedRemote refuses them.
 func mitmHTTPKey(key string) bool {
 	section, rest, ok := strings.Cut(strings.ToLower(key), ".")
-	if !ok || section != "http" {
+	if !ok {
 		return false
 	}
 	name := rest[strings.LastIndexByte(rest, '.')+1:]
+	if section == "remote" {
+		return rest != name && (name == "proxy" || name == "proxyauthmethod")
+	}
+	if section != "http" {
+		return false
+	}
 	if !slices.Contains(hostHTTPKeys, "http."+name) {
 		return false
 	}

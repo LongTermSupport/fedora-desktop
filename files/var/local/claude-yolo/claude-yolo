@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.202"  # Container 2.84.141: host git's trusted-remote gate judges where ssh really connects, and https is verified as the host says (gitx); the history is in docs/ccy-changelog.md.
+CCY_VERSION="3.124.213"  # Container 2.84.141: host git's https takes no proxy a checkout names for a remote (gitx); the history is in docs/ccy-changelog.md.
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the

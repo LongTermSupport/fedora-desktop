@@ -102,9 +102,13 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   [subagent-reports/261202-q3-trusted-remotes.md](subagent-reports/261202-q3-trusted-remotes.md).
   **Its review's fixes** (ccy 3.124.202): the gate judges where ssh really connects (the ssh
   command's own `-p`, `-l`, `-o HostName/Port/User`; `ssh.github.com:443` is `github.com`);
-  https runs verified, unproxied and unresolved unless the host's own config says otherwise, a
-  checkout's URL-scoped `http.*` or own CA refuses the fetch, and the `GIT_SSL_*`/curl-trace
-  variables are removed; a bad list trusts only the built-in remote, says so in every refusal
+  https runs verified, unproxied (`http.proxy` and `remote.origin.proxy` pinned) and unresolved
+  unless the host's own config says otherwise, a checkout's URL-scoped `http.*`, own CA or
+  `remote.<name>.proxy` refuses the fetch, and the `GIT_SSL_*`/curl-trace variables are removed.
+  **Open, for the owner:** that refusal is a read before git's own, so a container rewriting
+  `http.<url>.sslVerify` in between still wins (git ranks a longer URL match above every scope;
+  nothing at command scope outranks it), the same race as the filter residual; the alternative
+  is to give the host's https logins to no checkout a container mounts (ssh keys only); a bad list trusts only the built-in remote, says so in every refusal
   and failed fetch, and is never read by a verb that reaches no remote; the play derives the
   default list from `github_accounts` (users, organisations they administer, alias hosts) and
   asserts each `git_trusted_remotes` entry's form. Choices in the journal entry of this review.

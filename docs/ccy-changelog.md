@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.213 — container 2.84.141
+
+- gitx (Plan 00266 review 5, owner question 3, re-review): a checkout's `remote.<name>.proxy`,
+  which git ranks above `http.proxy`, no longer routes https: `remote.origin.proxy` is pinned
+  to the host's own `http.proxy` (or none), and any other remote's proxy refuses the fetch.
+
 ## 3.124.202 — container 2.84.141
 
 - gitx (Plan 00266 review 5, the trusted-remotes review): the ssh gate judges where ssh really

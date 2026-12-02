@@ -237,6 +237,22 @@ func TestRealGitEnvironmentProxyIgnored(t *testing.T) {
 	}
 }
 
+// H5, on real git: a checkout's remote.<name>.proxy (which git ranks above http.proxy for that
+// remote) carries no request through origin either.
+func TestRealGitRemoteProxyIgnored(t *testing.T) {
+	proxy, proxyHits := closingListener(t)
+	server, serverHits := closingListener(t)
+	t.Setenv("GIT_TERMINAL_PROMPT", "0")
+	r := realRepo(t, [2]string{"remote.origin.url", "https://" + server + "/o/r.git"}, [2]string{"remote.origin.proxy", "http://" + proxy})
+	c := command(r, untrusted, "ls-remote", uploadPackArg, "origin")
+	if _, err := (execx.OS{}).Run(context.Background(), c); err == nil {
+		t.Fatal("hardened ls-remote succeeded")
+	}
+	if len(proxyHits) != 0 || len(serverHits) != 1 {
+		t.Fatalf("hardened git reached the checkout's remote proxy %d times and the server %d, want 0 and 1", len(proxyHits), len(serverHits))
+	}
+}
+
 // closingListener is a local port that counts each connection and closes it at once.
 func closingListener(t *testing.T) (string, chan struct{}) {
 	t.Helper()

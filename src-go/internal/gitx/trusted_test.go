@@ -162,6 +162,8 @@ func TestCheckoutHTTPSettingRefusesTheFetch(t *testing.T) {
 		"http.https://*.example.com.curloptresolve": true,
 		"http.sslcainfo":                            true,
 		"http.sslcapath":                            true,
+		"remote.up.proxy":                           true,
+		"remote.origin.proxy":                       true,
 		"http.sslverify":                            false,
 		"http.proxy":                                false,
 		"http.postbuffer":                           false,
