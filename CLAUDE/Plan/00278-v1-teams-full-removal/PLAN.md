@@ -1,6 +1,6 @@
 # Plan 00278: v1 teams full removal
 
-**Status**: Not Started (queued behind #478, the launcher recursion fix)
+**Status**: In Progress (Phase 3 cancelled by the owner; the rest is queued behind #478, the launcher recursion fix)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -21,13 +21,16 @@ infrastructure repository, this repository and one client repository.
 
 This plan owns the removal end to end and tracks every step, including the steps other seats
 run (asked through that team's coordinator, or directly for the client repository's seat). It
-takes over Plan 00209 Task 6.5 ("removing v1"), which stays open there until this plan's proof
-passes.
+takes over Plan 00209 Task 6.5 ("removing v1"), cancelled there in its favour.
+
+The owner, 2 Dec 14:46Z (relayed verbatim by that team's coordinator), asked whether a second
+v1 history export is needed first: "drop it lets just wrap this up - time to move on". So there
+is no second export, and Plan 00178 Task 2.2 (the owner's read of the first) is cancelled.
 
 ## Goals
 
 - v2 needs nothing of v1: each of the four places it leans on v1 has a v2 replacement, live.
-- No laptop team, session or seat is on v1; the owner has read a second history export first.
+- No laptop team, session or seat is on v1.
 - No v1 software is installed or deployed anywhere, and no play of this repository installs it.
 - The retired v2 teams still running (three, on two bus guests) are stopped and their seats
   released.
@@ -58,11 +61,10 @@ passes.
   the v1 plugin (laptop and a dev VM), move to v2. Each is restarted only by resuming its recorded
   conversation; a session the owner has open is restarted by the owner, on their word.
 
-### Phase 3: the second export
+### Phase 3: the second export (cancelled)
 
-- [ ] ⬜ **Task 3.1**: Export the laptop's v1 teams again (Plan 00178's tool), just before removal.
-- [ ] ⬜ **Task 3.2**: The owner reads it (with Plan 00178 Task 2.2 and #299). No laptop v1 team
-  is removed before this.
+- [x] ❌ **Task 3.1**: Cancelled by the owner, 2 Dec 14:46Z ("drop it"): no second export.
+- [x] ❌ **Task 3.2**: Cancelled with Task 3.1: there is no export to read.
 
 ### Phase 4: remove the laptop's v1 teams
 
@@ -93,7 +95,6 @@ passes.
 
 - [ ] The five surveys, re-run, each find no v1 item and no retired team.
 - [ ] A fresh desktop converge installs no v1 software.
-- [ ] The owner has read the second export before the laptop teams were removed.
 
 ## Delivery & Milestones
 

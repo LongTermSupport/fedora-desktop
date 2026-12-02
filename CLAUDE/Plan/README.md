@@ -34,9 +34,9 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (steps sent; waiting on the issuing team and the owner). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live. After Plan 00277, before Plan 00278.
+- [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (declared; issue and the place script's change are the administering estate's). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live. After Plan 00277, before Plan 00278.
 
-- [00278-v1-teams-full-removal](00278-v1-teams-full-removal/) - Not Started (after #478). The owner's full removal of v1 (pingbus / agent-bus) teams everywhere: v2 stops needing v1 first, a second history export the owner reads, then the laptop's v1 teams, the v1 software and plays, and the retired v2 teams; proof is the five surveys finding nothing. Takes over Plan 00209 Task 6.5.
+- [00278-v1-teams-full-removal](00278-v1-teams-full-removal/) - In Progress (after #478; the second export cancelled by the owner). The owner's full removal of v1 (pingbus / agent-bus) teams everywhere: v2 stops needing v1 first, then the laptop's v1 teams, the v1 software and plays, and the retired v2 teams; proof is the five surveys finding nothing. Takes over Plan 00209 Task 6.5.
 
 - [00277-owner-lightning-team-account](00277-owner-lightning-team-account/) - In Progress (queued first in meta-deploy). Runs the team-admin checkout's `owner-lightning.bash` for the `fedora-desktop` team on the owner's laptop, so the owner gets a Lightning account for this repository's agent team; the run ends on the sign-in steps.
 
@@ -224,8 +224,6 @@ Use these Unicode icons in plan documents:
 
 - [00192-bash-line-in-the-sand-go-for-tooling](00192-bash-line-in-the-sand-go-for-tooling/) - In Progress (high priority). No more tooling in bash: the limits in `CLAUDE.md`, a Go gate with a ratchet allowlist, project DBF rules for `src-go/`, and the bash (then standalone Python) tools rewritten in Go, one feature branch per programme
 
-- [00178-agent-team-history-export](00178-agent-team-history-export/) - In Progress (before v1's retirement). Export each v1 team's room history to JSON and Markdown with a verifiable digest: `teamchat-admin migrate export` and `export-verify`
-
 - [00177-ccy-teams-human-friendly](00177-ccy-teams-human-friendly/) - In Progress; the host agent's re-tests are left. `ccy-teams` made human friendly: honest failures (a refused sudo is not "no teams"), an offer to create a team when there is none, clear prompts, colour
 
 - [00176-dash-to-dock-stays-up-over-windows-again](00176-dash-to-dock-stays-up-over-windows-again/) - Blocked on the owner (five observations at the screen). Dash to Dock stays up over Ptyxis again; the answers decide the fix.
@@ -403,6 +401,8 @@ Use these Unicode icons in plan documents:
 - [004-comprehensive-feature-documentation](004-comprehensive-feature-documentation/) - Dormant (owner to keep or cancel). User documentation for the major features.
 
 ## Completed Plans
+
+- [00178-agent-team-history-export](Completed/00178-agent-team-history-export/) - Exported and verified each v1 team's room history (JSON and Markdown with a digest: `teamchat-admin migrate export` and `export-verify`). The owner's read of it was cancelled with the second export, 2 Dec.
 
 - [00228-consumer-install-without-github](Completed/00228-consumer-install-without-github/) - `./run.bash --consumer` sets fedora-desktop up for a non-coder: no GitHub account, the public repo over HTTPS, only plays with `audience: all`, via a Go `consumer-install`; attended only. VM-accepted (consumer 20 of 20, fresh 16 of 16, server-fast 13 of 13 at be1611132). The launcher, the route to a developer box and Tasks 6.1-6.4 moved to Plan 00242.
 

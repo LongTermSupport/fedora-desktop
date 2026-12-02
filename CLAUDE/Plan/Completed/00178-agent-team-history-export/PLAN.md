@@ -1,6 +1,6 @@
 # Plan 00178: agent team history export
 
-**Status**: In Progress
+**Status**: Complete (2026-12-02; Task 2.2 cancelled by the owner)
 **Created**: 2026-10-13
 **Owner**: joseph
 **Priority**: High (it is the step before v1 is retired, Plan 00209 Task 6.5)
@@ -65,16 +65,16 @@ the admin token, and the event shapes.
   `export.bash` runs. Each absent but unpurged team is opened, exported, verified and closed
   again. Run through meta-deploy: four teams, all present, each exported and verified, none
   absent and unpurged; the admin's `/sync` was accepted.
-- [ ] ⬜ **Task 2.2**: The owner reads a `history.md` (root only, under
-  `/var/lib/teamchat-admin/_v1-export/`) and says whether it reads as the room's conversation,
-  and decides whether the human copy (`export.bash --human-copy`) is made by default.
+- [x] ❌ **Task 2.2**: Cancelled by the owner, 2 Dec, asked whether another export was needed
+  before v1's removal: "drop it lets just wrap this up - time to move on". The exports stay on
+  the host, verified; no owner read and no default human copy.
 
 ## Success Criteria
 
 - [x] Every v1 team still holding data has a record that `export-verify` passes. No token or
   password is in any file (held by the package's tests).
-- [ ] Its `history.md` reads as the room's conversation (the owner's read, Task 2.2).
-- [ ] Plan 00209 Task 6.5 can then purge v1 against verified exports.
+- [x] ❌ Its `history.md` reads as the room's conversation: cancelled with Task 2.2.
+- [x] v1 can be purged against verified exports (now Plan 00278's removal).
 
 ## Delivery & Milestones
 
