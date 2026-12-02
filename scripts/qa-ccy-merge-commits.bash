@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Judge every merge commit of RANGE by the pre-commit hook's ccy version gates, as if it were being
-# committed now (issue #311). A local hook can be skipped (--no-verify, a client with none); this
-# CI step cannot. Each merge is rebuilt in a shared clone: HEAD at its first parent, its own tree
-# checked out and staged, its second parent as MERGE_HEAD. This checkout's hook then runs there as
-# `pre-commit --ccy-version-only --protected-tip TIP` (the gates alone), TIP being the protected
-# line's tip before the merges: after a push the line holds both parents.
+# Judge the merge at the tip of RANGE by the pre-commit hook's ccy version gates, as if it were
+# being committed now (issue #311). A local hook can be skipped (--no-verify, a client with none);
+# this CI step cannot. Only the tip is judged (owner, issue #472): it is the merge that lands, and
+# its tree is judged against its parent on the protected line, so it holds whatever the merges
+# under it brought. A merge buried in a work branch is history no push can fix, and the range
+# check (qa-changed's ccy-version-bump, qa-ccy-version-bump.bash in a full run) judges the end
+# state of the whole range. The merge is rebuilt in a shared clone: HEAD at its first parent, its
+# own tree checked out and staged, its second parent as MERGE_HEAD. This checkout's hook then runs
+# there as `pre-commit --ccy-version-only --protected-tip TIP` (the gates alone), TIP being the
+# protected line's tip before the merge: after a push the line holds both parents.
 # Usage: qa-ccy-merge-commits.bash TIP RANGE   (run from the repository root)
-# Exit codes: 0 every merge passes, 1 a merge is refused, 2 cannot judge, 64 usage.
+# Exit codes: 0 the tip passes or is not a merge, 1 it is refused, 2 cannot judge, 64 usage.
 set -euo pipefail
 
 # in_clone <git args> — git in the scratch clone; a failure there cannot judge (exit 2), it is
@@ -28,12 +32,18 @@ if ! tip=$(git rev-parse -q --verify "$tip^{commit}"); then
     echo "ERROR: qa-ccy-merge-commits: the tip $1 is not a commit" >&2
     exit 2
 fi
-if ! merges=$(git rev-list --merges --reverse "$range"); then
+# --topo-order lists no commit before its children, so the first is the range's tip.
+if ! end=$(git rev-list --topo-order --max-count=1 "$range"); then
     echo "ERROR: qa-ccy-merge-commits: git cannot list $range" >&2
     exit 2
 fi
+merges=
+if [ -n "$end" ] && ! merges=$(git rev-list --no-walk --merges "$end"); then
+    echo "ERROR: qa-ccy-merge-commits: git cannot read the tip $end" >&2
+    exit 2
+fi
 if [ -z "$merges" ]; then
-    echo "qa-ccy-merge-commits: no merge commits in $range"
+    echo "qa-ccy-merge-commits: the tip of $range is not a merge commit"
     exit 0
 fi
 
