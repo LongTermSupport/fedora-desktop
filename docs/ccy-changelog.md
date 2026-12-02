@@ -23,7 +23,8 @@ Two version numbers move independently — see
   reference, an answer expected, like `halt`), a new limit `wind_down_ack_timeout_s` (default 1800,
   60 to 7200) that is their deadline, and a fixed authority sentence for each that names the
   tidy-up checklist (Plan 00283). The image is rebuilt once so every seat's teamchat accepts them.
-  Nothing sends them yet; the coordinator's verb comes with the next change.
+  The coordinator sends them with `teamchat ping wind-down --to ...`; the team-wide command that
+  also compacts each machine's seats comes with later changes.
 
 ## 3.124.263 — container 2.84.260
 

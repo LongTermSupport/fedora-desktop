@@ -149,9 +149,60 @@ func TestWindDownFailsWithNoRegistry(t *testing.T) {
 	}
 }
 
+// teamRecord writes a record whose launch joins the seat to the team, as a teamchat seat's does.
+func teamRecord(t *testing.T, h *harness, name, teams string) {
+	t.Helper()
+	store, err := registry.Locate(h.app.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := registry.Record{Name: name, Dir: "/srv/a", Launcher: "/x/ccy", Prefix: "ccy", Restore: true}
+	if teams != "" {
+		rec.Args = []string{"--teams", teams}
+	}
+	if err := store.Write(rec); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// --team limits the wind-down to the live sessions whose record joins a seat of that team; the
+// others are neither compacted nor listed.
+func TestWindDownTeamTakesOnlyThatTeamsSessions(t *testing.T) {
+	h, fake := windRig(t)
+	teamRecord(t, h, "ccy-a", "repo.1@myteam")
+	teamRecord(t, h, "ccy-b", "repo.2@other")
+	teamRecord(t, h, "ccy-c", "repo.3@other,repo.4@myteam")
+	teamRecord(t, h, "ccy-d", "")
+	teamRecord(t, h, "ccy-gone", "repo.5@myteam")
+	h.sessions("ccy-a 0 /srv/a", "ccy-b 0 /srv/a", "ccy-c 0 /srv/a", "ccy-d 0 /srv/a")
+	exitCodeIs(t, h.run("wind-down", "--team", "myteam"), term.ExitOK, h)
+	if !slices.Equal(fake.asked, []string{"ccy-a", "ccy-c"}) {
+		t.Fatalf("asked %v", fake.asked)
+	}
+	if h.stdout() != "ccy-a COMPACTED\nccy-c COMPACTED\n" {
+		t.Fatalf("stdout %q", h.stdout())
+	}
+	contains(t, "said", h.stderr(), "Winding down 2 session(s) of team myteam")
+}
+
+// A team none of whose seats is live here is nothing to do, and says so.
+func TestWindDownTeamWithNoLiveSeatOfItHere(t *testing.T) {
+	h, fake := windRig(t)
+	teamRecord(t, h, "ccy-a", "repo.1@other")
+	h.sessions("ccy-a 0 /srv/a")
+	exitCodeIs(t, h.run("wind-down", "--team", "myteam"), term.ExitOK, h)
+	if fake.calls != 0 || h.stdout() != "" {
+		t.Fatalf("calls %d stdout %q", fake.calls, h.stdout())
+	}
+	contains(t, "said", h.stderr(), "No live session of team myteam to wind down")
+}
+
 // A mistake in the arguments is a usage error, and nothing is looked at.
 func TestWindDownUsage(t *testing.T) {
 	for _, args := range [][]string{
+		{"wind-down", "--team"},
+		{"wind-down", "--team", "Not A Team"},
+		{"wind-down", "--team", "a", "--team", "b"},
 		{"wind-down", "--wait"},
 		{"wind-down", "--wait", "soon"},
 		{"wind-down", "--wait", "0"},

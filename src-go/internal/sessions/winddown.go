@@ -10,8 +10,9 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/discover"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 )
 
 // cmdWindDown names the subcommand that compacts every live session before a planned reboot.
@@ -24,28 +25,55 @@ const defaultWindDownWait = 600 * time.Second
 // maxWindDownWait is the longest --wait taken, a day.
 const maxWindDownWait = 86400
 
-// parseWindDown reads `wind-down [--wait SECONDS]`; a mistake is returned as its sentence.
-func parseWindDown(args []string) (time.Duration, string) {
-	wait := defaultWindDownWait
+// windDownArgs are what `wind-down [--wait SECONDS] [--team TEAM]` was given.
+type windDownArgs struct {
+	wait time.Duration
+	team string
+}
+
+// parseWindDown reads the wind-down's arguments; a mistake is returned as its sentence.
+func parseWindDown(args []string) (windDownArgs, string) {
+	got := windDownArgs{wait: defaultWindDownWait}
 	for i := 0; i < len(args); i++ {
-		if args[i] != "--wait" {
-			return 0, fmt.Sprintf("unknown wind-down option '%s'.", args[i])
-		}
 		value := ""
 		if i+1 < len(args) {
 			value = args[i+1]
 		}
-		secs, err := strconv.Atoi(value)
-		if !wholeSeconds.MatchString(value) || err != nil || secs < 1 {
-			return 0, fmt.Sprintf("--wait needs a whole number of seconds, at least 1; got '%s'.", value)
+		switch args[i] {
+		case "--wait":
+			secs, err := strconv.Atoi(value)
+			if !wholeSeconds.MatchString(value) || err != nil || secs < 1 {
+				return got, fmt.Sprintf("--wait needs a whole number of seconds, at least 1; got '%s'.", value)
+			}
+			if secs > maxWindDownWait {
+				return got, fmt.Sprintf("--wait takes at most %d seconds; got '%s'.", maxWindDownWait, value)
+			}
+			got.wait = time.Duration(secs) * time.Second
+		case "--team":
+			if _, err := paths.ParseTeamID(value); err != nil {
+				return got, fmt.Sprintf("--team needs a team name; got '%s'.", value)
+			}
+			if got.team != "" {
+				return got, "--team is given once."
+			}
+			got.team = value
+		default:
+			return got, fmt.Sprintf("unknown wind-down option '%s'.", args[i])
 		}
-		if secs > maxWindDownWait {
-			return 0, fmt.Sprintf("--wait takes at most %d seconds; got '%s'.", maxWindDownWait, value)
-		}
-		wait = time.Duration(secs) * time.Second
 		i++
 	}
-	return wait, ""
+	return got, ""
+}
+
+// joinsTeam is whether a record's launch joins a seat of the team: its --teams value names
+// "seat@team".
+func joinsTeam(rec registry.Record, team string) bool {
+	for ref := range strings.SplitSeq(discover.RecordTeams(rec), ",") {
+		if _, t, ok := strings.Cut(ref, "@"); ok && t == team {
+			return true
+		}
+	}
+	return false
 }
 
 // windDownSessions compacts every live recorded session before a planned reboot (fedora-desktop#290):
@@ -55,7 +83,7 @@ func parseWindDown(args []string) (time.Duration, string) {
 // "<name> NOT-FINISHED <why>", "<name> SKIPPED <why>" or "<name> FAILED <why>"; exit 0 unless a
 // session is NOT-FINISHED or FAILED.
 func (a *App) windDownSessions(ctx context.Context, args []string) term.ExitCode {
-	wait, problem := parseWindDown(args)
+	given, problem := parseWindDown(args)
 	if problem != "" {
 		return a.usageError(problem)
 	}
@@ -72,10 +100,14 @@ func (a *App) windDownSessions(ctx context.Context, args []string) term.ExitCode
 		return a.failed(err)
 	}
 	lines := make(map[string]string, len(live))
-	var names []string
+	var names, listed []string
 	for _, s := range live {
-		_, getErr := store.Get(s.Name)
+		rec, getErr := store.Get(s.Name)
 		switch {
+		case given.team != "" && getErr == nil && !joinsTeam(rec, given.team):
+			continue
+		case given.team != "" && errors.Is(getErr, registry.ErrNoRecord):
+			continue
 		case errors.Is(getErr, registry.ErrNoRecord):
 			lines[s.Name] = "SKIPPED no session record, so no restore brings it back"
 		case getErr != nil:
@@ -83,22 +115,31 @@ func (a *App) windDownSessions(ctx context.Context, args []string) term.ExitCode
 		default:
 			names = append(names, s.Name)
 		}
+		listed = append(listed, s.Name)
+	}
+	if given.team != "" && len(listed) == 0 {
+		a.sayf("No live session of team %s to wind down.\n", given.team)
+		return term.ExitOK
 	}
 	if len(names) > 0 {
-		a.sayf("Winding down %d session(s): each finishes its turn, then compacts, within %s.\n", len(names), sessclose.Seconds(wait))
-		for _, r := range a.WindDown.CompactAll(ctx, names, a.Now().Add(wait)) {
+		of := ""
+		if given.team != "" {
+			of = " of team " + given.team
+		}
+		a.sayf("Winding down %d session(s)%s: each finishes its turn, then compacts, within %s.\n", len(names), of, sessclose.Seconds(given.wait))
+		for _, r := range a.WindDown.CompactAll(ctx, names, a.Now().Add(given.wait)) {
 			lines[r.Name] = windDownLine(r)
 		}
 	}
-	return a.reportWindDown(live, lines)
+	return a.reportWindDown(listed, lines)
 }
 
-// reportWindDown prints one line per live session, in the server's order, and is the exit.
-func (a *App) reportWindDown(live []tmuxccy.Session, lines map[string]string) term.ExitCode {
+// reportWindDown prints one line per listed session, in the server's order, and is the exit.
+func (a *App) reportWindDown(listed []string, lines map[string]string) term.ExitCode {
 	short := 0
-	for _, s := range live {
-		line := lines[s.Name]
-		a.out(s.Name + " " + line + "\n")
+	for _, name := range listed {
+		line := lines[name]
+		a.out(name + " " + line + "\n")
 		if windDownShort(line) {
 			short++
 		}

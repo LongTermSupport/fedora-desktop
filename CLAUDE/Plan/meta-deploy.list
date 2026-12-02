@@ -174,7 +174,8 @@ playbooks/imports/play-claude-code-consumer.yml
 # session in a checkout with no supervisor is no longer taken for a supervised one. The image is
 # unchanged.
 # Plan 00283 (ccy 3.124.264, container 2.84.261): the image is rebuilt once so every seat's
-# teamchat knows the closed verbs wind-down and shut-down and their limit.
+# teamchat knows the closed verbs wind-down and shut-down and their limit. The host's and the LXC
+# members' teamchat take the same code with the play-teamchat.yml run queued below.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC

@@ -1,6 +1,6 @@
 # Plan 00283: v2 team wind down and shutdown
 
-**Status**: Not Started (design drafted; D1-D3 decided by the coordinator, D4-D7 open for the owner)
+**Status**: In Progress (Phase 2 built; Phase 3 under way; D1-D3 decided by the coordinator, D4-D7 open for the owner)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -84,7 +84,10 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
 - [x] ✅ **Task 2.1** (also in the protocol document's 8.1 and 11.1 tables): the new closed verbs `wind-down` and `shut-down` in
   `tc/proto`'s verb table (coordinator-only, no reference, answer expected), the new limit
   `wind_down_ack_timeout_s` (default 1800, bounds 60 to 7200) and each verb's fixed authority
-  sentence, tests first. The mirrored tables in `internal/bus/seat/member.go` and
+  sentence, tests first. Addressing "every member" needed no new rule: a ping goes to the
+  addressable (non-parked) coordinators and workers it names, as any ping does, and a test sends
+  both verbs through the engine. A wind-down ping is coalesced like any non-halt ping (only
+  `halt` skips the window); it is not urgent. The mirrored tables in `internal/bus/seat/member.go` and
   `internal/pingbus/statusline/member.go` are v1's own limit set (they carry `wait_timeout_s`,
   which v2 has not), so they gain nothing.
 - [x] ✅ **Task 2.2**: The receiving side: the PING envelope's authority sentence for each verb
@@ -99,14 +102,19 @@ they have answered. Shut down is the same flow ending in `/exit` instead of idle
 
 ### Phase 3: the machine-local step (needs D2, D3)
 
-- [ ] ⬜ **Task 3.1**: `ccy-sessions wind-down --team <team>`: the machine's compact limited to the
-  seats the seat store says belong to the team (the holdings `shutdown` already reads), run once
-  the team's seats on this machine have answered. Reuse `sessclose.CompactAll`.
+- [x] ✅ **Task 3.1**: `ccy-sessions wind-down --team <team>`: the machine's compact limited to
+  the live sessions whose record's `--teams` joins a seat of the team (the same reading
+  `ccy-teams` uses), through `sessclose.CompactAll`; the others are neither compacted nor listed.
+  The seat host seat starts it after its team-mates there have answered (D2, in the verb's
+  instruction); the command itself only compacts.
 - [ ] ⬜ **Task 3.2**: LXC seats on the machine: the same step through `lxc-attach`, as
   `shutdown`'s v2 LXC resolver does.
 - [ ] ⬜ **Task 3.3**: `ccy-teams wind-down <team>` and `ccy-teams shutdown <team>` for a v2 team
   become the owner's local entry to the same flow (replacing the v1 refusal), and say which
-  machines they did not reach.
+  machines they did not reach. This is where the one report is built (moved from Task 2.3): it
+  prints per seat clean and compacted, clean but not compacted (and why), not clean (what is
+  left), no answer, or offline, from the answers and TIMEOUT notices the room holds and the
+  machine-local result of Task 3.1.
 - [ ] ⬜ **Task 3.4**: Shut down: the same step with `/exit` after the compact (`sessclose.Close`),
   record kept (D5).
 
@@ -179,4 +187,6 @@ winds down a seat on another machine.
 
 ## Delivery & Milestones
 
-- Plan drafted and fact-checked; no code.
+- Plan drafted and fact-checked.
+- Phase 2 (verbs, limit, authority sentences, doc tables): built and reviewed.
+- Phase 3: Task 3.1 built; 3.2 to 3.4 next.

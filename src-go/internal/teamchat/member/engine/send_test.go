@@ -526,6 +526,21 @@ func TestN3dD11TheForgeResults(t *testing.T) {
 	}
 }
 
+// A coordinator's wind-down and shut-down go to every member named, with no reference to check.
+func TestAWindDownPingIsPostedToEveryMemberNamed(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	f := w.sending(ops)
+	f.notices.set(coordinatorRoster(ops))
+	calls := w.forge.count()
+	for _, verb := range []string{"wind-down", "shut-down"} {
+		posted(t, w.ping(&ops, verb, nil, "repo.2", "repo.3"))
+	}
+	if w.forge.count() != calls {
+		t.Error("a ping with no reference was forge-checked")
+	}
+}
+
 // endingForge is a check that runs until its request's own deadline ends, which end does.
 type endingForge struct{ end context.CancelFunc }
 
