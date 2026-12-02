@@ -60,9 +60,10 @@ func TestMakeCoordinatorWhenTheTeamHasNone(t *testing.T) {
 	if got, want := setRoleCalls(h), []string{seatOne + " " + toCoordinator}; !slices.Equal(got, want) {
 		t.Fatalf("set-role %q, want %q", got, want)
 	}
-	if !strings.Contains(h.HeaderOf(0), "alpha has no coordinator. Make "+seatOne+" its coordinator?") ||
-		!strings.Contains(h.HeaderOf(0), seatOne+" will be copied on what workers tell humans") ||
-		!strings.Contains(strings.Join(h.Script.FzfArgs[0], " "), "Make "+seatOne+" the coordinator of alpha?") {
+	// The question is wrapped to the window: it is read with its line breaks as spaces.
+	if q := teamtest.Flat(h.HeaderOf(0)); !strings.Contains(q, "alpha has no coordinator. Make "+seatOne+" its coordinator?") ||
+		!strings.Contains(q, seatOne+" will be copied on what workers tell humans") ||
+		!strings.Contains(teamtest.Flat(strings.Join(h.Script.FzfArgs[0], " ")), "Make "+seatOne+" the coordinator of alpha?") {
 		t.Fatalf("question %q args %q", h.HeaderOf(0), h.Script.FzfArgs[0])
 	}
 }
@@ -80,8 +81,8 @@ func TestMakeCoordinatorNamesTheHolderAndDemotesItFirst(t *testing.T) {
 	}
 	takeover := "alpha's coordinator is " + seatTwo + " (whether it is running is not known here). A team has one coordinator. " +
 		"Remove " + seatTwo + " as coordinator and make " + seatOne + " the coordinator instead?"
-	args := strings.Join(h.Script.FzfArgs[0], " ")
-	if !strings.Contains(h.HeaderOf(0), takeover) || !strings.Contains(args, "Replace "+seatTwo+" as coordinator of alpha?") ||
+	args := teamtest.Flat(strings.Join(h.Script.FzfArgs[0], " "))
+	if !strings.Contains(teamtest.Flat(h.HeaderOf(0)), takeover) || !strings.Contains(args, "Replace "+seatTwo+" as coordinator of alpha?") ||
 		!strings.Contains(args, "--bind=start:last") {
 		t.Fatalf("question %q args %q", h.HeaderOf(0), args)
 	}
@@ -94,7 +95,7 @@ func TestTheTakeoverSaysWhetherTheCoordinatorRuns(t *testing.T) {
 	if _, err := h.s.ChangeRole(context.Background(), "alpha", seatOne, true, running); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(h.HeaderOf(0), "alpha's coordinator is "+seatTwo+" (running).") {
+	if !strings.Contains(teamtest.Flat(h.HeaderOf(0)), "alpha's coordinator is "+seatTwo+" (running).") {
 		t.Fatalf("question %q", h.HeaderOf(0))
 	}
 }
@@ -149,8 +150,8 @@ func TestStopBeingCoordinator(t *testing.T) {
 	if got, want := setRoleCalls(h), []string{seatOne + " " + worker}; !slices.Equal(got, want) {
 		t.Fatalf("set-role %q, want %q", got, want)
 	}
-	if !strings.Contains(h.HeaderOf(0), "alpha will have no coordinator") ||
-		!strings.Contains(strings.Join(h.Script.FzfArgs[0], " "), "Stop "+seatOne+" being the coordinator of alpha?") {
+	if !strings.Contains(teamtest.Flat(h.HeaderOf(0)), "alpha will have no coordinator") ||
+		!strings.Contains(teamtest.Flat(strings.Join(h.Script.FzfArgs[0], " ")), "Stop "+seatOne+" being the coordinator of alpha?") {
 		t.Fatalf("question %q args %q", h.HeaderOf(0), h.Script.FzfArgs[0])
 	}
 }

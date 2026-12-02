@@ -496,7 +496,7 @@ func TestParkAMemberNeedsSudoThenParks(t *testing.T) {
 	if err != nil || res != flow.Done || !h.Fake.Called(teamtest.SudoBus+"park-member alpha proj.box+role.lxc") {
 		t.Fatalf("%v %v %v", res, err, h.Fake.Calls())
 	}
-	if !strings.Contains(h.HeaderOf(0), "Its token is revoked; its account, role and room are kept.") {
+	if !strings.Contains(teamtest.Flat(h.HeaderOf(0)), "Its token is revoked; its account, role and room are kept.") {
 		t.Fatalf("header %q", h.HeaderOf(0))
 	}
 }

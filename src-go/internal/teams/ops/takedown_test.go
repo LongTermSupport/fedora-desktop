@@ -783,7 +783,8 @@ func TestRestoreConfirmYes(t *testing.T) {
 		"Restore backup 2 of alpha? Its homeserver stops, and every message and change since that backup is lost.",
 		"--bind=start:last",
 	} {
-		if !strings.Contains(fzf, s) {
+		// The question is wrapped to the window, so it is also read with its line breaks as spaces.
+		if !strings.Contains(fzf, s) && !strings.Contains(strings.Join(strings.Fields(fzf), " "), s) {
 			t.Errorf("fzf argv missing %q: %s", s, fzf)
 		}
 	}

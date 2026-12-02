@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.210 (F44) — container 2.84.102
+
+- The F44 landing of 3.124.98 and 3.124.96 together; no change of its own.
+
 ## 3.124.98 (F44) — container 2.84.102
 
 - Run by its source path (not through the Go front), the bash launcher's sibling
@@ -26,6 +30,18 @@ Two version numbers move independently — see
   itself, and its refusal of a front flag, run that way, says how to run ccy instead of
   "without CCY_LEGACY". `--token-usage` joins that refusal, so it no longer names the
   installed path whichever launcher was run (issue #478).
+
+## 3.124.96 — container 2.84.102
+
+- ccy-sessions: the picker shows each session as a card of one fact a line (its name; attach
+  state, CPU and directory; each team it is in and its role there, `team-x: coordinator`;
+  network, token and SSH key), wrapped to the window, so nothing is cut with fzf's `··` however
+  long the name or narrow the terminal. The help lines, a session's menu and the End, Close and
+  Take over questions wrap the same way (#485). The teams come from the shared running-session
+  lookup `ccy-teams session list` reads (an agent-bus session's membership, a teamchat session's
+  desired.json, the newer where both are left, none for a launch without the bus), so both show
+  the same teams and roles. They are not read from the file `teamchat status` reads: that lives
+  in the container's private `/tmp`, which the host cannot read. No image change.
 
 ## 3.124.93 — container 2.84.102
 

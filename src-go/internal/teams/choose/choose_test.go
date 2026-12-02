@@ -150,7 +150,7 @@ func TestMakeCoordinatorNamesTheHolderWhoBecomesAWorker(t *testing.T) {
 	}
 	takeover := "alpha's coordinator is " + handleDev + " (running). A team has one coordinator. Remove " + handleDev +
 		" as coordinator and make " + handleOne + " the coordinator instead?"
-	if !strings.Contains(h.HeaderOf(0), takeover) || !strings.Contains(strings.Join(h.Script.FzfArgs[0], " "), "--bind=start:last") {
+	if !strings.Contains(teamtest.Flat(h.HeaderOf(0)), takeover) || !strings.Contains(strings.Join(h.Script.FzfArgs[0], " "), "--bind=start:last") {
 		t.Fatalf("the confirmation is not the takeover, defaulting to no: %q", h.HeaderOf(0))
 	}
 	if !h.Fake.Called(setRole+handleDev+" --role=worker") || !h.Fake.Called(setRole+handleOne+" --role=coordinator") {
