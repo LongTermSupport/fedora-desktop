@@ -166,7 +166,7 @@ A session launched on teamchat (v2) teams is changed through its desired members
 pool seat of the checkout (the one given, or the lowest free one; ccy-teams seats add <team> makes
 a new one) and waits for the session's keeper to hold it; remove writes the member's farewell
 (it posts its own goodbye and stays in the team) and releases the seat; move is an add, then a
-remove; repair checks that its keeper holds every seat (the keeper is the session's own process:
+remove, under one question; repair checks that its keeper holds every seat (the keeper is the session's own process:
 a seat not held means relaunching the session). --role, --demote-current, --park, --coordinator
 and role are not built for one yet, and say so. list shows one with
 its teams, seats and duties, and a state read from its keeper's report of each seat; a cc

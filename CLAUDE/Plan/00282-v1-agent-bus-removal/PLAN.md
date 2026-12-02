@@ -158,6 +158,12 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   - Skipped, needs a real machine: whether a v2 keeper can stop while its session lives is
     unverified (RESEARCH-sweep.md row 13), so repair reports and names the way on (relaunch the
     session) and starts nothing. If a real run shows a keeper can die alone, repair gets a restart.
+  - Review fixes: a move (v1 and v2, one class) asks ONE question for the whole move, and
+    neither half asks again, so a "no" cannot be taken for a finished half; a v2 move whose old
+    seat is left but not released says the seat sweep releases it (a rerun would refuse); `move --coordinator` on v2 has its own refusal naming `teamchat-admin`; `session repair` on a v2
+    session with no seats says there are none to check.
+  - Known gap: the picker's `cannotBeJoined` returns "" for a v2 team, so a v2 team whose
+    homeserver is down is refused only by `session add` itself, not before the session list.
   - Not ticked: the role line of the goal is not built, so the task stays open until 2.4 lands.
 - [ ] ⬜ **Task 2.3** \[Port 2\]: `ccy-teams restart <team>` on a v2 team; the in-place restart
   stops reading the v1 membership generation (`restart/jobs.go:229-239`).

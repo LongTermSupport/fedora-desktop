@@ -841,11 +841,13 @@ used: the join says so on stderr, and the session keeps the model it was launche
 `repair` work on a running ccy session launched on teamchat: add takes the seat from the team's
 pool and writes the next generation of the session's desired membership, which its keeper
 follows; remove writes the generation without the seat, the member says goodbye, and the seat
-is released; move is an add to the new team, then a remove from the old one (a failed add
-changes nothing, and a failed remove leaves the session in both, so the same move again
-finishes it); repair is a check, not a restart: a v2 keeper is the session's own process, so
-repair says whether the keeper holds every seat and, for one it does not, names it and says to
-end the session and relaunch it from ccy. The picker offers the same: a v2 team's menu has Add
+is released; move is an add to the new team, then a remove from the old one, under one question
+for the whole move (answering no changes nothing; a failed add changes nothing; a failed
+remove leaves the session in both, so the same move again finishes it; a seat left but not
+released is released by the seat sweep, and the move is not run again); repair is a check, not
+a restart: a v2 keeper is the session's own process, so repair says whether the keeper holds
+every seat (or that there are no seats to check) and, for one it does not, names it and says to
+end the session and relaunch it from ccy. `move --coordinator` is refused naming `teamchat-admin`. The picker offers the same: a v2 team's menu has Add
 a running session to it, and a v2 session's menu has Add to a team, Move, Repair and Remove
 (the v2 teams only; no seat or role is asked). `role`, `add --role`/`--demote-current` and
 `remove --park`/`--coordinator`, and `move --coordinator`, are refused naming teamchat until

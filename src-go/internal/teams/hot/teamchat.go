@@ -28,9 +28,11 @@ type TeamchatSeats interface {
 // The refusals of what is not built for a v2 session yet (register R41): each names teamchat
 // and the way on, so none reads as v1's "launched without the kit".
 const (
-	v2VerbNotBuilt   = "'session %s' is not built for a teamchat (v2) session yet; add, remove, move and repair are"
-	v2RoleNotBuilt   = "--role and --demote-current are not built for a teamchat (v2) session's add yet: add it, then set the role in ccy-teams (Enter on the member)"
-	v2RemoveNotBuilt = "--park and --coordinator are not built for a teamchat (v2) session's remove yet: the member stays in the team with its role; park or hand over the role in ccy-teams"
+	v2VerbNotBuilt = "'session %s' is not built for a teamchat (v2) session yet; add, remove, move and repair are"
+	v2RoleNotBuilt = "--role and --demote-current are not built for a teamchat (v2) session's add yet: add it, then set the role in ccy-teams (Enter on the member)"
+	// v2MoveCoordinatorNotBuilt: a move's remove half cannot hand a role over; teamchat-admin does.
+	v2MoveCoordinatorNotBuilt = "--coordinator is not built for a teamchat (v2) session's move yet: move it, and set or hand over the coordinator role with teamchat-admin (role apply, member set) before or after"
+	v2RemoveNotBuilt          = "--park and --coordinator are not built for a teamchat (v2) session's remove yet: the member stays in the team with its role; park or hand over the role in ccy-teams"
 )
 
 // v2CCNotBuilt refuses a cc session on teamchat: it has no v1 membership to find it by, and hot
@@ -76,7 +78,7 @@ func (x *Hot) changeV2(ctx context.Context, t *target, r request) term.ExitCode 
 	case r.verb == verbRemove:
 		return x.removeV2(ctx, t, r)
 	case r.verb == verbMove && r.coordinator != "":
-		return x.refuseV2(t, v2RemoveNotBuilt)
+		return x.refuseV2(t, v2MoveCoordinatorNotBuilt)
 	case r.verb == verbMove:
 		return x.moveV2(ctx, t, r)
 	case r.verb == verbRepair:
@@ -92,6 +94,12 @@ func (x *Hot) moveV2(ctx context.Context, t *target, r request) term.ExitCode {
 	if !slices.ContainsFunc(t.v2.Desired().Seats, func(s state.DesiredSeat) bool { return s.Team.String() == r.team }) {
 		return x.usageError(t.session + " is not in " + r.team + ": nothing was changed.")
 	}
+	if code, proceed := x.confirm(ctx, moveQuestion(t.session, r.team, r.to), r.yes); !proceed {
+		return code
+	}
+	// The one question is answered, so neither half asks: a half's own "no" is exit 0, which
+	// this function could not tell from a finished half.
+	r.yes = true
 	add := r
 	add.team, add.seat = r.to, r.toSeat
 	add.role, add.demoteCurrent = "", false
@@ -99,9 +107,14 @@ func (x *Hot) moveV2(ctx context.Context, t *target, r request) term.ExitCode {
 		x.say("Not moved: " + t.session + " is still in " + r.team + ", and nothing else was changed.")
 		return code
 	}
-	if code := x.removeV2(ctx, t, r); code != term.ExitOK {
+	removed := x.removeSeatV2(ctx, t, r)
+	switch {
+	case removed.code != term.ExitOK && removed.left:
+		x.say(t.session + " is in " + r.to + " and no longer in " + r.team + "; the old seat is not released yet (above): the seat sweep releases it once the session's keeper lets it go.")
+		return removed.code
+	case removed.code != term.ExitOK:
 		x.say(t.session + " is in " + r.to + ", and the move out of " + r.team + " is not finished: run the same move again to finish it.")
-		return code
+		return removed.code
 	}
 	x.say(fmt.Sprintf(movedText, t.session, r.to, r.team))
 	return term.ExitOK
@@ -112,6 +125,11 @@ func (x *Hot) moveV2(ctx context.Context, t *target, r request) term.ExitCode {
 // and, for one it does not, says which and that the session is relaunched.
 func (x *Hot) repairV2(t *target) term.ExitCode {
 	var failed []string
+	if len(t.v2.Desired().Seats) == 0 {
+		x.mark(markSkip, "keeper: no seats")
+		x.say("Nothing to do: " + t.session + " is in no team, so there are no seats to check.")
+		return term.ExitOK
+	}
 	for _, s := range t.v2.Desired().Seats {
 		team := s.Team.String()
 		held, why, err := t.v2.Applied(team, s.Seat)
@@ -248,41 +266,54 @@ func (x *Hot) restoreRecordV2(t *target, before []state.DesiredSeat) {
 // released farewell (the member posts its own goodbye and stays in the team, A 7.4), then the
 // seat released once the keeper lets it go.
 func (x *Hot) removeV2(ctx context.Context, t *target, r request) term.ExitCode {
+	return x.removeSeatV2(ctx, t, r).code
+}
+
+// removal is how a v2 remove ended: its exit code, and whether the session is out of the team (its
+// generation without the seat is written), so a failure after that is not finished by running the
+// remove again.
+type removal struct {
+	code term.ExitCode
+	left bool
+}
+
+// removeSeatV2 is removeV2, with how far it got.
+func (x *Hot) removeSeatV2(ctx context.Context, t *target, r request) removal {
 	before := t.v2.Desired().Seats
 	i := slices.IndexFunc(before, func(s state.DesiredSeat) bool { return s.Team.String() == r.team })
 	if i < 0 {
 		x.mark(markSkip, "team "+r.team+": "+t.session+" is not in it")
 		x.say("Nothing to do: " + t.session + " is not in " + r.team + ".")
-		return term.ExitOK
+		return removal{code: term.ExitOK}
 	}
 	seatPart := before[i].Seat
 	question := fmt.Sprintf("Remove %s from %s (seat %s)? Its member says goodbye and stays in the team.", t.session, r.team, seatPart)
 	if code, proceed := x.confirm(ctx, question, r.yes); !proceed {
-		return code
+		return removal{code: code}
 	}
 	if err := x.writeRecord(t, v1Seats(slices.Delete(slices.Clone(before), i, i+1)), ""); err != nil {
-		return term.ExitFailure
+		return removal{code: term.ExitFailure}
 	}
 	if _, err := t.v2.Leave(r.team); err != nil {
 		x.step(markFailed, stepMembership, err.Error())
 		x.restoreRecordV2(t, before)
-		return term.ExitFailure
+		return removal{code: term.ExitFailure}
 	}
 	x.step(markDone, stepMembership, fmt.Sprintf(withNote, fmt.Sprintf(generationWritten, t.v2.Desired().Generation), "farewell "+r.team+"/"+seatPart))
 	released, err := t.v2.Release(ctx, r.team)
 	if err != nil {
 		x.mark(markFailed, "session: seat "+seatPart+" not released: "+err.Error()+
 			"; the seat sweep releases it once the session's keeper lets it go")
-		return seatCode(err)
+		return removal{code: seatCode(err), left: true}
 	}
 	if !released {
 		x.mark(markSkip, "session: seat "+seatPart+": "+notHeld(r.team, t.session))
 		x.say("Removed. " + t.session + " is no longer in " + r.team + ".")
-		return term.ExitOK
+		return removal{code: term.ExitOK, left: true}
 	}
 	x.step(markDone, stepSession, "seat "+seatPart+" released")
 	x.say("Removed. " + t.session + " is no longer in " + r.team + "; seat " + seatPart + " is free.")
-	return term.ExitOK
+	return removal{code: term.ExitOK, left: true}
 }
 
 // notHeld says a release found no seat of team held for the session in the seat store.
