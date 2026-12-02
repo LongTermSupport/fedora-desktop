@@ -266,6 +266,7 @@ the topic file that owns the fact — never a copy.
 ## CLAUDE/ Topic Files Index
 
 Each of these is the single source of truth for its subject. Follow the row you need.
+A team's coordinator reads [Coordinator.md](CLAUDE/Coordinator.md) after the `teamchat:coordinator` skill.
 
 | File                                                        | Content                                                                         |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -289,6 +290,7 @@ Each of these is the single source of truth for its subject. Follow the row you 
 | [Worktree.md](CLAUDE/Worktree.md)                           | Git worktree discipline (extends `CLAUDE/core/Worktree.core.md`)                |
 | [DocumentationStrategy.md](CLAUDE/DocumentationStrategy.md) | Doc-tree roles (extends `CLAUDE/core/DocumentationStrategy.core.md`)            |
 | [AgentNotes.md](CLAUDE/AgentNotes.md)                       | Working practices and project gotchas (feedback + project knowledge)            |
+| [Coordinator.md](CLAUDE/Coordinator.md)                     | A team coordinator's project layer: the owner, seats, where work goes, briefs   |
 | [AgentMailbox.md](CLAUDE/AgentMailbox.md)                   | Dormant ccy ⇄ desktop-agent file mailbox: protocol, watcher, teardown           |
 | [SessionModes.md](CLAUDE/SessionModes.md)                   | Session modes (awaiting-human, focus, goal-blocked); extends the daemon's core  |
 | [Release.md](CLAUDE/Release.md)                             | Release tags `44.x.y`: agents never tag; the release command's rules            |

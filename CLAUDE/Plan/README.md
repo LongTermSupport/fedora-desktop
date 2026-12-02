@@ -34,8 +34,6 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00281-coordinator-procedure-from-field-practice](00281-coordinator-procedure-from-field-practice/) - In Progress (Tasks 1.1-1.3 done; review, CI and F44 next). The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, generic and checked by that coordinator; fedora-desktop gets its own coordinator layer.
-
 - [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (issued; the place entry is queued in meta-deploy; the owner's run and start are next). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live.
 
 - [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (queued in meta-deploy; the host run is next). Builds upstream Lightning main at a commit with the thread-freeze fix and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build, until a Flathub release carries the fix.
@@ -397,6 +395,8 @@ Use these Unicode icons in plan documents:
 - [004-comprehensive-feature-documentation](004-comprehensive-feature-documentation/) - Dormant (owner to keep or cancel). User documentation for the major features.
 
 ## Completed Plans
+
+- [00281-coordinator-procedure-from-field-practice](Completed/00281-coordinator-procedure-from-field-practice/) - The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, made generic and checked by that coordinator, and fedora-desktop gets its own coordinator layer, `CLAUDE/Coordinator.md`, which `CLAUDE.md` points a coordinator at.
 
 - [00277-owner-lightning-team-account](Completed/00277-owner-lightning-team-account/) - The owner's Lightning account for this repository's agent team, `fedora-desktop`, from one meta-deploy run: it finds the team-admin checkout, runs its bus-CA play's first pass and `owner-lightning.bash`, and hands the sign-in steps to meta-deploy's summary. The owner signed in on 2 Dec.
 
