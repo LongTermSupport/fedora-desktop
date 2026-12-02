@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.171 — container 2.84.141
+
+- The launcher is back under its bash-limits record, which 3.124.167-168 (issue #478) had
+  passed: the version-bump warning and the `--headless` without `--prompt` usage are each one
+  `printf`, with the same output byte for byte.
+
 ## 3.124.170 — container 2.84.141
 
 - `--checkout-file`, `--checkout-files` and `--env-local-copy`, which the launcher refuses as

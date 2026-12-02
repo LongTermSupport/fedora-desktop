@@ -73,11 +73,15 @@ active plan scripts only read it with grep or awk, or use the deployed front.
 Every check green except:
 
 - `go`: go-qa cannot install ast-grep on arm64 (#426), an environment failure.
-- `bash-limits`: the launcher is past its allowlist record (2703 > 2693 code lines, 2636 >
-  2628 statements). The gate fails identically on clean HEAD 6cf30b86e: #478's 3.124.167/168
-  grew it, and this change adds no launcher code line (a one-line growth of
-  `session-registry.bash` was folded back). Left to the coordinator: cutting it touches the
-  guard lines `selfcall_test.go` anchors on.
+- `bash-limits`: the launcher was past its allowlist record (2703 > 2693 code lines, 2636 >
+  2628 statements), identically on clean HEAD 6cf30b86e: #478's 3.124.167/168 grew it. Cut in
+  ccy 3.124.171 (the coordinator's call, as #478's own breach) without touching the guard or
+  its messages, which `selfcall_test.go` pins: the version-bump warning in
+  `load_launch_config` (ten statements) and the `--headless` usage (six echo lines) are one
+  `printf` each, the same bytes. The launcher measures 2692 lines and 2623 statements, and
+  the record was tightened down by `qa-bash-limits.bash --update`. The usage text is held
+  byte for byte by difftest's `usage-headless-no-prompt` golden, the warning by
+  test-ccy-teams' version-bump case.
 - `test-ccy-env-local-dist` (1 failed) and `test-ccy-teams-command` (69 failed): the same
   checks fail on clean HEAD, causes above.
 
