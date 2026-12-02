@@ -30,17 +30,6 @@ func TestMemberServeRunsTheAddAndTheReissue(t *testing.T) {
 	}
 }
 
-// The list op is in the request's schema now and answered by Task 3.1's member list; until
-// then a valid list request fails 1, naming what is missing, and prints nothing.
-func TestMemberServeListWaitsForMemberList(t *testing.T) {
-	w := newWorld(t)
-	w.applied(t)
-	out := w.verb(`{"v":1,"op":"list","team":"alpha","prefix":"myrepo+host.host"}`, "member", "serve")
-	if out.code != term.ExitFailure || out.stdout != "" || !strings.Contains(out.stderr, "member list") {
-		t.Fatalf("serve list: %+v", out)
-	}
-}
-
 // SPEC-seat-add S16: every malformed request, and any argument, is 64 before any work: one
 // line naming the fault, nothing on stdout, nothing issued.
 func TestMemberServeRefusesAllButTheThreeRequests(t *testing.T) {

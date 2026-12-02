@@ -34,6 +34,9 @@ var serveKeys = map[string][]string{
 // serveVerbOps are the member verbs serve's add and reissue run.
 var serveVerbOps = map[string]string{serveOpAdd: apply.OpMemberAdd, serveOpReissue: apply.OpMemberReissue}
 
+// serveVerbNames are the verb table's names of what each op runs, which the carry gate judges.
+var serveVerbNames = map[string]string{serveOpAdd: "member add", serveOpReissue: "member reissue", serveOpList: "member list"}
+
 // serveTypes are the member types member serve reaches: a pool seat's, never an LXC member's.
 var serveTypes = []string{"podman", "host"}
 
@@ -60,11 +63,16 @@ func memberServe(ctx context.Context, e Env, args []string) term.ExitCode {
 	if err != nil {
 		return fail(e.Stderr, term.ExitUsage, "member serve refused its request: "+err.Error())
 	}
-	if op == serveOpList {
-		return fail(e.Stderr, term.ExitFailure, "member serve's list needs member list, which this build does not have yet (Plan 00269 Task 3.1)")
+	// Run judged the carry gate on serve's own arguments, which name no team: the verb it runs
+	// is judged here, on its arguments, as Run would judge it typed by name.
+	if err := carryGate(e, serveVerbNames[op], verbArgs); err != nil {
+		return failWith(e, err)
 	}
 	inner := e
 	inner.Stdin = strings.NewReader("")
+	if op == serveOpList {
+		return memberList(ctx, inner, verbArgs)
+	}
 	return memberVerb(serveVerbOps[op])(ctx, inner, verbArgs)
 }
 

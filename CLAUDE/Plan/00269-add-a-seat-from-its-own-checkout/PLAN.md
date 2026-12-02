@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phase 2 done; Phase 3, Task 3.1, next; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
+**Status**: In Progress (Phase 2 and Task 3.1 done; Task 3.2 next; open: decision 3.1-a, member list's last login is null)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -230,8 +230,20 @@ document. The local-team path uses the same, so the choice has one home on the s
 
 ### Phase 3: recovery
 
-- [ ] ⬜ **Task 3.1**: `teamchat-admin member list --team --prefix` (D4), read-only, test first, and
+- [x] ✅ **Task 3.1**: `teamchat-admin member list --team --prefix` (D4), read-only, test first, and
   `member serve`'s `list`.
+  Done: root reads the team's roster file itself, owner-checked, as `restore` and `team seal`
+  do (no team lock, no child, nothing written), and answers each handle under the prefix with
+  its `state`. Decision: an enrolled handle's `enrolled_ms` is the roster's `since_ms`: the add's
+  time, or for a member parked and returned the park's (a return and a reissue leave it); any
+  other state's is null. `member serve` judges the carry gate on the verb it runs, as typed by name.
+  **Open (decision 3.1-a):** `last_login_ms` is always null. It needs the account's devices'
+  `last_seen_ts` from the homeserver's admin API, which only the `teamchat-ctl` child reaches
+  (it holds the admin token); the view's watch already reads those devices, but carrying the
+  time to root means a new field on the child's `team.view` member answer (shared with the
+  status record's `members` through `status.Member`) or a new child op. That widens the child's
+  answer, so it is left for the owner. Until it is decided, Task 3.2's question cannot give a
+  last sign-in, and must not say "never signed in" for a null.
 - [ ] ⬜ **Task 3.2**: the lost-seat classification and the owner's question (D4), test first over a
   fake roster and the fake pools of two checkouts; a seat another checkout holds is never offered.
 - [ ] ⬜ **Task 3.3**: the reissue run: `member serve`'s `reissue` over the route, placed; the old
@@ -321,3 +333,5 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
   over a bundle (both issuers), which belongs with S28 in Task 3.2; (3) the issued-not-placed text
   names a local reissue for a route team, replaced in Task 3.2; (4) the play skips a malformed
   served entry instead of refusing it, for Task 4.1 or a fix of Task 2.2.
+- Task 3.1: `teamchat-admin member list` (`admin/memberlist.go`), read from the roster file;
+  `member serve`'s `list` runs it, carry-gated. Open: decision 3.1-a (`last_login_ms` is null).

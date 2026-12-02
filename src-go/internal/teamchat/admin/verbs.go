@@ -121,7 +121,7 @@ func rootRuns() map[string]func(context.Context, Env, []string) term.ExitCode {
 		"human password": humanVerb(apply.OpHumanPassword), "human logout": humanVerb(apply.OpHumanLogout),
 		"human devices":   humanVerb(apply.OpHumanDevices),
 		verbMigrateExport: migrateExport, verbMigrateExportVerify: migrateExportVerify,
-		"member serve": memberServe,
+		"member serve": memberServe, "member list": memberList,
 	}
 	for _, op := range []string{apply.OpMemberAdd, apply.OpMemberReturn, apply.OpMemberReissue, apply.OpMemberPark, apply.OpMemberRetire, apply.OpMemberSet} {
 		runs["member "+strings.TrimPrefix(op, "member.")] = memberVerb(op)

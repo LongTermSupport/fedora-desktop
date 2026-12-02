@@ -199,7 +199,11 @@ Judged in this order, before anything is issued. "Status record" is the team's
 ## 8. Recovery of a lost seat (D4)
 
 - **S29. `member list --team T --prefix P`** (ClassRoot, read-only, reached through `member serve`'s `list`) answers one JSON document: each handle under the prefix with its `state`, its
-  enrolment time and its last login (ms since the epoch, or null), and nothing secret.
+  enrolment time and its last login (ms since the epoch, or null), and nothing secret. The
+  document is `{"v":1,"team":T,"prefix":P,"members":[{"handle","state","enrolled_ms","last_login_ms"}]}`,
+  sorted by handle. `enrolled_ms` is an enrolled handle's roster `since_ms` (the add's time, or the
+  last park's for a member parked and returned), null in any other state; `last_login_ms` is null until PLAN.md's decision 3.1-a, and
+  a null is "not known", never "never".
 - **S30. Classification.** Each `enrolled` handle under this checkout's prefix is: in this
   checkout's pool (held here: nothing to do); in another checkout's pool on this machine
   (`seatcheckouts`: never touched, never offered); in no pool on this machine (lost here). Only
