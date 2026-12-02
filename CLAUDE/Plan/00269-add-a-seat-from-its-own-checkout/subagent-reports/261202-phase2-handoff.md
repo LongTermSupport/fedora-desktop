@@ -35,3 +35,12 @@ to `ci/269-seat-add`, and stops at its context budget before Task 2.4.
 - The post-edit Ansible lint hook runs `ansible-playbook --syntax-check` in a worktree that has
   no `vault-pass.secret` and reports the missing file as a lint failure of the play being
   edited, on every edit. Not fixed here; not yet filed.
+
+## Closed by the third seat
+
+Tasks 2.4 (`9e45f1de1`), 2.5 (`0bf25c46f`) and 2.6 (`f1586474f`) are done; the Phase 2 review is
+`261202-qa-review-phase2.md` beside this file, with its open items recorded under Delivery &
+Milestones in PLAN.md. Phase 3 (Task 3.1) is next. One more dogfood fault, for the coordinator:
+the secret-file guard denies a Bash command holding a Go pointer type such as `*sshWorld`,
+because it reads the leading `*` as a glob that matches one of its protected patterns.
+

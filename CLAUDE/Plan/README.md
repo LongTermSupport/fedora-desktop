@@ -46,7 +46,7 @@ Use these Unicode icons in plan documents:
 
 - [00271-teamchat-linked-digest](00271-teamchat-linked-digest/) - In Progress. Issue #450: the coordinator skill's status digests to the human (done); `teamchat status` prints each room's id; `questions --digest` posts matrix.to permalinks in numbered parts; Lightning check and tracker option for the owner.
 
-- [00269-add-a-seat-from-its-own-checkout](00269-add-a-seat-from-its-own-checkout/) - In Progress (Phase 1: the spec, and member add's typed refusal; Q1 and Q2 decided). Adding a seat is one owner step in the team's own checkout on the machine where it runs, even when the team is served elsewhere: issued over the owner's ssh and sudo, placed from memory, no seat number; an enrolled seat whose credential this machine lost is recovered by a reissue on the owner's word. Replaces another repository's two seat scripts.
+- [00269-add-a-seat-from-its-own-checkout](00269-add-a-seat-from-its-own-checkout/) - In Progress (Phase 2 done: issue over the served_by route, the launch asks; Phase 3 next). Adding a seat is one owner step in the team's own checkout on the machine where it runs, even when the team is served elsewhere: issued over the owner's ssh and sudo, placed from memory, no seat number; an enrolled seat whose credential this machine lost is recovered by a reissue on the owner's word. Replaces another repository's two seat scripts.
 
 - [00268-lightning-memory-leak](00268-lightning-memory-leak/) - In Progress (research done; laptop evidence next). Find and fix, upstream where it lives, the memory growth that took a busy team's Lightning to 84.7G and an oomd kill.
 

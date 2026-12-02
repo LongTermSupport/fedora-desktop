@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phase 2: Tasks 2.1 to 2.3 done, 2.4 next; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
+**Status**: In Progress (Phase 2 done; Phase 3, Task 3.1, next; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -309,3 +309,15 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
   request of at most 4 KiB on stdin, `add` and `reissue` run `memberVerb` in process with a
   password and the prefix's type as the kind; `list` is in the schema and fails 1 until Task 3.1
   builds `member list`. Decision: an empty `avoid` list sends no `--avoid`.
+- Task 2.4 (`9e45f1de1`): `SSHIssuer` (route check, rule probe, `member serve` with the request on
+  stdin; stderr's last line only on a failure) and `SudoersRule`, held to the argv.
+- Task 2.5 (`0bf25c46f`): `Adder.Where` routes the issue (here, route, or S11's refusal).
+- Task 2.6 (`f1586474f`): `NewSeat` asks "Fetch a seat" or "Cancel" at a terminal, refuses 78
+  headless; `system.Resolve` takes a `served_by` team as teamchat (CCY 3.124.201).
+- Phase 2 review ([subagent-reports/261202-qa-review-phase2.md](subagent-reports/261202-qa-review-phase2.md)):
+  nothing blocking. Open for later tasks: (1) whether sudo matches D1's `""` form after literal
+  arguments, checked with `sudo -l` on a real serving host before Task 4.2 copies the line and in
+  Task 4.4's acceptance; (2) a status refresh failing after an issue reports "nothing was issued"
+  over a bundle (both issuers), which belongs with S28 in Task 3.2; (3) the issued-not-placed text
+  names a local reissue for a route team, replaced in Task 3.2; (4) the play skips a malformed
+  served entry instead of refusing it, for Task 4.1 or a fix of Task 2.2.
