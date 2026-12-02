@@ -200,10 +200,14 @@ document. The local-team path uses the same, so the choice has one home on the s
 - [x] ✅ **Task 2.3**: `teamchat-admin member serve` (D1), test first: no arguments accepted, one
   strict capped JSON request on stdin, `add`/`reissue`/`list` only, `<type>` podman or host only,
   credential always password; every other field or value refused before any work.
-- [ ] ⬜ **Task 2.4**: `SSHIssuer`, test first over a fake `execx`: the argv is exactly
+- [x] ✅ **Task 2.4**: `SSHIssuer`, test first over a fake `execx`: the argv is exactly
   `ssh -T <route> sudo -n /usr/local/sbin/teamchat-admin member serve`, holds no secret, never
   `ssh -t`; the request is the stdin; a failure carries stderr only; `sudo -n`'s "a password is
   required" is a named refusal citing D1's rule; the answer is cleared after placement.
+  Choices: the request goes as `Cmd.Stdin`, not `execx.Feed` (a Feed carries a `Secret`, and the
+  request holds none, S15); the route check and the rule probe run inside `Issue`, so S8's order
+  has one home. S18's line is `seatadd.SudoersRule`, held to the argv by a test; Task 4.2's docs
+  quote it, and that task adds the test holding the docs to the constant.
 - [ ] ⬜ **Task 2.5**: `Adder.Add` for a team declared `served_by` takes the route instead of
   refusing 78; removed, undeclared and declared-not-installed teams are still refused (R59). The two
   hand-typed pipes in `seatadd.go` (the not-served-here and issued-not-placed errors) go: an
