@@ -326,12 +326,13 @@ jobs:
           echo "QA_BASH_LIMITS_BASE=${base}" >> "$GITHUB_ENV"
 
       # A merge commit is judged by the pre-commit hook's ccy version gates however it was made
-      # (issue #311): a local hook can be skipped, this step cannot. Every merge between the line's
-      # tip and HEAD is rebuilt and judged with that tip as the protected line's
-      # (scripts/qa-ccy-merge-commits.bash): in diff mode the scope's base, a pull request's own
-      # merge commit included; on a push of a protected line (F43 and F44-arm as well as F44), the
-      # tip before the push; else, a new ref with no tip before it, the base found above. The rest
-      # part judges them; the run's verdict needs that part. A full run (no qa-changed, whose
+      # (issue #311): a local hook can be skipped, this step cannot. HEAD, when it is a merge, is
+      # rebuilt and judged with the line's tip as the protected line's
+      # (scripts/qa-ccy-merge-commits.bash); merges buried under it are not (owner, issue #472).
+      # The tip is: in diff mode the scope's base, a pull request's own merge commit being HEAD;
+      # on a push of a protected line (F43 and F44-arm as well as F44), the tip before the push;
+      # else, a new ref with no tip before it, the base found above. The rest part judges it; the
+      # run's verdict needs that part. A full run (no qa-changed, whose
       # ccy-version-bump check judges a diff-mode range) also judges the whole range from that tip
       # as one change by the same gates (scripts/qa-ccy-version-bump.bash, issue #428), so a push
       # that bypassed the ci/ branch still shows an image source landed without its bump.
