@@ -110,7 +110,8 @@ func envHolds(t *testing.T, c execx.Cmd, want ...string) {
 
 // The repository's credential helpers, URL-scoped ones included, are emptied by a reset in the
 // command scope, and only the host's own (system and global) are named again after it, in
-// order: the protection is in git's own command line, not in a read made before it.
+// order, for the host's trusted remotes: the protection is in git's own command line, not in a
+// read made before it.
 func TestCredentialHelpersAreTheHostsOnly(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"git"}, execx.Result{})
@@ -120,7 +121,7 @@ func TestCredentialHelpersAreTheHostsOnly(t *testing.T) {
 		[3]string{"global", "credential.https://github.com.helper", "!gh auth git-credential"},
 		[3]string{"global", "user.name", "u"},
 	))
-	if err := gitx.New(f).FetchUpstream(context.Background(), dir); err != nil {
+	if err := gitx.NewTrusting(f, trustFile(t, "https://github.com/o/r.git")).FetchUpstream(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
 	var keys []string
@@ -132,12 +133,13 @@ func TestCredentialHelpersAreTheHostsOnly(t *testing.T) {
 	}
 	reset := slices.Index(keys, "credential.helper")
 	tail := keys[reset:]
-	want := []string{"credential.helper", "credential.helper", "credential.https://github.com.helper", "credential.https://github.com.helper"}
+	scoped := "credential.https://github.com/o/r.git.helper"
+	want := []string{"credential.helper", scoped, scoped, scoped}
 	if reset < 0 || !slices.Equal(tail, want) {
-		t.Fatalf("command-scope keys %q, want the reset then the host's three helpers last", keys)
+		t.Fatalf("command-scope keys %q, want the reset then the host's three helpers last, for the trusted remote", keys)
 	}
 	pairs := hardenedPairs(t, last(f))
-	if pairs["credential.https://github.com.helper"] != "!gh auth git-credential" {
+	if pairs[scoped] != "!gh auth git-credential" {
 		t.Fatalf("the host's helper was not named again: %q", pairs)
 	}
 	run := &execx.Fake{}
@@ -301,8 +303,8 @@ func TestFetchSSHCommand(t *testing.T) {
 		if wantFetch == "" {
 			wantFetch = "ssh"
 		}
-		if fetch.Args[0] != "fetch" || hardenedPairs(t, fetch)["core.sshCommand"] != wantFetch {
-			t.Errorf("%s: %s ran with core.sshCommand %q, want %q", tc.name, fetch.Line(), hardenedPairs(t, fetch)["core.sshCommand"], wantFetch)
+		if fetch.Args[0] != "fetch" || !strings.HasSuffix(hardenedPairs(t, fetch)["core.sshCommand"], "; exec "+wantFetch) {
+			t.Errorf("%s: %s ran with core.sshCommand %q, want the gate over %q", tc.name, fetch.Line(), hardenedPairs(t, fetch)["core.sshCommand"], wantFetch)
 		}
 	}
 }

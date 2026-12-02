@@ -264,6 +264,24 @@
               fi
           fi
 
+    # The remotes the host's git logins (ssh keys, credential helpers) may reach when the
+    # tooling's git fetches in a checkout (gitx's trusted.go, Plan 00266 review 5): a checkout
+    # a container mounts can rename its remotes, so only this host-owned list decides. Any
+    # other https remote is fetched with no login, any other ssh remote is refused. Root-owned,
+    # so nothing the login user runs can add to it. Set git_trusted_remotes in host_vars.
+    - name: Write the Host's Trusted Git Remotes
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/git-trusted-remotes
+        content: |
+          # Written by play-git-configure-and-tools.yml from git_trusted_remotes; edit host_vars.
+          {% for url in git_trusted_remotes | default([]) %}
+          {{ url }}
+          {% endfor %}
+        owner: root
+        group: root
+        mode: "0644"
+
     # The prompt's background fetch, run from the bashrc block below, installed root-owned on
     # the system PATH before the block that names it.
     - name: Build and Install the git-prompt-fetch Command

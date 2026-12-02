@@ -253,3 +253,26 @@ func QueryLeaked() string {
 
 // QueryWithValue is an assignment form, never a query.
 var QueryWithValue = revParseOperand("--git-dir=/other/.git") // want `git repository named outside gitx.command`
+
+// LoginByEnv is the owner's question 3 class (issue #471): a login chosen past the seam's
+// trusted-remote gate, as the prompt fetch's GIT_SSH_COMMAND once outranked it.
+func (g *Git) LoginByEnv(dir string) execx.Cmd {
+	c := g.run(nil, dir, "log")
+	c.Env = append(c.Env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes") // want `git login chosen outside gitx.command`
+	return c
+}
+
+// LoginByConfig names a credential helper on git's own command line, past the gate.
+func (g *Git) LoginByConfig(dir string) execx.Cmd {
+	return g.run(nil, dir, "-c", "credential.helper=store", "log") // want `git login chosen outside gitx.command`
+}
+
+// LoginSSHByConfig names an ssh command on git's own command line, past the gate.
+func (g *Git) LoginSSHByConfig(dir string) execx.Cmd {
+	return g.run(nil, dir, "-c", "core.sshCommand=ssh", "log") // want `git login chosen outside gitx.command`
+}
+
+// NoAskPass empties a prompt program: it chooses no login, so it is clean.
+func (g *Git) NoAskPass(dir string) execx.Cmd {
+	return g.run(nil, dir, "-c", "core.askPass=", "log")
+}

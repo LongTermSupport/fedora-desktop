@@ -21,6 +21,8 @@ type Git struct {
 	runner execx.Runner
 	// localRemotes lets a test's repositories reach each other by path; New never sets it.
 	localRemotes bool
+	// trustedFile is the host's trusted-remotes list; "" is TrustedRemotesFile.
+	trustedFile string
 }
 
 // New returns a Git over the given Runner.

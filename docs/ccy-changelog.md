@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.172 — container 2.84.141
+
+- gitx (Plan 00266 review 5, owner question 3, #471): every git the host's tooling runs reaches
+  a remote with the host's logins only when that remote is in `/etc/git-trusted-remotes`
+  (`play-git-configure-and-tools.yml`, `git_trusted_remotes`) or is this repository's own ssh
+  remote. ssh runs behind a gate on the host, port and path git asks for; the host's credential
+  helpers are named only for trusted https URLs. A checkout's own config, which a container can
+  write, cannot add to the list. The shell prompt's fetch is bounded.
+
 ## 3.124.171 — container 2.84.141
 
 - The launcher is back under its bash-limits record, which 3.124.167-168 (issue #478) had

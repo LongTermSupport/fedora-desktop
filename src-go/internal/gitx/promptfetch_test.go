@@ -3,6 +3,7 @@ package gitx_test
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
@@ -32,7 +33,10 @@ func TestFetchUnattendedHasNoWayToAsk(t *testing.T) {
 	if c.Dir != dir || c.Stdin != nil {
 		t.Fatalf("dir %q stdin %v", c.Dir, c.Stdin)
 	}
-	for _, kv := range []string{"GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=never", "GIT_SSH_COMMAND=ssh -o BatchMode=yes"} {
+	if ssh := hardenedPairs(t, c)["core.sshCommand"]; !strings.HasSuffix(ssh, "exec ssh -o BatchMode=yes") {
+		t.Errorf("core.sshCommand %q does not end in the caller's ssh", ssh)
+	}
+	for _, kv := range []string{"GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=never"} {
 		if !slices.Contains(c.Env, kv) {
 			t.Errorf("env %q lacks %s", c.Env, kv)
 		}

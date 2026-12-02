@@ -91,6 +91,10 @@ var hardening = [][2]string{
 // hardeningEnv is the environment git ranks above the config for the same choice.
 var hardeningEnv = []string{"GIT_PAGER=cat", "GIT_EDITOR=" + refusedProgram, "GIT_SEQUENCE_EDITOR=" + refusedProgram}
 
+// sshEnv are the variables that would replace the ssh gate: GIT_SSH_COMMAND outranks
+// core.sshCommand, and GIT_SSH stands in when none is set.
+var sshEnv = []string{"GIT_SSH_COMMAND", "GIT_SSH"}
+
 // credentialReset is the credential.helper value that empties the helper list git has built
 // so far, a URL-scoped helper (credential.<url>.helper) of the repository's included.
 const credentialReset = ""
@@ -99,18 +103,21 @@ const credentialReset = ""
 // whichever remote they reach (git fetch, ls-remote and clone all take it).
 const uploadPackArg = "--upload-pack=git-upload-pack"
 
-// trust is what a git run takes from config the host owns: the ssh command, and the host's
-// own credential helpers (system and global scope, in order) named again after the reset; config
+// trust is what a git run takes from config the host owns: the ssh command, run only through the
+// gate for remotes (the host's trusted list, trusted.go), and the host's own credential helpers
+// (system and global scope, in order) named again after the reset for those remotes only; config
 // is the whole config checked read, for checkedRemote. localRemotes is a test's own git, which
 // reaches repositories by path (never set outside tests: Git.localRemotes).
 type trust struct {
 	ssh          string
 	helpers      [][2]string
 	config       []configEntry
+	remotes      trustedRemotes
 	localRemotes bool
 }
 
-// untrusted is a run that reads no config first: plain ssh and no credential helper.
+// untrusted is a run that reads no config first: no credential helper, and an ssh gate that
+// trusts no remote.
 var untrusted = trust{ssh: plainSSH}
 
 // repoEnv are the variables that name the repository a git works in; command sets the first three
@@ -128,7 +135,11 @@ func command(r repo, t trust, args ...string) execx.Cmd {
 	if r.gitDir != "" {
 		pairs = append(pairs, [2]string{"core.worktree", r.workTree}, [2]string{"core.bare", "false"})
 	}
-	pairs = append(pairs, [2]string{"core.sshCommand", t.ssh}, [2]string{"credential.helper", credentialReset})
+	ssh := sshGate(t.ssh, t.remotes)
+	if t.localRemotes {
+		ssh = t.ssh
+	}
+	pairs = append(pairs, [2]string{"core.sshCommand", ssh}, [2]string{"credential.helper", credentialReset})
 	pairs = append(pairs, t.helpers...)
 	if t.localRemotes {
 		pairs = append(pairs, [2]string{"protocol.file.allow", "always"})
@@ -138,13 +149,15 @@ func command(r repo, t trust, args ...string) execx.Cmd {
 		n := strconv.Itoa(i)
 		env = append(env, "GIT_CONFIG_KEY_"+n+"="+p[0], "GIT_CONFIG_VALUE_"+n+"="+p[1])
 	}
+	// GIT_SSH_VARIANT fixes the argument form the ssh gate reads (trusted.go).
 	env = append(env, hardeningEnv...)
+	env = append(env, "GIT_SSH_VARIANT=ssh")
 	c := execx.Cmd{Name: gitProgram, Args: args, Dir: r.dir, Env: env}
 	if r.gitDir == "" {
-		c.Unset = slices.Clone(repoEnv)
+		c.Unset = append(slices.Clone(repoEnv), sshEnv...)
 		return c
 	}
-	c.Unset = slices.Clone(repoEnv[3:])
+	c.Unset = append(slices.Clone(repoEnv[3:]), sshEnv...)
 	c.Env = append(c.Env, "GIT_DIR="+r.gitDir, "GIT_COMMON_DIR="+r.commonDir, "GIT_WORK_TREE="+r.workTree)
 	return c
 }
@@ -323,7 +336,11 @@ func (g *Git) checked(ctx context.Context, r repo) (trust, error) {
 	if !set {
 		ssh = plainSSH
 	}
-	return trust{ssh: ssh, helpers: hostHelpers(entries), config: entries}, nil
+	remotes, err := loadTrusted(g.trustedFile)
+	if err != nil {
+		return trust{}, err
+	}
+	return trust{ssh: ssh, helpers: scopedHelpers(hostHelpers(entries), remotes), config: entries, remotes: remotes}, nil
 }
 
 // checkedRun runs a verb that can start a program in the repository holding dir, once checked

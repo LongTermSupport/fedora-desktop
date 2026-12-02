@@ -87,9 +87,19 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   of 2 Dec, "We should always fix a stricter than purpose problem" (source recorded on #471).
   **Built:** `term.PassThrough`, which the rule allows only in `internal/promptgit` and
   `internal/vmtest` ([GoProjectRules.md](../../GoProjectRules.md#project_child_exit)).
-- [ ] ⬜ **Review 5, owner question 3** (#471): recommended option A (the prompt's unattended
-  fetch uses no credentials) plus a hooks-daemon rule for changes that arrive from a remote.
-  Final answer pending.
+- [x] ✅ **Review 5, owner question 3** (#471; the owner's answer of 2 Dec 18:34Z, recorded on
+  #471, taken by the coordinator as option 2): the host's git logins reach only a remote the host
+  names. Trusted set: the root-owned `/etc/git-trusted-remotes`, written by
+  `play-git-configure-and-tools.yml` from `git_trusted_remotes`, plus this repository's own ssh
+  remote; the checkout's config cannot extend it. The gate is in git's own run, not a read before
+  it: ssh behind a shell gate on the host, port and path git asks for, the host's credential
+  helpers only under `credential.<trusted URL>.helper`; any other https remote is fetched with
+  no login, any other ssh remote refused, local and file:// stay refused. The prompt fetch is
+  bounded (`FetchBound`). The question of a hooks-daemon rule for changes arriving from a remote
+  was not part of the answer and is not built. **Built:** gitx's `trusted.go`,
+  `project_git_unhardened`'s login check ([GoProjectRules.md](../../GoProjectRules.md#project_git_unhardened));
+  decision, measurement and residuals in
+  [subagent-reports/261202-q3-trusted-remotes.md](subagent-reports/261202-q3-trusted-remotes.md).
 
 ### Phase B: host cc seats and field validation
 
