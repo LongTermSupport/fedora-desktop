@@ -1,0 +1,19 @@
+header:
+Sessions
+› session-a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxx-seat-one › End
+session
+session-a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxx-seat-one
+──────────────────────────────────────────────
+↑↓ choose   Enter choose   Esc or q exit
+End
+session-a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxx-seat-one? Everything running in
+it will be killed.
+rows:
+Yes, end
+  'session-a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  xxxxxxxxxxxxxx-seat-one'
+
+Exit

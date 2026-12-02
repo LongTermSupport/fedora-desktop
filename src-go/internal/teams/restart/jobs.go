@@ -217,8 +217,13 @@ func (r *Restart) prepare(j *job, team string, live bool) {
 // prepareInPlace is D8: the session's supervisor restarts it, so it must have one and a
 // membership directory to be asked through.
 func (r *Restart) prepareInPlace(j *job, again string) {
-	if !registry.Supervised(j.rec.Prefix, j.rec.Args) {
-		j.done(resultFailed, "it runs without the ccy supervisor (--no-supervise), which is what restarts it in place; "+again)
+	supervised, err := registry.Supervised(j.rec.Prefix, j.rec.Dir, j.rec.Args)
+	if err != nil {
+		j.done(resultFailed, "whether it runs under the ccy supervisor could not be told: "+err.Error()+"; "+again)
+		return
+	}
+	if !supervised {
+		j.done(resultFailed, "it runs without the ccy supervisor (--no-supervise, or its checkout ships none), which is what restarts it in place; "+again)
 		return
 	}
 	runtime := r.Getenv("XDG_RUNTIME_DIR")

@@ -123,6 +123,23 @@ type PickSpec struct {
 	// WrapHeader wraps Header's lines to the window as the heading is, for a header that carries
 	// text of any length (a play run's name and pid): fzf cuts a line wider than its window.
 	WrapHeader bool
+	// Cards makes each row a card of one or more lines ("\n" between them), for rows that carry
+	// more than one line of a window can hold: every row, action row and the Exit row is wrapped
+	// to the window (wrapCard), fed to fzf as one record (--read0) with a gap between, and the
+	// header is wrapped as WrapHeader does. A row's menu is laid out the same way.
+	Cards bool
+	// wrapRows lays the screen out as Cards when a row, an action row or the Exit row is wider
+	// than the window, and leaves it a plain list when every one fits.
+	wrapRows bool
+}
+
+// widerThan is whether a row, an action row or the Exit row (exitRow) is wider than width.
+func (s PickSpec) widerThan(width int, exitRow string) bool {
+	rows := append([]string{exitRow}, s.Rows...)
+	for _, a := range s.Actions {
+		rows = append(rows, a.Line())
+	}
+	return slices.ContainsFunc(rows, func(r string) bool { return Width(r) > width })
 }
 
 // errHeaderCount is RowHeaders that do not pair up with Rows.
@@ -171,14 +188,15 @@ func (p *Picker) Pick(ctx context.Context, h Heading, s PickSpec) (Picked, error
 // Confirm is a yes/no in the picker under the heading h, so no prompt is a bare read: one
 // "Yes, <action>" row above Exit. The frame is titled with the heading's first crumb. The cursor
 // starts on Exit unless defaultYes (a harmless step the person came to take). Leaving is a no,
-// and drains the next screen as any leave does.
+// and drains the next screen as any leave does. The question is wrapped to the window, and a
+// "Yes" row wider than the window is wrapped as a card, so neither is cut whatever it names.
 func (p *Picker) Confirm(ctx context.Context, h Heading, question, action string, defaultYes bool) (bool, error) {
 	if err := h.check(); err != nil {
 		return false, err
 	}
 	picked, err := p.Pick(ctx, h, PickSpec{
 		Title: h.Crumbs[0], Header: Header("Enter choose   Esc or q exit", question),
-		Rows: []string{"Yes, " + action}, CursorLast: !defaultYes,
+		Rows: []string{"Yes, " + action}, CursorLast: !defaultYes, WrapHeader: true, wrapRows: true,
 	})
 	if errors.Is(err, ErrLeave) {
 		return false, nil
@@ -203,16 +221,23 @@ func (p *Picker) pick(ctx context.Context, h Heading, s PickSpec) (Picked, error
 	if err != nil {
 		return Picked{}, err
 	}
-	args, err := s.fzfArgs(h, !p.Plain, width)
-	if err != nil {
-		return Picked{}, err
-	}
-	lines := s.lines()
 	exitRow := ExitRow
 	if s.ExitLabel != "" {
 		exitRow = s.ExitLabel
 	}
-	stdin := strings.NewReader(strings.Join(append(lines, exitRow), "\n") + "\n")
+	if s.wrapRows && s.widerThan(width, exitRow) {
+		s.Cards = true
+	}
+	args, err := s.fzfArgs(h, !p.Plain, width)
+	if err != nil {
+		return Picked{}, err
+	}
+	lines := s.lines(width)
+	sep := "\n"
+	if s.Cards {
+		exitRow, sep = wrapCard(exitRow, width), "\x00"
+	}
+	stdin := strings.NewReader(strings.Join(append(lines, exitRow), sep) + sep)
 	res, err := p.Runner.Run(ctx, execx.Cmd{
 		Name: "fzf", Args: append(args, fzfEscJoined), Env: s.env(), Stdin: stdin, Stderr: p.Stderr, EchoHeld: true,
 		DrainInput: p.drain().next(),
@@ -247,6 +272,9 @@ const (
 	frameBorder  = 1
 	pointerWidth = 2
 )
+
+// cardsHeight is the height of a screen of cards: the adaptive height's share, not adaptive.
+const cardsHeight = "--height=70%"
 
 // RowChrome is how many of the terminal's columns the frame takes from a row: a row wider than
 // the terminal less this is cut by fzf, so a caller lays its rows out to fit.
@@ -283,6 +311,11 @@ func (s PickSpec) fzfArgs(h Heading, colour bool, width int) ([]string, error) {
 	if s.indexed() || len(s.Tags) > 0 {
 		args = append(args, "--delimiter="+tagDelimiter, "--with-nth=1")
 	}
+	if s.Cards {
+		// fzf's adaptive height (~) counts a card as one line and cuts the rest of it, so a
+		// screen of cards takes a fixed share of the terminal; a later --height wins.
+		args = append(args, "--read0", "--gap", cardsHeight)
+	}
 	return args, nil
 }
 
@@ -293,12 +326,17 @@ func (s PickSpec) indexed() bool {
 	return len(s.Actions) > 0 || len(s.Menus) > 0
 }
 
-// lines is the rows and then the action rows, each with its place when indexed, else with its
-// tag when tagged.
-func (s PickSpec) lines() []string {
+// lines is the rows and then the action rows, each wrapped to width when they are cards, and
+// each with its place when indexed, else with its tag when tagged.
+func (s PickSpec) lines(width int) []string {
 	lines := append([]string(nil), s.Rows...)
 	for _, a := range s.Actions {
 		lines = append(lines, a.Line())
+	}
+	if s.Cards {
+		for i := range lines {
+			lines[i] = wrapCard(lines[i], width)
+		}
 	}
 	if !s.indexed() {
 		for i, tag := range s.Tags {
@@ -322,7 +360,7 @@ func (s PickSpec) headerArgs(h Heading, colour bool, width int) ([]string, error
 	headed := func(text string) string { return h.above(text, colour, width) }
 	if len(s.RowHeaders) == 0 {
 		header := s.Header
-		if s.WrapHeader {
+		if s.WrapHeader || s.Cards {
 			header = wrapText(header, width)
 		}
 		return []string{"--header=" + headed(header) + "\n"}, nil
@@ -435,7 +473,7 @@ func (p *Picker) chosen(ctx context.Context, h Heading, s PickSpec, key, row str
 	case !onRow:
 		return Picked{Action: s.Actions[at-len(s.Rows)].ID}, nil
 	case len(s.Menus) > 0:
-		return p.menu(ctx, h, s.Menus[at], picked)
+		return p.menu(ctx, h, s.Menus[at], picked, s.Cards)
 	}
 	return picked, nil
 }
@@ -443,12 +481,13 @@ func (p *Picker) chosen(ctx context.Context, h Heading, s PickSpec, key, row str
 // menu is Enter on a row: its actions, each with its key, under the menu's own heading, or the
 // list's heading with the menu's title as one more crumb; leaving it is ErrBack, with the row
 // the menu was opened on, and Esc then an arrow a BackError saying where the list's cursor goes.
-func (p *Picker) menu(ctx context.Context, h Heading, m Menu, picked Picked) (Picked, error) {
+// A list of cards opens its menus as cards too.
+func (p *Picker) menu(ctx context.Context, h Heading, m Menu, picked Picked, cards bool) (Picked, error) {
 	mh := m.Heading
 	if len(mh.Crumbs) == 0 {
 		mh = h.Push(m.Title)
 	}
-	got, err := p.Pick(ctx, mh, PickSpec{Title: m.Title, Header: m.Header, Actions: m.Actions, ExitLabel: menuBack, escMoves: true})
+	got, err := p.Pick(ctx, mh, PickSpec{Title: m.Title, Header: m.Header, Actions: m.Actions, ExitLabel: menuBack, escMoves: true, Cards: cards})
 	if errors.Is(err, ErrLeave) {
 		return picked, ErrBack
 	}

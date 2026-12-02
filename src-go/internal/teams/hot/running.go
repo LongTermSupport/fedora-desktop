@@ -79,3 +79,42 @@ func (l Lookup) Running(runtime, kind string, rec registry.Record) (Running, err
 	}
 	return run, nil
 }
+
+// TeamRole is one team of a running session and its role there, "" where none is recorded.
+type TeamRole struct {
+	Team, Role string
+}
+
+// Roles is each team of the running session, in its membership's order, with the role session
+// list shows for it: a v2 session's duty in its desired.json, a v1 session's role its seat
+// keeper's report says it was told (the seat's handle read from the same report). A v1 report
+// not written yet tells no roles; one that cannot be read is an error.
+func (r Running) Roles(session string) ([]TeamRole, error) {
+	switch r.Bus {
+	case BusV2:
+		seats := r.V2.Desired().Seats
+		out := make([]TeamRole, 0, len(seats))
+		for _, s := range seats {
+			out = append(out, TeamRole{Team: s.Team.String(), Role: string(s.Duty)})
+		}
+		return out, nil
+	case BusV1:
+		rep, err := membership.ReadReport(r.V1.Checkout, session)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		out := make([]TeamRole, 0, len(r.V1.Seats))
+		for _, s := range r.V1.Seats {
+			role := ""
+			for _, held := range rep.Seats {
+				if held.Team == s.Team && held.Seat == s.Seat {
+					role = rep.ToldRole(s.Team, held.Handle)
+				}
+			}
+			out = append(out, TeamRole{Team: s.Team, Role: role})
+		}
+		return out, nil
+	case BusNone:
+	}
+	return nil, nil
+}

@@ -18,9 +18,9 @@ const (
 
 // withV2Team puts teamtest.V2Team on the machine: a current status record with an LXC member
 // online and a host member, the LXC record of its seat, and its homeserver unit active.
-func withV2Team(t *testing.T, h rig, current bool) {
+func withV2Team(t *testing.T, h rig) {
 	t.Helper()
-	h.WriteV2Status(t, teamtest.V2Team, current, teamtest.V2Member(v2Box, status.KindLXC, true), teamtest.V2Member(v2Host, "ccy", false))
+	h.WriteV2Status(t, teamtest.V2Team, true, teamtest.V2Member(v2Box, status.KindLXC, true), teamtest.V2Member(v2Host, "ccy", false))
 	h.WriteV2Lxc(t, teamtest.V2Team, teamtest.V2Seat(t, "box", "agent", "/srv/proj", 1, v2Box, lxcstate.StatusJoined, ""))
 	h.On("systemctl is-active teamchat-server@"+teamtest.V2Team+".service", "active\n", 0)
 }
@@ -30,7 +30,7 @@ func withV2Team(t *testing.T, h rig, current bool) {
 // whether its session is online. No v1 flow reads it from Teams.
 func TestAV2TeamIsOnTheBoardFromItsStatusRecord(t *testing.T) {
 	h := populated(t)
-	withV2Team(t, h, true)
+	withV2Team(t, h)
 	s, err := h.c.Collect(t.Context())
 	if err != nil {
 		t.Fatalf("%v: %s", err, h.ErrOut.String())
@@ -90,7 +90,7 @@ func TestAMachineWithOnlyAV2TeamHasABoard(t *testing.T) {
 	h.OnDeclare("status", "")
 	h.On("tmux -L ccy list-sessions", "", 0)
 	h.OnNotARepository()
-	withV2Team(t, h, true)
+	withV2Team(t, h)
 	rows := collectRows(t, h)
 	if len(rowsOf(rows, v2Box)) != 1 {
 		t.Fatalf("rows %+v\n%s", rows, h.ErrOut.String())
@@ -119,7 +119,7 @@ func TestAV2NameThatIsAV1TeamsIsSaidOnTheV1Row(t *testing.T) {
 // The graph draws every row --list shows, a v2 team's too.
 func TestMermaidDrawsAV2Team(t *testing.T) {
 	h := populated(t)
-	withV2Team(t, h, true)
+	withV2Team(t, h)
 	s, err := h.c.Collect(t.Context())
 	if err != nil {
 		t.Fatal(err)

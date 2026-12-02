@@ -302,6 +302,12 @@ func (s *start) plugins(wrapper string) error {
 		s.sayf("✗ CCY: CCY_CLAUDE_WRAPPER runs a shell script through Python: %s\n  Point CCY_CLAUDE_WRAPPER at claude-supervise (no python3) or claude-supervise.py, in .claude/ccy/ccy.env (or ccy.env.local).\n", wrapper)
 		return errRefused
 	}
+	if missing := missingSupervisor(words); missing != "" && !lifecycle {
+		s.sayf("✗ CCY: --supervise runs the project's supervisor, and this checkout has none: %s is not there.\n"+
+			"  (the wrapper is: %s)\n  The supervisor comes with the hooks daemon: install the hooks daemon in this project, or launch without --supervise.\n",
+			missing, wrapper)
+		return errRefused
+	}
 	switch {
 	case lifecycle:
 		extended, why := s.lifecyclePlugin(words, wrapper)
@@ -320,6 +326,18 @@ func (s *start) plugins(wrapper string) error {
 	}
 	s.prefix = slices.Concat(s.prefix, words)
 	return nil
+}
+
+// missingSupervisor is the supervisor the wrapper's words run (claude-supervise.py, or the
+// daemon's claude-supervise launcher) when that file is not there; empty when it is, or when
+// the wrapper runs no supervisor. The lifecycle plugin refuses the same case with its own words.
+func missingSupervisor(words []string) string {
+	for _, word := range words {
+		if (strings.HasSuffix(word, "claude-supervise.py") || strings.HasSuffix(word, "/claude-supervise")) && !isFile(word) {
+			return word
+		}
+	}
+	return ""
 }
 
 var shellShebang = regexp.MustCompile(`^#!.*[/ ](ba|da)?sh( |$)`)

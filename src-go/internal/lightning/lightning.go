@@ -12,15 +12,17 @@
 //
 // Expectations (each has a test whose name starts with its number):
 //
-//	L1 The arguments are exactly check, apply or watch; anything else is a usage error (64).
+//	L1 The arguments are exactly check, apply, watch, or copy-look with --from <team> and --to
+//	   <team> each once, in either order; anything else is a usage error (64).
 //	L2 Run as root, it refuses (78) before reading anything.
 //	L3 Stdin is a JSON array of objects, a repeated key refused, each entry checked as
 //	   helpers/agent_bus/element.py checks it: the keys team, base_url, server_name, ca_file,
-//	   client and lightning_diagnostics only; team and base_url required; team in pingbus's team
+//	   client, lightning_diagnostics and lightning_look_from only; team and base_url required; team in pingbus's team
 //	   grammar; base_url https://<host>[:port], or http:// to an IP literal; server_name, by
 //	   default <team>.agent-bus.internal, a lower-case DNS name ending in .internal; ca_file only
 //	   for an https team, an absolute plain path; client element (the default) or lightning;
-//	   lightning_diagnostics true or false (the default), true only for a lightning team; a team
+//	   lightning_diagnostics true or false (the default), true only for a lightning team;
+//	   lightning_look_from, on a lightning team, another team listed for lightning; a team
 //	   listed once. A refusal (78) names the entry or team and the key, never the value.
 //	L4 The user may hold no pingbus bundles: ~/.config/pingbus there in any form, a dangling
 //	   link included, is a refusal (78), with element.py check_user's one exception, a directory
@@ -31,8 +33,9 @@
 //	   with teams and teams/<team> themselves, mode 0700, narrowing a wider mode; anything there
 //	   that is not a directory (a link included) is refused, never followed.
 //	L7 The settings file config/MatrixClient/matrix-client.conf, "[homeserver]" and
-//	   "url=<base_url>", is written only when absent, mode 0600: Lightning rewrites and owns it
-//	   afterwards. Anything there that is not a regular file is refused.
+//	   "url=<base_url>", "[composer]" and "enterInsertsNewline=true" (Enter inserts a newline; a
+//	   look source's own value wins, L18), is written only when absent, mode 0600: Lightning
+//	   rewrites and owns it afterwards. Anything there that is not a regular file is refused.
 //	L8 The launcher ~/.local/share/applications/agent-bus-<team>-lightning.desktop is rewritten
 //	   when its content or mode (0644) differs; a non-regular file there is refused.
 //	L9 A launcher of that name for a valid team not declared for Lightning is removed only when
@@ -40,7 +43,8 @@
 //	   else, a link or a pipe included, is left alone and never opened.
 //	L10 No team's instance is ever removed: a team declared for Element keeps its instance, and
 //	   one the list does not declare keeps it and is named on a "KEPT<TAB><path>" line each run.
-//	L11 stdout is a "CHANGED<TAB><path>" line for each change, in order, then the KEPT lines; a
+//	L11 stdout is a "CHANGED<TAB><path>" line for each change and a NOLOOK line (L18), in
+//	   order, then the KEPT lines; a
 //	   failure part way still prints the changes made before it, then one "agent-bus-lightning: "
 //	   line on stderr.
 //	L12 A home a desktop entry's Exec line would have to quote is refused when a team is to be
@@ -60,6 +64,23 @@
 //	   stdout, names the folder on stderr, looks once every watch.Interval until stopped (exit 0),
 //	   and ends with 1 on a look that fails, for systemd to restart it. It watches only this
 //	   user's processes, and reads only /proc and the diagnostic logs' modification times.
+//	L18 A team's look is the appearance keys of its settings file (lookKeys: theme, fonts, scale,
+//	   layout, pane widths, timeline style), never an account's, session's, homeserver's,
+//	   secret's, window place's, folder's or file path's. A team with lightning_look_from whose
+//	   settings file is absent is seeded with its homeserver and the look of the named team's
+//	   file, the spaces rail shown or hidden as there (Lightning's default, shown, when that file
+//	   does not say), whatever a team with no look source is seeded with; copy-look (L19) the
+//	   same. With no such file yet it is seeded as without, and a "NOLOOK<TAB><path>" line
+//	   names the file looked for. An existing file is never touched (L7).
+//	L19 copy-look puts the look of --from's settings file into --to's, every other line of it
+//	   kept (its homeserver, its accounts, its window), each account's own copy of a look key
+//	   given the look's value too, the file replaced whole at its own mode, a "CHANGED<TAB><path>"
+//	   line when it changed. It reads no stdin and never prompts. When --to's instance runs
+//	   (Lightning holds its single-instance lock, instance-matrix-client.lock in its data root)
+//	   it prints "skipped: <team> is open" and exits 0, as it does with "skipped: <team> has no
+//	   Lightning settings file yet" for a --from with none; the lock is held over the write, so
+//	   no instance starts meanwhile. A --to with no settings file, a bad name or one team twice
+//	   is refused (78).
 package lightning
 
 import (
@@ -84,7 +105,8 @@ import (
 )
 
 const (
-	usage  = "usage: agent-bus-lightning check|apply|watch (check and apply read the team list as JSON on stdin)"
+	usage = "usage: agent-bus-lightning check|apply|watch|copy-look --from <team> --to <team> " +
+		"(check and apply read the team list as JSON on stdin)"
 	prefix = "agent-bus-lightning: "
 
 	clientName = "Lightning" // the list's name for the client
@@ -165,7 +187,13 @@ func isRefusal(err error) bool { return errors.As(err, new(refusal)) }
 
 // Run is the command; it returns the exit code.
 func (a App) Run() term.ExitCode {
-	if len(a.Args) != 1 || !slices.Contains([]string{"check", "apply", "watch"}, a.Args[0]) {
+	verb := ""
+	if len(a.Args) > 0 {
+		verb = a.Args[0]
+	}
+	from, to, lookArgs := copyLookArgs(a.Args[min(1, len(a.Args)):])
+	plain := len(a.Args) == 1 && slices.Contains([]string{"check", "apply", "watch"}, verb)
+	if !plain && (verb != "copy-look" || !lookArgs) {
 		return a.fail(term.ExitUsage, usage)
 	}
 	if a.Euid == 0 {
@@ -179,8 +207,11 @@ func (a App) Run() term.ExitCode {
 	if err != nil {
 		return a.fail(term.ExitFailure, err.Error())
 	}
-	if a.Args[0] == "watch" {
+	switch verb {
+	case "watch":
 		return a.watch(list, home)
+	case "copy-look":
+		return a.copyLook(list, home, from, to)
 	}
 	data, err := stdinread.Read(a.Stdin, stdinread.Options{
 		Prog: "agent-bus-lightning " + a.Args[0], Err: a.Stderr, GiveUpAfter: stdinread.PipedGiveUp, Clock: a.Clock,
@@ -455,7 +486,9 @@ func (t tree) write(w *writer, e entry) error {
 	}
 	steps = append(steps,
 		func() error { return w.dir(filepath.Dir(settings)) },
-		func() error { return w.fileIfAbsent(settings, "[homeserver]\nurl="+e.baseURL+"\n", settingsMode) },
+		func() error {
+			return w.fileIfAbsent(settings, func() (string, error) { return t.seedSettings(w, e) }, settingsMode)
+		},
 		func() error { return w.parent(filepath.Dir(launcher)) },
 		func() error { return w.file(launcher, t.launcherText(e), launcherMode) },
 	)
@@ -596,8 +629,9 @@ func (w *writer) file(path, content string, mode fs.FileMode) error {
 	return nil
 }
 
-// fileIfAbsent writes path only when nothing is there; a non-regular file there is refused.
-func (w *writer) fileIfAbsent(path, content string, mode fs.FileMode) error {
+// fileIfAbsent writes path, with what content gives, only when nothing is there; a non-regular
+// file there is refused.
+func (w *writer) fileIfAbsent(path string, content func() (string, error), mode fs.FileMode) error {
 	info, err := os.Lstat(path)
 	switch {
 	case err == nil && !info.Mode().IsRegular():
@@ -607,7 +641,11 @@ func (w *writer) fileIfAbsent(path, content string, mode fs.FileMode) error {
 	case !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
-	tmp, err := temporary(path, content, mode)
+	text, err := content()
+	if err != nil {
+		return err
+	}
+	tmp, err := temporary(path, text, mode)
 	if err != nil {
 		return err
 	}

@@ -60,6 +60,30 @@ func TestV2WithoutSupervisor(t *testing.T) {
 	}
 }
 
+// Issue lts-agentic-ccy#63: --supervise in a checkout that ships no supervisor (one without the
+// hooks daemon) is refused before anything runs, naming the missing file, where it comes from
+// and the other way on, instead of python3's "No such file" from inside the session.
+func TestASuperviseWrapperWithNoSupervisorIsRefusedNamingTheFix(t *testing.T) {
+	cases := []struct{ name, wrapper string }{
+		{"the armed default", "python3 {d}/nowhere/claude-supervise.py --arm --"},
+		{"the daemon's launcher", "{d}/nowhere/claude-supervise --arm --"},
+	}
+	for _, c := range cases {
+		for _, env := range []map[string]string{with(envWrapper, c.wrapper), seated(envWrapper, c.wrapper), v2(envWrapper, c.wrapper)} {
+			f := newFixture(t)
+			got := f.goRun(t, env, []string{"claude"})
+			if got.code != int(term.ExitFailure) || got.argv != nil {
+				t.Fatalf("%s: not refused: %+v", c.name, got)
+			}
+			for _, says := range []string{"--supervise", f.expand("{d}/nowhere/claude-supervise"), "is not there", "hooks daemon", "without --supervise"} {
+				if !strings.Contains(got.stderr, says) {
+					t.Errorf("%s: stderr %q does not say %q", c.name, got.stderr, says)
+				}
+			}
+		}
+	}
+}
+
 func TestV2Refusals(t *testing.T) {
 	cases := []struct {
 		name  string

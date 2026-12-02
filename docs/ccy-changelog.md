@@ -17,6 +17,83 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.263 — container 2.84.260
+
+- A restore runs a ccy session supervised where its record says `--supervise`, else where its
+  checkout ships the supervisor (3.124.99), and `registry.Supervised` alone holds that rule: the
+  restore manifest's `supervised=` and `ccy-teams restart`'s in-place check follow it, so a session
+  in a checkout with no supervisor is no longer taken for a supervised one and its restart is
+  refused in words that name the cause. A checkout where `.claude` or `.claude/ccy` is a file ships
+  no supervisor; a checkout that is itself no directory stays an error. A restore keeps a session
+  that already runs even when its checkout cannot be looked in (its `supervised=` is no, and a note
+  says why). The bash `ccy_registry_supervised`, which only its parity checks called, is removed
+  (lts-agentic-ccy#64). The image is unchanged.
+
+## 3.124.261 — container 2.84.260
+
+- `ccy-teams` shows a teamchat (v2) team on a machine that runs only some of its seats: the team
+  and its seats are read from the ccy session records (lts-agentic-ccy#65). A v1-only verb
+  (`restart`, `wind-down`) given such a team gives the v2 refusal, which names what reaches it
+  (`ccy-teams shutdown <team>` and `ccy-sessions wind-down`). `ccy-teams --list` and `--graph` now
+  read the sessions on a machine with no team at all. The image is unchanged.
+
+## 3.124.260 (F44) — container 2.84.260
+
+- The coordinator skill says a status request asked inside a thread is answered with that
+  thread's topic only, never a roll-up of the whole team (Plan 00281).
+
+## 3.124.212 (F44) — container 2.84.210
+
+- The F44 landing of 3.124.211 and 3.124.97 together; no change of its own. The image
+  carries both sides' changes, so it is rebuilt.
+
+## 3.124.211 (F44) — container 2.84.104
+
+- The F44 landing of 3.124.210 and 3.124.99 together; no change of its own.
+
+## 3.124.210 (F44) — container 2.84.102
+
+- The F44 landing of 3.124.98 and 3.124.96 together; no change of its own.
+
+## 3.124.98 (F44) — container 2.84.102
+
+- Run by its source path (not through the Go front), the bash launcher's sibling
+  `claude-yolo` is the launcher itself, so each question it asks the front starts the same
+  launch again; a front flag it did not refuse would chain without end, a fork chain that fills
+  a container's memory. The launcher now refuses to run at all when its sibling `claude-yolo` is
+  itself, and its refusal of a front flag, run that way, says how to run ccy instead of
+  "without CCY_LEGACY". `--token-usage` joins that refusal, so it no longer names the
+  installed path whichever launcher was run (issue #478).
+
+## 3.124.96 — container 2.84.102
+
+- ccy-sessions: the picker shows each session as a card of one fact a line (its name; attach
+  state, CPU and directory; each team it is in and its role there, `team-x: coordinator`;
+  network, token and SSH key), wrapped to the window, so nothing is cut with fzf's `··` however
+  long the name or narrow the terminal. The help lines, a session's menu and the End, Close and
+  Take over questions wrap the same way (#485). The teams come from the shared running-session
+  lookup `ccy-teams session list` reads (an agent-bus session's membership, a teamchat session's
+  desired.json, the newer where both are left, none for a launch without the bus), so both show
+  the same teams and roles. They are not read from the file `teamchat status` reads: that lives
+  in the container's private `/tmp`, which the host cannot read. No image change.
+
+## 3.124.99 — container 2.84.104
+
+- A restore (`ccy-sessions restore`, `ccy-teams restart`) adds `--supervise` to a ccy session
+  only when its checkout ships the supervisor (`.claude/ccy/claude-supervise.py`, deployed by
+  the hooks daemon). A checkout without one is started unsupervised, as a plain launch there
+  runs, instead of failing at start with "No such file" (lts-agentic-ccy#63). A recorded
+  `--supervise` or `--no-supervise` is replayed as recorded.
+- `--supervise` (or a wrapper running the supervisor) in a checkout without the supervisor is
+  refused before the session starts, naming the missing file, that it comes with the hooks
+  daemon, and that launching without `--supervise` is the other fix.
+
+## 3.124.97 — container 2.84.103
+
+- The image carries `helpers/agent_bus/element.py` with the new `lightning_look_from` key of an
+  `agent_bus_element_teams` entry (Plan 00276: a new team's Lightning seeded with another team's
+  look). A ccy session does not use it; the rebuild only keeps the image's copy current.
+
 ## 3.124.93 — container 2.84.102
 
 - The coordinator skill takes the review of the team whose practice it distils (Plan 00281):

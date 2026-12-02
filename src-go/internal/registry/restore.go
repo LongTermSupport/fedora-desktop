@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/screen"
@@ -25,6 +26,9 @@ const (
 	flagOpencodeShort = "-oc"
 	flagTeams         = "--teams"
 )
+
+// SupervisorPath is where a checkout ships the ccy supervisor, from its root.
+const SupervisorPath = ".claude/ccy/claude-supervise.py"
 
 // FlagFresh and FlagRebind are ccy's two words for one seated launch's conversation (issue 417):
 // --fresh starts a new one instead of the seats' recorded one, and --rebind lets --resume <id>
@@ -92,8 +96,10 @@ func SessionID(id string) bool { return sessionID.MatchString(id) }
 // its value, from either side of `--`, as the supervisor's relaunch does in
 // lib/restart-request.bash), `--compose start` (compose outcome started or running: `up -d`
 // leaves running services alone) or `--compose skip` (declined) for ccy when the record holds
-// an outcome, `--supervise` for ccy unless the record already says --supervise or
-// --no-supervise, then one `--resume <id>`. Never --continue: it takes the newest conversation
+// an outcome, `--supervise` for ccy when its checkout dir ships the supervisor (SupervisorPath,
+// deployed by the hooks daemon) and the record says neither --supervise nor --no-supervise
+// (without one ccy runs the session unsupervised, as a plain launch does; issue
+// lts-agentic-ccy#63), then one `--resume <id>`. Never --continue: it takes the newest conversation
 // in a transcript directory that several sessions share, and refuses one a stale background
 // record holds (the continue-trap investigation). cc forwards every argument to claude and has
 // no compose question, and --compose and --supervise are ccy's flags, so cc gets the resume
@@ -102,11 +108,11 @@ func SessionID(id string) bool { return sessionID.MatchString(id) }
 // After a recorded `--` every word is claude's, so ccy's flags go in before it, and a
 // --supervise after it is claude's word rather than ccy's. --resume is claude's flag and
 // reaches claude from either side, so it is appended.
-func ResumeArgs(compose, prefix string, args []string, id string) ([]string, error) {
+func ResumeArgs(compose, prefix, dir string, args []string, id string) ([]string, error) {
 	if !SessionID(id) {
 		return nil, fmt.Errorf("refusing to resume '%s': it is not a Claude session id", id)
 	}
-	out, err := startArgs(compose, prefix, args, false)
+	out, err := startArgs(compose, prefix, dir, args, false)
 	if err != nil {
 		return nil, err
 	}
@@ -118,13 +124,13 @@ func ResumeArgs(compose, prefix string, args []string, id string) ([]string, err
 // conversation selector is removed, so the session starts a new conversation, never the newest
 // in the folder. A seated ccy record also gets --fresh, since a plain seated launch resumes the
 // seats' recorded conversation (issue 417).
-func FreshArgs(compose, prefix string, args []string) ([]string, error) {
-	return startArgs(compose, prefix, args, true)
+func FreshArgs(compose, prefix, dir string, args []string) ([]string, error) {
+	return startArgs(compose, prefix, dir, args, true)
 }
 
 // startArgs is the restart arguments both start forms share; fresh adds --fresh to a seated ccy
 // launch.
-func startArgs(compose, prefix string, args []string, fresh bool) ([]string, error) {
+func startArgs(compose, prefix, dir string, args []string, fresh bool) ([]string, error) {
 	if prefix == "" {
 		return nil, errors.New("restore arguments need a launcher prefix")
 	}
@@ -138,7 +144,13 @@ func startArgs(compose, prefix string, args []string, fresh bool) ([]string, err
 	}
 	args = withoutSelectors(prefix, args)
 	if prefix == prefixCCY && !recordedSupervise(args) {
-		ccyFlags = append(ccyFlags, flagSupervise)
+		shipped, err := supervisorShipped(dir)
+		if err != nil {
+			return nil, err
+		}
+		if shipped {
+			ccyFlags = append(ccyFlags, flagSupervise)
+		}
 	}
 	if prefix == prefixCCY && fresh && seated(args) {
 		ccyFlags = append(ccyFlags, FlagFresh)
@@ -332,18 +344,33 @@ func composeArgs(outcome string) ([]string, error) {
 	return nil, fmt.Errorf("compose outcome '%s' is not one of %s", outcome, strings.Join(composeOutcomes, " "))
 }
 
+// supervisorShipped is whether the checkout dir ships the supervisor as a regular file, as
+// ccy-start-claude looks for it. A checkout that is no directory cannot be looked in, and any
+// other failure to look is an error; only its absence is "no", and a file where one of the
+// supervisor's directories should be is an absence (the checkout ships none).
+func supervisorShipped(dir string) (bool, error) {
+	if dir == "" {
+		return false, errors.New("a ccy record with no checkout cannot be told whether it ships the supervisor")
+	}
+	if top, err := os.Stat(dir); err == nil && !top.IsDir() {
+		return false, fmt.Errorf("could not look for the supervisor in the checkout %s: it is not a directory", dir)
+	}
+	path := filepath.Join(dir, SupervisorPath)
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("could not look for the supervisor in the checkout %s: %w", dir, err)
+	}
+	return info.Mode().IsRegular(), nil
+}
+
 // recordedSupervise says whether the recorded words already carry a supervise choice before
 // any `--`.
 func recordedSupervise(args []string) bool {
-	for _, a := range args {
-		if a == "--" {
-			return false
-		}
-		if a == flagSupervise || a == flagNoSupervise {
-			return true
-		}
-	}
-	return false
+	_, said := supervisedChoice(args)
+	return said
 }
 
 // ResumeID is the conversation id the launch resumes: the value of --resume <id>, --resume=<id>
@@ -410,26 +437,37 @@ func Opencode(prefix string, args []string) bool {
 	return false
 }
 
-// Supervised is whether a ccy supervisor carries the session on after a compaction. Only ccy
-// has one; it is on unless the launch says --no-supervise (the last of --supervise and
-// --no-supervise before `--` wins, as in the launcher's flat loop).
-func Supervised(prefix string, args []string) bool {
+// Supervised is whether a ccy supervisor carries the session on after a compaction, which is
+// whether a restore of the record runs it supervised. Only ccy has one. The last of --supervise
+// and --no-supervise before `--` wins, as in the launcher's flat loop; a record that says
+// neither runs supervised only where its checkout dir ships the supervisor (SupervisorPath), as
+// startArgs decides, so the answer here and the restore's launch agree (issue
+// lts-agentic-ccy#64). A record with no checkout and no choice cannot be told: an error.
+func Supervised(prefix, dir string, args []string) (bool, error) {
 	if prefix != prefixCCY {
-		return false
+		return false, nil
 	}
-	answer := true
+	if choice, said := supervisedChoice(args); said {
+		return choice, nil
+	}
+	return supervisorShipped(dir)
+}
+
+// supervisedChoice is the record's own --supervise or --no-supervise (the last before `--`),
+// and whether it says one.
+func supervisedChoice(args []string) (choice, said bool) {
 	for _, word := range args {
 		if word == "--" {
 			break
 		}
 		switch word {
 		case flagSupervise:
-			answer = true
+			choice, said = true, true
 		case flagNoSupervise:
-			answer = false
+			choice, said = false, true
 		}
 	}
-	return answer
+	return choice, said
 }
 
 // ExitUnattendedStop is the launcher's status when a launch nobody attends (a restore, a

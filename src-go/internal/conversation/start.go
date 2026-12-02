@@ -50,13 +50,13 @@ func StartPlan(rec registry.Record, where Where) (Start, error) {
 	}
 	switch {
 	case err == nil:
-		args, argsErr := registry.ResumeArgs(rec.Compose, rec.Prefix, rec.Args, id)
+		args, argsErr := registry.ResumeArgs(rec.Compose, rec.Prefix, rec.Dir, rec.Args, id)
 		if argsErr != nil {
 			return Start{}, &ArgsError{Err: argsErr}
 		}
 		return Start{ID: id, Why: why, Args: args}, nil
 	case rec.FreshIfNoConversation && (errors.Is(err, errNotRecorded) || errors.Is(err, errNoTranscript)):
-		args, argsErr := registry.FreshArgs(rec.Compose, rec.Prefix, rec.Args)
+		args, argsErr := registry.FreshArgs(rec.Compose, rec.Prefix, rec.Dir, rec.Args)
 		if argsErr != nil {
 			return Start{}, &ArgsError{Err: argsErr}
 		}

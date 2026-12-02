@@ -220,6 +220,13 @@ although the installed `//lts-local` was already the commit it built.
   deploy. Built commit installed, Lightning open or closed: pass, no install, no data copy.
   Other or no commit installed, Lightning open: pass, the deferral line, nothing changed. Other
   commit, Lightning closed: the data copy exists before the install, then the verify passes.
+- [x] ✅ **Task 1.7**: New teams look like the owner's main one. `lightning_look_from: <team>`
+  on a lightning team's entry (checked by `agent-bus-lightning` L3 and `element.py`) seeds its
+  absent settings file with the allow-listed appearance keys of that team's file (L18); the verb
+  `agent-bus-lightning copy-look --from A --to B` copies them into B's existing file only while
+  B's instance is closed, as Lightning's own single-instance lock tells (L19). `look.bash` runs
+  it through the play's tag `agent-bus-lightning-look`, queued after the element play. The
+  allow-list and its sources: `subagent-reports/261202-seed-look.md`. Tests written first.
 
 ### Phase 2: Host
 
@@ -229,6 +236,9 @@ although the installed `//lts-local` was already the commit it built.
   (`systemctl --user show -p MemoryMax,MemorySwapMax 'app-flatpak-org.lightning_matrix.Lightning-*.scope' | cat`),
   and no `zz-lightning-local-build-memory.conf` is left under `$XDG_RUNTIME_DIR/systemd/user`.
 - [ ] ⬜ **Task 2.2**: The owner opens thread A, then thread B, in `//lts-local`: no freeze.
+- [ ] ⬜ **Task 2.4**: The owner sets `lightning_look_from` on each other lightning team in
+  host_vars; the meta-deploy run of `look.bash` copies the look into each team closed at the
+  time, and the owner sees it on its next open.
 - [ ] ⬜ **Task 2.3**: When Flathub ships a release containing `4189a7b3`, queue `remove.bash`,
   then complete this plan.
 

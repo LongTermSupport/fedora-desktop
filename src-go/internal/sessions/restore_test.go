@@ -3,6 +3,7 @@ package sessions
 import (
 	"fmt"
 	"hash/crc32"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -79,7 +80,16 @@ func converse(t *testing.T, h *harness, rec registry.Record) {
 }
 
 // project makes a project directory for a record and returns it.
+// realDir is a checkout that ships the hooks daemon's supervisor, as most do.
 func realDir(t *testing.T, h *harness, name string) string {
+	t.Helper()
+	dir := bareDir(t, h, name)
+	h.write(filepath.Join(name, registry.SupervisorPath), "# the supervisor\n")
+	return dir
+}
+
+// bareDir is a checkout without the supervisor: a repository that does not use the hooks daemon.
+func bareDir(t *testing.T, h *harness, name string) string {
 	t.Helper()
 	dir := filepath.Join(h.root, name)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -224,6 +234,31 @@ func TestRestoreSkipsNoRestoreRecordsAndRunningSessionsKeepingTheirManifestEntry
 	m := manifestOf(t, h)
 	if len(m.Entries) != 1 || m.Entries[0].Going != restore.GoingContinue || m.Entries[0].AtUnix() != 123 {
 		t.Fatalf("the earlier restore's entry is kept: %+v", m)
+	}
+}
+
+// Issue lts-agentic-ccy#64: a checkout that cannot be looked in (its path is a file) does not
+// stop a session that already runs: it is kept and the note says why supervised= is no. One that
+// is not running is not started, and says it could not look for the supervisor.
+func TestACheckoutThatCannotBeLookedInDoesNotStopARunningSession(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	notDir := filepath.Join(h.root, "not-a-dir")
+	h.write("not-a-dir", "a file where a checkout should be\n")
+	record(t, h, registry.Record{Name: "ccy-up", Dir: notDir, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	record(t, h, registry.Record{Name: "ccy-down", Dir: notDir, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	h.sessions("ccy-up 0 " + notDir)
+	if got := h.run("restore"); got == 0 {
+		t.Fatalf("a session that cannot be started is a failed restore: %s", h.stderr())
+	}
+	contains(t, "notes", h.stderr(), "skip ccy-up: already running.\n", "note ccy-up: whether it runs under the ccy supervisor could not be told: ",
+		"cannot restore ccy-down: ")
+	kept := map[string]restore.Going{}
+	for _, e := range manifestOf(t, h).Entries {
+		kept[e.Name] = e.Going
+	}
+	if kept["ccy-up"] != restore.GoingNone || kept["ccy-down"] != restore.GoingNotStarted {
+		t.Fatalf("manifest entries %v", kept)
 	}
 }
 
@@ -407,6 +442,41 @@ func TestABareResumeLaunchIsNeverResumedAsTheFlagAfterIt(t *testing.T) {
 		if got[name] != w {
 			t.Errorf("%s: manifest %q, want %q", name, got[name], w)
 		}
+	}
+}
+
+// Issue lts-agentic-ccy#63: a checkout without the hooks daemon's supervisor is restored without
+// --supervise, which ccy would refuse there; a recorded --supervise is replayed as recorded.
+func TestACheckoutWithoutTheSupervisorIsRestoredWithoutSupervise(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	bare := bareDir(t, h, "bare")
+	record(t, h, registry.Record{Name: "ccy-bare", Dir: bare, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	record(t, h, registry.Record{Name: "ccy-asked", Dir: bare, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Args: []string{"--supervise"}})
+	exitCodeIs(t, h.run("restore", "--dry-run"), 0, h)
+	contains(t, "dry run", h.stderr(),
+		"would start ccy-asked in "+bare+": /launch/ccy --supervise --resume "+conversationOf("ccy-asked")+"\n",
+		"would start ccy-bare in "+bare+": /launch/ccy --resume "+conversationOf("ccy-bare")+"\n")
+}
+
+// Issue lts-agentic-ccy#64: the manifest says supervised only for a session the restore starts
+// under the supervisor: the checkout ships it, or the record asked for it.
+func TestTheManifestSaysSupervisedOnlyWhereTheRestoreSupervises(t *testing.T) {
+	h := newHarness(t)
+	restoreHost(h)
+	bare, ships := bareDir(t, h, "bare"), realDir(t, h, "ships")
+	record(t, h, registry.Record{Name: "ccy-bare", Dir: bare, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	record(t, h, registry.Record{Name: "ccy-asked", Dir: bare, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Args: []string{"--supervise"}})
+	record(t, h, registry.Record{Name: "ccy-ships", Dir: ships, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true})
+	record(t, h, registry.Record{Name: "ccy-off", Dir: ships, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Args: []string{"--no-supervise"}})
+	exitCodeIs(t, h.run("restore"), 0, h)
+	got := map[string]bool{}
+	for _, e := range manifestOf(t, h).Entries {
+		got[e.Name] = e.Supervised
+	}
+	want := map[string]bool{"ccy-bare": false, "ccy-asked": true, "ccy-ships": true, "ccy-off": false}
+	if !maps.Equal(got, want) {
+		t.Fatalf("supervised by session: %v, want %v", got, want)
 	}
 }
 

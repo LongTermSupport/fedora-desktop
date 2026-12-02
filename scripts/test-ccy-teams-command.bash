@@ -784,6 +784,9 @@ check_has "the current checkout's seats are listed with no session anywhere" "fr
 reset
 : >"$STATE/units"
 rm -f "$STATE/applied/"*.json # a built team is listed even when undeclared
+# A machine's seat records name a team of their own now (a seats-only v2 team, #65), so a machine
+# with no teams at all has none.
+rm -rf "$SEATS" "$CCY_STATE_DIR"
 printf 'agent_bus_address: 192.0.2.10\n' >"$SCRATCH/empty.yml"
 out="$(cd "$OUTSIDE" && CCY_TEAMS_HOST_VARS="$SCRATCH/empty.yml" "$TOOL" --list 2>"$SCRATCH/err")"
 check "no teams: exit 0" "0" "$?"
@@ -882,7 +885,9 @@ reset
 out="$(run_picker "$OUTSIDE" "|ccy-proj" "|Stop starting its session" "|ABORT" "|ABORT")"
 ccy_registry_read "$CCY_STATE_DIR/sessions/ccy-proj"
 check "Restore off then Esc at its question keeps the seat's session's restore on" "yes" "$REC_RESTORE"
-check_has "  the question names the seat and the reboot" "will not come back after a reboot" "$(cat "$TEST_FZF_RAW")"
+# The question is wrapped to the window, so its words are read with each break as one space.
+check_has "  the question names the seat and the reboot" "will not come back after a reboot" \
+    "$(tr -s '[:space:]' ' ' <"$TEST_FZF_RAW")"
 out="$(run_picker "$OUTSIDE" "|ccy-proj" "|Stop starting its session" "|YES" "|ABORT")"
 ccy_registry_read "$CCY_STATE_DIR/sessions/ccy-proj"
 check "Restore off then yes turns the seat's session's restore off" "no" "$REC_RESTORE"

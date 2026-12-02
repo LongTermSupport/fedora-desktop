@@ -93,6 +93,8 @@ func TestListWithNoTeams(t *testing.T) {
 	h.WriteHostVars(t, "")
 	h.OnDeclare("status", "")
 	h.On("systemctl list-units", "", 0)
+	h.On("tmux -L ccy list-sessions", "", 0)
+	h.OnNotARepository()
 	if code := h.c.List(t.Context()); code != term.ExitOK {
 		t.Fatalf("exit %d", code)
 	}

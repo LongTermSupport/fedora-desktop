@@ -137,6 +137,46 @@ func TestAV2SessionWithAnOlderEmptyV1MembershipIsV2(t *testing.T) {
 	}
 }
 
+// Roles is what session list shows for each team: a v2 seat's duty, a v1 seat's told role from
+// its keeper's report ("" before the report, or where it told none), and none for BusNone.
+func TestTheRolesOfARunningSession(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	v2.desired.Seats[0].Duty = duty.Coordinator
+	got, err := Running{Bus: BusV2, V2: v2}.Roles(session)
+	if err != nil || !reflect.DeepEqual(got, []TeamRole{{Team: "alpha", Role: "coordinator"}}) {
+		t.Fatalf("v2: %+v %v", got, err)
+	}
+	v1 := Running{Bus: BusV1, V1: membership.Desired{Checkout: r.Checkout(), Seats: []membership.Seat{{Team: "alpha", Seat: "3"}, {Team: "beta", Seat: "1"}}}}
+	report := membership.ReportPath(r.Checkout(), session)
+	if err = os.RemoveAll(report); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = v1.Roles(session); err != nil || !reflect.DeepEqual(got, []TeamRole{{Team: "alpha"}, {Team: "beta"}}) {
+		t.Fatalf("v1 with no report: %+v %v", got, err)
+	}
+	if err = os.MkdirAll(filepath.Dir(report), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	write := func(body string) {
+		t.Helper()
+		if writeErr := os.WriteFile(report, []byte(body), 0o600); writeErr != nil {
+			t.Fatal(writeErr)
+		}
+	}
+	write(`{"v":1,"generation":1,"seats":[{"team":"alpha","seat":"3","handle":"proj.3+box.podman","state":"held"}],"refused":[],` +
+		`"told":{"generation":1,"roles":[{"team":"alpha","handle":"proj.3+box.podman","role":"coordinator"}]}}`)
+	if got, err = v1.Roles(session); err != nil || !reflect.DeepEqual(got, []TeamRole{{Team: "alpha", Role: "coordinator"}, {Team: "beta"}}) {
+		t.Fatalf("v1 told: %+v %v", got, err)
+	}
+	write("{")
+	if _, err = v1.Roles(session); err == nil {
+		t.Fatal("an unreadable report is an error")
+	}
+	if got, err = (Running{}).Roles(session); err != nil || got != nil {
+		t.Fatalf("none: %+v %v", got, err)
+	}
+}
+
 // A v1 membership directory whose file is unreadable is v1's error, and one with no file is none.
 func TestTheLookupOfABrokenV1Membership(t *testing.T) {
 	r := newRig(t, membership.Seat{Team: "alpha", Seat: "3"})
@@ -310,6 +350,7 @@ func TestAddAndListAgreeOnWhetherASessionCanBeChanged(t *testing.T) {
 var v1Readers = map[string]string{
 	"teams/hot/running.go membership.DirOf":            "the lookup itself",
 	"teams/hot/running.go membership.Read":             "the lookup itself",
+	"teams/hot/running.go membership.ReadReport":       "Running.Roles: a v1 session's told roles, after the lookup found it on v1",
 	"teams/hot/cc.go membership.CCDir":                 "isCC: locate finds a v1 cc session by its pane; a cc session on teamchat is refused by name (ccOnTeamchat)",
 	"teams/hot/cc.go discover.RunningCC":               "the v1 cc sessions; Sessions finds a cc session on teamchat from its record through the lookup",
 	"teams/hot/add.go discover.ReadDesired":            "claims on agent-bus seats; a v2 session holds none",

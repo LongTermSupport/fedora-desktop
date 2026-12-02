@@ -179,14 +179,21 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   TLS handshake to one https url verified against exactly the roots `SSL_CERT_FILE` and
   `SSL_CERT_DIR` name, as Lightning's rustls reads them, with no Common Name fallback. Built
   static by `tasks/lightning-team-ca.yml` and run inside Lightning's Flatpak sandbox.
-- `internal/lightning/` — `agent-bus-lightning` (Plan 00254 Task 5.2, L1-L17 in its package
+- `internal/lightning/` — `agent-bus-lightning` (Plan 00254 Task 5.2, L1-L19 in its package
   doc): one Lightning instance (its own XDG data, config and cache), a homeserver settings file
   and a launcher per team the human watches in Lightning; a stale launcher of its own removed, an
-  instance never; a team's `lightning_diagnostics` adds traces and a log file to its launcher.
+  instance never; a team's `lightning_diagnostics` adds traces and a log file to its launcher,
+  and its `lightning_look_from` seeds a new instance's settings with another team's look (the
+  appearance keys only; `copy-look` copies them into a closed existing instance, Plan 00276).
   Its `watch` verb (`internal/lightning/watch`, W1-W13, Plan 00268) is the diagnostics watchdog
   the `agent-bus-lightning-watch` user service runs: it reads only `/proc` and the logs'
   modification times, and records a stalled instance's threads once beside its log. Built and
   run by `play-agent-bus-element.yml`.
+- `internal/metadeploy/` — `meta-deploy` (issue 488), which `CLAUDE/Plan/meta-deploy.bash`
+  builds and execs through `scripts/lib/go-tool.bash`: the queue in `meta-deploy.list` validated
+  whole, `--only <entry>` (repeatable) selecting entries, each unit run through `execx` with
+  its output teed to a capture log, and the summary and exit status. `scripts/test-meta-deploy.bash`
+  drives the wrapper end to end.
 - `internal/release/` — `release-plan`, the release workflow's one Go command (Plan 00153 Task
   5.3, R1-R7 in its package doc): what a push to `F<major>` calls for (`decide`: nothing, prepare a
   release, or tag a merged release commit), the changelog entry to commit (`prepare`) and the
@@ -351,7 +358,9 @@ checkout (before any play, and to edit its `host_vars`), so `scripts/gh-account-
 `scripts/setup-rclone.bash`, `scripts/vault-list.bash` and `scripts/consumer-install.bash` build them there (`run_go_command` in
 `scripts/lib/go-tool.bash`, the same flags) and execs it, so a signal sent to a wrapper reaches its command.
 `nvidia-status` is not deployed either: `play-nvidia.yml` tells the person to run
-`scripts/nvidia-status.bash` from the checkout, which builds it the same way. Never
+`scripts/nvidia-status.bash` from the checkout, which builds it the same way, as
+`CLAUDE/Plan/meta-deploy.bash` builds `meta-deploy` (it hands the units a clean environment:
+the build's `GOFLAGS` and `GOTOOLCHAIN` are not theirs). Never
 install a binary by hand: the play is the only route
 ([InfrastructureAsCode.md](../CLAUDE/InfrastructureAsCode.md)).
 

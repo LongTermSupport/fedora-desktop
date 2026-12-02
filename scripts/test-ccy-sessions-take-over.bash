@@ -188,24 +188,37 @@ EOF
 # name (the row starting with it), LINE:<text> (the row beginning with that text, a menu line),
 # YES (the "Yes, " row), EXIT (the Exit row), BACK (a menu's last row) or ABORT (Esc).
 # Each call's arguments and rows are appended to $TEST_FZF_LOG, so a test can read what was shown.
+# With --read0 the items are cards of several lines, NUL between them; the whole card is answered.
 cat >"$BIN/fzf" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-rows="$(cat -)"
-printf '%s\n' "$*" "$rows" >>"$TEST_FZF_LOG"
+sep=$'\n'
+if [[ " $* " == *" --read0 "* ]]; then sep=''; fi
+mapfile -t -d "$sep" items
+printf '%s\n' "$*" "${items[@]}" >>"$TEST_FZF_LOG"
 n=$(($(cat "$TEST_STATE/fzf-calls") + 1))
 printf '%s\n' "$n" >"$TEST_STATE/fzf-calls"
 answer="$(awk -v n="$n" 'NR == n' "$TEST_ANSWERS")"
 key="${answer%%|*}"
 choice="${answer#*|}"
+first() { # the first item starting with $1, then a space, a newline or its end when $2 is "word"
+    local item
+    for item in "${items[@]}"; do
+        if [[ "$2" == word && ("$item" == "$1" || "$item" == "$1 "* || "$item" == "$1"$'\n'*) ]] ||
+            [[ "$2" != word && "$item" == "$1"* ]]; then
+            printf '%s' "$item"
+            return 0
+        fi
+    done
+}
 case "$choice" in
 ABORT) exit 130 ;;
 EXIT) row="Exit" ;;
 BACK) row="Back to the list" ;;
-LINE:*) row="$(awk -v want="${choice#LINE:}" 'index($0, want) == 1 { print; exit }' <<<"$rows")" ;;
-YES) row="$(awk '/^Yes, / { print; exit }' <<<"$rows")" ;;
+LINE:*) row="$(first "${choice#LINE:}" prefix)" ;;
+YES) row="$(first "Yes, " prefix)" ;;
 "") echo "fake fzf: no answer queued for call $n" >&2; exit 2 ;;
-*) row="$(awk -v want="$choice" '$1 == want { print; exit }' <<<"$rows")" ;;
+*) row="$(first "$choice" word)" ;;
 esac
 if [[ "$*" == *--expect* ]]; then
     printf '%s\n' "$key"

@@ -34,11 +34,11 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00283-v2-team-wind-down-and-shutdown](00283-v2-team-wind-down-and-shutdown/) - Not Started (design drafted; owner decisions D1-D7 open). A coordinator winds down every seat of a v2 team on every machine (cancel crons, commit, push, journal, then a compact typed by code) and a separate shut-down verb ends them too. Addresses #291 and #290 (its team half; the machine-local half is built).
+- [00283-v2-team-wind-down-and-shutdown](00283-v2-team-wind-down-and-shutdown/) - Not Started (design drafted; D1-D3 decided by the coordinator, D4-D7 open for the owner). A coordinator winds down every seat of a v2 team on every machine (cancel crons, commit, push, journal, then a compact typed by code) and a separate shut-down verb ends them too. Addresses #291 and #290 (its team half; the machine-local half is built).
 
-- [00281-coordinator-procedure-from-field-practice](00281-coordinator-procedure-from-field-practice/) - In Progress (Tasks 1.1-1.3 done; review, CI and F44 next). The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, generic and checked by that coordinator; fedora-desktop gets its own coordinator layer.
+- [00282-v1-agent-bus-removal](00282-v1-agent-bus-removal/) - Not Started (plan written; owner decisions D1-D3 open). v1 (the agent bus) is removed from the tree and every host, executing Plan 00209 Task 6.5: prove no host runs it, move Element and Lightning to v2 names and put the v2 play in the main playbook, a removal play (purge gated by Plan 00178 Task 2.2), the ccy image without the v1 kit, then the v1 branches of `ccy-teams` rewritten and v1 deleted. The v1-to-v2 gap sweep and its review are the research; ports are listed in priority order and not tied to the deletion, drops each with a reason.
 
-- [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (issued; the place entry is queued in meta-deploy; the owner's run and start are next). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live.
+- [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (placed and started; the Task 1.5 proof is next). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live.
 
 - [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (queued in meta-deploy; the host run is next). Builds upstream Lightning main at a commit with the thread-freeze fix and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build, until a Flathub release carries the fix.
 
@@ -399,6 +399,8 @@ Use these Unicode icons in plan documents:
 - [004-comprehensive-feature-documentation](004-comprehensive-feature-documentation/) - Dormant (owner to keep or cancel). User documentation for the major features.
 
 ## Completed Plans
+
+- [00281-coordinator-procedure-from-field-practice](Completed/00281-coordinator-procedure-from-field-practice/) - The shipped `teamchat:coordinator` skill gains the procedures the most mature team's coordinator has proved in the field, made generic and checked by that coordinator, and fedora-desktop gets its own coordinator layer, `CLAUDE/Coordinator.md`, which `CLAUDE.md` points a coordinator at.
 
 - [00277-owner-lightning-team-account](Completed/00277-owner-lightning-team-account/) - The owner's Lightning account for this repository's agent team, `fedora-desktop`, from one meta-deploy run: it finds the team-admin checkout, runs its bus-CA play's first pass and `owner-lightning.bash`, and hands the sign-in steps to meta-deploy's summary. The owner signed in on 2 Dec.
 

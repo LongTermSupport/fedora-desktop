@@ -1,0 +1,22 @@
+header:
+Sessions
+› session-a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxx-seat-one › Take over
+session
+session-a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxx-seat-one
+· open on /dev/pts/3 (idle 3 h)
+──────────────────────────────────────────────
+↑↓ choose   Enter choose   Esc or q exit
+Take over
+session-a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxx-seat-one? It is open on
+/dev/pts/3 (idle 3 h). That terminal is
+detached, not closed, and the session keeps
+running.
+rows:
+Yes, take over
+  'session-a-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  xxxxxxxxxxxxxx-seat-one'
+
+Exit

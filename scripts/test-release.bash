@@ -68,12 +68,16 @@ cat >"$work/bin/gh" <<'STUB'
 printf '%s\n' "$*" >>"$RELEASE_TEST_GH_LOG"
 case "$1 $2" in
     "run list")
+        # The workflow's whole listing: one run of the state asked for on every commit of the
+        # repository, or (other) a pass of a commit it does not hold, which must not count.
         case "${RELEASE_TEST_CI:-success}" in
-            success) echo '[{"status":"completed","conclusion":"success"}]' ;;
-            failure) echo '[{"status":"completed","conclusion":"failure"}]' ;;
-            pending) echo '[{"status":"in_progress","conclusion":""}]' ;;
-            none) echo '[]' ;;
-        esac ;;
+            success) run='"status":"completed","conclusion":"success"' ;;
+            failure) run='"status":"completed","conclusion":"failure"' ;;
+            pending) run='"status":"in_progress","conclusion":""' ;;
+            other) echo '[{"headSha":"0123456789012345678901234567890123456789","status":"completed","conclusion":"success"}]'; exit 0 ;;
+            none) echo '[]'; exit 0 ;;
+        esac
+        git rev-list --all | awk -v run="$run" 'BEGIN { printf "[" } NR > 1 { printf "," } { printf "{\"headSha\":\"%s\",%s}", $0, run } END { print "]" }' ;;
     "pr create") echo "https://example.invalid/pull/1" ;;
     "release view") [ "${RELEASE_TEST_RELEASE_EXISTS:-0}" = 1 ] || exit 1 ;;
     "release create") [ "${RELEASE_TEST_RELEASE_FAIL:-0}" = 0 ] || exit 1 ;;
@@ -227,6 +231,8 @@ RELEASE_TEST_CI=none run "$dir" prepare first --yes
 expect "a commit with no CI run is refused" 1 "CI"
 RELEASE_TEST_CI=pending run "$dir" prepare first --yes
 expect "a commit whose CI is still running is refused" 1 "CI"
+RELEASE_TEST_CI=other run "$dir" prepare first --yes
+expect "another commit's pass does not count" 1 "CI"
 
 echo "== the version follows from the last tag"
 dir="$(fixture version)"

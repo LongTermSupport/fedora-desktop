@@ -12,8 +12,8 @@ readonly lhsScriptRel="shellscripts/bus-seats-place-laptop.bash"
 
 # lhs_run_in_checkout <checkout> <output file> <script args...> — stdin from /dev/null, every
 # exported PLAN* variable of this run unset (the script may source a plan library of its own,
-# which must start from its own flags), its output shown live and kept in <output file>. Its
-# exit status is the leg's.
+# which must start from its own flags), its output shown live and kept in <output file>.
+# Returns the script's own exit status when it fails, 1 for any other failure.
 lhs_run_in_checkout() {
     local checkout="$1" output="$2"
     shift 2
@@ -35,7 +35,7 @@ lhs_run_in_checkout() {
     statuses=("${PIPESTATUS[@]}")
     if [[ "${statuses[0]}" -ne 0 ]]; then
         printf '[FAIL] %s exited %s; its output above says why (kept in %s)\n' "${lhsScriptRel}" "${statuses[0]}" "${output}" >&2
-        return 1
+        return "${statuses[0]}"
     fi
     if [[ "${statuses[1]}" -ne 0 ]]; then
         printf '[FAIL] the script passed, but its output could not be kept in %s\n' "${output}" >&2
