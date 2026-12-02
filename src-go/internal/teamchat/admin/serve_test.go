@@ -137,6 +137,20 @@ func TestErrorClassIsTheExitCodesClass(t *testing.T) {
 	}
 }
 
+// SPEC-seat-add S24: apply's state refusal is answered as class state, carrying its handle and
+// state, and keeps apply's words as the message.
+func TestAStateRefusalIsAnsweredWithItsHandleAndState(t *testing.T) {
+	refusal := &apply.Error{Step: "files", Drift: true, Err: fmt.Errorf("words: %w", &apply.StateRefusal{Op: apply.OpMemberAdd, Handle: sampleHandle, State: apply.MemberEnrolled})}
+	a := answerOf(apply.Result{}, refusal)
+	want := AnswerError{Class: ClassState, Message: refusal.Error(), Handle: sampleHandle, State: apply.MemberEnrolled}
+	if a.OK || *a.Error != want {
+		t.Fatalf("%+v, want %+v", a.Error, want)
+	}
+	if _, err := EncodeAnswer(a); err != nil {
+		t.Fatalf("the answer does not encode: %v", err)
+	}
+}
+
 func failingOpener(context.Context, paths.TeamID, int, string) (Opened, error) {
 	return Opened{}, errors.New("no token")
 }

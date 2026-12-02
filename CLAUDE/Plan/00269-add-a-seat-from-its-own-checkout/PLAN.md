@@ -181,7 +181,7 @@ document. The local-team path uses the same, so `freeHandle` has one home on the
   handle to type), exit codes (0, 1, 64, 78, cancelled), the secret rules (argv, stdin, memory,
   clear), the headless refusals, the `member serve` request schema and its refusals, and D1-D5's
   decision table (local, remote, undeclared, removed, lost, held elsewhere, race, no sudo rule).
-- [ ] ⬜ **Task 1.2**: `member add`'s enrolled refusal as a named outcome, test first: `apply` answers
+- [x] ✅ **Task 1.2**: `member add`'s enrolled refusal as a named outcome, test first: `apply` answers
   a typed refusal (carrying the handle and its state) that `teamchat-admin` maps to its exit and a
   machine-readable reason in its error object, and `seatadd` recognises it instead of reading text.
   Red: a `seatadd` test that, given that refusal, expects a named recovery; it fails today.
@@ -269,6 +269,7 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
 | The NOPASSWD rule lets the owner's login do more than issue | H      | L           | Q1 decided: one fixed command, no arguments, no `*`; `member serve` refuses all but add/reissue/list |
 | The serving host's IaC has not declared the rule            | M      | M           | `sudo -n` fails at once; the verb names the rule and whose IaC adds it (Task 2.4)                    |
 | A remote team's route is not declared on a laptop           | L      | M           | Q2 decided: `served_by` in host_vars; `seats add` refuses naming the entry to add (D2)               |
+| A running container's network policy lacks the team's bus   | M      | H           | Reported, unchecked: the add widens the policy (`ccy --connect`'s, to confirm) or refuses first (S40)      |
 
 ## Delivery & Milestones
 
@@ -278,3 +279,5 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
 
 - Plan written.
 - Q1 and Q2 decided by the team coordinator; D1 and D2 revised to match.
+- Phase 1: [SPEC-seat-add.md](SPEC-seat-add.md) (`fe1f9161f`); `member add`'s state refusal typed
+  end to end (`apply.StateRefusal`, error class `state`, `seatadd.Refused` and its bounded retry).

@@ -154,6 +154,9 @@ func failure(class ErrorClass, message string) Answer {
 func answerOf(res apply.Result, err error) Answer {
 	if err != nil {
 		a := failure(errorClass(err), err.Error())
+		if s, ok := errors.AsType[*apply.StateRefusal](err); ok && a.Error.Class == ClassState {
+			a.Error.Handle, a.Error.State = s.Handle, s.State
+		}
 		a.Changed = res.Changed
 		return a
 	}
@@ -168,6 +171,9 @@ func answerOf(res apply.Result, err error) Answer {
 func errorClass(err error) ErrorClass {
 	if errors.Is(err, apply.ErrRetired) {
 		return ClassRetired
+	}
+	if s, ok := errors.AsType[*apply.StateRefusal](err); ok && s != nil {
+		return ClassState
 	}
 	code := ExitCodeOf(err)
 	if code == ExitRefused {

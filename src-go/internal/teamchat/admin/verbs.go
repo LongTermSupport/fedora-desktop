@@ -84,10 +84,12 @@ const (
 // maxTeamFile caps the `team.json` root reads.
 const maxTeamFile = 64 << 10
 
-// ChildError is a failure the child answered; its class decides the exit code (CC6).
+// ChildError is a failure the child answered; its class decides the exit code (CC6). A
+// ClassState failure names the handle and its state.
 type ChildError struct {
-	Class   ErrorClass
-	Message string
+	Class         ErrorClass
+	Message       string
+	Handle, State string
 }
 
 func (e *ChildError) Error() string { return e.Message }
@@ -376,6 +378,9 @@ func memberWork(ctx context.Context, sys *System, op string, team paths.TeamID, 
 	if len(a.Notes) > 0 {
 		members = append(members, proto.M("notes", lineArray(a.Notes)))
 	}
+	if a.Error != nil {
+		members = append(members, errorMember(a.Error))
+	}
 	if a.Credential != nil {
 		b, berr := sys.Bundles.Bundle(ctx, decl, a.Handle, a.MainRoom, *a.Credential, reach)
 		if berr != nil {
@@ -473,9 +478,20 @@ func ask(ctx context.Context, sys *System, op string, team paths.TeamID, args pr
 		return nil, fmt.Errorf("the %s child: %w", paths.CtlUser, err)
 	}
 	if !a.OK {
-		return &a, &ChildError{Class: a.Error.Class, Message: a.Error.Message}
+		return &a, &ChildError{Class: a.Error.Class, Message: a.Error.Message, Handle: a.Error.Handle, State: a.Error.State}
 	}
 	return &a, nil
+}
+
+// errorMember is a failed answer's error object in root's document: the class, and for
+// ClassState the handle and its state, never the message, which goes to stderr (SPEC-seat-add
+// S24).
+func errorMember(e *AnswerError) proto.Member {
+	members := []proto.Member{proto.M("class", proto.Str(string(e.Class)))}
+	if e.Class == ClassState {
+		members = append(members, proto.M(keyHandle, proto.Str(e.Handle)), proto.M("state", proto.Str(e.State)))
+	}
+	return proto.M("error", proto.Obj(members...))
 }
 
 // printChanged prints the play's CHANGED lines, those before a failure included, then the

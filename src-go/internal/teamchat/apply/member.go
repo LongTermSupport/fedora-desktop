@@ -302,9 +302,9 @@ func (r *run) refuseState(req MemberRequest, h string) error {
 	case req.Op == OpMemberAdd:
 		return nil
 	case !known:
-		return refusedf("%s is not a member of the team", h)
+		return stateRefused(req.Op, h, "", h+" is not a member of the team")
 	case !slices.Contains(fromStates[req.Op], m.State):
-		return refusedf("member %s is %s; %s takes a member that is %s", h, m.State, req.Op, strings.Join(fromStates[req.Op], " or "))
+		return stateRefused(req.Op, h, m.State, fmt.Sprintf("member %s is %s; %s takes a member that is %s", h, m.State, req.Op, strings.Join(fromStates[req.Op], " or ")))
 	case req.Op == OpMemberRetire && coordinator:
 		return refusedf("member %s is the coordinator: change the declaration and run team apply first", h)
 	case req.Op == OpMemberSet && !req.HumanText && coordinator:
@@ -314,16 +314,47 @@ func (r *run) refuseState(req MemberRequest, h string) error {
 }
 
 func refusedAdd(h, state string) error {
+	why := "member " + h + " is " + state + " by an add that did not finish"
 	switch state {
 	case MemberEnrolled:
-		return refusedf("member %s is enrolled: the seat number is taken, perhaps just now by another checkout of the same repository; choose again (member reissue only for a bundle this checkout lost)", h)
+		why = "member " + h + " is enrolled: the seat number is taken, perhaps just now by another checkout of the same repository; choose again (member reissue only for a bundle this checkout lost)"
 	case MemberParked, MemberLost:
-		return refusedf("member %s is %s: bring it back with member return", h, state)
+		why = "member " + h + " is " + state + ": bring it back with member return"
 	case MemberRetired:
-		return refusedf("member %s is retired and can never return", h)
+		why = "member " + h + " is retired and can never return"
 	}
-	return refusedf("member %s is %s by an add that did not finish", h, state)
+	return stateRefused(OpMemberAdd, h, state, why)
 }
+
+// StateRefusal is an MO3 refusal of a verb by the roster state of its handle (State "" when the
+// handle is no member), so a caller that recovers (an adder choosing again, a reissue offered)
+// branches on Op, Handle and State and never on the words, which are Why (SPEC-seat-add S23).
+type StateRefusal struct {
+	Op, Handle, State string
+}
+
+// Error is the refusal's words, which stateRefused carries beside it.
+func (e *StateRefusal) Error() string {
+	state := e.State
+	if state == "" {
+		state = "no member"
+	}
+	return e.Op + " refused: " + e.Handle + " is " + state
+}
+
+// stateRefused is the refusal (70) whose message is why and whose cause is the StateRefusal.
+func stateRefused(op, h, state, why string) error {
+	return refused(StepFiles, &stateWords{why: why, cause: &StateRefusal{Op: op, Handle: h, State: state}})
+}
+
+// stateWords keeps MO3's words as the message while errors.AsType finds the StateRefusal.
+type stateWords struct {
+	why   string
+	cause *StateRefusal
+}
+
+func (e *stateWords) Error() string { return e.why }
+func (e *stateWords) Unwrap() error { return e.cause }
 
 // start makes the operation's first write, its pending record with it (MO1), and runs it.
 func (r *run) start(ctx context.Context, req MemberRequest, h string) error {

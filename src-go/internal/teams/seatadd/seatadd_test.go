@@ -27,12 +27,21 @@ const (
 	issuedAnswer = `{"issued":"` + answerMark + `"}`
 )
 
+// fakeSudo answers each Capture from first while it lasts (one answer per call), then res and
+// captureErr; argv is the last call's, calls every call's.
 type fakeSudo struct {
 	readyErr   error
 	res        execx.Result
 	captureErr error
+	first      []sudoAnswer
 	readied    bool
 	argv       []string
+	calls      [][]string
+}
+
+type sudoAnswer struct {
+	res execx.Result
+	err error
 }
 
 func (s *fakeSudo) Ready(context.Context, string) error {
@@ -42,7 +51,34 @@ func (s *fakeSudo) Ready(context.Context, string) error {
 
 func (s *fakeSudo) Capture(_ context.Context, argv ...string) (execx.Result, error) {
 	s.argv = argv
+	s.calls = append(s.calls, argv)
+	if len(s.first) > 0 {
+		a := s.first[0]
+		s.first = s.first[1:]
+		return a.res, a.err
+	}
 	return s.res, s.captureErr
+}
+
+// stateRefusal is what `teamchat-admin member add` answers, exit 70, when the handle it was asked
+// for is already in the roster in state: its document's error object names the handle and the
+// state (SPEC-seat-add S24), and stderr has its words.
+func stateRefusal(handle, state string) sudoAnswer {
+	return sudoAnswer{
+		res: execx.Result{
+			Stdout: []byte(`{"v":1,"changed":[],"error":{"class":"state","handle":"` + handle + `","state":"` + state + `"}}` + "\n"),
+			Stderr: []byte("teamchat-admin: member " + handle + " is " + state + "\n"),
+		},
+		err: errors.New("exit status 70"),
+	}
+}
+
+func (w *world) seatsAsked() []string {
+	var seats []string
+	for _, argv := range w.sudo.calls {
+		seats = append(seats, argv[slices.Index(argv, "--seat")+1])
+	}
+	return seats
 }
 
 type world struct {
@@ -320,6 +356,65 @@ func TestAddReportsAFailedIssue(t *testing.T) {
 		t.Errorf("stderr lacks teamchat-admin's reason:\n%s", w.err.String())
 	}
 	w.noSecretShown()
+}
+
+// SPEC-seat-add S25 (Plan 00269 Task 1.2): member add refusing the number it was asked for, by its
+// state and not its words (another adder took it since the status record was read), is a named
+// recovery: the number is avoided and the next free one asked, never the words read. Bounded:
+// three refusals in a row end the run (1) with no seat placed.
+func TestAddChoosesAgainWhenTheNumberWasTakenMeanwhile(t *testing.T) {
+	w := newWorld(t)
+	w.sudo.first = []sudoAnswer{stateRefusal("fedora-desktop.1+local.podman", "enrolled")}
+	if code := w.run("alpha"); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, w.err.String())
+	}
+	if got := w.seatsAsked(); !slices.Equal(got, []string{"1", "2"}) {
+		t.Errorf("seats asked %q, want 1 and then 2", got)
+	}
+	if w.out.String() != "2@alpha\n" || string(w.placed) != issuedAnswer+"\n" {
+		t.Errorf("stdout %q placed %q, want seat 2 placed", w.out.String(), w.placed)
+	}
+	w.noSecretShown()
+
+	w = newWorld(t)
+	w.sudo.first = []sudoAnswer{
+		stateRefusal("fedora-desktop.1+local.podman", "enrolled"), stateRefusal("fedora-desktop.2+local.podman", "parked"),
+		stateRefusal("fedora-desktop.3+local.podman", "enrolled"), stateRefusal("fedora-desktop.4+local.podman", "enrolled"),
+	}
+	if code := w.run("alpha"); code != term.ExitFailure {
+		t.Fatalf("three refusals: exit %d, want 1", code)
+	}
+	if got := w.seatsAsked(); !slices.Equal(got, []string{"1", "2", "3"}) || w.placed != nil {
+		t.Errorf("seats asked %q placed %q, want three tries and nothing placed", got, w.placed)
+	}
+	if !strings.Contains(w.err.String(), "another adder took each seat chosen; run this again") {
+		t.Errorf("stderr does not say why it stopped:\n%s", w.err.String())
+	}
+}
+
+// A refusal naming a handle other than the one asked, or with no error object, is no race: it is
+// reported as it is (1), and nothing is asked again.
+func TestAddDoesNotChooseAgainOnAnotherRefusal(t *testing.T) {
+	for name, first := range map[string]sudoAnswer{
+		"another handle":  stateRefusal("fedora-desktop.7+local.podman", "enrolled"),
+		"no error object": {res: execx.Result{Stdout: []byte(`{"v":1,"changed":[]}` + "\n"), Stderr: []byte("teamchat-admin: refused\n")}, err: errors.New("exit status 70")},
+		"another class":   {res: execx.Result{Stdout: []byte(`{"v":1,"changed":[],"error":{"class":"refused"}}` + "\n"), Stderr: []byte("teamchat-admin: refused\n")}, err: errors.New("exit status 70")},
+		// An issue whose status refresh failed prints its bundle beside the failure: never parsed.
+		"a bundle beside it": {res: execx.Result{
+			Stdout: []byte(`{"v":1,"changed":[],"bundle":{"secret":"` + answerMark + `"},"error":{"class":"state","handle":"fedora-desktop.1+local.podman","state":"enrolled"}}` + "\n"),
+			Stderr: []byte("teamchat-admin: the status record\n"),
+		}, err: errors.New("exit status 1")},
+	} {
+		w := newWorld(t)
+		w.sudo.first = []sudoAnswer{first}
+		if code := w.run("alpha"); code != term.ExitFailure {
+			t.Errorf("%s: exit %d, want 1", name, code)
+		}
+		if len(w.sudo.calls) != 1 || w.placed != nil {
+			t.Errorf("%s: %d issues, placed %q; want one and nothing placed", name, len(w.sudo.calls), w.placed)
+		}
+		w.noSecretShown()
+	}
 }
 
 // A seat issued but not placed names the reissue pipe for the handle member add claimed.

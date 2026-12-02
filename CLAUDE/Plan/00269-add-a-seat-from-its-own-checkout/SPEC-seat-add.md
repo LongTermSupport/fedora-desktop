@@ -39,19 +39,19 @@ machine") and another repository's two scripts. Departures from them are marked 
 Judged in this order, before anything is issued. "Status record" is the team's
 `status.Record` on this machine; "entry" is the team's `teamchat_teams` entry.
 
-| Case                   | What this machine holds                                                    | The verb                                                                   | Exit |
-| ---------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---- |
-| **local**              | a status record                                                            | issues here through `SudoIssuer` (unchanged route), places                 | 0    |
-| **remote**             | no status record; an entry with `served_by`                                | checks the route, issues over it through `SSHIssuer`, places               | 0    |
-| **removed**            | no status record; an entry with `state: absent`                            | refused, naming the removal (R59, `system.ErrTeamGone`)                    | 78   |
-| **declared, not here** | no status record; an entry present with no `served_by`                     | refused, naming the missing install and the play that installs it (R59)    | 78   |
-| **undeclared**         | no status record; no entry                                                 | refused, naming the entry to add to host_vars (S11)                        | 78   |
-| **no sudo rule**       | remote, and the serving host's `sudo -n` asks a password                   | refused, naming D1's rule and that the serving host's own IaC declares it  | 78   |
-| **route down**         | remote, and the route check fails                                          | refused, naming the route entry and ssh's own one-line reason              | 1    |
-| **lost**               | an enrolled handle under this checkout's prefix in no pool on this machine | asks the owner in words (S30); yes reissues and places, no adds a new seat | 0    |
-| **held elsewhere**     | an enrolled handle in another checkout's pool on this machine              | never offered, never reissued; the add takes a new seat                    | 0    |
-| **race**               | `member add` refuses the number as `enrolled` (another adder took it)      | chooses again (S25); bounded                                               | 0    |
-| **cancelled**          | the owner answers Esc or ctrl-c at a question                              | nothing issued, nothing placed                                             | 130  |
+| Case                   | What this machine holds                                                      | The verb                                                                   | Exit |
+| ---------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---- |
+| **local**              | a status record                                                              | issues here through `SudoIssuer` (unchanged route), places                 | 0    |
+| **remote**             | no status record; an entry with `served_by`                                  | checks the route, issues over it through `SSHIssuer`, places               | 0    |
+| **removed**            | no status record; an entry with `state: absent`                              | refused, naming the removal (R59, `system.ErrTeamGone`)                    | 78   |
+| **declared, not here** | no status record; an entry present with no `served_by`                       | refused, naming the missing install and the play that installs it (R59)    | 78   |
+| **undeclared**         | no status record; no entry                                                   | refused, naming the entry to add to host_vars (S11)                        | 78   |
+| **no sudo rule**       | remote, and the serving host's `sudo -n` asks a password                     | refused, naming D1's rule and that the serving host's own IaC declares it  | 78   |
+| **route down**         | remote, and the route check fails                                            | refused, naming the route entry and ssh's own one-line reason              | 1    |
+| **lost**               | an enrolled handle under this checkout's prefix in no pool on this machine   | asks the owner in words (S30); yes reissues and places, no adds a new seat | 0    |
+| **held elsewhere**     | an enrolled handle in another checkout's pool on this machine                | never offered, never reissued; the add takes a new seat                    | 0    |
+| **race**               | `member add` refuses the number by its state (the roster changed since read) | chooses again (S25); bounded                                               | 0    |
+| **cancelled**          | the owner answers Esc or ctrl-c at a question                                | nothing issued, nothing placed                                             | 130  |
 
 - **S5.** The table is one function of the facts above, tested row by row with each fact a fake;
   no row reads the words of another program's error.
@@ -166,11 +166,15 @@ Judged in this order, before anything is issued. "Status record" is the team's
 - **S25. `seatadd` recognises it.** An issuer that reads the document's error object answers
   `*seatadd.Refused{Handle, State}`. While `seatadd` still chooses the number itself (until
   Task 2.1 moves the choice to the serving side, S20), `Add` given a `Refused` for the handle it
-  asked, in any state, takes that number as taken (another adder's, or a roster record this
-  machine's status record had not yet shown) and chooses again with that seat part avoided: at
-  most three tries, then 1, "Another adder took each seat chosen; run this again." A `Refused`
+  asked, in any state, takes that number as taken and chooses again with that seat part avoided: at
+  most three tries, then 1, "another adder took each seat chosen; run this again", with the last refusal. A `Refused`
   for any other handle, and any other failure, is 1 with the serving side's message.
-  **Departure:** today a race is reported as `member add`'s words and the run ends.
+  Any state counts because `freeHandle` already avoids every number the roster keeps in any
+  state: a refusal of the asked handle means the roster changed since the status record was read
+  (another adder, enrolled or still `claimed`), so the number is not this run's. A `claimed`
+  handle left by an earlier run that did not finish is not abandoned: SPEC-n2d MO5 completes its
+  pending add when any later verb runs. **Departure:** today a race is reported as `member add`'s
+  words and the run ends.
 
 ## 7. The place and the secret
 
@@ -238,3 +242,13 @@ Judged in this order, before anything is issued. "Status record" is the team's
   78 naming `ccy-teams seats add A`.
 - **S39.** A team `system.Life` calls gone (removed, declared-not-here) is never offered a seat,
   and this path never deletes a seat (R75's `seats forget` does).
+- **S40. A running container's network policy.** Reported by another team's seat, not checked
+  here: a running ccy container's network policy holds only the buses resolved at its launch, so
+  a seat of a team whose bus is elsewhere, added to a container already running, cannot reach its
+  homeserver, and `ccy-teams session add` fails when the seat is not held within its 10 s apply
+  bound (`internal/teams/hot`). The one-step add that puts a seat into a running container
+  either widens that container's policy for the team's bus or refuses before issuing anything,
+  78, naming the missing policy entry and the command that adds it; it never issues and places a
+  seat the container cannot reach. The intended widening is the one `ccy --connect` makes for
+  live sessions, to be confirmed for a team's bus before it is relied on. Not built in Phase 1;
+  tracked upstream in the ccy tooling's issue tracker.

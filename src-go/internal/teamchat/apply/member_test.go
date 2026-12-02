@@ -250,6 +250,47 @@ func TestMemberRefusals(t *testing.T) {
 	}
 }
 
+// SPEC-seat-add S23 (Plan 00269 Task 1.2): every MO3 refusal of the handle's roster state is a
+// *StateRefusal naming the op, the handle and its state ("" for no member), so a caller branches
+// on the state and never on the words; the words and the refusal (70) are MO3's as before. A
+// refusal of the request itself (the kind) is not one.
+func TestAStateRefusalIsTyped(t *testing.T) {
+	w := newWorld(t)
+	team := w.team(t)
+	for handle, state := range map[string]string{"myrepo.1+desk.podman": MemberEnrolled, "myrepo.2+desk.podman": MemberParked, "myrepo.4+desk.podman": MemberLost, "myrepo.5+desk.podman": MemberRetired, "myrepo.6+desk.podman": MemberClaimed} {
+		m := enrolled()
+		m.State = state
+		w.addMember(t, handle, m)
+	}
+	cases := []struct {
+		name string
+		req  MemberRequest
+		want StateRefusal
+	}{
+		{"add enrolled", add(1, credPassword), StateRefusal{OpMemberAdd, "myrepo.1+desk.podman", MemberEnrolled}},
+		{"add parked", add(2, credPassword), StateRefusal{OpMemberAdd, "myrepo.2+desk.podman", MemberParked}},
+		{"add lost", add(4, credPassword), StateRefusal{OpMemberAdd, "myrepo.4+desk.podman", MemberLost}},
+		{"add retired", add(5, credPassword), StateRefusal{OpMemberAdd, "myrepo.5+desk.podman", MemberRetired}},
+		{"add claimed", add(6, credPassword), StateRefusal{OpMemberAdd, "myrepo.6+desk.podman", MemberClaimed}},
+		{"return enrolled", on(OpMemberReturn, "myrepo.1+desk.podman"), StateRefusal{OpMemberReturn, "myrepo.1+desk.podman", MemberEnrolled}},
+		{"reissue parked", on(OpMemberReissue, "myrepo.2+desk.podman"), StateRefusal{OpMemberReissue, "myrepo.2+desk.podman", MemberParked}},
+		{"reissue no member", on(OpMemberReissue, third), StateRefusal{OpMemberReissue, third, ""}},
+		{"park parked", on(OpMemberPark, "myrepo.2+desk.podman"), StateRefusal{OpMemberPark, "myrepo.2+desk.podman", MemberParked}},
+	}
+	for _, c := range cases {
+		_, err := RunMember(t.Context(), w.memberDeps(nil), team, c.req)
+		refusedAt(t, c.name, err, StepFiles, c.want.Handle)
+		got, ok := errors.AsType[*StateRefusal](err)
+		if !ok || *got != c.want {
+			t.Errorf("%s: %v (%T), want the state refusal %+v", c.name, err, err, c.want)
+		}
+	}
+	_, err := RunMember(t.Context(), w.memberDeps(nil), team, MemberRequest{Op: OpMemberAdd, Prefix: prefix, Seat: 3, Kind: "lxc", Credential: credPassword})
+	if got, ok := errors.AsType[*StateRefusal](err); ok {
+		t.Errorf("a refused kind is the state refusal %+v", got)
+	}
+}
+
 func TestMemberNeedsAnAppliedTeam(t *testing.T) {
 	w := newWorld(t)
 	team := input(t, teamDoc()).Team

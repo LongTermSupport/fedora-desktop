@@ -19,7 +19,8 @@
 // declare is refused (78) naming its removal or its missing install instead (register R59). A seat issued but not
 // placed names the reissue pipe for its handle. The allocation lock is taken by the placement,
 // not across the issue as C 3.7.3 draws it: a second checkout racing for the same number is
-// refused by member add (enrolled), which is reported, and nothing is placed twice.
+// refused by member add by the handle's state (Refused, read from its document's error object,
+// never its words), and the add chooses again, a bounded number of times; nothing is placed twice.
 package seatadd
 
 import (
@@ -28,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -102,11 +104,66 @@ func (s SudoIssuer) Issue(ctx context.Context, is Issue) ([]byte, error) {
 	}
 	res, err := s.Sudo.Capture(ctx, argv...)
 	if err != nil {
+		refusal := RefusalOf(res.Stdout)
 		clear(res.Stdout)
-		return nil, fmt.Errorf("nothing was issued: sudo %s failed (%w): %s", strings.Join(argv, " "), err, strings.TrimSpace(string(res.Stderr)))
+		err = fmt.Errorf("nothing was issued: sudo %s failed (%w): %s", strings.Join(argv, " "), err, strings.TrimSpace(string(res.Stderr)))
+		if refusal != nil {
+			refusal.err = err
+			return nil, refusal
+		}
+		return nil, err
 	}
 	return res.Stdout, nil
 }
+
+// Refused is member add's refusal by the roster state of the handle it was asked for, read from
+// the error object of teamchat-admin's document (class state, SPEC-seat-add S24), never from its
+// words; State is "" for a handle that is no member. Its message is the failure's.
+type Refused struct {
+	Handle, State string
+	err           error
+}
+
+func (r *Refused) Error() string { return r.err.Error() }
+func (r *Refused) Unwrap() error { return r.err }
+
+// RefusalOf is the state refusal teamchat-admin's failed document names, nil for any other
+// document or none. The document holds no credential on a failure; it is read only for its error
+// object.
+func RefusalOf(stdout []byte) *Refused {
+	e, found := errorObject(stdout)
+	if !found {
+		return nil
+	}
+	class, okClass := e.Get("class")
+	handle, okHandle := e.Get("handle")
+	state, okState := e.Get("state")
+	if !okClass || !okHandle || !okState || class.Kind() != proto.KindString || class.Str() != stateClass ||
+		handle.Kind() != proto.KindString || state.Kind() != proto.KindString {
+		return nil
+	}
+	return &Refused{Handle: handle.Str(), State: state.Str()}
+}
+
+// errorObject is the error object of a document on stdout; false when stdout is no JSON object or
+// the object has none (a document that does not parse is no refusal, so the failure is reported
+// as it is). A document holding a bundle (an issue whose status refresh failed after it) is never
+// parsed, so its credential is copied into no string that clear cannot reach.
+func errorObject(stdout []byte) (proto.Value, bool) {
+	if bytes.Contains(stdout, []byte(`"bundle"`)) {
+		return proto.Value{}, false
+	}
+	doc, err := proto.Parse(bytes.TrimRight(stdout, "\n"))
+	if err != nil || doc.Kind() != proto.KindObject {
+		return proto.Value{}, false
+	}
+	e, found := doc.Get("error")
+	return e, found && e.Kind() == proto.KindObject
+}
+
+// stateClass is teamchat-admin's error class of a refusal by the handle's state (admin.ClassState;
+// the contract test in package admin reads a real refusal with RefusalOf).
+const stateClass = "state"
 
 // Adder adds a seat over its seams.
 type Adder struct {
@@ -156,13 +213,7 @@ func (a *Adder) Add(ctx context.Context, r Request) (Added, error) {
 	if err != nil {
 		return Added{}, err
 	}
-	handle, err := freeHandle(pre, pool, rec)
-	if err != nil {
-		return Added{}, err
-	}
-	a.note("Seat " + handle.Seat + " of team " + r.Team.String() + " for this checkout: " + handle.String() +
-		" (repo " + pre.Repo + ", site " + pre.Site + ", type " + pre.Type + ").")
-	doc, err := a.Issuer.Issue(ctx, Issue{Team: r.Team, Handle: handle, HumanText: r.HumanText})
+	handle, doc, err := a.issueFree(ctx, r, pre, pool, rec)
 	if err != nil {
 		return Added{}, err
 	}
@@ -250,10 +301,45 @@ func (a *Adder) prefix(ctx context.Context, checkout string, host bool) (proto.P
 	return p, nil
 }
 
+// maxTakenTries is how many numbers one add asks for before it gives up on adders racing it.
+const maxTakenTries = 3
+
+// ErrTakenEachTime is an add whose every number was refused by its state (SPEC-seat-add S25).
+var ErrTakenEachTime = errors.New("another adder took each seat chosen; run this again")
+
+// issueFree issues the free seat under pre. A Refused for the handle asked (another adder took
+// the number since the status record was read) is the named recovery of SPEC-seat-add S25: the
+// number is avoided and the next free one asked, at most maxTakenTries times.
+func (a *Adder) issueFree(ctx context.Context, r Request, pre proto.Prefix, pool []paths.SeatName, rec status.Record) (proto.Handle, []byte, error) {
+	taken := map[string]bool{}
+	for try := 1; ; try++ {
+		handle, err := freeHandle(pre, pool, rec, taken)
+		if err != nil {
+			return proto.Handle{}, nil, err
+		}
+		a.note("Seat " + handle.Seat + " of team " + r.Team.String() + " for this checkout: " + handle.String() +
+			" (repo " + pre.Repo + ", site " + pre.Site + ", type " + pre.Type + ").")
+		doc, err := a.Issuer.Issue(ctx, Issue{Team: r.Team, Handle: handle, HumanText: r.HumanText})
+		refusal, isRefused := errors.AsType[*Refused](err)
+		switch {
+		case err == nil:
+			return handle, doc, nil
+		case !isRefused || refusal.Handle != handle.String():
+			return proto.Handle{}, nil, err
+		case try == maxTakenTries:
+			return proto.Handle{}, nil, fmt.Errorf("%w (the last refusal: %w)", ErrTakenEachTime, err)
+		}
+		taken[handle.Seat] = true
+		a.note("That seat was taken meanwhile by another adder; choosing again.")
+	}
+}
+
 // freeHandle is the one choice of the seat under pre: the lowest number whose seat part no pool
-// seat uses and that the roster keeps for no handle of pre. A named seat would be chosen here.
-func freeHandle(pre proto.Prefix, pool []paths.SeatName, rec status.Record) (proto.Handle, error) {
+// seat uses, that the roster keeps for no handle of pre, and that is not taken (refused by its
+// state in this run). A named seat would be chosen here.
+func freeHandle(pre proto.Prefix, pool []paths.SeatName, rec status.Record, taken map[string]bool) (proto.Handle, error) {
 	used := map[string]bool{}
+	maps.Copy(used, taken)
 	for _, n := range pool {
 		if h, ok := proto.ParseHandle(n.String()); ok {
 			used[h.Seat] = true

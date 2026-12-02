@@ -33,6 +33,14 @@ type doc struct {
 		Kind   string `json:"kind"`
 		Secret string `json:"secret"`
 	} `json:"bundle"`
+	Error *docError `json:"error"`
+}
+
+// docError is the error object of a failed verb's document (SPEC-seat-add S24).
+type docError struct {
+	Class  string  `json:"class"`
+	Handle *string `json:"handle"`
+	State  *string `json:"state"`
 }
 
 func decodeDoc(t *testing.T, out outcome) doc {
@@ -440,6 +448,32 @@ func TestVerbRefusals(t *testing.T) {
 	out = w.verb("", addArgs("3", "password")...)
 	if out.code != ExitRefused || len(decodeDoc(t, out).Changed) != 0 || !strings.Contains(out.stderr, "is taken") {
 		t.Fatalf("a seat taken %+v", out)
+	}
+}
+
+// SPEC-seat-add S24 (Plan 00269 Task 1.2): a refusal by the handle's state is 70 with the
+// document's error object naming the class, the handle and the state, so a caller tells a seat
+// taken from any other refusal without reading the words; another refusal names its class only.
+func TestAStateRefusalIsInTheDocument(t *testing.T) {
+	w := newWorld(t)
+	w.applied(t)
+	w.ok(t, "", addArgs("3", "password")...)
+	out := w.verb("", addArgs("3", "password")...)
+	d := decodeDoc(t, out)
+	if out.code != ExitRefused || d.Error == nil || d.Error.Class != string(ClassState) ||
+		d.Error.Handle == nil || *d.Error.Handle != sampleHandle || d.Error.State == nil || *d.Error.State != apply.MemberEnrolled {
+		t.Fatalf("a seat taken: exit %d, document %s", out.code, out.stdout)
+	}
+	if strings.Contains(out.stdout, "is taken") {
+		t.Errorf("the document carries the words: %s", out.stdout)
+	}
+	out = w.verb("", "member", "reissue", "--team", "alpha", "--handle", "myrepo.9+desk.podman", "--credential", "password")
+	if d = decodeDoc(t, out); out.code != ExitRefused || d.Error == nil || d.Error.Class != string(ClassState) || d.Error.State == nil || *d.Error.State != "" {
+		t.Fatalf("a reissue of no member: exit %d, document %s", out.code, out.stdout)
+	}
+	out = w.verb("", "member", "add", "--team", "alpha", "--prefix", prefix, "--seat", "4", "--kind", "host", "--human-text", "true", "--credential", "password")
+	if d = decodeDoc(t, out); out.code != ExitRefused || d.Error == nil || d.Error.Class != string(ClassRefused) || d.Error.Handle != nil || d.Error.State != nil {
+		t.Fatalf("a refused kind: exit %d, document %s", out.code, out.stdout)
 	}
 }
 
