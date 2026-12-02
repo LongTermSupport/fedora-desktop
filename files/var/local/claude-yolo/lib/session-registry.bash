@@ -904,38 +904,6 @@ ccy_registry_resume_id() {
     [[ -z "$id" ]] || printf '%s\n' "$id"
 }
 
-# ccy_registry_supervised <prefix> <checkout-dir> [restore-args...] — "yes" when a restore of
-# the record runs a ccy supervisor, else "no". Only ccy has one. The last of --supervise and
-# --no-supervise before `--` wins, as in the launcher's flat loop; with neither, it is "yes"
-# only where the checkout ships .claude/ccy/claude-supervise.py (a restore adds --supervise
-# only there). A record with no checkout and no choice cannot be told: it fails.
-ccy_registry_supervised() {
-    local prefix="$1" dir="$2" word answer=""
-    shift 2
-    if [[ "$prefix" != ccy ]]; then
-        printf 'no\n'
-        return 0
-    fi
-    for word in "$@"; do
-        [[ "$word" != "--" ]] || break
-        case "$word" in
-        --supervise) answer=yes ;;
-        --no-supervise) answer=no ;;
-        esac
-    done
-    if [[ -z "$answer" ]]; then
-        [[ -n "$dir" ]] || { print_error "a ccy record with no checkout cannot be told whether it ships the supervisor."; return 1; }
-        # A checkout that exists but is no directory cannot be looked in (the Go twin's error).
-        if [[ -e "$dir" && ! -d "$dir" ]]; then
-            print_error "could not look for the supervisor in the checkout $dir: it is not a directory."
-            return 1
-        fi
-        answer=no
-        [[ ! -f "$dir/.claude/ccy/claude-supervise.py" ]] || answer=yes
-    fi
-    printf '%s\n' "$answer"
-}
-
 # ── setting a restored session going (Plan 00135 Task 8.2, fedora-desktop#88) ──────────
 #
 # A session restored with --continue comes back at an empty prompt with its conversation

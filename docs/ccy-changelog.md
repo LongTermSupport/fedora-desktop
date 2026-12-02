@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.243 — container 2.84.210
+
+- The bash function `ccy_registry_supervised`, which had no caller but its parity checks, is gone
+  (YAGNI; tooling is Go): the rule a restore launches by, supervised where the record says so,
+  else where its checkout ships the supervisor, is `registry.Supervised` alone
+  (lts-agentic-ccy#64). The image is unchanged.
+
 ## 3.124.242 — container 2.84.210
 
 - A checkout where `.claude` or `.claude/ccy` is a file ships no supervisor: `registry.Supervised`
@@ -29,6 +36,7 @@ Two version numbers move independently — see
   restore manifest's `supervised=` and `ccy-teams restart`'s in-place check no longer take a
   session in a checkout with no supervisor for a supervised one: the restart is refused in words
   that name the cause (lts-agentic-ccy#64). The image is unchanged.
+
 ## 3.124.212 (F44) — container 2.84.210
 
 - The F44 landing of 3.124.211 and 3.124.97 together; no change of its own. The image

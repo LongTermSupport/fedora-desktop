@@ -340,8 +340,8 @@ func TestResumeIDAndSupervisedGolden(t *testing.T) {
 	}
 }
 
-// Supervised and its bash twin agree on what a restore of a record runs: the record's own
-// choice, else whether its checkout ships the supervisor (issue lts-agentic-ccy#64).
+// Supervised is what a restore of a record runs: the record's own choice, else whether its
+// checkout ships the supervisor (issue lts-agentic-ccy#64). The rule is Go only.
 func TestSupervisedGolden(t *testing.T) {
 	shipping, bare := t.TempDir(), t.TempDir()
 	shipSupervisor(t, shipping)
@@ -366,30 +366,19 @@ func TestSupervisedGolden(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Errorf("%s: got %v, %v", c.name, got, err)
 		}
-		want := "no"
-		if c.want {
-			want = "yes"
-		}
-		out := strings.TrimSpace(bashWithArgs(t, `ccy_registry_supervised "$@"`, append([]string{c.prefix, c.dir}, c.args...)...))
-		if out != want {
-			t.Errorf("%s: bash %q, want %q", c.name, out, want)
-		}
 	}
 }
 
-// Where the checkout cannot be looked in, or has no supervisor in an odd shape, the twins give
-// the same answer (issue lts-agentic-ccy#64).
+// Where the checkout cannot be looked in, or has no supervisor in an odd shape (issue
+// lts-agentic-ccy#64).
 func TestSupervisedOddCheckouts(t *testing.T) {
 	// With no choice recorded, a record that names no checkout cannot be told: an error, never
-	// a guess (the bash twin refuses it too).
+	// a guess.
 	if _, err := Supervised("ccy", "", []string{"--token", "work"}); err == nil {
 		t.Error("a record with no checkout and no choice: want an error")
 	}
-	if out, err := bashFails(t, `ccy_registry_supervised "$@"`, "ccy", "", "--token", "work"); err == nil {
-		t.Errorf("bash answered %q for a record with no checkout", out)
-	}
-	// A checkout that is a file cannot be looked in: both twins refuse it. A directory where the
-	// supervisor should be is not the supervisor: both say no.
+	// A checkout that is a file cannot be looked in. A directory where the supervisor should be
+	// is not the supervisor: it says no.
 	notDir := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(notDir, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -397,11 +386,8 @@ func TestSupervisedOddCheckouts(t *testing.T) {
 	if _, err := Supervised("ccy", notDir, []string{"--token", "work"}); err == nil {
 		t.Error("a checkout that is a file: want an error")
 	}
-	if out, err := bashFails(t, `ccy_registry_supervised "$@"`, "ccy", notDir, "--token", "work"); err == nil {
-		t.Errorf("bash answered %q for a checkout that is a file", out)
-	}
-	// A path component of the supervisor's that is a file means the checkout ships none: both
-	// twins say no, never an error.
+	// A path component of the supervisor's that is a file means the checkout ships none: no,
+	// never an error.
 	dotFile := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dotFile, ".claude"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -409,18 +395,12 @@ func TestSupervisedOddCheckouts(t *testing.T) {
 	if got, err := Supervised("ccy", dotFile, nil); err != nil || got {
 		t.Errorf(".claude is a file: got %v, %v", got, err)
 	}
-	if out := strings.TrimSpace(bashWithArgs(t, `ccy_registry_supervised "$@"`, "ccy", dotFile)); out != "no" {
-		t.Errorf(".claude is a file: bash said %q", out)
-	}
 	asDir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(asDir, SupervisorPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := Supervised("ccy", asDir, nil); err != nil || got {
 		t.Errorf("a directory at the supervisor's path: got %v, %v", got, err)
-	}
-	if out := strings.TrimSpace(bashWithArgs(t, `ccy_registry_supervised "$@"`, "ccy", asDir)); out != "no" {
-		t.Errorf("bash said %q for a directory at the supervisor's path", out)
 	}
 }
 
@@ -788,23 +768,4 @@ func bashWithArgs(t *testing.T, snippet string, args ...string) string {
 		t.Fatalf("bash: %v\nstderr: %s", err, res.Stderr)
 	}
 	return string(res.Stdout)
-}
-
-// bashFails is bashWithArgs that returns the snippet's failure (a non-zero status, with its
-// stderr) instead of ending the test.
-func bashFails(t *testing.T, snippet string, args ...string) (string, error) {
-	t.Helper()
-	root := repoRoot(t)
-	script := "set -euo pipefail\nprint_error() { printf 'ERROR: %s\\n' \"$*\" >&2; }\nsource \"$1\"\nshift\n" + snippet
-	res, err := execx.OS{}.Run(context.Background(), execx.Cmd{
-		Name: "bash", Args: append([]string{"-c", script, "bash", filepath.Join(root, "files/var/local/claude-yolo/lib/session-registry.bash")}, args...),
-		Env: []string{"CCY_STATE_DIR=" + t.TempDir()},
-	})
-	if err != nil {
-		return "", err
-	}
-	if res.ExitCode != 0 {
-		return string(res.Stdout), fmt.Errorf("exit %d; stderr: %s", res.ExitCode, res.Stderr)
-	}
-	return string(res.Stdout), nil
 }
