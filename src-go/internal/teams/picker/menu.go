@@ -85,14 +85,18 @@ func (r *run) actionsFor(row board.Row) []action {
 }
 
 // v2Actions are what reaches a row of a v2 (teamchat) team (SPEC-team-close TC1, TC16, TC17):
-// its team's Close, an LXC seat's start where it can work, and help. No v1 flow (apply,
-// remove, restart, wind-down, Element, adding a member) is offered on one: each acts on
+// its team's Compact (wind-down) and Close, an LXC seat's start where it can work, and help. No v1
+// flow (apply, remove, restart, Element, adding a member) is offered on one: each acts on
 // agent-bus.
 func (r *run) v2Actions(row board.Row) []action {
 	help := action{actHelp, helpLabel, "help"}
 	switch {
 	case row.Kind == board.KindTeam:
-		return []action{{actShutdown, closeLabel(row.Team), "close " + row.Team + "'s sessions"}, help}
+		return []action{
+			{actWindDown, compactLabel(row.Team), "compact " + row.Team + "'s sessions"},
+			{actShutdown, closeLabel(row.Team), "close " + row.Team + "'s sessions"},
+			help,
+		}
 	case row.Kind == lxcMemberKind && r.lxcStarts[lxcStartKey(row)]:
 		return []action{{actStartLxc, "Start its session in its LXC container", "start its session"}, help}
 	}

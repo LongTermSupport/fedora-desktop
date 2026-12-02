@@ -208,8 +208,7 @@ func (s *Shutdown) forTeam(ctx context.Context, team string, yes, noCompact bool
 		p = planFor(snap, team)
 		s.resolveLxc(ctx, team, &p)
 	case snap.IsV2(team):
-		s.resolveV2Host(snap, team, &p)
-		s.resolveV2Lxc(ctx, snap, team, &p)
+		p = s.planV2(ctx, snap, team)
 	default:
 		s.Term.PrintError("there is no team " + team + " on this machine; ccy-teams --list shows the teams.")
 		return term.ExitFailure

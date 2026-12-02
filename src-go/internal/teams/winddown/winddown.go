@@ -13,6 +13,9 @@
 // a failure. Members this host cannot type into for any other reason (a session on another
 // machine, a held seat no record names) are named as not reached and fail the run, with the
 // text to give them by hand. Nothing is ended, killed or changed: it is local only.
+//
+// A v2 (teamchat) team is wound down the same way, in the sessions shutdown's finding gives for it
+// (its host seats' ccy sessions and its LXC seats'): Plan 00282 Task 2.1.
 package winddown
 
 import (
@@ -33,6 +36,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/lxcrecord"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/shutdown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
@@ -86,11 +90,19 @@ type Containers interface {
 	InContainer(lxcPath, container, user string) execx.Runner
 }
 
+// V2Finder finds a v2 team's sessions on this machine: shutdown's resolvers, which a v2 team's
+// wind-down shares with its shutdown.
+type V2Finder interface {
+	ResolveV2(ctx context.Context, snap *board.Snapshot, team string) shutdown.V2Found
+}
+
 // WindDown is the flow. Every dependency is a field so a test stands in for each.
 type WindDown struct {
 	Kit     *flow.Kit
 	Collect func(context.Context) (*board.Snapshot, error)
 	Tmux    *tmuxccy.Tmux
+	// V2 finds a v2 team's host and LXC sessions.
+	V2 V2Finder
 	// Lxc reaches the LXC members' sessions; Sudo is made ready for it; AppliedDir holds the
 	// play's LXC member record.
 	Lxc        Containers
@@ -120,7 +132,7 @@ type WindDown struct {
 // New is the WindDown of a host, reading the machine through the table's collector.
 func New(h *host.Host, kit *flow.Kit, b *board.Collector) *WindDown {
 	return &WindDown{
-		Kit: kit, Collect: b.Collect, Tmux: h.Tmux,
+		Kit: kit, Collect: b.Collect, Tmux: h.Tmux, V2: shutdown.New(h, kit, b),
 		Lxc: &lxcfreeze.Lister{Sudo: h.Sudo, LookPath: h.LookPath}, Sudo: h.Sudo, AppliedDir: h.AppliedDir,
 		Floor: func(ctx context.Context) (compactfloor.Floor, error) {
 			return compactfloor.FromUnit(ctx, h.Systemd.UserUnitEnvironment)
@@ -150,6 +162,11 @@ is stopped or was held back is offline: it is named, with nothing to wind down. 
 transcript is in its container, so it is compacted whatever its size, and the end of its
 compaction is read from its pane. One on another machine is named, with the text to give it by
 hand. Without --yes it asks first.
+
+A v2 (teamchat) team is wound down the same way, in the sessions ccy-teams shutdown would find
+for it: each host seat's ccy session on this desktop's ccy tmux, and each LXC seat's session in
+its container, reached through sudo lxc-attach. The team's coordinator, by its status record, is
+first. A member on another machine, a stopped container and a seat with no session are named.
 
 Exit codes:
   0   every running session was wound down, and no member was out of reach (offline ones included)
@@ -198,19 +215,20 @@ func (w *WindDown) forTeam(ctx context.Context, team string, yes bool) term.Exit
 	if err != nil {
 		return term.ExitFailure
 	}
-	if snap.IsV2(team) {
-		w.Term.PrintError(board.V2Refusal(team))
-		return term.ExitFailure
-	}
-	if !slices.Contains(snap.Teams, team) {
+	var p plan
+	switch {
+	case snap.IsV2(team):
+		p = w.planV2(ctx, snap, team)
+	case slices.Contains(snap.Teams, team):
+		p = planFor(snap, team)
+		for _, j := range p.jobs {
+			j.tmux = w.Tmux
+		}
+		w.reachLxc(ctx, team, snap, &p)
+	default:
 		w.Term.PrintError("there is no team " + team + " on this machine; ccy-teams --list shows the teams.")
 		return term.ExitFailure
 	}
-	p := planFor(snap, team)
-	for _, j := range p.jobs {
-		j.tmux = w.Tmux
-	}
-	w.reachLxc(ctx, team, snap, &p)
 	if len(p.jobs) == 0 && len(p.unreached) == 0 && len(p.idle) == 0 {
 		w.tell("Team " + team + " has no member to wind down.")
 		return term.ExitOK
@@ -224,6 +242,43 @@ func (w *WindDown) forTeam(ctx context.Context, team string, yes bool) term.Exit
 		w.windAll(ctx, p.jobs)
 	}
 	return w.report(team, p)
+}
+
+// planV2 is a v2 (teamchat) team's wind-down: a job for each session shutdown's finding gives
+// for it (its host seats' ccy sessions and its LXC seats' guests), and its other members as
+// not running or not reached.
+func (w *WindDown) planV2(ctx context.Context, snap *board.Snapshot, team string) plan {
+	found := w.V2.ResolveV2(ctx, snap, team)
+	var p plan
+	for _, s := range found.Sessions {
+		j := &job{
+			name: s.Name, handle: s.Handle, team: team, where: s.Where,
+			coordinator: v2Coordinator(snap, team, s.Handle),
+			pane:        s.Name, prefix: launcherOf(s.Name), tmux: w.Tmux,
+			missing: "the session ended before anything was typed",
+		}
+		if g := s.Guest; g != nil {
+			j.lxc, j.tmux, j.pane, j.prefix = true, g.Tmux, g.Session, prefixDirect
+			j.missing = "no " + g.Session + " tmux session runs in " + g.Where + "; nothing was typed"
+		}
+		p.jobs = append(p.jobs, j)
+	}
+	for _, n := range append(slices.Clone(found.Idle), found.Offline...) {
+		p.idle = append(p.idle, member{n.Member, n.Why})
+	}
+	for _, n := range found.Unreached {
+		p.unreached = append(p.unreached, member{n.Member, n.Why})
+	}
+	return p
+}
+
+// v2Coordinator is whether any seat a session holds (handles, joined by ", ") is the team's
+// coordinator, by the role its status record gives that member's row.
+func v2Coordinator(snap *board.Snapshot, team, handles string) bool {
+	held := strings.Split(handles, ", ")
+	return slices.ContainsFunc(snap.Rows, func(r board.Row) bool {
+		return r.V2 && r.Team == team && r.Role == agentbus.RoleCoordinator && slices.Contains(held, r.Handle)
+	})
 }
 
 // confirm is the question, default No, or --yes; with no terminal only --yes (W4).

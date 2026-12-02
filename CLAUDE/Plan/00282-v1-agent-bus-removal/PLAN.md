@@ -134,8 +134,10 @@ and run before anything is deleted (review section 6, item 3).
 In the review's priority order (review section 4). Each is its own commit and acceptance; none
 blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
 
-- [ ] ⬜ **Task 2.1** \[Port 1\]: `ccy-teams wind-down <team>` and its menu line work on a v2 team,
-  using shutdown's v2 resolvers to find the panes. Asked for on a v2 team on 2026-12-02.
+- [x] ✅ **Task 2.1** \[Port 1\]: `ccy-teams wind-down <team>` and its menu line work on a v2 team,
+  using shutdown's v2 resolvers to find the panes. Asked for on a v2 team on 2026-12-02. Built
+  by Plan 00283's owner (shutdown's `ResolveV2`, shared with the shutdown flow; the same change
+  is that plan's Tasks 1.4 and 3.2).
   - Acceptance: on a v2 team, wind-down types the instruction and compacts every seat's session,
     coordinator first, and ends none.
 - [ ] ⬜ **Task 2.2** \[Port 4\]: from the picker and `session add`, add a running session to a v2
