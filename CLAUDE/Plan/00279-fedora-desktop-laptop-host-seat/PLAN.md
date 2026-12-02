@@ -57,7 +57,8 @@ script, as it does the owner's Lightning account (Plan 00277):
 - [x] ✅ **Task 1.3**: `deploy.bash` runs `bus-seats-place-laptop.bash --team fedora-desktop -y`
   from the team-admin checkout (found by Plan 00277's include), stdin closed, then names
   `cc --teams fedora-desktop`; `triage.bash` runs it with `--check`; tested against a stub
-  (`test_place_laptop_seat.py`)
+  (`test_place_laptop_seat.py`); a `--check` that says the seat is already in this user's pool
+  passes the triage leg (issue #489 logs the text match)
 - [ ] 🔄 **Task 1.4**: queued in `meta-deploy.list`; the owner runs
   `./CLAUDE/Plan/meta-deploy.bash`, then starts the seat (one question, with the line)
 - [ ] ⬜ **Task 1.5**: proven live: the seat in `teamchat status --team fedora-desktop`, a done

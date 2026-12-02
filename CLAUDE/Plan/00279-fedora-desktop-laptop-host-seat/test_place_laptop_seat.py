@@ -38,6 +38,11 @@ printf 'args=%s\n' "$*" >>"${STUB_EVENTS}"
 if IFS= read -r line; then stdin="read:${line}"; else stdin=closed; fi
 printf 'stdin=%s\n' "${stdin}" >>"${STUB_EVENTS}"
 printf 'planlib-env=%s\n' "${PLAN_MODE:-}${PLAN_REPO_ROOT:-}${PLAN_ASSUME_YES:-}${PLAN_RUN_DIR:-}" >>"${STUB_EVENTS}"
+if [[ -n "${STUB_ALREADY_PLACED:-}" && "$*" == *--check* ]]; then
+    printf "the seat is already in this user's pool (%s); nothing was pulled or placed\n" "${STUB_ALREADY_PLACED}"
+    if [[ "${STUB_RC:-0}" -ne 0 ]]; then exit "${STUB_RC}"; fi
+    exit 1
+fi
 printf 'placed the seat\n'
 exit "${STUB_RC:-0}"
 """
@@ -106,7 +111,7 @@ class PlaceLaptopSeat(unittest.TestCase):
             write_exec(path / PLACE_REL, PLACE_STUB)
         return path
 
-    def run_harness(self, leg: str, rc: int = 0):
+    def run_harness(self, leg: str, rc: int = 0, already_placed: str = ""):
         env = dict(os.environ)
         for name in ("PLAN_MODE", "PLAN_CHECK", "PLAN_ASSUME_YES", "PLAN_REPO_ROOT", "PLAN_RUN_DIR"):
             env.pop(name, None)
@@ -117,6 +122,7 @@ class PlaceLaptopSeat(unittest.TestCase):
             STUB_OVERRIDE="",
             STUB_EVENTS=str(self.events),
             STUB_RC=str(rc),
+            STUB_ALREADY_PLACED=already_placed,
             LEG=leg,
             OUTPUT=str(self.output),
             HOME=str(self.tmp / "home"),
@@ -166,6 +172,21 @@ class PlaceLaptopSeat(unittest.TestCase):
     def test_a_failing_check_fails_the_leg(self) -> None:
         self.admin()
         result = self.run_harness("check", rc=64)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("LEG-PASSED", result.stdout)
+        self.assertIn("exited 64", result.stderr)
+        self.assertNotIn("already placed", result.stdout + result.stderr)
+
+    def test_a_check_saying_the_seat_is_already_placed_passes_the_leg(self) -> None:
+        self.admin()
+        result = self.run_harness("check", already_placed="seat-x")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("LEG-PASSED", result.stdout)
+        self.assertIn("already placed in this user's pool: nothing to place", result.stdout + result.stderr)
+
+    def test_an_already_placed_line_does_not_rescue_another_exit_status(self) -> None:
+        self.admin()
+        result = self.run_harness("check", rc=64, already_placed="seat-x")
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("LEG-PASSED", result.stdout)
         self.assertIn("exited 64", result.stderr)

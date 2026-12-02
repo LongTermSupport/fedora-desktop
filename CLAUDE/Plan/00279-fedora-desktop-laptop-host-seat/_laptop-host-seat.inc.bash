@@ -31,9 +31,20 @@ lhs_place() {
     lhs_run_in_checkout "${oltCheckout}" "$1" --team "${oltTeam}" -y
 }
 
-# triage.bash: the script's read-only check; nothing is placed.
+# triage.bash: the script's read-only check; nothing is placed. A placed seat is the state a
+# deploy leaves, and the place script's --check exits 1 for it with no code of its own, so its
+# output text is matched here (that class is issue #489).
 lhs_check() {
-    lhs_run_in_checkout "${oltCheckout}" "$1" --team "${oltTeam}" --check
+    local rc=0
+    lhs_run_in_checkout "${oltCheckout}" "$1" --team "${oltTeam}" --check || rc=$?
+    if [[ "${rc}" -eq 0 ]]; then
+        return 0
+    fi
+    if [[ "${rc}" -eq 1 ]] && grep -qsF "already in this user's pool" -- "$1"; then
+        printf "[OK] already placed in this user's pool: nothing to place (the exit above is how the check says so)\n" >&2
+        return 0
+    fi
+    return 1
 }
 
 # The last box of a deploy: the owner starts the seat.
