@@ -59,6 +59,8 @@ const (
 	OpSentStatus = "sent-status"
 	// OpDropped is `dropped` (Plan 00267 C6): the drop ledger, or one item redelivered.
 	OpDropped = "dropped"
+	// OpPermalink is `permalink` (Plan 00271 Task 2.6): the matrix.to link of a message.
+	OpPermalink = "permalink"
 
 	OpHookSessionStart = "hook.session-start"
 	OpHookPrompt       = "hook.prompt"
@@ -75,7 +77,8 @@ var deadlines = map[string]time.Duration{
 	OpReport:   30 * time.Second,
 	OpAskHuman: 30 * time.Second, OpThread: 30 * time.Second, OpClose: 30 * time.Second,
 	OpRetitle: 30 * time.Second, OpBump: 30 * time.Second, OpSentStatus: 30 * time.Second, OpDropped: 30 * time.Second,
-	OpHistory: time.Minute, OpQuestions: time.Minute,
+	OpPermalink: 30 * time.Second,
+	OpHistory:   time.Minute, OpQuestions: time.Minute,
 	OpWait: 0,
 }
 
@@ -200,6 +203,13 @@ type VerifyArgs struct {
 	Team *paths.TeamID `json:"team"`
 	ID   string        `json:"id"`
 	Room *string       `json:"room"`
+}
+
+// PermalinkArgs are permalink's: the --team, null for the team whose store knows the event id
+// (or the one held), and the event id.
+type PermalinkArgs struct {
+	Team *paths.TeamID `json:"team"`
+	ID   string        `json:"id"`
 }
 
 // HistoryArgs are history's.

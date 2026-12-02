@@ -155,6 +155,8 @@ const (
 	verbReport    = "report"
 	verbQuestions = "questions"
 	verbDropped   = "dropped"
+	// verbPermalink is not `link`, which names the link process the keeper starts.
+	verbPermalink = "permalink"
 )
 
 // The hook and the status line, verbs built outside this package.
@@ -282,6 +284,10 @@ var table = []Verb{
 		Does:  "the room's recent messages, oldest first, each with its addressees and whether it was for this member",
 	},
 	{Name: "verify", Team: TeamOne, Agent: true, Args: []Arg{eventArg}, Flags: []Flag{{Name: "room", Value: "main|questions", check: checkRoom}}, Does: "re-fetches one event from the homeserver: its verified kind, sender, team, room, full text and SHA-256"},
+	{
+		Name: verbPermalink, Team: TeamOne, Agent: true, Args: []Arg{eventArg},
+		Does: "the matrix.to link, for a human to open, of a message this member holds a record of: delivered to it, pending or dropped, a say or ping it sent to an agent, or a question it coordinates; its room from that record, the team's server as via",
+	},
 	{
 		Name: "status", Team: TeamMulti, Agent: true,
 		Args:  []Arg{{Name: "event-id", Optional: true, check: checkEvent}},

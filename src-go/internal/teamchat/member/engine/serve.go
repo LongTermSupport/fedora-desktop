@@ -54,6 +54,12 @@ func (e *Engine) Serve(ctx context.Context, req wire.Request, out RecordWriter) 
 			return doneOf(err)
 		}
 		return e.verify(ctx, a, out)
+	case wire.OpPermalink:
+		var a wire.PermalinkArgs
+		if err := wire.DecodeArgs(req.Args, &a); err != nil {
+			return doneOf(err)
+		}
+		return e.permalink(ctx, a, out)
 	case wire.OpHistory:
 		var a wire.HistoryArgs
 		if err := wire.DecodeArgs(req.Args, &a); err != nil {

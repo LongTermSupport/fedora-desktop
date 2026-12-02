@@ -538,7 +538,7 @@ func TestTheCoordinatorSkillNamesWhatTheBinaryHas(t *testing.T) {
 			verbs[args[0]] = true
 		}
 	}
-	for _, want := range []string{"status", "recv", "say", "ping", "reply", "report", "ask-human", "thread", "close", "retitle", "bump", "questions", "verify", "help"} {
+	for _, want := range []string{"status", "recv", "say", "ping", "reply", "report", "ask-human", "thread", "close", "retitle", "bump", "questions", "verify", "permalink", "help"} {
 		if !verbs[want] {
 			t.Errorf("the coordinator skill does not teach teamchat %s", want)
 		}

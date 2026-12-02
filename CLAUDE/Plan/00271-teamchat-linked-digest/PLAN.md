@@ -92,10 +92,17 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   DESIGN-questions-v2.md 2.6 describes the parts; the dropped goals are journalled (Task 2.6,
   Task 3.3); the wait figure and the "(not posted yet)" line are tested. Report:
   `subagent-reports/261201-review-fixes.md`.
-- [ ] ⬜ **Task 2.6**: `teamchat link '<id>'` prints the `matrix.to` permalink of a message this
-  member can see (its room from the id's record, the team's server as `via`, encoded as the
-  digest encodes it). Dropped by the 19:31Z revision with no recorded reason, restored here
-  (journal, review fixes).
+- [x] ✅ **Task 2.6**: `teamchat permalink '<id>'` (not `link`, which names the keeper's link
+  process) prints the `matrix.to` permalink of a message this member holds a record of: one
+  delivered to it, pending or dropped, a say or ping it sent in main to an agent, or, for the
+  coordinator, a question or folded human post in its index (its room from that record, the
+  team's server as `via`, encoded as the digest encodes it). A report, a thread post or a say to
+  humans alone has no record, so it is refused with the hand-built route. Dropped by the 19:31Z
+  revision with no recorded reason, restored here (journal, review fixes). Tests:
+  `member/engine/permalink_test.go` (each record's room: ledger in main, questions and reports,
+  pending, dropped, own send; the digest's link; a folded human post; an unknown id; another
+  seat's question; `--team` naming another team is exit 64; a room the roster drops is exit 22; a side room
+  before the roster; no questions room yet). Review: `subagent-reports/261202-review-link-verb.md`.
 
 ### Phase 3: the owner's checks and options
 

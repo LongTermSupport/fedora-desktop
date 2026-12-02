@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.169 — container 2.84.141
+
+- `teamchat permalink '<id>'` prints the `matrix.to` link of a message the member holds a
+  record of (delivered to it, pending or dropped; a say or ping it sent to an agent; a
+  question or folded human post in the coordinator's index), in that record's room, with the
+  team's server as `via` and encoded as the digest's links. Anything else is refused with the
+  way to build the link by hand. The teamchat and coordinator skills teach it (Plan 00271
+  Task 2.6).
+
 ## 3.124.168 — container 2.84.140
 
 - Run by its source path, the refusal of a flag the Go front answers says how to run ccy

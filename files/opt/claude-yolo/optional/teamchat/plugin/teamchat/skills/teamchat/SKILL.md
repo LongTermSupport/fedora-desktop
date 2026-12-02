@@ -5,8 +5,7 @@ description: Read teamchat delivery envelopes and answer, start and check team m
 
 # teamchat
 
-This session is a member of one or more teams. teamchat brings the teams' messages to it and
-carries its own to them.
+This session is a member of one or more teams; teamchat brings their messages to and from it.
 
 ## 1. What a message weighs
 
@@ -69,7 +68,7 @@ Never carry one team's messages to another team.
 ## 5. The verbs, their records and their exits
 
 Every verb prints JSON Lines on stdout, one record per line, its kind first. In more than one
-team, add --team where the session cannot tell which team, as in `teamchat recv --team <team>`;
+team, add --team where the session cannot tell which, as in `teamchat recv --team <team>`;
 the error lists the choices.
 
 - `teamchat recv`: the pending items as `human`, `peer`, `ping`, `timeout`, `notice` and `fact`,
@@ -81,18 +80,19 @@ the error lists the choices.
 - `teamchat ask-human`, `teamchat thread Q<n>`, `teamchat close Q<n>` and `teamchat retitle Q<n>`:
   `sent`, then `question`.
 - `teamchat questions`: `question`, and `unattached` for a human post in the questions room
-  that no question holds and no agent has replied to.
+  no question holds and no agent answered.
 - `teamchat bump Q<n>`: `sent` and `question` per question bumped, `bump` per question skipped.
 - `teamchat history`: the room's recent messages, oldest first, as `history`, those between
   other members too; to names the addressees. One with for_me false was never delivered to you:
   `teamchat reply '<id>'` refuses it, so use `teamchat say --to <name>`.
 - `teamchat verify '<id>'`: `verified`; `teamchat verify '<id>' --room questions` reads the
   questions room.
-- `teamchat status`: `team`, `member` (with its kit), `room`, `outbox`, `queued` (a send the link
-  holds until the homeserver answers) and `runtime`; `teamchat help status` defines each count.
+- `teamchat permalink '<id>'`: `permalink`, its url a link a human can open.
+- `teamchat status`: `team`, `member` (with its kit), `room`, `outbox`, `queued` (a send held
+  until the homeserver answers) and `runtime`; `teamchat help status` defines each count.
 - `teamchat status '<id>'`: a `receipt` per member your say or ping went to: delivered, held,
-  bounced (each with its reason), recorded or none; confirmable false is an older kit, which
-  cannot confirm. `teamchat status --all-open`: every send still open.
+  bounced (with its reason), recorded or none; confirmable false is an older kit.
+  `teamchat status --all-open`: every send still open.
 - `teamchat dropped`: a `dropped` per item for you your link dropped;
   `teamchat dropped --redeliver '<id>'` delivers one again if it passes trust.
 - `teamchat version`: `version`.

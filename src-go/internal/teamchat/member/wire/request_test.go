@@ -273,6 +273,7 @@ func TestDeadlineIsLN2sTable(t *testing.T) {
 		OpRetitle: 30 * time.Second, OpBump: 30 * time.Second,
 		OpSentStatus: 30 * time.Second, // Plan 00267 C5: it reads the reports room
 		OpDropped:    30 * time.Second, // C6: --redeliver re-fetches an item
+		OpPermalink:  30 * time.Second, // Plan 00271 Task 2.6: it may read the question index
 		OpWait:       110 * time.Second,
 	} {
 		if got := Deadline(op, 110*time.Second); got != want {

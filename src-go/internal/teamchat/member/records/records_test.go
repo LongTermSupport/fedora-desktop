@@ -62,6 +62,7 @@ func TestEveryKindEncodesAsBRendersIt(t *testing.T) {
 		{Receipt{Team: a, ID: id43, To: "repo.3+site.lxc", SentMS: 1760000000000, State: "bounced", Reason: new("stale"), AtMS: new(int64(1760000000100)), Kit: new(int64(3)), Confirmable: true}, `{"kind":"receipt","v":1,"team":"alpha","id":"` + id43 + `","to":"repo.3+site.lxc","sent_ms":1760000000000,"state":"bounced","reason":"stale","at_ms":1760000000100,"kit":3,"confirmable":true}`},
 		{Receipt{Team: a, ID: id43, To: "repo.3+site.lxc", SentMS: 1, State: "none", Kit: new(int64(0))}, `{"kind":"receipt","v":1,"team":"alpha","id":"` + id43 + `","to":"repo.3+site.lxc","sent_ms":1,"state":"none","reason":null,"at_ms":null,"kit":0,"confirmable":false}`},
 		{Dropped{Team: a, ID: id43, Room: "main", From: "repo.2+site.podman", SentMS: 1760000000000, AtMS: 1760000000100, Reason: "rate", Bounce: "owed"}, `{"kind":"dropped","v":1,"team":"alpha","id":"` + id43 + `","room":"main","from":"repo.2+site.podman","sent_ms":1760000000000,"at_ms":1760000000100,"reason":"rate","bounce":"owed"}`},
+		{Permalink{Team: a, ID: id43, Room: "questions", URL: "https://matrix.to/#/!q:alpha.test/" + id43 + "?via=alpha.test"}, `{"kind":"permalink","v":1,"team":"alpha","id":"` + id43 + `","room":"questions","url":"https://matrix.to/#/!q:alpha.test/` + id43 + `?via=alpha.test"}`},
 		{TeamFailed{Team: a, Exit: 20, Code: "unreachable"}, `{"kind":"team-failed","v":1,"team":"alpha","exit":20,"code":"unreachable"}`},
 		{Version{Digest: "0123456789abcdef", Records: 1}, `{"kind":"version","v":1,"digest":"0123456789abcdef","records":1}`},
 	}

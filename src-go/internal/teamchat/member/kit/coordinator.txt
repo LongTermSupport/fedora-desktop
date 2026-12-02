@@ -113,9 +113,12 @@ open each one in one tap and keep on top of many threads at once.
 - **Size**: a report's body has a size limit. A report refused as too long (exit 10, code body)
   is split into numbered parts ("1/3", "2/3", "3/3"), each sent as its own report and split
   between lines. Never cut a line short or drop items to make it fit.
-- **Links**: each link is `https://matrix.to/#/<room id>/<event id>?via=<server name>`.
-  `teamchat status` prints each of the team's rooms as a `room` record whose `room_id` and
-  `server` fields are the room id and the server name. The event id is the message's `id`: a
+- **Links**: `teamchat permalink '<id>'` prints a message's link (the record's `url`) when it was
+  delivered to you, pending or dropped, a say or ping you sent to an agent, or a question you
+  coordinate; not your reports or thread posts. Any other link is
+  `https://matrix.to/#/<room id>/<event id>?via=<server name>`. `teamchat status` prints each
+  of the team's rooms as a `room` record whose `room_id` and `server` fields are the room id and
+  the server name. The event id is the message's `id`: a
   question's in `teamchat questions`, a message's in its delivery. Use the id of the room the
   message is in. Build every link yourself; never ask a human to copy one. Write the ids as Matrix
   gives them, percent-encoding any character other than letters, digits and `-._~!$&'()*+,;=:@`.

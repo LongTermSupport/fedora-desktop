@@ -46,6 +46,7 @@ const (
 	KindVersion    = "version"
 	KindReceipt    = "receipt"
 	KindDropped    = "dropped"
+	KindPermalink  = "permalink"
 )
 
 // Kinds is every record kind.
@@ -53,6 +54,7 @@ var Kinds = []string{
 	KindHuman, KindPeer, KindPing, KindTimeout, KindNotice, KindFact, KindOutbox, KindSent,
 	KindQueued, KindPending, KindQuestion, KindBump, KindUnattached, KindHistory, KindVerified, KindMore, KindTeam,
 	KindMember, KindRoom, KindRuntime, KindTeamFailed, KindVersion, KindReceipt, KindDropped,
+	KindPermalink,
 }
 
 // QuestionNone is the `question` of a human post in the questions room that no question holds;
@@ -576,6 +578,15 @@ type Dropped struct {
 	Bounce string       `json:"bounce"`
 }
 
+// Permalink is `teamchat permalink`'s record (Plan 00271 Task 2.6): message ID's matrix.to link,
+// URL, in the team's Room (main, questions or reports) named by this member's record of it.
+type Permalink struct {
+	Team paths.TeamID `json:"team"`
+	ID   string       `json:"id"`
+	Room string       `json:"room"`
+	URL  string       `json:"url"`
+}
+
 // Version is `teamchat version`'s record: the binary's source digest and its record version.
 type Version struct {
 	Digest  string `json:"digest"`
@@ -654,6 +665,9 @@ func (Receipt) Kind() string { return KindReceipt }
 // Kind is the record kind.
 func (Dropped) Kind() string { return KindDropped }
 
+// Kind is the record kind.
+func (Permalink) Kind() string { return KindPermalink }
+
 func (Human) record()      {}
 func (Peer) record()       {}
 func (Ping) record()       {}
@@ -678,6 +692,7 @@ func (TeamFailed) record() {}
 func (Version) record()    {}
 func (Receipt) record()    {}
 func (Dropped) record()    {}
+func (Permalink) record()  {}
 
 // marshal is v as compact JSON with no HTML escaping, so text reads as it was written.
 func marshal(v any) ([]byte, error) {
