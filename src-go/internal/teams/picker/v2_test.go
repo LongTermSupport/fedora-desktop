@@ -35,7 +35,10 @@ func TestAV2TeamsRowOffersOnlyWhatReachesIt(t *testing.T) {
 			team = row
 		}
 	}
-	want := []string{helpLabel, "Close every session of " + teamtest.V2Team + " (compact, then exit)"}
+	want := []string{
+		"Compact every session of " + teamtest.V2Team + " (stays open)", helpLabel,
+		"Close every session of " + teamtest.V2Team + " (compact, then exit)",
+	}
 	if got := h.labels(r, team); !slices.Equal(got, want) {
 		t.Fatalf("menu %q, want %q", got, want)
 	}

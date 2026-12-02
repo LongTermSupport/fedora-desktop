@@ -169,7 +169,7 @@ func v2MemberRow(team string, m status.Member, lxc lxcstate.Record) Row {
 // IsV2 is whether team is a v2 (teamchat) team of the pass.
 func (s *Snapshot) IsV2(team string) bool { return slices.Contains(s.V2Teams, team) }
 
-// V2Refusal is what a v1 flow (restart, wind-down) says of a v2 team it is given, instead of
+// V2Refusal is what a v1 flow (restart) says of a v2 team it is given, instead of
 // "there is no team": what the team is, and what reaches it.
 func V2Refusal(team string) string {
 	return team + " is a v2 (teamchat) team, and this acts on agent-bus (v1) teams only; ccy-teams shutdown " +
