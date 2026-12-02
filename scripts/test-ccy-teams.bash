@@ -649,6 +649,15 @@ stub_bin="$work/stub-bin"
 mkdir -p "$repo" "$stub_bin"
 ccy_test_limits "$home" || exit 1
 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$repo" init -q
+# The launcher laid out as play-claude-yolo.yml installs it: claude-yolo.bash with lib/ beside
+# it. Run by its source path it refuses to be its own front (issue #478), so the front beside
+# it here is a stand-in that refuses every question, as the bash's own refusal did.
+installed="$work/installed"
+mkdir -p "$installed"
+cp -r "$LIB_DIR" "$installed/lib"
+cp "$LAUNCHER" "$installed/claude-yolo.bash"
+printf '#!/bin/bash\necho "front stand-in: $*" >&2\nexit 1\n' >"$installed/claude-yolo"
+chmod 755 "$installed/claude-yolo"
 # Seats already in the checkout: a plain launch must still call nothing.
 mkdir -p "$repo/.claude/ccy/pingbus/seats/team-a/dev1"
 # The engine and the SSH tools record every call and refuse it: none may be reached here.
@@ -670,7 +679,7 @@ run_ccy() {
     RC=0
     (cd "$repo" && env HOME="$home" PATH="$path" CCY_CONTAINER_ENGINE=podman TERM=dumb XDG_RUNTIME_DIR="$work/run" \
         GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        bash "$LAUNCHER" "$@" </dev/null >"$work/ccy.out" 2>"$work/ccy.err") || RC=$?
+        bash "$installed/claude-yolo.bash" "$@" </dev/null >"$work/ccy.out" 2>"$work/ccy.err") || RC=$?
 }
 nothing_ran() {
     if [ "$(bus_calls)" = none ] && ! grep -q '^podman run\|^ssh' "$work/tools.log"; then echo yes; else echo no; fi

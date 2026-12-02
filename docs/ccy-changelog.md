@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.95 (F44) — container 2.84.100
+
+- Run by its source path (not through the Go front), the bash launcher's sibling
+  `claude-yolo` is the launcher itself, so each question it asks the front starts the same
+  launch again; a front flag it did not refuse would chain without end, a fork chain that fills
+  a container's memory. The launcher now refuses to run at all when its sibling `claude-yolo` is
+  itself, and its refusal of a front flag, run that way, says how to run ccy instead of
+  "without CCY_LEGACY". `--token-usage` joins that refusal, so it no longer names the
+  installed path whichever launcher was run (issue #478).
+
 ## 3.124.91 — container 2.84.100
 
 - teamchat: `questions --digest` checks every part's limits (the hour's reports, the duplicate

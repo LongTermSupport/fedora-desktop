@@ -11,6 +11,8 @@
 # front (src-go/cmd/claude-yolo, Plan 00191 Task 4.5) built and laid out as play-claude-yolo.yml
 # installs it, with a copy of the bash launcher beside it as claude-yolo.bash and lib/. The front
 # answers --version and --help itself and hands the rest to that copy, so both must pass alike.
+# Last, the bash launcher by its source path from a scratch repository root, under a timeout and
+# a process ceiling: it refuses at once rather than ask itself (issue #478).
 #
 # WHY THIS EXISTS. The repository-root check ran before any option was read, so asking
 # `ccy --version` from a home directory failed with "Not in a git repository root
@@ -171,6 +173,64 @@ RUN=(bash "$LAUNCHER")
 cases bash
 RUN=("$FRONT_DIR/claude-yolo")
 cases front
+
+echo ""
+echo "=== [bash] run by its source path in a repository root, the launcher never asks itself ==="
+# Issue #478. Run by its source path, $SCRIPT_DIR/claude-yolo is the bash launcher itself, not
+# the Go front: a front flag it did not refuse would start the same launch again in a child,
+# which asks again, a fork chain that fills a container's memory. Each run here is bounded twice,
+# by timeout and by a process ceiling a little above what this user runs now, so a regression
+# fails the case instead of the machine.
+SELF_REPO="$SCRATCH/self-call-repo"
+if ! mkdir -p "$SELF_REPO" || ! git -C "$SELF_REPO" init -q; then
+    echo "FAIL: could not make the scratch repository $SELF_REPO" >&2
+    exit 1
+fi
+# user_procs — how many processes the kernel counts against this user's ceiling, found by
+# trying ceilings: it counts processes /proc here does not show (the same user elsewhere).
+user_procs() {
+    local lo=0 hi n
+    hi=$(ulimit -u)
+    [ "$hi" != unlimited ] || hi=4194304
+    while [ $((hi - lo)) -gt 1 ]; do
+        n=$(((lo + hi) / 2))
+        # timeout forks once and fails at once; bash's own fork would retry with back-off.
+        if (ulimit -u "$n" 2>/dev/null && exec timeout 5 true 2>/dev/null); then hi=$n; else lo=$n; fi
+    done
+    echo "$lo"
+}
+CEILING=$(($(user_procs) + 200))
+# run_bounded <args...> — the checkout's bash launcher, by its source path, from the scratch
+# repository root, under the process ceiling and the timeout.
+# A setup step that fails (the directory, the ceiling) exits SETUP_FAILED and is reported on its
+# own, never read as the launcher's exit 1.
+SETUP_FAILED=97
+run_bounded() {
+    RC=0
+    : >"$SCRATCH/stderr"
+    OUT=$(cd "$SELF_REPO" || exit "$SETUP_FAILED"
+        ulimit -u "$CEILING" || exit "$SETUP_FAILED"
+        exec env HOME="$FAKE_HOME" PATH="$STUB_BIN:$PATH" CCY_CONTAINER_ENGINE=podman \
+            timeout -k 5 20 bash "$LAUNCHER" "$@" 2>"$SCRATCH/stderr") || RC=$?
+    ERR=$(cat "$SCRATCH/stderr")
+    if [ "$RC" -eq "$SETUP_FAILED" ]; then
+        failed=$((failed + 1))
+        printf '  FAIL  [bash] the bounded run of ccy %s could not be set up (directory or process ceiling %s)\n' "$*" "$CEILING"
+    fi
+}
+# The questions the launcher itself asks the front.
+for flag in --read-launch-config --claude-versions --check-network; do
+    run_bounded "$flag"
+    check "[bash] ccy $flag exits 1 at once (not 124, the timeout)" "1" "$RC"
+    check "[bash] ccy $flag says the Go front answers it" "yes" "$(says "ccy $flag is answered by the Go front" "$ERR")"
+    check "[bash] ccy $flag says how to run ccy, not CCY_LEGACY" "yes no" \
+        "$(says "Run ccy through the Go front" "$ERR") $(says "CCY_LEGACY" "$ERR")"
+done
+run_bounded
+check "[bash] a launch by the source path exits 1 at once (not 124, the timeout)" "1" "$RC"
+check "[bash] it says the launcher is its own front" "yes" "$(says "claude-yolo is this bash launcher itself" "$ERR")"
+check "[bash] it says how to run ccy instead" "yes" "$(says "Run ccy through the Go front" "$ERR")"
+check "[bash] it writes nothing into the repository" "" "$(cd "$SELF_REPO" && find . -mindepth 1 -maxdepth 1 ! -name .git)"
 
 echo ""
 echo "=== [front] the way back and the failure that is never silent ==="
