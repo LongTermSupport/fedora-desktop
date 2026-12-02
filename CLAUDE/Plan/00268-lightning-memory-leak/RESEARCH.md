@@ -34,6 +34,78 @@ Flatpak updated on the laptop is unknown); which process in the scope held the m
 or shared memory or file; whether the window was focused, which room was open, whether a thread
 panel was open; the busy team's event rate that day.
 
+### 1.1 The laptop's readings (host seat, 2026-12-02, Task 1.2)
+
+Run from [laptop-commands.md](laptop-commands.md) sections 2-7 and 10 on the laptop, read-only.
+Every line here is **checked** (a command's output read by the seat) unless marked. The laptop
+rebooted on 1 Dec, so the running instances are new ones: team A is the busy team of 25 Nov,
+team B the quieter one, team C a third. Raw output stays in the seat's untracked scratch.
+
+**The incident's facts in the table above, now checked** (the system and user journals of
+25 Nov):
+
+- oomd killed team A's scope at 18:08:56Z at 84.7G, with `app.slice` pressure 85.55% over 20 s.
+- Firefox was killed at 17:53:22Z at 8.5G (15 min 34 s earlier). A third app (0.29G) was killed
+  in the same second as Lightning.
+- Team A's `idle trim:` line gives 38 readings from 13:37:00Z to 17:09:12Z. Resident memory
+  after each trim stayed between 607 and 661 MB. The largest before a trim was 811 MB, at
+  14:17:23Z, trimmed to 647 MB. The last line reads "resident 664 -> 661 MB". So section 8's
+  "flat, then sudden" holds.
+- No `GUI stall`, `repeated` or `scroll-memory` line from Lightning in the window.
+- Repeated lines 11:00-18:10Z for team A's instance: 196 text-input `disableSurface`, 61
+  `applyDragSelection` TypeErrors, 59 thread subscription stops, 54 thread closes, 43
+  notification sounds, 27 notifications withdrawn for a read thread. Team B's instance logged
+  the same kinds at about a third of the count, and no TypeError among the 40 most repeated
+  lines.
+
+**The three instances running now** (one sample, then 13 samples over 3,600 s):
+
+| Instance | Age at start | RSS at start | RSS change in 3,600 s | CPU in 3,600 s | Scope: anon / file / shmem | Scope peak |
+| -------- | ------------ | ------------ | --------------------- | -------------- | -------------------------- | ---------- |
+| team A   | 32,652 s     | 697 MB       | +4.1 MiB              | 16.6 s         | 460 / 312 / 210 MB         | 1.20 GB    |
+| team B   | 30,802 s     | 775 MB       | -0.3 MiB              | 4.2 s          | 536 / 303 / 278 MB         | 1.01 GB    |
+| team C   | 11,964 s     | 679 MB       | +3.7 MiB              | 10.4 s         | 394 / 402 / 218 MB         | 1.06 GB    |
+
+- One main process per instance holds the memory (22 to 27 threads, about 155 open files); the
+  sandbox helper processes hold about 2 MB each. No swap in use.
+- Team A's RSS rose 32 MB in one 300 s interval and fell back in the next; 12.3 s of its
+  16.6 s of CPU fell in that interval. Outside it every instance used under 0.2% of a core.
+- CPU over each instance's whole life is 1.1% to 1.7% of a core. No loop is running now.
+- Where the memory is, in the largest process (team B's): `[heap]` 260 MB in one mapping,
+  338 anonymous mappings 208 MB, the binary 92 MB, **the QML JS heap 30 MB in 81 mappings**,
+  QML JIT code 3 MB in 668 mappings. No anonymous mapping reaches 64 MiB other than `[heap]`.
+  The GPU driver reports 160 MB resident for the client.
+- Threads of that process: the scene-graph render thread 168 s, the GUI thread 152 s, one
+  graphics-driver thread 53 s; every other thread about nothing.
+
+**Against the runaway's capture** (section 8): a healthy instance holds 81 JS heap mappings and
+668 JIT-code mappings, and no `unknown-usage:QtQml` mapping among its 15 largest classes; the
+killed one held 3,795 JS heap mappings and 153,465 `unknown-usage:QtQml` ones. The JS heap is
+4% of a healthy instance's RSS; the runaway's 80 GB was in the QML engine's mappings.
+
+**NOT COLLECTED:** the build version, the update history and the running commits (section 1);
+data and store sizes (section 8); systemd's CPU and peak accounting of the killed scope, the
+"Keep a diagnostic log" setting and the event-cache sizes (section 10). Reason: the seat's
+session refuses any shell command that names the Flatpak app id, the session ran unattended,
+and the seat did not work round the refusal. The coordinator puts it to the owner. No
+`lightning-*.log` exists under the user's state directory, so ccy-teams wrote none.
+
+**Faults in the command sheet, fixed there:** a bare `-b` reads the current boot, so sections 7
+and 10 printed nothing for an incident before the reboot; `journalctl -F` refuses `-b`; `ps -L`
+with its own `--sort` prints one row.
+
+**Hypotheses re-ranked on these readings** (the order of section 8.1 stands):
+
+| Hypothesis                    | These readings                                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| H8 (GUI-thread runaway in JS) | **stronger**: the flat curve up to 17:09:12Z is now checked, and the JS heap of a healthy instance is 30 MB, so the 80 GB was not built up  |
+| H1 narrowed to the GUI thread | unchanged: no loop is running now, so nothing to measure                                                                                    |
+| H6 (threads as the trigger)   | unchanged: thread opens and closes are checked as the most common logged action of team A's instance that day                               |
+| Drag selection                | unchanged: 61 TypeErrors checked, on team A's instance only                                                                                 |
+| H2, H3 (slow accumulation)    | **down further**: three instances, 3 to 9 hours old, each under 5 MiB of growth in 3,600 s, at 0.68 to 0.78 GB                              |
+| H4, H5 (receipts, presence)   | no reading here bears on them                                                                                                               |
+| H7 (graphics)                 | stays refuted for the incident. New and **unchecked** for growth: each scope holds 0.21 to 0.28 GB of `shmem` that the process does not map |
+
 ## 2. Lightning
 
 **Checked** (GitHub API and the source at `lightning-matrix/lightning` `origin/main` `933902d2`,

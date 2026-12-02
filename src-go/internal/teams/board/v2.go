@@ -12,6 +12,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcstate"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
 // The words of a v2 team's rows (SPEC-team-close TC15).
@@ -19,6 +20,7 @@ const (
 	wordV2         = "teamchat (v2)"
 	wordV2Shadowed = "also a teamchat (v2) team of this name, which ccy-teams cannot show beside it (ccy-teams system refuses the name)"
 	wordV2Unlisted = "the v2 teams could not be listed"
+	wordSeatsOnly  = "seats of this machine only (its homeserver is on another machine)"
 	wordOnBus      = "on the bus at the last health check"
 	wordOffBus     = "off the bus at the last health check"
 )
@@ -52,10 +54,53 @@ func (c *Collector) addV2Teams(s *Snapshot, seen map[string]bool) {
 	}
 }
 
+// addSeatsOnlyTeams notes the v2 teams this machine knows only from its ccy session records: a
+// record whose --teams joins a seat to a team that is neither a v1 team nor one with a status
+// directory here (its homeserver is on another machine). Run after the sessions are read.
+func (c *Collector) addSeatsOnlyTeams(s *Snapshot) {
+	for _, k := range s.Seats.Keys() {
+		if s.Seats.RecordedBy(k) == "" || slices.Contains(s.Teams, k.Team) || s.IsV2(k.Team) {
+			continue
+		}
+		if _, err := paths.ParseTeamID(k.Team); err != nil {
+			continue
+		}
+		s.V2Teams = append(s.V2Teams, k.Team)
+		s.V2SeatsOnly[k.Team] = true
+	}
+}
+
+// addSeatsOnlyRows is a seats-only team's row, which says what it is and that only this
+// machine's seats are shown, and a row for each of this machine's seats of it.
+func (c *Collector) addSeatsOnlyRows(s *Snapshot, team string) {
+	s.Rows = append(s.Rows, Row{
+		Team: team, Member: wordV2, Kind: KindTeam, State: "-", Applied: "-", Session: "-", Restore: "-",
+		Where: wordV2 + ", " + wordSeatsOnly, Handle: "-", Dir: "-", V2: true,
+	})
+	for _, k := range s.Seats.Keys() {
+		if k.Team != team || s.Seats.RecordedBy(k) == "" {
+			continue
+		}
+		key := k.Dir + "|" + k.Ref()
+		session := s.SeatSession[key]
+		if _, live := s.Live[session]; !live {
+			session += "(stopped)"
+		}
+		s.Rows = append(s.Rows, Row{
+			Team: team, Member: k.Seat, Kind: KindCcy, State: "-", Applied: "-", Session: session, Record: s.SeatSession[key],
+			Restore: restoreWord(s, key), Where: term.AbbrevHome(k.Dir, c.Home), Handle: "-", Dir: k.Dir, V2: true,
+		})
+	}
+}
+
 // addV2Rows appends a v2 team's row and its members' rows, read from its status record (the
 // read teamchat-admin status makes) and its LXC record: files the owner group reads, and one
-// systemctl for the homeserver unit's state.
+// systemctl for the homeserver unit's state. A seats-only team has neither: only its seats here.
 func (c *Collector) addV2Rows(ctx context.Context, s *Snapshot, team string) {
+	if s.V2SeatsOnly[team] {
+		c.addSeatsOnlyRows(s, team)
+		return
+	}
 	id, err := paths.ParseTeamID(team)
 	if err != nil {
 		return
@@ -128,5 +173,5 @@ func (s *Snapshot) IsV2(team string) bool { return slices.Contains(s.V2Teams, te
 // "there is no team": what the team is, and what reaches it.
 func V2Refusal(team string) string {
 	return team + " is a v2 (teamchat) team, and this acts on agent-bus (v1) teams only; ccy-teams shutdown " +
-		team + " closes its LXC seats' sessions."
+		team + " closes the team's sessions on this machine (its ccy seats and its LXC seats), and ccy-sessions wind-down winds down all of this machine's sessions."
 }

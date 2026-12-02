@@ -304,7 +304,42 @@ func TestARunningCcySessionWithoutTheSupervisorFails(t *testing.T) {
 	if got := m.run("alpha", "--yes"); got != term.ExitFailure {
 		t.Fatalf("exit %d", got)
 	}
-	m.errHas(t, "✗ ccy-proj: it runs without the ccy supervisor (--no-supervise), which is what restarts it in place; /exit it, then run ccy-teams restart alpha again to start it")
+	m.errHas(t, "✗ ccy-proj: it runs without the ccy supervisor (--no-supervise, or its checkout ships none), which is what restarts it in place; /exit it, then run ccy-teams restart alpha again to start it")
+	if pending, err := membership.RelaunchPending(m.dir("ccy-proj")); err != nil || pending {
+		t.Fatalf("a request was written: %v %v", pending, err)
+	}
+}
+
+// lts-agentic-ccy#64: a record that says neither --supervise nor --no-supervise, in a checkout
+// that ships no supervisor, runs unsupervised, so it cannot be restarted in place either.
+func TestARunningCcySessionInACheckoutWithNoSupervisorFails(t *testing.T) {
+	m := newMachine(t)
+	m.noLxc()
+	if err := os.Remove(filepath.Join(m.Checkout(), registry.SupervisorPath)); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.run("alpha", "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
+	}
+	m.errHas(t, "✗ ccy-proj: it runs without the ccy supervisor (--no-supervise, or its checkout ships none), which is what restarts it in place")
+	if pending, err := membership.RelaunchPending(m.dir("ccy-proj")); err != nil || pending {
+		t.Fatalf("a request was written: %v %v", pending, err)
+	}
+}
+
+// lts-agentic-ccy#64: a record whose checkout cannot be looked in (its path is a file) is refused
+// by name, saying whether it is supervised could not be told, never taken for either answer.
+func TestARunningCcySessionWhoseCheckoutCannotBeLookedInFails(t *testing.T) {
+	m := newMachine(t)
+	m.noLxc()
+	notDir := filepath.Join(m.Root, "a-file-not-a-checkout")
+	teamtest.MustWrite(t, notDir, "a file\n")
+	teamtest.MustWrite(t, filepath.Join(m.Root, "home/.local/state/ccy/sessions", "ccy-proj"),
+		"ccy-session-record 1\nname=ccy-proj\ndir="+notDir+"\nlauncher=/x/ccy\nprefix=ccy\nrestore=yes\narg=--teams\narg=1@alpha\n")
+	if got := m.run("alpha", "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
+	}
+	m.errHas(t, "whether it runs under the ccy supervisor could not be told: ", "it is not a directory")
 	if pending, err := membership.RelaunchPending(m.dir("ccy-proj")); err != nil || pending {
 		t.Fatalf("a request was written: %v %v", pending, err)
 	}
@@ -450,5 +485,6 @@ func TestAV2TeamIsRefusedByWhatItIs(t *testing.T) {
 		t.Fatalf("exit %d", got)
 	}
 	m.errHas(t, "ERROR: ops is a v2 (teamchat) team, and this acts on agent-bus (v1) teams only; "+
-		"ccy-teams shutdown ops closes its LXC seats' sessions.")
+		"ccy-teams shutdown ops closes the team's sessions on this machine (its ccy seats and its LXC seats), "+
+		"and ccy-sessions wind-down winds down all of this machine's sessions.")
 }

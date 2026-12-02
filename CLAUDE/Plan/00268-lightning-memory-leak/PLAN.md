@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress (research done; Phase 1 evidence waits on the laptop's host seat)
+**Status**: In Progress (research done; the laptop's Phase 1 evidence is in, less what its session refused)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -44,10 +44,12 @@ another batch; this plan decides at the end whether it stays.
 - [x] ✅ **Task 1.1**: Research: Lightning's stack, upstream issues, teamchat's traffic, ranked
   hypotheses, reproduction design ([RESEARCH.md](RESEARCH.md)).
 
-- [ ] ⬜ **Task 1.2**: The laptop's host seat runs the read-only commands in
+- [x] ✅ **Task 1.2**: The laptop's host seat runs the read-only commands in
   [laptop-commands.md](laptop-commands.md) (build and update history, which process and which
   memory class, busy thread, growth per instance over an hour, logs, data sizes). Record the
-  anonymised results in RESEARCH.md section 1 and re-rank the hypotheses.
+  anonymised results in RESEARCH.md section 1 and re-rank the hypotheses. Recorded in
+  RESEARCH.md 1.1. **Not collected:** the build and update history and the data sizes (the
+  seat's session refuses commands naming the app id; with the owner).
 
 - [ ] ⬜ **Task 1.3**: A read-only traffic probe (Go): a team's event counts by room, type,
   relation (thread, reply, edit), receipt and presence change, per hour, over a window, with no
@@ -70,10 +72,11 @@ another batch; this plan decides at the end whether it stays.
   cap; the laptop's version is unchecked: laptop-commands.md step 1). Built; the owner sets the
   key in host_vars and runs the queued play.
 
-- [ ] ⬜ **Task 1.5**: Owner question Q20: what the incident left behind. The laptop's host seat
+- [x] ✅ **Task 1.5**: Owner question Q20: what the incident left behind. The laptop's host seat
   runs [laptop-commands.md](laptop-commands.md) section 10 (systemd's CPU and peak accounting of
   the killed scope, Lightning's stderr in the journal or the ccy-teams log, any rolling log).
-  Answer: [Q20-answer.md](Q20-answer.md).
+  Answer: [Q20-answer.md](Q20-answer.md). **Not collected:** the scope's CPU and peak
+  accounting and the rolling log (the same refusal as Task 1.2).
 
 - [x] ✅ **Task 1.6**: Dogfooding fault: `systemd.LaunchClient` appends a client's stderr to
   `<ccy-teams state dir>/<client>-<team>.log` with no cap or rotation. Log it as a GitHub issue

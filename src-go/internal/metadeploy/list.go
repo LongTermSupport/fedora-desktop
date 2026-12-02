@@ -4,7 +4,8 @@
 // whole before anything runs; --only <entry> runs just the named entries and leaves the rest
 // queued.
 //
-// Expectations (each has a test in list_test.go or app_test.go):
+// Expectations (M1-M8 have a test in list_test.go or app_test.go, M9 one in
+// scripts/test-meta-deploy.bash, which drives the wrapper):
 //
 //	M1  The whole list is validated before anything runs: a line that is neither blank, a
 //	    whole-line comment nor an entry is refused naming its line; an entry with nothing
