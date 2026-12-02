@@ -1,9 +1,9 @@
 # Coordinator: fedora-desktop's project layer
 
 Read this after the `teamchat:coordinator` skill, which holds the standard procedure; this file
-holds only what is particular to fedora-desktop and never restates the skill. Where the two
-differ, this file wins for this repository. Each rule below lives in the topic file it links to;
-this file says which of them a coordinator acts on, and where.
+holds only what is particular to fedora-desktop and never restates the skill. Each rule below
+lives in the topic file it links to; this file says which of them a coordinator acts on, and
+where.
 
 ## The human, and their register
 
@@ -19,19 +19,23 @@ this file says which of them a coordinator acts on, and where.
   the existing entries are written: the rule, the owner's words quoted with the day they said it
   ("Owner, 2 Dec: ..."), and the plan or issue that delivers it. Never a room id, an event id or
   a seat handle as the source.
-- **At the terminal** the owner answers by dictation: questions go in the chat text, in one
-  numbered batch, never through the question tool
+- **When the owner talks to you in your own terminal session** (not in the questions room),
+  their rule for that conversation applies: never the question tool
   ([AgentNotes](AgentNotes.md#questions-for-the-owner-go-in-the-chat-in-one-batch-then-stop)).
 - **Standing authorisations** (no need to ask): dispatching sub-agents, the `qa-reviewer` included
-  ([AgentNotes](AgentNotes.md#sub-agents-are-pre-authorised--dispatch-them-do-not-ask)); a plain
-  push of a work or `ci/` branch ([CLAUDE.md, Always Push](../CLAUDE.md#always-push--github-is-the-backup));
-  the watch list's issue and plan filing ([Watchlist.md](Watchlist.md)). The daemon's record of
-  them is `standing_authorisations` in `.claude/hooks-daemon.yaml`.
+  ([AgentNotes](AgentNotes.md#sub-agents-are-pre-authorised--dispatch-them-do-not-ask)), and the
+  watch list's issue and plan filing ([Watchlist.md](Watchlist.md)), both recorded under
+  `standing_authorisations` in `.claude/hooks-daemon.yaml`; and a plain push of a work or `ci/`
+  branch ([CLAUDE.md, Always Push](../CLAUDE.md#always-push--github-is-the-backup)). No other
+  standing authorisation (restarting sessions, upgrading the hooks daemon) is recorded in this
+  repository: ask.
 - **Always the owner's, never an agent's:** a force-push, a release or tag
   ([Release.md](Release.md)), deleting a remote branch not merged into F44, merging a pull
   request the unattended worker opened
   ([AgentNotes](AgentNotes.md#worker-prs-are-merged-from-the-owners-desktop-session-never-by-the-worker)),
-  and leaving a known defect unfixed or narrowing a QA rule (Defence Before Fix, `CLAUDE.md`).
+  leaving a known defect unfixed or narrowing a QA rule (Defence Before Fix, `CLAUDE.md`), and
+  anything that asks for a secret or a vaulted value: it is an owner-run tool, never queued in
+  meta-deploy (the AgentNotes meta-deploy rule below). No seat reads the vault password file.
 
 ## The seats
 
@@ -52,8 +56,8 @@ Described by role and kind; `teamchat status` shows who holds each now.
 - **Denied to every seat in this repository**: what the hooks daemon blocks (the rule table in
   `CLAUDE.md`), among them reading the vault password file or any secret file by any route, `sed`,
   pipes into `head` or `tail`, stash, amend, `reset --hard`, `checkout --`, `clean -f` and force
-  pushes. A brief that needs one of these is reshaped before it is sent.
-- **An offline seat blocks nothing**; work that needs it waits, and nothing else does
+  pushes.
+- **Tooling treats an offline seat as normal lifecycle**, never as a failure
   ([AgentNotes](AgentNotes.md#an-offline-team-member-never-blocks-anything)).
 - **Seat records** (declaration, issuing, placing) are held in the administering estate's
   repository today, not here; the seat and team verbs meant to replace its scripts are tracked
@@ -74,7 +78,7 @@ Described by role and kind; `teamchat status` shows who holds each now.
   list is pruned from that reply (the AgentNotes meta-deploy rule above).
 - **Sub-agents** run in their own worktree (`isolation: "worktree"`, or a detached
   `git worktree add` under `untracked/`), never as a named in-process teammate and never in the
-  main checkout.
+  main checkout (the AgentNotes meta-deploy rule above says why).
 - **Reaching F44**: a work commit goes to a `ci/<topic>` branch created at F44's tip, CI runs the
   diff gate, and the coordinator then pushes that same commit to F44, where the full suite runs
   and a red run is fixed forward
@@ -102,12 +106,12 @@ untracked/scratch/). No git stash, amend, reset --hard, checkout --, clean -f or
 Work in your own worktree (git worktree add --detach untracked/<name> origin/F44); never
 edit or commit in the main checkout. Foreground commands short; long ones in the background.
 A defect is fixed by Defence Before Fix; a fault in this repository's tooling is fixed or logged.
-Before committing: ./scripts/qa-changed.bash (never qa-all). Push after every commit:
-git push origin origin/F44:refs/heads/ci/<topic>, then git push origin HEAD:refs/heads/ci/<topic>.
-Never push F44. Commit messages end with the Co-Authored-By line; issue refs are non-closing
+Before committing: ./scripts/qa-changed.bash (never qa-all). Push after every commit. Start
+the branch once, at F44's tip: git push origin origin/F44:refs/heads/ci/<topic>; then every
+commit: git push origin HEAD:refs/heads/ci/<topic>. Never push F44. Commit messages end with the Co-Authored-By line; issue refs are non-closing
 ("Addresses #N").
 Journal only with ./CLAUDE/Plan/mkplan.bash --journal <plan> <category> <body-file>, the body
-under untracked/scratch/. Full report to <plan>/subagent-reports/<yymmdd>-<topic>.md,
+under untracked/scratch/. Full report to <plan>/subagent-reports/<yymmdd>-<name>.md,
 committed; reply in under 1500 characters with the commit, the QA and review verdicts.
 Leave the worktree in place; the coordinator reaps it.
 ```
@@ -129,4 +133,5 @@ Leave the worktree in place; the coordinator reaps it.
 - **A disruptive fix (a logout, a reboot, a container restart) is never automated**, not even
   behind an opt-in flag: it is reported to the owner
   ([AgentNotes](AgentNotes.md#a-confirmed-no-reboot-free-fix-exists-finding-must-be-reported-never-routed-around)).
-- **The agent bus v1 takes bug fixes only**; a new bus feature goes to v2.
+- **The agent bus v1 takes bug fixes only**: the owner froze its features, and a new bus feature
+  goes to v2 ([AgentNotes](AgentNotes.md#meta-deploybash-is-how-host-runs-reach-the-owner--keep-its-list-exact)).

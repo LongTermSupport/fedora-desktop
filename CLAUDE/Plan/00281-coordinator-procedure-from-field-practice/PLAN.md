@@ -55,8 +55,10 @@ The skill has a slot for each project's own layer (section 14). fedora-desktop h
 - [x] ✅ **Task 2.1**: Write fedora-desktop's coordinator layer (section 14's headings: the
   human and their register, the seats, where work goes, brief rules, hazards) and point
   `CLAUDE.md` at it: [CLAUDE/Coordinator.md](../../Coordinator.md), from the distillation's
-  P1-P10 (P9: no reboot window or untouchable machine is recorded in this repository, so its
-  Hazards hold this repository's own).
+  P1-P10. Where this repository records nothing, the layer says so rather than inventing it: P9,
+  no reboot window or untouchable machine, so its Hazards hold this repository's own; P6, no
+  standing authorisation to restart sessions or upgrade the hooks daemon, so the layer says ask;
+  P4, no seat reads the vault password file, and anything that asks for a secret is owner-run.
 
 ## Success Criteria
 
