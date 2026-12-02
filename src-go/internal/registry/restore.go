@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/screen"
@@ -344,15 +345,20 @@ func composeArgs(outcome string) ([]string, error) {
 }
 
 // supervisorShipped is whether the checkout dir ships the supervisor as a regular file, as
-// ccy-start-claude looks for it; only its absence is "no", any other failure to look is an error.
+// ccy-start-claude looks for it. A checkout that is no directory cannot be looked in, and any
+// other failure to look is an error; only its absence is "no", and a file where one of the
+// supervisor's directories should be is an absence (the checkout ships none).
 func supervisorShipped(dir string) (bool, error) {
 	if dir == "" {
 		return false, errors.New("a ccy record with no checkout cannot be told whether it ships the supervisor")
 	}
+	if top, err := os.Stat(dir); err == nil && !top.IsDir() {
+		return false, fmt.Errorf("could not look for the supervisor in the checkout %s: it is not a directory", dir)
+	}
 	path := filepath.Join(dir, SupervisorPath)
 	info, err := os.Stat(path)
 	switch {
-	case errors.Is(err, os.ErrNotExist):
+	case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
 		return false, nil
 	case err != nil:
 		return false, fmt.Errorf("could not look for the supervisor in the checkout %s: %w", dir, err)

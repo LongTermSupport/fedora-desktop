@@ -375,6 +375,11 @@ func TestSupervisedGolden(t *testing.T) {
 			t.Errorf("%s: bash %q, want %q", c.name, out, want)
 		}
 	}
+}
+
+// Where the checkout cannot be looked in, or has no supervisor in an odd shape, the twins give
+// the same answer (issue lts-agentic-ccy#64).
+func TestSupervisedOddCheckouts(t *testing.T) {
 	// With no choice recorded, a record that names no checkout cannot be told: an error, never
 	// a guess (the bash twin refuses it too).
 	if _, err := Supervised("ccy", "", []string{"--token", "work"}); err == nil {
@@ -394,6 +399,18 @@ func TestSupervisedGolden(t *testing.T) {
 	}
 	if out, err := bashFails(t, `ccy_registry_supervised "$@"`, "ccy", notDir, "--token", "work"); err == nil {
 		t.Errorf("bash answered %q for a checkout that is a file", out)
+	}
+	// A path component of the supervisor's that is a file means the checkout ships none: both
+	// twins say no, never an error.
+	dotFile := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dotFile, ".claude"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Supervised("ccy", dotFile, nil); err != nil || got {
+		t.Errorf(".claude is a file: got %v, %v", got, err)
+	}
+	if out := strings.TrimSpace(bashWithArgs(t, `ccy_registry_supervised "$@"`, "ccy", dotFile)); out != "no" {
+		t.Errorf(".claude is a file: bash said %q", out)
 	}
 	asDir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(asDir, SupervisorPath), 0o755); err != nil {

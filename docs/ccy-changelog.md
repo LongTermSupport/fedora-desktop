@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.204 — container 2.84.104
+
+- A checkout where `.claude` or `.claude/ccy` is a file ships no supervisor: `registry.Supervised`
+  and `ccy_registry_supervised` both say so, instead of Go reporting an error where bash said no
+  (lts-agentic-ccy#64). A checkout that is itself no directory stays an error in both. The image
+  is unchanged.
+
 ## 3.124.203 — container 2.84.104
 
 - A restore keeps a session that already runs even when its checkout cannot be looked in for the

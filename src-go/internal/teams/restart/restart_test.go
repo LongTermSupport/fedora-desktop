@@ -327,6 +327,24 @@ func TestARunningCcySessionInACheckoutWithNoSupervisorFails(t *testing.T) {
 	}
 }
 
+// lts-agentic-ccy#64: a record whose checkout cannot be looked in (its path is a file) is refused
+// by name, saying whether it is supervised could not be told, never taken for either answer.
+func TestARunningCcySessionWhoseCheckoutCannotBeLookedInFails(t *testing.T) {
+	m := newMachine(t)
+	m.noLxc()
+	notDir := filepath.Join(m.Root, "a-file-not-a-checkout")
+	teamtest.MustWrite(t, notDir, "a file\n")
+	teamtest.MustWrite(t, filepath.Join(m.Root, "home/.local/state/ccy/sessions", "ccy-proj"),
+		"ccy-session-record 1\nname=ccy-proj\ndir="+notDir+"\nlauncher=/x/ccy\nprefix=ccy\nrestore=yes\narg=--teams\narg=1@alpha\n")
+	if got := m.run("alpha", "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d\n%s", got, m.ErrOut.String())
+	}
+	m.errHas(t, "whether it runs under the ccy supervisor could not be told: ", "it is not a directory")
+	if pending, err := membership.RelaunchPending(m.dir("ccy-proj")); err != nil || pending {
+		t.Fatalf("a request was written: %v %v", pending, err)
+	}
+}
+
 // Register R51: a running session the shared lookup finds on teamchat (no v1 membership, a v2
 // desired.json) is refused by name: restart in place is agent-bus's supervisor request, so it
 // is never written into a v1 directory the session does not read. One with neither says so.
