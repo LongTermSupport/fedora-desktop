@@ -210,3 +210,46 @@ func (g *Git) AddChecked(dir string) (execx.Cmd, error) {
 func (g *Git) AddUnlinked(dir string) execx.Cmd {
 	return g.checkedRun(nil, dir, "add", "--all") // want `git add recurses into submodules`
 }
+
+// revParseOperand is a word asked of rev-parse, never an option of git's own (owner, issue #471
+// 1a): rev-parse's --git-dir is a query.
+type revParseOperand string
+
+// revParseQueries are the rev-parse queries a caller may ask: clean.
+var revParseQueries = []revParseOperand{"--show-toplevel", "--git-dir", "--git-common-dir"}
+
+// looseQueries hold the option in a plain string, which can reach git anywhere.
+var looseQueries = []string{"--show-toplevel", "--git-dir"} // want `git repository named outside gitx.command`
+
+// GitDirQuery asks rev-parse where the git directory is: clean.
+func (g *Git) GitDirQuery(dir string) execx.Cmd {
+	return g.run(nil, dir, "rev-parse", "--git-dir")
+}
+
+// GitDirBeforeVerb gives the option to git itself, before the verb.
+func (g *Git) GitDirBeforeVerb(dir string) execx.Cmd {
+	return g.run(nil, dir, "--git-dir", "/other/.git", "rev-parse") // want `git repository named outside gitx.command`
+}
+
+// GitDirAfterLog gives the option after another verb, which is no query.
+func (g *Git) GitDirAfterLog(dir string) execx.Cmd {
+	return g.run(nil, dir, "log", "--git-dir") // want `git repository named outside gitx.command`
+}
+
+// AskedQuery passes a query of the list on after rev-parse: clean.
+func (g *Git) AskedQuery(dir string) execx.Cmd {
+	return g.run(nil, dir, "rev-parse", string(revParseQueries[1]))
+}
+
+// QueryAsOption gives a query of the list to git as its own option.
+func (g *Git) QueryAsOption(dir string) execx.Cmd {
+	return g.run(nil, dir, string(revParseQueries[1]), "/other/.git", "log") // want `git arguments this rule cannot read` `rev-parse operand given to git outside rev-parse`
+}
+
+// QueryLeaked turns a query into a plain string, which can reach git anywhere.
+func QueryLeaked() string {
+	return string(revParseQueries[1]) // want `rev-parse operand given to git outside rev-parse`
+}
+
+// QueryWithValue is an assignment form, never a query.
+var QueryWithValue = revParseOperand("--git-dir=/other/.git") // want `git repository named outside gitx.command`

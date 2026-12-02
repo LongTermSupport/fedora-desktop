@@ -180,3 +180,44 @@ func TestPromptWalkedOutsideARepositoryIsEmpty(t *testing.T) {
 		t.Fatalf("walked %q, %v", walked, err)
 	}
 }
+
+// The prompt's questions about where the repository is are answered from the repository gitx
+// found and pinned, never by git told a --git-dir (Plan 00266 review 5): the answer is the one
+// real git, finding the repository itself, gives for a normal checkout, from its top and from
+// below it; a .git that redirects is refused as every prompt git is.
+func TestPromptGitAnswersWhereTheRepositoryIs(t *testing.T) {
+	g, checkout, ran := plantedCheckout(t, false)
+	below := filepath.Join(checkout, "below")
+	if err := os.Mkdir(below, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{checkout, below} {
+		for query, real := range map[string]string{
+			"--git-dir":        "--absolute-git-dir",
+			"--git-common-dir": "--absolute-git-dir",
+			"--show-toplevel":  "--show-toplevel",
+		} {
+			res, err := g.PromptGit(context.Background(), dir, "", []string{"rev-parse", query})
+			if err != nil {
+				t.Fatalf("%s in %s: %v", query, dir, err)
+			}
+			want := string(gitOut(t, dir, "rev-parse", real))
+			if string(res.Stdout) != want {
+				t.Errorf("%s in %s: %q, real git %q", query, dir, res.Stdout, want)
+			}
+		}
+	}
+	other := filepath.Join(filepath.Dir(checkout), "other.git")
+	if err := os.Rename(filepath.Join(checkout, ".git"), other); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(checkout, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.PromptGit(context.Background(), checkout, "", []string{"rev-parse", "--git-dir"}); !PromptRefused(err) {
+		t.Fatalf("a redirecting .git: %v", err)
+	}
+	if got := ranPrograms(t, ran); got != "" {
+		t.Fatalf("started %q", got)
+	}
+}

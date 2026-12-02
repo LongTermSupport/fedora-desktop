@@ -4686,6 +4686,18 @@ seam, and the four `repo` literals in `within`, `exactly` and `repoAt`) and the 
 and relative `commondir` and linked `refs` and `objects`. **Green:** the tree and that test. The
 residual widens to a link planted inside `.git` between the walk and git's start.
 
+**Owner, issue #471 (1a): `rev-parse --git-dir` is a query.** The shell prompt asks
+`rev-parse --git-dir` and `--git-common-dir`, and `promptgit.go` holds the list of queries it
+lets through, so the repository-option check flagged a word that only asks where the repository
+is. The owner chose to teach the rule the difference: inside `gitx`, an option is not flagged
+when it is an argument after a constant `rev-parse` in a git call, or the exact option word (no
+`=value`) as a constant of `gitx`'s type `revParseOperand`; a `revParseOperand` value made any
+other type is flagged unless it is such an argument, so the word cannot reach git before the
+verb. **Red:** the fixtures `looseQueries` (a plain string list), `GitDirBeforeVerb`,
+`GitDirAfterLog`, `QueryAsOption`, `QueryLeaked` and `QueryWithValue`, beside the clean
+`revParseQueries`, `GitDirQuery` and `AskedQuery`; the rule test failed on them before the change.
+**Green:** that test, and `promptgit.go`'s lists typed `revParseOperand`.
+
 **Not caught.** A `Cmd` whose `Name` is set after it is built, or git run under another name (a
 path to it, a shell); a `checked` whose answer is ignored; which config keys start a program
 (held by gitx's tests, not this rule); a repository named by a non-constant string.

@@ -62,6 +62,12 @@ https and ssh (review 5's B2: the prompt's fetch copied a host repository the ch
 path into the checkout); checkedRemote itself when it never calls checked; and arguments it
 cannot read given to checkedRun or checkedRunIn.
 
+Inside internal/gitx a repository option (-C, --git-dir, --work-tree, ...) or variable (GIT_DIR=,
+...) is flagged wherever it is spelled, except as a rev-parse query: an argument after a constant
+rev-parse in a git call, or the exact option word as a constant of gitx's type revParseOperand,
+whose values may be made a string only as such an argument (owner, issue #471 1a: in rev-parse
+--git-dir the word asks where the repository is; before the verb it chooses one).
+
 Test files are not judged: they build the command they expect a fake to see.
 
 Not caught: a Cmd whose Name is set after it is built, or a git run under another name (a
@@ -190,21 +196,77 @@ func judgeGitPins(pass *analysis.Pass, decl ast.Decl) {
 	}
 }
 
+// revParseOperandType is the gitxPkg string type of a word asked of rev-parse. A repository
+// option spelled exactly (--git-dir, no value) is a query there, never git's own option, so a
+// constant of this type is not judged a repository choice; the type's value reaches git only as
+// an operand after rev-parse (owner, issue #471 1a).
+const revParseOperandType = "revParseOperand"
+
+const revParseFix = " (project_git_unhardened): a rev-parse query such as --git-dir is git's own repository option anywhere but after rev-parse; give it to git only as an argument after a constant rev-parse"
+
 // judgeRepositoryChoice reports, in a gitxPkg function other than the seam, a string constant
-// that names a repository variable or option, and an assignment that replaces a Cmd's Dir,
-// Env or Unset (which would drop the seam's pins) instead of appending to it.
+// that names a repository variable or option, unless it is a rev-parse query (after a constant
+// rev-parse in a git call, or an exact option word of type revParseOperandType); a
+// revParseOperandType value made another type anywhere but there; and an assignment that
+// replaces a Cmd's Dir, Env or Unset (which would drop the seam's pins) instead of appending to
+// it.
 func judgeRepositoryChoice(pass *analysis.Pass, decl ast.Decl) {
+	queries := revParseOperands(pass, decl)
 	ast.Inspect(decl, func(n ast.Node) bool {
 		switch node := n.(type) {
 		case *ast.BasicLit:
-			if word, isConst := stringConst(pass, node); isConst && namesRepository(word) {
+			word, isConst := stringConst(pass, node)
+			query := queries[node] || (isRevParseOperand(pass, pass.TypesInfo.TypeOf(node)) && slices.Contains(repositoryOptions, word))
+			if isConst && namesRepository(word) && !query {
 				pass.Reportf(node.Pos(), "git repository named outside gitx.command (%q)%s", word, gitPinFix)
+			}
+		case *ast.CallExpr:
+			if isRevParseOperandOut(pass, node) && !queries[node] {
+				pass.Reportf(node.Pos(), "rev-parse operand given to git outside rev-parse%s", revParseFix)
 			}
 		case *ast.AssignStmt:
 			judgeCmdAssign(pass, node)
 		}
 		return true
 	})
+}
+
+// revParseOperands are the arguments that follow a constant rev-parse verb in decl's git calls.
+func revParseOperands(pass *analysis.Pass, decl ast.Decl) map[ast.Node]bool {
+	out := map[ast.Node]bool{}
+	ast.Inspect(decl, func(n ast.Node) bool {
+		call, isCall := n.(*ast.CallExpr)
+		if !isCall || !slices.Contains(gitReachers, gitxCallee(pass, call)) {
+			return true
+		}
+		at, readable := gitVerbAt(pass, call, gitArgsAfter[gitSeam])
+		if !readable || at < 0 {
+			return true
+		}
+		if verb, isConst := stringConst(pass, call.Args[at]); !isConst || verb != "rev-parse" {
+			return true
+		}
+		for _, arg := range call.Args[at+1:] {
+			out[ast.Unparen(arg)] = true
+		}
+		return true
+	})
+	return out
+}
+
+// isRevParseOperand is whether t is gitxPkg's revParseOperandType.
+func isRevParseOperand(pass *analysis.Pass, t types.Type) bool {
+	named, isNamedType := t.(*types.Named)
+	return isNamedType && named.Obj().Pkg() == pass.Pkg && named.Obj().Name() == revParseOperandType
+}
+
+// isRevParseOperandOut is whether call converts a revParseOperandType value to another type.
+func isRevParseOperandOut(pass *analysis.Pass, call *ast.CallExpr) bool {
+	fun, found := pass.TypesInfo.Types[call.Fun]
+	if !found || !fun.IsType() || len(call.Args) != 1 || isRevParseOperand(pass, fun.Type) {
+		return false
+	}
+	return isRevParseOperand(pass, pass.TypesInfo.TypeOf(call.Args[0]))
 }
 
 // namesRepository is whether word is a repository variable's assignment or a repository option.
@@ -429,14 +491,24 @@ func gitxCallee(pass *analysis.Pass, call *ast.CallExpr) string {
 // -c pair's value; readable is false when an argument before it, or the verb itself, is not a
 // string constant, or the arguments are a spread slice.
 func gitVerb(pass *analysis.Pass, call *ast.CallExpr, skip int) (verb string, readable bool) {
+	at, readable := gitVerbAt(pass, call, skip)
+	if at < 0 {
+		return "", readable
+	}
+	return stringConst(pass, call.Args[at])
+}
+
+// gitVerbAt is the index in call's arguments of the verb gitVerb reads, or -1 for none (and for
+// arguments it cannot read, readable false).
+func gitVerbAt(pass *analysis.Pass, call *ast.CallExpr, skip int) (at int, readable bool) {
 	if call.Ellipsis.IsValid() {
-		return "", false
+		return -1, false
 	}
 	pairValue := false
-	for _, arg := range call.Args[min(skip, len(call.Args)):] {
-		tv, found := pass.TypesInfo.Types[arg]
+	for i := min(skip, len(call.Args)); i < len(call.Args); i++ {
+		tv, found := pass.TypesInfo.Types[call.Args[i]]
 		if !found || tv.Value == nil || tv.Value.Kind() != constant.String {
-			return "", false
+			return -1, false
 		}
 		word := constant.StringVal(tv.Value)
 		switch {
@@ -445,10 +517,10 @@ func gitVerb(pass *analysis.Pass, call *ast.CallExpr, skip int) (verb string, re
 		case word == "-c":
 			pairValue = true
 		case !strings.HasPrefix(word, "-"):
-			return word, true
+			return i, true
 		}
 	}
-	return "", true
+	return -1, true
 }
 
 // judgeGitCommands reports each execx.Cmd literal in decl whose Name is "git".

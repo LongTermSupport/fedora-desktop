@@ -40,9 +40,14 @@ var promptUntracked = []string{"no", "normal", "all"}
 // untrackedFlag is the prefix of a status's untracked-files mode.
 const untrackedFlag = "--untracked-files="
 
+// revParseOperand is a word asked of rev-parse. In rev-parse --git-dir the word is a query, where
+// before the verb it would choose another repository; project_git_unhardened lets an option word
+// of this type stand, and lets its value reach git only after a constant rev-parse (issue #471).
+type revParseOperand string
+
 // promptRevParse are the rev-parse queries the prompt makes, each one word; --short HEAD and
 // --git-path <path> are read on their own (promptCall).
-var promptRevParse = []string{"--show-toplevel", "--git-dir", "--git-common-dir", "--is-inside-work-tree"}
+var promptRevParse = []revParseOperand{"--show-toplevel", "--git-dir", "--git-common-dir", "--is-inside-work-tree"}
 
 // PromptRefused is whether err is a checkout the prompt's git will not run in (its .git points
 // elsewhere, or its own config names a program), as opposed to git's own refusal.
@@ -71,12 +76,33 @@ func (g *Git) PromptGit(ctx context.Context, dir, walked string, args []string) 
 			return g.runIn(ctx, r, "rev-parse", "--git-path", call.operand)
 		case call.operand == "--short":
 			return g.runIn(ctx, r, "rev-parse", "--short", "HEAD")
+		case slices.Contains(promptRepositoryPaths, revParseOperand(call.operand)):
+			return g.promptRepositoryPath(ctx, r, revParseOperand(call.operand))
 		}
 		return g.runIn(ctx, r, "rev-parse", call.operand)
 	case "describe":
 		return g.runIn(ctx, r, "describe", "--tags", "--exact-match")
 	}
 	return g.runIn(ctx, r, "remote")
+}
+
+// promptRepositoryPaths are the rev-parse queries for the repository's own directories, which
+// PromptGit answers from the repository it found and pinned instead of passing them to git (Plan
+// 00266 review 5): git, given the pins, would echo them back with the pin's trailing "/.".
+var promptRepositoryPaths = []revParseOperand{"--git-dir", "--git-common-dir"}
+
+// promptRepositoryPath is the git directory (or common directory) of r, as git finding the
+// repository itself names it absolutely, once git agrees r is a repository (its own refusal
+// otherwise, exit 128 and its words).
+func (g *Git) promptRepositoryPath(ctx context.Context, r repo, query revParseOperand) (execx.Result, error) {
+	if _, err := g.runIn(ctx, r, "rev-parse", "--is-inside-work-tree"); err != nil {
+		return execx.Result{}, err
+	}
+	dir := r.gitDir
+	if query != promptRepositoryPaths[0] {
+		dir = r.commonDir
+	}
+	return execx.Result{Stdout: []byte(strings.TrimSuffix(dir, pinnedDirSuffix) + "\n")}, nil
 }
 
 // promptCallShape is one git the prompt runs: the verb, and the one word that varies.
@@ -106,7 +132,7 @@ func promptCall(args []string) (promptCallShape, error) {
 		if mode, ok := promptStatus(rest); ok {
 			return promptCallShape{verb: verb, operand: mode}, nil
 		}
-	case verb == "rev-parse" && len(rest) == 1 && slices.Contains(promptRevParse, rest[0]):
+	case verb == "rev-parse" && len(rest) == 1 && slices.Contains(promptRevParse, revParseOperand(rest[0])):
 		return promptCallShape{verb: verb, operand: rest[0]}, nil
 	case verb == "rev-parse" && slices.Equal(rest, []string{"--short", "HEAD"}):
 		return promptCallShape{verb: verb, operand: rest[0]}, nil

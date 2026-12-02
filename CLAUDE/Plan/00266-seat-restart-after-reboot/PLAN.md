@@ -76,6 +76,17 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   "any repo can be run from cc or ccy"), so nothing tries to detect a mount. Built on the
   checkoutpin store and approval screens. Git a person runs in a checkout stays #445's open
   half.
+- [x] ✅ **Review 5, owner question 1** (#471; the owner chose 1a): `project_git_unhardened`
+  tells `rev-parse --git-dir` (a query) from git's own `--git-dir` (a repository choice), with
+  red and green fixtures, and the prompt's git answers `--git-dir` and `--git-common-dir` from
+  the repository it pinned. **Built:** gitx's `revParseOperand` and the rule's catalogue entry
+  ([GoProjectRules.md](../../GoProjectRules.md#project_git_unhardened)).
+- [ ] ⬜ **Review 5, owner question 2** (#471): review `project_child_exit` against
+  `git-prompt-git`, whose contract is git's own exit code (128 included), then put the review's
+  answer to the owner. Final answer pending.
+- [ ] ⬜ **Review 5, owner question 3** (#471): recommended option A (the prompt's unattended
+  fetch uses no credentials) plus a hooks-daemon rule for changes that arrive from a remote.
+  Final answer pending.
 
 ### Phase B: host cc seats and field validation
 

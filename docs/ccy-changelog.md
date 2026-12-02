@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.164 — container 2.84.139
+
+- The shell prompt's git (`git-prompt-git`) answers `rev-parse --git-dir` and `--git-common-dir`
+  from the repository it found and pinned, without the pin's trailing `/.`; the rule
+  `project_git_unhardened` tells that query from git's own `--git-dir` option (Plan 00266 review
+  5, issue #471 1a).
+
 ## 3.124.163 — container 2.84.139
 
 - teamchat: once a promoted coordinator's questions index is ready, the next prompt (or
