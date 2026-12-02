@@ -1,0 +1,75 @@
+# Plan 00277: the owner's Lightning account for the fedora-desktop team
+
+**Status**: In Progress (built; queued first in meta-deploy for the owner's laptop)
+**Created**: 2026-12-02
+**Owner**: dev
+**Priority**: High
+
+## Overview
+
+The owner talks to this repository's agent team, `fedora-desktop`, through Lightning. Getting
+an account there is the job of `shellscripts/owner-lightning.bash` in the **team-admin
+checkout**: another repository the owner keeps checked out on the laptop. It installs Lightning,
+makes it trust the team's CA, reconciles this checkout's host_vars team lists (`--add-entry`),
+and prints the owner's last steps (fetch the password, sign in, run the proof), which it never
+runs. It runs on the laptop host only, from its own checkout, never in a container.
+
+This plan makes that one entry in `meta-deploy.list`, so the owner runs
+`./CLAUDE/Plan/meta-deploy.bash` and nothing else. The plan-folder scripts find the team-admin
+checkout, run the script with this team and this checkout, and end on the sign-in steps.
+
+## Goals
+
+- The owner gets a Lightning account for the `fedora-desktop` team from one meta-deploy run.
+- The team-admin checkout is found without its name or path in this public repository.
+- The owner's sign-in steps are what the run ends on.
+
+## Non-Goals
+
+- Changing `owner-lightning.bash` or its plays: they belong to the team-admin repository.
+- Signing in for the owner, or fetching the password: those steps are the human's.
+
+## How the scripts work
+
+- **Finding the checkout** (`_owner-lightning-team-account.inc.bash`): the one directory beside
+  this checkout (in its parent directory) that holds `shellscripts/owner-lightning.bash`, unless
+  host_vars names it with `team_admin_checkout` (an absolute path; documented in
+  `localhost.yml.dist`). Zero matches or more than one is refused, naming what to do. The
+  variable is read through an Ansible ad-hoc copy, as Plan 00276 reads its host_vars value.
+- **triage.bash** (read-only): reports what it found and runs
+  `owner-lightning.bash --check --team fedora-desktop --fedora-desktop <this checkout>`. After a
+  deploy has passed, it ends by repeating that deploy's sign-in steps, because meta-deploy runs
+  triage again after the deploy and its dry run would otherwise bury them.
+- **deploy.bash**: the same discovery, then
+  `owner-lightning.bash --team fedora-desktop --fedora-desktop <this checkout> -y --add-entry`
+  from the team-admin checkout, fail-fast on its exit status. Its output is shown live and kept
+  in the run directory; the last thing printed is a box saying to sign in to `fedora-desktop` in
+  Lightning as the lines above say.
+- Both call `plan_require_host`. The child's own planlib state is not inherited from this run.
+- `owner-lightning.bash` needs this checkout's tracked tree clean and pins its HEAD for the run.
+
+## Tasks
+
+### Phase 1: Build
+
+- [x] ✅ **Task 1.1**: the discovery and run logic in `_owner-lightning-team-account.inc.bash`
+- [x] ✅ **Task 1.2**: `triage.bash` (read-only, `--check`) and `deploy.bash` (`-y --add-entry`)
+- [x] ✅ **Task 1.3**: `test_find_team_admin_checkout.py`: zero, one and two matches, the
+  override, the run's directory and arguments, a failing script failing the leg
+- [x] ✅ **Task 1.4**: `team_admin_checkout` documented in `localhost.yml.dist`
+- [x] ✅ **Task 1.5**: the folder queued first in `meta-deploy.list`
+
+### Phase 2: On the owner's laptop
+
+- [ ] ⬜ **Task 2.1**: the owner runs `./CLAUDE/Plan/meta-deploy.bash`; the deploy passes
+- [ ] ⬜ **Task 2.2**: the owner signs in as the printed steps say and runs the proof they name
+- [ ] ⬜ **Task 2.3**: the coordinator sees the owner in `teamchat status --team fedora-desktop`
+
+## Success Criteria
+
+- [ ] The owner signs in to the `fedora-desktop` team in Lightning.
+- [ ] The coordinator sees the owner in `teamchat status --team fedora-desktop`.
+
+## Delivery & Milestones
+
+- Scripts and tests: the commit that added this plan.
