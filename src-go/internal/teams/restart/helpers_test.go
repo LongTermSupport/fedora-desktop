@@ -11,6 +11,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
@@ -57,6 +58,8 @@ func newMachine(t *testing.T) *machine {
 	m.sessions = []*session{{name: "ccy-proj", prefix: "ccy", seat: "1", live: true, container: "c1", supervised: true, holdsOnStart: true}}
 	m.desire(m.sessions[0])
 	m.converse("ccy-proj", "ccy")
+	// The checkout ships the hooks daemon's supervisor, so a start defaults to --supervise.
+	teamtest.MustWrite(t, filepath.Join(m.Checkout(), registry.SupervisorPath), "# the supervisor\n")
 	m.fakeTmux()
 	m.fakePodman()
 	m.Host.Tmux.LookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }

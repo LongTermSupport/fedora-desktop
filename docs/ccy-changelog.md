@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.99 — container 2.84.104
+
+- A restore (`ccy-sessions restore`, `ccy-teams restart`) adds `--supervise` to a ccy session
+  only when its checkout ships the supervisor (`.claude/ccy/claude-supervise.py`, deployed by
+  the hooks daemon). A checkout without one is started unsupervised, as a plain launch there
+  runs, instead of failing at start with "No such file" (lts-agentic-ccy#63). A recorded
+  `--supervise` or `--no-supervise` is replayed as recorded.
+- `--supervise` (or a wrapper running the supervisor) in a checkout without the supervisor is
+  refused before the session starts, naming the missing file, that it comes with the hooks
+  daemon, and that launching without `--supervise` is the other fix.
+
 ## 3.124.93 — container 2.84.102
 
 - The coordinator skill takes the review of the team whose practice it distils (Plan 00281):

@@ -170,6 +170,10 @@ playbooks/imports/play-claude-code-consumer.yml
 # where its backward and forward reads meet on Tuwunel. Afterwards, recreating the coordinator's
 # container brings back every question with its number, state and thread; check with
 # `teamchat questions --all` there.
+# lts-agentic-ccy#63 (ccy 3.124.99, container 2.84.104): ccy-sessions and ccy-teams are rebuilt
+# so a restore adds --supervise only where the checkout ships the hooks daemon's supervisor (a
+# repository without the daemon is restored unsupervised instead of failing at start), and the
+# image is rebuilt so --supervise in such a checkout is refused naming the missing file and fix.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC
