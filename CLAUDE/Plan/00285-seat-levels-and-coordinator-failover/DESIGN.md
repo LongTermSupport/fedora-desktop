@@ -534,11 +534,29 @@ note) is followed. Those are procedure, and the design says so wherever it relie
 
 ## 11. Owner questions
 
-Each is written to be asked as it stands. The recommended option is first. OQ1, OQ2, OQ5, OQ6
-and OQ7 gate Phase 1; OQ8 and OQ9 shape it and have a safe assumed answer (the recommendation);
-OQ3 and OQ4 gate Phase 3 only.
+Each is written to be asked as it stands. The recommended option is first.
+
+Where each stands:
+
+| Question | State                                                                 | Gates   |
+| -------- | --------------------------------------------------------------------- | ------- |
+| OQ1      | Open. Asked of the owner as Q39.                                      | Phase 1 |
+| OQ2      | Decided by the team's coordinator: option 1.                          |         |
+| OQ3      | Open, the owner's: it would change the 25 November directive.         | Phase 3 |
+| OQ4      | Decided by the team's coordinator: option 1.                          |         |
+| OQ5      | Decided by the team's coordinator: option 1.                          |         |
+| OQ6      | Decided by the team's coordinator: option 1.                          |         |
+| OQ7      | Open. Asked of the owner as Q40.                                      | Phase 1 |
+| OQ8      | Decided by the team's coordinator: option 1.                          |         |
+| OQ9      | Decided by the team's coordinator: option 1.                          |         |
+
+The coordinator decided those six on this design's recommendations, as engineering calls or as
+already answered by the owner's standing words. Each is reversible: the owner may overrule any
+of them, and none is built yet.
 
 ### OQ1: a switch with no human present
+
+**Open: asked of the owner as Q39. Gates Phase 1.**
 
 **Headline:** May the standby take over, and hand back, without asking you each time?
 
@@ -554,6 +572,8 @@ seats only, and every switch would show in the main room.
 
 ### OQ2: hand-back
 
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
+
 **Headline:** When the primary comes back, how does it get the role back?
 
 **Context:** Each switch costs a little: the stand-in writes a handover note and the primary
@@ -567,6 +587,8 @@ stayed present for an hour.
 3. The stand-in hands back when it reaches a clean stopping point.
 
 ### OQ3: controller away, several machines up
+
+**Open: the owner's to decide. Gates Phase 3 only; asked when Phase 3 is near.**
 
 **Headline:** With the primary away and two or more servers up, is there one stand-in for the
 whole team, or one lead per machine?
@@ -584,6 +606,8 @@ split by machine, which the directive does not cover.
 
 ### OQ4: what the roles are called
 
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
+
 **Headline:** Do we rename the roles now, or keep "coordinator" and add "standby"?
 
 **Context:** The issue names `L3:controller`, `L2:coordinator`, `L1:worker`, `L1:devops`. Today
@@ -597,6 +621,8 @@ running kit. Renaming it on the wire breaks every kit not yet upgraded.
 
 ### OQ5: a team that was wound down
 
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
+
 **Headline:** You wind the team down and shut the laptop. Should the standby take over?
 
 **Context:** Winding down and then closing the laptop looks, to the host, like the primary
@@ -609,6 +635,8 @@ question you post from your phone overnight waits for the primary.
 3. Yes, in full: the standby carries on the team's work.
 
 ### OQ6: what the stand-in may do
+
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
 
 **Headline:** While standing in, is the standby a full coordinator or a caretaker?
 
@@ -625,6 +653,8 @@ closing issues.
 
 ### OQ7: may the online indicator decide a takeover
 
+**Open: asked of the owner as Q40. Gates Phase 1.**
+
 **Headline:** May the takeover be decided from the bus's online indicator?
 
 **Context:** When v2 was designed you decided the online indicator is for display only and
@@ -639,6 +669,8 @@ minutes from the moment the seat vanishes, and it would never act on a failed re
 
 ### OQ8: the primary is cut off but you are at it
 
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
+
 **Headline:** The laptop loses its connection to the bus while you are working at it. Should the
 standby still take over?
 
@@ -652,6 +684,8 @@ the bus; that is an instruction to the session, not a lock.
 3. No takeover unless the primary said goodbye (a clean shutdown); a silent loss waits for you.
 
 ### OQ9: parking the primary
+
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
 
 **Headline:** If you park the primary's seat, does the standby take over at once?
 

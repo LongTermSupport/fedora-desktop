@@ -1,6 +1,6 @@
 # Plan 00285: seat levels and coordinator failover
 
-**Status**: Not Started (design written and reviewed; owner questions OQ1-OQ9 open; no code)
+**Status**: Not Started (design written and reviewed; OQ1 and OQ7 asked of the owner and gating Phase 1, OQ3 open for Phase 3, the other six decided by the coordinator; no code)
 **Created**: 2026-12-03
 **Owner**: dev
 **Priority**: Medium
@@ -61,9 +61,10 @@ each open point, the failure modes, the tests, the owner questions and the engin
 
 ### Phase 0: decisions and facts
 
-- [ ] ⬜ **Task 0.1**: The owner answers the questions that gate Phase 1: OQ1 (a switch with no
-  human present), OQ2 (hand-back), OQ5 (a team that was wound down), OQ6 (what the stand-in may
-  do) and OQ7 (the online indicator decides). OQ8 and OQ9 are asked with them.
+- [ ] ⬜ **Task 0.1**: The owner answers the two questions that gate Phase 1: OQ1 (a switch with
+  no human present, asked as Q39) and OQ7 (the online indicator decides, asked as Q40). OQ2,
+  OQ4, OQ5, OQ6, OQ8 and OQ9 are decided by the team's coordinator, each option 1, and stay
+  the owner's to overrule (DESIGN.md section 11).
 - [ ] ⬜ **Task 0.2**: Check facts F1-F10 of DESIGN.md section 13: the source facts with the plan
   fact-checker, the homeserver's presence behaviour with tagged tests against the real server.
   Correct the design where one is wrong.
@@ -115,8 +116,8 @@ each open point, the failure modes, the tests, the owner questions and the engin
 
 ### Phase 3: levels
 
-- [ ] ⬜ **Task 3.1**: The owner answers OQ3 (one stand-in or one lead per machine) and OQ4 (the
-  role names).
+- [ ] ⬜ **Task 3.1**: The owner answers OQ3 (one stand-in or one lead per machine), which
+  would change the 25 November directive. OQ4 (the role names) is decided: option 1.
 - [ ] ⬜ **Task 3.2**: A standby order longer than one; the first present seat acts.
 - [ ] ⬜ **Task 3.3**: Site leads: one per site, leading their site's workers as OQ3 is answered,
   with "report to" told to each worker.
