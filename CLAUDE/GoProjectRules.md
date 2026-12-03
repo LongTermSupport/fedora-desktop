@@ -5112,8 +5112,8 @@ statements after it up to the next assignment of the same variable. A helper tha
 
 **Not flagged**: a stat of an open file (`(*os.File).Stat`, `fs.File`'s `Stat`: it names no path); a
 stat through a function value or a struct field (the analyzer cannot see what the value is: a
-toolchain gap, `qa/docs/links.go`'s `g.env.Lstat` and `nvidiastatus`' `env.Stat` are the two in the
-tree, both reading their error today); the error assigned to a variable another function reads.
+toolchain gap; `qa/docs/links.go`'s `g.env.Lstat` and `nvidiastatus`' `env.Stat` were the two in
+the tree, and both now read their error, `261203-stat2-group-G.md`); the error assigned to a variable another function reads.
 
 **How to fix a violation.** Say the error (wrap it, or print it with the refusal), or tell absence
 from a failure with `fsx.Absent(err)` (nothing there, or a name above it is a file) and treat the
@@ -5150,17 +5150,21 @@ for "the conversation has no transcript on this host", so an unreadable transcri
 `RepairLauncher` take the other launcher's. The callee had returned the distinct error; the caller
 folded it back into one.
 
-**What it flags**, in non-test files: an `if` whose condition is exactly `err != nil` and whose
-body says a thing is absent, by a string constant (a literal, or a named constant: `msgNoSession`)
+**What it flags**, in non-test files: an `if` whose condition is exactly `err != nil` (its body is
+judged) or `err == nil` (its `else` block is judged) and whose failure branch says a thing is absent,
+by a string constant (a literal, or a named constant: `msgNoSession`)
 with words such as "not there", "is missing", "does not exist", "no longer exists", "not found",
 "no such", "gone", "has no", "no transcript", "not installed", or by an error value named for
 absence (`ErrNoTranscript`, `ErrCheckoutGone`), while the body never examines `err`: no
 `errors.Is`, `errors.As`, `errors.AsType`, `os.IsNotExist`, function named `Absent` or starting
 `Is`, type assertion or type switch, or comparison with a value.
 
-**Not flagged**: `exec.LookPath`, whose only errors mean the program cannot be run from `PATH`, so
-"not installed" is the whole truth (`execx`'s `IsNotInstalled` is the precedent); a constant that
-runs over several lines, which is a usage or help page and claims nothing about the failed thing.
+**Not flagged**: `os/exec.LookPath` called with a constant name that holds no `/`, whose only
+errors mean the program cannot be run from `PATH`, so "not installed" is the whole truth
+(`execx`'s `IsNotInstalled` is the precedent). A name that is a variable or a field, or holds a `/`,
+is a path that can fail to be looked at, and is judged like any other call. A usage or help page
+is not excluded: a branch that prints one for every error is flagged until it examines the error
+(`branchdelete` and `deployeddrift` now print the usage page only for a usage error).
 **Known limits** (a toolchain gap: a syntactic rule cannot express them): a branch whose message
 holds no absence word (a silent `return false` or `nil`); a message built by a function from the
 error; a claim made after the `if`; an error examined to pick one type while the rest still folds
@@ -5178,7 +5182,9 @@ the branch says (the silent folds above). It would flag most of the tree's `if e
 - Red, fixture: `testdata/foldabsence` (the originating shape, the sentinel wrapped beside the
   cause, a claim printed beside the cause, a named constant, a say function, an `os.Stat` message:
   red; `errors.Is`, `errors.As`, `errors.AsType`, `os.IsNotExist`, a failure that claims no
-  absence, `exec.LookPath`, a help page, a validation message: clean).
+  absence, `exec.LookPath` of a constant bare name, a validation message, a usage page shown only
+  after the error is examined: clean; a `LookPath` field, an `else` branch and a usage page for
+  every error: red).
 - Red, history: the rule over `internal/conversation` at `5f561ee8c^` (the tree before
   `transcript.For`'s fix): four findings, `conversation.go:267` and `seatrecord.go:236`, `:659`,
   `:711`, the sites the plan named.
@@ -5190,4 +5196,7 @@ the branch says (the silent folds above). It would flag most of the tree's `if e
   code, test first in four groups (`subagent-reports/261203-fold-F1.md`,
   `-F2.md`, `-f3.md`, `-group-F4.md`); the rule's own gaps the groups found (a generic
   `errors.AsType[T](err)` not seen as examining, a multi-line usage text counted as a claim) were
-  fixed in the rule with a fixture each.
+  fixed in the rule with a fixture each. Tightening the rule (the `LookPath` exclusion cut to a
+  constant bare name, the help-page exclusion removed, the `else` branch judged) found 14 more sites
+  in `LookPath` fields (`subagent-reports/261203-fold-H1.md`) and 12 in `teams` and the qa module
+  (`261203-fold-H2.md`), all fixed test first.
