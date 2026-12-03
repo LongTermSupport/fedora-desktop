@@ -175,7 +175,9 @@ it names its owning plan. Detail and the cited code are in each register entry.
     a read of the laptop's log around 26 Nov is owed.
 15. R25: a seat on the fallback image says so. Built on v2-smoke (ccy 3.124.255): a team seat's
     diagnostic first prompt tells it to tell its coordinator before taking work; live check owed.
-16. R81: a coordinator's room read by time window, paged, with a body-free mode.
+16. R81: a coordinator's room read by time window, paged, with a body-free mode. Built on
+    ci/265-medium (ccy 3.124.454): `history --since/--until`, the `window` record's next page,
+    `--shape`. Live check owed.
 17. R85, R86: the shutdown warning reaches every live session or names it; a stale record shows
     stopped. Built on v2-smoke: a ccy project whose daemon has no session sidecar is named and
     refused before any signal; a ccy session with no container and no launcher shows as

@@ -1945,10 +1945,33 @@ before the move to v2. Filled in as causes are found.
   - Workers keep their own-traffic view.
   - Tests: a window across a page boundary; an empty window; `--shape` printing no body; a
     worker refused the room-wide read, with a message naming the cause.
+- **Correction (read in code, 3 Dec):** `history` already read the whole room, not only the
+  member's own traffic: `Team.history` reads one backward `/messages` page of the room, and each
+  record names its addressees and `for_me` (issue #422). What was missing was the window, the
+  paging and the body-free mode.
 - **Severity:** medium (incident evidence is out of reach of the team's own tools).
-  **Issue:** TBF. **State:** open. `history` still takes only `--room` and `--limit`
-  (`member/cli/verbs.go:280-282`). Plan 00268 Task 1.3, a read-only traffic probe of a team's
-  event counts by room and type, covers the incident half for an admin seat, not this verb.
+  **Issue:** TBF. **State:** built on ci/265-medium (ccy 3.124.454, container 2.84.454); live
+  check owed (a coordinator's window read of a day-old quarter hour). Plan 00268 Task 1.3's
+  admin traffic probe stays the route past the read's bound.
+- **Built:**
+  - `teamchat history --since TIME [--until TIME]`, TIME RFC 3339 with its offset or Unix
+    milliseconds, `--until` defaulting to now. The coordinator's only: a worker is exit 11
+    (`role`), told it reads the latest with `--limit`. Workers keep the latest read, which is
+    already the room's.
+  - The room is read backwards in pages of 100 until an event older than `--since`, at most 200
+    pages (20,000 events back); a window whose start lies past that is exit 64 naming the bound
+    and the admin read, never given as if whole.
+  - The oldest `--limit` items (100, at most 1000) are given, then a `window` record: the
+    window, the count, `more`, and `next_since_ms`, the time of the first item not given, which
+    is the next page's `--since` (an item at that same millisecond can come again; its id tells).
+  - `--shape`, with or without a window: a `shape` record per event of any type, state events
+    included, with its Matrix type, the teamchat item it reads as, time, sender and role,
+    relation and target, and content size; never a body.
+  - Tests (`teamsync/history_window_test.go`): a window across page boundaries; paging by
+    `next_since_ms`; an empty window; a window past the bound refused; a worker refused by role;
+    `--shape` printing no body (the encoded records searched for the text); a shape window
+    holding a state event. Engine, client and CLI tests hold the argument rules (`--until` needs
+    `--since` and ends at or after it; `--limit` 1 to 1000 in a window).
 
 ## R82: the team launch's deny on the Lightning app id blocks reading its version
 

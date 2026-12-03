@@ -433,6 +433,10 @@ func TestTheVerbsArgs(t *testing.T) {
 		{[]string{"permalink", eventID, "--team", "alpha"}, wire.OpPermalink, `{"id":"$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","team":"alpha"}`},
 		{[]string{"history"}, wire.OpHistory, `{"limit":20,"room":"main","team":null}`},
 		{[]string{"history", "--room", "questions", "--limit", "5"}, wire.OpHistory, `{"limit":5,"room":"questions","team":null}`},
+		{[]string{"history", "--since", "1000", "--until", "2000", "--shape"}, wire.OpHistory, `{"limit":100,"room":"main","shape":true,"since_ms":1000,"team":null,"until_ms":2000}`},
+		{[]string{"history", "--since", "2026-01-01T00:00:00Z"}, wire.OpHistory, `{"limit":100,"room":"main","since_ms":1767225600000,"team":null,"until_ms":1770000000000}`},
+		{[]string{"history", "--since", "2026-01-01T01:00:00+01:00", "--limit", "1000"}, wire.OpHistory, `{"limit":1000,"room":"main","since_ms":1767225600000,"team":null,"until_ms":1770000000000}`},
+		{[]string{"history", "--shape", "--limit", "3"}, wire.OpHistory, `{"limit":3,"room":"main","shape":true,"team":null}`},
 		{[]string{"wait"}, wire.OpWait, `{"team":null,"timeout_s":110}`},
 		{[]string{"wait", "--timeout", "7", "--team", "beta"}, wire.OpWait, `{"team":"beta","timeout_s":7}`},
 	} {
@@ -474,6 +478,16 @@ func TestWaitTimeoutBounds(t *testing.T) {
 	w.stderr.Reset()
 	if code := w.do("history", "--limit", "101"); code != exits.ExitUsage {
 		t.Fatalf("history --limit 101: exit %d", code)
+	}
+	for _, args := range [][]string{
+		{"history", "--since", "1000", "--limit", "1001"},
+		{"history", "--until", "5000"},
+		{"history", "--since", "3000", "--until", "2000"},
+	} {
+		w.stderr.Reset()
+		if code := w.do(args...); code != exits.ExitUsage {
+			t.Fatalf("%v: exit %d", args, code)
+		}
 	}
 }
 

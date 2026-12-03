@@ -162,6 +162,8 @@ type Team struct {
 	readPair  func(*homefs.Root, paths.Seat) (bundle.Pair, error)
 	judge     func(proto.Judge, proto.Value) proto.Verdict
 	pages     pageBound
+	// windowPages bounds a history window's backward read, in pages of pages.size.
+	windowPages int
 
 	// The flags sit together so the struct carries no padding. verified and loginSaid are under
 	// mu; loginSaid is forge-login said, until a forge check next answers (n3d-D10).
@@ -213,7 +215,7 @@ func New(cfg Config) (*Team, error) {
 		onReports: func(team.ReportsRoom) {}, readPair: bundle.ReadPair,
 		judging: make(chan struct{}, 1), onBuildEnd: func() {}, onBuildWait: func(time.Duration) {},
 		judge: func(j proto.Judge, v proto.Value) proto.Verdict { return j.Judge(v) },
-		pages: pageBound{size: pageSize, max: maxPages},
+		pages: pageBound{size: pageSize, max: maxPages}, windowPages: maxWindowPages,
 	}, nil
 }
 

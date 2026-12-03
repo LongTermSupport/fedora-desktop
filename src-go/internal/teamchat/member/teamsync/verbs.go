@@ -334,14 +334,16 @@ func questionNamed(n int64, text string) team.InQuestion {
 	return team.QuestionNamed(n, h)
 }
 
-// History is LN6: a room's messages read backwards, at most limit (and maxHistory), given oldest
-// first; it consumes nothing. An event that does not read as its sender's is left out.
-func (t *Team) History(ctx context.Context, room string, limit int) ([]records.History, error) {
-	hs, err := t.history(ctx, room, limit)
-	return hs, t.verbErr(err)
+// History is LN6: a room's events read backwards, given oldest first, as q says (the latest at
+// most q.Limit and maxHistory, or the coordinator's time window); it consumes nothing. An event
+// that does not read as its sender's is left out of a history read; a shape read gives every
+// event.
+func (t *Team) History(ctx context.Context, q team.HistoryQuery) ([]records.Record, error) {
+	out, err := t.history(ctx, q)
+	return out, t.verbErr(err)
 }
 
-func (t *Team) history(ctx context.Context, room string, limit int) ([]records.History, error) {
+func (t *Team) history(ctx context.Context, q team.HistoryQuery) ([]records.Record, error) {
 	c, pair, err := t.current()
 	if err != nil {
 		return nil, err
@@ -351,21 +353,30 @@ func (t *Team) history(ctx context.Context, room string, limit int) ([]records.H
 	if err != nil {
 		return nil, err
 	}
-	roomID, err := t.roomOf(room, a, r)
+	roomID, err := t.roomOf(q.Room, a, r)
 	if err != nil {
 		return nil, err
 	}
-	page, err := c.Messages(ctx, roomID, matrix.MessagesRequest{Dir: matrix.Backward, Limit: min(max(limit, 1), maxHistory), Types: []string{proto.MessageType}})
-	if err != nil {
-		return nil, err
+	types := []string{proto.MessageType}
+	if q.Shape {
+		types = nil
 	}
-	var out []records.History
-	for _, raw := range slices.Backward(page.Chunk) {
-		if m, ok := readMessage(raw, r, a.Server); ok {
-			out = append(out, t.historyOf(m, room, a))
+	if q.SinceMS == 0 {
+		page, err := c.Messages(ctx, roomID, matrix.MessagesRequest{Dir: matrix.Backward, Limit: min(max(q.Limit, 1), maxHistory), Types: types})
+		if err != nil {
+			return nil, err
 		}
+		items, err := t.itemsOf(oldestFirst(page.Chunk), q, a, r)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]records.Record, 0, len(items))
+		for _, it := range items {
+			out = append(out, it.rec)
+		}
+		return out, nil
 	}
-	return out, nil
+	return t.window(ctx, c, roomID, q, a, r, types)
 }
 
 func (t *Team) historyOf(m message, room string, a proto.Anchors) records.History {

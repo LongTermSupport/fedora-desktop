@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.454 — container 2.84.454
+
+- `teamchat history --since <time> [--until <time>]` is the coordinator's read of its team's
+  room by time window (Plan 00265 R81): RFC 3339 or Unix milliseconds, every message in the
+  window read back page by page (to 20,000 events back; a window past that is refused, naming
+  the bound), the oldest `--limit` (100, at most 1000) given, then a `window` record whose
+  `next_since_ms` starts the next page. A worker is refused by role and keeps the latest read.
+- `teamchat history --shape` gives each event of any type, state events included, as a `shape`
+  record without its body: type, time, sender and role, relation and target, and content size.
+
 ## 3.124.453 — container 2.84.452
 
 - A host seat's record names the directory claude ran in with its links resolved, and only one in

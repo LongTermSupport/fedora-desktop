@@ -119,7 +119,7 @@ func TestHistory(t *testing.T) {
 	tm := w.newTeam()
 	w.say(alice, human("one"))
 	w.agentText(me, "two", user(coord))
-	got, err := tm.History(t.Context(), proto.PurposeMain, 2)
+	got, err := latest(t.Context(), tm, proto.PurposeMain, 2)
 	check(t, err)
 	if len(got) != 2 {
 		t.Fatalf("history = %+v", got)
@@ -140,7 +140,7 @@ func TestHistoryNamesAddressees(t *testing.T) {
 	w.agentText(peer, "overheard", user(coord))
 	w.agentText(coord, "for me", user(me))
 	w.say(alice, human("to me and peer", user(me), user(peer)))
-	got, err := tm.History(t.Context(), proto.PurposeMain, 3)
+	got, err := latest(t.Context(), tm, proto.PurposeMain, 3)
 	check(t, err)
 	if len(got) != 3 {
 		t.Fatalf("history = %+v", got)
@@ -168,12 +168,12 @@ func TestHistoryOfPingsNoticesAndRooms(t *testing.T) {
 	w.post(me, out, err)
 	w.say(peer, human("not teamchat"))
 	// A limit under 1 is 1: the newest event, which does not read as its sender's.
-	got, err := tm.History(t.Context(), proto.PurposeMain, 0)
+	got, err := latest(t.Context(), tm, proto.PurposeMain, 0)
 	check(t, err)
 	if len(got) != 0 {
 		t.Fatalf("history %+v", got)
 	}
-	got, err = tm.History(t.Context(), proto.PurposeMain, 3)
+	got, err = latest(t.Context(), tm, proto.PurposeMain, 3)
 	check(t, err)
 	if len(got) != 2 {
 		t.Fatalf("history %+v", got)
@@ -184,10 +184,10 @@ func TestHistoryOfPingsNoticesAndRooms(t *testing.T) {
 	if n, ok := got[1].Item.(records.Notice); !ok || n.Event != proto.EventLeft || n.Reason == nil || got[1].Dir != "out" {
 		t.Errorf("notice %+v", got[1].Item)
 	}
-	if _, err := tm.History(t.Context(), proto.PurposeReports, 1); !isCode(err, exits.CodeUsage) {
+	if _, err := latest(t.Context(), tm, proto.PurposeReports, 1); !isCode(err, exits.CodeUsage) {
 		t.Errorf("reports: %v", err)
 	}
-	if _, err := tm.History(t.Context(), proto.PurposeQuestions, 1); err == nil {
+	if _, err := latest(t.Context(), tm, proto.PurposeQuestions, 1); err == nil {
 		t.Error("the questions room was read by a member not in it")
 	}
 }
@@ -318,7 +318,7 @@ func TestNotices(t *testing.T) {
 		func() error { _, err := n.Send(t.Context(), w.main, proto.MessageType, "", nil); return err }(),
 		n.SetPresence(t.Context(), user(me), "online"),
 		func() error { _, err := tm.Verify(t.Context(), id, nil); return err }(),
-		func() error { _, err := tm.History(t.Context(), proto.PurposeMain, 1); return err }(),
+		func() error { _, err := latest(t.Context(), tm, proto.PurposeMain, 1); return err }(),
 		func() error { _, err := tm.Refetch(t.Context(), proto.PurposeMain, id); return err }(),
 		tm.FlushFloor(t.Context()),
 	} {
@@ -351,7 +351,7 @@ func TestLN6ServerFailuresAreTheirExits(t *testing.T) {
 			event.Method, event.Path = http.MethodGet, "/event/"
 			w.srv.Inject(messages)
 			w.srv.Inject(event)
-			if _, err := tm.History(t.Context(), proto.PurposeMain, 2); !isCode(err, tc.code) {
+			if _, err := latest(t.Context(), tm, proto.PurposeMain, 2); !isCode(err, tc.code) {
 				t.Errorf("History: %v", err)
 			}
 			if _, err := tm.Verify(t.Context(), hid, nil); !isCode(err, tc.code) {
