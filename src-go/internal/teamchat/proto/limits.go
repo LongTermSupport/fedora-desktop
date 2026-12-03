@@ -282,16 +282,66 @@ func (w *Window) Admit(key string, limit int64, spanMs, nowMs int64) bool {
 // admission leaves it. A reserved slot counts as admitted, so each later admission or
 // reservation is judged after it.
 func (w *Window) Reserve(key string, limit int64, spanMs, nowMs int64) int64 {
+	times, at := w.nextSlot(key, limit, spanMs, nowMs)
+	w.take(key, times, at)
+	return at
+}
+
+// ReserveBy is Reserve bounded: a next free slot later than latestMs is refused, false, and
+// records nothing, so a refusal never pushes a later slot further off. A slot free now is
+// given whatever latestMs says, as it holds nothing.
+func (w *Window) ReserveBy(key string, limit, spanMs, nowMs, latestMs int64) (int64, bool) {
+	times, at := w.nextSlot(key, limit, spanMs, nowMs)
+	if at > nowMs && at > latestMs {
+		return 0, false
+	}
+	w.take(key, times, at)
+	return at, true
+}
+
+// nextSlot is key's admissions within the span and its next free slot: now while fewer than
+// limit are within it, else the time the limit-th latest leaves it.
+func (w *Window) nextSlot(key string, limit, spanMs, nowMs int64) ([]int64, int64) {
 	times := w.recent(key, spanMs, nowMs)
 	at := nowMs
 	if n := int64(len(times)); limit > 0 && n >= limit {
 		at = max(nowMs, times[n-limit]+spanMs)
 	}
+	return times, at
+}
+
+// take records at as key's latest admission after times.
+func (w *Window) take(key string, times []int64, at int64) {
 	if w.Times == nil {
 		w.Times = map[string][]int64{}
 	}
 	w.Times[key] = append(slices.Clone(times), at)
-	return at
+}
+
+// MaxHoldMs is the longest the receive window or the delivery budget holds an agent's event
+// (Plan 00267 finding #1): a slot later is refused and the event dropped `rate`.
+const MaxHoldMs = 3_600_000
+
+// HoldBy is the latest slot an agent's event of content c, sent at originTs, may be held to at
+// nowMs: MaxHoldMs on, and a ping awaiting an answer no later than its deadline, which its
+// sender's TIMEOUT follows; true when the deadline is the bound, so a refusal is `expired`.
+func HoldBy(c Content, originTs, nowMs int64, l Limits) (int64, bool) {
+	by := nowMs + MaxHoldMs
+	if c.Key != KeyPing {
+		return by, false
+	}
+	if deadline, expects := PingDeadlineMs(originTs, c.Ping.Verb, l); expects && deadline < by {
+		return deadline, true
+	}
+	return by, false
+}
+
+// HoldRefusal is the drop reason of an event refused a slot by HoldBy's bound.
+func HoldRefusal(deadline bool) string {
+	if deadline {
+		return ReasonExpired
+	}
+	return ReasonRate
 }
 
 // SeedWindow is a window holding times, the admissions of key a store remembers, oldest first

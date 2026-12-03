@@ -492,6 +492,42 @@ func TestVerdictRate(t *testing.T) {
 	}
 }
 
+// A sustained flood holds an agent's event at most MaxHoldMs (Plan 00267 finding #1): past it
+// the event is dropped rate and its refused slot is not recorded; a ping awaiting an answer is
+// held no later than its deadline, past which it is dropped expired, both bounced to the sender.
+func TestVerdictHoldIsBounded(t *testing.T) {
+	limit := testRoster(t).Limits.RecvPerSenderMinute
+	flooded := func(slots int64) Judge {
+		j := judge(t, workerID, PurposeMain)
+		for range slots {
+			j.Flood.Reserve(coordID, limit, ReceiveWindowMs, j.NowMs)
+		}
+		return j
+	}
+	text := mustParse(t, event(coordID, 0, textContent([]string{workerID}, "")))
+	held := flooded(limit * (MaxHoldMs/ReceiveWindowMs - 1))
+	if v := held.Judge(text); v.Outcome != Deliver || v.NotBefore > testNow+MaxHoldMs {
+		t.Errorf("within the bound = %v %q, not before %d", v.Outcome, v.Reason, v.NotBefore)
+	}
+	past := flooded(limit * (MaxHoldMs/ReceiveWindowMs + 1))
+	before := past.Flood.Count(coordID, ReceiveWindowMs, testNow)
+	if v := past.Judge(text); v.Outcome != Drop || v.Reason != ReasonRate {
+		t.Errorf("past the bound = %v %q, not before %d; want dropped rate", v.Outcome, v.Reason, v.NotBefore)
+	}
+	if after := past.Flood.Count(coordID, ReceiveWindowMs, testNow); after != before {
+		t.Errorf("a refused slot was recorded: %d then %d", before, after)
+	}
+	halt := mustParse(t, event(coordID, 0, pingContent(VerbHalt, []string{workerID}, "", "")))
+	j := flooded(limit * (testRoster(t).Limits.HaltAckTimeoutS*1000/ReceiveWindowMs + 1))
+	v := j.Judge(halt)
+	if v.Outcome != Drop || v.Reason != ReasonExpired {
+		t.Fatalf("a halt held past its deadline = %v %q, not before %d; want dropped expired", v.Outcome, v.Reason, v.NotBefore)
+	}
+	if reason, owed := j.Bounce(v); !owed || reason != ReasonExpired {
+		t.Errorf("its bounce = %q, %v", reason, owed)
+	}
+}
+
 // A 11.1 (R64's follow-up): a team human is not flood-limited. A human post past
 // recv_per_sender_minute is delivered, in main and in questions, and the verdict says it was
 // over the limit, so the link counts and logs it; an agent past the limit is held to the

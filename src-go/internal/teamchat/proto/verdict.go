@@ -514,8 +514,15 @@ func (j Judge) agent(v Verdict) Verdict {
 		// Judged on replay, a stale item is delivered marked late (Plan 00267 Task 3.2). Past the
 		// receive window an agent's event is held to the window's next free slot, never dropped
 		// (Plan 00267 C4).
+		// The hold is bounded (HoldBy): a slot past it is refused, unrecorded, and the event
+		// dropped and bounced.
 		v.Late = j.stale(v)
-		v.NotBefore = j.Flood.Reserve(v.Event.Sender, j.Roster.Limits.RecvPerSenderMinute, ReceiveWindowMs, j.NowMs)
+		by, deadline := HoldBy(c, v.Event.OriginTs, j.NowMs, j.Roster.Limits)
+		at, ok := j.Flood.ReserveBy(v.Event.Sender, j.Roster.Limits.RecvPerSenderMinute, ReceiveWindowMs, j.NowMs, by)
+		if !ok {
+			return drop(v, HoldRefusal(deadline))
+		}
+		v.NotBefore = at
 	}
 	if isAnswer {
 		v.Answer = &answer
