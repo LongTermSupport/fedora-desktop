@@ -619,8 +619,9 @@ func (r *StoreRun) check(c *rules) {
 	c.need((e.State == StateAttempted || e.State == StateSent) && e.Txn != nil && txnRe.MatchString(*e.Txn), "run.ended is not attempted or sent with its txn")
 }
 
-// reserved is an item kind that may use the reserve of pending.
-func reserved(item string) bool { return item == records.KindHuman || item == records.KindTimeout }
+// Reserved is whether an item kind may use the reserve of pending: an item of any other kind
+// is refused by the agent share.
+func Reserved(item string) bool { return item == records.KindHuman || item == records.KindTimeout }
 
 func validRef(s string) bool {
 	_, ok := proto.ParseRef(s)
@@ -719,7 +720,7 @@ func roll[T any](list []T, item T, limit int) []T {
 // traffic never stops human delivery; HUMAN and TIMEOUT items may use the whole cap.
 func (s *Store) AddPending(p Pending) error {
 	limit := capPending - pendingReserve
-	if reserved(p.Item) {
+	if Reserved(p.Item) {
 		limit = capPending
 	}
 	return grow(&s.Pending, p, limit, "pending")
@@ -875,13 +876,13 @@ func (s *Store) checkPending(c *rules, server string) {
 		c.need(validPendingID(p.ID, p.Item) && slices.Contains(storeRooms, p.Room) && slices.Contains(storeItems, p.Item) &&
 			validMS(p.SentMS) && validUser(p.From, server) && (p.Handed == nil || nonceRe.MatchString(*p.Handed)) && validVerb(p.Item, p.Verb), "a pending entry is not well formed")
 		c.need(validRelay(p, server), "a pending entry's relay account is not a coordinator's on a HUMAN item of questions")
-		c.need(validMS(p.NotBefore) && (p.NotBefore == 0 || !reserved(p.Item)), "a pending entry's slot is not a time, or is on a HUMAN or TIMEOUT item")
+		c.need(validMS(p.NotBefore) && (p.NotBefore == 0 || !Reserved(p.Item)), "a pending entry's slot is not a time, or is on a HUMAN or TIMEOUT item")
 		c.need(!p.Late || p.Item != records.KindTimeout && p.Item != records.KindNotice, "a pending TIMEOUT or NOTICE is marked late")
 		c.need(validMS(p.ForgeUntil) && (p.ForgeUntil == 0 || p.Item == records.KindPing), "a pending entry's forge deadline is not a time, or is not on a PING")
 		c.need(reminderPlaced(p.ID, p.Room, p.Item), reminderRule)
 		c.need(!seen[p.ID], "pending holds an id twice")
 		seen[p.ID] = true
-		if !reserved(p.Item) {
+		if !Reserved(p.Item) {
 			agent++
 		}
 	}

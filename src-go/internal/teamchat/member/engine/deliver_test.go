@@ -1106,3 +1106,20 @@ func TestAHeldItemIsDeliveredAtItsSlot(t *testing.T) {
 		t.Fatalf("delivered at the slot: %+v", ev)
 	}
 }
+
+// An item held to a later slot is not sent with an item that falls due before it: the
+// delivery built for the due item leaves the held one pending, for its own slot.
+func TestADueItemsDeliveryLeavesAHeldItemForItsSlot(t *testing.T) {
+	dw := newDeliveryWorld(t, state.DeliverySocket)
+	a := tid(t, "alpha")
+	dw.live(a)
+	due := peerItem(a, 1, startWall, "due")
+	held := peerItem(a, 2, startWall, "held")
+	held.Pending.NotBefore = dw.clk.WallMS() + 300_000
+	dw.persist(a, due, held)
+	dw.facts(true)
+	ev := dw.next()
+	if !strings.Contains(ev.text, evID(1)) || strings.Contains(ev.text, evID(2)) {
+		t.Fatalf("the due item's delivery carries the held item too: %q", ev.text)
+	}
+}

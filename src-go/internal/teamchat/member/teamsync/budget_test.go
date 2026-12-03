@@ -79,6 +79,51 @@ func TestAFloodingPeerIsHeldToTheNextFreeSlot(t *testing.T) {
 	}
 }
 
+// Plan 00267 finding #4: a ping the budget would hold past its deadline, after which its sender
+// is told TIMEOUT, is dropped `expired` and bounced instead, so it never arrives after the
+// TIMEOUT; the items before it are delivered.
+func TestABudgetHeldPingPastItsDeadlineIsBouncedExpired(t *testing.T) {
+	w := newWorld(t)
+	_, release := w.held(w.newTeam())
+	for range w.roster.Limits.DeliverPerSender {
+		w.agentText(coord, "busy", user(me))
+	}
+	out, err := w.composer(coord).Ping(proto.Ping{Verb: proto.VerbHalt, To: []string{user(me)}}, "", "")
+	halt := w.post(coord, out, err)
+	release()
+	b := w.batch()
+	if len(b.Items) != int(w.roster.Limits.DeliverPerSender) || b.Counts.DroppedBy[proto.ReasonExpired] != 1 {
+		t.Fatalf("items %d, dropped %v; want the halt dropped expired", len(b.Items), b.Counts.DroppedBy)
+	}
+	if len(b.Bounces) != 1 || b.Bounces[0].ID != halt || b.Bounces[0].Reason != proto.ReasonExpired {
+		t.Fatalf("bounces %+v; want the halt bounced expired", b.Bounces)
+	}
+}
+
+// Plan 00267 finding #1: a sustained flood is held at most proto.MaxHoldMs; an item the budget
+// would hold later is dropped `rate`, and its refused slot is not recorded, so it pushes no
+// later item further off.
+func TestASustainedFloodIsHeldAtMostMaxHold(t *testing.T) {
+	w := newWorld(t)
+	_, release := w.held(w.newTeam())
+	now := w.clk.WallMS()
+	perSlot := w.roster.Limits.DeliverPerSender
+	slots := int64(proto.MaxHoldMs/proto.DeliveryWindowMs + 1)
+	w.peerTexts(int(perSlot*slots) + 2)
+	release()
+	b := w.batch()
+	if len(b.Items) != int(perSlot*slots) || b.Counts.DroppedBy[proto.ReasonRate] != 2 {
+		t.Fatalf("items %d, dropped %v; want %d delivered, 2 dropped rate", len(b.Items), b.Counts.DroppedBy, perSlot*slots)
+	}
+	latest := int64(0)
+	for _, it := range b.Items {
+		latest = max(latest, it.Pending.NotBefore)
+	}
+	if latest != now+proto.MaxHoldMs {
+		t.Fatalf("the latest hold is %d, want %d", latest, now+proto.MaxHoldMs)
+	}
+}
+
 // Plan 00267 Task 4.1: an item's held reason is its forge check still to run, else whichever of
 // the receive window and the delivery budget holds it the later; none for an item not held.
 func TestHeldWhy(t *testing.T) {

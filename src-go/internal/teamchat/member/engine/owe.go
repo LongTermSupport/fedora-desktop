@@ -68,11 +68,18 @@ func bounceItems(s *state.Store, ps []state.Pending, reason string, now int64) e
 
 // oweRecorded is the recorded receipt each answer of b owes (Plan 00267 C2, row 37): an ack, or
 // a late answer, to an own ping the outbox holds, from one of its addressees, that is not one
-// of b's items (an answer delivered as an item is settled by its delivery).
+// of b's items (an answer delivered as an item is settled by its delivery). It runs before
+// applyOutbox writes b's answers, so an on-time answer the ping already holds from that
+// addressee was recorded by an earlier write: read again (a restart re-reads from its floor),
+// it owes nothing more.
 func oweRecorded(s *state.Store, b team.Batch, now int64) error {
 	for _, a := range b.Answered {
 		p := findPing(s, a.Ping)
-		if p == nil || !slices.Contains(p.To, a.From) {
+		i := -1
+		if p != nil {
+			i = slices.Index(p.To, a.From)
+		}
+		if i < 0 || a.OriginMS <= p.DueMS && slices.Contains(p.Answered, i) {
 			continue
 		}
 		if slices.ContainsFunc(b.Items, func(it team.Item) bool { return it.Pending.ID == a.ID }) {

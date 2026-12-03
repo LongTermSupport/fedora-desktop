@@ -269,8 +269,10 @@ func TestAFullPendingListRefusesTheWholeBatch(t *testing.T) {
 }
 
 // Plan 00267 C2, C6: a batch's bounce is listed in the drop ledger and owes its sender one
-// bounced receipt; the same event bounced again adds neither; a full receipt queue refuses the
-// whole batch, so nothing is lost and the batch is fetched again.
+// bounced receipt; the same event bounced again adds neither. A batch owing more receipts than
+// the queue holds is refused, so its position is not taken and it is fetched again, but the part
+// that fits is written (Plan 00267 finding #3), so each fetch again advances by the room the
+// queue's posts have made, and the batch is taken whole once the rest fits.
 func TestABouncedDropIsLedgeredAndOwedOnce(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
@@ -292,11 +294,75 @@ func TestABouncedDropIsLedgeredAndOwedOnce(t *testing.T) {
 		b.ID = evID(i)
 		many = append(many, b)
 	}
-	if _, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s2", Bounces: many}); !errors.Is(err, state.ErrFull) {
+	batch := team.Batch{Team: ops, NextBatch: "s2", Bounces: many}
+	if _, err := w.e.Persist(t.Context(), batch); !errors.Is(err, state.ErrFull) {
 		t.Fatalf("a batch owing more receipts than the queue holds: %v, want the queue's refusal", err)
 	}
-	if s := w.store(ops); len(s.Dropped) != 1 || len(s.Owed) != 1 || s.Sync.NextBatch != "s1" {
-		t.Fatalf("part of a refused batch was kept: %d dropped, %d owed, next batch %q", len(s.Dropped), len(s.Owed), s.Sync.NextBatch)
+	if s := w.store(ops); len(s.Dropped) != 256 || len(s.Owed) != 256 || s.Sync.NextBatch != "s1" {
+		t.Fatalf("the refused batch's part that fits: %d dropped, %d owed, next batch %q; want 256, 256, s1", len(s.Dropped), len(s.Owed), s.Sync.NextBatch)
+	}
+	w.postOwed(ops)
+	if _, err := w.e.Persist(t.Context(), batch); err != nil {
+		t.Fatalf("the batch fetched again once the queue's posts made room: %v", err)
+	}
+	if s := w.store(ops); len(s.Dropped) != 301 || len(s.Owed) != 45 || s.Sync.NextBatch != "s2" {
+		t.Fatalf("the batch taken whole: %d dropped, %d owed, next batch %q; want 301, 45, s2", len(s.Dropped), len(s.Owed), s.Sync.NextBatch)
+	}
+}
+
+// Plan 00267 review of fix 03: an event in the drop ledger, its bounce owed, is not added to
+// pending when a batch brings it again (the batch fetched again after its part that fits was
+// written, with room in the agent share by then), so its sender is never told both bounced and
+// delivered.
+func TestADroppedEventFetchedAgainIsNotDelivered(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	x := team.Bounce{ID: evID(1), Room: proto.PurposeMain, From: agent(ops, 2), Reason: proto.ReasonRate, SentMS: 1}
+	_, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s1", Bounces: []team.Bounce{x}})
+	check(t, err)
+	w.persist(ops, peerItem(ops, 1, 1, "x"))
+	if s := w.store(ops); len(s.Pending) != 0 || len(s.Dropped) != 1 {
+		t.Fatalf("a dropped event fetched again: pending %+v, dropped %+v", s.Pending, s.Dropped)
+	}
+}
+
+// postOwed is every receipt the store owes posted: the owed sender's OwedSent for each.
+func (w *world) postOwed(id paths.TeamID) {
+	w.t.Helper()
+	for _, o := range w.store(id).Owed {
+		check(w.t, w.e.OwedSent(w.t.Context(), id, o))
+	}
+}
+
+// Plan 00267 finding #3: one batch of more held agent items than the receipt queue holds, as a
+// flood filled back after a gap brings, is not refused on every fetch: the items that fit are
+// written, held, each owing its held receipt, and the batch advances once those are posted.
+func TestABatchOfMoreHeldItemsThanTheQueueHoldsAdvances(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	items := make([]team.Item, 0, 300)
+	for i := 1; i <= 300; i++ {
+		it := peerItem(ops, i, int64(i), "x")
+		it.Pending.NotBefore, it.Held = startWall+proto.DeliveryWindowMs, proto.ReasonBudget
+		items = append(items, it)
+	}
+	batch := team.Batch{Team: ops, NextBatch: "s2", Items: items, Gap: true}
+	before := w.store(ops).Sync.NextBatch
+	if _, err := w.e.Persist(t.Context(), batch); !errors.Is(err, state.ErrFull) {
+		t.Fatalf("a batch owing more held receipts than the queue holds: %v, want the queue's refusal", err)
+	}
+	s := w.store(ops)
+	if len(s.Pending) != 256 || len(s.Owed) != 256 || s.Sync.NextBatch != before || s.Pending[255].ID != evID(256) {
+		t.Fatalf("the refused batch's part that fits: %d pending, %d owed, next batch %q", len(s.Pending), len(s.Owed), s.Sync.NextBatch)
+	}
+	w.postOwed(ops)
+	if _, err := w.e.Persist(t.Context(), batch); err != nil {
+		t.Fatalf("the batch fetched again once the queue's posts made room: %v", err)
+	}
+	if s := w.store(ops); len(s.Pending) != 300 || len(s.Owed) != 44 || s.Sync.NextBatch != "s2" {
+		t.Fatalf("the batch taken whole: %d pending, %d owed, next batch %q", len(s.Pending), len(s.Owed), s.Sync.NextBatch)
 	}
 }
 
@@ -380,6 +446,66 @@ func TestATimeoutRendersFromItsKeyAndTheOutbox(t *testing.T) {
 	p.ID = evID(9) + "~repo.3+site.podman"
 	if r, ok := itemRecord(ops, p, proto.Verdict{}, team.InQuestion{}, testNamer(ops), pings).(records.Timeout); !ok || r.Silent != "repo.3+site.podman" || r.Verb != nil || r.Ref != nil {
 		t.Fatalf("a timeout whose ping the outbox lacks = %+v", r)
+	}
+}
+
+// agentShareFull is 1792 agent items of ops's coordinator, from n on: pending's agent share
+// filled.
+func agentShareFull(ops paths.TeamID, n int) []team.Item {
+	batch := make([]team.Item, 0, 1792)
+	for i := n; i < n+1792; i++ {
+		it := humanItem(ops, i, int64(i), "")
+		it.Pending.Item, it.Verdict.Content.Body = records.KindPeer, "x"
+		it.Pending.From = agent(ops, 2)
+		batch = append(batch, it)
+	}
+	return batch
+}
+
+// An answer whose item a full agent share bounces does not settle its ping: the ping stays open
+// for its addressee, and no answered: line is owed for it.
+func TestAnAnswerThatOverflowsLeavesItsPingOpen(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	p := outPing(1, startWall, agent(ops, 2))
+	w.heldWith(ops, w.pingStore(ops, p))
+	w.persistBatch(team.Batch{Team: ops, Items: agentShareFull(ops, 100)})
+	done := ans(p, agent(ops, 2), 50, startWall+1000)
+	it := peerItem(ops, 50, startWall+1000, "done")
+	it.Pending.Item, it.Pending.NotBefore = records.KindPing, startWall+60_000
+	w.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Items: []team.Item{it}, Answered: []team.Answer{done}})
+	s := w.store(ops)
+	if !slices.ContainsFunc(s.Dropped, func(d state.Dropped) bool { return d.ID == evID(50) && d.Reason == proto.ReasonRate }) {
+		t.Fatalf("the answer was not bounced rate: dropped %+v", s.Dropped)
+	}
+	if got := s.Outbox.Pings[0].Answered; len(got) != 0 {
+		t.Fatalf("a bounced answer settled its ping: answered %v", got)
+	}
+}
+
+// A full agent share does not stall the sync on an item that is not held: an agent's PEER is
+// bounced rate, and an admin notice, which owes no bounce, is listed in the drop ledger (where
+// `dropped --redeliver` reaches it) with no receipt; the batch is written and its position kept.
+func TestAFullAgentShareDoesNotStallOnAnUnheldItem(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	w.persistBatch(team.Batch{Team: ops, Items: agentShareFull(ops, 100)})
+	notice := peerItem(ops, 50, 50, "")
+	notice.Pending.Item, notice.Pending.From = records.KindNotice, proto.AdminID(paths.ServerName(ops))
+	peer := peerItem(ops, 51, 51, "unheld")
+	_, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s2", Items: []team.Item{notice, peer}})
+	check(t, err)
+	s := w.store(ops)
+	listed := func(id string) bool {
+		return slices.ContainsFunc(s.Dropped, func(d state.Dropped) bool { return d.ID == id && d.Reason == proto.ReasonRate })
+	}
+	if s.Sync.NextBatch != "s2" || !listed(evID(50)) || !listed(evID(51)) {
+		t.Fatalf("next batch %q, dropped %+v", s.Sync.NextBatch, s.Dropped)
+	}
+	wantOwed := []state.Owed{{Of: evID(51), To: agent(ops, 2), State: proto.ReceiptBounced, Reason: proto.ReasonRate, AtMS: startWall}}
+	if !slices.Equal(s.Owed, wantOwed) {
+		t.Fatalf("owed %+v", s.Owed)
 	}
 }
 

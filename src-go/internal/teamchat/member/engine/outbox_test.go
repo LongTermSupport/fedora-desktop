@@ -414,15 +414,21 @@ func TestSY7_4AnAnswerInARefusedBatchLeavesThePingUnanswered(t *testing.T) {
 	ops := tid(t, "ops")
 	p := outPing(1, startWall, agent(ops, 2))
 	s := w.pingStore(ops, p)
+	// Pending is one short of full, its reserve too: only a HUMAN or TIMEOUT item refuses a
+	// batch (an agent item past the share is dropped rate instead), and the batch's second
+	// human does. The slot left is the TIMEOUT's.
 	for n := range 2048 - 256 {
 		s.Pending = append(s.Pending, state.Pending{ID: evID(1000 + n), Room: proto.PurposeMain, Item: records.KindPeer, SentMS: startWall, From: agent(ops, 3)})
+	}
+	for n := range 255 {
+		s.Pending = append(s.Pending, humanItem(ops, 4000+n, startWall, "").Pending)
 	}
 	w.heldWith(ops, s)
 	peer := team.Item{
 		Pending: state.Pending{ID: evID(9), Room: proto.PurposeMain, Item: records.KindPeer, SentMS: startWall, From: agent(ops, 3)},
 		Verdict: proto.Verdict{Outcome: proto.Deliver, Event: proto.Event{ID: evID(9), OriginTs: startWall}},
 	}
-	floor, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s1", Items: []team.Item{peer}, Answered: []team.Answer{ans(p, agent(ops, 2), 50, startWall+1)}})
+	floor, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s1", Items: []team.Item{peer, humanItem(ops, 10, startWall, ""), humanItem(ops, 11, startWall, "")}, Answered: []team.Answer{ans(p, agent(ops, 2), 50, startWall+1)}})
 	if err == nil || !floor.Equal(state.Floor{}) {
 		t.Fatalf("a batch into a full pending was persisted (floor %+v)", floor)
 	}

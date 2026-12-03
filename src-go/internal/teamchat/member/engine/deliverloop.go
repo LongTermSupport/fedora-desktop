@@ -344,7 +344,7 @@ func (e *Engine) prepare(j *job, got map[key]fetched) (dial, pace) {
 	}
 	c := copies{e: e, stores: map[paths.TeamID]*state.Store{}, raised: map[paths.TeamID]state.Floor{}}
 	e.rejudgeAll(got, &c)
-	if failed := e.commit(c.stores); failed[j.id] {
+	if failed := e.commitCopies(&c); failed[j.id] {
 		return dial{}, paceRetry
 	}
 	for id, floor := range c.raised {
@@ -356,7 +356,7 @@ func (e *Engine) prepare(j *job, got map[key]fetched) (dial, pace) {
 	t := h.delivery.take(h.health.Stopped, j.names)
 	f := t.facts
 	f.Receipts, f.Holds = h.store.Unfetched(), holds(e.sess.transcript)
-	built, err := deliver.Build(j.id, h.handle(), deliveryItems(h), f, j.names.sender, func() (string, error) { return newNonce(h.store) })
+	built, err := deliver.Build(j.id, h.handle(), deliveryItems(h, e.cfg.Clock.WallMS()), f, j.names.sender, func() (string, error) { return newNonce(h.store) })
 	if err != nil {
 		e.logf("team %s: its trailing facts are dropped, they do not render: %v", j.id, err)
 		h.delivery.drop(h.health.Stopped)

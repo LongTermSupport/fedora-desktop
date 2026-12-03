@@ -116,7 +116,7 @@ and run before anything is deleted (review section 6, item 3).
     the Lightning units run under their new names, and the old v1-named units are gone.
   - Built: `internal/matrixclients/clients.json` is its own source of truth (the byte-equal test
     is gone; the guards read the embedded list; the named-by-hand guard still allows the old
-    pingbus copy until v1 goes). CCY 3.124.391 (the package doc is image source).
+    pingbus copy until v1 goes). CCY 3.124.400 (the package doc is image source).
   - Survey: the CA task files are already neutral (`element_team_ca_*`, `lightning_team_ca_*`;
     only comments name v1) and already read v2's roots, so the v2 play can import them as they
     are. The v1 play (`optional/common/play-agent-bus-element.yml`) feeds them from

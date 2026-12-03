@@ -17,11 +17,31 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.391 — container 2.84.391
+## 3.124.400 — container 2.84.400
 
 - The Matrix client list `src-go/internal/matrixclients/clients.json` is its own source of
   truth (Plan 00282 Task 1.2): no test holds it byte-equal to the v1 pingbus copy. A comment
   change in the image's Go source; the image is rebuilt.
+
+## 3.124.391 — container 2.84.391
+
+- F44 (3.124.390 below) merged with the Plan 00267 duplicate-line fixes, whose own branch
+  numbers (3.124.370 to 3.124.377) never reached F44; the entry below is theirs.
+- teamchat in the image fixes the findings of the Plan 00267 duplicate-line check: a delivery
+  never carries an item held to a later slot, and a redaction leaves an item the session was
+  handed or that was declared missing. A `recorded` receipt already posted is not owed again
+  after a restart, and an unproven ping whose bounce is refused waits for its next forge check
+  instead of spending one per look. A full agent share of pending no longer stalls the sync on
+  an item that is not held (it is dropped `rate`, and bounced when its sender is owed one), and
+  an answer so dropped no longer settles its ping. An answer found stale when it is checked
+  again (held for its forge check, or restored) is recorded against its ping, and its sender
+  told `recorded`, instead of vanishing. The receive flood limit and the delivery budget hold
+  an agent's event at most an hour, and a ping awaiting an answer no later than its deadline;
+  past that it is dropped and bounced (`rate`, or `expired`). A batch owing more receipts
+  than the receipt queue holds (a flood read back after a gap) is no longer refused whole on
+  every fetch: the part that fits is written, and the rest follows as the queue drains. An
+  event already dropped and bounced is never delivered when read again, and an item kept for
+  a retry is not fetched again on every `recv`.
 
 ## 3.124.390 — container 2.84.390
 

@@ -291,6 +291,45 @@ func TestTheForgeBoundsAreN3dD31s(t *testing.T) {
 	}
 }
 
+// A hold has a bound (Plan 00267 finding #1): a next free slot past latest is refused and
+// records nothing, so a sustained flood cannot push later slots without limit; a slot free now
+// is given whatever latest says, as it holds nothing.
+func TestReserveByRefusesASlotPastItsBound(t *testing.T) {
+	var w Window
+	for range 3 {
+		w.Reserve("a", 3, ReceiveWindowMs, 10)
+	}
+	if at, ok := w.ReserveBy("a", 3, ReceiveWindowMs, 10, ReceiveWindowMs+9); ok || at != 0 {
+		t.Fatalf("a slot past its bound = %d, %v; want refused", at, ok)
+	}
+	if n := w.Count("a", ReceiveWindowMs, 10); n != 3 {
+		t.Fatalf("a refused reservation was recorded: %d in the window", n)
+	}
+	if at, ok := w.ReserveBy("a", 3, ReceiveWindowMs, 10, ReceiveWindowMs+10); !ok || at != ReceiveWindowMs+10 {
+		t.Fatalf("a slot at its bound = %d, %v", at, ok)
+	}
+	if at, ok := w.ReserveBy("b", 3, ReceiveWindowMs, 10, 5); !ok || at != 10 {
+		t.Fatalf("a free slot with a bound already past = %d, %v; want now", at, ok)
+	}
+}
+
+// HoldBy is MaxHoldMs from now, and for a ping awaiting an answer its deadline when that is
+// sooner, which then names the drop `expired`.
+func TestHoldBy(t *testing.T) {
+	l := DefaultLimits()
+	text := Content{Key: KeyText}
+	if by, deadline := HoldBy(text, testNow, testNow, l); by != testNow+MaxHoldMs || deadline {
+		t.Errorf("text = %d, %v", by, deadline)
+	}
+	halt := Content{Key: KeyPing, Ping: Ping{Verb: VerbHalt}}
+	if by, deadline := HoldBy(halt, testNow, testNow, l); by != testNow+l.HaltAckTimeoutS*1000 || !deadline {
+		t.Errorf("halt = %d, %v", by, deadline)
+	}
+	if by, deadline := HoldBy(halt, testNow-MaxHoldMs, testNow, DefaultLimits()); by != testNow-MaxHoldMs+l.HaltAckTimeoutS*1000 || !deadline {
+		t.Errorf("an old halt = %d, %v", by, deadline)
+	}
+}
+
 // Plan 00267 C4: an admission over the limit is reserved the window's next free slot, never
 // refused, and the slots reserved meanwhile count as admitted, so each later one is later still
 // and the limit holds over every span.

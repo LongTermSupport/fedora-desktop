@@ -238,23 +238,27 @@ func TestAHeldItemOwesHeldWithItsReason(t *testing.T) {
 		owedLine(3, agent(ops, 2), proto.ReceiptHeld, proto.ReasonUnresolved))
 }
 
-// Plan 00267 Task 4.1: a batch the full pending list refuses is fetched again, and its agent
-// items owe held(full) meanwhile, written apart from the refused batch.
+// Plan 00267 Task 4.1: a batch the full pending list refuses (a HUMAN item past the whole list)
+// is fetched again, and its agent items owe held(full) meanwhile, written apart from the
+// refused batch.
 func TestAFullPendingListOwesHeldFull(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
 	w.held(ops)
-	batch := make([]team.Item, 0, 1792)
+	batch := make([]team.Item, 0, 2048)
 	for i := 1; i <= 1792; i++ {
 		batch = append(batch, peerItem(ops, i, int64(i), "x"))
+	}
+	for i := 1793; i <= 2048; i++ {
+		batch = append(batch, humanItem(ops, i, int64(i), ""))
 	}
 	w.persist(ops, batch...)
 	_, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s2", Items: []team.Item{peerItem(ops, 5000, 900, "x"), humanItem(ops, 5001, 901, "")}})
 	if !errors.Is(err, state.ErrFull) {
-		t.Fatalf("a batch past the agent share = %v, want the refusal", err)
+		t.Fatalf("a batch past the whole list = %v, want the refusal", err)
 	}
 	s := w.store(ops)
-	if s.Sync.NextBatch != "s1" || len(s.Pending) != 1792 {
+	if s.Sync.NextBatch != "s1" || len(s.Pending) != 2048 {
 		t.Fatalf("part of the refused batch was kept: next batch %q, %d pending", s.Sync.NextBatch, len(s.Pending))
 	}
 	checkOwed(t, s, owedLine(5000, agent(ops, 2), proto.ReceiptHeld, proto.ReasonFull))
@@ -377,6 +381,68 @@ func TestARedactedItemIsBounced(t *testing.T) {
 		t.Fatalf("pending %+v", s.Pending)
 	}
 	checkOwed(t, s, owedLine(1, agent(ops, 2), proto.ReceiptBounced, proto.ReasonRedacted))
+}
+
+// A recorded receipt once posted is not owed again when its ack is read a second time, as a
+// restarted link re-reads from its floor: the ping holds the addressee's answer on disk.
+func TestARecordedReceiptIsNotOwedAgainAfterARestart(t *testing.T) {
+	ops := tid(t, "ops")
+	p := outPing(1, startWall, agent(ops, 2))
+	ack := ans(p, agent(ops, 2), 50, startWall+1000)
+	ack.Verb = proto.VerbAck
+	var s state.Store
+	t.Run("first run", func(t *testing.T) {
+		w := newWorld(t, state.DeliverySocket)
+		w.heldWith(ops, w.pingStore(ops, p))
+		w.persistBatch(team.Batch{Team: ops, Answered: []team.Answer{ack}})
+		s = w.store(ops)
+		checkOwed(t, s, owedLine(50, agent(ops, 2), proto.ReceiptRecorded, ""))
+	})
+	s.Owed = []state.Owed{} // posted: the owed sender removed it (OwedSent)
+	t.Run("restarted", func(t *testing.T) {
+		again := newWorld(t, state.DeliverySocket)
+		again.heldWith(ops, s)
+		again.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Answered: []team.Answer{ack}})
+		checkOwed(t, again.store(ops))
+	})
+}
+
+// A redaction spares an item the session has seen, as it spares one awaiting proof: one handed
+// to a recv (its ack settles it) and one declared missing (its late proof settles it). Only the
+// unseen item is removed and bounced.
+func TestARedactionSparesAnItemTheSessionSaw(t *testing.T) {
+	t.Run("handed to a recv", func(t *testing.T) {
+		w := newWorld(t, state.DeliverySocket)
+		ops := tid(t, "ops")
+		w.held(ops)
+		w.persist(ops, peerItem(ops, 1, 1, "x"))
+		if d := w.done(wire.OpRecv, wire.TeamsArgs{}); d.Ack == "" {
+			t.Fatalf("recv handed nothing: %+v", d)
+		}
+		w.persist(ops, peerItem(ops, 3, 3, "z"))
+		w.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Redacts: []string{evID(1), evID(3)}})
+		got := w.store(ops)
+		if len(got.Pending) != 1 || got.Pending[0].ID != evID(1) || got.Pending[0].Handed == nil {
+			t.Fatalf("a redaction removed the item handed to a recv: %+v", got.Pending)
+		}
+		checkOwed(t, got, owedLine(3, agent(ops, 2), proto.ReceiptBounced, proto.ReasonRedacted))
+	})
+	t.Run("declared missing", func(t *testing.T) {
+		w := newWorld(t, state.DeliverySocket)
+		ops := tid(t, "ops")
+		s := w.newStore(ops)
+		s.Pending = []state.Pending{peerItem(ops, 2, 2, "").Pending}
+		s.Pending[0].Repeat, s.Pending[0].Held = true, true
+		s.Missed = []state.Missed{{Nonce: "0000000b", IDs: []string{evID(2)}, Offset: 4, AtMS: 3}}
+		w.heldWith(ops, s)
+		w.persist(ops, peerItem(ops, 3, 3, "z"))
+		w.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Redacts: []string{evID(2), evID(3)}})
+		got := w.store(ops)
+		if len(got.Pending) != 1 || got.Pending[0].ID != evID(2) {
+			t.Fatalf("a redaction removed the item declared missing: %+v", got.Pending)
+		}
+		checkOwed(t, got, owedLine(3, agent(ops, 2), proto.ReceiptBounced, proto.ReasonRedacted))
+	})
 }
 
 // Plan 00267 Task 4.1: an own ping's ack, recorded and never shown as an item, owes its sender

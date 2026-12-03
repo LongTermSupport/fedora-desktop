@@ -949,6 +949,7 @@ func (s *sess) resolveInput(view team.View, room string) resolveInput {
 // purpose room, UH1's count, and the bounce this member owes for a drop (Plan 00267 C2).
 func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) bool, jr roomJudged, counted map[string]bool, room string) {
 	lk := jr.lk
+	v, budgetAt := s.admitted(j, v)
 	if reason, owed := jr.judge.Bounce(v); owed && id != "" {
 		j.batch.Bounces = append(j.batch.Bounces, team.Bounce{ID: id, Room: room, From: v.Event.Sender, Reason: reason, SentMS: v.Event.OriginTs})
 	}
@@ -959,9 +960,6 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 			ID: v.Event.ID, Room: room, Item: itemKind(v.Kind), SentMS: v.Event.OriginTs,
 			From: v.Event.Sender, Restored: restored != nil && restored(v.Event.OriginTs), Late: v.Late,
 		}
-		// Past the receive window or the delivery budget the item is held, never dropped (Plan
-		// 00267 C4): its receive slot is reserved first, then its budget slot.
-		budgetAt := s.admit(j, v)
 		if at := max(v.NotBefore, budgetAt); at > j.now {
 			p.NotBefore = at
 		}
