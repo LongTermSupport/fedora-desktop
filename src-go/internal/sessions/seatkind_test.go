@@ -36,7 +36,11 @@ func TestTheDefaultOpenerGivesACCSessionHostSeats(t *testing.T) {
 		if err != nil || !found {
 			t.Fatalf("%s: found %v, err %v", kind, found, err)
 		}
-		if got := seats.(*teamchatlaunch.HotSeats).Kind(); got != want {
+		hot, ok := seats.(*teamchatlaunch.HotSeats)
+		if !ok {
+			t.Fatalf("a %s session's seats are %T, want *HotSeats", kind, seats)
+		}
+		if got := hot.Kind(); got != want {
 			t.Fatalf("a %s session's seats are %q seats, want %q", kind, got, want)
 		}
 	}

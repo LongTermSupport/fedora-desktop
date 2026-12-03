@@ -484,3 +484,46 @@ func TestTheBudgetKeepsAForgeHold(t *testing.T) {
 		t.Errorf("the item past the budget: held %q until %d; batch %+v", why, at, b.HeldBack)
 	}
 }
+
+// noteForge runs in engine worker goroutines (Refetch) while the team goroutine sets health:
+// under -race neither may tear the other's state.
+func TestNoteForgeRacesSafelyWithSetHealth(t *testing.T) {
+	w := newWorld(t)
+	tm := w.newTeam()
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for range 200 {
+			tm.noteForge(forgeNews{noLogin: true})
+			tm.noteForge(forgeNews{answered: true})
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := range 200 {
+			tm.setHealth(func(h *team.Health) { h.Down = i%2 == 0 })
+			_ = tm.healthNow()
+		}
+	}()
+	wg.Wait()
+}
+
+// noteForge gives the engine ForgeLogin while no gh login answers, and clears it when a later
+// check is answered.
+func TestNoteForgeSetsAndClearsForgeLogin(t *testing.T) {
+	w := newWorld(t)
+	tm := w.newTeam()
+	tm.noteForge(forgeNews{noLogin: true})
+	if !w.eng.lastHealth().ForgeLogin {
+		t.Fatal("ForgeLogin not set by a check with no login")
+	}
+	tm.noteForge(forgeNews{})
+	if !w.eng.lastHealth().ForgeLogin {
+		t.Fatal("ForgeLogin cleared with no check answered")
+	}
+	tm.noteForge(forgeNews{answered: true})
+	if w.eng.lastHealth().ForgeLogin {
+		t.Fatal("ForgeLogin still set after an answered check")
+	}
+}

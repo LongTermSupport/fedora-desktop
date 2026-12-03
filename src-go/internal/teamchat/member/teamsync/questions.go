@@ -155,7 +155,7 @@ func (t *Team) QuestionsStatus() team.QuestionsHealth {
 
 // qhealth gives the room's status to the engine when it changed.
 func (t *Team) qhealth() {
-	if st := t.QuestionsStatus(); st != t.health.Questions {
+	if st := t.QuestionsStatus(); st != t.healthNow().Questions {
 		t.setHealth(func(h *team.Health) { h.Questions = st })
 	}
 }

@@ -59,7 +59,7 @@ func (t *Team) setFacts(role string, f roomFacts, note string) {
 			t.log.Print(note)
 		}
 	}
-	h := t.health
+	h := t.healthNow()
 	if h.Verified && h.Role == role && same(h.Colour, f.colour) && same(h.Description, f.description) && same(h.Coordinator, f.coordinator) {
 		return
 	}

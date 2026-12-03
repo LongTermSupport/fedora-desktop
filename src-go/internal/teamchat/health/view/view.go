@@ -23,6 +23,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reissue"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/rooms"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
@@ -118,6 +119,11 @@ func Read(ctx context.Context, a Admin, in Input) (health.View, error) {
 
 func (r *reader) problem(what, fix string) {
 	r.view.Problems = append(r.view.Problems, status.Problem{What: what, Fix: fix})
+}
+
+// reissueFix is the admin command that issues the seat's credential again, of the kind the roster holds.
+func (r *reader) reissueFix(handle string) string {
+	return reissue.Command(r.in.Team.ID, handle, r.in.Roster.Members[handle].Cred)
 }
 
 func (r *reader) applyFix() string { return "ccy-teams apply " + r.in.Team.ID.String() }
@@ -258,7 +264,7 @@ func (r *reader) account(ctx context.Context, handle string) error {
 	case err != nil:
 		return fmt.Errorf("view: the account of %s: %w", handle, err)
 	case !found:
-		r.problem(handle+" has no account", "ccy-teams reissue "+handle)
+		r.problem(handle+" has no account", r.reissueFix(handle))
 		return nil
 	case acct.Deactivated:
 		fix := "teamchat-admin member retire " + handle + " and add a new member"
@@ -273,7 +279,7 @@ func (r *reader) account(ctx context.Context, handle string) error {
 		return fmt.Errorf("view: the devices of %s: %w", handle, err)
 	}
 	if slices.ContainsFunc(devices, func(d matrix.Device) bool { return d.ID != paths.SeatDevice }) {
-		r.problem(handle+" has a device that is not its seat's", "ccy-teams reissue "+handle)
+		r.problem(handle+" has a device that is not its seat's", r.reissueFix(handle))
 	}
 	return nil
 }

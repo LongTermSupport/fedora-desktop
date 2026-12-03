@@ -100,8 +100,12 @@ type Team struct {
 	// savedRev is the roster rev last given to the engine's roster cache (n3d-D3).
 	savedRev int64
 
+	// hmu guards health: the team goroutine sets it and noteForge, reached from the engine's
+	// worker goroutines (Refetch), sets ForgeLogin. Read it with healthNow, set it with setHealth.
+	hmu    sync.Mutex
+	health team.Health
+
 	// The team goroutine's own state; its flags are at the end of the struct.
-	health    team.Health
 	failStart time.Duration
 	delay     time.Duration
 	// saidCause is the down cause link.log last named, at saidAt on the boot clock.
@@ -335,11 +339,11 @@ func (t *Team) backoff(ctx context.Context, err error) bool {
 		t.failing, t.failStart, t.delay = true, now, firstBackoff
 	}
 	switch cause := matrix.Cause(err); {
-	case !t.health.Down && now-t.failStart >= downAfter:
+	case !t.healthNow().Down && now-t.failStart >= downAfter:
 		t.log.Printf("down: %s", cause)
 		t.saidCause, t.saidAt = cause, now
 		t.setHealth(func(h *team.Health) { h.Down, h.DownCause = true, cause })
-	case t.health.Down && cause != t.saidCause && now-t.saidAt >= causeEvery:
+	case t.healthNow().Down && cause != t.saidCause && now-t.saidAt >= causeEvery:
 		t.log.Printf("still down, the cause now: %s", cause)
 		t.saidCause, t.saidAt = cause, now
 		t.setHealth(func(h *team.Health) { h.DownCause = cause })
@@ -365,15 +369,34 @@ func (t *Team) recovered() {
 		return
 	}
 	t.failing = false
-	if t.health.Down {
+	if t.healthNow().Down {
 		t.log.Printf("back up")
 		t.setHealth(func(h *team.Health) { h.Down, h.DownCause = false, "" })
 	}
 }
 
+// setHealth changes the health and gives it to the engine, in one step under hmu so the engine
+// sees the changes in the order they were made.
 func (t *Team) setHealth(change func(*team.Health)) {
+	t.setHealthIf(func(team.Health) bool { return true }, change)
+}
+
+// setHealthIf is setHealth when want, judged on the health as it stands under hmu, says so.
+func (t *Team) setHealthIf(want func(team.Health) bool, change func(*team.Health)) {
+	t.hmu.Lock()
+	defer t.hmu.Unlock()
+	if !want(t.health) {
+		return
+	}
 	change(&t.health)
 	t.cfg.Engine.SetHealth(t.cfg.Team, t.health)
+}
+
+// healthNow is a copy of the health as last set.
+func (t *Team) healthNow() team.Health {
+	t.hmu.Lock()
+	defer t.hmu.Unlock()
+	return t.health
 }
 
 // current is the client of the pair as it reads now (MS3: read on each use): the one in use

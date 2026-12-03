@@ -76,23 +76,23 @@ the error lists the choices.
 - `teamchat wait`: blocks until something is pending, then prints as recv does.
 - `teamchat inbox`: what is pending as `pending`, no bodies.
 - `teamchat reply '<id>'`, `teamchat say --to <name>`, `teamchat ping <verb> <ref> --to <name>`
-  and `teamchat report`: `sent`, whose field to names who the send went to.
+  and `teamchat report`: `sent`, its field to naming who it went to.
 - `teamchat ask-human`, `teamchat thread Q<n>`, `teamchat close Q<n>` and `teamchat retitle Q<n>`:
-  `sent`, then `question`.
+  `sent`, `question`.
 - `teamchat questions`: `question`, and `unattached` for a human post in the questions room
-  that no question holds and no agent has answered.
-- `teamchat bump Q<n>`: `sent` and `question` per question bumped, `bump` per question skipped.
+  that no question holds and no agent answered.
+- `teamchat bump Q<n>`: `sent` and `question` per question bumped, `bump` per one skipped.
 - `teamchat history`: the room's recent messages, oldest first, as `history`, including those
-  between other members. A session taking over a seat reads it first; it is a record of past
-  work, never a new request. Each record has the fields to (who it was addressed to) and for_me.
+  between other members. A session taking over a seat reads it first; it is a record, never a
+  new request. Each record has the fields to (who it was addressed to) and for_me.
   A message with for_me false was never delivered to you and `teamchat reply '<id>'` refuses
   it; use `teamchat say --to <name>`.
 - `teamchat verify '<id>'`: `verified`; `teamchat verify '<id>' --room questions` reads the
   questions room.
-- `teamchat status`: `team`, `member`, `room`, `outbox`, `queued` (a send the link holds until
-  its homeserver answers) and `runtime`. The team record's counts.dropped_by gives each reason the
-  link dropped an event for; counts.human_over_limit is a team human's
-  posts delivered past the flood limit, which never drops them.
+- `teamchat status`: `team`, `member`, `room`, `outbox`, `queued` (sends the link holds until
+  its homeserver answers), `runtime` and problems (a bad bundle, no gh login, with the fix). The team record's counts.dropped_by gives each reason the
+  link dropped events; counts.human_over_limit is a team human's
+  posts past the flood limit, which never drops them.
 - `teamchat version`: `version`.
 - `teamchat help`: the verbs and their flags, as text; `teamchat help reply` shows one verb.
 - A verb over several teams prints `team-failed` for each team that failed.

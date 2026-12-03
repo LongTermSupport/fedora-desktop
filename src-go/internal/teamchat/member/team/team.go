@@ -234,7 +234,8 @@ type Health struct {
 	// for a member that is not the coordinator.
 	Questions QuestionsHealth
 	// ForgeLogin is true while the forge checks have no gh login (n3d-D10): referenced pings
-	// are held unresolved. It clears when a forge check next answers.
+	// are held unresolved. It stays true after gh is fixed until the next forge check is
+	// answered, which clears it.
 	ForgeLogin bool
 }
 

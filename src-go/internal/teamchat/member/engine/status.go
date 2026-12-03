@@ -16,6 +16,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reissue"
 )
 
 // The trust a team record shows: main verified (the roster is held), main refused, or not yet
@@ -397,7 +398,7 @@ func teamProblems(v teamView) []records.TeamProblem {
 	if v.health.Stopped == exits.CodeBundle {
 		fix := "ccy-teams apply " + v.id.String()
 		if v.handle != "" {
-			fix = "ccy-teams reissue " + v.handle
+			fix = reissue.Command(v.id, v.handle, "") + " and place it on the seat"
 		}
 		out = append(out, records.TeamProblem{
 			What: "the seat bundle (seat.json and its token) of team " + v.id.String() + " is missing, unreadable or malformed: the team is stopped",
@@ -407,7 +408,7 @@ func teamProblems(v teamView) []records.TeamProblem {
 	if v.health.ForgeLogin {
 		out = append(out, records.TeamProblem{
 			What: "gh has no login for the forge checks: referenced pings are held unresolved",
-			Fix:  "log gh in as this seat's user (gh auth login --hostname github.com)",
+			Fix:  "log gh in as this seat's user (gh auth login --hostname github.com); this clears when the next forge check succeeds",
 		})
 	}
 	return out

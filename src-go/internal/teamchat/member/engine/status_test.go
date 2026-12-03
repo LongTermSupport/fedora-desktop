@@ -585,3 +585,27 @@ func TestStatusNamesAMissingForgeLoginWithANextStep(t *testing.T) {
 		t.Fatalf("a missing forge login's problems = %+v", got.Problems)
 	}
 }
+
+// The bad-bundle fix is the admin reissue command for the team and handle when the handle is
+// known, and `ccy-teams apply` for the team when seat.json never gave one.
+func TestBadBundleFixText(t *testing.T) {
+	ops := tid(t, "ops")
+	bad := team.Health{Stopped: exits.CodeBundle}
+	got := teamProblems(teamView{id: ops, handle: "h1", health: bad})
+	want := "sudo teamchat-admin member reissue --team ops --handle h1 --credential <password or token> and place it on the seat, then restart the member"
+	if len(got) != 1 || got[0].Fix != want {
+		t.Fatalf("with a handle: %+v, want fix %q", got, want)
+	}
+	got = teamProblems(teamView{id: ops, health: bad})
+	if len(got) != 1 || got[0].Fix != "ccy-teams apply ops, then restart the member" {
+		t.Fatalf("without a handle: %+v", got)
+	}
+}
+
+// ForgeLogin's problem says when it goes away: it is not cleared by fixing gh alone.
+func TestForgeLoginProblemSaysWhenItClears(t *testing.T) {
+	got := teamProblems(teamView{id: tid(t, "ops"), health: team.Health{ForgeLogin: true}})
+	if len(got) != 1 || !strings.Contains(got[0].Fix, "clears when the next forge check succeeds") {
+		t.Fatalf("problems %+v", got)
+	}
+}
