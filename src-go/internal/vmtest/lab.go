@@ -133,8 +133,58 @@ func parseLabEnv(path string, body []byte) (map[string]string, error) {
 	return out, nil
 }
 
-// readable is whether path is a regular file that can be opened.
-func readable(path string) bool { return readableErr(path) == nil }
+// haveFile is whether path is a regular file that can be opened. A path that is not there (or is
+// below a file) is false with no error; one that could not be looked at, is not a regular file or
+// cannot be opened is an error naming it, so no caller takes it for an absent one.
+func haveFile(path string) (bool, error) {
+	err := readableErr(path)
+	switch {
+	case err == nil:
+		return true, nil
+	case fsx.Absent(err):
+		return false, nil
+	default:
+		return false, err
+	}
+}
+
+// requireFile is nil when path is a readable regular file. absent says what is wrong when it is not
+// there; a failure to look at it is its own refusal naming the path, never absent's words.
+func requireFile(path, absent string) error {
+	ok, err := haveFile(path)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if !ok {
+		return failf("%s", absent)
+	}
+	return nil
+}
+
+// needDeployed refuses a lab whose deployed files are not all there.
+func needDeployed(p paths) error {
+	for _, f := range []struct{ path, absent string }{
+		{p.at(manifestFile), "no " + p.at(manifestFile) + "; deploy the lab with " + playName + " first"},
+		{p.at(sshKeyFile), "no lab SSH key at " + p.at(sshKeyFile) + "; deploy the lab first"},
+		{p.at(sshKeyFile + ".pub"), "no lab SSH key at " + p.at(sshKeyFile) + "; deploy the lab first"},
+		{p.at(guestCleanup), "no " + p.at(guestCleanup) + "; deploy the lab first"},
+	} {
+		if err := requireFile(f.path, f.absent); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// haveFiles is haveFile for every path: true only when all are there.
+func haveFiles(paths ...string) (bool, error) {
+	for _, p := range paths {
+		if ok, err := haveFile(p); err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
 
 // readableErr is why path is not a regular file that can be opened, nil when it is. An absent path
 // wraps fs.ErrNotExist; a path that could not be looked at is its own error, so the two differ.
@@ -215,12 +265,9 @@ func (c *cli) loadLab() (*lab, error) {
 		return nil, failf("%s does not set an https VMTEST_REPO_URL", envPath)
 	case l.branch == "":
 		return nil, failf("%s does not set VMTEST_REPO_BRANCH", envPath)
-	case !readable(p.at(manifestFile)):
-		return nil, failf("no %s; deploy the lab with %s first", p.at(manifestFile), playName)
-	case !readable(p.at(sshKeyFile)) || !readable(p.at(sshKeyFile+".pub")):
-		return nil, failf("no lab SSH key at %s; deploy the lab first", p.at(sshKeyFile))
-	case !readable(p.at(guestCleanup)):
-		return nil, failf("no %s; deploy the lab first", p.at(guestCleanup))
+	}
+	if err := needDeployed(p); err != nil {
+		return nil, err
 	}
 	gpgDir, err := isDir(c.env.GPGKeyDir)
 	if err != nil {

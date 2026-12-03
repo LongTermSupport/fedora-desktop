@@ -243,8 +243,8 @@ func (c *cli) sortPass(ctx context.Context) error {
 	if err := c.needUpload(); err != nil {
 		return err
 	}
-	if !c.onPath(exiftoolBin) {
-		return c.failErr("exiftool not found — run play-photography.yml first")
+	if err := c.needOnPath(exiftoolBin, "exiftool not found — run play-photography.yml first"); err != nil {
+		return err
 	}
 	c.out.f("%sSorting uploads by EXIF date...%s\n", c.out.b, c.out.n)
 	entries, err := os.ReadDir(c.upload)

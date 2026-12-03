@@ -178,7 +178,11 @@ func (r *run) speechToText(ctx context.Context) (string, error) {
 
 // claude is W23: Claude's text, or the raw text left on the clipboard and an error.
 func (r *run) claude(ctx context.Context, text string) (string, error) {
-	if !r.has("wsi-claude-process") {
+	absent, err := r.missing(ctx, "wsi-claude-process")
+	if err != nil {
+		return "", err
+	}
+	if absent {
 		return "", r.fail(ctx, "wsi-claude-process not found (re-run play-speech-to-text.yml)")
 	}
 	r.log.debug("Post-processing through Claude Code (model: " + r.o.claudeModel + ")")
@@ -188,7 +192,7 @@ func (r *run) claude(ctx context.Context, text string) (string, error) {
 		args = append(args, "--debug")
 	}
 	var stdout, stderr bytes.Buffer
-	_, err := r.env.Runner.Run(ctx, execx.Cmd{
+	_, err = r.env.Runner.Run(ctx, execx.Cmd{
 		Name: "wsi-claude-process", Args: append(args, text), Stdout: &stdout, Stderr: &stderr,
 	})
 	processed := strings.TrimRight(stdout.String(), "\n")

@@ -9,6 +9,24 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
+// E14-E22: a tool whose PATH lookup failed for a reason other than "not found" is said so,
+// never reported as not installed.
+func TestToolThatCannotBeLookedForIsNotAbsent(t *testing.T) {
+	denied := &fs.PathError{Op: "stat", Path: "/opt/bin/tool", Err: fs.ErrPermission}
+	for _, tc := range []struct{ prog, line string }{
+		{"nvidia-smi", "  ❌ nvidia-smi: Could not look for it (stat /opt/bin/tool: permission denied)\n"},
+		{"glxinfo", "  ⚠  glxinfo: Could not look for it (stat /opt/bin/tool: permission denied)\n"},
+		{"vulkaninfo", "  ⚠  vulkaninfo: Could not look for it (stat /opt/bin/tool: permission denied)\n"},
+		{"vainfo", "  ⚠  vainfo: Could not look for it (stat /opt/bin/tool: permission denied)\n"},
+	} {
+		w := healthy()
+		w.lookErr = map[string]error{tc.prog: denied}
+		_, out := w.report(t)
+		wantLines(t, out, tc.line)
+		wantNot(t, out, "Command not found", "Not available", "Not installed (Vulkan")
+	}
+}
+
 // E8: a key file that could not be looked at is said so, never read as "key file not found".
 func TestKeyFileThatCannotBeLookedAtIsNotAbsent(t *testing.T) {
 	w := healthy()

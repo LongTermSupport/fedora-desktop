@@ -134,7 +134,7 @@ func (f Front) TokenUsability(ctx context.Context, file string, fetch bool) Usab
 	if abs, err := filepath.Abs(file); err == nil {
 		file = abs
 	}
-	if !r.s.off && !f.found(usageCurl) {
+	if !r.s.off && f.curlProblem() != "" {
 		u.State, u.Reason = UsageFault, r.err
 		return u
 	}

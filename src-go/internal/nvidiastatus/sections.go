@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os/exec"
 	"regexp"
 	"strings"
 
@@ -90,6 +91,7 @@ type facts struct {
 	keyErr                      error // the key file could not be looked at: neither there nor absent
 	mokProven                   bool  // E13 turned an uncertain key into an enrolled one
 	nvidiaLoaded                bool
+	lookErr                     map[string]error // a PATH lookup that failed other than "not found": neither there nor absent
 	smiPresent                  bool
 	glxPresent                  bool
 	vkPresent                   bool
@@ -184,10 +186,13 @@ const (
 
 // gather asks each question once, in the report's order (D4).
 func gather(ctx context.Context, env Env) *facts {
-	f := &facts{}
+	f := &facts{lookErr: map[string]error{}}
 	run := func(c execx.Cmd) outcome { return probe(ctx, env.Runner, c) }
 	present := func(name string) bool {
 		_, err := env.LookPath(name)
+		if err != nil && !errors.Is(err, exec.ErrNotFound) {
+			f.lookErr[name] = err
+		}
 		return err == nil
 	}
 	_, statErr := env.Stat(akmodsKey)

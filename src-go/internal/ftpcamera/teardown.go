@@ -198,13 +198,17 @@ func (s *session) asyncSummary(ctx context.Context) {
 	}
 	name := remoteName(s.remote)
 	o.f("\n%sBackground uploads (rclone mount continues after exit):%s\n", o.b, o.n)
-	if c.onPath("rclone-tail") {
+	haveTail, lookErr := c.onPath("rclone-tail")
+	switch {
+	case lookErr != nil:
+		o.f("  %s%v%s\n", o.y, lookErr, o.n)
+	case haveTail:
 		_, err := c.env.Runner.Run(ctx, execx.Cmd{Name: "rclone-tail", Args: []string{"--once", name}, Stdout: c.out.w, Stderr: c.err.w})
 		if err != nil {
 			o.f("  %scould not read upload status: %v%s\n", o.y, err, o.n)
 		}
 		o.f("  Watch live:            %srclone-tail %s%s\n", o.c, name, o.n)
-	} else {
+	default:
 		o.f("  %srclone-tail not installed — re-run play-rclone.yml to get it%s\n", o.y, o.n)
 	}
 	o.f("  Verify/retry on remote:%s ftp-camera --push%s %s(--update skips files already uploaded)%s\n", o.c, o.n, o.y, o.n)

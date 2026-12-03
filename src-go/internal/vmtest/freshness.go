@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -43,8 +42,8 @@ func kickstartFor(l *lab, profile string) (string, error) {
 	default:
 		return "", failf("no VM kickstart for profile %s", profile)
 	}
-	if !readable(ks) {
-		return "", failf("no %s; deploy the lab first", ks)
+	if err := requireFile(ks, "no "+ks+"; deploy the lab first"); err != nil {
+		return "", err
 	}
 	return ks, nil
 }
@@ -69,7 +68,7 @@ func recipeDigest(l *lab, kind, profile string) (string, error) {
 	}
 	for _, f := range files {
 		info, err := os.Stat(f)
-		if errors.Is(err, fs.ErrNotExist) {
+		if fsx.Absent(err) {
 			return "", failf("no %s; deploy the lab first", f)
 		}
 		if err != nil {
@@ -79,7 +78,7 @@ func recipeDigest(l *lab, kind, profile string) (string, error) {
 			return "", failf("%s is not a regular file; deploy the lab again", f)
 		}
 		body, err := os.ReadFile(f)
-		if errors.Is(err, fs.ErrNotExist) {
+		if fsx.Absent(err) {
 			return "", failf("no %s; deploy the lab first", f)
 		}
 		if err != nil {
@@ -243,7 +242,11 @@ func builtBases(l *lab) ([]string, error) {
 	slices.Sort(matches)
 	var dirs []string
 	for _, m := range matches {
-		if readable(m) {
+		have, err := haveFile(m)
+		if err != nil {
+			return nil, err
+		}
+		if have {
 			dirs = append(dirs, filepath.Dir(m))
 		}
 	}
@@ -301,8 +304,8 @@ func (c *cli) freshnessStatus(ctx context.Context, l *lab, deep bool) (err error
 	worst := false
 	for _, dir := range dirs {
 		name := filepath.Base(dir)
-		if !readable(filepath.Join(dir, "base.qcow2")) {
-			return failf("%s has a record but no base.qcow2", name)
+		if err := requireFile(filepath.Join(dir, "base.qcow2"), name+" has a record but no base.qcow2"); err != nil {
+			return err
 		}
 		v, err := c.freshness(ctx, l, p, dir, deep)
 		if err != nil {
@@ -391,7 +394,11 @@ func (c *cli) ensureBase(ctx context.Context, l *lab, key string) error {
 		return err
 	}
 	dir := l.at(basesDir, b.Name)
-	if readable(filepath.Join(dir, "base.qcow2")) && readable(filepath.Join(dir, "base.json")) {
+	built, err := haveFiles(filepath.Join(dir, "base.qcow2"), filepath.Join(dir, "base.json"))
+	if err != nil {
+		return failf("%v", err)
+	}
+	if built {
 		v, err := c.verdictOnce(ctx, l, dir)
 		if err != nil {
 			return err

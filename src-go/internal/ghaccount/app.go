@@ -467,10 +467,10 @@ func (r *run) decryptPassphrase(ctx context.Context) error {
 		if _, err := os.Stat(given); err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				r.badf(r.err, "Vault password file not found: %s", given)
-			} else {
-				r.badf(r.err, "Vault password file cannot be looked at: %s: %v", given, err)
+				return errVaultFileMissing
 			}
-			return errVaultFileMissing
+			r.badf(r.err, "Vault password file cannot be looked at: %s: %v", given, err)
+			return fmt.Errorf("vault password file %s cannot be looked at: %w: %w", given, err, errReported)
 		}
 		cmd.Env = append(cmd.Env, "ANSIBLE_VAULT_PASSWORD_FILE="+given)
 	}

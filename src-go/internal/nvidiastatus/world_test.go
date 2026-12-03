@@ -40,8 +40,9 @@ type world struct {
 	stderr                     *bytes.Buffer
 	fake                       *execx.Fake
 	keyFile                    bool
-	keyErr                     error // the stat of the key file fails with this
-	noModules                  bool  // /proc/modules unreadable
+	keyErr                     error            // the stat of the key file fails with this
+	lookErr                    map[string]error // programs whose PATH lookup fails with this, not "not found"
+	noModules                  bool             // /proc/modules unreadable
 	tty                        bool
 }
 
@@ -163,6 +164,9 @@ func (w *world) run(t *testing.T, args ...string) (term.ExitCode, string, string
 		Runner: w.fake,
 		Getenv: func(k string) string { return w.env[k] },
 		LookPath: func(name string) (string, error) {
+			if err := w.lookErr[name]; err != nil {
+				return "", err
+			}
 			if w.missing[name] {
 				return "", exec.ErrNotFound
 			}

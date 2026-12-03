@@ -186,7 +186,11 @@ func (s *session) checkViewer() error {
 	if c.opts.viewer == "" {
 		return nil
 	}
-	if !c.onPath("geeqie") {
+	found, err := c.onPath("geeqie")
+	if err != nil {
+		return c.failErr("%v", err)
+	}
+	if !found {
 		c.err.f("ERROR: --view / --view-jpg requires geeqie, not found in PATH\n")
 		c.err.f("  Install via play-photography.yml, or drop the viewer flag.\n")
 		return errFailed
@@ -217,8 +221,8 @@ func (s *session) hotspotUp(ctx context.Context) error {
 			s.profile = name
 		}
 	}
-	if !c.onPath(nmcliBin) {
-		return c.failErr("--hotspot needs nmcli (NetworkManager CLI)")
+	if err := c.needOnPath(nmcliBin, "--hotspot needs nmcli (NetworkManager CLI)"); err != nil {
+		return err
 	}
 	if err := c.assertHotspotSupported(ctx); err != nil {
 		return err

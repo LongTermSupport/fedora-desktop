@@ -198,7 +198,11 @@ func (r *running) waitRunExit(ctx context.Context) (bool, error) {
 func (r *running) prepare(ctx context.Context) error {
 	name := "guest-prepare-" + r.s.ID + ".bash"
 	script := r.l.at(name)
-	if !readable(script) {
+	have, err := haveFile(script)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if !have {
 		r.note(fmt.Sprintf("# harness: no %s under %s; this scenario prepares nothing\n", name, r.l.home))
 		return nil
 	}

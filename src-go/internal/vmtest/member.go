@@ -307,7 +307,11 @@ func (c *cli) memberUp(ctx context.Context, l *lab, got memberUpArgs, nics []mem
 		b.RAMMiB = got.ramMiB
 	}
 	baseDir, dir, domain := l.at(basesDir, b.Name), l.at(membersDir, name), memberDomain(name)
-	if !readable(filepath.Join(baseDir, "base.qcow2")) || !readable(filepath.Join(baseDir, "base.json")) {
+	built, err := haveFiles(filepath.Join(baseDir, "base.qcow2"), filepath.Join(baseDir, "base.json"))
+	if err != nil {
+		return failf("%v", err)
+	}
+	if !built {
 		return failf("base %s is absent; build it with: vmtest ensure-base %s", b.Name, key)
 	}
 	if err = c.checkMemberFree(ctx, name, dir, nics); err != nil {
@@ -409,8 +413,8 @@ func (c *cli) endpointOf(name string) (memberEndpoint, error) {
 		return memberEndpoint{}, failf("%s does not hold a port", portFile)
 	}
 	key := c.paths.at(sshKeyFile)
-	if !readable(key) {
-		return memberEndpoint{}, failf("no lab SSH key at %s; deploy the lab first", key)
+	if err := requireFile(key, "no lab SSH key at "+key+"; deploy the lab first"); err != nil {
+		return memberEndpoint{}, err
 	}
 	return memberEndpoint{port: port, key: key}, nil
 }

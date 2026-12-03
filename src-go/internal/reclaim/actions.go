@@ -74,7 +74,11 @@ func (r *run) bigDirs(ctx context.Context) bool {
 		return true
 	}
 	done := true
-	if r.have("ncdu") {
+	ncdu, looked := r.have("ncdu")
+	if !looked {
+		return false
+	}
+	if ncdu {
 		r.info("  Launching ncdu on " + dir + " (press 'q' to return)…")
 		exit, err := r.env.Fg.Foreground(execx.Cmd{Name: "ncdu", Args: []string{"-x", dir}})
 		switch {
@@ -90,8 +94,14 @@ func (r *run) bigDirs(ctx context.Context) bool {
 		done = r.duSummary(ctx, []string{"-x", duBytes, "--max-depth=1", dir}, dir, dirsListed)
 	}
 	desktop := r.env.Getenv("DISPLAY") != "" || r.env.Getenv("WAYLAND_DISPLAY") != ""
-	if r.have("baobab") && desktop && r.confirm(ctx, "  Also open baobab (graphical analyser) on "+dir+"?") {
-		done = r.baobab(ctx, dir) && done
+	if desktop {
+		baobab, looked := r.have("baobab")
+		switch {
+		case !looked:
+			done = false
+		case baobab && r.confirm(ctx, "  Also open baobab (graphical analyser) on "+dir+"?"):
+			done = r.baobab(ctx, dir) && done
+		}
 	}
 	return done
 }
@@ -251,7 +261,11 @@ func (r *run) oldKernels(ctx context.Context) bool {
 // journal is E21. A usage line that could not be read is said and its reason printed; the
 // vacuum is still offered, since a full journal is when the figure is most likely missing.
 func (r *run) journal(ctx context.Context) bool {
-	if !r.have("journalctl") {
+	found, looked := r.have("journalctl")
+	if !looked {
+		return false
+	}
+	if !found {
 		r.errLine("  journalctl is not available.")
 		return true
 	}
@@ -287,7 +301,11 @@ func (r *run) journalUsage(ctx context.Context) string {
 
 // rootReady is E25: sudo's credential, with the reason said first.
 func (r *run) rootReady(ctx context.Context, why string) bool {
-	if !r.have("sudo") {
+	found, looked := r.have("sudo")
+	if !looked {
+		return false
+	}
+	if !found {
 		r.errLine("  This action needs root through sudo, and sudo is not installed.")
 		return false
 	}
@@ -315,7 +333,11 @@ func lines(out string) []string {
 
 // flatpak is E23.
 func (r *run) flatpak(ctx context.Context) bool {
-	if !r.have(progFlatpak) {
+	found, looked := r.have(progFlatpak)
+	if !looked {
+		return false
+	}
+	if !found {
 		r.warn("  flatpak is not installed.")
 		return true
 	}
@@ -378,7 +400,11 @@ func (r *run) cache(ctx context.Context) bool {
 // trash is E26. A size that cannot be read ends the action before asking (B3), and the trash,
 // its files or its info directory as a symbolic link is refused (B13).
 func (r *run) trash(ctx context.Context) bool {
-	if r.have("trash-empty") {
+	cli, looked := r.have("trash-empty")
+	if !looked {
+		return false
+	}
+	if cli {
 		return r.trashCLI(ctx)
 	}
 	trash := filepath.Join(r.home, ".local", "share", "Trash")
@@ -468,14 +494,18 @@ func (r *run) sweep(ctx context.Context) bool {
 		return true
 	}
 	steps := []action{{name: namePackages, do: (*run).packages}, {name: nameJournal, do: (*run).journal}}
-	if r.have(progPodman) {
+	done := true
+	podman, looked := r.have(progPodman)
+	done = done && looked
+	if podman {
 		steps = append(steps, action{name: nameContainers, do: (*run).sweepContainers})
 	}
-	if r.have(progFlatpak) {
+	flatpak, looked := r.have(progFlatpak)
+	done = done && looked
+	if flatpak {
 		steps = append(steps, action{name: nameFlatpak, do: (*run).flatpak})
 	}
 	steps = append(steps, action{name: nameTrash, do: (*run).trash})
-	done := true
 	for _, s := range steps {
 		if ctx.Err() != nil {
 			return false

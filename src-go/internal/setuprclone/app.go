@@ -302,8 +302,12 @@ func (r *run) encrypt(ctx context.Context, key string, stdin io.Reader) (string,
 
 // ensureRclone installs rclone through the play when it is not on PATH (E6).
 func (r *run) ensureRclone(ctx context.Context) error {
-	if _, err := r.env.LookPath("rclone"); err == nil {
+	_, err := r.env.LookPath("rclone")
+	if err == nil {
 		return nil
+	}
+	if !errors.Is(err, exec.ErrNotFound) {
+		return r.failf("could not look for rclone: %v", err)
 	}
 	r.warn("rclone not found — running the rclone play to install it")
 	if err := r.play(ctx); err != nil {

@@ -9,15 +9,44 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
+// terminal is the terminal side's candidates for mime and target; a failure ends the test.
+func terminal(t *testing.T, w *world, mime, target string) ([]candidate, bool) {
+	t.Helper()
+	cands, known, err := w.app().newRun().terminalCandidates(mime, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cands, known
+}
+
 // labels is what the terminal side offers for mime with progs installed.
 func labels(t *testing.T, w *world, mime string) ([]string, bool) {
 	t.Helper()
-	cands, known := w.app().newRun().terminalCandidates(mime, "T")
+	cands, known := terminal(t, w, mime, "T")
 	out := make([]string, len(cands))
 	for i, c := range cands {
 		out[i] = c.label
 	}
 	return out, known
+}
+
+// B9: a PATH lookup that fails for a reason other than "not found" is said as a failure, never
+// taken as "not installed" so that a fall-back handler is offered instead.
+func TestFailedHandlerLookupIsNotTakenAsNotInstalled(t *testing.T) {
+	for _, prog := range []string{"less", "nvim", "bat"} {
+		w := newWorld(t)
+		p := w.file("a.txt", "x")
+		w.types("text/plain")
+		w.install("vi")
+		w.lookFails = map[string]bool{prog: true}
+		if code := w.run("-t", "--list", p); code != term.ExitFailure {
+			t.Fatalf("%s: exit %d, stdout %q", prog, code, w.stdout.String())
+		}
+		w.wantStderr("open: could not look for " + prog + ": permission denied\n")
+		if w.stdout.Len() != 0 {
+			t.Fatalf("%s: a list was shown: %q", prog, w.stdout.String())
+		}
+	}
 }
 
 // E11: each type's handlers in order, only the installed ones, file always last.
@@ -67,13 +96,13 @@ func TestEditorResolution(t *testing.T) {
 	w.env["VISUAL"] = "missing-editor --wait"
 	w.env["EDITOR"] = "code -w"
 	w.install("code", "vim")
-	cands, known := w.app().newRun().terminalCandidates("text/plain", "T")
+	cands, known := terminal(t, w, "text/plain", "T")
 	if !known || len(cands) == 0 || cands[0].label != "code -w (edit)" || strings.Join(cands[0].argv, " ") != "code -w T" {
 		t.Fatalf("got %+v", cands)
 	}
 	w = newWorld(t)
 	w.install("nano", "vi")
-	cands, known = w.app().newRun().terminalCandidates("text/plain", "T")
+	cands, known = terminal(t, w, "text/plain", "T")
 	if !known || len(cands) == 0 || cands[0].label != "nano (edit)" {
 		t.Fatalf("got %+v", cands)
 	}
@@ -99,7 +128,7 @@ func TestUnknownTypeGetsTheGenericOffers(t *testing.T) {
 func TestHandlerArgv(t *testing.T) {
 	w := newWorld(t)
 	w.install("ls", "less", "yazi")
-	cands, known := w.app().newRun().terminalCandidates("inode/directory", "my dir; rm -rf ~")
+	cands, known := terminal(t, w, "inode/directory", "my dir; rm -rf ~")
 	if !known || len(cands) < 2 {
 		t.Fatalf("got %+v, %v", cands, known)
 	}
@@ -127,7 +156,7 @@ func TestChafaDrawsSymbolsUnderAMultiplexer(t *testing.T) {
 		w := newWorld(t)
 		maps.Copy(w.env, tc.env)
 		w.install("chafa")
-		cands, known := w.app().newRun().terminalCandidates("image/png", "T")
+		cands, known := terminal(t, w, "image/png", "T")
 		if !known || len(cands) == 0 || strings.Join(cands[0].argv, " ") != tc.want {
 			t.Fatalf("%v: got %+v, want %q", tc.env, cands, tc.want)
 		}

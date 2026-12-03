@@ -41,8 +41,8 @@ func (c *cli) remoteConfig() (string, error) {
 			return "", errFailed
 		}
 	}
-	if !c.onPath("rclone") {
-		return "", c.failErr("rclone not found — run play-rclone.yml first")
+	if err := c.needOnPath("rclone", "rclone not found — run play-rclone.yml first"); err != nil {
+		return "", err
 	}
 	return remote, nil
 }

@@ -171,8 +171,8 @@ func removeIfPresent(path string) error {
 // private keyring removed afterwards. An unverifiable CHECKSUM certifies nothing.
 func (c *cli) verifySigned(ctx context.Context, l *lab, file string) (err error) {
 	key := filepath.Join(c.env.GPGKeyDir, "RPM-GPG-KEY-fedora-"+l.fedora+"-primary")
-	if !readable(key) {
-		return failf("no Fedora %s release key at %s", l.fedora, key)
+	if err = requireFile(key, "no Fedora "+l.fedora+" release key at "+key); err != nil {
+		return err
 	}
 	home, err := os.MkdirTemp(c.env.TempDir, "vmtest-gnupg.*")
 	if err != nil {

@@ -349,6 +349,18 @@ func TestFailedLookupsAreNotSaidAsNotInstalled(t *testing.T) {
 	w.wantErr("could not look for rclone after the rclone play: permission denied")
 }
 
+// E6: a first lookup of rclone that fails for another reason is not "rclone is absent", so the
+// install play does not run.
+func TestFailedFirstRcloneLookupDoesNotRunThePlay(t *testing.T) {
+	w := newWorld(t)
+	w.lookFails = map[string]bool{"rclone": true}
+	w.wantCode(w.run(), term.ExitFailure)
+	w.wantErr("could not look for rclone: permission denied")
+	if got := w.fg.names(); len(got) != 0 {
+		t.Errorf("the play ran after a failed lookup: %v", got)
+	}
+}
+
 // E6.
 func TestInstallsRcloneThroughThePlay(t *testing.T) {
 	w := newWorld(t)

@@ -233,10 +233,18 @@ func (r *report) loadedDriver(f *facts) {
 	}
 }
 
+// lookFailed is what a tool says when its PATH lookup failed other than "not found": the tool
+// was not looked for properly, which is not the same as it being absent.
+func lookFailed(prog string, err error) string {
+	return prog + ": Could not look for it (" + err.Error() + ")"
+}
+
 // driver is E14.
 func (r *report) driver(f *facts) {
 	r.section("4. DRIVER FUNCTIONALITY")
 	switch {
+	case f.lookErr["nvidia-smi"] != nil:
+		r.bad(lookFailed("nvidia-smi", f.lookErr["nvidia-smi"]))
 	case !f.smiPresent:
 		r.bad("nvidia-smi: Command not found")
 	case f.smi.ok():
@@ -259,6 +267,8 @@ func (r *report) driver(f *facts) {
 func (r *report) openGL(f *facts) {
 	r.section("5. OPENGL STATUS")
 	switch {
+	case f.lookErr["glxinfo"] != nil:
+		r.warn(lookFailed("glxinfo", f.lookErr["glxinfo"]))
 	case !f.glxPresent:
 		r.warn("glxinfo: Not available (mesa-demos, installed by play-nvidia.yml)")
 	case !f.glx.ok():
@@ -285,6 +295,8 @@ func (r *report) openGL(f *facts) {
 func (r *report) vulkan(f *facts) {
 	r.section("6. VULKAN STATUS")
 	switch {
+	case f.lookErr["vulkaninfo"] != nil:
+		r.warn(lookFailed("vulkaninfo", f.lookErr["vulkaninfo"]))
 	case !f.vkPresent && f.pkg("vulkan-loader").state == yes:
 		r.bad("vulkaninfo: Not available (install vulkan-tools, by play-nvidia.yml)")
 	case !f.vkPresent && f.pkg("vulkan-loader").state == unknown:
@@ -331,6 +343,10 @@ func (r *report) video(f *facts) {
 		r.detail("Run: ansible-playbook " + play)
 	case unknown:
 		r.warn("libva-nvidia-driver: could not query rpm (section 2)")
+	}
+	if err := f.lookErr["vainfo"]; err != nil {
+		r.warn(lookFailed("vainfo", err))
+		return
 	}
 	if !f.vaPresent {
 		r.warn("vainfo: Not available (libva-utils, installed by play-nvidia.yml)")

@@ -3,7 +3,9 @@ package ccylaunch
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -455,12 +457,26 @@ func TestTokenUsageErrors(t *testing.T) {
 	look := r.front.LookPath
 	r.front.LookPath = func(name string) (string, error) {
 		if name == "curl" {
-			return "", os.ErrNotExist
+			return "", exec.ErrNotFound
 		}
 		return look(name)
 	}
 	r.answered(t, term.ExitFailure)
 	if want := "ccy --token-usage: needs curl (run play-claude-yolo.yml)\n"; r.stderr.String() != want || r.stdout.Len() != 0 {
+		t.Fatalf("stdout %q stderr %q", r.stdout, r.stderr)
+	}
+
+	// A lookup that fails for another reason is a failure to look, not a missing curl.
+	r = usageRun(t, []string{"work.2030-06-01.token"}, "200", usageHeaders)
+	look = r.front.LookPath
+	r.front.LookPath = func(name string) (string, error) {
+		if name == "curl" {
+			return "", &fs.PathError{Op: "stat", Path: "/opt/bin/curl", Err: fs.ErrPermission}
+		}
+		return look(name)
+	}
+	r.answered(t, term.ExitFailure)
+	if want := "ccy --token-usage: could not look for curl: stat /opt/bin/curl: permission denied\n"; r.stderr.String() != want || r.stdout.Len() != 0 {
 		t.Fatalf("stdout %q stderr %q", r.stdout, r.stderr)
 	}
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -183,11 +184,12 @@ func (r *usageReport) prepare() string {
 	r.today = r.now.Format(time.DateOnly)
 	r.dir = r.f.tokenDir()
 	r.cacheDir = filepath.Dir(r.dir) + "/usage-cache"
+	curl := r.f.curlProblem()
 	switch {
 	case s.off:
 		r.err = "usage reading is turned off (CCY_TOKEN_USAGE=0)"
-	case !r.f.found(usageCurl):
-		r.err = "needs curl (run play-claude-yolo.yml)"
+	case curl != "":
+		r.err = curl
 	default:
 		there, err := isDir(r.dir)
 		if err != nil {
@@ -207,9 +209,18 @@ func (r *usageReport) prepare() string {
 	return r.checkFetch()
 }
 
-func (f Front) found(tool string) bool {
-	_, err := f.LookPath(tool)
-	return err == nil
+// curlProblem is why the usage reading cannot use curl, or "": it is not on PATH, or the lookup
+// itself failed (a PATH entry that cannot be looked at), which is a different fact.
+func (f Front) curlProblem() string {
+	_, err := f.LookPath(usageCurl)
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, exec.ErrNotFound):
+		return "needs curl (run play-claude-yolo.yml)"
+	default:
+		return fmt.Sprintf("could not look for %s: %v", usageCurl, err)
+	}
 }
 
 // isDir is whether path is a directory. A path that is not there is false; one that cannot be
