@@ -303,8 +303,9 @@ func TestQX1APageFailingTransientlyTwiceIsTriedAgainWithThePagesKept(t *testing.
 // which the engine wrote the part that fits (writeFitting, here the fake's writePart), keeps the
 // flood slots that part's judging took (commitWritten), and the page tried again judges the rest
 // after them. A human's posts past recv_per_sender_minute in the questions room, ten more than the
-// limit, five written by the refused page: each post is pending once, and exactly the ten past the
-// limit are counted and logged over it, as one judging of the whole page counts them.
+// limit, five written by the refused page: each post ends pending, and exactly the ten past the
+// limit are counted and logged over it, as one judging of the whole page counts them. (The fake
+// store keeps an item once, so this holds the flood slots, not against a duplicate write.)
 func TestQX1APagePartlyWrittenKeepsItsFloodSlots(t *testing.T) {
 	w := newWorld(t)
 	w.asCoordinator()
