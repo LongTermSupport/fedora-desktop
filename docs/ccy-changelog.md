@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.572 — container 2.84.572
+
+- The coordinator skill's generic rules (3.124.570 and 3.124.571 below, issue 505) and F44's
+  3.124.551 (image 2.84.551) in one image: everything both carried, nothing else changed.
+
 ## 3.124.571 — container 2.84.571
 
 - Review fixes to 3.124.570 below: the guard sentence of the branch clean-up rule kept, the
@@ -31,6 +36,19 @@ Two version numbers move independently — see
   To stay within the skill's size cap, wording that restated another rule was shortened: the
   reply rule in section 2 now points at section 3, section 12 points at section 8, and the
   closing "close threads when they are done" in section 6 is left to its Close bullet.
+
+## 3.124.551 — container 2.84.551
+
+- Two or more LXC seats of one team and role placed for one checkout are told apart in words,
+  never by seat number (Plan 00269 Task 4.1): at a terminal `teamchat seat handle` and
+  `teamchat guest remove --checkout` offer a menu of the seats as the launch chooser shows them
+  (role, when it last ran, its conversation's first prompt, and when it was placed); in a pipe
+  `--newest` or `--oldest` takes the one placed last or first; with neither and no terminal the
+  refusal lists the seats and names both ways. `guest remove` takes `--checkout` (with `--role`,
+  `--newest`, `--oldest`) in place of `--key`, which only the host's play gives. The menu marks
+  the oldest and newest seat, so it says which word the renewal pipe needs.
+- A numbered-line question with no width set draws its heading on one line, as documented; it
+  was wrapped two cells wide (`ccy-teams`, the ccy build lock's question, `histclean`).
 
 ## 3.124.541 — container 2.84.540
 

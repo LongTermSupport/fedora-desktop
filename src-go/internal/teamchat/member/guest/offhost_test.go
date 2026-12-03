@@ -97,7 +97,7 @@ func TestHandleOffHostNamesThePlacedSeat(t *testing.T) {
 	w := newWorld(t)
 	_, err := w.placeOffHost(offHostCheckout, w.issued(w.lxcBundle("2"), seat.KindToken, "syt_tok~1"))
 	check(t, err)
-	h, err := HandleOffHost(w.home, w.team, offHostCheckout, "")
+	h, err := HandleOffHost(w.home, w.team, offHostCheckout, Pick{})
 	check(t, err)
 	if h.String() != "thing.2+site.lxc" {
 		t.Fatalf("handle %s", h)
@@ -142,7 +142,7 @@ func TestHandleOffHostReadsTheNewestRoster(t *testing.T) {
 	}
 	w.cacheRosterAt("2", 3, map[string]string{"2": proto.RoleCoordinator, "5": proto.RoleWorker})
 	w.cacheRosterAt("5", 4, map[string]string{"2": proto.RoleWorker, "5": proto.RoleCoordinator})
-	h, err := HandleOffHost(w.home, w.team, offHostCheckout, proto.RoleCoordinator)
+	h, err := HandleOffHost(w.home, w.team, offHostCheckout, Pick{Role: proto.RoleCoordinator})
 	check(t, err)
 	if h.String() != "thing.5+site.lxc" {
 		t.Fatalf("the coordinator after the handover: %s", h)
@@ -153,10 +153,10 @@ func TestHandleOffHostReadsTheNewestRoster(t *testing.T) {
 	l, err := paths.LXCLayout(one.home.Root.Path(), paths.GuestRuntimeDir(seatKey(t, 2)), seatKey(t, 2))
 	check(t, err)
 	check(t, state.Write(one.home.Root, l.Seat(one.team).RosterCache(), state.RosterCache{Rev: 3, Content: []byte(`{"v":9}`)}))
-	if h, err := HandleOffHost(one.home, one.team, offHostCheckout, ""); err != nil || h.String() != "thing.2+site.lxc" {
+	if h, err := HandleOffHost(one.home, one.team, offHostCheckout, Pick{}); err != nil || h.String() != "thing.2+site.lxc" {
 		t.Fatalf("one seat with a bad cache: %s %v", h, err)
 	}
-	if _, err := HandleOffHost(one.home, one.team, offHostCheckout, proto.RoleWorker); err == nil {
+	if _, err := HandleOffHost(one.home, one.team, offHostCheckout, Pick{Role: proto.RoleWorker}); err == nil {
 		t.Fatal("a bad cache gave the seat a role")
 	}
 }
@@ -174,13 +174,13 @@ func TestHandleOffHostChoosesByRole(t *testing.T) {
 	for n := range roles {
 		w.cacheRoster(n, roles)
 	}
-	h, err := HandleOffHost(w.home, w.team, offHostCheckout, proto.RoleCoordinator)
+	h, err := HandleOffHost(w.home, w.team, offHostCheckout, Pick{Role: proto.RoleCoordinator})
 	check(t, err)
 	if h.String() != "thing.5+site.lxc" {
 		t.Fatalf("the coordinator's handle: %s", h)
 	}
 	for role, code := range map[string]string{"": exits.CodeAmbiguousMember, proto.RoleWorker: exits.CodeAmbiguousMember, proto.RoleProbe: exits.CodeUsage, "chef": exits.CodeUsage} {
-		_, err := HandleOffHost(w.home, w.team, offHostCheckout, role)
+		_, err := HandleOffHost(w.home, w.team, offHostCheckout, Pick{Role: role})
 		e, ok := errors.AsType[*exits.Error](err)
 		if !ok || e.Code != code {
 			t.Errorf("role %q: %v, want %s", role, err, code)
@@ -196,7 +196,7 @@ func TestHandleOffHostChoosesByRole(t *testing.T) {
 		_, err := fresh.placeOffHost(offHostCheckout, fresh.issued(fresh.lxcBundle(n), seat.KindToken, "syt_tok~1"))
 		check(t, err)
 	}
-	_, err = HandleOffHost(fresh.home, fresh.team, offHostCheckout, proto.RoleCoordinator)
+	_, err = HandleOffHost(fresh.home, fresh.team, offHostCheckout, Pick{Role: proto.RoleCoordinator})
 	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeNotFound || !strings.Contains(err.Error(), "2 seats whose role is not known yet") {
 		t.Errorf("seats with no roster yet: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestHandleOffHostChoosesByRole(t *testing.T) {
 // take is usage: each refused, with nothing placed.
 func TestHandleOffHostRefuses(t *testing.T) {
 	none := newWorld(t)
-	_, err := HandleOffHost(none.home, none.team, offHostCheckout, "")
+	_, err := HandleOffHost(none.home, none.team, offHostCheckout, Pick{})
 	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeNotFound {
 		t.Errorf("none placed: %v", err)
 	}
@@ -215,18 +215,18 @@ func TestHandleOffHostRefuses(t *testing.T) {
 		_, err := two.placeOffHost(offHostCheckout, two.issued(two.lxcBundle(n), seat.KindToken, "syt_tok~1"))
 		check(t, err)
 	}
-	_, err = HandleOffHost(two.home, two.team, offHostCheckout, "")
+	_, err = HandleOffHost(two.home, two.team, offHostCheckout, Pick{})
 	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeAmbiguousMember {
 		t.Errorf("two placed: %v", err)
 	}
-	_, err = HandleOffHost(two.home, two.team, "thing", "")
+	_, err = HandleOffHost(two.home, two.team, "thing", Pick{})
 	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeUsage {
 		t.Errorf("a relative checkout: %v", err)
 	}
 	other := newWorld(t)
 	_, err = other.placeOffHost("/srv/checkouts/other", other.issued(other.lxcBundle("2"), seat.KindToken, "syt_tok~1"))
 	check(t, err)
-	_, err = HandleOffHost(other.home, other.team, offHostCheckout, "")
+	_, err = HandleOffHost(other.home, other.team, offHostCheckout, Pick{})
 	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeNotFound {
 		t.Errorf("another checkout's seat: %v", err)
 	}

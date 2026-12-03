@@ -31,18 +31,26 @@ func Dir(prefix, dir, configHome string) (string, error) {
 	case "ccy":
 		return dir + "/.claude/ccy/projects/-workspace", nil
 	case "cc":
-		var b strings.Builder
-		for _, u := range utf16.Encode([]rune(dir)) {
-			if u < 0x80 && isAlnum(byte(u)) {
-				b.WriteByte(byte(u))
-			} else {
-				b.WriteByte('-')
-			}
-		}
-		return configHome + "/projects/" + b.String(), nil
+		return ClaudeDir(dir, configHome), nil
 	default:
 		return "", fmt.Errorf("no transcript directory is known for launcher '%s'", prefix)
 	}
+}
+
+// ClaudeDir is where Claude Code keeps the transcripts of a session it runs in dir with its
+// configuration at configHome: the directory named for dir with every UTF-16 code unit that is not
+// a letter or digit made a '-', as Claude does. It is cc's directory, and an LXC seat's, whose
+// Claude Code runs with no launcher between.
+func ClaudeDir(dir, configHome string) string {
+	var b strings.Builder
+	for _, u := range utf16.Encode([]rune(dir)) {
+		if u < 0x80 && isAlnum(byte(u)) {
+			b.WriteByte(byte(u))
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	return configHome + "/projects/" + b.String()
 }
 
 func isAlnum(c byte) bool {

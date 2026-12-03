@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
@@ -12,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/lock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
 
 // identify is GU1's check of the caller against --user, with the user's home opened as the
@@ -155,7 +158,16 @@ func runMembership(e Env, inv Invocation) term.ExitCode {
 	})
 }
 
+// runGuestRemove is `guest remove`: the seat named by the host play's --key (GU5), or, for a
+// person in a container on another host, the LXC seat of the team placed for --checkout, chosen
+// among several as `seat handle` chooses (Plan 00269 Task 4.1), the caller identified off-host.
 func runGuestRemove(e Env, inv Invocation) term.ExitCode {
+	if inv.Has(flagCheckout) {
+		return removeByCheckout(e, inv)
+	}
+	if inv.Has(flagRole) || inv.Has(flagNewest) || inv.Has(flagOldest) {
+		return guest.Finish(e.Stderr, guest.OpRemove, usage(msgRemovePick))
+	}
 	return asSeat(e, inv, guest.OpRemove, func(id *guest.Identity, k paths.SeatKey, out *guest.Output) error {
 		if inv.Team == nil {
 			return usage(msgGuestTeam)
@@ -164,10 +176,30 @@ func runGuestRemove(e Env, inv Invocation) term.ExitCode {
 	})
 }
 
+func removeByCheckout(e Env, inv Invocation) term.ExitCode {
+	checkout, given := inv.Flag(flagCheckout)
+	if !given || inv.Team == nil {
+		return guest.Finish(e.Stderr, guest.OpRemove, usage(msgGuestTeam))
+	}
+	p, err := seatPick(e, inv, verbGuestRemove)
+	if err != nil {
+		return guest.Finish(e.Stderr, guest.OpRemove, err)
+	}
+	id, err := identifyOffHost(inv)
+	if err != nil {
+		return guest.Finish(e.Stderr, guest.OpRemove, err)
+	}
+	k, err := guest.KeyOffHost(id, *inv.Team, checkout, p)
+	if err == nil {
+		err = guest.Remove(context.Background(), id, k, clock(), *inv.Team, guest.NewOutput(e.Stdout, guest.OpRemove))
+	}
+	return guest.Finish(e.Stderr, guest.OpRemove, errors.Join(err, id.Close()))
+}
+
 // runPlaceLXC is `seat place-lxc --user U --checkout DIR` (issue 425 A1): guest.PlaceOffHost as
 // the identified caller; stdout the seat key alone, the payload a launcher's --key takes.
 func runPlaceLXC(e Env, inv Invocation) term.ExitCode {
-	checkout, given := inv.Flag("checkout")
+	checkout, given := inv.Flag(flagCheckout)
 	if !given {
 		return exits.Write(e.Stderr, usage(msgPlaceCheckout))
 	}
@@ -185,23 +217,23 @@ func runPlaceLXC(e Env, inv Invocation) term.ExitCode {
 	return term.ExitOK
 }
 
-// runSeatHandle is `seat handle --user U --team T --checkout DIR [--role R]` (Plan 00269
-// decision 4.1-a): guest.HandleOffHost as the identified caller; stdout the handle alone, the
-// reissue pipe's --handle.
+// runSeatHandle is `seat handle --user U --team T --checkout DIR [--role R] [--newest|--oldest]`
+// (Plan 00269 decision 4.1-a, Task 4.1): guest.HandleOffHost as the identified caller; stdout the
+// handle alone, the reissue pipe's --handle.
 func runSeatHandle(e Env, inv Invocation) term.ExitCode {
-	checkout, given := inv.Flag("checkout")
+	checkout, given := inv.Flag(flagCheckout)
 	if !given || inv.Team == nil {
 		return exits.Write(e.Stderr, usage(msgSeatHandle))
+	}
+	p, err := seatPick(e, inv, verbSeatHandle)
+	if err != nil {
+		return exits.Write(e.Stderr, err)
 	}
 	id, err := identifyOffHost(inv)
 	if err != nil {
 		return exits.Write(e.Stderr, err)
 	}
-	role, chosen := inv.Flag("role")
-	if !chosen {
-		role = ""
-	}
-	h, err := guest.HandleOffHost(id, *inv.Team, checkout, role)
+	h, err := guest.HandleOffHost(id, *inv.Team, checkout, p)
 	if err = errors.Join(err, id.Close()); err != nil {
 		return exits.Write(e.Stderr, err)
 	}
@@ -211,7 +243,59 @@ func runSeatHandle(e Env, inv Invocation) term.ExitCode {
 	return term.ExitOK
 }
 
-const msgSeatHandle exits.Template = "teamchat seat handle takes --user U, --team T and --checkout DIR"
+const (
+	msgSeatHandle exits.Template = "teamchat seat handle takes --user U, --team T and --checkout DIR"
+	msgPickOrder  exits.Template = "teamchat {} takes --newest or --oldest, not both"
+	msgRemovePick exits.Template = "teamchat guest remove takes --role, --newest and --oldest with --checkout only: --key names one seat"
+)
+
+// envClaudeConfig is where Claude Code keeps its configuration and transcripts when it is set.
+const envClaudeConfig = "CLAUDE_CONFIG_DIR"
+
+// seatPick is the guest.Pick of verb's flags: --role, --newest or --oldest (one, not both), and,
+// when stdin is a terminal, a menu of the seats on stderr, answered on stdin; stdout stays the
+// payload.
+func seatPick(e Env, inv Invocation, verb string) (guest.Pick, error) {
+	newest, oldest := inv.Has(flagNewest), inv.Has(flagOldest)
+	if newest && oldest {
+		return guest.Pick{}, usage(msgPickOrder, exits.Words(verb))
+	}
+	p := guest.Pick{Verb: verb, NowMS: clock().Now().UnixMilli()}
+	if role, given := inv.Flag(flagRole); given {
+		p.Role = role
+	}
+	switch {
+	case newest:
+		p.Order = guest.OrderNewest
+	case oldest:
+		p.Order = guest.OrderOldest
+	}
+	if e.Getenv != nil {
+		if dir := e.Getenv(envClaudeConfig); filepath.IsAbs(dir) && filepath.Clean(dir) == dir {
+			p.ClaudeHome = dir
+		}
+	}
+	if e.IsTerminal != nil && e.IsTerminal(e.Stdin) {
+		p.Choose = func(rows []string) (int, error) { return chooseSeat(e, verb, rows) }
+	}
+	return p, nil
+}
+
+// chooseSeat asks which of rows at the terminal, a numbered menu on stderr: the number is the
+// menu's key, never a seat number.
+func chooseSeat(e Env, verb string, rows []string) (int, error) {
+	lines := &ui.Lines{In: e.Stdin, Out: e.Stderr, Prog: "teamchat", Err: e.Stderr, Clock: e.Clock, IsTerminal: e.IsTerminal}
+	choices := make([]ui.Choice, len(rows))
+	for i, r := range rows {
+		choices[i] = ui.Choice{Key: strconv.Itoa(i + 1), Label: r}
+	}
+	key, err := lines.Choose(context.Background(), ui.Here("teamchat", verb, "which LXC seat"), "Seat", choices)
+	if err = errors.Join(err, lines.Close()); err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(key)
+	return n - 1, err
+}
 
 func runSetAside(e Env, inv Invocation) term.ExitCode {
 	dir, given := inv.Flag("state")

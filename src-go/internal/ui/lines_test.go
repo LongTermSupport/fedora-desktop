@@ -366,3 +366,19 @@ func TestCloseWaitsForACancelledRead(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Width zero is no limit, as Lines says: the heading is drawn whole on one line, never wrapped to
+// a column or two (the class "a zero width wraps the heading to two cells", which a caller that
+// leaves Width unset met; every Lines question draws through the one heading call).
+func TestAZeroWidthDoesNotWrapTheHeading(t *testing.T) {
+	var out bytes.Buffer
+	l := &Lines{In: strings.NewReader("1\n"), Out: &out}
+	h := Here("teamchat", "seat handle", "which LXC seat of the team placed for this checkout")
+	if _, err := l.Choose(t.Context(), h, "Seat", []Choice{{Key: "1", Label: "A free seat of alpha"}}); err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := strings.Cut(out.String(), "\n")
+	if first != "teamchat › seat handle › which LXC seat of the team placed for this checkout" {
+		t.Fatalf("the heading's first line: %q (all: %q)", first, out.String())
+	}
+}

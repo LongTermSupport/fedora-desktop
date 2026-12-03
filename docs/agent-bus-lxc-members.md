@@ -565,10 +565,29 @@ whole pipe (`pipefail`, in a subshell so your shell keeps its options):
 (set -o pipefail && handle=$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team <team> --checkout <checkout>) && ssh <bus> "sudo -S -p '' teamchat-admin member reissue --team <team> --handle $handle --credential token" | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>)
 ```
 
-With several seats of the team placed for one checkout, `seat handle` refuses and says their
-roles; add `--role coordinator` or `--role worker` to its call to choose one in words. A seat's
-role is known once its session has run. Two seats with the same role cannot yet be told apart
-here without a seat number; that case is open (Plan 00269 Task 4.1).
+With several seats of the team placed for one checkout, `seat handle` needs telling which, in
+words, never by seat number:
+
+- `--role coordinator` or `--role worker` narrows them to one role (a seat's role is known once
+  its session has run);
+- `--newest` or `--oldest` takes the seat placed last or first: this is how the renewal pipe
+  above chooses, since it has no terminal (a renewal counts as a placing, so the seat just
+  renewed is then the newest);
+- run on its own at a terminal (`ssh -t <agent-user>@<container> teamchat seat handle ...`) with
+  neither, it shows a menu of the seats as the launch chooser shows them: role, when it last
+  ran, its conversation's first prompt (read from the agent user's `~/.claude`, or
+  `CLAUDE_CONFIG_DIR`) and when it was placed, the first and last marked the oldest and the
+  newest. That tells you which of `--oldest` or `--newest` to give the pipe; the menu itself
+  cannot feed the pipe, because over `ssh -t` the menu and the handle share one terminal;
+- with neither and no terminal it refuses, listing the seats in those words and naming both
+  ways.
+
+To take a seat out of the container, `teamchat guest remove --user <agent-user> --team <team>
+--checkout <checkout>` chooses the seat the same way (at a terminal, its menu is the whole
+choice) and removes its files; the seat must not be running. It removes only the container's
+files: the member stays on the team, holding its credential, until it is retired on the
+homeserver host (`teamchat-admin member retire`, its handle from `seat handle`, chosen the same
+way, before the files go).
 
 `team rotate-ca` lists such a seat's handle among those placed again by hand, and names this
 pipe for it.
