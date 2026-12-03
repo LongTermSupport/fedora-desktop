@@ -555,11 +555,18 @@ seats are given. `seat place-lxc` places the seat as the play would place it and
 seat key on stdout; start the session with the line above and that key. A lost or exposed
 token, or a team CA rotation, is fixed with the same pipe with `member reissue` in place of
 `member add`, its handle supplied by the container itself (`teamchat seat handle` prints the
-handle of the seat placed there for the checkout), so none is typed; the key stays the same:
+handle of the seat placed there for the checkout), so none is typed; the key stays the same.
+The pipe fails fast: if `seat handle` fails, nothing is reissued, and a failed reissue fails the
+whole pipe (`pipefail`, in a subshell so your shell keeps its options):
 
 ```bash
-ssh <bus> sudo -S -p '' teamchat-admin member reissue --team <team> --handle "$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team <team> --checkout <checkout>)" --credential token | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>
+(set -o pipefail && handle=$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team <team> --checkout <checkout>) && ssh <bus> sudo -S -p '' teamchat-admin member reissue --team <team> --handle "$handle" --credential token | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>)
 ```
+
+With several seats of the team placed for one checkout, `seat handle` refuses and says their
+roles; add `--role coordinator` or `--role worker` to its call to choose one in words. A seat's
+role is known once its session has run; two seats with the same role still cannot be told
+apart, so remove the extra one with `teamchat guest remove`.
 
 `team rotate-ca` lists such a seat's handle among those placed again by hand, and names this
 pipe for it.

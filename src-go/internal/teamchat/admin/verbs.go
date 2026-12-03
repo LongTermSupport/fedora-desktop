@@ -348,6 +348,20 @@ func flagArg(name, v string) (proto.Value, error) {
 		if v != apply.CredPassword && v != apply.CredToken {
 			return proto.Value{}, usagef("--credential is password or token")
 		}
+	case keyHandle:
+		return handleArg(v)
+	}
+	return proto.Str(v), nil
+}
+
+// handleArg is --handle, a member's handle. An empty one is what `--handle "$(...)"` gives when
+// the command that names the seat failed, so it is refused saying so, before any team is read.
+func handleArg(v string) (proto.Value, error) {
+	if v == "" {
+		return proto.Value{}, usagef("--handle is empty: the command that names the seat (teamchat seat handle) failed or printed nothing; nothing is reissued")
+	}
+	if h, ok := proto.ParseHandle(v); !ok || h.String() != v {
+		return proto.Value{}, usagef("--handle %q is not a member handle", v)
 	}
 	return proto.Str(v), nil
 }

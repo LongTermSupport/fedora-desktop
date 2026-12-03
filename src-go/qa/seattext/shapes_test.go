@@ -24,6 +24,7 @@ func TestFindingNamesEachShape(t *testing.T) {
 		{`member reissue --team <team> --handle "<handle>" --credential token`, nil, false, FindingRepair},
 		{"member reissue --handle '" + Value + "'", []string{"h"}, false, FindingRepair},
 		{`member reissue --team <team> --handle "$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team <team> --checkout <checkout>)" --credential token`, nil, false, ""},
+		{`(set -o pipefail && handle=$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team <team> --checkout <checkout>) && ssh <bus> member reissue --team <team> --handle "$handle" --credential token)`, nil, false, ""},
 		{"member add --team <team> --prefix <repo>+<site>.lxc --seat <n> --kind lxc", nil, false, FindingRepair},
 		{"member add --seat 3 --kind lxc", nil, false, FindingRepair},
 		{"member add --seat=" + Value, []string{"n"}, false, FindingRepair},

@@ -140,6 +140,7 @@ var (
 	checkRoom      = &checker{oneOf(historyRooms...), "--{} is main or questions"}
 	checkAnswer    = &checker{proto.IsAnswerVerb, "--{} is one of ack, nack, done, blocked"}
 	checkBranch    = &checker{proto.ValidBranch, "--{} takes a branch name"}
+	checkRole      = &checker{oneOf(proto.RoleCoordinator, proto.RoleWorker, proto.RoleProbe), "--{} is coordinator, worker or probe"}
 	checkEvent     = &checker{proto.ValidEventID, "<{}> is an event id: $ and 43 characters"}
 	checkEventFlag = &checker{proto.ValidEventID, "--{} takes an event id: $ and 43 characters"}
 	checkQ         = &checker{proto.ValidQuestion, "<{}> is a question as Q<n>, such as Q4"}
@@ -342,8 +343,8 @@ var table = []Verb{
 	},
 	{
 		Name:  verbSeatHandle,
-		Flags: []Flag{userFlag, required(teamFlag), {Name: "checkout", Value: valueDir, Required: true, check: checkDir}},
-		Does:  "prints the handle of the LXC seat of the team that seat place-lxc placed for the checkout, for the reissue pipe's --handle, so no person types it",
+		Flags: []Flag{userFlag, required(teamFlag), {Name: "checkout", Value: valueDir, Required: true, check: checkDir}, {Name: "role", Value: "R", check: checkRole}},
+		Does:  "prints the handle of the LXC seat of the team that seat place-lxc placed for the checkout, for the reissue pipe's --handle, so no person types it; with several, --role coordinator or worker chooses one",
 	},
 	{
 		Name:  verbKitAssemble,

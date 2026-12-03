@@ -309,6 +309,13 @@ document. The local-team path uses the same, so the choice has one home on the s
   refusals now name `team apply --team <team>`, which finishes any pending operation; and a new
   shape, `--seat` given a number to type (red on the LXC add pipe), whose pipe now says
   `--seat next`.
+  Part (d), follow-ups of (c)'s reviews: `member reissue` (and return, park, retire) refuses an
+  empty or malformed `--handle` as usage before any team is read; the LXC pipe fails fast (the
+  handle taken first, `pipefail` in a subshell; run in bash with ssh faked); `seat handle --role coordinator|worker` chooses among several seats by the role their roster cache gives them, and
+  every refusal says the seats' roles in words, which closes the open case above but for two
+  seats of the same role. Open: a verb's `--help` exits 64 (or acts) across the Go commands, a
+  defect class larger than one verb; its sweep is in progress (see the journal and the part (d)
+  handoff, [261203-41a-d-handoff.md](subagent-reports/261203-41a-d-handoff.md)).
 - [x] ✅ **Task 4.2**: docs: `docs/agent-bus-cross-network.md` "A member on another machine" names the
   verb first, replaces the password-sudo pipe with `member serve` and gives D1's sudoers rule as the
   serving host's to declare; `served_by` beside the `teamchat_teams` example; `docs/agent-bus.md`'s

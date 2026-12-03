@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.530 — container 2.84.530
+
+- The LXC renewal pipe teamchat prints fails fast: a `teamchat seat handle` that fails stops it
+  before the bus is asked, and a failed reissue fails the whole pipe (Plan 00269 decision 4.1-a,
+  part (d)).
+- `teamchat seat handle --role coordinator|worker` chooses among several LXC seats of a team
+  placed for one checkout by role, in words; its refusals say the seats' roles, never a seat.
+
 ## 3.124.501 — container 2.84.501
 
 - The LXC renewal pipe teamchat prints passes `teamchat seat handle` its required `--user`, so

@@ -3,11 +3,14 @@ package guest
 import (
 	"bytes"
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 )
 
@@ -94,10 +97,72 @@ func TestHandleOffHostNamesThePlacedSeat(t *testing.T) {
 	w := newWorld(t)
 	_, err := w.placeOffHost(offHostCheckout, w.issued(w.lxcBundle("2"), seat.KindToken, "syt_tok~1"))
 	check(t, err)
-	h, err := HandleOffHost(w.home, w.team, offHostCheckout)
+	h, err := HandleOffHost(w.home, w.team, offHostCheckout, "")
 	check(t, err)
 	if h.String() != "thing.2+site.lxc" {
 		t.Fatalf("handle %s", h)
+	}
+}
+
+// cacheRoster writes the roster cache a running member keeps in the LXC seat seatPart of the
+// checkout, naming each of roles' seat parts with its role.
+func (w *world) cacheRoster(seatPart string, roles map[string]string) {
+	w.t.Helper()
+	n, err := strconv.Atoi(seatPart)
+	check(w.t, err)
+	members := map[string]proto.RosterMember{}
+	for part, role := range roles {
+		members[w.lxcBundle(part).UserID] = proto.RosterMember{Role: role, HumanText: true}
+	}
+	server := paths.ServerName(w.team)
+	r := proto.Roster{
+		Team: w.team.String(), Name: "Operations", Rev: 3, Humans: []string{"@alice:" + server}, Members: members,
+		Rooms: proto.SideRooms{Questions: "!" + strings.Repeat("q", 43), Reports: "!" + strings.Repeat("r", 43)},
+		Forge: proto.Forge{Kind: proto.ForgeGitHub, Org: "example-org"}, Limits: proto.DefaultLimits(),
+	}
+	l, err := paths.LXCLayout(w.home.Root.Path(), paths.GuestRuntimeDir(seatKey(w.t, n)), seatKey(w.t, n))
+	check(w.t, err)
+	check(w.t, state.Write(w.home.Root, l.Seat(w.team).RosterCache(), state.RosterCache{Rev: 3, Content: r.Encode().Compact()}))
+}
+
+// Plan 00269 decision 4.1-a (d): with several LXC seats of a team placed for the checkout, the
+// caller names the one to renew by its role, in words (R90), as the roster the running seats
+// keep says; a role that names no seat or several is refused, saying each seat's role.
+func TestHandleOffHostChoosesByRole(t *testing.T) {
+	w := newWorld(t)
+	for _, n := range []string{"2", "5", "7"} {
+		_, err := w.placeOffHost(offHostCheckout, w.issued(w.lxcBundle(n), seat.KindToken, "syt_tok~1"))
+		check(t, err)
+	}
+	roles := map[string]string{"2": proto.RoleWorker, "5": proto.RoleCoordinator, "7": proto.RoleWorker}
+	for n := range roles {
+		w.cacheRoster(n, roles)
+	}
+	h, err := HandleOffHost(w.home, w.team, offHostCheckout, proto.RoleCoordinator)
+	check(t, err)
+	if h.String() != "thing.5+site.lxc" {
+		t.Fatalf("the coordinator's handle: %s", h)
+	}
+	for role, code := range map[string]string{"": exits.CodeAmbiguousMember, proto.RoleWorker: exits.CodeAmbiguousMember, proto.RoleProbe: exits.CodeNotFound, "chef": exits.CodeUsage} {
+		_, err := HandleOffHost(w.home, w.team, offHostCheckout, role)
+		e, ok := errors.AsType[*exits.Error](err)
+		if !ok || e.Code != code {
+			t.Errorf("role %q: %v, want %s", role, err, code)
+			continue
+		}
+		if code != exits.CodeUsage && (!strings.Contains(err.Error(), "coordinator") || !strings.Contains(err.Error(), "2 workers") || strings.Contains(err.Error(), "thing.")) {
+			t.Errorf("role %q: the refusal does not say the seats' roles in words: %v", role, err)
+		}
+	}
+	// Seats whose sessions never ran have no roster: their roles are unknown, so none is chosen.
+	fresh := newWorld(t)
+	for _, n := range []string{"2", "5"} {
+		_, err := fresh.placeOffHost(offHostCheckout, fresh.issued(fresh.lxcBundle(n), seat.KindToken, "syt_tok~1"))
+		check(t, err)
+	}
+	_, err = HandleOffHost(fresh.home, fresh.team, offHostCheckout, proto.RoleCoordinator)
+	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeNotFound || !strings.Contains(err.Error(), "2 seats whose role is not known yet") {
+		t.Errorf("seats with no roster yet: %v", err)
 	}
 }
 
@@ -105,7 +170,7 @@ func TestHandleOffHostNamesThePlacedSeat(t *testing.T) {
 // take is usage: each refused, with nothing placed.
 func TestHandleOffHostRefuses(t *testing.T) {
 	none := newWorld(t)
-	_, err := HandleOffHost(none.home, none.team, offHostCheckout)
+	_, err := HandleOffHost(none.home, none.team, offHostCheckout, "")
 	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeNotFound {
 		t.Errorf("none placed: %v", err)
 	}
@@ -114,18 +179,18 @@ func TestHandleOffHostRefuses(t *testing.T) {
 		_, err := two.placeOffHost(offHostCheckout, two.issued(two.lxcBundle(n), seat.KindToken, "syt_tok~1"))
 		check(t, err)
 	}
-	_, err = HandleOffHost(two.home, two.team, offHostCheckout)
+	_, err = HandleOffHost(two.home, two.team, offHostCheckout, "")
 	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeAmbiguousMember {
 		t.Errorf("two placed: %v", err)
 	}
-	_, err = HandleOffHost(two.home, two.team, "thing")
+	_, err = HandleOffHost(two.home, two.team, "thing", "")
 	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeUsage {
 		t.Errorf("a relative checkout: %v", err)
 	}
 	other := newWorld(t)
 	_, err = other.placeOffHost("/srv/checkouts/other", other.issued(other.lxcBundle("2"), seat.KindToken, "syt_tok~1"))
 	check(t, err)
-	_, err = HandleOffHost(other.home, other.team, offHostCheckout)
+	_, err = HandleOffHost(other.home, other.team, offHostCheckout, "")
 	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeNotFound {
 		t.Errorf("another checkout's seat: %v", err)
 	}
