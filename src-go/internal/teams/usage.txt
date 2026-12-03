@@ -345,6 +345,15 @@ Usage:
                                    cannot be read, unless --allow-known-team repeats the team
                                    (exit 78); a seat whose link of that team is running, or
                                    whose seat lock cannot be looked at (75)
+  ccy-teams seats forget <team> [--allow-known-team <team>]
+                                   take the free teamchat pool seats of a retired team out of
+                                   the working directory's checkout, so no chooser offers the
+                                   team again: each seat's folder goes to quarantine with its
+                                   credential unlinked, and no server is contacted. One line
+                                   per seat forgotten. Refused: no seat of the team in this
+                                   checkout's pool (78); a team a local source still knows, as
+                                   for abandon, unless --allow-known-team repeats it (78); a
+                                   held seat is kept and said (75): release or abandon it first
   ccy-teams seats conversation <team>[,<team>...] [--set <id>]
                                    print the conversation the seats of the working directory's
                                    checkout resume, the one a plain `ccy --teams <list>` resumes:

@@ -164,6 +164,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
     and re-scanned, 1 Dec. Owed: the host run queued with R79, and the owner's call on one
     journal entry and the history the re-scan found (R84).
 12. R75: `ccy-teams seats forget` and the own-homeserver rule; the owner's Q17 names the teams.
+    `seats forget <team>` built generically on ci/265-medium; the own-homeserver rule (a) and
+    which teams to forget (Q17) are open.
 13. R90 residue (#444): a host seat's conversation is found. Built on ci/265-medium: a host
     session's end records its seats as cc ones, and `SeatRan` reads them from the host's Claude
     home. Left: plain `cc --teams` resuming that conversation by itself.

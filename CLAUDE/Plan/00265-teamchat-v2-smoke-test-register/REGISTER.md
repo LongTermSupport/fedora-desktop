@@ -1692,8 +1692,17 @@ before the move to v2. Filled in as causes are found.
     their Q17.
 - **Severity:** medium. **Issue:** #386 (related). **State:** open. R92 (ccy 3.124.87) since
   leaves out a team whose bus does not answer, so a dead team is no longer offered; a retired
-  team whose bus still answers is. No `seats forget` exists. Next: (a) and (b) above; which
-  teams to retire is the owner's Q17. Plan 00269 links to (b) and does not build it.
+  team whose bus still answers is. Which teams to retire is the owner's Q17 (no answer is
+  recorded in this plan). Plan 00269 links to (b) and does not build it.
+- **(b) built, generically (ci/265-medium, 3 Dec):** `ccy-teams seats forget <team> [--allow-known-team <team>]` moves every free pool seat of the team in the working
+  directory's checkout to the pool quarantine, its credential unlinked (`seat.Store.Forget`,
+  under the allocation lock; no server contacted), so `PoolTeams` no longer lists the team. A
+  held seat is kept and named (75); a team with a status record here, or one a session's
+  `desired.json` lists, is refused (78) unless the override repeats it, as `seats abandon`
+  judges it; no seat here is 78. Tests: `seat/forget_test.go`, `seatsweep/forget_test.go`.
+  Which teams it is run for stays the owner's (Q17); the verb names none.
+- **(a) not built:** telling a pool seat issued by this machine's own homeserver needs the
+  seat's issuing server compared with this machine's; open, with the owner's Q17.
 
 ## R76: "teamchat is starting or restarting" from a link that is running
 

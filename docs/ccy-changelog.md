@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.452 — container 2.84.452
+
+- `ccy-teams seats forget <team> [--allow-known-team <team>]` takes the free teamchat pool
+  seats of a retired team out of the working directory's checkout (Plan 00265 R75): each goes to
+  the pool quarantine with its credential unlinked, no server is contacted, and the choosers stop
+  offering the team. A held seat is kept and named (75); a team this machine still knows is
+  refused as for `seats abandon` (78) unless the override repeats it. Which teams to forget is
+  the owner's call.
+
 ## 3.124.451 — container 2.84.402
 
 - A teamchat seat's end writes the status ccy-teams was given to the checkout's
