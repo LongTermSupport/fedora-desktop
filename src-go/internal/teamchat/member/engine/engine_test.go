@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,6 +94,8 @@ type fakeNotices struct {
 	mu       sync.Mutex
 	roster   proto.Roster
 	verified bool
+	// kits are the kit levels Kits answers.
+	kits map[string]int64
 
 	hs      *matrix.Client
 	token   string
@@ -195,6 +198,12 @@ func (n *fakeNotices) Roster() (proto.Roster, bool) {
 	return n.roster, n.verified
 }
 
+func (n *fakeNotices) Kits() map[string]int64 {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return maps.Clone(n.kits)
+}
+
 func (n *fakeNotices) set(r proto.Roster) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -224,6 +233,11 @@ type fakeTeam struct {
 	verifyErr     error
 	history       []records.History
 	historyErr    error
+	// sendStates and sendStatesErr answer SendStates; sendStatesOf records each call's id ("" for
+	// --all-open).
+	sendStates    []records.SendState
+	sendStatesErr error
+	sendStatesOf  []string
 	flushes       int
 	flushErr      error
 	// raised are the floors FloorRaised was told, in order.
@@ -324,6 +338,17 @@ func (f *fakeTeam) History(context.Context, string, int) ([]records.History, err
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.history, f.historyErr
+}
+
+func (f *fakeTeam) SendStates(_ context.Context, id *string) ([]records.SendState, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	of := ""
+	if id != nil {
+		of = *id
+	}
+	f.sendStatesOf = append(f.sendStatesOf, of)
+	return f.sendStates, f.sendStatesErr
 }
 
 func (f *fakeTeam) Notices() team.Notices { return f.notices }

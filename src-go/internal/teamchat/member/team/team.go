@@ -315,6 +315,9 @@ type Team interface {
 	// Verify is LN6 in the room named (main or questions), or main then questions for nil (R10).
 	Verify(ctx context.Context, id string, room *string) (records.Verified, error)
 	History(ctx context.Context, room string, limit int) ([]records.History, error)
+	// SendStates is C5 (Plan 00267): an own send's state at each addressee, the send id names,
+	// or for nil every own send in main's last page with an addressee still open.
+	SendStates(ctx context.Context, id *string) ([]records.SendState, error)
 	// Notices is for the ends; it works before Run and after it returns.
 	Notices() Notices
 	// Wake retries a stopped team after a bundle or generation change (SY8).
@@ -425,6 +428,9 @@ type Notices interface {
 	Anchors() proto.Anchors
 	// Roster is false until a verification.
 	Roster() (proto.Roster, bool)
+	// Kits is each agent sender's kit level as last judged (C7 of Plan 00267), in memory since the
+	// team goroutine started; a sender never seen with a kit has no entry. The map is a copy.
+	Kits() map[string]int64
 	// RecordOwnSend adds to the resolver's own-sends map.
 	RecordOwnSend(id string, r proto.Related)
 	// Token is the held pair's token, for proto.Composer.Token and notice.Notice.Token; it is

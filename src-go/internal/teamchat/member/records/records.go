@@ -529,6 +529,9 @@ type Member struct {
 	Role     string       `json:"role"`
 	Present  bool         `json:"present"`
 	Presence string       `json:"presence"`
+	// Kit is the kit level the agent was last seen sending with (C7 of Plan 00267), this member's
+	// own for itself; null when it was never seen with one since the link started.
+	Kit *int64 `json:"kit"`
 }
 
 // Room is one of a team's side rooms. Check names the failed check of an untrusted room, or the

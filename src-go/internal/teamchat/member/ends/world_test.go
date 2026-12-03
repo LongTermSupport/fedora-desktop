@@ -260,6 +260,8 @@ func (n *fakeNotices) Anchors() proto.Anchors { return n.anchors }
 
 func (n *fakeNotices) Roster() (proto.Roster, bool) { return n.roster, n.verified }
 
+func (*fakeNotices) Kits() map[string]int64 { return nil }
+
 func (n *fakeNotices) RecordOwnSend(id string, r proto.Related) {
 	n.mu.Lock()
 	defer n.mu.Unlock()

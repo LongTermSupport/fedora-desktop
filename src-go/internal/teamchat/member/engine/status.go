@@ -223,6 +223,8 @@ type teamView struct {
 	unsent    int64
 	// presence is each roster agent's presence as the homeserver answered status (A 6.6).
 	presence map[string]string
+	// kits are each agent's kit level as the team goroutine last judged it (C7 of Plan 00267).
+	kits map[string]int64
 }
 
 // The presence a member record shows beside the three Matrix names: none recorded, or the read
@@ -289,6 +291,9 @@ func (e *Engine) status(ctx context.Context, only *paths.TeamID, out RecordWrite
 	var recs []records.Record
 	for _, v := range views {
 		v.presence = e.presences(ctx, v)
+		if v.tm != nil {
+			v.kits = v.tm.Notices().Kits()
+		}
 		recs = append(recs, teamRecords(v, e.cfg.Delivery)...)
 	}
 	for _, id := range refused {
@@ -409,7 +414,14 @@ func memberRecords(v teamView, roster proto.Roster, server string) []records.Rec
 		if !found {
 			p = presenceUnknown
 		}
-		out = append(out, records.Member{Team: v.id, Handle: hd.String(), Role: roster.Members[id].Role, Present: p == presenceOnline, Presence: p})
+		m := records.Member{Team: v.id, Handle: hd.String(), Role: roster.Members[id].Role, Present: p == presenceOnline, Presence: p}
+		switch kit, seen := v.kits[id]; {
+		case id == v.userID:
+			m.Kit = new(int64(proto.KitLevel))
+		case seen:
+			m.Kit = &kit
+		}
+		out = append(out, m)
 	}
 	rooms := []records.Room{
 		{Team: v.id, Purpose: proto.PurposeMain, State: roomJoined},

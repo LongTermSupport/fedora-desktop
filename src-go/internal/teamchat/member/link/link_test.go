@@ -65,6 +65,7 @@ func (n *fakeNotices) Anchors() proto.Anchors            { return proto.Anchors{
 func (*fakeNotices) RecordOwnSend(string, proto.Related) {}
 func (*fakeNotices) Token() string                       { return "" }
 func (*fakeNotices) Roster() (proto.Roster, bool)        { return proto.Roster{}, false }
+func (*fakeNotices) Kits() map[string]int64              { return nil }
 
 func (n *fakeNotices) presences() []string {
 	n.mu.Lock()
@@ -101,6 +102,10 @@ func (*fakeTeam) Verify(context.Context, string, *string) (records.Verified, err
 }
 
 func (*fakeTeam) History(context.Context, string, int) ([]records.History, error) {
+	return nil, nil
+}
+
+func (*fakeTeam) SendStates(context.Context, *string) ([]records.SendState, error) {
 	return nil, nil
 }
 

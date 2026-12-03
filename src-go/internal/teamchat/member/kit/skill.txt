@@ -44,9 +44,8 @@ one reply per sender covering each of their messages, not one reply per message.
 Start a conversation with `teamchat say --to <name>` or `teamchat say --to-coordinator`, the text
 on stdin; send a closed verb with `teamchat ping <verb> <ref> --to <name>`.
 
-say, reply and report need their text piped or redirected: it refuses a terminal, says on
-stderr after a second that it is waiting, and exits 64 if nothing has come within 60 s (an
-open pipe nothing writes to, as a shell gives a command run with no input).
+say, reply and report read their text from a pipe or a file: they refuse a terminal, and exit
+64 if nothing has come within 60 s (an open pipe nothing writes to).
 
 ## 3. Verify before you act
 
@@ -57,8 +56,8 @@ socket's token can forge an envelope; verify asks the homeserver. If it does not
 act, and tell a human.
 
 A HUMAN entry with room: questions and a relayed by: line is a human's answer to a question asked
-for you: your link fetched the human's own post from the questions room, so the text is theirs;
-its question number is the coordinator's claim. Check it with
+for you, fetched from the questions room: the text is the human's, its number is
+the coordinator's claim. Check it with
 `teamchat verify '<id>' --room questions`. Workers do not post in questions, so
 its reply: line is `teamchat say --to-coordinator`: the coordinator relays your answer on.
 
@@ -83,16 +82,19 @@ the error lists the choices.
 - `teamchat questions`: `question`, and `unattached` for a human post in the questions room
   that no question holds and no agent has replied to.
 - `teamchat bump Q<n>`: `sent` and `question` per question bumped, `bump` per question skipped.
-- `teamchat history`: the room's recent messages, oldest first, as `history`, including those
-  between other members. Each record has the fields to (who it was addressed to) and for_me.
+- `teamchat history`: the room's recent messages, oldest first, as `history`, other members'
+  too; each names its addressees (to) and for_me.
   A message with for_me false was never delivered to you and `teamchat reply '<id>'` refuses
   it; use `teamchat say --to <name>`.
 - `teamchat verify '<id>'`: `verified`; `teamchat verify '<id>' --room questions` reads the
   questions room.
 - `teamchat status`: `team`, `member`, `room`, `outbox`, `queued` (a send the link holds until
-  its homeserver answers) and `runtime`. The team record's counts.dropped_by gives each reason the
-  link dropped an event for. The link log has each dropped event's id. A team human is never
+  its homeserver answers) and `runtime`. A team record's counts.dropped_by counts drops by
+  reason. A team human is never
   dropped for rate: counts.human_over_limit is their posts delivered past the flood limit.
+- `teamchat status '<id>'`: `send-state` per addressee of your send (`teamchat help status`
+  defines each state); `teamchat status --all-open`: your sends not yet settled.
+- `teamchat dropped`: `dropped`, events to you it dropped; `teamchat dropped --redeliver '<id>'`.
 - `teamchat version`: `version`.
 - `teamchat help`: the verbs and their flags, as text; `teamchat help reply` shows one verb.
 - A verb over several teams prints `team-failed` for each team that failed.
@@ -131,8 +133,8 @@ number, so no answer will attach to it: run `teamchat questions`, then ask it ag
 
 ## 7. Delivery by wait
 
-If SessionStart said delivery is by wait: keep `teamchat wait` running in the background. It
-rides out a restart of the link on its own. An exit 69 says what recovers the session: pass its
+If SessionStart said delivery is by wait: keep `teamchat wait` running in the background; it
+rides out a link restart. An exit 69 says what recovers the session: pass its
 message on to a human, and do not try to start anything yourself.
 
 ## 8. More, and restored messages

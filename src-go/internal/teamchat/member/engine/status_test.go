@@ -105,6 +105,36 @@ func TestStatusShowsEachMembersPresenceAsTheHomeserverReadsIt(t *testing.T) {
 	}
 }
 
+// Plan 00267 Task 5.3 (C7): a member record shows the kit level its agent was last seen with,
+// this member's own kit for itself, null for one never seen with a kit.
+func TestStatusShowsEachMembersKit(t *testing.T) {
+	w := newWorld(t, state.DeliveryWait)
+	ops := tid(t, "ops")
+	f := w.held(ops)
+	f.notices.set(proto.Roster{Members: map[string]proto.RosterMember{
+		agent(ops, 1): {Role: "worker"}, agent(ops, 2): {Role: "coordinator"}, agent(ops, 3): {Role: "worker"},
+	}})
+	f.notices.mu.Lock()
+	f.notices.kits = map[string]int64{agent(ops, 2): 3}
+	f.notices.mu.Unlock()
+	_, out := w.serve(t.Context(), wire.OpStatus, wire.TeamsArgs{})
+	got := map[string]*int64{}
+	for _, r := range out.recs {
+		if m, ok := r.(records.Member); ok {
+			got[m.Handle] = m.Kit
+		}
+	}
+	if k := got["repo.1+site.podman"]; k == nil || *k != proto.KitLevel {
+		t.Errorf("self's kit = %v, want this kit's %d", k, proto.KitLevel)
+	}
+	if k := got["repo.2+site.podman"]; k == nil || *k != 3 {
+		t.Errorf("the coordinator's kit = %v, want 3", k)
+	}
+	if k, ok := got["repo.3+site.podman"]; !ok || k != nil {
+		t.Errorf("an agent never seen: kit %v (listed %v), want null", k, ok)
+	}
+}
+
 // checkPresence serves status and checks each member record's presence, and present with it.
 func checkPresence(t *testing.T, w *world, want map[string]string) {
 	t.Helper()

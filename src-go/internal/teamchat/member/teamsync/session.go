@@ -879,7 +879,9 @@ func (s *sess) judgeRoom(ctx context.Context, j *judged, rj roomJudge) (roomJudg
 			// late rather than dropped (Plan 00267 Task 3.2).
 			ej.Flood, ej.Replayed = &proto.Window{}, true
 		}
-		out.vs = append(out.vs, t.judge(ej, e.v))
+		v := t.judge(ej, e.v)
+		t.noteKit(v)
+		out.vs = append(out.vs, v)
 		if e.id != "" {
 			lk.judged[e.id] = true
 		}

@@ -473,14 +473,14 @@ func statusNotes() string {
 		"      seen_twice: items recv already showed when a delivery declared missing was found in the transcript later",
 		"      unsent: queued sends the current roster refused when they were posted",
 		"      human_over_limit: a team human's posts delivered past recv_per_sender_minute, never held back",
-		"    status <event-id> gives a send-state record per addressee of that own send; --all-open, one per addressee of each own recent send not yet delivered or bounced everywhere:",
+		"    status <event-id> gives a send-state record per addressee of that own send; --all-open, one per addressee of each own send in main's last 100 events not yet delivered, bounced or recorded at every addressee:",
 		"      delivered: the addressee's session showed it (the transcript proof, or recv and its acknowledgement)",
 		"      held: the addressee holds it to deliver later; reason says why (absent, missing, rate, budget, full, forge-rate, unresolved)",
 		"      bounced: the addressee will not deliver it; reason says why, and teamchat dropped at the addressee lists it",
 		"      recorded: an answer the addressee took and recorded without showing it",
 		"      awaiting: no receipt yet from an addressee whose kit sends them",
 		"      unconfirmable: no receipt from an addressee never seen with a kit that sends receipts: accepted, cannot confirm (an old kit cannot bounce)",
-		"    kit: the addressee's kit level as last seen on its events, null when never seen with one",
+		"    kit, on a send-state and a member record: that agent's kit level as last seen on its events (a send-state's in the reports room's last 100 events, a member record's since the link started; this member's own for itself), null when never seen with one",
 	}
 	return strings.Join(lines, "\n") + "\n"
 }

@@ -99,6 +99,8 @@ type Team struct {
 	qfloor floorMarker
 	// savedRev is the roster rev last given to the engine's roster cache (n3d-D3).
 	savedRev int64
+	// kits are each agent sender's kit level as last judged (C7 of Plan 00267), memory only.
+	kits map[string]int64
 
 	// The team goroutine's own state; its flags are at the end of the struct.
 	health    team.Health

@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.340 — container 2.84.340
+
+- teamchat in the image serves `teamchat status <event-id>` and `teamchat status --all-open`:
+  each own send's state at each addressee (delivered, held, bounced, recorded, awaiting,
+  unconfirmable), read from the receipts to this member in the reports room; status's member
+  records carry each agent's kit level as last seen, and the teamchat skill names `status`
+  with an event id and `dropped` (Plan 00267 Tasks 5.1, 5.3).
+
 ## 3.124.330 — container 2.84.330
 
 - teamchat in the image adds `teamchat dropped`: the addressed events this member dropped or

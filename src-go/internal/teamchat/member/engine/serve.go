@@ -25,7 +25,8 @@ const (
 )
 
 // Serve answers one request (B 2.4.4) with its records into out and its done: recv, wait,
-// inbox, status, verify, history, reply, say and ping; every other op is internal, "not served
+// inbox, status (its send states too), verify, history, dropped, the sends and the questions
+// verbs; every other op is internal, "not served
 // yet". A recv or wait that handed items out answers with an ack, which the link turns into Ack
 // or Return. The request's deadline is ctx's.
 func (e *Engine) Serve(ctx context.Context, req wire.Request, out RecordWriter) wire.Done {
@@ -66,6 +67,12 @@ func (e *Engine) Serve(ctx context.Context, req wire.Request, out RecordWriter) 
 			return doneOf(err)
 		}
 		return e.dropped(ctx, a, out)
+	case wire.OpSendState:
+		var a wire.SendStateArgs
+		if err := wire.DecodeArgs(req.Args, &a); err != nil {
+			return doneOf(err)
+		}
+		return e.sendState(ctx, a, out)
 	case wire.OpSay, wire.OpPing, wire.OpReply, wire.OpReport:
 		return e.serveSend(ctx, req, out)
 	case wire.OpAskHuman, wire.OpThread, wire.OpClose, wire.OpRetitle, wire.OpBump, wire.OpQuestions:

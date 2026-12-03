@@ -291,6 +291,7 @@ func (s *sess) faults(join map[string]matrix.RoomUpdate) {
 		}
 		id := str(v, "event_id")
 		verdict := t.judge(judge, v)
+		t.noteKit(verdict)
 		if verdict.Outcome != proto.Fault && verdict.Outcome != proto.Drop || id == "" || t.faulted.has(id) {
 			continue
 		}

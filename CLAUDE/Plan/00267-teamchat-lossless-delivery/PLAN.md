@@ -148,11 +148,13 @@ file and line.
 
 ### Phase 5: verbs and text (C5, C6, C7)
 
-- [ ] 🔄 **Task 5.1**: `teamchat status <id>` and `--all-open`. Done: the verb's forms (an
-  event id or `--all-open`, never both), the wire op `status.sent` (60 s) and its args, the
-  `send-state` record (states `delivered`, `held`, `bounced`, `recorded`, `awaiting`,
-  `unconfirmable`; the addressee's kit). Left: the link's half (reading the own sends and the
-  reports room's receipts), which the link does not serve yet.
+- [x] ✅ **Task 5.1**: `teamchat status <id>` and `--all-open`. The verb's forms (an event id or
+  `--all-open`, never both), the wire op `status.sent` (60 s) and its args, the `send-state`
+  record (states `delivered`, `held`, `bounced`, `recorded`, `awaiting`, `unconfirmable`; the
+  addressee's kit). The link serves it (`engine/sendstate.go`, `teamsync/sendstate.go`): the own
+  send by id (refused when not this member's agent event in main) or each own send in main's
+  last page; the receipts to this member in the reports room's last page, the latest per (send,
+  sender) by `at`; `--all-open` asks every held team, or `--team`'s.
 - [x] ✅ **Task 5.2**: `teamchat dropped [--since] [--redeliver <id>]`. This also closes register
   R71's lost-items verb. The verb lists each held team's drop ledger (`dropped` records, the
   sender as a handle, the bounce none/owed/sent). `--redeliver` re-fetches the event and judges
@@ -161,9 +163,11 @@ file and line.
   and its room's floor never covers it at its rejudge; its proof owes the delivered receipt
   that supersedes the bounce. Refused: not in the ledger, or gone from the server (not-found),
   still failing its judgement (untrusted).
-- [ ] 🔄 **Task 5.3**: Kit display in the roster view; the skill text; the help defines every
-  status count (R71). Done: help status defines every team-record count by its key and every
-  send state. Left: the kit in the member records, the skill text.
+- [x] ✅ **Task 5.3**: Kit display in the roster view; the skill text; the help defines every
+  status count (R71). Help status defines every team-record count by its key, every send state
+  and the kit. The member record carries `kit` (the team goroutine remembers each agent's last
+  judged kit, `teamsync/kits.go`; this member's own for itself). The skill (kit copy and plugin
+  copy, identical) names `status <id>`, `--all-open`, `dropped` and `--redeliver`.
 
 ### Phase 6: proof (DESIGN.md D)
 
@@ -332,6 +336,20 @@ planned, not built; this phase builds it here and closes that task.
   `recv` hand-outs of agent items back, and a batch's bounces cannot take that room (the batch
   waits for a drain, or on an empty queue withholds as before). So delivery of agent items
   stops while receipt posting stalls (the reports room unreachable) until the queue drains.
+
+## Open decisions (Phase 5)
+
+- **status reads one page each way.** `status <id>` and `--all-open` read one backward page of
+  100 events of the reports room (and of main for `--all-open`), so a receipt older than the
+  room's last 100 events is not seen, and that addressee shows `awaiting` or `unconfirmable`;
+  `--all-open` keeps an addressee `unconfirmable` open for ever. Paging further, or settling
+  `unconfirmable` as closed, is the owner's call.
+- **The member record's kit is memory only.** The team goroutine remembers each agent's last kit
+  as it judges, so after a link restart a member shows `kit: null` until it is next heard from.
+  Persisting it costs a store field; open for the owner.
+- **The skill is at its size cap** (8192 bytes, `TestTheSkillIsShortAndInOrder`): the Phase 5
+  verbs went in by tightening three passages; the next verb needs the cap raised or a passage
+  moved into `teamchat help`.
 
 ## Success Criteria
 
