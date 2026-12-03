@@ -177,6 +177,19 @@ func (w *Wizard) declined(code term.ExitCode) term.ExitCode {
 	return term.ExitOK
 }
 
+// lookReaderOf refuses a take-down of a team another team's lightning_look_from names: that
+// declaration is its owner's to change, not this edit's, and the declaration would refuse it anyway.
+func lookReaderOf(d *declwrite.Doc, team string) error {
+	for _, el := range d.Element() {
+		if el.Text("team") != team && el.Text("lightning_look_from") == team {
+			return fmt.Errorf("team %s takes its Lightning look from %s (lightning_look_from in "+
+				"teamchat_element_teams): change or remove that key first, then take %s down",
+				el.Text("team"), team, team)
+		}
+	}
+	return nil
+}
+
 // declareAbsent is the edit that declares a team absent, with or without a purge, and drops the
 // entries of its LXC members and its Element profile: the declaration refuses both for a team that
 // is not present.
@@ -185,6 +198,9 @@ func declareAbsent(team string, purge bool) func(*declwrite.Doc) error {
 		e, ok := d.Team(team)
 		if !ok {
 			return fmt.Errorf("team %s is no longer declared", team)
+		}
+		if err := lookReaderOf(d, team); err != nil {
+			return err
 		}
 		e.SetString("state", string(declare.StateAbsent))
 		if purge {

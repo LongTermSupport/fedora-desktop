@@ -80,7 +80,17 @@ func madeUnits(t *testing.T) []unit {
 		{"the restore's staging unit", properties(staging)},
 		{"the restore's secure unit", properties(secure)},
 		{"the backup service", strings.Split(backup.ServiceUnit, "\n")},
-	}, installedServices())
+	}, installedServices(), userUnits())
+}
+
+// userUnits is the desktop user's Lightning units, as the play places them: the text
+// `teamchat-lightning unit <name>` prints. Each runs a process, so each is judged.
+func userUnits() []unit {
+	var out []unit
+	for _, f := range unitfiles.UserUnits() {
+		out = append(out, unit{"the user unit " + f.Name, strings.Split(f.Text, "\n")})
+	}
+	return out
 }
 
 // installedServices is every file the play installs that runs a process (it has a [Service]
@@ -232,6 +242,7 @@ var unitSources = []struct{ file, why string }{
 	{"host/render.go", "a team's drop-in, which extends the base unit that carries the six paths; its filter is judged alone, in filteredUnits"},
 	{"host/tlsunit.go", "the terminator's per-team drop-in, which extends the base unit teamchat-tls@ that unitfiles makes, in madeUnits; the drop-in's filter is judged alone, in filteredUnits"},
 	{"restore/argv.go", "the restore's staging and secure units, in madeUnits"},
+	{"unitfiles/lightning.go", "the desktop user's two Lightning units, in madeUnits as userUnits"},
 	{"unitfiles/unitfiles.go", "every file the play installs: each service (the homeserver's and the terminator's base units, the health and backup services, the LXC record and boot units) in madeUnits as installedServices; the timers and lxc@'s drop-in run nothing and the resolver stub is no unit (TestEveryInstalledFileIsJudgedOrRunsNothing)"},
 }
 

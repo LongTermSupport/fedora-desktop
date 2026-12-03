@@ -8,10 +8,13 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
+	teamdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/element"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2decl"
 )
 
 // V2Launcher is the desktop entry `teamchat-admin element apply` writes for a v2 team, "" for a
@@ -28,17 +31,26 @@ func (l *Login) V2Launcher(team string) string {
 	return launcher
 }
 
-// OpenV2Team opens a v2 (teamchat) team in Element, from the launcher `teamchat-admin element
-// apply` writes. A team with no launcher on this desktop is set up first, once the owner has
-// consented to the profile's exposure (Element keeps the session token in the home directory);
-// apply runs as the user, never as root, with the team alone on its stdin. Element is the only
-// client a v2 team opens in from here: Lightning has no v2 play yet (Plan 00282 Task 1.2).
+// OpenV2Team opens a v2 (teamchat) team in the client its declaration names: Element unless
+// teamchat_element_teams says lightning. Element opens from the launcher `teamchat-admin element
+// apply` writes; a team with none is set up first, once the owner has consented to the profile's
+// exposure (Element keeps the session token in the home directory); apply runs as the user, never
+// as root, with the team alone on its stdin. A Lightning team opens from the v2 launcher
+// (lightning.LauncherV2) the teamchat Element play writes: ccy-teams cannot run that play, so a
+// team with no such launcher is refused with the play named.
 func (l *Login) OpenV2Team(ctx context.Context, team string) (flow.Result, error) {
 	launcher := l.V2Launcher(team)
 	if launcher == "" {
-		return l.Kit.Refuse(ctx, team+" is not a team id, so there is no Element launcher for it.")
+		return l.Kit.Refuse(ctx, team+" is not a team id, so there is no launcher for it.")
 	}
-	_, err := os.Stat(launcher)
+	inLightning, err := l.v2OpensInLightning(team)
+	if err != nil {
+		return flow.Refused, err
+	}
+	if inLightning {
+		return l.openV2Lightning(ctx, team)
+	}
+	_, err = os.Stat(launcher)
 	switch {
 	case err == nil:
 	case errors.Is(err, os.ErrNotExist):
@@ -50,6 +62,37 @@ func (l *Login) OpenV2Team(ctx context.Context, team string) (flow.Result, error
 	}
 	l.Kit.Tell("Opening " + team + " in " + ops.Element.Name + ".")
 	return flow.Done, l.launch(ctx, team, ops.Element, launcher)
+}
+
+// v2OpensInLightning is whether the host_vars declare team for Lightning, read by the strict v2
+// reader: a malformed declaration is an error, never read as Element.
+func (l *Login) v2OpensInLightning(team string) (bool, error) {
+	d, err := v2decl.Load(l.HostVars)
+	if err != nil {
+		return false, err
+	}
+	for _, e := range d.Element {
+		if e.Team.String() == team {
+			return e.Client == teamdeclare.ClientLightning, nil
+		}
+	}
+	return false, nil
+}
+
+// openV2Lightning opens team from its v2 Lightning launcher.
+func (l *Login) openV2Lightning(ctx context.Context, team string) (flow.Result, error) {
+	launcher := lightning.LauncherV2(l.Home, team)
+	_, err := os.Stat(launcher)
+	switch {
+	case err == nil:
+	case errors.Is(err, os.ErrNotExist):
+		return l.Kit.Refuse(ctx, team+" is declared for Lightning but has no Lightning launcher on this desktop: the teamchat Element play ("+
+			paths.ElementPlayFile+") writes it, and the person runs that play as they run this repository's plays; ccy-teams does not run it.")
+	default:
+		return flow.Refused, err
+	}
+	l.Kit.Tell("Opening " + team + " in " + ops.Lightning.Name + ".")
+	return flow.Done, l.launch(ctx, team, ops.Lightning, launcher)
 }
 
 // setUpV2Element writes team's Element profile and launcher: the consent asked, then `element

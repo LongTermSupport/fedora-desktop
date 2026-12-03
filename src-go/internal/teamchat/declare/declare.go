@@ -20,6 +20,7 @@ package declare
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,6 +51,9 @@ const (
 	keySite, keySeat, keyHumanText, keyService = "site", "seat", "human_text", "service"
 	keyLXCMembers, keyAddress, keyVersion      = "lxc_members", "address", "v"
 	keyColour, keyCarriedFrom                  = "colour", "carried_from"
+	keyClient                                  = "client"
+	keyLightningDiagnostics                    = "lightning_diagnostics"
+	keyLightningLookFrom                       = "lightning_look_from"
 	keyConnectionsPerSource                    = "connections_per_source"
 	keyServedBy                                = "served_by"
 )
@@ -139,9 +143,20 @@ type LXCMember struct {
 	State     State
 }
 
-// ElementTeam is one teamchat_element_teams entry: the team alone (C 3.10).
+// The Matrix clients a team may open in; an entry naming none is an Element team.
+const (
+	ClientElement   = "element"
+	ClientLightning = "lightning"
+)
+
+// ElementTeam is one teamchat_element_teams entry: the team and, optionally, the client it opens
+// in and its Lightning settings, under the names the v1 list used. The homeserver's url and
+// server name are never declared: they are the team's approved record's.
 type ElementTeam struct {
-	Team paths.TeamID
+	Team                 paths.TeamID
+	Client               string // ClientElement or ClientLightning
+	LightningDiagnostics bool
+	LightningLookFrom    string // another team listed for Lightning; "" when none
 }
 
 // Decode reads a declaration strictly (DR1-DR6).
@@ -575,7 +590,7 @@ func readElement(f fields, present map[string]bool) ([]ElementTeam, error) {
 	out := make([]ElementTeam, 0, len(items))
 	seen := map[string]bool{}
 	for _, item := range items {
-		ef, err := item.object([]string{keyTeam})
+		ef, err := item.object([]string{keyTeam}, keyClient, keyLightningDiagnostics, keyLightningLookFrom)
 		if err != nil {
 			return nil, err
 		}
@@ -590,7 +605,61 @@ func readElement(f fields, present map[string]bool) ([]ElementTeam, error) {
 			return nil, ef.at(keyTeam).fail("has a profile already")
 		}
 		seen[id.String()] = true
-		out = append(out, ElementTeam{Team: id})
+		e, err := elementSettings(ef, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
 	}
-	return out, nil
+	return out, checkLookSources(items, out)
+}
+
+// elementSettings reads an entry's client and Lightning keys; each Lightning key is only for a
+// team whose client is Lightning.
+func elementSettings(ef fields, id paths.TeamID) (ElementTeam, error) {
+	e := ElementTeam{Team: id, Client: ClientElement}
+	client, err := ef.optStr(keyClient, ClientElement)
+	if err != nil {
+		return e, err
+	}
+	if client != ClientElement && client != ClientLightning {
+		return e, ef.at(keyClient).fail("must be " + ClientElement + " or " + ClientLightning)
+	}
+	e.Client = client
+	if e.LightningDiagnostics, err = ef.optBool(keyLightningDiagnostics, false); err != nil {
+		return e, err
+	}
+	if e.LightningDiagnostics && client != ClientLightning {
+		return e, ef.at(keyLightningDiagnostics).fail("is only for a team whose client is " + ClientLightning)
+	}
+	if !ef.has(keyLightningLookFrom) {
+		return e, nil
+	}
+	from, err := teamID(ef.at(keyLightningLookFrom))
+	switch {
+	case err != nil:
+		return e, err
+	case client != ClientLightning:
+		return e, ef.at(keyLightningLookFrom).fail("is only for a team whose client is " + ClientLightning)
+	case from == id:
+		return e, ef.at(keyLightningLookFrom).fail("must name another team")
+	}
+	e.LightningLookFrom = from.String()
+	return e, nil
+}
+
+// checkLookSources holds that each look source is itself listed for Lightning.
+func checkLookSources(items []node, entries []ElementTeam) error {
+	for i, e := range entries {
+		if e.LightningLookFrom == "" {
+			continue
+		}
+		listed := slices.ContainsFunc(entries, func(o ElementTeam) bool {
+			return o.Team.String() == e.LightningLookFrom && o.Client == ClientLightning
+		})
+		if !listed {
+			return items[i].key(keyLightningLookFrom).fail("must name a team listed for " + ClientLightning)
+		}
+	}
+	return nil
 }

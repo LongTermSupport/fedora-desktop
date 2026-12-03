@@ -245,6 +245,23 @@ func TestTakingATeamDownDropsItsLXCAndElementEntriesToo(t *testing.T) {
 	}
 }
 
+// A team's client and Lightning keys stay on its Element entry when the block is edited.
+func TestEditingATeamKeepsItsElementClientKeys(t *testing.T) {
+	entry := "teamchat_element_teams:\n  - team: alpha\n    client: lightning\n    lightning_diagnostics: true\n"
+	path := writeFixture(t, strings.Replace(fixture, "# after the blocks\n", entry+"# after the blocks\n", 1), 0o600)
+	if _, err := writer(path).Edit(func(d *Doc) error {
+		mustAlpha(t, d).SetString("description", "Edited description.")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := read(t, path)
+	d, err := hostvars.Read([]byte(got))
+	if err != nil || len(d.Element) != 1 || d.Element[0].Client != "lightning" || !d.Element[0].LightningDiagnostics {
+		t.Fatalf("read back %+v, %v:\n%s", d.Element, err, got)
+	}
+}
+
 func TestNoChangeWritesNothing(t *testing.T) {
 	path := writeFixture(t, fixture, 0o600)
 	changed, err := writer(path).Edit(func(*Doc) error { return nil })

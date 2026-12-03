@@ -39,6 +39,15 @@ Two version numbers move independently — see
 - `teamchat seat handle --role coordinator|worker` chooses among several LXC seats of a team
   placed for one checkout by role, in words; its refusals say the seats' roles, never a seat.
 
+## 3.124.520 — container 2.84.520
+
+- A v2 team's `teamchat_element_teams` entry may name `client`, `lightning_diagnostics` and
+  `lightning_look_from` (Plan 00282 Task 1.2), and the two Lightning user units of the teamchat
+  Element play are Go text in `internal/teamchat/unitfiles`, judged by the unit gates, instead of
+  static files. The declaration reader and the unit package are Go source the pre-commit hook
+  counts among the image's sources, so it asks for a bump; no binary in the image imports the
+  declaration, element, lightning or unitfiles packages for these, so none changes behaviour.
+
 ## 3.124.517 — container 2.84.517
 
 - The Plan 00265 line (3.124.514 to 3.124.516 below) and F44's 3.124.500 and 3.124.501 in one
