@@ -194,7 +194,7 @@ func (a *Adder) reissue(ctx context.Context, issuer Issuer, team paths.TeamID, h
 		return fmt.Errorf("%w: it gave another seat a new credential than the one asked", errNotThisCheckouts)
 	}
 	if err := a.place(ctx, deps, doc, handle); err != nil {
-		return notPlaced(team, err)
+		return notPlaced(team, handle.Type, err)
 	}
 	return nil
 }

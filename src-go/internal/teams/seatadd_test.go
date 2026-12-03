@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -144,5 +145,99 @@ func TestChooseTeamsAddsASeatThroughTheRealAdder(t *testing.T) {
 	}
 	if strings.Contains(h.ErrOut.String(), "Launch it here") {
 		t.Errorf("an automatic add tells the person to launch what is launching: %s", h.ErrOut.String())
+	}
+}
+
+// lostIssuer lists one enrolled seat no pool here holds (seat 3 of the prefix asked), and gives
+// it a new credential when asked; it never issues a new one.
+type lostIssuer struct{ issued, reissued []string }
+
+func (f *lostIssuer) Issue(_ context.Context, is seatadd.Issue) ([]byte, error) {
+	f.issued = append(f.issued, is.Prefix.String())
+	return nil, errors.New("a new seat was issued instead of the lost one recovered")
+}
+
+func (f *lostIssuer) Reissue(_ context.Context, _ paths.TeamID, h proto.Handle) ([]byte, error) {
+	f.reissued = append(f.reissued, h.String())
+	return json.Marshal(map[string]string{"handle": h.String()})
+}
+
+func (f *lostIssuer) List(_ context.Context, team paths.TeamID, pre proto.Prefix) ([]byte, error) {
+	h, ok := pre.Numbered(3)
+	if !ok {
+		return nil, errors.New("no seat 3 under " + pre.String())
+	}
+	return json.Marshal(map[string]any{"v": 1, "team": team.String(), "prefix": pre.String(), "members": []any{
+		map[string]any{"handle": h.String(), "state": "enrolled", "enrolled_ms": 1796205600000, "last_login_ms": nil},
+	}})
+}
+
+// Plan 00269 Task 4.1, through the App: the launch's seat picker, finding no seat of the team in
+// this checkout, goes to the wired adder, which offers the seat this checkout used before in
+// words (S31) at the launch's heading; "Recover that seat" gives it a new credential and places
+// it, and the launch takes it. No new seat is issued, and the question shows no handle.
+func TestChooseTeamsRecoversALostSeatThroughTheRealAdder(t *testing.T) {
+	const team = "lts-v2"
+	w := teamtest.New(t)
+	// The terminal comes first, so the wired adder's question is asked on it.
+	console := teamtest.Interactive(t, w)
+	h := harness{World: w, app: Wire(w.Host)}
+	h.On("git rev-parse --is-inside-work-tree", "true\n", 0)
+	h.On("git rev-parse --show-toplevel", h.Checkout()+"\n", 0)
+	h.On("git remote get-url origin", "git@github.com:example-org/proj.git\n", 0)
+	h.WriteHostVars(t, teamtest.HostVarsAlpha)
+	if err := os.MkdirAll(h.Checkout(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(h.Checkout())
+	h.app.System.Status = func(paths.TeamID) (status.Record, bool, error) {
+		return status.Record{Origin: status.OriginV2}, true, nil
+	}
+	adder := h.app.SeatAdd.Adder
+	issuer := &lostIssuer{}
+	var placed []string
+	adder.Where = func(paths.TeamID) (system.Where, error) { return system.Where{Here: true}, nil }
+	adder.Issuer = issuer
+	adder.Origin = func(context.Context, string) (string, error) { return "git@github.com:example-org/proj.git", nil }
+	adder.Site = func() (string, error) { return "", nil }
+	adder.Place = func(_ context.Context, _ placeissued.Deps, doc io.Reader) (placeissued.Placed, error) {
+		data, readErr := io.ReadAll(doc)
+		if readErr != nil {
+			return placeissued.Placed{}, readErr
+		}
+		var answer struct{ Handle string }
+		if err := json.Unmarshal(data, &answer); err != nil {
+			return placeissued.Placed{}, err
+		}
+		placed = append(placed, answer.Handle)
+		name, parseErr := paths.ParseSeatName(answer.Handle)
+		return placeissued.Placed{Seat: name}, parseErr
+	}
+	console.Script.Fzf = []string{"|Recover that seat"}
+
+	if code := h.app.Run([]string{"choose-teams", "--type=podman", team}); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, h.ErrOut.String())
+	}
+	if h.Out.String() != "3@"+team+"\n" {
+		t.Fatalf("stdout %q, want the recovered seat alone", h.Out.String())
+	}
+	if len(issuer.issued) != 0 || len(issuer.reissued) != 1 || issuer.reissued[0] != "proj.3+local.podman" ||
+		len(placed) != 1 || placed[0] != "proj.3+local.podman" {
+		t.Fatalf("issued %v, reissued %v, placed %v", issuer.issued, issuer.reissued, placed)
+	}
+	// Each row's tag (after the tab) is the picker's own key, never shown.
+	var shown []string
+	for _, row := range console.Script.Rows[0] {
+		shown = append(shown, strings.SplitN(row, "\t", 2)[0])
+	}
+	if len(console.Script.Rows) != 1 || !slices.Equal(shown, []string{"Recover that seat", "Add a new seat", "Exit"}) {
+		t.Fatalf("the question's rows: %q", console.Script.Rows)
+	}
+	if heading := console.Script.Headings[0]; !strings.Contains(heading, "Team "+team) {
+		t.Errorf("the question is not under the launch's heading: %q", heading)
+	}
+	if header := teamtest.Flat(console.HeaderOf(0)); strings.Contains(header, "proj.3") ||
+		!strings.Contains(header, "its credential is not on this machine") {
+		t.Errorf("the question: %q", header)
 	}
 }
