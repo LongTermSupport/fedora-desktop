@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.424 — container 2.84.402
+
+- `ccy-sessions restore`, `restore --check` and `declare` start a record only in a checkout
+  (Plan 00266 Task B.2): its directory must be in a git work tree, not a symbolic link, and not
+  the home directory or above it (`checkout-refused`), and its `--token` must be a token's name
+  in the pool, never a path (`token-not-a-name`). Each refusal says how to put it right.
+
 ## 3.124.423 — container 2.84.402
 
 - The per-minute seat sweep (`ccy-teams seats sweep`) frees a seat whose session can never come

@@ -142,9 +142,13 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   record names its launcher (`"launcher":"cc"`, absent for ccy), `bySeats` takes a cc record
   and resumes only a cc seat record's conversation (`CaseOtherLauncher` names the other launcher's
   command), rule `project_transcript_launcher`.
-- [ ] ⬜ **Task B.2**: In `judgeRestore`, validate the checkout (a real git work tree, not a
+- [ ] 🔄 **Task B.2**: In `judgeRestore`, validate the checkout (a real git work tree, not a
   link, not at or above `$HOME`), the token (a pool name, never a path) and the seats
   (declared for this machine, of the record's kind).
+  - [x] ✅ Checkout and token built (ccy 3.124.424): `planRestore` asks `recordRefusal` first,
+    so restore, `--check` and `declare` refuse `checkout-refused` and `token-not-a-name`.
+  - [ ] ⬜ Seats: each `--teams` seat declared for this machine and of the record's kind
+    (`seatchoice.KindOf` of its pool handle: podman for ccy, host for cc).
 - [x] ✅ **Task B.3** (issue #431): a restore never starts a record fresh while its checkout
   records a conversation under another session name that no registry record owns (a rename
   leaves one); `conversation.StartPlan` refuses and names the repair. Rule

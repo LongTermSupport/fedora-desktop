@@ -46,8 +46,12 @@ const (
 	// whyClaudeConfigUnapproved is a host cc record whose checkout's claude configuration no
 	// person approved (claudeConfigRefusal).
 	whyClaudeConfigUnapproved = "claude-config-unapproved"
-	checkLineRestorable       = " RESTORABLE"
-	checkLineUnrestorable     = " UNRESTORABLE "
+	// whyCheckoutRefused and whyTokenNotAName are a record whose directory is not a checkout a
+	// session may start in, or whose --token is not a pool name (recordRefusal).
+	whyCheckoutRefused    = "checkout-refused"
+	whyTokenNotAName      = "token-not-a-name"
+	checkLineRestorable   = " RESTORABLE"
+	checkLineUnrestorable = " UNRESTORABLE "
 	// detailFresh is the manifest's detail for a session started fresh, not resumed.
 	detailFresh = "fresh"
 )
@@ -169,6 +173,9 @@ func (a *App) planRestore(rec registry.Record, file string) restorePlan {
 	if info, statErr := os.Stat(rec.Dir); statErr != nil || !info.IsDir() {
 		return restorePlan{why: whyDirectoryGone, sentence: "its directory no longer exists: " + rec.Dir +
 			keptAtAdvising(file, "; remove it if the project is gone")}
+	}
+	if refused := a.recordRefusal(rec, file); refused.why != "" {
+		return refused
 	}
 	launcher, err := registry.Launcher(a.Getenv, rec)
 	if err != nil {

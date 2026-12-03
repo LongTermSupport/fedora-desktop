@@ -95,6 +95,7 @@ func bareDir(t *testing.T, h *harness, name string) string {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
+	h.write(filepath.Join(name, ".git", "HEAD"), "ref: refs/heads/main\n")
 	return dir
 }
 
