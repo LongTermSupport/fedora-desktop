@@ -100,13 +100,40 @@ func TestAFailedElementApplySaysItsReasonAndOpensNothing(t *testing.T) {
 	}
 }
 
-// An apply that succeeded and wrote no launcher is said, never opened as if it had.
-func TestAnElementApplyThatWroteNoLauncherIsSaid(t *testing.T) {
+// An apply that succeeded and wrote no launcher is said with apply's own words (the reason it
+// gives, such as the team not being approved yet), never opened as if it had, and never with a
+// command that waits on a stdin the person does not have.
+func TestAnElementApplyThatWroteNoLauncherSaysItsOwnReason(t *testing.T) {
+	h := newRig(t)
+	h.OnErr(adminElement+" --consent", "element: ops is not approved yet\n", 0)
+	h.Script.Fzf = []string{"|YES"}
+	res, err := h.l.OpenV2Team(context.Background(), teamtest.V2Team)
+	out := h.ErrOut.String()
+	if err != nil || res != flow.Refused || h.launched() || !strings.Contains(out, "wrote no launcher for ops") ||
+		!strings.Contains(out, "ops is not approved yet") || strings.Contains(out, "element check") {
+		t.Fatalf("%v %v stderr %q", res, err, out)
+	}
+}
+
+func TestAnElementApplyThatWroteNoLauncherAndSaidNothingSaysSo(t *testing.T) {
 	h := newRig(t)
 	h.On(adminElement+" --consent", "", 0)
 	h.Script.Fzf = []string{"|YES"}
-	res, err := h.l.OpenV2Team(context.Background(), teamtest.V2Team)
-	if err != nil || res != flow.Refused || h.launched() || !strings.Contains(h.ErrOut.String(), "wrote no launcher for ops") {
-		t.Fatalf("%v %v stderr %q", res, err, h.ErrOut.String())
+	if _, err := h.l.OpenV2Team(context.Background(), teamtest.V2Team); err != nil || !strings.Contains(h.ErrOut.String(), "printed nothing") {
+		t.Fatalf("%v stderr %q", err, h.ErrOut.String())
+	}
+}
+
+// The consent is one saved for the user across every team, saved before the profile is written:
+// the question says so.
+func TestTheConsentQuestionSaysItCoversEveryTeam(t *testing.T) {
+	h := newRig(t)
+	h.Script.Fzf = []string{"|EXIT"}
+	if _, err := h.l.OpenV2Team(context.Background(), teamtest.V2Team); err != nil {
+		t.Fatal(err)
+	}
+	header := strings.Join(strings.Fields(h.HeaderOf(0)), " ")
+	if !strings.Contains(header, "covers every team") || !strings.Contains(header, "saved before") {
+		t.Fatalf("header %q", header)
 	}
 }

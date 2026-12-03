@@ -43,8 +43,8 @@ func (r *run) v2OpenAction(team string) action {
 	return action{actElement, "Open " + team + " in Element", "open " + team + " in Element"}
 }
 
-// v2Password is a new password for a v2 team's person: asked first (it signs the person's sessions
-// out; the default is No unless they have none), made and given by `human password`, and shown once
+// v2Password is a new password for a v2 team's person: asked first from the sessions the homeserver lists now (it signs
+// them out; the default is No unless there are none), made and given by `human password`, and shown once
 // on the secret screen, never on the normal screen, in a log or in argv. A password the verb set
 // before it failed is still shown, then the failure is said.
 func (r *run) v2Password(ctx context.Context, row board.Row) (flow.Result, error) {
@@ -55,12 +55,19 @@ func (r *run) v2Password(ctx context.Context, row board.Row) (flow.Result, error
 	if !k.CanShowSecret() {
 		return k.Refuse(ctx, "stderr is not a terminal, so a new password would be written where a copy of it stays (a log, a file); run ccy-teams in a terminal to set one. No password was set for "+row.Member+".")
 	}
-	h := flow.Here(row.Team, row.Member, "password").About(row.Member + " in team " + row.Team + " · " + row.Session)
-	question := "New password for " + row.Member + "? Sets a new password for " + row.Member + " on " + row.Team + "'s homeserver and shows it here, once: it is stored nowhere."
-	if row.Session != "none" {
-		question += " This signs out " + row.Member + "'s " + row.Session + " on the homeserver."
+	// The record's count is the last health check's; a reset signs every session out, so the
+	// question is asked from the sessions the homeserver lists now.
+	devices, err := r.p.Humans.Devices(ctx, row.Team, row.Member)
+	if err != nil {
+		return k.Refuse(ctx, err.Error()+"\nNo password was set for "+row.Member+", for the reason above: its sessions could not be read, so the question could not say what a new password signs out.")
 	}
-	yes, err := k.Confirm(ctx, h, question, "set a new password for "+row.Member, row.Session == "none")
+	live := sessionCount(len(devices))
+	h := flow.Here(row.Team, row.Member, "password").About(row.Member + " in team " + row.Team + " · " + live)
+	question := "New password for " + row.Member + "? Sets a new password for " + row.Member + " on " + row.Team + "'s homeserver and shows it here, once: it is stored nowhere."
+	if len(devices) > 0 {
+		question += " This signs out " + row.Member + "'s " + live + " on the homeserver."
+	}
+	yes, err := k.Confirm(ctx, h, question, "set a new password for "+row.Member, len(devices) == 0)
 	if err != nil {
 		return flow.Done, err
 	}
@@ -78,11 +85,12 @@ func (r *run) v2Password(ctx context.Context, row board.Row) (flow.Result, error
 	k.ShowSecret("\nSign-in for " + row.Member + ", team " + row.Team + "\n" +
 		fmt.Sprintf("  %-11s %s\n", "Username", row.Member) +
 		fmt.Sprintf("  %-11s %s\n", "Password", password))
-	if err != nil {
-		k.Tell("The password was set, but " + err.Error())
-	}
 	k.EndSecret(ctx, "Shown on a screen of its own, which is cleared when you are done with it: it is kept nowhere. "+
 		"Once "+row.Member+" has signed in, press Enter here to clear the password from the screen.")
+	if err != nil {
+		// Said again here: what was said on the secret screen went with it.
+		return k.Refuse(ctx, "The password for "+row.Member+" was set and shown, but the command then failed: "+err.Error())
+	}
 	return flow.Done, nil
 }
 

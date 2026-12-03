@@ -1,6 +1,7 @@
 package login
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -55,7 +56,9 @@ func (l *Login) OpenV2Team(ctx context.Context, team string) (flow.Result, error
 // apply --consent`. done is true when the flow ends there (declined or refused).
 func (l *Login) setUpV2Element(ctx context.Context, team, launcher string) (flow.Result, bool, error) {
 	h := flow.Here(team, "Open in Element").About("team " + team)
-	yes, err := l.Kit.Confirm(ctx, h, element.ConsentText+" Set up Element for "+team+" on this desktop?", "set up Element for "+team, false)
+	question := element.ConsentText + " Your answer is one consent saved for you on this desktop, and it covers every team's Element profile, " +
+		"not only " + team + "'s: it is saved before the profile is written, even if no launcher results. Set up Element for " + team + " on this desktop?"
+	yes, err := l.Kit.Confirm(ctx, h, question, "set up Element for "+team, false)
 	if err != nil {
 		return flow.Done, true, err
 	}
@@ -63,17 +66,30 @@ func (l *Login) setUpV2Element(ctx context.Context, team, launcher string) (flow
 		res, noteErr := l.Kit.Note(ctx, "Element was not set up for "+team+", so it is not opened.")
 		return res, true, noteErr
 	}
-	args := []string{"element", "apply", "--consent"}
+	id, err := paths.ParseTeamID(team)
+	if err != nil {
+		res, refuseErr := l.Kit.Refuse(ctx, team+" is not a team id: "+err.Error())
+		return res, true, refuseErr
+	}
+	var said bytes.Buffer
 	_, err = l.Runner.Run(ctx, execx.Cmd{
-		Name: paths.AdminBinaryPath, Args: args, Stdin: strings.NewReader(`[{"team":"` + team + `"}]`),
+		Name: paths.AdminBinaryPath, Args: []string{"element", "apply", "--consent"},
+		Stdin: strings.NewReader(`[{"team":"` + id.String() + `"}]`), Stderr: &said,
 	})
 	if err != nil {
-		res, refuseErr := l.Kit.Refuse(ctx, "teamchat-admin element apply failed, so Element was not set up for "+team+": "+execMessage(err))
+		reason := strings.TrimSpace(said.String())
+		if reason == "" {
+			reason = execMessage(err)
+		}
+		res, refuseErr := l.Kit.Refuse(ctx, "teamchat-admin element apply failed, so Element was not set up for "+team+": "+reason)
 		return res, true, refuseErr
 	}
 	if _, statErr := os.Stat(launcher); statErr != nil {
-		res, refuseErr := l.Kit.Refuse(ctx, "teamchat-admin element apply wrote no launcher for "+team+" (it writes one only for a team with an approved url); "+
-			"run it by hand to read what it says: "+paths.AdminBinaryPath+" element check")
+		why := strings.TrimSpace(said.String())
+		if why == "" {
+			why = "it printed nothing; a team is written only once it has an approved url"
+		}
+		res, refuseErr := l.Kit.Refuse(ctx, "teamchat-admin element apply wrote no launcher for "+team+": "+why)
 		return res, true, refuseErr
 	}
 	return flow.Done, false, nil

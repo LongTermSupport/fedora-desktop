@@ -253,6 +253,14 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     `element apply` writes (`paths.ElementLauncher`), set up first after the owner answers the
     consent text (default No) with `element apply --consent` run as the user, the team alone on
     stdin; then the existing `systemd-run` launch. Proven by fakes only, not on a host.
+  - Review fixes: the new-password question reads the person's sessions live (`human devices`)
+    and takes its warning and its default (No when any) from that answer, never the record's
+    count; a live read that fails refuses the line naming why. A command that fails after the
+    password was set shows the password, closes the secret screen, then says the failure again on
+    the normal screen and is a refusal, not a success. After an apply that wrote no launcher the
+    person is shown apply's own stderr (or that it printed nothing), not a command to run by hand.
+    The apply's stdin is built from the parsed team id, and the consent question says the answer
+    is one consent for the user covering every team, saved before the profile is written.
   - Departure from the brief: `human password` makes the password itself (32 letters and digits,
     `humanPasswordForm`); there is no password to type, so no `Lines.Secret` prompt. The verb's
     JSON answer is captured through sudo (never printed), shown once on the secret screen, and a
