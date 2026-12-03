@@ -48,7 +48,9 @@ the item's state moves there.
 - **Machine-facing names take `_ccy-`** ([#484](https://github.com/LongTermSupport/fedora-desktop/issues/484)):
   the failover tool arrives as `_ccy-session-token-failover`. A rename on a machine needs the
   old unit stopped, disabled and removed, proved `not-found`; the two cannot run at once (they
-  share one lock), so retire-then-install is safe.
+  share one lock), so retire-then-install is safe. The `_` name is the installed name only:
+  its Go source directory takes a name without `_`, because the Go tool skips `_` directories
+  ([Plan 00286](../00286-machine-only-command-prefix/PLAN.md) holds the convention).
 - **Nothing install-specific** comes across: the infrastructure repository's estate names stay
   there as inventory passed in.
 
