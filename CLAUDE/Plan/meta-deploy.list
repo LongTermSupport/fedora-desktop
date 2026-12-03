@@ -72,3 +72,12 @@
 # on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
 # report), since fixed; a clean run there replaces it.
 00282-v1-agent-bus-removal
+
+# Plan 00266 Task A.7 extended (ccy 3.124.600, no image change): changed-plays is expected to
+# pick up play-claude-yolo.yml, which rebuilds cc-claude, ccy-teams and ccy-sessions so host
+# claude's approval also covers the hook programs, .claude/hooks|rules|agents|commands|skills/
+# and sub-folder CLAUDE.md files, and a refusal lists what changed; and, where speech-to-text is
+# installed, play-speech-to-text.yml, whose wsi-claude-process now starts claude through
+# cc-claude. Nothing prompts. Afterwards each checkout's next host `cc` (a restore too) is
+# refused once until `ccy-teams approve claude-config <checkout>` is run at a terminal.
+changed-plays

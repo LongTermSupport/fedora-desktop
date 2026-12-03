@@ -95,14 +95,16 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   meant for. **Built:** `checkoutpin` A6-A8, the semgrep rule `host-claude-unpinned`
   ([QA.md](../../QA.md#host-claude-unpinned), red on `wsi-claude-process:144`), ccy 3.124.600.
   Every checkout is asked about once more after the deploy (the digest covers more).
-- [ ] ⬜ **Owner question (A.7's residuals after Q10, same class):** what the covered programs
-  run in turn (every hook here runs the hooks daemon's code under `.claude/hooks-daemon/`, 154 MB
-  with its own checkout, which no pin reads); a covered file changed while claude runs, which
-  claude and the pingbus and teamchat status lines read again (the pin is judged at the start
-  only; the check-to-load race no pin closes); a CLAUDE.md inside a nested checkout or `.git`,
-  which the walk does not enter; imports of a CLAUDE.md above the checkout, and an absolute
-  import naming the checkout through a link, which are not followed; and whether a `cc --teams`
-  seat's restore should refuse until approved (it does now).
+- **A.7's known limits** (settled by the seat, journal 2026-12-03): (a) the hooks daemon each
+  hook runs (`.claude/hooks-daemon/`: `init.sh`, the relay binary and venv under `untracked/`)
+  is not pinned, issue #508. Measured: some 20,000 files and 350 MB, 0.8 s more per check
+  (warm) and the approval's kept content would grow by the same 350 MB; git object ids are not
+  sound (the index sits in the same writable checkout, and host git there runs its config); and
+  the hooks reach the daemon through sockets under `untracked/` that a container can answer, so
+  no file pin closes it. (b) The pin is judged at the start only: a covered file changed while
+  claude runs (claude and both status lines read again) is not caught, nor is a CLAUDE.md in a
+  nested checkout, nor imports above the checkout or through a link, issue #507. A `cc --teams`
+  restore refuses until approved (the owner's Q11).
 - [x] ✅ **Review 5, owner question 1** (#471; the owner chose 1a): `project_git_unhardened`
   tells `rev-parse --git-dir` (a query) from git's own `--git-dir` (a repository choice), with
   red and green fixtures, and the prompt's git answers `--git-dir` and `--git-common-dir` from
