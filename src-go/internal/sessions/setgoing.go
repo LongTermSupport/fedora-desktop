@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/boottime"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/restore"
@@ -462,23 +461,13 @@ func (g *goingRun) judgeBusy(name, file string) error {
 func (g *goingRun) bootStart() (int64, error) {
 	path := g.app.cfg.ProcStatFile
 	if path == "" {
-		path = "/proc/stat"
+		path = boottime.Kernel
 	}
-	unreadable := errors.New("this boot's start time could not be read from " + path)
-	raw, err := os.ReadFile(filepath.Clean(path))
+	start, err := boottime.Read(path)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %w", unreadable, err)
+		return 0, fmt.Errorf("this boot's start time could not be read from %s: %w", path, err)
 	}
-	for line := range strings.SplitSeq(string(raw), "\n") {
-		if value, found := strings.CutPrefix(line, "btime "); found {
-			start, convErr := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
-			if convErr != nil || start <= 0 {
-				return 0, fmt.Errorf("%w: btime %q is not a time", unreadable, value)
-			}
-			return start, nil
-		}
-	}
-	return 0, fmt.Errorf("%w: it has no btime line", unreadable)
+	return start, nil
 }
 
 // notReady says why a pending session cannot be typed into yet: reason, and whether it is only

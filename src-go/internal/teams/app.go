@@ -36,6 +36,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/boottime"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
@@ -47,6 +48,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/sweep"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/choose"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/chooser"
@@ -660,6 +662,22 @@ func newSweep(h *host.Host) *seatsweep.Cmd {
 	return &seatsweep.Cmd{
 		Stdout: h.Payload, Stderr: h.Stderr, Getenv: h.Getenv, Parts: storeParts(h), Open: seatsweep.OpenStore,
 		Getwd: os.Getwd, Status: system.StatusUnder(h.TeamchatRoot), Who: seatsweep.CurrentUser,
+		Stranded: func(store paths.Store) sweep.Stranded {
+			return seatsweep.Judge{
+				Store: store, Boot: func() (int64, error) { return boottime.Read(boottime.Kernel) },
+				Record: func(n paths.SessionName) (registry.Record, error) {
+					reg, err := h.Registry()
+					if err != nil {
+						return registry.Record{}, fmt.Errorf("open the session registry: %w", err)
+					}
+					return reg.Get(n.String())
+				},
+				Refusal: func(rec registry.Record) error {
+					_, err := conversation.StartPlan(rec, conversation.Here(h.Getenv))
+					return err
+				},
+			}
+		},
 	}
 }
 

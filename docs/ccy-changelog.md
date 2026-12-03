@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.423 — container 2.84.402
+
+- The per-minute seat sweep (`ccy-teams seats sweep`) frees a seat whose session can never come
+  back to it (issue #448, Plan 00266 Task B.4): its hold predates this boot, its keeper is not
+  running, and a restore's start decision refuses its record. The sweep's line says why. A
+  session still starting this boot, one running now, and one a restore would start keep their
+  seats.
+- The boot time (`btime` of `/proc/stat`) has one reader (`internal/boottime`), which
+  `ccy-sessions set-going`, `ccy --build-lock` and the sweep share.
+
 ## 3.124.422 — container 2.84.402
 
 - A host `cc --teams` seat's record restores (issue #448, Plan 00266 Tasks B.1 and B.4): a seat

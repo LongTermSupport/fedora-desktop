@@ -1,0 +1,152 @@
+package seatsweep
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/sweep"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+)
+
+// bootS is this boot's start in the judge's tests, Unix seconds; a hold since_ms below
+// bootS*1000 predates it.
+const bootS = 1_800_000_000
+
+// refusals is the judge's restore seam: a record named in refused is refused with that error,
+// and every record asked is counted.
+type refusals struct {
+	refused map[string]error
+	asked   []string
+}
+
+func (r *refusals) record(n paths.SessionName) (registry.Record, error) {
+	return registry.Record{Name: n.String(), Prefix: "cc"}, nil
+}
+
+func (r *refusals) refusal(rec registry.Record) error {
+	r.asked = append(r.asked, rec.Name)
+	return r.refused[rec.Name]
+}
+
+func (w *world) judge(r *refusals) Judge {
+	return Judge{Store: w.store, Boot: func() (int64, error) { return bootS, nil }, Record: r.record, Refusal: r.refusal}
+}
+
+// keeper makes the session's seat lock of the team: held (its keeper runs) while the test runs,
+// or left free (the run that held it ended).
+func (w *world) keeper(session, team string, running bool) {
+	w.t.Helper()
+	lock := w.store.SessionSeat(mustSession(w.t, session), mustTeam(w.t, team)).Lock()
+	w.write(lock, "")
+	if !running {
+		return
+	}
+	f, err := os.OpenFile(lock, os.O_RDWR, 0)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(func() {
+		if err := f.Close(); err != nil {
+			w.t.Error(err)
+		}
+	})
+	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func heldSince(t *testing.T, team, name, session string, sinceMS int64) seat.Holding {
+	t.Helper()
+	return seat.Holding{
+		Seat:     seat.Seat{Team: mustTeam(t, team), Name: mustSeat(t, name)},
+		Record:   seat.HeldRecord{V: 1, Session: mustSession(t, session), SinceMS: sinceMS},
+		Complete: true,
+	}
+}
+
+// Plan 00266 Task B.4: a holding is stranded only when all three hold: its hold predates this
+// boot, its session's keeper is not running, and a restore refuses its record. A session still
+// starting this boot (B.7's gap), one running now, and one a restore would start keep the seat.
+func TestJudgeStrandsOnlyAnEarlierBootsHoldWithNoKeeperAndARefusedRecord(t *testing.T) {
+	refused := errors.New("its claude configuration is not approved")
+	before, after := int64(bootS*1000-1), int64(bootS*1000)
+	for _, tc := range []struct {
+		name    string
+		since   int64
+		keeper  string
+		refuse  bool
+		want    bool
+		planned bool
+	}{
+		{name: "earlier boot, no lock, refused", since: before, keeper: "none", refuse: true, want: true, planned: true},
+		{name: "earlier boot, ended, refused", since: before, keeper: "ended", refuse: true, want: true, planned: true},
+		{name: "this boot", since: after, keeper: "none", refuse: true},
+		{name: "keeper running", since: before, keeper: "running", refuse: true},
+		{name: "a restore starts it", since: before, keeper: "none", planned: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t)
+			r := &refusals{refused: map[string]error{}}
+			if tc.refuse {
+				r.refused["s1"] = refused
+			}
+			if tc.keeper != "none" {
+				w.keeper("s1", "ops", tc.keeper == "running")
+			}
+			why, got, err := w.judge(r).Stranded(t.Context(), heldSince(t, "ops", "repo.1+site.podman", "s1", tc.since))
+			if err != nil || got != tc.want {
+				t.Fatalf("Stranded = %q, %v, %v; want %v", why, got, err, tc.want)
+			}
+			if got && (!strings.Contains(why, refused.Error()) || !strings.Contains(why, "has not run since this boot")) {
+				t.Errorf("why %q", why)
+			}
+			if (len(r.asked) > 0) != tc.planned {
+				t.Errorf("the restore was asked %v", r.asked)
+			}
+		})
+	}
+}
+
+// What the judge cannot tell (the boot time, the record) is its error, never a stranding.
+func TestJudgeErrorsAreNeverAStranding(t *testing.T) {
+	w := newWorld(t)
+	boom := errors.New("boom")
+	h := heldSince(t, "ops", "repo.1+site.podman", "s1", 1)
+	j := w.judge(&refusals{})
+	j.Boot = func() (int64, error) { return 0, boom }
+	if _, got, err := j.Stranded(t.Context(), h); !errors.Is(err, boom) || got {
+		t.Errorf("boot: %v %v", got, err)
+	}
+	j = w.judge(&refusals{})
+	j.Record = func(paths.SessionName) (registry.Record, error) { return registry.Record{}, boom }
+	if _, got, err := j.Stranded(t.Context(), h); !errors.Is(err, boom) || got {
+		t.Errorf("record: %v %v", got, err)
+	}
+}
+
+// `seats sweep` releases a stranded seat, with its notice, and says why on its line.
+func TestSweepReleasesAStrandedSeatAndSaysWhy(t *testing.T) {
+	w := newWorld(t)
+	stranded := w.hold(w.key("/work/a"), "ops", "repo.1+site.podman", "s1")
+	kept := w.hold(w.key("/work/a"), "dev", "repo.2+site.podman", "s2")
+	w.live["s1"], w.live["s2"] = true, true
+	r := &refusals{refused: map[string]error{"s1": errors.New("its checkout is gone")}}
+	w.cmd.Stranded = func(paths.Store) sweep.Stranded { return w.judge(r) }
+	if code := w.run("sweep"); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, w.errOut.String())
+	}
+	if exists(t, stranded.Held()) || !exists(t, kept.Held()) {
+		t.Fatalf("held/: stranded %v kept %v", exists(t, stranded.Held()), exists(t, kept.Held()))
+	}
+	want := "released seat repo.1+site.podman of team ops (session s1): its session has not run since this boot began"
+	if !strings.HasPrefix(w.out.String(), want) || !strings.Contains(w.out.String(), "its checkout is gone") {
+		t.Fatalf("stdout %q", w.out.String())
+	}
+}

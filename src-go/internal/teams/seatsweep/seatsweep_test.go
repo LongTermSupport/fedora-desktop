@@ -12,6 +12,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/sweep"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -72,6 +73,12 @@ func newWorld(t *testing.T) *world {
 			Reach: seat.VersionsReach{Clock: clk},
 		},
 		Open: OpenStore,
+	}
+	// A boot at the epoch: no hold predates it, so nothing is stranded unless a test says so.
+	w.cmd.Stranded = func(s paths.Store) sweep.Stranded {
+		j := w.judge(&refusals{})
+		j.Store, j.Boot = s, func() (int64, error) { return 0, nil }
+		return j
 	}
 	return w
 }

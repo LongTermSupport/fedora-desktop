@@ -154,7 +154,7 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
 Issue #448 and the owner's directives with it (1 Dec, relayed by the coordinator) add B.4-B.8.
 Each defect goes by Defence Before Fix.
 
-- [ ] ⬜ **Task B.4** (#448 defect 1): a host `cc --teams` seat's record restores.
+- [x] ✅ **Task B.4** (#448 defect 1): a host `cc --teams` seat's record restores.
   `transcript.Dir` already finds a cc transcript under `~/.claude/projects/`; the gap is the
   seat-record path, which hardcodes `KindCcy` (`seatrecord.go` near lines 411 and 435) and the
   `.claude/ccy/seat-conversations` store. A record that cannot restore stops holding its seat,
@@ -165,9 +165,12 @@ Each defect goes by Defence Before Fix.
     `seats conversation --set` read the launcher. A cc record whose checkout's claude
     configuration is unapproved (A.7) is refused by restore and `--check` as
     `claude-config-unapproved`, naming `ccy-teams approve claude-config <checkout>`.
-  - [ ] ⬜ Second half: the sweep releases a seat whose session's keeper is not live, whose hold
-    predates this boot, and whose record `StartPlan` refuses (design in the handoff
-    `subagent-reports/261203-handoff-phase-b-2.md`).
+  - [x] ✅ Second half built (ccy 3.124.423): `ccy-teams seats sweep` releases, with its notice
+    and the reason on its line, a seat whose hold predates this boot, whose session's keeper is
+    not running (a lock the probe will not open keeps it), and whose record
+    `conversation.StartPlan` refuses (`seatsweep.Judge`, the `sweep.Stranded` seam). A cc record
+    refused only for unapproved claude configuration keeps its seat: approving it restores the
+    session. The boot time has one reader, `internal/boottime`.
 
 - [ ] ⬜ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
   rename, as ccy 3.124.55's session-name change made) is recognised as that seat's, and released once proven dead, so

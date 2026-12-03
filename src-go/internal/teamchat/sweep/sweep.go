@@ -27,6 +27,14 @@ type Desired interface {
 	Desires(session paths.SessionName, s seat.Seat) (bool, error)
 }
 
+// Stranded judges a holding whose session's record is still there: whether that session can
+// never come back to the seat (Plan 00266 Task B.4: a record a restore refuses would hold its
+// seat for ever), and why. The judge is the owner's, host-side; a holding it cannot judge is an
+// error, and the holding is kept.
+type Stranded interface {
+	Stranded(ctx context.Context, h seat.Holding) (why string, stranded bool, err error)
+}
+
 // Action is what the sweep did with a holding.
 type Action string
 
@@ -39,18 +47,20 @@ const (
 	Kept Action = "kept"
 )
 
-// Result is one holding swept: its action, and the error that stopped it.
+// Result is one holding swept: its action, why a stranded one was released, and the error that
+// stopped it.
 type Result struct {
 	Seat    seat.Seat
 	Session paths.SessionName
 	Action  Action
+	Why     string
 	Err     error
 }
 
 // Sweep passes over every holding of the store, each on its own (SW2): one's failure is in its
 // Result and the others still run. A store that cannot list its holdings, or a cancelled
 // context, is the sweep's error.
-func Sweep(ctx context.Context, store Store, sessions seat.Sessions, desired Desired) ([]Result, error) {
+func Sweep(ctx context.Context, store Store, sessions seat.Sessions, desired Desired, stranded Stranded) ([]Result, error) {
 	holdings, err := store.Holdings()
 	if err != nil {
 		return nil, fmt.Errorf("sweep: the holdings: %w", err)
@@ -60,31 +70,41 @@ func Sweep(ctx context.Context, store Store, sessions seat.Sessions, desired Des
 		if err := ctx.Err(); err != nil {
 			return out, err
 		}
-		action, err := one(ctx, store, sessions, desired, h)
-		out = append(out, Result{Seat: h.Seat, Session: h.Record.Session, Action: action, Err: err})
+		r := one(ctx, store, sessions, desired, stranded, h)
+		r.Seat, r.Session = h.Seat, h.Record.Session
+		out = append(out, r)
 	}
 	return out, nil
 }
 
-// one sweeps a holding. An incomplete held/ names no session; its release quarantines it.
-func one(ctx context.Context, store Store, sessions seat.Sessions, desired Desired, h seat.Holding) (Action, error) {
+// one sweeps a holding. An incomplete held/ names no session; its release quarantines it. A
+// stranded session's seat is released as its end is, with its notice, whether it still wants
+// the seat or not: it will never run again to use it.
+func one(ctx context.Context, store Store, sessions seat.Sessions, desired Desired, stranded Stranded, h seat.Holding) Result {
 	if !h.Complete {
-		return Released, store.Release(ctx, seat.Release{Seat: h.Seat})
+		return Result{Action: Released, Err: store.Release(ctx, seat.Release{Seat: h.Seat})}
 	}
 	session := h.Record.Session
 	restorable, err := sessions.Restorable(session)
 	if err != nil {
-		return "", fmt.Errorf("sweep: the record of session %s: %w", session, err)
+		return Result{Err: fmt.Errorf("sweep: the record of session %s: %w", session, err)}
 	}
 	if !restorable {
-		return Released, store.Release(ctx, seat.Release{Seat: h.Seat, Session: session})
+		return Result{Action: Released, Err: store.Release(ctx, seat.Release{Seat: h.Seat, Session: session})}
+	}
+	why, dead, err := stranded.Stranded(ctx, h)
+	if err != nil {
+		return Result{Err: fmt.Errorf("sweep: whether session %s can come back to its seat: %w", session, err)}
+	}
+	if dead {
+		return Result{Action: Released, Why: why, Err: store.Release(ctx, seat.Release{Seat: h.Seat, Session: session})}
 	}
 	wanted, err := desired.Desires(session, h.Seat)
 	if err != nil {
-		return "", fmt.Errorf("sweep: what session %s desires: %w", session, err)
+		return Result{Err: fmt.Errorf("sweep: what session %s desires: %w", session, err)}
 	}
 	if !wanted {
-		return Left, store.Release(ctx, seat.Release{Seat: h.Seat, Session: session, Leaving: true})
+		return Result{Action: Left, Err: store.Release(ctx, seat.Release{Seat: h.Seat, Session: session, Leaving: true})}
 	}
-	return Kept, store.Announce(ctx, h.Seat, session)
+	return Result{Action: Kept, Err: store.Announce(ctx, h.Seat, session)}
 }
