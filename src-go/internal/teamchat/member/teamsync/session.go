@@ -780,7 +780,7 @@ func (s *sess) judgeAll(ctx context.Context, events []json.RawMessage, restored 
 	if err != nil || len(jr.evs) == 0 {
 		return j, err
 	}
-	j.forge = t.forgeCheck(ctx, s.roster.Forge, jr.vs)
+	j.forge = t.forgeCheck(ctx, s.roster.Forge, s.roster.Limits, jr.vs)
 	if err := ctx.Err(); err != nil {
 		return judged{}, err
 	}
@@ -875,8 +875,9 @@ func (s *sess) judgeRoom(ctx context.Context, j *judged, rj roomJudge) (roomJudg
 		ej := judge
 		if rj.replayed != nil && rj.replayed(originTs(e.v), e.id) {
 			// Replayed history is judged against a window of its own, so it never fills the
-			// flood window a new post is admitted by (R64).
-			ej.Flood = &proto.Window{}
+			// flood window a new post is admitted by (R64), and a stale item in it is delivered
+			// late rather than dropped (Plan 00267 Task 3.2).
+			ej.Flood, ej.Replayed = &proto.Window{}, true
 		}
 		out.vs = append(out.vs, t.judge(ej, e.v))
 		if e.id != "" {
@@ -903,12 +904,16 @@ func (s *sess) resolveInput(view team.View, room string) resolveInput {
 func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) bool, lk proto.Lookup, counted map[string]bool, room string) {
 	switch v.Outcome {
 	case proto.Deliver:
-		if !s.admit(j, v) {
+		dropped, heldBack := s.budget(j, &v)
+		if dropped != "" {
+			v.Outcome, v.Reason = proto.Drop, dropped
+			s.take(j, v, id, restored, lk, counted, room)
 			return
 		}
 		p := state.Pending{
 			ID: v.Event.ID, Room: room, Item: itemKind(v.Kind), SentMS: v.Event.OriginTs,
 			From: v.Event.Sender, Restored: restored != nil && restored(v.Event.OriginTs),
+			NotBefore: v.NotBefore, HeldWhy: v.HeldWhy, Late: v.Late,
 		}
 		if p.Item == records.KindPing {
 			p.Verb = new(v.Content.Ping.Verb)
@@ -921,38 +926,79 @@ func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) 
 				p.RelayedBy, p.Q = local, r.Q
 			}
 		}
-		j.batch.Items = append(j.batch.Items, team.Item{Pending: p, Verdict: v})
+		j.batch.Items = append(j.batch.Items, team.Item{Pending: p, Verdict: v, Overflow: s.overflow(j, v, lk, room), HeldBack: heldBack})
 		if v.OverLimit {
 			j.overLimit(v.Event.ID, s.roster.Limits.RecvPerSenderMinute)
 		}
-		answered(j, v)
+		answered(j, v, false)
 	case proto.Ignore:
-		s.ignored(j, v, id, lk, counted)
+		s.ignored(j, v, id, lk, counted, room)
 	case proto.Drop:
 		j.drop(id, v.Reason)
+		s.bounce(j, v, lk, room, false)
 	case proto.Redact:
 		j.batch.Redacts = append(j.batch.Redacts, v.Redacts)
 		j.batch.Counts.Redacted++
 	case proto.Record:
-		answered(j, v)
+		answered(j, v, true)
 	case proto.Index, proto.Fault:
 		// n3f's questions and reports.
 	}
 }
 
 // ignored is an ignored event's count, an own ping's echo (A 7.6 rule 3, n3d-D9) and UH1.
-func (s *sess) ignored(j *judged, v proto.Verdict, id string, lk proto.Lookup, counted map[string]bool) {
+func (s *sess) ignored(j *judged, v proto.Verdict, id string, lk proto.Lookup, counted map[string]bool, room string) {
 	if v.Reason != proto.IgnoreSeen {
 		j.batch.Counts.Ignored++
 	}
 	if _, own := lk.OwnPing(id); own && v.Reason == proto.IgnoreSelf {
 		j.batch.Echoes = append(j.batch.Echoes, team.Echo{ID: id, OriginMS: v.Event.OriginTs})
 	}
-	if s.unheard(v, lk) && id != "" && !counted[id] && !s.t.unheard.has(id) {
+	unheard := s.unheard(v, lk)
+	if unheard && id != "" && !counted[id] && !s.t.unheard.has(id) {
 		counted[id] = true
 		j.batch.Counts.Unheard++
 		j.unheard = append(j.unheard, id)
 		j.lines = append(j.lines, fmt.Sprintf("unheard %s: %s", id, v.Reason))
+	}
+	s.bounce(j, v, lk, room, unheard)
+}
+
+// bounce is C2 and C6 of Plan 00267: an event this member owes its sender a bounce for goes in
+// the drop ledger, its bounced receipt queued, in the batch's one write.
+func (s *sess) bounce(j *judged, v proto.Verdict, lk proto.Lookup, room string, unheard bool) {
+	if o := s.bounceOf(j, v, lk, room, unheard); o != nil {
+		j.batch.Drops = append(j.batch.Drops, o.Drop)
+		j.batch.Bounces = append(j.batch.Bounces, *o.Bounce)
+	}
+}
+
+// overflow is the rate drop a delivered agent item becomes should pending's agent share be full
+// when it is written (Plan 00267 C4), with its bounce when one is owed; nil for a HUMAN or
+// TIMEOUT item, which the reserve holds. An item owing no bounce (an admin's notice, one
+// carrying a receipt) still has its drop, so it never stalls the sync.
+func (s *sess) overflow(j *judged, v proto.Verdict, lk proto.Lookup, room string) *team.Overflow {
+	if v.Kind == proto.KindHuman || v.Kind == proto.KindTimeout {
+		return nil
+	}
+	v.Outcome, v.Reason = proto.Drop, proto.ReasonRate
+	if o := s.bounceOf(j, v, lk, room, false); o != nil {
+		return o
+	}
+	ev := v.Event
+	return &team.Overflow{Drop: state.Drop{ID: ev.ID, Room: room, From: ev.Sender, SentMS: ev.OriginTs, Reason: proto.ReasonRate, AtMS: j.now, Bounce: state.BounceNone}}
+}
+
+// bounceOf is the drop and the bounce this member owes v's sender, nil when it owes none.
+func (s *sess) bounceOf(j *judged, v proto.Verdict, lk proto.Lookup, room string, unheard bool) *team.Overflow {
+	b, owed := proto.Bouncer{Self: s.a.Self, Server: s.a.Server, Roster: s.roster, Lookup: lk}.Bounce(v, room, unheard)
+	if !owed {
+		return nil
+	}
+	ev := v.Event
+	return &team.Overflow{
+		Drop:   state.Drop{ID: ev.ID, Room: room, From: ev.Sender, SentMS: ev.OriginTs, Reason: b.Reason, AtMS: j.now, Bounce: state.BounceOwed},
+		Bounce: &state.Outgoing{Of: ev.ID, To: b.To, State: proto.ReceiptBounced, Reason: b.Reason, AtMS: j.now},
 	}
 }
 
@@ -978,12 +1024,13 @@ func (j *judged) overLimit(id string, limit int64) {
 
 // answered is SY4's answer to an own ping (A 8.2): a recorded ack or stale answer, or a
 // delivered nack, done or blocked. The engine judges whether it is on time (n3d-D8).
-func answered(j *judged, v proto.Verdict) {
+func answered(j *judged, v proto.Verdict, recorded bool) {
 	if v.Answer == nil {
 		return
 	}
 	j.batch.Answered = append(j.batch.Answered, team.Answer{
 		Ping: v.Answer.Ping, From: v.Event.Sender, Verb: v.Answer.Verb, ID: v.Event.ID, OriginMS: v.Event.OriginTs,
+		Recorded: recorded,
 	})
 }
 

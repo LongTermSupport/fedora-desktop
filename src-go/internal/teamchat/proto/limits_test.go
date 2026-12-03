@@ -183,6 +183,80 @@ func TestSlidingWindows(t *testing.T) {
 	}
 }
 
+// Plan 00267 C4: a slot is the window's next free time, never a refusal. Under the limit it is
+// now; at the limit it is when the oldest admission that keeps the window full leaves it, and
+// each slot taken is an admission, so a burst is spread one window's limit at a time.
+func TestASlotIsTheWindowsNextFreeTime(t *testing.T) {
+	var w Window
+	const span = 1000
+	slot := func(key string, now int64) int64 {
+		t.Helper()
+		at, ok := w.Slot(key, 3, span, now)
+		if !ok {
+			t.Fatalf("a slot within the horizon was refused, now %d", now)
+		}
+		return at
+	}
+	for i := range 3 {
+		if at := slot("me", int64(10*i)); at != int64(10*i) {
+			t.Fatalf("slot %d under the limit = %d, want now", i, at)
+		}
+	}
+	want := []int64{1000, 1010, 1020, 2000, 2010}
+	for i, at := range want {
+		if got := slot("me", 30); got != at {
+			t.Fatalf("slot %d past the limit = %d, want %d", i+4, got, at)
+		}
+	}
+	if got := slot("me", 2500); got != 2500 {
+		t.Fatalf("a slot once the burst has left the window = %d, want now", got)
+	}
+	if got := slot("other", 30); got != 30 {
+		t.Fatalf("keys share slots: %d", got)
+	}
+	if w.Admit("me", 3, span, 2500) {
+		t.Fatal("a window full of slots admitted one more")
+	}
+}
+
+// Plan 00267 C4's ceiling: a slot later than HoldHorizonMs from now is refused and not
+// recorded, so a sustained flood cannot push a sender's next real item out without bound; the
+// slot at the horizon itself is taken.
+func TestASlotPastTheHorizonIsRefused(t *testing.T) {
+	var w Window
+	const span = 1000
+	for i := range int64(2) + HoldHorizonMs/span*2 {
+		at, ok := w.Slot("me", 2, span, 0)
+		if want := i / 2 * span; !ok || at != want {
+			t.Fatalf("slot %d = %d, %v; want %d", i, at, ok, want)
+		}
+	}
+	before := len(w.Times["me"])
+	if at, ok := w.Slot("me", 2, span, 0); ok {
+		t.Fatalf("a slot past the horizon was taken, at %d", at)
+	}
+	if len(w.Times["me"]) != before {
+		t.Fatal("a refused slot was recorded")
+	}
+}
+
+// Admit keeps a key's times in order when slots already sit in the future (a sender whose class
+// changed between Slot and Admit), since the window's span check reads them oldest first.
+func TestAdmitKeepsTheTimesInOrder(t *testing.T) {
+	var w Window
+	for range 3 {
+		if _, ok := w.Slot("me", 1, 1000, 0); !ok {
+			t.Fatal("slot refused")
+		}
+	}
+	if !w.Admit("me", 4, 1000, 1500) {
+		t.Fatal("admit refused under its limit")
+	}
+	if got := w.Times["me"]; !slices.IsSorted(got) {
+		t.Fatalf("times %v, not in order", got)
+	}
+}
+
 // n3f G6 (RP3, n3f-D6): the report window is seeded from the store's `outbox.reports` at each
 // report, names its oldest time for the refusal's message, and gives back the times to store.
 func TestTheReportWindowIsSeededFromTheStore(t *testing.T) {
@@ -288,5 +362,41 @@ func TestTheForgeBoundsAreN3dD31s(t *testing.T) {
 	}
 	if ForgeReceiveReserve(5000) != 1000 || ForgeReceiveReserve(0) != 1000 {
 		t.Fatalf("reserve %d of 5000, %d with no limit; want 1000", ForgeReceiveReserve(5000), ForgeReceiveReserve(0))
+	}
+}
+
+// Plan 00267 Task 3.2: a transient forge answer holds the item and asks again after its age,
+// within the retry bounds, until its deadline: the hold horizon from its send, or a ping's
+// answer deadline when sooner; at the deadline it is no longer held.
+func TestAForgeRetryWaitsItsAgeUntilItsDeadline(t *testing.T) {
+	l := DefaultLimits()
+	note := Verdict{Event: Event{OriginTs: 1_000}, Content: Content{Key: KeyPing, Ping: Ping{Verb: "done"}}}
+	review := Verdict{Event: Event{OriginTs: 1_000}, Content: Content{Key: KeyPing, Ping: Ping{Verb: "review"}}}
+	cases := []struct {
+		name string
+		v    Verdict
+		now  int64
+		at   int64
+		ok   bool
+	}{
+		{"a young item waits the least", note, 2_000, 2_000 + ForgeRetryMinMs, true},
+		{"an older item waits its age", note, 1_000 + 120_000, 1_000 + 240_000, true},
+		{"the wait is capped", note, 1_000 + 2_000_000, 1_000 + 2_000_000 + ForgeRetryMaxMs, true},
+		{"no later than the horizon", note, 1_000 + HoldHorizonMs - 10, 1_000 + HoldHorizonMs, true},
+		{"at the horizon it drops", note, 1_000 + HoldHorizonMs, 0, false},
+		{"a sender's clock ahead waits the least", note, 0, ForgeRetryMinMs, true},
+		{"no later than a ping's answer deadline", review, 1_000 + 800_000, 1_000 + 900_000, true},
+		{"at a ping's answer deadline it drops", review, 1_000 + 900_000, 0, false},
+	}
+	for _, c := range cases {
+		at, ok := ForgeRetry(c.v, l, c.now)
+		if at != c.at || ok != c.ok {
+			t.Errorf("%s: ForgeRetry = %d, %v; want %d, %v", c.name, at, ok, c.at, c.ok)
+		}
+	}
+	for reason, held := range map[string]bool{ReasonUnresolved: true, ReasonForgeRate: true, ReasonProvenance: false, ReasonRate: false, "": false} {
+		if ForgeHeld(reason) != held {
+			t.Errorf("ForgeHeld(%q) = %v", reason, !held)
+		}
 	}
 }

@@ -202,13 +202,16 @@ func TestMappingGoldens(t *testing.T) {
 	relayedRestored.Pending.RelayedBy, relayedRestored.Pending.Q = "myrepo.1+desk.podman", 4
 	peerBody := peer('e', sentMS, "")
 	peerBody.Verdict.Content.Body = "the body, when the text is empty"
+	// Plan 00267 Task 3.2: an item judged stale on replay is delivered marked late.
+	late := peer('e', sentMS, "an old note, read again from history")
+	late.Pending.Late = true
 	for name, item := range map[string]deliver.Item{
 		"human":           human('h', sentMS, "Please stop the refactor, commit what you have, and push the branch."),
 		"human-questions": questions, "peer-copy": copied, "peer-body": peerBody, "ping": pinged, "ping-answer": answer,
 		"ping-check": check, "notice-left": notice('n', sentMS), "notice-added": added, "notice-moved": moved,
 		"carried-ping": carriedPing, "carried-text": carriedText, "timeout": timeout('t'), "timeout-ref": withRef,
 		"timeout-reminder": reminder, "restored": restored, "human-relayed": relayed,
-		"human-relayed-restored": relayedRestored,
+		"human-relayed-restored": relayedRestored, "peer-late": late,
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := build(t, []deliver.Item{item}, deliver.Facts{})

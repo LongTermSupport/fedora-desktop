@@ -13,6 +13,6 @@ reply: teamchat reply '$eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
 body: "pushed"
 <<end teamchat 3f9c2a71 1/1>>
 answered: myrepo.2+desk.podman sent done to your review '$ppppppppppppppppppppppppppppppppppppppppppp'
-held back: 12 from myrepo.1+desk.podman (flood limit), not delivered; read them with teamchat history --team myteam
+held back: 12 from myrepo.1+desk.podman (flood limit), delivered later, or read with teamchat history --team myteam
 gap: some messages could not be fetched; read them with teamchat history --team myteam
 stopped: this team stopped on a failure that does not clear by itself; run teamchat status --team myteam and tell a human

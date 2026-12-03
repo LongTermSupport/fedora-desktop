@@ -13,6 +13,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
 // B 2.7.3's pace, on the boot clock: one delivery (or membership notice) per paceWait; after a
@@ -199,7 +200,7 @@ func (e *Engine) look() ([]looked, time.Duration) {
 		if !eligible(h, nil) || h.team == nil || h.handle() == "" || !e.begun(h) {
 			continue
 		}
-		l, at := lookAt(h, now)
+		l, at := lookAt(h, now, e.cfg.Clock.WallMS())
 		if hold := e.coalescing.dueAt(h.delivery.arrivals(l.items, now)); hold > now {
 			// The team's items wait out the coalesce window (Plan 00267 Tasks 7.1, 7.5), its
 			// trailing facts with them.
@@ -219,15 +220,25 @@ func (e *Engine) look() ([]looked, time.Duration) {
 	return out, due
 }
 
-// lookAt is one team's look at now, and the earliest time it falls due (0 for none).
-func lookAt(h *held, now time.Duration) (looked, time.Duration) {
+// lookAt is one team's look at now (wallMS on the wall clock), and the earliest time it falls
+// due (0 for none). An item a limit holds waits for its time (Plan 00267 C3); one held for a
+// forge recheck is then re-fetched, which asks the forge again, whatever memory holds of it
+// (Task 3.2).
+func lookAt(h *held, now time.Duration, wallMS int64) (looked, time.Duration) {
 	l := looked{job: job{id: h.id, h: h, tm: h.team, known: map[string]bool{}}}
 	var due time.Duration
 	for _, p := range h.store.Pending {
 		if p.Handed != nil || p.Held {
 			continue
 		}
+		if p.NotBefore > wallMS {
+			if at := now + holdWait(p.NotBefore-wallMS); due == 0 || at < due {
+				due = at
+			}
+			continue
+		}
 		_, known := h.content[p.ID]
+		known = known && !p.ForgeHeld()
 		if needsContent(p) && !known && now < h.delivery.fetchAfter {
 			due = h.delivery.fetchAfter
 			continue
@@ -241,6 +252,15 @@ func lookAt(h *held, now time.Duration) (looked, time.Duration) {
 		}
 	}
 	return l, due
+}
+
+// holdWait is the wait for a hold ms milliseconds ahead, at most the hold horizon: a hold is
+// written no further ahead than that, so a longer one is a wall clock stepped back since.
+func holdWait(ms int64) time.Duration {
+	if ms > proto.HoldHorizonMs {
+		return time.Duration(proto.HoldHorizonMs) * time.Millisecond
+	}
+	return time.Duration(ms) * time.Millisecond
 }
 
 // plan is the job's re-fetch candidates: HUMAN items first, then by sent_ms.
@@ -322,7 +342,7 @@ func (e *Engine) prepare(j *job, got map[key]fetched) (dial, pace) {
 		}
 	}
 	c := copies{e: e, stores: map[paths.TeamID]*state.Store{}, raised: map[paths.TeamID]state.Floor{}}
-	e.rejudgeAll(got, &c)
+	e.rejudgeAll(got, map[paths.TeamID]namer{j.id: j.names}, &c)
 	if failed := e.commit(c.stores); failed[j.id] {
 		return dial{}, paceRetry
 	}
@@ -333,7 +353,7 @@ func (e *Engine) prepare(j *job, got map[key]fetched) (dial, pace) {
 		e.publish()
 	}
 	t := h.delivery.take(h.health.Stopped, j.names)
-	built, err := deliver.Build(j.id, h.handle(), deliveryItems(h), t.facts, j.names.sender, func() (string, error) { return newNonce(h.store) })
+	built, err := deliver.Build(j.id, h.handle(), deliveryItems(h, e.cfg.Clock.WallMS()), t.facts, j.names.sender, func() (string, error) { return newNonce(h.store) })
 	if err != nil {
 		e.logf("team %s: its trailing facts are dropped, they do not render: %v", j.id, err)
 		h.delivery.drop(h.health.Stopped)
@@ -359,7 +379,10 @@ func (e *Engine) dropFailed(h *held, ids []string) {
 		moved bool
 	)
 	if err := e.changeLocked(h.id, func(_ *held, s *state.Store) (bool, error) {
-		left := takePending(s, ids)
+		left, err := e.unrendered(h.id, s, ids)
+		if err != nil {
+			return false, err
+		}
 		floor, moved = raiseFloors(s, left)
 		return len(left) > 0, nil
 	}); err != nil {
@@ -370,6 +393,25 @@ func (e *Engine) dropFailed(h *held, ids []string) {
 		e.floorRaised(h.id, floor)
 	}
 	e.countRender(h, ids)
+}
+
+// unrendered takes the items ids names out of pending in s, each a loss its sender is bounced
+// for, `render` (Plan 00267 C2), its drop in the ledger in the same write. A bounce the queue has
+// no room for is withheld and logged, as a forge recheck's is: a render failure would only fail
+// again, so waiting for a drain would stall the delivery.
+func (e *Engine) unrendered(t paths.TeamID, s *state.Store, ids []string) ([]state.Pending, error) {
+	left := takePending(s, ids)
+	dw := &dropWriter{s: s, spill: true}
+	now := e.cfg.Clock.WallMS()
+	for _, p := range left {
+		if d, bounces, lost := s.Lost(p, proto.ReasonRender, now); lost {
+			if err := dw.add(d, bounces); err != nil {
+				return nil, err
+			}
+		}
+	}
+	e.logWithheld(t, dw.withheld)
+	return left, nil
 }
 
 // connect dials the session's socket (step 5): a socket gone stops delivery until a hook tells
@@ -429,7 +471,11 @@ func (e *Engine) await(j *job, d dial, size int64) (bool, bool) {
 		moved bool
 	)
 	if err := e.changeLocked(j.id, func(_ *held, s *state.Store) (bool, error) {
-		floor, moved = raiseFloors(s, takePending(s, failed))
+		lost, err := e.unrendered(j.id, s, failed)
+		if err != nil {
+			return false, err
+		}
+		floor, moved = raiseFloors(s, lost)
 		if len(ids) == 0 {
 			return true, nil
 		}
@@ -441,16 +487,7 @@ func (e *Engine) await(j *job, d dial, size int64) (bool, bool) {
 		if e.sess.idle {
 			a.StopMS = &at
 		}
-		if err := s.AddAwaiting(a); err != nil {
-			return false, err
-		}
-		for i := range s.Pending {
-			if slices.Contains(ids, s.Pending[i].ID) {
-				nonce := a.Nonce
-				s.Pending[i].Handed = &nonce
-			}
-		}
-		return true, nil
+		return true, handTo(s, a)
 	}); err != nil {
 		e.logf("team %s: the delivery is not sent, its awaiting entry was not persisted: %v", j.id, err)
 		return false, false
@@ -460,6 +497,42 @@ func (e *Engine) await(j *job, d dial, size int64) (bool, bool) {
 	}
 	e.countRender(h, failed)
 	return true, len(ids) > 0
+}
+
+// handTo adds the awaiting entry a to s, its items handed to its nonce; refused, loudly, when the
+// read receipt queue or the outgoing queue has no room for the receipts their proofs will owe
+// (Plan 00267 Tasks 2.3, 4.1), so the delivery waits for the queue to drain and no receipt is
+// lost.
+func handTo(s *state.Store, a state.Awaiting) error {
+	humans := humanCount(s, a.IDs)
+	if humans > 0 && !s.ReceiptRoom(humans) {
+		return &state.FullError{List: "receipts"}
+	}
+	if agents := len(a.IDs) - humans; agents > 0 && !s.OutgoingRoom(agents) {
+		return &state.FullError{List: "outgoing"}
+	}
+	if err := s.AddAwaiting(a); err != nil {
+		return err
+	}
+	for i := range s.Pending {
+		if slices.Contains(a.IDs, s.Pending[i].ID) {
+			nonce := a.Nonce
+			s.Pending[i].Handed = &nonce
+		}
+	}
+	return nil
+}
+
+// humanCount is how many of ids are HUMAN items pending in s, each owing a read receipt at its
+// proof.
+func humanCount(s *state.Store, ids []string) int {
+	n := 0
+	for _, p := range s.Pending {
+		if p.Item == records.KindHuman && slices.Contains(ids, p.ID) {
+			n++
+		}
+	}
+	return n
 }
 
 // after is step 7's outcome, on the state goroutine. A full write is `written: "yes"` and the
