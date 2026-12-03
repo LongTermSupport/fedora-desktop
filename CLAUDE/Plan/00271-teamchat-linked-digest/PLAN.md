@@ -138,7 +138,11 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   queued in `meta-deploy.list`; the deploy itself is Task 4.2's.
 - [ ] ⬜ **Task 4.2**: Proof run: after the deploy, a coordinator posts a real digest to the
   reports room following the skill; its ids are recorded here, and the owner can open each link.
-- [ ] ⬜ **Task 4.3**: `qa-reviewer` on the plan's diff.
+- [x] ✅ **Task 4.3**: `qa-reviewer` on the plan's diff. No findings for this plan (scope 3 of
+  [261203-qa-review.md](subagent-reports/261203-qa-review.md), a review shared with Plan 00269
+  Task 4.1): Task 2.6 on F44, the skills teach `permalink` and the linked `--digest`, the
+  changelog has every bump, both plays queued. A pass after Task 4.2's proof run is owed only if
+  that run changes code.
 
 ## Success Criteria
 
