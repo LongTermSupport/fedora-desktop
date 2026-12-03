@@ -2,7 +2,6 @@ package teamsync
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix/fakehs"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
@@ -90,24 +88,74 @@ func TestReadReceiptsReadsPastAnEmptyPage(t *testing.T) {
 	}
 }
 
-// R94: a read of the reports room that reaches its page cap with every event still newer than
-// the bound asked for refuses, naming the cap and what it read, rather than answering a part.
-func TestReadReceiptsRefusesAtItsPageCap(t *testing.T) {
+// fillReports posts n receipts from local to another member into the reports room: traffic
+// that is no receipt to this member.
+func (w *world) fillReports(local, of string, n int) {
+	w.t.Helper()
+	c := w.client(local)
+	_, err := c.Join(w.t.Context(), w.ids.Reports)
+	check(w.t, err)
+	content, err := proto.ReceiptContent(proto.Receipt{Of: of, To: []string{user(peer)}, State: proto.ReceiptDelivered, At: w.clk.WallMS()})
+	check(w.t, err)
+	for range n {
+		_, err := c.Send(w.t.Context(), w.ids.Reports, proto.MessageType, "", content.Compact())
+		check(w.t, err)
+	}
+}
+
+// readUntil reads the receipts at most tries times, each read one tick of the loop, until they
+// hold want; every read must succeed, none may refuse.
+func readUntil(t *testing.T, tm *Team, sinceMS int64, tries int, want state.Heard) {
+	t.Helper()
+	var all []state.Heard
+	for range tries {
+		got, err := tm.ReadReceipts(t.Context(), sinceMS)
+		if err != nil {
+			t.Fatalf("ReadReceipts = %v, want each tick to read on", err)
+		}
+		all = append(all, got...)
+		if slices.Contains(all, want) {
+			return
+		}
+	}
+	t.Fatalf("after %d reads the receipts read are %+v, want %+v among them", tries, all, want)
+}
+
+// reads counts fakehs's /messages reads of room.
+func (w *world) reads(room string) int {
+	n := 0
+	for _, r := range w.srv.Requests() {
+		if r.Method == http.MethodGet && strings.Contains(r.Path, strings.TrimPrefix(room, "!")+"/messages") {
+			n++
+		}
+	}
+	return n
+}
+
+// Plan 00267 Task 8.1 (the page-cap review, cap 3): an open send whose receipt has 1,100 other
+// events after it, past one tick's 1,000, is not refused: the backward read goes on from where
+// it stopped at the next tick and finds the receipt; and a receipt posted later, with 1,100
+// events after it again, is read forward from the position kept, never by a re-read from the
+// live end.
+func TestReadReceiptsReadsOnPastOneTicksPages(t *testing.T) {
 	w := newWorld(t)
 	tm, waits := w.owedTeam(newFakeReceipts())
 	waitReportsJoined(t, tm)
-	body := []byte(`{"chunk":[{"type":"m.room.message","sender":"@x:y","event_id":"$e","origin_server_ts":9999999999999,"content":{}}],"start":"s","end":"more"}`)
-	path := strings.TrimPrefix(w.ids.Reports, "!") + "/messages"
-	w.srv.Inject(fakehs.Fault{Method: http.MethodGet, Path: path, Status: http.StatusOK, Body: body, Times: maxHeardPages})
-	got, err := tm.ReadReceipts(t.Context(), 0)
-	refusal, ok := errors.AsType[*exits.Error](err)
-	if !ok || refusal.Code != exits.CodeUsage {
-		t.Fatalf("ReadReceipts at its page cap = %+v, %v; want a usage refusal", got, err)
-	}
-	for _, part := range []string{"more than 10 events", "ask a human for an admin read"} {
-		if !strings.Contains(err.Error(), part) {
-			t.Errorf("the refusal %q does not say %q", err, part)
-		}
+	since := w.clk.WallMS()
+	of := w.agentText(me, "hello", user(peer))
+	w.clk.Advance(time.Second)
+	held := proto.Receipt{Of: of, To: []string{user(me)}, State: proto.ReceiptHeld, Reason: proto.ReasonAbsent, At: w.clk.WallMS()}
+	w.postReceipt(peer, held)
+	w.fillReports(coord, of, 1100)
+	readUntil(t, tm, since, 2, state.Heard{Of: of, From: user(peer), State: held.State, Reason: held.Reason, AtMS: held.At})
+	w.clk.Advance(time.Second)
+	done := proto.Receipt{Of: of, To: []string{user(me)}, State: proto.ReceiptDelivered, At: w.clk.WallMS()}
+	w.postReceipt(peer, done)
+	w.fillReports(coord, of, 1100)
+	before := w.reads(w.ids.Reports)
+	readUntil(t, tm, since, 2, state.Heard{Of: of, From: user(peer), State: done.State, AtMS: done.At})
+	if n := w.reads(w.ids.Reports) - before; n > 2*maxHeardPages {
+		t.Errorf("the later receipt took %d page reads, want at most %d: the position was not kept", n, 2*maxHeardPages)
 	}
 	if n := len(waits); n != 0 {
 		t.Errorf("the receipt senders, owing nothing, waited %d backoffs", n)

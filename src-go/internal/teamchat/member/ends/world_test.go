@@ -250,7 +250,8 @@ func (n *fakeNotices) Messages(ctx context.Context, roomID string, req matrix.Me
 		return matrix.MessagesPage{}, n.messagesErr
 	}
 	if n.busy {
-		return matrix.MessagesPage{Chunk: []json.RawMessage{json.RawMessage(`{"type":"m.room.message","sender":"@x:y","origin_server_ts":9999999999999,"content":{}}`)}, End: "more"}, nil
+		// Each page's end is a new token: a page that does not move is matrix.ErrPageStuck.
+		return matrix.MessagesPage{Chunk: []json.RawMessage{json.RawMessage(`{"type":"m.room.message","sender":"@x:y","origin_server_ts":9999999999999,"content":{}}`)}, End: req.From + "+"}, nil
 	}
 	return n.Client.Messages(ctx, roomID, req)
 }

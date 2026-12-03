@@ -44,8 +44,10 @@ type Batch struct {
 	Questions *proto.QuestionsState
 	// Fresh is false once SY1's step 01 has persisted.
 	Fresh bool
-	// Gap is SY3's bound hit.
-	Gap bool
+	// Gap is SY3's bound hit; GapSinceMS and GapUntilMS the times its lost messages lie between,
+	// both 0 when not known (Plan 00267 Task 8.1).
+	Gap                    bool
+	GapSinceMS, GapUntilMS int64
 	// DropQuestions is QS9's demotion: the questions room's pending and handed items, the index
 	// key, `reminded_ms`, `remind_late` and the three questions keys of the outbox dropped in
 	// this one write, and a `sending` questions post with them. It excludes Questions.

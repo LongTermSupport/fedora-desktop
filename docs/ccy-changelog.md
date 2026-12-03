@@ -17,6 +17,19 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.590 — container 2.84.590
+
+- teamchat reads every `/messages` page through one loop, whose page cap is a typed error that
+  each reader maps to its own refusal, outcome or gap (Plan 00267 Task 8.1).
+- A send left tried at a restart is looked for among this member's own events (a `senders`
+  filter), back to its charge: one older than 500 events is no longer posted twice, and a read
+  that reaches its cap fails the recovery instead.
+- `back` is posted after a disconnect however busy main has been since the member's last notice.
+- The receipts of an open send are read on from where the last read stopped, never refused for
+  the reports room's size.
+- The `gap:` line names the coordinator's window read over the gap's times; a worker is told to
+  ask the coordinator.
+
 ## 3.124.572 — container 2.84.572
 
 - The coordinator skill's generic rules (3.124.570 and 3.124.571 below, issue 505) and F44's

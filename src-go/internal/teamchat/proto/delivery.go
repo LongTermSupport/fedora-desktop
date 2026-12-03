@@ -74,6 +74,9 @@ type Delivery struct {
 	NotShown     []string
 	Pending      int
 	Gap, Stopped bool
+	// GapSinceMS and GapUntilMS are the times between which a gap's messages were sent, when
+	// known (both 0 when not): the gap line names the window read over them.
+	GapSinceMS, GapUntilMS int64
 	// Summarised gives each kind of answered, held back and not shown as its summary line
 	// alone. Fit sets it when the facts crowd out the first entry; it is part of the delivery,
 	// so a delivery stored by its fields renders the same text again.
@@ -373,7 +376,11 @@ func (d Delivery) heldBackLines(history string, shown int) ([]string, error) {
 // closingFacts are the `gap:`, `stopped:` and pending lines.
 func (d Delivery) closingFacts(out []string, history string) ([]string, error) {
 	if d.Gap {
-		out = append(out, "gap: some messages could not be fetched; read them with "+history)
+		line, err := d.gapLine(history)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, line)
 	}
 	if d.Stopped {
 		out = append(out, "stopped: this team stopped on a failure that does not clear by itself; run teamchat status --team "+d.Team+" and tell a human")
@@ -385,6 +392,22 @@ func (d Delivery) closingFacts(out []string, history string) ([]string, error) {
 		out = append(out, strconv.Itoa(d.Pending)+" more pending: they follow in the next delivery")
 	}
 	return out, nil
+}
+
+// gapLine is the `gap:` line: the read that reaches what the gap lost. A worker's history gives
+// only the newest page, so the line names the coordinator's window read (over the gap's times
+// when known) and tells a worker to ask the coordinator (Plan 00267 Task 8.1).
+func (d Delivery) gapLine(history string) (string, error) {
+	const tail = "; a worker asks the coordinator for them"
+	if d.GapSinceMS == 0 && d.GapUntilMS == 0 {
+		return "gap: some messages could not be fetched; the coordinator reads them with " + history + " --since TIME" + tail, nil
+	}
+	if d.GapSinceMS < 0 || d.GapUntilMS < d.GapSinceMS {
+		return "", &SlotError{Slot: "gap"}
+	}
+	since, until := strconv.FormatInt(d.GapSinceMS, 10), strconv.FormatInt(d.GapUntilMS, 10)
+	return "gap: messages sent from " + since + " to " + until + " (Unix ms) could not be fetched; the coordinator reads them with " +
+		history + " --since " + since + " --until " + until + tail, nil
 }
 
 // FrameText is what a session is told at every SessionStart about how deliveries look

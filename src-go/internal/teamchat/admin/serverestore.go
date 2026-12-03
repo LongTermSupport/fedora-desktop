@@ -517,37 +517,35 @@ func exportEvents(ctx context.Context, c messagesReader, ids proto.RoomIDs, sinc
 // token is the one it was read from is an error, as the read has no page bound.
 func roomEvents(ctx context.Context, c messagesReader, room string, since int64, limit, page int) ([]timed, bool, error) {
 	var out []timed
-	size, from := 0, ""
-	for {
-		p, err := c.Messages(ctx, room, matrix.MessagesRequest{From: from, Dir: matrix.Backward, Limit: page})
-		if err != nil {
-			return nil, false, err
-		}
+	size, cut := 0, false
+	req := matrix.MessagesRequest{Dir: matrix.Backward, Limit: page}
+	_, err := matrix.ReadPages(ctx, c, room, req, matrix.NoPageCap, func(p matrix.MessagesPage) (bool, error) {
 		older := false
 		for _, raw := range p.Chunk {
 			e, err := eventLine(raw)
 			if err != nil {
-				return nil, false, err
+				return false, err
 			}
 			if e.ts < since {
 				older = true
 				continue
 			}
 			if size+len(e.line)+1 > limit {
-				slices.Reverse(out)
-				return out, true, nil
+				cut = true
+				return true, nil
 			}
 			out, size = append(out, e), size+len(e.line)+1
 		}
-		if older || p.End == "" {
-			slices.Reverse(out)
-			return out, false, nil
-		}
-		if p.End == from {
-			return nil, false, fmt.Errorf("a page of room %s did not move: its end token is the one it was read from", room)
-		}
-		from = p.End
+		return older, nil
+	})
+	if errors.Is(err, matrix.ErrPageStuck) {
+		return nil, false, fmt.Errorf("a page of room %s did not move: its end token is the one it was read from", room)
 	}
+	if err != nil {
+		return nil, false, err
+	}
+	slices.Reverse(out)
+	return out, cut, nil
 }
 
 func eventLine(raw []byte) (timed, error) {

@@ -318,6 +318,30 @@ conventionally (Defence Before Fix: a class no detector can express).
   its receipt and a late answer read again is not (`TestASecondDistinctAnswerOwesItsRecordedReceipt`,
   `TestALateAnswersRecordedReceiptIsNotOwedAgainWhenReadAgain`).
 
+### Phase 8: page caps (the owner's review of every `/messages` page cap, 3 Dec)
+
+- [ ] 🔄 **Task 8.1**: every reader pages through one loop, `matrix.ReadPages`, whose cap is a
+  typed `*matrix.PageCapError` (each reader keeps its own number and maps the error to its own
+  surface); rule `project_messages_loop` (GoProjectRules.md), red on 8 readers, all fixed.
+  `MessagesRequest.Senders` (a RoomEventFilter's `senders`, modelled in fakehs).
+  - Send recovery: reads this member's own events (`senders` + `types`) back to the anchor or
+    the oldest tried charge less an hour of clock skew, at most 20 pages; at the cap the
+    recovery fails loudly instead of putting a send again
+    (`TestTheRecoveryFindsATriedSendPastFiveHundredEvents`, `TestRecoveryRefusesAtItsPageCap`).
+  - `notice.LatestOwn` (EN3, EN4, NT1): the subject's own messages only, so `back` is found
+    behind any amount of other traffic (`TestLatestOwnFindsTheNoticePastAThousandEvents`).
+    EN4's start time 0 is intended (the latest own notice ever) and now commented.
+  - `ReadReceipts`: a head position and a backward catch-up kept between ticks, 10 pages per
+    direction per tick, never refused (`TestReadReceiptsReadsOnPastOneTicksPages`). Kept in
+    memory, not the store: the store's strict schema makes a new key unreadable in every
+    existing store, so persisting it is a schema decision (see the owner question below).
+  - The `gap:` line names the coordinator's window read over the gap's own times, and tells a
+    worker to ask the coordinator (A 13 table updated); the gap stays lossy (SY3).
+  - Owner questions: (1) should a worker get the time-window `history` read, so it can recover
+    a gap itself? (2) should the receipts position be persisted (a store schema change)? (3)
+    Tuwunel's honouring of `senders` is unverified: `matrix/tuwunel_test.go` now checks it, but
+    no Tuwunel binary was available here.
+
 ## Success Criteria
 
 - [x] Every row of DESIGN.md's verdict table marked "bounce" has a passing test that forces it

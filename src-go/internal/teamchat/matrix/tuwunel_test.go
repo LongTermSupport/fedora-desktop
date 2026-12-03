@@ -181,9 +181,28 @@ func TestTuwunel(t *testing.T) {
 	if err := bob.ReadReceipt(ctx, room, sent); err != nil {
 		t.Fatalf("ReadReceipt: %v", err)
 	}
+	sendersFilter(ctx, t, alice, bob, room, aliceID, sent)
 	seatCycle(ctx, t, hs, admin, alice, room)
 	presenceCycle(ctx, t, alice, bob, aliceID)
 	retire(ctx, t, admin, bob, bobID)
+}
+
+// sendersFilter is the read teamchat's own-event readers rely on (Plan 00267 Task 8.1): a
+// /messages filter naming one sender gives that sender's events only, alice's sent among them.
+func sendersFilter(ctx context.Context, t *testing.T, alice, bob *Client, room, aliceID, sent string) {
+	t.Helper()
+	bobs, err := bob.Send(ctx, room, messageType, "", json.RawMessage(`{"msgtype":"m.text","body":"bob"}`))
+	if err != nil {
+		t.Fatalf("Send as bob: %v", err)
+	}
+	page, err := alice.Messages(ctx, room, MessagesRequest{Dir: Backward, Limit: 10, Types: []string{messageType}, Senders: []string{aliceID}})
+	if err != nil {
+		t.Fatalf("Messages by sender: %v", err)
+	}
+	if countOf(t, page.Chunk, sent) != 1 || countOf(t, page.Chunk, bobs) != 0 {
+		t.Fatalf("a senders filter naming alice gave %d events, alice's %d times and bob's %d times; want alice's once and none of bob's",
+			len(page.Chunk), countOf(t, page.Chunk, sent), countOf(t, page.Chunk, bobs))
+	}
 }
 
 // reAddSync is a first sync with a filter in proto's shape sent byte for byte (gap 5) at

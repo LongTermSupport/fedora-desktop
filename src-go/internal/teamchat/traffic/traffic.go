@@ -162,22 +162,15 @@ func Read(ctx context.Context, r Reader, rooms []Room, w Window, o Options) (Cou
 
 func readRoom(ctx context.Context, r Reader, room Room, w Window, page, most int, counts map[Key]int64) (RoomRead, error) {
 	read := RoomRead{Room: room.Purpose}
-	from := ""
-	for {
-		if read.Pages >= int64(most) {
-			return RoomRead{}, fmt.Errorf("%d pages read (%d events in the window) without reaching the window's start: narrow the window", read.Pages, read.Events)
-		}
-		p, err := r.Messages(ctx, room.ID, matrix.MessagesRequest{From: from, Dir: matrix.Backward, Limit: page})
-		if err != nil {
-			return RoomRead{}, err
-		}
+	req := matrix.MessagesRequest{Dir: matrix.Backward, Limit: page}
+	_, err := matrix.ReadPages(ctx, r, room.ID, req, most, func(p matrix.MessagesPage) (bool, error) {
 		read.Pages++
 		older := false
 		for _, raw := range p.Chunk {
 			ts, k, err := classify(raw)
 			switch {
 			case err != nil:
-				return RoomRead{}, err
+				return false, err
 			case ts < w.SinceMS:
 				older = true
 			case ts < w.UntilMS:
@@ -186,11 +179,16 @@ func readRoom(ctx context.Context, r Reader, room Room, w Window, page, most int
 				read.Events++
 			}
 		}
-		if older || p.End == "" {
-			return read, nil
-		}
-		from = p.End
+		return older, nil
+	})
+	var capped *matrix.PageCapError
+	if errors.As(err, &capped) {
+		return RoomRead{}, fmt.Errorf("%d pages read (%d events in the window) without reaching the window's start: narrow the window", read.Pages, read.Events)
 	}
+	if err != nil {
+		return RoomRead{}, err
+	}
+	return read, nil
 }
 
 // event is the fields of an event the probe reads; the content's values other than the

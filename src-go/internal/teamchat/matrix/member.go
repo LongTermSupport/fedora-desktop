@@ -422,13 +422,16 @@ const (
 )
 
 // MessagesRequest is one page of /messages (SPEC M25): From and To are batch tokens, empty for
-// none, and Types, when not nil, the event types wanted.
+// none; Types, when not nil, the event types wanted, and Senders, when not nil, the senders
+// wanted (a RoomEventFilter's `senders`). A server that ignores a filter answers with more, so
+// a reader still checks each event's type and sender itself.
 type MessagesRequest struct {
-	From  string
-	To    string
-	Dir   Direction
-	Limit int
-	Types []string
+	From    string
+	To      string
+	Dir     Direction
+	Limit   int
+	Types   []string
+	Senders []string
 }
 
 // MessagesPage is one page of a room's events; End is empty when the server sent none (no
@@ -457,8 +460,15 @@ func (c *Client) Messages(ctx context.Context, roomID string, req MessagesReques
 		}
 		query.Set(key, tok)
 	}
+	filter := map[string][]string{}
 	if req.Types != nil {
-		query.Set("filter", string(jsonBody(map[string][]string{"types": req.Types})))
+		filter["types"] = req.Types
+	}
+	if req.Senders != nil {
+		filter["senders"] = req.Senders
+	}
+	if len(filter) > 0 {
+		query.Set("filter", string(jsonBody(filter)))
 	}
 	path, err := pathf(clientPrefix+"/rooms/%s/messages", roomID)
 	if err != nil {

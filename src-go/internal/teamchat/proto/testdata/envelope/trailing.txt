@@ -27,6 +27,6 @@ not shown: a message from a team human could not be shown; read it with teamchat
 not shown: a message from a team human could not be shown; read it with teamchat verify '$hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh'
 not shown: a message from a team human could not be shown; read it with teamchat verify '$hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh'
 not shown: 1 more; see teamchat history --team myteam
-gap: some messages could not be fetched; read them with teamchat history --team myteam
+gap: some messages could not be fetched; the coordinator reads them with teamchat history --team myteam --since TIME; a worker asks the coordinator for them
 stopped: this team stopped on a failure that does not clear by itself; run teamchat status --team myteam and tell a human
 999999991 more pending: they follow in the next delivery
