@@ -231,9 +231,9 @@ invitation is not), over https, ssh to `github.com` and ssh to its `github.com-<
 The organisations are asked of GitHub as each account when the play runs, with the `read:org`
 scope `gh-account-setup.bash` grants, so after joining a new one run the play again. Add
 anything else (another forge, another prefix) with `git_trusted_remotes` in `localhost.yml`;
-the commented example in
-`localhost.yml.dist` shows the forms. A list that cannot be read, or holds a line of another
-form, trusts only this repository's own remote, and every fetch that fails says so.
+the commented example in `localhost.yml.dist` shows the forms. A list that cannot be read, or
+holds a line of another form, trusts only this repository's own remote, and every fetch that
+fails says so.
 
 ## Troubleshooting
 

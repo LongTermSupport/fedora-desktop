@@ -122,7 +122,8 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   URL-scoped `http.*` or own CA refuses the fetch, and the `GIT_SSL_*`/curl-trace variables are
   removed; a bad list trusts only the built-in remote, says so in every refusal and failed
   fetch, and is never read by a verb that reaches no remote; the play derives the default list
-  from `github_accounts` (users, organisations they administer, alias hosts) and asserts each
+  from `github_accounts` (users, every organisation they are an active member of since the
+  owner's "trust by org", JOURNAL/2026-12-03/115156Z-decision-3c2ee1.md; alias hosts) and asserts each
   `git_trusted_remotes` entry's form. Choices in the journal entry of this review. **The second
   review's fixes** (ccy 3.124.213): https also runs unproxied (`http.proxy` and
   `remote.origin.proxy` pinned), and a checkout's `remote.<name>.proxy` refuses the fetch.
