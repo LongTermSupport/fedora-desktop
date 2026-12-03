@@ -9,7 +9,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/declwrite"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
@@ -51,14 +54,15 @@ const (
 
 // script is the person's answers, in order, and what they were asked.
 type script struct {
-	t         *testing.T
-	inputs    []string
-	confirms  []bool
-	picks     []string
-	labels    []string
-	defaults  []string
-	options   [][]string
-	questions []string
+	t          *testing.T
+	inputs     []string
+	confirms   []bool
+	picks      []string
+	labels     []string
+	defaults   []string
+	options    [][]string
+	questions  []string
+	confirmErr error
 }
 
 func (s *script) Input(_ context.Context, _ ui.Heading, _, label, value string) (string, error) {
@@ -78,6 +82,9 @@ func (s *script) Input(_ context.Context, _ ui.Heading, _, label, value string) 
 func (s *script) Confirm(_ context.Context, _ ui.Heading, question string, _ bool) (bool, error) {
 	s.t.Helper()
 	s.questions = append(s.questions, question)
+	if s.confirmErr != nil {
+		return false, s.confirmErr
+	}
 	if len(s.confirms) == 0 {
 		s.t.Fatalf("asked %q with no answer left", question)
 	}
@@ -127,6 +134,9 @@ type rig struct {
 	s    *script
 	out  *bytes.Buffer
 	path string
+	// drained counts the destructive flows begun, undrained those ended; locked the writes
+	// made in a hold of the play lock.
+	drained, undrained, locked int
 }
 
 func newRig(t *testing.T, text string) *rig {
@@ -142,7 +152,15 @@ func newRig(t *testing.T, text string) *rig {
 		Prompts: s, Stderr: out,
 		Lister: lister{running: []string{"box-1", "box-2"}, stopped: []string{"box-3"}, users: map[string][]string{"box-1": {"agent"}, "box-2": {"agent", "dev"}}},
 	}
-	return &rig{w: w, s: s, out: out, path: path}
+	r := &rig{w: w, s: s, out: out, path: path}
+	w.Destructive = func() func() { r.drained++; return func() { r.undrained++ } }
+	w.Locked = func(ctx context.Context, _ string, fn func(context.Context) error) error {
+		r.locked++
+		return fn(ctx)
+	}
+	w.Status = func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, false, nil }
+	w.Now = func() time.Time { return time.UnixMilli(1000) }
+	return r
 }
 
 func (r *rig) file(t *testing.T) string {

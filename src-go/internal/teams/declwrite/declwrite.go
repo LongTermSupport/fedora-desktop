@@ -10,7 +10,9 @@
 // edited text reads as one through the declaration's own reader (the checks the play's
 // `declare check` makes, the machine's-hostname site check included), (3) read back as YAML it
 // holds the entries that were meant and every other top-level key as before, and (4) the file is
-// byte for byte what the edit started from. It never creates the file, never writes
+// byte for byte what the edit started from. That last check is compare-then-rename, not a lock:
+// a writer that slips in between the compare and the rename is lost, so the wizards write in a
+// hold of the play lock (ops.Locked), the lock the other ccy-teams declaration writers take. It never creates the file, never writes
 // teamchat_approve_teams and never changes a coordinator on its own: a coordinator is an entry
 // field the caller sets, and the approval is a separate step.
 //
@@ -55,6 +57,9 @@ type Writer struct {
 	// Hostname is the machine's hostname, which a declared site may not spell
 	// (declare.MachineHostname in production).
 	Hostname func() (string, error)
+	// Dropped, when set, is told which comments of the three blocks (a comment on a block's key
+	// line, or inside it) the rewrite did not keep, before anything is written.
+	Dropped func(comments []string)
 }
 
 // Doc is the three blocks as entries, as the edit sees them.
@@ -120,8 +125,12 @@ func (w Writer) prepare(edit func(*Doc) error) (data []byte, out string, changed
 	if err != nil || !changed {
 		return nil, "", false, err
 	}
-	if err = w.judge(top, out, doc); err != nil {
+	dropped, err := w.judge(top, out, doc)
+	if err != nil {
 		return nil, "", false, err
+	}
+	if len(dropped) > 0 && w.Dropped != nil {
+		w.Dropped(dropped)
 	}
 	return data, out, true, nil
 }
@@ -145,28 +154,67 @@ func rewrite(text string, top *yaml.Node, blocks map[string][]*yaml.Node) (strin
 	return strings.Join(lines, ""), changed, nil
 }
 
-// judge refuses edited text that is not a valid declaration or does not read back as meant.
-func (w Writer) judge(before *yaml.Node, out string, doc *Doc) error {
+// judge refuses edited text that is not a valid declaration or does not read back as meant; it
+// answers the comments of the blocks that the text no longer holds.
+func (w Writer) judge(before *yaml.Node, out string, doc *Doc) ([]string, error) {
 	refused := "the edited declaration is refused, so nothing was written: %w"
 	d, err := teamhv.Read([]byte(out))
 	if err != nil {
-		return fmt.Errorf(refused, err)
+		return nil, fmt.Errorf(refused, err)
 	}
 	if err := d.CheckSites(w.Hostname); err != nil {
-		return fmt.Errorf(refused, err)
+		return nil, fmt.Errorf(refused, err)
 	}
 	after, err := hostvars.TopMapping([]byte(out))
 	if err != nil {
-		return fmt.Errorf("the edited host_vars does not read back as YAML, so nothing was written: %w", err)
+		return nil, fmt.Errorf("the edited host_vars does not read back as YAML, so nothing was written: %w", err)
 	}
 	if err := hostvars.SameOthers(before, after, keyTeams, keyLXC, keyElem); err != nil {
-		return fmt.Errorf("the edited host_vars read back differently outside the declarations, so nothing was written: %w", err)
+		return nil, fmt.Errorf("the edited host_vars read back differently outside the declarations, so nothing was written: %w", err)
 	}
 	if !sameList(entriesOf(after, keyTeams), doc.teams) || !sameList(entriesOf(after, keyLXC), doc.lxc) ||
 		!sameList(entriesOf(after, keyElem), doc.element) {
-		return errors.New("the edited declarations read back differently than meant, so nothing was written")
+		return nil, errors.New("the edited declarations read back differently than meant, so nothing was written")
 	}
-	return nil
+	return lost(blockComments(before), blockComments(after)), nil
+}
+
+// blockComments are the comments on the three blocks' keys and inside them.
+func blockComments(top *yaml.Node) []string {
+	var out []string
+	var walk func(n *yaml.Node)
+	walk = func(n *yaml.Node) {
+		for _, c := range []string{n.HeadComment, n.LineComment, n.FootComment} {
+			for _, l := range strings.Split(c, "\n") {
+				if l = strings.TrimSpace(l); l != "" {
+					out = append(out, l)
+				}
+			}
+		}
+		for _, k := range n.Content {
+			walk(k)
+		}
+	}
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		if k := top.Content[i].Value; k == keyTeams || k == keyLXC || k == keyElem {
+			walk(top.Content[i])
+			walk(top.Content[i+1])
+		}
+	}
+	return out
+}
+
+// lost are the comments of before that after no longer holds, each counted.
+func lost(before, after []string) []string {
+	var gone []string
+	for _, c := range before {
+		if at := slices.Index(after, c); at >= 0 {
+			after = slices.Delete(after, at, at+1)
+			continue
+		}
+		gone = append(gone, c)
+	}
+	return gone
 }
 
 // entriesOf is the mappings of a top-level list, nil when the key is absent or not a list.

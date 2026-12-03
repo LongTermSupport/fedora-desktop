@@ -308,6 +308,14 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     then the team absent (purge asked apart) with its LXC and Element entries dropped. Each ends
     naming `./CLAUDE/Plan/meta-deploy.bash` and, when a gated field changed, the separate
     approval; none writes `teamchat_approve_teams`, a coordinator, runs Ansible or queues.
+  - Review fixes: the take-down and a purge each need the team's name typed (keys typed ahead
+    discarded); step 2 reads the status record and is refused by name while an LXC member is
+    still there, the record is past its expiry or cannot be read; the closing text names the
+    entries a take-down drops and says they are not brought back; a failed question fails the
+    wizard; a host_vars that cannot be read (or is missing beside a status record) refuses a
+    v2-capable team by name; the next step says to queue the play entry and ask the host agent to
+    run the whole `meta-deploy.bash` queue; comments the rewrite drops are told; writes are made
+    in a hold of the play lock.
   - Skipped, and why: coordinator change (D4, owner); `lxc-add`'s checkout is typed, with no Tab
     completion and no host-side root read of the container (needs a real LXC host); a stage-2
     take-down trusts the person's yes that the play ran (no status read); a comment inside a

@@ -159,7 +159,7 @@ func (w *Wizard) Create(ctx context.Context) term.ExitCode {
 		w.say("Nothing was written.")
 		return w.finish(term.ExitOK)
 	}
-	if _, err := w.Writer.Edit(func(doc *declwrite.Doc) error { return doc.AddTeam(d.entry()) }); err != nil {
+	if _, err := w.edit(ctx, "create team "+d.id, func(doc *declwrite.Doc) error { return doc.AddTeam(d.entry()) }); err != nil {
 		return w.refuse("nothing was written: %s", err.Error())
 	}
 	w.next(d.id, true)
@@ -235,7 +235,7 @@ func (w *Wizard) Rename(ctx context.Context, team, name string) term.ExitCode {
 		}
 		name = strings.TrimSpace(name)
 	}
-	changed, err := w.Writer.Edit(func(doc *declwrite.Doc) error {
+	changed, err := w.edit(ctx, "rename team "+team, func(doc *declwrite.Doc) error {
 		e, ok := doc.Team(team)
 		if !ok {
 			return fmt.Errorf("team %s is no longer declared", team)

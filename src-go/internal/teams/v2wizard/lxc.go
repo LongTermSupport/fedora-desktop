@@ -198,7 +198,7 @@ func (w *Wizard) writeMember(ctx context.Context, m member) term.ExitCode {
 		w.say("Nothing was written.")
 		return term.ExitOK
 	}
-	if _, err := w.Writer.Edit(func(d *declwrite.Doc) error { d.AddLXC(m.entry()); return nil }); err != nil {
+	if _, err := w.edit(ctx, "add LXC member "+m.label()+" to team "+m.team, func(d *declwrite.Doc) error { d.AddLXC(m.entry()); return nil }); err != nil {
 		return w.refuse("nothing was written: %s", err.Error())
 	}
 	w.next(m.team, true)

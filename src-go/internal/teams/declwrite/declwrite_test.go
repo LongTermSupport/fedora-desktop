@@ -322,3 +322,37 @@ func TestAFileChangedWhileEditingIsRefused(t *testing.T) {
 		t.Fatalf("Edit = %v; the other writer's file must stay", err)
 	}
 }
+
+func TestACommentOnTheBlocksKeyLineIsReportedAsDropped(t *testing.T) {
+	text := strings.Replace(fixture, "teamchat_teams:\n", "teamchat_teams: # about the teams\n", 1)
+	path := writeFixture(t, text, 0o600)
+	var dropped []string
+	w := writer(path)
+	w.Dropped = func(c []string) { dropped = c }
+	if _, err := w.Edit(func(d *Doc) error { return d.AddTeam(newTeam("beta", 8449)) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(dropped) != 1 || !strings.Contains(dropped[0], "about the teams") {
+		t.Fatalf("dropped = %q; want the key-line comment named", dropped)
+	}
+	dropped = nil
+	if _, err := w.Edit(func(d *Doc) error { return d.AddTeam(newTeam("gamma", 8450)) }); err != nil || len(dropped) != 0 {
+		t.Fatalf("a second edit: %v, dropped %q; nothing was left to drop", err, dropped)
+	}
+}
+
+func TestAnAnchorAnAliasOrASecretValueInsideARewrittenBlockIsRefused(t *testing.T) {
+	anchored := strings.Replace(fixture, "humans: [alice, bob]", "humans: &people [alice, bob]", 1)
+	for name, bad := range map[string]string{
+		"an anchor": anchored,
+		"an alias":  strings.Replace(anchored, "teamchat_address: 192.0.2.10\n", "teamchat_address: 192.0.2.10\nspare: *people\n", 1),
+		"an encrypted value": strings.Replace(fixture, "description: \"The team that builds the thing.\"",
+			"description: !vault |\n      $ANSIBLE_VAULT;1.1;AES256\n      6162", 1),
+	} {
+		path := writeFixture(t, bad, 0o600)
+		_, err := writer(path).Edit(func(d *Doc) error { return d.AddTeam(newTeam("beta", 8449)) })
+		if err == nil || read(t, path) != bad {
+			t.Errorf("%s: Edit = %v; want a refusal and the file kept", name, err)
+		}
+	}
+}

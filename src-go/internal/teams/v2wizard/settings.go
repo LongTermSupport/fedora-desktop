@@ -189,8 +189,9 @@ func (s *settingsRun) run(ctx context.Context) term.ExitCode {
 	for {
 		at, err := s.w.Prompts.Pick(ctx, s.heading(""), "Settings of team "+s.team+": changes wait here until Save.", s.rows())
 		if errors.Is(err, ui.ErrLeave) {
-			if s.leave(ctx) {
-				return term.ExitOK
+			left, code := s.leave(ctx)
+			if code != term.ExitOK || left {
+				return code
 			}
 			continue
 		}
@@ -215,13 +216,17 @@ func (s *settingsRun) run(ctx context.Context) term.ExitCode {
 	}
 }
 
-// leave is whether the screen is left: at once with nothing waiting, else after asking.
-func (s *settingsRun) leave(ctx context.Context) bool {
+// leave is whether the screen is left: at once with nothing waiting, else after asking. A
+// question that fails is a failure of the wizard, not a yes.
+func (s *settingsRun) leave(ctx context.Context) (bool, term.ExitCode) {
 	if len(s.pending) == 0 {
-		return true
+		return true, term.ExitOK
 	}
 	yes, err := s.w.Prompts.Confirm(ctx, s.heading("Leave"), s.waiting()+". Leave the settings and lose them?", false)
-	return err != nil || yes
+	if code, stop := s.w.asked(err); stop {
+		return true, code
+	}
+	return yes, term.ExitOK
 }
 
 // edit asks a field's new value until the declaration accepts it with the other waiting
@@ -295,7 +300,7 @@ func (s *settingsRun) save(ctx context.Context) (bool, term.ExitCode) {
 		s.w.say("Nothing was written.")
 		return false, term.ExitOK
 	}
-	changed, err := s.w.Writer.Edit(s.entryEdit(s.pending))
+	changed, err := s.w.edit(ctx, "edit team "+s.team+"'s settings", s.entryEdit(s.pending))
 	if err != nil {
 		return true, s.w.refuse("nothing was written: %s", err.Error())
 	}

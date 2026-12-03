@@ -28,6 +28,7 @@ package teams
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -197,7 +198,7 @@ func Wire(h *host.Host) *App {
 	list.LxcSession = lxcsession.New(h, kit)
 	list.Settings = settings.New(h, kit, o.ApplyTeams, o.Locked, s.ChangeRole)
 	list.Humans = humanadmin.Admin{Sudo: h.Sudo}
-	v2Wizard := newV2Wizard(h, kit)
+	v2Wizard := newV2Wizard(h, kit, o.Locked)
 	list.V2Wizards = v2Wizard
 	session := hot.New(h, kit, s.Roles)
 	o.SessionsIn, o.TakeOut = session.SessionsIn, session.TakeOut
@@ -369,7 +370,9 @@ func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.Exit
 	case subSettings, subRename:
 		return a.v2Team(ctx, sub, rest)
 	case "lxc-add":
-		if a.isV2Team(rest) {
+		if v2, code, done := a.v2Route(rest); done {
+			return code
+		} else if v2 {
 			return a.v2Team(ctx, sub, rest)
 		}
 		return a.inCheckout(func() term.ExitCode { return a.Lxc.Run(ctx, rest) })
@@ -379,7 +382,9 @@ func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.Exit
 		}
 		return a.Ops.Apply(ctx, rest)
 	case "remove":
-		if a.isV2Team(rest) {
+		if v2, code, done := a.v2Route(rest); done {
+			return code
+		} else if v2 {
 			return a.v2Team(ctx, sub, rest)
 		}
 		return a.Ops.Remove(ctx, rest)
@@ -616,15 +621,39 @@ const (
 	flagTeamchat = "--teamchat"
 )
 
-// isV2Team is whether args are one team that teamchat_teams names: it is then a v2 team, as for
-// apply (a v1 team never touches the v2 declaration). A missing or unreadable host_vars is not a
-// v2 team here; the v1 flow says its own words.
-func (a *App) isV2Team(args []string) bool {
+// v2Route is how a one-team remove or lxc-add is routed: v2 when teamchat_teams names the team (a
+// v1 team never touches the v2 declaration). A host_vars that cannot be read, or a missing one
+// beside a status record of the team, could be hiding a v2 team, so it is a refusal by name, never
+// the v1 flow quietly.
+func (a *App) v2Route(args []string) (v2 bool, refused term.ExitCode, done bool) {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		return false
+		return false, term.ExitOK, false
 	}
-	declared, err := v2decl.Declares(a.HostVars, args[0])
-	return err == nil && declared
+	team := args[0]
+	declared, err := v2decl.Declares(a.HostVars, team)
+	switch {
+	case err == nil:
+		return declared, term.ExitOK, false
+	case !errors.Is(err, os.ErrNotExist):
+		return false, a.fail("team " + team + " may be a teamchat (v2) team, but the host_vars cannot be read: " + err.Error()), true
+	}
+	id, idErr := paths.ParseTeamID(team)
+	if idErr != nil {
+		return false, term.ExitOK, false
+	}
+	_, found, err := a.V2Apply.Status(id)
+	switch {
+	case err != nil:
+		return false, a.fail("there is no host_vars, and the status record of team " + team + " could not be read to tell whether it is a teamchat (v2) team: " + err.Error()), true
+	case found:
+		return false, a.fail("team " + team + " has a teamchat status record but there is no host_vars to declare it in, so it is not changed as a v1 team"), true
+	}
+	return false, term.ExitOK, false
+}
+
+func (a *App) fail(msg string) term.ExitCode {
+	a.Print(a.Stderr, "ccy-teams: "+msg+"\n")
+	return term.ExitFailure
 }
 
 // v2Team runs the v2 wizard sub of one team: settings, rename [name], lxc-add or remove.
@@ -652,12 +681,13 @@ func (a *App) v2Team(ctx context.Context, sub string, args []string) term.ExitCo
 
 // newV2Wizard is the v2 wizards over the host_vars of h: prompts through the kit, LXC through
 // the host's lister, the declaration written through declwrite.
-func newV2Wizard(h *host.Host, kit *flow.Kit) *v2wizard.Wizard {
+func newV2Wizard(h *host.Host, kit *flow.Kit, locked func(ctx context.Context, purpose string, fn func(context.Context) error) error) *v2wizard.Wizard {
 	return &v2wizard.Wizard{
 		Writer:  declwrite.Writer{Path: h.HostVars, Hostname: teamdeclare.MachineHostname},
 		Prompts: v2wizard.KitPrompts{Kit: kit},
 		Lister:  &lxcfreeze.Lister{Sudo: h.Sudo, LookPath: h.LookPath},
 		Ready:   h.Sudo.Ready,
 		Stderr:  h.Stderr,
+		Status:  system.StatusRecord, Now: time.Now, Destructive: h.Gum.Destructive, Locked: locked,
 	}
 }

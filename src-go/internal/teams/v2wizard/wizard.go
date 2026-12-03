@@ -16,9 +16,11 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/declwrite"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2decl"
@@ -53,6 +55,17 @@ type Wizard struct {
 	Ready func(ctx context.Context, why string) error
 	// Stderr is where a wizard says what it did and what to do next.
 	Stderr io.Writer
+
+	// Status is a team's status record (found false: none) and Now the clock its expiry is read
+	// by: the take-down asks them whether a team's LXC members are gone.
+	Status func(paths.TeamID) (status.Record, bool, error)
+	Now    func() time.Time
+	// Destructive begins a flow whose every question starts on no key typed before it drew, and
+	// answers the func that ends it; nil for none.
+	Destructive func() func()
+	// Locked runs fn in one hold of the play lock, which the declaration is written in, so a play
+	// run or another ccy-teams write is not interleaved; nil for none (a test's).
+	Locked func(ctx context.Context, purpose string, fn func(context.Context) error) error
 
 	// lost is the first failure to write to Stderr: a run that could not say what it did fails.
 	lost error
@@ -132,13 +145,37 @@ func here(team, step string) ui.Heading {
 	return flow.Here(append(crumbs, step)...).About("teamchat (v2) team declaration")
 }
 
-// next is what to do after a declaration is written: the play through the repository's host-run
-// route, and the approval when the change touches what the gate holds. The approval is named a
-// separate step the owner takes; nothing here writes it.
+// edit is declwrite's Edit in one hold of the play lock, with the comments the rewrite did not
+// keep said to the person once it has written.
+func (w *Wizard) edit(ctx context.Context, purpose string, fn func(*declwrite.Doc) error) (changed bool, err error) {
+	writer := w.Writer
+	var dropped []string
+	writer.Dropped = func(c []string) { dropped = c }
+	run := func(context.Context) error {
+		changed, err = writer.Edit(fn)
+		return err
+	}
+	if w.Locked == nil {
+		err = run(ctx)
+	} else {
+		err = w.Locked(ctx, "ccy-teams: "+purpose, run)
+	}
+	if err == nil && len(dropped) > 0 {
+		w.say("The rewrite dropped %d comment(s) the host_vars held on or inside the declaration blocks: %s.",
+			len(dropped), strings.Join(dropped, " | "))
+	}
+	return changed, err
+}
+
+// next is what to do after a declaration is written: the play entry queued, and the host agent
+// asked to run the repository's host-run route, which runs the whole queue. The approval is named
+// when the change touches what the gate holds, as a separate step the owner takes; nothing here
+// writes it.
 func (w *Wizard) next(team string, gated bool) {
 	w.say("The declaration is written to the host_vars. Nothing is applied yet.")
-	w.say("Next: have the teamchat play (%s) run through the repository's host-run route, "+
-		"./CLAUDE/Plan/meta-deploy.bash, from the checkout. ccy-teams runs no Ansible and queues nothing itself.", PlayFile)
+	w.say("Next: add %s to CLAUDE/Plan/meta-deploy.list if it is not queued, then ask the host agent (the owner where there is none) "+
+		"to run ./CLAUDE/Plan/meta-deploy.bash. That runs every entry queued in that list, in order, not only this play, and the "+
+		"teamchat play applies the declaration. ccy-teams runs no Ansible and queues nothing itself.", PlayFile)
 	if gated {
 		w.say("This change touches fields the approval gate holds (people, networks, trust, the team's existence or its LXC members). " +
 			"Approving it is a separate step: the owner names the team in teamchat_approve_teams for the run that applies it. " +

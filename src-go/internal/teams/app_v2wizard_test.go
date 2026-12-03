@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
@@ -93,3 +96,27 @@ type noContainers struct{}
 func (noContainers) Containers(context.Context) ([]string, []string, error) { return nil, nil, nil }
 
 func (noContainers) Users(context.Context, string) ([]string, error) { return nil, nil }
+
+func TestABrokenHostVarsRefusesAV2CapableTeamByNameInsteadOfTheV1Flow(t *testing.T) {
+	for _, sub := range []string{"remove", "lxc-add"} {
+		h := v2Harness(t)
+		h.WriteHostVars(t, "teamchat_teams: 3\n")
+		if code := h.app.Run([]string{sub, "gamma"}); code != term.ExitFailure {
+			t.Fatalf("%s: exit %d, stderr %q", sub, code, h.ErrOut.String())
+		}
+		if !strings.Contains(h.ErrOut.String(), "gamma") || !strings.Contains(h.ErrOut.String(), "host_vars") {
+			t.Errorf("%s: the refusal does not name the team and the host_vars: %q", sub, h.ErrOut.String())
+		}
+	}
+}
+
+func TestATeamTheStatusRecordNamesIsV2EvenWithNoHostVars(t *testing.T) {
+	h := v2Harness(t)
+	if err := os.Remove(h.Host.HostVars); err != nil {
+		t.Fatal(err)
+	}
+	h.app.V2Apply.Status = func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, true, nil }
+	if code := h.app.Run([]string{"remove", "gamma"}); code != term.ExitFailure || !strings.Contains(h.ErrOut.String(), "status record") {
+		t.Fatalf("exit %d, stderr %q", code, h.ErrOut.String())
+	}
+}

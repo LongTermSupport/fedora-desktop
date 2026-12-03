@@ -156,17 +156,23 @@ launch does not start.
    separate step it never writes. **Wizards over a v2 team** write the declaration (never apply
    it): `ccy-teams create --teamchat`, `settings <team>` (also the team row's Edit settings),
    `rename <team> [name]`, `lxc-add <team>` and `remove <team>` (the row's Take down: LXC members
-   declared absent first, then the team, a purge asked apart). Each answer is judged by the
+   declared absent first, then the team once the status record shows them gone or parked; the
+   team's name is typed to go ahead and again for a purge). The take-down drops the team's LXC
+   member entries and its `teamchat_element_teams` entry with it, and declaring the team present
+   again does not bring those back (re-add the members with `lxc-add`, the Element entry by
+   hand). Each answer is judged by the
    declaration's own reader, every other line of the host_vars stays, and each ends by naming
-   the play to run through `./CLAUDE/Plan/meta-deploy.bash` and, for people, networks, trust,
+   the play entry to queue in `CLAUDE/Plan/meta-deploy.list` and the host agent to ask to run
+   `./CLAUDE/Plan/meta-deploy.bash` (which runs the whole queue), and, for people, networks, trust,
    a new team or LXC members, the separate approval. None writes `teamchat_approve_teams` or
    changes a coordinator (an open owner decision). A full run of `play-agent-bus.yml` (the main playbook)
    does apply an `absent` entry, as declared.
-   Every ccy-teams change that runs a play (apply, Save and apply, a description, create,
+   Every v1 ccy-teams change that runs a play (apply, Save and apply, a description, create,
    lxc-add, remove) first takes the host's play lock, the one every play run shares. If another
    play run holds it (a `meta-deploy.bash` unit, say), ccy-teams names it and how long it has
    held the lock, and waits up to 30 minutes (with a **Stop waiting** row on a terminal). It
-   writes the host_vars only once it has the lock, so stopping the wait changes nothing.
+   writes the host_vars only once it has the lock, so stopping the wait changes nothing. The v2
+   wizards run no play, but write the declaration in the same hold of that lock.
 9. **Take a team down.** `ccy-teams remove <team>` (or Take `<team>` down on the team's menu), on a terminal
    only, one team at a time. It says what is lost, offers a backup first, and by default
    keeps the team's data (its whole room history); deleting the data as well needs the

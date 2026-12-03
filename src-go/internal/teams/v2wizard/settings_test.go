@@ -2,6 +2,8 @@ package v2wizard
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare/hostvars"
@@ -131,4 +133,44 @@ func TestSettingsRefusesATeamThatIsNotDeclaredPresent(t *testing.T) {
 		t.Errorf("exit %d for an undeclared team", code)
 	}
 	has(t, r.out.String(), "nobody")
+}
+
+func TestSettingsFailsWhenTheLeaveQuestionFails(t *testing.T) {
+	r := newRig(t, fixture)
+	r.s.picks = []string{"Description", leave}
+	r.s.inputs = []string{"Words."}
+	r.s.confirmErr = errors.New("gum is not installed")
+	if code := r.w.Settings(context.Background(), "alpha"); code != term.ExitFailure {
+		t.Fatalf("exit %d; a failed question must fail the wizard:\n%s", code, r.out)
+	}
+	has(t, r.out.String(), "gum is not installed")
+	if r.file(t) != fixture {
+		t.Error("the file changed")
+	}
+}
+
+func TestTheNextStepNamesTheQueueAndWhatTheRunDoes(t *testing.T) {
+	r := newRig(t, fixture)
+	r.s.picks = []string{"Description", "Save"}
+	r.s.inputs = []string{"Only words changed."}
+	r.s.confirms = []bool{true}
+	if code := r.w.Settings(context.Background(), "alpha"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.out)
+	}
+	has(t, r.out.String(), "add playbooks/imports/play-teamchat.yml to CLAUDE/Plan/meta-deploy.list if it is not queued",
+		"ask the host agent", "./CLAUDE/Plan/meta-deploy.bash", "runs every entry queued in that list, in order")
+	if r.locked != 1 {
+		t.Errorf("the write was made in %d holds of the play lock; want 1", r.locked)
+	}
+}
+
+func TestADroppedCommentIsToldToThePerson(t *testing.T) {
+	r := newRig(t, strings.Replace(fixture, "teamchat_teams:\n", "teamchat_teams: # about the teams\n", 1))
+	r.s.picks = []string{"Description", "Save"}
+	r.s.inputs = []string{"Words."}
+	r.s.confirms = []bool{true}
+	if code := r.w.Settings(context.Background(), "alpha"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.out)
+	}
+	has(t, r.out.String(), "comment", "about the teams")
 }

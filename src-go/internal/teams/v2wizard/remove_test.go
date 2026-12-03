@@ -2,10 +2,13 @@ package v2wizard
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare/hostvars"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -32,7 +35,8 @@ func TestRemoveFirstRetiresTheTeamsLXCMembers(t *testing.T) {
 
 func TestRemoveOnceTheMembersAreRetiredDeclaresTheTeamAbsent(t *testing.T) {
 	r := newRig(t, retired)
-	r.s.confirms = []bool{true, true, false} // the play has run, take it down, no purge
+	r.s.confirms = []bool{true, false} // take it down, no purge
+	r.s.inputs = []string{"alpha"}     // its name, typed
 	if code := r.w.Remove(context.Background(), "alpha"); code != term.ExitOK {
 		t.Fatalf("exit %d:\n%s", code, r.out)
 	}
@@ -42,13 +46,14 @@ func TestRemoveOnceTheMembersAreRetiredDeclaresTheTeamAbsent(t *testing.T) {
 		t.Fatalf("declaration %+v, %v:\n%s", d, err, got)
 	}
 	has(t, got, "tail_key: kept", "$ANSIBLE_VAULT;1.1;AES256", "port: 8448")
-	has(t, r.out.String(), "./CLAUDE/Plan/meta-deploy.bash", "needs no approval", "state: present")
+	has(t, r.out.String(), "./CLAUDE/Plan/meta-deploy.bash", "needs no approval", "present again")
 	has(t, strings.Join(r.s.questions, "\n"), "stops and disables", "brings the team back")
 }
 
 func TestRemoveWithPurgeSaysItCannotBeUndone(t *testing.T) {
 	r := newRig(t, retired)
-	r.s.confirms = []bool{true, true, true}
+	r.s.confirms = []bool{true, true}
+	r.s.inputs = []string{"alpha", "alpha"}
 	if code := r.w.Remove(context.Background(), "alpha"); code != term.ExitOK {
 		t.Fatalf("exit %d:\n%s", code, r.out)
 	}
@@ -62,6 +67,7 @@ func TestRemoveWithPurgeSaysItCannotBeUndone(t *testing.T) {
 func TestRemoveOfATeamWithNoMembersGoesStraightToTheTakeDown(t *testing.T) {
 	r := newRig(t, noMembers)
 	r.s.confirms = []bool{true, false}
+	r.s.inputs = []string{"alpha"}
 	if code := r.w.Remove(context.Background(), "alpha"); code != term.ExitOK {
 		t.Fatalf("exit %d:\n%s", code, r.out)
 	}
@@ -74,8 +80,7 @@ func TestRemoveOfATeamWithNoMembersGoesStraightToTheTakeDown(t *testing.T) {
 func TestRemoveDeclinedAtAnyQuestionWritesNothing(t *testing.T) {
 	for name, confirms := range map[string][]bool{
 		"the retire":    {false},
-		"the play run":  {false},
-		"the take down": {true, false},
+		"the take down": {false},
 	} {
 		text := fixture
 		if name != "the retire" {
@@ -99,4 +104,83 @@ func TestRemoveOfATeamAlreadyAbsentOrNotDeclared(t *testing.T) {
 	if code := r.w.Remove(context.Background(), "nobody"); code != term.ExitFailure {
 		t.Errorf("an undeclared team: exit %d", code)
 	}
+}
+
+func recordHolding(state string, expires int64) func(paths.TeamID) (status.Record, bool, error) {
+	return func(paths.TeamID) (status.Record, bool, error) {
+		return status.Record{ExpiresMS: expires, Members: []status.Member{{Handle: "thing.1+box.lxc", Kind: status.KindLXC, State: state}}}, true, nil
+	}
+}
+
+func TestRemoveStepTwoIsRefusedWhileTheRecordShowsAMemberStillThere(t *testing.T) {
+	for _, state := range []string{"enrolled", "lost"} {
+		r := newRig(t, retired)
+		r.w.Status = recordHolding(state, 5000)
+		r.s.confirms = []bool{true, false}
+		r.s.inputs = []string{"alpha"}
+		if code := r.w.Remove(context.Background(), "alpha"); code != term.ExitFailure || r.file(t) != retired {
+			t.Errorf("%s: exit %d, file changed %v", state, code, r.file(t) != retired)
+		}
+		has(t, r.out.String(), "thing.1+box.lxc", state, "run the play")
+	}
+}
+
+func TestRemoveStepTwoGoesAheadWhenTheRecordShowsTheMembersGoneOrParked(t *testing.T) {
+	for _, state := range []string{"retired", "parked"} {
+		r := newRig(t, retired)
+		r.w.Status = recordHolding(state, 5000)
+		r.s.confirms = []bool{true, false}
+		r.s.inputs = []string{"alpha"}
+		if code := r.w.Remove(context.Background(), "alpha"); code != term.ExitOK {
+			t.Errorf("%s: exit %d:\n%s", state, code, r.out)
+		}
+	}
+}
+
+func TestRemoveStepTwoRefusesARecordPastItsExpiryAndAnUnreadableOne(t *testing.T) {
+	r := newRig(t, retired)
+	r.w.Status = recordHolding("retired", 500)
+	if code := r.w.Remove(context.Background(), "alpha"); code != term.ExitFailure || r.file(t) != retired {
+		t.Errorf("a stale record: exit %d", code)
+	}
+	has(t, r.out.String(), "past its expiry")
+	r = newRig(t, retired)
+	r.w.Status = func(paths.TeamID) (status.Record, bool, error) {
+		return status.Record{}, false, errors.New("permission denied")
+	}
+	if code := r.w.Remove(context.Background(), "alpha"); code != term.ExitFailure || r.file(t) != retired {
+		t.Errorf("an unreadable record: exit %d", code)
+	}
+	has(t, r.out.String(), "permission denied")
+}
+
+func TestTheTakeDownAndThePurgeNeedTheTeamsNameTyped(t *testing.T) {
+	r := newRig(t, retired)
+	r.s.confirms = []bool{true}
+	r.s.inputs = []string{"wrong", "also wrong", "nope"}
+	if code := r.w.Remove(context.Background(), "alpha"); code != term.ExitOK || r.file(t) != retired {
+		t.Fatalf("a wrong name: exit %d, file changed %v", code, r.file(t) != retired)
+	}
+	has(t, r.out.String(), "Nothing was written")
+	// The take-down goes ahead with the name, but a wrong name at the purge writes nothing at all.
+	r = newRig(t, retired)
+	r.s.confirms = []bool{true, true}
+	r.s.inputs = []string{"alpha", "x", "y", "z"}
+	if code := r.w.Remove(context.Background(), "alpha"); code != term.ExitOK || r.file(t) != retired {
+		t.Fatalf("a wrong name at the purge: exit %d, file changed %v", code, r.file(t) != retired)
+	}
+}
+
+func TestRemoveDiscardsKeysTypedAheadAndSaysWhatIsDropped(t *testing.T) {
+	r := newRig(t, retired)
+	r.s.confirms = []bool{true, false}
+	r.s.inputs = []string{"alpha"}
+	if code := r.w.Remove(context.Background(), "alpha"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.out)
+	}
+	if r.drained != 1 || r.undrained != 1 {
+		t.Errorf("destructive flows begun %d, ended %d; want 1 and 1", r.drained, r.undrained)
+	}
+	has(t, strings.Join(r.s.questions, "\n"), "Element", "LXC member entries")
+	has(t, r.out.String(), "not brought back", "lxc-add", "teamchat_element_teams")
 }
