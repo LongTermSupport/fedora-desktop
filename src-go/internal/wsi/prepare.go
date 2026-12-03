@@ -125,11 +125,16 @@ func (r *run) debugChecks(ctx context.Context) error {
 func (r *run) missingDeps(deps []dep) int {
 	missing := 0
 	for _, d := range deps {
-		if path, err := r.env.LookPath(d.cmd); err == nil {
+		path, err := r.env.LookPath(d.cmd)
+		if err == nil {
 			r.log.debug("  " + d.cmd + ": " + path)
 			continue
 		}
-		r.log.errorLine("  " + d.cmd + ": NOT FOUND")
+		if errors.Is(err, exec.ErrNotFound) {
+			r.log.errorLine("  " + d.cmd + ": NOT FOUND")
+		} else {
+			r.log.errorLine("  " + d.cmd + ": could not look: " + err.Error())
+		}
 		r.log.errorLine("    Purpose: " + d.purpose)
 		hint := "sudo dnf install " + d.pkg
 		if d.cmd == transcriber {

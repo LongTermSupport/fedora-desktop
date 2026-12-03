@@ -229,6 +229,20 @@ func TestW11AFailedLookupOfTheTranscriberIsNotSaidAsNotFound(t *testing.T) {
 	}
 }
 
+func TestW11AFailedLookupOfADependencyIsNotSaidAsNotFound(t *testing.T) {
+	k := newKit(t)
+	k.desktop()
+	k.lookFails = []string{"curl"}
+	if code := k.exec("-d"); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	k.wantStderr("[ERROR]   curl: could not look: permission denied")
+	if strings.Contains(k.errb.String(), "curl: NOT FOUND") {
+		t.Errorf("a failed lookup was said as NOT FOUND:\n%s", k.errb.String())
+	}
+	k.wantStderr("[ERROR] Dependency check failed: 1 errors found")
+}
+
 func TestW11DebugChecksEveryDependencyFirst(t *testing.T) {
 	k := newKit(t)
 	k.desktop()
