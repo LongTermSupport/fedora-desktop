@@ -17,15 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.561 — container 2.84.561
-
-- Review fixes to 3.124.560: a transcript that could not be read is no longer taken for an absent
-  one by the callers of `transcript.For` either (a record marked fresh-if-no-conversation is not
-  started fresh, its seat is not freed, and `RepairLauncher` does not take the other launcher's);
-  a kit whose `bin` became a file is rebuilt as before; a usage cache entry that could not be
-  looked at is said so.
-
-## 3.124.560 — container 2.84.560
+## 3.124.573 — container 2.84.573
 
 - A stat's error is read before a path is taken for absent, in 49 places of the Go tools (Plan 00266
   decision (b); the rule `project_stat_error_dropped` is now blocking). A path that could not be
@@ -33,6 +25,44 @@ Two version numbers move independently — see
   unreadable transcript for an absent one, a restore of a session whose directory could not be
   looked at is refused as `directory-unreadable` (not `directory-gone`), and a failure to look
   at a file is said where it used to be read as a missing one or skipped.
+- Its review fixes: a transcript that could not be read is not taken for an absent one by the
+  callers of `transcript.For` either (a record marked fresh-if-no-conversation is not started
+  fresh, its seat is not freed, and `RepairLauncher` does not take the other launcher's); a kit
+  whose `bin` became a file is rebuilt as before; a usage cache entry that could not be looked at
+  is said so.
+
+## 3.124.572 — container 2.84.572
+
+- The coordinator skill's generic rules (3.124.570 and 3.124.571 below, issue 505) and F44's
+  3.124.551 (image 2.84.551) in one image: everything both carried, nothing else changed.
+
+## 3.124.571 — container 2.84.571
+
+- Review fixes to 3.124.570 below: the guard sentence of the branch clean-up rule kept, the
+  digest's parts not repeating its last line.
+
+## 3.124.570 — container 2.84.570
+
+- The teamchat coordinator skill (and the kit's copy) carries generic coordination rules a
+  project layer used to hold: the status digest's timing and parts (decisions waiting, what was
+  done, and a last line saying what the human must do), issues and pull requests linked by full
+  URL behind a label, and an answer to named options that is one of them or says why none fits.
+  To stay within the skill's size cap, wording that restated another rule was shortened: the
+  reply rule in section 2 now points at section 3, section 12 points at section 8, and the
+  closing "close threads when they are done" in section 6 is left to its Close bullet.
+
+## 3.124.551 — container 2.84.551
+
+- Two or more LXC seats of one team and role placed for one checkout are told apart in words,
+  never by seat number (Plan 00269 Task 4.1): at a terminal `teamchat seat handle` and
+  `teamchat guest remove --checkout` offer a menu of the seats as the launch chooser shows them
+  (role, when it last ran, its conversation's first prompt, and when it was placed); in a pipe
+  `--newest` or `--oldest` takes the one placed last or first; with neither and no terminal the
+  refusal lists the seats and names both ways. `guest remove` takes `--checkout` (with `--role`,
+  `--newest`, `--oldest`) in place of `--key`, which only the host's play gives. The menu marks
+  the oldest and newest seat, so it says which word the renewal pipe needs.
+- A numbered-line question with no width set draws its heading on one line, as documented; it
+  was wrapped two cells wide (`ccy-teams`, the ccy build lock's question, `histclean`).
 
 ## 3.124.541 — container 2.84.540
 

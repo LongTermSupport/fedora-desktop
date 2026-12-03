@@ -202,9 +202,15 @@ const (
 const (
 	flagTeam = "team"
 	flagKey  = "key"
-	flagTo   = "to"
-	flagToC  = "to-coordinator"
-	flagVerb = "verb"
+	// flagCheckout, flagRole, flagNewest and flagOldest name an LXC seat placed for a checkout
+	// without its key (Plan 00269 Task 4.1).
+	flagCheckout = "checkout"
+	flagRole     = "role"
+	flagNewest   = "newest"
+	flagOldest   = "oldest"
+	flagTo       = "to"
+	flagToC      = "to-coordinator"
+	flagVerb     = "verb"
 	// flagAllOpen is status's --all-open (Plan 00267 C5).
 	flagAllOpen = "all-open"
 	argVerb     = "verb"
@@ -213,8 +219,10 @@ const (
 const roomQuestions = "questions"
 
 const (
-	valueDir   = "DIR"
-	groupTo    = "to"
+	valueDir = "DIR"
+	groupTo  = "to"
+	// groupSeat is how guest remove names its seat: by key, or by checkout.
+	groupSeat  = "seat"
 	topicCodes = "exit-codes"
 )
 
@@ -235,6 +243,12 @@ var (
 	qsArg    = Arg{Name: "question", Form: "Q<n>", Repeat: true, check: checkQ}
 	userFlag = Flag{Name: "user", Value: "U", Required: true, check: checkUser}
 	keyFlag  = Flag{Name: flagKey, Value: "K", Required: true, check: checkKey}
+
+	// pickFlags choose one LXC seat among several placed for a checkout, in words (Plan 00269
+	// Task 4.1): a role, and the one placed last or first; at a terminal, with no order, a menu.
+	pickFlags = []Flag{{Name: flagRole, Value: "R", check: checkRole}, {Name: flagNewest}, {Name: flagOldest}}
+	// checkoutFlag is the checkout an LXC seat was placed for.
+	checkoutFlag = Flag{Name: flagCheckout, Value: valueDir, Required: true, check: checkDir}
 
 	portFlag   = Flag{Name: "port", Value: "N", Required: true, check: checkPort}
 	listenFlag = Flag{Name: "listen", Value: "A", Required: true, Repeat: true, check: checkListen}
@@ -368,8 +382,9 @@ var table = []Verb{
 	},
 	{
 		Name:  verbSeatHandle,
-		Flags: []Flag{userFlag, required(teamFlag), {Name: "checkout", Value: valueDir, Required: true, check: checkDir}, {Name: "role", Value: "R", check: checkRole}},
-		Does:  "prints the handle of the LXC seat of the team that seat place-lxc placed for the checkout, for the reissue pipe's --handle, so no person types it; with several, --role coordinator or worker chooses one",
+		Flags: append([]Flag{userFlag, required(teamFlag), checkoutFlag}, pickFlags...),
+		Does: "prints the handle of the LXC seat of the team that seat place-lxc placed for the checkout, for the reissue pipe's --handle, so no person types it; " +
+			"with several, --role coordinator or worker narrows them, --newest or --oldest takes the one placed last or first (a pipe), and at a terminal a menu offers each by its role, when it last ran and its first prompt",
 	},
 	{
 		Name:  verbKitAssemble,
@@ -380,7 +395,17 @@ var table = []Verb{
 	{Name: verbFindClaude, Flags: []Flag{userFlag}, Does: "answers where the user's interactive login shell finds claude and node, for the session's PATH"},
 	{Name: verbPlaceBundle, Flags: []Flag{userFlag, keyFlag}, Does: "places the seat bundle on stdin as the keyed seat in the user's home"},
 	{Name: verbMembership, Flags: []Flag{userFlag, keyFlag}, Does: "writes the desired membership on stdin as the keyed seat's desired.json"},
-	{Name: verbGuestRemove, Flags: []Flag{userFlag, keyFlag, required(teamFlag)}, Does: "removes a team's seat files but seat.lock under the seat lock, then the keyed seat's desired.json"},
+	{
+		Name: verbGuestRemove,
+		Flags: append([]Flag{
+			userFlag,
+			{Name: flagKey, Value: "K", Group: groupSeat, check: checkKey},
+			{Name: flagCheckout, Value: valueDir, Group: groupSeat, check: checkDir},
+			required(teamFlag),
+		}, pickFlags...),
+		Does: "removes a team's seat files but seat.lock under the seat lock, then the seat's desired.json; the seat is the host play's --key, " +
+			"or a person's --checkout, chosen among several as seat handle chooses",
+	},
 }
 
 // Verbs is the table, each agent verb with its --team; a copy the caller may change.

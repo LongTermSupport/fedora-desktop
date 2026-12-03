@@ -316,3 +316,118 @@ func TestGuestCheckRefusesAnInvocationWithoutItsFlags(t *testing.T) {
 		t.Fatalf("stderr %q", w.err.String())
 	}
 }
+
+// lxcIssued is an issued LXC token seat of team alpha with seat number n, issued at ms.
+func lxcIssued(t *testing.T, n string, ms int64) string {
+	t.Helper()
+	team := mustTeam(t, "alpha")
+	issuer, err := paths.ParseDigest("0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := seat.ParseSecret("syt_tok~1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := paths.ServerName(team)
+	data, err := seat.Issued{Seat: seat.Bundle{
+		V: seat.BundleVersion, Team: team, ServerName: server, UserID: "@thing." + n + "+site.lxc:" + server, AdminID: "@admin:" + server,
+		MainRoom: "!" + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ", BaseURL: "http://127.0.0.1:8448", DeviceID: paths.SeatDevice, IssuedMS: ms, Issuer: issuer,
+	}, Kind: seat.KindToken, Secret: secret}.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// placeTwo places seats 3 (issued first) and 2 (issued last) of alpha for /srv/thing.
+func (g *guestWorld) placeTwo(t *testing.T) {
+	t.Helper()
+	for _, s := range []struct {
+		n  string
+		ms int64
+	}{{"3", 1_000}, {"2", 2_000}} {
+		if got := g.runIn(lxcIssued(t, s.n, s.ms), "seat", "place-lxc", "--user", "dev", "--checkout", "/srv/thing"); got != term.ExitOK {
+			t.Fatalf("place %s: exit %d stderr %q", s.n, got, g.err.String())
+		}
+	}
+	g.out.Reset()
+	g.err.Reset()
+}
+
+// Plan 00269 Task 4.1: two LXC seats of the team in one checkout. In a pipe (no terminal)
+// --newest or --oldest takes the one placed last or first; with neither the refusal names both
+// ways in words; at a terminal the seats are a numbered menu on stderr in the chooser's words,
+// and stdout is the handle alone.
+func TestSeatHandleChoosesAmongSeveral(t *testing.T) {
+	g := newGuestWorld(t)
+	g.placeTwo(t)
+	base := []string{"seat", "handle", "--user", "dev", "--team", "alpha", "--checkout", "/srv/thing"}
+	for flag, want := range map[string]string{"--newest": "thing.2+site.lxc\n", "--oldest": "thing.3+site.lxc\n"} {
+		g.out.Reset()
+		if got := g.runIn("", append(slices.Clone(base), flag)...); got != term.ExitOK || g.out.String() != want {
+			t.Errorf("%s: exit %d stdout %q stderr %q", flag, got, g.out.String(), g.err.String())
+		}
+	}
+	g.out.Reset()
+	if got := g.runIn("", append(slices.Clone(base), "--newest", "--oldest")...); got != exits.ExitUsage || g.out.Len() != 0 {
+		t.Errorf("both: exit %d stdout %q stderr %q", got, g.out.String(), g.err.String())
+	}
+	g.err.Reset()
+	if got := g.runIn("", base...); got == term.ExitOK || g.out.Len() != 0 || g.lastError(t).Code != exits.CodeAmbiguousMember {
+		t.Fatalf("neither: exit %d stdout %q stderr %q", got, g.out.String(), g.err.String())
+	}
+	if msg := g.lastError(t).Message; !strings.Contains(msg, "at a terminal") || !strings.Contains(msg, "--newest") || strings.Contains(msg, "thing.") {
+		t.Errorf("the refusal: %s", msg)
+	}
+	g.err.Reset()
+	got := Run(Env{Args: base, Stdin: strings.NewReader("2\n"), Stdout: &g.out, Stderr: &g.err, Digest: digest, IsTerminal: func(any) bool { return true }})
+	if got != term.ExitOK || g.out.String() != "thing.2+site.lxc\n" {
+		t.Fatalf("at a terminal: exit %d stdout %q stderr %q", got, g.out.String(), g.err.String())
+	}
+	if menu := g.err.String(); !strings.Contains(menu, "1) A free seat of alpha (placed ") || !strings.Contains(menu, ", the oldest)") || !strings.Contains(menu, "2) A free seat of alpha (placed ") || !strings.Contains(menu, ", the newest)") || strings.Contains(menu, "thing.") {
+		t.Errorf("the menu: %q", menu)
+	}
+}
+
+// guest remove takes the seat as seat handle does, by --checkout and the same choosing (Plan 00269
+// Task 4.1), as well as by the --key the host's play gives; never both, and the choosing words go
+// with --checkout only.
+func TestGuestRemoveByCheckout(t *testing.T) {
+	g := newGuestWorld(t)
+	g.placeTwo(t)
+	team := mustTeam(t, "alpha")
+	placed := func(n int) bool {
+		k := paths.LXCSeatKey(team, "/srv/thing", n)
+		l, err := paths.LXCLayout(g.home, paths.GuestRuntimeDir(k), k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = os.Stat(l.Seat(team).Bundle())
+		return err == nil
+	}
+	for _, args := range [][]string{
+		{"guest", "remove", "--user", "dev", "--team", "alpha"},
+		{"guest", "remove", "--user", "dev", "--team", "alpha", "--key", testKey, "--checkout", "/srv/thing"},
+		{"guest", "remove", "--user", "dev", "--team", "alpha", "--key", testKey, "--newest"},
+		{"guest", "remove", "--user", "dev", "--team", "alpha", "--key", testKey, "--role", "worker"},
+		{"guest", "remove", "--user", "dev", "--team", "alpha", "--checkout", "/srv/thing", "--newest", "--oldest"},
+	} {
+		if got := g.runIn("", args...); got != exits.ExitUsage {
+			t.Errorf("%q: exit %d stderr %q", args, got, g.err.String())
+		}
+	}
+	g.err.Reset()
+	if got := g.runIn("", "guest", "remove", "--user", "dev", "--team", "alpha", "--checkout", "/srv/thing"); got == term.ExitOK || g.lastError(t).Code != exits.CodeAmbiguousMember {
+		t.Fatalf("neither: exit %d stderr %q", got, g.err.String())
+	}
+	if !placed(2) || !placed(3) {
+		t.Fatal("a refused remove removed a seat")
+	}
+	if got := g.runIn("", "guest", "remove", "--user", "dev", "--team", "alpha", "--checkout", "/srv/thing", "--oldest"); got != term.ExitOK {
+		t.Fatalf("--oldest: exit %d stderr %q", got, g.err.String())
+	}
+	if !placed(2) || placed(3) {
+		t.Fatalf("--oldest removed the wrong seat: 2 %v, 3 %v", placed(2), placed(3))
+	}
+}
