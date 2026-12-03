@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
 )
 
 const seatConvID = "0f1e2d3c-4b5a-4968-8776-655443322110"
@@ -93,6 +95,44 @@ func TestSeatConversationSetTakesATeam(t *testing.T) {
 	if out.String() != seatConvID+"\n" || !strings.Contains(errOut.String(), "the seats dev1@team-a now resume") ||
 		!strings.HasSuffix(errOut.String(), ": ccy --teams team-a\n") {
 		t.Fatalf("stdout %q stderr %q", out.String(), errOut.String())
+	}
+}
+
+// Issue #448: --set keeps the launcher the seat's record names, so a host cc seat's repair finds
+// its transcript under Claude's home and stays a cc seat.
+func TestSeatConversationSetKeepsACCSeatACCs(t *testing.T) {
+	checkout, home := t.TempDir(), t.TempDir()
+	if err := conversation.RecordSeatsOf("cc", checkout, "dev1@team-a", seatConvID, conversation.SourceExit, 1791000000000); err != nil {
+		t.Fatal(err)
+	}
+	c, out, errOut := seatConversation(checkout)
+	c.Getenv = func(k string) string {
+		if k == "HOME" {
+			return home
+		}
+		return ""
+	}
+	if code := c.Run([]string{"team-a", "--set", seatConvID}); code != term.ExitFailure || !strings.Contains(errOut.String(), home+"/.claude/projects/") {
+		t.Fatalf("no cc transcript: exit %d: %s", code, errOut.String())
+	}
+	dir, err := transcript.Dir("cc", checkout, home+"/.claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, seatConvID+".jsonl"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut.Reset()
+	if code := c.Run([]string{"team-a", "--set", seatConvID}); code != term.ExitOK || out.String() != seatConvID+"\n" ||
+		!strings.HasSuffix(errOut.String(), ": cc --teams team-a\n") {
+		t.Fatalf("exit %d: stdout %q stderr %q", code, out.String(), errOut.String())
+	}
+	ran, err := conversation.SeatRan(checkout, membership.Seat{Team: "team-a", Seat: "dev1"}, conversation.Here(c.Getenv))
+	if err != nil || ran.Launcher != "cc" {
+		t.Fatalf("after --set the seat ran %+v, %v", ran, err)
 	}
 }
 

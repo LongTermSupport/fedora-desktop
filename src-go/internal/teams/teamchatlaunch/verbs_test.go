@@ -65,11 +65,14 @@ type verbsWorld struct {
 	initArgs []string
 	forgot   []string
 	synced   []string
-	sync     conversation.Synced
-	syncErr  error
-	checkout string
-	store    paths.Store
-	key      paths.CheckoutKey
+	syncedBy []string
+	// forgotBeforeSync is how many records were forgotten when the seats were last synced.
+	forgotBeforeSync int
+	sync             conversation.Synced
+	syncErr          error
+	checkout         string
+	store            paths.Store
+	key              paths.CheckoutKey
 }
 
 func newVerbs(t *testing.T) *verbsWorld {
@@ -136,15 +139,21 @@ func newVerbs(t *testing.T) *verbsWorld {
 			w.holder.calls = append(w.holder.calls, "forget "+session)
 			return nil
 		},
-		SyncSeats: func(wd, session string) (conversation.Synced, error) {
-			if wd != checkout {
-				t.Errorf("synced in %s", wd)
-			}
-			w.synced = append(w.synced, session)
-			return w.sync, w.syncErr
-		},
+		SyncSeats: w.syncSeats,
 	}
 	return w
+}
+
+// syncSeats is the fake SyncSeats: it records the session, its launcher and the records forgotten
+// before it, and fails a sync made elsewhere than the checkout.
+func (w *verbsWorld) syncSeats(launcher, wd, session string) (conversation.Synced, error) {
+	if wd != w.checkout {
+		w.t.Errorf("synced in %s", wd)
+	}
+	w.forgotBeforeSync = len(w.forgot)
+	w.synced = append(w.synced, session)
+	w.syncedBy = append(w.syncedBy, launcher)
+	return w.sync, w.syncErr
 }
 
 // Issue 417: the launcher's exit carries the conversation the session ended in into its seats'
@@ -153,7 +162,10 @@ func TestBusDisconnectedRecordsTheSeatsConversationFirst(t *testing.T) {
 	for _, v1 := range []bool{false, true} {
 		w := newVerbs(t)
 		w.sync = conversation.Synced{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", List: "1@alpha"}
-		w.verbs.SyncSeats = func(_, session string) (conversation.Synced, error) {
+		w.verbs.SyncSeats = func(launcher, _, session string) (conversation.Synced, error) {
+			if launcher != membership.KindCcy {
+				t.Errorf("v1 %v: a ccy session's seats synced as %s's", v1, launcher)
+			}
 			if len(w.forgot) != 0 || len(w.exec.Execs()) != 0 {
 				t.Errorf("v1 %v: the seats were synced after the session was ended", v1)
 			}

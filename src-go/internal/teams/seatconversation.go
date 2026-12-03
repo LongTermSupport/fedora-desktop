@@ -67,20 +67,25 @@ func cutSet(args []string) ([]string, string, bool) {
 	return args[:1], args[2], true
 }
 
-// set is --set: the seats' records point at id, once its transcript is found here.
+// set is --set: the seats' records point at id, once its transcript is found here, keeping the
+// launcher (ccy or cc) their records already name.
 func (c *SeatConversation) set(wd, list, id string) term.ExitCode {
 	const prefix = "ccy-teams seats conversation --set: "
-	path, err := conversation.TranscriptOf(wd, id)
+	launcher, err := conversation.SeatsLauncher(wd, list)
 	if err != nil {
 		return c.say(term.ExitFailure, prefix+err.Error())
 	}
-	if err := conversation.RecordSeats(wd, list, id, conversation.SourceSet, c.NowMS()); err != nil {
+	path, err := conversation.TranscriptOf(launcher, wd, id, conversation.Here(c.Getenv))
+	if err != nil {
+		return c.say(term.ExitFailure, prefix+err.Error())
+	}
+	if err := conversation.RecordSeatsOf(launcher, wd, list, id, conversation.SourceSet, c.NowMS()); err != nil {
 		return c.say(term.ExitFailure, prefix+err.Error())
 	}
 	if _, err := io.WriteString(c.Stdout, id+"\n"); err != nil {
 		return c.say(term.ExitFailure, prefix+"could not print the id: "+err.Error())
 	}
-	return c.say(term.ExitOK, prefix+"the seats "+list+" now resume "+id+" ("+path+"): "+membership.Launch("ccy", list))
+	return c.say(term.ExitOK, prefix+"the seats "+list+" now resume "+id+" ("+path+"): "+membership.Launch(launcher, list))
 }
 
 // say prints msg on stderr and gives code; a stderr that cannot be written is a plain failure.

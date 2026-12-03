@@ -17,6 +17,19 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.422 — container 2.84.402
+
+- A host `cc --teams` seat's record restores (issue #448, Plan 00266 Tasks B.1 and B.4): a seat
+  record now names the launcher that ran the seat (`"launcher":"cc"`; a ccy record is written as
+  before), host cc's end writes its seats' records as cc's (a reboot's end included), and a cc
+  restore with no record of its own resumes by them, its transcript looked for under Claude's
+  home. A start of one launcher never resumes the other's conversation and says which to run.
+  `ccy-teams seats conversation --set` keeps the seats' launcher.
+- A host cc record whose checkout's CLAUDE.md files, hook settings or MCP list are not approved
+  is refused by `ccy-sessions restore` and `--check` as `claude-config-unapproved`, naming
+  `ccy-teams approve claude-config <checkout>`, instead of starting a pane that stops there.
+- Rule `project_transcript_launcher`. The image is unchanged.
+
 ## 3.124.421 — container 2.84.402
 
 - The review of 3.124.420: `ccy-teams approve claude-config` shows every changed line (only a

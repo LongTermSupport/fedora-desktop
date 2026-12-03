@@ -65,6 +65,17 @@ type seatRecord struct {
 	SessionID string `json:"session_id"`
 	Source    string `json:"source"`
 	WrittenMS int64  `json:"written_ms"`
+	// Launcher is the launcher that ran the seat: "cc" for a host cc seat, absent for ccy, as
+	// every record before the field was (issue #448), so an older reader still reads a ccy one.
+	Launcher string `json:"launcher,omitempty"`
+}
+
+// launcher is the launcher the record names: ccy when it names none.
+func (r seatRecord) launcher() string {
+	if r.Launcher == "" {
+		return membership.KindCcy
+	}
+	return r.Launcher
 }
 
 // SeatRecordPath is where checkout keeps the record of s.
@@ -89,8 +100,22 @@ func parseList(list string) ([]membership.Seat, error) {
 	return seats, nil
 }
 
-// RecordSeats points every seat of list at the conversation id, written by source at nowMS.
+// RecordSeats points every seat of list at the ccy conversation id, written by source at nowMS.
 func RecordSeats(checkout, list, id, source string, nowMS int64) error {
+	return RecordSeatsOf(membership.KindCcy, checkout, list, id, source, nowMS)
+}
+
+// RecordSeatsOf points every seat of list at the conversation id that launcher (ccy or cc) ran,
+// written by source at nowMS.
+func RecordSeatsOf(launcher, checkout, list, id, source string, nowMS int64) error {
+	recorded := ""
+	switch launcher {
+	case membership.KindCcy:
+	case membership.KindCC:
+		recorded = launcher
+	default:
+		return fmt.Errorf("%q is not a seat's launcher (ccy or cc)", launcher)
+	}
 	seats, err := parseList(list)
 	if err != nil {
 		return err
@@ -107,12 +132,12 @@ func RecordSeats(checkout, list, id, source string, nowMS int64) error {
 	if err != nil {
 		return fmt.Errorf("the seat records of %s: %w", checkout, err)
 	}
-	return errors.Join(recordSeatsIn(root, checkout, seats, id, source, nowMS), root.Close())
+	return errors.Join(recordSeatsIn(root, checkout, seats, seatRecord{V: 1, SessionID: id, Source: source, WrittenMS: nowMS, Launcher: recorded}), root.Close())
 }
 
 // recordSeatsIn writes each seat's record under the checkout's seat-record lock, every path
 // resolved inside root.
-func recordSeatsIn(root *os.Root, checkout string, seats []membership.Seat, id, source string, nowMS int64) error {
+func recordSeatsIn(root *os.Root, checkout string, seats []membership.Seat, base seatRecord) error {
 	if err := root.MkdirAll(seatRecordDir, 0o700); err != nil {
 		return fmt.Errorf("the seat records of %s: %w", checkout, err)
 	}
@@ -122,7 +147,9 @@ func recordSeatsIn(root *os.Root, checkout string, seats []membership.Seat, id, 
 	}
 	return withSeatRecordLock(lock, func() error {
 		for _, s := range seats {
-			data, err := json.Marshal(seatRecord{V: 1, Seat: s.Seat, Team: s.Team, SessionID: id, Source: source, WrittenMS: nowMS})
+			r := base
+			r.Seat, r.Team = s.Seat, s.Team
+			data, err := json.Marshal(r)
 			if err != nil {
 				return fmt.Errorf("the record of seat %s@%s: %w", s.Seat, s.Team, err)
 			}
@@ -260,7 +287,7 @@ func readSeatRecord(checkout string, s membership.Seat) (seatRecord, bool, error
 		return seatRecord{}, false, fmt.Errorf("%s is not a seat record: %w", path, errors.Join(err, errNotARecord))
 	}
 	switch {
-	case r.V != 1 || r.WrittenMS < 0 || !slices.Contains(seatSources, r.Source):
+	case r.V != 1 || r.WrittenMS < 0 || !slices.Contains(seatSources, r.Source) || (r.Launcher != "" && r.Launcher != membership.KindCC):
 		return seatRecord{}, false, fmt.Errorf("%s is not a version 1 seat record", path)
 	case r.Seat != s.Seat || r.Team != s.Team:
 		return seatRecord{}, false, fmt.Errorf("%s names seat %s@%s", path, r.Seat, r.Team)
@@ -273,12 +300,15 @@ func readSeatRecord(checkout string, s membership.Seat) (seatRecord, bool, error
 // Case is which of the four ways a seat list's conversation cannot be named.
 type Case string
 
-// The four cases of issue 417.
+// The four cases of issue 417, and the seats' conversation being another launcher's (#448).
 const (
 	CaseNoSession      Case = "no-session"
 	CaseNoConversation Case = "no-conversation"
 	CaseAmbiguous      Case = "ambiguous"
 	CaseNoTranscript   Case = "no-transcript"
+	// CaseOtherLauncher is seats whose records name a conversation the other launcher ran: a
+	// ccy start never resumes a cc transcript, nor a cc start a ccy one.
+	CaseOtherLauncher Case = "other-launcher"
 )
 
 // SeatError is ForSeats' refusal in one of the four cases; Err says it.
@@ -384,8 +414,8 @@ func NeverUsed(checkout, list string, where Where) (bool, error) {
 // SeatLastRan is when s last ran in checkout, in Unix milliseconds: its seat record's time, while
 // that conversation's transcript is here. 0 is a seat with no conversation to resume: no record,
 // or one whose transcript is gone. A record that cannot be read is an error.
-func SeatLastRan(checkout string, s membership.Seat) (int64, error) {
-	ran, err := SeatRan(checkout, s)
+func SeatLastRan(checkout string, s membership.Seat, where Where) (int64, error) {
+	ran, err := SeatRan(checkout, s, where)
 	return ran.MS, err
 }
 
@@ -399,17 +429,19 @@ type Ran struct {
 	// Prompt is that conversation's first prompt, cut to one line (transcript.FirstPrompt); ""
 	// when MS is 0 or it has none.
 	Prompt string
+	// Launcher is the launcher that ran the seat (ccy or cc), "" when it has no record.
+	Launcher string
 }
 
 // SeatRan is what s ran in checkout (Plan 00265 R89, R90): its record, when its conversation last
 // ran while the transcript is here, and that conversation's first prompt. A record or transcript
 // that cannot be read is an error.
-func SeatRan(checkout string, s membership.Seat) (Ran, error) {
+func SeatRan(checkout string, s membership.Seat, where Where) (Ran, error) {
 	r, found, err := readSeatRecord(checkout, s)
 	if err != nil || !found {
 		return Ran{}, err
 	}
-	dir, err := transcript.Dir(membership.KindCcy, checkout, "")
+	dir, err := transcript.Dir(r.launcher(), checkout, where.ClaudeHome)
 	if err != nil {
 		return Ran{}, err
 	}
@@ -417,23 +449,51 @@ func SeatRan(checkout string, s membership.Seat) (Ran, error) {
 	fi, err := os.Stat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return Ran{Recorded: true}, nil
+		return Ran{Recorded: true, Launcher: r.launcher()}, nil
 	case err != nil:
 		return Ran{}, fmt.Errorf("the transcript of seat %s@%s's conversation: %w", s.Seat, s.Team, err)
 	case !fi.Mode().IsRegular():
-		return Ran{Recorded: true}, nil
+		return Ran{Recorded: true, Launcher: r.launcher()}, nil
 	}
 	prompt, err := transcript.FirstPrompt(path)
 	if err != nil {
 		return Ran{}, fmt.Errorf("the first prompt of seat %s@%s's conversation: %w", s.Seat, s.Team, err)
 	}
-	return Ran{Recorded: true, MS: r.WrittenMS, Prompt: prompt}, nil
+	return Ran{Recorded: true, MS: r.WrittenMS, Prompt: prompt, Launcher: r.launcher()}, nil
 }
 
-// TranscriptOf is the ccy transcript of the conversation id in checkout, refused when it is not
-// there, naming the path Claude Code reads it from.
-func TranscriptOf(checkout, id string) (string, error) {
-	dir, err := transcript.Dir(membership.KindCcy, checkout, "")
+// SeatsLauncher is the launcher the records of the seats of list name: ccy when none has a
+// record, and an error when they name both.
+func SeatsLauncher(checkout, list string) (string, error) {
+	seats, err := parseList(list)
+	if err != nil {
+		return "", err
+	}
+	named := map[string]bool{}
+	for _, s := range seats {
+		r, found, err := readSeatRecord(checkout, s)
+		if err != nil {
+			return "", err
+		}
+		if found {
+			named[r.launcher()] = true
+		}
+	}
+	switch len(named) {
+	case 0:
+		return membership.KindCcy, nil
+	case 1:
+		for l := range named {
+			return l, nil
+		}
+	}
+	return "", fmt.Errorf("the records of the seats %s in %s name both a ccy and a cc conversation, so which launcher they resume with cannot be told", list, checkout)
+}
+
+// TranscriptOf is the transcript of the conversation id that launcher ran in checkout, refused
+// when it is not there, naming the path Claude Code reads it from.
+func TranscriptOf(launcher, checkout, id string, where Where) (string, error) {
+	dir, err := transcript.Dir(launcher, checkout, where.ClaudeHome)
 	if err != nil {
 		return "", err
 	}
@@ -444,15 +504,15 @@ func TranscriptOf(checkout, id string) (string, error) {
 	return path, nil
 }
 
-// fromSeatRecords is ForSeats from the seats' own records; ok is false when no named seat has
-// one.
-func fromSeatRecords(checkout, canonical string, seats []membership.Seat) (Seated, bool, error) {
+// fromSeatRecords is ForSeats from the seats' own records for a start of launcher; ok is false
+// when no named seat has one.
+func fromSeatRecords(launcher, checkout, canonical string, seats []membership.Seat, where Where) (Seated, bool, error) {
 	var (
 		got        Seated
 		recorded   []string
 		unrecorded []string
 	)
-	ids := map[string]bool{}
+	ids, launchers := map[string]bool{}, map[string]bool{}
 	for _, s := range seats {
 		r, found, err := readSeatRecord(checkout, s)
 		if err != nil {
@@ -463,19 +523,23 @@ func fromSeatRecords(checkout, canonical string, seats []membership.Seat) (Seate
 			unrecorded = append(unrecorded, item)
 			continue
 		}
-		ids[r.SessionID] = true
-		got.ID = r.SessionID
-		recorded = append(recorded, fmt.Sprintf("  %s: conversation %s (%s)", item, r.SessionID, r.Source))
+		ids[r.SessionID], launchers[r.launcher()] = true, true
+		got.ID, got.Launcher = r.SessionID, r.launcher()
+		recorded = append(recorded, fmt.Sprintf("  %s: %s conversation %s (%s)", item, r.launcher(), r.SessionID, r.Source))
 	}
 	switch {
 	case len(recorded) == 0:
 		return Seated{}, false, nil
-	case len(ids) > 1:
+	case len(ids) > 1 || len(launchers) > 1:
 		return Seated{}, true, &SeatError{Case: CaseAmbiguous, Err: fmt.Errorf(
 			"the records of the seats %s in %s disagree on their conversation, so which is theirs cannot be told:\n%s",
 			canonical, checkout, strings.Join(recorded, "\n"))}
+	case got.Launcher != launcher:
+		return Seated{}, true, &SeatError{Case: CaseOtherLauncher, Err: fmt.Errorf(
+			"the seats %s last ran under %s, in conversation %s, and a %s start does not resume a %s conversation: start them with %s in %s, or start %s fresh on purpose with %s --fresh",
+			canonical, got.Launcher, got.ID, launcher, got.Launcher, membership.Launch(got.Launcher, canonical), checkout, launcher, membership.Launch(launcher, canonical))}
 	}
-	if _, err := TranscriptOf(checkout, got.ID); err != nil {
+	if _, err := TranscriptOf(launcher, checkout, got.ID, where); err != nil {
 		return Seated{}, true, &SeatError{Case: CaseNoTranscript, Err: fmt.Errorf("the seats %s recorded a conversation that cannot be resumed: %w", canonical, err)}
 	}
 	got.Unrecorded = unrecorded
@@ -493,7 +557,7 @@ type Synced struct {
 // end removes it: its teamchat desired membership, else its v1 keeper's report. A session that
 // holds no seat, or recorded no conversation it can resume, carries nothing and says why in
 // Synced.Nothing; an error is only a state or record that could not be read or written.
-func SyncSession(checkout, session string, where Where, nowMS int64) (Synced, error) {
+func SyncSession(launcher, checkout, session string, where Where, nowMS int64) (Synced, error) {
 	list, err := sessionSeats(checkout, session, where.Getenv)
 	if err != nil {
 		return Synced{}, err
@@ -501,7 +565,7 @@ func SyncSession(checkout, session string, where Where, nowMS int64) (Synced, er
 	if list == "" {
 		return Synced{Nothing: fmt.Sprintf("session %s holds no seat", session)}, nil
 	}
-	id, err := SyncSeats(checkout, session, list, where, nowMS)
+	id, err := SyncSeats(launcher, checkout, session, list, where, nowMS)
 	if errors.Is(err, errNothingToSync) {
 		return Synced{List: list, Nothing: err.Error()}, nil
 	}
@@ -544,17 +608,17 @@ func sessionSeats(checkout, session string, getenv func(string) string) (string,
 // It stays in this package: a caller reads SyncSession's Synced.Nothing.
 var errNothingToSync = errors.New("the session recorded no conversation to carry into its seats")
 
-// SyncSeats carries the conversation session ended in (its own record, read as a restore reads it)
-// into the records of the seats of list it held, and is that id. A session with no conversation
-// (none recorded, or one that never took a turn) is errNothingToSync, and the seats' records stay
-// as they were.
-func SyncSeats(checkout, session, list string, where Where, nowMS int64) (string, error) {
+// SyncSeats carries the conversation session ended in (its own record, read as a restore reads it,
+// the transcript where launcher keeps it) into the records of the seats of list it held, as
+// launcher's, and is that id. A session with no conversation (none recorded, or one that never
+// took a turn) is errNothingToSync, and the seats' records stay as they were.
+func SyncSeats(launcher, checkout, session, list string, where Where, nowMS int64) (string, error) {
 	seats, err := parseList(list)
 	if err != nil {
 		return "", err
 	}
 	canonical := membership.Canonical(seats)
-	rec := registry.Record{Name: session, Dir: checkout, Prefix: membership.KindCcy, Args: []string{ccyenv.FlagTeams, canonical}}
+	rec := registry.Record{Name: session, Dir: checkout, Prefix: launcher, Args: []string{ccyenv.FlagTeams, canonical}}
 	r, err := readRecorded(rec, where)
 	if errors.Is(err, errNotRecorded) || errors.Is(err, errNoTranscript) {
 		return "", fmt.Errorf("%w (%w)", errNothingToSync, err)
@@ -562,7 +626,7 @@ func SyncSeats(checkout, session, list string, where Where, nowMS int64) (string
 	if err != nil {
 		return "", fmt.Errorf("the conversation of session %s: %w", session, err)
 	}
-	if err := RecordSeats(checkout, canonical, r.id, SourceExit, nowMS); err != nil {
+	if err := RecordSeatsOf(launcher, checkout, canonical, r.id, SourceExit, nowMS); err != nil {
 		return "", err
 	}
 	return r.id, nil

@@ -27,6 +27,8 @@ type Seated struct {
 	Session    string
 	ID         string
 	Unrecorded []string
+	// Launcher is the launcher whose conversation it is (ccy or cc).
+	Launcher string
 }
 
 // ErrNoSeatConversation is ForSeats' refusal when no session that held the seats has a
@@ -56,15 +58,22 @@ type session struct {
 // another session of the checkout records too, each named with when it was written, the newest
 // marked but never chosen); or the recorded conversation has no transcript.
 func ForSeats(checkout, list string, where Where) (Seated, error) {
+	return forSeatsOf(membership.KindCcy, checkout, list, where)
+}
+
+// forSeatsOf is ForSeats for a start of launcher (ccy or cc): a seat record naming the other
+// launcher's conversation is CaseOtherLauncher, and the session records are read with their
+// transcripts where launcher keeps them.
+func forSeatsOf(launcher, checkout, list string, where Where) (Seated, error) {
 	seats, err := parseList(list)
 	if err != nil {
 		return Seated{}, err
 	}
 	canonical := membership.Canonical(seats)
-	if got, ok, err := fromSeatRecords(checkout, canonical, seats); ok || err != nil {
+	if got, ok, err := fromSeatRecords(launcher, checkout, canonical, seats, where); ok || err != nil {
 		return got, err
 	}
-	base := registry.Record{Dir: checkout, Prefix: membership.KindCcy, Args: []string{ccyenv.FlagTeams, canonical}}
+	base := registry.Record{Dir: checkout, Prefix: launcher, Args: []string{ccyenv.FlagTeams, canonical}}
 	sys, err := systemOf(base, checkout, where.Getenv)
 	if err != nil {
 		return Seated{}, err
@@ -85,7 +94,7 @@ func ForSeats(checkout, list string, where Where) (Seated, error) {
 	}
 	got, err := choose(checkout, canonical, all)
 	if err == nil {
-		got.Unrecorded = strings.Split(canonical, ",")
+		got.Unrecorded, got.Launcher = strings.Split(canonical, ","), launcher
 	}
 	return got, err
 }

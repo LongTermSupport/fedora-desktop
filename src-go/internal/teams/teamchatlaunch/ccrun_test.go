@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
@@ -170,6 +171,26 @@ func TestCCRunOnTeamchatEndsOnAnyStatus(t *testing.T) {
 	}
 	if !slices.Equal(w.holder.calls, []string{"forget cc-s1", "release repo.1+site.host cc-s1"}) || !w.holder.closed {
 		t.Errorf("calls %q, closed %v", w.holder.calls, w.holder.closed)
+	}
+}
+
+// Issue #448 defect 1: host cc's end carries the conversation it ended in into its seats' records
+// as cc's, before its record is forgotten, whatever the status: a reboot's SIGTERM included, so
+// the seats resume it on a restore even once the session's own state is gone.
+func TestCCRunOnTeamchatRecordsTheSeatsConversationAsCCs(t *testing.T) {
+	for _, exit := range []execx.Exit{{Code: 0}, {Code: 3}, {Code: 143, Received: []os.Signal{syscall.SIGTERM}}} {
+		w := newCC(t)
+		w.pool("repo.1+site.host")
+		w.holder.holdings = []seat.Holding{holding(t, "cc-s1", "repo.1+site.host")}
+		w.sync = conversation.Synced{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", List: "1@alpha"}
+		w.fg.exit = exit
+		w.ccRun("cc-s1", "1@alpha", "false")
+		if !slices.Equal(w.synced, []string{"cc-s1"}) || !slices.Equal(w.syncedBy, []string{membership.KindCC}) || w.forgotBeforeSync != 0 {
+			t.Fatalf("exit %+v: synced %q by %q: %s", exit, w.synced, w.syncedBy, w.err)
+		}
+		if !strings.Contains(w.err.String(), "on their next launch: cc --teams alpha\n") {
+			t.Fatalf("exit %+v: %s", exit, w.err)
+		}
 	}
 }
 

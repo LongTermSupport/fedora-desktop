@@ -303,7 +303,9 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 	if slices.Contains(exit.Received, os.Signal(syscall.SIGHUP)) || slices.Contains(exit.Received, os.Signal(syscall.SIGTERM)) {
 		status = ""
 	}
-	if err := v.ccEnd(ctx, state, key, name, status); err != nil {
+	// The seats' records are cc's, carried before the end forgets the session (issue #448).
+	synced := v.syncSeats(membership.KindCC, l.checkout, name)
+	if err := errors.Join(synced, v.ccEnd(ctx, state, key, name, status)); err != nil {
 		return 0, err
 	}
 	if exit.Code == 0 {

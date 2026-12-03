@@ -245,7 +245,7 @@ func TestSyncSeatsRecordsTheConversationTheSessionEndedIn(t *testing.T) {
 	w.v1Session("ccy-proj", id, "1791000000000", "1@alpha")
 	w.transcriptFor(otherID)
 	w.record("1@alpha", otherID, SourceLaunch)
-	got, err := SyncSeats(w.checkout, "ccy-proj", "1@alpha", w.where(), recordMS)
+	got, err := SyncSeats(membership.KindCcy, w.checkout, "ccy-proj", "1@alpha", w.where(), recordMS)
 	if err != nil || got != id {
 		t.Fatalf("SyncSeats = %q, %v; want %s", got, err, id)
 	}
@@ -260,7 +260,7 @@ func TestSyncSeatsWithNothingRecordedChangesNothing(t *testing.T) {
 	w := newWorld(t)
 	w.transcriptFor(otherID)
 	w.record("1@alpha", otherID, SourceLaunch)
-	_, err := SyncSeats(w.checkout, "ccy-proj", "1@alpha", w.where(), recordMS)
+	_, err := SyncSeats(membership.KindCcy, w.checkout, "ccy-proj", "1@alpha", w.where(), recordMS)
 	if !errors.Is(err, errNothingToSync) {
 		t.Fatalf("SyncSeats: %v, want errNothingToSync", err)
 	}
@@ -277,7 +277,7 @@ func TestSyncSessionFindsTheSeatsTheSessionHeld(t *testing.T) {
 	w.v2Session("ccy-proj", id, 1791000000000, "1@beta")
 	w.v1Session("ccy-old", otherID, "1791000000000", "2@alpha")
 	for session, want := range map[string]string{"ccy-proj": "1@beta", "ccy-old": "2@alpha"} {
-		got, err := SyncSession(w.checkout, session, w.where(), recordMS)
+		got, err := SyncSession(membership.KindCcy, w.checkout, session, w.where(), recordMS)
 		if err != nil || got.List != want {
 			t.Fatalf("%s: SyncSession = %+v, %v; want %s", session, got, err, want)
 		}
@@ -288,7 +288,7 @@ func TestSyncSessionFindsTheSeatsTheSessionHeld(t *testing.T) {
 	if seated, err := w.forSeats("2@alpha"); err != nil || seated.ID != otherID {
 		t.Fatalf("2@alpha: %+v, %v", seated, err)
 	}
-	if got, err := SyncSession(w.checkout, "ccy-none", w.where(), recordMS); err != nil || !strings.Contains(got.Nothing, "holds no seat") || got.ID != "" {
+	if got, err := SyncSession(membership.KindCcy, w.checkout, "ccy-none", w.where(), recordMS); err != nil || !strings.Contains(got.Nothing, "holds no seat") || got.ID != "" {
 		t.Fatalf("a session holding no seat: %+v, %v", got, err)
 	}
 }
@@ -303,7 +303,7 @@ func TestSyncSessionWithNothingRecordedSaysWhy(t *testing.T) {
 	if err := os.Remove(filepath.Join(w.checkout, ".claude/ccy/projects/-workspace", id+".jsonl")); err != nil {
 		t.Fatal(err)
 	}
-	got, err := SyncSession(w.checkout, "ccy-proj", w.where(), recordMS)
+	got, err := SyncSession(membership.KindCcy, w.checkout, "ccy-proj", w.where(), recordMS)
 	if err != nil || got.Nothing == "" || got.ID != "" || got.List != "1@beta" {
 		t.Fatalf("SyncSession = %+v, %v; want nothing carried, said", got, err)
 	}
@@ -331,7 +331,7 @@ func TestSyncSessionCarriesASessionThatResumedIntoItsSeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, w.v2Path(name.String()), string(conv))
-	got, err := SyncSession(w.checkout, "ccy-joined", w.where(), recordMS)
+	got, err := SyncSession(membership.KindCcy, w.checkout, "ccy-joined", w.where(), recordMS)
 	if err != nil || got.ID != id || got.List != "4@beta" {
 		t.Fatalf("SyncSession = %+v, %v", got, err)
 	}
@@ -360,15 +360,15 @@ func TestWaysOnNamesTheRepairAndFresh(t *testing.T) {
 func TestSeatLastRanIsTheRecordWhileItsTranscriptIsHere(t *testing.T) {
 	w := newWorld(t)
 	seat := membership.Seat{Team: "alpha", Seat: "1"}
-	if ms, err := SeatLastRan(w.checkout, seat); err != nil || ms != 0 {
+	if ms, err := SeatLastRan(w.checkout, seat, w.where()); err != nil || ms != 0 {
 		t.Fatalf("no record: %d %v", ms, err)
 	}
 	w.record("1@alpha", id, SourceLaunch)
-	if ms, err := SeatLastRan(w.checkout, seat); err != nil || ms != 0 {
+	if ms, err := SeatLastRan(w.checkout, seat, w.where()); err != nil || ms != 0 {
 		t.Fatalf("a record whose transcript is gone: %d %v", ms, err)
 	}
 	w.transcriptFor(id)
-	if ms, err := SeatLastRan(w.checkout, seat); err != nil || ms != recordMS {
+	if ms, err := SeatLastRan(w.checkout, seat, w.where()); err != nil || ms != recordMS {
 		t.Fatalf("a record with its transcript: %d %v, want %d", ms, err, recordMS)
 	}
 }
@@ -378,17 +378,17 @@ func TestSeatLastRanIsTheRecordWhileItsTranscriptIsHere(t *testing.T) {
 func TestSeatRanIsTheRecordItsTimeAndItsFirstPrompt(t *testing.T) {
 	w := newWorld(t)
 	seat := membership.Seat{Team: "alpha", Seat: "1"}
-	if ran, err := SeatRan(w.checkout, seat); err != nil || ran != (Ran{}) {
+	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != (Ran{}) {
 		t.Fatalf("no record: %+v %v", ran, err)
 	}
 	w.record("1@alpha", id, SourceLaunch)
-	if ran, err := SeatRan(w.checkout, seat); err != nil || ran != (Ran{Recorded: true}) {
+	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != (Ran{Recorded: true, Launcher: membership.KindCcy}) {
 		t.Fatalf("a record whose transcript is gone: %+v %v", ran, err)
 	}
 	write(t, filepath.Join(w.checkout, ".claude/ccy/projects/-workspace", id+".jsonl"),
 		`{"type":"user","message":{"role":"user","content":"Fix the restore"}}`+"\n")
-	want := Ran{Recorded: true, MS: recordMS, Prompt: "Fix the restore"}
-	if ran, err := SeatRan(w.checkout, seat); err != nil || ran != want {
+	want := Ran{Recorded: true, MS: recordMS, Prompt: "Fix the restore", Launcher: membership.KindCcy}
+	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != want {
 		t.Fatalf("a record with its transcript: %+v %v, want %+v", ran, err, want)
 	}
 }
@@ -433,11 +433,11 @@ func TestATeamsSeatRecordsAreNotListedThroughALinkOut(t *testing.T) {
 
 func TestTranscriptOfAnIDInTheCheckout(t *testing.T) {
 	w := newWorld(t)
-	if _, err := TranscriptOf(w.checkout, id); err == nil || !strings.Contains(err.Error(), id+".jsonl") {
+	if _, err := TranscriptOf(membership.KindCcy, w.checkout, id, w.where()); err == nil || !strings.Contains(err.Error(), id+".jsonl") {
 		t.Fatalf("a missing transcript: %v", err)
 	}
 	w.transcriptFor(id)
-	path, err := TranscriptOf(w.checkout, id)
+	path, err := TranscriptOf(membership.KindCcy, w.checkout, id, w.where())
 	if err != nil || path != filepath.Join(w.checkout, ".claude/ccy/projects/-workspace", id+".jsonl") {
 		t.Fatalf("TranscriptOf = %q, %v", path, err)
 	}

@@ -34,7 +34,7 @@ func (e *ArgsError) Unwrap() error { return e.Err }
 // has no transcript, as a session that never took a turn has none (fedora-desktop#270). Any
 // other failure of the lookup is For's error, whatever the mark.
 //
-// A seated ccy record with no conversation of its own (its end removed the record, or it never
+// A seated ccy or host cc record with no conversation of its own (its end removed the record, or it never
 // wrote one) is resumed by its seats' record instead (issue 417, register R4: a clean /exit of a
 // teamchat session removes its own state), so it is never started fresh while its seats name a
 // conversation; when they name none either, the seat lookup's reason joins the session's.
@@ -81,18 +81,19 @@ func StartPlan(rec registry.Record, where Where) (Start, error) {
 	return Start{}, byHand(rec, err)
 }
 
-// errNotSeated is bySeats' answer for a record that is not a seated ccy launch: it has no seats to
-// ask.
-var errNotSeated = errors.New("not a seated ccy launch")
+// errNotSeated is bySeats' answer for a record that is not a seated ccy or cc launch: it has no
+// seats to ask.
+var errNotSeated = errors.New("not a seated launch")
 
-// bySeats is the conversation the seats of a seated ccy record resume (ForSeats, in the record's
-// checkout).
+// bySeats is the conversation the seats of a seated ccy or host cc record resume (forSeatsOf for
+// the record's launcher, in the record's checkout): a cc record resumes only a cc seat record's
+// conversation, a ccy one only a ccy one's (issue #448).
 func bySeats(rec registry.Record, where Where) (string, error) {
 	list := discover.RecordTeams(rec)
-	if rec.Prefix != membership.KindCcy || list == "" || !discover.LaunchedWithBus(rec) {
+	if (rec.Prefix != membership.KindCcy && rec.Prefix != membership.KindCC) || list == "" || !discover.LaunchedWithBus(rec) {
 		return "", errNotSeated
 	}
-	got, err := ForSeats(rec.Dir, list, where)
+	got, err := forSeatsOf(rec.Prefix, rec.Dir, list, where)
 	if err != nil {
 		return "", err
 	}

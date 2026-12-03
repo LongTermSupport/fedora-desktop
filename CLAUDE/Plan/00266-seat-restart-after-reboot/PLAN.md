@@ -138,7 +138,10 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
 
 ### Phase B: host cc seats and field validation
 
-- [ ] ⬜ **Task B.1**: Resume by seat record for cc seats (`bySeats` is ccy-only today).
+- [x] ✅ **Task B.1**: Resume by seat record for cc seats. **Built** (ccy 3.124.422): a seat
+  record names its launcher (`"launcher":"cc"`, absent for ccy), `bySeats` takes a cc record
+  and resumes only a cc seat record's conversation (`CaseOtherLauncher` names the other launcher's
+  command), rule `project_transcript_launcher`.
 - [ ] ⬜ **Task B.2**: In `judgeRestore`, validate the checkout (a real git work tree, not a
   link, not at or above `$HOME`), the token (a pool name, never a path) and the seats
   (declared for this machine, of the record's kind).
@@ -156,14 +159,27 @@ Each defect goes by Defence Before Fix.
   seat-record path, which hardcodes `KindCcy` (`seatrecord.go` near lines 411 and 435) and the
   `.claude/ccy/seat-conversations` store. A record that cannot restore stops holding its seat,
   so the per-minute sweep frees it after a reboot. With B.1.
+
+  - [x] ✅ First half built (ccy 3.124.422): host cc's end (`cc-run`, every status, a reboot's
+    SIGTERM included) writes its seats' records as cc's; `SeatRan`, `TranscriptOf` and
+    `seats conversation --set` read the launcher. A cc record whose checkout's claude
+    configuration is unapproved (A.7) is refused by restore and `--check` as
+    `claude-config-unapproved`, naming `ccy-teams approve claude-config <checkout>`.
+  - [ ] ⬜ Second half: the sweep releases a seat whose session's keeper is not live, whose hold
+    predates this boot, and whose record `StartPlan` refuses (design in the handoff
+    `subagent-reports/261203-handoff-phase-b-2.md`).
+
 - [ ] ⬜ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
   rename, as ccy 3.124.55's session-name change made) is recognised as that seat's, and released once proven dead, so
   the renamed launch is not refused by its own predecessor.
+
 - [ ] ⬜ **Task B.6**: a seat-held refusal says in plain words which session holds the seat,
   how to reach it (the tmux session and its attach command), and to run from the checkout; not
   only an exit code.
+
 - [ ] ⬜ **Task B.7**: a visible "starting up" seat state, so nobody starts a second copy of a
   seat while one is starting.
+
 - [ ] ⬜ **Task B.8**: a recent-seats command that lists the seats last run here and resumes the
   chosen one with its own launcher (ccy or cc) and its recorded conversation.
 

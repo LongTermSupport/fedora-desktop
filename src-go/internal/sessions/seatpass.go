@@ -121,7 +121,7 @@ func (r *restoreRun) checkoutSeats(ctx context.Context, reading registry.Reading
 // seat judges one pool seat, and starts it or names why not.
 func (r *restoreRun) seat(ctx context.Context, reading registry.Reading, dir, team, kind string, s seatchoice.Seat) error {
 	ref := s.Name + "@" + team
-	ran, err := conversation.SeatRan(dir, membership.Seat{Team: team, Seat: s.Name})
+	ran, err := conversation.SeatRan(dir, membership.Seat{Team: team, Seat: s.Name}, conversation.Here(r.app.Getenv))
 	if err != nil || !ran.Recorded || s.Held() || recordCovers(reading, dir, ref) {
 		return err
 	}
