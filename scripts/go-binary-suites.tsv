@@ -58,5 +58,6 @@ teamchat	scripts/test-ccy-image-build-lock.bash
 release-plan	qa-go
 tls-trust-check	qa-go
 agent-bus-lightning	qa-go
+teamchat-lightning	qa-go
 meta-deploy	scripts/test-meta-deploy.bash
 checkout-gate	qa-go

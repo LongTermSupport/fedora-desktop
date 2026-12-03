@@ -72,13 +72,18 @@ func parseEntries(text string) ([]entry, error) {
 		}
 		entries = append(entries, e)
 	}
+	return entries, checkLookSources(entries)
+}
+
+// checkLookSources holds that each look source is itself listed for Lightning.
+func checkLookSources(entries []entry) error {
 	for _, e := range entries {
 		named := func(other entry) bool { return other.team == e.lookFrom && other.client == clientLightning }
 		if e.lookFrom != "" && !slices.ContainsFunc(entries, named) {
-			return nil, refuse("team %s: %s must name a team listed for %s", e.team, keyLookFrom, clientLightning)
+			return refuse("team %s: %s must name a team listed for %s", e.team, keyLookFrom, clientLightning)
 		}
 	}
-	return entries, nil
+	return nil
 }
 
 // parseEntry is element.py _parse_one, in its order, up to the team's name.
@@ -128,13 +133,9 @@ func parseTeam(team string, d *pycompat.Dict) (entry, error) {
 			return entry{}, refuseKey(keyCAFile, why)
 		}
 	}
-	client := clientElement
-	if has(d, keyClient) {
-		named, ok := text(d, keyClient)
-		if !ok || (named != clientElement && named != clientLightning) {
-			return entry{}, refuseKey(keyClient, "must be one of "+clientElement+", "+clientLightning)
-		}
-		client = named
+	client, why := checkClient(d)
+	if why != "" {
+		return entry{}, refuseKey(keyClient, why)
 	}
 	diagnostics, why := checkDiagnostics(d, client)
 	if why != "" {
@@ -145,6 +146,19 @@ func parseTeam(team string, d *pycompat.Dict) (entry, error) {
 		return entry{}, refuseKey(keyLookFrom, why)
 	}
 	return entry{team: team, baseURL: baseURL, client: client, diagnostics: diagnostics, lookFrom: lookFrom}, nil
+}
+
+// checkClient is the entry's client, element when it names none, and the refusal, "" when there
+// is none.
+func checkClient(d *pycompat.Dict) (string, string) {
+	if !has(d, keyClient) {
+		return clientElement, ""
+	}
+	named, ok := text(d, keyClient)
+	if !ok || (named != clientElement && named != clientLightning) {
+		return "", "must be one of " + clientElement + ", " + clientLightning
+	}
+	return named, ""
 }
 
 // checkLookFrom is element.py _check_look_from: lightning_look_from, when named, is another
