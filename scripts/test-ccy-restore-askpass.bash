@@ -70,7 +70,10 @@ yes_if() { if "$@"; then echo yes; else echo no; fi; }
 mkdir -p "$REPO_ROOT/untracked/scratch"
 SCRATCH="$(mktemp -d "$REPO_ROOT/untracked/scratch/restore-askpass-test.XXXXXX")"
 export GIT_CEILING_DIRECTORIES="$REPO_ROOT/untracked"  # git must not read the checkout's own remote and config
-cleanup() { rm -rf "$SCRATCH"; }
+# The sessions' checkout sits outside this repository: host cc starts only on the CLAUDE.md files
+# above its checkout that a person approved (Plan 00266 A.7), and this repository's own would be.
+OUTSIDE="$(mktemp -d -t restore-askpass-project.XXXXXX)"
+cleanup() { rm -rf "$SCRATCH" "$OUTSIDE"; }
 trap cleanup EXIT
 
 # The final section's restore runs through the Go binary (Plan 00191), as the boot unit does.
@@ -477,7 +480,7 @@ printf '%s\n' "${CCY_RESTORE_SSH_PASSPHRASE_FILE-unset}" >>"$TMUX_ENV_LOG"
 EOF
 chmod 755 "$RBIN/systemd-run" "$RBIN/systemd-escape" "$RBIN/tmux"
 PATH="$RBIN:$PATH"
-PROJ="$SCRATCH/project"
+PROJ="$OUTSIDE/project"
 mkdir -p "$PROJ"
 ccy_registry_write "ccy-proj" "$PROJ" /launch/ccy ccy yes --ssh-key "$KEYS/github_fixture"
 ccy_registry_write "cc-proj" "$PROJ" /launch/cc cc yes --bus
