@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress (research done; the laptop's Phase 1 evidence is in, less what its session refused)
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Task 1.3 is built; the laptop's Phase 1 evidence is in, less what its session refused. Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -51,14 +51,25 @@ another batch; this plan decides at the end whether it stays.
   RESEARCH.md 1.1. **Not collected:** the build and update history and the data sizes (the
   seat's session refuses commands naming the app id; with the owner).
 
-- [ ] ⬜ **Task 1.3**: A read-only traffic probe (Go): a team's event counts by room, type,
+- [ ] 🔄 **Task 1.3**: A read-only traffic probe (Go): a team's event counts by room, type,
   relation (thread, reply, edit), receipt and presence change, per hour, over a window, with no
   content. Run on the busy team for 25 Nov and on a quieter team for comparison.
 
-- [ ] ⬜ **Task 1.3a**: The stall window first: the bus host's admin seat runs
+  - **Built, not run:** `teamchat-admin team traffic --team T --since --until [--json]` (package
+    `internal/teamchat/traffic`, the child op `team.traffic`). A verb of the existing admin
+    program, not a new binary: the `teamchat-ctl` child already holds the admin token and the
+    rooms record, so the token never reaches root or any argv. Receipts are counted as
+    `teamchat.receipt` events, and membership changes as `m.room.member` events. `m.read` and
+    presence are ephemeral and in no room history, so presence is not counted. Usage:
+    [bus-host-commands.md](bus-host-commands.md#the-traffic-probe-counts-per-hour-task-13).
+  - **Still owed:** the runs on the busy team for 25 Nov and on a quieter team, by the bus
+    host's admin seat, after the teamchat play's `admin` tag installs the new binary.
+
+- [x] ✅ **Task 1.3a**: The stall window first: the bus host's admin seat runs
   [bus-host-commands.md](bus-host-commands.md) for 25 Nov 17:00:00Z-17:15:00Z in the busy team's
   main, questions and reports rooms (event shapes only, no bodies). Name the event shape at or
-  just before 17:09:12Z that could start a GUI-thread runaway (RESEARCH.md 8.1).
+  just before 17:09:12Z that could start a GUI-thread runaway (RESEARCH.md 8.1). Read, and
+  re-read with every team: RESEARCH.md 8.3.
 
 - [x] ✅ **Task 1.4**: Owner decision D1, then IaC: a per-team key `lightning_diagnostics` in an
   `agent_bus_element_teams` entry. When true, the launcher's Exec line adds
@@ -127,7 +138,14 @@ another batch; this plan decides at the end whether it stays.
   - **Order:** after batch 23 lands, in the batch with 00266's C.2 (batch 24). Its plain memory
     cap is pulled forward as Task 1.9.
 
-- [ ] 🔄 **Task 1.9**: A plain memory cap now (5 GB), ahead of 1.8's capture. Owner (Q20, 26 Nov 11:40Z,
+- [x] ✅ **Task 1.9**: A plain memory cap now (5 GB), ahead of 1.8's capture. **Accepted on the
+  laptop, 26 Nov** (reported by the coordinating team's host seat, from its own report; not
+  re-checked here): checks 3, 4 and 5 of report section 4 passed. A live stand-in was
+  OOM-killed at 5G and raised the notification, which the owner confirmed. An instance started
+  before the deploy picked up the cap, a normal close raised nothing, and the live repro (a long
+  thread) ran under the cap. Checks 1 and 2 (the systemd version, `systemctl show` on the
+  scope) were not reported separately. The teamchat notice is **deferred** by the owner's
+  decision (via the coordinator, 26 Nov): not now, revisited with Task 1.8. Owner (Q20, 26 Nov 11:40Z,
   verbatim): "but for now lets also mitigate this with flatpak limits etc. I thin there's no
   reason for it to need more than 1GB so a 2GB cap is probably OK. If it could crash and
   restart automtically that would be handy, with some kind of reporting somehow so we know its
@@ -157,16 +175,25 @@ another batch; this plan decides at the end whether it stays.
     removes it) is checked before anything is installed. On for every host that runs the play,
     not gated like `lightning_diagnostics`. The notice is the oneshot user unit
     `agent-bus-lightning-capped@.service`: a critical desktop notification naming the scope.
-    Open: the teamchat notice (the desktop user holds no bus identity, so it cannot post), and
-    the host seat's checks on the laptop (report section 4). Queued in `meta-deploy.list`.
+    The teamchat notice is not built (the desktop user holds no bus identity, so it cannot
+    post); deferred to Task 1.8, as above.
 
 ### Phase 2: Reproduce
 
-- [ ] ⬜ **Task 2.1**: A load generator (Go, `src-go/`): N agent accounts and a human on a test team
+- [x] ✅ **Task 2.1**: A load generator (Go, `src-go/`): N agent accounts and a human on a test team
   made by the real rooms engine on Tuwunel (`tuwunelhs`), sending through `proto.Composer`; one
   switch and rate per pattern (pings with thread answers, question threads, notices, reports,
   `m.read` receipts, presence flaps, big bodies), and a replay of Task 1.3's counts. Unit tests on
   `fakehs`.
+  - **Built:** `teamchat-loadgen setup|run` (`cmd/teamchat-loadgen`, `internal/teamchat/loadgen`,
+    LG1-LG8 in its package doc), run from the checkout, never deployed: a command of its own, not
+    a verb of `teamchat-admin`, which ships to bus hosts with admin authority. The target is
+    explicit (`--homeserver`, `--server-name`) and refused unless the name is under `.test`
+    (RFC 6761), the URL plain http to a loopback IP, and the server's registration answer is on
+    that name. The replay reads the probe's JSON (`traffic.FromJSON`). Its round-trip test reads
+    the generated rooms back with the probe. The `tuwunel`-tagged test is built, linted and
+    rule-checked but **not run** (no Tuwunel binary in the container). Report:
+    `subagent-reports/261126-task-2-1-loadgen.md`.
 - [ ] ⬜ **Task 2.2**: Lightning from Flathub in the VM lab (or a headless nested compositor with a
   D-Bus session and a Secret Service), signed in to the test team; a sampler writing RSS, PSS,
   `memory.stat`, CPU time and cumulative event counts every 30 s.

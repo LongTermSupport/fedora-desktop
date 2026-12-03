@@ -22,6 +22,7 @@ var known = map[Name]bool{
 	LinkAfterJudgeBeforePersist: true, LinkAfterChargeBeforeSend: true, LinkAfterSendBeforeRecord: true,
 	LinkAfterAuth: true, LinkAfterAwaiting: true, LinkAfterUserLine: true,
 	LinkBetweenStoreWrites: true, LinkAfterMissing: true,
+	LinkBeforeOwedPost: true, LinkAfterOwedPostBeforeRecord: true,
 }
 
 // armed is the process's armed points, read once.

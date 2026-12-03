@@ -74,15 +74,130 @@ the coordinator's worker restarts.
   relayed human answer. Merged (c3c336cd4); live proof owed.
 - [ ] 🔄 **Task 2.4** (U9): R34: a human's in-thread answer is delivered with its question.
   Merged (b3044e711); live proof owed.
-- [ ] ⬜ **Task 2.3**: R7, R9, R11.
-- [ ] ⬜ **Task 2.2**: R8, R17, #420.
+- [ ] 🔄 **Task 2.3**: R7, R9, R11. R9 decided, no change; R7 is `reply '<id>'`, now named by
+  `help thread` and `help reply`; R11's plain replies are never reported "not counted" (batch
+  24). Live check owed (R11: two replies to one owner post, then no "not counted" line).
+- [ ] 🔄 **Task 2.2**: R8, R17, #420. R8 is built elsewhere: the kit's `teamchat:coordinator`
+  skill (R44) with its writing style and thread lifecycle, `close` retitling the first post, and
+  Plan 00271's status digests. R17 is built as decided. Live proof owed for both; R8's small
+  residue (R44's U5 and U6) is in "Open work, by size".
 
 ### Phase 3: what misleads, and comfort
 
 - [ ] 🔄 **Task 3.1** (U7): R14: presence reflects a live link. Merged (b1d62a0e0); live proof
   owed.
-- [ ] ⬜ **Task 3.3**: R13, R15, R16.
-- [ ] ⬜ **Task 3.2**: R19 (#424), R20.
+- [ ] 🔄 **Task 3.3**: R13, R15, R16. R13 and R16 fixed on v2-smoke; R15 on F44 (batch 9) and
+  named by role since Task 4.2. Live checks owed for all three.
+- [ ] 🔄 **Task 3.2**: R19 (#424), R20. R19 is built elsewhere: Plan 00267 Task 7.5's human
+  settle (3 s, capped at 10 s; `member/engine/coalesce.go`, 8e0e0fea0). #424's longer hold while
+  the human types is not built, and first needs a live check of Lightning's typing notices. R20
+  (and R35 with it) is built on v2-smoke: a new team's Lightning starts with the spaces rail
+  hidden. The laptop proves it.
+
+### Phase 4: owner requirements met on the way
+
+- [x] ✅ **Task 4.1**: R78 (the owner's Q18): run.bash refuses a dirty checkout, or one behind or
+  ahead of its upstream after a fetch, and `--force` runs anyway. The batch after 24. Built in Go, since
+  run.bash may not grow (bash-limits ratchet). Built: `src-go/cmd/checkout-gate` (G1-G15), run
+  before every play run.bash runs (a single play, `--changed`, `--rerun`, `--optional-only`, an
+  install's main playbook; not the self-update cycle or `--consumer`); decisions in R78. Report:
+  [subagent-reports/261126-task-4-1.md](subagent-reports/261126-task-4-1.md).
+
+- [x] ✅ **Task 4.2**: R90 and R89 (the owner, 26 Nov 10:44Z): a human never needs a seat
+  number. A standing rule, built in this order:
+
+  1. A detector first (Defence Before Fix): no human-facing text (a message, an error, a
+     prompt, a doc, restore output) asks for or shows a seat number as the thing to type.
+     Prove it red on today's tree, and sweep.
+  2. `ccy --teams <team>`, a bare `ccy --teams`, and `cc` in a checkout pick the seat this
+     checkout already holds and resume its recorded conversation. They ask only when there is
+     a genuine choice, in words (what each seat is for, when it last ran).
+  3. R89's one restore command for every seat on a machine, with a dry run, speaking the same
+     way.
+  4. Docs and errors rewritten without seat numbers.
+     The design goes here before the build; it touches `ccy-teams` and the launch, so it follows
+     batch 24. Design: [DESIGN-4.2-no-seat-numbers.md](DESIGN-4.2-no-seat-numbers.md).
+
+  Built: step 1's Go rule `project_seat_number_text` (blocking, red then green) with its Go
+  sweep, and step 2 for `ccy --teams <team>` and `cc --teams <team>` at a terminal
+  (`seatchoice.Pick`). Step 1's text check, the gate `seat-number-text` (`src-go/qa/seattext`,
+  blocking in `qa-changed` and `qa-all`, red at 47 then green), with its sweep of the docs, help
+  and launcher messages (step 4's text half); step 2's bare `--teams` taking the one team this
+  checkout has seats in. Then plain `cc` joining its seat, the unattended pick, step 3
+  (`ccy-sessions restore`'s seat pass and its dry run in words), session names by role, and rows
+  naming each seat's role and first prompt. Outside this task: why R89's records were missing,
+  asking for a seat's own model in words, and #444 (a host seat's history is not read). Report
+  (parts one to four):
+  [subagent-reports/261126-task-4-2-build.md](subagent-reports/261126-task-4-2-build.md).
+
+## Open work, by size
+
+From the register triage of 1 Dec
+([report](subagent-reports/261201-register-triage.md)). Smallest first; each is one unit unless
+it names its owning plan. Detail and the cited code are in each register entry.
+
+**Small (one text or one branch):**
+
+01. R33: `ask-human --skeleton` and its help say the questions room renders markdown. Fixed
+    on v2-smoke; live check owed.
+02. R88: the reboot countdown prints its "Left out" and "Not shown" blocks once. Fixed on
+    v2-smoke; live check owed.
+03. R83: the stdin notice speaks to a pipe as a pipe; the ctrl-D advice only to a terminal. Fixed
+    on v2-smoke in all three readers; live check owed.
+04. R32: `close` takes a silent stdin as no note instead of failing after 60 s. Fixed on
+    v2-smoke; live check owed.
+05. R28: an edit of an unattached human post is its original, not a second entry. Fixed on
+    v2-smoke; live check owed.
+06. R14: `unavailable` is a stopped link, not an idle member; `help status` now defines each
+    presence, trust and room state. Fixed on v2-smoke; U7's live proof owed.
+07. R27: a homeserver refusal the agent's request caused names what to change, not "tell a human".
+    Fixed on v2-smoke (400 and 413); live check owed.
+08. R24: a ping of a commit just pushed is not refused as a provenance failure. Fixed on
+    v2-smoke: the refusal names a push not yet shown; live check owed.
+09. R8: R44's U5 (the procedure in `whoami --json`) and U6 (a promotion's notice names the skill).
+    U6 fixed on v2-smoke, live check owed; U5 decided not built (no reader; R8).
+10. R43: needs the owner (moved below): every fix narrows the merge-commit gate.
+
+**Medium (a detector, a verb or a design read):**
+
+11. R84, R52 (#427): built (`qa-hooks-path` in local `qa-changed` and at session start), swept
+    and re-scanned, 1 Dec. Owed: the host run queued with R79, and the owner's call on one
+    journal entry and the history the re-scan found (R84).
+12. R75: `ccy-teams seats forget` and the own-homeserver rule; the owner's Q17 names the teams.
+13. R90 residue (#444): a host seat's conversation is found.
+14. R89 residue: why the session records were missing.
+15. R25: a seat on the fallback image says so. Built on v2-smoke (ccy 3.124.255): a team seat's
+    diagnostic first prompt tells it to tell its coordinator before taking work; live check owed.
+16. R81: a coordinator's room read by time window, paged, with a body-free mode.
+17. R85, R86: the shutdown warning reaches every live session or names it; a stale record shows
+    stopped. Built on v2-smoke: a ccy project whose daemon has no session sidecar is named and
+    refused before any signal; a ccy session with no container and no launcher shows as
+    stopped. Live checks owed.
+18. R26, R53 (#426): go-qa runs on arm64.
+19. R29: each tooling fault filed with its owner.
+
+**Large, or owned by another plan:**
+
+20. R19's typing-aware hold (#424), after a live check that Lightning sends typing notices.
+21. R87: an operator signal reaches a host `cc` seat (a teamchat notice or the supervisor path).
+22. R91: Plan 00269 (the add half); the v1 carry-over has no owner.
+23. R56: Plans 00268 and 00276.
+24. R73: Plan 00146. R30, R74: Plan 00270.
+25. R93: Plan 00209 n3f-e's three texts telling a promoted coordinator to run
+    `teamchat questions` (the notice sentence, the skill step, the ready line). All three fixed
+    on v2-smoke; live checks owed.
+
+**Needs the owner:** R38 and R66 (excluding the rule fixtures from `lint_on_edit` narrows a
+guard); R79 (the owner's meta-deploy run, which asks for names at the terminal, and the
+redaction route); R22 (the estate's re-pin, L5, which the datacentre's key trust decides, R31);
+R43 (which back-merge the merge-commit gate stops judging: options in the entry, (b) recommended);
+R84 (a 25 Nov journal entry on both lines still holds an owner-pinned name, which the journal
+guard keeps an agent from editing; and the history the re-scan found holds more, which only a
+force-push removes).
+
+**Live proof owed, no code:** R1-R5, R10-R17, R19-R21, R23, R34, R35, R41, R51, R57, R59-R65,
+R68-R72, R76-R78, R80, R82, R92. Most wait on the host deploy queued in `meta-deploy.list`
+and a seat relaunch on the new image.
 
 ### Phase 4: owner requirements met on the way
 

@@ -23,9 +23,17 @@ chmod 755 "$work"
 cp -r "$SCRIPT_DIR/../files/var/local/claude-yolo/lib" "$work/lib"
 chmod -R a+rX "$work/lib"
 LIB="$work/lib/common.bash"
+# The library reads the file only through the Go front beside the launcher ($SCRIPT_DIR/claude-yolo,
+# F26), built here where the unprivileged case can run it.
+if ! go -C "$SCRIPT_DIR/../src-go" build -o "$work/front/claude-yolo" ./cmd/claude-yolo; then
+    echo "FAIL: could not build the Go front (src-go/cmd/claude-yolo)" >&2
+    exit 1
+fi
+chmod -R a+rX "$work/front"
 # The launcher's own call, `check_allowed_hostname || exit 1`, run in the project folder.
 cat >"$work/launch.bash" <<'EOF'
 source "$1" || exit 90
+SCRIPT_DIR="$3"
 cd "$2" || exit 91
 check_allowed_hostname || exit 1
 EOF
@@ -69,7 +77,7 @@ project() {
 verdict() {
     local dir="$1"
     shift
-    "$@" bash "$work/launch.bash" "$LIB" "$dir" >"$work/check.log" 2>&1
+    "$@" bash "$work/launch.bash" "$LIB" "$dir" "$work/front" >"$work/check.log" 2>&1
     echo "$?"
 }
 
@@ -96,21 +104,15 @@ fi
 check "unreadable: refused" "1" "$(verdict "$locked" "${prefix[@]}")"
 check "and the file is named" "yes" "$(grep -q 'allowed-hostnames cannot be read' "$work/check.log" && echo yes || echo no)"
 
-# load_project_mounts reads .claude/ccy/mounts the same way and had the same hazard: an
-# unopenable file read as "no mounts" and the launch went on (fedora-desktop#293).
-echo "== a project mounts file that is there but cannot be read stops the launch"
-cat >"$work/mounts.bash" <<'EOF'
-source "$1" || exit 90
-cd "$2" || exit 91
-load_project_mounts || exit 1
-EOF
-chmod 644 "$work/mounts.bash"
-mounts=$(project mounts)
-printf '%s\n' "$work/lib:/mnt/lib:ro" >"$mounts/.claude/ccy/mounts"
-chmod 000 "$mounts/.claude/ccy/mounts"
-"${prefix[@]}" bash "$work/mounts.bash" "$LIB" "$mounts" >"$work/check.log" 2>&1
-check "unreadable mounts: refused" "1" "$?"
-check "and the mounts file is named" "yes" "$(grep -q 'mounts cannot be read' "$work/check.log" && echo yes || echo no)"
+echo "== a link a container put at the file is refused, never followed"
+linked=$(project linked)
+printf '%s\n' "$host" >"$work/host-allows-this-host"
+ln -s "$work/host-allows-this-host" "$linked/.claude/ccy/allowed-hostnames"
+check "a link: refused" "1" "$(verdict "$linked")"
+check "and named as a link" "yes" "$(grep -q 'is a link' "$work/check.log" && echo yes || echo no)"
+
+# The project mounts file is read by `ccy-teams internal project-mounts` now, and its unreadable,
+# link and unapproved cases are src-go/internal/checkoutpin's tests (Plan 00266 Task A.2).
 
 echo ""
 echo "passed: $passed   failed: $failed"

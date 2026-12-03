@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
@@ -267,6 +268,38 @@ func TestAFullPendingListRefusesTheWholeBatch(t *testing.T) {
 	}
 }
 
+// Plan 00267 C2, C6: a batch's bounce is listed in the drop ledger and owes its sender one
+// bounced receipt; the same event bounced again adds neither; a full receipt queue refuses the
+// whole batch, so nothing is lost and the batch is fetched again.
+func TestABouncedDropIsLedgeredAndOwedOnce(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	bounce := team.Bounce{ID: evID(1), Room: proto.PurposeMain, From: agent(ops, 2), Reason: proto.ReasonVerb, SentMS: 100}
+	for range 2 {
+		_, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s1", Bounces: []team.Bounce{bounce}})
+		check(t, err)
+	}
+	s := w.store(ops)
+	wantDropped := []state.Dropped{{ID: evID(1), Room: proto.PurposeMain, From: agent(ops, 2), SentMS: 100, AtMS: startWall, Reason: proto.ReasonVerb}}
+	wantOwed := []state.Owed{{Of: evID(1), To: agent(ops, 2), State: proto.ReceiptBounced, Reason: proto.ReasonVerb, AtMS: startWall}}
+	if !slices.Equal(s.Dropped, wantDropped) || !slices.Equal(s.Owed, wantOwed) {
+		t.Fatalf("after the bounce twice: dropped %+v, owed %+v; want %+v and %+v", s.Dropped, s.Owed, wantDropped, wantOwed)
+	}
+	many := make([]team.Bounce, 0, 300)
+	for i := 2; i < 302; i++ {
+		b := bounce
+		b.ID = evID(i)
+		many = append(many, b)
+	}
+	if _, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s2", Bounces: many}); !errors.Is(err, state.ErrFull) {
+		t.Fatalf("a batch owing more receipts than the queue holds: %v, want the queue's refusal", err)
+	}
+	if s := w.store(ops); len(s.Dropped) != 1 || len(s.Owed) != 1 || s.Sync.NextBatch != "s1" {
+		t.Fatalf("part of a refused batch was kept: %d dropped, %d owed, next batch %q", len(s.Dropped), len(s.Owed), s.Sync.NextBatch)
+	}
+}
+
 func testNamer(ops paths.TeamID) namer {
 	server := paths.ServerName(ops)
 	return namer{server: server, verified: true, roster: proto.Roster{Members: map[string]proto.RosterMember{
@@ -347,5 +380,36 @@ func TestATimeoutRendersFromItsKeyAndTheOutbox(t *testing.T) {
 	p.ID = evID(9) + "~repo.3+site.podman"
 	if r, ok := itemRecord(ops, p, proto.Verdict{}, team.InQuestion{}, testNamer(ops), pings).(records.Timeout); !ok || r.Silent != "repo.3+site.podman" || r.Verb != nil || r.Ref != nil {
 		t.Fatalf("a timeout whose ping the outbox lacks = %+v", r)
+	}
+}
+
+// Plan 00267 C4's bound: a held agent item that finds pending's agent share full bounces rate
+// (listed in the drop ledger, a bounced receipt owed its sender) instead of refusing the batch;
+// the rest of the batch is kept.
+func TestAHeldItemPastTheAgentShareBouncesRate(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	batch := make([]team.Item, 0, 1794)
+	for i := 1; i <= 1792; i++ {
+		it := humanItem(ops, i, int64(i), "")
+		it.Pending.Item, it.Verdict.Content.Body = records.KindPeer, "x"
+		it.Pending.From = agent(ops, 2)
+		batch = append(batch, it)
+	}
+	held := batch[0]
+	held.Pending.ID, held.Verdict.Event.ID, held.Pending.SentMS = evID(5000), evID(5000), 900
+	held.Pending.NotBefore = startWall + 60_000
+	batch = append(batch, held, humanItem(ops, 6000, 901, "a human still fits"))
+	_, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s1", Items: batch})
+	check(t, err)
+	s := w.store(ops)
+	if len(s.Pending) != 1793 || slices.ContainsFunc(s.Pending, func(p state.Pending) bool { return p.ID == evID(5000) }) {
+		t.Fatalf("pending holds %d, the held item among them or the human missing", len(s.Pending))
+	}
+	wantDropped := []state.Dropped{{ID: evID(5000), Room: proto.PurposeMain, From: agent(ops, 2), SentMS: 900, AtMS: startWall, Reason: proto.ReasonRate}}
+	wantOwed := []state.Owed{{Of: evID(5000), To: agent(ops, 2), State: proto.ReceiptBounced, Reason: proto.ReasonRate, AtMS: startWall}}
+	if !slices.Equal(s.Dropped, wantDropped) || !slices.Equal(s.Owed, wantOwed) || s.Sync.NextBatch != "s1" {
+		t.Fatalf("dropped %+v, owed %+v, next batch %q", s.Dropped, s.Owed, s.Sync.NextBatch)
 	}
 }

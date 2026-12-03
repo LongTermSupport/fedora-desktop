@@ -227,6 +227,13 @@ for flag in --read-launch-config --claude-versions --check-network; do
     check "[bash] ccy $flag says how to run ccy, not CCY_LEGACY" "yes no" \
         "$(says "Run ccy through the Go front" "$ERR") $(says "CCY_LEGACY" "$ERR")"
 done
+for flag in --checkout-files --checkout-file --env-local-copy; do
+    run_bounded "$flag" "$SELF_REPO" gitignore
+    check "[bash] ccy $flag exits 1 at once (not 124, the timeout)" "1" "$RC"
+    check "[bash] ccy $flag says the Go front answers it" "yes" "$(says "ccy $flag is answered by the Go front" "$ERR")"
+    check "[bash] ccy $flag says how to run ccy, not CCY_LEGACY" "yes no" \
+        "$(says "Run ccy through the Go front" "$ERR") $(says "CCY_LEGACY" "$ERR")"
+done
 run_bounded
 check "[bash] a launch by the source path exits 1 at once (not 124, the timeout)" "1" "$RC"
 check "[bash] it says the launcher is its own front" "yes" "$(says "claude-yolo is this bash launcher itself" "$ERR")"

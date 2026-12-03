@@ -414,6 +414,8 @@ var semgrepReaders = map[string]string{
 	".semgrep/temp-exclusive.yml":         "check:temp-exclusive",
 	".semgrep/temp-exclusive.fixture":     "check:temp-exclusive",
 	".semgrep/temp-exclusive.py":          "check:temp-exclusive",
+	".semgrep/prompt-git.yml":             "check:prompt-git",
+	".semgrep/prompt-git.fixture":         "check:prompt-git",
 	".semgrep/walk-open.yml":              "check:walk-open",
 	".semgrep/walk-open.py":               "check:walk-open",
 	".semgrep/stdin-wait.yml":             "check:stdin-wait",

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/netip"
 	"strconv"
+	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
@@ -52,6 +53,12 @@ const (
 	keyConnectionsPerSource                    = "connections_per_source"
 	keyServedBy                                = "served_by"
 )
+
+// DrillPrefix starts every restore drill scratch team's id (issue #324). No team in host_vars may
+// use it, so a real team never collides with a drill's, and the drill's clean-up, which removes
+// only a marked team of this prefix, can never reach a declared one. The drill's own input and
+// its team.json carry it, so only the declaration refuses it.
+const DrillPrefix = "rd-"
 
 // maxRoute is the longest served_by (SPEC-seat-add S9).
 const maxRoute = 64
@@ -229,10 +236,9 @@ func readTeams(f fields, key, address string) ([]Team, []ServedTeam, error) {
 			if err != nil {
 				return nil, nil, err
 			}
-			if ids[s.ID.String()] {
-				return nil, nil, item.key(keyTeam).fail("is declared twice")
+			if err := claimID(item, s.ID.String(), ids); err != nil {
+				return nil, nil, err
 			}
-			ids[s.ID.String()] = true
 			served = append(served, s)
 			continue
 		}
@@ -240,10 +246,9 @@ func readTeams(f fields, key, address string) ([]Team, []ServedTeam, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		if ids[t.ID.String()] {
-			return nil, nil, item.key(keyTeam).fail("is declared twice")
+		if err := claimID(item, t.ID.String(), ids); err != nil {
+			return nil, nil, err
 		}
-		ids[t.ID.String()] = true
 		if t.Port != 0 {
 			if ports[t.Port] {
 				return nil, nil, item.key(keyPort).fail("is another team's port")
@@ -253,6 +258,19 @@ func readTeams(f fields, key, address string) ([]Team, []ServedTeam, error) {
 		out = append(out, t)
 	}
 	return out, served, nil
+}
+
+// claimID records a team entry's id in ids, refusing one declared twice or one in the restore
+// drill's prefix, which no declared team may use.
+func claimID(item node, id string, ids map[string]bool) error {
+	if strings.HasPrefix(id, DrillPrefix) {
+		return item.key(keyTeam).fail("starts with " + DrillPrefix + ", which only the restore drill's scratch teams use")
+	}
+	if ids[id] {
+		return item.key(keyTeam).fail("is declared twice")
+	}
+	ids[id] = true
+	return nil
 }
 
 // readServed reads an entry with served_by: team, state and the route, nothing else, since this

@@ -187,7 +187,7 @@ podman seat's ([agent-bus.md](agent-bus.md)), reading the checkout in the contai
 - `<host>` is the `HOOKS_DAEMON_HOSTNAME` that the checkout's `.claude/ccy/ccy.env.local`
   assigns, else the literal `local`; never the machine's hostname, because handles appear in
   public forge text;
-- `<seat>` is the lowest number that no active member of the same `<repo>+<host>.lxc` holds in
+- the seat, between `.` and `+`, is the lowest number that no active member of the same `<repo>+<host>.lxc` holds in
   the team; a parked member's number is offered again, so it returns. An active numbered
   member that no entry holds is not skipped: see **A lost bundle**, below.
 
@@ -427,6 +427,15 @@ teamchat_lxc_members:
   host whose own IaC starts its containers, set `teamchat_lxc_seat_restore_starts_containers: false` in
   its host_vars: the boot unit then runs only `lxc reconcile`, and that IaC calls
   `teamchat-admin lxc reconcile` itself once its containers run.
+- **`ccy-sessions verify-restore` reports the containers.** The boot unit's verb, `lxc boot`
+  or `lxc reconcile`, ends by writing `/var/lib/teamchat-status/lxc-set.json` (root, mode 0640,
+  group the teamchat owner group) with this boot's id: `UP` or `DOWN <state>` for each container
+  recorded at the last shutdown, `UNRECORDED` for one running that was not recorded, and
+  `NO-RECORD` when there is no record. A verb that cannot look, or has no boot id, fails and
+  leaves the last file. verify-restore reads the file with no sudo, and a file from another
+  boot, or none, is a finding ([ccy.md](ccy.md), Plan 00266 Task C.3). No sudoers rule is
+  involved; the play removes the `/etc/sudoers.d/teamchat-lxc-check-running` an earlier version
+  installed.
 - **One entry is one seat.** A container may hold any number of entries, for any users and
   checkouts; a coordinator and a worker on one checkout are two entries with two seats. There is
   no `role`: the team's `coordinator` names the coordinator's handle.

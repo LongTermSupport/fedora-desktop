@@ -38,21 +38,31 @@ Use these Unicode icons in plan documents:
 
 - [00282-v1-agent-bus-removal](00282-v1-agent-bus-removal/) - In Progress (Task 0.1 and Port 1 built; owner decisions D1-D3 open). v1 (the agent bus) is removed from the tree and every host, executing Plan 00209 Task 6.5: prove no host runs it, move Element and Lightning to v2 names and put the v2 play in the main playbook, a removal play (purge gated by Plan 00178 Task 2.2), the ccy image without the v1 kit, then the v1 branches of `ccy-teams` rewritten and v1 deleted. The v1-to-v2 gap sweep and its review are the research; ports are listed in priority order and not tied to the deletion, drops each with a reason.
 
+- [00280-ccy-tooling-takeover-from-the-infrastructure-repo](00280-ccy-tooling-takeover-from-the-infrastructure-repo/) - In Progress (inventory received, nothing moved yet). ccy and teamchat client tooling the estate's infrastructure repository built moves here (or to the split repositories): first the session-token failover timer, ported to Go as `_ccy-session-token-failover`; each old copy removed only once ours is proven.
+
 - [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (placed and started; the Task 1.5 proof is next). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live.
 
+- [00278-v1-teams-full-removal](00278-v1-teams-full-removal/) - In Progress (after #478; the second export cancelled by the owner). The owner's full removal of v1 (pingbus / agent-bus) teams everywhere: v2 stops needing v1 first, then the laptop's v1 teams, the v1 software and plays, and the retired v2 teams; proof is the five surveys finding nothing. Takes over Plan 00209 Task 6.5.
+
 - [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (queued in meta-deploy; the host run is next). Builds upstream Lightning main at a commit with the thread-freeze fix and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build, until a Flathub release carries the fix.
+
+- [00275-ccy-container-oom-containment](00275-ccy-container-oom-containment/) - Not Started (design revised after review 1; Q1, Q2, Q4, Q5 open). A runaway in one ccy container is killed on its own: a per-container cap with no swap, `oom_score_adj` 1000 on all but the Claude CLI, `OOMPolicy=continue`, oomd told to omit agent containers, memory in the status line, and one typed warning per rise past 80%.
 
 - [00274-agents-slice-desktop-headless-reserve](00274-agents-slice-desktop-headless-reserve/) - In Progress (built and tested; awaits the host run of play-claude-yolo.yml). agents.slice keeps 16 GiB outside it on a desktop and 2 GiB on a headless server (provisioning_profile, or the host's ccy_agents_slice_reserve_mb), plus a declared ccy_agents_slice_extra_reserve_mb; worked out by the tested helper helpers/agents_slice. Addresses #458: user-level drop-ins turn off systemd-oomd's per-slice pressure kill on the user manager's root slice, agents.slice and every agents-\*.slice.
 
 - [00273-teamchat-question-register-rebuild](00273-teamchat-question-register-rebuild/) - In Progress (fix built; host run and the coordinator's recreate next). A coordinator's question register, rebuilt from the questions room after a container recreate, lost Q2 onwards: on Tuwunel the rebuild skipped the event where its backward and forward reads met. fakehs now reads tokens as Tuwunel does; the builder fetches that event.
 
+- [00272-teamchat-image-attachments](00272-teamchat-image-attachments/) - Not Started (design; owner questions Q1-Q4 open). Issue #455: a human's picture reaches the seat as a HUMAN entry with an `attachment:` line, and `teamchat media '<id>'` fetches it through the authenticated media endpoint with the seat's token, size-capped and type-sniffed, into the seat's state directory by event id.
+
 - [00271-teamchat-linked-digest](00271-teamchat-linked-digest/) - In Progress. Issue #450: the coordinator skill's status digests to the human (done); `teamchat status` prints each room's id; `questions --digest` posts matrix.to permalinks in numbered parts; Lightning check and tracker option for the owner.
+
+- [00270-go-repo-split](00270-go-repo-split/) - Not Started (design; owner questions Q2, Q4 and Q7 decided, Q1, Q3, Q5, Q6, Q8 and Q9 open, repository creation waits on the owner). Split the Go code into standalone public repositories (kit, teamchat, ccy), leaves first, each with full CI and signed releases that fedora-desktop pins; includes issue #441's "already contained" ccy mode for LXC seats.
 
 - [00269-add-a-seat-from-its-own-checkout](00269-add-a-seat-from-its-own-checkout/) - In Progress (Phases 2 and 3 and Task 4.2 done; Task 4.1 blocked on Plan 00265 Task 4.2; Task 4.4 acceptance on real hosts open). Adding a seat is one owner step in the team's own checkout on the machine where it runs, even when the team is served elsewhere: issued over the owner's ssh and sudo, placed from memory, no seat number; an enrolled seat whose credential this machine lost is recovered by a reissue on the owner's word. Replaces another repository's two seat scripts.
 
 - [00268-lightning-memory-leak](00268-lightning-memory-leak/) - In Progress (research done; laptop evidence next). Find and fix, upstream where it lives, the memory growth that took a busy team's Lightning to 84.7G and an oomd kill.
 
-- [00267-teamchat-lossless-delivery](00267-teamchat-lossless-delivery/) - In Progress (Phases 1 and 7.1-7.5 built; Phase 2 built: drop ledger, bounce selection, durable receipt queue). Every addressed teamchat message ends delivered or bounced, visibly to its sender.
+- [00267-teamchat-lossless-delivery](00267-teamchat-lossless-delivery/) - In Progress (design's three questions answered; build test-first). Every addressed teamchat message ends delivered or bounced, visibly to its sender.
 
 - [00266-seat-restart-after-reboot](00266-seat-restart-after-reboot/) - In Progress (design for the owner). Containers and seats back after a reboot, rebuilt from validated records; first closes checkout config the host applies unasked.
 
@@ -62,7 +72,7 @@ Use these Unicode icons in plan documents:
 
 - [00263-machine-qa-queue](00263-machine-qa-queue/) - In Progress (design done; waiting on the owner's decisions D1-D4). A machine-level QA queue, so that many agent sessions on one machine run at most N heavy QA jobs at once. Staged: N lock files mounted into each container and a CPU cap per container first, then the queue, with jobs run in cached checkouts. It is built as the standalone repository `LongTermSupport/agentic-qa-queue`; this plan tracks it until that repository exists.
 
-- [00262-split-tool-repos](00262-split-tool-repos/) - Proposed (awaiting owner decisions). The owner's question: split ccy, teamchat and the other tool projects into their own repositories with their own CI, fedora-desktop pinning their releases. The proposal measures where CI time goes (the Go gate is about half a full run; CI never restores a Go cache), recommends interim CI fixes first, then a Go base module, teamchat and ccy, only after Plan 00209's v2 cut-over and v1 removal.
+- [00262-split-tool-repos](00262-split-tool-repos/) - Not Started (awaiting owner decisions). The interim CI wins (Go cache in CI, parallel jobs) and the proposal behind the repository split; the split itself is now Plan 00270's.
 
 - [00261-dbf-declared-but-unenforced-configuration](00261-dbf-declared-but-unenforced-configuration/) - Not Started. A Defence Before Fix analyzer that fails when a team-record or member-config field is read only by its parser or validator.
 
@@ -108,15 +118,15 @@ Use these Unicode icons in plan documents:
 
 - [00240-team-sessions-report-tooling-issues-to-fedora-desktop](00240-team-sessions-report-tooling-issues-to-fedora-desktop/) - Not Started (the owner's questions Q1-Q3 open). Sessions running fedora-desktop tooling in other repositories (ccy, LXC, other members) learn where the tooling comes from and report a defect in it cleanly: a skill shipped in the pingbus plugin every team member loads, and a Go generator with a fixed field set, as the hooks daemon's issue-report does.
 
-- [00238-runaway-process-alert](00238-runaway-process-alert/) - Not Started (research plan; Mozilla's docs read; host tests and the owner's questions Q1-Q7 open). Which Firefox tab is burning CPU or memory, from outside the UI: a control port is rejected for the daily browser, a privileged extension hangs on whether Fedora's build requires signing; proposed a Go user service that alerts on any runaway process and names a Firefox tab process as such, never killing anything, plus Firefox's built-ins and an optional cap on its app scope.
+- [00238-runaway-process-alert](00238-runaway-process-alert/) - Not Started (research plan; Mozilla's docs read; host tests and the owner's questions Q1-Q7 open). Which Firefox tab is burning CPU or memory, from outside the UI: a control port is rejected, a privileged extension hangs on signing; proposed a Go user service that alerts on any runaway process and names a Firefox tab process as such, never killing, plus Firefox's built-ins and an optional cap on its app scope.
 
 - [00237-qa-runs-one-at-a-time](00237-qa-runs-one-at-a-time/) - In Progress. QA never runs in parallel: qa-all, qa-changed and the Go gate run alone take one flock(2) lock in the git common directory, shared by every worktree, CCY container and the host; a second run waits naming the holder (`--no-wait` fails at once), a nested run inherits the lock, and the whole QA process tree runs at nice 19, ionice idle.
 
-- [00239-ccy-project-image-rebuilds-cheap](00239-ccy-project-image-rebuilds-cheap/) - Not Started (research done; the owner's questions open; the host measurement first). A ccy release or a Claude Code update no longer rebuilds a heavy project image in full: the project rebuild keyed on the base's inputs instead of the image ID of `:latest`, the version label moved to the end of the base, working cache mounts, and multi-stage builder caches the prune keeps; requirement R-FRESH (a maximum age on every cached layer, a daily upstream digest check, a refresh timer, staleness named at launch and in the health report) so cheaper never means a frozen base.
+- [00239-ccy-project-image-rebuilds-cheap](00239-ccy-project-image-rebuilds-cheap/) - Not Started (research done; the owner's questions open; the host measurement first). A ccy release or a Claude Code update no longer rebuilds a heavy project image in full: the rebuild keyed on the base's inputs, the version label last, working cache mounts, kept builder caches; R-FRESH (layer max age, daily digest check, refresh timer, staleness shown) so cheaper never means a frozen base.
 
 - [00236-subagents-cannot-speak-for-their-seat](00236-subagents-cannot-speak-for-their-seat/) - Not Started (decided by the owner). A hooks-daemon project rule that applies only inside a sub-agent denies pingbus's speaking commands, `ccy-teams` mutations and the Agent tool, each with a reason pointing at the final reply to the coordinator; read-only pingbus stays allowed and the main session is never affected; coordinators are told not to use fork sub-agents for worker tasks.
 
-- [00235-podman-images-cleaned-up-automatically](00235-podman-images-cleaned-up-automatically/) - Not Started (research done; the owner's questions decided; the host triage is queued). The rootless podman store filled half the disk with images ccy's rebuilds and updates left untagged: ccy removes what its own build replaced, a daily user timer from play-podman.yml prunes unused dangling images and logs each removal, the host-health report names low disk and an overgrown store, and a QA rule refuses an image build with no cleanup.
+- [00235-podman-images-cleaned-up-automatically](00235-podman-images-cleaned-up-automatically/) - Not Started (research done; the owner's questions decided; the host triage is queued). The rootless podman store filled half the disk with untagged images: ccy removes what its build replaced, a daily user timer (play-podman.yml) prunes and logs dangling images, host-health names low disk and an overgrown store, and a QA rule refuses a build with no cleanup.
 
 - [00234-stt-model-manager-fits-gpu](00234-stt-model-manager-fits-gpu/) - In Progress (the owner's look passed; its two follow-ups, a checking message on opening and a readable GPU line, are built and wait on the host run). The speech-to-text model manager shows which models fit this machine's NVIDIA GPU, preselects the best English-only one that fits and refuses one that does not.
 
@@ -217,8 +227,6 @@ Use these Unicode icons in plan documents:
 - [00194-agent-bus-live-delivery-supervisor-plugin](00194-agent-bus-live-delivery-supervisor-plugin/) - In Progress (high priority). Agent bus messages delivered live into a ccy team session by a ccy supervisor plugin, with human and agent text kept distinct
 
 - [00192-bash-line-in-the-sand-go-for-tooling](00192-bash-line-in-the-sand-go-for-tooling/) - In Progress (high priority). No more tooling in bash: the limits in `CLAUDE.md`, a Go gate with a ratchet allowlist, project DBF rules for `src-go/`, and the bash (then standalone Python) tools rewritten in Go, one feature branch per programme
-
-- [00178-agent-team-history-export](00178-agent-team-history-export/) - In Progress (before v1's retirement). Export each v1 team's room history to JSON and Markdown with a verifiable digest: `teamchat-admin migrate export` and `export-verify`
 
 - [00177-ccy-teams-human-friendly](00177-ccy-teams-human-friendly/) - In Progress; the host agent's re-tests are left. `ccy-teams` made human friendly: honest failures (a refused sudo is not "no teams"), an offer to create a team when there is none, clear prompts, colour
 
@@ -392,8 +400,6 @@ Use these Unicode icons in plan documents:
 
 - [014-whisper-model-manager](014-whisper-model-manager/) - Dormant (desktop tests). `wsi-model-manager`, a TUI for Whisper models.
 
-- [009-claude-devtools](009-claude-devtools/) - Dormant (host run and a live check). `ccdt`, the claude-devtools session viewer.
-
 - [007-speech-to-text-resource-leak-fixes](007-speech-to-text-resource-leak-fixes/) - Dormant (laptop tests, or cancel). Speech-to-text mic leak, truncation and paste fixes.
 
 - [004-comprehensive-feature-documentation](004-comprehensive-feature-documentation/) - Dormant (owner to keep or cancel). User documentation for the major features.
@@ -404,9 +410,11 @@ Use these Unicode icons in plan documents:
 
 - [00277-owner-lightning-team-account](Completed/00277-owner-lightning-team-account/) - The owner's Lightning account for this repository's agent team, `fedora-desktop`, from one meta-deploy run: it finds the team-admin checkout, runs its bus-CA play's first pass and `owner-lightning.bash`, and hands the sign-in steps to meta-deploy's summary. The owner signed in on 2 Dec.
 
-- [00228-consumer-install-without-github](Completed/00228-consumer-install-without-github/) - `./run.bash --consumer` sets fedora-desktop up for someone who does not write code: no GitHub account, the public repo over HTTPS, and only the plays whose `audience` key is `all`, through a Go `consumer-install` that run.bash hands over to; attended only, headless and the server profile refused. VM-accepted (consumer 20 of 20, fresh 16 of 16, server-fast 13 of 13 at be1611132). The launcher, the route to a developer box and Tasks 6.1-6.4 moved to Plan 00242.
+- [00178-agent-team-history-export](Completed/00178-agent-team-history-export/) - Exported and verified each v1 team's room history (JSON and Markdown with a digest: `teamchat-admin migrate export` and `export-verify`). The owner's read of it was cancelled with the second export, 2 Dec.
 
-- [00198-gnome-text-editor-opens-a-new-window-on-the-current-workspace](Completed/00198-gnome-text-editor-opens-a-new-window-on-the-current-workspace/) - Opening a file from Nautilus opened it as a tab in GNOME Text Editor's existing window and switched workspace, because the editor is D-Bus activated. `play-gnome-shell.yml` writes a per-user desktop file with D-Bus activation off and `--new-window`, regenerated from the system file on every run. Deployed and accepted; the owner confirmed each file opens where they are.
+- [00228-consumer-install-without-github](Completed/00228-consumer-install-without-github/) - `./run.bash --consumer` sets fedora-desktop up for a non-coder: no GitHub account, the public repo over HTTPS, only plays with `audience: all`, via a Go `consumer-install`; attended only. VM-accepted (consumer 20 of 20, fresh 16 of 16, server-fast 13 of 13 at be1611132). The launcher, the route to a developer box and Tasks 6.1-6.4 moved to Plan 00242.
+
+- [00198-gnome-text-editor-opens-a-new-window-on-the-current-workspace](Completed/00198-gnome-text-editor-opens-a-new-window-on-the-current-workspace/) - Opening a file from Nautilus opened it as a tab in the editor's existing window on another workspace (D-Bus activation). `play-gnome-shell.yml` writes a per-user desktop file with D-Bus activation off and `--new-window`, regenerated from the system file on every run. Deployed and accepted; the owner confirmed each file opens where they are.
 
 - [00080-ccy-session-network-isolation](Completed/00080-ccy-session-network-isolation/) - Superseded by Plan 00232, never built. It decided on a network per ccy session. Plan 00232's default policy refuses the shared bridge's own subnet instead, so sessions cannot reach each other and `ccy --connect` keeps working.
 
@@ -467,6 +475,8 @@ Use these Unicode icons in plan documents:
 keeps this index readable; the archive keeps the record whole.
 
 ## Cancelled Plans
+
+- [009-claude-devtools](Cancelled/009-claude-devtools/) - Cancelled. `ccdt` removed completely at the owner's word; its play now only removes the old install.
 
 - [013-claude-devtools](Cancelled/013-claude-devtools/) - Cancelled. A byte-identical copy of Plan 011; superseded by Plan 009.
 

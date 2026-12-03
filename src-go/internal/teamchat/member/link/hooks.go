@@ -176,6 +176,7 @@ func (l *link) sessionStart(ctx context.Context, v engine.HookView) hooktext.Ans
 	lines = append(lines, failureLines(v, true)...)
 	lines = append(lines, l.refusals(v, true)...)
 	lines = append(lines, l.uncounted(ctx, v)...)
+	lines = append(lines, l.handover(ctx, v)...)
 	l.logErr("record the frame told", l.tellFrame(v))
 	return hooktext.Context(eventSessionStart, strings.Join(lines, "\n"))
 }
@@ -201,6 +202,7 @@ func (l *link) prompt(ctx context.Context, v engine.HookView) hooktext.Answer {
 	}
 	lines = append(lines, l.refusals(v, false)...)
 	lines = append(lines, l.uncounted(ctx, v)...)
+	lines = append(lines, l.handover(ctx, v)...)
 	return hooktext.Context(eventPrompt, strings.Join(lines, "\n"))
 }
 
@@ -225,6 +227,24 @@ func (l *link) uncounted(ctx context.Context, v engine.HookView) []string {
 			continue
 		}
 		lines = append(lines, team...)
+	}
+	return lines
+}
+
+// handover is SPEC-n3f QX1's ready line for each team whose promotion's questions index is now
+// ready, its told recorded in the team's store before the answer, so it is said once; a team
+// whose record fails says nothing now and is owed.
+func (l *link) handover(ctx context.Context, v engine.HookView) []string {
+	var lines []string
+	for _, t := range v.Teams {
+		if !t.Handover {
+			continue
+		}
+		if err := l.eng.HandoverSaid(ctx, t.Team); err != nil {
+			l.logf("link: team %s: the questions ready line is not said now, its record failed: %v", t.Team, err)
+			continue
+		}
+		lines = append(lines, hooktext.QuestionsHandover(t.Team))
 	}
 	return lines
 }

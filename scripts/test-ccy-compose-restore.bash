@@ -57,7 +57,16 @@ trap 'rm -rf "$WORK"' EXIT
 PROJECT="$WORK/project-a"
 mkdir -p "$PROJECT"
 UP_LOG="$WORK/up.log"
+# The launcher's own private directory, which its EXIT trap removes: the compose copy is made in it.
+mkdir -m 700 "$WORK/config"
 RUNNING="$WORK/running"
+# A compose up asks ccy-teams first whether the files are the ones a person approved (Plan 00266
+# Task A.3), so the suite runs the real command, from this checkout.
+BIN="$WORK/bin"
+if ! build_out="$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false -ldflags "-X main.RootDir=$REPO_ROOT" -o "$BIN/ccy-teams" ./cmd/ccy-teams 2>&1)"; then
+    echo "FAIL: ccy-teams did not build: $build_out" >&2
+    exit 1
+fi
 
 # run_case <terminal|none> <answer> <settings> <call> — run <call> in a fresh shell with the
 # libraries sourced, the engine and podman-compose stubbed, and <settings> (assignments) in
@@ -67,7 +76,9 @@ RUNNING="$WORK/running"
 # "rc=<subshell status>" last.
 #
 # The stubs: `network inspect --format {{len .Containers}}` reads $RUNNING (how many containers
-# are up on any network); `podman-compose up -d` appends to $UP_LOG and fails (status 3) when
+# are up on any network); `podman-compose -f <private>/tree/<project name>/compose.yml --env-file
+# <private>/.env up -d` (only the words `checkout-pin compose-files` gives, naming the private copy
+# of the compose file, which must be there, made in the launcher's CONFIG_TEMP; any other call fails) appends to $UP_LOG and fails (status 3) when
 # STUB_UP_RC is not 0 or while it has been called no more than STUB_UP_FAILS times, else brings
 # one container up; `podman-compose ps -q` prints STUB_PS_IDS, whose containers inspect as
 # running when STUB_PS_RUNNING is true. The session registry lives in $WORK/state, and
@@ -78,7 +89,8 @@ run_case() {
     cat >"$driver" <<DRIVER
 set -uo pipefail
 cd "$PROJECT" || exit 99
-export CONTAINER_ENGINE=podman CCY_STATE_DIR="$WORK/state"
+export CONTAINER_ENGINE=podman CCY_STATE_DIR="$WORK/state" CCY_LIB="$LIB_DIR" PATH="$BIN:$PATH"
+CONFIG_TEMP="$WORK/config"
 STUB_UP_RC=0 STUB_UP_FAILS=0 STUB_PS_IDS="" STUB_PS_RUNNING=false STUB_SESSION=""
 source "$LIB_DIR/common-pure.bash"
 source "$LIB_DIR/network-management.bash"
@@ -97,7 +109,8 @@ container_cmd() {
 }
 podman-compose() {
     case "\$*" in
-    "up -d")
+    "-f $WORK/config/"*"/tree/${PROJECT##*/}/compose.yml --env-file $WORK/config/"*"/.env up -d")
+        [ -f "\$2" ] || return 4
         printf 'up -d\n' >>"$UP_LOG"
         [ "\$STUB_UP_RC" -eq 0 ] || return "\$STUB_UP_RC"
         [ "\$(grep -c . "$UP_LOG")" -gt "\$STUB_UP_FAILS" ] || return 3
@@ -119,11 +132,22 @@ DRIVER
 }
 field() { printf '%s\n' "$2" | awk -v k="$1=" 'index($0, k) == 1 { v = substr($0, length(k) + 1) } END { print v }'; }
 ups() { if [ -f "$UP_LOG" ]; then grep -c . "$UP_LOG"; else echo 0; fi; }
-# fresh <containers-running> [compose-file] — reset the stubs' state for a case.
+# approve_compose — approve the project's compose files as a person does: the real
+# `ccy-teams approve compose`, on a pseudo-terminal, answered y. Not approved ends the suite.
+approve_compose() {
+    local said
+    said="$(CCY_STATE_DIR="$WORK/state" CCY_LIB="$LIB_DIR" script -qec "$(printf '%q ' "$BIN/ccy-teams" approve compose "$PROJECT")" /dev/null <<<"y" 2>&1 | tr -d '\r')"
+    if [[ "$said" != *"✓ Approved"* ]]; then
+        echo "FAIL: ccy-teams approve compose did not approve $PROJECT: $said" >&2
+        exit 1
+    fi
+}
+# fresh <containers-running> [compose-file] — reset the stubs' state for a case; a compose file
+# made is approved, so a launch nobody attends may start it.
 fresh() {
     rm -f "$UP_LOG" "$PROJECT"/*.yml
     printf '%s\n' "$1" >"$RUNNING"
-    if [ -n "${2:-}" ]; then : >"$PROJECT/$2"; fi
+    if [ -n "${2:-}" ]; then : >"$PROJECT/$2" && approve_compose; fi
 }
 
 echo ""
@@ -219,6 +243,19 @@ out="$(run_case none "" "COMPOSE_MODE=start STUB_SESSION=ccy-project-a" '_do_com
 check "a start noted by the compose code lands in the record" "1" \
     "$(grep -cx 'compose=started' "$WORK/state/sessions/ccy-project-a")"
 rm -rf "$WORK/state"
+
+echo ""
+echo "=== --compose start: a compose file changed since its approval is refused (Plan 00266 A.3) ==="
+fresh 0 compose.yml
+printf 'services: {}\n' >"$PROJECT/compose.yml"
+out="$(run_case none "" "COMPOSE_MODE=start SESSION_RESTORE=true" '_do_compose_start project-a_default project-a')"
+check "the restore stops, 88, and up -d never ran" "88|0" "$(field rc "$out")|$(ups)"
+check "  naming the file" "yes" "$(has "$out" "compose.yml")"
+check "  saying it changed" "yes" "$(has "$out" "changed since it was approved")"
+check "  and printing the verb that approves it" "yes" "$(has "$out" "ccy-teams approve compose $PROJECT")"
+approve_compose
+out="$(run_case none "" "COMPOSE_MODE=start SESSION_RESTORE=true" '_do_compose_start project-a_default project-a')"
+check "approved again, the same restore starts it" "0|1|started" "$(field ret "$out")|$(ups)|$(field outcome "$out")"
 
 echo ""
 echo "=== --compose skip: a restore whose stack was declined ==="
@@ -416,10 +453,13 @@ echo "=== the launcher: no question is read where nobody can answer it ==="
 # --debug's reads are not $CCY_PROMPT_ ones and run only when a person asked for the chooser.
 # The Quick Launch question is guarded by ccy_quick_mode (lib/launch-summary.bash), which holds
 # the nobody-to-ask, restore and headless decisions and sets quick_unasked, the question's guard.
+# A guard is a block opener (the line ends in `then`): a one-line `if ccy_launch_unattended; then
+# flag=true; ...; fi` guards no question, and counting it let it stand in for the next question's
+# own guard, so removing that guard went unseen.
 # guard_gaps <file> — the line numbers of the questions with no guard of their own.
 guard_gaps() {
     awk '
-        /(^|[[:space:]])(el)?if (ccy_nobody_to_ask|ccy_launch_unattended)/ { guarded = 1 }
+        /(^|[[:space:]])(el)?if (ccy_nobody_to_ask|ccy_launch_unattended)[^;]*; then$/ { guarded = 1 }
         /^[[:space:]]*ccy_quick_mode$/ { guarded = 1 }
         /read -rp? *"\$\{?CCY_PROMPT_(NETWORK_PRUNE|TOKEN_REPLACE|NETWORK_PICK)/ { next }
         /read -rp? *"\$\{?CCY_PROMPT_/ { if (!guarded) printf "%s ", NR; guarded = 0 }
@@ -436,10 +476,16 @@ for g in $guard_lines; do
     [ -n "$(guard_gaps "$WORK/launcher-without-guard")" ] || missed+="$g "
 done
 check "  and finds the question when any one guard is removed" "" "$missed"
+printf '%s\n' 'if ccy_launch_unattended; then f=true; else f=false; fi' "read -rp \"\$CCY_PROMPT_X \" a" >"$WORK/oneline-guard"
+check "  and a one-line flag-setting if is not taken for the next question's guard" "2 " \
+    "$(guard_gaps "$WORK/oneline-guard")"
 check "  (guard blocks removed one at a time: at least ten)" "yes" \
     "$([ "$(wc -w <<<"$guard_lines")" -ge 10 ] && echo yes || echo "no: $(wc -w <<<"$guard_lines")")"
 check "and the guards are there at all" "yes" \
     "$([ "$(grep -c 'ccy_nobody_to_ask\|ccy_launch_unattended' "$LAUNCHER")" -ge 10 ] && echo yes || echo "no: $(grep -c 'ccy_nobody_to_ask\|ccy_launch_unattended' "$LAUNCHER")")"
+
+check "every compose copy was made in CONFIG_TEMP and removed again (review 4)" "" \
+    "$(ls -A "$WORK/config")"
 
 echo ""
 printf 'passed: %s   failed: %s\n' "$passed" "$failed"

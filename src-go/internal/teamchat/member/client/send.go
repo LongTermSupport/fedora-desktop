@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/stdinread"
@@ -117,15 +118,26 @@ func readText(e cli.Env, inv cli.Invocation, clk stdinread.Clock) (*string, erro
 // stderr once nothing has arrived for a second, and a stdin that stays silent for
 // stdinread.PipedGiveUp (an open pipe nothing writes to) is 64 usage naming the bound.
 func readStdin(e cli.Env, inv cli.Invocation, clk stdinread.Clock, limit int64) ([]byte, error) {
-	verb := exits.Words(inv.Verb.Name)
+	data, err := readStdinWithin(e, inv, clk, limit, stdinread.PipedGiveUp)
+	if none, ok := errors.AsType[*stdinread.NoInputError](err); ok {
+		verb := exits.Words(inv.Verb.Name)
+		return nil, exits.New(exits.CodeUsage, inv.Team, msgNoInput, verb, exits.Words(none.Error()), verb)
+	}
+	return data, err
+}
+
+// readStdinWithin is readStdin with the bound on silence given, a silence past it returned as
+// the *stdinread.NoInputError itself, for a caller to whom silence is an answer (close's note).
+func readStdinWithin(e cli.Env, inv cli.Invocation, clk stdinread.Clock, limit int64, giveUp time.Duration) ([]byte, error) {
 	if term.FileIsTerminal(e.Stdin) {
+		verb := exits.Words(inv.Verb.Name)
 		return nil, exits.New(exits.CodeUsage, inv.Team, msgTerminal, verb, verb)
 	}
 	data, err := stdinread.Read(e.Stdin, stdinread.Options{
-		Prog: "teamchat " + inv.Verb.Name, Err: e.Stderr, Limit: limit, GiveUpAfter: stdinread.PipedGiveUp, Clock: clk,
+		Prog: "teamchat " + inv.Verb.Name, Err: e.Stderr, Limit: limit, GiveUpAfter: giveUp, Clock: clk,
 	})
 	if none, ok := errors.AsType[*stdinread.NoInputError](err); ok {
-		return nil, exits.New(exits.CodeUsage, inv.Team, msgNoInput, verb, exits.Words(none.Error()), verb)
+		return nil, none
 	}
 	if err != nil {
 		return nil, exits.New(exits.CodeInternal, inv.Team, msgInternal, exits.Words("read its stdin"))
@@ -144,6 +156,11 @@ func readCapped(e cli.Env, inv cli.Invocation, clk stdinread.Clock, limit int) (
 	if err != nil {
 		return readStdinText{}, err
 	}
+	return cappedText(inv, data, limit)
+}
+
+// cappedText is data as readCapped's text, by the same rule.
+func cappedText(inv cli.Invocation, data []byte, limit int) (readStdinText, error) {
 	var whole int64
 	switch {
 	case len(data) > limit+2:

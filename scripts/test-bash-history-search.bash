@@ -333,18 +333,19 @@ wait_screen() {
 # key name), reads the screen, presses Enter, and leaves the line in pick_line, the screen
 # before Enter in pick_screen.
 pick() {
-    local key
+    local key typed
     rm -f "$WORK_DIR/pick-out"
     printf '%s\n' "cmd-two" "cmd-three" >"$search_state/pick-history"
     printf '1\t0\t%s\t%s\0' "$WORK_DIR/B" "cmd-for-B" >"$search_state/context"
     tmux -S "$pick_sock" kill-server 2>/dev/null
     tmux -S "$pick_sock" new-session -d -s p -x 100 -y 24 \
-        "${as_desktop_user[@]}" env "HOME=$search_home" "PATH=$WORK_DIR/realbin:$PATH" bash --rcfile "$WORK_DIR/pick-rc" -i
+        "${as_desktop_user[@]/%;/\\;}" env "HOME=${search_home/%;/\\;}" "PATH=$WORK_DIR/realbin:${PATH/%;/\\;}" bash --rcfile "$WORK_DIR/pick-rc" -i
     wait_screen "READY>"
     tmux -S "$pick_sock" send-keys -t p "READLINE_LINE=; __history_search; printf '%s' \"${dollar}READLINE_LINE\" >$WORK_DIR/pick-out" Enter
     wait_screen "^history"
     for key in "$@"; do
-        if [ "${key#t:}" != "$key" ]; then tmux -S "$pick_sock" send-keys -t p -l -- "${key#t:}"; else tmux -S "$pick_sock" send-keys -t p "$key"; fi
+        typed="${key#t:}"
+        if [ "$typed" != "$key" ]; then tmux -S "$pick_sock" send-keys -t p -l -- "${typed/%;/\\;}"; else tmux -S "$pick_sock" send-keys -t p "${key/%;/\\;}"; fi
         sleep 0.5
     done
     pick_screen="$(tmux -S "$pick_sock" capture-pane -t p -p)"

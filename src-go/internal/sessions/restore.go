@@ -10,9 +10,11 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/restore"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 )
@@ -38,6 +40,8 @@ const (
 	whyArgumentsUnknown   = "arguments-unworkable"
 	whyStartFailed        = "start-failed"
 	whyRecordUnreadable   = "record-unreadable"
+	whyLauncherUnknown    = "launcher-unknown"
+	whyArgumentsRefused   = "arguments-refused"
 	checkLineRestorable   = " RESTORABLE"
 	checkLineUnrestorable = " UNRESTORABLE "
 	// detailFresh is the manifest's detail for a session started fresh, not resumed.
@@ -131,8 +135,10 @@ func scoped(reading registry.Reading, names []string) (registry.Reading, error) 
 // staleNote is what to say of a record no restore can ever start: one with no conversation to
 // resume that is not marked to start fresh without one. Every later restore would fail on it
 // until it is removed, so the note says how.
-func staleNote(rec registry.Record, why string) string {
-	if why != whyNoConversation || rec.FreshIfNoConversation {
+// A record refused for a conversation recorded under another name is not stale: its refusal
+// names the way to resume it or to start it fresh (conversation.ElsewhereError).
+func staleNote(rec registry.Record, plan restorePlan) string {
+	if plan.why != whyNoConversation || plan.elsewhere || rec.FreshIfNoConversation {
 		return ""
 	}
 	return " " + rec.Name + " is a stale record: no restore can start it. Remove it with: ccy-sessions " + cmdForget + " " + rec.Name
@@ -141,10 +147,13 @@ func staleNote(rec registry.Record, why string) string {
 // restorePlan is how one record would be started, or why it cannot be: why is a word from the
 // list above, empty when it can, and sentence says the same to a person. start is
 // conversation.StartPlan's answer. note is what a restorable record's judgement has to say
-// about it (usage that could not be read).
+// about it (usage that could not be read). launcher is the program that starts it, from the
+// fixed table by its prefix (registry.Launcher), never the record's own launcher= path.
 type restorePlan struct {
 	why, sentence, note string
+	elsewhere           bool
 	start               conversation.Start
+	launcher            string
 }
 
 // planRestore decides whether a record can be restored, by the rules the restore starts it by:
@@ -157,16 +166,36 @@ func (a *App) planRestore(rec registry.Record, file string) restorePlan {
 		return restorePlan{why: whyDirectoryGone, sentence: "its directory no longer exists: " + rec.Dir +
 			keptAtAdvising(file, "; remove it if the project is gone")}
 	}
+	launcher, err := registry.Launcher(a.Getenv, rec)
+	if err != nil {
+		return restorePlan{why: whyLauncherUnknown, sentence: err.Error() + keptAt(file)}
+	}
+	if err := registry.ReplayRefusal(rec); err != nil {
+		return restorePlan{why: whyArgumentsRefused, sentence: err.Error() + ". " + replayFix(rec) + keptAt(file)}
+	}
 	start, err := conversation.StartPlan(rec, conversation.Here(a.Getenv))
 	var argsErr *conversation.ArgsError
+	var elsewhere *conversation.ElsewhereError
 	switch {
 	case errors.As(err, &argsErr):
 		return restorePlan{why: whyArgumentsUnknown, sentence: "the arguments to restore it with could not be worked out: " +
 			err.Error() + keptAt(file)}
 	case err != nil:
-		return restorePlan{why: whyNoConversation, sentence: err.Error() + keptAt(file)}
+		return restorePlan{why: whyNoConversation, sentence: err.Error() + keptAt(file), elsewhere: errors.As(err, &elsewhere)}
 	}
-	return restorePlan{start: start}
+	return restorePlan{start: start, launcher: launcher}
+}
+
+// replayFix is how a person gives a session refused by registry.ReplayRefusal the words it
+// should have: a ccy session is declared again (declare records only what a launch records), a
+// cc session is launched again by hand, since cc records the words it is given.
+func replayFix(rec registry.Record) string {
+	if rec.Prefix == prefixCC {
+		return "Launch it again with cc in " + rec.Dir +
+			" without it, or remove the record: ccy-sessions " + cmdForget + " " + rec.Name
+	}
+	return "A restore never replays it. Declare the session again with the words it should have: ccy-sessions " +
+		cmdDeclare + " --replace --name " + rec.Name + " " + rec.Dir + " -- <ccy arguments>"
 }
 
 // judgeRestore is planRestore with the refusals a launch would meet before its session starts
@@ -211,9 +240,6 @@ const (
 // prefixCcy is a ccy session's launcher prefix.
 const prefixCcy = "ccy"
 
-// composeFiles are the compose files the launcher's has_compose_files looks for in a project.
-var composeFiles = []string{"docker-compose.yml", "docker-compose.yaml", "podman-compose.yml", "podman-compose.yaml", "compose.yml", "compose.yaml"}
-
 // composeUnanswered is why a ccy record would stop its first restore at the compose question,
 // or "": its project has compose files, it holds no compose= answer, and its launch can meet the
 // question (a recorded --no-network meets none). `restore --check` and `declare` refuse such a
@@ -224,7 +250,7 @@ func composeUnanswered(rec registry.Record, file string) string {
 		return ""
 	}
 	var found []string
-	for _, name := range composeFiles {
+	for _, name := range checkoutpin.ComposeFiles {
 		if info, err := os.Stat(filepath.Join(rec.Dir, name)); err == nil && info.Mode().IsRegular() {
 			found = append(found, name)
 		}
@@ -305,7 +331,7 @@ func (a *App) checkRestore(ctx context.Context) term.ExitCode {
 		}
 		plan := a.judgeRestore(ctx, rec, reading.Files[i])
 		if plan.why != "" {
-			a.fail(rec.Name + " cannot be restored: " + plan.sentence + staleNote(rec, plan.why))
+			a.fail(rec.Name + " cannot be restored: " + plan.sentence + staleNote(rec, plan))
 			lines.WriteString(rec.Name + checkLineUnrestorable + plan.why + "\n")
 			refused = append(refused, rec.Name)
 			continue
@@ -408,6 +434,9 @@ func (a *App) restoreSessions(ctx context.Context, dryRun bool, names []string) 
 			return scopeErr
 		}
 		a.sayf("ccy session registry: nothing to restore (%s does not exist).\n", regdir)
+		if len(names) == 0 {
+			run.seatPass(ctx, registry.Reading{})
+		}
 		run.writeManifest(manifest)
 		return run.result()
 	}
@@ -482,6 +511,9 @@ func (r *restoreRun) restoreAll(ctx context.Context, reading registry.Reading, m
 	for i, rec := range reading.Records {
 		r.record(ctx, rec, reading.Files[i])
 	}
+	if len(r.names) == 0 {
+		r.seatPass(ctx, reading)
+	}
 	r.writeManifest(manifest)
 	if len(reading.Records)+len(reading.Problems) == 0 {
 		a.sayf("ccy session registry: nothing to restore (no records in %s).\n", r.regdir)
@@ -525,6 +557,9 @@ func (r *restoreRun) record(ctx context.Context, rec registry.Record, file strin
 		if superviseErr != nil {
 			a.sayf("note %s: whether it runs under the ccy supervisor could not be told: %v\n", rec.Name, superviseErr)
 		}
+		if r.dryRun {
+			r.ifGone(rec, file)
+		}
 		if id, convErr := conversation.For(rec, conversation.Here(a.Getenv)); convErr == nil {
 			entry.Resume = id
 		}
@@ -534,7 +569,7 @@ func (r *restoreRun) record(ctx context.Context, rec registry.Record, file strin
 	}
 	plan := a.planRestore(rec, file)
 	if plan.why != "" {
-		a.fail("cannot restore " + rec.Name + ": " + plan.sentence + staleNote(rec, plan.why))
+		a.fail("cannot restore " + rec.Name + ": " + plan.sentence + staleNote(rec, plan))
 		r.notStarted(entry, plan.why)
 		return
 	}
@@ -547,11 +582,7 @@ func (r *restoreRun) record(ctx context.Context, rec registry.Record, file strin
 		entry.Going, entry.Detail = restore.GoingNone, detailFresh
 	}
 	if r.dryRun {
-		how, suffix := "", ""
-		if fresh {
-			how, suffix = " fresh", " (no conversation to resume)"
-		}
-		a.sayf("would start %s%s in %s%s: %s %s\n", rec.Name, how, rec.Dir, suffix, rec.Launcher, strings.Join(args, " "))
+		a.sayf("would start %s.\n", wouldStart(rec, fresh))
 		return
 	}
 	command := []string{"env", "CCY_SESSION_RESTORE=1"}
@@ -562,7 +593,7 @@ func (r *restoreRun) record(ctx context.Context, rec registry.Record, file strin
 		// The pane says why the compose question is asked: not a record from before compose=.
 		command = append(command, noComposeWhyEnv+"="+noComposeProvisioned)
 	}
-	command = append(append(command, rec.Launcher), args...)
+	command = append(append(command, plan.launcher), args...)
 	spec := tmuxccy.StartSpec{Name: rec.Name, Dir: rec.Dir, Command: command, RecordPath: file, Prefix: rec.Prefix}
 	if err := a.Tmux.StartDetached(ctx, spec); err != nil {
 		a.failErr(err)
@@ -577,6 +608,54 @@ func (r *restoreRun) record(ctx context.Context, rec registry.Record, file strin
 	}
 	r.started++
 	r.entries = append(r.entries, entry)
+}
+
+// ifGone is a dry run's word on a running session (Plan 00265 R13): what the next restore would
+// do were the session gone, as planRestore judges it, in a stopped record's words. It counts no
+// failure: this run starts nothing for a running session.
+func (r *restoreRun) ifGone(rec registry.Record, file string) {
+	plan := r.app.planRestore(rec, file)
+	if plan.why != "" {
+		r.app.sayf("if it were not running, restore could not start %s: %s\n", rec.Name, plan.sentence)
+		return
+	}
+	r.app.sayf("if it were not running, restore would start %s.\n", wouldStart(rec, plan.start.Fresh))
+}
+
+// wouldStart is a dry run's words for a record (Plan 00265 R89, R90): the session, where, whether
+// it resumes, and its teams by name. The replayed command line is not shown: its --teams list
+// names each seat, which a person never needs.
+func wouldStart(rec registry.Record, fresh bool) string {
+	words := rec.Name + " in " + rec.Dir + ", resuming its conversation"
+	if fresh {
+		words = rec.Name + " fresh in " + rec.Dir + " (no conversation to resume)"
+	}
+	var teams []string
+	if list := teamsValue(rec.Args); list != "" {
+		teams = strings.Split(membership.Teams(list), ",")
+	}
+	switch len(teams) {
+	case 0:
+		return words
+	case 1:
+		return words + ", on team " + teams[0]
+	}
+	return words + ", on teams " + strings.Join(teams[:len(teams)-1], ", ") + " and " + teams[len(teams)-1]
+}
+
+// teamsValue is the --teams list of a launcher's own words (before `--`), or "".
+func teamsValue(args []string) string {
+	for i, w := range args {
+		switch {
+		case w == "--":
+			return ""
+		case w == "--teams" && i+1 < len(args):
+			return args[i+1]
+		case strings.HasPrefix(w, "--teams="):
+			return strings.TrimPrefix(w, "--teams=")
+		}
+	}
+	return ""
 }
 
 // passphraseProblem is why file is not a usable SSH key passphrase file for a restore, or "": it

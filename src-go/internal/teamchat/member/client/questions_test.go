@@ -98,6 +98,9 @@ func TestAskHumanSkeletonPrintsTheForm(t *testing.T) {
 	if _, _, err := proto.QuestionForm(1, "Q1 "+strings.TrimSuffix(got, "\n")); err != nil {
 		t.Errorf("the skeleton is not A 10.2's form: %v", err)
 	}
+	if !strings.Contains(got, "renders markdown") {
+		t.Errorf("the skeleton does not say the questions room renders markdown (R33): %q", got)
+	}
 }
 
 // A close whose question another seat asked is not retitled: the record says so, and so does

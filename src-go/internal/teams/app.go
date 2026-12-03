@@ -36,12 +36,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lxcfreeze"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	teamdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
@@ -79,6 +81,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2wizard"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/winddown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
 
 //go:embed usage.txt
@@ -116,6 +119,9 @@ type App struct {
 	ContainerName *containername.Claim
 	// GoCache is `internal go-cache`, the launcher's.
 	GoCache *gocache.Cache
+	// Pin is `approve` (a person's) and `internal project-mounts` and `internal checkout-pin`
+	// (the launcher's): checkout files the host applies, only as a person approved them.
+	Pin checkoutpin.Command
 	// Session is `ccy-teams session ...`, hot control of a running session.
 	Session *hot.Hot
 	// System is `ccy-teams system`, each team's live system, the launcher's.
@@ -216,8 +222,12 @@ func Wire(h *host.Host) *App {
 		Interactive: func() bool { return h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) }, Pick: kit.Choose,
 	}
 	chosen.Teamchat = &chooser.Teamchat{
-		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams,
+		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams, Answers: sys.Answers,
 		Pool: sys.PoolState, Reattach: chooser.TmuxReattach(h.Tmux, h.Getenv),
+		LastRan: func(checkout, team, seat string) (int64, string, error) {
+			ran, err := conversation.SeatRan(checkout, membership.Seat{Team: team, Seat: seat})
+			return ran.MS, ran.Prompt, err
+		},
 		NewSeat: adder.NewSeat(sys.Getwd, func(msg string) { h.Print(h.Stderr, msg+"\n") }),
 	}
 	pick.Teamchat = sys.Live
@@ -238,6 +248,7 @@ func Wire(h *host.Host) *App {
 		Host:     h, Board: b, Ops: o, Login: l, Seats: s, Create: c, Lxc: x, Find: find.New(h), Choose: pick,
 		Chooser: chosen,
 		Picker:  list, Shutdown: down, Restart: again, WindDown: calm, Membership: membershipInit, ContainerName: containername.New(h), GoCache: gocache.New(h),
+		Pin:     newPin(h),
 		Session: session,
 		System:  sys,
 		Launch:  launch,
@@ -320,7 +331,7 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 		sub = args[0]
 	}
 	switch sub {
-	case "", "create", "lxc-add", "apply", "remove", subSettings, subRename, "backup", "restore", "shutdown", subRestart, subWindDown, "for-checkout", "record-seats",
+	case "", "create", "lxc-add", subApprove, "apply", "remove", subSettings, subRename, "backup", "restore", "shutdown", subRestart, subWindDown, "for-checkout", "record-seats",
 		subChooseSeat, subDescribeSeats, subChooseTeams, subLaunchSummary, subInternal, subSession, subSystem, subSeats:
 	case "-l", "--list", subGraph:
 		if len(args) > 1 {
@@ -360,6 +371,8 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 // dispatch hands the validated subcommand to the package that implements it.
 func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.ExitCode {
 	switch sub {
+	case subApprove:
+		return a.Pin.Approve(ctx, rest)
 	case "create":
 		if i := slices.Index(rest, flagTeamchat); i >= 0 {
 			if len(rest) != 1 {
@@ -450,6 +463,9 @@ func (a *App) teamSessions(ctx context.Context, sub string, rest []string) term.
 	return a.Shutdown.Run(ctx, rest)
 }
 
+// subApprove is `ccy-teams approve`, a person's approval of a checkout's mounts or compose files.
+const subApprove = "approve"
+
 // subInternal groups the commands only ccy's launcher runs; subSession is hot control.
 const (
 	subInternal = "internal"
@@ -477,8 +493,22 @@ func (a *App) internal(ctx context.Context, rest []string) term.ExitCode {
 			return a.ContainerName.Run(ctx, rest[1:])
 		case "go-cache":
 			return a.GoCache.Run(ctx, rest[1:])
+		case "project-mounts":
+			return a.Pin.ProjectMounts(rest[1:])
+		case "checkout-pin":
+			if len(rest) > 1 && rest[1] == string(checkoutpin.KindCompose) {
+				return a.Pin.Compose(ctx, rest[2:])
+			}
+			if len(rest) > 1 && rest[1] == string(checkoutpin.KindDockerfile) {
+				return a.Pin.Dockerfile(ctx, rest[2:])
+			}
+			if len(rest) > 1 && rest[1] == "compose-files" {
+				return a.Pin.ComposeFiles(rest[2:])
+			}
 		case "session-name":
-			return sessionname.Command{Server: a.Host.Tmux, Records: a.readRegistry, Stdout: a.Payload, Stderr: a.Stderr}.Run(ctx, rest[1:])
+			return sessionname.Command{
+				Server: a.Host.Tmux, Records: a.readRegistry, Roles: a.System.SeatRoles, Stdout: a.Payload, Stderr: a.Stderr,
+			}.Run(ctx, rest[1:])
 		case verbSeatResume:
 			return a.SeatResume.Run(rest[1:])
 		case verbLaunchArgs, verbSeatCheck, "seat-take", "bus-disconnected", "cc-run":
@@ -487,7 +517,7 @@ func (a *App) internal(ctx context.Context, rest []string) term.ExitCode {
 	}
 	return a.usageError("'internal' takes a command: internal membership-init [--kind=cc] <session> <checkout> <seats>, " +
 		"internal restart-args <session>, internal claim-container-name <project> <suffix> <owner-pid>, " +
-		"internal go-cache <project> [z], internal session-name <ccy|cc> <project> <seats> <checkout>, " +
+		"internal go-cache <project> [z], internal project-mounts, internal checkout-pin compose true|false, internal checkout-pin compose-files <command> <private-dir>, internal checkout-pin dockerfile true|false <dir>, internal session-name <ccy|cc> <project> <seats> <checkout>, " +
 		"internal launch-args <session> <checkout> <seats> <Z or empty> -- <mounts...>, " +
 		"internal seat-check <list> [--resolved], internal seat-take <list> [--no-prompt], " +
 		seatResumeUsage + ", " +
@@ -508,6 +538,23 @@ func (a *App) usageError(msg string) term.ExitCode {
 	return term.ExitUsage
 }
 
+// newPin is the approval verbs over h: the question is asked only when stdin and stderr are a
+// terminal, so a session or a pipe cannot approve.
+func newPin(h *host.Host) checkoutpin.Command {
+	pin := checkoutpin.Command{Getenv: h.Getenv, Getwd: os.Getwd, Stdout: h.Payload, Stderr: h.Stderr, Now: time.Now}
+	if h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) {
+		pin.Confirm = func(ctx context.Context, question string) (bool, error) {
+			lines := &ui.Lines{In: h.Stdin, Out: h.Stderr, Prog: "ccy-teams"}
+			answer, err := lines.YesNo(ctx, ui.Here("ccy-teams", "approve"), question, false)
+			if closeErr := lines.Close(); err == nil {
+				err = closeErr
+			}
+			return answer, err
+		}
+	}
+	return pin
+}
+
 // newSystem is `ccy-teams system` over h: the declared v1 teams from the host_vars, the status
 // records under the status root, the working directory as the checkout.
 func newSystem(h *host.Host) *system.Cmd {
@@ -524,9 +571,11 @@ func newSystem(h *host.Host) *system.Cmd {
 			}
 			return names, nil
 		},
-		Status:   system.StatusRecord,
+		Status:   system.StatusUnder(h.TeamchatRoot),
 		Sessions: teamchatlaunch.RegistrySessions{Open: h.Registry},
 		Life:     teamLife(h),
+		Reach:    seat.VersionsReach{Clock: matrix.SystemClock()},
+		Timers:   matrix.SystemTimers(),
 		Served:   teamServed(h),
 	}
 }
@@ -553,7 +602,7 @@ func teamWhere(h *host.Host) func(paths.TeamID) (system.Where, error) {
 }
 
 func lifeOf(h *host.Host) system.Life {
-	return system.Life{Status: system.StatusRecord, Declared: seatadd.HostVarsTeams(h.HostVars), HostVars: h.HostVars}
+	return system.Life{Status: system.StatusUnder(h.TeamchatRoot), Declared: seatadd.HostVarsTeams(h.HostVars), HostVars: h.HostVars}
 }
 
 // newLaunch is the launcher's verbs over h: membership-init for agent-bus, and for teamchat the
@@ -567,7 +616,7 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 			in.Getwd = func() (string, error) { return checkout, nil }
 			return in.Lines(ctx, teams)
 		},
-		Membership: membershipInit.Prepare, Status: system.StatusRecord, Life: teamLife(h), Exec: h.Echo.Execer(h.Execer),
+		Membership: membershipInit.Prepare, Status: system.StatusUnder(h.TeamchatRoot), Life: teamLife(h), Exec: h.Echo.Execer(h.Execer),
 		NowMS: nowMS,
 		Parts: storeParts(h),
 		Taker: func(cfg seat.Config) teamchatlaunch.Taker {
@@ -610,7 +659,7 @@ func storeParts(h *host.Host) seat.Config {
 func newSweep(h *host.Host) *seatsweep.Cmd {
 	return &seatsweep.Cmd{
 		Stdout: h.Payload, Stderr: h.Stderr, Getenv: h.Getenv, Parts: storeParts(h), Open: seatsweep.OpenStore,
-		Getwd: os.Getwd, Status: system.StatusRecord, Who: seatsweep.CurrentUser,
+		Getwd: os.Getwd, Status: system.StatusUnder(h.TeamchatRoot), Who: seatsweep.CurrentUser,
 	}
 }
 

@@ -176,7 +176,7 @@ func TestPlaybookAndTaskAndVarsYAML(t *testing.T) {
 	}
 	p = w.classify([]string{"untracked/pb.yml"})
 	// B64: an existing file, skipped or not, runs only the gitleaks gate.
-	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks"}) {
+	if !reflect.DeepEqual(p.skipped, []string{"untracked/pb.yml"}) || len(p.uncovered) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path"}) {
 		t.Fatalf("an excluded yml: %v", p.skipped)
 	}
 }
@@ -225,7 +225,7 @@ func TestTaskAndVarsYAMLMapToThePlaybooksThatNameThem(t *testing.T) {
 		t.Fatalf("notes: %v", p.notes)
 	}
 	p = w.classify([]string{"other/thing.yml"})
-	if !reflect.DeepEqual(keys(p), []string{"gitleaks"}) || !reflect.DeepEqual(p.uncovered, []string{"other/thing.yml"}) {
+	if !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path"}) || !reflect.DeepEqual(p.uncovered, []string{"other/thing.yml"}) {
 		t.Fatalf("an unmapped yml is named, not dropped: %v %v", keys(p), p.uncovered)
 	}
 }
@@ -332,7 +332,7 @@ func TestTheArchPinGateRunsForTheFilesItGuards(t *testing.T) {
 // #412), so a change of one of those files alone plans each gate; a change of a file the gates
 // never read there plans none of them.
 func TestTheSemgrepGatesRunForTheCCYConfigTheyStillRead(t *testing.T) {
-	gates := []string{"gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive"}
+	gates := []string{"gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git"}
 	files := []string{".claude/ccy/.gitignore", ".claude/ccy/ccy.env", ".claude/ccy/ccy.env.local.dist", ".claude/ccy/mounts"}
 	for _, f := range files {
 		w := newWorld(t)
@@ -571,7 +571,7 @@ func TestASemgrepFileNothingReadsIsUncovered(t *testing.T) {
 	w.touch(".semgrep/unread.py", "# x")
 	for _, f := range []string{".semgrep/unread.yml", ".semgrep/unread.py"} {
 		p := w.classify([]string{f})
-		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks"}) {
+		if !reflect.DeepEqual(p.uncovered, []string{f}) || len(p.skipped) != 0 || !reflect.DeepEqual(keys(p), []string{"gitleaks", "hooks-path"}) {
 			t.Errorf("%s: uncovered %v skipped %v checks %v", f, p.uncovered, p.skipped, keys(p))
 		}
 	}
@@ -1484,5 +1484,30 @@ func TestEveryExistingChangedFileRunsTheGitleaksGateAndADeletionDoesNot(t *testi
 	p = w.classify(nil, "other/gone.txt")
 	if p.has("gitleaks") || !reflect.DeepEqual(p.uncovered, []string{"other/gone.txt"}) {
 		t.Fatalf("a deletion: checks %v uncovered %v", keys(p), p.uncovered)
+	}
+}
+
+// Plan 00265 R84: a local run checks that the git hooks run in the checkout, whatever changed,
+// because a commit made where they do not run passes every local gate by skipping it. CI makes
+// no commit, so a CI run does not.
+func TestALocalRunChecksTheHooksRunAndCIDoesNot(t *testing.T) {
+	w := newWorld(t)
+	w.touch("docs/x.md", "# x")
+	if p := w.classify([]string{"docs/x.md"}); !p.has("hooks-path") {
+		t.Fatalf("a local run of a markdown change did not plan hooks-path: %v", keys(p))
+	}
+	if p := w.classify(nil, "docs/gone.md"); !p.has("hooks-path") {
+		t.Fatalf("a local run of a deletion did not plan hooks-path: %v", keys(p))
+	}
+	s := w.session()
+	s.ci = true
+	if err := s.classify(context.Background(), collected{existing: []string{"docs/x.md"}}); err != nil {
+		t.Fatal(err)
+	}
+	if s.plan.has("hooks-path") {
+		t.Fatal("a CI run planned hooks-path")
+	}
+	if d, ok := checkByID("hooks-path"); !ok || !d.gate || !d.whole {
+		t.Fatalf("hooks-path check definition: %+v %v", d, ok)
 	}
 }

@@ -575,3 +575,241 @@ rules:
     metadata:
       category: correctness
       confidence: HIGH
+
+  # Rule: the host launcher applies no checkout file a container session can write, unless a
+  # person approved its content (Defence Before Fix; Plan 00266 Task A.1; CLAUDE/QA.md
+  # "ccy-host-applies-checkout-config"; the Go half is project_checkout_config_pin).
+  #
+  # A ccy session writes its checkout, .claude/ccy/ included. The launcher read
+  # .claude/ccy/mounts on the host and bound what it named into the next container, and ran
+  # `up -d` on the checkout's compose file as the host user, both with nobody asked, so a
+  # container could widen its own next launch, unattended at a restore after a reboot.
+  #
+  # WRONG: mapfile -t lines <.claude/ccy/mounts     (the host parses the container's words)
+  # WRONG: cat > .claude/ccy/.last-launch.conf     (its keys and network go unpinned to a
+  #        launch nobody attends; so does reading it from bash)
+  # WRONG: ccy_compose_up() { ... if "$@" up -d; then ... }   (no pin asked first)
+  # RIGHT: PROJECT_MOUNTS from `ccy-teams internal project-mounts`, which refuses a file
+  #        whose hash is not the one a person approved (ccy-teams approve mounts)
+  # RIGHT: the function asks `ccy-teams internal checkout-pin compose ...` before its `up`
+  # RIGHT: `claude-yolo --read-launch-config|--write-launch-config|--launch-network "$PWD"`,
+  #        the Go front, which pins the saved launch choices (ccy-teams approve last-launch)
+  #
+  # The mounts path is caught on any line that is not a comment. A compose `up`, `run` or
+  # `create` (the command "$@", podman-compose, docker-compose, docker compose, podman compose,
+  # or a variable whose name holds "compose", at a command position, with any options such as
+  # -f FILE or -p NAME before the verb) is caught in a function with no checkout-pin line
+  # above it. The saved launch choices (.last-launch.conf) are caught on any
+  # line that is not a comment or a message (echo, printf, print_*), except cc's own file in
+  # the host's ~/.claude, which no checkout holds. Not caught: such a command outside a
+  # function, a compose run through a variable named otherwise, and a path built from pieces.
+  - id: ccy-host-applies-checkout-config
+    pattern-either:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*\.claude/ccy/mounts\b'
+      - pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))[^\n#]*(?<!HOME/\.claude/)(?<!~/\.claude/)\.last-launch\.conf\b'
+      - pattern-regex: '(?sm)^[A-Za-z_][A-Za-z0-9_]*\(\)[ \t]*\{[ \t]*\n(?:(?!^\}[ \t]*$)(?!^[^\n#]*\bcheckout-pin\b).)*?^(?![ \t]*#)[^\n#]*?(?:^[ \t]*|[;&|(!][ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:"\$@"|podman-compose|docker-compose|(?:docker|podman)[ \t]+compose|"?\$\{?\w*[Cc][Oo][Mm][Pp][Oo][Ss][Ee]\w*(?:\[@\])?\}?"?)(?:[ \t]+--?[\w-]+(?:[ \t=]+(?!(?:up|run|create)\b)[^\s;&|-][^\s;&|]*)?)*[ \t]+(?:up|run|create)\b'
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+    message: >
+      ccy-host-applies-checkout-config: a container session can write this checkout file, and
+      the host launcher applies it (binds what .claude/ccy/mounts names, or runs a compose file
+      on the host). Read the mounts through `ccy-teams internal project-mounts` and ask
+      `ccy-teams internal checkout-pin compose` before a compose up: both refuse content no
+      person approved (ccy-teams approve). See CLAUDE/QA.md "ccy-host-applies-checkout-config".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host launcher applies container-writable checkout config
+
+  # Rule: a compose up, run or create in the host launcher is given exactly the files a person
+  # approved, checked again at that try (Defence Before Fix; Plan 00266 security review 2, S1
+  # and S2; CLAUDE/QA.md "ccy-compose-files-unpinned").
+  #
+  # Checking the compose files once and then letting the engine find its files left two gaps:
+  # the engine read them again by path, up to three tries ten seconds apart with no check
+  # between, and a .env setting COMPOSE_FILE in a spelling the check missed made it read files
+  # no approval covered. `ccy-teams internal checkout-pin compose-files` checks again before each
+  # try and writes the words the engine is given: -f for each approved file and --env-file for a
+  # private copy of the .env.
+  #
+  # WRONG: if "$@" up -d; then
+  # RIGHT: ccy-teams internal checkout-pin compose-files "$1" "$private" &&
+  #        mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d
+  #
+  # The files compose-files names are a private copy (review 3, item 3), so the engine reads no
+  # compose file of the checkout: a -f, --file, --project-directory or --env-file given beside
+  # "${pinned[@]}" would hand it one again.
+  #
+  # Caught: the compose command (as ccy-host-applies-checkout-config names it) at a command
+  # position with up, run or create, on a line that is not a comment or a message and does not
+  # run compose-files, read its args into pinned and give "${pinned[@]}", in that order; and such
+  # a command given -f, --file, --project-directory or --env-file on any line. Not caught: the
+  # words given through another name, or on another line.
+  - id: ccy-compose-files-unpinned
+    pattern-either:
+      - pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?![^\n]*ccy-teams[ \t]+internal[ \t]+checkout-pin[ \t]+compose-files[ \t][^\n]*&&[ \t]*mapfile[ \t]+-d[ \t]+''''[ \t]+-t[ \t]+pinned[ \t]+<"\$private/args"[ \t]*&&[^\n]*"\$\{pinned\[@\]\}")[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:"\$@"|podman-compose|docker-compose|(?:docker|podman)[ \t]+compose|"?\$\{?\w*[Cc][Oo][Mm][Pp][Oo][Ss][Ee]\w*(?:\[@\])?\}?"?)(?:[ \t]+(?:--?[\w-]+|"\$\{pinned\[@\]\}")(?:[ \t=]+(?!(?:up|run|create)\b)[^\s;&|-][^\s;&|]*)?)*[ \t]+(?:up|run|create)\b'
+      - pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:"\$@"|podman-compose|docker-compose|(?:docker|podman)[ \t]+compose|"?\$\{?\w*[Cc][Oo][Mm][Pp][Oo][Ss][Ee]\w*(?:\[@\])?\}?"?)(?:[ \t]+(?!(?:up|run|create)\b)[^\s;&|]+)*?[ \t]+(?:-f|--file|--project-directory|--env-file)(?:[ \t=]|$)[^\n]*?[ \t](?:up|run|create)\b'
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+    message: >
+      ccy-compose-files-unpinned: the compose engine would find its files itself, and read them
+      again by path after the check: a container session can rewrite them in between, or name
+      other files in .env. Run `ccy-teams internal checkout-pin compose-files <command> <private-dir>`
+      before each try and give the engine its words: "$@" "${pinned[@]}" up -d. See CLAUDE/QA.md
+      "ccy-compose-files-unpinned".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host launcher runs compose on files it did not check at that try
+
+  # Rule: the host launcher runs git in the checkout a container mounts only with the
+  # checkout's fsmonitor and hooks turned off (Defence Before Fix; Plan 00266 Phase A, "Git in
+  # a mounted checkout"; CLAUDE/QA.md "ccy-host-git-unhardened"; the Go half is
+  # project_git_unhardened).
+  #
+  # A ccy session writes its checkout, .git/config and .git/hooks included. git ls-files and
+  # git check-ignore run core.fsmonitor, so the launcher's tracked-files and Dockerfile checks
+  # ran a program the container named, on the host, at every launch.
+  #
+  # The checkout also chooses where git works: its core.worktree (relative to .git, so
+  # ../../.ssh reaches the home folder), core.bare, or a .git gitfile or link send status,
+  # ls-files and check-ignore to another directory (Plan 00266 review 3, B1). --git-dir and
+  # --work-tree (or GIT_DIR= and GIT_WORK_TREE=) outrank all of them, and GIT_COMMON_DIR= outranks
+  # a commondir file in .git, which sends refs, objects and info/exclude to another repository
+  # (review 4, B1').
+  #
+  # WRONG: tracked=$(git ls-files "$dir")
+  # WRONG: tracked=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
+  # WRONG: tracked=$(git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
+  # RIGHT: tracked=$(GIT_COMMON_DIR="$PWD/.git/." git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$dir")
+  # RIGHT: git -C "$repo" rev-parse --git-dir   (rev-parse, config and remote start no program)
+  #
+  # Caught: git at a command position (a line's start, after ; & | !, $(, or a keyword, each
+  # followed by any NAME=value prefixes), other than rev-parse, config, remote or --version, on
+  # a line without both settings and all three repository pins that is not a comment or a
+  # message (echo, printf, print_*). Not caught: git run through a variable or a wrapper
+  # function, the settings or pins given on another line (an export), a pinned .git that is
+  # itself a link, and links, alternates or a FIFO inside .git (gitx's walk refuses those; the
+  # launcher's git only reads).
+  # entrypoint.sh is not judged: it runs inside the container, on the container's own side.
+  - id: ccy-host-git-unhardened
+    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?!(?=[^\n]*core\.fsmonitor=false)(?=[^\n]*core\.hooksPath=/dev/null)(?=[^\n]*(?:--git-dir[= ]|\bGIT_DIR=))(?=[^\n]*\bGIT_COMMON_DIR=)(?=[^\n]*(?:--work-tree[= ]|\bGIT_WORK_TREE=)))[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+)(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"\n]*"|[^\s"'']+)[ \t]+)*git[ \t]+(?!(?:-C[ \t]+(?:"[^"\n]*"|\S+)[ \t]+)?(?:rev-parse|config|remote|--version)\b)'
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+      exclude:
+        - 'files/var/local/claude-yolo/entrypoint.sh'
+    message: >
+      ccy-host-git-unhardened: a container session can write this checkout's .git/config and
+      .git/hooks, and this git runs on the host in it, so its core.fsmonitor (and a hook) is a
+      program the container chose, and its core.worktree or .git file chooses the directory git
+      works in. Give it -c core.fsmonitor=false -c core.hooksPath=/dev/null and pin the
+      repository with --git-dir, --work-tree (or GIT_DIR= and GIT_WORK_TREE=) and GIT_COMMON_DIR=.
+      See CLAUDE/QA.md "ccy-host-git-unhardened".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host git runs a mounted checkout's own config
+
+  # Rule: every word a shell hands tmux that the source does not spell ends in an escaped ';'
+  # (Defence Before Fix; Plan 00266 security review finding 2; CLAUDE/QA.md
+  # "tmux-command-word-unescaped"; the Go half is project_tmux_command_word).
+  #
+  # tmux reads its arguments after its own options as commands: a word ending in ';' ends the
+  # command it is in, and the words after it run as the next tmux command. A replayed record
+  # word 'x;' ended new-session, and run-shell after it ran a host command.
+  #
+  # WRONG: tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=$name"
+  # RIGHT: tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=${name/%;/\\;}"
+  # RIGHT: ccy_tmux attach-session -t "=$name"   (the library's wrapper escapes every word)
+  #
+  # Caught: tmux at a command position (a line's start, after ; & | ! (, or a keyword, or env
+  # and its -u options) whose words, on that line or the lines it continues onto, include a
+  # double-quoted word that ends in an expansion other than ${name/%;/\\;}; the value of -L
+  # or -S is tmux's own option and not judged. Not caught: tmux run through a variable, an
+  # unquoted expansion, or a word built before the call.
+  - id: tmux-command-word-unescaped
+    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]))(?:[^\n#]|(?<=\S)#)*?(?:^[ \t]*|[;&|!(][ \t]*|\b(?:then|do|else|if|while|until|exec|command|time)[ \t]+|\benv(?:[ \t]+-u[ \t]+\S+)*[ \t]+)tmux[ \t](?:[^\n"''#\\]|(?<=\S)#|\\\n|\\[^\n]|"[^"\n]*"|''[^''\n]*'')*?(?<!-[LS][ \t])"[^"\n]*(?:\$[A-Za-z_][A-Za-z0-9_]*|\$[@*#?$!0-9]|\$\{[^}\n]*\}|\$\([^()\n]*\))(?<!/%;/\\\\;\})"'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+    message: >
+      tmux-command-word-unescaped: this word reaches tmux's command parser as it is, so a value
+      ending in ';' ends the tmux command and the words after it run as tmux commands (run-shell
+      is a host command). Escape it as "${name/%;/\\;}" (a list as "${@/%;/\\;}"), or run tmux
+      through ccy_tmux. See CLAUDE/QA.md "tmux-command-word-unescaped".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: words handed to tmux's command parser unescaped
+
+  # Rule: the host never reaches a checkout file by its path, only through the Go front's
+  # os.Root (Defence Before Fix; Plan 00266 security review finding 10; CLAUDE/QA.md
+  # "ccy-host-checkout-path-by-name"; the Go half is project_checkout_path_seam).
+  #
+  # A ccy session writes its checkout, so any name under it can be a link the container put
+  # there, swapped in at any time, a live session of the same checkout included. The launcher
+  # removed .claude/ccy/sessions with rm -rf, appended to allowed-hostnames, copied and edited
+  # the custom Dockerfile, chmod-swept $PWD/.claude and read and removed the restart request,
+  # all by path, so each could act on a host file the container chose.
+  #
+  # WRONG: rm -rf .claude/ccy/sessions
+  # WRONG: local request_file="$PWD/$CCY_RESTART_REQUEST_REL"
+  # RIGHT: "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-tree .claude/ccy/sessions
+  #        (F26: read, copy-out, put, append-line, remove, remove-dir, remove-tree, count-dirs,
+  #        private-modes; --checkout-files, --env-local-copy and checkout-pin are the others)
+  #
+  # Caught: .claude/ccy or $PWD/ at the start of a word, quoted or not, on a line that is not a
+  # comment, outside a message (echo, printf, print_* up to a redirection, a pipe or the end
+  # of the logical line; a string appended with +=), a heredoc, an existence test ([ -f X ]),
+  # a comparison (== X), a git ls-files or check-ignore pathspec, a front question that opens
+  # it through an os.Root, and the container's own path /workspace/.claude/ccy. Not caught: a
+  # path inside a quoted string after a space (prose, such as a prompt handed to claude), a
+  # path built from pieces or held in a variable named elsewhere, and a message redirected
+  # into the checkout. Test suites build their own checkouts and are not judged, nor is
+  # entrypoint.sh, which runs inside the container.
+  - id: ccy-host-checkout-path-by-name
+    pattern-either:
+      - patterns:
+          - pattern-regex: '(?m)^(?![ \t]*#)(?![^\n]*(?:--checkout-files?[ \t]|--env-local-copy[ \t]|\bcheckout-pin[ \t]))(?![^\n]*\bgit[ \t][^\n]*[ \t](?:ls-files|check-ignore)\b)(?:[^\n#"'']|\$\{?#|"[^\n"]*"|''[^\n'']*'')*?(?:"(?:[^\n"]*[^\s"])?|''(?:[^\n'']*[^\s''])?)?(?<!\[ -[a-zA-Z] )(?<!\[ -[a-zA-Z] ")(?<!\[ ! -[a-zA-Z] )(?<!\[ ! -[a-zA-Z] ")\K(?<![\w.$}-])(?<!/workspace/)(?:\.claude/ccy\b|\$(?:PWD|\{PWD\})"?/)'
+          - pattern-not-regex: '(?s)<<-?[ \t]*[''"]?(\w+)[''"]?[^\n]*\n.*?\n[ \t]*\1[ \t]*\n'
+          - pattern-not-regex: '\b(?:echo|printf|print_\w+)\b(?:[^\n>|;&\\"'']|"[^"\n]*"|''[^''\n]*''|\\[^\n]|\\\n)*'
+          - pattern-not-regex: '\+="[^"]*"'
+          - pattern-not-regex: '\[\[?[ \t]+(?:![ \t]+)?-[a-zA-Z][ \t]+(?:"[^"\n]*"|[^\s\]]+)'
+          - pattern-not-regex: '(?:==|!=)[ \t]+[^\s\]]+'
+      # A function's stdout that is a checkout path and nothing else hands the path to its
+      # caller, which then acts on it by name through a variable (a bind, a test, a read).
+      - pattern-regex: '(?m)^[ \t]*(?:echo|printf[ \t]+''%s\\n'')[ \t]+"[^\s"]*/\.claude/ccy(?:/[^\s"]*)?"[ \t]*;?[ \t]*$'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+      exclude:
+        - 'scripts/test-*.bash'
+        - 'files/var/local/claude-yolo/entrypoint.sh'
+    message: >
+      ccy-host-checkout-path-by-name: a container session can put a link at any name in its
+      checkout, so the host acting on this path by name can read, write, remove or bind a host
+      file the container chose. Reach it through the front, which opens it in an os.Root:
+      "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" VERB REL. See CLAUDE/QA.md
+      "ccy-host-checkout-path-by-name".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host code names a checkout file by path, so a planted link redirects it

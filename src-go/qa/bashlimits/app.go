@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 )
 
 // Exit codes. ExitUsage matches the main module's ExitUsage, so the gate speaks as the other tools do.
@@ -272,7 +273,7 @@ func (s *session) writeAllowlist(list Allowlist) (err error) {
 
 func (s *session) loadAllowlist() (File, error) {
 	return s.parseAt(func() (string, bool, error) {
-		text, err := s.repo.ReadFile(s.opts.allowlist)
+		text, err := readRegular(s.repo, s.opts.allowlist)
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", false, nil
 		}
@@ -356,3 +357,30 @@ func (s *session) verdict(findings []Finding, list File, scan Scan) int {
 		checked+len(scan.Exempt), len(scan.Exempt), checked, len(list.Records), checked-len(list.Records), len(scan.Judged), MaskedRuleID)
 	return ExitOK
 }
+
+// readRegular is name's bytes when it is a regular file under root, opened without waiting on a
+// FIFO put at the name (project_root_read_blocks).
+func readRegular(root *os.Root, name string) (data []byte, err error) {
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", name)
+	}
+	data, err = io.ReadAll(io.LimitReader(f, maxScriptBytes+1))
+	if err == nil && len(data) > maxScriptBytes {
+		err = fmt.Errorf("%s is over %d bytes, more than any bash file this gate measures", name, maxScriptBytes)
+	}
+	return data, err
+}
+
+// maxScriptBytes is the most read of one file: the largest bash file of the repository is a
+// few hundred KiB, and a bound keeps a planted sparse file from being read whole
+// (project_root_read_blocks).
+const maxScriptBytes = 16 << 20

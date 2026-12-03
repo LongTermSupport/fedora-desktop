@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
 // The expected values are D 3.2-3.8 and B's header, written out in full: this table is the spec
@@ -89,6 +91,14 @@ func TestOtherIDDerivedNames(t *testing.T) {
 	}
 }
 
+// R8 U6: the skill a promotion's notice names (proto, which cannot import paths) is the skill the
+// kit ships under this name.
+func TestTheNoticesCoordinatorSkillIsTheKits(t *testing.T) {
+	if proto.CoordinatorSkill != CoordinatorSkillName {
+		t.Errorf("proto names the skill %q, the kit ships %q", proto.CoordinatorSkill, CoordinatorSkillName)
+	}
+}
+
 func TestFixedNames(t *testing.T) {
 	for _, c := range []struct{ got, want string }{
 		{MemberBinaryPath, "/usr/local/bin/teamchat"},
@@ -121,8 +131,10 @@ func TestFixedNames(t *testing.T) {
 		{AdminLXCDir, "/var/lib/teamchat-admin/_lxc"},
 		{LXCStartedFile, "/var/lib/teamchat-admin/_lxc-started.json"},
 		{LXCRunningFile, "/var/lib/teamchat-admin/_lxc-running.json"},
+		{RestoreProofFile, "/var/lib/teamchat-admin/restore-proof.json"},
 		{OwnerGroupFile, "/etc/teamchat/owner-group"},
 		{StatusInstalledFile, "/var/lib/teamchat-status/installed.json"},
+		{LXCSetStatusFile, "/var/lib/teamchat-status/lxc-set.json"},
 		{AdminRunDir, "/run/teamchat-admin"},
 		{HostKitCurrent().String(), "/usr/local/lib/teamchat/kit/current"},
 		{SessionSeatMount, "/run/teamchat/seats"},

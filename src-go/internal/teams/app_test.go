@@ -13,6 +13,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
@@ -352,10 +353,34 @@ func TestDispatchInternalGoCacheIsTheCacheCommand(t *testing.T) {
 	}
 }
 
+// The approval verbs reach the pin command: the launcher's two read the working directory (this
+// package's, which holds neither file), and approve refuses with no terminal to ask at.
+func TestDispatchPinVerbs(t *testing.T) {
+	h := newHarness(t)
+	h.Env["CCY_STATE_DIR"] = t.TempDir()
+	for _, run := range []struct {
+		args []string
+		code term.ExitCode
+	}{
+		{[]string{"internal", "project-mounts"}, term.ExitOK},
+		{[]string{"internal", "checkout-pin", "compose", "true"}, term.ExitOK},
+		{[]string{"internal", "checkout-pin", "compose", "maybe"}, term.ExitUsage},
+		{[]string{"internal", "checkout-pin", "compose-files", "nerdctl", "/x"}, term.ExitUsage},
+		{[]string{"approve", "mounts"}, term.ExitFailure},
+	} {
+		if code := h.app.Run(run.args); code != run.code {
+			t.Errorf("%q: exit %d, want %d: %s", run.args, code, run.code, h.ErrOut.String())
+		}
+	}
+	if !strings.Contains(h.ErrOut.String(), "a person at a terminal") {
+		t.Fatalf("approve without a terminal said %q", h.ErrOut.String())
+	}
+}
+
 func TestDispatchInternalSessionNameIsTheNameCommand(t *testing.T) {
 	h := newHarness(t)
 	h.On("tmux -L ccy list-sessions", "ccy-alpha-proj-4 0 /elsewhere\n", 0)
-	if code := h.app.Run([]string{"internal", "session-name", "ccy", "proj", "4@alpha", "/w/proj"}); code != term.ExitOK ||
+	if code := h.app.Run([]string{"internal", "session-name", "ccy", "proj", "4@alpha", h.Root}); code != term.ExitOK ||
 		h.Out.String() != "ccy-alpha-proj-4-2\n" {
 		t.Fatalf("exit %d: %q %s", code, h.Out.String(), h.ErrOut.String())
 	}
@@ -368,20 +393,60 @@ func TestDispatchInternalSessionNameReadsTheRegistry(t *testing.T) {
 	state := t.TempDir()
 	h.Env["CCY_STATE_DIR"] = state
 	rec := registry.Record{
-		Name: "ccy-fixed", Dir: "/w/proj", Launcher: "/l/claude-yolo", Prefix: "ccy", Restore: true,
+		Name: "ccy-fixed", Dir: h.Root, Launcher: "/l/claude-yolo", Prefix: "ccy", Restore: true,
 		FreshIfNoConversation: true, Args: []string{"--teams", "4@alpha"},
 	}
 	if err := registry.New(filepath.Join(state, "sessions")).Write(rec); err != nil {
 		t.Fatal(err)
 	}
 	h.On("tmux -L ccy list-sessions", "", 0)
-	if code := h.app.Run([]string{"internal", "session-name", "ccy", "proj", "4@alpha", "/w/proj"}); code != term.ExitOK ||
+	if code := h.app.Run([]string{"internal", "session-name", "ccy", "proj", "4@alpha", h.Root}); code != term.ExitOK ||
 		h.Out.String() != "ccy-fixed yes\n" {
 		t.Fatalf("exit %d: %q %s", code, h.Out.String(), h.ErrOut.String())
 	}
 	h.Env["CCY_STATE_DIR"] = "relative"
-	if code := h.app.Run([]string{"internal", "session-name", "ccy", "proj", "4@alpha", "/w/proj"}); code != term.ExitFailure {
+	if code := h.app.Run([]string{"internal", "session-name", "ccy", "proj", "4@alpha", h.Root}); code != term.ExitFailure {
 		t.Fatalf("a registry with no location: exit %d: %s", code, h.ErrOut.String())
+	}
+}
+
+// The name command names a seat by its role from the team's status record under the world's
+// teamchat root, never the machine's own record (Plan 00265 R90 Q7; project_teamchat_root_read).
+// A checkout that does not exist names no session: the launch's checkout is resolved, and fails.
+func TestDispatchInternalSessionNameReadsRolesUnderTheTeamchatRoot(t *testing.T) {
+	h := newHarness(t)
+	checkout, err := filepath.EvalSymlinks(h.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := paths.SeatStore(filepath.Join(h.Env["HOME"], ".local", "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := paths.CheckoutKeyOf(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := paths.ParseTeamID("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle := "proj.4+local.podman"
+	if err := os.MkdirAll(filepath.Join(store.PoolTeam(key, team), handle), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	coordinator := teamtest.V2Member(handle, "podman", false)
+	coordinator.Role = proto.RoleCoordinator
+	h.WriteV2Status(t, "alpha", true, coordinator)
+	h.On("tmux -L ccy list-sessions", "", 0)
+	if code := h.app.Run([]string{"internal", "session-name", "ccy", "proj", "4@alpha", checkout}); code != term.ExitOK ||
+		h.Out.String() != "ccy-alpha-proj-coordinator\n" {
+		t.Fatalf("exit %d: %q %s", code, h.Out.String(), h.ErrOut.String())
+	}
+	h.Out.Reset()
+	if code := h.app.Run([]string{"internal", "session-name", "ccy", "proj", "4@alpha", filepath.Join(h.Root, "gone")}); code != term.ExitFailure ||
+		!strings.Contains(h.ErrOut.String(), "no session name could be chosen") {
+		t.Fatalf("a checkout that is not there: exit %d: %q %s", code, h.Out.String(), h.ErrOut.String())
 	}
 }
 
@@ -425,9 +490,9 @@ func TestUsageTextNamesTheLauncherSubcommandsAndTheCoordinator(t *testing.T) {
 		"ccy-teams internal launch-args <session> <checkout> <seats> <Z or empty> -- <mounts...>",
 		"ccy-teams internal seat-check <list> [--resolved]", "ccy-teams internal seat-take <list> [--no-prompt]",
 		"ccy-teams internal bus-disconnected <status> <pingbus> seat disconnected --root <dir> --session <name> --since <ms>",
-		"ccy-teams session add <session> <team>[/<seat>] [--role=worker|coordinator] [--demote-current] [--yes]",
-		"ccy-teams session remove <session> <team> [--coordinator=demote|hand-to=<seat>] [--park] [--yes]",
-		"ccy-teams session move <session> <from-team> <to-team>[/<seat>]",
+		"ccy-teams session add <session> <team> [--role=worker|coordinator] [--demote-current] [--yes]",
+		"ccy-teams session remove <session> <team> [--coordinator=demote] [--park] [--yes]",
+		"ccy-teams session move <session> <from-team> <to-team>",
 		"ccy-teams session role <session>|<handle> <team> worker|coordinator [--demote-current] [--yes]",
 		"ccy-teams session repair <session> [--yes]",
 		"ccy-teams seats sweep", "ccy-teams seats units list", "ccy-teams seats units print <name>",

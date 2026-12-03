@@ -42,8 +42,7 @@ func (w *world) answer(verb, ping, reference string) string {
 }
 
 // SY4-n3d-1: an ack in an own ping's thread gives one Answer and no item; a done, one Answer and
-// one PING item; a done whose forge check fails, a drop and no Answer (n3d-D25). The ack alone is
-// recorded and not shown, so it alone owes its sender a `recorded` receipt (Plan 00267 row 37).
+// one PING item; a done whose forge check fails, a drop and no Answer (n3d-D25).
 func TestSY4n3d1AnswersToAnOwnPing(t *testing.T) {
 	w := newWorld(t)
 	f := newFakeForge(map[string]forgeAnswer{ref(2): {outcome: proto.ReasonProvenance}})
@@ -56,7 +55,7 @@ func TestSY4n3d1AnswersToAnOwnPing(t *testing.T) {
 	b := w.batch()
 	r.poll(t)
 	want := []team.Answer{
-		{Ping: own, From: user(peer), Verb: proto.VerbAck, ID: ack, OriginMS: w.ts(ack), Recorded: true},
+		{Ping: own, From: user(peer), Verb: proto.VerbAck, ID: ack, OriginMS: w.ts(ack)},
 		{Ping: own, From: user(peer), Verb: proto.VerbDone, ID: done, OriginMS: w.ts(done)},
 	}
 	if !slices.Equal(b.Answered, want) {

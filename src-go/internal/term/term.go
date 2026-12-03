@@ -43,6 +43,20 @@ func FromChild(code int) ExitCode {
 	return ExitFailure
 }
 
+// maxExitStatus is the largest status a process can exit with.
+const maxExitStatus = 255
+
+// PassThrough is a child's own exit code kept as the tool's, for a command whose spec makes the
+// child's code its own (a wrapper that stands in for that program, as git-prompt-git does for
+// git). Only such commands call it: project_child_exit names them, and FromChild is the rule for
+// every other. A value no process can exit with is a failure.
+func PassThrough(code int) ExitCode {
+	if code < 0 || code > maxExitStatus {
+		return ExitFailure
+	}
+	return ExitCode(code)
+}
+
 // Explain is the words for an exit code a person's shell does not name ("exit 78: ..."), empty
 // for the codes that need none.
 func Explain(code ExitCode) string {

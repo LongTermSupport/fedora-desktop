@@ -7,14 +7,20 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
-var configGet = []string{"git", "config", "--get", "core.sshCommand"}
+var configGet = []string{"git", "config", "--list", "--show-scope", "-z", "--includes"}
 
-var fetchArgv = []string{"git", "-c", "core.askPass=", "fetch", "--quiet"}
+// sshConfig is git's config listing with core.sshCommand set to command in scope.
+func sshConfig(scope, command string) execx.Result {
+	return execx.Result{Stdout: []byte(scope + "\x00core.sshcommand\n" + command + "\x00")}
+}
+
+var fetchArgv = []string{"git", "-c", "core.askPass=", "fetch", "--quiet", "--upload-pack=git-upload-pack"}
 
 // notSet is what envValue gives for a variable the command does not set.
 const notSet = "<not set>"
@@ -27,7 +33,7 @@ type world struct {
 
 func newWorld(env map[string]string) *world {
 	w := &world{env: env, fake: &execx.Fake{}}
-	w.fake.On(configGet, execx.Result{ExitCode: 1})
+	w.fake.On(configGet, execx.Result{})
 	w.fake.On(fetchArgv, execx.Result{})
 	return w
 }
@@ -53,6 +59,30 @@ func (w *world) fetch(t *testing.T) execx.Cmd {
 	}
 	t.Fatalf("no fetch run; calls: %v", w.fake.Calls())
 	return execx.Cmd{}
+}
+
+// realSSH is the ssh command the fetch's ssh gate runs for a trusted remote: core.sshCommand
+// (command scope, GIT_CONFIG_*) after its last "; exec ".
+func realSSH(t *testing.T, c execx.Cmd) string {
+	t.Helper()
+	keys := map[string]string{}
+	for _, kv := range c.Env {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			keys[k] = v
+		}
+	}
+	for k, v := range keys {
+		if n, ok := strings.CutPrefix(k, "GIT_CONFIG_KEY_"); ok && v == "core.sshCommand" {
+			gate := keys["GIT_CONFIG_VALUE_"+n]
+			_, ssh, found := strings.Cut(gate, "; exec ")
+			if !found || !strings.Contains(gate, "not a trusted remote") {
+				t.Fatalf("core.sshCommand %q is not the trusted-remote gate", gate)
+			}
+			return ssh
+		}
+	}
+	t.Fatalf("no core.sshCommand in %q", c.Env)
+	return ""
 }
 
 func envValue(c execx.Cmd, key string) string {
@@ -88,7 +118,6 @@ func TestFetchCanAskForNothing(t *testing.T) {
 	for key, want := range map[string]string{
 		"GIT_TERMINAL_PROMPT": "0",
 		"SSH_ASKPASS_REQUIRE": "never",
-		"GIT_SSH_COMMAND":     "ssh -o BatchMode=yes",
 	} {
 		if got := envValue(c, key); got != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
@@ -111,21 +140,21 @@ func TestBatchModeIsAddedToTheSshCommandGitWouldUse(t *testing.T) {
 		config string
 		want   string
 	}{
-		{"environment", map[string]string{"GIT_SSH_COMMAND": "ssh -i ~/.ssh/k", "GIT_SSH": "/x"}, "ssh -F cfg", "ssh -i ~/.ssh/k -o BatchMode=yes"},
-		{"repository config", nil, "ssh -i '/home/u/.ssh/a key' -F /dev/null", "ssh -i '/home/u/.ssh/a key' -F /dev/null -o BatchMode=yes"},
+		{"environment", map[string]string{"GIT_SSH_COMMAND": "ssh -i ~/.ssh/k", "GIT_SSH": "/x"}, "ssh -p 22", "ssh -i ~/.ssh/k -o BatchMode=yes"},
+		{"repository config", nil, "ssh -F /dev/null -i /home/u/.ssh/github_work -o IdentitiesOnly=yes", "ssh -F /dev/null -i /home/u/.ssh/github_work -o IdentitiesOnly=yes -o BatchMode=yes"},
 		{"GIT_SSH program", map[string]string{"GIT_SSH": "/opt/my ssh"}, "", "'/opt/my ssh' -o BatchMode=yes"},
 		{"plain ssh", nil, "", "ssh -o BatchMode=yes"},
 	}
 	for _, c := range cases {
 		w := newWorld(c.env)
 		if c.config != "" {
-			w.fake.On(configGet, execx.Result{Stdout: []byte(c.config + "\n")})
+			w.fake.On(configGet, sshConfig("local", c.config))
 		}
 		if code, errOut := w.run(t, nil); code != term.ExitOK {
 			t.Fatalf("%s: exit %d, stderr %q", c.name, code, errOut)
 		}
-		if got := envValue(w.fetch(t), "GIT_SSH_COMMAND"); got != c.want {
-			t.Errorf("%s: GIT_SSH_COMMAND %q, want %q", c.name, got, c.want)
+		if got := realSSH(t, w.fetch(t)); got != c.want {
+			t.Errorf("%s: ssh %q, want %q", c.name, got, c.want)
 		}
 	}
 }
@@ -149,6 +178,32 @@ func TestConfigLookupFailureFetchesNothing(t *testing.T) {
 	}
 }
 
+// F7: the checkout's own config is the container's to write when a container mounts it, so a
+// repository core.sshCommand of any shape but the per-account one, or a key there that names a
+// program, is exit 1 and nothing is fetched.
+func TestARepositoryProgramFetchesNothing(t *testing.T) {
+	for name, listing := range map[string]execx.Result{
+		"proxy command": sshConfig("local", "ssh -o ProxyCommand=evil"),
+		"not ssh":       sshConfig("worktree", "sh -c evil"),
+		"helper":        {Stdout: []byte("local\x00credential.helper\nevil\x00")},
+	} {
+		w := newWorld(nil)
+		w.fake.On(configGet, listing)
+		code, errOut := w.run(t, nil)
+		if code != term.ExitFailure || !strings.HasPrefix(errOut, "git-prompt-fetch: ") {
+			t.Errorf("%s: exit %d stderr %q", name, code, errOut)
+		}
+		if w.fake.Called("git -c") {
+			t.Errorf("%s: fetched", name)
+		}
+	}
+	w := newWorld(nil)
+	w.fake.On(configGet, sshConfig("global", "ssh -o ProxyCommand=corkscrew"))
+	if code, errOut := w.run(t, nil); code != term.ExitOK {
+		t.Fatalf("the host's own ssh command refused: exit %d stderr %q", code, errOut)
+	}
+}
+
 // F5: a fetch that fails is exit 1 with git's words on stderr.
 func TestFailedFetchIsExitOne(t *testing.T) {
 	w := newWorld(nil)
@@ -167,5 +222,35 @@ func TestArgumentsAreAUsageError(t *testing.T) {
 	}
 	if len(w.fake.Calls()) != 0 {
 		t.Fatalf("ran %v", w.fake.Calls())
+	}
+}
+
+// deadlineRunner records whether the context of each command it runs has a deadline.
+type deadlineRunner struct {
+	execx.Runner
+	bounded []bool
+}
+
+func (d *deadlineRunner) Run(ctx context.Context, c execx.Cmd) (execx.Result, error) {
+	_, ok := ctx.Deadline()
+	d.bounded = append(d.bounded, ok)
+	return d.Runner.Run(ctx, c)
+}
+
+// F8: the whole run is bounded by FetchBound, so a remote that never answers cannot leave a
+// fetch running into the next one bash-git-prompt starts.
+func TestTheFetchIsBounded(t *testing.T) {
+	w := newWorld(nil)
+	d := &deadlineRunner{Runner: w.fake}
+	var errOut bytes.Buffer
+	app := App{Dir: "/work/repo", Getenv: func(string) string { return "" }, Runner: d, Stderr: &errOut}
+	if code := app.Run(context.Background(), nil); code != term.ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, errOut.String())
+	}
+	if len(d.bounded) == 0 || slices.Contains(d.bounded, false) {
+		t.Fatalf("bounded runs %v, want every command under a deadline", d.bounded)
+	}
+	if FetchBound <= 0 || FetchBound >= 5*time.Minute {
+		t.Fatalf("FetchBound %v: it must end before bash-git-prompt's next fetch (five minutes)", FetchBound)
 	}
 }

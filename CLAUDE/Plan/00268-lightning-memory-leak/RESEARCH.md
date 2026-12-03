@@ -659,6 +659,14 @@ relayed, **checked** as that seat's read):
   17:09:12Z, 176 s after the thread event and 75 s after the last event. Nothing in the window
   arrived at 17:09Z.
 
+**Re-read 2026-12-01 (checked, the same read-only method, every team on the bus host):** the
+busy team's three rooms give the same counts, shapes and times as the table above. Every room
+read reached back before 17:00:00Z, so the window is complete. Of the other teams, one had
+events in the window: at 17:05:32Z, a roster state event, a member state event and an admin
+notice in its main room, and a member state event in its questions room. It had no messages,
+and it is a different team's history, so it matters only if that team's Lightning ran in the
+same process (unchecked). Every other team had no events in the window.
+
 **Re-ranked (unchecked; an inference from the read):** H8 stays first, now with a candidate
 trigger: a thread event in the questions room together with a read-state change. H6 (thread
 activity) rises. Receipts are ephemeral and not in this history, so a receipt burst at 17:09Z

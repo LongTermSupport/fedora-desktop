@@ -105,20 +105,64 @@ func (w *world) done(local, reference string) string {
 	return w.post(local, out, err)
 }
 
-// heldFor is the hold of b's item id: why and until when; "" for an item not held or not there.
-func heldFor(b team.Batch, id string) (string, int64) {
+// unprovenIn is whether the batch b took the ping id unproven: an item marked with its forge
+// deadline and held to its next check, and no drop or bounce.
+func unprovenIn(b team.Batch, id string) bool {
 	for _, it := range b.Items {
 		if it.Pending.ID == id {
-			return it.Pending.HeldWhy, it.Pending.NotBefore
+			p := it.Pending
+			return p.ForgeUntil != 0 && p.NotBefore != 0 && b.Counts.Dropped == 0 && len(b.Bounces) == 0
 		}
 	}
-	return "", 0
+	return false
 }
 
-// SD5-r1 with Plan 00267 Task 3.2: provenance is dropped with that reason, counted with one
-// line; a transient answer (unresolved, forge-rate, an error and an outcome the forge has no
-// name for, unresolved) holds the item for a recheck after proto.ForgeRetryMinMs, with a line
-// each, and settles no own ping. A proven reference is queued, not held.
+// Plan 00267 Task 3.2 (DESIGN A row 42): a transient forge failure is no drop. The ping is
+// taken unproven, durably, with the deadline of its checks and held to the first of them; the
+// delivery loop checks it again (engine forgeHeld).
+func TestATransientForgeFailureIsTakenUnproven(t *testing.T) {
+	w := newWorld(t)
+	f := newFakeForge(map[string]forgeAnswer{ref(1): {outcome: proto.ReasonForgeRate}})
+	r, release := w.held(w.newTeam(withForge(f)))
+	id := w.done(peer, ref(1))
+	now := w.clk.WallMS()
+	release()
+	b := w.batch()
+	r.settled(t, b)
+	if len(b.Items) != 1 || b.Counts.Dropped != 0 || len(b.Bounces) != 0 {
+		t.Fatalf("batch %+v", b)
+	}
+	if p := b.Items[0].Pending; p.ID != id || p.ForgeUntil != now+proto.ForgeRetryLimitMs || p.NotBefore != now+proto.ForgeRetryEveryMs {
+		t.Errorf("pending %+v", p)
+	}
+	if why := b.Items[0].Held; why != proto.ReasonForgeRate {
+		t.Errorf("the unproven ping's held reason is %q, want %q (Plan 00267 Task 4.1)", why, proto.ReasonForgeRate)
+	}
+	if n := w.log.count("held " + id + ": its forge check gave forge-rate; it is checked again until "); n != 1 {
+		t.Errorf("the held line said %d times; log %q", n, w.log.String())
+	}
+}
+
+// Plan 00267 Task 3.2: provenance is no transient failure: it is dropped and bounced at once.
+func TestAProvenanceFailureIsBouncedAtOnce(t *testing.T) {
+	w := newWorld(t)
+	f := newFakeForge(map[string]forgeAnswer{ref(1): {outcome: proto.ReasonProvenance}})
+	r, release := w.held(w.newTeam(withForge(f)))
+	id := w.done(peer, ref(1))
+	release()
+	b := w.batch()
+	r.settled(t, b)
+	if b.Counts.DroppedBy[proto.ReasonProvenance] != 1 || len(b.Bounces) != 1 || b.Bounces[0].ID != id {
+		t.Errorf("batch %+v", b)
+	}
+	if w.log.count("held ") != 0 {
+		t.Errorf("held a provenance failure; log %q", w.log.String())
+	}
+}
+
+// SD5-r1: provenance is dropped with that reason; unresolved and forge-rate, an error and an
+// outcome the forge has no name for (unresolved) are held, each with one line. A proven
+// reference is queued.
 func TestSD5r1FailedChecksAreDropped(t *testing.T) {
 	w := newWorld(t)
 	f := newFakeForge(map[string]forgeAnswer{
@@ -133,35 +177,32 @@ func TestSD5r1FailedChecksAreDropped(t *testing.T) {
 	for i := range 6 {
 		ids = append(ids, w.done(peer, ref(i+1)))
 	}
-	now := w.clk.WallMS()
 	release()
 	b := w.batch()
-	r.poll(t)
-	if got := itemIDs(b); !slices.Equal(got, ids[1:]) {
-		t.Errorf("items %v, want %v", got, ids[1:])
+	r.settled(t, b)
+	if got := itemIDs(b); !slices.Equal(got, ids[1:]) || b.Items[4].Pending.ForgeUntil != 0 {
+		t.Errorf("items %v", got)
+	}
+	for _, id := range ids[1:5] {
+		if !slices.ContainsFunc(b.Items, func(it team.Item) bool { return it.Pending.ID == id && it.Pending.ForgeUntil != 0 }) {
+			t.Errorf("%s is not taken unproven", id)
+		}
 	}
 	if b.Counts.Dropped != 1 || w.log.count("dropped "+ids[0]+": "+proto.ReasonProvenance) != 1 {
 		t.Errorf("counts %+v; log %q", b.Counts, w.log.String())
 	}
 	for i, reason := range []string{proto.ReasonUnresolved, proto.ReasonForgeRate, proto.ReasonUnresolved, proto.ReasonUnresolved} {
-		id := ids[i+1]
-		if why, at := heldFor(b, id); why != reason || at != now+proto.ForgeRetryMinMs {
-			t.Errorf("%s: held %q until %d, want %q until %d", id, why, at, reason, now+proto.ForgeRetryMinMs)
-		}
-		if n := w.log.count("held " + id + " for a forge recheck (" + reason + ")"); n != 1 {
+		if n := w.log.count("held " + ids[i+1] + ": its forge check gave " + reason + ";"); n != 1 {
 			t.Errorf("%s: said %d times; log %q", reason, n, w.log.String())
 		}
-	}
-	if why, _ := heldFor(b, ids[5]); why != "" {
-		t.Errorf("a proven item is held %q", why)
 	}
 	if len(f.checked()) != 6 {
 		t.Errorf("checked %v", f.checked())
 	}
 }
 
-// SD5-r2 (n3d-D10): no gh login drops unresolved and says forge-login once, until a check next
-// succeeds.
+// SD5-r2 (n3d-D10): no gh login holds the ping unresolved and says forge-login once, until a
+// check next succeeds.
 func TestSD5r2NoLoginIsSaidOnce(t *testing.T) {
 	w := newWorld(t)
 	f := newFakeForge(nil)
@@ -169,26 +210,29 @@ func TestSD5r2NoLoginIsSaidOnce(t *testing.T) {
 	r := w.start(withForge(f))
 	w.batch()
 	r.poll(t)
-	next := func(n int) team.Batch {
-		w.done(peer, ref(n))
+	held := func(n int) {
+		id := w.done(peer, ref(n))
 		b := w.batch()
-		r.poll(t)
-		return b
-	}
-	for n := range 2 {
-		if b := next(n); b.Counts.Dropped != 0 || len(b.Items) != 1 || b.Items[0].Pending.HeldWhy != proto.ReasonUnresolved {
+		r.settled(t, b)
+		if !unprovenIn(b, id) {
 			t.Errorf("batch %+v", b)
 		}
 	}
-	if n := w.log.count("forge-login"); n != 1 {
+	for n := range 2 {
+		held(n)
+	}
+	if n := w.log.count("forge-login"); n != 1 || w.log.count("dropped ") != 0 {
 		t.Errorf("forge-login said %d times; log %q", n, w.log.String())
 	}
 	f.answerAll(forgeAnswer{})
-	if b := next(2); len(b.Items) != 1 {
+	id := w.done(peer, ref(2))
+	if b := w.batch(); len(b.Items) != 1 || b.Items[0].Pending.ID != id || b.Items[0].Pending.ForgeUntil != 0 {
 		t.Errorf("a proven ping: %+v", b)
+	} else {
+		r.settled(t, b)
 	}
 	f.answerAll(forgeAnswer{err: team.ErrForgeLogin})
-	next(3)
+	held(3)
 	if n := w.log.count("forge-login"); n != 2 {
 		t.Errorf("forge-login said %d times after a success; log %q", n, w.log.String())
 	}
@@ -220,8 +264,7 @@ func TestSD5r3UncheckedPings(t *testing.T) {
 }
 
 // SD5-r4 / SD5-r6 (n3d-D29): ten referenced pings against a forge that never answers are
-// persisted once 30 s of fake time pass, all held unresolved (Plan 00267 Task 3.2); at most 8
-// checks ran at once.
+// persisted once 30 s of fake time pass, all held unresolved; at most 8 checks ran at once.
 func TestSD5r4AHungForgeCostsOneBudget(t *testing.T) {
 	w := newWorld(t)
 	f := newFakeForge(nil)
@@ -246,7 +289,7 @@ func TestSD5r4AHungForgeCostsOneBudget(t *testing.T) {
 	w.clk.Advance(forgeBudget)
 	b := w.batch()
 	r.poll(t)
-	if len(b.Items) != 10 || b.Counts.Dropped != 0 || w.log.count("(unresolved)") != 10 {
+	if len(b.Items) != 10 || b.Counts.Dropped != 0 || w.log.count("gave unresolved;") != 10 {
 		t.Errorf("batch %+v; log %q", b, w.log.String())
 	}
 	if n := f.mostAtOnce(); n != forgeParallel {
@@ -255,7 +298,7 @@ func TestSD5r4AHungForgeCostsOneBudget(t *testing.T) {
 }
 
 // SD5-r5 (n3d-D12): Refetch of a restored ping runs the check and returns a drop when it fails;
-// with no forge every referenced ping is held unresolved for a recheck (Plan 00267 Task 3.2).
+// with no forge every referenced ping is dropped unresolved.
 func TestSD5r5RefetchRunsTheCheck(t *testing.T) {
 	w := newWorld(t)
 	f := newFakeForge(map[string]forgeAnswer{ref(1): {outcome: proto.ReasonProvenance}})
@@ -273,8 +316,22 @@ func TestSD5r5RefetchRunsTheCheck(t *testing.T) {
 	}
 	v, err = w.newTeam().Refetch(t.Context(), proto.PurposeMain, good)
 	check(t, err)
-	if v.Outcome != proto.Deliver || v.HeldWhy != proto.ReasonUnresolved || v.NotBefore != w.clk.WallMS()+proto.ForgeRetryMinMs {
+	if v.Outcome != proto.Drop || v.Reason != proto.ReasonUnresolved {
 		t.Errorf("no forge: %+v", v)
+	}
+}
+
+// Plan 00267 Task 3.2: Refetch judges an item pending already took, read again, so staleness
+// never drops it: past its age limit it is delivered marked late.
+func TestARefetchedItemPastItsAgeIsDeliveredLate(t *testing.T) {
+	w := newWorld(t)
+	tm := w.newTeam(withForge(newFakeForge(nil)))
+	id := w.done(peer, ref(1))
+	w.clk.StepWall((w.roster.Limits.HumanMaxAgeS + 1) * 1000)
+	v, err := tm.Refetch(t.Context(), proto.PurposeMain, id)
+	check(t, err)
+	if v.Outcome != proto.Deliver || !v.Late {
+		t.Errorf("refetched past its age: %+v", v)
 	}
 }
 
@@ -321,8 +378,7 @@ func TestSD5r7EachCheckIsBoundByTheBudget(t *testing.T) {
 }
 
 // SD5-r8 (n3d-D31): a sender spends at most proto.ForgeChecksPerSender uncached checks per
-// receive window; past it the ping is held forge-rate (n3d-D34, Plan 00267 Task 3.2) and no
-// request is made. Another
+// receive window; past it the ping is held forge-rate (n3d-D34) and no request is made. Another
 // sender keeps its own budget, and the window restores it.
 func TestSD5r8ASendersChecksAreBudgeted(t *testing.T) {
 	w := newWorld(t)
@@ -336,7 +392,7 @@ func TestSD5r8ASendersChecksAreBudgeted(t *testing.T) {
 	release()
 	b := w.batch()
 	r.poll(t)
-	if len(b.Items) != over+1 || b.Counts.Dropped != 0 || w.log.count("(forge-rate)") != 2 {
+	if len(b.Items) != over+1 || b.Counts.Dropped != 0 || w.log.count("gave forge-rate;") != 2 {
 		t.Errorf("items %d, dropped %d; log %q", len(b.Items), b.Counts.Dropped, w.log.String())
 	}
 	if n := len(f.checked()); n != over-1 {
@@ -345,7 +401,7 @@ func TestSD5r8ASendersChecksAreBudgeted(t *testing.T) {
 	w.clk.Advance(time.Duration(proto.ReceiveWindowMs) * time.Millisecond)
 	w.done(peer, ref(over+1))
 	if b := w.batch(); len(b.Items) != 1 {
-		t.Errorf("after the window: items %d, dropped %d", len(b.Items), b.Counts.Dropped)
+		t.Errorf("after the window: items %d, dropped %d; log %q", len(b.Items), b.Counts.Dropped, w.log.String())
 	}
 }
 
@@ -401,7 +457,7 @@ func TestSD5r10AMergedCheckIsChargedToASenderWithBudget(t *testing.T) {
 }
 
 // SD5-r11 (n3d-D34): a group none of whose senders has budget left is answered forge-rate, with
-// no request, and held for a recheck (Plan 00267 Task 3.2).
+// no request, and held.
 func TestSD5r11AGroupWithNoBudgetIsForgeRate(t *testing.T) {
 	w := newWorld(t)
 	f := newFakeForge(nil)
@@ -411,7 +467,7 @@ func TestSD5r11AGroupWithNoBudgetIsForgeRate(t *testing.T) {
 	release()
 	b := w.batch()
 	r.poll(t)
-	if len(b.Items) != 2 || b.Counts.Dropped != 0 || w.log.count("(forge-rate)") != 2 {
+	if len(b.Items) != 2 || b.Counts.Dropped != 0 || w.log.count("gave forge-rate;") != 2 {
 		t.Errorf("items %d, dropped %d; log %q", len(b.Items), b.Counts.Dropped, w.log.String())
 	}
 	if calls := f.checked(); len(calls) != 0 {
@@ -433,55 +489,11 @@ func TestSD5r12ACheckWithNoRequestIsNotAnAnswer(t *testing.T) {
 		w.batch()
 		r.poll(t)
 	}
-	if n := w.log.count("(forge-rate)"); n != 1 {
+	if n := w.log.count("gave forge-rate;"); n != 1 {
 		t.Errorf("the budget's refusal said %d times; log %q", n, w.log.String())
 	}
 	if n := w.log.count("forge-login"); n != 1 {
 		t.Errorf("forge-login said %d times; log %q", n, w.log.String())
-	}
-}
-
-// Plan 00267 Task 3.2: a transient answer past the item's deadline drops it with the forge's
-// reason, as before; here a replayed ping past the hold horizon, delivered late if proven.
-func TestAForgeHoldPastItsDeadlineDrops(t *testing.T) {
-	w := newWorld(t)
-	f := newFakeForge(map[string]forgeAnswer{ref(1): {outcome: proto.ReasonForgeRate}})
-	tm := w.newTeam(withForge(f))
-	late, proven := w.done(peer, ref(1)), w.done(peer, ref(2))
-	w.clk.Advance(time.Duration(proto.HoldHorizonMs) * time.Millisecond)
-	v, err := tm.Refetch(t.Context(), proto.PurposeMain, late)
-	check(t, err)
-	if v.Outcome != proto.Drop || v.Reason != proto.ReasonForgeRate {
-		t.Errorf("past the deadline: %+v", v)
-	}
-	v, err = tm.Refetch(t.Context(), proto.PurposeMain, proven)
-	check(t, err)
-	if v.Outcome != proto.Deliver || !v.Late || v.HeldWhy != "" {
-		t.Errorf("a proven item rechecked late: %+v", v)
-	}
-}
-
-// Plan 00267 Task 3.2: the delivery budget never hides a forge hold: a later budget slot moves
-// the recheck later, and the item stays held for the forge.
-func TestTheBudgetKeepsAForgeHold(t *testing.T) {
-	w := newWorld(t)
-	f := newFakeForge(nil)
-	f.answerAll(forgeAnswer{outcome: proto.ReasonUnresolved})
-	r, release := w.held(w.newTeam(withForge(f)))
-	n := int(w.roster.Limits.DeliverPerSender) + 1
-	ids := make([]string, 0, n)
-	for i := range n {
-		ids = append(ids, w.done(peer, ref(i)))
-	}
-	release()
-	b := w.batch()
-	r.poll(t)
-	last := ids[n-1]
-	why, at := heldFor(b, last)
-	// The sender's forge checks past proto.ForgeChecksPerSender answer forge-rate, in an order
-	// the checks' goroutines choose: either transient answer holds.
-	if !proto.ForgeHeld(why) || at <= w.clk.WallMS()+proto.ForgeRetryMinMs {
-		t.Errorf("the item past the budget: held %q until %d; batch %+v", why, at, b.HeldBack)
 	}
 }
 

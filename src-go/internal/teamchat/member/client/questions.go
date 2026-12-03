@@ -2,9 +2,11 @@ package client
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/stdinread"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/cli"
@@ -17,9 +19,15 @@ import (
 
 const (
 	flagSkeleton = "skeleton"
+	// flagAllOpen is status's --all-open (Plan 00267 C5).
+	flagAllOpen = "all-open"
 	// bumpMinAgeS is bump's --min-age default: a question waiting less than an hour is not bumped,
 	// so a Stop handler that bumps cannot spam the owner (DESIGN-questions-v2 2.7).
 	bumpMinAgeS = 3600
+	// closeNoteWait is how long close waits for its optional note on a stdin that is not a
+	// terminal before it closes with none (Plan 00265 R32): under stdinread.NoticeAfter, so a
+	// silent stdin gets no waiting notice, only the one line saying no note came.
+	closeNoteWait = 900 * time.Millisecond
 )
 
 const (
@@ -28,9 +36,10 @@ const (
 )
 
 // skeletonText is A 10.2's question form, which ask-human --skeleton prints: the headline line,
-// then the sections, each placeholder to be replaced.
+// then the sections, each placeholder to be replaced. Context's says the room renders markdown
+// (Plan 00265 R33), so a question is not sent as one plain wall of text.
 const skeletonText = `<headline: the question in one line>
-Context: <what the humans need to know to answer>
+Context: <what the humans need to know to answer; the questions room renders markdown, so use short bullets and **bold**>
 Question: <the question itself>
 Why a human: <one of decision, physical, credential, preference> <why no agent can settle it>
 Options:
@@ -79,13 +88,30 @@ func questionsArgs(e cli.Env, inv cli.Invocation, op string, clk stdinread.Clock
 		if term.FileIsTerminal(e.Stdin) {
 			return a, readStdinText{}, nil
 		}
-		text, err := readCapped(e, inv, clk, proto.MaxThreadBody)
+		text, err := readNote(e, inv, clk)
 		if err == nil && text.text != nil && *text.text == "" {
 			text = readStdinText{}
 		}
 		return a, text, err
 	}
 	return bumpArgs(inv)
+}
+
+// readNote is close's optional note: readCapped's text with the thread cap, where a stdin silent
+// for closeNoteWait is no note, said in one stderr line (Plan 00265 R32), not a 64.
+func readNote(e cli.Env, inv cli.Invocation, clk stdinread.Clock) (readStdinText, error) {
+	data, err := readStdinWithin(e, inv, clk, exits.MaxMeasured+1, closeNoteWait)
+	if none, ok := errors.AsType[*stdinread.NoInputError](err); ok {
+		line := "teamchat close: no note arrived on stdin within " + strconv.FormatFloat(none.After.Seconds(), 'g', -1, 64) + " s, so the question closes with none\n"
+		if _, werr := io.WriteString(e.Stderr, line); werr != nil {
+			return readStdinText{}, exits.New(exits.CodeInternal, inv.Team, msgInternal, exits.Words("write its stderr"))
+		}
+		return readStdinText{}, nil
+	}
+	if err != nil {
+		return readStdinText{}, err
+	}
+	return cappedText(inv, data, proto.MaxThreadBody)
 }
 
 const msgRemindAfter exits.Template = "--remind-after takes a whole number of seconds"
@@ -144,3 +170,24 @@ func unretitled(line []byte) (int64, bool) {
 	}
 	return *q.N, true
 }
+
+// msgDroppedBoth refuses dropped's two forms together.
+const msgDroppedBoth exits.Template = "dropped takes --since or --redeliver, not both; teamchat help dropped shows its forms"
+
+// droppedArgs are dropped's: --since, a whole number of seconds of 1 or more, or --redeliver.
+func droppedArgs(inv cli.Invocation) (wire.DroppedArgs, error) {
+	a := wire.DroppedArgs{Team: inv.Team, Redeliver: optionalFlag(inv, "redeliver")}
+	if inv.Has("since") {
+		if a.Redeliver != nil {
+			return wire.DroppedArgs{}, exits.New(exits.CodeUsage, inv.Team, msgDroppedBoth)
+		}
+		s, ok := count(inv, "since", 0)
+		if !ok {
+			return wire.DroppedArgs{}, exits.New(exits.CodeUsage, inv.Team, msgDroppedSince)
+		}
+		a.SinceS = &s
+	}
+	return a, nil
+}
+
+const msgDroppedSince exits.Template = "dropped --since takes a whole number of seconds, 1 or more"

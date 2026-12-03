@@ -15,6 +15,27 @@ the index, not the record.
 
 ---
 
+## 1.40.0 — every play run meets the checkout gate (Plan 00265 R78)
+
+A single play (`./run.bash <play>.yml`, or the play file through its shebang),
+`--optional-only` and an install's main playbook (after its pull, before the SSH agent goes)
+now run `checkout-gate` too, as `--changed` and `--rerun` do. `--force` is accepted with any of
+them; put it before a playbook path, because words after the path go to Ansible. The refusal
+repeats the command line run.bash was given, with `--force` first. Not gated: the self-update
+cycle's plays (`RUN_BASH_ANSIBLE_PLAYBOOK`; its clone is a signed release that
+`helpers/self_update/update.py` judges, behind the branch tip by design) and `--consumer`,
+whose `git pull --ff-only` refuses a dirty or diverged checkout. A single play shares
+`--changed`'s preflight (`play_preflight`).
+
+## 1.39.0 — `--changed` and `--rerun` refuse a checkout the remote does not hold (Plan 00265 R78)
+
+Before running plays, `--changed` and `--rerun` run the Go `checkout-gate`: after a fetch,
+a checkout with uncommitted changes, or a branch with no upstream, behind, ahead of or
+diverged from it, or a failed fetch, is refused, naming each cause and its fix. `--force`
+runs anyway and says what it overrode; given without `--changed` or `--rerun` it is refused.
+This replaces the warning about uncommitted changes. `--rerun` is gated before its menu, so a
+pick is never thrown away; `--changed` only when it has plays to run.
+
 ## 1.38.1 — the plays with no ledger record are told apart, and listed compactly (issue #323)
 
 A file a package owns no longer counts as a sign that a play ran unless `rpm -V` reports its

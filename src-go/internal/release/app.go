@@ -207,6 +207,10 @@ func (a App) notes(ctx context.Context, p *term.Printer, flags map[string]string
 // OSFiles is Files over a directory on disk. Reads and writes stay under it.
 type OSFiles struct{ Root string }
 
+// maxReadBytes bounds a file the release reads from the checkout (the changelog): far past any
+// changelog, and a fixed cost however large a file is planted.
+const maxReadBytes = 16 << 20
+
 // Read implements Files; a file that is not there is present=false, any other failure an error.
 func (f OSFiles) Read(path string) (string, bool, error) {
 	rel, err := filepath.Rel(f.Root, path)
@@ -217,7 +221,7 @@ func (f OSFiles) Read(path string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	data, readErr := root.ReadFile(rel)
+	data, readErr := fsx.ReadRegularIn(root, rel, maxReadBytes)
 	closeErr := root.Close()
 	if errors.Is(readErr, fs.ErrNotExist) {
 		return "", false, closeErr

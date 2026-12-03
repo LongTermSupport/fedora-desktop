@@ -55,7 +55,7 @@ result=$(load_preference 2>/dev/null || echo "")
 # ruleid: bash-error-hiding-pipe-echo
 some_cmd with args || echo "command WITH arguments"
 
-# ruleid: bash-error-hiding-pipe-echo
+# ruleid: bash-error-hiding-pipe-echo, ccy-host-git-unhardened
 tracked_files=$(git ls-files "$ccy_dir" 2>/dev/null || echo "")
 
 # ruleid: bash-error-hiding-pipe-echo
@@ -342,7 +342,7 @@ probe="$(container_cmd run --rm "${CCY_LIMIT_ARGS[@]}" --entrypoint claude "$1" 
 podman ps --filter label=ccy=true --format '{{.Names}}'
 
 # ok: ccy-container-default-pids-limit
-podman-compose up -d
+podman-compose ps
 
 # ok: ccy-container-default-pids-limit
 echo "podman run --rm --network $NET alpine wget -q -O- http://example.com"
@@ -741,3 +741,261 @@ msg="$(plan_ansible_adhoc localhost -m ansible.builtin.debug -a "$args")"
 plan_ansible_adhoc localhost -m ansible.builtin.copy -a "$args" || return 1
 # ok: plan-ansible-adhoc-stdout-parsed
 plan_ansible_adhoc localhost -m ansible.builtin.copy -a "$args" 2>&1 | tee "$log"
+
+# --- ccy-host-applies-checkout-config ---
+fixture_mounts() {
+    local mounts_file
+    # ruleid: ccy-host-applies-checkout-config, ccy-host-checkout-path-by-name
+    mounts_file=".claude/ccy/mounts"
+    mapfile -t lines <"$mounts_file"
+    # ok: ccy-host-applies-checkout-config
+    # a comment naming .claude/ccy/mounts is not code
+    # ok: ccy-host-applies-checkout-config
+    PROJECT_MOUNTS=$(ccy-teams internal project-mounts)
+}
+
+fixture_last_launch() {
+    # ruleid: ccy-host-applies-checkout-config, ccy-host-checkout-path-by-name
+    cat >.claude/ccy/.last-launch.conf <<<"LAST_NETWORK=\"x\""
+    # ruleid: ccy-host-applies-checkout-config
+    local config_file="$1/.last-launch.conf"
+    # ok: ccy-host-applies-checkout-config
+    echo "  ✗ .claude/ccy/.last-launch.conf  (contains token names)" >&2
+    # ok: ccy-host-applies-checkout-config
+    printf '%s\n' "$_name" >"$HOME/.claude/.last-launch.conf"
+    # ok: ccy-host-applies-checkout-config
+    saved=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$PWD" "$mode")
+}
+
+# ruleid: ccy-host-applies-checkout-config
+fixture_compose_unpinned() {
+    while true; do
+        # ruleid: ccy-compose-files-unpinned
+        if "$@" up -d; then
+            return 0
+        fi
+    done
+}
+
+# ruleid: ccy-host-applies-checkout-config
+fixture_compose_variable() {
+    echo "Run '$compose_cmd up -d' when ready"
+    # ruleid: ccy-compose-files-unpinned
+    $compose_cmd up -d
+}
+
+# ruleid: ccy-host-applies-checkout-config
+fixture_compose_podman_subcommand() {
+    # ruleid: ccy-compose-files-unpinned
+    podman compose up -d
+}
+
+# ruleid: ccy-host-applies-checkout-config
+fixture_compose_options_before_verb() {
+    # ruleid: ccy-compose-files-unpinned
+    docker compose -f compose.yaml --project-name proj up -d
+}
+
+# ok: ccy-host-applies-checkout-config
+fixture_compose_pinned() {
+    local restore_start=false
+    ccy-teams internal checkout-pin compose "$restore_start" || return 1
+    # ruleid: ccy-compose-files-unpinned
+    if "$@" up -d; then
+        return 0
+    fi
+}
+
+# ok: ccy-host-applies-checkout-config
+fixture_compose_words() {
+    echo "Run '$compose_cmd up -d' manually when ready"
+    printf '%s\n' "Then run: podman-compose up -d"
+    ccy_compose_up podman-compose podman-compose
+    podman-compose ps -q
+    podman compose -f compose.yaml ps
+}
+
+# --- ccy-host-git-unhardened ---
+fixture_git_unhardened() {
+    local tracked
+    # ruleid: ccy-host-git-unhardened
+    if ! tracked=$(git ls-files "$ccy_dir" 2>&1); then
+        return 1
+    fi
+    # ruleid: ccy-host-git-unhardened
+    if git check-ignore -q "$file"; then
+        return 0
+    fi
+    # ruleid: ccy-host-git-unhardened
+    git -c core.fsmonitor=false status --porcelain
+    # ruleid: ccy-host-git-unhardened
+    tracked=$(git -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
+    # ruleid: ccy-host-git-unhardened
+    tracked=$(git --git-dir="$PWD/.git/." -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
+    # ruleid: ccy-host-git-unhardened
+    tracked=$(git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
+    # ok: ccy-host-git-unhardened
+    tracked=$(GIT_COMMON_DIR="$PWD/.git/." git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files "$ccy_dir" 2>&1)
+    # ruleid: ccy-host-git-unhardened
+    GIT_DIR="$repo/.git" GIT_WORK_TREE="$repo" git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$repo" ls-files -z
+    # ok: ccy-host-git-unhardened
+    GIT_DIR="$repo/.git" GIT_COMMON_DIR="$repo/.git/." GIT_WORK_TREE="$repo" git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$repo" ls-files -z
+    # ruleid: ccy-host-git-unhardened
+    LANG=C git status --porcelain
+    # ok: ccy-host-git-unhardened
+    url=$(git -C "$repo_path" config --get remote.origin.url 2>&1)
+    # ok: ccy-host-git-unhardened
+    if probe=$(LC_ALL=C git -C "$project" rev-parse --git-dir 2>&1); then
+        first=$(git -C "$repo_path" remote 2>&1)
+    fi
+    # ok: ccy-host-git-unhardened
+    print_error "Not in a git repository root directory (git status will not work)"
+    # ok: ccy-host-git-unhardened
+    local filter_cmd="git filter-repo --invert-paths"
+    # ok: ccy-host-git-unhardened
+    echo "  The agent is mounted; git inside signs with every key it holds."
+}
+
+# --- tmux-command-word-unescaped ---
+fixture_tmux_command_word() {
+    # ruleid: tmux-command-word-unescaped
+    tmux -L "$CCY_TMUX_SOCKET" "$@"
+    # ruleid: tmux-command-word-unescaped
+    exec tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=$name"
+    # ruleid: tmux-command-word-unescaped
+    systemd-run --user --scope --unit "ccy-tmux-$$" -- env -u CCY_PIDS_LIMIT tmux -L "$CCY_TMUX_SOCKET" \
+        new-session -d -s "$name" -c "$dir" -- bash -c "$trampoline" ccy-tmux "$launcher" "$@" \; \
+        set-hook -g client-attached "$(ccy_tmux_single_attach_hook)"
+    # ruleid: tmux-command-word-unescaped
+    tmux display-message -p -t "$TMUX_PANE" '#S'
+    # ruleid: tmux-command-word-unescaped
+    if out=$(tmux -S "$sock" send-keys -t "=${name}:" -l "${text}"); then
+        :
+    fi
+    # ok: tmux-command-word-unescaped
+    systemd-run --user --scope --unit "ccy-tmux-$$" -- env -u CCY_PIDS_LIMIT tmux -L "$CCY_TMUX_SOCKET" \
+        new-session -d -s "${name/%;/\\;}" -c "${dir/%;/\\;}" -- bash -c "${trampoline/%;/\\;}" ccy-tmux "${launcher/%;/\\;}" "${@/%;/\\;}" \; \
+        set-hook -g client-attached "${hook/%;/\\;}"
+    # ok: tmux-command-word-unescaped
+    tmux -L "$CCY_TMUX_SOCKET" "${@/%;/\\;}"
+    # ok: tmux-command-word-unescaped
+    exec tmux -L "$CCY_TMUX_SOCKET" attach-session -t "=${name/%;/\\;}"
+    # ok: tmux-command-word-unescaped
+    tmux display-message -p -t "${TMUX_PANE/%;/\\;}" "#{?#{==:#{pane_pid},$$},#S,}"
+    for key in "$@"; do
+        # ruleid: tmux-command-word-unescaped
+        if [ "${key#t:}" != "$key" ]; then tmux -S "$sock" send-keys -t p -l -- "${key#t:}"; fi
+    done
+    # ok: tmux-command-word-unescaped
+    tmux -L "$CCY_TMUX_SOCKET" kill-server # tmux -t "$x"
+    # ok: tmux-command-word-unescaped
+    printf "if-shell 'test \$(tmux -L %s list-clients -t =#{q:session_name} | wc -l) -gt 1'" "$socket"
+    # ok: tmux-command-word-unescaped
+    echo "tmux session '$name': F12 then Detach leaves it running." >&2
+    # ok: tmux-command-word-unescaped
+    ccy_tmux attach-session -t "=$name"
+}
+
+# --- ccy-host-checkout-path-by-name ---
+fixture_checkout_path_by_name() {
+    # ruleid: ccy-host-checkout-path-by-name
+    rm -rf .claude/ccy/sessions
+    # ruleid: ccy-host-checkout-path-by-name
+    session_count=$(find .claude/ccy/sessions -mindepth 1 -maxdepth 1 -type d | wc -l)
+    # ruleid: ccy-host-checkout-path-by-name
+    [ -f ".claude/ccy/config.json" ] && rm -f .claude/ccy/config.json
+    # ruleid: ccy-host-checkout-path-by-name
+    local allowed_file=".claude/ccy/allowed-hostnames"
+    # ruleid: ccy-host-checkout-path-by-name
+    local state_dir="$PWD/.claude"
+    # ruleid: ccy-host-checkout-path-by-name
+    ccy_lifecycle_check_supervisor "${PWD}/.claude/ccy/claude-supervise.py"
+    # ruleid: ccy-host-checkout-path-by-name
+    custom_dockerfile "$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+    # ruleid: ccy-host-checkout-path-by-name
+    n=${#list[@]}; cp "$template" "$dir/.claude/ccy/Dockerfile"
+    # ruleid: ccy-host-checkout-path-by-name
+    printf '%s\n' "$line" >".claude/ccy/allowed-hostnames"
+    # ruleid: ccy-host-checkout-path-by-name
+    done | awk -v root="$PWD/" '{ print }'
+    # ok: ccy-host-checkout-path-by-name
+    "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" remove-tree .claude/ccy/sessions
+    # ok: ccy-host-checkout-path-by-name
+    "$SCRIPT_DIR/claude-yolo" --checkout-files "$PWD" gitignore
+    # ok: ccy-host-checkout-path-by-name
+    if [ -d ".claude/ccy/sessions" ] && [ -z "$x" ]; then :; fi
+    # ok: ccy-host-checkout-path-by-name
+    if [[ ! -f .claude/ccy/Dockerfile ]] || [ -L "$PWD/.claude" ]; then :; fi
+    # ok: ccy-host-checkout-path-by-name
+    [[ "$path" == *"/.claude/ccy" ]] && :
+    # ok: ccy-host-checkout-path-by-name
+    GIT_COMMON_DIR="$PWD/.git/." git --git-dir="$PWD/.git/." --work-tree="$PWD" -c core.fsmonitor=false -c core.hooksPath=/dev/null ls-files .claude/ccy
+    # ok: ccy-host-checkout-path-by-name
+    echo "  Kept .claude/ccy/ — $rmdir_result" >&2
+    # ok: ccy-host-checkout-path-by-name
+    rmdir_result=x && echo "✓ Removed .claude/ccy/config.json"
+    # ok: ccy-host-checkout-path-by-name
+    printf '%s\n' "" "This project has CCY disabled via:" \
+        "  .claude/ccy/allowed-hostnames  (contains 'never')" >&2
+    # ok: ccy-host-checkout-path-by-name
+    printf '%s/.claude/ccy/projects/-workspace\n' "$dir"
+    # ok: ccy-host-checkout-path-by-name
+    printf 'no supervisor (%s; see above).\n' "$PWD/.claude/ccy/claude-supervise.py" >&2
+    # ruleid: ccy-host-checkout-path-by-name
+    printf '%s\n' never | tee -a "$PWD/.claude/ccy/allowed-hostnames"
+    # ok: ccy-host-checkout-path-by-name
+    exec "$script_path" "Read .claude/ccy/Dockerfile - it has instructions for you."
+    # ok: ccy-host-checkout-path-by-name
+    wrapper="python3 /workspace/.claude/ccy/claude-supervise.py --arm --"
+    # ok: ccy-host-checkout-path-by-name
+    mounts+=(-v "$copy:/workspace/.claude/ccy/ccy.env.local:ro")
+    # ok: ccy-host-checkout-path-by-name
+    approve="ccy-teams approve dockerfile $PWD"
+    # ruleid: ccy-host-checkout-path-by-name
+    echo "${dir}/.claude/ccy"
+    # ruleid: ccy-host-checkout-path-by-name
+    printf '%s\n' "${arg_path}/.claude/ccy/projects"
+    # ok: ccy-host-checkout-path-by-name
+    echo "Session path: ${dir}/.claude/ccy"
+    # a comment naming .claude/ccy/sessions and "$PWD/.claude" is not code
+    cat <<PROMPT
+mkdir -p .claude/ccy
+PROMPT
+}
+
+# --- ccy-compose-files-unpinned ---
+fixture_compose_files_pinned() {
+    local private pinned=()
+    private=$(mktemp -d) || return 1
+    # ok: ccy-compose-files-unpinned
+    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d; then
+        return 0
+    fi
+    # ok: ccy-compose-files-unpinned
+    ccy_compose_answer "Start the services ($COMPOSE_CMD up -d) [y/N] " N
+    # ok: ccy-compose-files-unpinned
+    echo "Run 'podman-compose up -d' manually when ready"
+    # ok: ccy-compose-files-unpinned
+    $CCY_COMPOSE_CMD down
+    # ruleid: ccy-compose-files-unpinned
+    out=$(podman-compose --env-file .env up -d)
+}
+
+# Review 3, item 3: "${pinned[@]}" counts only when compose-files wrote it on that line, and a
+# compose file, project directory or .env named from the checkout beside it is red.
+fixture_compose_files_pinned_elsewhere() {
+    local private pinned=()
+    pinned=(--profile web)
+    # ruleid: ccy-compose-files-unpinned
+    "$@" "${pinned[@]}" up -d
+    # ruleid: ccy-compose-files-unpinned
+    mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d
+    # ruleid: ccy-compose-files-unpinned
+    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" -f "$PWD/compose.yml" "${pinned[@]}" up -d; then
+        return 0
+    fi
+    # ruleid: ccy-compose-files-unpinned
+    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" --project-directory . up -d; then
+        return 0
+    fi
+}

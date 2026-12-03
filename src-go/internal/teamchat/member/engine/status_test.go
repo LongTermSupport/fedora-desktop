@@ -545,7 +545,7 @@ func TestSameStateComparesTheSyncTime(t *testing.T) {
 	}
 }
 
-// Plan 00282 Task 2.10: what pingbus `config check` named, `status` names in the team's record.
+// Plan 00282 Task 2.10: what the retired v1 config check named, `status` names in the team's record.
 func teamRecordOf(t *testing.T, out *recorder, id paths.TeamID) records.Team {
 	t.Helper()
 	for _, r := range out.recs {

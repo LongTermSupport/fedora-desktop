@@ -4,7 +4,8 @@
 // that leads out) is refused instead of opened. A test holds the full path of what it made more
 // often than a relative name, so a name may also be a full path under the directory.
 //
-// Read, Find and Try read only a regular file: anything else is refused before it is opened.
+// Read, Find and Try read only a regular file: anything else is refused before it is opened, and
+// one put there after that check is refused once opened without waiting.
 // The helpers end the test on a failure, except Try. They hand back an open file for the caller to close:
 // the caller already says when, and some tests hand the file to code that closes it.
 package testfiles
@@ -15,7 +16,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // Read is the content of name beneath dir.
@@ -83,17 +87,35 @@ func readIn(dir, name string) ([]byte, error) {
 }
 
 // readRegular is the content of name beneath root when it is a regular file (a link to one is
-// followed); anything else is refused before it is opened, as a named pipe would block the read.
-func readRegular(root *os.Root, name string) ([]byte, error) {
-	info, err := root.Stat(name)
+// followed); anything else is refused before it is opened, as opening a named pipe wakes its
+// writer. The open is still O_NONBLOCK and the open file checked again, as a named pipe put
+// there after the first check would block the read (project_root_read_blocks).
+func readRegular(root *os.Root, name string) (data []byte, err error) {
+	named, err := root.Stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !named.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", filepath.Join(root.Name(), name))
+	}
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	info, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s: not a regular file", filepath.Join(root.Name(), name))
 	}
-	return root.ReadFile(name)
+	return fsx.ReadUpTo(f, filepath.Join(root.Name(), name), maxRead)
 }
+
+// maxRead is the most a test reads of one file: far above any file a test makes, and a bound,
+// so a runaway writer under test fails the test instead of exhausting memory.
+const maxRead = 256 << 20
 
 func openIn(dir, name string, flag int, perm fs.FileMode) (*os.File, error) {
 	root, err := os.OpenRoot(dir)

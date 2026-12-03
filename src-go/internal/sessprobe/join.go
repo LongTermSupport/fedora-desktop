@@ -215,6 +215,43 @@ func SessionContainers(panes []tmuxccy.Pane, procs []Proc) []Owner {
 	return owners
 }
 
+// SessionLaunchers is the set of sessions in panes whose process tree runs the ccy launcher: a
+// process whose program, or the script its interpreter runs, is named claude-yolo (the front,
+// or claude-yolo.bash). A ccy session with no container but its launcher is at ccy's startup
+// prompts; one with neither has stopped (Plan 00265 R86).
+func SessionLaunchers(panes []tmuxccy.Pane, procs []Proc) map[string]bool {
+	sessionOf := make(map[int]string, len(panes))
+	for _, p := range panes {
+		sessionOf[p.PID] = p.Session
+	}
+	parent := make(map[int]int, len(procs))
+	for _, p := range procs {
+		parent[p.PID] = p.PPID
+	}
+	found := map[string]bool{}
+	for _, p := range procs {
+		if !isLauncher(p.Args) {
+			continue
+		}
+		if session, ok := climb(p.PID, parent, sessionOf, maxClientHops); ok {
+			found[session] = true
+		}
+	}
+	return found
+}
+
+// isLauncher reports whether a command line runs the ccy launcher: its program, or the first
+// word after it (the script an interpreter runs), is a file named claude-yolo or claude-yolo.bash.
+func isLauncher(args string) bool {
+	fields := strings.Fields(args)
+	for _, f := range fields[:min(len(fields), 2)] {
+		if base := path.Base(f); base == "claude-yolo" || base == "claude-yolo.bash" {
+			return true
+		}
+	}
+	return false
+}
+
 // Root is a process at the top of a session's tree: its pane, or its container's first process.
 type Root struct {
 	Session string

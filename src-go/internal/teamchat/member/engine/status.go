@@ -224,6 +224,8 @@ type teamView struct {
 	unsent    int64
 	// presence is each roster agent's presence as the homeserver answered status (A 6.6).
 	presence map[string]string
+	// kits is each member's highest kit seen since the link started (Plan 00267 C7).
+	kits map[string]int64
 }
 
 // The presence a member record shows beside the three Matrix names: none recorded, or the read
@@ -290,6 +292,9 @@ func (e *Engine) status(ctx context.Context, only *paths.TeamID, out RecordWrite
 	var recs []records.Record
 	for _, v := range views {
 		v.presence = e.presences(ctx, v)
+		if v.tm != nil {
+			v.kits = v.tm.Kits()
+		}
 		recs = append(recs, teamRecords(v, e.cfg.Delivery)...)
 	}
 	for _, id := range refused {
@@ -390,7 +395,7 @@ func teamRecords(v teamView, delivery string) []records.Record {
 	return append(out, queuedRecords(v.id, v.sending, n)...)
 }
 
-// teamProblems are the faults pingbus `config check` named, as status shows them: a bad bundle
+// teamProblems are the faults the retired v1 config check named, as status shows them: a bad bundle
 // (seat.json or its token missing, unreadable or malformed, which stops the team) and no gh login
 // for the forge checks. Each carries the next step.
 func teamProblems(v teamView) []records.TeamProblem {
@@ -435,7 +440,11 @@ func memberRecords(v teamView, roster proto.Roster, server string) []records.Rec
 		if !found {
 			p = presenceUnknown
 		}
-		out = append(out, records.Member{Team: v.id, Handle: hd.String(), Role: roster.Members[id].Role, Present: p == presenceOnline, Presence: p})
+		m := records.Member{Team: v.id, Handle: hd.String(), Role: roster.Members[id].Role, Present: p == presenceOnline, Presence: p}
+		if kit, seen := v.kits[id]; seen {
+			m.Kit = &kit
+		}
+		out = append(out, m)
 	}
 	rooms := []records.Room{
 		{Team: v.id, Purpose: proto.PurposeMain, State: roomJoined},

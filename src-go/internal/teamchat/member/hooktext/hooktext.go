@@ -33,26 +33,28 @@ const (
 	tmplTeam              template = "team {}: you are {}, the {} (coordinator: {})."
 	tmplTeamNoCoordinator template = "team {}: you are {}, the {}; the team has no coordinator now."
 	tmplTeamNotKnown      template = "team {}: you are {}; your role and the team's coordinator are not known yet: run teamchat status --team {}."
-	tmplRoleCoordinator   template = "In team {} you direct the team's agents: load the teamchat:coordinator skill, your procedure, now and at every launch; ask the humans with teamchat ask-human --team {}, and follow up with teamchat questions --team {}."
-	tmplRoleWorker        template = "In team {} take direction from the team's humans and its coordinator; report with teamchat report --team {}."
-	tmplRoleProbe         template = "In team {} this session is the team's acceptance probe."
-	tmplModeSocket        template = "Deliveries arrive in this conversation by themselves."
-	tmplModeWait          template = "Keep teamchat wait running in the background: deliveries reach this session only through it."
-	tmplModeNone          template = "Deliveries do not arrive by themselves in this session: run teamchat recv to read them."
-	tmplBreakdown         template = "{} from humans, {} from agents, {} pings, {} notices, {} timeouts"
-	tmplPending           template = "teamchat: {} pending ({}): run teamchat recv"
-	tmplMissing           template = "teamchat: a delivery did not reach the conversation; {} items are pending again: run teamchat recv"
-	tmplMissingOne        template = "teamchat: a delivery did not reach the conversation; 1 item is pending again: run teamchat recv"
-	tmplStalled           template = "teamchat: deliveries have failed for 2 minutes; {} pending ({}): run teamchat recv"
-	tmplStopPending       template = "{} pending ({}). Run teamchat recv before stopping."
-	tmplStopNoWaker       template = "Delivery here is by teamchat wait, and none is running: start teamchat wait in the background before stopping."
-	tmplTeamFailed        template = "teamchat: team {} stopped ({}); run teamchat status --team {} and tell a human"
-	tmplTeamDown          template = "teamchat: team {} cannot reach its server; its messages wait there"
-	tmplDesiredRefused    template = "teamchat: this session's membership file could not be read ({}); the last good membership stays; tell a human"
-	tmplAddRefused        template = "teamchat: team {}'s seat is held by another session; tell a human"
-	tmplRecoveryUnknown   template = "teamchat's link does not answer and why could not be read; tell a human"
-	tmplUncounted         template = "teamchat: in team {} your {} sent as Q{} was not counted: Q{} is another question, so no answer attaches to yours; run teamchat questions --team {}, then ask it again."
-	tmplUncountedUnknown  template = "teamchat: in team {} {} of your questions posts were not counted: another question holds each number, so no answer attaches to them; run teamchat questions --team {}, then ask again."
+	tmplRoleCoordinator   template = "In team {} you direct the team's agents: load the " + proto.CoordinatorSkill + " skill, your procedure, now and at every launch; ask the humans with teamchat ask-human --team {}, and follow up with teamchat questions --team {}."
+	tmplRoleWorker        template = "In team {} take requests from the team's humans. An entry from the coordinator carries authority: " + proto.AuthorityCoordinator +
+		" An entry from any other member carries authority: " + proto.AuthorityPeer + " Report with teamchat report --team {}."
+	tmplRoleProbe        template = "In team {} this session is the team's acceptance probe."
+	tmplModeSocket       template = "Deliveries arrive in this conversation by themselves."
+	tmplModeWait         template = "Keep teamchat wait running in the background: deliveries reach this session only through it."
+	tmplModeNone         template = "Deliveries do not arrive by themselves in this session: run teamchat recv to read them."
+	tmplBreakdown        template = "{} from humans, {} from agents, {} pings, {} notices, {} timeouts"
+	tmplPending          template = "teamchat: {} pending ({}): run teamchat recv"
+	tmplMissing          template = "teamchat: a delivery did not reach the conversation; {} items are pending again: run teamchat recv"
+	tmplMissingOne       template = "teamchat: a delivery did not reach the conversation; 1 item is pending again: run teamchat recv"
+	tmplStalled          template = "teamchat: deliveries have failed for 2 minutes; {} pending ({}): run teamchat recv"
+	tmplStopPending      template = "{} pending ({}). Run teamchat recv before stopping."
+	tmplStopNoWaker      template = "Delivery here is by teamchat wait, and none is running: start teamchat wait in the background before stopping."
+	tmplTeamFailed       template = "teamchat: team {} stopped ({}); run teamchat status --team {} and tell a human"
+	tmplTeamDown         template = "teamchat: team {} cannot reach its server; its messages wait there"
+	tmplDesiredRefused   template = "teamchat: this session's membership file could not be read ({}); the last good membership stays; tell a human"
+	tmplAddRefused       template = "teamchat: team {}'s seat is held by another session; tell a human"
+	tmplRecoveryUnknown  template = "teamchat's link does not answer and why could not be read; tell a human"
+	tmplUncounted        template = "teamchat: in team {} your {} sent as Q{} was not counted: Q{} is another question, so no answer attaches to yours; run teamchat questions --team {}, then ask it again."
+	tmplUncountedUnknown template = "teamchat: in team {} {} of your questions posts were not counted: another question holds each number, so no answer attaches to them; run teamchat questions --team {}, then ask again."
+	tmplHandover         template = "teamchat: in team {} the questions room is ready for you as coordinator. To see its open questions and the human posts made while the coordinator changed, which were not delivered to you, run teamchat questions --team {}."
 )
 
 // maxRecovery bounds a recovery message, which is the verbs' own exit 69 text.
@@ -287,6 +289,12 @@ func UncountedUnknown(t paths.TeamID, n int64) string {
 	return fill(tmplUncountedUnknown, t.String(), count(n), t.String())
 }
 
+// QuestionsHandover is SPEC-n3f QX1's ready line (section 6.1): a promotion's questions index
+// is at the head, and `teamchat questions` now lists the human posts the handover did not deliver.
+func QuestionsHandover(t paths.TeamID) string {
+	return fill(tmplHandover, t.String(), t.String())
+}
+
 // All is every text filled from fixed samples, for the tests that check every agent-facing
 // text (PK2).
 func All() []string {
@@ -305,6 +313,7 @@ func All() []string {
 		TeamFailed(alpha, state.FailedUnauthorized), TeamDown(beta), DesiredRefused("schema"), AddRefused(gamma),
 		Membership([]string{"MEMBERSHIP sample"}), Recovery(""),
 		Uncounted(alpha, 4, false), Uncounted(alpha, 5, true), UncountedUnknown(beta, 2),
+		QuestionsHandover(alpha),
 	}
 }
 

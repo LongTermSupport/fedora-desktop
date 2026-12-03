@@ -2,123 +2,94 @@ package proto
 
 import "slices"
 
-// Bouncer is what a member chooses its bounces by (C2 and section A's order note of Plan
-// 00267): who it is, the team's server, the roster as it stands, and the Lookup its judge
-// used, which says whose a human post's reply, thread or edit names.
-type Bouncer struct {
-	Self, Server string
-	Roster       Roster
-	Lookup       Lookup
+// Bounce is whether this member owes the sender of the event v judges a bounced receipt (Plan
+// 00267 DESIGN A, C2), and its reason. Every member judges every event, and an agent event's
+// content is checked before its addressing, so a bounce is owed by the members the event
+// addressed only, or there would be one per member:
+//
+//   - a drop of an agent's event, by each addressee: its decoded `to`, else the `to` of a known
+//     typed key read from the raw content; with no addressee readable, by the coordinator;
+//   - a drop of a human's post, by each member it mentions (or every member, for `@room`), and
+//     a stale one by its addressee; a `type` or `empty` ignore likewise;
+//   - a human's post that reached no agent at all, by the coordinator, as `unheard`;
+//   - a drop in the questions room, by the coordinator, the one member that judges it.
+//
+// Never to an outsider, the admin (software, whose faults are logged) or this member itself,
+// never in the reports room, and never for a receipt, whether or not it decodes (the loop
+// guard, ReceiptOwed).
+func (j Judge) Bounce(v Verdict) (string, bool) {
+	if reason, owed := j.bounce(v); owed {
+		return reason, true
+	}
+	return "", false
 }
 
-// Bounce is a bounced receipt a member owes for one event: to whom, and why.
-type Bounce struct {
-	To     []string
-	Reason string
-}
-
-// Bounce is the bounce this member owes for verdict v of an event in the room of purpose, false
-// for none; unheard is UH1's verdict that no agent heard a human's post. Every member judges
-// every event, and an agent's content is checked before its addressing, so only the event's
-// addressees bounce it: the decoded or raw `to` for an agent, the mentions for a human. The
-// coordinator alone bounces what names nobody readably, a human's `@room`, every loss in the
-// questions room, and a human post no agent heard. An outsider, the admin (software, raised as a
-// fault instead) and a receipt (the loop guard) are never bounced, nor anything but a drop, a
-// human's ignored `type` or `empty` post, or an unheard post.
-func (b Bouncer) Bounce(v Verdict, purpose string, unheard bool) (Bounce, bool) {
-	ev := v.Event
-	if !ValidEventID(ev.ID) || ev.Sender == b.Self || !ReceiptOwed(ev.Content) {
-		return Bounce{}, false
-	}
-	class := b.Roster.Sender(ev.Sender, b.Server)
-	if class == SenderNone || class == SenderAdmin {
-		return Bounce{}, false
-	}
-	reason := v.Reason
-	switch {
+// bounce is Bounce's rules; its reason means nothing when it owes none.
+func (j Judge) bounce(v Verdict) (string, bool) {
+	sender := v.Event.Sender
+	switch class := j.Roster.Sender(sender, j.Server); {
+	case !ValidEventID(v.Event.ID) || sender == j.Self || class == SenderNone || class == SenderAdmin:
+		return "", false
+	case j.Purpose == PurposeReports || !ReceiptOwed(v.Event.Content):
+		return "", false
+	case v.Outcome == Drop && j.Purpose == PurposeQuestions:
+		return v.Reason, j.coordinates()
+	case v.Outcome == Drop && class == SenderHuman:
+		return v.Reason, v.Reason == ReasonStale || j.mentioned(v.Event.Content)
 	case v.Outcome == Drop:
-		unheard = false
-	case v.Outcome == Ignore && class == SenderHuman && (reason == IgnoreType || reason == IgnoreEmpty):
-		// UH1 counts these unheard too; a member they mention bounces them with their own reason.
-		unheard = false
-	case unheard:
-		if !b.coordinator() {
-			return Bounce{}, false
-		}
-		reason = ReasonUnheard
-	default:
-		return Bounce{}, false
+		return v.Reason, j.agentBouncer(v)
+	case v.Outcome != Ignore || class != SenderHuman:
+		return "", false
+	case v.Reason == IgnoreType || v.Reason == IgnoreEmpty:
+		return v.Reason, j.mentioned(v.Event.Content)
+	case v.Reason == IgnoreNotAddressed && j.Purpose == PurposeMain && ReachedNoAgent(v.Human, j.Roster, j.Lookup):
+		return ReasonUnheard, j.coordinates()
 	}
-	if !slices.Contains(BounceReasons, reason) || !unheard && !b.addressed(v, class, purpose) {
-		return Bounce{}, false
-	}
-	return Bounce{To: []string{ev.Sender}, Reason: reason}, true
+	return "", false
 }
 
-// addressed is whether v's event, from class's sender in purpose's room, is this member's to
-// bounce. A human post that decoded is addressed as A 7.5 has it (a mention, a reply to this
-// member's event, a thread it started, an edit of a post addressed to it), `@room` by the
-// coordinator alone; one that did not decode by its raw mentions.
-func (b Bouncer) addressed(v Verdict, class SenderClass, purpose string) bool {
-	content := v.Event.Content
-	if purpose == PurposeQuestions {
-		return b.coordinator()
-	}
-	if class == SenderHuman {
-		h := v.Human
-		if h.Body == "" {
-			h.Mentions, h.MentionRoom = mentions(content)
-		}
-		return slices.Contains(h.Mentions, b.Self) || h.MentionRoom && b.coordinator() ||
-			b.sentBySelf(h.ReplyTo) || b.sentBySelf(h.ThreadRoot) || b.revisesAddressed(h.Revises)
-	}
-	if to, read := RawTo(content); read {
-		return slices.Contains(to, b.Self)
-	}
-	return b.coordinator()
+// coordinates is whether this member is the team's coordinator.
+func (j Judge) coordinates() bool {
+	return j.Roster.Sender(j.Self, j.Server) == SenderCoordinator
 }
 
-// sentBySelf is whether the event id names is this member's own.
-func (b Bouncer) sentBySelf(id string) bool {
-	if id == "" || b.Lookup == nil {
-		return false
+// mentioned is whether a human's content mentions this member, by id or `@room`.
+func (j Judge) mentioned(content Value) bool {
+	ids, room := mentions(content)
+	return room || slices.Contains(ids, j.Self)
+}
+
+// agentBouncer is whether this member bounces a dropped agent event: it is an addressee, or no
+// addressee can be read and it is the coordinator.
+func (j Judge) agentBouncer(v Verdict) bool {
+	to := addressees(v.Content)
+	if v.Content.Key == "" {
+		to = RawAddressees(v.Event.Content)
 	}
-	r, ok := b.Lookup.Event(id)
-	return ok && r.Sender == b.Self
-}
-
-// revisesAddressed is whether the post an edit revises was addressed to this member.
-func (b Bouncer) revisesAddressed(id string) bool {
-	if id == "" || b.Lookup == nil {
-		return false
+	if len(to) == 0 {
+		return j.coordinates()
 	}
-	r, ok := b.Lookup.Event(id)
-	return ok && r.AddressedToSelf
+	return slices.Contains(to, j.Self)
 }
 
-func (b Bouncer) coordinator() bool {
-	return b.Roster.Sender(b.Self, b.Server) == SenderCoordinator
-}
-
-// RawTo is the best-effort `to` of content whose typed object may not decode: the strings of
-// the first typed object's `to` list, false when no typed object holds a list there.
-func RawTo(content Value) ([]string, bool) {
-	for _, k := range typedKeys {
-		obj, ok := content.Get(k)
-		if !ok || obj.kind != KindObject {
+// RawAddressees is the `to` of the main room's typed keys read best-effort from content that
+// may not decode (Plan 00267 DESIGN A, row 29): every string of each known key's `to` list.
+func RawAddressees(content Value) []string {
+	var to []string
+	for _, key := range MainKeys {
+		obj, ok := content.Get(key)
+		if !ok || obj.Kind() != KindObject {
 			continue
 		}
 		list, ok := obj.Get("to")
-		if !ok || list.kind != KindArray {
+		if !ok {
 			continue
 		}
-		var to []string
-		for _, item := range list.items {
-			if item.kind == KindString {
-				to = append(to, item.s)
+		for _, item := range list.Items() {
+			if item.Kind() == KindString {
+				to = append(to, item.Str())
 			}
 		}
-		return to, true
 	}
-	return nil, false
+	return to
 }

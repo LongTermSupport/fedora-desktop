@@ -67,101 +67,134 @@ file and line.
 ### Phase 2: receiver bookkeeping (C2, C6)
 
 - [x] ✅ **Task 2.1**: A bounded drop ledger in the store that refuses loudly when full, never
-  drops. Store keys `drops` (256) and `outgoing` (128), absent while empty so an older store
-  reads; a full ledger forgets its oldest settled drop, and refuses the batch when every entry
-  still owes its bounce. The file cap is 4.25 MiB.
+  drops. Built: the store's `dropped` (512 entries, each event once, kept a week by
+  `PruneDropped`) and `owed` (256 receipts, once per item, addressee, state and reason), both
+  refusing when full (`TestTheDropLedgerRefusesWhenFullAndNeverDrops`,
+  `TestOwedReceiptsAreOncePerItemAndRefuseWhenFull`); a batch's bounces are written there or the
+  batch is refused (`TestABouncedDropIsLedgeredAndOwedOnce`). The ledger lists only the drops
+  this member bounces, so an outsider's flood cannot fill it.
 - [x] ✅ **Task 2.2**: Bounce selection: addressees only, with the coordinator as bouncer for
-  undecodable content and for unheard human posts. `proto.Bouncer.Bounce`, the raw `to` reader
-  `proto.RawTo`, wired into teamsync's `take`: the drop and its bounce go in the batch's write.
+  undecodable content and for unheard human posts. Built: `proto.Judge.Bounce` and
+  `proto.RawAddressees` (`TestBounceSelection`, 20 cases), called by teamsync's `take`
+  (`TestADropAddressedHereIsBounced`).
 - [x] ✅ **Task 2.3**: A durable receipt queue and its sender loop. The existing `m.read` queue
-  stops losing when full. The `outgoing` queue is posted in the reports room by the team's
-  receipt sender, under a transaction id fixed by item, state and reason; every failure but a
-  refused token keeps it. A delivery is refused while the `m.read` queue lacks room for the
-  receipts its HUMAN items' proofs will owe, and a proof that finds no room is refused and
-  retried, never proven without its receipt.
+  stops losing when full. Built: the `m.read` queue, full, keeps each room's latest receipt
+  (`TestAFullReceiptQueueKeepsEachRoomsLatest`), and the rule `project_store_refusal_lost`
+  holds every other store add to returning its refusal. The owed receipts' sender posts each
+  in the reports room (D1) under `proto.ReceiptTxn`, and keeps it through any failure
+  (`TestAnOwedReceiptIsPostedInTheReportsRoom`, `TestARefusedOwedPostIsKeptAndPostedOnTheBackoff`,
+  `TestAnOwedReceiptPostedTwiceIsOneEvent`); a failed record moves nothing in memory
+  (`TestAFailedOwedSentKeepsTheReceipt`).
 
 ### Phase 3: never lose under limits (C3, C4)
 
 - [x] ✅ **Task 3.1**: Rate and budget hold the item (`NotBefore`) instead of dropping it. A full
-  agent share of pending bounces `rate`. `proto.Window.Slot` gives a limit's next free time;
-  pending's `not_before`/`held_why` (agent items only) keep it, and the deliver loop waits for
-  it. Each agent item carries its rate drop and bounce (`team.Overflow`), which the store write
-  uses when the agent share is full. The `held back:` line now says "delivered later". A hold
-  reaches at most `proto.HoldHorizonMs` ahead, past which the item drops `rate`; an item that
-  owes no bounce overflows with bounce `none`, so a full share never stalls the sync; an
-  overflowed item leaves the `held back:` count (phase 3 review, findings 1, 2, 4). A ping whose
-  verb waits for an answer is held no later than its deadline (`proto.HoldBound`), past which it
-  drops `expired`; an overflowed answer settles no own ping (second review, findings 1, 2).
-  A batch owing more bounces than `outgoing` can ever hold (a gap fill reads up to 2000 events)
-  is written once it meets an empty queue: the judged drops' bounces are queued first, and each
-  bounce past the queue's room is withheld (its drop owes none) and logged; one meeting a
-  non-empty queue still waits for the drain (second review, finding 3, proven red; third
-  review, `261202-phase3c-qa-review.md`, findings 1-5).
-  `wiring/e2e_overflow_test.go` drives the overflow through the real judge and store write
-  (finding 4).
+  agent share of pending bounces `rate`. Built: `proto.Window.Reserve` gives the window's next
+  free slot (`TestReserveGivesTheNextFreeSlot`); rule 10 delivers an agent event past the
+  receive window with that slot as `Verdict.NotBefore` (`TestVerdictRate`, routing corpus
+  updated), and teamsync's budget reserves its own slot instead of a `HeldBack`
+  (`TestAFloodingPeerIsHeldToTheNextFreeSlot`); `Pending.not_before` holds the later of the two,
+  only on an agent item (`TestAHeldItemsSlotIsKeptAndChecked`). The delivery loop waits for the
+  slot (`TestAHeldItemIsDeliveredAtItsSlot`); `recv` hands a held item at once, since the session
+  asked for it. A held item that finds pending's agent share full is bounced `rate` through the
+  drop ledger and owed receipts of Phase 2 (`TestAHeldItemPastTheAgentShareBouncesRate`). No
+  item is held back now, so the `held back:` line (A 11.4) is never written; Phase 5 decides its
+  text with the `held(rate)`/`held(budget)` receipts of Phase 4.
 - [x] ✅ **Task 3.2**: A transient forge failure retries to a deadline. A stale item on replay is
   delivered marked late with its send time; a waiting-only verb whose sender gave up bounces
-  `expired`. The stale half: `Judge.Replayed`, `Verdict.Late`, pending's `late`, the entry's
-  `late:` line; a ping whose verb expects an answer bounces `expired`. The forge retry (design
-  A): teamsync's `forgeCheck` holds a transiently answered item (`held_why` `unresolved` or
-  `forge-rate`, `not_before` from `proto.ForgeRetry`: its age, 30 s to 10 min, no later than
-  an hour from its send or a ping's answer deadline; past the deadline a drop as before); the
-  budget keeps the forge reason. The engine re-fetches a forge-held item when it falls due
-  (`Team.Refetch`, which asks the forge again), never shows it before (delivery, `recv`), and
-  settles the recheck in `forgeRecheck`: proven clears the hold, transient holds again, a drop
-  goes into the ledger with its bounce (`forgeDrop`, through `dropWriter`). Found on the way and
-  fixed: a delivery showed an item a limit held to a later time beside one that fell due first
-  (`deliveryItems` read no time, red journalled); `Refetch` judged a restored item stale past
-  its age, so it now judges as replayed (delivered late).
+  `expired`. Built, the replay half: `proto.Judge.Replay`, set for a resume's answer and for
+  `Refetch`, delivers a stale item with `Verdict.Late` and `Pending.late`, rendered as a `late:`
+  line (`TestVerdictStaleOnReplay`, `TestAStaleMentionReadAtTheStartIsDeliveredLate`,
+  `TestARefetchedItemPastItsAgeIsDeliveredLate`, golden `late.txt`); a stale `halt` or `sync`
+  (`proto.WaitsOnSender`) there is dropped and bounced `expired`. Off replay, stale is still a
+  bounced drop. The forge half is Task 3.2a's durable hold.
+- [x] ✅ **Task 3.2a**: The forge hold is durable (the coordinator's ruling of 26 Nov: no path to
+  a silent loss; a hold in the link's memory was refused, because the link resumes from the
+  stored `next_batch`, past a held ping, so a restart would lose it unbounced). A check that
+  gives `unresolved` or `forge-rate` (`proto.ForgeTransient`) takes the ping into pending
+  unproven: `Pending.forge_until`, the deadline `proto.ForgeRetryLimitMs` (10 min) after it was
+  first judged, and `not_before` its next check, `proto.ForgeRetryEveryMs` (30 s) on. Its
+  verdict is kept out of memory, so the delivery loop and `recv` re-fetch it (`Team.Refetch`,
+  which runs the check) before it is shown. The engine's `forgeHeld` keeps a check still failing
+  before the deadline to the next slot, and at the deadline, or on `provenance`, drops it into
+  the drop ledger and bounces it to its sender; a refused bounce keeps the item. A restored item
+  whose re-fetch fails transiently is given the same mark. Pending's agent share bounds the
+  unproven pings (past it, bounced `rate`). Tests: `TestATransientForgeFailureIsTakenUnproven`,
+  `TestAnUnprovenPingStillFailingIsHeldToItsNextCheck`, `TestAnUnprovenPingIsBouncedAtItsDeadline`,
+  `TestAnUnprovenPingThatProvesIsHanded`, `TestAPersistedUnprovenPingIsCheckedAgainBeforeItIsHanded`,
+  `TestAnUnprovenPingSurvivesALinkRestart` (an engine restart: a fresh engine over the persisted
+  store, with a fake team, delivers it or bounces it at its deadline; teamsync's resume from the
+  stored `next_batch` past the ping is not exercised, as the store, not the re-read, holds it),
+  `TestAnUnprovenPingsDeadlineIsKeptAndChecked`,
+  `TestForgeTransient`; SD5-r1/r2/r4/r8/r11/r12 changed to take the ping unproven.
 
 ### Phase 4: receipts at each point (C2)
 
-- [ ] 🔄 **Task 4.1**: delivered at the transcript proof and at `recv` + ack; held on each held
+- [x] ✅ **Task 4.1**: delivered at the transcript proof and at `recv` + ack; held on each held
   transition; bounced at each verdict and at the post-delivery loss points (render, rejudge,
-  removal, redaction); recorded for a recorded ack. Bounced at each verdict is Phase 2's.
-  - [x] ✅ **4.1a delivered.** `state.Store.Delivered` owes an agent item's sender (not HUMAN,
-    whose m.read is its receipt; not a TIMEOUT, the admin's or its own) a `delivered` receipt,
-    queued in the proof's write (`prove`, `findLate`) and the ack's (`Ack`). The room is kept:
-    `OutgoingRoom` counts every agent item handed (to a delivery or a recv) or missed, a
-    delivery (`handTo`) and a `recv` hand-out (`choose`, which logs the wait) are refused
-    without it, and a bounce (`AddBounce`, the batch's and the forge recheck's) never takes it.
-  - [ ] 🔄 **4.1b held** on each held transition (C2's list, once per reason). Done: an agent
-    item owing a delivered receipt, not handed and sent `heldAfterMS` (5 minutes) ago, owes a
-    `held` receipt naming its forge recheck, its limit (while `NotBefore` is ahead), `missing`,
-    or `absent` (delivery not live); once per reason, kept in memory (`held.heldSent`), queued
-    outside the proofs' reserve by `heldPass` on the status heartbeat. Left: `full` (see the
-    open decision below).
-  - [ ] 🔄 **4.1c bounced** at the post-delivery loss points. `state.Store.Lost` is the drop of a
-    pending item lost after its judge, its bounce owed to its sender as persisted (none for the
-    admin's or its own; a TIMEOUT is not ledgered). Done: redaction (`redact` in `apply`,
-    `redacted`; an item awaiting proof, watched as missed or handed to a recv is left to its
-    proof, late find or ack), render (`unrendered`, both of a delivery's drop sites, `render`),
-    rejudge (`loseRestored`: `gone`, or the verdict's reason, `stale` for a drop no bounce takes,
-    nothing for an ignore no bounce takes (`seen`, `not-addressed`); a floor-covered item bounces
-    nothing; closes Phase 3 open decision (f)). Review:
-    `subagent-reports/261202-phase4-qa-review.md`. Left: removal (see the open decision below).
-  - [x] ✅ **4.1d recorded** for a recorded ack or late answer (row 37). The judge's `Record`
-    outcome marks its `team.Answer` `Recorded`; `state.Store.Recorded` owes the answer's agent
-    sender (not the admin, not itself) a `recorded` receipt, queued in the batch's write beside
-    its bounces (`dropWriter.receipt`: outside the proofs' reserve, so a full queue refuses the
-    batch, and a batch meeting an empty queue withholds and logs what it cannot hold).
+  removal, redaction); recorded for a recorded ack. Built in `member/engine/owe.go`: each point
+  queues the receipt in the store's `owed` list (Task 2.3's sender posts it); a PEER or PING
+  sender is owed every state, a HUMAN only a bounce (its `m.read` stays its delivered), a
+  TIMEOUT or NOTICE none. Delivered at `prove`, `findLate` and an ack; held at an item added held
+  (`team.Item.Held`: rate, budget, the forge reason, from teamsync's `heldWhy`), added while a
+  socket session is not live (`absent`), declared missing, refused by the full pending list
+  (`full`, a write of its own), and a forge re-check still failing; bounced at render (both drop
+  sites), a re-fetch judged out (its bounce reason) or `gone`, a redaction, and a removal
+  (`team.Team.FlushOwed` posts its bounces and the receipts owed beside the floor marker, before
+  the store goes); recorded for an ack or late answer not shown as an item. A terminal receipt
+  replaces a held one still queued; a refused receipt refuses its write whole (#443: an ack or
+  proof stays unsettled until the queue has room). Tests: `owe_test.go` (14), teamsync
+  `TestHeldWhy`, `TestFlushOwedPostsEachReceipt`. Not built: held(absent) for items already
+  pending when a live session goes down (only items added while it is down owe it).
 
 ### Phase 5: verbs and text (C5, C6, C7)
 
-- [ ] ⬜ **Task 5.1**: `teamchat status <id>` and `--all-open`.
-- [ ] ⬜ **Task 5.2**: `teamchat dropped [--since] [--redeliver <id>]`. This also closes register
-  R71's lost-items verb.
-- [ ] ⬜ **Task 5.3**: Kit display in the roster view; the skill text; the help defines every
-  status count (R71).
+- [x] ✅ **Task 5.1**: `teamchat status <id>` and `--all-open`. Built: the `sent-status` op
+  (`wire.SentArgs`, 30 s), one `receipt` record per addressee (state `none` until a receipt is
+  heard; `kit` null not seen, 0 an older kit; `confirmable` false for no receipt from an older
+  kit, C7), read from the reports room from the oldest send on, heard and marked fetched in one
+  store write (`engine/sentstatus.go`). A reports room not joined is `not-ready`; an id not
+  tracked `not-found`; `--all-open` over several teams answers `team-failed` per failed team.
+  Foundation: `Store.Sent`, `Team.ReadReceipts`, `Team.Kits`, the heard loop (724ea444d).
+  Tests: `engine/sentstatus_test.go`, `client/sentstatus_test.go`, records' encodings.
+- [x] ✅ **Task 5.2**: `teamchat dropped [--since] [--redeliver <id>]`. This also closes register
+  R71's lost-items verb. Built (`engine/dropped.go`): a `dropped` record per ledger entry with
+  `bounce` owed or posted; `--since S` the last S seconds; `--redeliver` re-fetches (judged on
+  replay, so stale, rate and budget never refuse it; a trust refusal is `untrusted` naming the
+  reason, a gone item `not-found`), adds it to pending with its verdict, takes it off the
+  ledger and keeps the floors below it, in one store write. Tests: `engine/dropped_test.go`.
+- [x] ✅ **Task 5.3**: Kit display in the roster view; the skill text; the help defines every
+  status count (R71). Built: the `member` record's `kit` (from `Team.Kits`), `help status`
+  defining each count by the record's own keys and each receipt state
+  (`TestHelpOfStatusDefinesEveryCountAndState`), and the skill (both copies) naming `status '<id>'`, `--all-open` and `dropped`, held at its 8192-byte cap by trimming two paragraphs.
 
 ### Phase 6: proof (DESIGN.md D)
 
-- [ ] ⬜ **Task 6.1**: A table-driven test per bounce row, each one: send, force the drop, assert
+- [x] ✅ **Task 6.1**: A table-driven test per bounce row, each one: send, force the drop, assert
   exactly one bounce, the sender's `status` shows it, and the receiver's `dropped` lists it.
-- [ ] ⬜ **Task 6.2**: Delivered only on proof (a socket write alone is never delivered);
-  absent, compacting and restarting sessions are held, then delivered.
-- [ ] ⬜ **Task 6.3**: Old-kit interop, and a failpoint between the drop-ledger write and the
-  receipt send that yields exactly one receipt after a restart.
+  Built: `wiring/e2e_bounce_test.go`, `TestE2EEveryBounceRowBouncesOnce` (eleven rows a sender
+  can force with raw content: version, features, size, edit, target, verb, role, relation,
+  human type, human size, unheard by the coordinator; one bounce each in the reports room, the
+  bouncer's `dropped`, no receipt of a receipt) and `TestE2EARedactedSendBouncesToItsSender`
+  (the sender's own `status <id>`).
+- [x] ✅ **Task 6.2**: Delivered only on proof (a socket write alone is never delivered);
+  absent, compacting and restarting sessions are held, then delivered. Built:
+  `wiring/e2e_held_test.go` (absent then delivered; a frame the fake Claude Code takes but never
+  writes to its transcript is never delivered; restarting then delivered). Compaction is
+  engine's `TestATruncatedOrRotatedTranscript`.
+- [x] ✅ **Task 6.3**: Old-kit interop, and a failpoint between the drop-ledger write and the
+  receipt send that yields exactly one receipt after a restart. Built:
+  `wiring/e2e_oldkit_test.go` (an old kit's addressee shown unconfirmable; a receipt in main
+  never bounced) and the failpoints `link-before-owed-post` and
+  `link-after-owed-post-before-record` (teamsync `postOwed`), each crashed in
+  `TestFailpointBeforeOwedPost` and `TestFailpointAfterOwedPostBeforeRecord`.
+- [x] ✅ **Task 6.0** (found by Phase 6's sweep): a coordinator's demotion dropped the questions
+  room's pending items with a log line only (DESIGN A row 48). Defence Before Fix: rule
+  `project_pending_loss_unsettled` (a removal from a seat's pending list with no drop-ledger
+  entry and no receipt; red on the demotion and on `copies.remove`); the demotion now bounces
+  each item `role-changed` (`TestPersistDropsTheQuestionsRoomForADemotion`, red then green) and
+  `copies.drop` bounces before it removes. The teamsync half of the sweep:
+  `TestEveryDropAndIgnoreSiteAsksForItsBounce`. Detail: subagent-reports/261201-phase6.md.
 
 ### Phase 7: turn efficiency (the owner, Q19, 26 Nov)
 
@@ -177,22 +210,27 @@ So a delivery is designed for an agent's turn, not as an API call: one delivery 
 kind of information pending for the session at once, each kind in its own section, and is
 limited by volume only.
 
-Today (checked): one delivery carries up to 8 entries in 12 KiB (`proto/delivery.go:16-17`,
-`Fit` at :129-157), one team's pending at a time (`member/deliver/deliver.go:112-150`). The
-deliver loop sends as soon as something is pending and then waits `paceWait` 2 s
-(`member/engine/deliverloop.go:21-26`); that is a pace, not a window, so a burst is split across
-the first delivery and the next. Delivery debouncing (Plan 00209 Task 3.5, issue #129) is
-planned, not built; this phase builds it here and closes that task.
+Before this phase: one delivery carried up to 8 entries in 12 KiB, one team's pending at a
+time (`member/deliver/deliver.go:112-150`). The deliver loop sent as soon as something was
+pending and then waited `paceWait` 2 s (`member/engine/deliverloop.go:21-26`); that is a pace,
+not a window, so a burst was split across the first delivery and the next. Now the entry cap is
+gone (Task 7.6): a delivery holds as many entries as fit `MaxDeliveryBytes`, 12 KiB
+(`proto/delivery.go:17`, `Fit` at :160). Delivery debouncing (Plan 00209 Task 3.5, issue #129)
+is built here, in `member/engine/coalesce.go` (Tasks 7.1 and 7.5), which closes that task.
 
 - [x] ✅ **Task 7.1**: A coalesce window before a delivery: items for one session are held for a
   short quiet bound with a ceiling, then delivered as one. A HUMAN item and a halt ping skip the
   hold. Test first, on the fake clock. This supersedes Plan 00209 Task 3.5, whose gate (after
   Plan 00246 Task 8.8) the owner's Q19 lifts for this work (the coordinator, 26 Nov).
-- [ ] 🔄 **Task 7.2** (revised by the owner, 26 Nov 09:10Z): A receipt never gets a delivery of
+- [x] ✅ **Task 7.2** (revised by the owner, 26 Nov 09:10Z): A receipt never gets a delivery of
   its own. An unfetched receipt (one the sender has not read by `status`) rides in the next
-  delivery, folded into a compact status section; a bounce likewise. Done: a receipt is never
-  an item, so it can never make a delivery (`TestAReceiptIsNeverAnItem`, 5ad4357b8). To do: the
-  status section carrying the unfetched receipts and bounces, once batches 2-4 send them.
+  delivery, folded into a compact status section; a bounce likewise. Built: a receipt is never
+  an item (`TestAReceiptIsNeverAnItem`, 5ad4357b8); the unfetched rows ride after the entries in
+  a STATUS section (`proto.ReceiptLine`), only beside entries, cut first by `Fit`; the awaiting
+  entry keeps the keys that rode and the proof marks them fetched, an unproven delivery leaving
+  them unfetched; `recv`/`wait` print them as `receipt` records, fetched at the ack. A delivery
+  now carries no more items and rows than its awaiting entry holds (`Awaiting.Fits`), which
+  fixed a stall on a large folded backlog. Detail: subagent-reports/261201-phase5.md.
 - [x] ✅ **Task 7.3**: Notices from one sender about one member pending together fold into one
   entry, the latest, with an `earlier:` line for each before it (e.g. left then back).
 - [x] ✅ **Task 7.4**: The skill text (`member/kit/skill.txt` and the plugin's copy, which must
@@ -206,127 +244,32 @@ planned, not built; this phase builds it here and closes that task.
   turn. 3 s covers a person sending a thought in two or three short posts. The 10 s cap bounds
   how late the first message can be. A halt ping passes straight through. Test first, on the
   fake clock.
-- [ ] ⬜ **Task 7.6**: The 8-entry cap goes (the owner: "I see no reason to limit to 8
+- [x] ✅ **Task 7.6**: The 8-entry cap goes (the owner: "I see no reason to limit to 8
   messages"). A delivery is limited by volume only (its bytes on the wire); what does not fit
-  carries to the next delivery, and the delivery says how much is still pending.
-- [ ] ⬜ **Task 7.7**: One delivery carries every kind pending at once (HUMAN items, PEER
+  carries to the next delivery, and the delivery says how much is still pending. Built:
+  `proto.MaxDeliveryEntries` is gone, `Fit` takes the most entries that fit 12 KiB and counts
+  the rest on its `<k> more pending` line (`TestADeliveryIsLimitedByVolumeOnly`,
+  `TestNoCountOfEntriesLimitsADelivery`, `TestADeliveryIsLimitedByItsBytesOnly`). The fold
+  bound `MaxFold` keeps 8 as its own constant, and one turn's re-fetch keeps its bound
+  (`maxRefetch`). `recv`'s own 8-item cap (LN4) is a verb's, not a delivery's: TURN-SURVEY.md.
+- [x] ✅ **Task 7.7**: One delivery carries every kind pending at once (HUMAN items, PEER
   messages, pings, notices, receipts, bounces, the trailing facts), each in its own section, so
-  a turn reads it all.
-- [ ] ⬜ **Task 7.8**: A survey of the whole agent-side surface for further turn savings
+  a turn reads it all. Built: each kind group of A 13.7's order is a section headed by
+  `== <nonce> <KIND>, <k> entries: <what they are> ==`, and the trailing facts follow
+  `== <nonce> facts: ... ==` (`TestADeliveryIsInSections`,
+  `TestEveryKindPendingGoesInOneDeliveryInSections`); the corpus templates, the frame text
+  (item 6), A 13.1 and 13.5, and the skill (both copies) say so. Receipts and bounces get their
+  section with Task 7.2. One team per delivery stays: every team in one delivery is
+  TURN-SURVEY.md item 1, its own design.
+- [x] ✅ **Task 7.8**: A survey of the whole agent-side surface for further turn savings
   (deliveries, verb outputs, `status`, `recv` and `verify` outputs, the skill's procedures):
-  each opportunity with its saving and its cost, in `TURN-SURVEY.md` in this plan folder.
-
-## Open decisions (Phase 2, for the owner or the coordinator)
-
-- **A bounce to a human** is queued like any receipt and, until the reply form of decision 3
-  is built, posted as a typed receipt in the reports room, which a human sees only if they are
-  in it. The reply in the human's own room and thread needs a composer every kit's judge
-  accepts there (an untyped notice in main is dropped `schema` by every kit).
-- **Not ledgered:** unparseable JSON (row 4: no id, no sender), the admin's malformed events
-  (rows 23-25: software, a fault), outsiders (row 10), and the questions index's malformed
-  posts (row 8: the poster is the coordinator, the only bouncer there).
-- **A store with drops cannot be read by an older link** (its strict decoder refuses the new
-  keys). Rolling a seat's kit back after it recorded a drop needs the store's `drops` and
-  `outgoing` keys removed first.
-- **A full queue of owed receipts stalls the sync** (the batch is refused and fetched again)
-  until the receipt sender drains it. The 128-entry `outgoing` queue fills before the 256-entry
-  drop ledger can fill with owed entries, so `outgoing` is where the stall starts. That is the loud refusal C2 asks for; if the reports room
-  stays unreachable, the seat stops taking messages until it is reachable. A batch that owes
-  more bounces than the queue's cap could never be written, so one meeting an empty queue is
-  written with the bounces past the cap withheld (Phase 3; see the next section).
-
-## Open decisions (Phase 3)
-
-- **How long a limit may hold an item.** Built with the proposed default,
-  `proto.HoldHorizonMs` = one hour: a flood or budget slot later than that is refused, and the
-  item is dropped `rate`, its sender bounced (review finding 1). At the budget's default of 10
-  per 600 s, a sender has at most 60 items held (70 within the hour). **Decided:** it stays a
-  constant for now, not a roster limit (decided by the coordinator on the recommended answer,
-  reversible by the owner).
-- **An item owing no bounce overflows silently.** When pending's agent share is full, an agent
-  item that owes no bounce (an admin's notice, one carrying a receipt) is dropped `rate` with
-  bounce `none`, kept in the ledger for Phase 5's `dropped --redeliver` (review finding 2). No
-  one is told at the time; the alternative is to let such items use the HUMAN/TIMEOUT reserve.
-  **Decided:** it overflows silently as built (decided by the coordinator on the recommended
-  answer, reversible by the owner).
-- **A batch owing more bounces than the receipt queue's cap (128) withholds the rest.** Built:
-  once the queue is empty, such a batch is written; the bounces past the queue's room are not
-  sent, each named in link.log, and their drops owe none. The drop ledger keeps its newest 256
-  drops owing none, so past that a withheld drop is not kept for `dropped --redeliver` either.
-  Open for the owner: whether this loss (a sender not told, of a flood of 129 or more drops in
-  one batch) is acceptable, or a batch should instead be split so each part fits.
-- **An `ExpectsAnswer` ping that goes stale on replay bounces `expired`**, even when its
-  sender's TIMEOUT may not have fired yet (a link that was away for less than the verb's
-  timeout cannot judge it stale).
-- **How Task 3.2's forge retry holds the item (DESIGN row 42).** Today `forgeCheck`'s
-  transient `unresolved` or `forge-rate` is a drop. Two ways to retry it to a deadline:
-  **Decided:** design A (decided by the coordinator on the recommended answer, reversible by the
-  owner).
-  - **A, pending with a recheck state (recommended).** The item enters pending held
-    (`held_why: unresolved` or `forge-rate`, `not_before` a backoff), with the ping's reference;
-    the deliver loop asks the forge again when it falls due and delivers on `proven`, drops
-    `provenance` (bounced), or holds again until a deadline (proposed: the verb's answer
-    timeout), then drops and bounces. The floor moves on, so the sync never stalls, but the
-    engine needs the forge checker, which only teamsync holds today, and pending gains a state.
-  - **B, the floor kept below the item.** teamsync keeps a retry list and leaves the room's
-    floor below the oldest unproven item until its deadline. No new pending state, but a long
-    retry holds the floor back for every later item, so a restart re-reads and re-judges all of
-    them, and the list must survive a restart to keep its deadline.
-- **`recv` reads a held item before its time.** The limits keep pushed deliveries from flooding
-  a session, and `recv` is the session pulling the item itself. A forge-held item is the
-  exception: `recv` neither shows nor rechecks it before its time (Task 3.2).
-- **Task 3.2's forge hold, as built (open for the owner).** (a) A forge-held answer settles no
-  own ping while held, and a later proof does not settle it either, so that ping may time out
-  though answered; the alternative is to carry the answer through the hold. (b) A recheck's drop
-  is in the ledger and bounced but not counted in status's `dropped_by` (a restored item's
-  rejudged drop is not counted either; Phase 5's status). (c) The `held back:` line still names
-  the flood limit only; a forge hold is named in link.log (`held <id> for a forge recheck`), and
-  Phase 5's status is where it would show. (d) The deadline runs from the item's send (an hour,
-  or a ping's answer deadline when sooner), so an item first read more than an hour after its
-  send, transient, drops at once. (e) A recheck whose drop the ledger refuses keeps the item
-  held and retries every 30 s with no deadline. (f) Since `Refetch` judges as replayed, a
-  restored (not forge-held) ping whose verb waits for an answer, past its deadline, is dropped
-  `expired` through the common rejudge, with no ledger entry or bounce: Phase 4's "bounced at
-  rejudge" covers it. Review: `subagent-reports/261202-phase3e-qa-review.md` (findings 1, 2
-  fixed: a held answer gone stale is dropped `stale` into the ledger and bounced, not lost;
-  the delivery loop's recheck has its own test).
-
-## Open decisions (Phase 4)
-
-- **A removal loses what the store owes.** `Remove` (teams.go `drop`) deletes the team's store,
-  and with it its pending items and every receipt still queued in `outgoing` (bounces owed
-  included); a removed member may also no longer post in the reports room. Bouncing `removed`
-  needs either a final drain of `outgoing` (with the new bounces) before the store goes, bounded
-  like the removal's other steps, or accepting the loss and naming it in link.log. Open for the
-  owner; Task 4.1c's removal point waits on it.
-- **A post-delivery loss (render, rejudge, redaction) bounces the item's sender as persisted,**
-  without asking today's roster (a sender since removed is still bounced); a bounce the queue has
-  no room for is withheld and logged, as a forge recheck's is (render would only fail again, so
-  waiting for a drain would stall the delivery). Its drop is not counted in status's
-  `dropped_by` (as Phase 3 (b)).
-- **Held: N is 5 minutes, and `full` is not sent.** C2 leaves N open; `heldAfterMS` is 5 minutes
-  (the owner may set another), counted from the item's send, not from when it became held.
-  Which held reason was told is kept in memory only, so a restart may tell a reason once more;
-  likewise an ack re-judged after a restart (its room's floor held below it by an older pending
-  item) queues its `recorded` receipt again. Both repeat the same state with the same
-  transaction id, and the receiver's status shows the latest either way; a durable record would
-  cost a store list. In `wait` mode delivery is never live, so an item not taken by `recv`
-  within N is told `held(absent)` though the session may be there. `held(full)`
-  has no item to come from: a full pending list refuses the whole batch, which is fetched
-  again, so its items are in no store. Sending it needs either a small write of held receipts
-  for a refused batch's agent items (re-sent at each refusal) or accepting that a full pending
-  list is reported in status and link.log only. Open for the owner.
-- **The receipt queue's room is reserved for proofs and acks.** `OutgoingRoom` counts every agent
-  item handed or missed (the admin's too, which owe none), so a full queue holds deliveries and
-  `recv` hand-outs of agent items back, and a batch's bounces cannot take that room (the batch
-  waits for a drain, or on an empty queue withholds as before). So delivery of agent items
-  stops while receipt posting stalls (the reports room unreachable) until the queue drains.
+  each opportunity with its saving and its cost, in [TURN-SURVEY.md](TURN-SURVEY.md).
 
 ## Success Criteria
 
-- [ ] Every row of DESIGN.md's verdict table marked "bounce" has a passing test that forces it
+- [x] Every row of DESIGN.md's verdict table marked "bounce" has a passing test that forces it
   and sees the bounce at the sender.
-- [ ] No addressed message can be discarded without a ledger entry and a receipt (a test sweeps
+- [x] No addressed message can be discarded without a ledger entry and a receipt (a test sweeps
   every drop and ignore call site).
 - [ ] Live: a message to a seat, held while its session is down, shows "held" to the sender and
   "delivered" once the session is back.

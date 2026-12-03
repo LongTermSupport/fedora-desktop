@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
@@ -96,6 +97,9 @@ type claudeCode struct {
 	tr    *faketranscript.Transcript
 	// release ends the inbox's hold, nil when it is not held.
 	release func()
+	// deaf is set while a frame the inbox accepts is not written to the transcript: a socket
+	// write Claude Code never took into the conversation (Plan 00267 Task 6.2).
+	deaf atomic.Bool
 }
 
 // fakeClaude is the `claude` command: its pid and TEAMCHAT_RUNTIME on the first line, as the
@@ -167,7 +171,7 @@ func (c *claudeCode) serve(stdout io.Writer, line string) error {
 }
 
 // handle runs one command: begin, hook <Event> [active], statusline, frames, transcript, hold,
-// release or refuse.
+// release, refuse, deaf or hear.
 func (c *claudeCode) handle(verb string, args []string) (any, error) {
 	if c.inbox == nil && verb != "begin" {
 		return nil, fmt.Errorf("claude: %s before begin", verb)
@@ -188,6 +192,9 @@ func (c *claudeCode) handle(verb string, args []string) (any, error) {
 		return c.transcript()
 	case "hold", "release", "refuse":
 		return true, c.socketFault(verb)
+	case "deaf", "hear":
+		c.deaf.Store(verb == "deaf")
+		return true, nil
 	}
 	return nil, fmt.Errorf("claude: no command %q", verb)
 }
@@ -235,7 +242,11 @@ func (c *claudeCode) begin() (ccBegun, error) {
 	if err != nil {
 		return ccBegun{}, err
 	}
-	c.inbox.OnAccepted(func(f fakeinbox.Frame) { c.tr.Record(f.Content, faketranscript.Idle, 0) })
+	c.inbox.OnAccepted(func(f fakeinbox.Frame) {
+		if !c.deaf.Load() {
+			c.tr.Record(f.Content, faketranscript.Idle, 0)
+		}
+	})
 	return ccBegun{Socket: sock, Transcript: c.tr.Path(), Session: ccSessionID}, nil
 }
 

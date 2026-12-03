@@ -49,6 +49,7 @@ stage	js	scripts/qa-js.bash	ERROR: js gate could not produce a result (a require
 stage	docs	scripts/qa-docs.bash	ERROR: docs gate could not produce a result (an empty scope, an unread or unparsed file, a broken discovery, or the tool failed: see the ERROR line above).
 # Hard gates that are not report stages.
 gate	teamchat-keeps-off-v1	scripts/qa-teamchat-separate.bash	a file v2 of the agent-team bus (teamchat) owns holds a v1 name, or an allowlist row is stale	detail:[0-9]+ v2 file[(]s[)] hold no v1 name
+gate	seat-number-text	scripts/qa-seat-text.bash	a doc, embedded help or launcher message tells a person to type or pick a seat number, or an allowlist row is stale	detail:[0-9]+ file[(]s[)] ask a person for no seat number
 gate	nokill-containerwatch	scripts/qa-nokill-containerwatch.bash	rejected a process-termination call site in the container-watch watchdog	detail:[0-9]+ container-watch file[(]s[)] clean
 drift	deployed-drift	scripts/qa-deployed-drift.bash	repo-owned scripts differ from their deployed copies
 helpers	helper-tests	scripts/qa-helper-tests.bash	the helper unit suite failed
@@ -72,6 +73,7 @@ gate	ccy-token-import-cleanup	scripts/test-ccy-token-import-cleanup.bash	ccy tok
 gate	ccy-ssh-handling	scripts/test-ccy-ssh-handling.bash	ccy ssh-handling unit tests failed	count
 gate	ccy-git-signing	scripts/test-ccy-git-signing.bash	ccy commit-signing unit tests failed	count
 gate	git-signing-declared	scripts/test-git-signing-declared.bash	git signing gate tests failed	count
+gate	git-prompt-hardened	scripts/test-git-prompt-hardened.bash	the shell prompt's git ran a program a checkout names	count
 gate	teamchat-play-jinja	scripts/test-teamchat-play-jinja.bash	play-teamchat.yml's LXC templates rendered wrongly by ansible	count
 gate	kickstart-sudo	scripts/test-kickstart-sudo.bash	the kickstart's first-boot sudo outlives first boot, or the passwordless sudo grant is set other than last or other than declared	count
 gate	colour-emoji-fallback	scripts/test-colour-emoji-fallback.bash	colour emoji fallback tests failed	count
@@ -86,6 +88,7 @@ gate	unit-holds-boot-target	scripts/qa-boot-hold.bash	a systemd unit whose long 
 gate	github-poll-too-often	scripts/qa-gh-poll.bash	a script or recipe that polls GitHub more often than once a minute	count
 gate	secret-on-normal-screen	scripts/qa-secret-screen.bash	a password, token or key written to the terminal's normal screen, where its scrollback keeps it	count
 gate	temp-not-exclusive	scripts/qa-temp-exclusive.bash	a temporary created without an exclusive create under a guessable name and renamed into place	count
+gate	host-prompt-git-unhardened	scripts/qa-prompt-git.bash	a shell prompt given a git that is not hardened	count
 gate	speech-to-text-rules	scripts/qa-speech-to-text-rules.bash	speech-to-text rules: a model judged present without its weights, or a dropdown label that explains itself	count
 gate	hook-handler-rules	scripts/qa-hook-handler-rules.bash	hook handler rules: code the hooks daemon loads resolves a path against the daemon's working directory, matches text against the raw Bash command line outside the one sanctioned judge (judge_raw_command_line of the module _raw_command_judge, trusted by its name, which the impostor rule guards), or reuses a name that judge's exemption trusts	count
 gate	walk-opens-non-regular-file	scripts/qa-walk-open.bash	walk-open rule: Python opens an entry a directory walk found without checking it is a regular file	count
@@ -134,6 +137,7 @@ gate	ccy-restore-askpass	scripts/test-ccy-restore-askpass.bash	ccy restore-askpa
 gate	ccy-token-handoff	scripts/test-ccy-token-handoff.bash	ccy GitHub token hand-off unit tests failed	count
 gate	ccy-agent-choice	scripts/test-ccy-agent-choice.bash	ccy --opencode unit tests failed	count
 gate	ccy-container-limits	scripts/test-ccy-container-limits.bash	ccy container limits (CCY_PIDS_LIMIT) unit tests failed	count
+gate	ccy-build-failure-prompt	scripts/test-ccy-build-failure-prompt.bash	ccy build-failure prompt unit tests failed	count
 gate	vmtest-kernel-selection	scripts/test-vmtest-kernel-selection.bash	vmtest kernel selection unit tests failed	count
 gate	vmtest-prepare-record	scripts/test-vmtest-prepare-record.bash	vmtest prepare-record contract tests failed	count
 gate	panel-sections	scripts/test-panel-sections.bash	panel section unit tests failed	count

@@ -132,6 +132,8 @@ done
 # the template with the session's name in it; a template naming anything else is refused.
 fill() {
     local t="$1" name="$2"
+    # A name with its final ';' escaped for tmux's parser (tmux-command-word-unescaped).
+    t="${t//"${D}{name/%;/\\\\;}"/$name}"
     t="${t//"${D}{name}"/$name}"
     t="${t//"${D}name"/$name}"
     t="${t//"${D}1"/$name}"
@@ -273,6 +275,58 @@ check "the launcher is the registry trampoline's child: that session's name" "wh
     "$(who who-tramp bash -c "$tramp" ccy-tmux bash "$WHO" "$LIB_DIR" "$SOCK_DIR/who-tramp.out")"
 check "a launcher run by a shell inside the pane (an agent's command): no name" " rc=0" \
     "$(who who-nested bash -c "bash -c 'bash $WHO $LIB_DIR $SOCK_DIR/who-nested.out; :'; :")"
+
+echo ""
+echo "== words ending in ';' reach tmux as words, never as a command separator (Plan 00266 finding 2)"
+# A replayed word 'x;' ended new-session, and the words after it ran as tmux commands,
+# run-shell among them. The REAL ccy_tmux_start_detached, with systemd stood in for (it runs
+# what follows its `--`), starts a pane that writes its directory and every argument it was
+# handed; none of the words may run as a tmux command.
+SHIM="$SOCK_DIR/word-bin"
+mkdir -p "$SHIM"
+cat >"$SHIM/systemd-run" <<'EOF'
+#!/usr/bin/env bash
+while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"
+EOF
+cat >"$SHIM/systemd-escape" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${!#}"
+EOF
+# The pane: its directory, then each argument after the output path, one per line.
+cat >"$SHIM/pane.sh" <<'EOF'
+out="$1"
+shift
+tmp=$(mktemp -- "$out.tmp.XXXXXXXXXX") || exit 1
+{ pwd; printf '%s\n' "$@"; } >"$tmp" && mv "$tmp" "$out"
+exec sleep 60
+EOF
+chmod 755 "$SHIM/systemd-run" "$SHIM/systemd-escape"
+WORD_DIR="$SOCK_DIR/dir;"
+mkdir -p "$WORD_DIR" "$SOCK_DIR/state"
+words=("word;" set-option -g @injected "yes;" run-shell "touch $SOCK_DIR/ran" ";" "\\;" "a\\;" "b\\\\;" "c\\" "#{session_name}" plain)
+rc=0
+out="$(
+    # shellcheck source=/dev/null
+    source "$LIB_DIR/session-registry.bash"
+    PATH="$SHIM:$PATH" CCY_STATE_DIR="$SOCK_DIR/state" ccy_tmux_start_detached "ccy-semi;" "$WORD_DIR" sh \
+        "$SHIM/pane.sh" "$SOCK_DIR/words" "${words[@]}" 2>&1
+)" || rc=$?
+check "ccy_tmux_start_detached starts a session whose name, directory and words end in ';'" "0" "$rc${out:+ ($out)}"
+for _ in $(seq 100); do
+    [ -f "$SOCK_DIR/words" ] && break
+    sleep 0.05
+done
+check "the pane is handed its directory and every word as given" \
+    "$(printf '%s\n' "$WORD_DIR" "${words[@]}")" "$(cat "$SOCK_DIR/words" 2>&1)"
+check "no word ran as run-shell" "no" "$([ -e "$SOCK_DIR/ran" ] && echo yes || echo no)"
+check "no word ran as set-option" "" "$(ccy_tmux show-options -gqv @injected 2>&1)"
+check "the single-attach hook after the words is installed" "yes" \
+    "$([[ "$(ccy_tmux show-hooks -g 2>&1)" == *client-attached* ]] && echo yes || echo no)"
+check "ccy_tmux sets and reads back a value ending in ';' whole" "v;" \
+    "$(ccy_tmux set-option -g @word 'v;' 2>&1 && ccy_tmux show-options -gv @word 2>&1)"
+ccy_tmux kill-session -t '=ccy-semi;' 2>/dev/null
 
 echo ""
 echo "== the Go binary, on this real server"

@@ -55,7 +55,8 @@ if [ ${#packages[@]} -gt 0 ]; then
                 echo "go list could not name the packages ${packages[*]} (in src-go) build from for linux/$arch." >&2
                 exit 1
             fi
-        done | awk -v root="$PWD/" '
+        done | awk -v root="$PWD" '
+            BEGIN { root = root "/" }
             index($0, root) != 1 { print "go list named " $0 ", outside " root > "/dev/stderr"; bad = 1; exit }
             { rel = substr($0, length(root) + 1); dir = rel; sub(/\/[^\/]*$/, "", dir) }
             rel ~ /\/\*$/ { own[dir] = 1 }

@@ -37,7 +37,7 @@ func (c *cli) cmdVerify(ctx context.Context, args []string) error {
 		args: []string{"--checkout", checkout, "--key", key, "--run-id", args[0]},
 	})
 	if code := helperExitCode(err); code > 0 {
-		return &exitStatusError{code: term.ExitCode(code)}
+		return &exitStatusError{code: term.PassThrough(code)}
 	} else if err != nil {
 		return ctxErr(ctx, err)
 	}

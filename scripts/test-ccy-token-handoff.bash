@@ -599,7 +599,7 @@ check "and every one is given the caller's GH_TOKEN" "4" "$(grep -cF -- "$EXEC_G
 # What they re-run, and what a restart relaunches, is the program that started this launch
 # (CCY_LAUNCHER_PATH: the Go front, or claude-yolo.bash run directly), never a fixed name.
 read -r FRONT_ARG <<'EOF'
-"$CCY_LAUNCHER_PATH" ".claude/ccy" "ccy"
+"$CCY_LAUNCHER_PATH" "ccy"
 EOF
 read -r RELAUNCH <<'EOF'
 exec "$CCY_LAUNCHER_PATH" "${choice_args[@]}" "${relaunch_args[@]}"
@@ -608,17 +608,20 @@ read -r FIXED_NAME <<'EOF'
 "$SCRIPT_DIR/claude-yolo"
 EOF
 # The uses of the front's own name re-run nothing: each asks the front beside the bash one
-# question only it answers: the saved launch configuration (ccylaunch F16), the network
-# check (F18) and the Claude Code versions (F19), or is the launcher's refusal to be its own
-# front (issue #478). The cross-engine cleanup's listings, stops and removals (F20-F22) are
-# asked from lib/docker-network-cleanup.bash.
-FRONT_QUESTIONS=(-e "$FIXED_NAME --read-launch-config " -e "$FIXED_NAME --check-network " -e "$FIXED_NAME --claude-versions ")
+# question only it answers, by a flag (the saved launch configuration, ccylaunch F16; the
+# network check, F18; the Claude Code versions, F19; a checkout file, F25-F26), or is the
+# launcher's refusal to be its own front (issue #478). Which flags those are, and that the bash
+# refuses each, is src-go/internal/ccylaunch/selfcall_test.go's.
+read -r FRONT_QUESTION <<'EOF'
+"\$SCRIPT_DIR/claude-yolo" --[a-z0-9-]+( |$)
+EOF
 read -r SELF_GUARD <<'EOF'
 [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ]
 EOF
+FRONT_QUESTIONS=(-e "$FIXED_NAME --read-launch-config " -e "$FIXED_NAME --check-network " -e "$FIXED_NAME --claude-versions ")
 check "the launcher gives both modes, and the restart, the launch's own program; no fixed name" "2 1 0" \
     "$(grep -cF -- "$FRONT_ARG" "$LAUNCHER") $(grep -cF -- "$RELAUNCH" "$LAUNCHER") \
-$(grep -F -- "$FIXED_NAME" "$LAUNCHER" | grep -vF "${FRONT_QUESTIONS[@]}" | grep -cvF -- "$SELF_GUARD")"
+$(grep -F -- "$FIXED_NAME" "$LAUNCHER" | grep -vE -- "$FRONT_QUESTION" | grep -cvF -- "$SELF_GUARD")"
 check "  the launcher refuses to be its own front, at a refused flag and before the first question" "2" \
     "$(grep -cF -- "$SELF_GUARD" "$LAUNCHER")"
 check "  the front is named only for its three questions, once each" "3" \

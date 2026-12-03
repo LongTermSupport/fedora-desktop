@@ -251,6 +251,19 @@ func TestFromChildKeepsOnlyTheDocumentedCodes(t *testing.T) {
 	}
 }
 
+// A command whose spec makes a child's code its own keeps every exit status as it is; a value no
+// process can exit with (a negative, or past 255) is a failure, never a truncated status.
+func TestPassThroughKeepsTheChildsOwnCode(t *testing.T) {
+	for child, want := range map[int]ExitCode{
+		0: ExitOK, 1: ExitFailure, 2: 2, 78: ExitConfig, 124: 124, 128: 128, 255: 255,
+		-1: ExitFailure, 256: ExitFailure,
+	} {
+		if got := PassThrough(child); got != want {
+			t.Errorf("PassThrough(%d) = %d, want %d", child, got, want)
+		}
+	}
+}
+
 // The codes a person's shell cannot name are said in words; the plain ones need none.
 func TestExplainSaysTheSysexitsCodes(t *testing.T) {
 	for code, want := range map[ExitCode]string{

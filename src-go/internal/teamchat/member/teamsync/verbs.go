@@ -394,8 +394,9 @@ func (t *Team) historyOf(m message, room string, a proto.Anchors) records.Histor
 		p := m.content.Ping
 		ping := records.Ping{Team: t.cfg.Team, ID: m.id, From: from, SentMS: m.ts, Verb: p.Verb, Ref: optional(p.Ref), Branch: optional(p.Branch)}
 		if p.Ref != "" {
-			// History proves no reference: an unproven one is never shown trusted.
-			ping.Trust = proto.TrustExternal
+			// History proves no reference, so it gives no class: `unproven`, never a class only
+			// the forge check decides (Plan 00265 R16). `teamchat verify <id>` proves one.
+			ping.Trust = proto.TrustUnproven
 		}
 		item = ping
 	default:
@@ -481,13 +482,11 @@ func (t *Team) Refetch(ctx context.Context, room, id string) (proto.Verdict, err
 		return proto.Verdict{}, err
 	}
 	flood := proto.Window{Times: map[string][]int64{}}
-	// A restored item is history the link reads again, judged as replayed: one a limit or a
-	// forge recheck held past its age is delivered marked late, not dropped stale (Plan 00267
-	// Task 3.2).
+	// An item pending took already, read again: staleness never drops it (Plan 00267 Task 3.2).
 	judge := proto.Judge{
 		Server: s.a.Server, Self: s.a.Self, RoomID: roomID, Purpose: room, Roster: s.roster,
 		NowMs: t.cfg.Clock.WallMS(), Lookup: &memLookup{view: view, resolved: resolved, judged: map[string]bool{}, skip: id}, Flood: &flood,
-		Replayed: true,
+		Replay: true,
 	}
 	switch room {
 	case proto.PurposeMain:
@@ -501,9 +500,8 @@ func (t *Team) Refetch(ctx context.Context, room, id string) (proto.Verdict, err
 		return proto.Verdict{}, gone(exits.New(exits.CodeUsage, &t.cfg.Team, notARoom, exits.Name(room)))
 	}
 	vs := []proto.Verdict{t.judge(judge, v)}
-	// The same check as a sync's (n3d-D12): a restored ping that no longer proves is a drop, or
-	// held again for a recheck while the forge's answer is transient (Plan 00267 Task 3.2).
-	news := t.forgeCheck(ctx, s.roster.Forge, s.roster.Limits, vs)
+	// The same check as a sync's (n3d-D12): a restored ping that no longer proves is a drop.
+	news := t.forgeCheck(ctx, s.roster.Forge, vs)
 	if err := ctx.Err(); err != nil {
 		return proto.Verdict{}, err
 	}

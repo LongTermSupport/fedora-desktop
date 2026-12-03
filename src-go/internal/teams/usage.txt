@@ -4,7 +4,7 @@ to teams what ccy-sessions is to sessions (Plan 00161, Plan 00177; docs/agent-bu
 "Getting started").
 
 A team is declared in the untracked host_vars localhost.yml (agent_bus_teams) and made by
-play-agent-bus.yml. A ccy session joins one with `ccy --teams <seat>@<team>`, an LXC
+play-agent-bus.yml. A ccy session joins one with `ccy --teams <team>`, an LXC
 container's agent through agent_bus_lxc_members (ccy-teams lxc-add writes the entry). ccy-teams holds no team logic of its own:
 it acts through agent-bus, agent-bus-install, ccy and the session registry. It edits the
 host_vars only to add a team (create) or to declare one absent (remove), and every such
@@ -241,14 +241,28 @@ Usage:
                                    size), one at a time, the coordinator first, inside a
                                    15-minute window; a compaction that failed or could not
                                    be judged is exit 1. Nothing is ended; shutdown does that
+  ccy-teams approve mounts|compose|last-launch [<checkout>]
+                                   approve, as a person at a terminal, the content of a
+                                   checkout's .claude/ccy/mounts (the host paths its sessions
+                                   bind), of its compose files (which a restore starts with
+                                   up -d) or of its .claude/ccy/.last-launch.conf (the token,
+                                   SSH keys and network a launch nobody attends takes): it
+                                   shows what it approves and asks [y/N]; a yes records the
+                                   content's SHA-256 under ~/.local/state/ccy, outside every
+                                   checkout. A launch binds only approved mounts, and a launch
+                                   nobody attends starts only approved compose files and takes
+                                   only saved choices ccy wrote or a person approved, since a
+                                   container session can write all three. No terminal is
+                                   exit 1. <checkout> defaults to this directory
   ccy-teams for-checkout        print the team(s) that work on this checkout's GitHub
                                    OWNER/REPO (an organisation team by its owner, unless
                                    it excludes the repository), one per line on stdout, the
                                    rest on stderr. With none, it fails saying so. For scripts;
                                    ccy chooses with choose-teams
-  ccy-teams choose-teams --type=podman|host [<list>]
-                                   the launcher's team chooser, on a terminal only. With a
-                                   <list> (SEAT@TEAM or a team alone, comma-separated) it
+  ccy-teams choose-teams --type=podman|host [--attended=true|false] [<list>]
+                                   the launcher's team chooser (--attended=false: the launcher
+                                   says nobody watches the terminal, so nothing is asked). With a
+                                   <list> (teams, or a recorded seat list, comma-separated) it
                                    chooses the seat of each team named alone and prints the
                                    canonical list; a team this machine does not have is
                                    offered: create it, choose one of this machine's teams
@@ -260,7 +274,7 @@ Usage:
                                    offered the repository in its scope (edits the host_vars,
                                    runs play-agent-bus.yml for it, no homeserver restart), or
                                    joined as it is, or left out. Then the seat. Prints
-                                   SEAT@TEAM[,...] on stdout, the rest on stderr. Leaving any
+                                   the canonical seat list on stdout, the rest on stderr. Leaving any
                                    screen prints nothing and succeeds. With --type=host (cc)
                                    it also asks, once per user, whether a host seat may run
                                    beside your Matrix session (Element, Nheko or Lightning),
@@ -269,11 +283,19 @@ Usage:
                                    client the record does not name appears; declining ends
                                    the run (exit 1); with no terminal and no valid record
                                    (yours, mode 600, in your closed folder) it exits 78
-                                   before any seat is made. ccy --teams and cc --teams call it
+                                   before any seat is made. With no terminal a team named alone
+                                   is still taken when its seat is clear (the one this checkout
+                                   last worked in); only a genuine choice is refused, in words.
+                                   Once a host launch's consent is given it makes the checkout's
+                                   .claude/ccy/. ccy --teams and cc --teams call it
   ccy-teams choose-teams --type=host --bus
                                    only that once-per-user question, for cc --bus: a session
                                    on no team that you add to teams later (ccy-teams session
                                    add). Prints nothing; declining ends the run (exit 1)
+  ccy-teams choose-teams --type=host --seated
+                                   plain cc's question: prints the one teamchat team this
+                                   checkout holds a host seat of, saying so, or nothing.
+                                   Asks nothing and makes nothing
   ccy-teams launch-summary --type=podman|host --token=T --ssh=K --network=N
                                    [--teams=<seats>] [--roles=<team=role,...>] [--skip-teams]
                                    the launcher's one summary of every default, on a terminal
@@ -323,7 +345,7 @@ Usage:
                                    cannot be read, unless --allow-known-team repeats the team
                                    (exit 78); a seat whose link of that team is running, or
                                    whose seat lock cannot be looked at (75)
-  ccy-teams seats conversation <seat>@<team>[,<seat>@<team>...] [--set <id>]
+  ccy-teams seats conversation <team>[,<team>...] [--set <id>]
                                    print the conversation the seats of the working directory's
                                    checkout resume, the one a plain `ccy --teams <list>` resumes:
                                    their seat records (.claude/ccy/seat-conversations/), which
@@ -367,11 +389,10 @@ Usage:
   ccy-teams seats model            print the models teamchat seats start on, one a line:
                                    "<team> team <model>", then "<team> <handle> <model>"
   ccy-teams seats model <team> <model>|--clear
-  ccy-teams seats model [--host] <seat>@<team> <model>|--clear
-                                   set (or clear) the model a team's seats start on, or one
-                                   seat's own, which wins over its team's: the seat of the
-                                   working directory's checkout, a ccy seat (a cc seat with
-                                   --host). Kept in your seat store on this machine and read
+                                   set (or clear) the model a team's seats start on. A script
+                                   may set one seat's own, which wins over its team's, by
+                                   naming the seat of the working directory's checkout (a cc
+                                   seat with --host). Kept in your seat store on this machine and read
                                    by every launch, a restore too; claude gets it as
                                    ANTHROPIC_MODEL, so a --model given to claude wins, and so
                                    does an ANTHROPIC_MODEL in cc's environment or a project's
@@ -417,7 +438,9 @@ Usage:
   ccy-teams internal session-name <ccy|cc> <project> <seats>
                                    print the name of the tmux session a launch starts: for
                                    <seats> (a <seat>@<team>,... list, read as seat-check reads
-                                   it) <launcher>-<team>-<project>-<seat>, several seats joined
+                                   it) <launcher>-<team>-<project>-<role> where no other seat of
+                                   the team here has that role (coordinator, worker), else
+                                   <launcher>-<team>-<project>-<seat>, several seats joined
                                    with '_'; with no seat, a list seat-check refuses, a team
                                    alone or a name over 120 characters, <launcher>-<project>. The first of the name,
                                    <name>-2, <name>-3 ... no session on ccy's tmux server has.
@@ -434,6 +457,16 @@ Usage:
                                    The same for CONTAINER_ENGINE=podman and docker.
                                    ccy calls it at each launch, so --rm no longer deletes the
                                    caches at exit
+  ccy-teams internal project-mounts
+                                   print the run arguments (-v and <src>:<dst>:<opt>, one per
+                                   line) of this checkout's .claude/ccy/mounts: every line
+                                   valid, every source there, and its content the approved
+                                   content (approve mounts), else exit 1 naming the file and
+                                   the verb. CCY_NO_PROJECT_MOUNTS=1 ignores the file
+  ccy-teams internal checkout-pin compose true|false
+                                   before a compose up: true (nobody attends) refuses compose
+                                   files whose content is not the recorded one, naming the
+                                   verb; false (a person started them) records it
   ccy-teams internal launch-args <session> <checkout> <seats> <Z or empty> -- <mounts...>
                                    print, one per line, the root ccy's exit is given and the
                                    run arguments for the bus. On agent-bus: membership-init's
@@ -473,16 +506,16 @@ Usage:
                                    SIGTERM keeps the seats. Exits 0, or the session's 64, 75,
                                    77, 78 or 130, else 1; 78 when a kit file is missing
   ccy-teams session list
-  ccy-teams session add <session> <team>[/<seat>] [--role=worker|coordinator] [--demote-current] [--yes]
-  ccy-teams session remove <session> <team> [--coordinator=demote|hand-to=<seat>] [--park] [--yes]
-  ccy-teams session move <session> <from-team> <to-team>[/<seat>] [--coordinator=...] [--yes]
+  ccy-teams session add <session> <team> [--role=worker|coordinator] [--demote-current] [--yes]
+  ccy-teams session remove <session> <team> [--coordinator=demote] [--park] [--yes]
+  ccy-teams session move <session> <from-team> <to-team> [--coordinator=...] [--yes]
   ccy-teams session role <session>|<handle> <team> worker|coordinator [--demote-current] [--yes]
   ccy-teams session repair <session> [--yes]
                                    Only sessions started through ccy's tmux (listed by ccy-sessions), and cc sessions started with
                                    --teams or --bus, can be changed while they run. list shows
                                    the running sessions, their teams, roles and state. add puts
-                                   the running session into the team, in the seat given or the
-                                   lowest free one, and waits for it to hold the seat; a session
+                                   the running session into the team, in the lowest free seat
+                                   (a script may name one), and waits for it to hold the seat; a session
                                    started on no team relaunches once, at its next idle moment,
                                    to accept team messages. remove releases the seat, clears its
                                    sync position, expires its listening status and posts its
@@ -501,7 +534,7 @@ Usage:
                                    whether the seat is the team's coordinator (offered plainly
                                    when the team has none; when it has one, a takeover that
                                    names it, defaulting to no), a worker, or stops being the
-                                   coordinator; prints SEAT@TEAM on stdout, the
+                                   coordinator; prints the chosen seat list on stdout, the
                                    rest on stderr. Leaving the chooser prints nothing and
                                    succeeds. The role is asked only for a seat that exists, and
                                    sudo only when you change it. choose-teams uses the same

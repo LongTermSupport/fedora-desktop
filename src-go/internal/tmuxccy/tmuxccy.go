@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -93,16 +94,41 @@ type Tmux struct {
 
 // Run is tmux -L <socket> <args>, the socket being ccy unless the Tmux was given another, or
 // tmux -S <path> <args> on a server named by its socket's path.
+//
+// Every word is a word, never a command separator: each passes through commandWords.
 func (t *Tmux) Run(ctx context.Context, args ...string) (execx.Result, error) {
-	server := []string{"-L", t.socket()}
+	cmd := execx.Cmd{Name: tmuxBinary, Args: slices.Concat([]string{"-L", t.socket()}, commandWords(args))}
 	if t.SocketPath != "" {
-		server = []string{"-S", t.SocketPath}
+		cmd = execx.Cmd{Name: tmuxBinary, Args: slices.Concat([]string{"-S", t.SocketPath}, commandWords(args))}
 	}
-	res, err := t.Runner.Run(ctx, execx.Cmd{Name: tmuxBinary, Args: append(server, args...)})
+	res, err := t.Runner.Run(ctx, cmd)
 	if err != nil {
 		return res, fmt.Errorf("tmux %s: %w", strings.Join(args, " "), err)
 	}
 	return res, nil
+}
+
+// commandWord is w as tmux's command parser must be given it to hand w back: a word ending in
+// ';' would end the command it is in, and the words after it would run as tmux commands (Plan
+// 00266 finding 2). tmux drops a word's final ';' and ends the command there, unless the
+// character before it is a backslash, which it turns into the ';' instead. So the final ';'
+// gains one backslash, whatever precedes it; a word not ending in ';' is never changed.
+// TestRunWithRealTmuxKeepsAWordEndingInASemicolon holds this against the tmux installed, and
+// lib/tmux-session.bash's ccy_tmux_start_detached spells the same escape for the shell.
+func commandWord(w string) string {
+	if strings.HasSuffix(w, ";") {
+		return w[:len(w)-1] + `\;`
+	}
+	return w
+}
+
+// commandWords is each of ws through commandWord.
+func commandWords(ws []string) []string {
+	out := make([]string, len(ws))
+	for i, w := range ws {
+		out[i] = commandWord(w)
+	}
+	return out
 }
 
 // stderrOf is what a refused command wrote to stderr, which is how tmux says why.
@@ -227,7 +253,7 @@ func (t *Tmux) Attach(ctx context.Context, name string) (Outcome, error) {
 	}
 	t.Term.Printf("Attaching to '%s'.\n", name)
 	_, err = t.Runner.Run(ctx, execx.Cmd{
-		Name: tmuxBinary, Args: []string{"-L", t.socket(), "attach-session", "-t", "=" + name},
+		Name: tmuxBinary, Args: []string{"-L", t.socket(), "attach-session", "-t", commandWord("=" + name)},
 		Stdin: t.Stdin, Stdout: t.Stdout, Stderr: t.Stderr,
 	})
 	if err != nil {

@@ -13,35 +13,14 @@ func budgeted(v proto.Verdict) bool {
 	return !v.Carried && (v.Kind == proto.KindPeer || v.Kind == proto.KindPing || v.Kind == proto.KindNotice)
 }
 
-// budget is the delivery budget applied as v enters pending: deliver_per_sender items per
-// (team, sender) per DeliveryWindowMs. An item over it is held until the window's next free
-// time (Plan 00267 C4), held for the budget unless rule 10 already holds it later, and is one
-// more in the batch's HeldBack for its sender (n3e-D1), which heldBack says. Its time is no
-// later than proto.HoldBound; past that, dropped is the reason it is dropped instead. The
-// window lives in memory only, so a link restart resets it.
-func (s *sess) budget(j *judged, v *proto.Verdict) (dropped string, heldBack bool) {
-	if !budgeted(*v) {
-		return "", false
+// admit is the delivery budget applied as v would enter pending: deliver_per_sender items per
+// (team, sender) per DeliveryWindowMs. It is when the item may be shown: the budget window's next
+// free slot for an item over it, which enters pending held until then and is never dropped (Plan
+// 00267 C4). The window lives in memory only, so a link restart resets it.
+func (s *sess) admit(j *judged, v proto.Verdict) int64 {
+	if !budgeted(v) {
+		return j.now
 	}
 	key := proto.DeliveryKey(s.a.Team, v.Event.Sender)
-	latest, reason := proto.HoldBound(*v, s.roster.Limits, j.now)
-	at, ok := j.budget.SlotBy(key, s.roster.Limits.DeliverPerSender, proto.DeliveryWindowMs, j.now, latest)
-	if !ok {
-		return reason, false
-	}
-	if at <= j.now {
-		return "", false
-	}
-	if at > v.NotBefore {
-		// A forge hold keeps its reason (Plan 00267 Task 3.2): the item is rechecked, later.
-		v.NotBefore = at
-		if !proto.ForgeHeld(v.HeldWhy) {
-			v.HeldWhy = proto.ReasonBudget
-		}
-	}
-	if j.batch.HeldBack == nil {
-		j.batch.HeldBack = map[string]int64{}
-	}
-	j.batch.HeldBack[v.Event.Sender]++
-	return "", true
+	return j.budget.Reserve(key, s.roster.Limits.DeliverPerSender, proto.DeliveryWindowMs, j.now)
 }

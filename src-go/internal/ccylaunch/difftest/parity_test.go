@@ -231,7 +231,7 @@ var frontAnswerLines = []string{
 	`printf 'ccy version %s\nHash: %s\n' "$CCY_VERSION" "$CCY_HASH"`,
 	"Claude Code YOLO Mode (ccy) - Container-based execution with --dangerously-skip-permissions",
 	"if [ \"$#\" -eq 1 ] && [ \"$1\" = \"--list-tokens\" ]; then\n    list_tokens \"$TOKEN_DIR\" \"ccy\"",
-	`echo "never" >> "$allowed_file"`,
+	`echo "✓ CCY disabled for this project."`,
 	`export_token "$TOKEN_DIR" "$EXPORT_TOKEN_NAME"`,
 }
 

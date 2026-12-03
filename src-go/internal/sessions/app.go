@@ -26,7 +26,10 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessprobe"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/hot"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
@@ -190,6 +193,9 @@ type App struct {
 	// restore --check asks them as a ccy launch would (fedora-desktop#284).
 	Hostname func() (string, error)
 	LookPath func(string) (string, error)
+	// TeamStatus reads a teamchat team's status record, which names each seat's role, for the
+	// restore's seat pass (Plan 00265 R89).
+	TeamStatus func(paths.TeamID) (status.Record, bool, error)
 
 	cfg      Config
 	writeErr error // the first failed write to Stdout through out
@@ -224,7 +230,7 @@ func (a *App) run(args []string) term.ExitCode {
 		sub = args[0]
 	}
 	switch sub {
-	case "", "notify", cmdReboot, "restore", "set-going", "verify-restore", cmdDeclare, cmdWindDown, cmdForget:
+	case "", "notify", cmdReboot, "restore", "set-going", "verify-restore", cmdDeclare, cmdWindDown, cmdForget, cmdRetire:
 	case "-l", "--list":
 		if len(args) > 1 {
 			return a.usageError(fmt.Sprintf("'%s' takes no further arguments.", sub))
@@ -357,6 +363,9 @@ func (a *App) wireSeams() {
 	if a.LookPath == nil {
 		a.LookPath = exec.LookPath
 	}
+	if a.TeamStatus == nil {
+		a.TeamStatus = system.StatusRecord
+	}
 }
 
 // wireProbe builds the host probe for the configured CPU sample length.
@@ -387,6 +396,8 @@ func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.Exit
 		return a.windDownSessions(ctx, rest)
 	case cmdForget:
 		return a.forget(ctx, rest)
+	case cmdRetire:
+		return a.retireConversation(ctx, rest)
 	case "-l", "--list":
 		return a.list(ctx)
 	default:

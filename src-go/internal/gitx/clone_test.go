@@ -16,8 +16,8 @@ const (
 )
 
 func TestRemoteBranchTipReadsOneSha(t *testing.T) {
-	f := &execx.Fake{}
-	f.On([]string{"git", "ls-remote", repoURL, "refs/heads/F44"}, execx.Result{Stdout: []byte(sha1 + "\trefs/heads/F44\n")})
+	f := probed()
+	f.On([]string{"git", "ls-remote", "--upload-pack=git-upload-pack", repoURL, "refs/heads/F44"}, execx.Result{Stdout: []byte(sha1 + "\trefs/heads/F44\n")})
 	got, err := gitx.New(f).RemoteBranchTip(context.Background(), repoURL, "F44")
 	if err != nil || got != sha1 {
 		t.Fatalf("got %q, %v", got, err)
@@ -32,7 +32,7 @@ func TestRemoteBranchTipRefusesAnythingButOneSha(t *testing.T) {
 		"a short id": {Stdout: []byte("1111111\trefs/heads/F44\n")},
 		"a failure":  gitFail("fatal: could not read from remote repository"),
 	} {
-		f := &execx.Fake{}
+		f := probed()
 		f.On([]string{"git", "ls-remote"}, reply)
 		if got, err := gitx.New(f).RemoteBranchTip(context.Background(), repoURL, "F44"); err == nil {
 			t.Fatalf("%s: accepted %q", name, got)
@@ -41,13 +41,13 @@ func TestRemoteBranchTipRefusesAnythingButOneSha(t *testing.T) {
 }
 
 func TestCloneIsAFullClone(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "clone"}, execx.Result{})
 	if err := gitx.New(f).Clone(context.Background(), repoURL, "/srv/c/o/p"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"clone", "--quiet", repoURL, "/srv/c/o/p"}
-	if got := f.Calls()[0].Args; !slices.Equal(got, want) {
+	want := []string{"clone", "--quiet", "--upload-pack=git-upload-pack", repoURL, "/srv/c/o/p"}
+	if got := last(f).Args; !slices.Equal(got, want) {
 		t.Fatalf("args %v", got)
 	}
 	f.On([]string{"git", "clone"}, gitFail("fatal"))
@@ -57,13 +57,13 @@ func TestCloneIsAFullClone(t *testing.T) {
 }
 
 func TestFetchAllPrunesAndTakesTags(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "fetch"}, execx.Result{})
 	if err := gitx.New(f).FetchAll(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
-	c := f.Calls()[0]
-	if c.Dir != dir || !slices.Equal(c.Args, []string{"fetch", "--quiet", "--tags", "--prune", "origin"}) {
+	c := last(f)
+	if c.Dir != dir || !slices.Equal(c.Args, []string{"fetch", "--quiet", "--upload-pack=git-upload-pack", "--tags", "--prune", "origin"}) {
 		t.Fatalf("fetch %v in %q", c.Args, c.Dir)
 	}
 	f.On([]string{"git", "fetch"}, gitFail("fatal: unable to access"))
@@ -73,12 +73,12 @@ func TestFetchAllPrunesAndTakesTags(t *testing.T) {
 }
 
 func TestFastForwardToOriginHead(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "merge"}, execx.Result{})
 	if err := gitx.New(f).FastForwardToOriginHead(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
-	c := f.Calls()[0]
+	c := last(f)
 	if c.Dir != dir || !slices.Equal(c.Args, []string{"merge", "--quiet", "--ff-only", "refs/remotes/origin/HEAD"}) {
 		t.Fatalf("merge %v in %q", c.Args, c.Dir)
 	}
@@ -110,13 +110,13 @@ func TestIsShallow(t *testing.T) {
 }
 
 func TestUnshallow(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "fetch"}, execx.Result{})
 	if err := gitx.New(f).Unshallow(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
-	c := f.Calls()[0]
-	if c.Dir != dir || !slices.Equal(c.Args, []string{"fetch", "--quiet", "--unshallow", "origin"}) {
+	c := last(f)
+	if c.Dir != dir || !slices.Equal(c.Args, []string{"fetch", "--quiet", "--upload-pack=git-upload-pack", "--unshallow", "origin"}) {
 		t.Fatalf("fetch %v in %q", c.Args, c.Dir)
 	}
 	f.On([]string{"git", "fetch"}, gitFail("fatal: --unshallow on a complete repository does not make sense"))

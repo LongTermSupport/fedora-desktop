@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -226,6 +227,9 @@ type fakeTeam struct {
 	historyErr    error
 	flushes       int
 	flushErr      error
+	// flushedOwed are the receipts FlushOwed was given, in order; flushOwedErr its answer.
+	flushedOwed  []state.Owed
+	flushOwedErr error
 	// raised are the floors FloorRaised was told, in order.
 	raised []state.Floor
 	// ended (below) is set once Run returns; flushedLive counts the flushes made while it ran.
@@ -240,6 +244,12 @@ type fakeTeam struct {
 	reportsHold func(context.Context) error
 	// q is the questions room as the verbs and the sender see it (questions_test.go).
 	q fakeQuestions
+	// receipts are the receipts to this member the reports room holds, readErr ReadReceipts's
+	// error, readSince each read's bound; kits is Kits's answer.
+	receipts  []state.Heard
+	readErr   error
+	readSince []int64
+	kits      map[string]int64
 
 	ran   bool
 	block bool
@@ -276,6 +286,29 @@ func (f *fakeTeam) ReportsRoom() team.ReportsRoom {
 		return team.ReportsRoom{State: team.ReportsJoined}
 	}
 	return f.reports
+}
+
+// ReadReceipts is the receipts at or after sinceMS.
+func (f *fakeTeam) ReadReceipts(_ context.Context, sinceMS int64) ([]state.Heard, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.readSince = append(f.readSince, sinceMS)
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
+	var out []state.Heard
+	for _, h := range f.receipts {
+		if h.AtMS >= sinceMS {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeTeam) Kits() map[string]int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.kits)
 }
 
 func (f *fakeTeam) Run(ctx context.Context) error {
@@ -337,6 +370,13 @@ func (f *fakeTeam) FlushFloor(context.Context) error {
 		f.flushedLive++
 	}
 	return f.flushErr
+}
+
+func (f *fakeTeam) FlushOwed(_ context.Context, owed []state.Owed) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.flushedOwed = append(f.flushedOwed, owed...)
+	return f.flushOwedErr
 }
 
 func (f *fakeTeam) FloorRaised(floor state.Floor) {
@@ -656,6 +696,23 @@ func (w *world) done(op string, args any) wire.Done {
 func (w *world) local(f func()) {
 	w.t.Helper()
 	check(w.t, w.e.do(w.t.Context(), f))
+}
+
+// failWrites closes team id's store writer, so each store write after it fails until
+// mendWrites opens it again.
+func (w *world) failWrites(id paths.TeamID) {
+	w.t.Helper()
+	w.local(func() { check(w.t, w.e.teams[id].writer.Close()) })
+}
+
+func (w *world) mendWrites(id paths.TeamID) {
+	w.t.Helper()
+	w.local(func() {
+		h := w.e.teams[id]
+		var err error
+		h.writer, err = state.NewStoreWriter(w.root, h.lock)
+		check(w.t, err)
+	})
 }
 
 // awaitDue waits until a timer due d from now is armed: the one the test means, whatever else

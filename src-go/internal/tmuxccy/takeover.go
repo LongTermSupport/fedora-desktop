@@ -88,7 +88,7 @@ func (t *Tmux) TakeOver(ctx context.Context, name string, waitTenths int) (Outco
 func (t *Tmux) detachAndWait(ctx context.Context, name string, clients []Client, waitTenths int) error {
 	words := ClientWords(clients, t.now().Unix())
 	out, detachErr := execx.Combined(ctx, t.Runner, execx.Cmd{
-		Name: tmuxBinary, Args: []string{"-L", t.socket(), "detach-client", "-s", "=" + name},
+		Name: tmuxBinary, Args: []string{"-L", t.socket(), "detach-client", "-s", commandWord("=" + name)},
 	})
 	out = strings.TrimRight(out, "\n")
 	if detachErr == nil {

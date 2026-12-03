@@ -8,6 +8,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/hooktext"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
@@ -41,6 +42,9 @@ type HookTeam struct {
 	// first, after UncountedUnknown more whose numbers this link does not know (a restart).
 	Uncounted        []proto.Dropped
 	UncountedUnknown int64
+	// Handover is whether QX1's ready line is owed now: a promotion's build owes it, and it is
+	// given only once the questions room is ready (its index at the head).
+	Handover bool
 }
 
 // TeamRole is one held team as the membership notice names it (DV6); Role is "" until the
@@ -105,6 +109,7 @@ func hookTeam(h *held, live bool) HookTeam {
 		return ht
 	}
 	ht.Uncounted, ht.UncountedUnknown = h.owedUncounted()
+	ht.Handover = h.store.Outbox.QuestionsHandover && h.health.Questions.State == team.QuestionsReady
 	for _, p := range h.store.Pending {
 		if p.Handed != nil || !p.Held && live {
 			continue
@@ -143,6 +148,25 @@ func (e *Engine) UncountedSaid(ctx context.Context, id paths.TeamID, n int64) er
 		h := e.teams[id]
 		u := h.store.Outbox.QuestionsUncounted
 		h.uncounted = h.uncounted[max(0, int64(len(h.uncounted))-(u.Count-u.Said)):]
+	})
+	if err != nil {
+		return err
+	}
+	return out
+}
+
+// HandoverSaid records team id's ready line told (QX1): `questions_handover` cleared in one store
+// write, so a restart neither repeats it nor loses it.
+func (e *Engine) HandoverSaid(ctx context.Context, id paths.TeamID) error {
+	var out error
+	err := e.do(ctx, func() {
+		out = e.changeLocked(id, func(_ *held, s *state.Store) (bool, error) {
+			if !s.Outbox.QuestionsHandover {
+				return false, nil
+			}
+			s.Outbox.QuestionsHandover = false
+			return true, nil
+		})
 	})
 	if err != nil {
 		return err

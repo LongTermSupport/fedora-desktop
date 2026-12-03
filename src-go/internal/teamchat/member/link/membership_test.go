@@ -83,7 +83,7 @@ func TestAJoinIsAnnounced(t *testing.T) {
 	w, in := toldWorld(t, a)
 	w.hotAdd(b, coordinator())
 	text := w.notice(in)
-	for _, want := range []string{"you joined team bravo as repo.1+site.podman.", "in team bravo you are the coordinator.", "teams are now: alpha, bravo."} {
+	for _, want := range []string{"you joined team bravo as repo.1+site.podman.", "in team bravo you are the coordinator: load the teamchat:coordinator skill", "teams are now: alpha, bravo."} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("notice %q lacks %q", text, want)
 		}
@@ -128,7 +128,7 @@ func TestARoleChangeIsAnnounced(t *testing.T) {
 	w, in := toldWorld(t, a)
 	w.link().eng.SetHealth(a, coordinator())
 	text := w.notice(in)
-	if !strings.Contains(text, "in team alpha you are the coordinator.") || strings.Contains(text, "joined") {
+	if !strings.Contains(text, "in team alpha you are the coordinator: load the teamchat:coordinator skill") || strings.Contains(text, "joined") {
 		t.Fatalf("notice %q", text)
 	}
 	until(t, func() bool { return toldRoles(w)[a] == proto.RoleCoordinator })
@@ -386,7 +386,7 @@ func TestOwnRoleChangeAsBefore(t *testing.T) {
 	w, in := toldWorld(t, a)
 	w.link().eng.SetHealth(a, coordinator())
 	text := w.notice(in)
-	if !strings.Contains(text, "in team alpha you are the coordinator.") || strings.Contains(text, "coordinator is now") {
+	if !strings.Contains(text, "in team alpha you are the coordinator: load the teamchat:coordinator skill") || strings.Contains(text, "coordinator is now") {
 		t.Fatalf("notice %q", text)
 	}
 }

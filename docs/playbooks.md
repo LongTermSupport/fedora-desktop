@@ -68,7 +68,7 @@ packages by package with the commands built from them, such as
 its inputs (or the group_vars file) was uncommitted during that run: each run records which
 paths were uncommitted, so a stray file no play reads makes no play run again. A record
 that cannot name them all (one from before they were recorded, or more than 50) counts as
-any input. It warns about this before it asks. Only a full run decides a play: a run
+any input. Only a full run decides a play: a run
 narrowed by `--tags`, `--skip-tags`, `--limit`, `--start-at-task` or `--step` covered part of it, so
 a failed one is named but does not make the play run again. A play whose run failed on a
 machine where it cannot apply is cleared with
@@ -99,6 +99,23 @@ without running anything. The pick runs at once, in menu order, under the same p
 as `--changed`, and stops at the first failure. It uses the ledger and the judgement
 `--changed` uses, and the same refusals (no playbook path, no `--optional-only`, no
 `--headless`). The panel's "Re-run a play…" row opens it.
+
+**Every play run refuses a checkout the remote does not hold.** Before a single play
+(`./run.bash <play>.yml`, or the play file itself), before `--changed` asks (when it has plays
+to run), before `--rerun` shows its menu, before `--optional-only`'s plays and before an
+install's main playbook (after its pull), `run.bash` fetches and refuses when the
+checkout has uncommitted changes (tracked, or untracked and not ignored), when its branch has
+no upstream, is behind it, ahead of it or diverged from it, or when the fetch fails. The
+refusal names each cause and its fix (commit or stash, `git pull --ff-only`, `git push`,
+`git push -u`) and ends with the same command with `--force` first (before a playbook path,
+as words after it go to Ansible), which runs anyway and says on stderr what it overrode. A
+detached checkout (a `RUN_BASH_GIT_REF` pin) is checked for uncommitted changes only. The
+check is `src-go/cmd/checkout-gate`; its package doc, `src-go/internal/checkoutgate`, lists
+every case. Two runs are not gated: the self-update cycle's plays (it pins
+`RUN_BASH_ANSIBLE_PLAYBOOK`; its clone sits on a signed release behind the branch tip by
+design, and `helpers/self_update/update.py` judges it), and `--consumer`, whose
+`git pull --ff-only` already refuses a dirty or diverged checkout and brings it level, and
+whose user commits nothing.
 
 ```bash
 # Zero-flag default — auto-detects desktop vs. server:
@@ -557,6 +574,8 @@ pipx install ruff
 
 - Builds CCY's image (`tasks/claude-yolo-image.yml`, shared with `play-claude-yolo.yml`) and
   the `ccc` command, and adds a "Claude" entry to the app grid
+- `ccc` is turned off for now: every run says so and exits 1 until fedora-desktop issue #452
+  (a session can make the host run code) is fixed
 - `ccc` always works in `~/CCC`, a local git repository with no remote; it mounts only that
   folder and its own Claude state, signs in once into CCY's token pool, and needs no GitHub
 - Core on every install; imports `play-podman.yml`, which is now for every audience
@@ -912,10 +931,8 @@ Element Desktop for watching an agent team bus (Plan 00161):
 
 #### play-claude-devtools.yml
 
-Claude DevTools (ccdt) — on-demand session viewer:
-
-- Installs `ccdt` for inspecting Claude Code session logs
-- See [docs/features/claude-devtools.md](features/claude-devtools.md) for full details
+Claude DevTools (ccdt) — retired. The play now only removes what its old install made: the
+`ccdt` command, its shell alias, the `claude-devtools` image and `/opt/claude-devtools`.
 
 #### play-clean-paste.yml
 

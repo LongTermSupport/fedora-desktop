@@ -73,14 +73,11 @@
 # remote and keeps app data, the copies and the Flathub build.
 00276-lightning-local-build
 
-# Issue #452: rebuilds and installs the ccc command, which now refuses to start ("ccc is
-# turned off for now ..."), exit 1, before it touches ~/CCC, runs git or starts a container:
-# a ccc session can make the host run code through the folder's .git, which ccc commits on
-# the host. "Claude" in the app grid and ccc in a terminal both say so. The image, the
-# folder and the saved sign-in are untouched; ccc comes back when #452 is fixed. ccy 3.124.86
-# (container 2.84.95) rides the same run: the image is rebuilt once by the image tasks this
-# play shares with play-claude-yolo.yml (its status line's width tables lost their
-# generated-code header; no change in behaviour).
+# Plan 00266 review 4 (issue #452): rebuilds ccc turned off. Every run of ccc (and the app
+# grid's "Claude") now prints "ccc is turned off for now: a known security issue
+# (fedora-desktop issue #452) ..." and exits 1, before it touches ~/CCC or runs git or podman.
+# ~/CCC and the saved token are left as they are. Check afterwards: `ccc; echo $?` prints that
+# line and 1.
 playbooks/imports/play-claude-code-consumer.yml
 
 # Issues #393, #391, #396, #395 and #394 (ccy 3.124.31, container 2.84.72). #393: ccy-teams takes a teamchat seat only for a
@@ -156,6 +153,117 @@ playbooks/imports/play-claude-code-consumer.yml
 # of helpers/agent_bus/element.py accepts the new lightning_look_from key; nothing a ccy session
 # does changes.
 # Plan 00273 (ccy 3.124.87, container 2.84.96): the same run rebuilds the image for its
+# Issue #430 (ccy 3.124.87): ccy-teams and the claude-yolo front are rebuilt so a bare ccy --teams
+# or cc --teams list leaves out a teamchat team whose bus does not answer (each asked at most
+# 5 s, all at once), naming each above the list with why.
+# Issue #431 (ccy 3.124.86, 3.124.88): ccy-sessions is rebuilt. A restore no longer starts a
+# session fresh while its checkout holds a conversation recorded under another session name; it
+# refuses, naming ccy-sessions retire-conversation CHECKOUT NAME, the new verb that retires that
+# record so the session can start fresh on purpose. ccy-sessions forget now retires the
+# forgotten session's conversation record too. Both apply to restores run after this play.
+# Plan 00265 Task 4.2 (ccy 3.124.89, 3.124.91): ccy-teams and the claude-yolo front are rebuilt.
+# ccy --teams <team> (and cc --teams <team>) takes the seat this checkout last worked in and asks
+# only when two seats have a conversation here, in words ("last ran 2 hours ago"); a bare
+# --teams with one team takes it; no message, help line or picker row shows a seat number. It
+# applies to launches after this play.
+# Plan 00267 Tasks 7.6, 7.7 (container 2.84.95): this play rebuilds the image, once, so its
+# teamchat delivers by size only (as many messages as fit 12 KiB, no 8-message cap, the rest
+# counted as pending) and in sections, one per kind of message, then teamchat's own facts.
+# Sessions started after the rebuild get it; play-teamchat below does the same for the host's
+# teamchat kit.
+# Issue #324: the image's teamchat is built from the paths package, which gains the restore
+# drill's names (container 2.84.97); the rebuild is the same single one, and nothing in the
+# image reads the new names.
+# Plan 00267 Tasks 2.1-2.3 (container 2.84.96, 2.84.98, 2.84.99): the same single rebuild gives
+# the image's teamchat a read-receipt queue that, when full, keeps each room's latest receipt
+# (none is lost); a drop ledger of the events a member drops that were addressed to it, kept a
+# week, with a `bounced` receipt owed to each sender; and the sender of those owed receipts,
+# which posts each as a teamchat.receipt in the team's reports room and keeps it until the
+# homeserver has it. Sessions started after the rebuild get it.
+# Plan 00265 R90 (ccy 3.124.94): a plain cc in ccy's tmux, in a checkout holding a host seat of
+# one teamchat team, joins that team (cc --no-teams starts on none); a launch with nobody to
+# ask takes the seat this checkout last worked in, and says so.
+# Plan 00265 R89, R90 (ccy 3.124.97): ccy-sessions and ccy-teams are rebuilt. ccy-sessions
+# restore (no names) now also starts team seats: each teamchat seat with a conversation recorded
+# in its seat checkout that no running session holds and no record covers, each said in words
+# ("would start the coordinator of <team> in <checkout>, resuming ..."). A new team session is
+# named by its seat's role when no other seat of the team there has it
+# (ccy-<team>-<project>-coordinator); the number stays only to tell two workers apart. Running
+# sessions keep their names.
+# Plan 00265 batch 26 fixes (ccy 3.124.99): ccy-teams reads a team's status record under its
+# configured teamchat root (on this host the same path as before, so nothing changes here).
+# Check afterwards: `ccy-sessions restore --dry-run` names the seats it would start in words,
+# and a new seat session's tmux name ends in its role.
+# Plan 00266 C.3 (ccy 3.124.100, container 2.84.100): ccy-sessions is rebuilt so verify-restore also reports the
+# LXC containers the boot unit brings back (lxc:<container> RUNNING / NOT-RUNNING <state> /
+# NOT-RECORDED, lxc NO-RECORD), wherever teamchat-lxc-boot.service is enabled, and fails on a
+# recorded container not running. With the unit disabled it only says so. The same single
+# image rebuild covers it (built from internal/systemd; nothing in it changes). It reads the
+# LXC set status that play-teamchat's teamchat-admin, below, has the boot unit write.
+# Issue #443 (ccy 3.124.101, container 2.84.101): the same single image rebuild gives the image's
+# teamchat a proof that keeps what a round found when its store write fails, so the next round
+# proves it (it no longer goes missing); a failed recv ack keeps its messages' content; a failed
+# Stop write is recorded at the next Stop. Sessions started after the rebuild get it.
+# Plan 00267 Task 3.1 (ccy 3.124.102, container 2.84.102): the same single rebuild gives the
+# image's teamchat rate and budget holds instead of drops. An agent's message past either limit
+# waits for the window's next free slot, then is delivered. Past pending's agent share it is
+# bounced `rate`, with a receipt to its sender. Sessions started after the rebuild get it.
+# Container 2.84.103 (ccy 3.124.104) is the same single rebuild: only teamchat's tests changed.
+# Plan 00267 Task 3.2 (container 2.84.104, ccy 3.124.105): the same rebuild delivers an old
+# message read when a session starts with a late: line, instead of dropping it; an expired halt
+# or sync ping is bounced `expired` to its sender.
+# Plan 00267 Task 3.2 (container 2.84.106, ccy 3.124.108): the same rebuild holds a ping whose
+# forge check failed transiently and checks it again for up to 10 minutes, then bounces it.
+# Plan 00267 Task 3.2a (container 2.84.107, ccy 3.124.110): the same rebuild keeps that held
+# ping in the store, so a link restart no longer loses it.
+# Plan 00266 C.3 rework (ccy 3.124.106, container 2.84.105): ccy-sessions is rebuilt so
+# verify-restore reads the LXC set from /var/lib/teamchat-status/lxc-set.json with no sudo
+# (lxc NO-STATUS / lxc STALE until the boot unit writes it this boot). The same single image
+# rebuild covers it (built from internal/teamchat/paths; nothing in it reads the new path).
+# Plan 00265 R17 (ccy 3.124.112 and 3.124.115, container 2.84.108 and 2.84.109): the same single
+# rebuild gives the image's
+# teamchat one wording for what an agent's message weighs. A coordinator's message (role:
+# coordinator) is direction for the work, taken as the seat's next job within its own
+# permissions, and approves nothing a human must approve; any other member's is a colleague's
+# note. The envelope, the SessionStart frame, the skill and a delivery's PEER and PING heading
+# say the same. Sessions started
+# after the rebuild get it.
+# Plan 00266 Task A.6 (ccy 3.124.128, container 2.84.111): the same run installs the launcher's
+# libraries and rebuilds the Go commands and the image, so git our tooling runs on the host in a
+# checkout a container mounts starts no fsmonitor, hook, pager, editor or askpass that checkout's
+# .git/config names. status, add, merge and fetch now refuse a checkout whose own config names a
+# filter, a diff or merge driver, a credential helper or another remote's upload-pack, naming
+# the key and the `git config --unset` that clears it; nothing to do unless one is named.
+# Plan 00266 review findings 2 and 12 (ccy 3.124.129, image unchanged): the same run installs
+# the launcher's tmux library and rebuilds ccy-sessions and ccy-teams, so a word ending in ';'
+# (a session name, a directory, a replayed launcher word) reaches tmux as a word and can no
+# longer end new-session and run the words after it as tmux commands; a restore refuses a ccy
+# record with a value flag followed by `--`, naming the flag. Nothing to do unless a restore
+# names such a record. Sessions already running are unchanged.
+# Plan 00266 review 3 B1 (ccy 3.124.134, container 2.84.114): the same run rebuilds the Go
+# commands and installs the launcher and its library, so the host's git works only in the
+# checkout it was given: a checkout's core.worktree, core.bare or a .git gitfile or link no
+# longer sends status, add or commit to another directory. A .git that is a link is refused,
+# and a gitfile unless it is a linked worktree git made, naming the file. The image rebuilds
+# once (image-source-digest, which it copies, now pins the repository too).
+# Plan 00266 review 3 items 2-4 (ccy 3.124.139, image unchanged): the same run rebuilds ccy-teams
+# and installs the launcher's library. A compose up is now handed a private copy of the approved
+# compose files (their checkout paths made absolute), never the checkout's own; every checkout
+# file ccy reads is size-bounded (compose files 4 MiB each, 16 MiB in all; .env, mounts and the
+# saved launch choices 1 MiB); a CCY_EXTRA_MOUNTS source like ./x is refused. An include's .env
+# is now in the compose digest and an include's project_directory is refused, so a checkout
+# whose compose files include another file needs `ccy-teams approve compose <checkout>` again.
+# Plan 00266 review 4 B1′ (ccy 3.124.140, container 2.84.119): the same run rebuilds the Go
+# commands and the image and installs the launcher's library, so the host's git refuses a
+# checkout whose .git holds a link or FIFO anywhere (refs, objects, HEAD), a commondir file or
+# object alternates, naming the entry, and pins GIT_COMMON_DIR. A real checkout has none of
+# these: nothing to do unless a git refusal names one.
+# Plan 00266 review 4 item 4 (ccy 3.124.142, image unchanged): the same run installs the
+# launcher's library and rebuilds ccy-teams. A compose up's private copy is made in the
+# launcher's own temporary directory, removed however the launch ends; a service's devices are
+# judged like bind sources (a link in one refused, a relative device path refused). Nothing to do
+# unless a compose up names a device that way.
+# Plan 00273 (ccy 3.124.144, container 2.84.121): the same run rebuilds the image for its
 # teamchat, whose coordinator builds its question register again whole: a container recreated
 # empties the seat's store, and the rebuild from the questions room no longer skips the event
 # where its backward and forward reads meet on Tuwunel. Afterwards, recreating the coordinator's
@@ -177,9 +285,17 @@ playbooks/imports/play-claude-code-consumer.yml
 # teamchat knows the closed verbs wind-down and shut-down and their limit, and its skills carry
 # the procedure; ccy-sessions is rebuilt so wind-down takes --team. The host's and the LXC
 # members' teamchat take the same code with the play-teamchat.yml run queued below.
-# Plan 00282 Task 2.9 (ccy 3.124.380, container 2.84.380): the same image rebuild carries the
-# teamchat member skill's line protocol, pings first, report duty and seat take-over pointer; the
-# play-teamchat.yml run queued below copies the kit to the host and the LXC members.
+# Plan 00267 Phase 6 (ccy 3.124.149, container 2.84.125): the same run rebuilds the image for its
+# teamchat, which bounces the questions items a demoted coordinator drops (`role-changed`, in the
+# drop ledger and owed to the sender) instead of dropping them silently. Nothing to check unless
+# a coordinator changes; then the old one's `teamchat dropped` lists what it held.
+# The v2-smoke merge onto F44 (ccy 3.124.320, container 2.84.320): the same single run installs
+# the launcher that carries both lines and rebuilds the image once for them. Nothing more for the
+# owner to do than the lines above say.
+# Plan 00282 Tasks 2.9 and 2.10 (ccy 3.124.380, container 2.84.380): the same image rebuild carries
+# the teamchat member skill's line protocol, pings first, report duty and seat take-over pointer,
+# and `teamchat status` naming a bad bundle or a missing gh login; the play-teamchat.yml run queued
+# below copies the kit to the host and the LXC members.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC
@@ -201,8 +317,64 @@ playbooks/imports/play-claude-yolo.yml
 # at the next boot those are started as lxc@<container>.service, then their recorded seats, and a
 # container that will not start no longer keeps the others' seats down (lxc boot).
 # Plan 00273 (ccy 3.124.87, container 2.84.96): the host kit and the LXC members' copies carry
+# Plan 00267 Tasks 7.6, 7.7: the host kit and the LXC members' copies carry the same teamchat as
+# the image above (deliveries limited by size only, in sections); member sessions started after
+# the run get it.
+# Issue #324 (the restore drill): teamchat-admin's restore now reads a restore proof record and
+# stays refused without one, and it gains `restore-drill`. The play gains
+# teamchat_restore_drill (default false) and, only where it is true, the drill port's SELinux
+# label. This host does not set it, so no drill port is labelled, no port is opened and NO
+# drill runs here. Expected: changed for the teamchat-admin copy and its link; the SELinux tasks
+# unchanged. Afterwards: `sudo teamchat-admin restore --team T --backup N` exits 70 naming the
+# missing restore proof, as it refused before. With teamchat_restore_drill false the drill
+# port's label task is skipped here (no teamchat_restore_drill_port is set); on a host that sets
+# the port and turns the drill off, the label is now removed.
+# Plan 00267 Phase 2 (Tasks 2.1-2.3): the host kit and the LXC members' copies carry the same
+# teamchat as the image above: a full read-receipt queue keeps each room's latest receipt; a
+# member keeps a drop ledger (a week) of the events addressed to it that it drops and owes each
+# sender a `bounced` receipt; the link posts those receipts as teamchat.receipt in the team's
+# reports room, keeping each until the homeserver has it. Member sessions started after the
+# run get it.
+# Plan 00268 Task 1.3: the teamchat-admin it installs gains the read-only verb
+# `team traffic --team T --since <time> --until <time> [--json]`, a team's event counts per hour
+# by room, type, typed key, relation and membership, with no content. Nothing runs it during
+# the play; the bus host's admin seat runs it afterwards (00268's bus-host-commands.md).
+# Plan 00266 C.3: the teamchat-admin it installs ends `lxc boot` and `lxc reconcile` (the
+# LXC boot unit's verbs) by writing /var/lib/teamchat-status/lxc-set.json, the LXC set the
+# boot unit found, readable by the teamchat owner group; the play removes
+# /etc/sudoers.d/teamchat-lxc-check-running wherever an earlier run installed it, and no
+# sudoers rule is installed. Nothing writes the file until the boot unit next runs: on a host
+# with an LXC member, `ccy-sessions verify-restore` ends with `lxc NO-STATUS` (or `lxc STALE`)
+# until the next reboot, and with the lxc: lines after it.
+# Issue #443: the host kit and the LXC members' copies carry the same teamchat as the image
+# above (a refused proof, ack or Stop write loses nothing). Member sessions started after the
+# run get it.
+# Plan 00267 Task 3.1: the host kit and the LXC copies carry the same teamchat as the image
+# above (rate and budget hold a message instead of dropping it). Member sessions started after
+# the run get it.
+# Plan 00265 R17: the host kit and the LXC members' copies carry the same teamchat and skill as
+# the image above (a coordinator's message directs the work and approves nothing). Member
+# sessions started after the run get it.
+# Plan 00267 Task 4.1: the host kit and the LXC members' copies carry the same teamchat as the
+# image above (a receipt to the sender at each delivery point, posted in the reports room).
+# Member sessions started after the run get it.
+# Plan 00267 Task 5.1, part (ccy 3.124.137, container 2.84.117): the host kit, the LXC members'
+# copies and the image above carry a teamchat that records each message it sends to members and
+# reads their receipts back from the reports room. Nothing is shown yet; `teamchat status <id>`
+# follows. Member sessions started after the run get it.
+# Plan 00267 Tasks 5.1-5.3 (ccy 3.124.138, container 2.84.118): the same teamchat and skill gain
+# `teamchat status <id>` and `--all-open` (each addressee's receipt of a send, and its kit),
+# `teamchat dropped [--since] [--redeliver <id>]`, a kit on each member in status, and a help
+# status that defines every count. Member sessions started after the run get it.
+# Plan 00267 Task 7.2 (ccy 3.124.141, container 2.84.120): the same teamchat and skill carry a
+# seat's unread receipts in its next delivery's STATUS section (and as recv's `receipt`
+# records), marked read at the delivery's proof. Member sessions started after the run get it.
+# Plan 00273 (ccy 3.124.144, container 2.84.121): the host kit and the LXC members' copies carry
 # the same teamchat as the image above (a coordinator's question register rebuilt whole from
 # the questions room). Member sessions started after the run get it.
+# Plan 00267 Phase 6 (ccy 3.124.149, container 2.84.125): the host kit and the LXC members'
+# copies carry the same teamchat as the image above (a demotion's questions items bounced, not
+# lost). Member sessions started after the run get it.
 playbooks/imports/play-teamchat.yml
 
 # Plan 00268 Tasks 1.4, 1.7 (Lightning memory leak): rebuilds agent-bus-lightning and rewrites
@@ -229,6 +401,12 @@ playbooks/imports/play-teamchat.yml
 # as in that team. Every new lightning team's settings also make Enter insert a newline in the
 # composer (Ctrl+Enter or the send button sends), unless the look source says otherwise.
 # Existing teams' settings are not touched by this run.
+# Plan 00265 R20: the same run writes a NEW team's Lightning settings file with the spaces rail
+# hidden ([shell] spacesRailVisible=false beside [homeserver] url=). An existing instance's file
+# is never rewritten, so present teams and anyone's own choice are unchanged. Check on the
+# laptop with one throwaway lightning team: it opens with one sidebar, and Show spaces rail is
+# unticked in its settings (Ctrl+,); if it shows two, Lightning reset the preset or reads
+# another spelling, and R20 is reopened.
 playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-lightning
 
 # Plan 00276 look.bash (after the play above, which builds the command it runs): for each
@@ -240,14 +418,107 @@ playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-li
 # host_vars first; with none set it changes nothing. One sudo prompt is primed at the start.
 00276-lightning-local-build/look.bash
 
+# Issue #325: play-photography's RapidRAW check now asks rpm for the package's real name,
+# rapid-raw (it asked for rapidraw, so every run downloaded the RPM, found it installed and
+# deleted it again), and fails on any rpm answer other than installed or not installed. The
+# play runs twice, in full, as the idempotence proof: the first run may converge the host;
+# the SECOND RUN MUST REPORT changed=0 in its PLAY RECAP. Any changed task there, or a
+# "Download RapidRAW RPM" that is not skipped, means #325 is not fixed.
+playbooks/imports/optional/common/play-photography.yml
+# The second pass of the #325 proof above: its PLAY RECAP must say changed=0.
+playbooks/imports/optional/common/play-photography.yml
+
+# Plan 00266 review finding 10, ccdt retired (the owner's decision): play-claude-devtools.yml now
+# only removes what its old install made: ~/.local/bin/ccdt, ~/.bashrc-includes/claude-devtools.bash,
+# the claude-devtools:latest image (when present) and /opt/claude-devtools. Expected: changed for
+# each that was there; a second run reports changed=0. The `ccdt` alias goes in new terminals.
+playbooks/imports/optional/common/play-claude-devtools.yml
+
+# Plan 00266 review 4, bash-git-prompt (#445): builds git-prompt-git into
+# /usr/local/libexec/git-prompt/git, installs /var/local/git-prompt-hardened.bash and sources it
+# after gitprompt.sh in ~/.bashrc, so the prompt's own git runs hardened and a checkout whose .git
+# points elsewhere shows "(git refused)". It takes effect in terminals opened after the run.
+# Plan 00266 security review 5 (ccy 3.124.145): the same run rebuilds git-prompt-git (every
+# prompt status ignores submodule work trees, the git directory is walked once per draw, the
+# remote URL read is refused), git-prompt-fetch (a remote that is not https or ssh is refused)
+# and the hook (it sets GIT_PROMPT_IGNORE_SUBMODULES=1 and GIT_PROMPT_WITH_USERNAME_AND_REPO=0,
+# and hardens itself again if gitprompt.sh is sourced on its own). Expected: changed for both
+# commands and the hook. The play-claude-yolo.yml and play-claude-code-consumer.yml runs above
+# rebuild the launcher's front and ccc with the same gitx: ccc refuses to commit a folder holding
+# a submodule, and no host fetch reaches a local path or file:// remote. Nothing for the owner to do.
+# Owner question 3 (#471, ccy 3.124.202): the same run asks GitHub, as each github_accounts login,
+# which organisations it administers (it fails naming scripts/gh-account-setup.bash for a login gh
+# cannot answer for), asserts each git_trusted_remotes entry's form, and writes root-owned
+# /etc/git-trusted-remotes: each account's user and those organisations, over https, ssh
+# github.com and ssh github.com-<alias>, plus git_trusted_remotes. From then on the tooling's
+# fetches use the host's logins only for those remotes and this repository's own: another ssh
+# remote is refused, another https one is fetched with no login. Their https runs with TLS
+# verified, no proxy, no address override and no cookie jar unless the host's own git config sets
+# them, and a checkout that sets one for a URL or a remote, or its own CA, has its fetch refused
+# (ccy 3.124.213 and 3.124.230). With no list yet, a failed fetch names the file and this play.
+# Expected: changed for the file and for git-prompt-git and git-prompt-fetch (rebuilt).
+# A private repository of an organisation you are only a member of needs a git_trusted_remotes
+# entry in host_vars, then this play again.
+playbooks/imports/play-git-configure-and-tools.yml
+
 # Issue #322 (ccy 3.124.18): line-based listings are captured first instead of read through a
 # process substitution and its wait "$!". Besides the launcher, cc and agent-bus-install (whose
 # plays have run), the change reaches the user tools imgpaste, qnap-finder, raw-prune,
 # ssh-agent-start, ssh-keys-rekey and ssh-with-agent.bash, fedora-desktop-self-update,
 # docker-in-lxc and the host-health kernel-change script. changed-plays is expected to pick up
 # the plays that deploy those.
+# Plan 00265 R72 and Plan 00266 C.2's review: it is also expected to pick up
+# play-basic-configs.yml for the Ctrl+R history includes. A HISTFILE you set yourself (e.g.
+# /dev/null) is no longer pointed back at the shared file at each prompt, and the shared-history
+# redirect now lives in history-record.bash. It takes effect in terminals opened after the run.
+# Plan 00266 review 3 B1: where ccc is installed, it is expected to pick up
+# play-claude-code-consumer.yml, which rebuilds ccc so its commit of ~/CCC after a session is
+# pinned to that folder's own repository (git-prompt-fetch's play likewise, for the prompt's fetch).
+# Plan 00266 review 4 item 3: it is also expected to pick up play-basic-configs.yml, which
+# rebuilds git-fetch-age so the prompt reads a checkout's git config, .git file and commondir
+# bounded and refuses a FIFO there instead of hanging. Nothing to do afterwards.
 changed-plays
 
+# Plan 00266 Phase A (ccy 3.124.103): play-claude-yolo.yml (listed above) installs the launcher's
+# libraries and rebuilds ccy-teams with `approve`. Then, at a terminal, before the next launch of
+# each checkout with a .claude/ccy/mounts file: `ccy-teams approve mounts <checkout>` (read what it
+# shows first). Before the next reboot, for each restored session with compose files:
+# `ccy-teams approve compose <checkout>`. A refused restore is named by `ccy-sessions verify-restore`.
+# Plan 00266 Phase A, the saved launch choices (ccy 3.124.107): the same play-claude-yolo.yml run
+# installs the launcher and rebuilds the claude-yolo front and ccy-teams. A launch now records
+# the .claude/ccy/.last-launch.conf it saves, and a restore, restart or headless launch refuses
+# one ccy did not write (a container can), naming it and `ccy-teams approve last-launch
+# <checkout>`. A file saved before the run has no record: before the next reboot, launch each
+# restored checkout once at a terminal (its save records it) or run that approve verb there.
+# Plan 00266 review findings 1 and 6 (ccy 3.124.121): the same play-claude-yolo.yml run installs
+# the launcher's libraries and rebuilds the claude-yolo front, which now copies a checkout's
+# ccy.env.local into the launch's private directory before binding it, and writes the
+# .gitignore and ccy.env.local.dist through the checkout's os.Root. A link at any of them stops
+# the launch naming the file; nothing for the owner to do unless a launch names one.
+# Plan 00266 review finding 10 (ccy 3.124.130): the same play-claude-yolo.yml run installs the
+# launcher and its libraries and rebuilds the claude-yolo front, which gains --checkout-file. The
+# launcher's sessions migration, --prevent, --custom's template copy and editor, the .claude
+# permission sweep, the restart request and the allowed-hostnames and supervisor reads now act
+# only through the checkout's os.Root. Expected: changed for the launcher, its libraries and the
+# front; the image is not rebuilt (container 2.84.111). Nothing for the owner to do unless a
+# launch names a link it refused.
+# Plan 00266 review finding 10, size bound (ccy 3.124.131): the same play-claude-yolo.yml run
+# installs the launcher and rebuilds the claude-yolo front, which now refuses a checkout file
+# over 1 MiB instead of reading it whole. Expected: changed for the launcher and the front; the
+# image is not rebuilt (container 2.84.111). Nothing for the owner to do.
+# Plan 00266 security review 2, S1/S2/N1-N3/N5 (ccy 3.124.132, container 2.84.112): the same
+# play-claude-yolo.yml run installs the launcher's libraries, rebuilds ccy-teams (the new
+# `internal checkout-pin compose-files`) and the claude-yolo front, and rebuilds the image (its
+# commands share the FIFO-safe read). Each compose start now gives the engine -f for the
+# approved files and a private copy of the .env. Expected: changed for the launcher, its
+# libraries, both binaries and the image. Nothing for the owner to do unless a launch refuses a
+# CCY_EXTRA_MOUNTS word or a mounts source it now denies.
+# Plan 00266 security review 2, S3 and N4 (ccy 3.124.133, container 2.84.113): the same
+# play-claude-yolo.yml run installs the launcher, rebuilds the claude-yolo front and ccy-teams,
+# and rebuilds the ccy image (gitx is compiled into it). Host git in a mounted checkout now
+# overrides every fixed-name program key on its own command line, and the Dockerfile check no
+# longer leaves an empty temporary directory behind. Expected: changed for the launcher, the
+# front, ccy-teams and the image. Nothing for the owner to do.
 # Plan 00274, agents.slice reserve and the oomd pressure kill (#458): the play-claude-yolo.yml
 # run above sizes agents.slice (each ccy container's default memory cap) as the RAM less 16 GiB
 # on a desktop or 2 GiB on a headless server (provisioning_profile; ccy_agents_slice_reserve_mb
@@ -259,6 +530,55 @@ changed-plays
 # MemoryMax and MemoryHigh rise). No ccy version change, no image rebuild. Running containers
 # keep their cgroup and are covered at once (the drop-ins act on the slices). Nothing for the
 # owner to do unless the host runs other work outside the slice: then set a reserve.
+# Plan 00265 R88: the play-claude-yolo.yml run above rebuilds ccy-sessions, whose reboot
+# countdown now names each left-out and not-shown session once, not again at one minute.
+# Expected: changed for ccy-sessions only; no ccy version change, no image rebuild. Nothing for
+# the owner to do.
+# Plan 00265 R85 and R86: the same run rebuilds ccy-sessions, whose reboot and shutdown warning
+# names, before any signal, a ccy project whose hooks daemon has no session sidecar to find
+# (refused, with the fix), leaves out with a line a cc-only project with none, and lists a ccy
+# session with no container and no launcher as stopped. Live check, at the next shutdown with
+# update: the warning reaches every ccy project or names the one it cannot, never a bare exit 1;
+# the laptop's stale session shows under "Left out, stopped". Nothing for the owner to do.
+# Plan 00265 R33 and R83 (ccy 3.124.153 and 3.124.154, container 2.84.129 and 2.84.130): the
+# play-claude-yolo.yml run above installs the launcher and rebuilds the image. Its teamchat's
+# ask-human form and help say the questions room renders markdown, and the stdin notice gives
+# the ctrl-D advice only to a terminal. Expected: changed for the launcher and the image. Member
+# sessions started after the run get it. Nothing for the owner to do.
+# Plan 00265 R32 (ccy 3.124.155, container 2.84.131): the same play-claude-yolo.yml run rebuilds
+# the image, whose teamchat close takes a stdin silent for 0.9 s as no note (exit 0, one stderr
+# line) instead of failing after 60 s. Member sessions started after the run get it. Nothing for
+# the owner to do.
+# Plan 00265 R28 (ccy 3.124.156, container 2.84.132): the same play-claude-yolo.yml run rebuilds
+# the image, whose teamchat lists an edit of an unattached human post as that post, not a second
+# entry, so a reply to the edit empties the list. Member sessions started after the run get it.
+# Nothing for the owner to do.
+# Plan 00265 R14 (ccy 3.124.157, container 2.84.133): the same play-claude-yolo.yml run rebuilds
+# the image, whose teamchat help status defines each presence, trust and room state. Member
+# sessions started after the run get it. Nothing for the owner to do.
+# Plan 00265 R27 (ccy 3.124.158, container 2.84.134): the same play-claude-yolo.yml run rebuilds
+# the image, whose teamchat names the errcode of a 400 or 413 send refusal and says what to
+# change, not "tell a human". Member sessions started after the run get it. Nothing for the
+# owner to do.
+# Plan 00265 R24 (ccy 3.124.159, container 2.84.135): the same play-claude-yolo.yml run rebuilds
+# the image, whose teamchat forge refusals say a push made seconds ago may not show yet. Member
+# sessions started after the run get it. Nothing for the owner to do.
+# Plan 00265 R8 U6 (ccy 3.124.160, container 2.84.136): the same play-claude-yolo.yml run
+# rebuilds the image, whose membership notice tells a session promoted to coordinator to load
+# the teamchat:coordinator skill. Member sessions started after the run get it. Nothing for the
+# owner to do.
+# Plan 00265 R93 (ccy 3.124.162, container 2.84.138): the same play-claude-yolo.yml run rebuilds
+# the image, whose coordinator notice says to run teamchat questions for the human posts made
+# while the coordinator changed. Member sessions started after the run get it. Nothing for the
+# owner to do.
+# Plan 00265 R93 (ccy 3.124.163, container 2.84.139): the same play-claude-yolo.yml run rebuilds
+# the image, whose teamchat says once when a promoted coordinator's questions room is ready and
+# whose coordinator skill says to run teamchat questions after a promotion. Member sessions
+# started after the run get it. Nothing for the owner to do.
+# Plan 00265 R25 (ccy 3.124.255, image unchanged): the same play-claude-yolo.yml run installs
+# the launcher and its new lib/build-failure-prompt.bash. Live check, when a team seat's project
+# Dockerfile next fails to build: its first prompt tells it to tell its coordinator, and it does
+# so before taking work. Nothing for the owner to do.
 
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
 # anything of v1 (the agent bus) is still here or was used: its units and unit files, the

@@ -40,6 +40,9 @@ func newWorld(t *testing.T, rows ...string) *world {
 		t.Fatal(err)
 	}
 	writeFile(t, w.listPath(), oddHeader+strings.Join(rows, ""))
+	// Every verb that reaches a remote reads the git config first, and finds no program named
+	// and an https origin.
+	w.fake.On([]string{"git", "config", "--list"}, ok(originConfig))
 	// A clone writes a repository with an MIT LICENSE at its destination.
 	w.fake.OnFunc([]string{"git", "clone"}, func(c execx.Cmd) (execx.Result, error) {
 		dest := c.Args[len(c.Args)-1]
@@ -100,6 +103,7 @@ func (w *world) cloneAt(t *testing.T, repo, licence, state string) string {
 
 // fetchesOK scripts every fetch, fast-forward and clean status to succeed, and every HEAD to be sha.
 func (w *world) fetchesOK(sha string) {
+	w.fake.On([]string{"git", "config", "--list"}, ok(originConfig))
 	w.fake.On([]string{"git", "status"}, ok(""))
 	w.fake.On([]string{"git", "rev-parse", "--is-shallow-repository"}, ok("false\n"))
 	w.fake.On([]string{"git", "fetch"}, ok(""))
@@ -128,6 +132,9 @@ func (w *world) ran(prefix ...string) bool {
 }
 
 func ok(out string) execx.Result { return execx.Result{Stdout: []byte(out)} }
+
+// originConfig is git config --list -z naming only an https origin, which gitx's fetches reach.
+const originConfig = "local\x00remote.origin.url\nhttps://github.com/example-org/alpha\x00"
 
 func refuse(msg string) execx.Result { return execx.Result{Stderr: []byte(msg), ExitCode: 128} }
 
@@ -243,7 +250,7 @@ func TestSyncAddsAndClonesNewStars(t *testing.T) {
 	if g := entry(t, got, gamma); g.Licence != "NONE" || g.Reuse != "clean-room" {
 		t.Fatalf("gamma %+v", g)
 	}
-	wantClone := []string{"git", "clone", "--quiet", "https://github.com/example-org/beta", filepath.Join(w.root, "untracked", "starred-repos", "Apache-2.0", "example-org", "beta")}
+	wantClone := []string{"git", "clone", "--quiet", "--upload-pack=git-upload-pack", "https://github.com/example-org/beta", filepath.Join(w.root, "untracked", "starred-repos", "Apache-2.0", "example-org", "beta")}
 	if !w.ran(wantClone...) {
 		t.Fatalf("calls %v", w.fake.Calls())
 	}
@@ -344,7 +351,8 @@ func TestSyncFetchesAndFastForwardsEachClone(t *testing.T) {
 		}
 		seen = append(seen, c.Args[0])
 	}
-	if !slices.Equal(seen, []string{"status", "rev-parse", "fetch", "merge"}) {
+	// Each verb that can start a program asks git first which programs the clone's config names.
+	if !slices.Equal(seen, []string{"config", "status", "rev-parse", "config", "fetch", "config", "merge"}) {
 		t.Fatalf("calls %v", seen)
 	}
 	if w.ran("gh") {
@@ -361,14 +369,14 @@ func TestSyncUnshallowsAShallowClone(t *testing.T) {
 	if code := w.run("sync", alpha); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, w.err.String())
 	}
-	if w.out.String() != "unshallowed example-org/alpha\n" || !w.ran("git", "fetch", "--quiet", "--unshallow", "origin") {
+	if w.out.String() != "unshallowed example-org/alpha\n" || !w.ran("git", "fetch", "--quiet", "--upload-pack=git-upload-pack", "--unshallow", "origin") {
 		t.Fatalf("out %q, calls %v", w.out.String(), w.fake.Calls())
 	}
 	w = newWorld(t, mitRow(alpha, "new", "-"))
 	w.cloneAt(t, alpha, "MIT", "new")
 	w.fetchesOK(shaA)
 	w.fake.On([]string{"git", "rev-parse", "--is-shallow-repository"}, ok("true\n"))
-	w.fake.On([]string{"git", "fetch", "--quiet", "--unshallow"}, refuse("fatal: unable to access"))
+	w.fake.On([]string{"git", "fetch", "--quiet", "--upload-pack=git-upload-pack", "--unshallow"}, refuse("fatal: unable to access"))
 	if code := w.run("sync", alpha); code != term.ExitFailure || !strings.Contains(w.err.String(), "unshallow") || w.ran("git", "merge") {
 		t.Fatalf("exit %d, err %q", code, w.err.String())
 	}
@@ -534,7 +542,7 @@ func TestAddReadsTheLicenceAndClones(t *testing.T) {
 	if b != want {
 		t.Fatalf("beta %+v", b)
 	}
-	if !w.ran("git", "clone", "--quiet", "https://github.com/example-org/beta", filepath.Join(w.root, "untracked", "starred-repos", "MPL-2.0", "example-org", "beta")) {
+	if !w.ran("git", "clone", "--quiet", "--upload-pack=git-upload-pack", "https://github.com/example-org/beta", filepath.Join(w.root, "untracked", "starred-repos", "MPL-2.0", "example-org", "beta")) {
 		t.Fatalf("calls %v", w.fake.Calls())
 	}
 }

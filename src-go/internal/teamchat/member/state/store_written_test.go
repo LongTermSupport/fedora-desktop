@@ -41,11 +41,12 @@ func freeText() map[string]fillFunc {
 		"pending":   nil,
 		"ledger":    nil,
 		"receipts":  nil,
+		"dropped":   nil,
+		"owed":      nil,
+		"sent":      nil,
 		"pings":     nil,
 		"missed":    nil,
 		"gate keys": nil,
-		"drops":     nil,
-		"outgoing":  nil,
 		// A transcript's path is the session's: any UTF-8 a path may hold.
 		"awaiting": func(_ *testing.T, s *Store, count int, piece string, n int) {
 			s.Awaiting = []Awaiting{}
@@ -266,8 +267,8 @@ var (
 // in rows (a key whose codec bounds it whole) is one leaf.
 func storeLeaves(typ reflect.Type, prefix string, rows map[string]int, out *[]string) {
 	for f := range typ.Fields() {
-		// The key is the tag's name; omitempty only leaves an empty value out, which is no more.
-		name := strings.TrimSuffix(f.Tag.Get("json"), ",omitempty")
+		// A key's path is its name; omitempty only leaves an empty key out, never writes more.
+		name := strings.Split(f.Tag.Get("json"), ",")[0]
 		if name == "" {
 			continue
 		}

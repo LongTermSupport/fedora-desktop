@@ -41,8 +41,6 @@ them in order.`,
 	ResultType: noResultType,
 }
 
-const teamchatEnginePkg = "internal/teamchat/member/engine"
-
 const multipartSendMsg = "a send in a loop with no whole check before it (project_multipart_send_unchecked): a limit can refuse a later part after earlier ones posted; call admitsAll with every part first"
 
 func runMultipartSendUnchecked(pass *analysis.Pass) {

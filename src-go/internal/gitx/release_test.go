@@ -122,8 +122,8 @@ func TestRemoteBranchExists(t *testing.T) {
 		{"absent", "", false},
 	}
 	for _, c := range cases {
-		f := &execx.Fake{}
-		f.On([]string{"git", "ls-remote", "--heads", "origin", "release-44.1.0"}, execx.Result{Stdout: []byte(c.out)})
+		f := probed()
+		f.On([]string{"git", "ls-remote", "--upload-pack=git-upload-pack", "--heads", "origin", "release-44.1.0"}, execx.Result{Stdout: []byte(c.out)})
 		got, err := gitx.New(f).RemoteBranchExists(context.Background(), dir, "origin", "release-44.1.0")
 		if err != nil || got != c.want {
 			t.Fatalf("%s: got %v, %v", c.name, got, err)
@@ -132,7 +132,7 @@ func TestRemoteBranchExists(t *testing.T) {
 }
 
 func TestRemoteBranchExistsGitFailureIsAnError(t *testing.T) {
-	f := &execx.Fake{}
+	f := probed()
 	f.On([]string{"git", "ls-remote"}, gitFail("fatal: could not read from remote"))
 	got, err := gitx.New(f).RemoteBranchExists(context.Background(), dir, "origin", "release-44.1.0")
 	if err == nil || got {

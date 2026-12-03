@@ -196,15 +196,13 @@ func takePending(s *state.Store, ids []string) []state.Pending {
 	return left
 }
 
-// deliveryItems are h's deliverable items at wallMS for deliver.Build, in the store's order: a
-// verdict from memory (nil for a restored item not fetched again), a TIMEOUT from its key and
-// the outbox. Question is the question the item is in, as the team's index places it (R34). An
-// item a limit holds past wallMS, and one awaiting its forge recheck, is not deliverable (Plan
-// 00267 C3, Task 3.2).
-func deliveryItems(h *held, wallMS int64) []deliver.Item {
+// deliveryItems are h's deliverable items for deliver.Build, in the store's order: a verdict
+// from memory (nil for a restored item not fetched again), a TIMEOUT from its key and the
+// outbox. Question is the question the item is in, as the team's index places it (R34).
+func deliveryItems(h *held) []deliver.Item {
 	var out []deliver.Item
 	for _, p := range h.store.Pending {
-		if p.Handed != nil || p.Held || p.NotBefore > wallMS || p.ForgeHeld() {
+		if p.Handed != nil || p.Held {
 			continue
 		}
 		v, known := h.content[p.ID]

@@ -156,8 +156,9 @@ func TestHistoryNamesAddressees(t *testing.T) {
 	}
 }
 
-// LN6: History gives a ping (its reference never trusted) and a notice; a room this member does
-// not read is a usage error, and the questions room is the roster's.
+// LN6: History gives a ping and a notice; a room this member does not read is a usage error, and
+// the questions room is the roster's. History proves no reference, so a ping's reference is
+// `unproven`, never a class the forge check decides (Plan 00265 R16).
 func TestHistoryOfPingsNoticesAndRooms(t *testing.T) {
 	w := newWorld(t)
 	tm := w.newTeam()
@@ -177,7 +178,7 @@ func TestHistoryOfPingsNoticesAndRooms(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("history %+v", got)
 	}
-	if p, ok := got[0].Item.(records.Ping); !ok || p.Trust != proto.TrustExternal || p.Ref == nil || p.From != peer || got[0].Dir != "in" {
+	if p, ok := got[0].Item.(records.Ping); !ok || p.Trust != proto.TrustUnproven || p.Ref == nil || p.From != peer || got[0].Dir != "in" {
 		t.Errorf("ping %+v", got[0].Item)
 	}
 	if n, ok := got[1].Item.(records.Notice); !ok || n.Event != proto.EventLeft || n.Reason == nil || got[1].Dir != "out" {

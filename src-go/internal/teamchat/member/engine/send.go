@@ -7,11 +7,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/failpoint"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/cli"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
@@ -43,8 +45,8 @@ const (
 	msgTooMany         exits.Template = "a ping names at most {} addressees"
 	msgDuplicate       exits.Template = "it was already sent within 60 s; do not resend"
 	msgRate            exits.Template = "team {}'s send rate is spent; wait, do not loop"
-	msgProvenance      exits.Template = "the reference's provenance failed at the forge"
-	msgUnresolved      exits.Template = "the reference does not resolve at the forge; push first"
+	msgProvenance      exits.Template = "the forge does not show the reference proven: its commit reached from the branch named (else the default branch), or its pull request from a trusted author; if you pushed it seconds ago, wait a few seconds and send again once"
+	msgUnresolved      exits.Template = "the forge does not know the reference (its repository, commit, file, pull request or issue); push it first, and if you pushed it seconds ago, wait a few seconds and send again once"
 	msgForgeRate       exits.Template = "the forge's rate limit is spent; wait, do not loop"
 	msgForgeDown       exits.Template = "the forge did not answer; try again later"
 	msgForgeLogin      exits.Template = "the forge check needs gh's login; tell a human"
@@ -52,7 +54,21 @@ const (
 	msgOutboxFull      exits.Template = "team {} already has {} pings awaiting answers; run status"
 	msgStoreWrite      exits.Template = "the store of team {} was not written; run status and tell a human"
 	msgServerRefused   exits.Template = "the homeserver refused the send; tell a human"
+	msgSendRefused     exits.Template = "the homeserver refused the send as a bad request ({}); change its text, size or the event it replies to, then send again"
 )
+
+// serverRefused is a non-transient refusal's error (R27): a 400 or 413 is the send's own fault,
+// which the agent changes, named by its errcode (else its status); any other is a human's.
+func serverRefused(id paths.TeamID, me *matrix.Error) *exits.Error {
+	if me.Status != http.StatusBadRequest && me.Status != http.StatusRequestEntityTooLarge {
+		return exits.New(exits.CodeInternal, &id, msgServerRefused)
+	}
+	cause := exits.Count(int64(me.Status))
+	if me.Errcode != "" {
+		cause = exits.Name(me.Errcode)
+	}
+	return exits.New(exits.CodeInternal, &id, msgSendRefused, cause)
+}
 
 // sendTeam is the team a send goes to, as its op resolved it: its goroutine, the roster it was
 // resolved against, and this member in it.

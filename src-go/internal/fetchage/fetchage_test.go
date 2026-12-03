@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -202,6 +203,76 @@ func TestBrokenRepositoryIsAnError(t *testing.T) {
 	write(t, filepath.Join(gone, ".git"), "gitdir: "+filepath.Join(gone, "missing")+"\n")
 	if _, err := Mark(gone, now); err == nil {
 		t.Fatal("gitdir pointing nowhere: no error")
+	}
+}
+
+// A16: the checkout is a container's to write and the prompt runs in it, so every file read is
+// bounded and opened without waiting: a FIFO (which hung the prompt) or a file past its bound
+// (a sparse one pushed it towards running out of memory), as the config, the .git file or the
+// commondir, is an error, never a hang or a whole read (Plan 00266 review 4, item 3).
+func TestPlantedFilesAreRefusedNotRead(t *testing.T) {
+	fifo := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Mkfifo(path, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	huge := func(t *testing.T, path string) {
+		t.Helper()
+		write(t, path, "")
+		if err := os.Truncate(path, 1<<40); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		plant func(t *testing.T) string
+	}{
+		{"config a FIFO", func(t *testing.T) string {
+			t.Helper()
+			dir := filepath.Join(t.TempDir(), "repo")
+			fifo(t, filepath.Join(dir, ".git", "config"))
+			return dir
+		}},
+		{"config of 1 TiB", func(t *testing.T) string {
+			t.Helper()
+			dir := filepath.Join(t.TempDir(), "repo")
+			huge(t, filepath.Join(dir, ".git", "config"))
+			return dir
+		}},
+		{".git a FIFO", func(t *testing.T) string {
+			t.Helper()
+			dir := t.TempDir()
+			fifo(t, filepath.Join(dir, ".git"))
+			return dir
+		}},
+		{".git file of 1 TiB", func(t *testing.T) string {
+			t.Helper()
+			dir := t.TempDir()
+			huge(t, filepath.Join(dir, ".git"))
+			return dir
+		}},
+		{"commondir a FIFO", func(t *testing.T) string {
+			t.Helper()
+			common, wt := linked(t)
+			commondir := filepath.Join(common, "worktrees", "wt", "commondir")
+			if err := os.Remove(commondir); err != nil {
+				t.Fatal(err)
+			}
+			fifo(t, commondir)
+			return wt
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// A FIFO opened for reading waits for a writer for ever: red is this test hanging
+			// until go test's own timeout.
+			if _, err := Mark(tc.plant(t), now); err == nil {
+				t.Fatal("no error")
+			}
+		})
 	}
 }
 

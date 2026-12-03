@@ -65,10 +65,13 @@ const (
 	KindMembership = "MEMBERSHIP"
 )
 
-// The trust a delivered ping's reference carries (A 9.3, 13.2).
+// The trust a delivered ping's reference carries (A 9.3, 13.2): a class only ForgeCheck.Trust()
+// decides, after the proof (rule project_trust_class_unproven). TrustUnproven is a reference
+// nothing proved (history's), never a class and never on an envelope (Plan 00265 R16).
 const (
 	TrustTrusted  = "trusted"
 	TrustExternal = "external"
+	TrustUnproven = "unproven"
 )
 
 // Outcome is what the verdict decided (A 7.6).
@@ -164,12 +167,11 @@ type Verdict struct {
 	// OverLimit marks a team human's post delivered past recv_per_sender_minute: a human is not
 	// flood-limited (A 11.1), and the link counts and logs such a post, a runaway client's trace.
 	OverLimit bool
-	// NotBefore and HeldWhy hold a delivered item back to a limit's next free time (Plan 00267
-	// C3, C4): rule 10's ReasonRate, or the delivery budget's ReasonBudget; 0 and "" for none.
+	// NotBefore is when a delivered agent event may be shown, in wall milliseconds: NowMs within
+	// the receive window, the window's next free slot past it (Plan 00267 C4).
 	NotBefore int64
-	HeldWhy   string
-	// Late marks an item judged stale on replay and delivered anyway, with its send time (Plan
-	// 00267 Task 3.2).
+	// Late marks an addressed item delivered past its age limit because it was judged on replay
+	// (Plan 00267 Task 3.2): staleness never drops it there, and its `late:` line says so.
 	Late bool
 }
 
@@ -181,16 +183,16 @@ type Relayed struct {
 }
 
 // Judge judges the events of one room for one member against the roster as it stands now
-// (A 6.5). Flood is the member's receive window (A 11.1), which a delivery enters.
+// (A 6.5). Flood is the member's receive window (A 11.1), which a delivery enters. Replay is
+// set for an event judged on replay, the history a link reads again when its session starts:
+// staleness never drops an addressed one (Plan 00267 Task 3.2).
 type Judge struct {
 	Server, Self, RoomID, Purpose string
 	Roster                        Roster
 	NowMs                         int64
 	Lookup                        Lookup
 	Flood                         *Window
-	// Replayed is an event of history the link reads again (a floor it already passed, or a
-	// restore): its staleness delivers it late rather than dropping it (Plan 00267 Task 3.2).
-	Replayed bool
+	Replay                        bool
 }
 
 func ignore(v Verdict, reason string) Verdict {
@@ -394,7 +396,7 @@ func (j Judge) human(v Verdict, main bool) Verdict {
 	case main && !j.humanAddressed(h, original):
 		return ignore(v, IgnoreNotAddressed)
 	case main && TextStale(v.Event.OriginTs, j.NowMs, j.Roster.Limits):
-		if !j.Replayed {
+		if !j.Replay {
 			return drop(v, ReasonStale)
 		}
 		v.Late = true
@@ -502,42 +504,23 @@ func (j Judge) agent(v Verdict) Verdict {
 		// A relay (A 10.6) is judged by its relay check, not by the window or its age: what it
 		// delivers is a team human's post, fetched and verified, which a member takes once.
 		// Dropped here, a relay is lost, as nothing sends it again.
-	case j.stale(v):
-		if late, reason := j.lateOnReplay(v); !late {
-			return drop(v, reason)
-		}
-		v.Late = true
-		fallthrough
+	case j.stale(v) && !j.Replay:
+		return drop(v, ReasonStale)
+	case j.stale(v) && c.Key == KeyPing && WaitsOnSender(c.Ping.Verb):
+		// Its sender has given up waiting, so the ping means nothing now: it is bounced, so the
+		// sender is told, never shown late (Plan 00267 Task 3.2).
+		return drop(v, ReasonExpired)
 	default:
-		// Past the flood limit the item is held to the window's next free time (Plan 00267 C4),
-		// no later than HoldBound; past that it is dropped with HoldBound's reason, and bounced.
-		latest, reason := HoldBound(v, j.Roster.Limits, j.NowMs)
-		at, held := j.Flood.SlotBy(v.Event.Sender, j.Roster.Limits.RecvPerSenderMinute, ReceiveWindowMs, j.NowMs, latest)
-		if !held {
-			return drop(v, reason)
-		}
-		if at > j.NowMs {
-			v.NotBefore, v.HeldWhy = at, ReasonRate
-		}
+		// Judged on replay, a stale item is delivered marked late (Plan 00267 Task 3.2). Past the
+		// receive window an agent's event is held to the window's next free slot, never dropped
+		// (Plan 00267 C4).
+		v.Late = j.stale(v)
+		v.NotBefore = j.Flood.Reserve(v.Event.Sender, j.Roster.Limits.RecvPerSenderMinute, ReceiveWindowMs, j.NowMs)
 	}
 	if isAnswer {
 		v.Answer = &answer
 	}
 	return deliver(v, kind)
-}
-
-// lateOnReplay is whether a stale item is delivered marked late (Plan 00267, rows 20 and 38):
-// only one judged on replay, history the link reads again, and never a ping whose verb waits
-// for an answer, whose sender has had its TIMEOUT by now, which bounces `expired`. Otherwise
-// it is the drop's reason.
-func (j Judge) lateOnReplay(v Verdict) (bool, string) {
-	switch {
-	case !j.Replayed:
-		return false, ReasonStale
-	case v.Content.Key == KeyPing && Verbs[v.Content.Ping.Verb].ExpectsAnswer:
-		return false, ReasonExpired
-	}
-	return true, ""
 }
 
 // stale is rule 10's age for a ping (A 8.5) and agent text; a notice has none.

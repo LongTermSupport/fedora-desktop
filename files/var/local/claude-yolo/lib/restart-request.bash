@@ -30,8 +30,9 @@
 # The exit status the supervisor uses for "restart requested".
 export CCY_RESTART_EXIT_STATUS=75
 
-# The request file, relative to the project root.
-export CCY_RESTART_REQUEST_REL=".claude/ccy/state/restart-request.json"
+# The launcher reaches the request file only through the Go front (claude-yolo --checkout-file,
+# F26), which opens it in an os.Root of the checkout: it copies the file out for
+# ccy_restart_request_read and removes it, a link at it or above it never followed.
 
 # A request this much older than now is stale; one this far in the future is a clock lie.
 CCY_RESTART_MAX_AGE_SECONDS=300
@@ -48,33 +49,19 @@ export CCY_RESTART_DEFAULT_WINDOW_SECONDS=3600
 # Claude Code session ids are UUIDs.
 CCY_RESTART_SESSION_ID_PATTERN='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 
-# ccy_restart_request_discard <file> — remove a request file, whatever it holds. A symlink is
-# removed as the link it is (rm never follows it). A directory in its place is an error: it
-# cannot be a request and rm -f would not remove it, so a loop could survive it.
-ccy_restart_request_discard() {
-    local file="${1:?ccy_restart_request_discard requires a file}"
-    if [ -d "$file" ] && [ ! -L "$file" ]; then
-        printf 'ERROR: %s is a directory, not a restart request; remove it.\n' "$file" >&2
-        return 1
-    fi
-    if ! rm -f -- "$file"; then
-        printf 'ERROR: could not remove the restart request %s.\n' "$file" >&2
-        return 1
-    fi
-}
-
 # ccy_restart_request_read <file> [now] — validate a request and print its session id.
 #   status 0  valid; the session id is the only thing on stdout
 #   status 1  present but refused; the reason is on stderr
-#   status 2  no such file (not a request, and not an error)
+#   status 2  no such file, or <file> empty: the front's copy-out of no file (not a request,
+#             and not an error)
 # `now` is epoch seconds, injectable for tests. The file is left in place: the caller
 # consumes it, so a refusal can still be reported and removed by the same code path.
 ccy_restart_request_read() {
-    local file="${1:?ccy_restart_request_read requires a file}"
+    local file="${1-}"
     local now="${2:-}"
     [ -n "$now" ] || now=$(date +%s)
 
-    if [ ! -e "$file" ] && [ ! -L "$file" ]; then
+    if [ -z "$file" ] || { [ ! -e "$file" ] && [ ! -L "$file" ]; }; then
         return 2
     fi
     if [ -L "$file" ]; then

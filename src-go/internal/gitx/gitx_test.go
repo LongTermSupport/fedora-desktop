@@ -194,6 +194,22 @@ func TestFileAtRefBadRefIsAnError(t *testing.T) {
 	}
 }
 
+// remotes are the https remotes a probed checkout's config names, which checkedRemote allows.
+var remotes = [][3]string{{"local", "remote.origin.url", "https://example.com/r.git"}, {"local", "remote.up.url", "git@example.com:o/r.git"}}
+
+// probed is a Fake that answers a program verb's config probe with a config naming only remotes.
+func probed() *execx.Fake {
+	f := &execx.Fake{}
+	f.On(configList, listing(remotes...))
+	return f
+}
+
+// last is the last command f ran: a program verb's own, after its probe.
+func last(f *execx.Fake) execx.Cmd {
+	calls := f.Calls()
+	return calls[len(calls)-1]
+}
+
 type errRunner struct{}
 
 func (errRunner) Run(context.Context, execx.Cmd) (execx.Result, error) {

@@ -41,3 +41,11 @@ const (
 	LinkBetweenStoreWrites Name = "link-between-store-writes"
 	LinkAfterMissing       Name = "link-after-missing"
 )
+
+// Plan 00267 Task 6.3's points: either side of an owed receipt's post in the reports room, the
+// first after its drop-ledger entry and owed receipt are written, so a restart is proven to post
+// exactly one receipt on both.
+const (
+	LinkBeforeOwedPost            Name = "link-before-owed-post"
+	LinkAfterOwedPostBeforeRecord Name = "link-after-owed-post-before-record"
+)

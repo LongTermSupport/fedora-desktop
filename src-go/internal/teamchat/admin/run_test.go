@@ -94,6 +94,8 @@ func specVerbs() map[string]Class {
 	add(ClassRoot, "team", "apply", "approve", "remove", "rotate-ca")
 	// The sealed carry's verbs (SPEC-carry sections 1-6).
 	add(ClassRoot, "team", "seal", "export", "import", "carry-check")
+	// The read-only traffic probe (Plan 00268 Task 1.3).
+	add(ClassRoot, "team", "traffic")
 	add(ClassRoot, "member", "add", "return", "park", "retire", "reissue", "set")
 	// The one command line a serving host's sudoers rule allows (Plan 00269 D1, SPEC-seat-add S15-S18).
 	add(ClassRoot, "member", "serve")
@@ -101,7 +103,7 @@ func specVerbs() map[string]Class {
 	add(ClassRoot, "member", "list")
 	add(ClassRoot, "role", "apply")
 	add(ClassRoot, "human", "password", "devices", "logout", "lock", "unlock")
-	for _, v := range []string{"redact", "backup", "backups", "restore", "health", "check", "footprint"} {
+	for _, v := range []string{"redact", "backup", "backups", "restore", "restore-drill", "health", "check", "footprint"} {
 		add(ClassRoot, v)
 	}
 	add(ClassRoot, "lxc", "apply", "restart", "start", "stop", "reconcile", "record-running", "boot", "record-started")
@@ -165,7 +167,7 @@ func wantBare(t *testing.T, name string, caller Class, got outcome) {
 // flagsFirst are the built verbs that read their flags before their seams (SPEC-n2h HV4).
 var flagsFirst = map[string]bool{
 	"human password": true, "human logout": true, "human devices": true,
-	"migrate export": true, "migrate export-verify": true,
+	"migrate export": true, "migrate export-verify": true, "team traffic": true,
 	"member list": true,
 }
 

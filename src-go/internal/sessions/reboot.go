@@ -86,6 +86,9 @@ type rebootRun struct {
 	warned   bool
 	failed   bool
 	projects []projectInfo
+	// told is every left-out and not-shown session the countdown has named, so its second
+	// check names only new ones (R88).
+	told map[string]bool
 }
 
 // reboot warns every live project, counts down, warns again at one minute, then reboots. All of
@@ -97,12 +100,12 @@ func (a *App) reboot(ctx context.Context, args []string) term.ExitCode {
 	if problem != "" {
 		return a.usageError(problem)
 	}
-	run := &rebootRun{rebootParams: params, kind: a.goingDownKind(), stop: func() {}}
+	run := &rebootRun{rebootParams: params, kind: a.goingDownKind(), stop: func() {}, told: map[string]bool{}}
 	// Everything that would stop the reboot is found before anyone is warned, and all of it
 	// at once: whether this account may reboot unattended, and every session that cannot be
 	// warned. A dry run checks the same, so it never says it would reboot when it would not.
 	refused := !a.rebootPermitted(ctx)
-	projects, err := a.checkProjects(ctx, run.kind)
+	projects, err := a.checkProjectsTelling(ctx, run.kind, run.told)
 	if err != nil {
 		refused = true
 	}
@@ -184,7 +187,11 @@ func (a *App) secondWarning(ctx context.Context, run *rebootRun) (term.ExitCode,
 	if a.Pause(wait, run.sig) {
 		return a.cancelled(run), true
 	}
-	if _, err := a.signalProjects(ctx, run.kind, 1, false); err != nil {
+	projects, err := a.checkProjectsTelling(ctx, run.kind, run.told)
+	if err != nil {
+		return term.ExitFailure, true
+	}
+	if _, err := a.deliverSignal(ctx, projects, run.kind, 1, false); err != nil {
 		return term.ExitFailure, true
 	}
 	if interrupted(run.sig) {

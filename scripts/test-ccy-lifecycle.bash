@@ -44,6 +44,14 @@ source "$LIB_DIR/session-lifecycle.bash"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# The library reads the supervisor, and the handler the restart request, only through the Go
+# front beside the launcher ($SCRIPT_DIR/claude-yolo --checkout-file, F26), built here.
+if ! go -C "$REPO_ROOT/src-go" build -o "$work/front/claude-yolo" ./cmd/claude-yolo; then
+    echo "FAIL: could not build the Go front (src-go/cmd/claude-yolo)" >&2
+    exit 1
+fi
+SCRIPT_DIR="$work/front"
+
 # The launcher validates from the project directory, where it looks for a supervisor that takes
 # --plugin. Every case runs in a stand-in project whose supervisor declares the plugin API.
 mkdir -p "$work/project/.claude/ccy"
@@ -294,8 +302,11 @@ echo "=== the launcher's restart hand-off (its own function, with stubs) ==="
 awk '/^ccy_handle_restart_exit\(\) \{$/ {p=1} p {print} p && /^}$/ {exit}' "$LAUNCHER" >"$work/handler.bash"
 check "the handler was found in the launcher" "yes" "$([ -s "$work/handler.bash" ] && echo yes || echo no)"
 mkdir -p "$work/stub"
-cat >"$work/stub/claude-yolo" <<'STUB'
+cat >"$work/stub/claude-yolo" <<STUB
 #!/usr/bin/env bash
+[ "\${1:-}" != --checkout-file ] || exec "$work/front/claude-yolo" "\$@"
+STUB
+cat >>"$work/stub/claude-yolo" <<'STUB'
 {
     printf 'argv=%s\n' "$*"
     printf 'deadline=%s\n' "${CCY_RELAUNCH_DEADLINE_EPOCH:-unset}"
@@ -329,7 +340,7 @@ relaunch_case() {
     local name="$1" deadline="$2"
     shift 2
     local proj="$work/proj-$name"
-    mkdir -p "$proj/.claude/ccy/state" "$work/cache-$name"
+    mkdir -p "$proj/.claude/ccy/state" "$work/cache-$name" "$work/cfg-$name"
     printf '{"session_id": "%s", "reason": "max age", "requested_at": %s}' "$SID" "$(date +%s)" \
         >"$proj/.claude/ccy/state/restart-request.json"
     printf '{"session_id": "%s", "requested_at": %s}' "$SID" "$(date +%s)" \
@@ -339,7 +350,7 @@ relaunch_case() {
         # shellcheck source=/dev/null
         source "$work/handler.bash"
         export SCRIPT_DIR="$work/stub" CCY_LAUNCHER_PATH="$work/stub/claude-yolo" VERSION_CHECK_CACHE="$work/cache-$name" IMAGE_NAME="img:tag"
-        export STUB_RECORD="$work/$name.record" PATH="$work/bin:$PATH"
+        export STUB_RECORD="$work/$name.record" PATH="$work/bin:$PATH" CONFIG_TEMP="$work/cfg-$name"
         CCY_ORIG_ARGS=("$@")
         export CCY_ORIG_ARGS
         # shellcheck source=/dev/null
