@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
@@ -141,6 +142,29 @@ func (c *Collector) addV2Rows(ctx context.Context, s *Snapshot, team string) {
 		}
 		s.Rows = append(s.Rows, row)
 	}
+	for _, h := range view.Record.Humans {
+		s.Rows = append(s.Rows, v2HumanRow(team, h))
+	}
+}
+
+// v2HumanRow is a v2 team's human, from the status record: its state in the roster and the sessions
+// (devices) it had on the homeserver at the last health check, which is a record's reading and says so.
+func v2HumanRow(team string, h status.Human) Row {
+	return Row{
+		Team: team, Member: h.Name, Kind: KindHuman, State: h.State, Applied: "-", Session: sessionWord(h.Devices), Restore: "-",
+		Where: wordV2 + " person; sessions as of the last health check", Handle: "-", Dir: "-", V2: true,
+	}
+}
+
+// sessionWord is a count of a person's sessions in words.
+func sessionWord(n int64) string {
+	switch n {
+	case 0:
+		return "none"
+	case 1:
+		return "1 session"
+	}
+	return strconv.FormatInt(n, 10) + " sessions"
 }
 
 // v2MemberRow is a v2 member's row: its handle, kind, role and state; an LXC member's also
