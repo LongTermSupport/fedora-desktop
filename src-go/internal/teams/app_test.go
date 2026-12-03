@@ -353,9 +353,9 @@ func TestDispatchInternalGoCacheIsTheCacheCommand(t *testing.T) {
 	}
 }
 
-// The approval verbs reach the pin command: the launcher's two read the working directory (this
-// package's, which holds neither file), and approve refuses with no terminal to ask at.
-func TestDispatchPinVerbs(t *testing.T) {
+// project-mounts reads the working directory (this package's, which holds no mounts file), and
+// neither the approve verb nor the checkout-pin internals exist.
+func TestDispatchProjectMountsAndNoPinVerbs(t *testing.T) {
 	h := newHarness(t)
 	h.Env["CCY_STATE_DIR"] = t.TempDir()
 	for _, run := range []struct {
@@ -363,17 +363,12 @@ func TestDispatchPinVerbs(t *testing.T) {
 		code term.ExitCode
 	}{
 		{[]string{"internal", "project-mounts"}, term.ExitOK},
-		{[]string{"internal", "checkout-pin", "compose", "true"}, term.ExitOK},
-		{[]string{"internal", "checkout-pin", "compose", "maybe"}, term.ExitUsage},
-		{[]string{"internal", "checkout-pin", "compose-files", "nerdctl", "/x"}, term.ExitUsage},
-		{[]string{"approve", "mounts"}, term.ExitFailure},
+		{[]string{"internal", "checkout-pin", "compose", "true"}, term.ExitUsage},
+		{[]string{"approve", "mounts"}, term.ExitUsage},
 	} {
 		if code := h.app.Run(run.args); code != run.code {
 			t.Errorf("%q: exit %d, want %d: %s", run.args, code, run.code, h.ErrOut.String())
 		}
-	}
-	if !strings.Contains(h.ErrOut.String(), "a person at a terminal") {
-		t.Fatalf("approve without a terminal said %q", h.ErrOut.String())
 	}
 }
 

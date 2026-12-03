@@ -90,8 +90,7 @@ func TestHelpVerbsListsTheNestedVerbs(t *testing.T) {
 		{"internal", "restart-args"},
 		{"internal", "seat-check"},
 		{"internal", "seat-take"},
-		{"internal", "checkout-pin", "compose"},
-		{"internal", "checkout-pin", "compose-files"},
+		{"internal", "project-mounts"},
 		{"session", "add"},
 		{"session", "repair"},
 	} {
