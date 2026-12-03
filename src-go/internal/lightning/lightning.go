@@ -475,6 +475,11 @@ func (t tree) apply(entries []entry) ([]string, error) {
 		return nil, refuse("the home %s holds a character a launcher's Exec line would have to quote; "+
 			"give the desktop user a plain home path", t.home)
 	}
+	if t.family != "" {
+		if err := t.checkRecordedURLs(entries); err != nil {
+			return nil, err
+		}
+	}
 	for _, e := range entries {
 		if e.client != clientLightning {
 			continue

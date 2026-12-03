@@ -228,6 +228,51 @@ func TestV2NamesEscapeTheV1RemovalFamily(t *testing.T) {
 	}
 }
 
+// A team carried over from v1 keeps v1's instance folder; its recorded homeserver must be the
+// approved record's, or the run is refused naming both, and nothing is written or overwritten.
+func TestV2AnExistingInstanceWithAnotherUrlIsRefused(t *testing.T) {
+	w := newWorld(t)
+	old := "[homeserver]\nurl=https://198.51.100.7:8448\n\n[accounts]\nsession=kept\n"
+	w.write(w.settings(), old)
+	r := w.v2Apply(list(v2Team("team-a", "")), map[string]string{"team-a": approvedURL}, nil)
+	if r.code != term.ExitConfig {
+		t.Fatalf("%+v", r)
+	}
+	for _, want := range []string{"team team-a", "https://198.51.100.7:8448", approvedURL} {
+		if !strings.Contains(r.errOut, want) {
+			t.Errorf("the refusal %q does not name %q", r.errOut, want)
+		}
+	}
+	if got := w.read(w.settings()); got != old {
+		t.Errorf("the settings were changed: %q", got)
+	}
+	if exists(w.v2Launcher("team-a")) {
+		t.Error("a launcher was written for a refused team")
+	}
+}
+
+// An existing instance already on the approved url is kept as it is.
+func TestV2AnExistingInstanceOnTheApprovedUrlIsKept(t *testing.T) {
+	w := newWorld(t)
+	own := "[homeserver]\nurl=" + approvedURL + "\n\n[accounts]\nsession=kept\n"
+	w.write(w.settings(), own)
+	r := w.v2Apply(list(v2Team("team-a", "")), map[string]string{"team-a": approvedURL}, nil)
+	if r.code != term.ExitOK || w.read(w.settings()) != own {
+		t.Fatalf("%+v %q", r, w.read(w.settings()))
+	}
+}
+
+// The play fails with a message, rather than the command exiting 78, on a look source that is
+// declared absent.
+func TestV2PlanRefusesALookSourceThatIsTakenDown(t *testing.T) {
+	play := readRepoFile(t, "playbooks/imports/optional/common/play-teamchat-element.yml")
+	for _, want := range []string{"item.lightning_look_from not in teamchat_element_absent", "takes its Lightning look from"} {
+		if !strings.Contains(play, want) {
+			t.Errorf("the play lacks %q", want)
+		}
+	}
+}
+
 func readRepoFile(t *testing.T, rel string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "..", filepath.FromSlash(rel)))

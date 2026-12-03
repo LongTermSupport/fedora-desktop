@@ -7,8 +7,10 @@
 # the team opens in Lightning, `client: lightning` with the optional `lightning_diagnostics` and
 # `lightning_look_from` (the declaration's reader holds them: src-go/internal/teamchat/declare).
 # A team's url and server name are never declared: they are its approved record's, and its CA is
-# the one `team apply` made. A team ccy-teams removed (teamchat_teams state absent) keeps its entry
-# and gets nothing here.
+# the one `team apply` made. A team taken down (teamchat_teams state absent) has its entry dropped
+# by ccy-teams, and an entry of one still left in the file gets nothing here. A team that another
+# team's lightning_look_from names is not taken down by ccy-teams until that key is changed, and
+# this play fails, naming both, if the file holds such a pair.
 #
 # For an Element team whose approved url is https it places the team CA where Element reads it and
 # fails unless a handshake from Element's sandbox trusts it (tasks/element-team-ca.yml). For
@@ -119,6 +121,20 @@
         label: "{{ item.team | default('(no team)') }}"
       tags: [teamchat-element, teamchat-lightning]
 
+    - name: Check no team takes its Lightning look from a team that is taken down
+      ansible.builtin.assert:
+        that:
+          - item.lightning_look_from not in teamchat_element_absent
+        fail_msg: >-
+          Team {{ item.team }} takes its Lightning look from {{ item.lightning_look_from }}, a team
+          declared absent in teamchat_teams. Remove lightning_look_from from {{ item.team }}'s entry
+          in teamchat_element_teams (or declare {{ item.lightning_look_from }} present again).
+        quiet: true
+      loop: "{{ teamchat_element_present | selectattr('lightning_look_from', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.team }}"
+      tags: [teamchat-element, teamchat-lightning]
+
     - name: Check the Lightning memory cap is a size or false
       ansible.builtin.assert:
         that:
@@ -155,6 +171,7 @@
       vars:
         element_team_ca_teams: "{{ teamchat_element_element_teams | map(attribute='team') | list }}"
         element_team_ca_store: "{{ teamchat_element_ca_store | default(teamchat_element_ca_default_store) }}"
+        element_team_ca_store_var: teamchat_element_ca_store
         # paths.StatusRoot/teams and paths.AdminStateRoot in src-go/internal/teamchat/paths.
         element_team_ca_approved_root: /var/lib/teamchat-status/teams
         element_team_ca_admin_root: /var/lib/teamchat-admin

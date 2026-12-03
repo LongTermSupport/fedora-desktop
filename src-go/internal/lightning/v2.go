@@ -1,6 +1,7 @@
 package lightning
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -162,6 +163,48 @@ func (a App) parseV2Entry(position int, v pycompat.Value) (entry, error) {
 	}
 	e.baseURL = url
 	return e, nil
+}
+
+// checkRecordedURLs refuses, before anything is written, an instance that already exists with a
+// homeserver other than its team's approved one. v1 and v2 share a team's instance folder, and a
+// settings file is never rewritten (it holds the signed-in session), so a team carried over from
+// v1 would otherwise open v1's homeserver from the v2 launcher.
+func (t tree) checkRecordedURLs(entries []entry) error {
+	for _, e := range entries {
+		if e.client != clientLightning {
+			continue
+		}
+		text, found, err := readSettings(filepath.Join(t.team(e.team), settingsIn))
+		if err != nil {
+			return err
+		}
+		if recorded, ok := recordedURL(text); found && recorded != e.baseURL {
+			if !ok {
+				recorded = "(none)"
+			}
+			return refuse("team %s: its Lightning instance already records the homeserver %s, but the approved "+
+				"record's is %s; the instance (and its signed-in session) is left as it is. Remove the team's "+
+				"instance folder %s to start it afresh on the approved homeserver, or approve the url it records",
+				e.team, recorded, e.baseURL, t.team(e.team))
+		}
+	}
+	return nil
+}
+
+// recordedURL is the url= line of a settings file's [homeserver] group.
+func recordedURL(text string) (string, bool) {
+	inGroup := false
+	for line := range strings.SplitSeq(text, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			inGroup = line == "[homeserver]"
+			continue
+		}
+		if value, ok := strings.CutPrefix(line, "url="); ok && inGroup {
+			return strings.TrimSpace(value), true
+		}
+	}
+	return "", false
 }
 
 // approvedURL is a Lightning team's url from its approved record, held to the rules a v1

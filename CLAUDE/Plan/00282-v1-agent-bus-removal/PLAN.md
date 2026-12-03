@@ -136,8 +136,18 @@ and run before anything is deleted (review section 6, item 3).
     touched); launcher `teamchat-<team>-lightning.desktop`, units `teamchat-lightning-watch` and
     `teamchat-lightning-capped@`, drop-in `teamchat-memory-cap.conf`. A test reads the removal
     play's family (`agent_bus_removal_family`) and holds that none of those names starts with it.
-    New play `optional/common/play-teamchat-element.yml` (syntax-checked) imports the three CA
-    task files with `teamchat_*` inputs and runs the command, units and cap.
+    New play `optional/common/play-teamchat-element.yml` (syntax-checked) imports the two CA
+    task files (`element-team-ca.yml`, `lightning-team-ca.yml`, which pull in `https-team-ca.yml`)
+    with `teamchat_*` inputs, plus `element-desktop.yml` and the Go command build, and runs the
+    command, units and cap.
+  - Review fixes: v1 and v2 share a team's instance folder, so the v2 path refuses, before any
+    write, a team whose existing instance records a homeserver other than its approved record's
+    (naming both, leaving the session untouched); `ccy-teams` refuses to take down a team another
+    team's `lightning_look_from` names (naming that team) and the play fails with a clear message
+    on such a pair; `tasks/element-team-ca.yml` names the caller's store variable
+    (`element_team_ca_store_var`, v1 default unchanged). `copy-look` skips the consent check on
+    purpose: it writes only appearance keys into an existing instance, never a homeserver or a
+    session. The 3.124.410 changelog no longer claims an image rebuild effect.
   - Remains, not done: the new play is NOT in `meta-deploy.list`; it is queued, and the v1
     `--tags agent-bus-lightning` entry dropped, when Phase 1 allows a host run. Until v1 goes both
     memory-cap drop-ins apply (a kill at the cap raises both notifications). `ccy-teams` still

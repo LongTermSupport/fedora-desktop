@@ -20,8 +20,9 @@ Two version numbers move independently — see
 ## 3.124.410 — container 2.84.410
 
 - A v2 team's `teamchat_element_teams` entry may name `client`, `lightning_diagnostics` and
-  `lightning_look_from` (Plan 00282 Task 1.2); the declaration's reader in the image's Go source
-  validates them, so the image is rebuilt.
+  `lightning_look_from` (Plan 00282 Task 1.2). The declaration's reader is Go source the
+  pre-commit hook counts among the image's sources, so it asks for a bump; no binary in the image
+  imports the declaration, element or lightning packages, so none changes behaviour.
 
 ## 3.124.400 — container 2.84.400
 
