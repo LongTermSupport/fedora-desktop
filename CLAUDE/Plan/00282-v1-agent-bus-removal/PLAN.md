@@ -157,9 +157,14 @@ and run before anything is deleted (review section 6, item 3).
     (`scripts/qa-routing.tsv`).
   - Remains, not done: the new play is NOT in `meta-deploy.list`; it is queued, and the v1
     `--tags agent-bus-lightning` entry dropped, when Phase 1 allows a host run. Until v1 goes both
-    memory-cap drop-ins apply (a kill at the cap raises both notifications). `ccy-teams` still
-    opens a team by `lightning.Launcher` (the v1 name); a v2 team uses `LauncherV2`, which no
-    caller takes yet (Task 2.5's Lightning line). Acceptance on a host (CA trusted in both
+    memory-cap drop-ins apply (a kill at the cap raises both notifications). `ccy-teams` opens a v1
+    team by `lightning.Launcher` (the v1 name, `ops.Launcher`, unchanged); a v2 team's open
+    (`login.OpenV2Team`, the board's Open in Element row) reads the v2 declaration
+    (`v2decl.Load`, `teamchat_element_teams` client) and for a Lightning team opens
+    `lightning.LauncherV2` (`teamchat-<team>-lightning.desktop`), tested in
+    `login/v2open_test.go`. Not switched: a v2 Lightning team with no launcher is refused naming
+    the teamchat Element play, not set up, because ccy-teams cannot run a play (a host run, and
+    `element apply` writes Element's launcher only); "Open every team" stays v1-only. Acceptance on a host (CA trusted in both
     clients, new units running, old units gone) is unrun, so the task stays open.
 - [ ] ⬜ **Task 1.3**: Write the v1 removal play (Plan 00209 Task 6.5; design
   `DESIGN-v2-D-migration.md` 7.2 steps 4-7). It refuses to run while any v1 team is declared or

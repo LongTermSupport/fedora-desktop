@@ -49,13 +49,14 @@ type Login struct {
 
 	Home     string
 	StateDir string
+	HostVars string // the host_vars file a v2 declaration is read from
 }
 
 // New is the Login flows over a host.
 func New(h *host.Host, kit *flow.Kit, b *board.Collector, o *ops.Ops) *Login {
 	return &Login{
 		Kit: kit, Board: b, Ops: o, Bus: h.Bus, Systemd: h.Systemd, Declare: h.Declare, Runner: h.Runner, Getenv: h.Getenv,
-		Home: h.Home, StateDir: h.StateDir,
+		Home: h.Home, StateDir: h.StateDir, HostVars: h.HostVars,
 	}
 }
 

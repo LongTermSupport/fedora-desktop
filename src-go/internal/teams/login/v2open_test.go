@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
 )
 
 // Plan 00282 Task 2.5 (Port 7): a v2 team opens in Element from the board, from the launcher
-// `teamchat-admin element apply` writes. Lightning has no v2 play yet (Task 1.2), so it is never
-// offered for a v2 team.
+// `teamchat-admin element apply` writes, or for a team declared for Lightning from the v2 launcher.
 
 const adminElement = "/usr/local/sbin/teamchat-admin element apply"
 
@@ -135,5 +135,56 @@ func TestTheConsentQuestionSaysItCoversEveryTeam(t *testing.T) {
 	header := strings.Join(strings.Fields(h.HeaderOf(0)), " ")
 	if !strings.Contains(header, "covers every team") || !strings.Contains(header, "saved before") {
 		t.Fatalf("header %q", header)
+	}
+}
+
+const v2LightningHostVars = "teamchat_address: 192.0.2.10\nteamchat_teams:\n  - team: ops\n    state: present\n    port: 8460\n    description: \"An example team.\"\n    networks: []\n    humans: [alice]\n    trust:\n      kind: github\n      org: example-org\n" +
+	"teamchat_element_teams:\n  - team: ops\n    client: lightning\n"
+
+func (h rig) lightningLauncher() string { return lightning.LauncherV2(h.l.Home, teamtest.V2Team) }
+
+// A v2 team declared for Lightning opens from the v2 Lightning launcher (teamchat-<team>-lightning),
+// never the v1 name and never Element's.
+func TestAV2TeamDeclaredForLightningOpensItsV2LightningLauncher(t *testing.T) {
+	h := newRig(t)
+	h.WriteHostVars(t, v2LightningHostVars)
+	teamtest.MustWrite(t, h.lightningLauncher(), "[Desktop Entry]\n")
+	teamtest.MustWrite(t, h.V2Launcher(), "[Desktop Entry]\n")
+	h.On("systemd-run", "", 0)
+	res, err := h.l.OpenV2Team(context.Background(), teamtest.V2Team)
+	if err != nil || res != flow.Done {
+		t.Fatalf("%v %v: %s", res, err, h.ErrOut.String())
+	}
+	var line string
+	for _, c := range h.Fake.Calls() {
+		if c.Name == "systemd-run" {
+			line = c.Line()
+		}
+	}
+	if !strings.HasSuffix(line, "setsid -w gio launch "+h.lightningLauncher()) || !strings.HasSuffix(h.lightningLauncher(), "teamchat-ops-lightning.desktop") {
+		t.Fatalf("systemd-run %q", line)
+	}
+	if !strings.Contains(h.ErrOut.String(), "Opening ops in Lightning.") {
+		t.Fatalf("stderr %q", h.ErrOut.String())
+	}
+}
+
+// Lightning's launcher for a v2 team comes only from the teamchat Lightning play: with none, the
+// team is not opened, element apply is not run, and the refusal names the play.
+func TestAV2TeamDeclaredForLightningWithNoLauncherNamesThePlay(t *testing.T) {
+	h := newRig(t)
+	h.WriteHostVars(t, v2LightningHostVars)
+	res, err := h.l.OpenV2Team(context.Background(), teamtest.V2Team)
+	if err != nil || res != flow.Refused || h.launched() || h.Fake.Called(adminElement) ||
+		!strings.Contains(h.ErrOut.String(), "play-teamchat-element.yml") {
+		t.Fatalf("%v %v stderr %q", res, err, h.ErrOut.String())
+	}
+}
+
+func TestAnUnreadableV2DeclarationRefusesTheOpen(t *testing.T) {
+	h := newRig(t)
+	h.WriteHostVars(t, "teamchat_element_teams: 3\n")
+	if _, err := h.l.OpenV2Team(context.Background(), teamtest.V2Team); err == nil || h.launched() {
+		t.Fatalf("an unreadable declaration opened a team: %v", err)
 	}
 }
