@@ -6,7 +6,7 @@ Not run end to end on a real container or guest; the first one to do it should c
 
 ## What a team gives such a member
 
-The handle's type is `docker` or `vm` (`<repo>+<site>.docker.<n>`), the session runs as
+The handle's type is `docker` or `vm` (`<repo>.<n>+<site>.docker`), the session runs as
 `--kind other`, and the credential is a password seat. Nothing places it for you; the
 reference is [agent-bus-cross-network.md](agent-bus-cross-network.md) (networks, TLS, how a
 seat reaches another machine), and the verbs are in `teamchat help`.
