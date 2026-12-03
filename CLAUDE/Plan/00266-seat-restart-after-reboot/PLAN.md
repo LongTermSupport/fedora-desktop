@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1, B.3 and B.4 built, B.2 half built, B.5-B.8 next; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.4 built with their review findings fixed, B.5-B.8 next; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -142,13 +142,15 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   record names its launcher (`"launcher":"cc"`, absent for ccy), `bySeats` takes a cc record
   and resumes only a cc seat record's conversation (`CaseOtherLauncher` names the other launcher's
   command), rule `project_transcript_launcher`.
-- [ ] 🔄 **Task B.2**: In `judgeRestore`, validate the checkout (a real git work tree, not a
+- [x] ✅ **Task B.2**: In `judgeRestore`, validate the checkout (a real git work tree, not a
   link, not at or above `$HOME`), the token (a pool name, never a path) and the seats
   (declared for this machine, of the record's kind).
   - [x] ✅ Checkout and token built (ccy 3.124.424): `planRestore` asks `recordRefusal` first,
     so restore, `--check` and `declare` refuse `checkout-refused` and `token-not-a-name`.
-  - [ ] ⬜ Seats: each `--teams` seat declared for this machine and of the record's kind
-    (`seatchoice.KindOf` of its pool handle: podman for ccy, host for cc).
+  - [x] ✅ Seats built (ccy 3.124.428): each `--teams` seat of a teamchat record must be one of
+    its checkout's pool seats of the record's kind (`seatsRefusal`: `seat-not-declared`,
+    `seat-wrong-kind`); a team named alone needs a pool seat of that kind. An agent-bus team is
+    not judged (v1 has no pool).
 - [x] ✅ **Task B.3** (issue #431): a restore never starts a record fresh while its checkout
   records a conversation under another session name that no registry record owns (a rename
   leaves one); `conversation.StartPlan` refuses and names the repair. Rule

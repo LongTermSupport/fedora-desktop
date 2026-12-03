@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.428 — container 2.84.402
+
+- `ccy-sessions restore`, `--check` and `declare` start a teamchat record only on seats its
+  checkout's pool declares, of the record's kind (podman for ccy, host for cc): `seat-not-declared`
+  and `seat-wrong-kind`, each naming the seat and the add of a seat of the right kind (Plan 00266
+  Task B.2).
+
 ## 3.124.427 — container 2.84.402
 
 - Plan 00266 Phase B review findings:

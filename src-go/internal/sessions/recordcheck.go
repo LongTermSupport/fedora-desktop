@@ -27,5 +27,5 @@ func (a *App) recordRefusal(rec registry.Record, file string) restorePlan {
 		return restorePlan{why: whyTokenNotAName, sentence: "its --token " + token + " is not a token's name (" + tokens.ErrBadName.Error() +
 			"), and a restore starts a session only on a token of the pool. Declare it with a token's name" + keptAt(file)}
 	}
-	return restorePlan{}
+	return a.seatsRefusal(rec, file)
 }

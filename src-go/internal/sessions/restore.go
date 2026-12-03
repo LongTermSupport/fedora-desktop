@@ -48,8 +48,12 @@ const (
 	whyClaudeConfigUnapproved = "claude-config-unapproved"
 	// whyCheckoutRefused and whyTokenNotAName are a record whose directory is not a checkout a
 	// session may start in, or whose --token is not a pool name (recordRefusal).
-	whyCheckoutRefused    = "checkout-refused"
-	whyTokenNotAName      = "token-not-a-name"
+	whyCheckoutRefused = "checkout-refused"
+	whyTokenNotAName   = "token-not-a-name"
+	// whySeatNotDeclared and whySeatWrongKind are a teamchat record naming a seat this checkout's
+	// pool does not have, or one of the other launcher's kind (seatsRefusal).
+	whySeatNotDeclared    = "seat-not-declared"
+	whySeatWrongKind      = "seat-wrong-kind"
 	checkLineRestorable   = " RESTORABLE"
 	checkLineUnrestorable = " UNRESTORABLE "
 	// detailFresh is the manifest's detail for a session started fresh, not resumed.

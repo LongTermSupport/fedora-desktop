@@ -87,7 +87,7 @@ func RetireOwn(rec registry.Record) (string, error) {
 	if _, err := os.Lstat(rec.Dir); errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
-	checkout, err := checkoutOf(rec)
+	checkout, err := CheckoutOf(rec)
 	if err != nil {
 		return "", err
 	}
