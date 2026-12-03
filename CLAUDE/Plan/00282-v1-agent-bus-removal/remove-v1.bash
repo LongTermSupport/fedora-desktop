@@ -5,10 +5,14 @@
 # is run per host, after that host's triage (triage.bash) reports no v1 team and after Task 1.2's
 # v2-named Lightning units are in place. The owner or coordinator queues it then.
 #
+# ORDER: Plan 00282 Task 1.1 must land first. playbook-main.yml:48 still imports play-agent-bus.yml,
+# so a main run after this removal reinstalls v1.
+#
 # EFFECT ON THE HOST: removes v1's units, firewall rules, files under /usr/local, sudoers files,
-# system user, network connection and v1-named Lightning units. The play refuses, changing
-# nothing, while a v1 team is declared, applied or running. With --purge-state it also deletes
-# v1's state roots (the data); that switch is gated on Task 0.3 (the owner's read of the v1
+# network connection and v1-named Lightning units. The play refuses, changing nothing, while a v1
+# team is declared, installed (team.json), applied (stamp) or running or failed (unit). With
+# --purge-state it also deletes v1's state roots (the data) and the v1 system user (kept
+# otherwise so its UID cannot be reused over the secrets); that switch is gated on Task 0.3 (the owner's read of the v1
 # history export), so pass it only once that is answered.
 #
 # Usage: ./remove-v1.bash [--purge-state] [--check] [-h|--help]
@@ -37,8 +41,9 @@ plan_init "${BASH_SOURCE[0]}"
 PLAN_USAGE="usage: remove-v1.bash [--purge-state] [--check] [-h|--help]
 
 Removes v1 (the agent bus) from this host with playbooks/imports/play-agent-bus-v1-removal.yml.
-It refuses while a v1 team is declared, applied or running. --purge-state also deletes v1's state
-roots; use it only after Plan 00282 Task 0.3 (the owner read the v1 history export) is answered.
+It refuses while a v1 team is declared, installed, applied or running/failed. Task 1.1 must land
+first (the main playbook still imports the v1 play). --purge-state also deletes v1's state roots
+and system user; use it only after Plan 00282 Task 0.3 (the owner read the v1 history export) is answered.
 Run remove-v1-acceptance.bash afterwards."
 
 plan_mode deploy
@@ -61,6 +66,6 @@ plan_start_log auto
 
 plan_deploy_leg "play-agent-bus-v1-removal.yml (purge state: ${purge})" \
     plan_ansible_playbook playbooks/imports/play-agent-bus-v1-removal.yml \
-    -e "agent_bus_removal_purge_state=${purge}"
+    -e "{\"agent_bus_removal_purge_state\":${purge}}"
 
 plan_finish

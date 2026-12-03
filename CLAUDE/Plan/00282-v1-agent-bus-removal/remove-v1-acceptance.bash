@@ -5,11 +5,16 @@
 # Checks, each by v1's family name rather than a list of objects, so a stray one is found too:
 #   1 no v1 unit loaded or installed          6 no v1-named Lightning unit or command in the home
 #   2 no v1 file under /usr/local, no sudoers 7 no v1 unit file, drop-in or enable link on disk
-#   3 no v1 system user                       8 state roots: gone when --expect-purged, else listed
-#   4 no v1 network connection                9 the play REFUSES on a host that declares a v1 team
+#   3 no v1 system user (when --expect-purged; the play keeps the user unless it purges)
+#   4 no v1 network connection                8 state roots: gone when --expect-purged, else listed
 #   5 no firewall rule the state-root records name is still active
-# Check 9 runs the removal play with a v1 team injected as an extra var: the play's first
-# act is the refusal, so nothing is removed whether or not this host holds v1.
+#   9 the play REFUSES on a host that declares a v1 team
+#  10 the play REFUSES on an installed team with no stamp (a team.json record)
+#  11 the play REFUSES on a failed homeserver unit
+# Checks 9 to 11 run the removal play with the evidence injected as extra vars (a declared team,
+# a team.json record, a failed unit; extra vars outrank the play's own registered results): the
+# play's first act is the refusal, so nothing is removed whether or not this host holds v1.
+# Each probe matches its own evidence in the refusal text, so a real refusal cannot pass it.
 #
 # NOT ESTABLISHABLE by a script: that the host ever held v1 data (a host that never ran v1 passes
 # trivially; read triage.bash's report for that), and a second run changing nothing (run
@@ -67,7 +72,7 @@ plan_require_host "it asks this host's systemd, users, network, firewall and hom
 plan_prime_sudo
 plan_start_log auto
 
-declared=9
+declared=11
 ran=0
 failed=0
 family="agent-bus"
@@ -101,7 +106,12 @@ elif [[ "${userStatus}" -ne 2 ]]; then
     printf '[FATAL] getent passwd failed with exit %s\n' "${userStatus}" >&2
     exit 1
 fi
-verdict "3. no v1 system user" "${userEntry}"
+if [[ "${expectPurged}" -eq 1 ]]; then
+    verdict "3. no v1 system user (--expect-purged)" "${userEntry}"
+else
+    verdict "3. no v1 system user: kept unless purged, listed, not judged" ""
+    printf '    v1 user now: %s\n' "${userEntry:-none}"
+fi
 
 allConnections="$(nmcli -t -f NAME connection show)"
 connections="$(awk '/agentbus/' <<<"${allConnections}")"
@@ -149,14 +159,25 @@ else
     printf '    state roots now: %s\n' "${roots:-none}"
 fi
 
-refusalStatus=0
-refusal="$(plan_ansible_playbook playbooks/imports/play-agent-bus-v1-removal.yml \
-    -e '{"agent_bus_teams":[{"team":"acceptance-probe"}]}' 2>&1)" || refusalStatus=$?
-if [[ "${refusalStatus}" -ne 0 && "${refusal}" == *"REFUSED: v1 still has a team"* ]]; then
-    verdict "9. the play refuses on a host with a declared v1 team" ""
-else
-    verdict "9. the play refuses on a host with a declared v1 team" "exit ${refusalStatus}, no REFUSED line"
-fi
+# refusal_probe <title> <evidence-json> <text the refusal must carry>: run the play with injected
+# evidence; it must exit non-zero with the REFUSED line and the evidence named in it.
+refusal_probe() {
+    local status=0 out
+    out="$(plan_ansible_playbook playbooks/imports/play-agent-bus-v1-removal.yml -e "$2" 2>&1)" || status=$?
+    if [[ "${status}" -ne 0 && "${out}" == *"REFUSED: v1 still has a team"* && "${out}" == *"$3"* ]]; then
+        verdict "$1" ""
+    else
+        verdict "$1" "exit ${status}, no REFUSED line naming $3"
+    fi
+}
+refusal_probe "9. the play refuses on a host with a declared v1 team" \
+    '{"agent_bus_teams":[{"team":"acceptance-probe"}]}' "acceptance-probe"
+refusal_probe "10. the play refuses on an installed team with no stamp (team.json)" \
+    '{"agent_bus_removal_records_installed":{"files":[{"path":"/var/lib/agent-bus/acceptance-probe/team.json"}]}}' \
+    "/var/lib/agent-bus/acceptance-probe/team.json"
+refusal_probe "11. the play refuses on a failed homeserver unit" \
+    '{"agent_bus_removal_units":{"stdout_lines":["agent-bus-hs@acceptance-probe.service loaded failed failed probe"]}}' \
+    "agent-bus-hs@acceptance-probe.service"
 
 printf '\ncoverage: %s of %s declared checks ran\n' "${ran}" "${declared}"
 if [[ "${ran}" -ne "${declared}" ]]; then

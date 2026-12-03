@@ -125,12 +125,18 @@ and run before anything is deleted (review section 6, item 3).
   - Built, not run: `playbooks/imports/play-agent-bus-v1-removal.yml` (syntax-checked), with
     `remove-v1.bash` (`--purge-state` sets the purge switch, off by default and gated on Task 0.3)
     and `remove-v1-acceptance.bash` (nine checks, a coverage line, and a refusal probe that
-    injects a declared team). They are not named `deploy.bash` and `acceptance.bash` on purpose:
+    injects a declared team, a team.json record and a failed unit as extra vars). They are not named `deploy.bash` and `acceptance.bash` on purpose:
     this plan folder is in the `meta-deploy.list` queue for its triage, and the queue runs a
     folder's `deploy.bash` and `acceptance.bash` on every host, which would run the removal.
     Whoever queues the removal adds a separate entry or renames the two once Task 1.2 and each
-    host's triage allow it. The play refuses while a team is declared in `agent_bus_teams`, a stamp exists
-    under the applied-stamps directory, or a homeserver unit is active. It finds every object by
+    host's triage allow it. The play refuses while a team is declared in `agent_bus_teams`, any
+    `/var/lib/agent-bus/*/team.json` exists (an installed team whose stamp is gone), a stamp exists
+    under the applied-stamps directory, or a homeserver unit is active, activating, reloading or
+    failed. The switch is passed as JSON (`-e '{"agent_bus_removal_purge_state":true}'`) so the
+    strict boolean assert holds. The v1 system user is deleted only with the purge, so its UID
+    cannot be reused over the secrets in the state roots. **Task 1.1 must land first**:
+    `playbook-main.yml:48` still imports `play-agent-bus.yml`, so a main run after the removal
+    reinstalls v1. It finds every object by
     v1's family name (the firewall rules are judged from the state-root records). Not queued: a
     queued run reaches every host at once. The owner or coordinator queues it after Task 1.2 and
     each host's triage (Task 0.2) shows no v1 team. Remains: the host runs (twice, then
