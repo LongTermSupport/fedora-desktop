@@ -767,6 +767,17 @@ func TestAFailedSlotIsNotShown(t *testing.T) {
 	if !strings.Contains(dw.log.String(), evID(1)) {
 		t.Fatalf("link.log: %q", dw.log.String())
 	}
+	renderBounced(t, dw.store(a), alice(a))
+}
+
+// renderBounced fails unless s's ledger holds item 1 dropped `render`, its sender from owed the
+// bounce (Plan 00267 Task 4.1).
+func renderBounced(t *testing.T, s state.Store, from string) {
+	t.Helper()
+	if len(s.Drops) != 1 || s.Drops[0].ID != evID(1) || s.Drops[0].Reason != proto.ReasonRender || s.Drops[0].Bounce != state.BounceOwed {
+		t.Fatalf("the drop ledger after a slot failed: %+v", s.Drops)
+	}
+	outgoingIs(t, s, state.Outgoing{Of: evID(1), To: []string{from}, State: proto.ReceiptBounced, Reason: proto.ReasonRender})
 }
 
 // A failed slot that is not a HUMAN one sends nothing, and still leaves pending.
@@ -787,6 +798,7 @@ func TestAFailedAgentSlotIsDropped(t *testing.T) {
 	if u := dw.unusableSeen(); len(u) != 1 || u[0].Render != 1 {
 		t.Fatalf("unusable counts told: %+v", u)
 	}
+	renderBounced(t, dw.store(a), agent(a, 2))
 }
 
 // n3e-D14: a team's trailing facts alone are one delivery, not awaiting proof, at most once a

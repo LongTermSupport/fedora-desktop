@@ -171,6 +171,76 @@ func TestAProvenDeliveryLeavesAwaiting(t *testing.T) {
 	}
 }
 
+// delivered is the delivered receipt (Plan 00267 Task 4.1) item n from sender owes.
+func delivered(n int, sender string) state.Outgoing {
+	return state.Outgoing{Of: evID(n), To: []string{sender}, State: proto.ReceiptDelivered}
+}
+
+// outgoingIs fails unless s's receipts owed are want, their times aside.
+func outgoingIs(t *testing.T, s state.Store, want ...state.Outgoing) {
+	t.Helper()
+	got := make([]state.Outgoing, 0, len(s.Outgoing))
+	for _, o := range s.Outgoing {
+		o.AtMS = 0
+		got = append(got, o)
+	}
+	if !slices.EqualFunc(got, want, func(a, b state.Outgoing) bool {
+		return a.Of == b.Of && slices.Equal(a.To, b.To) && a.State == b.State && a.Reason == b.Reason
+	}) {
+		t.Fatalf("the receipts owed: %+v, want %+v", s.Outgoing, want)
+	}
+}
+
+// Plan 00267 Task 4.1: at the proof, the agent item's sender is owed its delivered receipt, in
+// the proof's write; the HUMAN item's is its m.read.
+func TestAProofOwesTheAgentSenderItsDeliveredReceipt(t *testing.T) {
+	pw := newProofWorld(t)
+	a := tid(t, "alpha")
+	pw.live(a)
+	text := pw.deliver(a, true, humanItem(a, 1, startWall, "hello"), peerItem(a, 2, startWall+1, "peer"))
+	outgoingIs(t, pw.store(a))
+	pw.tr.Record(text, faketranscript.Idle, 0)
+	pw.settled(a)
+	outgoingIs(t, pw.store(a), delivered(2, agent(a, 2)))
+}
+
+// Plan 00267 Task 4.1: a delivery declared missing and then found late owes its delivered
+// receipt at the find.
+func TestALateFindOwesTheDeliveredReceipt(t *testing.T) {
+	pw := newProofWorld(t)
+	a := tid(t, "alpha")
+	pw.live(a)
+	text := pw.deliver(a, true, humanItem(a, 1, startWall, "one"), peerItem(a, 2, startWall+1, "two"))
+	pw.quietFor(quietAfter)
+	checkMissing(t, pw.store(a), nonceOf(t, text))
+	outgoingIs(t, pw.store(a))
+	pw.tr.Record(text, faketranscript.Busy, 0)
+	pw.until(func() bool { return len(pw.e.teams[a].store.Missed) == 0 })
+	outgoingIs(t, pw.store(a), delivered(2, agent(a, 2)))
+}
+
+// Plan 00267 Task 4.1: a delivery is refused while the outgoing queue lacks room for the
+// delivered receipts its agent items' proofs will owe, so a proof never finds no room.
+func TestADeliveryWaitsForRoomForItsDeliveredReceipts(t *testing.T) {
+	pw := newProofWorld(t)
+	a := tid(t, "alpha")
+	pw.live(a)
+	var refused, human error
+	pw.change(a, func(s *state.Store) {
+		for i := 0; s.OutgoingRoom(1); i++ {
+			check(t, s.AddOutgoing(state.Outgoing{Of: evID(100 + i), To: []string{agent(a, 2)}, State: proto.ReceiptBounced, Reason: proto.ReasonVerb, AtMS: 1}))
+		}
+		s.Pending = append(s.Pending, peerItem(a, 1, startWall, "one").Pending, humanItem(a, 2, startWall+1, "two").Pending)
+		refused = handTo(s, state.Awaiting{Nonce: "0badf00d", IDs: []string{evID(1)}, AtMS: 1, Written: state.WrittenUnknown})
+		human = handTo(s, state.Awaiting{Nonce: "0badf00e", IDs: []string{evID(2)}, AtMS: 1, Written: state.WrittenUnknown})
+		s.Pending, s.Awaiting = []state.Pending{}, []state.Awaiting{}
+	})
+	if !errors.Is(refused, state.ErrFull) {
+		t.Fatalf("a delivery whose proof would find no room = %v", refused)
+	}
+	check(t, human)
+}
+
 // A user line cut part-way (written unknown) that the transcript shows is proven: its ids go
 // into the ledger at the proof.
 func TestAnUnknownEntryProvenGoesIntoTheLedger(t *testing.T) {

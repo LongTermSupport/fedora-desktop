@@ -19,7 +19,7 @@ Two version numbers move independently — see
 
 ## 3.124.310 — container 2.84.310
 
-- The landing of 3.124.280 (Plan 00269) and 3.124.266 (F44) together; no change of its own. The
+- The landing of 3.124.280 (Plan 00269) with 3.124.266 and 3.124.296 (F44); no change of its own. The
   image carries both sides' changes, so it is rebuilt.
 
 ## 3.124.280 — container 2.84.280
@@ -31,6 +31,92 @@ Two version numbers move independently — see
 
 - The landing of 3.124.201 (Plan 00269) and 3.124.260 (F44) together; no change of its own. The
   image carries both sides' changes, so it is rebuilt.
+## 3.124.296 — container 2.84.296
+
+- teamchat in the image leaves an item the session may already have read (handed to `recv`, or
+  in a delivery watched as missed) to its ack or late find when the admin redacts it, instead
+  of bouncing it `redacted`; a restored item its second judgement ignores as already seen or
+  not addressed bounces nothing, instead of `stale` (Plan 00267 Phase 4 review).
+
+## 3.124.295 — container 2.84.295
+
+- teamchat in the image tells an agent sender, with a `held` receipt in the reports room, why
+  its item waits once it has gone five minutes unproven: its limit, its forge recheck, missing
+  from the transcript, or a session not taking deliveries (`absent`); once per reason, sent
+  again only when the reason changes (Plan 00267 Task 4.1b).
+- teamchat in the image owes the sender of an ack, or of a stale answer, that it records and
+  does not show a `recorded` receipt (Plan 00267 Task 4.1d).
+
+## 3.124.294 — container 2.84.294
+
+- teamchat in the image owes an agent sender a `delivered` receipt when its item is proven in
+  the session's transcript (also at a late find) or acknowledged after `recv`, queued in the
+  same store write and posted in the reports room. A delivery or `recv` hand-out waits while
+  the receipt queue lacks room for the receipts its items will owe, and a bounce never takes
+  that room, so no receipt is lost (Plan 00267 Task 4.1).
+- teamchat in the image keeps an item lost after it was judged deliverable (the admin redacted
+  it, it would not render, or it failed its second judgement when read again) in the drop
+  ledger, its sender bounced `redacted`, `render`, `gone` or the verdict's reason, instead of
+  removing it with only a log line (Plan 00267 Task 4.1).
+
+## 3.124.293 — container 2.84.293
+
+- teamchat in the image drops a ping held for a forge recheck that went stale while held (an
+  answer the recheck would only record) into the drop ledger, `stale`, and bounces its sender,
+  instead of removing it with no trace (Plan 00267 Task 3.2 review).
+
+## 3.124.292 — container 2.84.292
+
+- teamchat in the image holds a referenced ping whose forge check answers transiently
+  (`unresolved`, `forge-rate`, a forge that is down or has no login) instead of dropping it,
+  and asks the forge again after the ping's age (at least 30 s, at most 10 min), until an hour
+  from its send or, for a verb that waits for an answer, its answer deadline. Proven, it is
+  delivered (marked late when held past its age); disproved, or still unsure at the deadline,
+  it is dropped into the ledger and its sender bounced with the reason (Plan 00267 Task 3.2).
+  A held item is never shown, by a delivery or `recv`, before the forge proves it.
+- teamchat in the image no longer delivers an item that the flood limit or the delivery budget
+  holds to a later time early, beside another item of its team that falls due first.
+- A restored item fetched again after a restart is judged as replayed history: one held past
+  its age is delivered marked late instead of dropped `stale`.
+
+## 3.124.291 — container 2.84.291
+
+- teamchat in the image no longer stalls for ever on one batch that owes more bounces than its
+  receipt queue can hold (a gap fill reads up to 2000 events at once): once the queue is empty
+  the batch is written, the bounces that fit are queued first for the judged drops (an expired
+  ping before a rate overflow), and each bounce past the queue's room is withheld and named in
+  the link log; its drop owes none, and the ledger keeps the newest 256 of those (Plan 00267
+  Phase 3 review). A batch meeting a queue that still holds receipts waits for it to drain, as
+  before.
+
+## 3.124.290 — container 2.84.290
+
+- The landing of F44's 3.124.263 into Plan 00267's Phase 3 work; no change of its own. The
+  image carries both sides' changes, so it is rebuilt.
+
+## 3.124.270 — container 2.84.270
+
+- teamchat in the image bounds the Phase 3 holds (Plan 00267 Phase 3 review): a limit holds an
+  item at most one hour, and a ping whose verb waits for an answer no later than its deadline;
+  past that the item is dropped (`rate`, or `expired` for the ping) and its sender bounced. A
+  full pending share drops an item that owes no bounce (an admin's notice, one carrying a
+  receipt) with bounce `none` instead of stalling the sync; an answer so dropped leaves its ping
+  to time out, and the `held back:` count leaves it out.
+
+## 3.124.265 — container 2.84.265
+
+- teamchat in the image carries Plan 00267 Phase 3, first part: the flood limit and the
+  delivery budget hold an agent's item and deliver it later instead of dropping it, and a full
+  pending list bounces a held item `rate` instead of losing it. An item read again from history
+  after its age limit is delivered marked `late:`. A ping whose answer is no longer awaited
+  bounces `expired`.
+
+## 3.124.250 — container 2.84.250
+
+- teamchat in the image carries Plan 00267 Phase 2: a drop addressed to this member is kept in
+  the store's drop ledger with its bounce, which is posted as a `teamchat.receipt` in the
+  reports room and never dropped; a delivery waits while the read receipt queue lacks room, so
+  no read receipt is lost.
 
 ## 3.124.266 — container 2.84.263
 

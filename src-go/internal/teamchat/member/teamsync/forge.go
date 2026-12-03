@@ -73,13 +73,15 @@ func (s *spentChecks) spendAny(senders []string, nowMs int64) bool {
 }
 
 // forgeCheck is SD5's receive check (A 9.3 "every receiver before it delivers"): each delivered
-// verdict whose reference needs the forge is checked, concurrently, and one that does not
-// prove becomes a drop with proto's reason. Identical checks are asked once (n3d-D31), charged
+// verdict whose reference needs the forge is checked, concurrently. One the forge disproves
+// becomes a drop with proto's reason; one it answers transiently (`unresolved`, `forge-rate`)
+// is held for a recheck (Plan 00267 Task 3.2, design A) until proto.ForgeRetry's deadline,
+// from which it is a drop with that reason. Identical checks are asked once (n3d-D31), charged
 // to a sender of the group with budget left, and the answer is every one's; a group none of
 // whose senders has budget is forge-rate with no request (n3d-D34). A check still running when
 // the budget ends is unresolved, and each carries the budget as its bound, so no rate wait is
 // slept past it. A Record answer is never checked (n3d-D25).
-func (t *Team) forgeCheck(ctx context.Context, f proto.Forge, vs []proto.Verdict) forgeNews {
+func (t *Team) forgeCheck(ctx context.Context, f proto.Forge, l proto.Limits, vs []proto.Verdict) forgeNews {
 	groups := map[checkKey][]int{}
 	var need []int
 	for i, v := range vs {
@@ -113,15 +115,29 @@ func (t *Team) forgeCheck(ctx context.Context, f proto.Forge, vs []proto.Verdict
 		checks = append(checks, groupCheck{first: first, need: *vs[first].Forge, senders: senders})
 	}
 	reasons, news := collect(t.startChecks(ctx, f, checks, &running), budget, need)
+	now := t.cfg.Clock.WallMS()
 	for first, reason := range reasons {
 		if reason == "" {
 			continue
 		}
 		for _, i := range groups[keyOf(*vs[first].Forge)] {
-			vs[i].Outcome, vs[i].Reason, vs[i].Answer = proto.Drop, reason, nil
+			t.unproven(&vs[i], reason, l, now)
 		}
 	}
 	return news
+}
+
+// unproven is v's outcome when its check did not prove at nowMs: held for a recheck while the
+// answer is transient and its deadline is ahead, else a drop with the answer's reason. A held
+// item settles no own ping (its Answer cleared): it is not yet known to be true.
+func (t *Team) unproven(v *proto.Verdict, reason string, l proto.Limits, nowMs int64) {
+	v.Answer = nil
+	if at, ok := proto.ForgeRetry(*v, l, nowMs); ok && proto.ForgeHeld(reason) {
+		v.NotBefore, v.HeldWhy = max(v.NotBefore, at), reason
+		t.log.Printf("held %s for a forge recheck (%s), asked again at %d", v.Event.ID, reason, v.NotBefore)
+		return
+	}
+	v.Outcome, v.Reason = proto.Drop, reason
 }
 
 // groupCheck is one check a batch asks: the first verdict of its group, what it checks, and the
@@ -207,6 +223,6 @@ func (t *Team) noteForge(news forgeNews) {
 	t.loginSaid = (t.loginSaid || news.noLogin) && !news.answered
 	t.mu.Unlock()
 	if say {
-		t.log.Printf("the forge checks have no gh login (forge-login): referenced pings are dropped unresolved")
+		t.log.Printf("the forge checks have no gh login (forge-login): referenced pings are held unresolved for a recheck")
 	}
 }

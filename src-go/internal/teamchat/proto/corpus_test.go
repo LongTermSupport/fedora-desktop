@@ -207,7 +207,7 @@ func templates() []*regexp.Regexp {
 		`<<teamchat [0-9a-f]{8} ` + k + `/` + k + `>>`, `<<end teamchat [0-9a-f]{8} ` + k + `/` + k + `>>`,
 		`answered: ` + sender + ` sent (?:ack|nack|done|blocked) to your ` + verb + ` '` + id + `'(?: \(after its TIMEOUT\))?`,
 		`answered: ` + k + ` more; see teamchat status --team ` + team,
-		`held back: ` + k + ` from ` + sender + ` \(flood limit\), not delivered; read them with` + history,
+		`held back: ` + k + ` from ` + sender + ` \(flood limit\), delivered later, or read with` + history,
 		`held back: ` + k + ` more from other senders; see` + history,
 		`not shown: a message from a team human could not be shown; read it with (?:teamchat verify '` + id + `'|` + history[1:] + `)`,
 		`not shown: ` + k + ` more; see` + history,

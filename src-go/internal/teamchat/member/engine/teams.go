@@ -61,6 +61,9 @@ type held struct {
 	uncounted []proto.Dropped
 	// answers are the answers to own pings this link read, by ping (n3d-D8).
 	answers map[string][]answerNote
+	// heldSent is the reason each pending item's sender was last told it is held (Plan 00267
+	// Task 4.1b), by event id; in memory only, so a restart may tell a reason once more.
+	heldSent map[string]string
 	// timeoutRetryMS is when a TIMEOUT write the store refused is tried again, 0 for none;
 	// timeoutRefused (at the end, with the other flags) is whether that refusal was logged.
 	timeoutRetryMS int64
@@ -356,7 +359,7 @@ func (e *Engine) drop(h *held) error {
 	err = errors.Join(err, e.removeRoster(h))
 	delete(e.teams, h.id)
 	delete(e.sent, h.id)
-	h.tellReceipts(nil)
+	h.tellReceipts(nil, nil)
 	e.publish()
 	e.arm()
 	return errors.Join(err, h.writer.Close(), h.lock.Close())

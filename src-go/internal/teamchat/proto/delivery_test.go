@@ -25,7 +25,7 @@ func TestDeliveryIsTheWorkedExample(t *testing.T) {
 	want := []string{"teamchat delivery 3f9c2a71: 2 messages on myteam (1 from humans, 1 from agents, 0 pings, 0 notices, 0 timeouts): alice (HUMAN), " + envWorker + " (PEER)"}
 	want = append(append(append(want, "<<teamchat 3f9c2a71 1/2>>"), human...), "<<end teamchat 3f9c2a71 1/2>>")
 	want = append(append(append(want, "<<teamchat 3f9c2a71 2/2>>"), peer...), "<<end teamchat 3f9c2a71 2/2>>")
-	want = append(want, "held back: 12 from myrepo.4+desk.lxc (flood limit), not delivered; read them with "+envHistory)
+	want = append(want, "held back: 12 from myrepo.4+desk.lxc (flood limit), delivered later, or read with "+envHistory)
 	wantLines(t, "delivery", got, want...)
 }
 
@@ -65,8 +65,8 @@ func TestDeliveryTrailingLines(t *testing.T) {
 	notShown := "not shown: a message from a team human could not be shown; read it with "
 	wantLines(t, "answered", got[1:3], answered, answered+" (after its TIMEOUT)")
 	wantLines(t, "answered summary", got[9:12], "answered: 1 more; see teamchat status --team myteam",
-		"held back: 1 from "+envWorker+" (flood limit), not delivered; read them with "+envHistory,
-		"held back: 2 from "+envWorker+" (flood limit), not delivered; read them with "+envHistory)
+		"held back: 1 from "+envWorker+" (flood limit), delivered later, or read with "+envHistory,
+		"held back: 2 from "+envWorker+" (flood limit), delivered later, or read with "+envHistory)
 	wantLines(t, "held summary", got[18:21], "held back: 14 more from other senders; see "+envHistory,
 		notShown+envHistory, notShown+"teamchat verify '"+qid('h')+"'")
 	wantLines(t, "tail", got[27:], "not shown: 1 more; see "+envHistory,

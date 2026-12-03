@@ -393,13 +393,20 @@ func (e *Engine) settleProof(h *held, found map[string]bool, caught bool, now ti
 	err := e.changeLocked(h.id, func(_ *held, s *state.Store) (bool, error) {
 		wall, at := e.cfg.Clock.WallMS(), now.Milliseconds()
 		for _, a := range st.proven {
-			left = append(left, e.prove(s, a, wall)...)
+			proven, err := e.prove(s, a, wall)
+			if err != nil {
+				return false, err
+			}
+			left = append(left, proven...)
 		}
 		for _, a := range st.missing {
 			declareMissing(s, a, offset(a), at)
 		}
 		for _, m := range st.late {
-			gone, shown := e.findLate(s, m, wall)
+			gone, shown, err := e.findLate(s, m, wall)
+			if err != nil {
+				return false, err
+			}
 			left, twice = append(left, gone...), append(twice, shown...)
 		}
 		s.Missed = slices.DeleteFunc(s.Missed, func(m state.Missed) bool { return now >= expiresAt(m) })
@@ -464,8 +471,9 @@ func (e *Engine) provedNote(h *held, st roundSettled, left []state.Pending, twic
 }
 
 // prove settles a found entry in s: its items out of pending (the ledger already holds a
-// written-yes entry's; an unknown one's go in now), and a receipt for each HUMAN item.
-func (e *Engine) prove(s *state.Store, a state.Awaiting, wall int64) []state.Pending {
+// written-yes entry's; an unknown one's go in now), and a receipt for each HUMAN item; a
+// receipt with no room refuses the proof, which the next round tries again.
+func (e *Engine) prove(s *state.Store, a state.Awaiting, wall int64) ([]state.Pending, error) {
 	s.Awaiting = slices.DeleteFunc(s.Awaiting, func(x state.Awaiting) bool { return x.Nonce == a.Nonce })
 	var ids []string
 	for _, p := range s.Pending {
@@ -478,24 +486,29 @@ func (e *Engine) prove(s *state.Store, a state.Awaiting, wall int64) []state.Pen
 		if a.Written != state.WrittenYes {
 			s.AddLedger(ledgerOf(p, wall))
 		}
-		e.receipt(s, p)
+		if err := receipt(s, p, wall); err != nil {
+			return nil, err
+		}
 	}
-	return left
+	return left, nil
 }
 
 func ledgerOf(p state.Pending, wall int64) state.Ledger {
 	return state.LedgerOf(p, wall)
 }
 
-// receipt queues p's read receipt when it is HUMAN (DV5); a full queue loses the receipt, never
-// the proof.
-func (e *Engine) receipt(s *state.Store, p state.Pending) {
-	if p.Item != records.KindHuman {
-		return
+// receipt queues p's receipt at its proof at wall: its read receipt when it is HUMAN (DV5), else
+// the delivered receipt its agent sender is owed (Plan 00267 Task 4.1). Each queue keeps room
+// for every proof owed (state.ReceiptRoom, state.OutgoingRoom, asked before a delivery goes),
+// so a full one is refused, not lost.
+func receipt(s *state.Store, p state.Pending, wall int64) error {
+	if p.Item == records.KindHuman {
+		return s.AddReceipt(state.Receipt{ID: p.ID, Room: p.Room})
 	}
-	if err := s.AddReceipt(state.Receipt{ID: p.ID, Room: p.Room}); err != nil {
-		e.logf("team %s: no read receipt for %s: %v", s.Team, p.ID, err)
+	if o, owed := s.Delivered(p, wall); owed {
+		return s.AddOutgoing(o)
 	}
+	return nil
 }
 
 // declareMissing moves a due entry to missed in s: its items pending again, repeat and held from
@@ -514,7 +527,7 @@ func declareMissing(s *state.Store, a state.Awaiting, offset, at int64) {
 // findLate is a missed entry found (P9): its items still pending leave as proven; those recv has
 // shown (in the ledger, or handed to a recv now) are seen twice, and a handed one leaves pending
 // too, so a return cannot show it a third time. It is the items that left, and those seen twice.
-func (e *Engine) findLate(s *state.Store, m state.Missed, wall int64) ([]state.Pending, []string) {
+func (e *Engine) findLate(s *state.Store, m state.Missed, wall int64) ([]state.Pending, []string, error) {
 	s.Missed = slices.DeleteFunc(s.Missed, func(x state.Missed) bool { return x.Nonce == m.Nonce })
 	awaiting := awaitingIDs(s)
 	var ids, twice []string
@@ -534,9 +547,11 @@ func (e *Engine) findLate(s *state.Store, m state.Missed, wall int64) ([]state.P
 	left := takePending(s, ids)
 	for _, p := range left {
 		s.AddLedger(ledgerOf(p, wall))
-		e.receipt(s, p)
+		if err := receipt(s, p, wall); err != nil {
+			return nil, nil, err
+		}
 	}
-	return left, twice
+	return left, twice, nil
 }
 
 // setIdle is SetSession's hunk: the session's idleness, and at its start (the first Stop, or a

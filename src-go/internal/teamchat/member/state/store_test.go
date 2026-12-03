@@ -274,12 +274,14 @@ func fullStore(t *testing.T) Store {
 	s.Pending, s.Ledger, s.Receipts = nil, nil, nil
 	s.Pending = []Pending{}
 	for i := range capPending {
-		// The largest entries: an agent's ping with its verb, and in the reserve a TIMEOUT keyed
+		// The largest entries: an agent's ping with its verb, held for the budget until the
+		// furthest time (Plan 00267 C3), and in the reserve a TIMEOUT keyed
 		// on the longest localpart and a relayed HUMAN item with the longest relayer and question.
 		p := Pending{ID: eventID(i) + "~" + longLocal, Room: proto.PurposeQuestions, Item: records.KindTimeout, SentMS: farMS, From: longID, Handed: new("0badf00d")}
 		switch {
 		case i < capPending-pendingReserve:
 			p.ID, p.Item, p.Verb = eventID(i), records.KindPing, new(proto.VerbBlocked)
+			p.NotBefore, p.HeldWhy, p.Late = farMS, proto.ReasonBudget, true
 		case i%2 == 0:
 			p.ID, p.Item, p.RelayedBy, p.Q = eventID(i), records.KindHuman, longLocal, proto.MaxQuestionN
 		}
@@ -290,6 +292,19 @@ func fullStore(t *testing.T) Store {
 	}
 	for i := range capReceipts {
 		s.Receipts = append(s.Receipts, Receipt{ID: eventID(i), Room: proto.PurposeQuestions})
+	}
+	// The drop ledger (C6 of Plan 00267) and the receipts owed, each at its longest: the longest
+	// sender and reason, and a receipt to every id a receipt may name.
+	s.Drops, s.Outgoing = []Drop{}, []Outgoing{}
+	for i := range capDrops {
+		s.Drops = append(s.Drops, Drop{ID: eventID(i), Room: proto.PurposeQuestions, From: longID, SentMS: farMS, Reason: proto.ReasonRoleChanged, AtMS: farMS, Bounce: BounceSent})
+	}
+	for i := range capOutgoing {
+		to := make([]string, 0, proto.MaxReceiptTo)
+		for j := range proto.MaxReceiptTo {
+			to = append(to, fmt.Sprintf("@%s.%d+%s.podman:%s", strings.Repeat("r", 40), j+1, strings.Repeat("s", 48), server))
+		}
+		s.Outgoing = append(s.Outgoing, Outgoing{Of: eventID(i), To: to, State: proto.ReceiptBounced, Reason: proto.ReasonRoleChanged, AtMS: farMS})
 	}
 	s.Outbox.Pings = []Ping{}
 	for i := range MaxPings {
@@ -371,10 +386,11 @@ func TestStoreFullFitsTheFileCap(t *testing.T) {
 	if bound > MaxStore {
 		t.Fatalf("the list caps sum to %d bytes, over the file cap of %d", bound, MaxStore)
 	}
-	// n3d-D1: the file cap is that sum rounded up to the next 256 KiB, no more; QX6 makes it 4 MiB.
+	// n3d-D1: the file cap is that sum rounded up to the next 256 KiB, no more; QX6 and Plan
+	// 00267's drop ledger and receipts owed make it 4.25 MiB.
 	const step = 256 << 10
-	if want := (bound + step - 1) / step * step; MaxStore != want || MaxStore != 4<<20 {
-		t.Fatalf("the file cap is %d, want the sum %d rounded up to %d (4 MiB)", MaxStore, bound, want)
+	if want := (bound + step - 1) / step * step; MaxStore != want || MaxStore != 17*step {
+		t.Fatalf("the file cap is %d, want the sum %d rounded up to %d (4.25 MiB)", MaxStore, bound, want)
 	}
 }
 

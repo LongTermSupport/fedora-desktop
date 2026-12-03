@@ -76,9 +76,9 @@ func (e *Engine) changeLocked(t paths.TeamID, f func(h *held, s *state.Store) (b
 	if err := h.writer.Write(s); err != nil {
 		return fmt.Errorf("engine: team %s: %w", t, err)
 	}
-	before := h.store.Receipts
+	before, owed := h.store.Receipts, h.store.Outgoing
 	h.store = &s
-	h.tellReceipts(before)
+	h.tellReceipts(before, owed)
 	e.publish()
 	return nil
 }
@@ -210,7 +210,9 @@ func roomID(main string, r proto.Roster, purpose string) string {
 // expired pings pruned; then a wake of every wait and the TIMEOUT timer re-armed. It returns the
 // store's main floor after the write. An item already pending or delivered is not added twice.
 // A full pending list refuses the whole batch, loudly (B 2.3.2), so nothing is dropped and the
-// batch is fetched again; an answer in a refused batch is not counted until it is (SY7 case 4).
+// batch is fetched again; but an agent item, which carries its overflow, a full agent share
+// turns into a rate drop, its sender told when a bounce is owed (Plan 00267 C4). An answer in
+// a refused batch is not counted until the batch is written (SY7 case 4).
 func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error) {
 	var (
 		out   error
@@ -219,19 +221,25 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 	if err := e.do(ctx, func() {
 		defer e.arm()
 		var (
-			added   map[string]proto.Verdict
-			notes   map[string][]answerNote
-			unknown []string
-			pruned  []string
-			lines   []proto.Answered
-			dropped questionsDrop
+			added      map[string]proto.Verdict
+			overflowed []string
+			withheld   []state.Drop
+			unsent     []state.Outgoing
+			notes      map[string][]answerNote
+			unknown    []string
+			pruned     []string
+			lines      []proto.Answered
+			dropped    questionsDrop
 		)
 		now := e.cfg.Clock.WallMS()
 		out = e.changeLocked(b.Team, func(_ *held, s *state.Store) (bool, error) {
-			var err error
-			if added, err = apply(s, b); err != nil {
+			a, err := apply(s, b, now)
+			if err != nil {
 				return false, err
 			}
+			added, overflowed, withheld, unsent = a.added, a.overflowed, a.withheld, a.unsent
+			// An answer dropped for rate is never delivered, so it settles no own ping.
+			b.Answered = slices.DeleteFunc(slices.Clone(b.Answered), func(a team.Answer) bool { return slices.Contains(overflowed, a.ID) })
 			if dropped, err = applyQuestions(s, b); err != nil {
 				return false, err
 			}
@@ -258,7 +266,10 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 		}
 		e.afterQuestions(h, b.Team, dropped)
 		h.keepUncounted(b)
-		h.counts = h.counts.Add(b.Counts)
+		h.counts = h.counts.Add(b.Counts).Add(e.overflowCounts(b.Team, overflowed))
+		e.logWithheld(b.Team, withheld)
+		e.logUnsent(b.Team, unsent)
+		b.HeldBack = heldBackWritten(b, overflowed)
 		h.delivery.hold(b, lines)
 		h.note(notes, pruned)
 		for _, id := range unknown {
@@ -269,6 +280,48 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 		return state.Floor{}, err
 	}
 	return floor, out
+}
+
+// overflowCounts are the rate drops a full agent share made of a written batch's items, each
+// logged by its event (Plan 00267 C4).
+func (e *Engine) overflowCounts(tm paths.TeamID, ids []string) team.Counts {
+	var c team.Counts
+	for _, id := range ids {
+		c.Drop(proto.ReasonRate)
+		e.logf("team %s: dropped %s: rate (pending's agent share is full)", tm, id)
+	}
+	return c
+}
+
+// logWithheld names each drop of a written batch whose owed bounce no queue could hold.
+func (e *Engine) logWithheld(tm paths.TeamID, withheld []state.Drop) {
+	for _, d := range withheld {
+		e.logf("team %s: dropped %s: %s, its bounce withheld (one batch owed more bounces than the receipt queue holds)", tm, d.ID, d.Reason)
+	}
+}
+
+// logUnsent names each recorded receipt of a written batch no queue could hold.
+func (e *Engine) logUnsent(tm paths.TeamID, unsent []state.Outgoing) {
+	for _, o := range unsent {
+		e.logf("team %s: recorded %s, its receipt withheld (one batch owed more receipts than the receipt queue holds)", tm, o.Of)
+	}
+}
+
+// heldBackWritten is b's HeldBack less the items a full agent share dropped for rate: the
+// `held back:` line promises its items' delivery later.
+func heldBackWritten(b team.Batch, overflowed []string) map[string]int64 {
+	if len(overflowed) == 0 {
+		return b.HeldBack
+	}
+	out := maps.Clone(b.HeldBack)
+	for _, it := range b.Items {
+		if it.HeldBack && slices.Contains(overflowed, it.Pending.ID) {
+			if out[it.Pending.From]--; out[it.Pending.From] <= 0 {
+				delete(out, it.Pending.From)
+			}
+		}
+	}
+	return out
 }
 
 // keepUncounted is a written batch's uncounted own posts kept for their hook line (QX3), as the
@@ -282,14 +335,22 @@ func (h *held) keepUncounted(b team.Batch) {
 	}
 }
 
-// apply is b in a copy of its store; it is the items added, with their verdicts.
-func apply(s *state.Store, b team.Batch) (map[string]proto.Verdict, error) {
+// apply is b in a copy of its store (Plan 00267 C2, C4).
+func apply(s *state.Store, b team.Batch, now int64) (applied, error) {
 	added := map[string]proto.Verdict{}
+	var overflowed []string
 	if !b.Page {
 		s.Sync.NextBatch, s.Sync.RestoreEpoch, s.Sync.Fresh = b.NextBatch, b.RestoreEpoch, b.Fresh
 	}
 	for room, f := range b.Floors {
 		s.Sync.SetFloor(room, f)
+	}
+	// A batch meeting an empty queue that still overfills it owes more bounces than the queue
+	// can ever hold: refusing it would refuse it again on every fetch. The judged drops go first,
+	// so an `expired` ping keeps its bounce before a rate overflow does.
+	dw := &dropWriter{s: s, spill: len(s.Outgoing) == 0}
+	if err := owed(s, b, dw, now); err != nil {
+		return applied{}, fmt.Errorf("engine: team %s: %w", b.Team, err)
 	}
 	known := map[string]bool{}
 	for _, p := range s.Pending {
@@ -306,19 +367,138 @@ func apply(s *state.Store, b team.Batch) (map[string]proto.Verdict, error) {
 		if verb := it.Verdict.Content.Ping.Verb; p.Item == records.KindPing && verb != "" {
 			p.Verb = &verb // n3d-D30: a ping's verb from its verdict
 		}
-		if err := s.AddPending(p); err != nil {
-			return nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
+		err := s.AddPending(p)
+		switch {
+		case err == nil:
+			added[it.Pending.ID] = it.Verdict
+		case errors.Is(err, state.ErrFull) && it.Overflow != nil:
+			if err := dw.overflow(*it.Overflow); err != nil {
+				return applied{}, fmt.Errorf("engine: team %s: %w", b.Team, err)
+			}
+			overflowed = append(overflowed, it.Pending.ID)
+		default:
+			return applied{}, fmt.Errorf("engine: team %s: %w", b.Team, err)
 		}
 		known[it.Pending.ID] = true
-		added[it.Pending.ID] = it.Verdict
 	}
-	// An item awaiting proof was shown already; its proof, not a redaction, settles it.
-	awaiting := awaitingIDs(s)
-	s.Pending = slices.DeleteFunc(s.Pending, func(p state.Pending) bool {
-		return slices.Contains(b.Redacts, p.ID) && !awaiting[p.ID]
-	})
+	if err := redact(s, b, dw, now); err != nil {
+		return applied{}, fmt.Errorf("engine: team %s: %w", b.Team, err)
+	}
 	ownedFloors(s)
-	return added, nil
+	return applied{added: added, overflowed: overflowed, withheld: dw.withheld, unsent: dw.unsent}, nil
+}
+
+// owed is b's drops in the ledger with their bounces, then the `recorded` receipt each answer b's
+// judge recorded and did not show owes its sender (Plan 00267 row 37), all queued.
+func owed(s *state.Store, b team.Batch, dw *dropWriter, now int64) error {
+	for _, d := range b.Drops {
+		if err := dw.add(d, b.Bounces); err != nil {
+			return err
+		}
+	}
+	for _, a := range b.Answered {
+		if !a.Recorded {
+			continue
+		}
+		if o, owed := s.Recorded(a.ID, a.From, now); owed {
+			if err := dw.receipt(o); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// redact takes the items b's admin redactions name out of pending, each a loss its sender is
+// bounced for, `redacted` (Plan 00267 C2). An item the session may have read already (awaiting
+// proof, in a delivery watched as missed, or handed to a recv) is settled by its proof, late
+// find or ack, not by a redaction.
+func redact(s *state.Store, b team.Batch, dw *dropWriter, now int64) error {
+	awaiting := awaitingIDs(s)
+	for _, m := range s.Missed {
+		for _, id := range m.IDs {
+			awaiting[id] = true
+		}
+	}
+	var gone []string
+	for _, p := range s.Pending {
+		if !slices.Contains(b.Redacts, p.ID) || awaiting[p.ID] || p.Handed != nil {
+			continue
+		}
+		if d, bounces, lost := s.Lost(p, proto.ReasonRedacted, now); lost {
+			if err := dw.add(d, bounces); err != nil {
+				return err
+			}
+		}
+		gone = append(gone, p.ID)
+	}
+	s.Pending = slices.DeleteFunc(s.Pending, func(p state.Pending) bool { return slices.Contains(gone, p.ID) })
+	return nil
+}
+
+// applied is what a batch's apply did beyond the store: the items added, with their verdicts,
+// the agent items a full agent share dropped for rate, the drops whose bounce was withheld, and
+// the recorded receipts withheld.
+type applied struct {
+	added      map[string]proto.Verdict
+	overflowed []string
+	withheld   []state.Drop
+	unsent     []state.Outgoing
+}
+
+// dropWriter puts a batch's drops in the ledger and queues their bounces (C2, C6 of Plan
+// 00267). With spill (the batch met an empty queue, so no drain could make room), a drop whose
+// bounce finds the queue full is kept owing none, and withheld, rather than refusing the batch
+// on every fetch.
+type dropWriter struct {
+	s        *state.Store
+	spill    bool
+	withheld []state.Drop
+	unsent   []state.Outgoing
+}
+
+// receipt queues o, a receipt the batch owes beside its drops (a recorded answer's), outside the
+// room kept for proofs and acks; with spill, one the queue cannot hold is withheld instead.
+func (w *dropWriter) receipt(o state.Outgoing) error {
+	if w.spill && !w.s.OutgoingRoom(1) {
+		w.unsent = append(w.unsent, o)
+		return nil
+	}
+	return w.s.AddBounce(o)
+}
+
+// overflow is an agent item's overflow in the ledger, its bounce queued when one is owed.
+func (w *dropWriter) overflow(o team.Overflow) error {
+	var bounces []state.Outgoing
+	if o.Bounce != nil {
+		bounces = append(bounces, *o.Bounce)
+	}
+	return w.add(o.Drop, bounces)
+}
+
+// add is d in the ledger and the bounces of it queued. A drop the ledger holds already was
+// judged before, and its bounce queued then, so it adds nothing.
+func (w *dropWriter) add(d state.Drop, bounces []state.Outgoing) error {
+	s := w.s
+	if slices.ContainsFunc(s.Drops, func(x state.Drop) bool { return x.ID == d.ID }) {
+		return nil
+	}
+	if w.spill && d.Bounce == state.BounceOwed && !s.OutgoingRoom(1) {
+		d.Bounce, bounces = state.BounceNone, nil
+		w.withheld = append(w.withheld, d)
+	}
+	if err := s.AddDrop(d); err != nil {
+		return err
+	}
+	for _, o := range bounces {
+		if o.Of != d.ID {
+			continue
+		}
+		if err := s.AddBounce(o); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ownedFloors is B 2.3.2's floor rule: a room the store owes items in has its floor just below

@@ -33,6 +33,10 @@ type Batch struct {
 	Echoes []Echo
 	// Redacts are admin redactions of pending or handed items.
 	Redacts []string
+	// Drops are the addressed events this batch dropped that this member bounces, and Bounces
+	// their receipts (C2, C6 of Plan 00267): written in the one write, or the batch is refused.
+	Drops   []state.Drop
+	Bounces []state.Outgoing
 	Counts  Counts
 	// HeldBack is B 2.7.3's delivery budget: agent sender user id -> the items over its
 	// budget in this batch, which never entered pending (n3e-D1).
@@ -80,6 +84,9 @@ type Relay struct {
 type Answer struct {
 	Ping, From, Verb, ID string
 	OriginMS             int64
+	// Recorded is an answer the judge recorded and did not show (an ack, or a stale answer),
+	// which owes its sender a `recorded` receipt (Plan 00267 row 37).
+	Recorded bool
 }
 
 // Echo is an own ping come back in sync, with the origin_server_ts its deadline is counted from
@@ -116,6 +123,20 @@ type Forge interface {
 type Item struct {
 	Pending state.Pending
 	Verdict proto.Verdict
+	// Overflow is what an agent item becomes when pending's agent share is full (Plan 00267
+	// C4): a drop for rate in the ledger, with its bounce when one is owed, so it is never lost
+	// and never stalls the sync. Nil for a HUMAN or TIMEOUT item, which the reserve holds.
+	Overflow *Overflow
+	// HeldBack is whether the delivery budget counted the item in the batch's HeldBack, which
+	// leaves it out should it overflow.
+	HeldBack bool
+}
+
+// Overflow is an item's rate drop and the bounce it owes its sender, nil when it owes none (the
+// drop then says BounceNone, kept for `dropped --redeliver`).
+type Overflow struct {
+	Drop   state.Drop
+	Bounce *state.Outgoing
 }
 
 // Counts are a batch's counters (UH1), counted once per event. DroppedBy splits Dropped by its
@@ -278,6 +299,11 @@ type Receipts interface {
 	PendingReceipts(t paths.TeamID) (rs []state.Receipt, changed <-chan struct{})
 	// ReceiptSent drops the receipt for id once the homeserver has it.
 	ReceiptSent(ctx context.Context, t paths.TeamID, id string) error
+	// OwedReceipts is the team's `teamchat.receipt`s owed (Plan 00267 C2); PendingReceipts'
+	// channel is closed when they change too.
+	OwedReceipts(t paths.TeamID) []state.Outgoing
+	// ReceiptPosted takes an owed receipt out once the homeserver has it.
+	ReceiptPosted(ctx context.Context, t paths.TeamID, o state.Outgoing) error
 }
 
 // Team is one team goroutine, as the engine and the link see it.

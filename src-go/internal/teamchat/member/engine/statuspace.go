@@ -111,13 +111,15 @@ func (e *Engine) disarmStatus() {
 }
 
 // statusDue is the armed timer's fire: the owed write or the heartbeat, with the status as it
-// is now.
+// is now. It is also the engine's one periodic turn, so the held pass (Plan 00267 Task 4.1b)
+// runs here, at least once a minute while a team is held.
 func (e *Engine) statusDue(gen uint64) {
 	p := &e.statusPace
 	if gen != p.gen || p.stop == nil {
 		return
 	}
 	p.stop = nil
+	e.heldPass()
 	if p.dirty || e.holdsTeam() {
 		e.writeStatus(e.buildStatus())
 	}

@@ -433,8 +433,8 @@ func TestVerdictFloodedAnswers(t *testing.T) {
 	for i := range j.Flood.Times[workerID] {
 		j.Flood.Times[workerID][i] = testNow
 	}
-	if v = j.Judge(mustParse(t, event(workerID, 0, pingContent(VerbDone, []string{coordID}, commitRef, answerRel(pingEvent))))); v.Reason != ReasonRate || v.Answer != nil {
-		t.Fatalf("a flooded done = %+v", v)
+	if v = j.Judge(mustParse(t, event(workerID, 0, pingContent(VerbDone, []string{coordID}, commitRef, answerRel(pingEvent))))); v.Outcome != Deliver || v.HeldWhy != ReasonRate || v.Answer == nil {
+		t.Fatalf("a flooded done is held, its answer kept: %+v", v)
 	}
 	if v = j.Judge(mustParse(t, event(workerID, 0, pingContent(VerbAck, []string{coordID}, "", answerRel(pingEvent))))); v.Outcome != Record {
 		t.Fatalf("a flooded ack is still recorded: %+v", v)
@@ -445,9 +445,62 @@ func TestVerdictRate(t *testing.T) {
 	text := event(workerID, 0, textContent([]string{coordID}, ""))
 	checkFloodedVerdicts(t, map[string]verdictCase{
 		"the 60th":      {coordID, "", text, Deliver, "", KindPeer},
-		"the 61st":      {coordID, "", text, Drop, ReasonRate, ""},
+		"the 61st":      {coordID, "", text, Deliver, "", KindPeer},
 		"human flooded": {workerID, "", event(aliceID, 0, humanContent(mention(workerID))), Deliver, "", KindHuman},
 	}, map[string]int{"the 60th": 59, "the 61st": 60, "human flooded": 60})
+}
+
+// Plan 00267 C4 (acceptance 3): rule 10 never loses an agent's item to the flood limit. Past
+// recv_per_sender_minute it is delivered not before the window's next free time, held for rate;
+// under the limit it is not held.
+func TestVerdictRateHoldsTheItem(t *testing.T) {
+	limit := int(testRoster(t).Limits.RecvPerSenderMinute)
+	ev := mustParse(t, event(workerID, 0, textContent([]string{coordID}, "")))
+	if v := floodedJudge(t, coordID, PurposeMain, workerID, limit-1).Judge(ev); v.Outcome != Deliver || v.NotBefore != 0 || v.HeldWhy != "" {
+		t.Fatalf("under the limit = %v, not before %d, held %q; want delivered now", v.Outcome, v.NotBefore, v.HeldWhy)
+	}
+	j := floodedJudge(t, coordID, PurposeMain, workerID, limit)
+	v := j.Judge(ev)
+	if v.Outcome != Deliver || v.Reason != "" || v.HeldWhy != ReasonRate || v.NotBefore != testNow+ReceiveWindowMs {
+		t.Fatalf("over the limit = %v %q, not before %d, held %q; want held for rate until %d", v.Outcome, v.Reason, v.NotBefore, v.HeldWhy, testNow+ReceiveWindowMs)
+	}
+	if next := j.Judge(ev); next.NotBefore != testNow+ReceiveWindowMs {
+		t.Fatalf("the next one's slot = %d; the window was filled at one time, so it frees at once", next.NotBefore)
+	}
+}
+
+// Plan 00267 C4's ceiling: an agent item whose flood slot would lie past HoldHorizonMs is not
+// held; rule 10 drops it for rate, a drop its addressee bounces.
+func TestVerdictRatePastTheHorizonDrops(t *testing.T) {
+	limit := testRoster(t).Limits.RecvPerSenderMinute
+	j := judge(t, coordID, PurposeMain)
+	ev := mustParse(t, event(workerID, 0, textContent([]string{coordID}, "")))
+	held := limit * (1 + HoldHorizonMs/ReceiveWindowMs)
+	for i := range held {
+		if v := j.Judge(ev); v.Outcome != Deliver || v.NotBefore > testNow+HoldHorizonMs {
+			t.Fatalf("event %d = %v, not before %d; want delivered within the horizon", i, v.Outcome, v.NotBefore)
+		}
+	}
+	if v := j.Judge(ev); v.Outcome != Drop || v.Reason != ReasonRate {
+		t.Fatalf("past the horizon = %v %q; want dropped for rate", v.Outcome, v.Reason)
+	}
+}
+
+// Plan 00267 C4 with Task 3.2: a ping whose verb waits for an answer is held no later than its
+// deadline, when its sender has its TIMEOUT; a slot past that drops it `expired`, a bounce.
+func TestVerdictRateHoldsAPingNoLaterThanItsDeadline(t *testing.T) {
+	j := judge(t, coordID, PurposeMain)
+	j.Roster.Limits.AckTimeoutS = 60
+	limit := j.Roster.Limits.RecvPerSenderMinute
+	ev := mustParse(t, event(workerID, 0, pingContent("review", []string{coordID}, commitRef, "")))
+	for i := range 2 * limit {
+		if v := j.Judge(ev); v.Outcome != Deliver {
+			t.Fatalf("ping %d = %v %q; want delivered by its deadline", i, v.Outcome, v.Reason)
+		}
+	}
+	if v := j.Judge(ev); v.Outcome != Drop || v.Reason != ReasonExpired {
+		t.Fatalf("a ping held past its deadline = %v %q; want dropped expired", v.Outcome, v.Reason)
+	}
 }
 
 // A 11.1 (R64's follow-up): a team human is not flood-limited. A human post past
@@ -470,8 +523,8 @@ func TestVerdictHumanOverTheFloodLimitIsDelivered(t *testing.T) {
 		}
 	}
 	text := mustParse(t, event(workerID, 0, textContent([]string{coordID}, "")))
-	if v := floodedJudge(t, coordID, PurposeMain, workerID, limit).Judge(text); v.Outcome != Drop || v.Reason != ReasonRate || v.OverLimit {
-		t.Errorf("an agent over the limit = %v %q, over %v; want a rate drop", v.Outcome, v.Reason, v.OverLimit)
+	if v := floodedJudge(t, coordID, PurposeMain, workerID, limit).Judge(text); v.Outcome != Deliver || v.HeldWhy != ReasonRate || v.OverLimit {
+		t.Errorf("an agent over the limit = %v %q, over %v; want it held for rate", v.Outcome, v.HeldWhy, v.OverLimit)
 	}
 }
 
@@ -483,7 +536,7 @@ func TestVerdictReceiveFlood(t *testing.T) {
 			t.Fatalf("event %d = %+v", i, v)
 		}
 	}
-	if v := j.Judge(content); v.Reason != ReasonRate {
+	if v := j.Judge(content); v.Outcome != Deliver || v.HeldWhy != ReasonRate {
 		t.Fatalf("event 61 = %+v", v)
 	}
 	if v := j.Judge(mustParse(t, event(adminID, 0, noticeContent(EventAdded, workerID, []string{coordID})))); v.Outcome != Deliver {
