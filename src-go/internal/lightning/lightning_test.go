@@ -131,6 +131,38 @@ func TestL1TheArgumentsAreOneVerb(t *testing.T) {
 	}
 }
 
+// TestHelpIsAnsweredFirst holds that --help or -h, alone or after any verb, prints the usage on
+// stdout and exits 0 before anything is checked or read: not as root, with no home, no stdin.
+func TestHelpIsAnsweredFirst(t *testing.T) {
+	asks := [][]string{{"--help"}, {"-h"}}
+	for _, verb := range HelpVerbs() {
+		asks = append(asks, append(slices.Clone(verb), "--help"))
+	}
+	for _, args := range asks {
+		var out, errOut bytes.Buffer
+		app := App{
+			Args: args, Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errOut, Euid: 0,
+			Home: func(int) (string, error) { t.Fatal("asking for help looked up a home"); return "", nil },
+		}
+		if code := app.Run(); code != term.ExitOK || errOut.Len() != 0 ||
+			!strings.Contains(out.String(), "usage: agent-bus-lightning check|apply|watch|copy-look") {
+			t.Errorf("%q: exit %d stdout %q stderr %q", args, code, out.String(), errOut.String())
+		}
+	}
+}
+
+// TestHelpVerbsAreTheDispatchedVerbs holds that HelpVerbs names every verb Run takes, so the help
+// detector asks each one.
+func TestHelpVerbsAreTheDispatchedVerbs(t *testing.T) {
+	var got []string
+	for _, v := range HelpVerbs() {
+		got = append(got, strings.Join(v, " "))
+	}
+	if want := []string{"check", "apply", "watch", "copy-look"}; !slices.Equal(got, want) {
+		t.Fatalf("HelpVerbs %q, want %q", got, want)
+	}
+}
+
 // TestL2RootIsRefused holds that the command never runs as root, before reading anything.
 func TestL2RootIsRefused(t *testing.T) {
 	w := newWorld(t)

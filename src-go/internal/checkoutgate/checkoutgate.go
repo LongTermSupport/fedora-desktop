@@ -68,6 +68,7 @@ const shortSHA = 12
 // App is one run of the gate over a checkout.
 type App struct {
 	Git    *gitx.Git
+	Stdout io.Writer // the usage, when asked for; the verdict goes to Stderr
 	Stderr io.Writer
 }
 
@@ -78,7 +79,16 @@ type cause struct {
 }
 
 // Run judges the checkout the arguments name and returns the exit code.
+// Asking for help, among the gate's own words before the checkout, is answered first.
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
+	if term.AsksHelp(ownWords(args)) {
+		var p term.Printer
+		p.Print(a.Stdout, usage+"\n")
+		if p.Err() != nil {
+			return term.ExitFailure
+		}
+		return term.ExitOK
+	}
 	force, dir, words, ok := parse(args)
 	if !ok {
 		return a.say(term.ExitUsage, usage)
@@ -103,6 +113,17 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	}
 	lines = append(lines, "  To run anyway: "+runBash([]string{"--force"}, words))
 	return a.say(term.ExitFailure, lines...)
+}
+
+// ownWords are the gate's own words: those up to and including the first that is not --force.
+// What follows the checkout is run.bash's, its --help included.
+func ownWords(args []string) []string {
+	for i, a := range args {
+		if a != "--force" {
+			return args[:i+1]
+		}
+	}
+	return args
 }
 
 func parse(args []string) (force bool, dir string, words []string, ok bool) {

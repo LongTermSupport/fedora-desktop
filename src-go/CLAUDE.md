@@ -428,7 +428,9 @@ judges a tagged build sets the tag itself.
 `scripts/qa-go-qa.bash` is the Go gate: go-qa-ci's `go-qa`, pinned by the `tool` directive of
 `qa/go.mod` and configured by `qa/go-qa.toml`, over both modules (format, golangci-lint, vet with
 its bundled analyzers and the project rules, dead code, govulncheck, module files, build,
-`go test -race`, a 90% coverage floor per module). `qa-all.bash` runs it whole and
+`go test -race`, a 90% coverage floor per module). Its `help-detector` stage runs
+`internal/helpcheck` (every command and verb answers `--help`) on every src-go change, diff
+runs included. `qa-all.bash` runs it whole and
 `qa-changed.bash` in go-qa's diff mode for a `src-go/` change. A local run uses Go's test cache
 (source order, `-race` on the changed packages only in diff mode); a CI run is forced
 (`-shuffle=on -count=1`, uncached), and a cached run refuses a `GOFLAGS` holding `-count` or

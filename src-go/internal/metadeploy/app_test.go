@@ -101,6 +101,23 @@ func TestMissingListIsFatal(t *testing.T) {
 	mustContain(t, "stderr", r.errOut, "meta-deploy.list")
 }
 
+// TestHelpIsAnsweredFirst holds that --help or -h anywhere among the arguments prints the usage
+// on stdout and exits 0 before the arguments are judged or the queue read; Help is the same text
+// for a caller with no queue folder.
+func TestHelpIsAnsweredFirst(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"--bogus", "--help"}, {"--list", "-h"}} {
+		r := newTree(t).exec(&execx.Fake{}, args...)
+		if r.code != term.ExitOK || r.errOut != "" || len(r.fake.Calls()) != 0 {
+			t.Errorf("%q: exit %d stderr %q ran %v", args, r.code, r.errOut, r.fake.Calls())
+		}
+		mustContain(t, "stdout", r.out, "meta-deploy: run the queued entries")
+	}
+	var out bytes.Buffer
+	if code := Help(&out); code != term.ExitOK || !strings.HasPrefix(out.String(), "meta-deploy: run the queued entries") {
+		t.Errorf("Help: exit %d stdout %q", code, out.String())
+	}
+}
+
 func TestUnknownArgument(t *testing.T) {
 	tr := newTree(t)
 	tr.list("00001-demo\n")

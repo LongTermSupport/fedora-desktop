@@ -317,3 +317,25 @@ func TestNewUsesProcessEnvironment(t *testing.T) {
 		t.Fatal("New leaves a seam unset")
 	}
 }
+
+func TestAsksHelp(t *testing.T) {
+	cases := []struct {
+		args []string
+		want bool
+	}{
+		{nil, false},
+		{[]string{"--help"}, true},
+		{[]string{"-h"}, true},
+		{[]string{"team", "--help"}, true},
+		{[]string{"team", "--name", "x", "-h"}, true},
+		{[]string{"team"}, false},
+		{[]string{"--helpful"}, false},
+		{[]string{"--", "--help"}, false},
+		{[]string{"x", "--", "-h"}, false},
+	}
+	for _, c := range cases {
+		if got := AsksHelp(c.args); got != c.want {
+			t.Errorf("AsksHelp(%q) = %v, want %v", c.args, got, c.want)
+		}
+	}
+}

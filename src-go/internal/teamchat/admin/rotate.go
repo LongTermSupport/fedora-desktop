@@ -63,15 +63,9 @@ type rotation struct {
 // record's mark for a reissue, then stdout the handles the owner places again and stderr what
 // to do next, the old and the new CA's fingerprints first.
 func teamRotateCA(ctx context.Context, e Env, args []string) term.ExitCode {
-	flags, err := parseFlags(args, []string{flagTeam}, "help")
+	flags, err := parseFlags(args, []string{flagTeam})
 	if err != nil {
 		return failWith(e, err)
-	}
-	if flags["help"] == flagTrue {
-		if len(flags) > 1 {
-			return fail(e.Stderr, term.ExitUsage, "--help takes no other flag")
-		}
-		return answer(e, rotateHelp())
 	}
 	sys, code := e.system()
 	if code != term.ExitOK {

@@ -45,6 +45,21 @@ func FromChild(code int) ExitCode {
 	return ExitFailure
 }
 
+// AsksHelp reports whether args ask for help: a --help or -h before any "--". A command or
+// verb answers it with its usage on stdout and ExitOK, before it reads or changes anything, so
+// asking for help is never refused and never acts (the help detector, internal/helpcheck).
+func AsksHelp(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "--":
+			return false
+		case "--help", "-h":
+			return true
+		}
+	}
+	return false
+}
+
 // maxExitStatus is the largest status a process can exit with.
 const maxExitStatus = 255
 

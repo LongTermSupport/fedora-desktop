@@ -309,6 +309,50 @@ document. The local-team path uses the same, so the choice has one home on the s
   refusals now name `team apply --team <team>`, which finishes any pending operation; and a new
   shape, `--seat` given a number to type (red on the LXC add pipe), whose pipe now says
   `--seat next`.
+  Part (d), follow-ups of (c)'s reviews: `member reissue` (and return, park, retire) refuses an
+  empty or malformed `--handle` as usage before any team is read; the LXC pipe fails fast (the
+  handle taken first, `pipefail` in a subshell, the bus's command quoted whole so ssh keeps
+  sudo's empty prompt; run in bash with ssh faked as it joins words); `seat handle --role coordinator|worker` chooses among several seats by the newest roster their caches hold, and
+  every refusal says the seats' roles in words, which closes the open case above but for two
+  seats of the same role (open, for the coordinator: nothing yet names one without a number).
+  Reviews: [261203-41a-d-correctness-review.md](subagent-reports/261203-41a-d-correctness-review.md),
+  [261203-41a-d-qa-review.md](subagent-reports/261203-41a-d-qa-review.md). Open: a verb's
+  `--help` exits 64 (or acts) across the Go commands, a defect class larger than one verb; its
+  sweep is handed off ([261203-41a-d-handoff.md](subagent-reports/261203-41a-d-handoff.md)).
+  Part (e), that sweep, by Defence Before Fix: the class "asking for help is not help" (a
+  command or verb given `--help` exits non-zero, prints its usage only to stderr or not at all,
+  or takes `--help` as an operand and acts: `ccy-teams rename <team> --help` set the name
+  "--help"). No go/analysis rule can see it (it is behaviour, not a code shape), so the detector
+  is a test: `internal/helpcheck` builds every command under `cmd/` and runs it, and every verb
+  its dispatcher routes (each package's `HelpVerbs()`, built from the dispatch table itself), with
+  `--help` in a sandbox (empty HOME, PATH with no program, no stdin), wanting exit 0, the usage
+  on stdout naming the command or verb, and nothing written; a new command fails it until it is
+  listed. Red on 104 runs across 21 commands (before the check that the usage names its command); the fix is `term.AsksHelp` answered by each
+  dispatcher before any parser or precondition. Five commands are not held, each with its
+  reason in the test (cc-claude and ccy-start-claude: the arguments are claude's; git-prompt-git:
+  git's; claude-yolo: held by its own F8 test; ccc: turned off, issue #452). The go-qa stage
+  `help-detector` runs it on every src-go change, diff runs included (the built-in runner's diff
+  mode reaches it only through its imports); the test reads the sources itself, so Go's test
+  cache cannot replay a pass for a changed command. A verb's pass-through words keep their own
+  `-h` (vmtest `member-ssh <member> df -h` runs `df -h`). Reviews:
+  [261203-41a-e-correctness-review.md](subagent-reports/261203-41a-e-correctness-review.md),
+  [261203-41a-e-qa-review.md](subagent-reports/261203-41a-e-qa-review.md), all findings fixed
+  but the sandbox walk (it sees only the sandbox, not `/tmp`) and `-h` as an operand needing `--`
+  (by design).
+  **Open, for the coordinator (R90): two LXC seats of one team and role in one checkout.**
+  `seat handle --role` refuses them, and `teamchat guest-remove` keys a seat by `--key`, which no
+  screen shows. What a person sees of a seat is the launch chooser's row (`seatchoice.Row`): its
+  role, when it last ran here, and its conversation's first prompt. Design, either choice keyed
+  the same way for `seat handle` and `guest-remove` (which would take `--checkout` and `--role`
+  in place of `--key`, through the same lookup as `seat handle`):
+  (A) at a terminal, a chooser whose rows are the seats in those words, read from the seat's own
+  state in the container (its seat record and transcript there); headless, the refusal lists the
+  same rows and says to run it at a terminal. Needs the LXC side to keep "last ran" and the first
+  prompt, which it does not read today.
+  (B) words of order: `--role worker --newest` or `--oldest` (by placement time, which the
+  seat's directory holds), with the refusal naming each seat by role and when it was placed.
+  Smaller, but the words are not the ones the chooser shows.
+  Not built: the choice between (A) and (B) is the coordinator's.
 - [x] ✅ **Task 4.2**: docs: `docs/agent-bus-cross-network.md` "A member on another machine" names the
   verb first, replaces the password-sudo pipe with `member serve` and gives D1's sudoers rule as the
   serving host's to declare; `served_by` beside the `teamchat_teams` example; `docs/agent-bus.md`'s

@@ -140,7 +140,7 @@ type run struct {
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	o, argErr := parseArgs(args)
 	if argErr == nil && o.help {
-		if _, err := io.WriteString(a.Env.Stderr, usageText); err != nil {
+		if _, err := io.WriteString(a.Env.Stdout, usageText); err != nil {
 			return term.ExitFailure
 		}
 		return term.ExitOK

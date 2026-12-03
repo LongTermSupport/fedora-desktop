@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -351,6 +352,16 @@ func TestRunRefusesArguments(t *testing.T) {
 	}
 	if out.Len() != 0 || errOut.Len() == 0 {
 		t.Fatalf("stdout %q stderr %q", out, errOut)
+	}
+}
+
+// A12: asking for help is the one argument taken: the usage on stdout, exit 0, nothing read.
+func TestRunAnswersHelp(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}} {
+		a, out, errOut := app("/nonexistent")
+		if code := a.Run(args); code != term.ExitOK || !strings.HasPrefix(out.String(), "usage: git-fetch-age\n") || errOut.Len() != 0 {
+			t.Errorf("%q: exit %d stdout %q stderr %q", args, code, out, errOut)
+		}
 	}
 }
 

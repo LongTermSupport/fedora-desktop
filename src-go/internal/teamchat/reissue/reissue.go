@@ -45,9 +45,12 @@ func Fix(team paths.TeamID, handle string) string {
 
 // LXCPipe is the pipe that gives an LXC seat in a container on another host a new credential and
 // places it: the container names the seat placed for its checkout (teamchat seat handle), so no
-// handle is typed.
+// handle is typed. It fails fast, in a subshell so the caller's shell keeps its options: a seat
+// handle that fails stops it before the bus is asked, and pipefail fails it when the reissue does.
+// The bus's command is one quoted word: ssh joins its words with spaces for the remote shell, which
+// would drop sudo's empty prompt word and take the program's name for the prompt.
 func LXCPipe(team string) string {
-	return "ssh <bus> sudo -S -p '' " + paths.AdminBinary + " " + Verb + " --team " + team +
-		` --handle "$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team ` + team + ` --checkout <checkout>)" --credential token | ` +
-		"ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>"
+	return "(set -o pipefail && handle=$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team " + team + " --checkout <checkout>) && " +
+		`ssh <bus> "sudo -S -p '' ` + paths.AdminBinary + " " + Verb + " --team " + team + ` --handle $handle --credential token" | ` +
+		"ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>)"
 }

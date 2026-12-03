@@ -226,9 +226,11 @@ install are listed last, under "Owner questions".
   and so never in an argument list, and is unset afterwards. Two forms:
 
   - **Pull from the member:**
-    `read -rs pw; printf '%s\n' "$pw" | ssh <bus> sudo -S -p '' teamchat-admin member add ... | teamchat seat place-issued ...; unset pw`
+    `read -rs pw; printf '%s\n' "$pw" | ssh <bus> "sudo -S -p '' teamchat-admin member add ..." | teamchat seat place-issued ...; unset pw`
   - **Relay from the owner's machine:**
-    `read -rs pw; printf '%s\n' "$pw" | ssh <bus> sudo -S -p '' teamchat-admin member add ... | ssh <member> teamchat seat place-issued ...; unset pw`
+    `read -rs pw; printf '%s\n' "$pw" | ssh <bus> "sudo -S -p '' teamchat-admin member add ..." | ssh <member> teamchat seat place-issued ...; unset pw`
+  - The bus's command is quoted whole: ssh joins its words with spaces for the remote shell,
+    which would drop sudo's empty prompt word (Plan 00269 decision 4.1-a part (d)).
 
   No `ssh -t`: a pty would carry the document through a terminal's line discipline. Each ssh
   runs as the person issuing, with their own keys and agent; nothing is installed on the member

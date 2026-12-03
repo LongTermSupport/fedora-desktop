@@ -23,10 +23,6 @@ const cmdRetire = conversation.RetireVerb
 // live set cannot be read; so is a name with nothing to retire. One line on stdout:
 // "<name> RETIRED".
 func (a *App) retireConversation(ctx context.Context, args []string) term.ExitCode {
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
-		a.out(usage)
-		return term.ExitOK
-	}
 	if len(args) == 3 && args[0] == endOfOptions {
 		args = args[1:]
 	}

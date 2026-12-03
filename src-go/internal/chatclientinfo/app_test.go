@@ -145,9 +145,23 @@ func TestARunMakesExactlyTheTableCalls(t *testing.T) {
 	}
 }
 
+// TestHelpRunsNothing holds that asking for help prints the usage on stdout and exits 0 with no
+// command run: it is the one argument taken, and it reads nothing.
+func TestHelpRunsNothing(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}} {
+		fake := &execx.Fake{}
+		app, out, errOut := newApp(t, fake)
+		if code := app.Run(context.Background(), args); code != term.ExitOK || len(fake.Calls()) != 0 ||
+			!strings.HasPrefix(out.String(), "usage: chat-client-info\n") || errOut.Len() != 0 {
+			t.Errorf("%q: exit %d, calls %v, stdout %q, stderr %q", args, code, fake.Calls(), out, errOut)
+		}
+	}
+}
+
+// TestAnyArgumentIsRefused holds that every argument but a request for help is refused.
 func TestAnyArgumentIsRefused(t *testing.T) {
 	cs := clients(t)
-	for _, args := range [][]string{{"--help"}, {"x"}, {cs[0].AppID}, {"run"}, {""}} {
+	for _, args := range [][]string{{"--bogus"}, {"x"}, {cs[0].AppID}, {"run"}, {""}} {
 		fake := &execx.Fake{}
 		app, out, errOut := newApp(t, fake)
 		if code := app.Run(context.Background(), args); code != term.ExitUsage {

@@ -67,8 +67,25 @@ type state struct {
 // errUsage is a command line this command does not take.
 var errUsage = errors.New("usage")
 
-// Run runs the subcommand the arguments name.
+// verbs is every subcommand Run takes.
+var verbs = []string{"launch", "refresh", "where"}
+
+// HelpVerbs is each subcommand Run takes, as the words that name it, so the help detector
+// (internal/helpcheck) asks each one for --help.
+func HelpVerbs() [][]string {
+	out := make([][]string, 0, len(verbs))
+	for _, v := range verbs {
+		out = append(out, []string{v})
+	}
+	return out
+}
+
+// Run runs the subcommand the arguments name. Asking for help is answered before anything is
+// parsed, taken or run; a -h after "--" is the engine's own.
 func (a App) Run(ctx context.Context) term.ExitCode {
+	if term.AsksHelp(a.Args) {
+		return a.print(a.Stdout, usage)
+	}
 	if len(a.Args) == 0 {
 		return a.usage()
 	}

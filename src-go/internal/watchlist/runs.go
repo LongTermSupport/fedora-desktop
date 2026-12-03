@@ -239,11 +239,18 @@ func (a *App) runCommand(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return usageMistake("run takes new, rows, mark or status")
 	}
-	verb, rest := args[0], args[1:]
-	switch verb {
-	case "new":
-		return a.runNewArgs(ctx, rest)
-	case "rows":
+	name, rest := args[0], args[1:]
+	run, ok := findVerb(runVerbs, name)
+	if !ok {
+		return usageMistake("unknown run command " + name)
+	}
+	return run(a, ctx, rest)
+}
+
+// runVerbs is the run sub-command dispatch table.
+var runVerbs = []verb{
+	{"new", (*App).runNewArgs},
+	{"rows", func(a *App, _ context.Context, rest []string) error {
 		if len(rest) < 1 || len(rest) > 2 {
 			return usageMistake("run rows takes <run-id> [group]")
 		}
@@ -252,12 +259,14 @@ func (a *App) runCommand(ctx context.Context, args []string) error {
 			group = rest[1]
 		}
 		return a.runRows(rest[0], group)
-	case "mark":
+	}},
+	{"mark", func(a *App, _ context.Context, rest []string) error {
 		if len(rest) != 2 {
 			return usageMistake("run mark takes <run-id> <group>")
 		}
 		return a.runMark(rest[0], rest[1])
-	case "status":
+	}},
+	{"status", func(a *App, _ context.Context, rest []string) error {
 		if len(rest) > 1 {
 			return usageMistake("run status takes at most one run id")
 		}
@@ -266,9 +275,7 @@ func (a *App) runCommand(ctx context.Context, args []string) error {
 			id = rest[0]
 		}
 		return a.runStatus(id)
-	default:
-		return usageMistake("unknown run command " + verb)
-	}
+	}},
 }
 
 // selection is run new's filter: the groups and repositories asked for, empty for every one.

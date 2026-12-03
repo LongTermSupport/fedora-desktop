@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -224,18 +225,60 @@ func (a *App) Run(args []string) term.ExitCode {
 	return a.Term.Finish(code, a.writeErr)
 }
 
+// verb is one subcommand the dispatcher routes and the flow that runs it.
+type verb struct {
+	name string
+	run  func(*App, context.Context, []string) term.ExitCode
+}
+
+// verbs is the dispatch table: every subcommand ccy-sessions routes.
+var verbs = []verb{
+	{"notify", (*App).notify},
+	{cmdReboot, (*App).reboot},
+	{"restore", (*App).runRestore},
+	{"set-going", (*App).setGoing},
+	{"verify-restore", (*App).verifyRestore},
+	{cmdDeclare, (*App).declareSession},
+	{cmdWindDown, (*App).windDownSessions},
+	{cmdForget, (*App).forget},
+	{cmdRetire, (*App).retireConversation},
+}
+
+// HelpVerbs is every verb path the dispatcher routes, each of which answers --help.
+func HelpVerbs() [][]string {
+	out := make([][]string, 0, len(verbs))
+	for _, v := range verbs {
+		out = append(out, []string{v.name})
+	}
+	return out
+}
+
+// findVerb is the table's row for name.
+func findVerb(name string) (verb, bool) {
+	i := slices.IndexFunc(verbs, func(v verb) bool { return v.name == name })
+	if i < 0 {
+		return verb{}, false
+	}
+	return verbs[i], true
+}
+
 func (a *App) run(args []string) term.ExitCode {
 	sub := ""
 	if len(args) > 0 {
 		sub = args[0]
 	}
-	switch sub {
-	case "", "notify", cmdReboot, "restore", "set-going", "verify-restore", cmdDeclare, cmdWindDown, cmdForget, cmdRetire:
-	case "-l", "--list":
+	_, isVerb := findVerb(sub)
+	if isVerb && term.AsksHelp(args[1:]) {
+		a.out(usage)
+		return term.ExitOK
+	}
+	switch {
+	case isVerb, sub == "":
+	case sub == "-l" || sub == "--list":
 		if len(args) > 1 {
 			return a.usageError(fmt.Sprintf("'%s' takes no further arguments.", sub))
 		}
-	case "-h", "--help":
+	case sub == "-h" || sub == "--help":
 		a.out(usage)
 		return term.ExitOK
 	default:
@@ -379,25 +422,10 @@ func (a *App) wireProbe() {
 }
 
 func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.ExitCode {
+	if v, ok := findVerb(sub); ok {
+		return v.run(a, ctx, rest)
+	}
 	switch sub {
-	case "notify":
-		return a.notify(ctx, rest)
-	case cmdReboot:
-		return a.reboot(ctx, rest)
-	case "restore":
-		return a.runRestore(ctx, rest)
-	case "set-going":
-		return a.setGoing(ctx, rest)
-	case "verify-restore":
-		return a.verifyRestore(ctx, rest)
-	case cmdDeclare:
-		return a.declareSession(ctx, rest)
-	case cmdWindDown:
-		return a.windDownSessions(ctx, rest)
-	case cmdForget:
-		return a.forget(ctx, rest)
-	case cmdRetire:
-		return a.retireConversation(ctx, rest)
 	case "-l", "--list":
 		return a.list(ctx)
 	default:

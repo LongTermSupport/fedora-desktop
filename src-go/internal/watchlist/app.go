@@ -87,6 +87,47 @@ func (a *App) flags(args []string) ([]string, term.ExitCode, bool) {
 	return args, term.ExitOK, false
 }
 
+// verb is one command (or run sub-command) and the flow that runs it on the rest of the line.
+type verb struct {
+	name string
+	run  func(a *App, ctx context.Context, rest []string) error
+}
+
+// commands is the top-level dispatch table.
+var commands = []verb{
+	{"sync", (*App).sync},
+	{"add", func(a *App, ctx context.Context, rest []string) error {
+		if len(rest) != 1 {
+			return usageMistake("add takes exactly one URL")
+		}
+		return a.add(ctx, rest[0])
+	}},
+	{"set", func(a *App, _ context.Context, rest []string) error { return a.set(rest) }},
+	{"run", (*App).runCommand},
+}
+
+// findVerb is the flow table names name, if any.
+func findVerb(table []verb, name string) (func(*App, context.Context, []string) error, bool) {
+	i := slices.IndexFunc(table, func(v verb) bool { return v.name == name })
+	if i < 0 {
+		return nil, false
+	}
+	return table[i].run, true
+}
+
+// HelpVerbs is every verb path the dispatcher routes, the run sub-commands included, each of
+// which answers --help.
+func HelpVerbs() [][]string {
+	out := make([][]string, 0, len(commands)+len(runVerbs))
+	for _, v := range commands {
+		out = append(out, []string{v.name})
+	}
+	for _, v := range runVerbs {
+		out = append(out, []string{"run", v.name})
+	}
+	return out
+}
+
 func (a *App) dispatch(ctx context.Context, args []string) term.ExitCode {
 	args, code, done := a.flags(args)
 	if done {
@@ -96,22 +137,15 @@ func (a *App) dispatch(ctx context.Context, args []string) term.ExitCode {
 		return a.usageError("no command given")
 	}
 	cmd, rest := args[0], args[1:]
-	var err error
-	switch cmd {
-	case "sync":
-		err = a.sync(ctx, rest)
-	case "add":
-		if len(rest) != 1 {
-			return a.usageError("add takes exactly one URL")
-		}
-		err = a.add(ctx, rest[0])
-	case "set":
-		err = a.set(rest)
-	case "run":
-		err = a.runCommand(ctx, rest)
-	default:
+	run, ok := findVerb(commands, cmd)
+	if !ok {
 		return a.usageError("unknown command " + cmd)
 	}
+	if term.AsksHelp(rest) {
+		a.p.Print(a.out, usage)
+		return term.ExitOK
+	}
+	err := run(a, ctx, rest)
 	if mistake, ok := errors.AsType[usageMistake](err); ok {
 		return a.usageError(string(mistake))
 	}

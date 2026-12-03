@@ -544,3 +544,11 @@ func TestEachChangeIsHeadedWithTheSessionAndWhatItChanges(t *testing.T) {
 		}
 	}
 }
+
+// Verbs is every session verb Run routes, in the order the usage names them, so ccy-teams can
+// answer each one's --help (internal/helpcheck).
+func TestVerbsIsEverySessionVerb(t *testing.T) {
+	if got, want := Verbs(), []string{verbList, verbAdd, verbRemove, verbMove, verbRole, verbRepair}; !slices.Equal(got, want) {
+		t.Fatalf("Verbs %q, want %q", got, want)
+	}
+}

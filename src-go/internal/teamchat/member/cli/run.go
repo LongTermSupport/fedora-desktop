@@ -79,8 +79,12 @@ const (
 	msgHelpWhat exits.Template = "teamchat help takes a verb or exit-codes; teamchat help lists the verbs"
 )
 
-// Run is the binary: `teamchat --version` alone, else one verb.
+// Run is the binary: `teamchat --version` alone, else one verb. Asking for help (term.AsksHelp)
+// answers before anything is parsed, read or run.
 func Run(e Env) term.ExitCode {
+	if term.AsksHelp(e.Args) {
+		return answer(e, askedHelp(e.Args))
+	}
 	if len(e.Args) == 1 && e.Args[0] == versionFlag {
 		d, err := sourceDigest(e.Digest)
 		if err != nil {
@@ -141,6 +145,19 @@ func runHelp(e Env, inv Invocation) term.ExitCode {
 		return exits.Write(e.Stderr, usage(msgHelpWhat))
 	}
 	return answer(e, helpVerb(v))
+}
+
+// askedHelp is what a line with --help or -h is answered with: the verb it starts with's help,
+// as `teamchat help <verb>`, or every verb's when it starts with no verb this binary knows.
+func askedHelp(args []string) string {
+	if strings.HasPrefix(args[0], "-") {
+		return helpAll()
+	}
+	v, _, err := findVerb(args)
+	if err != nil {
+		return helpAll()
+	}
+	return helpVerb(v)
 }
 
 func helpVerb(v Verb) string {

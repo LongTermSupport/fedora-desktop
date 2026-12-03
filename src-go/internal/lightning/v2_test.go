@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -312,4 +313,22 @@ func readRepoFile(t *testing.T, rel string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// Asking teamchat-lightning for help is its own usage, naming it and its unit verb, for every
+// verb it takes: V2HelpVerbs, which the help detector asks.
+func TestV2HelpNamesTeamchatLightning(t *testing.T) {
+	if !slices.ContainsFunc(V2HelpVerbs(), func(v []string) bool { return len(v) == 1 && v[0] == "unit" }) {
+		t.Fatalf("V2HelpVerbs() = %q leaves out unit", V2HelpVerbs())
+	}
+	for _, verb := range V2HelpVerbs() {
+		w := newWorld(t)
+		var out, errOut bytes.Buffer
+		app := w.v2App("", nil, nil, &out, &errOut)
+		app.Args = append(slices.Clone(verb), "--help")
+		if code := app.Run(); code != term.ExitOK || !strings.Contains(out.String(), CommandName+" ") ||
+			!strings.Contains(out.String(), "unit <name>") || strings.Contains(out.String(), "agent-bus") {
+			t.Errorf("%q: exit %d stdout %q stderr %q", app.Args, code, out.String(), errOut.String())
+		}
+	}
 }

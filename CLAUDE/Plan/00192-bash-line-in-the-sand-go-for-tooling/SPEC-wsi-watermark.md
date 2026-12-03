@@ -62,8 +62,9 @@ Python and are run from the directory the binary is in.
   Enter after a paste, no marker, no language, notifications on, no Claude, model `sonnet`,
   style `corporate`. Any other argument not starting with `-` is a whisper.cpp server address
   (`host:port`); `-n` is `127.0.0.1:58080`; the last one given wins.
-- W2. `-h`/`--help` prints the usage text to stderr and exits 0 (arguments are read left to
-  right; an error before it wins).
+- W2. `-h`/`--help` prints the usage text to stdout and exits 0 (arguments are read left to
+  right; an error before it wins). Departure: the bash printed it to stderr; the usage asked
+  for is the payload (Plan 00269, the help detector `internal/helpcheck`).
 - W3. Argument errors: an option that takes a value given none
   (`<option> requires a value`), `--paste-with-shift` other than `0` or `1`
   (`--paste-with-shift requires 0 (Ctrl+V) or 1 (Ctrl+Shift+V), got: <v>`), an unknown
