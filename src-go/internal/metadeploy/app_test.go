@@ -205,6 +205,23 @@ func TestPlanFolderBracketsTheDeployWithTriage(t *testing.T) {
 	}
 }
 
+// Each script is looked at just before its step, so a triage that makes the deploy script (a plan
+// that generates its own scripts) still has it run.
+func TestAScriptTheTriageMakesIsStillRun(t *testing.T) {
+	tr := newTree(t)
+	tri := tr.script("CLAUDE/Plan/00005-gen/triage.bash")
+	dep := filepath.Join(filepath.Dir(tri), "deploy.bash")
+	tr.list("00005-gen\n")
+	fake := &execx.Fake{}
+	fake.OnFunc([]string{tri}, func(execx.Cmd) (execx.Result, error) {
+		return execx.Result{}, os.WriteFile(dep, []byte("#!/usr/bin/env bash\n"), 0o755)
+	})
+	r := tr.exec(fake)
+	if !fake.Called(dep) {
+		t.Fatalf("the deploy the triage made was not run:\n%s", r.out)
+	}
+}
+
 func TestAcceptanceIsSkippedWhenDeployFailed(t *testing.T) {
 	tr := newTree(t)
 	dep := tr.script("CLAUDE/Plan/00001-demo/deploy.bash")

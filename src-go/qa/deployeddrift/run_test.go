@@ -166,6 +166,15 @@ func TestE1UnknownArgumentAndMissingValueAreExitTwo(t *testing.T) {
 	base().run("--root", "--scripts", "x").expect(t, ExitCannotRun)
 }
 
+func TestE1AValueErrorDoesNotPrintTheUsagePage(t *testing.T) {
+	r := base().run("--root")
+	r.expect(t, ExitCannotRun)
+	contains(t, "stderr", r.errOut, "ERROR: --root needs a directory")
+	if strings.Contains(r.errOut, "usage:") {
+		t.Fatalf("a value error printed the usage page: %q", r.errOut)
+	}
+}
+
 // E4
 func TestE4MissingSourceDirectoryIsExitTwo(t *testing.T) {
 	w := newWorld().withPlaybooks(nil)

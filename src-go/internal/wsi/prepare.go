@@ -3,8 +3,10 @@ package wsi
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -149,7 +151,11 @@ func (r *run) printConfig() {
 	}
 	path, err := r.env.LookPath(transcriber)
 	if err != nil {
-		path = "NOT FOUND"
+		if errors.Is(err, exec.ErrNotFound) {
+			path = "NOT FOUND"
+		} else {
+			path = "could not look: " + err.Error()
+		}
 	}
 	r.log.say("Configuration:\n" +
 		"  Temp directory:     " + r.env.TempDir + "\n" +

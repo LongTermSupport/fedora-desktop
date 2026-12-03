@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -43,7 +44,10 @@ const gioMissing = "gio (glib2) is not installed; it lists and starts desktop ap
 // whether there is a default.
 func (r *run) desktopCandidates(ctx context.Context, mime string) ([]candidate, bool, error) {
 	if _, err := r.env.LookPath(gioProg); err != nil {
-		return nil, false, fail("%s", gioMissing)
+		if errors.Is(err, exec.ErrNotFound) {
+			return nil, false, fail("%s", gioMissing)
+		}
+		return nil, false, fail("could not look for %s: %v", gioProg, err)
 	}
 	var stdout bytes.Buffer
 	err := r.step(ctx, execx.Cmd{

@@ -144,7 +144,7 @@ const (
 	msgReexec        exits.Template = "the kit's teamchat {} cannot be run"
 	msgNoDesired     exits.Template = "a {} launch needs --desired"
 	msgDesired       exits.Template = "the desired membership {} cannot be read or is not valid"
-	msgDesiredAbsent exits.Template = "the desired membership {} is missing"
+	msgDesiredAbsent exits.Template = "the desired membership {} is missing or cannot be read"
 	msgWatch         exits.Template = "the desired directory {} cannot be watched"
 	msgSeatHeld      exits.Template = "the seat of team {} is held by another session"
 	msgLinkDown      exits.Template = "the link did not come up; see {}"

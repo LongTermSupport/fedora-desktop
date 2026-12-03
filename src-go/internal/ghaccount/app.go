@@ -293,7 +293,10 @@ func (r *run) envOr(name, fallback string) string {
 
 func (r *run) preflight(ctx context.Context) error {
 	if _, err := r.env.LookPath("gh"); err != nil {
-		return r.failf("GitHub CLI (gh) is not installed")
+		if errors.Is(err, exec.ErrNotFound) {
+			return r.failf("GitHub CLI (gh) is not installed")
+		}
+		return r.failf("could not look for gh: %v", err)
 	}
 	res, err := r.env.Runner.Run(ctx, ghCmd("--version"))
 	if err != nil {

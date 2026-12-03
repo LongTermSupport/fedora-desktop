@@ -183,10 +183,16 @@ func (r *run) preflight(s Settings) (string, error) {
 // tools is M6.
 func (r *run) tools() error {
 	if _, err := r.env.LookPath(magickBin); err != nil {
-		return fail(exitMagick, "missing tool: magick (ImageMagick 7) — see Plan 00037")
+		if errors.Is(err, exec.ErrNotFound) {
+			return fail(exitMagick, "missing tool: magick (ImageMagick 7) — see Plan 00037")
+		}
+		return fail(exitMagick, "could not look for magick: %v", err)
 	}
 	if _, err := r.env.LookPath(exiftoolBin); err != nil {
-		return fail(exitExiftool, "missing tool: exiftool (perl-Image-ExifTool)")
+		if errors.Is(err, exec.ErrNotFound) {
+			return fail(exitExiftool, "missing tool: exiftool (perl-Image-ExifTool)")
+		}
+		return fail(exitExiftool, "could not look for exiftool: %v", err)
 	}
 	r.exifCfg = r.env.Getenv("WATERMARK_EXIFTOOL_CONFIG")
 	if r.exifCfg == "" {

@@ -160,6 +160,22 @@ func TestARunDirectoryThatCannotBeOpenedIsNotAnAbsentOne(t *testing.T) {
 	}
 }
 
+// A run directory below a file cannot be there: no status yet (69 no-link), the same as one that is
+// simply not there.
+func TestARunDirectoryBelowAFileIsAnAbsentOne(t *testing.T) {
+	w := newWorld(t)
+	parent := filepath.Dir(w.run.Dir())
+	if err := os.RemoveAll(parent); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(parent, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := w.whoami(); code != exits.ExitNoRuntime || !strings.Contains(w.stderr.String(), `"code":"no-link"`) {
+		t.Fatalf("exit %d, stderr %s", code, w.stderr.String())
+	}
+}
+
 func TestAnotherRunsOrABrokenFileIs78(t *testing.T) {
 	w := newWorld(t)
 	w.status("0011223344556677")

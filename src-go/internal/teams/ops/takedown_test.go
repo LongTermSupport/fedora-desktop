@@ -85,6 +85,15 @@ func TestRemoveCheckoutGoneAndGumMissingAndRefreshFail(t *testing.T) {
 	}
 
 	r = newOpsRig(t)
+	r.unlookable = map[string]bool{"gum": true}
+	if code := r.ops.Remove(context.Background(), []string{"alpha"}); code != 1 {
+		t.Errorf("gum lookup: code %d", code)
+	}
+	if !strings.Contains(r.said(), "could not look for gum") || strings.Contains(r.said(), "is not installed") {
+		t.Errorf("said %q", r.said())
+	}
+
+	r = newOpsRig(t)
 	r.refreshEr = errors.New("x")
 	if code := r.ops.Remove(context.Background(), []string{"alpha"}); code != 1 {
 		t.Errorf("refresh: code %d", code)

@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -339,6 +340,9 @@ func (a *Adder) prepare(ctx context.Context, team string) error {
 		return &stop{a.usage("'lxc-add' asks its questions on a terminal.")}
 	}
 	if _, err := a.LookPath("gum"); err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			return a.failed(fmt.Sprintf("could not look for gum: %v", err))
+		}
 		return a.failed("gum is not installed, and ccy-teams needs it here. " + playGum + " installs it; run that play and try again.")
 	}
 	teams, err := a.Declare.Declared(ctx)

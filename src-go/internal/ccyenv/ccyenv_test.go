@@ -31,6 +31,21 @@ func TestMissingInsideAContainerSaysTheToolIsInTheWrongPlace(t *testing.T) {
 	}
 }
 
+// When the workspace could not be looked at, InContainer refuses (true), but the message must not
+// state that this is a container: it says it could not tell, with the cause.
+func TestMissingSaysItCannotTellWhenTheWorkspaceCannotBeLookedAt(t *testing.T) {
+	dir := t.TempDir()
+	loop := filepath.Join(dir, "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	got := missingAt("ccy-teams", lib(t, false), filepath.Join(loop, "workspace"), func() bool { return true })
+	if !strings.Contains(got, "cannot tell whether this is a CCY container") || !strings.Contains(got, filepath.Join(loop, "workspace")) ||
+		strings.Contains(got, "not inside a CCY container") || !strings.HasSuffix(got, "\n") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestMissingOnTheHostNamesTheFileAndThePlay(t *testing.T) {
 	dir := lib(t, false)
 	got := Missing("ccy-sessions", dir, func() bool { return false })

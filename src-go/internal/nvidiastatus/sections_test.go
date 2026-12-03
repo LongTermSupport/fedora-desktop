@@ -1,10 +1,30 @@
 package nvidiastatus
 
 import (
+	"io/fs"
+	"slices"
+	"syscall"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
+
+// E8: a key file that could not be looked at is said so, never read as "key file not found".
+func TestKeyFileThatCannotBeLookedAtIsNotAbsent(t *testing.T) {
+	w := healthy()
+	w.keyErr = &fs.PathError{Op: "stat", Path: akmodsKey, Err: syscall.ELOOP}
+	_, out := w.report(t)
+	wantLines(t, out,
+		"  ⚠  akmods MOK Key: Could not look at the key file ("+syscall.ELOOP.Error()+")\n",
+		"  ℹ  This is NOT the same as 'key file not found' — the file was not looked at\n",
+	)
+	wantNot(t, out, "Not found and no MOK keys enrolled", "Successfully enrolled", "Run play-nvidia.yml")
+	for _, call := range w.fake.Calls() {
+		if slices.Contains(call.Args, "--test-key") {
+			t.Fatalf("the key was tested though its file could not be looked at: %v", call)
+		}
+	}
+}
 
 // E7, B7: Secure Boot disabled and unknown, never one read as the other.
 func TestSecureBootStates(t *testing.T) {

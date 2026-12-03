@@ -72,6 +72,7 @@ type world struct {
 	answers     string
 	env         map[string]string
 	missing     map[string]bool
+	lookFails   map[string]bool // programs whose PATH lookup fails for another reason
 	release     string
 	inContainer bool
 	terminal    bool
@@ -142,6 +143,9 @@ func (w *world) run(args ...string) term.ExitCode {
 		Foreground: w.fg,
 		Getenv:     func(k string) string { return w.env[k] },
 		LookPath: func(name string) (string, error) {
+			if w.lookFails[name] {
+				return "", errors.New("permission denied")
+			}
 			if w.missing[name] {
 				return "", exec.ErrNotFound
 			}
@@ -320,6 +324,29 @@ func TestVaultProbe(t *testing.T) {
 	w = newWorld(t)
 	w.fake.On([]string{"ansible-vault", "encrypt_string", "--encrypt-vault-id", "localhost", "--stdin-name", "setup_rclone_probe"}, execx.Result{Stdout: []byte("setup_rclone_probe: plain\n")})
 	w.wantCode(w.run(), term.ExitFailure)
+}
+
+// E5, E6: a lookup that failed for another reason is not a missing program.
+func TestFailedLookupsAreNotSaidAsNotInstalled(t *testing.T) {
+	w := newWorld(t)
+	w.lookFails = map[string]bool{"ansible-vault": true}
+	w.wantCode(w.run(), term.ExitFailure)
+	w.wantErr("could not look for ansible-vault: permission denied")
+	if strings.Contains(w.stderr.String(), "is not installed") {
+		t.Errorf("a failed lookup was said as not installed:\n%s", w.stderr.String())
+	}
+
+	w = newWorld(t)
+	w.missing["rclone"] = true
+	w.fg.onCall = func(c execx.Cmd) {
+		if c.Name == "ansible-playbook" {
+			w.fg.mu.Lock()
+			w.lookFails = map[string]bool{"rclone": true}
+			w.fg.mu.Unlock()
+		}
+	}
+	w.wantCode(w.run(), term.ExitFailure)
+	w.wantErr("could not look for rclone after the rclone play: permission denied")
 }
 
 // E6.

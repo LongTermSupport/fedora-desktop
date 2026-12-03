@@ -218,6 +218,17 @@ func TestW6AnotherClientsPIDFileIsLeftInPlace(t *testing.T) {
 	}
 }
 
+func TestW11AFailedLookupOfTheTranscriberIsNotSaidAsNotFound(t *testing.T) {
+	k := newKit(t)
+	k.desktop()
+	k.lookFails = []string{transcriber}
+	k.exec("-d")
+	k.wantStderr("Whisperfile:        " + transcriber + " (could not look: permission denied)")
+	if strings.Contains(k.errb.String()+k.out.String(), "("+"NOT FOUND)") {
+		t.Errorf("a failed lookup was said as NOT FOUND:\n%s%s", k.errb.String(), k.out.String())
+	}
+}
+
 func TestW11DebugChecksEveryDependencyFirst(t *testing.T) {
 	k := newKit(t)
 	k.desktop()

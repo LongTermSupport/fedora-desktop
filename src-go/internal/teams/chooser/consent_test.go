@@ -3,6 +3,7 @@ package chooser
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -394,7 +395,7 @@ func TestWithoutGumTheConsentCannotBeAsked(t *testing.T) {
 	lookPath := r.Host.LookPath
 	r.Host.LookPath = func(name string) (string, error) {
 		if name == "gum" {
-			return "", os.ErrNotExist
+			return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
 		}
 		return lookPath(name)
 	}

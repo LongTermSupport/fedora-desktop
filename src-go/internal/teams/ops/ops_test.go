@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -32,18 +34,19 @@ const (
 
 // opsRig is a Ops wired to a scripted runner and buffers for everything it writes.
 type opsRig struct {
-	ops       *Ops
-	fake      *execx.Fake
-	err       *bytes.Buffer
-	out       *bytes.Buffer
-	tty       bool
-	statuses  []map[string]declare.Status // the answer of the n-th refresh; the last one repeats
-	refreshes int
-	refreshEr error
-	checkout  error
-	files     map[string]bool
-	filesErr  error
-	tools     map[string]bool
+	ops        *Ops
+	fake       *execx.Fake
+	err        *bytes.Buffer
+	out        *bytes.Buffer
+	tty        bool
+	statuses   []map[string]declare.Status // the answer of the n-th refresh; the last one repeats
+	refreshes  int
+	refreshEr  error
+	checkout   error
+	files      map[string]bool
+	filesErr   error
+	tools      map[string]bool
+	unlookable map[string]bool
 	// home is the user's home, a scratch folder; hostVars is the host_vars file in it that the
 	// reads answer from (empty unless a test declares Element teams in it).
 	home, hostVars string
@@ -107,10 +110,13 @@ func newOpsRig(t *testing.T) *opsRig {
 		},
 		NeedCheckout: func() error { return r.checkout },
 		LookPath: func(name string) (string, error) {
+			if r.unlookable[name] {
+				return "", fs.ErrPermission
+			}
 			if r.tools[name] {
 				return "/usr/bin/" + name, nil
 			}
-			return "", errors.New("not found")
+			return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
 		},
 		FileExists: func(p string) (bool, error) { return r.files[p], r.filesErr },
 		Width:      func(context.Context) int { return 80 },

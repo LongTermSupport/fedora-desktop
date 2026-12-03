@@ -152,6 +152,20 @@ func TestFailingDetectorIsNamedAndTheNextAsked(t *testing.T) {
 	w.wantStderr("open: xdg-mime could not type '" + p + "': it answered \"no idea at all\"; trying the next detector\n")
 }
 
+// E6: a detector whose lookup failed is not said to be not installed.
+func TestDetectorLookupFailureIsNotSaidAsNotInstalled(t *testing.T) {
+	w := newWorld(t)
+	p := w.file("a.bin", "x")
+	w.lookFails = map[string]bool{"mimetype": true, "xdg-mime": true, "file": true}
+	if code := w.run(p); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	w.wantStderr("mimetype: could not look for it: permission denied")
+	if strings.Contains(w.stderr.String(), "not installed") {
+		t.Errorf("a failed lookup was said as not installed:\n%s", w.stderr.String())
+	}
+}
+
 // E6: none answering is exit 1 naming each detector's reason and the play.
 func TestNoDetectorIsAFailureNamingThePlay(t *testing.T) {
 	w := newWorld(t)
@@ -163,6 +177,7 @@ func TestNoDetectorIsAFailureNamingThePlay(t *testing.T) {
 	}
 	w.wantStderr("open: could not determine the file type of '" + p + "'.\n")
 	w.wantStderr("mimetype: not installed")
+	w.wantStderr("xdg-mime: not installed")
 	w.wantStderr("file: file exited 1: cannot open")
 	w.wantStderr("playbooks/imports/optional/common/play-cli-tools.yml")
 }

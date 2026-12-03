@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -75,6 +76,7 @@ type kit struct {
 	home, tmp, bin, socket string
 
 	missing            []string
+	lookFails          []string // programs whose PATH lookup fails for another reason
 	alive              map[int]bool
 	free               uint64
 	silent             bool
@@ -225,8 +227,11 @@ func (k *kit) app() App {
 			return v, ok
 		},
 		LookPath: func(name string) (string, error) {
+			if slices.Contains(k.lookFails, name) {
+				return "", errors.New("permission denied")
+			}
 			if slices.Contains(k.missing, name) {
-				return "", errors.New("not found")
+				return "", exec.ErrNotFound
 			}
 			return "/usr/bin/" + name, nil
 		},

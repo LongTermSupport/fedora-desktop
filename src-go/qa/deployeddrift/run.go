@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/absent"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootargs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
 )
 
@@ -81,7 +82,11 @@ func fatalf(format string, args ...any) error { return &fatal{text: fmt.Sprintf(
 func Main(args []string, env Env) ExitCode {
 	opts, err := parseArgs(args, env.Cwd)
 	if err != nil {
-		return emit(env, outcome{errOut: "ERROR: " + err.Error() + "\n" + usageText, code: ExitCannotRun})
+		text := "ERROR: " + err.Error() + "\n"
+		if _, unknown := errors.AsType[*rootargs.UnknownArgError](err); unknown {
+			text += usageText
+		}
+		return emit(env, outcome{errOut: text, code: ExitCannotRun})
 	}
 	if opts.help {
 		return emit(env, outcome{out: usageText})
@@ -131,7 +136,7 @@ func parseArgs(args []string, cwd string) (options, error) {
 			opts.root = args[i]
 			opts.scripts = arg == "--scripts"
 		default:
-			return options{}, fmt.Errorf("unknown argument '%s'", arg)
+			return options{}, &rootargs.UnknownArgError{Arg: arg}
 		}
 	}
 	return opts, nil

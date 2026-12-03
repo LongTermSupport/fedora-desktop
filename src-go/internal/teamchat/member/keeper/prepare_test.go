@@ -314,6 +314,19 @@ func TestDesiredAtLaunch(t *testing.T) {
 			t.Fatalf("watched %v", w.watch.dirs)
 		}
 	})
+	t.Run("missing keeps its exact text", func(t *testing.T) {
+		w := newWorld(t, claudeLaunch...)
+		w.refused(exits.CodeMembership)
+		if !strings.Contains(w.stderr.String(), "the desired membership "+w.desired+"/desired.json is missing or cannot be read") {
+			t.Fatalf("stderr %s", w.stderr.String())
+		}
+	})
+	t.Run("below a file is missing", func(t *testing.T) {
+		w := newWorld(t, claudeLaunch...)
+		mustDo(t, os.RemoveAll(w.desired))
+		mustDo(t, os.WriteFile(w.desired, []byte("x"), 0o600))
+		w.refusedMissing(exits.CodeMembership, true)
+	})
 	t.Run("undecodable", func(t *testing.T) {
 		w := newWorld(t, claudeLaunch...)
 		w.writeDesired(`{"v":1}`)

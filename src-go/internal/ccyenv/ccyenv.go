@@ -22,6 +22,13 @@ const (
 // Missing is the refusal a tool prints when CCY cannot be used here, ending in a newline, or ""
 // when the library in lib is installed. inContainer says whether this is a CCY container.
 func Missing(tool, lib string, inContainer func() bool) string {
+	return missingAt(tool, lib, Workspace, inContainer)
+}
+
+// missingAt is Missing for a workspace at workspace. inContainer true means a container or a
+// workspace that could not be looked at (InContainer fails closed); the second look says which, so
+// the refusal never states as a fact what was not found out.
+func missingAt(tool, lib, workspace string, inContainer func() bool) string {
 	file := filepath.Join(lib, SessionLib)
 	info, err := os.Stat(file)
 	if err != nil && !fsx.Absent(err) {
@@ -31,6 +38,9 @@ func Missing(tool, lib string, inContainer func() bool) string {
 		return ""
 	}
 	if inContainer() {
+		if _, werr := InContainerAt(workspace); werr != nil {
+			return tool + " runs on the host, and cannot tell whether this is a CCY container: " + werr.Error() + "\n"
+		}
 		return tool + " runs on the host, not inside a CCY container.\n"
 	}
 	return "CCY is not installed here (" + file + " missing). Run playbooks/imports/play-claude-yolo.yml.\n"

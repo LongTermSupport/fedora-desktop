@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/agent"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/cli"
@@ -265,7 +266,7 @@ func (k *keeper) readLaunchDesired() error {
 	d, err := k.readDesired()
 	if err != nil {
 		k.logf("read %s: %v", k.cfg.Layout.DesiredFile(), err)
-		if errors.Is(err, fs.ErrNotExist) {
+		if fsx.Absent(err) {
 			return fault(exits.CodeMembership, msgDesiredAbsent, exits.Name(k.cfg.Layout.DesiredFile()))
 		}
 		return fault(exits.CodeMembership, msgDesired, exits.Name(k.cfg.Layout.DesiredFile()))

@@ -138,6 +138,9 @@ func (r *report) keyNotEnrolled(sb sbState) {
 // mokKey is E8 and E9: what section 1 found, before E13 may prove the key.
 func (r *report) mokKey(f *facts) {
 	switch {
+	case f.keyErr != nil:
+		r.warn("akmods MOK Key: Could not look at the key file (" + f.keyErr.Error() + ")")
+		r.info("This is NOT the same as 'key file not found' — the file was not looked at")
 	case f.keyFile && f.found == mokEnrolled:
 		r.good("akmods MOK Key: Successfully enrolled (" + akmodsKey + ")")
 	case f.keyFile && f.found == mokNotEnrolled:

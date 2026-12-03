@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
@@ -79,7 +80,11 @@ func (r *run) typeOf(ctx context.Context, path string) (string, error) {
 	var reasons []string
 	for _, d := range detectors {
 		if _, err := r.env.LookPath(d.Name); err != nil {
-			reasons = append(reasons, d.Name+": not installed")
+			if errors.Is(err, exec.ErrNotFound) {
+				reasons = append(reasons, d.Name+": not installed")
+			} else {
+				reasons = append(reasons, fmt.Sprintf("%s: could not look for it: %v", d.Name, err))
+			}
 			continue
 		}
 		mime, err := r.detect(ctx, d)

@@ -3,7 +3,10 @@ package changed
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -58,7 +61,7 @@ func (w *runWorld) main(args ...string) ExitCode {
 		Runner: w.runner,
 		LookPath: func(tool string) error {
 			if w.missing[tool] {
-				return errors.New("not found")
+				return &exec.Error{Name: tool, Err: exec.ErrNotFound}
 			}
 			return nil
 		},
@@ -417,7 +420,7 @@ func TestPreflightKnowsEveryToolAChecksNeeds(t *testing.T) {
 		var stderr strings.Builder
 		s := &session{env: Env{LookPath: func(name string) error {
 			if name == tool {
-				return errors.New("no")
+				return &exec.Error{Name: name, Err: exec.ErrNotFound}
 			}
 			return nil
 		}, Stderr: &stderr}, root: t.TempDir(), plan: &plan{checks: map[string]*checkPlan{}}}
@@ -434,6 +437,28 @@ func TestPreflightKnowsEveryToolAChecksNeeds(t *testing.T) {
 		if !strings.Contains(stderr.String(), "ERROR: "+tool+" not found") || !strings.Contains(stderr.String(), fix) {
 			t.Errorf("%s: %q", tool, stderr.String())
 		}
+	}
+}
+
+func TestPreflightAToolThatCannotBeLookedForIsNotSaidToBeMissing(t *testing.T) {
+	var stderr strings.Builder
+	s := &session{env: Env{LookPath: func(name string) error {
+		if name == "shellcheck" {
+			return fmt.Errorf("%s: %w", name, fs.ErrPermission)
+		}
+		return nil
+	}, Stderr: &stderr}, root: t.TempDir(), plan: &plan{checks: map[string]*checkPlan{}}}
+	for _, d := range checkDefs {
+		if d.id != "eslint" {
+			s.plan.add(d.id, "x", "")
+		}
+	}
+	err := s.preflight()
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("err %v", err)
+	}
+	if !strings.Contains(stderr.String(), "ERROR: could not look for shellcheck") || strings.Contains(stderr.String(), "not found") {
+		t.Errorf("stderr %q", stderr.String())
 	}
 }
 

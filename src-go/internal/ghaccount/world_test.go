@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -344,7 +345,10 @@ func (w *world) newEnv() Env {
 			if name == "gh" && w.env["TEST_NO_GH"] == "" {
 				return "/usr/bin/gh", nil
 			}
-			return "", errors.New("not found")
+			if w.env["TEST_NO_GH"] == "denied" {
+				return "", errors.New("permission denied")
+			}
+			return "", exec.ErrNotFound
 		},
 		Hostname:            func() (string, error) { return "desk", nil },
 		Executable:          func() (string, error) { return "/cache/gh-account-setup", nil },

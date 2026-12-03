@@ -34,6 +34,9 @@ func TestAFileThatCannotBeLookedAtIsRefusedNotTakenForMissing(t *testing.T) {
 		{name: "a supervisor the wrapper runs", env: with(envWrapper, "python3 {d}/loop/claude-supervise.py --arm --"), loop: "loop"},
 		{name: "a script the wrapper hands python", env: with(envWrapper, "python3 {d}/loop/script --"), loop: "loop"},
 		{name: "the lifecycle plugin", env: with(envWrapper, supArmed, "CCY_LIFECYCLE_MAX_AGE_SECONDS", "60"), loop: "plugins"},
+		// A bus seat's relaunch plugin that cannot be looked at is an unreadable file of the image,
+		// not an absent one (which only warns), so the launch is refused too.
+		{name: "the lifecycle plugin of a bus seat", env: v2(envWrapper, supArmed), loop: "plugins"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

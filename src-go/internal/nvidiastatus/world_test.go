@@ -40,7 +40,8 @@ type world struct {
 	stderr                     *bytes.Buffer
 	fake                       *execx.Fake
 	keyFile                    bool
-	noModules                  bool // /proc/modules unreadable
+	keyErr                     error // the stat of the key file fails with this
+	noModules                  bool  // /proc/modules unreadable
 	tty                        bool
 }
 
@@ -168,6 +169,9 @@ func (w *world) run(t *testing.T, args ...string) (term.ExitCode, string, string
 			return "/usr/bin/" + name, nil
 		},
 		Stat: func(path string) (fs.FileInfo, error) {
+			if path == akmodsKey && w.keyErr != nil {
+				return nil, w.keyErr
+			}
 			if path == akmodsKey && w.keyFile {
 				return fs.Stat(fstest.MapFS{"public_key.der": &fstest.MapFile{}}, "public_key.der")
 			}

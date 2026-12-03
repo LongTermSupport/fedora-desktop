@@ -35,6 +35,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
@@ -127,13 +128,31 @@ func PathWithout(path, self string) (string, error) {
 	return strings.Join(kept, string(os.PathListSeparator)), nil
 }
 
-// holdsSelf is whether dir's git is the file self. No git there, or a directory the user may not
-// search (the ordinary reasons a PATH entry holds none, and no shell runs a git it cannot reach),
-// is no; any other failure to look is an error, since this command might be what is there.
+// cannotHoldAGit is whether err, from looking at a PATH entry's git, says the entry cannot be
+// reached: no permission, a link loop, a name too long, a dead or stale mount (ENOTCONN, EIO,
+// ESTALE). The shell's own exec of that entry's git would fail with the same error, so no git can
+// run from there and the entry is not this command; skipping it is right, and failing every prompt
+// git call for one bad entry is worse than needed. The errno is read, not discarded: any other
+// error is not in this list, and still stops the run.
+func cannotHoldAGit(err error) bool {
+	if errors.Is(err, fs.ErrPermission) {
+		return true
+	}
+	for _, errno := range []syscall.Errno{syscall.ELOOP, syscall.ENAMETOOLONG, syscall.ENOTCONN, syscall.EIO, syscall.ESTALE} {
+		if errors.Is(err, errno) {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsSelf is whether dir's git is the file self. No git there, or an entry that cannot be
+// reached (cannotHoldAGit), is no; any other failure to look is an error, since this command might
+// be what is there.
 func holdsSelf(dir string, self os.FileInfo) (bool, error) {
 	path := filepath.Join(dir, "git")
 	info, err := os.Stat(path)
-	if fsx.Absent(err) || errors.Is(err, fs.ErrPermission) {
+	if fsx.Absent(err) || cannotHoldAGit(err) {
 		return false, nil
 	}
 	if err != nil {

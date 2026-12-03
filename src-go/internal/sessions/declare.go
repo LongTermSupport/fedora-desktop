@@ -152,13 +152,15 @@ func (a *App) declareSession(ctx context.Context, args []string) term.ExitCode {
 		return a.failed(err)
 	}
 	enabled, err := a.restoreEnabled()
-	if err != nil {
-		return a.failed(err)
-	}
-	if !enabled {
+	// The record is written by now, so the verdict is printed whatever the look at the restore
+	// unit finds; a failure to look is then reported and fails the run.
+	if err == nil && !enabled {
 		a.sayf("session restore is off for this user (ccy-sessions-restore.service is not enabled), so no boot starts %s until it is on.\n", rec.Name)
 	}
 	a.out(rec.Name + verdict + "\n")
+	if err != nil {
+		return a.failed(err)
+	}
 	return term.ExitOK
 }
 

@@ -246,7 +246,10 @@ func (r *run) locate() error {
 func (r *run) preflight(ctx context.Context) (hostVars, []byte, error) {
 	for _, name := range []string{"ansible-playbook", "ansible-vault"} {
 		if _, err := r.env.LookPath(name); err != nil {
-			return hostVars{}, nil, r.failf("%s is not installed (not on PATH)", name)
+			if errors.Is(err, exec.ErrNotFound) {
+				return hostVars{}, nil, r.failf("%s is not installed (not on PATH)", name)
+			}
+			return hostVars{}, nil, r.failf("could not look for %s: %v", name, err)
 		}
 	}
 	for _, rel := range []string{hostVarsPath, playPath, "ansible.cfg"} {
@@ -307,7 +310,10 @@ func (r *run) ensureRclone(ctx context.Context) error {
 		return err
 	}
 	if _, err := r.env.LookPath("rclone"); err != nil {
-		return r.failf("rclone is still not installed after the rclone play")
+		if errors.Is(err, exec.ErrNotFound) {
+			return r.failf("rclone is still not installed after the rclone play")
+		}
+		return r.failf("could not look for rclone after the rclone play: %v", err)
 	}
 	return nil
 }

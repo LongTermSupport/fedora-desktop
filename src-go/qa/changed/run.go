@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -273,6 +274,10 @@ func (s *session) preflight() error {
 				continue
 			}
 			if err := s.env.LookPath(tool); err != nil {
+				if !errors.Is(err, exec.ErrNotFound) {
+					s.errf("ERROR: could not look for %s: %v\n", tool, err)
+					return fmt.Errorf("could not look for %s: %w", tool, err)
+				}
 				s.errf("ERROR: %s not found — a planned check needs it.\n  %s\n  Do NOT install it by hand.\n", tool, toolFix[tool])
 				return fmt.Errorf("%s not found: %w", tool, err)
 			}

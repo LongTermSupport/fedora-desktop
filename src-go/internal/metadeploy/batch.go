@@ -158,11 +158,13 @@ func (b *batch) planFolder(ctx context.Context, e Entry) {
 	deploy := filepath.Join(e.Path, "deploy.bash")
 	acceptance := filepath.Join(e.Path, "acceptance.bash")
 
-	hasTriage, hasDeploy, hasAcceptance := b.executable(triage), b.executable(deploy), b.executable(acceptance)
+	// Each script is looked at just before its step, so one an earlier step makes is seen.
+	hasTriage := b.executable(triage)
 	if hasTriage {
 		b.triage(ctx, name, triage, e.Words, "before", "does not gate the deploy")
 	}
 	deployOK := true
+	hasDeploy := b.executable(deploy)
 	if hasDeploy {
 		b.say(fmt.Sprintf("\n===> %s / deploy.bash\n", name))
 		status := b.exec(ctx, deploy, nil, name+"-deploy.log")
@@ -178,7 +180,7 @@ func (b *batch) planFolder(ctx context.Context, e Entry) {
 	if hasTriage && hasDeploy && deployOK {
 		b.triage(ctx, name, triage, e.Words, "after", "does not gate acceptance")
 	}
-	if !hasAcceptance {
+	if !b.executable(acceptance) {
 		return
 	}
 	if !deployOK {

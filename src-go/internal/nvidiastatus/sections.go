@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 type sbState int
@@ -86,7 +87,8 @@ type facts struct {
 	journalLines                []string
 	i2cNoise                    int // nvidia-gpu i2c timeout lines left out (E23a)
 	keyFile                     bool
-	mokProven                   bool // E13 turned an uncertain key into an enrolled one
+	keyErr                      error // the key file could not be looked at: neither there nor absent
+	mokProven                   bool  // E13 turned an uncertain key into an enrolled one
 	nvidiaLoaded                bool
 	smiPresent                  bool
 	glxPresent                  bool
@@ -190,6 +192,12 @@ func gather(ctx context.Context, env Env) *facts {
 	}
 	_, statErr := env.Stat(akmodsKey)
 	f.keyFile = statErr == nil
+	if statErr != nil && !fsx.Absent(statErr) {
+		f.keyErr = statErr
+		if pathErr, ok := errors.AsType[*fs.PathError](statErr); ok {
+			f.keyErr = pathErr.Err
+		}
+	}
 	f.secureBoot(run)
 	f.packages(run)
 	f.modules(run, env.Proc)
@@ -208,6 +216,8 @@ func (f *facts) secureBoot(run runFunc) {
 		f.sb = sbDisabled
 	}
 	switch {
+	case f.keyErr != nil:
+		f.mok = mokUncertain
 	case f.keyFile:
 		f.testKey = run(execx.Cmd{Name: mokutil, Args: []string{"--test-key", akmodsKey}})
 		switch said := f.testKey.both(); {
