@@ -81,11 +81,11 @@ func newTeam(id string, port int) Entry {
 	return e
 }
 
-func mustTeam(t *testing.T, d *Doc, id string) Entry {
+func mustAlpha(t *testing.T, d *Doc) Entry {
 	t.Helper()
-	e, ok := d.Team(id)
+	e, ok := d.Team("alpha")
 	if !ok {
-		t.Fatalf("team %s not found", id)
+		t.Fatal("team alpha not found")
 	}
 	return e
 }
@@ -132,7 +132,7 @@ func TestAddTeamKeepsEveryOtherLineAndTheMode(t *testing.T) {
 func TestChangeAnEntryInPlace(t *testing.T) {
 	path := writeFixture(t, fixture, 0o600)
 	_, err := writer(path).Edit(func(d *Doc) error {
-		e := mustTeam(t, d, "alpha")
+		e := mustAlpha(t, d)
 		e.SetString("description", "Renamed text.")
 		e.SetStrings("humans", []string{"alice"})
 		return nil
@@ -195,7 +195,7 @@ func TestAListOfMappingsIsEditedAsItems(t *testing.T) {
 		"      kind: github\n      repos:\n        - repo: example-org/thing\n          branches: [main]\n", 1)
 	path := writeFixture(t, text, 0o600)
 	_, err := writer(path).Edit(func(d *Doc) error {
-		trust := mustTeam(t, d, "alpha").Sub("trust")
+		trust := mustAlpha(t, d).Sub("trust")
 		items := trust.Items("repos")
 		if len(items) != 1 || items[0].Text("repo") != "example-org/thing" || items[0].Strings("branches")[0] != "main" {
 			t.Fatalf("items = %+v", items)
@@ -211,6 +211,37 @@ func TestAListOfMappingsIsEditedAsItems(t *testing.T) {
 	d, err := hostvars.Read([]byte(read(t, path)))
 	if err != nil || len(d.Teams[0].Trust.Repos) != 2 || d.Teams[0].Trust.Repos[0].Branches[0] != "main" {
 		t.Fatalf("read back %+v, %v", d.Teams[0].Trust, err)
+	}
+}
+
+func TestTakingATeamDownDropsItsLXCAndElementEntriesToo(t *testing.T) {
+	withElement := strings.Replace(fixture, "# after the blocks\n", "teamchat_element_teams:\n  - team: alpha\n# after the blocks\n", 1)
+	path := writeFixture(t, withElement, 0o600)
+	absent := func(d *Doc, dropElement bool) {
+		e := mustAlpha(t, d)
+		e.SetString("state", "absent")
+		for _, k := range []string{"port", "description", "networks", "humans", "trust"} {
+			e.Unset(k)
+		}
+		if !d.DropLXC(mustLXC(t, d)) {
+			t.Fatal("the lxc entry was not dropped")
+		}
+		if dropElement {
+			for _, el := range d.Element() {
+				d.DropElement(el)
+			}
+		}
+	}
+	if _, err := writer(path).Edit(func(d *Doc) error { absent(d, false); return nil }); err == nil {
+		t.Fatal("an element entry of an absent team was accepted")
+	}
+	if _, err := writer(path).Edit(func(d *Doc) error { absent(d, true); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	got := read(t, path)
+	d, err := hostvars.Read([]byte(got))
+	if err != nil || len(d.Element) != 0 || len(d.LXC) != 0 || d.Teams[0].State != "absent" || !strings.Contains(got, "tail_key: kept") {
+		t.Fatalf("read back %+v, %v:\n%s", d, err, got)
 	}
 }
 
@@ -234,7 +265,7 @@ func TestAnInvalidDeclarationIsRefusedAndNothingIsWritten(t *testing.T) {
 			return d.AddTeam(e)
 		},
 		"an lxc member of an absent team": func(d *Doc) error {
-			mustTeam(t, d, "alpha").SetString("state", "absent")
+			mustAlpha(t, d).SetString("state", "absent")
 			return nil
 		},
 	} {

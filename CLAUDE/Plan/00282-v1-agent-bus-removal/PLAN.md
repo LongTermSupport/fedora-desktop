@@ -292,8 +292,27 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     coordinator when none is declared). It names the play and the approval
     (`teamchat_approve_teams`) as a separate step it never writes. Proven by fakes; what a real
     status record holds is unchecked.
-  - Remaining: (b) edit settings, (c) create and rename, (d) lxc-add, (e) remove (guided
-    take-down), all needing the declaration writer; the task stays open.
+  - Built, the writer: `teams/declwrite` edits `teamchat_teams`, `teamchat_lxc_members` and (so a
+    take-down can drop it) `teamchat_element_teams` as entries through `internal/hostvars`' block
+    replace; it refuses unless the file already reads as a valid declaration, the edited text
+    passes the declaration's reader and site check, reads back as meant with every other key
+    unchanged, and the file is what the edit began from; the mode is kept. Fixture files only.
+  - Built, the wizards (`teams/v2wizard`, one prompts seam, proven by a scripted fake): (b)
+    `ccy-teams settings <team>` and the v2 team row's Edit settings (display name, description,
+    people, networks, owner, repositories keeping their branches, exclusions, path limit; port,
+    listen, server name, forge API and removed people are not offered: v2 has no field or fixes
+    them; the coordinator is a named refusal); (c) `create --teamchat` (v1 `create` stays the
+    default until v1 goes) and `rename`; (d) `lxc-add <team>` for a declared v2 team and the row's
+    Add an LXC agent; (e) `remove <team>` and the row's Take down, in two writes because the
+    declaration refuses LXC entries of a team not present: members declared absent, the play,
+    then the team absent (purge asked apart) with its LXC and Element entries dropped. Each ends
+    naming `./CLAUDE/Plan/meta-deploy.bash` and, when a gated field changed, the separate
+    approval; none writes `teamchat_approve_teams`, a coordinator, runs Ansible or queues.
+  - Skipped, and why: coordinator change (D4, owner); `lxc-add`'s checkout is typed, with no Tab
+    completion and no host-side root read of the container (needs a real LXC host); a stage-2
+    take-down trusts the person's yes that the play ran (no status read); a comment inside a
+    rewritten block may move; the real `KitPrompts` adapter (gum, fzf) and every wizard on a
+    real host are unproven. The task stays open until a host run of each.
 - [ ] ⬜ **Task 2.7** \[Port 15, 17, 18\]: lift the production restore refusal after host checks
   H-C5 and H-C15; build `teamchat-admin status` and `check` (Plan 00246 Task 8.10 keeps
   `declare check`).

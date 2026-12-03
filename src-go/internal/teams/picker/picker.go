@@ -49,6 +49,14 @@ const readWhy = "Reading who is in each team, and whether its people are signed 
 // every key with nothing would otherwise loop for ever.
 const maxNoOps = 3
 
+// V2Wizards are the wizards over a v2 team the picker's team row offers, each ending in an exit
+// code (package v2wizard).
+type V2Wizards interface {
+	Settings(ctx context.Context, team string) term.ExitCode
+	LXCAdd(ctx context.Context, team string) term.ExitCode
+	Remove(ctx context.Context, team string) term.ExitCode
+}
+
 // Picker is the interactive list. Every dependency is a field so a test stands in for each.
 type Picker struct {
 	Kit    *flow.Kit
@@ -70,6 +78,9 @@ type Picker struct {
 	LxcSession *lxcsession.Starter
 	// Settings is the team row's "Edit settings"; teams.Wire sets it.
 	Settings *settings.Settings
+	// V2Wizards are a v2 team row's Edit settings, Add an LXC container's agent and Take down;
+	// teams.Wire sets it.
+	V2Wizards V2Wizards
 	// Humans is a v2 team's person's new password and sessions; teams.Wire sets it.
 	Humans HumanAdmin
 	// Session is the Running sessions view's hot control (Tab); teams.Wire sets it.

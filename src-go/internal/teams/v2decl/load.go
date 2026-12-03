@@ -7,6 +7,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare/hostvars"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 )
 
 // Load is the v2 declarations of the host_vars file at path, by the strict reader that reads only
@@ -21,4 +22,15 @@ func Load(path string) (declare.Declaration, error) {
 		return declare.Declaration{}, fmt.Errorf("the host_vars %s: %w", path, err)
 	}
 	return d, nil
+}
+
+// Declares is whether teamchat_teams names team (present or absent): the test of which system a
+// team is on. A team id that cannot be one is not declared.
+func Declares(path, team string) (bool, error) {
+	id, idErr := paths.ParseTeamID(team)
+	d, err := Load(path)
+	if err != nil {
+		return false, err
+	}
+	return idErr == nil && declared(d, id), nil
 }

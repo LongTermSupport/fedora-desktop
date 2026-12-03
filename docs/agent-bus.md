@@ -153,7 +153,14 @@ launch does not start.
    container and the like), so "no difference" never means those match. `apply --all` is the
    v1 apply and says which v2 teams it leaves out. You run the play as you run the
    repository's plays; who approves a declaration change (`teamchat_approve_teams`) is a
-   separate step it never writes. A full run of `play-agent-bus.yml` (the main playbook)
+   separate step it never writes. **Wizards over a v2 team** write the declaration (never apply
+   it): `ccy-teams create --teamchat`, `settings <team>` (also the team row's Edit settings),
+   `rename <team> [name]`, `lxc-add <team>` and `remove <team>` (the row's Take down: LXC members
+   declared absent first, then the team, a purge asked apart). Each answer is judged by the
+   declaration's own reader, every other line of the host_vars stays, and each ends by naming
+   the play to run through `./CLAUDE/Plan/meta-deploy.bash` and, for people, networks, trust,
+   a new team or LXC members, the separate approval. None writes `teamchat_approve_teams` or
+   changes a coordinator (an open owner decision). A full run of `play-agent-bus.yml` (the main playbook)
    does apply an `absent` entry, as declared.
    Every ccy-teams change that runs a play (apply, Save and apply, a description, create,
    lxc-add, remove) first takes the host's play lock, the one every play run shares. If another

@@ -1,6 +1,7 @@
 package v2decl_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,5 +33,20 @@ func TestLoadNamesAMissingAndAMalformedFile(t *testing.T) {
 	}
 	if _, err := v2decl.Load(bad); err == nil || !strings.Contains(err.Error(), "bad.yml") {
 		t.Fatalf("malformed: %v", err)
+	}
+}
+
+func TestDeclaresIsWhetherTheTeamsEntryNamesTheTeam(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "host_vars.yml")
+	if err := os.WriteFile(path, []byte("teamchat_teams:\n  - team: alpha\n    state: absent\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for team, want := range map[string]bool{"alpha": true, "beta": false, "Not A Team": false} {
+		if got, err := v2decl.Declares(path, team); err != nil || got != want {
+			t.Errorf("Declares(%q) = %v, %v; want %v", team, got, err, want)
+		}
+	}
+	if _, err := v2decl.Declares(filepath.Join(t.TempDir(), "none.yml"), "alpha"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a missing file: %v; want it to wrap os.ErrNotExist", err)
 	}
 }

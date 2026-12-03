@@ -111,6 +111,18 @@ Usage:
                                    checkout of the team's, starts a ccy session there.
                                    --yes asks and offers nothing: give --org or --repo,
                                    --team and --human. The port is chosen for you
+  ccy-teams create --teamchat      add a teamchat (v2) team to teamchat_teams: asks for the id,
+                                   display name, description, people, port, networks, the
+                                   members' url (only when no teamchat_address is declared),
+                                   GitHub owner and repositories, each answer judged by the
+                                   declaration's own reader as it is given; writes the entry,
+                                   sets no coordinator, applies nothing
+  ccy-teams settings <team>        edit a teamchat (v2) team's declaration: display name,
+                                   description, people, networks, GitHub owner, repositories,
+                                   excluded repositories and path limit (the fields v1's
+                                   settings edit that v2 has; the coordinator is not changed
+                                   here). Writes one edit on Save and applies nothing
+  ccy-teams rename <team> [<name>] change a teamchat team's display name (its id never changes)
   ccy-teams lxc-add <team>         add an LXC container's agent to a team, on a terminal only,
                                    with no hand edit of the host_vars. It lists this host's
                                    running containers (as root: sudo asks), then asks, with
@@ -146,6 +158,17 @@ Usage:
                                    A v2 team (teamchat_teams) is only read: it prints
                                    what a play run of play-teamchat.yml would change
                                    against the status record, and runs nothing
+  ccy-teams lxc-add <team>         (for a teamchat (v2) team, declared in teamchat_teams) pick a running
+                                   container and its user, type the checkout, and write a
+                                   teamchat_lxc_members entry for the play to join; it runs
+                                   nothing in the container. remove <team> on a v2 team is
+                                   the guided take-down in two writes: its LXC members are
+                                   declared absent (run the play), then the team is declared
+                                   absent (a purge is asked separately) with their entries
+                                   dropped. Every v2 wizard ends by naming the play to run
+                                   through ./CLAUDE/Plan/meta-deploy.bash and, when the change
+                                   touches what the gate holds, the separate approval
+                                   (teamchat_approve_teams), which it never writes
   ccy-teams remove <team>          take a team down, on a terminal only: it says what is
                                    lost, offers a backup first, and keeps the team's data
                                    unless you choose to delete it and type its name; once

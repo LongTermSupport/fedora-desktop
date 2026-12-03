@@ -97,8 +97,11 @@ func (r *run) v2Actions(row board.Row) []action {
 			{actWindDown, compactLabel(row.Team), "compact " + row.Team + "'s sessions"},
 			{actRestart, "Restart the team's desktop sessions", "restart " + row.Team + "'s desktop sessions"},
 			{actAddRunning, "Add a running session to " + row.Team, "add a running session to " + row.Team},
+			{actSettings, "Edit settings", "edit " + row.Team + "'s settings"},
+			{actLxc, "Add an LXC container's agent to " + row.Team, "add an LXC container to " + row.Team},
 			{actShutdown, closeLabel(row.Team), "close " + row.Team + "'s sessions"},
 			help,
+			{actRemove, "Take " + row.Team + " down", "take " + row.Team + " down"},
 		}
 	case row.Kind == board.KindHuman:
 		return r.v2HumanActions(row, help)

@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
 const v2Box = "proj.1+desk.lxc"
@@ -39,12 +41,57 @@ func TestAV2TeamsRowOffersOnlyWhatReachesIt(t *testing.T) {
 	want := []string{
 		"Open " + teamtest.V2Team + " in Element",
 		"Compact every session of " + teamtest.V2Team + " (stays open)",
-		"Add a running session to " + teamtest.V2Team, helpLabel,
+		"Add a running session to " + teamtest.V2Team,
+		"Edit settings", "Add an LXC container's agent to " + teamtest.V2Team, helpLabel,
 		"Restart the team's desktop sessions",
 		"Close every session of " + teamtest.V2Team + " (compact, then exit)",
+		"Take " + teamtest.V2Team + " down",
 	}
 	if got := h.labels(r, team); !slices.Equal(got, want) {
 		t.Fatalf("menu %q, want %q", got, want)
+	}
+}
+
+// recordedWizards is the V2Wizards that records which wizard ran for which team.
+type recordedWizards struct{ ran []string }
+
+func (w *recordedWizards) Settings(_ context.Context, team string) term.ExitCode {
+	w.ran = append(w.ran, "settings "+team)
+	return term.ExitOK
+}
+
+func (w *recordedWizards) LXCAdd(_ context.Context, team string) term.ExitCode {
+	w.ran = append(w.ran, "lxc-add "+team)
+	return term.ExitOK
+}
+
+func (w *recordedWizards) Remove(_ context.Context, team string) term.ExitCode {
+	w.ran = append(w.ran, "remove "+team)
+	return term.ExitOK
+}
+
+// Task 2.6: a v2 team row's Edit settings, Add an LXC container's agent and Take down run the v2
+// wizards, never the v1 flows, and the team's seat Remove stays the seat's.
+func TestAV2TeamsRowRunsTheV2Wizards(t *testing.T) {
+	h := newRig(t)
+	h.withV2(t)
+	r := h.run1(t)
+	w := &recordedWizards{}
+	r.p.V2Wizards = w
+	team := h.row(t, r.snap, board.NoDescription)
+	for _, row := range r.snap.Rows {
+		if row.Team == teamtest.V2Team && row.Kind == board.KindTeam {
+			team = row
+		}
+	}
+	for _, id := range []string{actSettings, actLxc, actRemove} {
+		if _, err := r.do(context.Background(), id, team); err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+	}
+	want := []string{"settings " + teamtest.V2Team, "lxc-add " + teamtest.V2Team, "remove " + teamtest.V2Team}
+	if !slices.Equal(w.ran, want) {
+		t.Fatalf("ran %q, want %q", w.ran, want)
 	}
 }
 

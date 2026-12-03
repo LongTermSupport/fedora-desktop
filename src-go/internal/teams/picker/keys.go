@@ -8,6 +8,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seats"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
 // do is one action on row, chosen from the menu Enter on the row opens.
@@ -18,6 +19,9 @@ func (r *run) do(ctx context.Context, id string, row board.Row) (flow.Result, er
 	case actRestore:
 		return r.p.Seats.ToggleRestore(ctx, r.snap, row)
 	case actRemove, actPark:
+		if row.V2 && row.Kind == board.KindTeam {
+			return r.v2Wizard(ctx, "ccy-teams remove "+row.Team, func() term.ExitCode { return r.p.V2Wizards.Remove(ctx, row.Team) })
+		}
 		if row.V2 {
 			return r.removeV2Seat(ctx, row, id == actPark)
 		}
@@ -48,6 +52,9 @@ func (r *run) do(ctx context.Context, id string, row board.Row) (flow.Result, er
 	case actCoordinator, actDemote:
 		return r.p.Seats.ToggleCoordinator(ctx, r.snap, row)
 	case actLxc:
+		if row.V2 {
+			return r.v2Wizard(ctx, "ccy-teams lxc-add "+row.Team, func() term.ExitCode { return r.p.V2Wizards.LXCAdd(ctx, row.Team) })
+		}
 		return r.addLxc(ctx, row.Team)
 	case actStartLxc:
 		return r.p.LxcSession.Start(ctx, row)
@@ -81,6 +88,9 @@ func (r *run) doTeam(ctx context.Context, id string, row board.Row) (flow.Result
 	case actWindDown:
 		return r.p.WindDown.Offer(ctx, row.Team)
 	case actSettings:
+		if row.V2 {
+			return r.v2Wizard(ctx, "ccy-teams settings "+row.Team, func() term.ExitCode { return r.p.V2Wizards.Settings(ctx, row.Team) })
+		}
 		return r.p.Settings.Edit(ctx, row.Team, seats.SnapshotRunning(r.snap))
 	case actAskDescription, actAskLimit:
 		return r.askAgainOf(ctx, id, row.Team)
@@ -117,6 +127,19 @@ func (r *run) updateAll(ctx context.Context) (flow.Result, error) {
 // ccy-teams lxc-add, for the row's team, then back to the list.
 func (r *run) addLxc(ctx context.Context, team string) (flow.Result, error) {
 	if err := r.p.Kit.InPicker("ccy-teams lxc-add "+team, r.p.Lxc.Run(ctx, []string{team})); err != nil {
+		return flow.Done, err
+	}
+	r.p.Kit.BackToList(ctx)
+	return flow.Done, nil
+}
+
+// v2Wizard runs one of a v2 team's wizards from its menu, then goes back to the list: each ends
+// by saying what to run next, so the list waits for it to be read.
+func (r *run) v2Wizard(ctx context.Context, label string, run func() term.ExitCode) (flow.Result, error) {
+	if r.p.V2Wizards == nil {
+		return r.p.Kit.Refuse(ctx, label+" is not wired in this build.")
+	}
+	if err := r.p.Kit.InPicker(label, run()); err != nil {
 		return flow.Done, err
 	}
 	r.p.Kit.BackToList(ctx)

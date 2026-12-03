@@ -1,5 +1,6 @@
 // Package declwrite is the writer of the v2 declarations in the host's host_vars file: the
-// top-level teamchat_teams and teamchat_lxc_members blocks, edited as entries (one added,
+// top-level teamchat_teams, teamchat_lxc_members and teamchat_element_teams blocks (the last only
+// so a team taken down can lose its entry), edited as entries (one added,
 // changed or removed) and put back into the file's text (Plan 00282 Task 2.6, DESIGN-v2-C-host.md
 // 3.8). It owns no YAML text editor: internal/hostvars gives the block replace, the other keys'
 // comparison and the atomic write that keeps the file's mode, the same discipline vault-list and
@@ -37,6 +38,7 @@ import (
 const (
 	keyTeams = paths.HostVarTeams
 	keyLXC   = paths.HostVarLXCMembers
+	keyElem  = paths.HostVarElementTeams
 
 	tagStr  = "!!str"
 	tagInt  = "!!int"
@@ -55,9 +57,9 @@ type Writer struct {
 	Hostname func() (string, error)
 }
 
-// Doc is the two blocks as entries, as the edit sees them.
+// Doc is the three blocks as entries, as the edit sees them.
 type Doc struct {
-	teams, lxc []*yaml.Node
+	teams, lxc, element []*yaml.Node
 }
 
 // Entry is one mapping of a block, edited in place.
@@ -110,11 +112,11 @@ func (w Writer) prepare(edit func(*Doc) error) (data []byte, out string, changed
 	if err != nil {
 		return nil, "", false, fmt.Errorf("the host_vars %s: %w", w.Path, err)
 	}
-	doc := &Doc{teams: copies(entriesOf(top, keyTeams)), lxc: copies(entriesOf(top, keyLXC))}
+	doc := &Doc{teams: copies(entriesOf(top, keyTeams)), lxc: copies(entriesOf(top, keyLXC)), element: copies(entriesOf(top, keyElem))}
 	if err = edit(doc); err != nil {
 		return nil, "", false, err
 	}
-	out, changed, err = rewrite(string(data), top, map[string][]*yaml.Node{keyTeams: doc.teams, keyLXC: doc.lxc})
+	out, changed, err = rewrite(string(data), top, map[string][]*yaml.Node{keyTeams: doc.teams, keyLXC: doc.lxc, keyElem: doc.element})
 	if err != nil || !changed {
 		return nil, "", false, err
 	}
@@ -128,7 +130,7 @@ func (w Writer) prepare(edit func(*Doc) error) (data []byte, out string, changed
 func rewrite(text string, top *yaml.Node, blocks map[string][]*yaml.Node) (string, bool, error) {
 	lines := hostvars.SplitLines(text)
 	changed := false
-	for _, key := range []string{keyTeams, keyLXC} {
+	for _, key := range []string{keyTeams, keyLXC, keyElem} {
 		entries := blocks[key]
 		if sameList(entriesOf(top, key), entries) && (hostvars.TopValue(top, key) != nil || len(entries) == 0) {
 			continue
@@ -157,10 +159,11 @@ func (w Writer) judge(before *yaml.Node, out string, doc *Doc) error {
 	if err != nil {
 		return fmt.Errorf("the edited host_vars does not read back as YAML, so nothing was written: %w", err)
 	}
-	if err := hostvars.SameOthers(before, after, keyTeams, keyLXC); err != nil {
+	if err := hostvars.SameOthers(before, after, keyTeams, keyLXC, keyElem); err != nil {
 		return fmt.Errorf("the edited host_vars read back differently outside the declarations, so nothing was written: %w", err)
 	}
-	if !sameList(entriesOf(after, keyTeams), doc.teams) || !sameList(entriesOf(after, keyLXC), doc.lxc) {
+	if !sameList(entriesOf(after, keyTeams), doc.teams) || !sameList(entriesOf(after, keyLXC), doc.lxc) ||
+		!sameList(entriesOf(after, keyElem), doc.element) {
 		return errors.New("the edited declarations read back differently than meant, so nothing was written")
 	}
 	return nil
@@ -275,6 +278,17 @@ func (d *Doc) LXCEntry(team, container, checkout string, seat int) (Entry, bool)
 		}
 	}
 	return Entry{}, false
+}
+
+// Element are the teamchat_element_teams entries: a team that is taken down loses its entry too,
+// as the declaration refuses one for a team not declared present.
+func (d *Doc) Element() []Entry { return wrap(d.element) }
+
+// DropElement removes an Element entry; false when it is not one of the doc's.
+func (d *Doc) DropElement(e Entry) bool {
+	n := len(d.element)
+	d.element = slices.DeleteFunc(d.element, func(x *yaml.Node) bool { return x == e.node })
+	return len(d.element) < n
 }
 
 // AddLXC appends an LXC member entry.
