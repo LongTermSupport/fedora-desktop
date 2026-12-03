@@ -250,7 +250,8 @@ unchanged. The tick of each task, and what is still missing, stay in `PLAN.md`.
   decides); another failure fails the recovery, as main's does; a tried report with no roster to
   name the room, or a tried send to a room no recovery reads, fails it too. Residual: a report
   with more than 500 events newer than it in the reports room is not found and is put again under
-  a new token. Coverage: `engine` 92.9%, `teamsync` 95.1%. The wiring end-to-end rows, the real
+  a new token (superseded by Plan 00267 Task 8.1: the recovery reads this member's own events,
+  through a `senders` filter, back to the oldest tried charge, and fails at its cap instead). Coverage: `engine` 92.9%, `teamsync` 95.1%. The wiring end-to-end rows, the real
   binary on fakehs (`wiring/e2e_reports_test.go`): OF1-n3f's `report` row (a worker stopped, the
   other's report exits 0 with the record it gives when all run, each report in the room once);
   n3f-D1's three stdin cases at the cap 1500; RP5 (a report, then a say: the other member's

@@ -401,20 +401,19 @@ func originTs(v proto.Value) int64 {
 
 // fill reads a room backwards from a batch token (down to another, when not empty), 100 a page,
 // until stop says so or the pages end (a page with no end token; an empty page with one is read
-// past); past the page bound it is a gap. The events come oldest first.
+// past); past the page bound it is a gap, the matrix.PageCapError said as one. The events come
+// oldest first.
 func (s *sess) fill(ctx context.Context, room, from, to string, stop func([]json.RawMessage) bool) ([]json.RawMessage, bool, error) {
 	var pages [][]json.RawMessage
-	done := false
-	for range s.t.pages.max {
-		page, err := s.c.Messages(ctx, room, matrix.MessagesRequest{From: from, To: to, Dir: matrix.Backward, Limit: s.t.pages.size})
-		if err != nil {
-			return nil, false, err
-		}
+	req := matrix.MessagesRequest{From: from, To: to, Dir: matrix.Backward, Limit: s.t.pages.size}
+	_, err := matrix.ReadPages(ctx, s.c, room, req, s.t.pages.max, func(page matrix.MessagesPage) (bool, error) {
 		pages = append(pages, page.Chunk)
-		if done = page.End == "" || stop(page.Chunk); done {
-			break
-		}
-		from = page.End
+		return stop(page.Chunk), nil
+	})
+	var capped *matrix.PageCapError
+	gap := errors.As(err, &capped)
+	if err != nil && !gap {
+		return nil, false, err
 	}
 	var out []json.RawMessage
 	for _, p := range slices.Backward(pages) {
@@ -422,7 +421,7 @@ func (s *sess) fill(ctx context.Context, room, from, to string, stop func([]json
 			out = append(out, raw)
 		}
 	}
-	return out, !done, nil
+	return out, gap, nil
 }
 
 // ends is the run's start: the previous run closed (EN3) and this one begun, before the first
@@ -588,6 +587,7 @@ func (s *sess) handleHeld(ctx context.Context, since string, a answer) error {
 	if gap {
 		j.batch.Gap = true
 		j.batch.Counts.Gaps++
+		j.batch.GapSinceMS, j.batch.GapUntilMS = s.gapSpan(events)
 	}
 	if err := s.epochCheck(ctx); err != nil {
 		return err
@@ -622,6 +622,27 @@ func (s *sess) settle(ctx context.Context, j judged, floor state.Floor) error {
 	t.putFloorIfDue(ctx, s.c, s.a)
 	t.recovered()
 	return nil
+}
+
+// gapSpan is the times a gap's lost messages lie between (Plan 00267 Task 8.1): after main's
+// floor, the last time every event was taken, and up to the oldest event read (events, oldest
+// first), or now when none was; both 0 when either time is unknown.
+func (s *sess) gapSpan(events []json.RawMessage) (int64, int64) {
+	until := s.t.cfg.Clock.WallMS()
+	for _, raw := range events {
+		if v, err := proto.Parse(raw); err == nil {
+			if ts := originTs(v); ts >= 0 {
+				until = ts
+				break
+			}
+		}
+	}
+	since := s.floor.MS
+	if until <= 0 || since <= 0 {
+		// No floor time: a window read needs a positive --since, so the line names none.
+		return 0, 0
+	}
+	return min(since, until), until
 }
 
 // eventsOf are main's events of an answer, oldest first: SY1 (b)'s as read, else the timeline,

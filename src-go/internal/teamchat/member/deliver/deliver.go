@@ -60,9 +60,11 @@ type Facts struct {
 	Answered []proto.Answered
 	HeldBack []proto.HeldBack
 	Gap      bool
-	Stopped  bool
-	Receipts []state.Sent
-	Holds    func(ids []string, rows []state.SentKey) bool
+	// GapSinceMS and GapUntilMS are the gap's times when known, both 0 when not.
+	GapSinceMS, GapUntilMS int64
+	Stopped                bool
+	Receipts               []state.Sent
+	Holds                  func(ids []string, rows []state.SentKey) bool
 }
 
 // Built is one delivery: the fitted Delivery and its Text, empty when there is nothing to
@@ -123,7 +125,7 @@ func Build(t paths.TeamID, self string, items []Item, f Facts, from Namer, nonce
 	out := Built{Failed: m.failed}
 	entries, held := holdable(m.entries, f.Holds)
 	d := proto.Delivery{
-		Team: t.String(), Answered: f.Answered, HeldBack: f.HeldBack, NotShown: m.notShown, Gap: f.Gap, Stopped: f.Stopped,
+		Team: t.String(), Answered: f.Answered, HeldBack: f.HeldBack, NotShown: m.notShown, Gap: f.Gap, GapSinceMS: f.GapSinceMS, GapUntilMS: f.GapUntilMS, Stopped: f.Stopped,
 		Pending: len(m.unfetched) + len(held),
 	}
 	for _, r := range entries {

@@ -17,6 +17,35 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.630 — container 2.84.592
+
+- F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's
+  3.124.592 below: everything both carried; the image stays 2.84.592, nothing else changed.
+
+## 3.124.592 — container 2.84.592
+
+- Plan 00267 Task 8.1 (3.124.590 and 3.124.591 below) and F44's 3.124.580 (image 2.84.580) in
+  one image: everything both carried, nothing else changed.
+
+## 3.124.591 — container 2.84.591
+
+- Review fixes to 3.124.590: the receipts read keeps its place only once the receipts were
+  taken, so a failed hand-over reads them again; `sent` reads once and refuses past its cap; the
+  `gap:` line's command parses, and names no window when the gap's start is unknown.
+
+## 3.124.590 — container 2.84.590
+
+- teamchat reads every `/messages` page through one loop, whose page cap is a typed error that
+  each reader maps to its own refusal, outcome or gap (Plan 00267 Task 8.1).
+- A send left tried at a restart is looked for among this member's own events (a `senders`
+  filter), back to its charge: one older than 500 events is no longer posted twice, and a read
+  that reaches its cap fails the recovery instead.
+- `back` is posted after a disconnect however busy main has been since the member's last notice.
+- The receipts of an open send are read on from where the last read stopped, never refused for
+  the reports room's size.
+- The `gap:` line names the coordinator's window read over the gap's times; a worker is told to
+  ask the coordinator.
+
 ## 3.124.613 — container 2.84.580
 
 - The host's trusted git remotes (gitx, which the launcher's front is built with) read the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -329,7 +330,8 @@ func TestATransientFailureIsAnError(t *testing.T) {
 	}
 }
 
-// pager answers every page with events that are not the subject's, and counts the pages.
+// pager answers every page with events that are not the subject's, each page's end a new token
+// (a page that does not move is matrix.ErrPageStuck), and counts the pages.
 type pager struct {
 	Client
 
@@ -338,7 +340,7 @@ type pager struct {
 
 func (p *pager) Messages(context.Context, string, matrix.MessagesRequest) (matrix.MessagesPage, error) {
 	p.pages++
-	return matrix.MessagesPage{Chunk: []json.RawMessage{json.RawMessage(`{"type":"m.room.message","sender":"@x:y","origin_server_ts":9999999999999,"content":{}}`)}, End: "more"}, nil
+	return matrix.MessagesPage{Chunk: []json.RawMessage{json.RawMessage(`{"type":"m.room.message","sender":"@x:y","origin_server_ts":9999999999999,"content":{}}`)}, End: fmt.Sprintf("more-%d", p.pages)}, nil
 }
 
 // NT1 (R94): at most 10 pages are read; the bound reached without the since time posts nothing
@@ -444,6 +446,25 @@ func TestLatestOwnReadsPastAnEmptyPage(t *testing.T) {
 	}
 	if !found || event != proto.EventDisconnected {
 		t.Fatalf("LatestOwn past an empty page = %q %v, want %q", event, found, proto.EventDisconnected)
+	}
+}
+
+// Plan 00267 Task 8.1 (the page-cap review, cap 6): the subject's notice with 1,100 of another
+// member's events after it, past the old 1,000-event scan, is found from the time 0 that EN4's
+// `back` reads from, through a read of the subject's own messages.
+func TestLatestOwnFindsTheNoticePastAThousandEvents(t *testing.T) {
+	w := newWorld(t)
+	w.clock.set(2_000)
+	w.post(t, worker, proto.EventDisconnected, "")
+	c := w.client(t, coord)
+	for i := range 1100 {
+		if _, err := c.Send(t.Context(), w.main, proto.MessageType, fmt.Sprintf("tc-busy-%d", i), json.RawMessage(`{"msgtype":"m.text","body":"busy"}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	event, found, err := LatestOwn(t.Context(), w.client(t, worker), w.notice(t, worker, 0))
+	if err != nil || !found || event != proto.EventDisconnected {
+		t.Fatalf("LatestOwn behind 1,100 events = %q %v %v, want %q", event, found, err, proto.EventDisconnected)
 	}
 }
 

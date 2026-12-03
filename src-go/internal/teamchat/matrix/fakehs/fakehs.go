@@ -5,7 +5,8 @@
 // named one), logout, a device delete by password, room account data, presence, whoami,
 // createRoom (room version 12, private_chat), invite, join (with a restricted join rule), leave,
 // kick, send with transaction IDs per device, state get and put, the whole room state, redact,
-// GET event, read receipts, /messages, /joined_rooms, /sync with an inline filter,
+// GET event, read receipts, /messages (a filter's `types` and `senders` applied before the
+// limit; whether Tuwunel honours `senders` is not recorded), /joined_rooms, /sync with an inline filter,
 // long-polling and lazy-loaded members, and the Synapse-compatible admin API. A test may snapshot
 // the database and restore it, as a backup restore does (Snapshot, RestoreTo). Its answers are
 // proven against the exchanges probe H4 recorded with a real Tuwunel (replay_test.go); where it

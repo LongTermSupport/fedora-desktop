@@ -90,6 +90,10 @@ type Team struct {
 	res  *resolver
 	wake chan struct{}
 
+	// heardMu serialises the receipts reads, which keep their place in heardAt between ticks.
+	heardMu sync.Mutex
+	heardAt heardRead
+
 	mu     sync.Mutex
 	pair   bundle.Pair
 	client *matrix.Client
