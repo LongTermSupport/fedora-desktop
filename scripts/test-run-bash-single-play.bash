@@ -55,13 +55,32 @@ PLAY="playbooks/imports/play-fixture.yml"
 mkdir -p "$CHECKOUT/scripts/lib"
 cp "$REPO_ROOT/scripts/lib/go-tool.bash" "$CHECKOUT/scripts/lib/go-tool.bash"
 ln -s "$REPO_ROOT/src-go" "$CHECKOUT/src-go"
-g() { git -C "$CHECKOUT" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
+# The gate's git reaches only https or ssh remotes, and over ssh only a trusted one (gitx,
+# Plan 00266), so the upstream is this repository's own ssh remote, which gitx trusts with no
+# list; the fake ssh below serves it from the local bare repository.
+BIN="$SCRATCH/bin"
+mkdir -p "$BIN"
+UPSTREAM_URL="git@github.com:LongTermSupport/fedora-desktop.git"
+cat >"$BIN/ssh" <<'EOF'
+#!/usr/bin/env bash
+# git runs ssh [option]... host command; the command runs here, as sshd would run it remotely.
+set -euo pipefail
+cmd="${!#}"
+case "$cmd" in
+"git-upload-pack 'LongTermSupport/fedora-desktop.git'" | "git-receive-pack 'LongTermSupport/fedora-desktop.git'")
+    exec "${cmd%% *}" "$(dirname "$0")/../upstream.git" ;;
+esac
+echo "fake ssh: not the fixture's upstream: $cmd" >&2
+exit 1
+EOF
+chmod +x "$BIN/ssh"
+g() { PATH="$BIN:$PATH" git -C "$CHECKOUT" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
 git init -q --bare -b F44 "$SCRATCH/upstream.git"
 g init -q -b F44
 printf 'src-go\n__pycache__/\n' >>"$CHECKOUT/.git/info/exclude"
 g add -A
 g commit -q -m fixture
-g remote add origin "$SCRATCH/upstream.git"
+g remote add origin "$UPSTREAM_URL"
 g push -q -u origin F44
 
 RUNTIME="$SCRATCH/runtime"
@@ -75,8 +94,6 @@ TEST_TMP="$SCRATCH/tmp"
 mkdir -p "$TEST_TMP"
 
 # ── the fakes ────────────────────────────────────────────────────────────────────────
-BIN="$SCRATCH/bin"
-mkdir -p "$BIN"
 ln -s "$(command -v go)" "$BIN/go"
 # ansible-playbook lives ONLY in ~/.local/bin, as pipx puts it, so a headless run that did
 # not add that directory to PATH cannot find it.
@@ -317,10 +334,10 @@ rm "$CHECKOUT/notes.txt"
 g commit -q --allow-empty -m "local only"
 gated "a commit no remote holds" "1 commit(s) ahead of origin/F44"
 g push -q origin F44
-git clone -q -b F44 "$SCRATCH/upstream.git" "$SCRATCH/elsewhere"
+PATH="$BIN:$PATH" git clone -q -b F44 "$UPSTREAM_URL" "$SCRATCH/elsewhere"
 git -C "$SCRATCH/elsewhere" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
     commit -q --allow-empty -m "pushed from elsewhere"
-git -C "$SCRATCH/elsewhere" push -q origin F44
+PATH="$BIN:$PATH" git -C "$SCRATCH/elsewhere" push -q origin F44
 gated "behind its upstream" "1 commit(s) behind origin/F44"
 g pull -q --ff-only
 run_play FAKE_NOPASSWD=1 -- --headless "$PLAY"
