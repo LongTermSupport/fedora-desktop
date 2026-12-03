@@ -349,19 +349,24 @@ func (e *Engine) writeFitting(b team.Batch, refused error, now int64, absent boo
 		maps.Copy(e.teams[b.Team].content, added)
 		e.logf("team %s: a batch owing more than its %s list holds: %d of its %d items and drops written, the rest once there is room", b.Team, full.List, n, len(es))
 		e.wake()
-		return idsOf(b, es[:n])
+		return takenIDs(e.teams[b.Team].store, b, es[:n])
 	}
 	return nil
 }
 
-// idsOf are the ids of b's entries es, in their order.
-func idsOf(b team.Batch, es []entry) []string {
-	ids := make([]string, 0, len(es))
+// takenIDs are the ids of b's entries es that s now holds pending or delivered, in their order:
+// what the batch's next fetch sees as taken (view), so the slots their judging took are kept. A
+// bounce or an overflowed item is judged again on that fetch, and takes its slot there.
+func takenIDs(s *state.Store, b team.Batch, es []entry) []string {
+	var ids []string
 	for _, x := range es {
-		if x.item {
-			ids = append(ids, b.Items[x.i].Pending.ID)
-		} else {
-			ids = append(ids, b.Bounces[x.i].ID)
+		if !x.item {
+			continue
+		}
+		id := b.Items[x.i].Pending.ID
+		if slices.ContainsFunc(s.Pending, func(p state.Pending) bool { return p.ID == id }) ||
+			slices.ContainsFunc(s.Ledger, func(l state.Ledger) bool { return l.ID == id }) {
+			ids = append(ids, id)
 		}
 	}
 	return ids

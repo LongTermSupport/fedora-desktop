@@ -298,10 +298,17 @@ conventionally (Defence Before Fix: a class no detector can express).
 - [x] ✅ **Residual 1**: `recv` hands no item before its slot (`NotBefore`), whatever is in
   memory, as no delivery does (`TestARecvHandsNoItemBeforeItsSlot`).
 - [x] ✅ **Residual 2**: a partial write keeps its reservations. The engine's refusal names the
-  part written (`team.PartWritten`); judging records each slot it takes by event
-  (`proto.Window.Taken`), and teamsync enters the written part's in its flood window and
-  delivery budget (`commitWritten`), so the rest, judged again, is judged after them
-  (`TestAPartWrittenKeepsItsBudgetSlots`).
+  items the part left pending or delivered (`team.PartWritten`; a bounce written is judged
+  again, so it is not named); judging records each slot it takes by event (a judging window's
+  `proto.Window.Taken`), and teamsync enters the named items' slots in its flood window and
+  delivery budget (`commitWritten`), so the rest, judged again, is judged after them. Tests:
+  `TestAPartWrittenKeepsItsBudgetSlots`, `TestAPartWrittenKeepsItsFloodSlots`,
+  `TestAPartWrittenNamesOnlyTheItemsTheNextFetchSees`. The builder's page write calls the same
+  `commitWritten`; no test drives a partial write through the builder.
+- [x] ✅ **Review** (subagent-reports/261203-fix267c-correctness-review.md, 261203-fix267c-qa-review.md):
+  the part named its bounces, whose slots would be taken twice; the forge-check window, kept
+  for the member's life, grew a list of its slots; the flood branch had no test; the file-cap
+  comment and the changelog's upgrade notes. All fixed.
 - [x] ✅ **Residual 3**: a `recorded` receipt is deduped by the answer's event, in a new store
   list `recorded` (answer and ping ids; omitted when empty, 512 entries, the oldest dropped past
   them, pruned with its ping), so a second distinct on-time answer from one addressee is owed

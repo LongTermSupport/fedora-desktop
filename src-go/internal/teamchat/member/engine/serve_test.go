@@ -372,6 +372,33 @@ func TestABatchOfMoreHeldItemsThanTheQueueHoldsAdvances(t *testing.T) {
 	}
 }
 
+// The part a refused batch wrote names only what the batch's next fetch sees as taken (pending
+// or delivered), whose slots the judging keeps: a bounce written with it is judged again on that
+// fetch, and takes its slot again there, so naming it would book its slot twice.
+func TestAPartWrittenNamesOnlyTheItemsTheNextFetchSees(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	items := make([]team.Item, 0, 300)
+	for i := 2; i <= 301; i++ {
+		it := peerItem(ops, i, int64(i), "x")
+		it.Pending.NotBefore, it.Held = startWall+proto.DeliveryWindowMs, proto.ReasonBudget
+		items = append(items, it)
+	}
+	bounce := team.Bounce{ID: evID(1), Room: proto.PurposeMain, From: agent(ops, 2), Reason: proto.ReasonRate, SentMS: 1}
+	_, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s2", Items: items, Bounces: []team.Bounce{bounce}})
+	var part *team.PartWritten
+	if !errors.As(err, &part) {
+		t.Fatalf("a batch owing more than the queue holds: %v, want a part written", err)
+	}
+	if s := w.store(ops); len(s.Dropped) != 1 || s.Dropped[0].ID != evID(1) {
+		t.Fatalf("the bounce was not written with the part: %+v", s.Dropped)
+	}
+	if slices.Contains(part.IDs, evID(1)) || len(part.IDs) != 255 || part.IDs[0] != evID(2) {
+		t.Fatalf("the part named %d ids, from %s; want the 255 items pending, not the bounce", len(part.IDs), part.IDs[0])
+	}
+}
+
 func testNamer(ops paths.TeamID) namer {
 	server := paths.ServerName(ops)
 	return namer{server: server, verified: true, roster: proto.Roster{Members: map[string]proto.RosterMember{

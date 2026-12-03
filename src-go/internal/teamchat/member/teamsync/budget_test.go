@@ -200,6 +200,43 @@ func TestAPartWrittenKeepsItsBudgetSlots(t *testing.T) {
 	}
 }
 
+// The same for the receive flood window: carried items, which the budget never holds, past
+// recv_per_sender_minute in one answer, five written; the rest judged again hold the last to the
+// window's next free slot, after the written five's slots.
+func TestAPartWrittenKeepsItsFloodSlots(t *testing.T) {
+	w := newWorld(t)
+	tm := w.newTeam()
+	tm.judge = func(j proto.Judge, v proto.Value) proto.Verdict {
+		got := j.Judge(v)
+		if got.Outcome == proto.Deliver {
+			got.Kind, got.Carried = proto.KindNotice, true
+		}
+		return got
+	}
+	r, release := w.held(tm)
+	now := w.clk.WallMS()
+	failed := false
+	w.eng.setPersistErr(func(b team.Batch) error {
+		if !failed {
+			failed = true
+			return w.eng.writePart(b, 5)
+		}
+		return nil
+	})
+	w.peerTexts(int(w.roster.Limits.RecvPerSenderMinute) + 1)
+	release()
+	w.clk.Advance(r.wait(t))
+	var held []int64
+	for _, it := range w.batch().Items {
+		if it.Pending.NotBefore != 0 {
+			held = append(held, it.Pending.NotBefore)
+		}
+	}
+	if len(held) != 1 || held[0] != now+proto.ReceiveWindowMs {
+		t.Fatalf("the rest judged again held to %v; want one held to %d", held, now+proto.ReceiveWindowMs)
+	}
+}
+
 // 15b, 15c: HUMAN, TIMEOUT, the admin's and carried items are never held back; a member's
 // NOTICE and PING are, as PEER is.
 func TestBudgeted(t *testing.T) {

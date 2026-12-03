@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.402 — container 2.84.402
+
+- teamchat in the image fixes the review of 3.124.401: the part of a refused batch that was
+  written keeps the slots of only the items it left pending, not of the drops it wrote (those
+  are judged again, and would take their slot twice), and a limit window kept for the member's
+  life no longer grows a list of its slots.
+- Upgrading: an `ack` recorded before 3.124.401 and read again after a restart is told
+  `recorded` once more (a duplicate receipt, never a lost one). Going back below 3.124.401 can
+  leave a seat's store unreadable once it holds a recorded answer, as an older teamchat refuses
+  the new `recorded` list (the open question of issue #24).
+
 ## 3.124.401 — container 2.84.401
 
 - F44 (3.124.400 below) merged with the Plan 00267 residual fixes, whose own branch number

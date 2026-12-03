@@ -403,7 +403,7 @@ func TestStoreFullFitsTheFileCap(t *testing.T) {
 		t.Fatalf("the list caps sum to %d bytes, over the file cap of %d", bound, MaxStore)
 	}
 	// n3d-D1: the file cap is that sum rounded up to the next 256 KiB, no more; QX6 and Plan 00267's
-	// bookkeeping and sent list make it 19 x 256 KiB.
+	// bookkeeping, sent list and recorded answers make it 19 x 256 KiB.
 	const step = 256 << 10
 	if want := (bound + step - 1) / step * step; MaxStore != want || MaxStore != 19*step {
 		t.Fatalf("the file cap is %d, want the sum %d rounded up to %d (19 x 256 KiB)", MaxStore, bound, want)

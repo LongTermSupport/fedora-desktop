@@ -657,7 +657,7 @@ func (s *sess) commitJudged(j judged) {
 	t := s.t
 	t.flood = j.flood
 	t.budget = j.budget
-	t.flood.Taken, t.budget.Taken = nil, nil
+	t.flood.Taken, t.budget.Taken, t.flood.Journal, t.budget.Journal = nil, nil, false, false
 	t.budget.Prune(proto.DeliveryWindowMs, j.now)
 	for _, id := range j.unheard {
 		t.unheard.put(id, struct{}{})
@@ -1145,7 +1145,7 @@ func itemKind(k string) string {
 }
 
 func copyWindow(w proto.Window) proto.Window {
-	c := proto.Window{Times: make(map[string][]int64, len(w.Times))}
+	c := proto.Window{Times: make(map[string][]int64, len(w.Times)), Journal: true}
 	for k, v := range w.Times {
 		c.Times[k] = slices.Clone(v)
 	}

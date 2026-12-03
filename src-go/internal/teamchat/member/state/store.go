@@ -16,8 +16,9 @@ import (
 // MaxStore is the seat store's file cap (B 2.3.2): the list caps' sum, rounded up to the next
 // 256 KiB (n3d-D1), so a list cap always fires first. The sum is n3d's lists, about 3.0 MB, the
 // questions room's, about 1.1 MB (SPEC-n3f 12.6, QX6), and Plan 00267's receiver bookkeeping
-// (DESIGN C2, C6) and the sender's sent list (C5): 4 765 188 bytes as TestStoreFullFitsTheFileCap
-// counts them, so 19 x 256 KiB.
+// (DESIGN C2, C6), the sender's sent list (C5) and the recorded answers (finding F3): 4 979 908
+// bytes as TestStoreFullFitsTheFileCap counts them, so 19 x 256 KiB, with 828 bytes to spare. The
+// next list added moves the cap to 20 x 256 KiB.
 const MaxStore = 19 * 256 << 10
 
 // B 2.3.2's caps: entries per list, and bytes per entry as the store writes it (writtenSize).
