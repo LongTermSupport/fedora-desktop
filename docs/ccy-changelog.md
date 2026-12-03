@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.613 — container 2.84.580
+
+- #471's trusted-remote forms (3.124.610 to 3.124.612 below) with F44's 3.124.580 (image
+  2.84.580) in one launcher: everything both carried, nothing else changed.
+
 ## 3.124.612 — container 2.84.572
 
 - gitx no longer wraps the host's credential helpers in a gate: an https trusted remote is org/\*
@@ -36,6 +41,12 @@ Two version numbers move independently — see
   owner's three forms, org/\*, org/name\* and org/name (#471): org/name with or without .git and
   never org/name-other, org/name\* within one path segment; over https each host credential
   helper runs behind a gate that judges the request's host and path. The image is unchanged.
+
+## 3.124.580 — container 2.84.580
+
+- teamchat's Matrix client reads how long ago an account was last active (`last_active_ago`).
+  The status record's member rows gain an optional `last_active_ms`, so the lost-seat question
+  of `ccy-teams seats add` can say when a seat was last active (Plan 00269 decision 3.1-a).
 
 ## 3.124.572 — container 2.84.572
 

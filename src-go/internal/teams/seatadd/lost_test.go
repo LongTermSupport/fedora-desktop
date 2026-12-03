@@ -21,11 +21,11 @@ func thisPrefix(t *testing.T) proto.Prefix {
 }
 
 const listDoc = `{"v":1,"team":"alpha","prefix":"fedora-desktop+local.podman","members":[` +
-	`{"handle":"fedora-desktop.1+local.podman","state":"enrolled","enrolled_ms":1000,"last_login_ms":null},` +
-	`{"handle":"fedora-desktop.2+local.podman","state":"enrolled","enrolled_ms":2000,"last_login_ms":null},` +
-	`{"handle":"fedora-desktop.3+local.podman","state":"enrolled","enrolled_ms":3000,"last_login_ms":4000},` +
-	`{"handle":"fedora-desktop.4+local.podman","state":"parked","enrolled_ms":null,"last_login_ms":null},` +
-	`{"handle":"fedora-desktop.5+local.podman","state":"removed","enrolled_ms":null,"last_login_ms":null}]}`
+	`{"handle":"fedora-desktop.1+local.podman","state":"enrolled","enrolled_ms":1000,"last_active_ms":null},` +
+	`{"handle":"fedora-desktop.2+local.podman","state":"enrolled","enrolled_ms":2000,"last_active_ms":null},` +
+	`{"handle":"fedora-desktop.3+local.podman","state":"enrolled","enrolled_ms":3000,"last_active_ms":4000},` +
+	`{"handle":"fedora-desktop.4+local.podman","state":"parked","enrolled_ms":null,"last_active_ms":null},` +
+	`{"handle":"fedora-desktop.5+local.podman","state":"removed","enrolled_ms":null,"last_active_ms":null}]}`
 
 // otherPool gives another checkout on this machine a pool seat of team alpha.
 func (w *world) otherPool(name string) {
@@ -75,7 +75,7 @@ func TestLostHereIsOnlyAnEnrolledSeatNoPoolHolds(t *testing.T) {
 	if len(lost) != 1 || lost[0].Handle.String() != "fedora-desktop.3+local.podman" {
 		t.Fatalf("lost = %+v, want only seat 3", lost)
 	}
-	if lost[0].EnrolledMs == nil || *lost[0].EnrolledMs != 3000 || lost[0].LastLoginMs == nil || *lost[0].LastLoginMs != 4000 {
+	if lost[0].EnrolledMs == nil || *lost[0].EnrolledMs != 3000 || lost[0].LastActiveMs == nil || *lost[0].LastActiveMs != 4000 {
 		t.Fatalf("times = %+v", lost[0])
 	}
 }
@@ -94,8 +94,8 @@ func TestLostHereWithNoPool(t *testing.T) {
 	if strings.Join(got, ",") != "1,2,3" {
 		t.Fatalf("lost seats = %v", got)
 	}
-	if lost[0].LastLoginMs != nil {
-		t.Fatalf("a null last login must stay unknown, got %v", *lost[0].LastLoginMs)
+	if lost[0].LastActiveMs != nil {
+		t.Fatalf("a null last activity must stay unknown, got %v", *lost[0].LastActiveMs)
 	}
 }
 
@@ -107,8 +107,8 @@ func TestEnrolledListedRefusesAnotherAnswer(t *testing.T) {
 		"version":         `{"v":2,"team":"alpha","prefix":"fedora-desktop+local.podman","members":[]}`,
 		"another team":    `{"v":1,"team":"beta","prefix":"fedora-desktop+local.podman","members":[]}`,
 		"another prefix":  `{"v":1,"team":"alpha","prefix":"other+local.podman","members":[]}`,
-		"handle outside":  `{"v":1,"team":"alpha","prefix":"fedora-desktop+local.podman","members":[{"handle":"other.1+local.podman","state":"enrolled","enrolled_ms":1,"last_login_ms":null}]}`,
-		"handle unparsed": `{"v":1,"team":"alpha","prefix":"fedora-desktop+local.podman","members":[{"handle":"x","state":"enrolled","enrolled_ms":1,"last_login_ms":null}]}`,
+		"handle outside":  `{"v":1,"team":"alpha","prefix":"fedora-desktop+local.podman","members":[{"handle":"other.1+local.podman","state":"enrolled","enrolled_ms":1,"last_active_ms":null}]}`,
+		"handle unparsed": `{"v":1,"team":"alpha","prefix":"fedora-desktop+local.podman","members":[{"handle":"x","state":"enrolled","enrolled_ms":1,"last_active_ms":null}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := enrolledListed([]byte(doc), alpha(t), thisPrefix(t)); err == nil {

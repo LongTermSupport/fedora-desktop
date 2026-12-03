@@ -73,7 +73,7 @@
 # report), since fixed; a clean run there replaces it.
 00282-v1-agent-bus-removal
 
-# Plan 00266, #471 and Q14 (ccy 3.124.612), the owner's "org/* or org/name* or org/name" and
+# Plan 00266, #471 and Q14 (ccy 3.124.613), the owner's "org/* or org/name* or org/name" and
 # "1": play-git-configure-and-tools.yml now asserts each git_trusted_remotes entry is a forge
 # (https://host/, ssh://[user@]host[:port]/ or [user@]host:) then org/*, org/name* (ssh only)
 # or org/name (an older entry ending in / is read as org/*, no edit needed), and fails naming
@@ -84,6 +84,6 @@
 playbooks/imports/play-git-configure-and-tools.yml
 
 # The same change reaches the other gitx users: changed-plays is expected to pick up
-# play-claude-yolo.yml (the launcher's front, ccy 3.124.612; no image rebuild) and
+# play-claude-yolo.yml (the launcher's front, ccy 3.124.613; its image 2.84.580 is F44's) and
 # play-claude-code-consumer.yml where ccc is installed. Nothing to do afterwards.
 changed-plays
