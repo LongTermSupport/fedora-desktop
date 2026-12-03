@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.573 — container 2.84.573
+## 3.124.581 — container 2.84.581
 
 - A stat's error is read before a path is taken for absent, in 49 places of the Go tools (Plan 00266
   decision (b); the rule `project_stat_error_dropped` is now blocking). A path that could not be
@@ -30,6 +30,12 @@ Two version numbers move independently — see
   fresh, its seat is not freed, and `RepairLauncher` does not take the other launcher's); a kit
   whose `bin` became a file is rebuilt as before; a usage cache entry that could not be looked at
   is said so.
+
+## 3.124.580 — container 2.84.580
+
+- teamchat's Matrix client reads how long ago an account was last active (`last_active_ago`).
+  The status record's member rows gain an optional `last_active_ms`, so the lost-seat question
+  of `ccy-teams seats add` can say when a seat was last active (Plan 00269 decision 3.1-a).
 
 ## 3.124.572 — container 2.84.572
 

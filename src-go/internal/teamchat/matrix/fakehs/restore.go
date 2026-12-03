@@ -32,6 +32,7 @@ type database struct {
 	receipts    []Receipt
 	accountData map[accountDataKey]json.RawMessage
 	presence    map[string]string
+	activeMS    map[string]int64
 	pos         int
 }
 
@@ -132,14 +133,14 @@ func (s *Server) current() database {
 	return database{
 		users: s.users, devices: s.devices, tokens: s.tokens, rooms: s.rooms, roomOrder: s.roomOrder,
 		adminRoom: s.adminRoom, txns: s.txns, receipts: s.receipts, accountData: s.accountData,
-		presence: s.presence, pos: s.pos,
+		presence: s.presence, activeMS: s.activeMS, pos: s.pos,
 	}
 }
 
 func (s *Server) install(db database) {
 	s.users, s.devices, s.tokens, s.rooms, s.roomOrder = db.users, db.devices, db.tokens, db.rooms, db.roomOrder
 	s.adminRoom, s.txns, s.receipts, s.accountData = db.adminRoom, db.txns, db.receipts, db.accountData
-	s.presence, s.pos = db.presence, db.pos
+	s.presence, s.activeMS, s.pos = db.presence, db.activeMS, db.pos
 }
 
 // clone is a deep copy: nothing in it is shared with db.
@@ -154,6 +155,7 @@ func (db database) clone() database {
 		receipts:    slices.Clone(db.receipts),
 		accountData: make(map[accountDataKey]json.RawMessage, len(db.accountData)),
 		presence:    maps.Clone(db.presence),
+		activeMS:    maps.Clone(db.activeMS),
 		pos:         db.pos,
 	}
 	for id, u := range db.users {

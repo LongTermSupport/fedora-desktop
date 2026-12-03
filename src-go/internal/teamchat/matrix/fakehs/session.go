@@ -176,13 +176,20 @@ func (s *Server) Presence(userID string) string {
 }
 
 // getPresence is any account's presence as the specification answers it, 404 M_NOT_FOUND while
-// neither a sync nor PUT /presence has set it.
+// neither a sync nor PUT /presence has set it, with last_active_ago since the last of either
+// (the specification's field; that the pinned Tuwunel answers it is checked in tuwunel_test.go).
 func (s *Server) getPresence(_ *request, args []string) (any, error) {
 	value, found := s.presence[args[0]]
 	if !found {
 		return nil, notFound("Presence state for this user was not found")
 	}
-	return map[string]any{"presence": value}, nil
+	return map[string]any{"presence": value, "last_active_ago": max(0, s.nowMS()-s.activeMS[args[0]])}, nil
+}
+
+// setPresence records value as the account's presence, active now.
+func (s *Server) setPresence(userID, value string) {
+	s.presence[userID] = value
+	s.activeMS[userID] = s.nowMS()
 }
 
 // syncPresence applies a sync's set_presence. Host check HC-A1 recorded Tuwunel 1.9.4 marking
@@ -196,7 +203,7 @@ func (s *Server) syncPresence(r *request) error {
 	}
 	switch value {
 	case presenceOnline, presenceUnavailable, presenceOffline:
-		s.presence[r.userID] = value
+		s.setPresence(r.userID, value)
 	default:
 		return unmodelled("a sync's set_presence of %q", value)
 	}
@@ -216,7 +223,7 @@ func (s *Server) putPresence(r *request, args []string) (any, error) {
 	}
 	switch value {
 	case presenceOnline, presenceOffline, presenceUnavailable:
-		s.presence[r.userID] = value
+		s.setPresence(r.userID, value)
 		return map[string]any{}, nil
 	}
 	return nil, unmodelled("a presence of %v", r.body)
