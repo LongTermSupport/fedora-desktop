@@ -3,6 +3,7 @@ package fakehs
 import (
 	"net/url"
 	"testing"
+	"time"
 )
 
 const (
@@ -264,6 +265,28 @@ func TestSendAndRedactTransactionIDsAreApart(t *testing.T) {
 	replay := tm.call(tm.admin, "PUT", tm.roomPath("redact/"+q(sent)+"/same"), nil, map[string]any{})
 	if replay.status != 500 || tm.s.CheckModelled() == nil {
 		t.Fatalf("a replayed redact transaction ID answered %d, want 500 and unmodelled", replay.status)
+	}
+}
+
+// A presence read answers last_active_ago: the time since the account's last sync or presence
+// PUT, as Tuwunel keeps it; none before either.
+func TestPresenceAnswersLastActiveAgo(t *testing.T) {
+	now := fixedNow()
+	tm := newTeamWith(t, Options{Now: func() time.Time { return now }})
+	path := "/_matrix/client/v3/presence/" + q(tm.agent) + "/status"
+	if got := tm.call(tm.other, "GET", path, nil, nil); got.status != 404 {
+		t.Fatalf("before any presence answered %d", got.status)
+	}
+	tm.ok(tm.call(tm.agent, "GET", "/_matrix/client/v3/sync", url.Values{"timeout": {"0"}}, nil))
+	now = now.Add(90 * time.Second)
+	got := tm.ok(tm.call(tm.other, "GET", path, nil, nil))
+	if got["presence"] != "online" || got["last_active_ago"] != float64(90000) {
+		t.Fatalf("after a sync 90 s ago: %v", got)
+	}
+	tm.ok(tm.call(tm.agent, "PUT", path, nil, map[string]any{"presence": "offline"}))
+	now = now.Add(time.Second)
+	if got := tm.ok(tm.call(tm.other, "GET", path, nil, nil)); got["presence"] != "offline" || got["last_active_ago"] != float64(1000) {
+		t.Fatalf("after a PUT a second ago: %v", got)
 	}
 }
 

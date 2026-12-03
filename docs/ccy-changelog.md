@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.592 — container 2.84.592
+
+- Plan 00267 Task 8.1 (3.124.590 and 3.124.591 below) and F44's 3.124.580 (image 2.84.580) in
+  one image: everything both carried, nothing else changed.
+
 ## 3.124.591 — container 2.84.591
 
 - Review fixes to 3.124.590: the receipts read keeps its place only once the receipts were
@@ -35,6 +40,12 @@ Two version numbers move independently — see
   the reports room's size.
 - The `gap:` line names the coordinator's window read over the gap's times; a worker is told to
   ask the coordinator.
+
+## 3.124.580 — container 2.84.580
+
+- teamchat's Matrix client reads how long ago an account was last active (`last_active_ago`).
+  The status record's member rows gain an optional `last_active_ms`, so the lost-seat question
+  of `ccy-teams seats add` can say when a seat was last active (Plan 00269 decision 3.1-a).
 
 ## 3.124.572 — container 2.84.572
 

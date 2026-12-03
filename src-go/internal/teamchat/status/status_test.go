@@ -80,6 +80,28 @@ func TestAMemberRowCarriesItsDuty(t *testing.T) {
 	}
 }
 
+// A member row may carry when the member was last active (decision 3.1-a): ms since the epoch,
+// above zero, absent where the view read none.
+func TestAMemberRowCarriesItsLastActivity(t *testing.T) {
+	active := strings.Replace(example, `"role":"worker","state":"enrolled"`, `"role":"worker","state":"enrolled","last_active_ms":1799999000000`, 1)
+	rec, err := Decode([]byte(active), team)
+	if err != nil || rec.Members[1].LastActiveMS == nil || *rec.Members[1].LastActiveMS != 1799999000000 || rec.Members[0].LastActiveMS != nil {
+		t.Fatalf("last active: %+v, %v", rec.Members, err)
+	}
+	if out := string(mustEncode(t, rec)); strings.Count(out, `"last_active_ms":1799999000000`) != 1 || strings.Count(out, `"last_active_ms"`) != 1 {
+		t.Fatalf("encoded %s", out)
+	}
+	for name, bad := range map[string]string{
+		"zero":     strings.Replace(active, `"last_active_ms":1799999000000`, `"last_active_ms":0`, 1),
+		"negative": strings.Replace(active, `"last_active_ms":1799999000000`, `"last_active_ms":-1`, 1),
+		"null":     strings.Replace(active, `"last_active_ms":1799999000000`, `"last_active_ms":null`, 1),
+	} {
+		if _, err := Decode([]byte(bad), team); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s last active: %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
 func mustEncode(t *testing.T, r Record) []byte {
 	t.Helper()
 	out, err := r.Encode()
