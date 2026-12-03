@@ -82,7 +82,7 @@ Every verb prints JSON Lines on stdout, a record a line, kind first. In several 
 - `teamchat reply '<id>'`, `teamchat say --to <name>`, `teamchat ping <verb> <ref> --to <name>`
   and `teamchat report`: `sent`; its to names the recipients.
 - `teamchat ask-human`, `teamchat thread Q<n>`, `teamchat close Q<n>`, `teamchat retitle Q<n>`: `sent`
-  (2 for ask-human), then `question`.
+  (ask-human: 2 if its opener went), then `question`.
 - `teamchat questions`: `question`, and `unattached` for a human post no question holds and
   no agent answered.
 - `teamchat bump Q<n>`: `sent` and `question` per question bumped, `bump` per one skipped.
@@ -110,7 +110,7 @@ A failing verb's last stderr line is an error object: exit, code and the next st
 - **read** (exit 5): read the records it printed (team-failed) and carry on.
 - **tell a human** (exits 1, 21, 22, 69, 78): stop using teamchat for this and tell a human; start nothing.
 
-`teamchat help exit-codes` prints the table.
+`teamchat help exit-codes`: the table.
 
 ## 6. Reports, and the coordinator's questions
 
@@ -126,7 +126,7 @@ preference) and Options:. --for names the seats waiting on the answer, --re thei
 --check only judges the text.
 
 `teamchat thread Q<n>` posts in the question's thread, notifying the humans (--note: quietly);
-`teamchat close Q<n>` closes a question, `teamchat retitle Q<n>` retitles it from stdin,
+`teamchat close Q<n>` closes it, `teamchat retitle Q<n>` retitles it from stdin,
 `teamchat bump --waiting` reminds humans. `teamchat questions` lists open questions and
 unanswered human replies (--digest: the waiting, linked).
 

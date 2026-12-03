@@ -17,6 +17,18 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.613 — container 2.84.613
+
+- Review fixes to 3.124.612 below. `teamchat questions --digest` checks its thread openers and
+  its parts against the team's limits together before it posts anything: a refused digest posts
+  no opener, and an opener the send budget has no room for beside the digest is left for the
+  next run (its line says the thread opens shortly) instead of failing the digest. A question
+  whose opener `ask-human` queued is not given a second one; one whose opener was dropped is.
+- The coordinator skill says `teamchat thread Q<n>` marks a question waiting only once no human
+  post in its thread is unanswered, and that an answer posted outside the thread is answered with
+  `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
+  `sent` records.
+
 ## 3.124.612 — container 2.84.612
 
 - Merged with F44 3.124.603 (container 2.84.580, below), so one image carries both.

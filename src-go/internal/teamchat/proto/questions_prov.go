@@ -134,6 +134,13 @@ func (x *QuestionIndex) overlay(q IndexedQuestion) IndexedQuestion {
 	return q
 }
 
+// ThreadPlaced is whether an own post in question n's thread (an opener or any other) is placed
+// and its echo not folded yet: queued or in flight, it will put a post in the thread, so a fresh
+// opener would only repeat it.
+func (x *QuestionIndex) ThreadPlaced(n int64) bool {
+	return slices.ContainsFunc(x.prov, func(p provisional) bool { return !p.isQuestion && p.thread.N == n })
+}
+
 func (x *QuestionIndex) repliedProvisionally(post string) bool {
 	return slices.ContainsFunc(x.prov, func(p provisional) bool {
 		return !p.isQuestion && p.thread.N == 0 && p.thread.ReplyTo == post

@@ -129,6 +129,103 @@ func TestDigestOpensAnEmptyThreadAndLinksItsOpener(t *testing.T) {
 	}
 }
 
+// digestLineOf is the line of question name (e.g. "Q2") in body, "" for none.
+func digestLineOf(body, name string) string {
+	for l := range strings.SplitSeq(body, "\n") {
+		if strings.HasPrefix(l, digestEmoji+" "+name+" ") {
+			return l
+		}
+	}
+	return ""
+}
+
+// A question whose own opener is placed but not echoed yet (ask-human's, still queued or in
+// flight) is not opened a second time: the digest posts the report alone, and the question's
+// line says its thread opens shortly (issue #506 review 1).
+func TestDigestDoesNotOpenAThreadWhoseOpenerIsOnItsWay(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	s := w.newStore(ops)
+	unechoed := evID(qOwnEv + 150)
+	s.Outbox.QuestionsUnechoed = &unechoed
+	f := w.coordinatingOver(ops, s)
+	waitingQuestions(t, w, f, ops, 1)
+	countQuestion(t, f, ops, evID(qOwnEv+100), agent(ops, 1), w.clk.WallMS()-30_000)
+	f.q.mu.Lock()
+	err := f.q.idx.PlaceThread("txn-opener", agent(ops, 1), proto.PlacedThread{N: 2, ReplyTo: evID(qOwnEv + 100)})
+	f.q.mu.Unlock()
+	check(t, err)
+	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
+	if d.d.Error != nil || d.out.kinds() != "sent" || len(f.notices.sent()) != 1 {
+		t.Fatalf("--digest = %v, records %s, sends %d, want the report alone", d.d.Error, d.out.kinds(), len(f.notices.sent()))
+	}
+	if l := digestLineOf(sentContent(t, f, 0).Body, "Q2"); !strings.Contains(l, "opens shortly") {
+		t.Errorf("Q2's line = %q, want its thread opening shortly", l)
+	}
+}
+
+// An opener placed but no longer on its way (the sender dropped it: no `sending` entry, no post
+// awaiting its echo) does not hold its thread shut for the rest of the run: the digest opens it
+// (issue #506 review 2, F1).
+func TestDigestOpensAThreadWhoseOpenerWasDropped(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	f := w.coordinating(ops)
+	waitingQuestions(t, w, f, ops, 1)
+	countQuestion(t, f, ops, evID(qOwnEv+100), agent(ops, 1), w.clk.WallMS()-30_000)
+	f.q.mu.Lock()
+	err := f.q.idx.PlaceThread("txn-dropped", agent(ops, 1), proto.PlacedThread{N: 2, ReplyTo: evID(qOwnEv + 100)})
+	f.q.mu.Unlock()
+	check(t, err)
+	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
+	if d.d.Error != nil || d.out.kinds() != "sent,sent" || len(f.notices.sent()) != 2 {
+		t.Fatalf("--digest = %v, records %s, sends %d, want Q2's opener then the report", d.d.Error, d.out.kinds(), len(f.notices.sent()))
+	}
+	if l := digestLineOf(sentContent(t, f, 1).Body, "Q2"); !strings.Contains(l, "(<https://matrix.to/") {
+		t.Errorf("Q2's line = %q, want a link to its opener", l)
+	}
+}
+
+// The openers are checked with the digest before any is sent (issue #506 review 2): when the
+// send bucket holds the report alone, no opener is posted, the report is, and the empty
+// thread's line says it opens shortly.
+func TestDigestLeavesOutAnOpenerTheSendRateCannotTake(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	s := w.newStore(ops)
+	s.Outbox.Gate = state.Gate{Credit: 60_000, AtMS: w.clk.WallMS(), Recent: []state.GateKey{}}
+	f := w.coordinatingOver(ops, s)
+	waitingQuestions(t, w, f, ops, 1)
+	countQuestion(t, f, ops, evID(qOwnEv+100), agent(ops, 1), w.clk.WallMS()-30_000)
+	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
+	if d.d.Error != nil || d.out.kinds() != "sent" || len(f.notices.sent()) != 1 {
+		t.Fatalf("--digest = %v, records %s, sends %d, want the report alone", d.d.Error, d.out.kinds(), len(f.notices.sent()))
+	}
+	body := sentContent(t, f, 0).Body
+	if !strings.HasPrefix(body, "**Waiting on you") || !strings.Contains(digestLineOf(body, "Q2"), "opens shortly") {
+		t.Errorf("the send = %q, want the digest with Q2 opening shortly", body)
+	}
+}
+
+// A digest a limit refuses posts no opener either: the refusal leaves nothing posted.
+func TestDigestRefusedPostsNoOpener(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	now := w.clk.WallMS()
+	limit := proto.DefaultLimits().ReportPerHour
+	used := make([]int64, 0, limit)
+	for i := range limit {
+		used = append(used, now-(limit-i)*60_000)
+	}
+	f := w.coordinatingOver(ops, w.withReportTimes(ops, used...))
+	waitingQuestions(t, w, f, ops, 1)
+	countQuestion(t, f, ops, evID(qOwnEv+100), agent(ops, 1), now-30_000)
+	refusedCode(t, "a digest the hour cannot hold", w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil).d, exits.CodeReportRate)
+	if n := len(f.notices.sent()); n != 0 {
+		t.Errorf("a refused digest posted %d sends: %q", n, sentBodies(t, f))
+	}
+}
+
 // threadFold folds agent 1's post p in its question's thread as event id, posted at ts.
 func threadFold(t *testing.T, f *fakeTeam, ops paths.TeamID, p proto.ThreadPost, id string, ts int64) {
 	t.Helper()

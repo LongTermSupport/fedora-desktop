@@ -26,8 +26,8 @@ func (e PostEntry) eventID() string { return e.ID }
 // AgentPost is one agent event the index has folded by event ID (QX6's second list, OW5 (b)):
 // an agent's thread post in question Q, which A 10.4 rule 2 attaches a reply to, or, with Q 0,
 // a redacted event whose number a question may have held (a slot). Each is remembered so that
-// the event fed again applies once: a thread post answers its question's unanswered posts up to its reply and
-// may close it, and a slot widens Next().
+// the event fed again applies once: a thread post answers its question's unanswered posts up to
+// its reply and may close it, and a slot widens Next().
 type AgentPost struct {
 	ID string `json:"id"`
 	Q  int64  `json:"q"`
