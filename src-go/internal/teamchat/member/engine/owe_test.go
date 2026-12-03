@@ -386,20 +386,25 @@ func TestARedactedItemIsBounced(t *testing.T) {
 // A recorded receipt once posted is not owed again when its ack is read a second time, as a
 // restarted link re-reads from its floor: the ping holds the addressee's answer on disk.
 func TestARecordedReceiptIsNotOwedAgainAfterARestart(t *testing.T) {
-	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
 	p := outPing(1, startWall, agent(ops, 2))
-	w.heldWith(ops, w.pingStore(ops, p))
 	ack := ans(p, agent(ops, 2), 50, startWall+1000)
 	ack.Verb = proto.VerbAck
-	w.persistBatch(team.Batch{Team: ops, Answered: []team.Answer{ack}})
-	s := w.store(ops)
-	checkOwed(t, s, owedLine(50, agent(ops, 2), proto.ReceiptRecorded, ""))
+	var s state.Store
+	t.Run("first run", func(t *testing.T) {
+		w := newWorld(t, state.DeliverySocket)
+		w.heldWith(ops, w.pingStore(ops, p))
+		w.persistBatch(team.Batch{Team: ops, Answered: []team.Answer{ack}})
+		s = w.store(ops)
+		checkOwed(t, s, owedLine(50, agent(ops, 2), proto.ReceiptRecorded, ""))
+	})
 	s.Owed = []state.Owed{} // posted: the owed sender removed it (OwedSent)
-	again := newWorld(t, state.DeliverySocket)
-	again.heldWith(ops, s)
-	again.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Answered: []team.Answer{ack}})
-	checkOwed(t, again.store(ops))
+	t.Run("restarted", func(t *testing.T) {
+		again := newWorld(t, state.DeliverySocket)
+		again.heldWith(ops, s)
+		again.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Answered: []team.Answer{ack}})
+		checkOwed(t, again.store(ops))
+	})
 }
 
 // A redaction spares an item the session has seen, as it spares one awaiting proof: one handed
