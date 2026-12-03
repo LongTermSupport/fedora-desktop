@@ -184,10 +184,35 @@ func TestPastThePageBoundIsAGap(t *testing.T) {
 	if !b.Gap || b.Counts.Gaps != 1 {
 		t.Errorf("gap %v, counts %+v", b.Gap, b.Counts)
 	}
+	// Plan 00267 Task 8.1: a first sync with no floor has no time the gap starts at, so the gap
+	// carries none (TestTheGapSpan holds the span when there is one).
+	if b.GapSinceMS != 0 || b.GapUntilMS != 0 {
+		t.Errorf("the gap's times are %d to %d with no floor, want none", b.GapSinceMS, b.GapUntilMS)
+	}
 	for _, id := range itemIDs(b) {
 		if id == first {
 			t.Error("the event past the gap was delivered")
 		}
+	}
+}
+
+// Plan 00267 Task 8.1: a gap's span runs from main's floor to the oldest event read (now with
+// none read), and is unknown (both 0) when the floor has no time, since a window read needs a
+// positive --since.
+func TestTheGapSpan(t *testing.T) {
+	w := newWorld(t)
+	s := &sess{t: w.newTeam(), c: w.client(me)}
+	oldest := json.RawMessage(`{"event_id":"$a","origin_server_ts":5000}`)
+	s.floor = state.Floor{MS: 3000}
+	if since, until := s.gapSpan([]json.RawMessage{oldest}); since != 3000 || until != 5000 {
+		t.Errorf("span %d to %d, want 3000 to 5000", since, until)
+	}
+	if since, until := s.gapSpan(nil); since != 3000 || until != w.clk.WallMS() {
+		t.Errorf("span with no event %d to %d, want 3000 to now", since, until)
+	}
+	s.floor = state.Floor{}
+	if since, until := s.gapSpan([]json.RawMessage{oldest}); since != 0 || until != 0 {
+		t.Errorf("span with no floor %d to %d, want none", since, until)
 	}
 }
 
@@ -199,7 +224,9 @@ func TestAFillReadsPastAnEmptyPage(t *testing.T) {
 	s := &sess{t: w.newTeam(), c: w.client(me)}
 	w.emptyPageFirst(w.ids.Main)
 	never := func([]json.RawMessage) bool { return false }
-	got, gap, err := s.fill(t.Context(), w.ids.Main, "999999", "", never)
+	// Read from the live end: from the empty page's own token, the page would not move
+	// (matrix.ErrPageStuck).
+	got, gap, err := s.fill(t.Context(), w.ids.Main, "", "", never)
 	check(t, err)
 	if gap || len(got) != w.roomEvents(w.ids.Main) {
 		t.Errorf("filled %d events (gap %v), want main's %d with no gap", len(got), gap, w.roomEvents(w.ids.Main))
@@ -221,8 +248,8 @@ func TestALimitedAnswerIsFilledToSince(t *testing.T) {
 		b := w.batch()
 		got := itemIDs(b)
 		switch {
-		case small && (!b.Gap || len(got) != 0):
-			t.Errorf("small pages: gap %v, items %v", b.Gap, got)
+		case small && (!b.Gap || len(got) != 0 || b.GapSinceMS > b.GapUntilMS):
+			t.Errorf("small pages: gap %v (%d to %d), items %v", b.Gap, b.GapSinceMS, b.GapUntilMS, got)
 		case !small && (b.Gap || len(got) != 1 || got[0] != first):
 			t.Errorf("items %v, gap %v", got, b.Gap)
 		}

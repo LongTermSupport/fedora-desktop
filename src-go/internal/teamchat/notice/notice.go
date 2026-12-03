@@ -148,34 +148,34 @@ func goodbye(ctx context.Context, c Client, n Notice) (bool, error) {
 }
 
 // LatestOwn reads main backwards, at most MaxPages of PageSize, for the subject's latest own
-// lifecycle notice since n.SinceMS: its event, and whether there is one. A read that reaches the
-// cap before an event older than n.SinceMS is ErrPageCap (Plan 00265 R94), never "none".
+// lifecycle notice since n.SinceMS: its event, and whether there is one. The read asks the
+// server for the subject's own messages only (a `senders` and `types` filter, Plan 00267 Task
+// 8.1), so other members' traffic does not count against the cap; a server that ignores the
+// filter gives every event, which the scan passes over. A read that reaches the cap before an
+// event older than n.SinceMS is ErrPageCap (Plan 00265 R94), never "none".
 func LatestOwn(ctx context.Context, c Client, n Notice) (string, bool, error) {
 	self := proto.UserID(n.Handle, n.Server)
-	req := matrix.MessagesRequest{Dir: matrix.Backward, Limit: PageSize}
-	read := 0
-	for range MaxPages {
-		page, err := c.Messages(ctx, n.MainRoom, req)
-		if err != nil {
-			return "", false, err
-		}
-		read += len(page.Chunk)
+	req := matrix.MessagesRequest{Dir: matrix.Backward, Limit: PageSize, Types: []string{proto.MessageType}, Senders: []string{self}}
+	var latest string
+	found := false
+	_, err := matrix.ReadPages(ctx, c, n.MainRoom, req, MaxPages, func(page matrix.MessagesPage) (bool, error) {
 		for _, raw := range page.Chunk {
 			ev, ok := lifecycle(raw)
 			switch {
 			case !ok:
 			case ev.ts < n.SinceMS:
-				return "", false, nil
+				return true, nil
 			case ev.sender == self && ev.subject == self:
-				return ev.event, true, nil
+				latest, found = ev.event, true
+				return true, nil
 			}
 		}
-		if page.End == "" {
-			return "", false, nil
-		}
-		req.From = page.End
+		return false, nil
+	})
+	if capped, ok := errors.AsType[*matrix.PageCapError](err); ok {
+		return "", false, fmt.Errorf("%w of %d pages of %d events: %d events read, every one at or after %d ms", ErrPageCap, MaxPages, PageSize, capped.Events, n.SinceMS)
 	}
-	return "", false, fmt.Errorf("%w of %d pages of %d events: %d events read, every one at or after %d ms", ErrPageCap, MaxPages, PageSize, read, n.SinceMS)
+	return latest, found, err
 }
 
 // event is a room event as the scan reads it; event and subject are set only for a lifecycle
