@@ -224,8 +224,7 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     (`seat.KeeperOf`, a lock probe): the session is shown as the holder only while its lock is
     held and ccy's tmux lists it; a leftover holding with a live same-named session is
     `(ended)`, a stopped one `(stopped)`, a lock held off ccy's tmux `(not on ccy's tmux)`, a
-    broken holding `(holding unreadable)`, one seat held in two checkouts `(held in more than
-    one checkout)` with both sessions in WHERE; "-" for no holder or an LXC seat; the seat store
+    broken holding `(holding unreadable)`, one seat held in two checkouts `(held in more than one checkout)` with both sessions in WHERE; "-" for no holder or an LXC seat; the seat store
     is read once a pass and an unreadable one is said once. RESTORE is the holder's record word.
     Its menu has Attach, restore on or off (`ToggleRestore` on the holder's record) and Remove /
     Remove and park (`session remove <session> <team> [--park]`, as the session menu); a
@@ -277,6 +276,19 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   - Owner decision D4 (below) gates the coordinator change on a v2 team, which is a declaration
     edit this task's writer would make: until decided it stays a named refusal.
   - Acceptance: each wizard writes a valid declaration and the play applies it.
+  - Finding: `tc/declare/hostvars` (`teamchat/declare/hostvars`) only reads; no writer of
+    `teamchat_teams` or `teamchat_lxc_members` exists yet, so sub-tasks (b) to (e) each need one.
+  - Built (a), `ccy-teams apply <team>` over a v2 team (`teams/v2decl`): read only, runs nothing.
+    A team is v2 when `teamchat_teams` names it or its status record says origin v2 (`--all` and
+    a v1 team stay with the v1 apply; a team on both systems and an undeclared team with a v2
+    record are refused by name). The verdict compares name, enrolled people, coordinator handle
+    and the count of LXC members with the record, flags a record past its expiry, says which
+    declared settings the record does not hold (port, server name, description, networks, trust,
+    colour; only the play applies them) and names the play to run and the approval
+    (`teamchat_approve_teams`) as a separate step it never writes. Proven by fakes; what a real
+    status record holds is unchecked.
+  - Remaining: (b) edit settings, (c) create and rename, (d) lxc-add, (e) remove (guided
+    take-down), all needing the declaration writer; the task stays open.
 - [ ] ⬜ **Task 2.7** \[Port 15, 17, 18\]: lift the production restore refusal after host checks
   H-C5 and H-C15; build `teamchat-admin status` and `check` (Plan 00246 Task 8.10 keeps
   `declare check`).

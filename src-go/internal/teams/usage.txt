@@ -143,6 +143,9 @@ Usage:
                                    matches its declaration. --all never takes a team
                                    down: a team declared absent, or built but no longer
                                    declared, needs your decision (ccy-teams remove)
+                                   A v2 team (teamchat_teams) is only read: it prints
+                                   what a play run of play-teamchat.yml would change
+                                   against the status record, and runs nothing
   ccy-teams remove <team>          take a team down, on a terminal only: it says what is
                                    lost, offers a backup first, and keeps the team's data
                                    unless you choose to delete it and type its name; once

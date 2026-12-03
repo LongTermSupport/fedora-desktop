@@ -145,7 +145,13 @@ launch does not start.
    `apply --all` (Update every team on a team row's menu in the picker, which also offers it when it opens), runs
    `play-agent-bus.yml` for those teams and checks the result. Neither ever takes a team
    down or deletes data: a team declared `absent`, or running but no longer declared,
-   says "decide" and is left alone. A full run of `play-agent-bus.yml` (the main playbook)
+   says "decide" and is left alone. For a teamchat (v2) team `ccy-teams apply <team>` runs
+   nothing: it reads the team's `teamchat_teams` entry against its status record and prints
+   what a run of `play-teamchat.yml` would change (a person to add, a coordinator, an LXC
+   member, a team to take down), and says which declared settings the record does not hold
+   (port, networks, trust) so they are not compared. You run the play as you run the
+   repository's plays; who approves a declaration change (`teamchat_approve_teams`) is a
+   separate step it never writes. A full run of `play-agent-bus.yml` (the main playbook)
    does apply an `absent` entry, as declared.
    Every ccy-teams change that runs a play (apply, Save and apply, a description, create,
    lxc-add, remove) first takes the host's play lock, the one every play run shares. If another

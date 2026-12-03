@@ -669,3 +669,19 @@ func TestACredentialThatCannotBeDroppedFailsTheRun(t *testing.T) {
 		t.Fatalf("stderr %q", h.ErrOut.String())
 	}
 }
+
+func TestApplyOfADeclaredV2TeamPrintsTheVerdictAndRunsNothing(t *testing.T) {
+	h := newHarness(t)
+	h.WriteHostVars(t, "teamchat_address: 192.0.2.10\nteamchat_teams:\n  - team: gamma\n    state: absent\n")
+	if code := h.app.Run([]string{"apply", "gamma"}); code != term.ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, h.ErrOut.String())
+	}
+	if !strings.Contains(h.Out.String(), "declared absent") || !strings.Contains(h.Out.String(), "play-teamchat.yml") {
+		t.Fatalf("stdout %q", h.Out.String())
+	}
+	for _, c := range h.Fake.Calls() {
+		if strings.Contains(c.Name, "play") || strings.Contains(c.Name, "ansible") {
+			t.Fatalf("apply ran %s", c.Name)
+		}
+	}
+}

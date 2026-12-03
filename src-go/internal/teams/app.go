@@ -31,11 +31,14 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	teamdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
@@ -68,6 +71,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/shutdown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamchatlaunch"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2decl"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/winddown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -79,14 +83,16 @@ var usage string
 type App struct {
 	*host.Host
 
-	Board  *board.Collector
-	Ops    *ops.Ops
-	Login  *login.Login
-	Seats  *seats.Seats
-	Create *create.Wizard
-	Lxc    *lxcadd.Adder
-	Find   *find.Find
-	Choose *choose.Choose
+	Board *board.Collector
+	Ops   *ops.Ops
+	// V2Apply is apply over a v2 team: the verdict, read only.
+	V2Apply *v2decl.Apply
+	Login   *login.Login
+	Seats   *seats.Seats
+	Create  *create.Wizard
+	Lxc     *lxcadd.Adder
+	Find    *find.Find
+	Choose  *choose.Choose
 	// Chooser is choose-teams.
 	Chooser *chooser.Chooser
 	Picker  *picker.Picker
@@ -216,7 +222,8 @@ func Wire(h *host.Host) *App {
 	// restart finds a running session through the same lookup as session list and add (R51).
 	again.Lookup = session.Lookup()
 	return &App{
-		Host: h, Board: b, Ops: o, Login: l, Seats: s, Create: c, Lxc: x, Find: find.New(h), Choose: pick,
+		V2Apply: newV2Apply(h),
+		Host:    h, Board: b, Ops: o, Login: l, Seats: s, Create: c, Lxc: x, Find: find.New(h), Choose: pick,
 		Chooser: chosen,
 		Picker:  list, Shutdown: down, Restart: again, WindDown: calm, Membership: membershipInit, ContainerName: containername.New(h), GoCache: gocache.New(h),
 		Session: session,
@@ -346,6 +353,9 @@ func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.Exit
 	case "lxc-add":
 		return a.inCheckout(func() term.ExitCode { return a.Lxc.Run(ctx, rest) })
 	case "apply":
+		if code, handled := a.V2Apply.Run(ctx, rest); handled {
+			return code
+		}
 		return a.Ops.Apply(ctx, rest)
 	case "remove":
 		return a.Ops.Remove(ctx, rest)
@@ -556,3 +566,21 @@ func newSweep(h *host.Host) *seatsweep.Cmd {
 
 // nowMS is the wall clock in milliseconds, the production clock of the commands that stamp records.
 func nowMS() int64 { return time.Now().UnixMilli() }
+
+// newV2Apply is `ccy-teams apply` over a v2 team: the host_vars' declaration, the team's status
+// record, and whether the team is also a declared v1 team.
+func newV2Apply(h *host.Host) *v2decl.Apply {
+	return &v2decl.Apply{
+		Stdout: h.Stdout, Stderr: h.Stderr,
+		Declaration: func() (teamdeclare.Declaration, error) { return v2decl.Load(h.HostVars) },
+		Status:      system.StatusRecord,
+		V1Declared: func(ctx context.Context, team string) (bool, error) {
+			teams, err := h.Declare.Declared(ctx)
+			if err != nil {
+				return false, err
+			}
+			return slices.ContainsFunc(teams, func(t declare.Team) bool { return t.Name == team }), nil
+		},
+		Now: time.Now,
+	}
+}
