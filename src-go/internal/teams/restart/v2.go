@@ -2,7 +2,6 @@ package restart
 
 import (
 	"context"
-	"os"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
@@ -85,8 +84,8 @@ func (r *Restart) prepareV2(j *job) {
 		j.done(resultFailed, "its session record could not be read: "+err.Error())
 		return
 	}
-	if info, err := os.Stat(j.rec.Dir); err != nil || !info.IsDir() {
-		j.done(resultFailed, "its folder no longer exists: "+j.rec.Dir)
+	if why := folderRefusal(j.rec.Dir); why != "" {
+		j.done(resultFailed, why)
 		return
 	}
 	// The launcher is the fixed table's for the record's prefix, never the recorded path, and a

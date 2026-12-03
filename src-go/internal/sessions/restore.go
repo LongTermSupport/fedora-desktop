@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,14 +36,17 @@ const endOfOptions = "--"
 // The words a record that cannot be restored is reported by: the manifest's detail for a
 // not-started entry, and what `restore --check` prints after UNRESTORABLE.
 const (
-	whyDirectoryGone    = "directory-gone"
-	whyNoConversation   = "no-conversation"
-	whyNoComposeAnswer  = "no-compose-answer"
-	whyArgumentsUnknown = "arguments-unworkable"
-	whyStartFailed      = "start-failed"
-	whyRecordUnreadable = "record-unreadable"
-	whyLauncherUnknown  = "launcher-unknown"
-	whyArgumentsRefused = "arguments-refused"
+	whyDirectoryGone = "directory-gone"
+	// whyDirectoryUnreadable is a record's directory that could not be looked at: not the same
+	// as gone, and not a reason to remove the record.
+	whyDirectoryUnreadable = "directory-unreadable"
+	whyNoConversation      = "no-conversation"
+	whyNoComposeAnswer     = "no-compose-answer"
+	whyArgumentsUnknown    = "arguments-unworkable"
+	whyStartFailed         = "start-failed"
+	whyRecordUnreadable    = "record-unreadable"
+	whyLauncherUnknown     = "launcher-unknown"
+	whyArgumentsRefused    = "arguments-refused"
 	// whyClaudeConfigUnapproved is a host cc record whose checkout's claude configuration no
 	// person approved (claudeConfigRefusal).
 	whyClaudeConfigUnapproved = "claude-config-unapproved"
@@ -170,7 +174,12 @@ type restorePlan struct {
 // with arguments that can be worked out). `restore`, `restore --check` and `declare` all ask
 // this, so the check cannot pass a record the restore would refuse.
 func (a *App) planRestore(rec registry.Record, file string) restorePlan {
-	if info, statErr := os.Stat(rec.Dir); statErr != nil || !info.IsDir() {
+	info, statErr := os.Stat(rec.Dir)
+	if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+		return restorePlan{why: whyDirectoryUnreadable, sentence: "its directory could not be looked at: " + statErr.Error() +
+			keptAt(file)}
+	}
+	if statErr != nil || !info.IsDir() {
 		return restorePlan{why: whyDirectoryGone, sentence: "its directory no longer exists: " + rec.Dir +
 			keptAtAdvising(file, "; remove it if the project is gone")}
 	}
@@ -701,6 +710,9 @@ func teamsValue(args []string) string {
 // Its contents are never read into this process.
 func (a *App) passphraseProblem(file string) string {
 	info, err := os.Stat(file)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "the SSH key passphrase file for session restore could not be looked at: " + err.Error() + ". " + unlockFileFix
+	}
 	if err != nil || !info.Mode().IsRegular() {
 		return "the SSH key passphrase file for session restore is missing: " + file + ". " + unlockFileFix
 	}

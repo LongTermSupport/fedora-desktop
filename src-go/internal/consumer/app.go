@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -265,6 +266,15 @@ func (r *run) failf(format string, args ...any) error {
 
 // --- preflight: who, where, which Fedora ---
 
+// lookFailure is ": <reason>" for a stat that failed for a reason other than the path being
+// absent, else nothing, so a refusal says when a path could not be looked at.
+func lookFailure(err error) string {
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	return ": " + err.Error()
+}
+
 func (r *run) preflight(ctx context.Context) error {
 	if r.env.UID() == 0 {
 		return r.failf("Run this as your normal user, not as root")
@@ -274,7 +284,7 @@ func (r *run) preflight(ctx context.Context) error {
 	}
 	root := r.env.Getenv(rootEnv)
 	if fi, err := os.Stat(root); root == "" || !filepath.IsAbs(root) || err != nil || !fi.IsDir() {
-		r.bad(fmt.Sprintf("%s is not this checkout's directory ('%s')", rootEnv, root))
+		r.bad(fmt.Sprintf("%s is not this checkout's directory ('%s')%s", rootEnv, root, lookFailure(err)))
 		r.plain("   Run ./run.bash --consumer, which sets it")
 		return errReported
 	}

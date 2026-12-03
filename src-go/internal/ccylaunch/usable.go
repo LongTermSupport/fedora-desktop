@@ -203,7 +203,7 @@ func usedUp(label, pct, reset string, now time.Time) (UsedUpLimit, bool) {
 // cachedRow is the cache's figures for the name, read with its launch file, however old.
 func (r *usageReport) cachedRow(n usageName) usageRow {
 	row := usageRow{status: "unavailable"}
-	lines, why := r.entry(n.name)
+	lines, _, why := r.entry(n.name)
 	switch {
 	case why != "":
 		row.reason = why

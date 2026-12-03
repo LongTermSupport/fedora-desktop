@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -42,6 +43,9 @@ func (g *gate) eslintConfig() string {
 // playbook installs it, so a missing one is exit 2 with the one-time setup.
 func (g *gate) requireEslint(ctx context.Context) error {
 	info, err := os.Stat(g.eslintBin())
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("eslint dev tooling for %s/ cannot be looked at: %w", extensionsDir, err)
+	}
 	if err != nil || info.IsDir() {
 		return fmt.Errorf("eslint dev tooling for %s/ is not set up: %s is missing.\n"+
 			"  It needs node deps no playbook installs (dev-only, needed to check the extensions' JavaScript).\n"+

@@ -132,16 +132,24 @@ func parseLabEnv(path string, body []byte) (map[string]string, error) {
 	return out, nil
 }
 
-func readable(path string) bool {
+// readable is whether path is a regular file that can be opened.
+func readable(path string) bool { return readableErr(path) == nil }
+
+// readableErr is why path is not a regular file that can be opened, nil when it is. An absent path
+// wraps fs.ErrNotExist; a path that could not be looked at is its own error, so the two differ.
+func readableErr(path string) error {
 	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return false
+	if err != nil {
+		return fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", path)
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return false
+		return fmt.Errorf("cannot open %s: %w", path, err)
 	}
-	return f.Close() == nil
+	return f.Close()
 }
 
 func isDir(path string) bool {

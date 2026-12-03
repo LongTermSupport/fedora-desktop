@@ -68,11 +68,15 @@ func (c *cli) exifDate(ctx context.Context, path, class string) string {
 	return ""
 }
 
-// sizeText is a file's size in bytes, or "?" when it cannot be read.
+// sizeText is a file's size in bytes, or "?" when it is gone, or "? (reason)" when it cannot be
+// looked at.
 func sizeText(path string) string {
 	info, err := os.Stat(path)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return "?"
+	}
+	if err != nil {
+		return "? (" + err.Error() + ")"
 	}
 	return strconv.FormatInt(info.Size(), 10)
 }

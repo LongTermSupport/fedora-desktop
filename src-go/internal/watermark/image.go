@@ -26,6 +26,9 @@ var extensions = []string{".jpg", ".jpeg", ".png"}
 // content is read here, not by file(1)).
 func checkImage(path string) error {
 	info, err := os.Stat(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fail(exitUsage, "cannot look at %s: %v", path, err)
+	}
 	if err != nil || !info.Mode().IsRegular() {
 		return fail(exitUsage, "no such file: %s", path)
 	}

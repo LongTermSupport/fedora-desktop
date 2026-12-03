@@ -46,7 +46,11 @@ type fakeRecorder struct {
 
 func (f *fakeRecorder) Start(_ context.Context, path string, _ io.Writer) Recording {
 	f.started++
-	if !f.k.silent {
+	if f.k.linkLoop {
+		if err := os.Symlink(path, path); err != nil {
+			f.k.t.Error(err)
+		}
+	} else if !f.k.silent {
 		if err := os.WriteFile(path, []byte("RIFF-stub-audio"), 0o600); err != nil {
 			f.k.t.Error(err)
 		}
@@ -74,6 +78,7 @@ type kit struct {
 	alive              map[int]bool
 	free               uint64
 	silent             bool
+	linkLoop           bool // the recorder leaves a symlink to itself where the audio belongs
 	recorderEndsAtOnce bool
 
 	signals chan os.Signal

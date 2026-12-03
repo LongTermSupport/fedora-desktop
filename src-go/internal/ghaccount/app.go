@@ -249,10 +249,19 @@ func detail(out string, err error) string {
 
 // --- where things are (E4) and the preflight (E5, E6) ---
 
+// lookFailure is ": <reason>" for a stat that failed for a reason other than the path being
+// absent, else nothing, so a refusal says when a path could not be looked at.
+func lookFailure(err error) string {
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	return ": " + err.Error()
+}
+
 func (r *run) locate() error {
 	root := r.env.Getenv("GH_ACCOUNT_SETUP_ROOT")
 	if fi, err := os.Stat(root); root == "" || !filepath.IsAbs(root) || err != nil || !fi.IsDir() {
-		r.badf(r.err, "GH_ACCOUNT_SETUP_ROOT is not this checkout's directory ('%s')", root)
+		r.badf(r.err, "GH_ACCOUNT_SETUP_ROOT is not this checkout's directory ('%s')%s", root, lookFailure(err))
 		r.advicef(r.err, "Run scripts/gh-account-setup.bash, which builds this command and sets it")
 		return errReported
 	}
@@ -452,7 +461,11 @@ func (r *run) decryptPassphrase(ctx context.Context) error {
 		}
 		given = abs
 		if _, err := os.Stat(given); err != nil {
-			r.badf(r.err, "Vault password file not found: %s", given)
+			if errors.Is(err, fs.ErrNotExist) {
+				r.badf(r.err, "Vault password file not found: %s", given)
+			} else {
+				r.badf(r.err, "Vault password file cannot be looked at: %s: %v", given, err)
+			}
 			return errVaultFileMissing
 		}
 		cmd.Env = append(cmd.Env, "ANSIBLE_VAULT_PASSWORD_FILE="+given)
@@ -635,7 +648,11 @@ func (r *run) setupAccount(ctx context.Context, a account) error {
 func (r *run) browserHelper() (string, error) {
 	inRepo := filepath.Join(r.root, "files/usr/local/bin/gh-print-auth-url")
 	for _, path := range []string{r.env.SystemBrowserHelper, inRepo} {
-		if fi, err := os.Stat(path); err != nil || fi.IsDir() {
+		fi, err := os.Stat(path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", r.failf("The browser helper %s cannot be looked at: %v", path, err)
+		}
+		if err != nil || fi.IsDir() {
 			continue
 		}
 		if strings.ContainsAny(path, "\"\\$`") {
@@ -787,6 +804,9 @@ func (r *run) ensureKey(ctx context.Context, a account) (string, error) {
 	case err == nil:
 		r.okf(r.err, "SSH key exists: github_%s", a.alias)
 		if _, err = os.Stat(pub); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				return "", r.failf("Cannot read %s: %v", pub, err)
+			}
 			r.badf(r.err, "The SSH key %s has no public key %s", key, pub)
 			r.advicef(r.err, "Recreate it: ssh-keygen -y -f %s > %s", key, pub)
 			return "", errReported
@@ -999,7 +1019,11 @@ func (r *run) checkAccount(ctx context.Context, a account) bool {
 	}
 	key := r.keyPath(a)
 	if _, err := os.Stat(key); err != nil {
-		issue("SSH key: missing (~/.ssh/github_%s)", a.alias)
+		if errors.Is(err, fs.ErrNotExist) {
+			issue("SSH key: missing (~/.ssh/github_%s)", a.alias)
+		} else {
+			issue("SSH key: cannot be looked at (~/.ssh/github_%s): %v", a.alias, err)
+		}
 	} else {
 		r.okf(r.out, "SSH key: exists")
 	}

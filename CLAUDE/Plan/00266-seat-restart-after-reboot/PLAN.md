@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.540, container 2.84.540, merged with F44 673a26fdb; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8 and two coordinator questions under B.4; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.541, container 2.84.540, merged with F44 673a26fdb; the stat-error sweep follows at ccy 3.124.560, container 2.84.560; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8 and two coordinator questions under B.4; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -190,12 +190,16 @@ Each defect goes by Defence Before Fix.
     both call (`internal/teams/seatdecl`), so it frees the seat of a record a restore refuses as
     `seat-not-declared` or `seat-wrong-kind`, and keeps it when the seats cannot be judged; a
     pool seat name that is no seat handle is an error, no longer skipped.
-  - [ ] ⬜ `transcript.For` reads any stat error as "not there", so `RepairLauncher` can take an
+  - [x] ✅ `transcript.For` read any stat error as "not there", so `RepairLauncher` could take an
     unreadable transcript for an absent one. Class "a stat's error dropped and taken for
-    absence": rule `project_stat_error_dropped` is written (red on its fixture, green after) and
-    stays committed unregistered (49 findings across both modules). **Decided** (the
-    coordinator, option b): a separate worker sweeps all 49 findings, registers the rule and fixes
-    `transcript.For` after this branch lands; not this plan's work.
+    absence": rule `project_stat_error_dropped` (red on its fixture, green after). **Decided**
+    (the coordinator, option b): a separate worker sweeps all 49 findings, registers the rule and
+    fixes `transcript.For` after this branch lands. Done on `ci/266-stat-sweep` (ccy 3.124.560,
+    container 2.84.560): all 49 findings fixed test first (five groups, reports
+    `subagent-reports/261203-stat-sweep-A.md` to `-E.md`), the rule registered and blocking, 0
+    findings in both modules, `transcript.For` fails on a transcript it cannot read. Not changed,
+    for the owner: see the sweep's journal entry (the `isRegular` and `isDir` helpers in
+    `ftpcamera/sort.go` the rule does not flag; two stats only a race reaches have no test).
   - [x] ✅ Merged with Plan 00265's issue 444 (F44 6bbab2fb8, ccy 3.124.518, container
     2.84.518), which built the same record: one record (`"launcher":"cc"` plus the directory cc
     ran in; a `"kind":"cc"` record is still read), one writer, one reader (`ForSeatsIn`).

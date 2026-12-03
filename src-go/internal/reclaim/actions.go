@@ -2,7 +2,9 @@ package reclaim
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -386,9 +388,13 @@ func (r *run) trash(ctx context.Context) bool {
 	return true
 }
 
-// isLink says, and is true, when p is a symbolic link: a clear does not follow one (B13).
+// isLink says, and is true, when p is a symbolic link (a clear does not follow one, B13) or cannot be looked at.
 func (r *run) isLink(p, name string) bool {
 	info, err := os.Lstat(p)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		r.errLine("  " + name + " could not be looked at: " + err.Error())
+		return true
+	}
 	if err != nil || info.Mode()&os.ModeSymlink == 0 {
 		return false
 	}

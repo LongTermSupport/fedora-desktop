@@ -3,6 +3,8 @@ package vmtest
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"regexp"
 	"strings"
@@ -78,8 +80,11 @@ func (c *cli) hostOnlyPreflight(l *lab, id string, cr credentials) error {
 // secretFileOK is a readable, non-empty regular file only its owner can read (E30, B7).
 func secretFileOK(path string) error {
 	info, err := os.Stat(path)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return failf("secret file %s is not readable", path)
+	}
+	if err != nil {
+		return failf("secret file %s cannot be looked at: %v", path, err)
 	}
 	if !info.Mode().IsRegular() {
 		return failf("secret file %s is not a regular file", path)
@@ -145,6 +150,9 @@ func (c *cli) scrub(ctx context.Context, l *lab, cr credentials, runDir, transcr
 	}
 	for _, artefact := range []string{transcript, console} {
 		if _, err := os.Stat(artefact); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				return failf("%s cannot be looked at: %v; the run's artefacts cannot be checked for residue", artefact, err)
+			}
 			if artefact == transcript {
 				return failf("the transcript %s is missing; the run's artefacts cannot be checked for residue", transcript)
 			}

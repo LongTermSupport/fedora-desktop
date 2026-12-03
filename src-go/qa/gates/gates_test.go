@@ -1,10 +1,12 @@
 package gates
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -150,6 +152,27 @@ func TestCheckScriptsNamesTheGateWhoseScriptIsGone(t *testing.T) {
 	}
 	if err := CheckScripts(root, gs); err != nil {
 		t.Fatalf("every script exists now: %v", err)
+	}
+}
+
+// A script that cannot be looked at (a symlink loop) is a failure that says so and keeps its
+// cause, not a script that is gone.
+func TestCheckScriptsKeepsTheCauseOfAScriptThatCannotBeLookedAt(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "scripts"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	loop := filepath.Join(root, "scripts", "test-x.bash")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	gs, err := Load(writeTable(t, "gate\tx\tscripts/test-x.bash\ttext\tcount\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = CheckScripts(root, gs)
+	if err == nil || !errors.Is(err, syscall.ELOOP) || strings.Contains(err.Error(), "which is not a file") {
+		t.Fatalf("got %v", err)
 	}
 }
 

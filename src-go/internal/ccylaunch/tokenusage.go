@@ -250,7 +250,7 @@ func (r *usageReport) checkFetch() string {
 		if why := r.readToken(n); why != "" {
 			return why
 		}
-		if _, why := r.entry(n.name); why != "" {
+		if _, _, why := r.entry(n.name); why != "" {
 			return why
 		}
 	}
@@ -300,25 +300,26 @@ func (r *usageReport) entryPath(name string) string {
 	return filepath.Join(r.cacheDir, name+".result")
 }
 
-// entry is the cache entry of name split into lines (nil when there is none), or why the
-// bash could read it otherwise: not a regular file, or a byte outside printable ASCII.
-func (r *usageReport) entry(name string) ([]string, string) {
+// entry is the cache entry of name split into lines and its file info (both nil when there is
+// none), or why the bash could read it otherwise: not a regular file, or a byte outside
+// printable ASCII.
+func (r *usageReport) entry(name string) ([]string, os.FileInfo, string) {
 	path := r.entryPath(name)
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ""
+		return nil, nil, ""
 	}
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, "a usage cache entry is not a regular file: " + name
+		return nil, nil, "a usage cache entry is not a regular file: " + name
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, "a usage cache entry cannot be read: " + name
+		return nil, nil, "a usage cache entry cannot be read: " + name
 	}
 	if !cacheText(raw) {
-		return nil, "a usage cache entry is not printable ASCII: " + name
+		return nil, nil, "a usage cache entry is not printable ASCII: " + name
 	}
-	return strings.Split(string(raw), "\n"), ""
+	return strings.Split(string(raw), "\n"), info, ""
 }
 
 // line is the i'th line, "" past the end, as ${entry[i]:-}.
@@ -359,13 +360,9 @@ const (
 
 // fresh reports whether name's entry was read with this very file within the TTL.
 func (r *usageReport) fresh(n usageName, now time.Time) bool {
-	lines, why := r.entry(n.name)
+	lines, info, why := r.entry(n.name)
 	// A failed read (000) is never fresh: the next read asks again rather than repeat it.
 	if why != "" || line(lines, 0) != n.file || line(lines, 1) == usageNoResponse {
-		return false
-	}
-	info, err := os.Stat(r.entryPath(n.name))
-	if err != nil {
 		return false
 	}
 	age := now.Unix() - r.f.clock().ModTime(info).Unix()
@@ -575,9 +572,8 @@ func (r *usageReport) row(n usageName) usageRow {
 		}
 		return row
 	}
-	lines, why := r.entry(n.name)
-	info, err := os.Stat(r.entryPath(n.name))
-	if why != "" || err != nil || line(lines, 0) != n.file {
+	lines, info, why := r.entry(n.name)
+	if why != "" || line(lines, 0) != n.file {
 		row.reason = "no figures were fetched for this token file"
 		return row
 	}

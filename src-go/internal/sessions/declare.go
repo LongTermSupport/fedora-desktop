@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -220,7 +221,11 @@ func sameRecord(x, y registry.Record) bool {
 // records (registry.ReplayArgs), and the compose answer --compose start or skip gives, as the
 // launcher records it. A launch the restore never starts (--no-restore, opencode) is refused.
 func declaredRecord(req declareRequest) (registry.Record, error) {
-	if info, err := os.Stat(req.dir); err != nil || !info.IsDir() {
+	info, err := os.Stat(req.dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return registry.Record{}, fmt.Errorf("%s could not be looked at, so no session can start in it: %w", req.dir, err)
+	}
+	if err != nil || !info.IsDir() {
 		return registry.Record{}, fmt.Errorf("%s is not a directory, so no session can start in it", req.dir)
 	}
 	own := req.launch

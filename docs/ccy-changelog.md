@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.560 — container 2.84.560
+
+- A stat's error is read before a path is taken for absent, in 49 places of the Go tools (Plan 00266
+  decision (b); the rule `project_stat_error_dropped` is now blocking). A path that could not be
+  looked at is no longer "not there": `transcript.For` no longer lets `RepairLauncher` take an
+  unreadable transcript for an absent one, a restore of a session whose directory could not be
+  looked at is refused as `directory-unreadable` (not `directory-gone`), and a failure to look
+  at a file is said where it used to be read as a missing one or skipped.
+
 ## 3.124.540 — container 2.84.540
 
 - Plan 00266 Phase B (3.124.518 and 3.124.519 below) and F44's 3.124.520 (image 2.84.520) in one

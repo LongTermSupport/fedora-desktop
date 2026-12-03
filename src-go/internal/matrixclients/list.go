@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -231,13 +232,26 @@ const (
 // Accepted is config.accepted_clients: the app ids the record under home accepts, when it is a
 // regular file of uid's that no one else can read or write, in a real directory of uid's, and
 // reads as a consent record; nil when there is no such record. A record that accepts no client
-// is an empty, non-nil list.
-func (l List) Accepted(home string, uid int) []string {
+// is an empty, non-nil list. The error is only a record directory that could not be looked at: an
+// absent one, or one that is not a record as pingbus reads it, is nil without an error.
+func (l List) Accepted(home string, uid int) ([]string, error) {
 	dir := filepath.Join(home, AcceptedDir)
 	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || !ownedBy(info, uid) {
-		return nil
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
+	if err != nil {
+		return nil, fmt.Errorf("the consent record directory cannot be looked at: %w", err)
+	}
+	if !info.IsDir() || !ownedBy(info, uid) {
+		return nil, nil
+	}
+	return l.acceptedIn(dir, uid), nil
+}
+
+// acceptedIn is the app ids the record file in dir accepts; nil when it is not a record as pingbus
+// reads it, whatever the reason (a link, another's file, too open, unreadable, not a consent record).
+func (l List) acceptedIn(dir string, uid int) []string {
 	f, err := os.OpenFile(filepath.Clean(filepath.Join(dir, AcceptedFile)), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return nil

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,6 +55,9 @@ func isAlnum(c byte) bool {
 // by name wins.
 func Newest(dir string) (string, error) {
 	info, err := os.Stat(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("could not look at the transcript directory %s: %w", dir, err)
+	}
 	if err != nil || !info.IsDir() {
 		return "", fmt.Errorf("there is no transcript directory %s", dir)
 	}
@@ -69,7 +73,13 @@ func Newest(dir string) (string, error) {
 			continue
 		}
 		fi, statErr := os.Stat(filepath.Join(dir, name))
-		if statErr != nil || !fi.Mode().IsRegular() {
+		if statErr != nil {
+			if errors.Is(statErr, fs.ErrNotExist) {
+				continue // removed since the directory was listed
+			}
+			return "", fmt.Errorf("could not look at the transcript %s: %w", filepath.Join(dir, name), statErr)
+		}
+		if !fi.Mode().IsRegular() {
 			continue
 		}
 		if newest == "" || fi.ModTime().After(newestTime) {
@@ -93,7 +103,11 @@ func For(dir, id string) (string, error) {
 		return "", fmt.Errorf("the resumed conversation id '%s' is not a conversation id", id)
 	}
 	path := dir + "/" + id + ".jsonl"
-	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() {
+	fi, err := os.Stat(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("could not look at the resumed conversation %s: %w", path, err)
+	}
+	if err != nil || !fi.Mode().IsRegular() {
 		return "", fmt.Errorf("the resumed conversation %s is not there", path)
 	}
 	return path, nil

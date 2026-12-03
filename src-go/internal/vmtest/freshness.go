@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -68,8 +69,11 @@ func recipeDigest(l *lab, kind, profile string) (string, error) {
 	}
 	for _, f := range files {
 		info, err := os.Stat(f)
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			return "", failf("no %s; deploy the lab first", f)
+		}
+		if err != nil {
+			return "", failf("%s cannot be looked at: %v", f, err)
 		}
 		if !info.Mode().IsRegular() {
 			return "", failf("%s is not a regular file; deploy the lab again", f)

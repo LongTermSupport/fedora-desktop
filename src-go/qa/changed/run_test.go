@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 
@@ -436,6 +437,23 @@ func TestPreflightKnowsEveryToolAChecksNeeds(t *testing.T) {
 	}
 }
 
+func TestPreflightEslintThatCannotBeLookedAtIsReportedWithItsCause(t *testing.T) {
+	var stderr strings.Builder
+	s := &session{env: Env{LookPath: func(string) error { return nil }, Stderr: &stderr}, root: t.TempDir(), plan: &plan{checks: map[string]*checkPlan{}}}
+	s.plan.add("eslint", "extensions/a/x.js", "extensions")
+	bin := filepath.Join(s.root, "extensions", "node_modules", ".bin", "eslint")
+	if err := os.MkdirAll(filepath.Dir(bin), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bin, bin); err != nil {
+		t.Fatal(err)
+	}
+	err := s.preflight()
+	if err == nil || !errors.Is(err, syscall.ELOOP) || strings.Contains(stderr.String(), "is not set up") || !strings.Contains(stderr.String(), "cannot be looked at") {
+		t.Fatalf("%v %q", err, stderr.String())
+	}
+}
+
 func TestPreflightEslintIsAPathUnderExtensions(t *testing.T) {
 	var stderr strings.Builder
 	s := &session{env: Env{LookPath: func(string) error { return nil }, Stderr: &stderr}, root: t.TempDir(), plan: &plan{checks: map[string]*checkPlan{}}}
@@ -583,6 +601,21 @@ func TestMainRefusesBadInputWithExitTwo(t *testing.T) {
 		if !strings.Contains(w.errOut.String(), c.want) {
 			t.Errorf("%s: stderr %q", name, w.errOut.String())
 		}
+	}
+}
+
+// A root that cannot be looked at (a symlink loop) is refused with its cause, not as a root that
+// is not a directory.
+func TestARootThatCannotBeLookedAtIsExitTwoWithItsCause(t *testing.T) {
+	w := newRunWorld(t)
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	code := w.main("--scripts", w.scripts, "--root", loop)
+	got := w.errOut.String()
+	if code != ExitCannotRun || !strings.Contains(got, "cannot be looked at") || !strings.Contains(got, "too many levels of symbolic links") || strings.Contains(got, "is not a directory") {
+		t.Fatalf("exit %d, stderr %q", code, got)
 	}
 }
 

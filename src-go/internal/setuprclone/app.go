@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -215,10 +216,19 @@ func here(crumbs ...string) ui.Heading { return ui.Here(append([]string{tool}, c
 
 // --- where things are (E2) and the preflight (E4-E7) ---
 
+// lookFailure is ": <reason>" for a stat that failed for a reason other than the path being
+// absent, else nothing, so a refusal says when a path could not be looked at.
+func lookFailure(err error) string {
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	return ": " + err.Error()
+}
+
 func (r *run) locate() error {
 	root := r.env.Getenv("SETUP_RCLONE_ROOT")
 	if fi, err := os.Stat(root); root == "" || !filepath.IsAbs(root) || err != nil || !fi.IsDir() {
-		r.bad(fmt.Sprintf("SETUP_RCLONE_ROOT is not this checkout's directory ('%s')", root))
+		r.bad(fmt.Sprintf("SETUP_RCLONE_ROOT is not this checkout's directory ('%s')%s", root, lookFailure(err)))
 		r.plain("   Run scripts/setup-rclone.bash, which builds this command and sets it")
 		return errReported
 	}

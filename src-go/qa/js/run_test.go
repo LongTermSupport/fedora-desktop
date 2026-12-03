@@ -104,6 +104,23 @@ func TestEslintNotInstalledIsExitTwoBeforeAnythingIsChecked(t *testing.T) {
 	}
 }
 
+// J4: an ESLint that cannot be looked at (a symlink loop) is reported with its cause, not as
+// one that is not set up.
+func TestEslintThatCannotBeLookedAtIsExitTwoWithItsCause(t *testing.T) {
+	w := newWorld(t, map[string]string{"extensions/node_modules/.bin/eslint": ""})
+	if err := os.MkdirAll(filepath.Dir(w.eslintPath()), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(w.eslintPath(), w.eslintPath()); err != nil {
+		t.Fatal(err)
+	}
+	got := w.main()
+	cannotRun(t, w, got, "ERROR:", "cannot be looked at", "too many levels of symbolic links")
+	if strings.Contains(got.stderr, "is not set up") {
+		t.Fatalf("taken for a missing ESLint:\n%s", got.stderr)
+	}
+}
+
 func TestEslintOfAnotherMajorIsExitTwo(t *testing.T) {
 	for _, version := range []string{"v9.1.0\n", "v7.32.0\n", "banana\n", ""} {
 		w := newWorld(t, nil)

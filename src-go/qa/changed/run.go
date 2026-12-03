@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,12 +92,16 @@ func newSession(env Env, opts options) (*session, error) {
 		return nil, errors.New("no umask control is wired into this command")
 	}
 	root, scripts := resolvePaths(opts, env.Getenv, env.Cwd)
-	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+	info, err := os.Stat(root)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("root %s cannot be looked at: %w", root, err)
+	}
+	if err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("root %s is not a directory", root)
 	}
 	// Absolute, because commands run in other directories (the semgrep mirror, extensions/) and
 	// are handed paths built from these.
-	root, err := filepath.Abs(root)
+	root, err = filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("cannot resolve root %s: %w", root, err)
 	}
@@ -281,7 +286,12 @@ const executableBits = 0o111
 
 func (s *session) preflightEslint(cp *checkPlan) error {
 	bin := filepath.Join(s.root, cp.rel, "node_modules", ".bin", "eslint")
-	if info, err := os.Stat(bin); err != nil || info.Mode()&executableBits == 0 {
+	info, err := os.Stat(bin)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.errf("ERROR: eslint for %s/ cannot be looked at: %v\n", cp.rel, err)
+		return fmt.Errorf("eslint for %s/ cannot be looked at: %w", cp.rel, err)
+	}
+	if err != nil || info.Mode()&executableBits == 0 {
 		s.errf("ERROR: eslint for %s/ is not set up (cd %s && npm ci).\n", cp.rel, cp.rel)
 		return errors.New("eslint is not set up")
 	}

@@ -320,6 +320,16 @@ func TestDeclareRefusesADirectoryTheRestoreCouldNotStartIn(t *testing.T) {
 	}
 }
 
+func TestDeclareSaysADirectoryItCouldNotLookAtIsNotAbsent(t *testing.T) {
+	h := newHarness(t)
+	declareHost(h)
+	exitCodeIs(t, h.run("declare", "--fresh-if-no-conversation", loopAt(t, h, "loop")), 1, h)
+	contains(t, "cause", h.stderr(), "could not be looked at")
+	if strings.Contains(h.stderr(), "is not a directory") {
+		t.Fatalf("a directory that could not be looked at is not a non-directory: %s", h.stderr())
+	}
+}
+
 func TestDeclareUsageMistakes(t *testing.T) {
 	h := newHarness(t)
 	dir := declareHost(h)

@@ -224,6 +224,9 @@ func (s *Store) SetRestore(name string, restore bool) error {
 		return err
 	}
 	if _, statErr := os.Stat(filepath.Join(s.dir, name)); statErr != nil {
+		if !errors.Is(statErr, os.ErrNotExist) {
+			return fmt.Errorf("could not look at session %s's record while changing it; nothing was written: %w", name, statErr)
+		}
 		return fmt.Errorf("session %s ended while its record was being changed; nothing was written: %w", name, ErrNoRecord)
 	}
 	rec.Restore = restore

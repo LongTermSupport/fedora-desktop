@@ -25,8 +25,16 @@ func tempKit(t *testing.T) paths.Kit {
 // requireWhole fails unless every part of the kit is at k, of its kind.
 func requireWhole(t *testing.T, k paths.Kit) {
 	t.Helper()
-	if missing := Missing(k); len(missing) > 0 {
-		t.Fatalf("the kit at %s lacks %v", k, missing)
+	if missing, err := Missing(k); err != nil || len(missing) > 0 {
+		t.Fatalf("the kit at %s lacks %v (%v)", k, missing, err)
+	}
+}
+
+// requireNotWhole fails unless Missing names a part of the kit at k, cut at half.
+func requireNotWhole(t *testing.T, k paths.Kit, half string) {
+	t.Helper()
+	if missing, err := Missing(k); err != nil || len(missing) == 0 {
+		t.Fatalf("%q: a kit with a part cut is reported whole (%v)", half, err)
 	}
 }
 
@@ -207,9 +215,7 @@ func TestPlaceReplacesAKitThatIsNotWhole(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if missing := Missing(k); len(missing) == 0 {
-			t.Fatalf("%q: a kit with a part cut is reported whole", half)
-		}
+		requireNotWhole(t, k, half)
 		placed, err := Place(k, strings.NewReader("new"))
 		if err != nil || !placed {
 			t.Fatalf("%q: placed %v, %v", half, placed, err)
@@ -234,7 +240,23 @@ func TestMissingNamesAPartOfTheWrongKind(t *testing.T) {
 	if err := os.Symlink("/dev/null", settings); err != nil {
 		t.Fatal(err)
 	}
-	if missing := Missing(k); !slices.Equal(missing, []string{"settings.json"}) {
-		t.Errorf("missing %v, want the linked settings", missing)
+	if missing, err := Missing(k); err != nil || !slices.Equal(missing, []string{"settings.json"}) {
+		t.Errorf("missing %v (%v), want the linked settings", missing, err)
+	}
+}
+
+// A kit whose parts cannot be looked at is an error, never a kit with every part missing, and
+// Place leaves it as it is.
+func TestMissingSaysAKitItCannotLookAt(t *testing.T) {
+	k := tempKit(t)
+	if err := os.Symlink(k.String(), k.String()); err != nil {
+		t.Fatal(err)
+	}
+	missing, err := Missing(k)
+	if err == nil || !strings.Contains(err.Error(), "too many levels of symbolic links") {
+		t.Fatalf("missing %v, err %v: the failure to look was not said", missing, err)
+	}
+	if _, err := Place(k, strings.NewReader("bin")); err == nil {
+		t.Fatal("Place went on over a kit it could not look at")
 	}
 }

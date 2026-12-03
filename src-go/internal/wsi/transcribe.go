@@ -3,8 +3,10 @@ package wsi
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,6 +19,11 @@ import (
 func (r *run) checkRecording(ctx context.Context) error {
 	r.log.debug("Recording complete: " + r.wav)
 	info, err := os.Stat(r.wav)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		r.logError(ctx, fmt.Sprintf("Recording file cannot be looked at: %s: %v", r.wav, err))
+		r.panel.notifyState(ctx, stateError, "Recording failed", "")
+		return errFailed
+	}
 	if err != nil || info.Size() == 0 {
 		r.logError(ctx, "Recording file empty or missing: "+r.wav)
 		r.panel.notifyState(ctx, stateError, "Recording failed", "")

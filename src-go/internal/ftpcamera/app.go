@@ -434,7 +434,12 @@ func (c *cli) pass() term.ExitCode {
 		return c.fail("REPO_PATH not set in %s", c.env.ConfigPath)
 	}
 	vault := repo + "/vault.bash"
-	if info, err := os.Stat(vault); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+	info, err := os.Stat(vault)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		c.err.f("ERROR: %s cannot be looked at: %v\n", vault, err)
+		return term.ExitFailure
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 		c.err.f("ERROR: %s not found or not executable\n", vault)
 		c.err.f("  Repo may have moved — re-run play-ftp-camera.yml from current location\n")
 		return term.ExitFailure
