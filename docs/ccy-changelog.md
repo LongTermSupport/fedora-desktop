@@ -17,6 +17,18 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.631 — container 2.84.613
+
+- Merged with F44 3.124.630 (container 2.84.592, below), so one image carries both.
+- Review fixes to 3.124.612 below. `teamchat questions --digest` checks its thread openers and
+  its parts against the team's limits together before it posts anything: a refused digest posts
+  no opener, and an opener the send budget has no room for beside the digest is left for the
+  next run (its line says the thread opens shortly) instead of failing the digest. A question
+  whose opener `ask-human` queued is not given a second one; one whose opener was dropped is.
+- The coordinator skill says `teamchat thread Q<n>` marks a question waiting only once no human
+  post in its thread is unanswered, and that an answer posted outside the thread is answered with
+  `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
+  `sent` records.
 ## 3.124.630 — container 2.84.592
 
 - F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's
@@ -57,6 +69,33 @@ Two version numbers move independently — see
 - gitx applies the host's own credential-helper resets itself, so one entry never empties the
   logins of another entry of its organisation.
 - Built on F44's 3.124.603 (image 2.84.580); the image is unchanged.
+
+## 3.124.612 — container 2.84.612
+
+- Merged with F44 3.124.603 (container 2.84.580, below), so one image carries both.
+- A human's answer to a question is never hidden from `teamchat questions`' unanswered posts by
+  an agent post that could not have read it. An agent post in a question's thread now answers
+  only the post it replies to and those before it: a thread opener queued while the human
+  answered, or any post sent late, leaves the answer unanswered and does not mark the question
+  waiting. The coordinator's own posts not yet echoed follow the same rule.
+- `teamchat questions --digest` never links a question's root: a waiting question whose thread
+  holds no post yet (asked before 3.124.610, or whose opener was refused) gets its quiet opener
+  first, with its own `sent` record, and its line links to that opener.
+
+## 3.124.611 — container 2.84.611
+
+- Review fixes to 3.124.610 below: a refused thread opener no longer fails `ask-human`, whose
+  question is already posted (a retry would ask it twice); it exits 0 with one `sent`. The
+  opener's text no longer assumes the question has options.
+
+## 3.124.610 — container 2.84.610
+
+- teamchat's `ask-human` posts a first, quiet post in each question's thread as soon as the
+  question is posted, so the thread exists from the start, and `teamchat questions --digest`
+  links each question to the newest post in its thread (its root only while the thread is
+  empty). Lightning opens the thread view only for a link to a post inside a thread; a link to
+  the question itself scrolls to the message (issue 506). The coordinator and member skills say
+  so: `ask-human` now prints a second `sent` record, its thread's opener.
 
 ## 3.124.603 — container 2.84.580
 

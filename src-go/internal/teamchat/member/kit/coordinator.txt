@@ -126,9 +126,10 @@ means and what to do next.
   question or message id, or the terminal and the time when they said it there), and the work that
   delivers it, or "not tracked yet", which is then your open work.
 
-- **`teamchat thread Q<n>` is for what waits on the humans:** it tells every human and marks the
-  question as waiting on them, so `teamchat bump --waiting` will remind them of it. An update
-  that needs no answer is `teamchat thread Q<n> --note`.
+- **`teamchat thread Q<n>` is for what waits on the humans:** it tells every human, and marks it
+  waiting (`teamchat bump --waiting` reminds them) once no human post in its thread is unanswered;
+  answer one posted outside the thread with `teamchat reply '<id>'`. An update that needs no
+  answer is `teamchat thread Q<n> --note`.
 
 - **"Open a thread for X"** means one numbered question in the questions room, not a repository
   plan. Write it in the form `teamchat ask-human --skeleton` prints, with these two lines:
@@ -182,17 +183,15 @@ each in one tap and keep on top of many threads.
   drop items to make it fit.
 - **Links**: `teamchat permalink '<id>'` prints the link (its `url`) of a message delivered to
   you, pending or dropped, a say or ping you sent, or a question you coordinate. Build any other
-  as `https://matrix.to/#/<room id>/<event id>?via=<server name>`: `teamchat status` gives each
-  room's `room_id` and `server`; the event id is the message's `id` (a question's in
-  `teamchat questions`, a message's in its delivery), in the room it is in. Never ask a human to
-  copy a link. Write ids as Matrix gives them, percent-encoding any character but letters, digits
-  and `-._~!$&'()*+,;=:@`.
+  as `https://matrix.to/#/<room id>/<event id>?via=<server name>`, with `room_id` and `server`
+  from `teamchat status` and the message's `id`. A link opens a thread only if it names a post
+  inside it, never the question (`teamchat questions --digest` links one). Never ask a human to
+  copy a link. Percent-encode any id byte but letters, digits and `-._~!$&'()*+,;=:@`.
 - **Truth**: every line is checked, or labelled unchecked (section 7). The state you report is the
   one `teamchat questions`, the commit or the file shows now, not the one you remember.
 
-`teamchat questions --digest` posts the questions waiting on the humans: each line links to its
-question's thread, and a long digest goes as numbered parts. A digest of anything
-else (findings, work in progress) is written by hand as above.
+`teamchat questions --digest` posts the questions waiting on the humans, each linked into its
+thread, in numbered parts when long. Any other digest is written by hand as above.
 
 ## 5. When to ask the human, and when not
 

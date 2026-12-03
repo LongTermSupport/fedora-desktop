@@ -30,6 +30,12 @@ digest in half (Plan 00271 review, finding 1).
 admitsAll runs each part's Admit in order over a copy of the store, the same check each send
 makes, so a part any limit would refuse refuses the whole before anything is spent or posted.
 
+It also flags, in a function that makes that whole check, a send or questions post (a call of
+(*Engine).send or (*Engine).qpost, or of a one-level wrapper of either) made before the first
+check: it spends the budget the check then judges the parts against, so the check's refusal
+says nothing was posted when something was (questions --digest posted its thread openers before
+its check, issue #506 review).
+
 Not flagged: a send in no loop; a loop the check precedes in its function; a call two levels
 above send (serve's request loop dispatches one verb per turn, each its own send). Known limit:
 a wrapper two levels deep in a loop is not seen, and the rule asks that the check precede the
@@ -40,6 +46,8 @@ them in order.`,
 	Run:        perPass(runMultipartSendUnchecked),
 	ResultType: noResultType,
 }
+
+const spentBeforeCheckMsg = "a send or questions post spent before the whole check (project_multipart_send_unchecked): it uses the budget the check then judges the parts against; make the check first"
 
 const multipartSendMsg = "a send in a loop with no whole check before it (project_multipart_send_unchecked): a limit can refuse a later part after earlier ones posted; call admitsAll with every part first"
 
@@ -59,11 +67,42 @@ func runMultipartSendUnchecked(pass *analysis.Pass) {
 		}
 	}
 	senders := wrappersOf(pass, decls, "send")
+	posters := wrappersOf(pass, decls, "qpost")
 	checkers := wrappersOf(pass, decls, "admitsAll")
 	isSend := func(c *types.Func) bool { return isEngineNamed(c, "send") || senders[c] }
+	isSpend := func(c *types.Func) bool { return isSend(c) || isEngineNamed(c, "qpost") || posters[c] }
 	isCheck := func(c *types.Func) bool { return isEngineNamed(c, "admitsAll") || checkers[c] }
 	for _, fd := range decls {
 		judgeMultipartLoops(pass, fd, isSend, isCheck)
+		judgeSpentBeforeCheck(pass, fd, isSpend, isCheck)
+	}
+}
+
+// judgeSpentBeforeCheck reports, in a function that makes a whole check, each send or questions
+// post (or a one-level wrapper of either) made before its first check: it spends the budget
+// the check then judges the parts against (issue #506 review, the digest's thread openers).
+func judgeSpentBeforeCheck(pass *analysis.Pass, fd *ast.FuncDecl, isSpend, isCheck func(*types.Func) bool) {
+	first := token.NoPos
+	var spends []*ast.CallExpr
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		fn := calledFunc(pass, call)
+		switch {
+		case fn == nil:
+		case isCheck(fn) && (first == token.NoPos || call.Pos() < first):
+			first = call.Pos()
+		case isSpend(fn):
+			spends = append(spends, call)
+		}
+		return true
+	})
+	for _, call := range spends {
+		if first != token.NoPos && call.Pos() < first {
+			pass.Reportf(call.Pos(), "%s", spentBeforeCheckMsg)
+		}
 	}
 }
 

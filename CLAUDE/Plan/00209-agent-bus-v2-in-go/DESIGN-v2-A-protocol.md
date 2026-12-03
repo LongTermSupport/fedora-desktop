@@ -1597,8 +1597,11 @@ by the first rule that holds (00211 section 8.3):
 5. otherwise unattached: delivered with `question: none`, and the coordinator decides.
 
 A question's state is `closed` once a valid closing post exists, else `answered` once any human
-post is attached, else `open`; its unanswered count is the human posts attached after the
-coordinator's last post in its thread (P58).
+post is attached, else `open`; its unanswered count is the human posts attached to it that no
+agent post in its thread has answered (P58). An agent post answers the post its `m.in_reply_to`
+names and every post attached before it, never one attached after it: a post composed before a
+human's answer and delivered after it (a queued send) leaves that answer unanswered, and a post
+replying to the question or to an agent post answers none (issue #506).
 
 So a reply chain never loses its question at a top-level hop. The index remembers attachments for
 a bounded number of recent events (B's caps); an older event is not inherited from.
