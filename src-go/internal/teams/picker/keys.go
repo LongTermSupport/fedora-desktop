@@ -23,6 +23,9 @@ func (r *run) do(ctx context.Context, id string, row board.Row) (flow.Result, er
 		}
 		return r.p.Seats.RemoveOrPark(ctx, r.snap, row)
 	case actElement:
+		if row.V2 {
+			return r.p.Login.OpenV2Team(ctx, row.Team)
+		}
 		return r.p.Login.OpenTeam(ctx, r.snap, row.Team)
 	case actPassword:
 		if row.V2 {

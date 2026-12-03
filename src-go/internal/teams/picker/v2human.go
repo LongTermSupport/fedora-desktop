@@ -35,7 +35,12 @@ func (r *run) v2HumanActions(row board.Row, help action) []action {
 	if row.Session != "none" {
 		password = action{actPassword, "New password — signs out " + row.Member + "'s " + row.Session + " on the homeserver", "new password"}
 	}
-	return []action{password, {actDevices, "List " + row.Member + "'s signed-in sessions", "list its signed-in sessions"}, help}
+	return []action{password, {actDevices, "List " + row.Member + "'s signed-in sessions", "list its signed-in sessions"}, r.v2OpenAction(row.Team), help}
+}
+
+// v2OpenAction is opening a v2 team in Element, the one client a v2 team opens in from here.
+func (r *run) v2OpenAction(team string) action {
+	return action{actElement, "Open " + team + " in Element", "open " + team + " in Element"}
 }
 
 // v2Password is a new password for a v2 team's person: asked first (it signs the person's sessions

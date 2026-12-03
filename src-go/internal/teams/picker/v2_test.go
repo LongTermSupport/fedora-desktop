@@ -37,6 +37,7 @@ func TestAV2TeamsRowOffersOnlyWhatReachesIt(t *testing.T) {
 		}
 	}
 	want := []string{
+		"Open " + teamtest.V2Team + " in Element",
 		"Compact every session of " + teamtest.V2Team + " (stays open)",
 		"Add a running session to " + teamtest.V2Team, helpLabel,
 		"Restart the team's desktop sessions",

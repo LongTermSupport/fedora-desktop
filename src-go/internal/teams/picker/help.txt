@@ -44,6 +44,8 @@ the list, and Esc or q on the list leaves. There are no shortcut keys. Among the
                            in instead
                            A v2 (teamchat) team's person has the same, and List its signed-in
                            sessions: the password is made by teamchat-admin and shown once
+                           Their and the team's menu open it in Element only (Lightning has
+                           no v2 setup yet); with no launcher yet it asks for consent first
   Open <team> in <client>  in Element, or in Lightning where the host_vars say so (the team's
                            client:, else agent_bus_matrix_client); it starts apart, and you
                            stay on the list. Each team is its own window (each is its own

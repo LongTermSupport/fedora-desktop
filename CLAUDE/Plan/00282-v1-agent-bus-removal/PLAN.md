@@ -244,6 +244,24 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
 - [ ] ⬜ **Task 2.5** \[Port 6, 7\]: humans on the board (rows from the record's humans, new
   password, sessions signed in) and opening a team in Element or Lightning from the board.
   - Acceptance: a v2 team's humans are rows; their menu sets a password and opens the client.
+  - Built: (1) a v2 team's humans are `KIND human` rows from the status record's `humans` (roster
+    state; SESSION is the record's device count, as of the last health check). (2) Their menu has
+    New password (Sign in for one with no session; asked first, default No when they have
+    sessions, and a removed person has no lines) and List signed-in sessions, through
+    `internal/teams/humanadmin`: `sudo teamchat-admin human password|devices --team --name`, the
+    answer captured. (3) Open in Element on a v2 team row and a person's menu: the launcher
+    `element apply` writes (`paths.ElementLauncher`), set up first after the owner answers the
+    consent text (default No) with `element apply --consent` run as the user, the team alone on
+    stdin; then the existing `systemd-run` launch. Proven by fakes only, not on a host.
+  - Departure from the brief: `human password` makes the password itself (32 letters and digits,
+    `humanPasswordForm`); there is no password to type, so no `Lines.Secret` prompt. The verb's
+    JSON answer is captured through sudo (never printed), shown once on the secret screen, and a
+    password set before a later failure is still shown beside the error.
+  - Remains, not built: Lightning for a v2 team (no v2 play or client setting until Task 1.2; a
+    v2 team opens in Element only, and says so); Open every team for v2 teams; the clipboard
+    offer for a new password; the homeserver address in the sign-in screen (the record holds
+    none); whether `element apply` runs as the user from the picker on a real host (it needs the
+    approved url root wrote) is unverified. The task stays open for these.
 - [ ] ⬜ **Task 2.6** \[Port 9-13\]: the `ccy-teams` wizards over a v2 team: `create` (and rename),
   `apply` with an applied-against-declared verdict, `remove` (guided take-down), edit settings,
   `lxc-add`, writing `teamchat_teams` and `teamchat_lxc_members` through `tc/declare/hostvars`.

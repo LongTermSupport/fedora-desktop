@@ -48,7 +48,7 @@ func TestAV2HumansMenuHasANewPasswordTheirSessionsAndHelp(t *testing.T) {
 	h := newRig(t)
 	h.withV2(t)
 	r := h.run1(t)
-	want := []string{"New password — signs out alice's 2 sessions on the homeserver", "List alice's signed-in sessions", helpLabel}
+	want := []string{"New password — signs out alice's 2 sessions on the homeserver", "List alice's signed-in sessions", "Open " + teamtest.V2Team + " in Element", helpLabel}
 	if got := h.labels(r, v2HumanRow("enrolled", "2 sessions")); !slices.Equal(got, want) {
 		t.Fatalf("menu %q, want %q", got, want)
 	}
@@ -149,4 +149,18 @@ func TestAV2HumanLineWithNoAdminWiredIsRefusedByName(t *testing.T) {
 		}
 	}
 	h.wantErr(t, "teamchat-admin's human verbs are not wired in this build")
+}
+
+// Open in Element on a v2 team's row or its person's runs the v2 flow (the launcher
+// `teamchat-admin element apply` writes), never the v1 one, and Lightning is not offered.
+func TestOpeningAV2TeamInElementUsesTheV2Launcher(t *testing.T) {
+	h := newRig(t)
+	h.withV2(t)
+	teamtest.MustWrite(t, h.p.Login.V2Launcher(teamtest.V2Team), "[Desktop Entry]\n")
+	h.On("systemd-run", "", 0)
+	r := h.run1(t)
+	if _, err := r.do(context.Background(), actElement, v2HumanRow("enrolled", "none")); err != nil {
+		t.Fatalf("%v: %s", err, h.ErrOut.String())
+	}
+	h.wantErr(t, "Opening "+teamtest.V2Team+" in Element.")
 }
