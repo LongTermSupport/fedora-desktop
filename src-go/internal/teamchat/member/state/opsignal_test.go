@@ -1,6 +1,7 @@
 package state
 
 import (
+	"math"
 	"strings"
 	"testing"
 )
@@ -29,6 +30,31 @@ func TestDecodeOperatorSignal(t *testing.T) {
 	refusesAll(t, operatorSignalFile, cancelled, DecodeOperatorSignal, []refusal{
 		{`"minutes":0`, `"minutes":5`, CodeSchema},
 	})
+}
+
+// R87, project_duration_overflow: a signal is told until its warning's minutes run out, or for
+// CancelFresh after a withdrawal; a signal that breaks the file's rules (minutes past a week,
+// or so many that minutes times a minute would wrap) has no time and is refused.
+func TestOperatorSignalUntilMS(t *testing.T) {
+	const at = int64(1700000000000)
+	id := strings.Repeat("a", 16)
+	for _, tc := range []struct {
+		s    OperatorSignal
+		want int64
+	}{
+		{OperatorSignal{V: Version, Kind: SignalRebootWarning, Minutes: 5, AtMS: at, ID: id}, at + 5*60_000},
+		{OperatorSignal{V: Version, Kind: SignalRebootCancelled, AtMS: at, ID: id}, at + CancelFresh.Milliseconds()},
+	} {
+		if got, err := tc.s.UntilMS(); err != nil || got != tc.want {
+			t.Fatalf("UntilMS(%+v) = %d, %v; want %d", tc.s, got, err, tc.want)
+		}
+	}
+	for _, minutes := range []int{maxSignalMinutes + 1, math.MaxInt} {
+		s := OperatorSignal{V: Version, Kind: SignalShutdownWarning, Minutes: minutes, AtMS: at, ID: id}
+		if got, err := s.UntilMS(); err == nil {
+			t.Fatalf("UntilMS of %d minutes = %d, want a refusal", minutes, got)
+		}
+	}
 }
 
 func TestOperatorSignalEncodeRoundTrips(t *testing.T) {

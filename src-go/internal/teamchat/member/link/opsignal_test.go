@@ -1,10 +1,12 @@
 package link
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 )
@@ -25,6 +27,22 @@ func TestAnOperatorSignalIsDelivered(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Fatalf("signal %q lacks %q", text, want)
 		}
+	}
+}
+
+// R87, project_duration_overflow: a signal whose minutes are past the file's bound (a week, or
+// so many that minutes times a minute would wrap) is never current, so never told.
+func TestASignalPastItsBoundIsNotCurrent(t *testing.T) {
+	log := &logBuf{}
+	l := &link{cfg: Config{Clock: clock.NewFake(time.Hour, startWall), Log: log}}
+	for _, minutes := range []int{7*24*60 + 1, math.MaxInt} {
+		s := state.OperatorSignal{V: state.Version, Kind: state.SignalRebootWarning, Minutes: minutes, AtMS: startWall, ID: "000000000000000d"}
+		if sig, current := l.notice(s); current {
+			t.Fatalf("notice of %d minutes = %+v, current", minutes, sig)
+		}
+	}
+	if n := strings.Count(log.String(), "has no time"); n != 2 {
+		t.Fatalf("%d refusals logged: %s", n, log.String())
 	}
 }
 

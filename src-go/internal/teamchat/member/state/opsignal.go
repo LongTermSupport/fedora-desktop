@@ -1,8 +1,10 @@
 package state
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
+	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
@@ -37,6 +39,22 @@ type OperatorSignal struct {
 	Minutes int    `json:"minutes"`
 	AtMS    int64  `json:"at_ms"`
 	ID      string `json:"id"`
+}
+
+// CancelFresh is how long after it was given a withdrawal is still told.
+const CancelFresh = 10 * time.Minute
+
+// UntilMS is the wall time, in milliseconds, up to which s is told: a warning until its minutes
+// run out, a withdrawal for CancelFresh. A signal that breaks the file's rules has none: its
+// minutes are refused above a week there, which keeps the sum inside int64.
+func (s OperatorSignal) UntilMS() (int64, error) {
+	if rule := s.Rule(); rule != "" {
+		return 0, fmt.Errorf("the operator signal %s has no time: %s", s.ID, rule)
+	}
+	if s.Kind == SignalRebootCancelled {
+		return s.AtMS + CancelFresh.Milliseconds(), nil
+	}
+	return s.AtMS + int64(s.Minutes)*time.Minute.Milliseconds(), nil
 }
 
 // Encode is the file's bytes.

@@ -11,9 +11,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
-// cancelFresh is how long after it was given a withdrawal is still told.
-const cancelFresh = 10 * time.Minute
-
 // queueSignal takes the operator's signal the keeper read from the control directory (Plan
 // 00265 R87) and tells the queue's signals in the keeper's order, one goroutine at a time, so
 // a withdrawal never overtakes the warning it withdraws.
@@ -44,17 +41,23 @@ func (l *link) drainSignals(ctx context.Context) {
 }
 
 // notice is s as the session is told it now: a warning with the minutes left (at least 1),
-// and false for a warning whose minutes have run out or a withdrawal past cancelFresh.
+// and false for a warning whose minutes have run out, a withdrawal past state.CancelFresh, or
+// a signal with no time.
 func (l *link) notice(s state.OperatorSignal) (proto.OperatorSignal, bool) {
 	now := l.cfg.Clock.WallMS()
-	if s.Kind == state.SignalRebootCancelled {
-		return proto.OperatorSignal{Kind: s.Kind}, now < s.AtMS+cancelFresh.Milliseconds()
+	end, err := s.UntilMS()
+	if err != nil {
+		l.logErr("time the operator signal", err)
+		return proto.OperatorSignal{}, false
 	}
-	end := s.AtMS + (time.Duration(s.Minutes) * time.Minute).Milliseconds()
 	if now >= end {
 		return proto.OperatorSignal{}, false
 	}
-	left := int((time.Duration(end-now)*time.Millisecond + time.Minute - 1) / time.Minute)
+	if s.Kind == state.SignalRebootCancelled {
+		return proto.OperatorSignal{Kind: s.Kind}, true
+	}
+	minute := time.Minute.Milliseconds()
+	left := int((end - now + minute - 1) / minute)
 	return proto.OperatorSignal{Kind: s.Kind, Minutes: min(left, s.Minutes)}, true
 }
 

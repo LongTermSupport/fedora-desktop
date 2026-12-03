@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.514 — container 2.84.514
+
+- teamchat: an operator signal's time (its warning's minutes, or a withdrawal's ten) is worked
+  out in one place, `state.OperatorSignal.UntilMS`, which refuses a signal whose minutes break
+  the file's bound (a week) instead of letting minutes times a minute wrap; the keeper and the
+  link both use it (rule `project_duration_overflow`).
+
 ## 3.124.513 — container 2.84.513
 
 - The Plan 00265 line (3.124.510 to 3.124.512 below) and F44's 3.124.492 in one image:

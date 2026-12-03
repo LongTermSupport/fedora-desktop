@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"path/filepath"
 	"slices"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -155,9 +154,6 @@ func (k *keeper) onWatch(ev WatchEvent, ok bool) {
 	}
 }
 
-// cancelFresh is how long after it was given a withdrawal is still told.
-const cancelFresh = 10 * time.Minute
-
 // readSignal reads the operator's signal beside desired.json (Plan 00265 R87) and tells the
 // link of one not told before: once per id, and only while it is current, so a session
 // started after a warning's minutes ran out is not warned of a reboot already past. A file
@@ -181,9 +177,10 @@ func (k *keeper) readSignal() {
 	if s.ID == k.signalTold || k.signal != nil && s.ID == k.signal.ID {
 		return
 	}
-	until := s.AtMS + cancelFresh.Milliseconds()
-	if s.Kind != state.SignalRebootCancelled {
-		until = s.AtMS + (time.Duration(s.Minutes) * time.Minute).Milliseconds()
+	until, err := s.UntilMS()
+	if err != nil {
+		k.logf("the operator signal could not be read: %v", err)
+		return
 	}
 	if k.cfg.Clock.WallMS() >= until {
 		k.logf("the operator signal %s (%s) is past its time; not told", s.ID, s.Kind)
