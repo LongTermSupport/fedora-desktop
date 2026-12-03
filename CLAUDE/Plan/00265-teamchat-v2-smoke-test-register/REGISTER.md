@@ -1950,7 +1950,7 @@ before the move to v2. Filled in as causes are found.
   record names its addressees and `for_me` (issue #422). What was missing was the window, the
   paging and the body-free mode.
 - **Severity:** medium (incident evidence is out of reach of the team's own tools).
-  **Issue:** TBF. **State:** built on ci/265-medium (ccy 3.124.454, container 2.84.454); live
+  **Issue:** TBF. **State:** built (ccy 3.124.454, container 2.84.454; review fixes 3.124.455); live
   check owed (a coordinator's window read of a day-old quarter hour). Plan 00268 Task 1.3's
   admin traffic probe stays the route past the read's bound.
 - **Built:**
@@ -1962,8 +1962,13 @@ before the move to v2. Filled in as causes are found.
     pages (20,000 events back); a window whose start lies past that is exit 64 naming the bound
     and the admin read, never given as if whole.
   - The oldest `--limit` items (100, at most 1000) are given, then a `window` record: the
-    window, the count, `more`, and `next_since_ms`, the time of the first item not given, which
-    is the next page's `--since` (an item at that same millisecond can come again; its id tells).
+    window, the count, `left_out` (events in it that do not read as their sender's), `more`, and
+    `next_since_ms`, the time of the first item not given, which is the next page's `--since`.
+    A page never ends inside a millisecond (a run of one time that starts a page is given whole),
+    so paging gives each item once. An empty page with an end token is read past.
+  - Taught by one line in the member skill (which must name every record kind and is at 8,190
+    of 8,192 bytes) and in full by `teamchat help history`; the coordinator skill, where it
+    belongs, is capped too (8 bytes to spare), so moving it needs a cut or a raised cap.
   - `--shape`, with or without a window: a `shape` record per event of any type, state events
     included, with its Matrix type, the teamchat item it reads as, time, sender and role,
     relation and target, and content size; never a body.
@@ -2215,7 +2220,8 @@ before the move to v2. Filled in as causes are found.
   only cc sessions is signalled when one of its sessions has written a context sidecar
   (`sidecarProjects`), and the daemon's `operator_signal_notice` then adds the warning to the
   next tool result of a session in a turn. Nothing types it into an idle cc session: only the ccy
-  supervisor does that, and cc has none. `checkProjects` names every `cc-*` session "not shown".
+  supervisor does that, and cc has none. `checkProjects` names every `cc-*` session "not shown"
+  (the lines `ccSessions` builds).
 - **Design (3 Dec):** the owner-to-session route a host seat already has. Its teamchat link
   delivers owner-side facts to the session through Claude Code's inbox socket, which reaches an
   idle session too: MEMBERSHIP, a change in the session's held teams, which follow the owner's

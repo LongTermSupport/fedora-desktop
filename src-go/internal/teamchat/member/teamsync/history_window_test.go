@@ -212,3 +212,65 @@ func TestHistoryShapeWindowHoldsEveryType(t *testing.T) {
 		t.Errorf("shape types %v", types)
 	}
 }
+
+// R81 review: a page never ends inside a millisecond, so paging by next_since_ms gives every
+// item once even when several share one: a cut inside a run of one time moves back to its
+// start, and a page that would hold only part of its first run holds the whole run.
+func TestHistoryWindowPagesNeverSplitAMillisecond(t *testing.T) {
+	w := newWorld(t)
+	w.asCoordinator()
+	tm := w.newTeam()
+	w.clk.StepWall(minuteMS)
+	first := w.clk.WallMS()
+	w.say(alice, human("a"))
+	w.clk.StepWall(minuteMS)
+	for _, b := range []string{"b", "c", "d"} {
+		w.say(alice, human(b))
+	}
+	w.clk.StepWall(minuteMS)
+	w.say(alice, human("e"))
+	until := w.clk.WallMS()
+	var all []string
+	since, pages := first, 0
+	for ; pages < 5; pages++ {
+		got, err := tm.History(t.Context(), team.HistoryQuery{Room: proto.PurposeMain, Limit: 2, SinceMS: since, UntilMS: until})
+		check(t, err)
+		texts, win := windowOf(t, got)
+		all = append(all, texts...)
+		if !win.More {
+			break
+		}
+		since = *win.NextSinceMS
+	}
+	if strings.Join(all, ",") != "a,b,c,d,e" || pages != 2 {
+		t.Errorf("paged %v in %d more pages, want a to e once each in pages a | b c d | e", all, pages)
+	}
+}
+
+// R81 review: an event the window reads that does not read as its sender's is counted as
+// left out, so the window record never claims every event was given.
+func TestHistoryWindowCountsWhatItLeavesOut(t *testing.T) {
+	w := newWorld(t)
+	w.asCoordinator()
+	tm := w.newTeam()
+	ts := w.spaced(1)
+	w.say(peer, human("not teamchat"))
+	got, err := tm.History(t.Context(), team.HistoryQuery{Room: proto.PurposeMain, Limit: 100, SinceMS: ts[0], UntilMS: w.clk.WallMS()})
+	check(t, err)
+	texts, win := windowOf(t, got)
+	if len(texts) != 1 || win.Items != 1 || win.LeftOut != 1 {
+		t.Errorf("window %v %+v, want one item and one left out", texts, win)
+	}
+}
+
+// R81 review: an event with no origin_server_ts is an error, never read as the epoch (which
+// would end a window's read early).
+func TestAnEventWithNoTimeIsRefused(t *testing.T) {
+	if _, err := eventOf([]byte(`{"event_id":"$x","type":"m.room.message","sender":"@a:s","content":{}}`)); err == nil {
+		t.Error("an event with no origin_server_ts was read")
+	}
+	ev, err := eventOf([]byte(`{"event_id":"$x","type":"m.room.message","sender":"@a:s","origin_server_ts":5,"content":{}}`))
+	if err != nil || ev.TS != 5 {
+		t.Errorf("an event with its time: %+v %v", ev, err)
+	}
+}

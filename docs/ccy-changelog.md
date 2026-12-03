@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.455 — container 2.84.455
+
+- `teamchat history --since`: a page never ends inside a millisecond, so paging by
+  `next_since_ms` repeats and skips nothing; the `window` record counts in `left_out` the events
+  in the window that do not read as their sender's; an event with no `origin_server_ts` is an
+  error, and an empty page with an end token is read past (Plan 00265 R81 review).
+
 ## 3.124.454 — container 2.84.454
 
 - `teamchat history --since <time> [--until <time>]` is the coordinator's read of its team's

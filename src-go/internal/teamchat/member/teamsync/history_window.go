@@ -52,12 +52,12 @@ func (t *Team) window(ctx context.Context, c *matrix.Client, roomID string, q te
 	if err != nil {
 		return nil, err
 	}
-	given := items[:min(len(items), max(q.Limit, 1))]
+	given := items[:pageEnd(items, max(q.Limit, 1))]
 	out := make([]records.Record, 0, len(given)+1)
 	for _, it := range given {
 		out = append(out, it.rec)
 	}
-	w := records.Window{Team: t.cfg.Team, Room: q.Room, SinceMS: q.SinceMS, UntilMS: q.UntilMS, Items: len(given)}
+	w := records.Window{Team: t.cfg.Team, Room: q.Room, SinceMS: q.SinceMS, UntilMS: q.UntilMS, Items: len(given), LeftOut: len(raws) - len(items)}
 	if len(given) < len(items) {
 		next := items[len(given)].ts
 		w.More, w.NextSinceMS = true, &next
@@ -65,7 +65,31 @@ func (t *Team) window(ctx context.Context, c *matrix.Client, roomID string, q te
 	return append(out, w), nil
 }
 
-// windowRead is the window's events, oldest first, read backwards a page at a time.
+// pageEnd is how many of items a page of at most limit gives: never ending inside a
+// millisecond, so the next page's --since (the first item not given) repeats none. A cut inside
+// a run of one time moves back to the run's start; a run that starts the page is given whole,
+// past limit, so paging always moves on.
+func pageEnd(items []item, limit int) int {
+	if len(items) <= limit {
+		return len(items)
+	}
+	end := limit
+	for end > 0 && items[end-1].ts == items[end].ts {
+		end--
+	}
+	if end > 0 {
+		return end
+	}
+	end = limit
+	for end < len(items) && items[end].ts == items[0].ts {
+		end++
+	}
+	return end
+}
+
+// windowRead is the window's events, oldest first, read backwards a page at a time. A page with
+// no events but an end token is read past: the end token, not an empty page, says there is no
+// more.
 func (t *Team) windowRead(ctx context.Context, c *matrix.Client, roomID string, q team.HistoryQuery, types []string) ([]json.RawMessage, error) {
 	var in []json.RawMessage
 	from := ""
@@ -86,7 +110,7 @@ func (t *Team) windowRead(ctx context.Context, c *matrix.Client, roomID string, 
 				in = append(in, raw)
 			}
 		}
-		if page.End == "" || len(page.Chunk) == 0 {
+		if page.End == "" {
 			return oldestFirst(in), nil
 		}
 		from = page.End
@@ -120,7 +144,8 @@ type event struct {
 	ID      string          `json:"event_id"`
 	Type    string          `json:"type"`
 	Sender  string          `json:"sender"`
-	TS      int64           `json:"origin_server_ts"`
+	TS      int64           `json:"-"`
+	RawTS   *int64          `json:"origin_server_ts"`
 	Content json.RawMessage `json:"content"`
 }
 
@@ -140,6 +165,10 @@ func eventOf(raw json.RawMessage) (event, error) {
 	if err := json.Unmarshal(raw, &ev); err != nil {
 		return event{}, fmt.Errorf("teamsync: a room event the homeserver gave does not read as an event: %w", err)
 	}
+	if ev.RawTS == nil {
+		return event{}, fmt.Errorf("teamsync: room event %q has no origin_server_ts", ev.ID)
+	}
+	ev.TS = *ev.RawTS
 	return ev, nil
 }
 

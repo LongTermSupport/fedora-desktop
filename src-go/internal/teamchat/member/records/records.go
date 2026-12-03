@@ -408,14 +408,16 @@ type Shape struct {
 }
 
 // Window ends a history read by time window (Plan 00265 R81): the window read, the items given,
-// and whether it holds more than were given; NextSinceMS, the time of the first item not given,
-// is the next page's --since (an item at that same millisecond may be given again).
+// the events in it left out as not reading as their sender's, and whether it holds more than
+// were given; NextSinceMS, the time of the first item not given, is the next page's --since. A
+// page never ends inside a millisecond, so no item is given twice.
 type Window struct {
 	Team        paths.TeamID `json:"team"`
 	Room        string       `json:"room"`
 	SinceMS     int64        `json:"since_ms"`
 	UntilMS     int64        `json:"until_ms"`
 	Items       int          `json:"items"`
+	LeftOut     int          `json:"left_out"`
 	More        bool         `json:"more"`
 	NextSinceMS *int64       `json:"next_since_ms"`
 }
