@@ -65,6 +65,8 @@ type verbsWorld struct {
 	initArgs []string
 	forgot   []string
 	synced   []string
+	// runDir is where a host session ran (cc-run's working directory): the checkout unless set.
+	runDir   string
 	sync     conversation.Synced
 	syncErr  error
 	checkout string
@@ -144,6 +146,7 @@ func newVerbs(t *testing.T) *verbsWorld {
 			return w.sync, w.syncErr
 		},
 	}
+	w.runDir = checkout
 	w.verbs.SyncHostSeats = w.syncHostSeats(t, checkout)
 	return w
 }
@@ -153,8 +156,8 @@ func newVerbs(t *testing.T) *verbsWorld {
 func (w *verbsWorld) syncHostSeats(t *testing.T, checkout string) func(wd, dir, session string) (conversation.Synced, error) {
 	t.Helper()
 	return func(wd, dir, session string) (conversation.Synced, error) {
-		if wd != checkout || dir != checkout {
-			t.Errorf("host seats synced in %s, run in %s", wd, dir)
+		if wd != checkout || dir != w.runDir {
+			t.Errorf("host seats synced in %s, run in %s; want %s, %s", wd, dir, checkout, w.runDir)
 		}
 		if len(w.holder.calls) != 0 || len(w.forgot) != 0 {
 			t.Errorf("host seats synced after the session's end began: %q", w.holder.calls)

@@ -72,6 +72,18 @@ type seatRecord struct {
 	Dir  string `json:"dir,omitempty"`
 }
 
+// within is whether dir is checkout or under it, checkout taken with its links resolved as a host
+// cc record's directory is written (SyncHostSession); a checkout that cannot be resolved holds
+// nothing.
+func within(checkout, dir string) bool {
+	resolved, err := filepath.EvalSymlinks(checkout)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(resolved, dir)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+}
+
 // where is the record's conversation transcript directory (issue 444).
 func (r seatRecord) where(checkout, claudeHome string) (string, error) {
 	if r.Kind == membership.KindCC {
@@ -286,6 +298,8 @@ func readSeatRecord(checkout string, s membership.Seat) (seatRecord, bool, error
 		return seatRecord{}, false, fmt.Errorf("%s names kind %q; a seat record's kind is %s or none", path, r.Kind, membership.KindCC)
 	case r.Kind == membership.KindCC && (!filepath.IsAbs(r.Dir) || filepath.Clean(r.Dir) != r.Dir):
 		return seatRecord{}, false, fmt.Errorf("%s names directory %q, which is not an absolute, clean path", path, r.Dir)
+	case r.Kind == membership.KindCC && !within(checkout, r.Dir):
+		return seatRecord{}, false, fmt.Errorf("%s names directory %q, which is not in the checkout %s", path, r.Dir, checkout)
 	}
 	return r, true, nil
 }
@@ -484,6 +498,11 @@ func fromSeatRecords(checkout, canonical string, seats []membership.Seat) (Seate
 			unrecorded = append(unrecorded, item)
 			continue
 		}
+		if r.Kind == membership.KindCC {
+			return Seated{}, true, &SeatError{Case: CaseNoTranscript, Err: fmt.Errorf(
+				"seat %s recorded a host cc conversation (%s, run in %s), which ccy cannot resume: start that seat with cc --teams %s there",
+				item, r.SessionID, r.Dir, s.Team)}
+		}
 		ids[r.SessionID] = true
 		got.ID = r.SessionID
 		recorded = append(recorded, fmt.Sprintf("  %s: conversation %s (%s)", item, r.SessionID, r.Source))
@@ -521,7 +540,15 @@ func SyncSession(checkout, session string, where Where, nowMS int64) (Synced, er
 // SyncHostSession is SyncSession for a host cc session run in dir, a directory of checkout (issue
 // 444): its seats' records name the conversation as a cc one, read from the host's Claude home.
 func SyncHostSession(checkout, dir, session string, where Where, nowMS int64) (Synced, error) {
-	return syncSession(registry.Record{Name: session, Dir: dir, Prefix: membership.KindCC}, checkout, where, nowMS)
+	// Claude Code names its transcript folder from the working directory with its links resolved.
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return Synced{}, fmt.Errorf("the directory session %s ran in: %w", session, err)
+	}
+	if !within(checkout, resolved) {
+		return Synced{}, fmt.Errorf("session %s ran in %s, which is not in its checkout %s", session, resolved, checkout)
+	}
+	return syncSession(registry.Record{Name: session, Dir: resolved, Prefix: membership.KindCC}, checkout, where, nowMS)
 }
 
 // syncSession is SyncSession for the session of rec (its name, prefix and directory).

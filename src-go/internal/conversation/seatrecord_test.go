@@ -400,6 +400,9 @@ func TestSeatRanIsTheRecordItsTimeAndItsFirstPrompt(t *testing.T) {
 func (w *world) hostSession(session, dir, sessionID, seat string) {
 	w.t.Helper()
 	w.v2Session(session, sessionID, 1791000000000, seat)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		w.t.Fatal(err)
+	}
 	if err := os.Remove(filepath.Join(w.checkout, ".claude/ccy/projects/-workspace", sessionID+".jsonl")); err != nil {
 		w.t.Fatal(err)
 	}
@@ -421,6 +424,29 @@ func TestAHostSeatsConversationIsFoundInTheHostsClaudeHome(t *testing.T) {
 	want := Ran{Recorded: true, MS: recordMS, Prompt: "Watch the host"}
 	if ran, err := SeatRan(w.checkout, membership.Seat{Team: "alpha", Seat: "h1"}, w.where()); err != nil || ran != want {
 		t.Fatalf("SeatRan = %+v, %v; want %+v", ran, err, want)
+	}
+}
+
+// A ccy launch never resumes a host seat's conversation (its transcript is in the host's Claude
+// home, not the container's): the seats' record names it and the way on.
+func TestACcyLaunchRefusesAHostSeatsRecord(t *testing.T) {
+	w := newWorld(t)
+	w.hostSession("cc-proj", w.checkout, id, "h1@alpha")
+	if _, err := SyncHostSession(w.checkout, w.checkout, "cc-proj", w.where(), recordMS); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.forSeats("h1@alpha")
+	if seatCase(t, err) != CaseNoTranscript || !strings.Contains(err.Error(), "cc --teams alpha") {
+		t.Fatalf("ForSeats = %+v, %v; want the host record refused, naming cc", got, err)
+	}
+}
+
+// A host session that ran outside its checkout records nothing.
+func TestSyncHostSessionRefusesADirectoryOutsideTheCheckout(t *testing.T) {
+	w := newWorld(t)
+	w.hostSession("cc-proj", w.checkout, id, "h1@alpha")
+	if _, err := SyncHostSession(w.checkout, t.TempDir(), "cc-proj", w.where(), recordMS); err == nil {
+		t.Fatal("SyncHostSession recorded a session run outside its checkout")
 	}
 }
 
@@ -448,6 +474,7 @@ func TestASeatRecordWithAWrongKindOrDirectoryIsRefused(t *testing.T) {
 		"cc with a relative one":   `"kind":"cc","dir":"srv/x"`,
 		"cc with an unclean one":   `"kind":"cc","dir":"/srv/../x"`,
 		"a directory with no kind": `"dir":"/srv/x"`,
+		"cc outside the checkout":  `"kind":"cc","dir":"/srv/x"`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)

@@ -134,6 +134,8 @@ func TestCCRunOnTeamchatRecordsTheHostSeatsConversationFirst(t *testing.T) {
 		w.holder.holdings = []seat.Holding{holding(t, "cc-s1", "repo.1+site.host")}
 		w.fg.exit = exit
 		w.sync = conversation.Synced{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", List: "1@alpha"}
+		w.runDir = filepath.Join(w.checkout, "sub")
+		w.verbs.Getwd = func() (string, error) { return w.runDir, nil }
 		w.ccRun("cc-s1", "1@alpha", "false")
 		if !slices.Equal(w.synced, []string{"host cc-s1"}) || len(w.holder.calls) == 0 {
 			t.Fatalf("%s: synced %q, calls %q", name, w.synced, w.holder.calls)

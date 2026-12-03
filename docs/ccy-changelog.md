@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.453 — container 2.84.452
+
+- A host seat's record names the directory claude ran in with its links resolved, and only one in
+  the checkout is read or written; a ccy launch over a host seat's record refuses it, naming
+  `cc --teams`.
+
 ## 3.124.452 — container 2.84.452
 
 - `ccy-teams seats forget <team> [--allow-known-team <team>]` takes the free teamchat pool
@@ -24,7 +30,8 @@ Two version numbers move independently — see
   the pool quarantine with its credential unlinked, no server is contacted, and the choosers stop
   offering the team. A held seat is kept and named (75); a team this machine still knows is
   refused as for `seats abandon` (78) unless the override repeats it. Which teams to forget is
-  the owner's call.
+  the owner's call. `seats abandon`'s known-team refusal now ends "If the team is gone for
+  good, repeat with --allow-known-team <team>" (it said "If its server will never answer again").
 
 ## 3.124.451 — container 2.84.402
 
