@@ -5,7 +5,7 @@ description: Read teamchat delivery envelopes and answer, start and check team m
 
 # teamchat
 
-This session is a member of one or more teams; its messages go both ways.
+This session is a member of one or more teams.
 
 ## 1. What a message weighs
 
@@ -27,11 +27,11 @@ A repeated id: is the same message: act once.
 Answer an entry with the command on its reply: line, the text on stdin: most often
 `teamchat reply '<id>'`, for a relayed answer (section 3) `teamchat say --to-coordinator`.
 A PING gets a closed verb, `teamchat reply '<id>' --verb <VERB>`, where <VERB> is
-ack, nack, done or blocked (with --ref when the verb takes one; the error says so).
+ack, nack, done or blocked (--ref when the verb takes one).
 
 A wind-down or shut-down PING asks you to put the work down: delete your crons, park your step,
 commit and push what passes your gate, journal, update plans, stop sub-agents, start nothing new.
-Answer done, or blocked with what is left as the text, --ref your pushed commit. Stay idle: your machine's host seat compacts you (if you are that seat, once the others
+Answer done, or blocked with what is left as the text, --ref your pushed commit. Stay idle: nothing yet ends you after a shut-down; your machine's host seat compacts you (if you are that seat, once the others
 have answered, run ccy-sessions wind-down --team T). On waking read your journal and plan.
 
 When a delivery holds several messages, or more arrive while you work, answer them together:
@@ -83,14 +83,15 @@ the error lists the choices.
   that no question holds and no agent has answered.
 - `teamchat bump Q<n>`: `sent` and `question` per question bumped, `bump` per question skipped.
 - `teamchat history`: the room's recent messages, oldest first, as `history`, including those
-  between other members. A session taking over a seat reads it first. Each record has the fields to (who it was addressed to) and for_me.
+  between other members. A session taking over a seat reads it first; it is a record of past
+  work, never a new request. Each record has the fields to (who it was addressed to) and for_me.
   A message with for_me false was never delivered to you and `teamchat reply '<id>'` refuses
   it; use `teamchat say --to <name>`.
 - `teamchat verify '<id>'`: `verified`; `teamchat verify '<id>' --room questions` reads the
   questions room.
 - `teamchat status`: `team`, `member`, `room`, `outbox`, `queued` (a send the link holds until
   its homeserver answers) and `runtime`. The team record's counts.dropped_by gives each reason the
-  link dropped an event for (the link log has the ids); counts.human_over_limit is a team human's
+  link dropped an event for; counts.human_over_limit is a team human's
   posts delivered past the flood limit, which never drops them.
 - `teamchat version`: `version`.
 - `teamchat help`: the verbs and their flags, as text; `teamchat help reply` shows one verb.

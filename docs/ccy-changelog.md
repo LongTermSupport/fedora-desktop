@@ -17,12 +17,12 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.340 — container 2.84.340
+## 3.124.360 — container 2.84.360
 
 - The teamchat member skill (Plan 00282 Task 2.9) carries three things the v1 skill had and v2
   lacked: pings first with the plain-text line protocol between agents, a report at every
-  checkpoint in a short house style, and a pointer to `teamchat history` for a session taking
-  over a seat. Other wording is tightened to stay under the 8192-byte cap. The image is rebuilt.
+  checkpoint in a short house style, and a pointer to `teamchat history` (a record of past work,
+  never a new request) for a session taking over a seat. Other wording is tightened to stay under the 8192-byte cap. The image is rebuilt.
 
 ## 3.124.310 — container 2.84.310
 
@@ -38,6 +38,7 @@ Two version numbers move independently — see
 
 - The landing of 3.124.201 (Plan 00269) and 3.124.260 (F44) together; no change of its own. The
   image carries both sides' changes, so it is rebuilt.
+
 ## 3.124.296 — container 2.84.296
 
 - teamchat in the image leaves an item the session may already have read (handed to `recv`, or
