@@ -484,6 +484,7 @@ var healthInReport = map[string]struct {
 	"Coordinator":  {why: "a hook fact, the roster's coordinator"},
 	"Verified":     {why: "main is verified before the first sync answer, which last_sync_ok_ms carries"},
 	"Questions":    {why: "the questions room, a room record of status; a seat is joined without it"},
+	"ForgeLogin":   {why: "a team record's problem in status; the forge checks only hold pings, the seat stays joined"},
 }
 
 func TestEveryHealthFieldReachesTheReportOrSaysWhyNot(t *testing.T) {
@@ -541,5 +542,46 @@ func TestSameStateComparesTheSyncTime(t *testing.T) {
 	e.Down, f.Down, g.Down = new("x"), new("y"), new("x")
 	if sameState(d, e) || sameState(e, f) || !sameState(e, g) {
 		t.Fatal("a down cause is not compared by its text")
+	}
+}
+
+// Plan 00282 Task 2.10: what pingbus `config check` named, `status` names in the team's record.
+func teamRecordOf(t *testing.T, out *recorder, id paths.TeamID) records.Team {
+	t.Helper()
+	for _, r := range out.recs {
+		if tr, ok := r.(records.Team); ok && tr.Team == id {
+			return tr
+		}
+	}
+	t.Fatalf("no team record for %s in %s", id, out.kinds())
+	return records.Team{}
+}
+
+func TestStatusNamesABadBundleWithANextStep(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops, dev := tid(t, "ops"), tid(t, "dev")
+	w.held(ops)
+	w.held(dev)
+	w.e.SetHealth(ops, team.Health{Stopped: exits.CodeBundle, Down: true})
+	_, out := w.serve(t.Context(), wire.OpStatus, wire.TeamsArgs{})
+	got := teamRecordOf(t, out, ops)
+	if len(got.Problems) != 1 || got.Problems[0].What == "" || got.Problems[0].Fix == "" ||
+		!strings.Contains(got.Problems[0].What, "bundle") || !strings.Contains(got.Problems[0].Fix, "reissue") {
+		t.Fatalf("a bad bundle's problems = %+v", got.Problems)
+	}
+	if other := teamRecordOf(t, out, dev); len(other.Problems) != 0 {
+		t.Fatalf("a well team shows problems %+v", other.Problems)
+	}
+}
+
+func TestStatusNamesAMissingForgeLoginWithANextStep(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	w.e.SetHealth(ops, team.Health{ForgeLogin: true})
+	_, out := w.serve(t.Context(), wire.OpStatus, wire.TeamsArgs{})
+	got := teamRecordOf(t, out, ops)
+	if len(got.Problems) != 1 || !strings.Contains(got.Problems[0].What, "gh") || !strings.Contains(got.Problems[0].Fix, "gh auth login") {
+		t.Fatalf("a missing forge login's problems = %+v", got.Problems)
 	}
 }

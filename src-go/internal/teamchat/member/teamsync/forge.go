@@ -221,7 +221,11 @@ func (t *Team) noteForge(news forgeNews) {
 	t.mu.Lock()
 	say := news.noLogin && !t.loginSaid
 	t.loginSaid = (t.loginSaid || news.noLogin) && !news.answered
+	noLogin := t.loginSaid
 	t.mu.Unlock()
+	if noLogin != t.health.ForgeLogin {
+		t.setHealth(func(h *team.Health) { h.ForgeLogin = noLogin })
+	}
 	if say {
 		t.log.Printf("the forge checks have no gh login (forge-login): referenced pings are held unresolved for a recheck")
 	}

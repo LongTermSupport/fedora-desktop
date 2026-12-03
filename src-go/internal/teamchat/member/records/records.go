@@ -425,6 +425,15 @@ type Team struct {
 	Pending  int64        `json:"pending"`
 	Down     bool         `json:"down"`
 	Counts   TeamCounts   `json:"counts"`
+	// Problems are what is wrong with this seat's team and what to run, absent for none: a bad
+	// bundle (the team is stopped) and a missing forge login (Plan 00282 Task 2.10).
+	Problems []TeamProblem `json:"problems,omitempty"`
+}
+
+// TeamProblem is one thing wrong with a team's seat and the next step.
+type TeamProblem struct {
+	What string `json:"what"`
+	Fix  string `json:"fix"`
 }
 
 // TeamCounts are a team's events this link judged and did not deliver, by why (SPEC-n3 LN5,

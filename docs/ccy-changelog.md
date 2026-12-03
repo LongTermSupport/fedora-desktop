@@ -17,8 +17,12 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.360 — container 2.84.360
+## 3.124.370 — container 2.84.370
 
+- `teamchat status` (Plan 00282 Task 2.10): a team record carries a `problems` list, each with
+  what is wrong and the fix, for a team stopped on a bad bundle and for a missing `gh` login
+  on a forge check. Before, the first reached only `status.json` and the keeper report, and the
+  second only the link log.
 - The teamchat member skill (Plan 00282 Task 2.9) carries three things the v1 skill had and v2
   lacked: pings first with the plain-text line protocol between agents, a report at every
   checkpoint in a short house style, and a pointer to `teamchat history` (a record of past work,

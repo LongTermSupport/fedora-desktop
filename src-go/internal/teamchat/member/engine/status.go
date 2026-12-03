@@ -366,6 +366,7 @@ func teamRecords(v teamView, delivery string) []records.Record {
 			SeenTwice: v.seenTwice, HumanOverLimit: v.counts.HumanOverLimit,
 		},
 	}
+	tr.Problems = teamProblems(v)
 	switch {
 	case v.health.Stopped == exits.CodeUntrusted:
 		tr.Trust = trustUntrusted
@@ -386,6 +387,30 @@ func teamRecords(v teamView, delivery string) []records.Record {
 	n := namer{server: server, roster: roster, verified: verified}
 	out = append(out, outboxRecords(v.id, v.pings, v.answers, n)...)
 	return append(out, queuedRecords(v.id, v.sending, n)...)
+}
+
+// teamProblems are the faults pingbus `config check` named, as status shows them: a bad bundle
+// (seat.json or its token missing, unreadable or malformed, which stops the team) and no gh login
+// for the forge checks. Each carries the next step.
+func teamProblems(v teamView) []records.TeamProblem {
+	var out []records.TeamProblem
+	if v.health.Stopped == exits.CodeBundle {
+		fix := "ccy-teams apply " + v.id.String()
+		if v.handle != "" {
+			fix = "ccy-teams reissue " + v.handle
+		}
+		out = append(out, records.TeamProblem{
+			What: "the seat bundle (seat.json and its token) of team " + v.id.String() + " is missing, unreadable or malformed: the team is stopped",
+			Fix:  fix + ", then restart the member",
+		})
+	}
+	if v.health.ForgeLogin {
+		out = append(out, records.TeamProblem{
+			What: "gh has no login for the forge checks: referenced pings are held unresolved",
+			Fix:  "log gh in as this seat's user (gh auth login --hostname github.com)",
+		})
+	}
+	return out
 }
 
 // droppedBy is the team's drops by reason as status shows them: a copy, empty for none.

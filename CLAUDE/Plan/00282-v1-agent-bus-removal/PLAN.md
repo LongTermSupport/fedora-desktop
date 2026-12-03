@@ -355,18 +355,27 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     dropped (the hook cannot tell a seat has earlier traffic without store reads the hook text
     deliberately lacks, and the sentence covers it). 27 is in the member skill (pings first, the
     plain-text line protocol, a report at each checkpoint, a four-clause house style; the full
-    nine-kind headline form is dropped as coordinator-only) with ccy 3.124.360 / container
-    2.84.360; the `history` pointer says it is a record of past work, never a new request; other
+    nine-kind headline form is dropped as coordinator-only) with ccy 3.124.370 / container
+    2.84.370 (set by Task 2.10's bump); the `history` pointer says it is a record of past work, never a new request; other
     skill wording was tightened to fit the 8192-byte cap. 28 is
     `docs/agent-bus-docker-vm-members.md`, marked unproven end to end. 29 is dropped as already
     covered: `lxc apply` step 05 runs `guest check`, which runs `gh auth status` as the guest user
     and takes a seat offline naming `gh` (`host/lxc/apply.go` `check`, `member/guest/check.go`).
   - Remains: a host run of the image rebuild (queued in `meta-deploy.list`) and a real docker or
     VM guest following the page.
-- [ ] ⬜ **Task 2.10**: confirm `teamchat status` reports a bad bundle and a missing forge login
+- [x] ✅ **Task 2.10**: confirm `teamchat status` reports a bad bundle and a missing forge login
   as clearly as v1's `config check` did (review section 4). If it does not, port the missing half;
   until confirmed, `config check` is not a settled drop.
   - Acceptance: both conditions, made on a test seat, are named by `teamchat status`.
+  - Found by reading: the member `status` team record only said `down`; a stopped-for-bundle
+    team showed no cause (the code reached `status.json` and the keeper report only) and a
+    missing gh login for the forge checks reached only the link log. Ported: `Health.ForgeLogin`
+    (set by `teamsync.noteForge`) and a `problems` list (`what`, `fix`) on the team record
+    (`engine/status.go` `teamProblems`), tested in `engine/status_test.go`
+    (`TestStatusNamesABadBundleWithANextStep`, `TestStatusNamesAMissingForgeLoginWithANextStep`).
+  - Remains: a run on a real test seat with a damaged bundle and a logged-out gh (not run
+    here); the member kit skill text (`member/kit/skill.txt`) does not yet list the `problems`
+    field, as image sources were out of scope.
 - [ ] ⬜ **Task 2.11** (demoted, build only on request): [Port 24] `say --all`; [Port 25] ping's
   branch default; [Port 16] `ccy-teams backup` and `restore` pass-through; [Port 20] `human lock`
   and `unlock` (also waits on n2h-D12). No recorded use of any (review section 4).
