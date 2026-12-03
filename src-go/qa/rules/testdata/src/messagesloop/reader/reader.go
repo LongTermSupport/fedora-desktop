@@ -46,6 +46,14 @@ func Forever(ctx context.Context, p Pager) {
 	}
 }
 
+// InitOnce reads one page in a for statement's init, which runs once: no page loop.
+func InitOnce(ctx context.Context, p Pager) int {
+	n := 0
+	for page, err := p.Messages(ctx, "!r", matrix.MessagesRequest{}); err == nil && n < len(page.Chunk); n++ {
+	}
+	return n
+}
+
 // Shared is the fix: the one read loop, its visit a closure that is no loop.
 func Shared(ctx context.Context, c *matrix.Client) error {
 	return matrix.ReadPages(ctx, c, "!r", 5, func(p matrix.MessagesPage) bool { return p.End == "" })

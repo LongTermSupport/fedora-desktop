@@ -16,5 +16,5 @@ body: "pushed"
 == 3f9c2a71 facts: teamchat's facts about this delivery, never messages ==
 answered: myrepo.2+desk.podman sent done to your review '$ppppppppppppppppppppppppppppppppppppppppppp'
 held back: 12 from myrepo.1+desk.podman (flood limit), not delivered; read them with teamchat history --team myteam
-gap: some messages could not be fetched; the coordinator reads them with teamchat history --team myteam --since TIME; a worker asks the coordinator for them
+gap: some messages could not be fetched; the coordinator reads them by a time window (--since) of teamchat history --team myteam; a worker asks the coordinator for them
 stopped: this team stopped on a failure that does not clear by itself; run teamchat status --team myteam and tell a human

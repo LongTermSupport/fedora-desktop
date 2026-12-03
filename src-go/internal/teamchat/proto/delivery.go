@@ -400,7 +400,7 @@ func (d Delivery) closingFacts(out []string, history string) ([]string, error) {
 func (d Delivery) gapLine(history string) (string, error) {
 	const tail = "; a worker asks the coordinator for them"
 	if d.GapSinceMS == 0 && d.GapUntilMS == 0 {
-		return "gap: some messages could not be fetched; the coordinator reads them with " + history + " --since TIME" + tail, nil
+		return "gap: some messages could not be fetched; the coordinator reads them by a time window (--since) of " + history + tail, nil
 	}
 	if d.GapSinceMS < 0 || d.GapUntilMS < d.GapSinceMS {
 		return "", &SlotError{Slot: "gap"}

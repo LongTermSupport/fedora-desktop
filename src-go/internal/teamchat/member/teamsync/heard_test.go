@@ -2,6 +2,7 @@ package teamsync
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix/fakehs"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
@@ -109,10 +111,11 @@ func readUntil(t *testing.T, tm *Team, sinceMS int64, tries int, want state.Hear
 	t.Helper()
 	var all []state.Heard
 	for range tries {
-		got, err := tm.ReadReceipts(t.Context(), sinceMS)
+		got, next, err := tm.readReceiptsOn(t.Context(), sinceMS)
 		if err != nil {
-			t.Fatalf("ReadReceipts = %v, want each tick to read on", err)
+			t.Fatalf("readReceiptsOn = %v, want each tick to read on", err)
 		}
+		tm.keepHeard(next)
 		all = append(all, got...)
 		if slices.Contains(all, want) {
 			return
@@ -159,6 +162,48 @@ func TestReadReceiptsReadsOnPastOneTicksPages(t *testing.T) {
 	}
 	if n := len(waits); n != 0 {
 		t.Errorf("the receipt senders, owing nothing, waited %d backoffs", n)
+	}
+}
+
+// A tick's receipts whose hand-over failed are read again at the next tick: the position moves
+// only once the engine took them (review of Task 8.1, finding 1).
+func TestReceiptsNotTakenAreReadAgainAtTheNextTick(t *testing.T) {
+	w := newWorld(t)
+	tm, waits := w.owedTeam(newFakeReceipts())
+	waitReportsJoined(t, tm)
+	since := w.clk.WallMS()
+	of := w.agentText(me, "hello", user(peer))
+	w.clk.Advance(time.Second)
+	held := proto.Receipt{Of: of, To: []string{user(me)}, State: proto.ReceiptHeld, Reason: proto.ReasonAbsent, At: w.clk.WallMS()}
+	w.postReceipt(peer, held)
+	want := state.Heard{Of: of, From: user(peer), State: held.State, Reason: held.Reason, AtMS: held.At}
+	for tick := range 2 {
+		got, next, err := tm.readReceiptsOn(t.Context(), since)
+		if err != nil || !slices.Contains(got, want) || !next.begun {
+			t.Fatalf("tick %d, the previous one not kept, read %+v, %v; want the receipt", tick, got, err)
+		}
+	}
+	if n := len(waits); n != 0 {
+		t.Errorf("the receipt senders, owing nothing, waited %d backoffs", n)
+	}
+}
+
+// The `sent` verb's one read of the receipts since a time refuses past its page cap, naming the
+// cap and the admin read, rather than answering a part (R94; review of Task 8.1, finding 3).
+func TestReadReceiptsRefusesAtItsPageCap(t *testing.T) {
+	w := newWorld(t)
+	tm, waits := w.owedTeam(newFakeReceipts())
+	waitReportsJoined(t, tm)
+	since := w.clk.WallMS()
+	of := w.agentText(me, "hello", user(peer))
+	w.fillReports(coord, of, maxHeardPages*heardPage+10)
+	got, err := tm.ReadReceipts(t.Context(), since)
+	refusal, ok := errors.AsType[*exits.Error](err)
+	if !ok || refusal.Code != exits.CodeUsage {
+		t.Fatalf("ReadReceipts past its page cap = %+v, %v; want a usage refusal", got, err)
+	}
+	if !strings.Contains(err.Error(), "ask a human for an admin read") || len(waits) != 0 {
+		t.Errorf("the refusal %q does not name the admin read, or the senders waited %d backoffs", err, len(waits))
 	}
 }
 

@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.591 — container 2.84.591
+
+- Review fixes to 3.124.590: the receipts read keeps its place only once the receipts were
+  taken, so a failed hand-over reads them again; `sent` reads once and refuses past its cap; the
+  `gap:` line's command parses, and names no window when the gap's start is unknown.
+
 ## 3.124.590 — container 2.84.590
 
 - teamchat reads every `/messages` page through one loop, whose page cap is a typed error that

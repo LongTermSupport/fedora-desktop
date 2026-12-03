@@ -337,6 +337,13 @@ conventionally (Defence Before Fix: a class no detector can express).
     existing store, so persisting it is a schema decision (see the owner question below).
   - The `gap:` line names the coordinator's window read over the gap's own times, and tells a
     worker to ask the coordinator (A 13 table updated); the gap stays lossy (SY3).
+  - Review (subagent-reports/261203-wpages-correctness-review.md): the tick's position now
+    moves only once the engine took its receipts (`TestReceiptsNotTakenAreReadAgainAtTheNextTick`);
+    the `sent` verb's one-off read keeps no position and refuses past its cap
+    (`TestReadReceiptsRefusesAtItsPageCap`); a gap with no floor time names no window
+    (`TestTheGapSpan`); the rule's for-init false positive fixed, its missed shapes recorded as
+    known limits. Open: a homeserver restore leaves the in-memory forward position past the
+    restored room's head until the link restarts (low).
   - Owner questions: (1) should a worker get the time-window `history` read, so it can recover
     a gap itself? (2) should the receipts position be persisted (a store schema change)? (3)
     Tuwunel's honouring of `senders` is unverified: `matrix/tuwunel_test.go` now checks it, but

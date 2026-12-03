@@ -33,8 +33,10 @@ must say so with an errors.As of its own.
 
 Not flagged: matrix.ReadPages itself (package matrix); a visit closure handed to it; one page
 read outside a loop (a verb's newest page); a page read in a closure that a loop calls (one page
-per room); a Messages method that returns no MessagesPage; test files. Known limit: a page loop
-made by recursion or a goto is not followed.
+per room); a call in a for statement's init, which runs once; a Messages method that returns no
+MessagesPage; test files. Known limits: a page loop made by recursion or a goto, a page read in
+a named helper a loop calls, a closure written outside the loop that a loop calls, and a
+Messages method value called in a loop, are not followed.
 
 How to fix: read through matrix.ReadPages with the reader's own cap constant and visit, and map
 a *matrix.PageCapError to the reader's own surface (an exits refusal, an outcome, a gap); a
@@ -75,10 +77,8 @@ func flagLoopedPages(pass *analysis.Pass, n ast.Node, depth int) {
 				return false
 			}
 		case *ast.ForStmt:
-			if x != n {
-				flagLoopedPages(pass, x, depth+1)
-				return false
-			}
+			flagForStmt(pass, x, depth)
+			return false
 		case *ast.RangeStmt:
 			if x != n {
 				flagLoopedPages(pass, x.Body, depth+1)
@@ -91,6 +91,19 @@ func flagLoopedPages(pass *analysis.Pass, n ast.Node, depth int) {
 		}
 		return true
 	})
+}
+
+// flagForStmt judges a for statement: its init runs once, at depth; its condition, post
+// statement and body run each time round, one loop deeper.
+func flagForStmt(pass *analysis.Pass, x *ast.ForStmt, depth int) {
+	if x.Init != nil {
+		flagLoopedPages(pass, x.Init, depth)
+	}
+	for _, part := range []ast.Node{x.Cond, x.Post, x.Body} {
+		if part != nil {
+			flagLoopedPages(pass, part, depth+1)
+		}
+	}
 }
 
 // readsPage is whether call is a Messages method whose first result is the matrix package's

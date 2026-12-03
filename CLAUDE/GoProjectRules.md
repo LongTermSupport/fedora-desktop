@@ -5119,8 +5119,11 @@ on past its cap must say so with an `errors.As` of its own.
 
 **Not flagged**: `matrix.ReadPages` itself; the visit closure handed to it; one page read
 outside a loop (`history`'s newest page); a page read in a closure that a loop calls (one page
-per room); a `Messages` method that returns no `MessagesPage`. **Known limit**: a page loop
-made by recursion or a `goto` is not followed. A reader whose own functions each read one page
+per room); a call in a `for` statement's init, which runs once; a `Messages` method that
+returns no `MessagesPage`. **Known limits** (the review of Task 8.1): a page loop made by
+recursion or a `goto`, a page read in a named helper a loop calls, a closure written outside the
+loop that a loop calls, and a `Messages` method value called in a loop, are not followed; review
+holds them. A reader whose own functions each read one page
 and are driven by a loop elsewhere (the questions builder, which persists each page and resumes)
 is not flagged; it has no cap to end at.
 

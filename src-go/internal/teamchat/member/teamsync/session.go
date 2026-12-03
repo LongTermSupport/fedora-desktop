@@ -626,7 +626,7 @@ func (s *sess) settle(ctx context.Context, j judged, floor state.Floor) error {
 
 // gapSpan is the times a gap's lost messages lie between (Plan 00267 Task 8.1): after main's
 // floor, the last time every event was taken, and up to the oldest event read (events, oldest
-// first), or now when none was; both 0 when no time reads.
+// first), or now when none was; both 0 when either time is unknown.
 func (s *sess) gapSpan(events []json.RawMessage) (int64, int64) {
 	until := s.t.cfg.Clock.WallMS()
 	for _, raw := range events {
@@ -637,17 +637,12 @@ func (s *sess) gapSpan(events []json.RawMessage) (int64, int64) {
 			}
 		}
 	}
-	if until <= 0 {
+	since := s.floor.MS
+	if until <= 0 || since <= 0 {
+		// No floor time: a window read needs a positive --since, so the line names none.
 		return 0, 0
 	}
-	since := s.floor.MS
-	switch {
-	case since < 0:
-		since = 0
-	case since > until:
-		since = until
-	}
-	return since, until
+	return min(since, until), until
 }
 
 // eventsOf are main's events of an answer, oldest first: SY1 (b)'s as read, else the timeline,
