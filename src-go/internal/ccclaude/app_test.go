@@ -19,18 +19,12 @@ type world struct {
 	fake   *execx.Fake
 	stderr bytes.Buffer
 	env    map[string]string
-	dir    string
 }
 
-// newWorld is a run in a fresh checkout with none of the files host claude loads, and a state
-// directory of its own.
+// newWorld is a run with an empty environment.
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &world{fake: &execx.Fake{}, env: map[string]string{"CCY_STATE_DIR": t.TempDir()}, dir: dir}
+	return &world{fake: &execx.Fake{}, env: map[string]string{}}
 }
 
 func (w *world) run(args ...string) term.ExitCode {
@@ -38,7 +32,6 @@ func (w *world) run(args ...string) term.ExitCode {
 		Execer: w.fake,
 		Stderr: &w.stderr,
 		Getenv: func(k string) string { return w.env[k] },
-		Getwd:  func() (string, error) { return w.dir, nil },
 	}
 	return app.Run(args)
 }
@@ -211,30 +204,6 @@ func TestAFirstSeparatorWithoutClaudeGoesToClaudeUnchanged(t *testing.T) {
 		c := w.only(t)
 		if c.Name != "claude" || !slices.Equal(c.Args, args) || w.stderr.Len() != 0 {
 			t.Errorf("%q: exec'd %q, stderr %q", args, c.Line(), w.stderr.String())
-		}
-	}
-}
-
-// C8: claude starts only when the files it loads from the checkout are as a person approved
-// them (Plan 00266 Task A.7): a changed settings file is refused before any exec, with what
-// changed (the files, in words) and the one command that shows the change and approves it.
-func TestUnapprovedSettingsAreRefused(t *testing.T) {
-	w := newWorld(t)
-	if err := os.MkdirAll(filepath.Join(w.dir, ".claude"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(w.dir, ".claude/settings.json"), []byte("{\"hooks\": 1}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if code := w.run(); code != term.ExitFailure {
-		t.Fatalf("exit %d", code)
-	}
-	if n := len(w.fake.Execs()); n != 0 {
-		t.Fatalf("claude was exec'd %d times", n)
-	}
-	for _, want := range []string{"cc-claude: claude not started", "ccy-teams approve claude-config " + w.dir, "none approved yet", "1 × settings: hooks, permissions, status line"} {
-		if !strings.Contains(w.stderr.String(), want) {
-			t.Errorf("stderr lacks %q: %s", want, w.stderr.String())
 		}
 	}
 }

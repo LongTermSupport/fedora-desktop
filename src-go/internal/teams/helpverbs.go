@@ -81,7 +81,6 @@ const verbCheckoutPin = "checkout-pin"
 func (a *App) checkoutPinRoutes() []route {
 	return []route{
 		{string(checkoutpin.KindCompose), func(ctx context.Context, rest []string) term.ExitCode { return a.Pin.Compose(ctx, rest) }},
-		{string(checkoutpin.KindDockerfile), func(ctx context.Context, rest []string) term.ExitCode { return a.Pin.Dockerfile(ctx, rest) }},
 		{"compose-files", func(_ context.Context, rest []string) term.ExitCode { return a.Pin.ComposeFiles(rest) }},
 	}
 }

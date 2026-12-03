@@ -565,8 +565,7 @@ restore wrote (`~/.local/state/ccy/last-restore`) and prints one line per sessio
 the home directory or above it, or in no git work tree), `token-not-a-name` (its `--token` is not
 a token's name in the pool), `seat-not-declared` (a teamchat seat of its `--teams` this checkout's
 pool does not have, or seats that could not be judged now, the error said), `seat-wrong-kind` (a seat of the other launcher's kind: podman for ccy, host
-for cc), `claude-config-unapproved` (a host cc record whose checkout's
-CLAUDE.md files, hook settings or MCP list nobody approved), `start-failed`). A restore starts each session by the
+for cc), `start-failed`). A restore starts each session by the
 installed launcher of its prefix (ccy or cc), never the path its record holds; any other prefix
 is `launcher-unknown`. It replays only the words a launch records: a cc session's own `--bus`
 and `--teams`, and claude's `--model` and `--verbose` (any other word would reach claude on
@@ -2202,44 +2201,9 @@ not write them, and its own save records them again. A file saved by a ccy older
 the next unattended launch. `ccy --disconnect` blanks a saved network only in a file ccy
 wrote; a file it did not write that names the network is removed instead.
 
-**Host `cc`: the files host claude runs and loads.** Host `cc` starts claude on the host,
-which runs the hooks and status line of the checkout's `.claude/settings.json` and
-`.claude/settings.local.json`, starts the MCP servers of its `.mcp.json`, and reads its
-`CLAUDE.md` files. Any checkout may be mounted in a ccy container, which can write all of
-them, so claude starts only when they are the content you approved, in every checkout. The
-approval covers:
-
-- the settings files, `.mcp.json`, and `CLAUDE.md`, `CLAUDE.local.md` and `.claude/CLAUDE.md`
-  with the files they import (`@path`), and the CLAUDE.md files of the folders above;
-- the programs those settings run from inside the checkout (each hook's, the status line's and
-  an MCP server's, `$CLAUDE_PROJECT_DIR/...` included);
-- what claude loads later in a session: everything under `.claude/hooks/`, `rules/`,
-  `agents/`, `commands/` and `skills/`, and every CLAUDE.md in a sub-folder (not inside `.git`
-  or a nested checkout, which has its own approval).
-
-Otherwise `cc` (attended, a `--teams` seat or a restore alike) refuses before claude starts. It
-lists the files that changed, each with what it is, and the one command to run:
-
-```text
-What changed in the files host claude runs or loads from <checkout> since you last approved them:
-  changed  .claude/hooks/pre-tool-use     a hook program
-  new      .claude/skills/x/SKILL.md      a skill
-A ccy container that mounts this checkout can write these files, and host claude runs its hooks, status line and MCP servers as you, so it waits for your look.
-cc-claude: claude not started: the files host claude runs and loads from <checkout> are not as you approved them: ... To see what changed and approve it after a look, run at a terminal: ccy-teams approve claude-config <checkout>
-```
-
-`ccy-teams approve claude-config <checkout>` lists every changed file, asks whether to show the
-changed lines, then asks `[y/N]` before recording anything; a pipe or a session cannot answer
-it. The first time, a checkout's files are all new, so the refusal counts them by kind instead.
-There is no "start once anyway": that would run the same unread files with nothing recorded.
-A checkout with none of these files starts as before. Claude itself writes
-`.claude/settings.local.json` when you allow a permission for the project, so that is a change
-to approve before the next `cc` too. Speech-to-text post-processing starts claude the same way,
-through `cc-claude`, in `~/.config/speech-to-text`, and so does `run.bash`'s issue reporter
-when it cleans a log with claude (refused in an unapproved checkout, it posts nothing). Not covered: what those programs run in turn
-(the hooks daemon under `.claude/hooks-daemon/`, its code and the sockets its hooks talk to;
-issue #508), and a file changed while claude runs, which claude and the status line read again
-(issue #507).
+Neither the custom Dockerfile (`.claude/ccy/Dockerfile`) nor the files host `cc`'s claude loads
+from a checkout (its settings, `.mcp.json` and CLAUDE.md files) are pinned: ccy builds the
+Dockerfile as it is, and `cc` starts claude with no check, so neither ever blocks a start.
 
 ### Per launch: `CCY_EXTRA_MOUNTS`
 
