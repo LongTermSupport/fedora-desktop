@@ -232,7 +232,7 @@ func isRefusal(err error) bool { return errors.As(err, new(refusal)) }
 // Asking for help is answered before anything is checked or read.
 func (a App) Run() term.ExitCode {
 	if term.AsksHelp(a.Args) {
-		if err := writeAll(a.Stdout, usage+"\n"); err != nil {
+		if err := writeAll(a.Stdout, a.usage()+"\n"); err != nil {
 			return a.fail(term.ExitFailure, "writing the usage: "+err.Error())
 		}
 		return term.ExitOK
@@ -245,7 +245,7 @@ func (a App) run() term.ExitCode {
 	if len(a.Args) > 0 {
 		verb = a.Args[0]
 	}
-	if a.V2 != nil && verb == "unit" {
+	if a.V2 != nil && verb == verbUnit {
 		return a.unit()
 	}
 	from, to, lookArgs := copyLookArgs(a.Args[min(1, len(a.Args)):])
