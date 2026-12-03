@@ -187,10 +187,10 @@ filled in as each cause is known.
   `teamchat:coordinator` would also hit the tests and fixtures that pin the text, so no new
   rule. Swept: `git grep` over `src-go` and `files` finds the name, outside tests, only in those
   two constants and a `kit.go` comment.
-- **Found while reading A 13.3 (not fixed):** it says the coordinator's line carries a second
-  sentence on human posts made in questions while the coordinator changed; no code renders it
-  (`git grep 'while the coordinator changed' src-go` is empty). Plan 00209's text or the code is
-  wrong; left for that plan.
+- **Found while reading A 13.3 (Plan 00209's `DESIGN-v2-A-protocol.md`):** it says the
+  coordinator's line carries a second sentence on human posts made in questions while the
+  coordinator changed. The code now renders it (`proto/membership.go` role line,
+  `member/hooktext/hooktext.go` `tmplHandover`); see R93.
 
 ## R9: a human's top-level answer does not attach to its question
 
@@ -671,7 +671,7 @@ filled in as each cause is known.
   preset value at first launch rather than resetting it. One test settles both: preset it in a
   throwaway instance, launch, look at the rail.
 - **Severity:** low (after the container work). **Issue:** TBF. **State:** built with R20; live
-  proof owed. `internal/lightning` writes a new team's instance with `[shell] spacesRailVisible=false` beside its `[homeserver] url=` (`src-go/internal/lightning/lightning.go:473-476`,
+  proof owed. `internal/lightning` writes a new team's instance with `[shell] spacesRailVisible=false` beside its `[homeserver] url=` (`src-go/internal/lightning/look.go`, the new-team seed,
   41b22d4be, on v2-smoke). The laptop's throwaway-instance check (R20) proves both.
 
 ## R36: an earlier #417 implementation sits on unmerged branches
