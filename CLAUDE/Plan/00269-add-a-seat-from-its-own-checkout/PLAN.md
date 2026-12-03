@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phases 2 and 3 done; Task 4.2 done; blocked on Plan 00265 Task 4.2: Task 4.1 and review item 3 (a new seat issued and not placed still names the reissue pipe); open: the #416 row after landing, Task 4.4 acceptance on real hosts (owner), decision 3.1-a (member list's last login is null))
+**Status**: In Progress (Phases 2 and 3 done and on F44; Tasks 4.2 and 4.3 done; blocked on Plan 00265 Task 4.2: Task 4.1 and review item 3 (a new seat issued and not placed still names the reissue pipe); open: Task 4.4 acceptance on real hosts (owner), decision 3.1-a (member list's last login is null))
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -280,10 +280,10 @@ document. The local-team path uses the same, so the choice has one home on the s
   name that an older serving host without `member serve`'s `list` refuses every add over the route.
   `TestDocsGiveTheSudoersRuleAndTheServeArgv` holds the docs to `SudoersRule` and the ssh argv
   (red on the old docs, green on the new).
-- [ ] 🔄 **Task 4.3**: a row on #416 for this verb; R91's add half pointed at this plan in the Plan
+- [x] ✅ **Task 4.3**: a row on #416 for this verb; R91's add half pointed at this plan in the Plan
   00265 register.
-  Done: R91's add half in the register. **Open:** the #416 row waits until this branch is on F44,
-  so its "exists today" column is true when written.
+  Done: R91's add half in the register; the #416 row "seat add from its own checkout" written once
+  Phases 2-3 reached F44 (built; acceptance on real machines is Task 4.4).
 - [ ] ⬜ **Task 4.4**: acceptance on the laptop against a real serving host whose IaC has declared
   D1's rule: a new seat of a remote team, and the live lost seat recovered; `acceptance.bash` in this
   folder, run through `meta-deploy.bash` on the machine it judges. Then the other repository's team
