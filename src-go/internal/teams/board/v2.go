@@ -12,6 +12,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcstate"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/holdings"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -24,6 +25,9 @@ const (
 	wordOnBus      = "on the bus at the last health check"
 	wordOffBus     = "off the bus at the last health check"
 )
+
+// kindLXC is an LXC member's kind: its session runs in its container, not in this machine's tmux.
+const kindLXC = Kind("lxc")
 
 // v2Root is the directory a v2 team's status directory is in, under the teamchat root.
 func (c *Collector) v2Root() string { return c.TeamchatRoot + paths.StatusRoot + "/teams" }
@@ -133,9 +137,61 @@ func (c *Collector) addV2Rows(ctx context.Context, s *Snapshot, team string) {
 	if !found {
 		return
 	}
+	holders := c.v2Holders(id)
 	for _, m := range view.Record.Members {
-		s.Rows = append(s.Rows, v2MemberRow(team, m, lxc))
+		row := v2MemberRow(team, m, lxc)
+		if session, held := holders[m.Handle]; held && row.Kind != kindLXC {
+			row.Record = session
+			row.Session = session
+			if _, live := s.Live[session]; !live {
+				row.Session += "(stopped)"
+			}
+			if restores, recorded := s.SessionRestore[session]; recorded {
+				row.Restore = term.YesNo(restores)
+			}
+		}
+		s.Rows = append(s.Rows, row)
 	}
+}
+
+// v2Holders is the session that holds each host seat of the team, by member handle, as the seat
+// store's holdings say (holdings.OfTeam). A store that cannot be read is said and shows no
+// holder: a row's "-" then means unknown, and what could not be read is above it.
+func (c *Collector) v2Holders(id paths.TeamID) map[string]string {
+	holders, err := c.readHolders(id)
+	if err != nil {
+		c.Term.PrintError("the seat store could not be read (" + err.Error() + "); no seat shows its session.")
+	}
+	return holders
+}
+
+// readHolders is v2Holders' read.
+func (c *Collector) readHolders(id paths.TeamID) (map[string]string, error) {
+	holders := map[string]string{}
+	state, err := paths.StateHome(c.Getenv("HOME"), c.Getenv("XDG_STATE_HOME"))
+	if err != nil {
+		return holders, err
+	}
+	store, err := paths.SeatStore(state)
+	if err != nil {
+		return holders, err
+	}
+	// A pool entry that is no checkout's pool holds no seat of any row; shutdown and the seat sweep
+	// name it, and the board does not repeat it on every redraw.
+	keys, _, err := holdings.Checkouts(store)
+	if err != nil {
+		return holders, err
+	}
+	held, err := holdings.OfTeam(store, keys, id)
+	if err != nil {
+		return holders, err
+	}
+	for _, h := range held {
+		if h.Complete {
+			holders[h.Seat.Name.String()] = h.Record.Session.String()
+		}
+	}
+	return holders, nil
 }
 
 // v2MemberRow is a v2 member's row: its handle, kind, role and state; an LXC member's also

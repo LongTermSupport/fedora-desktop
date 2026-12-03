@@ -67,6 +67,9 @@ type Snapshot struct {
 	Live        map[string]int    // tmux session name -> attached clients
 	SeatSession map[string]string // "<dir>|<seat>@<team>" -> registry session name
 	SeatRestore map[string]bool   // same key -> whether the session is started again after a reboot
+	// SessionRestore is whether each ccy or cc session's record starts it again after a reboot,
+	// by session name: the answer for a v2 seat, whose holder the seat store names.
+	SessionRestore map[string]bool
 	// Seats is the one lookup of which session names a seat (records and desired memberships);
 	// SeatSession and SeatRestore are its answers keyed for the table.
 	Seats     *discover.Index
@@ -98,7 +101,7 @@ func NewSnapshot() *Snapshot {
 		Port: map[string]string{}, URL: map[string]string{}, Server: map[string]string{}, Description: map[string]string{},
 		DescriptionState: map[string]declare.DescriptionState{},
 		Loaded:           map[string]bool{}, Active: map[string]string{}, Status: map[string]declare.Status{},
-		Live: map[string]int{}, SeatSession: map[string]string{}, SeatRestore: map[string]bool{}, Seats: discover.New(),
+		Live: map[string]int{}, SeatSession: map[string]string{}, SeatRestore: map[string]bool{}, SessionRestore: map[string]bool{}, Seats: discover.New(),
 		Members: map[string]agentbus.Roster{}, LXC: map[string]lxcrecord.Record{}, MembersUnknown: map[string]string{}, SignedIn: map[string]string{},
 		Sessions: map[string]int{}, V2Shadowed: map[string]bool{}, V2SeatsOnly: map[string]bool{},
 	}
@@ -269,6 +272,7 @@ func (s *Snapshot) addRecord(rec registry.Record) {
 		return
 	}
 	s.addCheckout(rec.Dir)
+	s.SessionRestore[rec.Name] = rec.Restore
 	s.Seats.AddRecord(rec)
 	s.fillSeats()
 }
