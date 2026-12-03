@@ -98,7 +98,8 @@ Described by role and kind; `teamchat status` shows who holds each now.
   changed a journal file or ticked a task that is open here, with each side's newest journal
   entry time and the `git show` line to read that copy. Exit 0 prints `PLAN-DRIFT-OK` on
   stderr, 1 is drift, 2 means it could not look (a failed fetch is "drift unknown"). The
-  session-start handler `plan_drift.py` shows the same report. Not caught: unpushed work, work built without a tick or a journal entry, a plan only one line has, and a
+  session-start handler `plan_drift.py` shows the same report against origin as last fetched
+  (it does not fetch, so no start waits on the network). Not caught: unpushed work, work built without a tick or a journal entry, a plan only one line has, and a
   task whose label was reworded or is repeated in its plan.
 
 ## Brief rules

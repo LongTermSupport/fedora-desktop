@@ -26,13 +26,14 @@ __all__ = ["Decision", "PlanDriftHandler", "advice"]
 
 SCRIPT = "scripts/plan-drift.bash"
 EXIT_DRIFT = 1
-# Above the detector's own bounds (its fetch 30 s, each other git call 10 s), so a slow fetch or
-# git is named by the detector itself.
-_TIMEOUT_SECONDS = 45.0
+# Above the detector's own bound on each git call (10 s; no fetch here), so a slow git is named by
+# the detector itself.
+_TIMEOUT_SECONDS = 20.0
 _COULD_NOT = "WARNING: plan drift could not be checked, so nothing is known about it"
 _WHAT_TO_DO = (
     "A coordinator reads that line's copy (the git show line) before dispatching work from one of "
-    f"these plans, and runs ./{SCRIPT} again before each dispatch (it fetches origin itself)."
+    f"these plans, and runs ./{SCRIPT} again before each dispatch: this check used origin as last "
+    "fetched, that run fetches first."
 )
 
 
@@ -91,7 +92,10 @@ class PlanDriftHandler(SessionStartHandlerBase):
             root = _project_root()
         except RuntimeError as err:
             return AdvisoryResult(decision=Decision.ALLOW, context=[f"{_COULD_NOT}: {err}"])
-        return AdvisoryResult(decision=Decision.ALLOW, context=advice([str(root / SCRIPT)], root))
+        # --no-fetch: a session start must not wait on the network. It compares origin as last
+        # fetched (the daemon's upstream check fetches at session start); the coordinator's own
+        # run before a dispatch fetches.
+        return AdvisoryResult(decision=Decision.ALLOW, context=advice([str(root / SCRIPT), "--no-fetch"], root))
 
     def get_claude_md(self) -> str | None:
         return None

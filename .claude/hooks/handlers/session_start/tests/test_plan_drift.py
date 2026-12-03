@@ -80,10 +80,13 @@ def test_the_handler_only_advises(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
     (tmp_path / "scripts").mkdir()
     script = tmp_path / "scripts" / "plan-drift.bash"
-    script.write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' '{REPORT}'\nexit 1\n")
+    argv = tmp_path / "argv"
+    script.write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > {argv}\nprintf '%s\\n' '{REPORT}'\nexit 1\n")
     script.chmod(0o700)
     handler = PlanDriftHandler()
     assert handler.matches({})
     result = handler.handle({})
     assert result.decision == Decision.ALLOW
     assert any("00007-thing" in line for line in result.context)
+    # A session start never waits on the network: it compares origin as last fetched.
+    assert argv.read_text().split() == ["--no-fetch"]

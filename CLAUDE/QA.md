@@ -4299,7 +4299,8 @@ ticked a task that is open here. Exit 0 says on stderr how many plans it compare
 lines, 1 is a report on stdout (with each side's newest journal entry time), 2 is git failing or
 nothing to compare. It fetches origin first; a failed fetch is exit 2, "drift unknown", never a
 pass (`--no-fetch` compares the refs as they are). The session-start handler
-`.claude/hooks/handlers/session_start/plan_drift.py` runs it; `qa-hook-handlers` fails a
+`.claude/hooks/handlers/session_start/plan_drift.py` runs it with `--no-fetch`, so no session
+start waits on the network; `qa-hook-handlers` fails a
 handler module with no `plugins.plugins` entry in `.claude/hooks-daemon.yaml` (its K9), because
 the daemon would never load it. How a coordinator uses it: [Coordinator.md](Coordinator.md).
 
