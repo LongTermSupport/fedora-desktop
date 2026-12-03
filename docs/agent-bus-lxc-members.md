@@ -565,10 +565,23 @@ whole pipe (`pipefail`, in a subshell so your shell keeps its options):
 (set -o pipefail && handle=$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team <team> --checkout <checkout>) && ssh <bus> "sudo -S -p '' teamchat-admin member reissue --team <team> --handle $handle --credential token" | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>)
 ```
 
-With several seats of the team placed for one checkout, `seat handle` refuses and says their
-roles; add `--role coordinator` or `--role worker` to its call to choose one in words. A seat's
-role is known once its session has run. Two seats with the same role cannot yet be told apart
-here without a seat number; that case is open (Plan 00269 Task 4.1).
+With several seats of the team placed for one checkout, `seat handle` needs telling which, in
+words, never by seat number:
+
+- `--role coordinator` or `--role worker` narrows them to one role (a seat's role is known once
+  its session has run);
+- in a pipe, where there is no terminal (the renewal pipe above runs over ssh), add `--newest`
+  or `--oldest` to take the seat placed last or first; a renewal counts as a placing, so the
+  seat just renewed is then the newest;
+- run at a terminal (`ssh -t <agent-user>@<container> teamchat seat handle ...`) with neither,
+  it shows a menu of the seats as the launch chooser shows them: role, when it last ran, its
+  conversation's first prompt (read from the agent user's `~/.claude`, or `CLAUDE_CONFIG_DIR`),
+  and when it was placed;
+- with neither and no terminal it refuses, listing the seats in those words and naming both
+  ways.
+
+To take a seat out of the container, `teamchat guest remove --user <agent-user> --team <team> --checkout <checkout>` chooses the seat the same way and removes its files (the seat must not be
+running).
 
 `team rotate-ca` lists such a seat's handle among those placed again by hand, and names this
 pipe for it.

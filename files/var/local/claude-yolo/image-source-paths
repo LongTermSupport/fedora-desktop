@@ -57,7 +57,16 @@
 :(glob)src-go/internal/teamchat/state/*
 :(glob)src-go/internal/teamchat/status/*
 :(glob)src-go/internal/teamchat/tlsterm/*
+:(glob)src-go/internal/teams/seatchoice/*
 :(glob)src-go/internal/term/*
+:(glob)src-go/internal/transcript/*
+:(glob)src-go/internal/ui/*
+:(glob)src-go/vendor/github.com/charmbracelet/x/ansi/*
+:(glob)src-go/vendor/github.com/charmbracelet/x/ansi/parser/*
+:(glob)src-go/vendor/github.com/clipperhouse/displaywidth/*
+:(glob)src-go/vendor/github.com/clipperhouse/uax29/v2/graphemes/*
+:(glob)src-go/vendor/github.com/lucasb-eyer/go-colorful/*
+:(glob)src-go/vendor/github.com/mattn/go-runewidth/*
 :(glob)src-go/vendor/github.com/yuin/goldmark/*
 :(glob)src-go/vendor/github.com/yuin/goldmark/ast/*
 :(glob)src-go/vendor/github.com/yuin/goldmark/extension/*

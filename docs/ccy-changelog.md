@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.550 — container 2.84.550
+
+- Two or more LXC seats of one team and role placed for one checkout are told apart in words,
+  never by seat number (Plan 00269 Task 4.1): at a terminal `teamchat seat handle` and
+  `teamchat guest remove --checkout` offer a menu of the seats as the launch chooser shows them
+  (role, when it last ran, its conversation's first prompt, and when it was placed); in a pipe
+  `--newest` or `--oldest` takes the one placed last or first; with neither and no terminal the
+  refusal lists the seats and names both ways. `guest remove` takes `--checkout` (with `--role`,
+  `--newest`, `--oldest`) in place of `--key`, which only the host's play gives.
+
 ## 3.124.532 — container 2.84.532
 
 - Asking for help is help: `teamchat --help`, `teamchat <verb> --help`, `pingbus-status-line --help`, `ccy-token-usable --help` and every other Go command and verb print their usage on

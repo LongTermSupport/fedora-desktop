@@ -27,6 +27,9 @@ type Env struct {
 	Getenv func(string) string
 	Verbs  map[string]RunFunc
 	Clock  stdinread.Clock
+	// IsTerminal tells a terminal Stdin from a pipe, so a verb asks a person only at one; nil is
+	// never a terminal.
+	IsTerminal func(any) bool
 }
 
 // RunFunc is one verb's body: the binary's Env and its parsed command line, to its exit.

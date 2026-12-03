@@ -172,6 +172,12 @@ func TestNewFillsTheTemplateWithCheckedNamesOnly(t *testing.T) {
 		{"description", Description("Release work for the desktop"), "Release work for the desktop"},
 		{"description with a control", Description("bad\x07"), "?"},
 		{"count", Count(12), "12"},
+		{"said", Said(`A worker of ops: last ran 2 hours ago, "fix the build"`), `A worker of ops: last ran 2 hours ago, "fix the build"`},
+		{"said with an escape", Said("a\x1b[2Jb"), "?"},
+		{"said with a newline", Said("a\nb"), "?"},
+		{"said that is not UTF-8", Said("a\xffb"), "?"},
+		{"said too long", Said(strings.Repeat("a", 257)), "?"},
+		{"said empty", Said(""), "?"},
 	}
 	for _, c := range cases {
 		e := New(CodeUsage, nil, "x {} y", c.fill)

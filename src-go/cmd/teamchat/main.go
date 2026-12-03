@@ -27,6 +27,6 @@ var verbs = wiring.Verbs()
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, digest string) term.ExitCode {
 	return cli.Run(cli.Env{
 		Args: args, Stdin: stdin, Stdout: stdout, Stderr: stderr, Digest: digest,
-		Getenv: os.Getenv, Verbs: verbs,
+		Getenv: os.Getenv, Verbs: verbs, IsTerminal: term.FileIsTerminal,
 	})
 }

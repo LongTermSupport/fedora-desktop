@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
@@ -221,6 +222,12 @@ func Name(s string) Fill { return checked(nameGrammar.MatchString(s), s) }
 
 // Words is a verb or slice name: lowercase words, one space between them.
 func Words(s string) Fill { return checked(len(s) <= 64 && wordsGrammar.MatchString(s), s) }
+
+// Said is a line a person wrote or reads, such as a chooser's row holding a conversation's first
+// prompt: printable UTF-8, no control, 1-256 bytes.
+func Said(s string) Fill {
+	return checked(s != "" && len(s) <= 256 && utf8.ValidString(s) && !strings.ContainsFunc(s, unicode.IsControl), s)
+}
 
 // Description is a team's description, checked by A's grammar for one.
 func Description(s string) Fill { return checked(proto.ValidDescription(s), s) }
