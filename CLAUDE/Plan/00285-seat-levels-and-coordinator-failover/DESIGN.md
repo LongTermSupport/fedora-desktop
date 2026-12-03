@@ -227,10 +227,10 @@ not a change of shape to an approved field; step one refuses more than one entry
 - A standby must pass every rule a coordinator passes: it is a member, has human text, is not a
   host member, is not the primary, is not parked or lost. Retiring a declared primary or standby is
   refused, as retiring the coordinator is today, so a retired seat never reaches the tick.
-- **Changing it hot** follows the owner's decision of 3 December on Plan 00282's D4, as reported
-  by this team's coordinator: `ccy-teams` writes the declaration change and the owner approves
-  it. At the commit this plan was written on, Plan 00282's text still shows D4 as open; the build
-  waits until that plan records the decision (F6).
+- **Changing it hot** follows the owner's decision D4 of Plan 00282: `ccy-teams` writes the
+  declaration change through its declaration writer and asks the owner for the approval; the
+  approval stays the owner's. That writer is not built yet (Plan 00282 Task 2.6), and naming or
+  changing a standby waits for it (F6).
 - **A switch is not a declaration change.** The declaration says who the primary and the standby
   are. Which of them is acting is a roster fact, kept in the host's roster file.
 
@@ -685,7 +685,7 @@ wrong.
   host and the standby is by design on another machine than the primary.
 - **F5.** What a link does on waking between its first send and its first handled sync
   (section 8.6 states it from the source; a test should hold it).
-- **F6.** Plan 00282 records D4 as decided, with the writer the `standbys` edit will reuse.
+- **F6.** Plan 00282 Task 2.6 has built the declaration writer the `standbys` edit will reuse.
 - **F7.** How the tick learns the homeserver restarted: the unit's start time is available to
   it; that it changes on every restart needs proving.
 - **F8.** What presence reads after the homeserver is killed: whether a member that vanished

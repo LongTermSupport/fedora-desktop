@@ -51,8 +51,7 @@ each open point, the failure modes, the tests, the owner questions and the engin
 ## Dependencies
 
 - **Plan 00282, decision D4** (who writes and approves a v2 coordinator change): Task 1.13
-  reuses its declaration writer. The team's coordinator reports it decided; that plan's text
-  does not yet record it.
+  reuses its declaration writer. Decided; the writer is that plan's Task 2.6 and is not built.
 - **Plan 00283, decision D4** (its wound-down state; a different D4): Tasks 0.4 and 1.11 need a
   host-side "team is resting" fact.
 - **Plan 00270** (repository split): decides where the build lands (Task 0.3).
