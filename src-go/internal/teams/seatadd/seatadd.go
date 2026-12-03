@@ -25,8 +25,8 @@
 // prefix (member list, S29); an enrolled seat no pool on this machine holds is lost (S30, lost.go)
 // and is offered at a terminal, in words, to be given a new credential (member reissue) and
 // placed, or passed over for a new seat (S31, S32); headless, a lost seat is refused 78 (S33). A
-// new seat issued but not placed still names the reissue pipe for its handle, until R90's
-// detector (Plan 00265 Task 4.2) is red on it. The allocation lock is taken by the placement,
+// new seat issued but not placed is S28's refusal in words: the next add finds it lost and offers
+// to recover it, so no handle is shown to type. The allocation lock is taken by the placement,
 // not across the issue as C 3.7.3 draws it. A refusal by the handle's state is read from the
 // document's error object (Refused), never its words.
 package seatadd
@@ -43,7 +43,6 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/guestfacts"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
@@ -300,8 +299,7 @@ func (a *Adder) Add(ctx context.Context, r Request) (Added, error) {
 			return Added{}, err
 		}
 		if err := a.place(ctx, deps, doc, handle); err != nil {
-			return Added{}, fmt.Errorf("seat %s was issued but not placed: %w. Place it again with: sudo %s member reissue --team %s --handle %s --credential password | teamchat seat place-issued --checkout %s",
-				handle, err, paths.AdminBinaryPath, r.Team, handle, shellword.Quote(r.Checkout))
+			return Added{}, notPlaced(r.Team, err)
 		}
 	}
 	added := Added{Handle: handle, List: handle.Seat + "@" + r.Team.String(), Launcher: "ccy"}

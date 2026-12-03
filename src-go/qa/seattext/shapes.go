@@ -7,7 +7,8 @@
 // The expectations, each held by a test of the same number:
 //
 //   - S1 Finding names each shape: a launch with the seat spelt out (--teams <seat>@, SEAT@,
-//     2@, a filled-in seat), a hand-to=<seat> or a seats conversation / seats model naming a seat,
+//     2@, a filled-in seat), a hand-to=<seat>, a seats conversation / seats model naming a seat,
+//     a --handle given a handle to type (filled in, or a placeholder; Plan 00269 Task 4.1),
 //     a seat placeholder (<seat>, SEAT@, S@T), a --teams filled by a value spelt as a seat or a
 //     list, and in a choice's rows a row labelled "seat <name>" or showing a handle.
 //   - S2 The command line is rootargs' (-h, --root DIR, --scripts DIR); anything else is exit 2
@@ -57,9 +58,11 @@ var (
 	launchRe = regexp.MustCompile(`--teams[ =]+(?:<[^>]*>|[A-Za-z0-9_-]+|` + Value + `)@`)
 	// A seat placeholder: <seat>, SEAT@TEAM, S@T.
 	placeholderRe = regexp.MustCompile(`<seat>|\bSEAT@|\bS@T\b`)
-	// A hand-over told as a seat to type, or a seat repair that names the seat. A hand-to= filled
-	// in is the person's own value echoed back, for diagnosis.
-	repairRe = regexp.MustCompile(`hand-to=(?:<[^>]*>|\d+)|seats (?:conversation|model)\b[^\n]*(?:<[^>]*>|\d+|` + Value + `)@`)
+	// A hand-over told as a seat to type, a seat repair that names the seat, or a member verb
+	// given a handle (which carries the seat) to type. A hand-to= filled in is the person's own
+	// value echoed back, for diagnosis.
+	repairRe = regexp.MustCompile(`hand-to=(?:<[^>]*>|\d+)|seats (?:conversation|model)\b[^\n]*(?:<[^>]*>|\d+|` + Value + `)@|` +
+		`--handle[ =]+(?:<[^>]*>|` + Value + `)`)
 	// A launch (ccy, cc, or a launcher filled in) whose list is filled in, judged by what fills
 	// it; a bare --teams is a record's words, not a command.
 	listRe = regexp.MustCompile(`(?:(?:\bccy|\bcc|` + Value + `) --teams[ =]+|seats (?:conversation|model) )` + Value)
