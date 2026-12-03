@@ -148,6 +148,13 @@ and run before anything is deleted (review section 6, item 3).
     (`element_team_ca_store_var`, v1 default unchanged). `copy-look` skips the consent check on
     purpose: it writes only appearance keys into an existing instance, never a homeserver or a
     session. The 3.124.410 changelog no longer claims an image rebuild effect.
+  - CI fix (3.124.470 / container 2.84.470): the two Lightning user units are no longer static
+    files (`TestNoTeamchatUnitIsAStaticFile`): their text is Go, in `unitfiles.UserUnits`,
+    judged in `madeUnits` (so each carries the six v1 paths as inaccessible; not yet run on a
+    host), the command prints each (`teamchat-lightning unit <name>`) and the play places that
+    text. The two `files/home/.config/systemd/user/teamchat-lightning-*` files are deleted.
+    `qa/teamchatseparate` is named on the routing row of the files it reads
+    (`scripts/qa-routing.tsv`).
   - Remains, not done: the new play is NOT in `meta-deploy.list`; it is queued, and the v1
     `--tags agent-bus-lightning` entry dropped, when Phase 1 allows a host run. Until v1 goes both
     memory-cap drop-ins apply (a kill at the cap raises both notifications). `ccy-teams` still

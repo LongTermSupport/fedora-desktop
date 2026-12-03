@@ -10,6 +10,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/matrixclients"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/unitfiles"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
 // The v2 path (Plan 00282 Task 1.2): the command teamchat-lightning, run by the teamchat
@@ -20,11 +22,11 @@ import (
 // recorded consent, which v1's refusal of pingbus bundles does not replace on the v1 path.
 const (
 	// CommandName is the v2 command's name and the file the play installs it as.
-	CommandName = "teamchat-lightning"
-	// UnitWatch is the diagnostics watchdog's user unit (L17).
-	UnitWatch = "teamchat-lightning-watch.service"
+	CommandName = unitfiles.LightningCommand
+	// UnitWatch is the diagnostics watchdog's user unit (L17); its text is unitfiles'.
+	UnitWatch = unitfiles.LightningWatchUnit
 	// UnitCapped is the template unit that says an instance was stopped at its memory cap.
-	UnitCapped = "teamchat-lightning-capped@.service"
+	UnitCapped = unitfiles.LightningCappedUnit
 	// CapDropIn is the drop-in of Lightning's Flatpak scopes that holds the memory cap.
 	CapDropIn = "teamchat-memory-cap.conf"
 )
@@ -54,6 +56,22 @@ func FileApprovedURL(file func(paths.TeamID) string) func(string) (string, bool,
 		}
 		return approved.URL, true, nil
 	}
+}
+
+// unit is the v2 verb `unit <name>`: the text of a user unit the play places, as unitfiles makes
+// it, on stdout. It touches no home and reads no list.
+func (a App) unit() term.ExitCode {
+	if len(a.Args) != 2 {
+		return a.fail(term.ExitUsage, a.usage())
+	}
+	f, ok := unitfiles.LookupUserUnit(a.Args[1])
+	if !ok {
+		return a.fail(term.ExitUsage, "unit: no user unit named "+a.Args[1])
+	}
+	if err := writeAll(a.Stdout, f.Text); err != nil {
+		return a.fail(term.ExitFailure, "writing the unit: "+err.Error())
+	}
+	return term.ExitOK
 }
 
 func (a App) usage() string {

@@ -202,6 +202,9 @@ func (a App) Run() term.ExitCode {
 	if len(a.Args) > 0 {
 		verb = a.Args[0]
 	}
+	if a.V2 != nil && verb == "unit" {
+		return a.unit()
+	}
 	from, to, lookArgs := copyLookArgs(a.Args[min(1, len(a.Args)):])
 	plain := len(a.Args) == 1 && slices.Contains([]string{"check", "apply", "watch"}, verb)
 	if !plain && (verb != "copy-look" || !lookArgs) {

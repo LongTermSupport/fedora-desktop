@@ -340,14 +340,28 @@
         mode: "0755"
       tags: [teamchat-lightning]
 
+    # The two user units' text is Go's (internal/teamchat/unitfiles): the command prints each, so
+    # the text on the host is the text the unit gates judge. In --check nothing was built, so there
+    # is no text to place.
+    - name: Read the Lightning diagnostics watchdog's user unit from the command
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.command:
+        argv: ["{{ teamchat_lightning_command }}", unit, teamchat-lightning-watch.service]
+      register: teamchat_lightning_watch_text
+      changed_when: false
+      when: not ansible_check_mode
+      tags: [teamchat-lightning]
+
     - name: Place the Lightning diagnostics watchdog's user unit
       become: true
       become_user: "{{ user_login }}"
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.config/systemd/user/teamchat-lightning-watch.service"
+        content: "{{ teamchat_lightning_watch_text.stdout }}\n"
         dest: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.config/systemd/user/teamchat-lightning-watch.service"
         mode: "0644"
       register: teamchat_lightning_watch_unit
+      when: not ansible_check_mode
       tags: [teamchat-lightning]
 
     # The memory cap: a prefix drop-in that systemd applies to every app-flatpak-<app id>-<n>.scope
@@ -355,14 +369,25 @@
     # the whole of the instance's memory, not RAM with zram behind it. A kill at the cap fails the
     # scope, and its OnFailure= raises a desktop notification through the template unit below.
     # Nothing restarts Lightning.
+    - name: Read the user unit that says a Lightning instance was stopped from the command
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.command:
+        argv: ["{{ teamchat_lightning_command }}", unit, "teamchat-lightning-capped@.service"]
+      register: teamchat_lightning_capped_text
+      changed_when: false
+      when: not ansible_check_mode
+      tags: [teamchat-lightning]
+
     - name: Place the user unit that says a Lightning instance was stopped
       become: true
       become_user: "{{ user_login }}"
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.config/systemd/user/teamchat-lightning-capped@.service"
+        content: "{{ teamchat_lightning_capped_text.stdout }}\n"
         dest: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.config/systemd/user/teamchat-lightning-capped@.service"
         mode: "0644"
       register: teamchat_lightning_capped_unit
+      when: not ansible_check_mode
       tags: [teamchat-lightning]
 
     - name: Ensure the drop-in directory of Lightning's Flatpak scopes exists while the cap is on

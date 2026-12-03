@@ -1,11 +1,8 @@
 [Unit]
 Description=Watch the agent teams' Lightning instances for a stalled GUI thread
-Documentation=https://github.com/LongTermSupport/fedora-desktop
 # A Lightning instance launched with lightning_diagnostics on writes a memory line to its
 # diagnostic log every 5 s; when that log falls silent while the instance's memory climbs, this
-# records once, beside the log, each thread's CPU and a backtrace of every thread. It only reads
-# Lightning (/proc and the log's modification time) and never signals it.
-# play-teamchat-element.yml enables it only while a team has lightning_diagnostics true.
+# records once, beside the log, each thread's CPU and a backtrace of every thread.
 
 [Service]
 ExecStart=%h/.local/libexec/teamchat-lightning watch
@@ -13,6 +10,7 @@ ExecStart=%h/.local/libexec/teamchat-lightning watch
 Restart=on-failure
 RestartSec=30
 Nice=10
+InaccessiblePaths=<D 4.2's six v1 paths, each with its "-">
 
 [Install]
 WantedBy=default.target

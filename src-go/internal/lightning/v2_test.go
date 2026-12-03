@@ -12,6 +12,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/unitfiles"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/v1names"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -216,15 +218,45 @@ func TestV2NamesEscapeTheV1RemovalFamily(t *testing.T) {
 			t.Errorf("%q starts with the removal family %q", name, family)
 		}
 	}
-	for _, file := range []string{
-		"files/home/.config/systemd/user/" + UnitWatch, "files/home/.config/systemd/user/" + UnitCapped,
-	} {
-		if text := readRepoFile(t, file); strings.Contains(text, family) {
-			t.Errorf("%s names the removal family %q", file, family)
+	for _, f := range unitfiles.UserUnits() {
+		// The six v1 paths every unit lists as inaccessible are v1's names by design (v1names).
+		if strings.Contains(strings.ReplaceAll(f.Text, v1names.InaccessiblePaths, ""), family) {
+			t.Errorf("%s names the removal family %q", f.Name, family)
+		}
+		if !strings.HasPrefix(f.Name, paths.Product+"-") {
+			t.Errorf("%s does not start with %s-", f.Name, paths.Product)
 		}
 	}
-	if text := readRepoFile(t, "files/home/.config/systemd/user/"+UnitWatch); !strings.Contains(text, "/"+CommandName+" watch") {
+	watch, _ := unitfiles.LookupUserUnit(UnitWatch)
+	if !strings.Contains(watch.Text, "/"+CommandName+" watch") {
 		t.Errorf("the watch unit does not run %s", CommandName)
+	}
+}
+
+// The verb unit prints the text of a user unit, which the play places; an unknown name or a
+// wrong argument count is a usage error that prints nothing.
+func TestV2UnitVerbPrintsTheUnitText(t *testing.T) {
+	for _, f := range unitfiles.UserUnits() {
+		var out, errOut bytes.Buffer
+		w := newWorld(t)
+		code := w.v2App("", nil, nil, &out, &errOut)
+		code.Args = []string{"unit", f.Name}
+		if got := code.Run(); got != term.ExitOK || out.String() != f.Text {
+			t.Errorf("%s: %v %q %q", f.Name, got, out.String(), errOut.String())
+		}
+	}
+	for _, args := range [][]string{{"unit"}, {"unit", "nope.service"}, {"unit", UnitWatch, "x"}} {
+		var out, errOut bytes.Buffer
+		a := newWorld(t).v2App("", nil, nil, &out, &errOut)
+		a.Args = args
+		if got := a.Run(); got != term.ExitUsage || out.String() != "" || errOut.String() == "" {
+			t.Errorf("%q: %v %q %q", args, got, out.String(), errOut.String())
+		}
+	}
+	var out, errOut bytes.Buffer
+	a := newWorld(t).app([]string{"unit", UnitWatch}, "", &out, &errOut)
+	if got := a.Run(); got != term.ExitUsage {
+		t.Errorf("the v1 path took the unit verb: %v", got)
 	}
 }
 

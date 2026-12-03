@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.470 — container 2.84.470
+
+- The two Lightning user units of the teamchat Element play are Go text in `internal/teamchat/unitfiles`
+  (Plan 00282 Task 1.2), judged by the unit gates, instead of static files. The package is image
+  source, so the pre-commit hook asks for a bump; no binary in the image imports it for these units.
+
 ## 3.124.410 — container 2.84.410
 
 - A v2 team's `teamchat_element_teams` entry may name `client`, `lightning_diagnostics` and
