@@ -187,6 +187,11 @@ coordinator first, and the whole wind-down is bounded by a 15-minute window: a s
 answering or compacting at its end is named, never interrupted. Nothing is ended. Spec: Plan
 00203 `SPEC-team-wind-down.md` sections 1 to 4 and 7.
 
+On a v2 (teamchat) team the same command finds the team's sessions the way `ccy-teams shutdown`
+does: each host seat's ccy session, and each LXC seat's session in its container (through
+`sudo lxc-attach`). The coordinator is first. Members on another machine, a stopped container
+and a seat with no session are named, as they are for a v1 team.
+
 **Close every session of a team** (the team stays up). `ccy-teams shutdown <team>` (or Enter on
 the team, then **Close every session of `<team>` (compact, then exit)**) lists the team's sessions on this host
 and the members it cannot reach, asks (default No; `--yes` where there is no terminal), then
@@ -232,8 +237,8 @@ lock changed while the question waited (each holder's lock is checked again once
 is answered, just before its close begins)) and,
 on an LXC seat's row where its container runs, its unit file is placed (`service: true`) and its
 session does not run, **Start its session in its LXC container**, which runs `sudo teamchat-admin lxc start --member <container>/<seat key>` and says so (systemd's start, which leaves a session
-that already runs as it is: a start never ends one). `ccy-teams restart` and `wind-down` act
-on v1 teams only and say so when given a v2 team. Spec: Plan 00257 `SPEC-team-close.md` TC15-TC17.
+that already runs as it is: a start never ends one). `ccy-teams restart` acts on v1 teams only
+and says so when given a v2 team; `ccy-teams wind-down` works on a v2 team too (below). Spec: Plan 00257 `SPEC-team-close.md` TC15-TC17.
 
 **Restart a team's desktop sessions**, after a reboot or whenever. `ccy-teams restart <team>`
 (or Enter on the team, then **Restart the team's desktop sessions**) resumes each member's own
