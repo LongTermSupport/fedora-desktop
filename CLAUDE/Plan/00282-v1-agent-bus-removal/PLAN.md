@@ -114,6 +114,25 @@ and run before anything is deleted (review section 6, item 3).
   its own source of truth (no byte-equal test against `helpers/pingbus/matrix_clients.json`).
   - Acceptance: on a host, a v2 team's human still trusts the team CA in Element and Lightning,
     the Lightning units run under their new names, and the old v1-named units are gone.
+  - Built: `internal/matrixclients/clients.json` is its own source of truth (the byte-equal test
+    is gone; the guards read the embedded list; the named-by-hand guard still allows the old
+    pingbus copy until v1 goes). CCY 3.124.391 (the package doc is image source).
+  - Survey: the CA task files are already neutral (`element_team_ca_*`, `lightning_team_ca_*`;
+    only comments name v1) and already read v2's roots, so the v2 play can import them as they
+    are. The v1 play (`optional/common/play-agent-bus-element.yml`) feeds them from
+    `agent_bus_element_teams`.
+  - Skipped, needs a design call (the `meta-deploy.list` entry is left as it is, because no new
+    play exists to replace it): v2's `teamchat_element_teams` entry is `{team}` alone
+    (`teamchat/declare` `ElementTeam`; the url comes from `approved.json`), so v2 has no place for
+    a team's client, `lightning_diagnostics`, `lightning_look_from`, `ca_file` or `server_name`,
+    and `internal/lightning` reads exactly those v1 entry keys (plus `base_url`) and refuses a
+    user holding pingbus bundles (v2 asks recorded consent instead). Before the play, decide where
+    a v2 team's client and Lightning settings live and how `internal/lightning` gets its url (the
+    approved record), then rename `cmd/agent-bus-lightning`, the `agent-bus-<team>-lightning`
+    launchers and the two user units (`agent-bus-lightning-watch`, `agent-bus-lightning-capped@`)
+    to v2 names. Task 1.3 removes by the family prefix, so any v2 unit name must not start with
+    it. A v2 name for the host-side units is not built, so nothing here can collide.
+  - Unproven: everything on a host; the play, units and unit names are not written.
 - [ ] ⬜ **Task 1.3**: Write the v1 removal play (Plan 00209 Task 6.5; design
   `DESIGN-v2-D-migration.md` 7.2 steps 4-7). It refuses to run while any v1 team is declared or
   applied; removes v1's unit templates and instances, `/usr/local/{bin,sbin,lib,share}/agent-bus*`,

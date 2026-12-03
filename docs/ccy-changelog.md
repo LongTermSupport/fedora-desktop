@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.391 — container 2.84.391
+
+- The Matrix client list `src-go/internal/matrixclients/clients.json` is its own source of
+  truth (Plan 00282 Task 1.2): no test holds it byte-equal to the v1 pingbus copy. A comment
+  change in the image's Go source; the image is rebuilt.
+
 ## 3.124.390 — container 2.84.390
 
 - `teamchat status` (Plan 00282 Task 2.10): a team record carries a `problems` list, each with
