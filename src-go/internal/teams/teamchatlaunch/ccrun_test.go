@@ -285,7 +285,7 @@ func TestCCRunOnTeamchatRecordsTheSeatsConversationAsCCs(t *testing.T) {
 		w.sync = conversation.Synced{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", List: "1@alpha"}
 		w.fg.exit = exit
 		w.ccRun("cc-s1", "1@alpha", "false")
-		if !slices.Equal(w.synced, []string{"host cc-s1"}) || !slices.Equal(w.syncedBy, []string{membership.KindCC}) || w.forgotBeforeSync != 0 {
+		if !slices.Equal(w.synced, []string{"host cc-s1"}) || len(w.syncedBy) != 0 || w.forgotBeforeSync != 0 {
 			t.Fatalf("exit %+v: synced %q by %q: %s", exit, w.synced, w.syncedBy, w.err)
 		}
 		if !strings.Contains(w.err.String(), "on their next launch: cc --teams alpha\n") {

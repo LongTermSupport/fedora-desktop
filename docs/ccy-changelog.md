@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.519 — container 2.84.518
+
+- A restore of a host `cc` session that ran in a directory below its checkout's top, its own
+  record gone, is resumed by its seats' records, which are read in the checkout.
+- A checkout reached through a link finds a host session's transcript where Claude Code keeps
+  it, under the path with its links resolved.
+
 ## 3.124.518 — container 2.84.518
 
 Plan 00266 Phase B (3.124.502 and 3.124.503 below, image 2.84.503) together with F44's 3.124.517
@@ -30,8 +37,9 @@ B.4 here). The two are one now; the image is rebuilt with both.
 - A start of one launcher over seats whose record is the other's is refused as
   `other-launcher`, naming the launch that resumes it; seats whose records name both launchers
   are refused as ambiguous.
-- cc-run's end says the conversation the host seats last ran and the launch that resumes it, and
-  keeps claude's own exit status when the record cannot be written (the failure is said).
+- cc-run's end says the conversation the host seats last ran and the launch that resumes it. When
+  the record cannot be written the failure is said, and a clean claude exit becomes a failure;
+  a failing one keeps claude's own status.
 
 ## 3.124.517 — container 2.84.517
 
@@ -85,6 +93,7 @@ B.4 here). The two are one now; the image is rebuilt with both.
 
 - The Plan 00265 line (3.124.450 to 3.124.459 below) and F44's 3.124.490 and 3.124.491 in one
   image: everything both carried, nothing else changed.
+
 ## 3.124.503 — container 2.84.503
 
 - A take whose seat is held by another session, where the session records cannot tell whether
@@ -262,6 +271,7 @@ F44's own 3.124.492, made beside Plan 00266 Phase B's entry of the same number a
   record is unchanged. Going back below 3.124.450 makes a checkout holding a host record refuse
   that seat's record until it is rewritten.
   `cc` does not yet resume the recorded conversation by itself.
+
 ## 3.124.429 — container 2.84.402
 
 - `ccy-teams seats conversation <team>` with no seat record (a session killed before its end

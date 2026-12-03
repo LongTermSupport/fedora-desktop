@@ -194,7 +194,6 @@ func (w *verbsWorld) syncHostSeats(t *testing.T, checkout string) func(wd, dir, 
 		}
 		w.forgotBeforeSync = len(w.forgot)
 		w.synced = append(w.synced, "host "+session)
-		w.syncedBy = append(w.syncedBy, membership.KindCC)
 		return w.sync, w.syncErr
 	}
 }

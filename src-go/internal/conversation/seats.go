@@ -91,6 +91,7 @@ func ForSeatsIn(launcher, checkout, dir, list string, where Where) (Seated, erro
 	if got, ok, err := fromSeatRecords(launcher, checkout, dir, canonical, seats, where); ok || err != nil {
 		return got, err
 	}
+	base := registry.Record{Dir: checkout, Prefix: launcher, Args: []string{ccyenv.FlagTeams, canonical}}
 	if launcher == membership.KindCC {
 		top, err := hostDir(checkout, checkout)
 		if err != nil {
@@ -99,8 +100,8 @@ func ForSeatsIn(launcher, checkout, dir, list string, where Where) (Seated, erro
 		if dir != top {
 			return Seated{}, &SeatError{Case: CaseNoSession, Err: fmt.Errorf("%w: no seat of %s has a record in %s", ErrNoSeatConversation, canonical, checkout)}
 		}
+		base.Dir = top
 	}
-	base := registry.Record{Dir: checkout, Prefix: launcher, Args: []string{ccyenv.FlagTeams, canonical}}
 	sys, err := systemOf(base, checkout, where.Getenv)
 	if err != nil {
 		return Seated{}, err

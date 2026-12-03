@@ -507,6 +507,44 @@ func TestACcySeatRecordCarriesNoKind(t *testing.T) {
 	}
 }
 
+// A restore of a host cc session that ran in a directory below its checkout's top, its own
+// conversation record gone, resumes the conversation its seats recorded there: the seats' records
+// are read in the checkout, not in the directory cc ran in.
+func TestStartPlanResumesAHostSessionOfASubdirectoryByItsSeats(t *testing.T) {
+	w := newWorld(t)
+	dir := filepath.Join(w.checkout, "sub")
+	w.hostSession("cc-sub", dir, id, "h1@alpha")
+	if _, err := SyncSessionIn(membership.KindCC, w.checkout, dir, "cc-sub", w.where(), recordMS); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(w.v2Path("cc-sub")); err != nil {
+		t.Fatal(err)
+	}
+	rec := registry.Record{Prefix: membership.KindCC, Dir: dir, Name: "cc-sub", Args: []string{"--teams", "h1@alpha"}}
+	got, err := StartPlan(rec, w.where())
+	if err != nil || got.Fresh || got.ID != id {
+		t.Fatalf("StartPlan = %+v, %v; want %s resumed by its seats", got, err, id)
+	}
+}
+
+// A checkout reached through a link (a working directory taken from $PWD) finds a host session's
+// transcript where Claude Code names its folder, from the path with its links resolved: by the
+// session records and by TranscriptOf.
+func TestAHostTranscriptIsFoundThroughALinkedCheckout(t *testing.T) {
+	w := newWorld(t)
+	w.hostSession("cc-proj", w.checkout, id, "h1@alpha")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(w.checkout, link); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ForSeatsOf(membership.KindCC, link, "h1@alpha", w.where()); err != nil || got.ID != id {
+		t.Fatalf("ForSeatsOf = %+v, %v; want %s by its session record", got, err, id)
+	}
+	if _, err := TranscriptOf(membership.KindCC, link, id, w.where()); err != nil {
+		t.Fatalf("TranscriptOf: %v", err)
+	}
+}
+
 // A host record of the first form, "kind":"cc" in place of the launcher key, is still read as a cc seat's conversation, run in its directory.
 func TestAKindCCRecordIsReadAsAHostSeat(t *testing.T) {
 	w := newWorld(t)
@@ -518,6 +556,34 @@ func TestAKindCCRecordIsReadAsAHostSeat(t *testing.T) {
 	want := Ran{Recorded: true, MS: recordMS, Prompt: "Watch the host", Launcher: membership.KindCC}
 	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != want {
 		t.Fatalf("SeatRan = %+v, %v; want %+v", ran, err, want)
+	}
+}
+
+// The launcher key is held as the kind key was: each row is wrong in one field only (DIR is the
+// checkout, where a host record may name), and the control row with nothing wrong is read.
+func TestASeatRecordWithAWrongLauncherIsRefused(t *testing.T) {
+	seat := membership.Seat{Team: "alpha", Seat: "1"}
+	for name, c := range map[string]struct {
+		fields string
+		read   bool
+	}{
+		"cc in the checkout (control)":   {`"launcher":"cc","dir":"DIR"`, true},
+		"both a kind and a launcher":     {`"kind":"cc","launcher":"cc","dir":"DIR"`, false},
+		"ccy named as the launcher":      {`"launcher":"ccy"`, false},
+		"an unknown launcher":            {`"launcher":"lxc","dir":"DIR"`, false},
+		"cc with no directory":           {`"launcher":"cc"`, false},
+		"cc with a relative directory":   {`"launcher":"cc","dir":"sub"`, false},
+		"cc with a directory outside it": {`"launcher":"cc","dir":"/srv/x"`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			write(t, SeatRecordPath(w.checkout, seat),
+				`{"v":1,"seat":"1","team":"alpha","session_id":"`+id+`","source":"exit","written_ms":1,`+strings.ReplaceAll(c.fields, "DIR", w.checkout)+"}\n")
+			_, err := SeatRan(w.checkout, seat, w.where())
+			if (err == nil) != c.read {
+				t.Fatalf("SeatRan: %v; want read %v", err, c.read)
+			}
+		})
 	}
 }
 

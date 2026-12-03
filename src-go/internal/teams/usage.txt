@@ -356,17 +356,20 @@ Usage:
                                    held seat is kept and said (75): release or abandon it first
   ccy-teams seats conversation <team>[,<team>...] [--set <id>]
                                    print the conversation the seats of the working directory's
-                                   checkout resume, the one a plain `ccy --teams <list>` resumes:
-                                   their seat records (.claude/ccy/seat-conversations/), which
-                                   every named seat with one must agree on; with none, the one
+                                   checkout resume, the one a plain `ccy --teams <list>` or
+                                   `cc --teams <list>` resumes: their seat records
+                                   (.claude/ccy/seat-conversations/), which every named seat
+                                   with one must agree on, launcher too; with none, the one
                                    recorded by the session that held every seat named
                                    (agent-bus: its keeper's applied.json; teamchat: its
                                    desired.json in the seat store). Never the newest
                                    transcript. Refused, exit 1, naming the repair and --fresh:
                                    no session held the seats, none recorded a conversation, the
-                                   records disagree (seats, sessions, or one id twice), or its
-                                   transcript is not here. --set points the seats at <id>,
-                                   whose transcript must be in this checkout
+                                   records disagree (seats, sessions, one id twice, or both
+                                   launchers), they name the other launcher's conversation, or
+                                   its transcript is not here. --set points the seats at <id>,
+                                   whose transcript must be here: in this checkout for ccy, in
+                                   the host's Claude home for the checkout's top for cc
   ccy-teams seats recent           list the working directory's checkout's teamchat seats, ccy
                                    and cc, that last ran here, newest first, in words, and
                                    resume the one you pick with its own launcher (ccy or cc),

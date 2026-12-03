@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.503, container 2.84.503, merged with F44 4bc89fc78), one owner question open under B.8; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.518, container 2.84.518, merged with F44 6bbab2fb8, B.4's record joined with Plan 00265's issue 444), one owner question open under B.8 and two coordinator questions under B.4; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -196,6 +196,27 @@ Each defect goes by Defence Before Fix.
     stays committed unregistered (49 findings across both modules). **Decided** (the
     coordinator, option b): a separate worker sweeps all 49 findings, registers the rule and fixes
     `transcript.For` after this branch lands; not this plan's work.
+  - [x] ✅ Merged with Plan 00265's issue 444 (F44 6bbab2fb8, ccy 3.124.518, container
+    2.84.518), which built the same record: one record (`"launcher":"cc"` plus the directory cc
+    ran in; a `"kind":"cc"` record is still read), one writer, one reader (`ForSeatsIn`).
+    Decisions in journal 2026-12-03 `084903Z-decision-8c6724.md` and `085205Z-decision-063f06.md`.
+    Review (`261203-f44-merge-correctness-review.md`, `261203-f44-merge-qa-review.md`) fixed: a
+    restore of a cc session run below its checkout's top reads its seats' records in the
+    checkout; a linked checkout finds a host transcript under its resolved path; the launcher
+    key's refusals tested; `seats conversation`'s usage names cc (ccy 3.124.519, container
+    unchanged: no image source changed).
+  - [ ] ⬜ Known, not built: `seats conversation` (query and `--set`) works at the checkout's
+    top only, so a cc seat that ran in a subdirectory cannot be queried or repaired there, and a
+    `--set` rewrites its directory to the top. Nothing in app.go's cc-run wiring
+    (`SyncSessionIn(KindCC, ...)`) is tested past the `Verbs` seam.
+  - [ ] ⬜ **Coordinator question:** a plain host `cc --teams` at the checkout's top with no seat
+    record now asks the session records (B.4's killed-session case), so a session that held the
+    seats with no cc transcript refuses (exit 64) where F44 started fresh. Keep the refusal, or
+    start fresh for cc when no seat record exists?
+  - [ ] ⬜ **Coordinator question:** ccy 3.124.515 to 3.124.517 (`DisallowUnknownFields`) refuse a
+    record carrying `"launcher"` as not a seat record. Only matters if an older reader meets this
+    checkout's records (a container's older `ccy-teams`). Accept it as is, or write cc records with
+    the old `kind` key until no 3.124.515-517 reader is left?
 
 - [x] ✅ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
   rename, as ccy 3.124.55's session-name change made) is recognised as that seat's, and released once proven dead, so

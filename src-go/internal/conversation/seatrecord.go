@@ -641,8 +641,16 @@ func SeatsLauncher(checkout, list string) (string, error) {
 }
 
 // TranscriptOf is the transcript of the conversation id that launcher ran in checkout, refused
-// when it is not there, naming the path Claude Code reads it from.
+// when it is not there, naming the path Claude Code reads it from. A host checkout is taken with
+// its links resolved, as Claude Code names its transcript folder.
 func TranscriptOf(launcher, checkout, id string, where Where) (string, error) {
+	if launcher == membership.KindCC {
+		top, err := hostDir(checkout, checkout)
+		if err != nil {
+			return "", err
+		}
+		checkout = top
+	}
 	dir, err := transcript.Dir(launcher, checkout, where.ClaudeHome)
 	if err != nil {
 		return "", err

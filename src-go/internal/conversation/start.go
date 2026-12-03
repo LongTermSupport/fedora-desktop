@@ -110,15 +110,19 @@ func otherLauncher(err error) bool {
 // seats to ask.
 var errNotSeated = errors.New("not a seated launch")
 
-// bySeats is the conversation the seats of a seated ccy or host cc record resume (ForSeatsOf for
-// the record's launcher, in the record's checkout): a cc record resumes only a cc seat record's
+// bySeats is the conversation the seats of a seated ccy or host cc record resume (ForSeatsIn for
+// the record's launcher, its checkout and the directory it ran in): a cc record resumes only a cc seat record's
 // conversation, a ccy one only a ccy one's (issue #448).
 func bySeats(rec registry.Record, where Where) (string, error) {
 	list := discover.RecordTeams(rec)
 	if (rec.Prefix != membership.KindCcy && rec.Prefix != membership.KindCC) || list == "" || !discover.LaunchedWithBus(rec) {
 		return "", errNotSeated
 	}
-	got, err := ForSeatsOf(rec.Prefix, rec.Dir, list, where)
+	checkout, err := CheckoutOf(rec)
+	if err != nil {
+		return "", err
+	}
+	got, err := ForSeatsIn(rec.Prefix, checkout, rec.Dir, list, where)
 	if err != nil {
 		return "", err
 	}

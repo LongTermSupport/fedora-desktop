@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.518"  # Container 2.84.518: Plan 00266 Phase B and F44 3.124.517 in one image, one host seat record; see docs/ccy-changelog.md
+CCY_VERSION="3.124.519"  # Container 2.84.518: a host seat restored from below its checkout's top; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
