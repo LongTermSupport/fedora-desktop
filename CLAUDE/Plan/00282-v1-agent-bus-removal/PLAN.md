@@ -121,7 +121,15 @@ and run before anything is deleted (review section 6, item 3).
   v1-named Lightning units; and, behind an explicit purge switch gated on Task 0.3, the state
   roots `/etc/agent-bus` and `/var/lib/agent-bus*`. It is written while `agent-bus-install` and
   the v1 file list still exist in the tree. Plan-local `deploy.bash` and `acceptance.bash` (with
-  a coverage line) drive it; the plan is queued in `meta-deploy.list`.
+  a coverage line) drive it.
+  - Built, not run: `playbooks/imports/play-agent-bus-v1-removal.yml` (syntax-checked), with
+    `deploy.bash` (`--purge-state` sets the purge switch, off by default and gated on Task 0.3)
+    and `acceptance.bash` (nine checks, a coverage line, and a refusal probe that injects a
+    declared team). The play refuses while a team is declared in `agent_bus_teams`, a stamp exists
+    under the applied-stamps directory, or a homeserver unit is active. It finds every object by
+    v1's family name. **Deliberately not in `meta-deploy.list`**: a queued run reaches every host
+    at once. The owner or coordinator queues it after Task 1.2 and each host's triage (Task 0.2)
+    shows no v1 team. Remains: the host runs (twice, then acceptance) on a host that held v1.
   - Acceptance: run twice on a host that held v1, it removes every listed object and then changes
     nothing; `acceptance.bash` finds none of them; it refuses on a host with a v1 team.
 - [ ] ⬜ **Task 1.4**: The ccy image drops the v1 kit: `Dockerfile` (`:27-28,86-91,566-576,586-588`),
