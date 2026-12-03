@@ -225,6 +225,19 @@ func TestArgumentsAreAUsageError(t *testing.T) {
 	}
 }
 
+// F6: asking for help prints the usage on stdout and exits 0, and nothing runs.
+func TestHelpRunsNothing(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}} {
+		w := newWorld(nil)
+		var out, errOut bytes.Buffer
+		app := App{Dir: "/work/repo", Getenv: func(string) string { return "" }, Runner: w.fake, Stdout: &out, Stderr: &errOut}
+		if code := app.Run(context.Background(), args); code != term.ExitOK ||
+			!strings.HasPrefix(out.String(), "usage: git-prompt-fetch\n") || errOut.Len() != 0 || len(w.fake.Calls()) != 0 {
+			t.Errorf("%q: exit %d stdout %q stderr %q ran %v", args, code, out.String(), errOut.String(), w.fake.Calls())
+		}
+	}
+}
+
 // deadlineRunner records whether the context of each command it runs has a deadline.
 type deadlineRunner struct {
 	execx.Runner

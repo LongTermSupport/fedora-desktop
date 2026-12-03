@@ -12,13 +12,15 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 )
 
-func TestW2HelpIsTheUsageOnStderrAndNothingRuns(t *testing.T) {
+// W2: the usage asked for is the payload, so it is on stdout (the help detector,
+// internal/helpcheck); stderr stays empty.
+func TestW2HelpIsTheUsageOnStdoutAndNothingRuns(t *testing.T) {
 	k := newKit(t)
 	if code := k.exec("--help"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if k.errb.String() != usageText || k.out.Len() != 0 || len(k.calls()) != 0 {
-		t.Fatalf("stderr %q, calls %q", k.errb.String(), k.calls())
+	if k.out.String() != usageText || k.errb.Len() != 0 || len(k.calls()) != 0 {
+		t.Fatalf("stdout %q, stderr %q, calls %q", k.out.String(), k.errb.String(), k.calls())
 	}
 }
 

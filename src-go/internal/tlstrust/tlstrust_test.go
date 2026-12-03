@@ -291,6 +291,17 @@ func TestT9ArgumentsOtherThanOneURLAreAUsageError(t *testing.T) {
 	}
 }
 
+// T9: --help or -h prints the usage on stdout and exits 0 before anything is read or dialled.
+func TestT9HelpIsAnsweredFirst(t *testing.T) {
+	getenv := func(string) string { t.Fatal("asking for help read the environment"); return "" }
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"--url", "https://a", "--help"}} {
+		r := check(t, getenv, args...)
+		if r.code != term.ExitOK || !strings.HasPrefix(r.stdout, "usage: tls-trust-check --url") || r.stderr != "" {
+			t.Errorf("args %q: exit %d stdout %q stderr %q", args, r.code, r.stdout, r.stderr)
+		}
+	}
+}
+
 func TestT10AVerdictThatCannotBeWrittenFails(t *testing.T) {
 	public, team := newAuthority(t, "public root"), newAuthority(t, "team CA")
 	url := serve(t, team.leaf(t, testNow.Add(time.Hour), net.IPv4(127, 0, 0, 1)))

@@ -70,33 +70,51 @@ func (a App) dispatch(ctx context.Context, p *term.Printer, args []string) term.
 	if len(args) == 0 {
 		return a.usageError(p, "a command is needed")
 	}
-	names, run := a.command(args[0])
-	if run == nil {
+	if args[0] == "--help" || args[0] == "-h" {
+		p.Print(a.Out, usage)
+		return term.ExitOK
+	}
+	i := slices.IndexFunc(commands, func(c command) bool { return c.name == args[0] })
+	if i < 0 {
 		return a.usageError(p, fmt.Sprintf("unknown command %q", args[0]))
 	}
-	flags, err := parseFlags(args[1:], names)
+	if term.AsksHelp(args[1:]) {
+		p.Print(a.Out, usage)
+		return term.ExitOK
+	}
+	cmd := commands[i]
+	flags, err := parseFlags(args[1:], cmd.flags)
 	if err != nil {
 		return a.usageError(p, err.Error())
 	}
-	if err := run(ctx, p, flags); err != nil {
+	if err := cmd.run(a, ctx, p, flags); err != nil {
 		p.Print(a.Err, "release-plan: "+err.Error()+"\n")
 		return term.ExitFailure
 	}
 	return term.ExitOK
 }
 
-// command is a command's flags, all required, and what it does.
-func (a App) command(name string) ([]string, func(context.Context, *term.Printer, map[string]string) error) {
-	switch name {
-	case "decide":
-		return []string{"branch"}, a.decide
-	case "prepare":
-		return []string{"branch", "version"}, a.prepare
-	case "notes":
-		return []string{"version", "commit"}, a.notes
-	default:
-		return nil, nil
+// command is one command: its flags, all required, and what it does.
+type command struct {
+	name  string
+	flags []string
+	run   func(App, context.Context, *term.Printer, map[string]string) error
+}
+
+// commands is the dispatch table.
+var commands = []command{
+	{"decide", []string{"branch"}, App.decide},
+	{"prepare", []string{"branch", "version"}, App.prepare},
+	{"notes", []string{"version", "commit"}, App.notes},
+}
+
+// HelpVerbs is every command the dispatcher routes, each of which answers --help.
+func HelpVerbs() [][]string {
+	out := make([][]string, 0, len(commands))
+	for _, c := range commands {
+		out = append(out, []string{c.name})
 	}
+	return out
 }
 
 func (a App) usageError(p *term.Printer, msg string) term.ExitCode {

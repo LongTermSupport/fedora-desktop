@@ -142,7 +142,18 @@ func finished(ctx context.Context) context.Context {
 	return context.WithoutCancel(ctx)
 }
 
+// reportVerb is the one subcommand.
+const reportVerb = "report"
+
+// HelpVerbs is each subcommand, as the words that name it, so the help detector
+// (internal/helpcheck) asks each one for --help.
+func HelpVerbs() [][]string { return [][]string{{reportVerb}} }
+
 func (r *run) dispatch(ctx context.Context, args []string) term.ExitCode {
+	if term.AsksHelp(args) {
+		r.out.Print(r.env.Stdout, usageText)
+		return term.ExitOK
+	}
 	if len(args) > 1 {
 		return r.usageError(args[1])
 	}
@@ -153,11 +164,8 @@ func (r *run) dispatch(ctx context.Context, args []string) term.ExitCode {
 	switch arg {
 	case "":
 		return r.menu(ctx)
-	case "report":
+	case reportVerb:
 		return r.report(ctx)
-	case "-h", "--help":
-		r.out.Print(r.env.Stdout, usageText)
-		return term.ExitOK
 	case "--version":
 		r.out.Print(r.env.Stdout, "reclaim "+Version+"\n")
 		return term.ExitOK

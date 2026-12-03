@@ -539,6 +539,34 @@ func TestUsage(t *testing.T) {
 	}
 }
 
+// TestHelpIsAnsweredFirst holds that --help or -h, alone or after any verb, prints the usage on
+// stdout and exits 0 with nothing run and no token taken; a -h after "--" is the engine's.
+func TestHelpIsAnsweredFirst(t *testing.T) {
+	asks := [][]string{{"--help"}, {"-h"}, {"launch", "--name", name, "--help"}}
+	for _, verb := range HelpVerbs() {
+		asks = append(asks, append(slices.Clone(verb), "--help"))
+	}
+	for _, args := range asks {
+		w := newWorld(t)
+		w.run(term.ExitOK, args...)
+		if !strings.HasPrefix(w.stdout.String(), "usage: ccy-network-policy launch") || w.stderr.Len() != 0 ||
+			len(w.lines()) != 0 || len(w.taken) != 0 {
+			t.Errorf("%q: stdout %q stderr %q ran %q taken %v", args, w.stdout.String(), w.stderr.String(), w.lines(), w.taken)
+		}
+	}
+}
+
+// TestHelpVerbsAreTheDispatchedVerbs holds that HelpVerbs names every verb Run takes.
+func TestHelpVerbsAreTheDispatchedVerbs(t *testing.T) {
+	var got []string
+	for _, v := range HelpVerbs() {
+		got = append(got, strings.Join(v, " "))
+	}
+	if want := []string{"launch", "refresh", "where"}; !slices.Equal(got, want) {
+		t.Fatalf("HelpVerbs %q, want %q", got, want)
+	}
+}
+
 func TestWhere(t *testing.T) {
 	w := newWorld(t)
 	w.run(0, "where")

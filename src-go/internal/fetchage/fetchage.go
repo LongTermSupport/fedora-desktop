@@ -22,7 +22,8 @@
 //     error, never a quiet "fresh".
 //   - A10 the mark and its newline are the whole of stdout.
 //   - A11 an error is one "git-fetch-age: " line on stderr, exit 1, nothing on stdout.
-//   - A12 any argument is a usage error (exit 64).
+//   - A12 --help or -h prints the usage on stdout (exit 0); any other argument is a usage error
+//     (exit 64).
 //   - A13 a mark that could not be written is exit 1.
 //   - A14 git empties FETCH_HEAD before it contacts the remote, so a fetch that failed (the
 //     prompt's own background fetch with no key in the agent) leaves an empty, newly dated
@@ -220,8 +221,20 @@ type App struct {
 	Stderr io.Writer
 }
 
+// usage is the answer to --help, the one argument the command takes.
+const usage = "usage: git-fetch-age\n\n" +
+	"Prints the prompt's mark for the checkout in the working directory when its last fetch is\n" +
+	"old enough that the ahead/behind counts may be stale, and nothing otherwise. It reads a few\n" +
+	"files under the git directory and never fetches.\n"
+
 // Run prints the mark for a.Dir.
 func (a App) Run(args []string) term.ExitCode {
+	if term.AsksHelp(args) {
+		if _, err := io.WriteString(a.Stdout, usage); err != nil {
+			return a.fail(term.ExitFailure, "write the usage: "+err.Error())
+		}
+		return term.ExitOK
+	}
 	if len(args) > 0 {
 		return a.fail(term.ExitUsage, "takes no arguments; usage: git-fetch-age")
 	}

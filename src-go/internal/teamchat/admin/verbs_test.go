@@ -571,6 +571,32 @@ func TestVerbFlagsAreStrict(t *testing.T) {
 	}
 }
 
+// TestAnEmptyHandleIsRefusedBeforeTheChild: `--handle "$(...)"` whose command failed gives
+// an empty handle; it is a usage error that names the likely cause, never a request to the
+// child, so the renewal pipe stops there (Plan 00269 decision 4.1-a part (d)). A value that is
+// no handle is refused the same way.
+func TestAnEmptyHandleIsRefusedBeforeTheChild(t *testing.T) {
+	w := newWorld(t)
+	for name, handle := range map[string]string{"empty": "", "not a handle": "myrepo"} {
+		for _, verb := range []string{"reissue", "return", "park", "retire"} {
+			args := []string{"member", verb, "--team", "alpha", "--handle", handle}
+			if verb == "reissue" || verb == "return" {
+				args = append(args, "--credential", "token")
+			}
+			out := w.verb("", args...)
+			if out.code != term.ExitUsage || out.stdout != "" || !strings.Contains(out.stderr, "--handle") {
+				t.Errorf("%s %s: %+v", name, verb, out)
+			}
+			if handle == "" && !strings.Contains(out.stderr, "empty") {
+				t.Errorf("%s %s: the refusal does not say the handle is empty: %q", name, verb, out.stderr)
+			}
+		}
+	}
+	if len(w.regKeys) != 0 {
+		t.Fatal("a bad handle reached the child")
+	}
+}
+
 // TestVerbInputRefusals: input that cannot be read is 1, another team is 64, and a one-field
 // approval the approved team cannot take is 70; none prints anything on stdout.
 func TestVerbInputRefusals(t *testing.T) {

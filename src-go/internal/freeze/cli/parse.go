@@ -39,6 +39,16 @@ type Parsed struct {
 	Names  []string // container names, in order, repeats kept (selection de-duplicates)
 }
 
+// The three verbs a freeze tool takes.
+const (
+	verbList   = "list"
+	verbFreeze = "freeze"
+	verbThaw   = "thaw"
+)
+
+// HelpVerbs is every verb Parse reads, for the help detector (internal/helpcheck).
+func HelpVerbs() [][]string { return [][]string{{verbList}, {verbFreeze}, {verbThaw}} }
+
 // List reports the list verb.
 func (p Parsed) List() bool { return p.Verb == "list" }
 
@@ -72,7 +82,7 @@ func Parse(spec Spec, args []string) (Parsed, error) {
 			return p, nil
 		case "-n", "--dry-run":
 			p.DryRun = true
-		case "list", "freeze", "thaw":
+		case verbList, verbFreeze, verbThaw:
 			if p.Verb != "" {
 				return Parsed{}, freeze.Die("only one verb at a time — already have '%s'.", p.Verb)
 			}

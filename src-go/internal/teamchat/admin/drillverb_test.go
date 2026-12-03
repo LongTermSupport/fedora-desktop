@@ -188,8 +188,8 @@ func TestRestoreDrillSeam(t *testing.T) {
 	}
 }
 
-// --help is the verb's text on stdout, alone; it says the record is never copied and the two
-// clauses skipped.
+// --help is the verb's text on stdout; it says the record is never copied and the two clauses
+// skipped. Asking for help is never refused, so another flag beside it is not a usage error.
 func TestRestoreDrillHelp(t *testing.T) {
 	w := newDrillWorld(t)
 	got := w.verb(rootProc(), "--help")
@@ -197,7 +197,7 @@ func TestRestoreDrillHelp(t *testing.T) {
 		!strings.Contains(got.stdout, "--where host|vm-lab") || w.seams != 0 {
 		t.Fatalf("%+v", got)
 	}
-	if got = w.verb(rootProc(), "--help", "--clean"); got.code != term.ExitUsage {
+	if got = w.verb(rootProc(), "--help", "--clean"); got.code != term.ExitOK || got.stdout != drillHelp || w.seams != 0 {
 		t.Fatalf("--help --clean: %+v", got)
 	}
 }

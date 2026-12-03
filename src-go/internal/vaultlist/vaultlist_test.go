@@ -409,8 +409,17 @@ func TestUsageAndPlaceRefusals(t *testing.T) {
 			t.Errorf("%q: exit %d", args, code)
 		}
 	}
-	if code := w.run("", "--help"); code != term.ExitOK || !strings.Contains(w.out.String(), "Usage: vault-list") {
-		t.Errorf("--help: exit %d\n%s", code, w.out.String())
+	asks := [][]string{{"--help"}, {"-h"}, {"add", "Bad-Name", "--help"}}
+	for _, verb := range HelpVerbs() {
+		asks = append(asks, append(slices.Clone(verb), "--help"))
+	}
+	for _, args := range asks {
+		if code := w.run("", args...); code != term.ExitOK || !strings.Contains(w.out.String(), "Usage: vault-list add") || w.err.Len() != 0 {
+			t.Errorf("%q: exit %d\nstdout %s\nstderr %s", args, code, w.out.String(), w.err.String())
+		}
+	}
+	if v := HelpVerbs(); len(v) != 1 || !slices.Equal(v[0], []string{"add"}) {
+		t.Errorf("HelpVerbs %q, want the one verb", v)
 	}
 
 	env := w.env("")

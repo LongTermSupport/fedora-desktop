@@ -14,7 +14,8 @@
 //     GIT_SSH as one quoted word, else ssh.
 //   - F4 a config git cannot read is exit 1 and fetches nothing.
 //   - F5 a failed fetch is exit 1 with git's words on stderr.
-//   - F6 any argument is a usage error (exit 64), and nothing runs.
+//   - F6 --help or -h prints the usage on stdout (exit 0); any other argument is a usage error
+//     (exit 64). Either way nothing runs.
 //   - F7 the checkout may be one a container mounts, whose .git/config the container can write
 //     (Plan 00266 Phase A): a core.sshCommand of the repository's own scope is used only in
 //     play-github-cli-multi.yml's per-account shape, and a repository whose own config sets
@@ -55,11 +56,23 @@ type App struct {
 	Dir    string
 	Getenv func(string) string
 	Runner execx.Runner
+	Stdout io.Writer // the usage, when asked for; a fetch prints nothing there
 	Stderr io.Writer
 }
 
+// usage is the answer to --help, the one argument the command takes.
+const usage = "usage: git-prompt-fetch\n\n" +
+	"Fetches the remotes of the checkout in the working directory for the shell prompt, with no\n" +
+	"way to ask for a passphrase, a password or a host key: what would ask fails instead.\n"
+
 // Run fetches a.Dir's remotes without a way to prompt.
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
+	if term.AsksHelp(args) {
+		if _, err := io.WriteString(a.Stdout, usage); err != nil {
+			return a.fail(term.ExitFailure, "write the usage: "+err.Error())
+		}
+		return term.ExitOK
+	}
 	if len(args) > 0 {
 		return a.fail(term.ExitUsage, "takes no arguments; usage: git-prompt-fetch")
 	}

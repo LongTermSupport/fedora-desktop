@@ -64,19 +64,42 @@ func dispatch(ctx context.Context, args []string, env Env) (term.ExitCode, error
 	if len(args) == 0 {
 		return term.ExitUsage, usagef("name a verb")
 	}
-	switch args[0] {
-	case "-h", "--help", "help":
+	if args[0] == "help" || term.AsksHelp(args) {
 		_, err := io.WriteString(env.Stdout, Usage)
 		return term.ExitOK, err
-	case "setup":
-		if err := setupVerb(ctx, args[1:], env); err != nil {
-			return term.ExitFailure, err
+	}
+	for _, v := range verbRuns {
+		if v.name == args[0] {
+			return v.run(ctx, args[1:], env)
 		}
-		return term.ExitOK, nil
-	case "run":
-		return runVerb(ctx, args[1:], env)
 	}
 	return term.ExitUsage, usagef("no verb %q", args[0])
+}
+
+// verbRuns are the command's verbs, each with its body.
+var verbRuns = []struct {
+	name string
+	run  func(context.Context, []string, Env) (term.ExitCode, error)
+}{
+	{"setup", setupCode},
+	{"run", runVerb},
+}
+
+// HelpVerbs is every verb's words, from verbRuns: the command lines the help detector
+// (internal/helpcheck) runs with --help.
+func HelpVerbs() [][]string {
+	out := make([][]string, len(verbRuns))
+	for i, v := range verbRuns {
+		out[i] = []string{v.name}
+	}
+	return out
+}
+
+func setupCode(ctx context.Context, args []string, env Env) (term.ExitCode, error) {
+	if err := setupVerb(ctx, args, env); err != nil {
+		return term.ExitFailure, err
+	}
+	return term.ExitOK, nil
 }
 
 func parse(fs *flag.FlagSet, args []string) error {

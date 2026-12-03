@@ -13,9 +13,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"runtime"
+	"slices"
 	"syscall"
 	"time"
 
@@ -201,6 +203,16 @@ var commands = map[string]command{
 	"prune-runs":       (*cli).cmdPruneRuns,
 }
 
+// HelpVerbs is every verb path the dispatcher routes, sorted, each of which answers --help.
+func HelpVerbs() [][]string {
+	names := slices.Sorted(maps.Keys(commands))
+	out := make([][]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, []string{n})
+	}
+	return out
+}
+
 func (c *cli) dispatch(ctx context.Context, args []string) error {
 	name := "help"
 	if len(args) > 0 {
@@ -217,7 +229,24 @@ func (c *cli) dispatch(ctx context.Context, args []string) error {
 		c.p.Print(c.env.Stderr, usageText)
 		return usagef("unknown command: %s", name)
 	}
+	if term.AsksHelp(ownWords(name, args)) {
+		c.p.Print(c.env.Stdout, usageText)
+		return nil
+	}
 	return cmd(c, ctx, args)
+}
+
+// ownWords is the part of a verb's arguments that is vmtest's: member-ssh's end at the member
+// name ([--as USER] NAME), and the remote command after it keeps its own -h and --help.
+func ownWords(name string, args []string) []string {
+	if name != "member-ssh" {
+		return args
+	}
+	own := 1
+	if len(args) > 0 && args[0] == "--as" {
+		own = 3
+	}
+	return args[:min(own, len(args))]
 }
 
 // finish turns the command's error into its exit status and its one ERROR line.

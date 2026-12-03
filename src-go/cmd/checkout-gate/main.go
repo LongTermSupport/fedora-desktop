@@ -15,9 +15,9 @@ import (
 )
 
 func main() {
-	os.Exit(int(run(os.Args[1:], os.Stderr)))
+	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr)))
 }
 
-func run(args []string, stderr io.Writer) term.ExitCode {
-	return checkoutgate.App{Git: gitx.New(execx.OS{}), Stderr: stderr}.Run(context.Background(), args)
+func run(args []string, stdout, stderr io.Writer) term.ExitCode {
+	return checkoutgate.App{Git: gitx.New(execx.OS{}), Stdout: stdout, Stderr: stderr}.Run(context.Background(), args)
 }

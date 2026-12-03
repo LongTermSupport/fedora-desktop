@@ -2,7 +2,7 @@
 // for a cc --teams session, whose deny rules refuse any command that names a client's app id
 // (R82, Plan 00265).
 //
-// It is the one hole in those rules, and it is fail-closed: it takes no argument at all, and it
+// It is the one hole in those rules, and it is fail-closed: it takes no argument but --help, and it
 // runs only the fixed argv table below, `flatpak info` and `flatpak info --show-permissions` for
 // each client of the list it was built with (internal/matrixclients) and one `flatpak ps`. It
 // never runs another flatpak verb, never enters a sandbox and never reads a client's data.
@@ -70,9 +70,27 @@ func psArgv() []string                   { return []string{flatpak, "ps", psColu
 func infoArgv(id string) []string        { return []string{flatpak, "info", id} }
 func permissionsArgv(id string) []string { return []string{flatpak, "info", "--show-permissions", id} }
 
-// Run is the command. Any argument is refused: what it reads is fixed when it is built, so a
-// caller can never point it at another app or another verb.
+// usage is the help text, the one thing an argument can ask for.
+const usage = "usage: " + name + "\n\n" +
+	"Prints flatpak info, the permissions and the running instances of each chat client it was\n" +
+	"built with. It takes no other argument: what it reads is fixed when it is built.\n"
+
+// Help prints the usage on stdout; a caller answers --help with it before reading anything.
+func Help(stdout io.Writer) term.ExitCode {
+	var p term.Printer
+	p.Print(stdout, usage)
+	if p.Err() != nil {
+		return term.ExitFailure
+	}
+	return term.ExitOK
+}
+
+// Run is the command. Any argument but a request for help is refused: what it reads is fixed
+// when it is built, so a caller can never point it at another app or another verb.
 func (a *App) Run(ctx context.Context, args []string) term.ExitCode {
+	if term.AsksHelp(args) {
+		return Help(a.Stdout)
+	}
 	if len(args) > 0 {
 		a.fail("takes no arguments; it prints flatpak info, the permissions and the running " +
 			"instances of each chat client it was built with")

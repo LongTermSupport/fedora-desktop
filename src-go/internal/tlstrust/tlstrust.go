@@ -26,7 +26,8 @@
 //	   entry that is not a regular file (a pipe) is skipped, never opened.
 //	T7 A server that cannot be reached or that ends the handshake fails, naming the address.
 //	T8 The url must be https with a host; its port is 443 unless it names one.
-//	T9 The arguments are exactly --url <url>; anything else is a usage error (exit 64).
+//	T9 The arguments are exactly --url <url>; anything else is a usage error (exit 64), except a
+//	   --help or -h, which prints the usage on stdout (exit 0) before anything is read.
 //	T10 A verdict that cannot be written to stdout is exit 1.
 //
 // Every failure is one "tls-trust-check: " line on stderr, nothing on stdout, exit 1.
@@ -65,6 +66,12 @@ type App struct {
 
 // Run checks the handshake and returns the exit code.
 func (a App) Run(ctx context.Context) term.ExitCode {
+	if term.AsksHelp(a.Args) {
+		if _, err := fmt.Fprintln(a.Stdout, usage); err != nil {
+			return a.fail(term.ExitFailure, "writing the usage: "+err.Error())
+		}
+		return term.ExitOK
+	}
 	target, err := parseArgs(a.Args)
 	if err != nil {
 		return a.fail(term.ExitUsage, err.Error()+"\n"+usage)

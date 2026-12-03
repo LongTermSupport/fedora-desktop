@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -396,5 +397,26 @@ func TestDesiredReadGivesTheMembership(t *testing.T) {
 		`{"v":1,"session":"s1","generation":2,"written_ms":1,"seats":[],"farewell":[],"inbound":"accept"}`)
 	if _, _, err = d.read(mustSession(t, "s2")); err == nil || !strings.Contains(err.Error(), "names session s1") {
 		t.Fatalf("another session's file: %v", err)
+	}
+}
+
+// Verbs is every verb path Run routes, so ccy-teams can answer each one's --help: each form the
+// usage names (its words before the first operand) is one of them, and each of them is routed.
+func TestVerbsIsEveryVerbRunRoutes(t *testing.T) {
+	var got []string
+	for _, v := range Verbs() {
+		got = append(got, strings.Join(v, " "))
+	}
+	for _, form := range strings.Split(usage, ", ") {
+		var path []string
+		for _, w := range strings.Fields(strings.TrimPrefix(strings.TrimPrefix(form, "or "), "seats ")) {
+			if strings.ContainsAny(w, "<[-") {
+				break
+			}
+			path = append(path, w)
+		}
+		if !slices.Contains(got, strings.Join(path, " ")) {
+			t.Errorf("the usage names %q, which Verbs %q leaves out", path, got)
+		}
 	}
 }

@@ -44,6 +44,32 @@ func TestRunPrintsTheInnerLineAndExitsZero(t *testing.T) {
 	}
 }
 
+// Asking for help is answered with the usage on stdout and exit 0; with any other arguments (they
+// are ignored, as the status line is run by Claude Code) the render goes on.
+func TestHelpIsTheUsageOnStdout(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}} {
+		var stdout bytes.Buffer
+		code, asked := help(args, &stdout)
+		if !asked || code != term.ExitOK || !strings.HasPrefix(stdout.String(), "usage: pingbus-status-line") {
+			t.Errorf("%q: asked %v exit %d stdout %q", args, asked, code, stdout.String())
+		}
+	}
+	for _, args := range [][]string{nil, {"x"}, {"--", "--help"}} {
+		var stdout bytes.Buffer
+		if code, asked := help(args, &stdout); asked || code != term.ExitOK || stdout.Len() != 0 {
+			t.Errorf("%q: asked %v exit %d stdout %q", args, asked, code, stdout.String())
+		}
+	}
+	if code, asked := help([]string{"--help"}, failingWriter{}); !asked || code != term.ExitFailure {
+		t.Errorf("an unwritable stdout: asked %v exit %d", asked, code)
+	}
+}
+
+// failingWriter is a stdout whose write fails.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
+
 // failingReader is a stdin whose read fails.
 type failingReader struct{}
 
