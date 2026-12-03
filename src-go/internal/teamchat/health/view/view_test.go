@@ -340,6 +340,19 @@ func TestAMembersLastActivityIsItsPresence(t *testing.T) {
 	}
 }
 
+// VW1: a last_active_ago reaching back before the epoch is no time; the view refuses it as the
+// client refuses a negative one, never dropping it unsaid.
+func TestALastActivityBeforeTheEpochIsAnError(t *testing.T) {
+	w := newWorld(t)
+	w.srv.Inject(fakehs.Fault{
+		Method: http.MethodGet, Path: "/presence/", Status: http.StatusOK,
+		Body: []byte(`{"presence":"online","last_active_ago":5000000000000}`),
+	})
+	if _, err := Read(t.Context(), w.admin, w.input(t)); err == nil {
+		t.Fatal("a last activity before the epoch was read")
+	}
+}
+
 // VW1: the view needs its clock to turn last_active_ago into a time.
 func TestAViewWithoutAClockIsAnError(t *testing.T) {
 	w := newWorld(t)

@@ -406,6 +406,10 @@ document. The local-team path uses the same, so the choice has one home on the s
   is told to delete the two scripts.
   **Open (owner and host):** needs the serving host's IaC to declare the rule (checked there with
   `sudo -n -l`), a laptop with the team declared `served_by`, and this branch deployed on both.
+- [ ] ⬜ **Task 4.6**: decision 3.1-a's Tuwunel check, done before Task 4.4: `go test -race -tags tuwunel -run TestTuwunel ./internal/teamchat/matrix/` with `FAKEHS_TUWUNEL_BIN` naming the pinned
+  binary. `presenceCycle` must find `last_active_ago` after a sync and after the timers set the
+  member offline. Until this passes, a null `last_active_ms` might be a homeserver that never
+  answers the field, not a quiet member.
 - [ ] 🔄 **Task 4.5**: `qa-reviewer` over the plan's full diff.
   A pass over the diff to Task 4.2: [261202-qa-review-phase4.md](subagent-reports/261202-qa-review-phase4.md),
   every finding fixed (its disposition at the end). A pass after Task 4.1:

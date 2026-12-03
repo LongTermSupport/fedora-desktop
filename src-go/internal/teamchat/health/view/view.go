@@ -240,9 +240,14 @@ func (r *reader) lastActive(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("view: the presence of member %s: %w", m.Handle, err)
 		}
-		if at := nowMS - ago.Milliseconds(); found && at > 0 {
-			r.view.Members[i].LastActiveMS = &at
+		if !found {
+			continue
 		}
+		at := nowMS - ago.Milliseconds()
+		if at <= 0 {
+			return fmt.Errorf("view: the presence of member %s says it was last active %s ago, before the epoch", m.Handle, ago)
+		}
+		r.view.Members[i].LastActiveMS = &at
 	}
 	return nil
 }
