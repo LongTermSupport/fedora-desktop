@@ -50,7 +50,7 @@ const (
 		"teamchat_teams (host_vars), then run the team's play: it approves and applies the declaration, and `teamchat-admin role apply` " +
 		"pushes the roles to the team's rooms. ccy-teams does not edit the declaration"
 	v2NoDuty      = "teamchat (v2) session %s records no duty for its seat of %s, so whether it is the coordinator is not known: relaunch the session, which records it"
-	v2ParkNoAdmin = "--park needs teamchat-admin's member verbs, which this build has not wired: remove the seat without --park, then run sudo " + paths.AdminBinaryPath + " member park --team %s --handle <handle>"
+	v2ParkNoAdmin = "--park needs teamchat-admin's member verbs, which this build has not wired: remove the seat without --park, then run "
 )
 
 // ccOnTeamchat is the tmux pane pid of a session with no container and no cc membership that is a
@@ -182,7 +182,7 @@ func inTeamV2(t *target, team string) bool {
 // that fails after the seat is out of the team says so and what finishes it.
 func (x *Hot) removeParkV2(ctx context.Context, t *target, r request) term.ExitCode {
 	if x.Members == nil {
-		return x.refuseV2(t, fmt.Sprintf(v2ParkNoAdmin, r.team))
+		return x.refuseV2(t, v2ParkNoAdmin+parkCommand(r.team, "<handle>"))
 	}
 	if !inTeamV2(t, r.team) {
 		code := x.removeV2(ctx, t, r)

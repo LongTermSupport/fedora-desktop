@@ -40,6 +40,14 @@ func repair(seat, team string) string {
 	return fmt.Sprintf("ccy-teams seats conversation %s@%s --set <id>", seat, team) // want `a command that names the seat \(project_seat_number_text\)`
 }
 
+func replace(team, handle string) error {
+	return fmt.Errorf("place it again with: sudo teamchat-admin member reissue --team %s --handle %s --credential password", team, handle) // want `a command that names the seat \(project_seat_number_text\)`
+}
+
+func park(team string) string {
+	return "park it with: sudo teamchat-admin member park --team " + team + " --handle <handle>" // want `a command that names the seat \(project_seat_number_text\)`
+}
+
 func listed(seats []string) string {
 	seatList := strings.Join(seats, ",")
 	return "ccy --teams " + seatList // want `a launch with its seat list filled in \(project_seat_number_text\)`
