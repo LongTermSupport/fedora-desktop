@@ -291,9 +291,6 @@ func TestTheForgeBoundsAreN3dD31s(t *testing.T) {
 	}
 }
 
-// Plan 00267 C4: an admission over the limit is reserved the window's next free slot, never
-// refused, and the slots reserved meanwhile count as admitted, so each later one is later still
-// and the limit holds over every span.
 // A hold has a bound (Plan 00267 finding #1): a next free slot past latest is refused and
 // records nothing, so a sustained flood cannot push later slots without limit; a slot free now
 // is given whatever latest says, as it holds nothing.
@@ -333,6 +330,9 @@ func TestHoldBy(t *testing.T) {
 	}
 }
 
+// Plan 00267 C4: an admission over the limit is reserved the window's next free slot, never
+// refused, and the slots reserved meanwhile count as admitted, so each later one is later still
+// and the limit holds over every span.
 func TestReserveGivesTheNextFreeSlot(t *testing.T) {
 	var w Window
 	for i := range 3 {

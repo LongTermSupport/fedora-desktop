@@ -512,9 +512,8 @@ func (j Judge) agent(v Verdict) Verdict {
 		return drop(v, ReasonExpired)
 	default:
 		// Judged on replay, a stale item is delivered marked late (Plan 00267 Task 3.2). Past the
-		// receive window an agent's event is held to the window's next free slot, never dropped
-		// (Plan 00267 C4).
-		// The hold is bounded (HoldBy): a slot past it is refused, unrecorded, and the event
+		// receive window an agent's event is held to the window's next free slot (Plan 00267
+		// C4), up to a bound (HoldBy): a slot past it is refused, unrecorded, and the event
 		// dropped and bounced.
 		v.Late = j.stale(v)
 		by, deadline := HoldBy(c, v.Event.OriginTs, j.NowMs, j.Roster.Limits)
