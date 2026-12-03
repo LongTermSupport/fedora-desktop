@@ -21,8 +21,13 @@ to 3.124.499. ccy is at 3.124.495; container 2.84.492 (one image bump, for
 
 ## Left, in order
 
-- Push and CI: f81e38411 was the CI candidate for the F44 merge; push the later commits once its
-  run ends (a push cancels a running one), and get CI green on the tip.
+- CI: everything is pushed. CI on f81e38411 failed in `QA (diff, rest)`:
+  `test-ccy-restore-askpass.bash` (4 checks) because its fixture checkout sat under the
+  repository, whose CLAUDE.md files made host cc's claude-config check (A.7) refuse the cc
+  record. Fixed in `4673b4f17` (the checkout is made outside the repository; 90/90 locally).
+  The class ("a suite's fixture checkout under this repository inherits its CLAUDE.md files") has
+  no detector written; other suites placing a cc checkout under `untracked/scratch` were not
+  swept. Watch CI on the pushed tip and send the coordinator the sha when green.
 - Task B.8 as PLAN.md words it. `sessions/seatpass.go` still says the restore starts ccy seats
   only.
 - The correctness review of 781325d5f..bc60ad1b0 is saved
