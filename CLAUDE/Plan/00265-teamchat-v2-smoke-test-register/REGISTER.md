@@ -2269,6 +2269,13 @@ before the move to v2. Filled in as causes are found.
   is not built (`seats model` takes a seat, for scripts). A host seat's conversation always
   reads as never run, because `conversation.SeatRan` looks only in ccy's transcript directory:
   #444, not fixed here.
+  - Plan 00269 decision 4.1-a (the coordinator, under this rule): the rule and its gate shape "a
+    member verb given a handle to type" now judge teamchat-admin's trees too (`admin`, `reissue`,
+    `cmd/teamchat-admin`). `session remove --park` needs no handle: run again on a session out
+    of the team, it parks the member of the seat it left. Kept as allowances with their reason:
+    member reissue's one text (`reissue.command`) and the off-host LXC pipe in
+    `docs/agent-bus-lxc-members.md`, since member reissue keys a seat by its handle alone and no
+    ccy-teams verb reaches a seat a person's pipe placed on another machine.
 
 ## R91: an update leaves a host cc seat unstartable, with no migration
 

@@ -9,7 +9,7 @@ docs/agent-bus-protocol.md	`seat retire [--root DIR] SEAT@TEAM`	a v1 host verb c
 docs/agent-bus-protocol.md	`seat farewell [--root DIR] SEAT@TEAM`	a v1 host verb ccy itself runs for a removed seat; the specification's verb table
 docs/agent-bus.md	agent-bus seat remove <seat>@<team>	agent-bus (v1)'s seat removal, which takes a seat; v1's command line is not changed by v2's work
 docs/agent-bus.md	`add-member --seat=<seat>`	agent-bus (v1)'s sudo admin verb, which re-adds a parked handle by its parts
-docs/agent-bus-lxc-members.md	`member reissue --team <team> --handle <handle> --credential token`	pending the owner (Plan 00269 Task 4.1, decision 4.1-a): an LXC seat's hand pipe, which no ccy-teams verb replaces yet (LXC seats are outside Plan 00269)
+docs/agent-bus-lxc-members.md	`member reissue --team <team> --handle <handle> --credential token`	member reissue keys a seat by its handle alone, and an LXC seat on another host is placed by this hand pipe, which no ccy-teams verb reaches (Plan 00269 decision 4.1-a: an admin recovery path where the handle is the only key)
 src-go/internal/teams/usage.txt	<seats> (a <seat>@<team>,... list	ccy-teams internal session-name, which only the launcher calls
 src-go/internal/teams/usage.txt	<launcher>-<team>-<project>-<seat>, several	ccy-teams internal session-name, which only the launcher calls
 src-go/internal/teams/usage.txt	check prints the canonical <seat>@<team> list	ccy-teams internal seat-check, which only the launcher calls

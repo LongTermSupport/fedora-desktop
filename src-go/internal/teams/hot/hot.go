@@ -171,7 +171,9 @@ a new one) and waits for the session's keeper to hold it; remove writes the memb
 (it posts its own goodbye and stays in the team) and releases the seat; move is an add, then a
 remove, under one question; repair checks that its keeper holds every seat (the keeper is the session's own process:
 a seat not held means relaunching the session). remove --park then parks the member through
-sudo teamchat-admin member park (its token revoked, its account kept). A team's coordinator is
+sudo teamchat-admin member park (its token revoked, its account kept); for a session already out
+of the team it parks the member of the seat it last left there, so the same command finishes a
+park that did not. A team's coordinator is
 declared (coordinator in teamchat_teams) and applied by the team's play, so role, --role=coordinator,
 --demote-current and --coordinator on the coordinator's seat are refused naming that route; asking
 for the role the seat already has is nothing to do, and --coordinator on a worker's seat is

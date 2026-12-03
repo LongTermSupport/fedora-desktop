@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.440 — container 2.84.440
+
+- teamchat in the image builds every text of `member reissue` from one home, which a verb's help
+  now names too (Plan 00269 decision 4.1-a); the words a person reads are unchanged.
+
 ## 3.124.402 — container 2.84.402
 
 - teamchat in the image fixes the review of 3.124.401: the part of a refused batch that was
