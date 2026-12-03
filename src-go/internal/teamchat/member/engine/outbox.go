@@ -146,6 +146,7 @@ func pruneOutbox(s *state.Store, now int64) []string {
 		}
 		return false
 	})
+	s.PruneRecorded()
 	return pruned
 }
 

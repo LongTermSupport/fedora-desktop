@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
@@ -263,6 +264,21 @@ var ErrRemoved = errors.New("team: the team was removed")
 // member does not read): the engine drops the restored item with its reason (B 2.7.3), where a
 // transient failure keeps it pending.
 var ErrItemGone = errors.New("team: the item can no longer be fetched")
+
+// PartWritten is a refused write of which a part was written (Plan 00267 finding #3): that
+// part's events, items and bounces, by id in send order. It wraps the refusal. The batch is
+// fetched again and judged with that part seen, so the slots its judging took for the part are
+// kept by the caller, which only it knows.
+type PartWritten struct {
+	IDs []string
+	Err error
+}
+
+func (p *PartWritten) Error() string {
+	return fmt.Sprintf("%v (%d of the batch's items and drops written)", p.Err, len(p.IDs))
+}
+
+func (p *PartWritten) Unwrap() error { return p.Err }
 
 // Engine is the link's state goroutine as a team goroutine and the ends see it.
 type Engine interface {

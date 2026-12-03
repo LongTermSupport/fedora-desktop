@@ -16,8 +16,9 @@ import (
 // MaxStore is the seat store's file cap (B 2.3.2): the list caps' sum, rounded up to the next
 // 256 KiB (n3d-D1), so a list cap always fires first. The sum is n3d's lists, about 3.0 MB, the
 // questions room's, about 1.1 MB (SPEC-n3f 12.6, QX6), and Plan 00267's receiver bookkeeping
-// (DESIGN C2, C6) and the sender's sent list (C5): 4 765 188 bytes as TestStoreFullFitsTheFileCap
-// counts them, so 19 x 256 KiB.
+// (DESIGN C2, C6), the sender's sent list (C5) and the recorded answers (finding F3): 4 979 908
+// bytes as TestStoreFullFitsTheFileCap counts them, so 19 x 256 KiB, with 828 bytes to spare. The
+// next list added moves the cap to 20 x 256 KiB.
 const MaxStore = 19 * 256 << 10
 
 // B 2.3.2's caps: entries per list, and bytes per entry as the store writes it (writtenSize).
@@ -103,6 +104,7 @@ var listCaps = []listCap{
 	{"dropped", []string{"dropped"}, capDropped, sizeDropped, func(s *Store) []any { return anys(s.Dropped) }},
 	{"owed", []string{"owed"}, capOwed, sizeOwed, func(s *Store) []any { return anys(s.Owed) }},
 	{"sent", []string{"sent"}, capSent, sizeSent, func(s *Store) []any { return anys(s.Sent) }},
+	{"recorded", []string{"recorded"}, capRecorded, sizeRecorded, func(s *Store) []any { return anys(s.Recorded) }},
 	{"pings", []string{keyOutbox, "pings"}, MaxPings, sizePing, func(s *Store) []any { return anys(s.Outbox.Pings) }},
 	{"sending", []string{keyOutbox, "sending"}, MaxSending, sizeSending, func(s *Store) []any { return anys(s.Outbox.Sending) }},
 	{"gate keys", []string{keyOutbox, "gate", "recent"}, capGateKeys, sizeGateKey, func(s *Store) []any { return anys(s.Outbox.Gate.Recent) }},
@@ -161,11 +163,13 @@ type Store struct {
 	Receipts []Receipt    `json:"receipts"`
 	// Dropped is the drop ledger, Owed the receipts owed to senders, and Sent this member's own
 	// sends in main, a row per addressee with the receipt it heard (Plan 00267 C6, C2, C5);
-	// absent from a store written before them, and when empty.
-	Dropped []Dropped `json:"dropped,omitempty"`
-	Owed    []Owed    `json:"owed,omitempty"`
-	Sent    []Sent    `json:"sent,omitempty"`
-	Outbox  Outbox    `json:"outbox"`
+	// absent from a store written before them, and when empty. Recorded is the answers to own
+	// pings whose recorded receipt was owed, by event (finding F3), absent the same way.
+	Dropped  []Dropped  `json:"dropped,omitempty"`
+	Owed     []Owed     `json:"owed,omitempty"`
+	Sent     []Sent     `json:"sent,omitempty"`
+	Recorded []Recorded `json:"recorded,omitempty"`
+	Outbox   Outbox     `json:"outbox"`
 	// Questions is the room's question index, null for a seat with none (SPEC-n3f QX5).
 	Questions *proto.QuestionsState `json:"questions"`
 	// RemindedMS is the latest due time this seat has reminded; RemindLate the open questions a
@@ -922,6 +926,7 @@ func (s *Store) checkBookkeeping(c *rules, server string) {
 		c.need(!slices.ContainsFunc(s.Owed[:i], o.same), "a receipt is owed twice")
 	}
 	s.checkSent(c, server)
+	s.checkRecorded(c)
 }
 
 // owedReason is a receipt's state with the reason it takes.

@@ -169,6 +169,74 @@ func TestADiscardedAnswerCountsNothingInTheBudget(t *testing.T) {
 	}
 }
 
+// Plan 00267 finding #3's partial write: the part of a refused answer the engine wrote keeps the
+// budget slots its judging took, so the rest, judged again with that part seen, is judged after
+// them and the window is never overbooked. Five of eleven items written, the six judged again
+// hold the eleventh to the window's next free slot, as one judging of all eleven would.
+func TestAPartWrittenKeepsItsBudgetSlots(t *testing.T) {
+	w := newWorld(t)
+	r, release := w.held(w.newTeam())
+	now := w.clk.WallMS()
+	failed := false
+	w.eng.setPersistErr(func(b team.Batch) error {
+		if !failed {
+			failed = true
+			return w.eng.writePart(b, 5)
+		}
+		return nil
+	})
+	w.peerTexts(int(w.roster.Limits.DeliverPerSender) + 1)
+	release()
+	w.clk.Advance(r.wait(t))
+	b := w.batch()
+	var held []int64
+	for _, it := range b.Items {
+		if it.Pending.NotBefore != 0 {
+			held = append(held, it.Pending.NotBefore)
+		}
+	}
+	if len(b.Items) != int(w.roster.Limits.DeliverPerSender)-4 || len(held) != 1 || held[0] != now+proto.DeliveryWindowMs {
+		t.Fatalf("the rest judged again: %d items, held to %v; want one held to %d", len(b.Items), held, now+proto.DeliveryWindowMs)
+	}
+}
+
+// The same for the receive flood window: carried items, which the budget never holds, past
+// recv_per_sender_minute in one answer, five written; the rest judged again hold the last to the
+// window's next free slot, after the written five's slots.
+func TestAPartWrittenKeepsItsFloodSlots(t *testing.T) {
+	w := newWorld(t)
+	tm := w.newTeam()
+	tm.judge = func(j proto.Judge, v proto.Value) proto.Verdict {
+		got := j.Judge(v)
+		if got.Outcome == proto.Deliver {
+			got.Kind, got.Carried = proto.KindNotice, true
+		}
+		return got
+	}
+	r, release := w.held(tm)
+	now := w.clk.WallMS()
+	failed := false
+	w.eng.setPersistErr(func(b team.Batch) error {
+		if !failed {
+			failed = true
+			return w.eng.writePart(b, 5)
+		}
+		return nil
+	})
+	w.peerTexts(int(w.roster.Limits.RecvPerSenderMinute) + 1)
+	release()
+	w.clk.Advance(r.wait(t))
+	var held []int64
+	for _, it := range w.batch().Items {
+		if it.Pending.NotBefore != 0 {
+			held = append(held, it.Pending.NotBefore)
+		}
+	}
+	if len(held) != 1 || held[0] != now+proto.ReceiveWindowMs {
+		t.Fatalf("the rest judged again held to %v; want one held to %d", held, now+proto.ReceiveWindowMs)
+	}
+}
+
 // 15b, 15c: HUMAN, TIMEOUT, the admin's and carried items are never held back; a member's
 // NOTICE and PING are, as PEER is.
 func TestBudgeted(t *testing.T) {

@@ -143,7 +143,7 @@ file and line.
   (`team.Team.FlushOwed` posts its bounces and the receipts owed beside the floor marker, before
   the store goes); recorded for an ack or late answer not shown as an item. A terminal receipt
   replaces a held one still queued; a refused receipt refuses its write whole (#443: an ack or
-  proof stays unsettled until the queue has room). Tests: `owe_test.go` (14), teamsync
+  proof stays unsettled until the queue has room). Tests: `owe_test.go`, teamsync
   `TestHeldWhy`, `TestFlushOwedPostsEachReceipt`. Not built: held(absent) for items already
   pending when a live session goes down (only items added while it is down owe it).
 
@@ -215,7 +215,7 @@ time (`member/deliver/deliver.go:112-150`). The deliver loop sent as soon as som
 pending and then waited `paceWait` 2 s (`member/engine/deliverloop.go:21-26`); that is a pace,
 not a window, so a burst was split across the first delivery and the next. Now the entry cap is
 gone (Task 7.6): a delivery holds as many entries as fit `MaxDeliveryBytes`, 12 KiB
-(`proto/delivery.go:17`, `Fit` at :160). Delivery debouncing (Plan 00209 Task 3.5, issue #129)
+(`proto/delivery.go:17`, `Fit` at :220). Delivery debouncing (Plan 00209 Task 3.5, issue #129)
 is built here, in `member/engine/coalesce.go` (Tasks 7.1 and 7.5), which closes that task.
 
 - [x] ✅ **Task 7.1**: A coalesce window before a delivery: items for one session are held for a
@@ -288,17 +288,32 @@ conventionally (Defence Before Fix: a class no detector can express).
   silently.
 - [x] ✅ **Fix 07** (#11): a redaction spares an item the session was handed or that was
   declared missing.
-- [x] ✅ **Fix 08** (#9): a `recorded` receipt already posted is not owed again after a restart
-  (on-time answers; a late answer has no durable mark, and its repeat is dropped on the wire by
-  its deterministic transaction id).
+- [x] ✅ **Fix 08** (#9): a `recorded` receipt already posted is not owed again after a restart:
+  the answer is kept by its event in the store's `recorded` list (residual 3 below).
 - [x] ✅ **Fix 09** (#14): an unproven ping whose bounce is refused waits for its next forge check.
 - [ ] **Item 10** (#13, #24): the owner's decision; not built.
 - [x] ✅ **Review** (subagent-reports/261203-fix267b-correctness-review.md, 261203-fix267b-qa-review.md):
   a dropped event fetched again is not delivered too; an item kept to its retry is not fetched
-  on every recv. Open for the coordinator: fix 08's skip by ping and addressee loses the
-  recorded receipt of a second, distinct on-time answer (keying it by event needs a store
-  field); after a partial write the rest is re-judged without the written part's
-  reservations; recv hands a limit-held item before its slot when its content is in memory.
+  on every recv. Three residuals left open there are fixed below.
+- [x] ✅ **Residual 1**: `recv` hands no item before its slot (`NotBefore`), whatever is in
+  memory, as no delivery does (`TestARecvHandsNoItemBeforeItsSlot`).
+- [x] ✅ **Residual 2**: a partial write keeps its reservations. The engine's refusal names the
+  items the part left pending or delivered (`team.PartWritten`; a bounce written is judged
+  again, so it is not named); judging records each slot it takes by event (a judging window's
+  `proto.Window.Taken`), and teamsync enters the named items' slots in its flood window and
+  delivery budget (`commitWritten`), so the rest, judged again, is judged after them. Tests:
+  `TestAPartWrittenKeepsItsBudgetSlots`, `TestAPartWrittenKeepsItsFloodSlots`,
+  `TestAPartWrittenNamesOnlyTheItemsTheNextFetchSees`. The builder's page write calls the same
+  `commitWritten`; no test drives a partial write through the builder.
+- [x] ✅ **Review** (subagent-reports/261203-fix267c-correctness-review.md, 261203-fix267c-qa-review.md):
+  the part named its bounces, whose slots would be taken twice; the forge-check window, kept
+  for the member's life, grew a list of its slots; the flood branch had no test; the file-cap
+  comment and the changelog's upgrade notes. All fixed.
+- [x] ✅ **Residual 3**: a `recorded` receipt is deduped by the answer's event, in a new store
+  list `recorded` (answer and ping ids; omitted when empty, 512 entries, the oldest dropped past
+  them, pruned with its ping), so a second distinct on-time answer from one addressee is owed
+  its receipt and a late answer read again is not (`TestASecondDistinctAnswerOwesItsRecordedReceipt`,
+  `TestALateAnswersRecordedReceiptIsNotOwedAgainWhenReadAgain`).
 
 ## Success Criteria
 

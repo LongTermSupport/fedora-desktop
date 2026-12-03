@@ -330,6 +330,35 @@ func TestHoldBy(t *testing.T) {
 	}
 }
 
+// Plan 00267 finding #3's partial write: a window lists each admission it recorded, in order,
+// and a refusal lists none, so a judging's slots can be kept for the part of it written; a slot
+// recorded on another window counts there as the judging's did. Only a window asked to keep the
+// list does, so a window kept for a process's life (the forge-check limit) does not grow.
+func TestAWindowListsTheSlotsItTook(t *testing.T) {
+	var plain Window
+	plain.Admit("a", 3, ReceiveWindowMs, 10)
+	plain.Reserve("b", 1, ReceiveWindowMs, 10)
+	if plain.Taken != nil {
+		t.Fatalf("a window not asked to list its slots lists %v", plain.Taken)
+	}
+	w := Window{Journal: true}
+	w.Admit("a", 3, ReceiveWindowMs, 10)
+	w.Reserve("b", 1, ReceiveWindowMs, 10)
+	w.Reserve("b", 1, ReceiveWindowMs, 10)
+	if _, ok := w.ReserveBy("b", 1, ReceiveWindowMs, 10, 20); ok {
+		t.Fatal("a slot past its bound was given")
+	}
+	want := []Slot{{"a", 10}, {"b", 10}, {"b", 10 + ReceiveWindowMs}}
+	if !slices.Equal(w.Taken, want) {
+		t.Fatalf("taken = %v, want %v", w.Taken, want)
+	}
+	var kept Window
+	kept.Record(w.Taken[1])
+	if at := kept.Reserve("b", 1, ReceiveWindowMs, 10); at != 10+ReceiveWindowMs {
+		t.Fatalf("a slot recorded is not counted: the next is %d", at)
+	}
+}
+
 // Plan 00267 C4: an admission over the limit is reserved the window's next free slot, never
 // refused, and the slots reserved meanwhile count as admitted, so each later one is later still
 // and the limit holds over every span.

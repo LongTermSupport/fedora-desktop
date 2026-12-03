@@ -24,6 +24,28 @@ Two version numbers move independently — see
   pre-commit hook counts among the image's sources, so it asks for a bump; no binary in the image
   imports the declaration, element or lightning packages, so none changes behaviour.
 
+## 3.124.402 — container 2.84.402
+
+- teamchat in the image fixes the review of 3.124.401: the part of a refused batch that was
+  written keeps the slots of only the items it left pending, not of the drops it wrote (those
+  are judged again, and would take their slot twice), and a limit window kept for the member's
+  life no longer grows a list of its slots.
+- Upgrading: an `ack` recorded before 3.124.401 and read again after a restart is told
+  `recorded` once more (a duplicate receipt, never a lost one). Going back below 3.124.401 can
+  leave a seat's store unreadable once it holds a recorded answer, as an older teamchat refuses
+  the new `recorded` list (the open question of issue #24).
+
+## 3.124.401 — container 2.84.401
+
+- F44 (3.124.400 below) merged with the Plan 00267 residual fixes, whose own branch number
+  (3.124.400) was taken by F44 meanwhile.
+- teamchat in the image fixes three residuals of the Plan 00267 duplicate-line fixes: `recv`
+  hands no item before the slot it is held to, as no delivery does; the part of a refused batch
+  that was written keeps the receive-rate and delivery-budget slots it took, so the rest is not
+  booked into the same slots; and a `recorded` receipt is deduped by the answer's own event (a
+  new `recorded` list in the seat store, omitted when empty), so a second answer from the same
+  addressee gets its receipt and a late answer read again is not told twice.
+
 ## 3.124.400 — container 2.84.400
 
 - The Matrix client list `src-go/internal/matrixclients/clients.json` is its own source of

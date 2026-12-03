@@ -87,11 +87,12 @@ func (e *Engine) plan(only *paths.TeamID) plan {
 		}
 		p.teams[id] = h.team
 		for _, it := range h.store.Pending {
-			// An unproven ping waits for its next forge check: it cannot be handed before one,
-			// and a recv must not spend a check per call (Plan 00267 Task 3.2a). So does an
-			// item to fetch again that is kept to its retry (a refused bounce or receipt).
+			// No item is handed before its slot (NotBefore), as no delivery is (C3, C4): an
+			// item held by the receive rate or the budget, an unproven ping waiting for its
+			// next forge check (a recv must not spend a check per call, Task 3.2a), and an item
+			// kept to its retry (a refused bounce or receipt).
 			_, known := h.content[it.ID]
-			if it.Handed != nil || it.NotBefore > wall && (it.ForgeUntil != 0 || needsContent(it) && !known) {
+			if it.Handed != nil || it.NotBefore > wall {
 				continue
 			}
 			p.cands = append(p.cands, candidate{team: id, id: it.ID, room: it.Room, sent: it.SentMS, fetch: needsContent(it) && !known})

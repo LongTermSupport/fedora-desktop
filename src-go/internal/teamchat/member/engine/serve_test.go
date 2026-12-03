@@ -350,8 +350,14 @@ func TestABatchOfMoreHeldItemsThanTheQueueHoldsAdvances(t *testing.T) {
 	}
 	batch := team.Batch{Team: ops, NextBatch: "s2", Items: items, Gap: true}
 	before := w.store(ops).Sync.NextBatch
-	if _, err := w.e.Persist(t.Context(), batch); !errors.Is(err, state.ErrFull) {
+	_, err := w.e.Persist(t.Context(), batch)
+	if !errors.Is(err, state.ErrFull) {
 		t.Fatalf("a batch owing more held receipts than the queue holds: %v, want the queue's refusal", err)
+	}
+	// The refusal names the part written, so its judging's slots can be kept for that part.
+	var part *team.PartWritten
+	if !errors.As(err, &part) || len(part.IDs) != 256 || part.IDs[0] != evID(1) || part.IDs[255] != evID(256) {
+		t.Fatalf("the refusal names the part written: %v", err)
 	}
 	s := w.store(ops)
 	if len(s.Pending) != 256 || len(s.Owed) != 256 || s.Sync.NextBatch != before || s.Pending[255].ID != evID(256) {
@@ -363,6 +369,33 @@ func TestABatchOfMoreHeldItemsThanTheQueueHoldsAdvances(t *testing.T) {
 	}
 	if s := w.store(ops); len(s.Pending) != 300 || len(s.Owed) != 44 || s.Sync.NextBatch != "s2" {
 		t.Fatalf("the batch taken whole: %d pending, %d owed, next batch %q", len(s.Pending), len(s.Owed), s.Sync.NextBatch)
+	}
+}
+
+// The part a refused batch wrote names only what the batch's next fetch sees as taken (pending
+// or delivered), whose slots the judging keeps: a bounce written with it is judged again on that
+// fetch, and takes its slot again there, so naming it would book its slot twice.
+func TestAPartWrittenNamesOnlyTheItemsTheNextFetchSees(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	items := make([]team.Item, 0, 300)
+	for i := 2; i <= 301; i++ {
+		it := peerItem(ops, i, int64(i), "x")
+		it.Pending.NotBefore, it.Held = startWall+proto.DeliveryWindowMs, proto.ReasonBudget
+		items = append(items, it)
+	}
+	bounce := team.Bounce{ID: evID(1), Room: proto.PurposeMain, From: agent(ops, 2), Reason: proto.ReasonRate, SentMS: 1}
+	_, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s2", Items: items, Bounces: []team.Bounce{bounce}})
+	var part *team.PartWritten
+	if !errors.As(err, &part) {
+		t.Fatalf("a batch owing more than the queue holds: %v, want a part written", err)
+	}
+	if s := w.store(ops); len(s.Dropped) != 1 || s.Dropped[0].ID != evID(1) {
+		t.Fatalf("the bounce was not written with the part: %+v", s.Dropped)
+	}
+	if slices.Contains(part.IDs, evID(1)) || len(part.IDs) != 255 || part.IDs[0] != evID(2) {
+		t.Fatalf("the part named %d ids, from %s; want the 255 items pending, not the bounce", len(part.IDs), part.IDs[0])
 	}
 }
 

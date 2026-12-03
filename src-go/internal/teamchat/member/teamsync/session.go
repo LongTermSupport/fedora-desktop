@@ -600,6 +600,7 @@ func (s *sess) handleHeld(ctx context.Context, since string, a answer) error {
 		failpoint.Hit(failpoint.LinkAfterJudgeBeforePersist)
 		var err error
 		if floor, err = s.persist(ctx, j.batch); err != nil {
+			s.commitWritten(j, err)
 			return err
 		}
 		s.dropOwed = false
@@ -656,6 +657,7 @@ func (s *sess) commitJudged(j judged) {
 	t := s.t
 	t.flood = j.flood
 	t.budget = j.budget
+	t.flood.Taken, t.budget.Taken, t.flood.Journal, t.budget.Journal = nil, nil, false, false
 	t.budget.Prune(proto.DeliveryWindowMs, j.now)
 	for _, id := range j.unheard {
 		t.unheard.put(id, struct{}{})
@@ -664,6 +666,49 @@ func (s *sess) commitJudged(j judged) {
 		t.log.Print(line)
 	}
 	t.noteForge(j.forge)
+}
+
+// commitWritten is what a refused write leaves when the engine wrote a part of it (err, the
+// refusal, a team.PartWritten; Plan 00267 finding #3): the slots that part's events took when
+// judged, entered in the flood window and the delivery budget, so the rest of the batch, judged
+// again with that part seen, is judged after them and no slot is booked twice. The rest of the
+// judging is not committed: it is judged again.
+func (s *sess) commitWritten(j judged, err error) {
+	var part *team.PartWritten
+	if !errors.As(err, &part) {
+		return
+	}
+	written := make(map[string]bool, len(part.IDs))
+	for _, id := range part.IDs {
+		written[id] = true
+	}
+	t := s.t
+	for _, tk := range j.taken {
+		switch {
+		case !written[tk.id]:
+		case tk.budget:
+			t.budget.Record(tk.slot)
+		default:
+			t.flood.Record(tk.slot)
+		}
+	}
+}
+
+// reserving is f, the judging of event id, with the slots it takes in the flood window and the
+// delivery budget kept as id's, in the order taken; an event with no id keeps none, as no write
+// can name it.
+func (j *judged) reserving(id string, f func()) {
+	nf, nb := len(j.flood.Taken), len(j.budget.Taken)
+	f()
+	if id == "" {
+		return
+	}
+	for _, sl := range j.flood.Taken[nf:] {
+		j.taken = append(j.taken, took{id: id, slot: sl})
+	}
+	for _, sl := range j.budget.Taken[nb:] {
+		j.taken = append(j.taken, took{id: id, budget: true, slot: sl})
+	}
 }
 
 func empty(b team.Batch) bool {
@@ -771,6 +816,16 @@ type judged struct {
 	// unproven is each event whose forge check failed transiently, taken as a ping checked
 	// again before delivery, until its deadline (Plan 00267 Task 3.2).
 	unproven map[string]unproven
+	// taken is each slot the judging took in flood and budget, by the event that took it, in
+	// order: a part written of a refused write keeps its own (commitWritten).
+	taken []took
+}
+
+// took is one slot an event's judging took: in the delivery budget, else the flood window.
+type took struct {
+	id     string
+	budget bool
+	slot   proto.Slot
 }
 
 // unproven is a ping's transient forge failure: the deadline of its checks, and the reason the
@@ -835,7 +890,7 @@ func (s *sess) takeMain(ctx context.Context, j *judged, v proto.Verdict, id stri
 	room := proto.PurposeMain
 	if isRelay(v) {
 		var err error
-		if v, err = s.relayed(ctx, j, v); err != nil {
+		if j.reserving(id, func() { v, err = s.relayed(ctx, j, v) }); err != nil {
 			return err
 		}
 		room = proto.PurposeQuestions
@@ -925,7 +980,9 @@ func (s *sess) judgeRoom(ctx context.Context, j *judged, rj roomJudge) (roomJudg
 			// flood window a new post is admitted by (R64).
 			ej.Flood = &proto.Window{}
 		}
-		out.vs = append(out.vs, t.judge(ej, e.v))
+		var v proto.Verdict
+		j.reserving(e.id, func() { v = t.judge(ej, e.v) })
+		out.vs = append(out.vs, v)
 		if e.id != "" {
 			lk.judged[e.id] = true
 		}
@@ -949,7 +1006,8 @@ func (s *sess) resolveInput(view team.View, room string) resolveInput {
 // purpose room, UH1's count, and the bounce this member owes for a drop (Plan 00267 C2).
 func (s *sess) take(j *judged, v proto.Verdict, id string, restored func(int64) bool, jr roomJudged, counted map[string]bool, room string) {
 	lk := jr.lk
-	v, budgetAt := s.admitted(j, v)
+	var budgetAt int64
+	j.reserving(id, func() { v, budgetAt = s.admitted(j, v) })
 	if reason, owed := jr.judge.Bounce(v); owed && id != "" {
 		j.batch.Bounces = append(j.batch.Bounces, team.Bounce{ID: id, Room: room, From: v.Event.Sender, Reason: reason, SentMS: v.Event.OriginTs})
 	}
@@ -1087,7 +1145,7 @@ func itemKind(k string) string {
 }
 
 func copyWindow(w proto.Window) proto.Window {
-	c := proto.Window{Times: make(map[string][]int64, len(w.Times))}
+	c := proto.Window{Times: make(map[string][]int64, len(w.Times)), Journal: true}
 	for k, v := range w.Times {
 		c.Times[k] = slices.Clone(v)
 	}

@@ -132,6 +132,25 @@ func TestAckDeliversAndReturnRepeats(t *testing.T) {
 	}
 }
 
+// Plan 00267 C3, C4: an item held to a later slot (the receive rate here), its content in
+// memory, is not handed by a recv before that slot, as no delivery hands it; at the slot it is.
+func TestARecvHandsNoItemBeforeItsSlot(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	it := peerItem(ops, 1, startWall, "held")
+	slot := startWall + 30_000
+	it.Pending.NotBefore, it.Held = slot, proto.ReasonRate
+	w.persist(ops, it)
+	if d, out := w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{}); d.Ack != "" || len(out.recs) != 0 {
+		t.Fatalf("a recv before the slot handed %s (%+v)", out.kinds(), d)
+	}
+	w.advanceTo(slot)
+	if d, out := w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{}); d.Ack == "" || out.kinds() != "peer" {
+		t.Fatalf("a recv at the slot = %s (%+v)", out.kinds(), d)
+	}
+}
+
 func TestAClosedConnectionReturnsTheItems(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
