@@ -495,6 +495,48 @@ func RepairLauncher(checkout, list, id string, where Where) (launcher, path stri
 		list, id, strings.Join(paths, ", "))
 }
 
+// ForSeats is ForSeatsOf on the launcher the seats' records name, or, with no record naming one
+// (a session killed before its end wrote them), on each launcher in turn: the one whose session
+// records give the conversation, refused when both do (which ran it cannot be told) or neither
+// does (ErrNoSeatConversation, naming both answers). On a refusal, refusedFor is the launchers it
+// applies to, for the ways on; nil when the conversation is named.
+func ForSeats(checkout, list string, where Where) (got Seated, refusedFor []string, err error) {
+	launcher, err := SeatsLauncher(checkout, list)
+	if err != nil {
+		return Seated{}, slices.Clone(launchers), err
+	}
+	if launcher != "" {
+		got, err = ForSeatsOf(launcher, checkout, list, where)
+		if err != nil {
+			return Seated{}, []string{launcher}, err
+		}
+		return got, nil, nil
+	}
+	var found []Seated
+	var none []error
+	for _, l := range launchers {
+		s, err := ForSeatsOf(l, checkout, list, where)
+		switch {
+		case err == nil:
+			found = append(found, s)
+		case errors.Is(err, ErrNoSeatConversation):
+			none = append(none, fmt.Errorf("under %s: %w", l, err))
+		default:
+			return Seated{}, []string{l}, err
+		}
+	}
+	switch len(found) {
+	case 0:
+		return Seated{}, slices.Clone(launchers), &SeatError{Case: CaseNoSession, Err: fmt.Errorf(
+			"%w: no seat of %s has a record, and the session records under neither launcher name one:\n%w", ErrNoSeatConversation, list, errors.Join(none...))}
+	case 1:
+		return found[0], nil, nil
+	}
+	return Seated{}, slices.Clone(launchers), &SeatError{Case: CaseAmbiguous, Err: fmt.Errorf(
+		"no seat of %s has a record, and the session records under both launchers name a conversation (%s %s, %s %s), so which one ran it cannot be told",
+		list, found[0].Launcher, found[0].ID, found[1].Launcher, found[1].ID)}
+}
+
 // SeatsLauncher is the launcher the records of the seats of list name: "" when none has a
 // record, and an error when they name both.
 func SeatsLauncher(checkout, list string) (string, error) {

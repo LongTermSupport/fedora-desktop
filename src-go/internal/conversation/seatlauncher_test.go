@@ -206,3 +206,32 @@ func TestSeatsLauncherIsTheirRecordsLauncher(t *testing.T) {
 		t.Fatalf("TranscriptOf = %q, %v; want %s", path, err, want)
 	}
 }
+
+// Seats no record names a launcher for (a cc session killed before cc-run wrote its seats'
+// records) are answered by the session records under each launcher: the one that finds the
+// conversation, refused when both or neither do, the refusal naming the launchers it applies to.
+func TestForSeatsAskedOfBothLaunchers(t *testing.T) {
+	w := newWorld(t)
+	if got, asked, err := ForSeats(w.checkout, "1@beta", w.where()); err == nil || !errors.Is(err, ErrNoSeatConversation) ||
+		!slices.Equal(asked, []string{membership.KindCcy, membership.KindCC}) {
+		t.Fatalf("nothing anywhere: %+v %v, %v", got, asked, err)
+	}
+	w.v2Session("cc-proj", id, 1791000000000, "1@beta")
+	if got, _, err := ForSeats(w.checkout, "1@beta", w.where()); err != nil || got.Launcher != membership.KindCcy || got.ID != id {
+		t.Fatalf("a ccy transcript only: %+v, %v", got, err)
+	}
+	w.ccTranscript(id)
+	if got, asked, err := ForSeats(w.checkout, "1@beta", w.where()); err == nil || !strings.Contains(err.Error(), "both") || len(asked) != 2 {
+		t.Fatalf("under both launchers: %+v %v, %v", got, asked, err)
+	}
+	if err := os.Remove(filepath.Join(w.checkout, ".claude/ccy/projects/-workspace", id+".jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := ForSeats(w.checkout, "1@beta", w.where()); err != nil || got.Launcher != membership.KindCC || got.ID != id {
+		t.Fatalf("a cc transcript only: %+v, %v", got, err)
+	}
+	w.recordOf(membership.KindCC, "1@beta", id)
+	if got, asked, err := ForSeats(w.checkout, "1@beta", w.where()); err != nil || got.Launcher != membership.KindCC || len(asked) != 0 {
+		t.Fatalf("a cc seat record: %+v %v, %v", got, asked, err)
+	}
+}

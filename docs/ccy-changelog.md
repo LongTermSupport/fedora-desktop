@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.429 — container 2.84.402
+
+- `ccy-teams seats conversation <team>` with no seat record (a session killed before its end
+  wrote one) asks the session records under both launchers instead of assuming ccy: it takes the
+  one that names a conversation, refuses when both do, and gives the ways on for each launcher it
+  could not tell apart (Plan 00266 Phase B review).
+- `docs/ccy.md` says `seat-not-declared` also covers seats that could not be judged, and
+  `docs/agent-bus.md` gives cc-run's exit status.
+
 ## 3.124.428 — container 2.84.402
 
 - `ccy-sessions restore`, `--check` and `declare` start a teamchat record only on seats its

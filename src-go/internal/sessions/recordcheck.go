@@ -9,8 +9,8 @@ import (
 // 00266 Task B.2), asked before anything else of it is: its directory must be a checkout (a git
 // work tree, its directory or one above it holding .git; not a symbolic link; not the home
 // directory or one above it, which would give the session every checkout and the owner's
-// credentials), and its --token, when it names one, a token's name in the pool, never a path.
-// planRestore asks it, so restore, restore --check and declare judge the same.
+// credentials), its --token, when it names one, a token's name in the pool, never a path, and its
+// teamchat seats ones its checkout declares, of its kind (seatsRefusal). planRestore asks it, so restore, restore --check and declare judge the same.
 //
 // A checkout that cannot be judged now (registry.CheckoutRefusal's error) is refused too: a
 // restore starts nothing it has not judged.

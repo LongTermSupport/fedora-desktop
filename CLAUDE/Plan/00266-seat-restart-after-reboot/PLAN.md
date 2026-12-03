@@ -182,6 +182,15 @@ Each defect goes by Defence Before Fix.
     `registry.TokenNameRefusal`); a marked record whose seats ran the other launcher is refused;
     `seats conversation` answers for and repairs a cc seat (rule `project_transcript_launcher`,
     second shape); `cc-run` exits with claude's status and says a failed sync.
+  - [x] ✅ Review of dc38de486..f40849da3 (reports `261203-correctness-review-phase-b-4.md`,
+    `261203-qa-review-phase-b-4.md`), fixed in ccy 3.124.429: `seats conversation` with no seat
+    record asks both launchers (`conversation.ForSeats`); the seat check's untested paths have a
+    test; docs name the unjudged case of `seat-not-declared` and cc-run's exit status.
+  - [ ] ⬜ Open from that review: the seat sweep (`seatsweep.RestoreRefusal`) does not ask the
+    restore's seat check (`sessions.seatsRefusal`), so it keeps the seat of a record the restore
+    refuses as `seat-not-declared` or `seat-wrong-kind`; move the check where both can call it.
+    And `transcript.For` reads any stat error as "not there", so `RepairLauncher` can take an
+    unreadable transcript for an absent one.
 
 - [ ] ⬜ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
   rename, as ccy 3.124.55's session-name change made) is recognised as that seat's, and released once proven dead, so

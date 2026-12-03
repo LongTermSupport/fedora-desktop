@@ -869,7 +869,9 @@ seat here, asking no password ([A member on another machine](agent-bus-cross-net
 handle. `ccy-teams internal cc-run` runs the session under `teamchat run --kind host` with the
 seat store's directories for that session, so `ccy --stop`, `ccy-sessions` restore and a team
 restart read its conversation from the seat store, and its end releases the seats (a killed
-pane keeps them until the seat sweep finds the session gone). It must be started at a terminal
+pane keeps them until the seat sweep finds the session gone). cc-run exits with claude's own
+status; a conversation it could not record in the seats' records at the end, or an end that
+failed, is said on stderr and turns a claude exit 0 into a failure. It must be started at a terminal
 outside ccy's tmux: cc then moves itself into a tmux session ccy manages, which names the
 session and writes its session record. A cc started with no terminal, or inside ccy's tmux in a
 session no record names, has no record, and its take is refused (78), because the seat sweep releases the seat of a session

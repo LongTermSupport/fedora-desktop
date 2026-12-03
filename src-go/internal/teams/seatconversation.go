@@ -49,18 +49,13 @@ func (c *SeatConversation) Run(args []string) term.ExitCode {
 	if set != "" {
 		return c.set(wd, list, set)
 	}
-	launcher, err := conversation.SeatsLauncher(wd, list)
+	got, refusedFor, err := conversation.ForSeats(wd, list, conversation.Here(c.Getenv))
 	if err != nil {
-		return c.say(term.ExitFailure, prefix+err.Error())
-	}
-	if launcher == "" {
-		// No seat has a record: the session records answer, and ccy's are the ones kept without
-		// one (a host cc session's end always writes its seats' records).
-		launcher = membership.KindCcy
-	}
-	got, err := conversation.ForSeatsOf(launcher, wd, list, conversation.Here(c.Getenv))
-	if err != nil {
-		return c.say(term.ExitFailure, prefix+err.Error()+"\n"+conversation.WaysOn(launcher, list))
+		msg := prefix + err.Error()
+		for _, launcher := range refusedFor {
+			msg += "\n" + conversation.WaysOn(launcher, list)
+		}
+		return c.say(term.ExitFailure, msg)
 	}
 	if _, err := io.WriteString(c.Stdout, got.ID+"\n"); err != nil {
 		return c.say(term.ExitFailure, prefix+"could not print the id: "+err.Error())

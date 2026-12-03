@@ -564,7 +564,7 @@ restore wrote (`~/.local/state/ccy/last-restore`) and prints one line per sessio
 `launcher-unknown`, `arguments-refused`, `checkout-refused` (its directory is a symbolic link,
 the home directory or above it, or in no git work tree), `token-not-a-name` (its `--token` is not
 a token's name in the pool), `seat-not-declared` (a teamchat seat of its `--teams` this checkout's
-pool does not have), `seat-wrong-kind` (a seat of the other launcher's kind: podman for ccy, host
+pool does not have, or seats that could not be judged now, the error said), `seat-wrong-kind` (a seat of the other launcher's kind: podman for ccy, host
 for cc), `claude-config-unapproved` (a host cc record whose checkout's
 CLAUDE.md files, hook settings or MCP list nobody approved), `start-failed`). A restore starts each session by the
 installed launcher of its prefix (ccy or cc), never the path its record holds; any other prefix
@@ -1355,7 +1355,11 @@ by `ccy --teams <team>` or a bare `--teams` that was never used starts fresh by 
 `--fresh` when the seat it starts was never used in that checkout. `--resume <id>` other than the
 record needs `--rebind`; claude's `-c`/`--continue` is refused (it would resume the checkout's
 newest conversation, maybe another seat's), naming the plain form. A bare
-`ccy --resume --teams <team>` is Claude Code's picker, as before. See
+`ccy --resume --teams <team>` is Claude Code's picker, as before. `seats conversation` answers
+for a host `cc` seat too, by the launcher its record names; with no seat record (a session killed
+before its end wrote one) it asks the session records under both launchers, takes the one that
+names a conversation, refuses when both do, and gives the ways on for each launcher it could
+not tell apart. See
 [ccy-changelog.md](ccy-changelog.md) 3.124.45.
 
 The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is

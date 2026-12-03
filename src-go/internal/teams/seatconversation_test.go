@@ -76,8 +76,34 @@ func TestSeatConversationRefusesASeatWithNoRecord(t *testing.T) {
 		t.Fatalf("exit %d", code)
 	}
 	if out.Len() != 0 || !strings.HasPrefix(errOut.String(), "ccy-teams seats conversation: no recorded conversation") ||
-		!strings.Contains(errOut.String(), "ccy-proj") {
+		!strings.Contains(errOut.String(), "ccy-proj") ||
+		!strings.Contains(errOut.String(), "ccy --teams team-a --fresh") || !strings.Contains(errOut.String(), "cc --teams team-a --fresh") {
 		t.Fatalf("stdout %q stderr %q", out.String(), errOut.String())
+	}
+}
+
+// Plan 00266 Phase B review (261203 reports): a host cc seat with no seat record (its session
+// ended before cc-run wrote one) is answered by the session records under cc, never assumed ccy;
+// a conversation both launchers' session records name is refused, as which ran it cannot be told.
+func TestSeatConversationWithNoSeatRecordAsksBothLaunchers(t *testing.T) {
+	checkout, home := gitCheckout(t), t.TempDir()
+	plantV1Seat(t, checkout, "cc-proj", "dev1", "team-a", seatConvID)
+	if err := os.Remove(filepath.Join(checkout, ".claude/ccy/projects/-workspace", seatConvID+".jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	plantCCTranscript(t, checkout, home)
+	c, out, errOut := seatConversation(checkout)
+	withHome(c, home)
+	if code := c.Run([]string{"dev1@team-a"}); code != term.ExitOK || out.String() != seatConvID+"\n" {
+		t.Fatalf("an unrecorded cc seat: exit %d: stdout %q stderr %q", code, out.String(), errOut.String())
+	}
+	both := gitCheckout(t)
+	plantV1Seat(t, both, "cc-proj", "dev1", "team-a", seatConvID)
+	plantCCTranscript(t, both, home)
+	c, out, errOut = seatConversation(both)
+	withHome(c, home)
+	if code := c.Run([]string{"dev1@team-a"}); code != term.ExitFailure || out.Len() != 0 || !strings.Contains(errOut.String(), "both") {
+		t.Fatalf("a conversation under both launchers: exit %d: stdout %q stderr %q", code, out.String(), errOut.String())
 	}
 }
 
@@ -149,6 +175,16 @@ func plantCCTranscript(t *testing.T, checkout, home string) {
 	if err := os.WriteFile(filepath.Join(dir, seatConvID+".jsonl"), []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// gitCheckout is a temporary directory that is a git checkout, where cc records its conversation.
+func gitCheckout(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 // withHome is c reading HOME as home.
