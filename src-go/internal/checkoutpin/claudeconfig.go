@@ -52,14 +52,18 @@ import (
 //     asks whether to show the changed lines (A5) first, then asks for the yes it records. There
 //     is no way to start host claude once without approving: see Plan 00266 Task A.7.
 //   - A7. The programs the settings run from inside the checkout are read too, each present or
-//     not: every word with a `/` of a `command` or `args` value in the settings files and
-//     .mcp.json (hooks, the status line, MCP servers), `$CLAUDE_PROJECT_DIR` read as the
-//     checkout, that names a path in it. What those programs run in turn is not followed.
+//     not: every word of a `command` value in the settings files and .mcp.json (hooks, the
+//     status line, MCP servers) that names a path in the checkout, `$CLAUDE_PROJECT_DIR` read as
+//     the checkout: one with a `/`, or a bare word that is not a command's program (`bash
+//     stop.sh`), and every word of an `args` list. What those programs run in turn is not
+//     followed (the hooks daemon, issue #508).
 //   - A8. What claude loads later in a session is read too: every file under ClaudeFolders
 //     (hook programs, rules, agents, commands, skills), and every CLAUDE.md and CLAUDE.local.md
 //     in a sub-folder (and what they import, A2). The sub-folder walk does not enter .git or a
 //     nested checkout (a folder holding .git, which has its own approval), records a folder it
 //     may not read as unreadable, and stops at maxWalkEntries; a link in a folder is refused (A3).
+//     A folder a container makes look like a checkout, and a link to a folder the walk does not
+//     enter, are known limits with a change during a session (issue #507).
 const (
 	// KindClaude approves ClaudeFiles and their imports.
 	KindClaude Kind = "claude-config"
@@ -156,6 +160,10 @@ func (w *composeWalk) later() ([]queuedImport, error) {
 	}
 	var queue []queuedImport
 	for _, name := range nested {
+		if w.seen[name] {
+			queue = append(queue, queuedImport{name, 0})
+			continue
+		}
 		here, err := w.claudeAdd(name)
 		if err != nil {
 			return nil, err
@@ -175,7 +183,7 @@ func (w *composeWalk) programs() error {
 			continue // not JSON, so claude runs nothing from it; its bytes are hashed (A1)
 		}
 		for _, command := range commandsIn(doc) {
-			for _, rel := range programPaths(w.checkout, command) {
+			for _, rel := range programPaths(w.checkout, command.text, command.argsOnly) {
 				if err := w.programAdd(rel); err != nil {
 					return err
 				}
@@ -200,18 +208,24 @@ func (w *composeWalk) programAdd(rel string) error {
 	return nil
 }
 
-// commandsIn is every string value of a `command` key, and every `args` list joined by spaces,
-// anywhere in doc.
-func commandsIn(doc any) []string {
-	var out []string
+// settingCommand is a command line a setting gives, or an MCP server's argument list joined by
+// spaces (argsOnly: no word of it is a program found on PATH).
+type settingCommand struct {
+	text     string
+	argsOnly bool
+}
+
+// commandsIn is every string value of a `command` key, and every `args` list, anywhere in doc.
+func commandsIn(doc any) []settingCommand {
+	var out []settingCommand
 	switch v := doc.(type) {
 	case map[string]any:
 		for key, value := range v {
 			if s, ok := value.(string); ok && key == "command" {
-				out = append(out, s)
+				out = append(out, settingCommand{s, false})
 			}
 			if list, ok := value.([]any); ok && key == "args" {
-				out = append(out, joinStrings(list))
+				out = append(out, settingCommand{joinStrings(list), true})
 			}
 			out = append(out, commandsIn(value)...)
 		}
@@ -234,32 +248,40 @@ func joinStrings(list []any) string {
 	return strings.Join(words, " ")
 }
 
-// programPaths are the checkout paths a command names (A7): each word holding a `/`, quotes
-// dropped and `$CLAUDE_PROJECT_DIR` read as the checkout, relative to it (claude runs a hook
-// there) or absolute inside it.
-func programPaths(checkout, command string) []string {
-	text := projectDirVar.ReplaceAllString(command, checkout)
+// programPaths are the checkout paths a command names (A7), quotes dropped and
+// `$CLAUDE_PROJECT_DIR` read as the checkout's own folder, relative to it (claude runs a hook
+// there) or absolute inside it: each word holding a `/`, and each bare word that is an argument
+// (`bash stop.sh`, an MCP server's `server.js`), not the program a shell finds on PATH.
+func programPaths(checkout, command string, argsOnly bool) []string {
+	text := projectDirVar.ReplaceAllString(command, ".")
 	text = strings.NewReplacer(`"`, "", `'`, "").Replace(text)
-	words := strings.FieldsFunc(text, func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune(";&|()<>`", r)
-	})
 	var out []string
-	for _, word := range words {
-		if !strings.Contains(word, "/") || strings.ContainsAny(word[:1], "$~-") || strings.Contains(word, "://") {
-			continue
-		}
-		rel := path.Clean(word)
-		if path.IsAbs(rel) {
-			if !strings.HasPrefix(rel, checkout+"/") {
-				continue
+	for _, segment := range strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(";&|()<>`\n", r) }) {
+		for i, word := range strings.FieldsFunc(segment, unicode.IsSpace) {
+			if rel, ok := programPath(checkout, word, argsOnly || i > 0); ok {
+				out = append(out, rel)
 			}
-			rel = strings.TrimPrefix(rel, checkout+"/")
-		}
-		if rel != "." && rel != ".." && !strings.HasPrefix(rel, "../") {
-			out = append(out, rel)
 		}
 	}
 	return out
+}
+
+// programPath is one word of a command as a checkout path (programPaths), or false.
+func programPath(checkout, word string, argument bool) (string, bool) {
+	switch {
+	case strings.ContainsAny(word[:1], "$~-") || strings.Contains(word, "://") || strings.Contains(word, "="):
+		return "", false
+	case !strings.Contains(word, "/") && !argument:
+		return "", false
+	}
+	rel := path.Clean(word)
+	if path.IsAbs(rel) {
+		if !strings.HasPrefix(rel, checkout+"/") {
+			return "", false
+		}
+		rel = strings.TrimPrefix(rel, checkout+"/")
+	}
+	return rel, rel != "." && rel != ".." && !strings.HasPrefix(rel, "../")
 }
 
 // folder hashes every file under one of ClaudeFolders (A8); a link in it is refused (A3).
@@ -383,7 +405,7 @@ func (w *composeWalk) followImports(q queuedImport) ([]queuedImport, error) {
 		if w.seen[rel] {
 			continue
 		}
-		if len(w.read) >= maxClaudeFiles {
+		if w.importFiles >= maxClaudeFiles {
 			return nil, fmt.Errorf("%s: the CLAUDE.md files import more than %d files, which ccy does not follow; import fewer", w.checkout, maxClaudeFiles)
 		}
 		here, err := w.claudeAdd(rel)
@@ -391,6 +413,7 @@ func (w *composeWalk) followImports(q queuedImport) ([]queuedImport, error) {
 			return nil, err
 		}
 		if here {
+			w.importFiles++
 			more = append(more, queuedImport{rel, q.depth + 1})
 		}
 	}
@@ -486,6 +509,9 @@ func CheckClaudeConfig(getenv func(string) string, dir string, w io.Writer) erro
 	changes := claudeChanges(approved, files)
 	lines := append([]string{"What changed in the files host claude runs or loads from " + checkout + " since you last approved them:"},
 		changeLines(changes, maxListed)...)
+	if len(changes) == 0 {
+		lines = append(lines, "  (no file's content changed: a covered folder appeared or went, or a folder became unreadable or readable)")
+	}
 	if approved == nil {
 		lines = append([]string{"The files host claude runs or loads from " + checkout + ", none approved yet:"}, roleCounts(changes)...)
 	}

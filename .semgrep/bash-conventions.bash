@@ -1025,3 +1025,13 @@ error_exit "claude failed as the $ACCOUNT"
 claude_rc=$?
 # ok: host-claude-unpinned
 note="cc sessions (claude on the host) are named"
+# ruleid: host-claude-unpinned
+timeout -k 5 10 claude -p "$prompt"
+# ruleid: host-claude-unpinned
+env CLAUDE_X=1 claude -p "$prompt"
+# ruleid: host-claude-unpinned
+nohup claude -p "$prompt"
+# ruleid: host-claude-unpinned
+if claude -p "$prompt"; then :; fi
+# ok: host-claude-unpinned
+"$CC_CLAUDE" -p "$prompt"

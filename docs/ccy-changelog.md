@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.601 — container 2.84.572
+
+- `run.bash`'s issue reporter starts claude through `cc-claude` when it cleans a log.
+- A program a setting names by a bare word (`bash stop.sh`, an MCP server's `server.js`) is
+  covered too; a checkout whose path holds a space is read right; one import beside many skills
+  no longer makes a checkout unapprovable; a refusal that lists no file says why.
+- Not covered, by measurement and design: the hooks daemon the hooks run (issue #508), and a
+  file changed while claude runs (issue #507).
+- The image is unchanged.
+
 ## 3.124.600 — container 2.84.572
 
 - Host `cc`'s approval of a checkout (`ccy-teams approve claude-config`, Plan 00266 Task A.7)

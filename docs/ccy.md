@@ -2235,7 +2235,8 @@ There is no "start once anyway": that would run the same unread files with nothi
 A checkout with none of these files starts as before. Claude itself writes
 `.claude/settings.local.json` when you allow a permission for the project, so that is a change
 to approve before the next `cc` too. Speech-to-text post-processing starts claude the same way,
-through `cc-claude`, in `~/.config/speech-to-text`. Not covered: what those programs run in turn
+through `cc-claude`, in `~/.config/speech-to-text`, and so does `run.bash`'s issue reporter
+when it cleans a log with claude (refused in an unapproved checkout, it posts nothing). Not covered: what those programs run in turn
 (the hooks daemon under `.claude/hooks-daemon/`, its code and the sockets its hooks talk to;
 issue #508), and a file changed while claude runs, which claude and the status line read again
 (issue #507).

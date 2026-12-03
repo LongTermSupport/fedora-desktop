@@ -104,7 +104,18 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   no file pin closes it. (b) The pin is judged at the start only: a covered file changed while
   claude runs (claude and both status lines read again) is not caught, nor is a CLAUDE.md in a
   nested checkout, nor imports above the checkout or through a link, issue #507. A `cc --teams`
-  restore refuses until approved (the owner's Q11).
+  restore refuses until approved (the owner's Q11). The branch review's fixes (reports
+  `subagent-reports/261203-w266pin2-*`): the import bound counts imports only, a program's bare
+  argument (`bash stop.sh`, an MCP server's `server.js`) is covered, `$CLAUDE_PROJECT_DIR` is read
+  as the checkout's own folder (a space in its path no longer splits it), a refusal with no file
+  listed says why, `run.bash`'s log sanitiser starts claude through cc-claude (the semgrep rule's
+  scope now holds `run.bash` and more wrapper forms), and the speech-to-text test can no longer
+  reach a host's real cc-claude.
+- [ ] ⬜ **Owner question (A.7, Defence Before Fix):** `files/opt/claude-yolo/optional/agent-bus/agent-bus-claude:99`,
+  v1's member-kit launcher, starts claude with no approval check; the rule `host-claude-unpinned`
+  leaves `files/opt/` out of scope. Routing it through cc-claude would break the LXC and VM
+  members it runs in, which have no `/var/local/claude-code/`. (1) leave it until Plan 00282
+  removes v1 (the seat's recommendation), or (2) fix it now and bring `files/opt/` into scope.
 - [x] ✅ **Review 5, owner question 1** (#471; the owner chose 1a): `project_git_unhardened`
   tells `rev-parse --git-dir` (a query) from git's own `--git-dir` (a repository choice), with
   red and green fixtures, and the prompt's git answers `--git-dir` and `--git-common-dir` from

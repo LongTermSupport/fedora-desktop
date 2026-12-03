@@ -171,7 +171,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` defaults, then an exec of claude, only once the checkout's
   settings, MCP list, CLAUDE.md files, the programs the settings run and what claude loads
   later are as a person approved them
-  (`ccy-teams approve claude-config`, `checkoutpin` A1-A5; rule `project_claude_start_unpinned`);
+  (`ccy-teams approve claude-config`, `checkoutpin` A1-A8; rule `project_claude_start_unpinned`);
   a test pins each default to the one the ccy launcher passes its container.
 - `internal/fetchage/` — `git-fetch-age`, the shell prompt's stale-fetch mark (Plan 00183,
   A1-A15 in its package doc): the age of the newest `FETCH_HEAD` of the checkout's repository

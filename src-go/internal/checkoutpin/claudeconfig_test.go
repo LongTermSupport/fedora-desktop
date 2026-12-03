@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -224,11 +225,18 @@ func TestClaudeConfigCoversThePrograms(t *testing.T) {
 	settings := `{"statusLine": {"type": "command", "command": "$CLAUDE_PROJECT_DIR/bin/line --x"},
  "hooks": {"PreToolUse": [{"matcher": "", "hooks": [
   {"type": "command", "command": "bash \"${CLAUDE_PROJECT_DIR}\"/tools/pre.sh"},
-  {"type": "command", "command": "./tools/rel.py arg; true"}]}]}}`
-	for _, program := range []string{"bin/line", "tools/pre.sh", "tools/rel.py", "mcp/server"} {
-		dir := checkout(t)
+  {"type": "command", "command": "./tools/rel.py arg; true"},
+  {"type": "command", "command": "bash stop.sh && python3 hook.py"},
+  {"type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/bin/quoted"}]}]}}`
+	mcp := `{"mcpServers": {"s": {"command": "node", "args": ["mcp/server"]}, "t": {"command": "node", "args": ["server.js"]}}}`
+	for _, program := range []string{"bin/line", "tools/pre.sh", "tools/rel.py", "mcp/server", "server.js", "stop.sh", "hook.py", "bin/quoted"} {
+		// A space in the checkout's path must not split $CLAUDE_PROJECT_DIR's paths (review 6).
+		dir := filepath.Join(checkout(t), "my repo")
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
 		write(t, dir, ".claude/settings.json", settings)
-		write(t, dir, ".mcp.json", `{"mcpServers": {"s": {"command": "node", "args": ["mcp/server"]}}}`)
+		write(t, dir, ".mcp.json", mcp)
 		before := claudeDigest(t, dir)
 		write(t, dir, program, "one")
 		appeared := claudeDigest(t, dir)
@@ -346,6 +354,53 @@ func TestClaudeConfigImportForms(t *testing.T) {
 	write(t, dir, "my notes.md", "y")
 	if first == second || second == claudeDigest(t, dir) {
 		t.Fatal("an import form claude follows is not covered")
+	}
+}
+
+// A2/A8: the import bound counts imports only, not the files A7 and A8 read (review 1), and a
+// sub-folder CLAUDE.md inside a covered folder is read once (review 8).
+func TestClaudeConfigImportBoundCountsImports(t *testing.T) {
+	dir := checkout(t)
+	for i := range maxClaudeFiles + 6 {
+		write(t, dir, ".claude/skills/s"+strconv.Itoa(i)+"/SKILL.md", "skill")
+	}
+	write(t, dir, ".claude/skills/s0/CLAUDE.md", "nested")
+	write(t, dir, "CLAUDE.md", "see @docs/a.md")
+	write(t, dir, "docs/a.md", "a")
+	files, _, _, err := ClaudeConfigRead(dir)
+	if err != nil {
+		t.Fatalf("one import beside many skills = %v", err)
+	}
+	seen := 0
+	for _, f := range files {
+		if f.Name == ".claude/skills/s0/CLAUDE.md" {
+			seen++
+		}
+	}
+	if seen != 1 {
+		t.Errorf(".claude/skills/s0/CLAUDE.md read %d times", seen)
+	}
+}
+
+// A6: a change the digest sees but no listed file shows (a covered folder appearing empty)
+// still says what changed, never an empty list (review 7).
+func TestClaudeConfigRefusalWithNoFileListed(t *testing.T) {
+	r := newRig(t)
+	write(t, r.dir, "CLAUDE.md", "x\n")
+	r.answer = yes()
+	if code := r.cmd().Approve(context.Background(), []string{"claude-config"}); code != term.ExitOK {
+		t.Fatalf("approve = %d: %s", code, r.err.String())
+	}
+	if err := os.MkdirAll(filepath.Join(r.dir, ".claude/rules"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := CheckClaudeConfig(func(k string) string { return r.env[k] }, r.dir, &out)
+	if refusal, ok := errors.AsType[*RefusalError](err); !ok || refusal.Kind != KindClaude {
+		t.Fatalf("a new covered folder = %v", err)
+	}
+	if !strings.Contains(out.String(), "no file's content changed") {
+		t.Errorf("refusal with no file listed says nothing of what changed:\n%s", out.String())
 	}
 }
 

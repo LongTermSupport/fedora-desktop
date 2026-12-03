@@ -52,8 +52,12 @@ class ClaudeProcessTest(unittest.TestCase):
         self.bin.mkdir()
         shutil.copy(SCRIPT, self.bin / "wsi-claude-process")
         (self.bin / "wsi-claude-process").chmod(0o755)
-        (self.bin / "cc-claude").write_text(STUB_CLAUDE)
-        (self.bin / "cc-claude").chmod(0o755)
+        # cc-claude is taken from its own folder (WSI_CC_CLAUDE_DIR, /var/local/claude-code on
+        # a host), never from PATH, so a host's real one cannot stand in for this stub
+        self.cc_dir = self.home / "claude-code"
+        self.cc_dir.mkdir()
+        (self.cc_dir / "cc-claude").write_text(STUB_CLAUDE)
+        (self.cc_dir / "cc-claude").chmod(0o755)
         self.token_dir = self.home / ".claude-tokens/ccy/tokens"
         self.token_dir.mkdir(parents=True)
         prompts = self.home / ".config/speech-to-text"
@@ -86,7 +90,7 @@ class ClaudeProcessTest(unittest.TestCase):
 
     def run_script(self, mode="ok", budget=None, args=()):
         env = {"HOME": str(self.home), "PATH": f"{self.bin}:/usr/bin:/bin",
-               "STUB_CLAUDE_MODE": mode}
+               "STUB_CLAUDE_MODE": mode, "WSI_CC_CLAUDE_DIR": str(self.cc_dir)}
         if budget is not None:
             env["WSI_CLAUDE_TIMEOUT_SECONDS"] = str(budget)
         return subprocess.run([str(self.bin / "wsi-claude-process"), *args, "raw words"],
@@ -111,7 +115,7 @@ class ClaudeProcessTest(unittest.TestCase):
     def test_no_claude_says_post_processing_needs_the_developer_install(self):
         """A consumer install (Plan 00228) has no claude and no ccy: the item says so plainly."""
         self.chooser()
-        (self.bin / "cc-claude").unlink()
+        (self.cc_dir / "cc-claude").unlink()
         result = self.run_script()
         self.assertEqual((result.returncode, result.stdout), (1, ""))
         self.assertIn("only the developer install has", result.stderr)

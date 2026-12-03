@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.600"  # Container 2.84.572: host claude's approval covers its hook programs and later-loaded files (Plan 00266 Task A.7); see docs/ccy-changelog.md
+CCY_VERSION="3.124.601"  # Container 2.84.572: host claude's approval covers bare-word programs, run.bash's sanitiser goes through cc-claude (Plan 00266 Task A.7 review); see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the

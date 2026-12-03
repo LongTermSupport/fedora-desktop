@@ -328,6 +328,8 @@ type composeWalk struct {
 	left int64
 	// folderFiles counts the files A8 read from ClaudeFolders.
 	folderFiles int
+	// importFiles counts the files present that A2 read as imports.
+	importFiles int
 }
 
 // add puts one file into the digest, present or not. A compose file a compose file includes
