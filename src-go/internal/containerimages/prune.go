@@ -212,23 +212,89 @@ type App struct{ Env Env }
 
 // Run runs the command line.
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
-	if len(args) >= 1 && args[0] == "old-range" {
-		return a.oldRange(ctx, args[1:])
-	}
-	req, rest, selfPrune := selfPruneArgs(a.Env.Getenv(engine.EnvName), args)
-	switch {
-	case len(args) == 1 && (args[0] == "--help" || args[0] == "-h"):
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		return a.print(a.Env.Stdout, usage)
-	case len(args) >= 1 && args[0] == "prune" && (len(args) == 1 || len(args) == 2 && args[1] == flagYes):
-		return a.prune(ctx, len(args) == 2)
-	case selfPrune:
-		return a.selfPrune(ctx, req, rest)
-	default:
-		if code := a.print(a.Env.Stderr, usage); code != term.ExitOK {
-			return code
-		}
-		return term.ExitUsage
 	}
+	name, rest, ok := routedVerb(args)
+	if !ok {
+		return a.usageError()
+	}
+	if term.AsksHelp(rest) {
+		return a.print(a.Env.Stdout, usage)
+	}
+	if name == verbOldRange {
+		return a.oldRange(ctx, rest)
+	}
+	req, words, selfPrune := selfPruneArgs(a.Env.Getenv(engine.EnvName), args)
+	switch {
+	case name == verbPrune && (len(rest) == 0 || len(rest) == 1 && rest[0] == flagYes):
+		return a.prune(ctx, len(rest) == 1)
+	case selfPrune:
+		return a.selfPrune(ctx, req, words)
+	default:
+		return a.usageError()
+	}
+}
+
+// usageError is the usage on stderr, exit 64.
+func (a App) usageError() term.ExitCode {
+	if code := a.print(a.Env.Stderr, usage); code != term.ExitOK {
+		return code
+	}
+	return term.ExitUsage
+}
+
+const (
+	verbPrune    = "prune"
+	verbOldRange = "old-range"
+)
+
+// route is one verb Run routes, and whether --engine may come before it.
+type route struct {
+	name   string
+	engine bool
+}
+
+// verbs is the dispatch table.
+var verbs = []route{
+	{verbPrune, false},
+	{"before", true},
+	{"replaced", true},
+	{verbStale, true},
+	{verbOldRange, false},
+}
+
+// routedVerb is the verb args name, past a leading --engine for a verb that takes it, and the
+// arguments after it; false when the table routes no such verb.
+func routedVerb(args []string) (string, []string, bool) {
+	rest, engineGiven := args, false
+	if len(rest) > 0 && rest[0] == engine.FlagName {
+		if _, err := engine.FlagValue(rest, 0); err != nil {
+			return "", nil, false
+		}
+		rest, engineGiven = rest[2:], true
+	}
+	if len(rest) == 0 {
+		return "", nil, false
+	}
+	i := slices.IndexFunc(verbs, func(v route) bool { return v.name == rest[0] })
+	if i < 0 || engineGiven && !verbs[i].engine {
+		return "", nil, false
+	}
+	return rest[0], rest[1:], true
+}
+
+// HelpVerbs is every verb path Run routes, old-range's subcommands included, each of which
+// answers --help.
+func HelpVerbs() [][]string {
+	out := make([][]string, 0, len(verbs)+len(oldRangeFlags))
+	for _, v := range verbs {
+		out = append(out, []string{v.name})
+	}
+	for _, sub := range slices.Sorted(maps.Keys(oldRangeFlags)) {
+		out = append(out, []string{verbOldRange, sub})
+	}
+	return out
 }
 
 func (a App) print(w io.Writer, text string) term.ExitCode {

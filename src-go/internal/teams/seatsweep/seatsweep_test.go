@@ -398,3 +398,17 @@ func TestDesiredReadGivesTheMembership(t *testing.T) {
 		t.Fatalf("another session's file: %v", err)
 	}
 }
+
+// Verbs is every verb path Run routes, so ccy-teams can answer each one's --help.
+func TestVerbsIsEveryVerbRunRoutes(t *testing.T) {
+	want := [][]string{{verbSweep}, {verbAbandon}, {verbUnits}, {verbUnits, verbList}, {verbUnits, verbPrint}}
+	got := Verbs()
+	if len(got) != len(want) {
+		t.Fatalf("Verbs %q, want %q", got, want)
+	}
+	for i := range want {
+		if strings.Join(got[i], " ") != strings.Join(want[i], " ") {
+			t.Fatalf("Verbs %q, want %q", got, want)
+		}
+	}
+}

@@ -14,10 +14,10 @@ import (
 )
 
 func main() {
-	os.Exit(int(run(os.Args[1:], os.Stderr)))
+	os.Exit(int(run(os.Args[1:], os.Stdout, os.Stderr)))
 }
 
-func run(args []string, stderr io.Writer) term.ExitCode {
+func run(args []string, stdout, stderr io.Writer) term.ExitCode {
 	dir, err := os.Getwd()
 	if err != nil {
 		if _, werr := fmt.Fprintf(stderr, "git-prompt-fetch: %v\n", err); werr != nil {
@@ -25,6 +25,6 @@ func run(args []string, stderr io.Writer) term.ExitCode {
 		}
 		return term.ExitFailure
 	}
-	app := promptfetch.App{Dir: dir, Getenv: os.Getenv, Runner: execx.OS{}, Stderr: stderr}
+	app := promptfetch.App{Dir: dir, Getenv: os.Getenv, Runner: execx.OS{}, Stdout: stdout, Stderr: stderr}
 	return app.Run(context.Background(), args)
 }

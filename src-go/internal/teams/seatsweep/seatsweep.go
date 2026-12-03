@@ -75,22 +75,36 @@ var errUsage = errors.New("usage")
 
 const usage = "seats sweep, " + abandonUsage + ", seats units list, or seats units print <name>"
 
+// The verbs Run routes.
+const (
+	verbSweep   = "sweep"
+	verbAbandon = "abandon"
+	verbUnits   = "units"
+	verbList    = "list"
+	verbPrint   = "print"
+)
+
+// Verbs is every verb path Run routes, the list ccy-teams answers --help for.
+func Verbs() [][]string {
+	return [][]string{{verbSweep}, {verbAbandon}, {verbUnits}, {verbUnits, verbList}, {verbUnits, verbPrint}}
+}
+
 // Run dispatches one verb.
 func (c *Cmd) Run(ctx context.Context, args []string) term.ExitCode {
-	if len(args) > 0 && args[0] == "abandon" {
+	if len(args) > 0 && args[0] == verbAbandon {
 		return c.abandon(ctx, args[1:])
 	}
 	var err error
 	switch {
-	case len(args) == 1 && args[0] == "sweep":
+	case len(args) == 1 && args[0] == verbSweep:
 		err = c.sweep(ctx)
-	case len(args) == 2 && args[0] == "units" && args[1] == "list":
+	case len(args) == 2 && args[0] == verbUnits && args[1] == verbList:
 		var b strings.Builder
 		for _, u := range Units() {
 			b.WriteString(u.Name + "\t" + u.Path + "\n")
 		}
 		err = c.print(b.String())
-	case len(args) == 3 && args[0] == "units" && args[1] == "print":
+	case len(args) == 3 && args[0] == verbUnits && args[1] == verbPrint:
 		err = c.printUnit(args[2])
 	default:
 		err = fmt.Errorf("%w: takes %s", errUsage, usage)

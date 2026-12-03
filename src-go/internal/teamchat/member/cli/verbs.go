@@ -372,6 +372,16 @@ func Verbs() []Verb {
 	return out
 }
 
+// HelpVerbs is every verb's words, from the table: the command lines the help detector
+// (internal/helpcheck) runs with --help.
+func HelpVerbs() [][]string {
+	out := make([][]string, len(table))
+	for i, v := range table {
+		out[i] = strings.Fields(v.Name)
+	}
+	return out
+}
+
 func lookup(name string) (Verb, bool) {
 	for _, v := range Verbs() {
 		if v.Name == name {

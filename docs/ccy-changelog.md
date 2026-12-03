@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.532 — container 2.84.532
+
+- Asking for help is help: `teamchat --help`, `teamchat <verb> --help`, `pingbus-status-line
+  --help`, `ccy-token-usable --help` and every other Go command and verb print their usage on
+  stdout and exit 0 before anything is read, run or changed (before, most exited 64, and some
+  verbs took `--help` as an operand and acted). `internal/helpcheck` holds every command to it
+  (Plan 00269 part (e)).
+
 ## 3.124.531 — container 2.84.531
 
 - The LXC renewal pipe quotes the bus's command whole, so ssh keeps sudo's empty prompt word

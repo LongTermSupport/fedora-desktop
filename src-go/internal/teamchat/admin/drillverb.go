@@ -58,9 +58,6 @@ or an operation failed (no record written), 64 usage, 70 refused.
 // proof record was written. A refusal is 70, a failed check 1 with the document printed.
 func restoreDrill(ctx context.Context, e Env, args []string) term.ExitCode {
 	req, err := drillArgs(args)
-	if errors.Is(err, errHelp) {
-		return answer(e, drillHelp)
-	}
 	sys, code := e.system()
 	if code != term.ExitOK {
 		return code
@@ -100,9 +97,6 @@ func restoreDrill(ctx context.Context, e Env, args []string) term.ExitCode {
 	return term.ExitOK
 }
 
-// errHelp is --help asked.
-var errHelp = errors.New("help")
-
 // drillRequest is the verb's arguments: port is 0 when not given, where host by default.
 type drillRequest struct {
 	port  int
@@ -112,15 +106,9 @@ type drillRequest struct {
 
 // drillArgs is the grammar: --port P and --clean, at least one; --where only with --port.
 func drillArgs(args []string) (drillRequest, error) {
-	flags, err := parseFlags(args, []string{flagPort, flagWhere}, flagClean, "help")
+	flags, err := parseFlags(args, []string{flagPort, flagWhere}, flagClean)
 	if err != nil {
 		return drillRequest{}, err
-	}
-	if flags["help"] == flagTrue {
-		if len(flags) > 1 {
-			return drillRequest{}, usagef("--help takes no other flag")
-		}
-		return drillRequest{}, errHelp
 	}
 	req := drillRequest{clean: flags[flagClean] == flagTrue, where: restore.WhereHost}
 	if w, given := flags[flagWhere]; given {

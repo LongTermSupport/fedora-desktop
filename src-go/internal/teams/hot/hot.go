@@ -193,6 +193,12 @@ Exit codes:
   78  the session cannot be changed while it runs (relaunch it from ccy's tmux)
 `
 
+// Verbs is every verb Run routes: the gate an unknown one is refused at, and the list ccy-teams
+// answers --help for.
+func Verbs() []string {
+	return []string{verbList, verbAdd, verbRemove, verbMove, verbRole, verbRepair}
+}
+
 // Run is `ccy-teams session ...`.
 func (x *Hot) Run(ctx context.Context, args []string) term.ExitCode {
 	if len(args) == 0 {
@@ -207,9 +213,10 @@ func (x *Hot) Run(ctx context.Context, args []string) term.ExitCode {
 			return x.usageError("'session list' takes no further arguments.")
 		}
 		return x.list(ctx)
-	case verbAdd, verbRemove, verbMove, verbRole, verbRepair:
 	default:
-		return x.usageError("unknown session command '" + args[0] + "'.")
+		if !slices.Contains(Verbs(), args[0]) {
+			return x.usageError("unknown session command '" + args[0] + "'.")
+		}
 	}
 	r, err := parse(args[0], args[1:])
 	if err != nil {

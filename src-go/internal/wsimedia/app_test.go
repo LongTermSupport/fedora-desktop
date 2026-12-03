@@ -271,6 +271,7 @@ type world struct {
 	bus     *bus
 	audio   *audio
 	proc    fstest.MapFS
+	stdout  bytes.Buffer
 	stderr  bytes.Buffer
 	signals chan os.Signal
 	// during runs at the first wait for the parent (the recording is under way).
@@ -299,7 +300,7 @@ func (w *world) child(pid, parent int) {
 
 func (w *world) env() Env {
 	return Env{
-		Runner: w.runner, Stderr: &w.stderr, Signals: w.signals, Proc: w.proc,
+		Runner: w.runner, Stdout: &w.stdout, Stderr: &w.stderr, Signals: w.signals, Proc: w.proc,
 		Getppid: func() int {
 			pid := w.ppids[min(w.ppidAt, len(w.ppids)-1)]
 			w.ppidAt++
@@ -865,13 +866,20 @@ func TestV9RepliesOfOnePlayerThatAreNotBusctlsJSONSkipThatPlayer(t *testing.T) {
 	}
 }
 
+// V10: the usage asked for is the payload, on stdout (the help detector, internal/helpcheck);
+// a usage error's usage stays on stderr.
 func TestV10ArgumentsAreUsageErrorsAndHelpIsTheUsage(t *testing.T) {
-	w := newWorld()
-	wantExit(t, w, w.run(t, "--help"), term.ExitOK)
-	wantSaid(t, w, "usage: wsi-lower-media-volume")
+	for _, help := range []string{"--help", "-h"} {
+		w := newWorld()
+		wantExit(t, w, w.run(t, help), term.ExitOK)
+		if !strings.HasPrefix(w.stdout.String(), "usage: wsi-lower-media-volume") || w.stderr.Len() != 0 || len(w.runner.Calls()) != 0 {
+			t.Fatalf("%s: stdout %q stderr %q ran %d", help, w.stdout.String(), w.stderr.String(), len(w.runner.Calls()))
+		}
+	}
 	for _, args := range [][]string{{"x"}, {"-h", "x"}, {"--verbose"}} {
 		w := newWorld()
 		wantExit(t, w, w.run(t, args...), term.ExitUsage)
+		wantSaid(t, w, "usage: wsi-lower-media-volume")
 		if len(w.runner.Calls()) != 0 {
 			t.Fatalf("%q: ran %d commands", args, len(w.runner.Calls()))
 		}
@@ -881,9 +889,14 @@ func TestV10ArgumentsAreUsageErrorsAndHelpIsTheUsage(t *testing.T) {
 func TestV10AnUnwritableStderrIsExitOne(t *testing.T) {
 	w := newWorld()
 	env := w.env()
-	env.Stderr = failingWriter{}
+	env.Stdout = failingWriter{}
 	if code := (App{Env: env}).Run(context.Background(), []string{"--help"}); code != term.ExitFailure {
 		t.Fatalf("--help: exit %d, want 1", code)
+	}
+	env = w.env()
+	env.Stderr = failingWriter{}
+	if code := (App{Env: env}).Run(context.Background(), []string{"x"}); code != term.ExitFailure {
+		t.Fatalf("a usage error: exit %d, want 1", code)
 	}
 	// A hold whose every line is lost still lowers and restores, and ends 1
 	w = newWorld().stop()

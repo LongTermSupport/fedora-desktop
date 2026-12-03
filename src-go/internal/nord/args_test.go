@@ -34,19 +34,19 @@ func TestHelpAndVersion(t *testing.T) {
 // E2: usage errors exit 64 with one line naming --help, and run nothing.
 func TestUsageErrors(t *testing.T) {
 	cases := map[string][]string{
-		"unknown command: frob":             {"frob"},
-		"unknown option: -x":                {"-x"},
-		"unknown option: --nope":            {"--nope"},
-		"list takes no argument":            {"list", "extra"},
-		"status takes no argument":          {"status", "x"},
-		"disconnect takes no argument":      {"disconnect", "x"},
-		"cleanup takes no argument":         {"cleanup", "x"},
-		"--yes is only for cleanup":         {"disconnect", "--yes"},
-		"list-active takes no argument":     {"list-active", "x"},
-		"connect takes one name":            {"connect", "a", "b"},
-		"switch takes one name":             {"switch", "a", "b"},
-		"unknown option after the command":  {"connect", "--debug"},
-		"--help is only before the command": {"list", "--help"},
+		"unknown command: frob":            {"frob"},
+		"unknown option: -x":               {"-x"},
+		"unknown option: --nope":           {"--nope"},
+		"list takes no argument":           {"list", "extra"},
+		"status takes no argument":         {"status", "x"},
+		"disconnect takes no argument":     {"disconnect", "x"},
+		"cleanup takes no argument":        {"cleanup", "x"},
+		"--yes is only for cleanup":        {"disconnect", "--yes"},
+		"list-active takes no argument":    {"list-active", "x"},
+		"connect takes one name":           {"connect", "a", "b"},
+		"switch takes one name":            {"switch", "a", "b"},
+		"unknown option after the command": {"connect", "--debug"},
+		// --help after a command is the usage (help_test.go), not this refusal.
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {

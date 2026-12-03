@@ -1,6 +1,6 @@
 // Command chat-client-info prints, for each chat client it was built with, `flatpak info`, its
 // permissions and its running instances, for a cc --teams session whose deny rules refuse any
-// command naming a client's app id (internal/chatclientinfo). It takes no arguments.
+// command naming a client's app id (internal/chatclientinfo). It takes no argument but --help.
 package main
 
 import (
@@ -24,6 +24,9 @@ func main() {
 // run builds the app from the embedded list and the account's password-database entry, never
 // from the caller's environment.
 func run(runner execx.Runner, account func() (*user.User, error), args []string, stdout, stderr io.Writer) term.ExitCode {
+	if term.AsksHelp(args) {
+		return chatclientinfo.Help(stdout)
+	}
 	list, err := matrixclients.Load()
 	if err != nil {
 		return fail(stderr, term.ExitConfig, "the client list", err)

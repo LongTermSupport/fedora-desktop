@@ -22,10 +22,6 @@ const cmdForget = "forget"
 // The record's name= is not held to its file's name, so the file removed is the one the record
 // was read from; two files answering to the name remove nothing.
 func (a *App) forget(ctx context.Context, args []string) term.ExitCode {
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
-		a.out(usage)
-		return term.ExitOK
-	}
 	if len(args) == 2 && args[0] == endOfOptions {
 		args = args[1:]
 	}

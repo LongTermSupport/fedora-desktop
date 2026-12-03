@@ -13,9 +13,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"runtime"
+	"slices"
 	"syscall"
 	"time"
 
@@ -201,6 +203,16 @@ var commands = map[string]command{
 	"prune-runs":       (*cli).cmdPruneRuns,
 }
 
+// HelpVerbs is every verb path the dispatcher routes, sorted, each of which answers --help.
+func HelpVerbs() [][]string {
+	names := slices.Sorted(maps.Keys(commands))
+	out := make([][]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, []string{n})
+	}
+	return out
+}
+
 func (c *cli) dispatch(ctx context.Context, args []string) error {
 	name := "help"
 	if len(args) > 0 {
@@ -216,6 +228,10 @@ func (c *cli) dispatch(ctx context.Context, args []string) error {
 	if !ok {
 		c.p.Print(c.env.Stderr, usageText)
 		return usagef("unknown command: %s", name)
+	}
+	if term.AsksHelp(args) {
+		c.p.Print(c.env.Stdout, usageText)
+		return nil
 	}
 	return cmd(c, ctx, args)
 }
