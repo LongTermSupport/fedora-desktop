@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/homefs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reissue"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -159,6 +160,32 @@ func TestSeatPlaceLXC(t *testing.T) {
 	}
 	if got := g.runIn("", "seat", "handle", "--user", "dev", "--team", "alpha", "--checkout", "/srv/thing"); got == term.ExitOK {
 		t.Fatal("a handle named with no identity")
+	}
+}
+
+// Every teamchat step of the LXC renewal pipe the fix texts print (reissue.LXCPipe) parses as
+// this binary's verb with every flag it requires, so the pipe a person runs is never refused.
+func TestTheLXCPipesTeamchatStepsParse(t *testing.T) {
+	pipe := reissue.LXCPipe("alpha")
+	steps := 0
+	for _, part := range strings.Split(pipe, "teamchat ")[1:] {
+		end := strings.IndexAny(part, ")|")
+		if end < 0 {
+			end = len(part)
+		}
+		args := strings.Fields(strings.ReplaceAll(part[:end], "<agent-user>", "dev"))
+		for i, a := range args {
+			if a == "<checkout>" {
+				args[i] = "/srv/thing"
+			}
+		}
+		if _, err := Parse(args); err != nil {
+			t.Errorf("the pipe's step teamchat %q does not parse: %v", args, err)
+		}
+		steps++
+	}
+	if steps != 2 {
+		t.Fatalf("found %d teamchat steps in %q, want seat handle and seat place-lxc", steps, pipe)
 	}
 }
 

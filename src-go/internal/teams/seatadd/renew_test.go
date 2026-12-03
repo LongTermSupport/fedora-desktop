@@ -107,7 +107,7 @@ func TestRenewHeadlessRenewsEverySeat(t *testing.T) {
 	if code := w.renew("alpha"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, w.err.String())
 	}
-	if !slices.Equal(w.asked, []string{"alpha podman"}) {
+	if !slices.Equal(w.asked, []string{"alpha podman", "alpha podman", "alpha podman"}) {
 		t.Errorf("seats asked %q", w.asked)
 	}
 	want := []string{paths.AdminBinaryPath, "member", "reissue", "--team", "alpha", "--handle", seat1, "--credential", "password"}
@@ -147,7 +147,7 @@ func TestRenewHostSeatOverTheRoute(t *testing.T) {
 	if code := w.renew("alpha", "--host"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, w.err.String())
 	}
-	if !slices.Equal(w.asked, []string{"alpha host"}) || len(w.sudo.reissues) != 0 {
+	if !slices.Equal(w.asked, []string{"alpha host", "alpha host"}) || len(w.sudo.reissues) != 0 {
 		t.Errorf("asked %q, sudo reissues %q", w.asked, w.sudo.reissues)
 	}
 	if !slices.Equal(w.placings, []string{"fedora-desktop.1+local.host"}) {
@@ -173,6 +173,22 @@ func TestRenewHeadlessRefusesAHeldSeat(t *testing.T) {
 		if !strings.Contains(w.err.String(), s) {
 			t.Errorf("stderr does not say %q:\n%s", s, w.err.String())
 		}
+	}
+}
+
+// A seat a session takes while the question waits is not renewed: the seats are read again just
+// before each reissue, and one now held refuses the run (78) with nothing reissued.
+func TestRenewReadsTheHolderAgainBeforeEachReissue(t *testing.T) {
+	w := newRenewing(t, true, freeSeat(seat1, "worker"))
+	w.answer = func(s ui.PickSpec) (ui.Picked, error) {
+		w.seats = []seatchoice.Seat{heldSeat(seat1, "worker", "ccy-alpha-repo")}
+		return row(s.Rows[0])(s)
+	}
+	if code := w.renew("alpha"); code != term.ExitConfig || !strings.Contains(w.err.String(), "running now in session ccy-alpha-repo") {
+		t.Fatalf("exit %d: %s", code, w.err.String())
+	}
+	if len(w.sudo.reissues) != 0 {
+		t.Errorf("reissued %q", w.sudo.reissues)
 	}
 }
 

@@ -45,7 +45,7 @@ func TestFixOfAnLXCSeat(t *testing.T) {
 }
 
 func TestLXCPipeSuppliesTheHandleFromTheContainer(t *testing.T) {
-	want := `ssh <bus> sudo -S -p '' teamchat-admin member reissue --team alpha --handle "$(ssh <agent-user>@<container> teamchat seat handle --team alpha --checkout <checkout>)" --credential token | ` +
+	want := `ssh <bus> sudo -S -p '' teamchat-admin member reissue --team alpha --handle "$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team alpha --checkout <checkout>)" --credential token | ` +
 		"ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>"
 	if got := LXCPipe("alpha"); got != want {
 		t.Errorf("LXCPipe =\n%s\nwant\n%s", got, want)

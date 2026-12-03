@@ -15,7 +15,7 @@ func Quoted(team, handle string) string {
 // LXCPipe is clean: the container names its own seat, so no handle is typed.
 func LXCPipe(team string) string {
 	return "ssh <bus> sudo -S -p '' teamchat-admin member reissue --team " + team +
-		` --handle "$(ssh <agent-user>@<container> teamchat seat handle --team ` + team + ` --checkout <checkout>)" --credential token`
+		` --handle "$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team ` + team + ` --checkout <checkout>)" --credential token`
 }
 
 // Renew is clean: the seat's own machine finds it in its checkout.

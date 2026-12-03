@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.501 — container 2.84.501
+
+- The LXC renewal pipe teamchat prints passes `teamchat seat handle` its required `--user`, so
+  the pipe runs as printed (Plan 00269 decision 4.1-a review).
+
 ## 3.124.500 — container 2.84.500
 
 - teamchat's fix texts that give a seat a new credential (a member's status, the health view,

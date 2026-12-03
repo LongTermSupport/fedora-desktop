@@ -558,7 +558,7 @@ token, or a team CA rotation, is fixed with the same pipe with `member reissue` 
 handle of the seat placed there for the checkout), so none is typed; the key stays the same:
 
 ```bash
-ssh <bus> sudo -S -p '' teamchat-admin member reissue --team <team> --handle "$(ssh <agent-user>@<container> teamchat seat handle --team <team> --checkout <checkout>)" --credential token | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>
+ssh <bus> sudo -S -p '' teamchat-admin member reissue --team <team> --handle "$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team <team> --checkout <checkout>)" --credential token | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>
 ```
 
 `team rotate-ca` lists such a seat's handle among those placed again by hand, and names this

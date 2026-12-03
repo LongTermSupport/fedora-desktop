@@ -48,6 +48,6 @@ func Fix(team paths.TeamID, handle string) string {
 // handle is typed.
 func LXCPipe(team string) string {
 	return "ssh <bus> sudo -S -p '' " + paths.AdminBinary + " " + Verb + " --team " + team +
-		` --handle "$(ssh <agent-user>@<container> teamchat seat handle --team ` + team + ` --checkout <checkout>)" --credential token | ` +
+		` --handle "$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team ` + team + ` --checkout <checkout>)" --credential token | ` +
 		"ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>"
 }

@@ -30,6 +30,7 @@ import (
 //	RN2 A seat a running session holds is never renewed: its new credential would cut that
 //	    session off. Headless, any held seat refuses the run (78) before anything is reissued;
 //	    at a terminal a held seat is not offered, and with no free seat the run is refused alike.
+//	    The seats are read again just before each reissue, so one taken meanwhile is refused too.
 //	RN3 Headless, every free seat is renewed. At a terminal the free seats are asked about in
 //	    words (seatchoice's rows: role, last conversation), with a row for every free seat when
 //	    there are several; leaving is 130.
@@ -107,6 +108,9 @@ func (a *Adder) Renew(ctx context.Context, r Request) ([]seatchoice.Seat, error)
 		if !ok {
 			return nil, fmt.Errorf("%s has a pool seat that is no member handle", seatchoice.InWords(s, r.Team.String()))
 		}
+		if err := a.stillFree(ctx, r, kind, s); err != nil {
+			return nil, err
+		}
 		a.note("Giving " + seatchoice.InWords(s, r.Team.String()) + " a new credential " + on + "...")
 		if err := a.reissue(ctx, issuer, r.Team, handle, deps, unplacedRenew(r.Team.String(), kind, s)); err != nil {
 			return nil, err
@@ -114,6 +118,21 @@ func (a *Adder) Renew(ctx context.Context, r Request) ([]seatchoice.Seat, error)
 		a.note(seatchoice.Describe(s, r.Team.String()) + " has a new credential.")
 	}
 	return chosen, nil
+}
+
+// stillFree reads the seats again just before s is reissued (RN2): a session may have taken it
+// while the question waited, and its new credential would cut that session off.
+func (a *Adder) stillFree(ctx context.Context, r Request, kind string, s seatchoice.Seat) error {
+	seats, err := a.Seats(ctx, r.Checkout, r.Team, kind)
+	if err != nil {
+		return err
+	}
+	for _, now := range seats {
+		if now.Handle == s.Handle && now.Held() {
+			return &RenewHeld{Team: r.Team.String(), Kind: kind, Seat: now}
+		}
+	}
+	return nil
 }
 
 // unplacedRenew is RN5's refusal of seat s, given a new credential and not placed.
