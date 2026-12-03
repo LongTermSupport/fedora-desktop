@@ -37,14 +37,14 @@ open here. It is a Go tool shaped so the generic version can later move into the
 
 ### Phase 1: detector and wiring
 
-- [ ] ⬜ **Task 1.1**: Go package `src-go/qa/plandrift`, test first: red on a fixture repository
+- [x] ✅ **Task 1.1**: Go package `src-go/qa/plandrift`, test first: red on a fixture repository
   reproducing the incident (a second line ticks a phase and adds journal entries), green when
-  the lines agree, exit 2 on a git error.
-- [ ] ⬜ **Task 1.2**: Command `src-go/qa/cmd/plan-drift` and wrapper `scripts/plan-drift.bash`
+  the lines agree, exit 2 on a git error. Rules D1-D5 in its package doc.
+- [x] ✅ **Task 1.2**: Command `src-go/qa/cmd/plan-drift` and wrapper `scripts/plan-drift.bash`
   (the coordinator's pre-dispatch command).
-- [ ] ⬜ **Task 1.3**: Session-start project handler
+- [x] ✅ **Task 1.3**: Session-start project handler
   `.claude/hooks/handlers/session_start/plan_drift.py` running the wrapper, with tests.
-- [ ] ⬜ **Task 1.4**: One paragraph in `CLAUDE/Coordinator.md`.
+- [x] ✅ **Task 1.4**: One paragraph in `CLAUDE/Coordinator.md`.
 
 ### Phase 2: review
 

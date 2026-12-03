@@ -90,6 +90,15 @@ Described by role and kind; `teamchat status` shows who holds each now.
   `branch-sweep`, `worktree-reap --reap --reap-branches`, then `branch-sweep --clean`. A bulk
   delete of remote branches is built only by `scripts/branch-delete-list.bash`
   ([QA.md, Branch hygiene](QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
+- **Plan drift before a dispatch**: each long-lived line carries its own copy of every plan, so
+  this tree's copy can show open a phase another line has built (Plan 00284). After
+  `git fetch origin`, run `./scripts/plan-drift.bash` before dispatching from a plan; it names
+  each plan where another line has journal entries this tree lacks or a task ticked that is open
+  here, with the `git show` line to read that copy. Silence means the lines agree; exit 2 means
+  it could not look. The session-start handler `plan_drift.py` shows the same report. It sees
+  only fetched origin branches, journal files by name and checkbox ticks: work built on a line
+  without a tick or an entry, a plan only one line has, and a rewritten (not appended) journal
+  day-file are not caught.
 
 ## Brief rules
 
