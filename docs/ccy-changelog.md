@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.611 — container 2.84.572
+
+- gitx applies the host's own credential-helper resets itself instead of naming them again under
+  each trusted https entry, so an org/name\* entry no longer empties the logins of the other
+  entries of its organisation (#471, review fix). The image is unchanged.
+
 ## 3.124.610 — container 2.84.572
 
 - The host's trusted git remotes (gitx, which the launcher's front is built with) read the

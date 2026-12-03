@@ -202,6 +202,36 @@ func TestRealGitCredentialPatterns(t *testing.T) {
 	}
 }
 
+// G10, on real git: the host's own reset (an empty credential helper, which gh auth setup-git
+// writes before its helper) is applied where the host wrote it and never named again, so one
+// entry's scope cannot empty another's helpers: an org/* entry and an org/name* entry of the same
+// organisation, in either order, both keep their logins.
+func TestRealGitHostResetDoesNotEmptyAnotherEntry(t *testing.T) {
+	host := [][2]string{
+		{"credential.https://example.com.helper", ""},
+		{"credential.https://example.com.helper", `!f() { echo username=host; echo password=host; }; f`},
+	}
+	for _, list := range [][]string{
+		{"https://example.com/owner/*", "https://example.com/owner/tool*"},
+		{"https://example.com/owner/tool*", "https://example.com/owner/*"},
+		{"https://example.com/owner/app", "https://example.com/owner/tool*", "https://example.com/owner/box*"},
+	} {
+		set := mustTrust(t, list...)
+		for path, want := range map[string]bool{"owner/other.git": list[0] != "https://example.com/owner/app", "owner/tool-x.git": true, "owner/app.git": true, "elsewhere/app.git": false} {
+			if list[0] == "https://example.com/owner/app" && path == "owner/other.git" {
+				want = false
+			}
+			c := command(realRepo(t), trust{ssh: plainSSH, remotes: set, helpers: scopedHelpers(host, set)}, "credential", "fill")
+			c.Stdin = strings.NewReader("url=https://example.com/" + path + "\n\n")
+			c.Env = append(c.Env, "GIT_TERMINAL_PROMPT=0")
+			res, err := execx.OS{}.Run(context.Background(), c)
+			if got := err == nil && strings.Contains(string(res.Stdout), "username=host"); got != want {
+				t.Errorf("%q, %s: login given %v, want %v", list, path, got, want)
+			}
+		}
+	}
+}
+
 // G6, on real git: with no list on the host, this repository's own remote over ssh is trusted
 // on github.com and on a per-account alias (run.bash's checkout gate runs before any play), and
 // nothing else is.

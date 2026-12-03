@@ -340,11 +340,11 @@
           # git_trusted_remotes; edit host_vars and run the play again.
           {% for account in git_trusted_account_orgs.results %}
           {% for owner in [account.item.value] + account.stdout_lines %}
-          https://github.com/{{ owner }}/
-          git@github.com:{{ owner }}/
-          ssh://git@github.com/{{ owner }}/
-          git@github.com-{{ account.item.key }}:{{ owner }}/
-          ssh://git@github.com-{{ account.item.key }}/{{ owner }}/
+          https://github.com/{{ owner }}/*
+          git@github.com:{{ owner }}/*
+          ssh://git@github.com/{{ owner }}/*
+          git@github.com-{{ account.item.key }}:{{ owner }}/*
+          ssh://git@github.com-{{ account.item.key }}/{{ owner }}/*
           {% endfor %}
           {% endfor %}
           {% for url in git_trusted_remotes | default([]) %}

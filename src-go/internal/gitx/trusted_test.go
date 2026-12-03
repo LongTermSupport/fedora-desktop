@@ -62,18 +62,13 @@ func TestHostHelpersAreScopedToTrustedRemotes(t *testing.T) {
 	if err := gitx.NewTrusting(f, file).FetchUpstream(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
-	// Each helper runs behind the entry's gate (its real command last); the reset stays empty.
+	// Each helper runs behind the entry's gate (its real command last). The host's reset for
+	// github.com is applied, not named again: it drops the system's cache helper before it.
 	want := [][2]string{
 		{"credential.helper", ""},
 		{"credential.useHttpPath", "true"},
-		{"credential.https://github.com/o/r.git.helper", "{ git credential-cache "},
-		{"credential.https://github.com/o/r.git.helper", ""},
 		{"credential.https://github.com/o/r.git.helper", "{ gh auth git-credential "},
-		{"credential.https://github.com/o/r.helper", "{ git credential-cache "},
-		{"credential.https://github.com/o/r.helper", ""},
 		{"credential.https://github.com/o/r.helper", "{ gh auth git-credential "},
-		{"credential.https://github.com/team/.helper", "{ git credential-cache "},
-		{"credential.https://github.com/team/.helper", ""},
 		{"credential.https://github.com/team/.helper", "{ gh auth git-credential "},
 	}
 	got := helperPairs(t, last(f))

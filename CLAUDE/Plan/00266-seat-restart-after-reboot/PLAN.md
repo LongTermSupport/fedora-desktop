@@ -137,7 +137,10 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   rewriting `http.<url>.sslVerify` in between would still win; so the prompt's background fetch
   gives no checkout's https remote the host's logins (every checkout may be mounted; nothing
   detects a mount) and uses ssh keys only, saying so when an https fetch fails (gitx T6,
-  promptfetch F10). The other host fetches keep the read-then-refuse check.
+  promptfetch F10). **Open, for the owner:** the other host fetches (run.bash's checkout gate,
+  `FetchUpstream`; the watch list's `FetchAll`, whose clones sit under `untracked/` in a checkout
+  a container mounts) still give a trusted https remote the host's logins behind the
+  read-then-refuse check, so the same race applies there; the answer named the prompt's fetch.
 
 ### Phase B: host cc seats and field validation
 

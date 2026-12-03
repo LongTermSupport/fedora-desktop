@@ -37,7 +37,8 @@ import (
 
 // TrustedRemotesFile is the host's list of remotes its logins may reach, one URL per line:
 // https://host/path, ssh://[user@]host[:port]/path or [user@]host:path, the path in one of the
-// forms listedPath reads (org/*, org/name*, org/name; org/ is org/*); blank lines and lines
+// forms listedPath reads (org/*, org/name*, org/name; org/, which a list the play wrote before
+// it wrote org/* holds, is org/*, so a host keeps its logins until the play runs); blank lines and lines
 // starting with # are ignored. A missing file is an empty list.
 const TrustedRemotesFile = "/etc/git-trusted-remotes"
 
@@ -471,20 +472,32 @@ func sshGate(realSSH string, set trustedRemotes) string {
 // trusted https entry's URLs: a helper of no URL under that URL's key, one scoped to a URL under
 // the more specific of the two when one contains the other, and none otherwise. Each is wrapped
 // in the entry's credentialGate, and git is told to name the request's path (useHttpPath), which
-// the gate judges and keeps from the host's helper.
+// the gate judges and keeps from the host's helper. The host's resets (an empty helper) are
+// applied here, to the helpers before them for that URL, and never named again: named under an
+// entry's URL, one would empty the helpers of every other entry that URL covers.
 func scopedHelpers(host [][2]string, set trustedRemotes) [][2]string {
 	var out [][2]string
 	for _, r := range set.https {
 		for _, u := range r.scopes {
+			var named [][2]string
 			for _, h := range host {
 				scope := helperScope(h[0])
+				key := ""
 				switch {
 				case scope == "" || urlWithin(u, scope):
-					out = append(out, [2]string{"credential." + u + ".helper", credentialGate(r, h[1])})
+					key = "credential." + u + ".helper"
 				case urlWithin(scope, u):
-					out = append(out, [2]string{h[0], credentialGate(r, h[1])})
+					key = h[0]
+				default:
+					continue
 				}
+				if h[1] == "" {
+					named = nil
+					continue
+				}
+				named = append(named, [2]string{key, credentialGate(r, h[1])})
 			}
+			out = append(out, named...)
 		}
 	}
 	if len(out) == 0 {
