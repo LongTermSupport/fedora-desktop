@@ -35,7 +35,8 @@
       - element_team_ca_teams is sequence and element_team_ca_teams is not string
     fail_msg: >-
       element_team_ca_store is {{ element_team_ca_store }}; it must be nssdb or system
-      (agent_bus_element_ca_store in host_vars), and element_team_ca_teams a list of team ids.
+      ({{ element_team_ca_store_var | default('agent_bus_element_ca_store') }} in host_vars), and
+      element_team_ca_teams a list of team ids.
     quiet: true
 
 # The https teams and their CAs, and the desktop user, read the same way for every client.

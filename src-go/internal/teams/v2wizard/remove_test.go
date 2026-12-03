@@ -184,3 +184,22 @@ func TestRemoveDiscardsKeysTypedAheadAndSaysWhatIsDropped(t *testing.T) {
 	has(t, strings.Join(r.s.questions, "\n"), "Element", "LXC member entries")
 	has(t, r.out.String(), "not brought back", "lxc-add", "teamchat_element_teams")
 }
+
+// A team another team's lightning_look_from names is not taken down by this wizard: the other
+// team's declaration is not the wizard's to edit, so the refusal names it and nothing is written.
+func TestTakeDownOfALookSourceIsRefusedNamingTheTeamThatReadsIt(t *testing.T) {
+	text := strings.Replace(noMembers, "tail_key: kept\n", "  - team: beta\n    state: present\n    port: 8449\n"+
+		"    description: \"Another team.\"\n    networks: [\"192.0.2.0/24\"]\n    humans: [alice]\n    trust:\n      kind: github\n      org: example-org\n      repos:\n        - repo: example-org/other\n          branches: [main]\n"+
+		"teamchat_element_teams:\n  - team: alpha\n    client: lightning\n"+
+		"  - team: beta\n    client: lightning\n    lightning_look_from: alpha\ntail_key: kept\n", 1)
+	r := newRig(t, text)
+	r.s.confirms = []bool{true, false}
+	r.s.inputs = []string{"alpha"}
+	if code := r.w.Remove(context.Background(), "alpha"); code == term.ExitOK {
+		t.Fatalf("a look source was taken down:\n%s", r.out)
+	}
+	has(t, r.out.String(), "beta", "lightning_look_from")
+	if r.file(t) != text {
+		t.Fatalf("the file was written:\n%s", r.file(t))
+	}
+}

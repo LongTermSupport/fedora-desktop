@@ -94,6 +94,7 @@
 package lightning
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -151,8 +152,14 @@ var diagnosticEnv = []string{
 	"LIGHTNING_SYNC_TRACE=100",
 }
 
-// launcherName is a launcher this command could have written; the group is its team.
-var launcherName = regexp.MustCompile(`^agent-bus-(.+)-lightning\.desktop$`)
+// v1Family is the name family of the v1 path's launchers, the one a tree with no family of its
+// own has; the v2 path's is paths.Product (v2.go).
+const v1Family = "agent-bus"
+
+// launcherName is a launcher this command could have written, in family; the group is its team.
+func launcherName(family string) *regexp.Regexp {
+	return regexp.MustCompile(`^` + regexp.QuoteMeta(family) + `-(.+)-lightning\.desktop$`)
+}
 
 // execSafe is a path that needs no quotes in an Exec line.
 var execSafe = regexp.MustCompile(`^/[A-Za-z0-9._/+@-]*$`)
@@ -173,6 +180,9 @@ type App struct {
 	Clock stdinread.Clock
 	// Watch is what the watch verb runs on (L17); without it the verb fails.
 	Watch *WatchEnv
+	// V2 is the v2 path (v2.go): the command is teamchat-lightning, a team's url is its approved
+	// record's and the user check is v2's recorded consent. Nil is the v1 path.
+	V2 *V2Env
 }
 
 // WatchEnv is the watch verb's world.
@@ -208,10 +218,13 @@ func (a App) Run() term.ExitCode {
 	if len(a.Args) > 0 {
 		verb = a.Args[0]
 	}
+	if a.V2 != nil && verb == "unit" {
+		return a.unit()
+	}
 	from, to, lookArgs := copyLookArgs(a.Args[min(1, len(a.Args)):])
 	plain := len(a.Args) == 1 && slices.Contains([]string{"check", "apply", "watch"}, verb)
 	if !plain && (verb != "copy-look" || !lookArgs) {
-		return a.fail(term.ExitUsage, usage)
+		return a.fail(term.ExitUsage, a.usage())
 	}
 	if a.Euid == 0 {
 		return a.report(refuse("run as the human's desktop user, not root"))
@@ -231,16 +244,16 @@ func (a App) Run() term.ExitCode {
 		return a.copyLook(list, home, from, to)
 	}
 	data, err := stdinread.Read(a.Stdin, stdinread.Options{
-		Prog: "agent-bus-lightning " + a.Args[0], Err: a.Stderr, GiveUpAfter: stdinread.PipedGiveUp, Clock: a.Clock,
+		Prog: strings.TrimSuffix(a.prefix(), ": ") + " " + a.Args[0], Err: a.Stderr, GiveUpAfter: stdinread.PipedGiveUp, Clock: a.Clock,
 	})
 	if err != nil {
 		return a.fail(term.ExitFailure, "reading the team list: "+err.Error())
 	}
-	entries, err := parseEntries(string(data))
+	entries, err := a.entries(string(data))
 	if err != nil {
 		return a.report(err)
 	}
-	if refused := checkUser(list, home, a.UID); refused != nil {
+	if refused := a.checkUser(list, home); refused != nil {
 		return a.report(refused)
 	}
 	if a.Args[0] == "check" {
@@ -250,7 +263,7 @@ func (a App) Run() term.ExitCode {
 	if err != nil {
 		return a.fail(term.ExitFailure, err.Error())
 	}
-	t := tree{home: home, root: filepath.Join(home, client.FlatpakDir()), appID: client.AppID}
+	t := tree{home: home, root: filepath.Join(home, client.FlatpakDir()), appID: client.AppID, family: a.family()}
 	lines, applyErr := t.apply(entries)
 	for _, line := range lines {
 		if err := writeAll(a.Stdout, line+"\n"); err != nil {
@@ -275,7 +288,7 @@ func (a App) watch(list matrixclients.List, home string) term.ExitCode {
 		return a.fail(term.ExitFailure, err.Error())
 	}
 	instances := filepath.Join(home, client.FlatpakDir(), teamsDir)
-	if err := writeAll(a.Stderr, prefix+"watching the instances in "+instances+"\n"); err != nil {
+	if err := writeAll(a.Stderr, a.prefix()+"watching the instances in "+instances+"\n"); err != nil {
 		return term.ExitFailure
 	}
 	w := &watch.Watcher{
@@ -308,7 +321,7 @@ func (a App) report(err error) term.ExitCode {
 }
 
 func (a App) fail(code term.ExitCode, msg string) term.ExitCode {
-	if err := writeAll(a.Stderr, prefix+msg+"\n"); err != nil {
+	if err := writeAll(a.Stderr, a.prefix()+msg+"\n"); err != nil {
 		return term.ExitFailure
 	}
 	return code
@@ -374,16 +387,24 @@ func cause(err error) string {
 	return err.Error()
 }
 
-// tree is the Lightning folders and launchers under one home.
-type tree struct{ home, root, appID string }
+// tree is the Lightning folders and launchers under one home; family names its launchers, v1's
+// when empty.
+type tree struct{ home, root, appID, family string }
 
 func (t tree) team(team string) string { return filepath.Join(t.root, teamsDir, team) }
 
-func (t tree) launcher(team string) string { return Launcher(t.home, team) }
+func (t tree) launcher(team string) string {
+	if t.family == "" {
+		return Launcher(t.home, team)
+	}
+	return launcherIn(t.home, t.family, team)
+}
 
 // Launcher is a team's Lightning launcher under a home (L8): ccy-teams opens the team by it.
-func Launcher(home, team string) string {
-	return filepath.Join(home, appsDir, "agent-bus-"+team+"-lightning.desktop")
+func Launcher(home, team string) string { return launcherIn(home, v1Family, team) }
+
+func launcherIn(home, family, team string) string {
+	return filepath.Join(home, appsDir, family+"-"+team+"-lightning.desktop")
 }
 
 // accountsIn is the folder of an instance Lightning keeps each account in: its primaryRoot,
@@ -475,6 +496,11 @@ func (t tree) apply(entries []entry) ([]string, error) {
 		return nil, refuse("the home %s holds a character a launcher's Exec line would have to quote; "+
 			"give the desktop user a plain home path", t.home)
 	}
+	if t.family != "" {
+		if err := t.checkRecordedURLs(entries); err != nil {
+			return nil, err
+		}
+	}
 	for _, e := range entries {
 		if e.client != clientLightning {
 			continue
@@ -562,8 +588,9 @@ func (t tree) prune(w *writer, mine []string) error {
 	if err != nil {
 		return fmt.Errorf("listing %s: %w", apps, err)
 	}
+	named := launcherName(cmp.Or(t.family, v1Family))
 	for _, d := range entries {
-		m := launcherName.FindStringSubmatch(d.Name())
+		m := named.FindStringSubmatch(d.Name())
 		if m == nil || !teamName.MatchString(m[1]) || slices.Contains(mine, m[1]) || !d.Type().IsRegular() {
 			continue
 		}

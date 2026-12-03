@@ -282,7 +282,9 @@ func copyLookArgs(args []string) (string, string, bool) {
 }
 
 // copyLook copies the look of from's settings file into to's (L19), only while to's instance is
-// closed, holding Lightning's own lock on it so none starts meanwhile.
+// closed, holding Lightning's own lock on it so none starts meanwhile. It does not ask the v2
+// consent: it writes only the look's appearance keys into an instance that already exists, never a
+// homeserver or a session.
 func (a App) copyLook(list matrixclients.List, home, from, to string) term.ExitCode {
 	for flag, team := range map[string]string{"--from": from, "--to": to} {
 		if !teamName.MatchString(team) {

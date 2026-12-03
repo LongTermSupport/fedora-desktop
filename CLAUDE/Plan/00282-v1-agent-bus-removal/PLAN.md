@@ -121,18 +121,51 @@ and run before anything is deleted (review section 6, item 3).
     only comments name v1) and already read v2's roots, so the v2 play can import them as they
     are. The v1 play (`optional/common/play-agent-bus-element.yml`) feeds them from
     `agent_bus_element_teams`.
-  - Skipped, needs a design call (the `meta-deploy.list` entry is left as it is, because no new
-    play exists to replace it): v2's `teamchat_element_teams` entry is `{team}` alone
-    (`teamchat/declare` `ElementTeam`; the url comes from `approved.json`), so v2 has no place for
-    a team's client, `lightning_diagnostics`, `lightning_look_from`, `ca_file` or `server_name`,
-    and `internal/lightning` reads exactly those v1 entry keys (plus `base_url`) and refuses a
-    user holding pingbus bundles (v2 asks recorded consent instead). Before the play, decide where
-    a v2 team's client and Lightning settings live and how `internal/lightning` gets its url (the
-    approved record), then rename `cmd/agent-bus-lightning`, the `agent-bus-<team>-lightning`
-    launchers and the two user units (`agent-bus-lightning-watch`, `agent-bus-lightning-capped@`)
-    to v2 names. Task 1.3 removes by the family prefix, so any v2 unit name must not start with
-    it. A v2 name for the host-side units is not built, so nothing here can collide.
-  - Unproven: everything on a host; the play, units and unit names are not written.
+  - Design call (the coordinator's; the owner may overrule, and each part is reversible): a v2
+    team's client and Lightning settings are optional keys of its `teamchat_element_teams` entry,
+    under the v1 names (`client`, `lightning_diagnostics`, `lightning_look_from`; absent is
+    today's default). `url` and `server_name` are never declared (the approved record's), and
+    the CA is the play's, from v2's CA root.
+  - Built: the declaration's reader validates those keys (`teamchat/declare`; `teams/v2decl`
+    reads through it) and `teams/declwrite` keeps them when it edits the block (tested). CCY
+    3.124.410 / container 2.84.410. `internal/lightning` has a v2 path (`v2.go`): the list on
+    stdin is an entry's own keys, a Lightning team's url comes from its approved record (held to
+    the v1 `base_url` rules), the user check is v2's recorded consent (`element.Consented`) and
+    the v1 pingbus-bundle refusal stays on the v1 path only. New command `cmd/teamchat-lightning`
+    beside the v1 one (which, with `play-agent-bus-element.yml` and its queue entry, is not
+    touched); launcher `teamchat-<team>-lightning.desktop`, units `teamchat-lightning-watch` and
+    `teamchat-lightning-capped@`, drop-in `teamchat-memory-cap.conf`. A test reads the removal
+    play's family (`agent_bus_removal_family`) and holds that none of those names starts with it.
+    New play `optional/common/play-teamchat-element.yml` (syntax-checked) imports the two CA
+    task files (`element-team-ca.yml`, `lightning-team-ca.yml`, which pull in `https-team-ca.yml`)
+    with `teamchat_*` inputs, plus `element-desktop.yml` and the Go command build, and runs the
+    command, units and cap.
+  - Review fixes: v1 and v2 share a team's instance folder, so the v2 path refuses, before any
+    write, a team whose existing instance records a homeserver other than its approved record's
+    (naming both, leaving the session untouched); `ccy-teams` refuses to take down a team another
+    team's `lightning_look_from` names (naming that team) and the play fails with a clear message
+    on such a pair; `tasks/element-team-ca.yml` names the caller's store variable
+    (`element_team_ca_store_var`, v1 default unchanged). `copy-look` skips the consent check on
+    purpose: it writes only appearance keys into an existing instance, never a homeserver or a
+    session. The 3.124.410 changelog no longer claims an image rebuild effect.
+  - CI fix (3.124.520 / container 2.84.520): the two Lightning user units are no longer static
+    files (`TestNoTeamchatUnitIsAStaticFile`): their text is Go, in `unitfiles.UserUnits`,
+    judged in `madeUnits` (so each carries the six v1 paths as inaccessible; not yet run on a
+    host), the command prints each (`teamchat-lightning unit <name>`) and the play places that
+    text. The two `files/home/.config/systemd/user/teamchat-lightning-*` files are deleted.
+    `qa/teamchatseparate` is named on the routing row of the files it reads
+    (`scripts/qa-routing.tsv`).
+  - Remains, not done: the new play is NOT in `meta-deploy.list`; it is queued, and the v1
+    `--tags agent-bus-lightning` entry dropped, when Phase 1 allows a host run. Until v1 goes both
+    memory-cap drop-ins apply (a kill at the cap raises both notifications). `ccy-teams` opens a v1
+    team by `lightning.Launcher` (the v1 name, `ops.Launcher`, unchanged); a v2 team's open
+    (`login.OpenV2Team`, the board's Open in Element row) reads the v2 declaration
+    (`v2decl.Load`, `teamchat_element_teams` client) and for a Lightning team opens
+    `lightning.LauncherV2` (`teamchat-<team>-lightning.desktop`), tested in
+    `login/v2open_test.go`. Not switched: a v2 Lightning team with no launcher is refused naming
+    the teamchat Element play, not set up, because ccy-teams cannot run a play (a host run, and
+    `element apply` writes Element's launcher only); "Open every team" stays v1-only. Acceptance on a host (CA trusted in both
+    clients, new units running, old units gone) is unrun, so the task stays open.
 - [ ] ⬜ **Task 1.3**: Write the v1 removal play (Plan 00209 Task 6.5; design
   `DESIGN-v2-D-migration.md` 7.2 steps 4-7). It refuses to run while any v1 team is declared or
   applied; removes v1's unit templates and instances, `/usr/local/{bin,sbin,lib,share}/agent-bus*`,

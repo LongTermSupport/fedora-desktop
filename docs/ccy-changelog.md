@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.540 — container 2.84.540
+
+- Plan 00266 Phase B (3.124.518 and 3.124.519 below) and F44's 3.124.520 (image 2.84.520) in one
+  image: everything both carried, nothing else changed.
+
 ## 3.124.519 — container 2.84.518
 
 - A restore of a host `cc` session that ran in a directory below its checkout's top, its own
@@ -40,6 +45,15 @@ B.4 here). The two are one now; the image is rebuilt with both.
 - cc-run's end says the conversation the host seats last ran and the launch that resumes it. When
   the record cannot be written the failure is said, and a clean claude exit becomes a failure;
   a failing one keeps claude's own status.
+
+## 3.124.520 — container 2.84.520
+
+- A v2 team's `teamchat_element_teams` entry may name `client`, `lightning_diagnostics` and
+  `lightning_look_from` (Plan 00282 Task 1.2), and the two Lightning user units of the teamchat
+  Element play are Go text in `internal/teamchat/unitfiles`, judged by the unit gates, instead of
+  static files. The declaration reader and the unit package are Go source the pre-commit hook
+  counts among the image's sources, so it asks for a bump; no binary in the image imports the
+  declaration, element, lightning or unitfiles packages for these, so none changes behaviour.
 
 ## 3.124.517 — container 2.84.517
 

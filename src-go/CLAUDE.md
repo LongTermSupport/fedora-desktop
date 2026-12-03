@@ -206,7 +206,12 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   with `lightning_tripwire` it sets the instance scope's MemoryHigh and MemoryMax (through
   `internal/systemd`), and at the trip line captures the instance beside its log, then stops
   that one process through a pidfd (SIGABRT for a core, SIGKILL after a bounded grace). Built and
-  run by `play-agent-bus-element.yml`.
+  run by `play-agent-bus-element.yml`. Its v2 path (`v2.go`, Plan 00282 Task 1.2) is the command
+  `teamchat-lightning`, built and run by `play-teamchat-element.yml`: its list is a
+  `teamchat_element_teams` entry's own keys (`team`, `client`, `lightning_diagnostics`,
+  `lightning_look_from`), a team's url is its approved record's, the user check is v2's recorded
+  consent, every name starts with `teamchat`, and an existing instance recording another
+  homeserver is refused, never reused or rewritten.
 - `internal/metadeploy/` — `meta-deploy` (issue 488), which `CLAUDE/Plan/meta-deploy.bash`
   builds and execs through `scripts/lib/go-tool.bash`: the queue in `meta-deploy.list` validated
   whole, `--only <entry>` (repeatable) selecting entries, each unit run through `execx` with

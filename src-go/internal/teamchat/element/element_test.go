@@ -508,6 +508,20 @@ func TestWriteConsent(t *testing.T) {
 	}
 }
 
+// EL4: Consented is the consent rule for any client of the human's session (Lightning asks it too).
+func TestConsentedIsTheRuleOtherClientsAsk(t *testing.T) {
+	s := newSetup(t)
+	if err := Consented(s.home, s.env.UID); err != nil {
+		t.Errorf("a valid record: %v", err)
+	}
+	if err := Consented(s.home, s.env.UID+1); !errors.Is(err, ErrRefused) {
+		t.Errorf("another owner's uid: %v", err)
+	}
+	if err := Consented(t.TempDir(), s.env.UID); !errors.Is(err, ErrRefused) {
+		t.Errorf("no record: %v", err)
+	}
+}
+
 // EL4: the consent text says plainly what a host session can read.
 func TestConsentText(t *testing.T) {
 	for _, want := range []string{"cc", "session token", "every seat", "ccy"} {
