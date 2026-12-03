@@ -84,7 +84,11 @@ launch does not start.
    rail until you untick it there. A lightning team's entry may also set `lightning_diagnostics: true`: its instance
    then logs its memory and its slow events to `<team>/cache/lightning-diagnostic.log`, and the
    user service `agent-bus-lightning-watch` records the instance's threads once if that log
-   falls silent while memory climbs (Plan 00268; the key is in `localhost.yml.dist`). A
+   falls silent while memory climbs (Plan 00268; the key is in `localhost.yml.dist`). Such a
+   traced team may also set `lightning_tripwire: {trip: 3G, max: 4G}`: the watch limits its
+   instance there and, at the trip line, captures its memory, open files, threads and log tail
+   into `<team>/cache/lightning-tripwire-<time>-<pid>/`, stops that one instance with a core
+   dump, and raises a desktop notification (Plan 00268 Task 1.8). A
    lightning team's `lightning_look_from: <team>` gives its new instance that team's look
    (theme, fonts, layout, the spaces rail, the Enter key; Plan 00276, the key is in
    `localhost.yml.dist`). A new lightning team's Enter inserts a newline in the composer

@@ -87,6 +87,27 @@ func TestUserUnitEnvironmentIsSystemctlsValue(t *testing.T) {
 	}
 }
 
+func TestSetUserScopeMemoryIsOneRuntimeSetProperty(t *testing.T) {
+	f := &execx.Fake{}
+	argv := []string{
+		"systemctl", "--user", "set-property", "--runtime", "app-x-1.scope",
+		"MemoryHigh=3221225472", "MemoryMax=4294967296",
+	}
+	f.On(argv, execx.Result{})
+	s := &Systemd{Runner: f}
+	if err := s.SetUserScopeMemory(context.Background(), "app-x-1.scope", 3<<30, 4<<30); err != nil {
+		t.Fatal(err)
+	}
+	if calls := f.Calls(); len(calls) != 1 {
+		t.Fatalf("ran %v", calls)
+	}
+	f.On(argv, execx.Result{ExitCode: 1})
+	if err := s.SetUserScopeMemory(context.Background(), "app-x-1.scope", 3<<30, 4<<30); err == nil ||
+		!strings.Contains(err.Error(), "systemctl --user set-property app-x-1.scope") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestDefaultTargetFailureNamesTheVerb(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"systemctl", "get-default"}, execx.Result{ExitCode: 1})

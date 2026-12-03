@@ -198,9 +198,12 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   instance never; a team's `lightning_diagnostics` adds traces and a log file to its launcher,
   and its `lightning_look_from` seeds a new instance's settings with another team's look (the
   appearance keys only; `copy-look` copies them into a closed existing instance, Plan 00276).
-  Its `watch` verb (`internal/lightning/watch`, W1-W13, Plan 00268) is the diagnostics watchdog
-  the `agent-bus-lightning-watch` user service runs: it reads only `/proc` and the logs'
-  modification times, and records a stalled instance's threads once beside its log. Built and
+  Its `watch` verb (`internal/lightning/watch`, W1-W21, Plan 00268) is the diagnostics watchdog
+  the `agent-bus-lightning-watch` user service runs: it reads `/proc` and the logs'
+  modification times, and records a stalled instance's threads once beside its log; for a team
+  with `lightning_tripwire` it sets the instance scope's MemoryHigh and MemoryMax (through
+  `internal/systemd`), and at the trip line captures the instance beside its log, then stops
+  that one process through a pidfd (SIGABRT for a core, SIGKILL after a bounded grace). Built and
   run by `play-agent-bus-element.yml`.
 - `internal/metadeploy/` — `meta-deploy` (issue 488), which `CLAUDE/Plan/meta-deploy.bash`
   builds and execs through `scripts/lib/go-tool.bash`: the queue in `meta-deploy.list` validated

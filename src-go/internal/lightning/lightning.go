@@ -17,12 +17,14 @@
 //	L2 Run as root, it refuses (78) before reading anything.
 //	L3 Stdin is a JSON array of objects, a repeated key refused, each entry checked as
 //	   helpers/agent_bus/element.py checks it: the keys team, base_url, server_name, ca_file,
-//	   client, lightning_diagnostics and lightning_look_from only; team and base_url required; team in pingbus's team
+//	   client, lightning_diagnostics, lightning_look_from and lightning_tripwire only; team and base_url required; team in pingbus's team
 //	   grammar; base_url https://<host>[:port], or http:// to an IP literal; server_name, by
 //	   default <team>.agent-bus.internal, a lower-case DNS name ending in .internal; ca_file only
 //	   for an https team, an absolute plain path; client element (the default) or lightning;
 //	   lightning_diagnostics true or false (the default), true only for a lightning team;
-//	   lightning_look_from, on a lightning team, another team listed for lightning; a team
+//	   lightning_look_from, on a lightning team, another team listed for lightning;
+//	   lightning_tripwire (L20), on a team whose lightning_diagnostics is true, an object of
+//	   exactly trip and max, each a whole number of M or G, max at least 1G above trip; a team
 //	   listed once. A refusal (78) names the entry or team and the key, never the value.
 //	L4 The user may hold no pingbus bundles: ~/.config/pingbus there in any form, a dangling
 //	   link included, is a refusal (78), with element.py check_user's one exception, a directory
@@ -42,7 +44,7 @@
 //	L9 A launcher of that name for a valid team not declared for Lightning is removed only when
 //	   it is a regular file holding the Exec line this command writes for that team; anything
 //	   else, a link or a pipe included, is left alone and never opened.
-//	L10 No team's instance is ever removed: a team declared for Element keeps its instance, and
+//	L10 No team's instance is ever removed (only this command's tripwire file in it, L20): a team declared for Element keeps its instance, and
 //	   one the list does not declare keeps it and is named on a "KEPT<TAB><path>" line each run.
 //	L11 stdout is a "CHANGED<TAB><path>" line for each change and a NOLOOK line (L18), in
 //	   order, then the KEPT lines; a
@@ -64,7 +66,9 @@
 //	   the instances under this user's teams folder: it reads no stdin and writes nothing to
 //	   stdout, names the folder on stderr, looks once every watch.Interval until stopped (exit 0),
 //	   and ends with 1 on a look that fails, for systemd to restart it. It watches only this
-//	   user's processes, and reads only /proc and the diagnostic logs' modification times.
+//	   user's processes, and reads only /proc and the diagnostic logs' modification times, but
+//	   for a team with a tripwire (L20), whose instance's scope it limits, captures and stops
+//	   (watch W14-W21) through /sys/fs/cgroup, systemctl --user and a pidfd.
 //	L18 A team's look is the appearance keys of its settings file (lookKeys: theme, fonts, scale,
 //	   layout, pane widths, timeline style), never an account's, session's, homeserver's,
 //	   secret's, window place's, folder's or file path's. A team with lightning_look_from whose
@@ -82,6 +86,11 @@
 //	   Lightning settings file yet" for a --from with none; the lock is held over the write, so
 //	   no instance starts meanwhile. A --to with no settings file, a bad name or one team twice
 //	   is refused (78).
+//	L20 A team with lightning_tripwire {trip, max} (Plan 00268 Task 1.8) has its tripwire file,
+//	   watch.TripwireName in its instance's folder, mode 0600, written from the key in bytes
+//	   (watch.Tripwire.Text) and rewritten when it differs; every other team instance under the
+//	   teams folder, declared or not, has it removed. A link or anything else there is refused,
+//	   never followed or removed. The watch reads it (watch W14).
 package lightning
 
 import (
@@ -102,6 +111,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/matrixclients"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/stdinread"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -121,6 +131,7 @@ const (
 	dirMode      fs.FileMode = 0o700
 	settingsMode fs.FileMode = 0o600
 	launcherMode fs.FileMode = 0o644
+	tripwireMode fs.FileMode = 0o600
 )
 
 // instanceDirs are the folders of each team's instance, in the order the launcher names them.
@@ -168,9 +179,14 @@ type App struct {
 type WatchEnv struct {
 	Ctx  context.Context // stopping it ends the watch, with 0
 	Proc fs.FS           // /proc
-	Run  execx.Runner    // the backtrace tools
+	Run  execx.Runner    // the backtrace tools, systemctl and the tripwire's commands
 	Now  func() time.Time
 	Wait func() <-chan time.Time // one watch.Interval: IntervalWait on the real clock
+	// The tripwire's world (watch W14-W21): /sys/fs/cgroup, the signaller (watch.Pidfd) and one
+	// watch.PauseStep (watch.PauseWait on the real clock).
+	Cgroup fs.FS
+	Signal watch.Signaller
+	Pause  func() <-chan time.Time
 }
 
 // IntervalWait is WatchEnv.Wait on the real clock. The bound is the constant watch.Interval, so
@@ -265,6 +281,8 @@ func (a App) watch(list matrixclients.List, home string) term.ExitCode {
 	w := &watch.Watcher{
 		Proc: env.Proc, Run: env.Run, Err: a.Stderr, UID: a.Euid,
 		Instances: instances, LogName: diagnosticLogName,
+		Cgroup: env.Cgroup, AppID: client.AppID, Units: &systemd.Systemd{Runner: env.Run},
+		Signal: env.Signal, Pause: env.Pause,
 	}
 	for {
 		if err := w.Tick(env.Ctx, env.Now()); err != nil {
@@ -465,6 +483,9 @@ func (t tree) apply(entries []entry) ([]string, error) {
 			return w.lines, err
 		}
 	}
+	if err := t.disarm(&w, entries); err != nil {
+		return w.lines, err
+	}
 	if err := t.prune(&w, mine); err != nil {
 		return w.lines, err
 	}
@@ -493,8 +514,38 @@ func (t tree) write(w *writer, e entry) error {
 		func() error { return w.parent(filepath.Dir(launcher)) },
 		func() error { return w.file(launcher, t.launcherText(e), launcherMode) },
 	)
+	if e.tripwire != nil {
+		steps = append(steps, func() error {
+			return w.file(filepath.Join(dir, watch.TripwireName), e.tripwire.Text(), tripwireMode)
+		})
+	}
 	for _, step := range steps {
 		if err := step(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// disarm removes the tripwire file of every team instance whose team is not a lightning team
+// with a tripwire, declared or not (L20); anything there that is not a regular file is refused.
+func (t tree) disarm(w *writer, entries []entry) error {
+	dir := filepath.Join(t.root, teamsDir)
+	found, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("listing %s: %w", dir, err)
+	}
+	for _, d := range found {
+		armed := slices.ContainsFunc(entries, func(e entry) bool {
+			return e.team == d.Name() && e.client == clientLightning && e.tripwire != nil
+		})
+		if !d.IsDir() || !teamName.MatchString(d.Name()) || armed {
+			continue
+		}
+		if err := w.remove(filepath.Join(dir, d.Name(), watch.TripwireName)); err != nil {
 			return err
 		}
 	}
@@ -625,6 +676,24 @@ func (w *writer) file(path, content string, mode fs.FileMode) error {
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		return errors.Join(err, os.Remove(tmp))
+	}
+	w.changed(path)
+	return nil
+}
+
+// remove removes the regular file at path, if any; anything else there is refused.
+func (w *writer) remove(path string) error {
+	info, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	case !info.Mode().IsRegular():
+		return refuse("%s is not a regular file", path)
+	}
+	if err := os.Remove(path); err != nil {
+		return err
 	}
 	w.changed(path)
 	return nil
