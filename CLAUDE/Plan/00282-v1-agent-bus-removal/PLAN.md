@@ -224,8 +224,7 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     (`seat.KeeperOf`, a lock probe): the session is shown as the holder only while its lock is
     held and ccy's tmux lists it; a leftover holding with a live same-named session is
     `(ended)`, a stopped one `(stopped)`, a lock held off ccy's tmux `(not on ccy's tmux)`, a
-    broken holding `(holding unreadable)`, one seat held in two checkouts `(held in more than
-    one checkout)` with both sessions in WHERE; "-" for no holder or an LXC seat; the seat store
+    broken holding `(holding unreadable)`, one seat held in two checkouts `(held in more than one checkout)` with both sessions in WHERE; "-" for no holder or an LXC seat; the seat store
     is read once a pass and an unreadable one is said once. RESTORE is the holder's record word.
     Its menu has Attach, restore on or off (`ToggleRestore` on the holder's record) and Remove /
     Remove and park (`session remove <session> <team> [--park]`, as the session menu); a
@@ -328,10 +327,21 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
 - [ ] ⬜ **Task 2.8** \[Port 21, 22, 23\]: hot changes to a running host `cc` session; the launch
   summary's team rows for v2; the board's offline state read live (Plan 00209 Task 7.4).
   - Acceptance: none of the three answers "not built" or shows the last record for a live state.
-- [ ] ⬜ **Task 2.9** \[Port 26, 27, 28, 29\]: the seat take-over pointer to `history`; the member
+- [x] ✅ **Task 2.9** \[Port 26, 27, 28, 29\]: the seat take-over pointer to `history`; the member
   skill's line protocol, "pings first", report duty and house style; one docs page on joining a
   docker or VM member; `gh` check in `lxc apply` if v2 LXC seats push with `gh`.
   - Acceptance: each item is in the v2 kit or docs, or recorded here as dropped with its reason.
+  - Done: 26 is one skill sentence in the `history` bullet; the SessionStart hook line is
+    dropped (the hook cannot tell a seat has earlier traffic without store reads the hook text
+    deliberately lacks, and the sentence covers it). 27 is in the member skill (pings first, the
+    plain-text line protocol, a report at each checkpoint, a four-clause house style; the full
+    nine-kind headline form is dropped as coordinator-only) with ccy 3.124.340 / container
+    2.84.340; other skill wording was tightened to fit the 8192-byte cap. 28 is
+    `docs/agent-bus-docker-vm-members.md`, marked unproven end to end. 29 is dropped as already
+    covered: `lxc apply` step 05 runs `guest check`, which runs `gh auth status` as the guest user
+    and takes a seat offline naming `gh` (`host/lxc/apply.go` `check`, `member/guest/check.go`).
+  - Remains: a host run of the image rebuild (queued in `meta-deploy.list`) and a real docker or
+    VM guest following the page.
 - [ ] ⬜ **Task 2.10**: confirm `teamchat status` reports a bad bundle and a missing forge login
   as clearly as v1's `config check` did (review section 4). If it does not, port the missing half;
   until confirmed, `config check` is not a settled drop.
