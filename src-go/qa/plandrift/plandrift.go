@@ -9,15 +9,18 @@
 // side holds a plan in both places, its PLAN.md is read from the deeper (archived) copy.
 // D2 The lines are the remote-tracking refs given with --line (each once), or by default origin's
 // default branch (refs/remotes/origin/HEAD) plus every origin branch not merged into it (work and
-// wip/ branches included), except ci/*. Everything is read with git plumbing (ls-tree, cat-file,
-// merge-base, hash-object): no checkout, no fetch.
+// wip/ branches included), except ci/*. origin is fetched first (no prompt can be answered:
+// bounded, with terminal and askpass prompts off); a fetch that fails is exit 2, "drift unknown",
+// never "no drift". --no-fetch compares the refs as they are. Everything else is git plumbing
+// (ls-tree, cat-file, merge-base, hash-object): no checkout.
 // D3 A line is ahead on a plan when, since the line and this tree's HEAD split (their merge
 // base), the line added a JOURNAL/ file this tree lacks, changed a JOURNAL/ file this tree holds
 // differently (an entry appended to a day file), or ticked a task this tree shows open. What
 // this tree changed since the split (a task re-opened, an entry removed) is never reported. A
 // task is a markdown checkbox line outside a fenced code block; its key is its leading bold label
 // (**Task 2.1**) or else its text. A key found twice in a copy is ambiguous and never compared. A
-// plan only one side has is not drift.
+// plan only one side has is not drift. Each report gives the newest journal entry's time on both
+// sides, read from the entry's name (JOURNAL/<date>/<HHMMSS>Z-..., or a <date>.md day file).
 // D4 Stdout is the report, empty when no line is ahead; exit 1 when it is not empty. A clean run
 // says on stderr how many plans it compared with how many lines. It warns: nothing here blocks,
 // and the session-start handler shows the report as advice.
@@ -67,6 +70,7 @@ const (
 	originPrefix  = "refs/remotes/origin/"
 	ciPrefix      = "refs/remotes/origin/ci/"
 	gitTimeout    = 10 * time.Second
+	fetchTimeout  = 30 * time.Second
 	maxKeyRunes   = 80
 	journalFolder = "JOURNAL/"
 	planFile      = "PLAN.md"
@@ -88,10 +92,10 @@ const usageText = `usage: plan-drift [--root DIR] [--scripts DIR] [--line REF]..
 
 Reports each plan another line has moved on since it and this tree split: JOURNAL/ entries this
 tree lacks or holds differently, or a task ticked there that is open here. Read that line's copy
-before dispatching work from this one. It reads the remote-tracking refs as they are; run
-git fetch origin first for the latest.
+before dispatching work from this one. It fetches origin first; a failed fetch is exit 2.
 
-  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --no-fetch      compare origin's refs as they are, without fetching
+  --root DIR     the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
   --line REF      a line to compare with (repeatable); default: origin's default branch and every
                   origin branch not merged into it, except ci/*
@@ -101,7 +105,7 @@ Exit codes: 0 no line is ahead, 1 a plan is reported, 2 bad usage or git could n
 `
 
 type args struct {
-	help          bool
+	help, noFetch bool
 	root, scripts string
 	lines         []string
 }
@@ -112,6 +116,10 @@ func parse(argv []string) (args, error) {
 		flag := argv[i]
 		if flag == "-h" || flag == "--help" {
 			a.help = true
+			continue
+		}
+		if flag == "--no-fetch" {
+			a.noFetch = true
 			continue
 		}
 		if flag != "--root" && flag != "--scripts" && flag != "--line" {
@@ -157,6 +165,13 @@ func judge(argv []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
 	}
+	if !a.noFetch {
+		if _, err := env.Git(root, "", "fetch", "--quiet", "origin"); err != nil {
+			errOut.Line("ERROR: could not fetch origin, so drift is unknown (no line was compared; " +
+				"--no-fetch compares the refs as they are): " + err.Error())
+			return ExitCannotRun
+		}
+	}
 	result, err := Detect(root, env.Git, a.lines)
 	if err != nil {
 		errOut.Line("ERROR: plan drift could not be checked, so nothing is known about it: " + err.Error())
@@ -183,6 +198,9 @@ type Finding struct {
 	Journal  []string
 	Changed  []string
 	Ticked   []string
+	// NewestThere and NewestHere are the newest journal entry's time on each side, so the
+	// warning says how far ahead the line is.
+	NewestThere, NewestHere string
 }
 
 func (f Finding) String() string {
@@ -197,8 +215,41 @@ func (f Finding) String() string {
 	if len(f.Ticked) > 0 {
 		parts = append(parts, "ticked there, open here: "+strings.Join(f.Ticked, "; "))
 	}
-	return fmt.Sprintf("  Plan %s (%s): %s: %s\n    read it: git show %s:%s/PLAN.md",
-		f.Plan[:5], f.Plan, f.Line, strings.Join(parts, "; and "), f.Line, f.LinePath)
+	newest := ""
+	if f.NewestThere != "" {
+		here := f.NewestHere
+		if here == "" {
+			here = "none"
+		}
+		newest = fmt.Sprintf(" (newest journal entry there %s, here %s)", f.NewestThere, here)
+	}
+	return fmt.Sprintf("  Plan %s (%s): %s: %s%s\n    read it: git show %s:%s/PLAN.md",
+		f.Plan[:5], f.Plan, f.Line, strings.Join(parts, "; and "), newest, f.Line, f.LinePath)
+}
+
+var (
+	entryFile = regexp.MustCompile(`^JOURNAL/([0-9]{4}-[0-9]{2}-[0-9]{2})/([0-9]{2})([0-9]{2})([0-9]{2})Z-`)
+	dayFile   = regexp.MustCompile(`^JOURNAL/([0-9]{4}-[0-9]{2}-[0-9]{2})\.md$`)
+)
+
+// entryTime is when a journal file's name says it was written (UTC), or "" when it does not say.
+func entryTime(p string) string {
+	if m := entryFile.FindStringSubmatch(p); m != nil {
+		return fmt.Sprintf("%s %s:%s:%sZ", m[1], m[2], m[3], m[4])
+	}
+	if m := dayFile.FindStringSubmatch(p); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// newestEntry is the latest entryTime among a copy's journal files.
+func newestEntry(journal map[string]string) string {
+	newest := ""
+	for p := range journal {
+		newest = max(newest, entryTime(p))
+	}
+	return newest
 }
 
 func plural(n int, one, many string) string {
@@ -471,7 +522,10 @@ func (c *comparer) finding(name, line string, there, base *copyOf) Finding {
 	if base == nil {
 		base = &copyOf{journal: map[string]string{}}
 	}
-	f := Finding{Plan: name, Line: line, LinePath: there.folder}
+	f := Finding{
+		Plan: name, Line: line, LinePath: there.folder,
+		NewestThere: newestEntry(there.journal), NewestHere: newestEntry(here.journal),
+	}
 	for p, oid := range there.journal {
 		hereOid, inHere := here.journal[p]
 		baseOid, inBase := base.journal[p]
@@ -612,8 +666,16 @@ func OSGit(dir, stdin string, args ...string) (string, error) {
 }
 
 func gitWith(dir, stdin string, env []string, args ...string) (string, error) {
+	bound := gitTimeout
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+	if args[0] == "fetch" {
+		cancel()
+		bound = fetchTimeout
+		ctx, cancel = context.WithTimeout(context.Background(), fetchTimeout)
+	}
 	defer cancel()
+	// A fetch at session start has no one to answer a password or passphrase prompt.
+	env = append(slices.Clone(env), "GIT_TERMINAL_PROMPT=0", "SSH_ASKPASS_REQUIRE=never")
 	cmd := proc.Cmd{Argv: append([]string{"git"}, args...), Dir: dir, Env: env}
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
@@ -623,7 +685,7 @@ func gitWith(dir, stdin string, env []string, args ...string) (string, error) {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}
 	if res.TimedOut {
-		return "", fmt.Errorf("git %s did not answer within %s", args[0], gitTimeout)
+		return "", fmt.Errorf("git %s did not answer within %s", args[0], bound)
 	}
 	if res.Code != 0 || res.Leftover {
 		return "", errors.New("git " + strings.Join(args, " ") + " exited " + strconv.Itoa(res.Code) + ": " + strings.TrimSpace(res.Stderr))

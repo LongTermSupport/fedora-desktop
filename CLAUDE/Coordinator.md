@@ -91,14 +91,14 @@ Described by role and kind; `teamchat status` shows who holds each now.
   delete of remote branches is built only by `scripts/branch-delete-list.bash`
   ([QA.md, Branch hygiene](QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
 - **Plan drift before a dispatch**: every branch carries its own copy of every plan, so this
-  tree's copy can show open a phase another line has built (Plan 00284). After
-  `git fetch origin`, run `./scripts/plan-drift.bash` before dispatching from a plan. It compares
-  with origin's default branch and every origin branch not merged into it (work and `wip/`
-  branches too, not `ci/*`), and names each plan where a line, since it split from this tree,
-  added or changed a journal file or ticked a task that is open here, with the `git show` line
-  to read that copy. Exit 0 prints `PLAN-DRIFT-OK` on stderr; exit 2 means it could not look.
-  The session-start handler `plan_drift.py` shows the same report. Not caught: unfetched or
-  unpushed work, work built without a tick or a journal entry, a plan only one line has, and a
+  tree's copy can show open a phase another line has built (Plan 00284). Run
+  `./scripts/plan-drift.bash` before dispatching from a plan. It fetches origin, compares with
+  origin's default branch and every origin branch not merged into it (work and `wip/` branches
+  too, not `ci/*`), and names each plan where a line, since it split from this tree, added or
+  changed a journal file or ticked a task that is open here, with each side's newest journal
+  entry time and the `git show` line to read that copy. Exit 0 prints `PLAN-DRIFT-OK` on
+  stderr, 1 is drift, 2 means it could not look (a failed fetch is "drift unknown"). The
+  session-start handler `plan_drift.py` shows the same report. Not caught: unpushed work, work built without a tick or a journal entry, a plan only one line has, and a
   task whose label was reworded or is repeated in its plan.
 
 ## Brief rules

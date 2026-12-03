@@ -4268,8 +4268,9 @@ compares each plan folder in the work tree with the same plan on origin's defaul
 every origin branch not merged into it (except `ci/*`; `--line REF` names others), and reports a
 plan where a line, since it and this tree's HEAD split, added or changed a `JOURNAL/` file or
 ticked a task that is open here. Exit 0 says on stderr how many plans it compared with how many
-lines, 1 is a report on stdout, 2 is git failing or nothing to compare. It reads remote-tracking
-refs only, so a fetch comes first. The session-start handler
+lines, 1 is a report on stdout (with each side's newest journal entry time), 2 is git failing or
+nothing to compare. It fetches origin first; a failed fetch is exit 2, "drift unknown", never a
+pass (`--no-fetch` compares the refs as they are). The session-start handler
 `.claude/hooks/handlers/session_start/plan_drift.py` runs it; `qa-hook-handlers` fails a
 handler module with no `plugins.plugins` entry in `.claude/hooks-daemon.yaml` (its K9), because
 the daemon would never load it. How a coordinator uses it: [Coordinator.md](Coordinator.md).

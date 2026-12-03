@@ -110,7 +110,8 @@ func run(t *testing.T, root string, args ...string) outcome {
 		Cwd:    root,
 		Git:    testGit,
 	}
-	code := Main(args, env)
+	// The fixtures set origin's refs by hand; fetching is tested on its own below.
+	code := Main(append([]string{"--no-fetch"}, args...), env)
 	return outcome{code, out.String(), errOut.String()}
 }
 
@@ -133,6 +134,7 @@ func TestAnotherLineAheadOnAPlanIsReported(t *testing.T) {
 		"Plan 00007 (00007-thing)", "origin/F44-arm",
 		"1 journal entry this tree lacks", "JOURNAL/2026-12-02/090000Z-action-bbbbbb.md",
 		"ticked there, open here: Task 2.1; an unlabelled task",
+		"newest journal entry there 2026-12-02 09:00:00Z, here 2026-12-01 10:00:00Z",
 	} {
 		if !strings.Contains(got.out, want) {
 			t.Errorf("report lacks %q:\n%s", want, got.out)
@@ -346,7 +348,7 @@ func TestUnreadableGitAnswersAreLoud(t *testing.T) {
 			}
 			return testGit(dir, stdin, args...)
 		}
-		code := Main(nil, Env{Stdout: &out, Stderr: &errOut, Cwd: root, Git: lying})
+		code := Main([]string{"--no-fetch"}, Env{Stdout: &out, Stderr: &errOut, Cwd: root, Git: lying})
 		if code != ExitCannotRun || out.Len() != 0 || !strings.Contains(errOut.String(), "could not be checked") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", verb, code, out.String(), errOut.String())
 		}
@@ -359,6 +361,53 @@ func TestScriptsDirectoryNamesTheRoot(t *testing.T) {
 	buildOnLine(t, root, git, "F44-arm")
 	if got := run(t, t.TempDir(), "--scripts", filepath.Join(root, "scripts")); got.code != ExitDrift {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// runFetching runs the command as a coordinator does: fetching origin first.
+func runFetching(t *testing.T, root string) outcome {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code := Main(nil, Env{Stdout: &out, Stderr: &errOut, Cwd: root, Git: testGit})
+	return outcome{code, out.String(), errOut.String()}
+}
+
+// The lines are fetched before they are compared: a line pushed to origin since the last fetch
+// is seen.
+func TestTheLinesAreFetchedFirst(t *testing.T) {
+	root, git := fixture(t)
+	origin := t.TempDir()
+	git("init", "-q", "--bare", origin)
+	git("remote", "add", "origin", origin)
+	git("push", "-q", "origin", "work:refs/heads/F44")
+	tip := buildOnLine(t, root, git, "F44-arm")
+	git("push", "-q", "origin", tip+":refs/heads/F44-arm")
+	git("update-ref", "-d", "refs/remotes/origin/F44-arm")
+	got := runFetching(t, root)
+	if got.code != ExitDrift || !strings.Contains(got.out, "origin/F44-arm") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// A fetch that fails is said plainly, and the verdict is "unknown" (exit 2), never "no drift".
+func TestAFailedFetchIsDriftUnknown(t *testing.T) {
+	root, git := fixture(t)
+	git("remote", "add", "origin", filepath.Join(t.TempDir(), "no-such-repository"))
+	got := runFetching(t, root)
+	if got.code != ExitCannotRun || got.out != "" || !strings.Contains(got.errOut, "could not fetch origin, so drift is unknown") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestEntryTimes(t *testing.T) {
+	for p, want := range map[string]string{
+		"JOURNAL/2026-12-03/114929Z-action-9fe81b.md": "2026-12-03 11:49:29Z",
+		"JOURNAL/2026-11-30.md":                       "2026-11-30",
+		"JOURNAL/notes.md":                            "",
+	} {
+		if got := entryTime(p); got != want {
+			t.Errorf("%s: %q, want %q", p, got, want)
+		}
 	}
 }
 

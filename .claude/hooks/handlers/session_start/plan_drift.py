@@ -26,12 +26,13 @@ __all__ = ["Decision", "PlanDriftHandler", "advice"]
 
 SCRIPT = "scripts/plan-drift.bash"
 EXIT_DRIFT = 1
-# Above the detector's own bound on each git call (10 s), so a slow git is named by the detector.
-_TIMEOUT_SECONDS = 30.0
+# Above the detector's own bounds (its fetch 30 s, each other git call 10 s), so a slow fetch or
+# git is named by the detector itself.
+_TIMEOUT_SECONDS = 45.0
 _COULD_NOT = "WARNING: plan drift could not be checked, so nothing is known about it"
 _WHAT_TO_DO = (
     "A coordinator reads that line's copy (the git show line) before dispatching work from one of "
-    f"these plans, and runs ./{SCRIPT} again before each dispatch (git fetch origin first)."
+    f"these plans, and runs ./{SCRIPT} again before each dispatch (it fetches origin itself)."
 )
 
 
