@@ -25,9 +25,6 @@ to 3.124.499. ccy is at 3.124.495; container 2.84.492 (one image bump, for
   run ends (a push cancels a running one), and get CI green on the tip.
 - Task B.8 as PLAN.md words it. `sessions/seatpass.go` still says the restore starts ccy seats
   only.
-- Journal entries for B.6 and B.7 (red: `TestWaysOnNameEverySeatAndTheCommandForEach` lacked the
-  tmux and checkout words; `TestASeatStartingUpIsSaidSo` with `Starting` stubbed false, and
-  `TestCmdPoolStateNamesTheSessionHoldingEachSeat` with since 0; green after each).
 - Reviews over fa1c6e4ab..tip: a general-purpose correctness review given only the diff, and the
   qa-reviewer; fix; save both reports here.
 - The coordinator's answer on the stat-error sweep.
