@@ -235,8 +235,8 @@ lock changed while the question waited (each holder's lock is checked again once
 is answered, just before its close begins)) and,
 on an LXC seat's row where its container runs, its unit file is placed (`service: true`) and its
 session does not run, **Start its session in its LXC container**, which runs `sudo teamchat-admin lxc start --member <container>/<seat key>` and says so (systemd's start, which leaves a session
-that already runs as it is: a start never ends one). `ccy-teams restart` acts on v1 teams only
-and says so when given a v2 team; `ccy-teams wind-down` works on a v2 team too (below). Spec: Plan 00257 `SPEC-team-close.md` TC15-TC17.
+that already runs as it is: a start never ends one). `ccy-teams restart` and `ccy-teams wind-down`
+work on a v2 team too (below). Spec: Plan 00257 `SPEC-team-close.md` TC15-TC17.
 
 **Restart a team's desktop sessions**, after a reboot or whenever. `ccy-teams restart <team>`
 (or Enter on the team, then **Restart the team's desktop sessions**) resumes each member's own
@@ -246,6 +246,11 @@ its next idle moment, through its supervisor, in a fresh container; a stopped on
 `/exit` it and restart again), and one whose conversation was never recorded is named and not
 started. LXC members are left out. It asks first (`--yes` where there is no terminal), reports
 each session, and exits 1 if any failed. Spec: Plan 00203 `SPEC-team-add-and-restart.md` B1-B11.
+On a teamchat (v2) team there is no supervisor request, so each ccy session on this desktop that
+holds a seat of the team is closed as **Close every session** closes it (`/compact`, then
+`/exit`) and started again from its record, resuming its conversation with its seats; it is done
+once its seat lock is held. A session that does not close is left running and named, and is not
+started. LXC seats, members on another machine and seats with no session are named and left out.
 
 **Change a team's settings.** Enter on the team, then **Edit settings**. One screen lists every
 field of the team's `agent_bus_teams` entry with its value. Choose a field to change it; each

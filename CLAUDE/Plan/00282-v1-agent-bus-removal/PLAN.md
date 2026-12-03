@@ -165,9 +165,20 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   - Known gap: the picker's `cannotBeJoined` returns "" for a v2 team, so a v2 team whose
     homeserver is down is refused only by `session add` itself, not before the session list.
   - Not ticked: the role line of the goal is not built, so the task stays open until 2.4 lands.
-- [ ] ⬜ **Task 2.3** \[Port 2\]: `ccy-teams restart <team>` on a v2 team; the in-place restart
+- [x] ✅ **Task 2.3** \[Port 2\]: `ccy-teams restart <team>` on a v2 team; the in-place restart
   stops reading the v1 membership generation (`restart/jobs.go:229-239`).
   - Acceptance: every v2 seat restarts and resumes its conversation.
+  - Built: a v2 team's host ccy sessions (found by `shutdown.ResolveV2`) are closed through
+    sessclose as `ccy-teams shutdown` closes them, their record put back (the close's end removes
+    it), and started again by `conversation.StartPlan` (the seats' record carries the conversation
+    a clean `/exit` removed), done once the session's seat lock is held (`seat.KeeperOf`). A
+    record is read before anything is closed, and a session that does not close is never started.
+    The picker's v2 team menu has a Restart line; `board.V2Refusal` is deleted with its test.
+  - Skipped, needs a real machine: an in-place restart of a v2 session through a supervisor
+    request (whether a v2 keeper survives one is unverified, RESEARCH-sweep.md row 13), so a v2
+    restart is close-then-start, not in place. Not built: LXC seats (named, left out: restart them
+    inside their container) and a stopped v2 session with no live holder (named by the finding as
+    no session; `ccy-sessions restore` starts it). Proven by fakes only, not on a host.
 - [ ] ⬜ **Task 2.4** \[Port 3, 5\]: seat rows and roles on the board: SESSION and RESTORE columns,
   Attach, restore on or off, Remove and Park over `teamchat-admin member retire` and `park`;
   make, stop or replace the coordinator over `role apply` and `member set`; `--role`,

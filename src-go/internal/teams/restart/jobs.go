@@ -38,6 +38,8 @@ const (
 	actInPlace
 	// actStart starts a stopped session again (B6).
 	actStart
+	// actCycle closes a running v2 session, then starts it again from its record (v2.go).
+	actCycle
 )
 
 // stateRunning is podman's word for a running container.
@@ -79,16 +81,32 @@ type job struct {
 	joinPending bool
 	// fresh is a start with no conversation to resume (see id).
 	fresh bool
+	// v2 is a teamchat session of team: closed and started again, its seat lock (not the v1 seat
+	// list) saying whether it holds its seat.
+	v2   bool
+	team string
 }
 
 func (j *job) done(r result, note string) { j.result, j.note = r, note }
 
 // startedWords is how a started session was started.
 func (j *job) startedWords() string {
-	if j.fresh {
-		return "started fresh"
+	words := "started"
+	if j.v2 {
+		words = "closed, then started"
 	}
-	return "started, resuming conversation " + j.id
+	if j.fresh {
+		return words + " fresh"
+	}
+	return words + ", resuming conversation " + j.id
+}
+
+// heldWords names the seats a session holds again, in the words of its report.
+func (j *job) heldWords() string {
+	if j.v2 {
+		return "seat " + j.handle + "@" + j.team
+	}
+	return seatWords(j.seats)
 }
 
 // plan is what the preview says will be done to the session.
@@ -98,6 +116,8 @@ func (j *job) plan() string {
 		return "cannot be restarted: " + j.note
 	case j.result == resultLeft:
 		return j.note
+	case j.action == actCycle:
+		return "running, so it is closed (compacted, then /exit) and started again, resuming its conversation"
 	case j.action == actInPlace:
 		return "running, so it restarts in place at its next idle moment, resuming its conversation in a fresh container"
 	case j.action == actStart && j.fresh:
@@ -271,7 +291,7 @@ func (r *Restart) actAll(ctx context.Context, jobs []*job) {
 			r.askToRestart(ctx, j)
 		case actStart:
 			r.start(ctx, j)
-		case actNone:
+		case actNone, actCycle:
 		}
 		j.started = r.Now()
 	}
@@ -336,6 +356,13 @@ func (r *Restart) waitAll(ctx context.Context, jobs []*job) {
 // judge is one look at a waiting session.
 func (r *Restart) judge(ctx context.Context, j *job, running map[string]string, podmanErr error, held map[string]bool, unreadable map[string]string) {
 	unheld := ""
+	if j.v2 {
+		var err error
+		if unheld, err = r.v2Unheld(j); err != nil {
+			r.fail(j, "its seat lock could not be read: "+err.Error())
+			return
+		}
+	}
 	for _, s := range j.seats {
 		if why, bad := unreadable[s.dir]; bad {
 			r.fail(j, why)
@@ -361,11 +388,11 @@ func (r *Restart) judge(ctx context.Context, j *job, running map[string]string, 
 		}
 	case actStart:
 		if unheld == "" {
-			j.done(resultDone, j.startedWords()+"; "+seatWords(j.seats)+" held")
+			j.done(resultDone, j.startedWords()+"; "+j.heldWords()+" held")
 			return
 		}
 		r.judgeScreen(ctx, j, unheld, late >= r.Waits.Start)
-	case actNone:
+	case actNone, actCycle:
 	}
 }
 
