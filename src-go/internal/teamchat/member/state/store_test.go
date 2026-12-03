@@ -318,6 +318,10 @@ func fullStore(t *testing.T) Store {
 	for i := range capSent {
 		s.Sent = append(s.Sent, Sent{ID: eventID(i), To: longID, AtMS: farMS, State: proto.ReceiptBounced, Reason: proto.ReasonRoleChanged, StateMS: farMS, Fetched: true})
 	}
+	s.Recorded = []Recorded{}
+	for i := range capRecorded {
+		s.Recorded = append(s.Recorded, Recorded{Of: eventID(i), Ping: eventID(i)})
+	}
 	s.Outbox.Pings = []Ping{}
 	for i := range MaxPings {
 		to := make([]string, 0, MaxPingTargets)

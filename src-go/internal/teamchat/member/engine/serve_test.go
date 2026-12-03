@@ -350,8 +350,14 @@ func TestABatchOfMoreHeldItemsThanTheQueueHoldsAdvances(t *testing.T) {
 	}
 	batch := team.Batch{Team: ops, NextBatch: "s2", Items: items, Gap: true}
 	before := w.store(ops).Sync.NextBatch
-	if _, err := w.e.Persist(t.Context(), batch); !errors.Is(err, state.ErrFull) {
+	_, err := w.e.Persist(t.Context(), batch)
+	if !errors.Is(err, state.ErrFull) {
 		t.Fatalf("a batch owing more held receipts than the queue holds: %v, want the queue's refusal", err)
+	}
+	// The refusal names the part written, so its judging's slots can be kept for that part.
+	var part *team.PartWritten
+	if !errors.As(err, &part) || len(part.IDs) != 256 || part.IDs[0] != evID(1) || part.IDs[255] != evID(256) {
+		t.Fatalf("the refusal names the part written: %v", err)
 	}
 	s := w.store(ops)
 	if len(s.Pending) != 256 || len(s.Owed) != 256 || s.Sync.NextBatch != before || s.Pending[255].ID != evID(256) {

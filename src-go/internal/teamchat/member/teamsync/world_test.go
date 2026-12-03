@@ -624,6 +624,19 @@ func (e *fakeEngine) pending() []state.Pending {
 	return slices.Clone(e.store.Pending)
 }
 
+// writePart is a refused write of which b's first n items were written, as the engine's
+// writeFitting leaves one: those items pending, and the refusal naming them.
+func (e *fakeEngine) writePart(b team.Batch, n int) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	part := &team.PartWritten{Err: errors.New("the receipt queue is full")}
+	for _, it := range b.Items[:n] {
+		e.store.Pending = append(e.store.Pending, it.Pending)
+		part.IDs = append(part.IDs, it.Pending.ID)
+	}
+	return part
+}
+
 func (e *fakeEngine) setPersistErr(f func(team.Batch) error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

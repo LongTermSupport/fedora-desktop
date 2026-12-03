@@ -253,8 +253,7 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 			return true, nil
 		})
 		if out != nil {
-			e.oweFull(b, out, now)
-			e.writeFitting(b, out, now, absent)
+			out = e.afterRefusal(b, out, now, absent)
 			return
 		}
 		// Memory follows the disk: only a written batch's content, counts and answers are kept.
@@ -279,6 +278,18 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 		return state.Floor{}, err
 	}
 	return floor, out
+}
+
+// afterRefusal is what a refused write of b leaves (err, its refusal): the held(full) receipts a
+// full pending list owes, the part a full receipt queue or drop ledger takes, and the error
+// Persist answers, a team.PartWritten naming that part when one was written. On the state
+// goroutine.
+func (e *Engine) afterRefusal(b team.Batch, err error, now int64, absent bool) error {
+	e.oweFull(b, err, now)
+	if ids := e.writeFitting(b, err, now, absent); len(ids) > 0 {
+		return &team.PartWritten{IDs: ids, Err: err}
+	}
+	return err
 }
 
 // oweFull is a batch the full pending list refused (refused, its write's error): it is fetched
@@ -312,11 +323,11 @@ func (e *Engine) oweFull(b team.Batch, refused error, now int64) {
 // fetched again, and that fetch finds this part done, so it advances by the room the queue's
 // posts have made, where before it was refused whole every time (Plan 00267 finding #3). A part
 // already written is skipped by the next write (an item pending, a drop ledgered), so nothing is
-// owed twice. On the state goroutine.
-func (e *Engine) writeFitting(b team.Batch, refused error, now int64, absent bool) {
+// owed twice. It is the ids of the part written, none when nothing was. On the state goroutine.
+func (e *Engine) writeFitting(b team.Batch, refused error, now int64, absent bool) []string {
 	var full *state.FullError
 	if !errors.As(refused, &full) || (full.List != "owed" && full.List != "dropped") {
-		return
+		return nil
 	}
 	es := entriesOf(b)
 	var (
@@ -338,7 +349,22 @@ func (e *Engine) writeFitting(b team.Batch, refused error, now int64, absent boo
 		maps.Copy(e.teams[b.Team].content, added)
 		e.logf("team %s: a batch owing more than its %s list holds: %d of its %d items and drops written, the rest once there is room", b.Team, full.List, n, len(es))
 		e.wake()
+		return idsOf(b, es[:n])
 	}
+	return nil
+}
+
+// idsOf are the ids of b's entries es, in their order.
+func idsOf(b team.Batch, es []entry) []string {
+	ids := make([]string, 0, len(es))
+	for _, x := range es {
+		if x.item {
+			ids = append(ids, b.Items[x.i].Pending.ID)
+		} else {
+			ids = append(ids, b.Bounces[x.i].ID)
+		}
+	}
+	return ids
 }
 
 // entry is one of a batch's items (item) or bounces, by its index there and its send time.

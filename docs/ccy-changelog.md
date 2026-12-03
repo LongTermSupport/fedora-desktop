@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.400 — container 2.84.400
+
+- teamchat in the image fixes three residuals of the Plan 00267 duplicate-line fixes: `recv`
+  hands no item before the slot it is held to, as no delivery does; the part of a refused batch
+  that was written keeps the receive-rate and delivery-budget slots it took, so the rest is not
+  booked into the same slots; and a `recorded` receipt is deduped by the answer's own event (a
+  new `recorded` list in the seat store, omitted when empty), so a second answer from the same
+  addressee gets its receipt and a late answer read again is not told twice.
+
 ## 3.124.391 — container 2.84.391
 
 - F44 (3.124.390 below) merged with the Plan 00267 duplicate-line fixes, whose own branch

@@ -389,6 +389,7 @@ func (s *sess) buildPage(ctx context.Context, r *buildRun, events []json.RawMess
 		b := j.batch
 		b.Team, b.Page, b.Questions, b.Handover = t.cfg.Team, true, &key, r.handover
 		if _, err := t.cfg.Engine.Persist(ctx, b); err != nil {
+			s.commitWritten(j, err)
 			return err
 		}
 		s.commitJudged(j)

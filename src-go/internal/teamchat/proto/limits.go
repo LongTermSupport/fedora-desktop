@@ -257,6 +257,21 @@ func (g *SendGate) Admit(l Limits, key string, dedupe bool, nowMs int64) string 
 // extend its own window) and the delivery budget (per DeliveryKey).
 type Window struct {
 	Times map[string][]int64
+	// Taken is each admission recorded since the window was made, in order: what one judging
+	// took, so its caller can keep the slots of only the part of it written (Plan 00267 finding
+	// #3). A window kept across judgings is copied without it.
+	Taken []Slot
+}
+
+// Slot is one admission a window recorded: its key and time.
+type Slot struct {
+	Key string
+	At  int64
+}
+
+// Record enters s, a slot another window took, as key's latest admission.
+func (w *Window) Record(s Slot) {
+	w.take(s.Key, w.Times[s.Key], s.At)
 }
 
 // Count is the admissions of key within the span.
@@ -270,10 +285,8 @@ func (w *Window) Admit(key string, limit int64, spanMs, nowMs int64) bool {
 	if int64(len(times)) >= limit {
 		return false
 	}
-	if w.Times == nil {
-		w.Times = map[string][]int64{}
-	}
-	w.Times[key] = append(slices.Clone(times), nowMs)
+	w.take(key, times, nowMs)
+	w.Taken = append(w.Taken, Slot{key, nowMs})
 	return true
 }
 
@@ -284,6 +297,7 @@ func (w *Window) Admit(key string, limit int64, spanMs, nowMs int64) bool {
 func (w *Window) Reserve(key string, limit int64, spanMs, nowMs int64) int64 {
 	times, at := w.nextSlot(key, limit, spanMs, nowMs)
 	w.take(key, times, at)
+	w.Taken = append(w.Taken, Slot{key, at})
 	return at
 }
 
@@ -296,6 +310,7 @@ func (w *Window) ReserveBy(key string, limit, spanMs, nowMs, latestMs int64) (in
 		return 0, false
 	}
 	w.take(key, times, at)
+	w.Taken = append(w.Taken, Slot{key, at})
 	return at, true
 }
 

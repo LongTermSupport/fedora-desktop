@@ -44,6 +44,7 @@ func freeText() map[string]fillFunc {
 		"dropped":   nil,
 		"owed":      nil,
 		"sent":      nil,
+		"recorded":  nil,
 		"pings":     nil,
 		"missed":    nil,
 		"gate keys": nil,

@@ -407,6 +407,42 @@ func TestARecordedReceiptIsNotOwedAgainAfterARestart(t *testing.T) {
 	})
 }
 
+// Plan 00267 finding F9: a late answer's recorded receipt, once posted, is not owed again when
+// the answer is read a second time (a restart re-reads from its floor), as an on-time ack's is
+// not: the answer's event is kept as recorded, whatever its time.
+func TestALateAnswersRecordedReceiptIsNotOwedAgainWhenReadAgain(t *testing.T) {
+	ops := tid(t, "ops")
+	p := outPing(1, startWall, agent(ops, 2))
+	late := ans(p, agent(ops, 2), 50, p.DueMS+1)
+	w := newWorld(t, state.DeliverySocket)
+	w.heldWith(ops, w.pingStore(ops, p))
+	w.persistBatch(team.Batch{Team: ops, Answered: []team.Answer{late}})
+	checkOwed(t, w.store(ops), owedLine(50, agent(ops, 2), proto.ReceiptRecorded, ""))
+	w.postOwed(ops)
+	w.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Answered: []team.Answer{late}})
+	checkOwed(t, w.store(ops))
+}
+
+// Plan 00267 finding F3: the dedupe is by the answer's event, not its addressee. An addressee
+// whose on-time `done` was delivered as an item, and so counts as answered, and who then acks
+// the same ping on time, a distinct event, is owed the ack's recorded receipt.
+func TestASecondDistinctAnswerOwesItsRecordedReceipt(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	p := outPing(1, startWall, agent(ops, 2))
+	w.heldWith(ops, w.pingStore(ops, p))
+	done := ans(p, agent(ops, 2), 50, startWall+1000)
+	shown := peerItem(ops, 50, startWall+1000, "done")
+	w.persistBatch(team.Batch{Team: ops, Items: []team.Item{shown}, Answered: []team.Answer{done}})
+	if got := w.store(ops).Outbox.Pings; len(got) != 1 || !slices.Equal(got[0].Answered, []int{0}) {
+		t.Fatalf("the delivered done answers the ping: %+v", got)
+	}
+	ack := ans(p, agent(ops, 2), 51, startWall+2000)
+	ack.Verb = proto.VerbAck
+	w.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Answered: []team.Answer{ack}})
+	checkOwed(t, w.store(ops), owedLine(51, agent(ops, 2), proto.ReceiptRecorded, ""))
+}
+
 // A redaction spares an item the session has seen, as it spares one awaiting proof: one handed
 // to a recv (its ack settles it) and one declared missing (its late proof settles it). Only the
 // unseen item is removed and bounced.
