@@ -94,6 +94,7 @@ func (r *run) v2Actions(row board.Row) []action {
 	case row.Kind == board.KindTeam:
 		return []action{
 			{actWindDown, compactLabel(row.Team), "compact " + row.Team + "'s sessions"},
+			{actAddRunning, "Add a running session to " + row.Team, "add a running session to " + row.Team},
 			{actShutdown, closeLabel(row.Team), "close " + row.Team + "'s sessions"},
 			help,
 		}

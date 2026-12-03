@@ -37,6 +37,38 @@ func TestMoveAddsToTheNewTeamThenRemovesFromTheOld(t *testing.T) {
 	onlySkips(t, r.ErrOut.String())
 }
 
+// A move asks ONE question for the whole move. Answering no changes nothing and is not "Moved:":
+// the add's no was once taken for success, so the remove ran and asked its own question.
+func TestMoveDeclinedChangesNothingAndAsksOnce(t *testing.T) {
+	r := newRig(t, membership.Seat{Team: "beta", Seat: "1"})
+	c := r.interactive(t, "NO")
+	if code := r.run(t, "move", session, "beta", "alpha"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	out := r.ErrOut.String()
+	if len(c.Script.GumLog) != 1 || strings.Contains(out, "Moved:") || !strings.Contains(out, "Nothing was changed.") {
+		t.Fatalf("questions %q, stderr:\n%s", c.Script.GumLog, out)
+	}
+	if d := r.desired(t); d.Generation != 1 || !slices.Equal(d.Seats, []membership.Seat{{Team: "beta", Seat: "1"}}) {
+		t.Fatalf("desired %+v", d)
+	}
+}
+
+func TestMoveAnsweredYesAsksOnceAndMoves(t *testing.T) {
+	r := newRig(t, membership.Seat{Team: "beta", Seat: "1"})
+	c := r.interactive(t, "YES")
+	if code := r.run(t, "move", session, "beta", "alpha"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if len(c.Script.GumLog) != 1 {
+		t.Fatalf("questions %q", c.Script.GumLog)
+	}
+	wantLines(t, r.ErrOut.String(), "Moved: "+session+" is in alpha, and no longer in beta.")
+	if d := r.desired(t); !slices.Equal(d.Seats, []membership.Seat{{Team: "alpha", Seat: "3"}}) {
+		t.Fatalf("desired %+v", d)
+	}
+}
+
 func TestMoveWhoseAddFailsLeavesTheOldTeam(t *testing.T) {
 	r := newRig(t, membership.Seat{Team: "beta", Seat: "1"})
 	r.On("systemctl is-active agent-bus-hs@alpha.service", "inactive\n", 3)
