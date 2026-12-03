@@ -1,8 +1,11 @@
 # Handoff: Task A.7 extended (the owner's Q10), at the seat's context budget
 
 Branch `ci/266-pin-more`, worktree `untracked/wt266pin` (detached), built on origin/F44
-effd39184. One commit holds the work (its sha is in the lead's message); ccy 3.124.600,
-container 2.84.572 unchanged (no image input touched).
+effd39184. The work is a51ff8afa, plus the commit holding this file, which also keeps
+`wsi-claude-process` within its bash-limits record (`env -C` and a prefix `PATH` instead of a
+`cd` and an assignment: `qa-bash-limits` was red at 114 statements against 112, green after;
+the speech-to-text suite green). ccy 3.124.600, container 2.84.572 unchanged (no image input
+touched). CI has not been watched yet.
 
 ## Done
 
