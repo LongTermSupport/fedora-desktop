@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.451 — container 2.84.402
+
+- A teamchat seat's end writes the status ccy-teams was given to the checkout's
+  `.claude/ccy/pingbus/disconnect.log` (`ccy-teams is told the session ended with status N`), so
+  a session whose container was stopped from outside (143 or 137, as at a shutdown) can be told
+  from one that ended (Plan 00265 R89).
+
 ## 3.124.450 — container 2.84.402
 
 - A host `cc --teams` session's end records the conversation it ended in for its seats

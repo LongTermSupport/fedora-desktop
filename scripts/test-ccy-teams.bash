@@ -504,6 +504,10 @@ check "a container already gone: ccy-teams is told its exit status (75, a relaun
     "$(tail -n 1 "$FAKE_BUS_LOG.status")"
 check "a container already gone is not stopped; the disconnect log has pingbus's exit" "0|1" \
     "$(grep -c '^podman stop' "$FAKE_BUS_LOG")|$(grep -c 'pingbus seat disconnected exited 0$' "$disconnect_log")"
+# Plan 00265 R89: the status ccy-teams was given is logged, so a session ended by its container
+# being stopped from outside (143, as at a shutdown) is told apart from one that ended.
+check "  the disconnect log names the status ccy-teams was given" "1" \
+    "$(grep -c 'launcher session=ccy-proj-1 ccy-teams is told the session ended with status 75$' "$disconnect_log")"
 rm -f "$disconnect_log"
 FAKE_PINGBUS_RC=1 lib_run take_then_disconnect dev1@team-a false false yolo-1 >/dev/null
 check "a pingbus failure is in the disconnect log too" "1" "$(grep -c 'pingbus seat disconnected failed (exit 1' "$disconnect_log")"

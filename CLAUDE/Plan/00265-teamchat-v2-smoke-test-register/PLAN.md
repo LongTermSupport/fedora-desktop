@@ -167,7 +167,10 @@ it names its owning plan. Detail and the cited code are in each register entry.
 13. R90 residue (#444): a host seat's conversation is found. Built on ci/265-medium: a host
     session's end records its seats as cc ones, and `SeatRan` reads them from the host's Claude
     home. Left: plain `cc --teams` resuming that conversation by itself.
-14. R89 residue: why the session records were missing.
+14. R89 residue: why the session records were missing. Investigated: a shutdown that stops the
+    container before the pane reads as an ended session (record removed, seats released);
+    Task 4.2's restore seat pass already recovers it. The disconnect log now names the status;
+    a read of the laptop's log around 26 Nov is owed.
 15. R25: a seat on the fallback image says so. Built on v2-smoke (ccy 3.124.255): a team seat's
     diagnostic first prompt tells it to tell its coordinator before taking work; live check owed.
 16. R81: a coordinator's room read by time window, paged, with a body-free mode.

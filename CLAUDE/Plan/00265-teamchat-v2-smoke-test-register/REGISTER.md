@@ -2238,6 +2238,25 @@ before the move to v2. Filled in as causes are found.
   none). **Issue:** TBF. **State:** the one command is built (PLAN Task 4.2):
   `ccy-sessions restore` starts every seat no record covers, and its dry run speaks in words.
   Why the session records were missing is still open, outside Task 4.2.
+- **Why the records were missing (investigated 3 Dec, ci/265-medium; read in code, the laptop
+  not checked):** besides the cases above, one fits a shutdown exactly. The container runs in
+  podman's own scope, not the tmux server's, so at a shutdown systemd can stop the container
+  before it signals the pane. The launcher is then still alive, sees its container gone with
+  status 143 (or 137), and takes that as a session that ended: `ccy_bus_disconnected` gives
+  ccy-teams the number, `internal bus-disconnected` removes the session's record and releases
+  its seats (`teamchatlaunch.Verbs.end`, `over`), and the pane's trampoline removes the record
+  too (any returned launcher). Only a launcher that is itself signalled first keeps them.
+  - Since Task 4.2 this case is recovered: the session's end still carries its conversation into
+    the seat records (`SyncSeats`), the seats are free, and `ccy-sessions restore`'s seat pass
+    starts every seat no record covers. Keeping the record instead would need the trampoline
+    (bash, at its ratchet) and the end to agree that a shutdown is not an ended session, and a
+    kept-but-held seat is skipped by the seat pass, so it is not done here.
+  - Built: the checkout's `disconnect.log` now names the status ccy-teams was given
+    (`ccy-teams is told the session ended with status N`), so the next shutdown shows which case
+    it was. Test first in `scripts/test-ccy-teams.bash` (red, then green).
+  - Owed (host): read `.claude/ccy/pingbus/disconnect.log` of a laptop seat's checkout around the
+    26 Nov shutdown; a line "pingbus seat disconnected exited 0" with no "still ran at the
+    launcher's exit" before it is this case.
 
 ## R90: owner standing rule — a human never needs a seat number
 
