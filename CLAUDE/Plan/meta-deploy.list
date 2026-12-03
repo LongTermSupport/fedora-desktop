@@ -76,9 +76,8 @@
 # Plan 00266, #471 and Q14 (ccy 3.124.612), the owner's "org/* or org/name* or org/name" and
 # "1": play-git-configure-and-tools.yml now asserts each git_trusted_remotes entry is a forge
 # (https://host/, ssh://[user@]host[:port]/ or [user@]host:) then org/*, org/name* (ssh only)
-# or org/name, and fails naming any other entry, an older one ending in / included (change org/
-# to org/* in host_vars and run again), or an https org/name* (list each https repository, or
-# use org/*); it rewrites /etc/git-trusted-remotes with each account's user and
+# or org/name (an older entry ending in / is read as org/*, no edit needed), and fails naming
+# any other entry, or an https org/name* (list each https repository, or use org/*); it rewrites /etc/git-trusted-remotes with each account's user and
 # administered organisations as owner/*, and rebuilds git-prompt-fetch, which from then on
 # gives no checkout's https remote a login (the prompt keeps a private repository fresh only
 # over ssh; a failed https fetch says so). Expected: changed for the file and git-prompt-fetch.

@@ -140,10 +140,16 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   rewriting `http.<url>.sslVerify` in between would still win; so the prompt's background fetch
   gives no checkout's https remote the host's logins (every checkout may be mounted; nothing
   detects a mount) and uses ssh keys only, saying so when an https fetch fails (gitx T6,
-  promptfetch F10). **Open, for the owner:** the other host fetches (run.bash's checkout gate,
-  `FetchUpstream`; the watch list's `FetchAll`, whose clones sit under `untracked/` in a checkout
-  a container mounts) still give a trusted https remote the host's logins behind the
-  read-then-refuse check, so the same race applies there; the answer named the prompt's fetch.
+  promptfetch F10). **Decided by the lead (3 Dec, engineering, reversible):** (a) the other host
+  fetches (run.bash's checkout gate, `FetchUpstream`; the watch list's `FetchAll`, whose clones
+  sit under `untracked/` in a checkout a container mounts) get the same rule, no https logins,
+  as a follow-up task by Defence Before Fix, not on this branch; (b) automatic trust stays each
+  account's own user and administered organisations, the owner's "trust by org" and the three
+  forms being read as the explicit `git_trusted_remotes` entries. An older `org/` entry is read
+  as `org/*`, so no host_vars edit is needed.
+- [ ] **Task A.8 (follow-up of Q14)**: give `FetchUpstream` and `FetchAll` no https logins either
+  (the lead's decision (a) above), by Defence Before Fix: name the class (a host fetch handing
+  https logins to a checkout a container can rewrite), a detector, then the fix.
 
 ### Phase B: host cc seats and field validation
 

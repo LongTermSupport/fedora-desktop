@@ -116,6 +116,9 @@ FAKE_GH = textwrap.dedent(
 #: org/name over https.
 GOOD_ENTRIES = [
     "https://github.com/quill-and-ferry/*",
+    "https://github.com/quill-and-ferry/",  # the older form, read as org/*
+    "git@github.com:quill-and-ferry/",
+    "ssh://git@git.example.com:2222/team/",
     "https://github.com/quill-and-ferry/app",
     "https://git.example.com:8443/team/app.git",
     "git@github.com:quill-and-ferry/*",
@@ -126,7 +129,6 @@ GOOD_ENTRIES = [
 
 #: Entries the play refuses, each naming what is wrong with it.
 BAD_ENTRIES = [
-    "https://github.com/quill-and-ferry/",  # the old prefix form: org/* now
     "https://github.com/quill-and-ferry",  # no repository part
     "https://github.com/*",  # every organisation
     "https://github.com/quill*/app",  # a * in the organisation
