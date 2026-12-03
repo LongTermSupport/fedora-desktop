@@ -354,7 +354,7 @@ func TestARunningSessionOnTeamchatIsRefusedByName(t *testing.T) {
 	if err := os.RemoveAll(m.dir("ccy-proj")); err != nil {
 		t.Fatal(err)
 	}
-	m.r.Lookup = hot.Lookup{Teamchat: func(checkout, session string) (hot.TeamchatSeats, bool, error) {
+	m.r.Lookup = hot.Lookup{Teamchat: func(checkout, session, _ string) (hot.TeamchatSeats, bool, error) {
 		if session != "ccy-proj" {
 			t.Errorf("opened %s in %s", session, checkout)
 		}
@@ -384,7 +384,7 @@ func TestARunningSessionOnTeamchatIsRefusedByName(t *testing.T) {
 	if err := os.RemoveAll(m.dir("ccy-proj")); err != nil {
 		t.Fatal(err)
 	}
-	m.r.Lookup = hot.Lookup{Teamchat: func(string, string) (hot.TeamchatSeats, bool, error) {
+	m.r.Lookup = hot.Lookup{Teamchat: func(string, string, string) (hot.TeamchatSeats, bool, error) {
 		return nil, false, errors.New("HOME is not set")
 	}}
 	if got := m.run("alpha", "--yes"); got != term.ExitFailure {

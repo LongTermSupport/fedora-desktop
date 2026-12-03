@@ -12,6 +12,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -158,7 +159,7 @@ func TestVerbsHotSeatsOpensTheSessionInTheCheckoutsStore(t *testing.T) {
 	if err := WriteDesired(w.store, gen1); err != nil {
 		t.Fatal(err)
 	}
-	seats, found, err := w.verbs.HotSeats(w.checkout, "s1")
+	seats, found, err := w.verbs.HotSeats(w.checkout, "s1", seatchoice.KindPodman)
 	if err != nil || !found || seats.Desired().Generation != 1 {
 		t.Fatalf("got %v %v", found, err)
 	}
@@ -166,7 +167,7 @@ func TestVerbsHotSeatsOpensTheSessionInTheCheckoutsStore(t *testing.T) {
 		t.Fatalf("release: %v %v, closed %v", released, err, w.holder.closed)
 	}
 	for _, name := range []string{"s2", "not a session"} {
-		if _, found, err := w.verbs.HotSeats(w.checkout, name); err != nil || found {
+		if _, found, err := w.verbs.HotSeats(w.checkout, name, seatchoice.KindPodman); err != nil || found {
 			t.Fatalf("%q: got %v %v", name, found, err)
 		}
 	}
@@ -659,7 +660,7 @@ func TestWriteDesiredFailsWhenTheControlDirectoryCannotBeMade(t *testing.T) {
 func TestVerbsHotSeatsFailsWithNoStateHome(t *testing.T) {
 	w := newVerbs(t)
 	w.verbs.Getenv = func(string) string { return "" }
-	if _, found, err := w.verbs.HotSeats(w.checkout, "s1"); err == nil || found {
+	if _, found, err := w.verbs.HotSeats(w.checkout, "s1", seatchoice.KindPodman); err == nil || found {
 		t.Fatalf("got %v %v", found, err)
 	}
 }

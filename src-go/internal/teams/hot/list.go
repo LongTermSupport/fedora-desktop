@@ -33,7 +33,7 @@ type Session struct {
 	Controllable bool
 	// Unguarded is a session whose seat keeper has stopped (H10): repair starts it again.
 	Unguarded bool
-	// V2 is a session on teamchat (v2) teams: only add and remove are built for one while it
+	// V2 is a session on teamchat (v2) teams: it is changed through its desired.json while it
 	// runs (register R41), and its STATE is read from its keeper's seat reports.
 	V2 bool
 }
@@ -228,9 +228,9 @@ func (x *Hot) ownMembership(runtime, kind, name string, cache listCache) (Runnin
 
 // v2Row is a running teamchat (v2) session's row: its teams, seats and duties from its desired
 // membership, and a STATE from its keeper's report of each seat (HotSeats.Applied), never v1's
-// keeper process. A ccy one is changed by add and remove; a cc one is not changed while it runs.
+// keeper process. A ccy one and a cc one are both changed while they run.
 func v2Row(row Session, checkout string, seats TeamchatSeats) Session {
-	row.Checkout, row.V2, row.Controllable = checkout, true, row.Kind == kindCcy
+	row.Checkout, row.V2, row.Controllable = checkout, true, true
 	var unheld []string
 	var why string
 	var first error
@@ -249,8 +249,6 @@ func v2Row(row Session, checkout string, seats TeamchatSeats) Session {
 		}
 	}
 	switch {
-	case !row.Controllable:
-		row.State = v2CCNotBuilt
 	case first != nil:
 		row.State = "its seats cannot be read: " + first.Error()
 	case len(unheld) > 0:

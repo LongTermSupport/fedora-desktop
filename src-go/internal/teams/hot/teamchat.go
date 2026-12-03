@@ -53,34 +53,33 @@ const (
 	v2ParkNoAdmin = "--park needs teamchat-admin's member verbs, which this build has not wired: remove the seat without --park, then run sudo " + paths.AdminBinaryPath + " member park --team %s --handle <handle>"
 )
 
-// v2CCNotBuilt refuses a cc session on teamchat: it has no v1 membership to find it by, and hot
-// control of one is not built (register R41).
-const v2CCNotBuilt = "a cc session on a teamchat (v2) team is not changed while it runs yet: end it and start it again with cc --teams naming the seats it should have"
-
-// ccOnTeamchat is whether a session with no container and no cc membership is a running cc
-// session launched on teamchat: a cc record, its tmux pane live and a v2 desired membership in
-// its checkout. It only reads; locate refuses such a session by name. A session with no record
-// is not one, and its record is reported where resolve reads it.
-func (x *Hot) ccOnTeamchat(ctx context.Context, session string) (bool, error) {
+// ccOnTeamchat is the tmux pane pid of a session with no container and no cc membership that is a
+// running cc session launched on teamchat: a cc record, its tmux pane live and a v2 desired
+// membership in its checkout (a host seat's, so the seats it changes are host seats). It only
+// reads; 0 is not one. A session with no record is not one, and its record is reported where
+// resolve reads it.
+func (x *Hot) ccOnTeamchat(ctx context.Context, session string) (int, error) {
 	if x.Teamchat == nil {
-		return false, nil
+		return 0, nil
 	}
 	store, err := x.Host.Registry()
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	if rec, recErr := store.Get(session); recErr == nil && rec.Prefix == membership.KindCC {
 		pid, err := x.panePID(ctx, session)
 		if err != nil || pid == 0 {
-			return false, err
+			return 0, err
 		}
-		_, found, err := x.Teamchat(rec.Dir, session)
+		_, found, err := x.Teamchat(rec.Dir, session, membership.KindCC)
 		if err != nil {
-			return false, fmt.Errorf("whether it runs on teamchat (v2) could not be read: %w", err)
+			return 0, fmt.Errorf("whether it runs on teamchat (v2) could not be read: %w", err)
 		}
-		return found, nil
+		if found {
+			return pid, nil
+		}
 	}
-	return false, nil
+	return 0, nil
 }
 
 // changeV2 runs a verb on a v2 session: add, remove, move, role and repair act on its desired.json

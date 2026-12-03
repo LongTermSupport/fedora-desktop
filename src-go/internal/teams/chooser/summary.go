@@ -9,6 +9,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
@@ -49,6 +50,13 @@ type launchTeam struct {
 	team, seat, role string
 	problem          string
 	kind             problemKind
+}
+
+// notInPool is a remembered teamchat seat this checkout's pool does not hold.
+type notInPool struct{ seat, kind string }
+
+func (e notInPool) Error() string {
+	return "seat " + e.seat + " is not a " + e.kind + " seat of this checkout"
 }
 
 type problemKind int
@@ -175,6 +183,9 @@ func parseSeats(list string) ([]launchTeam, string) {
 func (s *summary) run(ctx context.Context) term.ExitCode {
 	for {
 		entries, err := s.c.entries(ctx, s.repo)
+		if err == nil {
+			entries, err = s.c.withTeamchat(s.o.memberType, entries)
+		}
 		if err != nil {
 			return s.c.failed(err)
 		}
@@ -210,11 +221,13 @@ func (s *summary) assess(ctx context.Context, entries []entry) {
 			t.problem, t.kind = shortReason(why), gone
 			continue
 		}
-		taken, role, err := s.c.Probe(ctx, t.team, t.seat, s.o.memberType)
+		taken, role, err := s.probe(ctx, e, t)
 		t.role = role
 		switch {
 		case e.Standing == declare.StandingWiden && !s.scopeDone[t.team]:
 			t.problem, t.kind = t.team+" does not cover "+s.repo, scope
+		case errors.As(err, new(notInPool)):
+			t.problem, t.kind = err.Error(), seatKind
 		case err != nil:
 			t.problem, t.kind = fmt.Sprintf("seat %s could not be checked: %v", t.seat, err), seatKind
 		case taken:
@@ -223,6 +236,24 @@ func (s *summary) assess(ctx context.Context, entries []entry) {
 			t.problem, t.kind = "its role is now "+role+" (was "+s.o.saved[t.team]+")", seatKind
 		}
 	}
+}
+
+// probe asks whether the remembered seat is held and what role its member has: a teamchat team is
+// read from this checkout's pool of the launch's kind (its role is the roster's, which is not
+// read here, so it stays unknown), any other team through the bus probe.
+func (s *summary) probe(ctx context.Context, e entry, t *launchTeam) (bool, string, error) {
+	if e.teamchat == "" {
+		return s.c.Probe(ctx, t.team, t.seat, s.o.memberType)
+	}
+	pool, err := s.c.Teamchat.Pool(t.team, s.o.memberType)
+	if err != nil {
+		return false, "", err
+	}
+	i := slices.IndexFunc(pool, func(p seatchoice.Seat) bool { return p.Name == t.seat })
+	if i < 0 {
+		return false, "", notInPool{seat: t.seat, kind: s.o.memberType}
+	}
+	return pool[i].Held(), "", nil
 }
 
 // shortReason is the first clause of a blocked() message, for a line of the summary.
@@ -342,7 +373,14 @@ func (s *summary) change(ctx context.Context, i int, entries []entry) (term.Exit
 		}
 		s.scopeDone[t.team] = true
 	}
-	ref, code := s.c.Seat(ctx, flow.LaunchTeam(i+1, len(s.o.teams), t.team), t.team, s.o.memberType)
+	head := flow.LaunchTeam(i+1, len(s.o.teams), t.team)
+	var ref string
+	var code term.ExitCode
+	if at := slices.IndexFunc(entries, func(e entry) bool { return e.Team == t.team }); at >= 0 && entries[at].teamchat != "" {
+		ref, code = s.c.teamchatSeat(ctx, head, t.team, s.o.memberType)
+	} else {
+		ref, code = s.c.Seat(ctx, head, t.team, s.o.memberType)
+	}
 	if code != term.ExitOK {
 		return code, true
 	}

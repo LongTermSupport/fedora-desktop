@@ -900,8 +900,7 @@ recorded duty already is, and refuses any other, as it does `add --role=coordina
 offers the same: a v2 team's menu has Add
 a running session to it, and a v2 session's menu has Add to a team, Move, Repair, Remove and
 Remove and park its member (the v2 teams only; no seat or role is asked). A cc session on teamchat
-is not changed while it runs: it is refused by name; end it and start it again with
-`cc --teams` naming its seats.
+is changed the same way while it runs; its seats are host seats.
 Design: Plan 00209 `DESIGN-host-cc-v2.md`.
 
 **A seat of a team whose server is gone for good** (issue #386). Releasing a teamchat seat (a

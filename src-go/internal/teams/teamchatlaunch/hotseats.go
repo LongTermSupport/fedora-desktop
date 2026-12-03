@@ -78,8 +78,9 @@ func OpenHotSeats(parts HotParts, session paths.SessionName) (*HotSeats, bool, e
 
 // HotSeats opens the seats of the running session in checkout, for ccy-teams session add and
 // remove; found is false for a session with no v2 desired membership (a name v2 cannot give a
-// session included).
-func (v *Verbs) HotSeats(checkout, session string) (*HotSeats, bool, error) {
+// session included). kind is the session's seat kind: podman for a ccy session, host for a cc one;
+// any other is refused (ErrKind).
+func (v *Verbs) HotSeats(checkout, session, kind string) (*HotSeats, bool, error) {
 	name, ok := v2Session(session)
 	if !ok {
 		return nil, false, nil
@@ -90,8 +91,7 @@ func (v *Verbs) HotSeats(checkout, session string) (*HotSeats, bool, error) {
 	}
 	cfg := v.config(home, key)
 	parts := HotParts{
-		// A podman seat: a cc session on teamchat is not changed while it runs (hot's v2CCNotBuilt).
-		Launch:   &Launch{Store: store, Checkout: key, Kind: seatchoice.KindPodman, Taker: v.Taker(cfg), Status: v.Status, Life: v.Life, NowMS: v.NowMS},
+		Launch:   &Launch{Store: store, Checkout: key, Kind: kind, Taker: v.Taker(cfg), Status: v.Status, Life: v.Life, NowMS: v.NowMS},
 		Sessions: cfg.Sessions,
 		Holder:   func() (Holder, error) { return v.Holder(cfg) },
 		Keeper:   seat.KeeperOf,

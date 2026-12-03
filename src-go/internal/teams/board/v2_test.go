@@ -23,6 +23,7 @@ func withV2Team(t *testing.T, h rig) {
 	h.WriteV2Status(t, teamtest.V2Team, true, teamtest.V2Member(v2Box, status.KindLXC, true), teamtest.V2Member(v2Host, "ccy", false))
 	h.WriteV2Lxc(t, teamtest.V2Team, teamtest.V2Seat(t, "box", "agent", "/srv/proj", 1, v2Box, lxcstate.StatusJoined, ""))
 	h.On("systemctl is-active teamchat-server@"+teamtest.V2Team+".service", "active\n", 0)
+	lxcLive(h, "box\n", "box\n")
 }
 
 // TC15: a v2 team is on the board, apart from the v1 teams: its row from its status record, its
@@ -65,6 +66,7 @@ func TestAV2TeamsExpiredRecordIsSaid(t *testing.T) {
 	h.WriteV2Status(t, teamtest.V2Team, false, teamtest.V2Member(v2Box, status.KindLXC, false))
 	h.WriteV2Lxc(t, teamtest.V2Team, teamtest.V2Seat(t, "box", "agent", "/srv/proj", 1, v2Box, lxcstate.StatusOffline, "offline: container stopped"))
 	h.On("systemctl is-active teamchat-server@"+teamtest.V2Team+".service", "inactive\n", 3)
+	lxcLive(h, "box\n", "box\n")
 	rows := collectRows(t, h)
 	var team Row
 	for _, r := range rows {

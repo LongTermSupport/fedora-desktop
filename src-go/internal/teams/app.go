@@ -222,8 +222,8 @@ func Wire(h *host.Host) *App {
 	}
 	pick.Teamchat = sys.Live
 	launch := newLaunch(h, membershipInit, sys)
-	session.Teamchat = func(checkout, name string) (hot.TeamchatSeats, bool, error) {
-		seats, found, err := launch.HotSeats(checkout, name)
+	session.Teamchat = func(checkout, name, kind string) (hot.TeamchatSeats, bool, error) {
+		seats, found, err := launch.HotSeats(checkout, name, hot.MemberType(kind))
 		if err != nil || !found {
 			return nil, false, err
 		}

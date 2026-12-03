@@ -69,7 +69,7 @@ func (s lookupTeams) Of(session string) ([]TeamRole, error) {
 // (teamchatlaunch.Verbs.HotSeats over the owner's seat store), which the lookup reads a v2
 // session by. The picker only reads them; the take and release parts are wired as ccy-teams
 // wires them, so nothing is left nil.
-func teamchatSeats(getenv func(string) string, stderr io.Writer) func(checkout, session string) (hot.TeamchatSeats, bool, error) {
+func teamchatSeats(getenv func(string) string, stderr io.Writer) func(checkout, session, kind string) (hot.TeamchatSeats, bool, error) {
 	verbs := &teamchatlaunch.Verbs{
 		Getenv: getenv, Stderr: stderr,
 		Taker: func(cfg seat.Config) teamchatlaunch.Taker {
@@ -83,8 +83,8 @@ func teamchatSeats(getenv func(string) string, stderr io.Writer) func(checkout, 
 			return store, nil
 		},
 	}
-	return func(checkout, session string) (hot.TeamchatSeats, bool, error) {
-		seats, found, err := verbs.HotSeats(checkout, session)
+	return func(checkout, session, kind string) (hot.TeamchatSeats, bool, error) {
+		seats, found, err := verbs.HotSeats(checkout, session, hot.MemberType(kind))
 		if err != nil || !found {
 			return nil, false, err
 		}

@@ -53,9 +53,11 @@ type Snapshot struct {
 	// V2SeatsOnly names a v2 team known only from this machine's session records (no status
 	// directory here: its homeserver is on another machine); it is in V2Teams too.
 	V2SeatsOnly map[string]bool
-	Port        map[string]string
-	URL         map[string]string
-	Server      map[string]string
+	// lxcLive is the host's containers, read once for the pass when a v2 LXC member first asks.
+	lxcLive lxcLiveRead
+	Port    map[string]string
+	URL     map[string]string
+	Server  map[string]string
 	// Description is what each declared team is for; empty for a team that has none.
 	Description map[string]string
 	// DescriptionState says a team's description cannot be shown (vaulted, invalid).
@@ -366,4 +368,11 @@ func (s *Snapshot) addListedRows(team string, roster agentbus.Roster, shown map[
 			})
 		}
 	}
+}
+
+// lxcLiveRead is one pass's read of the host's LXC containers.
+type lxcLiveRead struct {
+	asked            bool
+	running, stopped []string
+	err              error
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcstate"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
@@ -18,6 +19,8 @@ import (
 
 // The words of a v2 team's rows (SPEC-team-close TC15).
 const (
+	wordStopped    = "offline: its container is stopped"
+	wordNoBox      = "offline: its container is not on this host"
 	wordV2         = "teamchat (v2)"
 	wordV2Shadowed = "also a teamchat (v2) team of this name, which ccy-teams cannot show beside it (ccy-teams system refuses the name)"
 	wordV2Unlisted = "the v2 teams could not be listed"
@@ -137,6 +140,7 @@ func (c *Collector) addV2Rows(ctx context.Context, s *Snapshot, team string) {
 	holders := c.v2Holders(s, id)
 	for _, m := range view.Record.Members {
 		row := v2MemberRow(team, m, lxc)
+		c.liveLXC(ctx, s, &row, lxc)
 		if held := holders[m.Handle]; len(held) > 0 && row.Kind != KindLxc {
 			s.showHolder(&row, held)
 		}
@@ -145,6 +149,47 @@ func (c *Collector) addV2Rows(ctx context.Context, s *Snapshot, team string) {
 	for _, h := range view.Record.Humans {
 		s.Rows = append(s.Rows, v2HumanRow(team, h))
 	}
+}
+
+// liveLXC puts an LXC member's container, read now, over the status record's reading of its
+// session (Plan 00209 Task 7.4): a container that is stopped, or not on this host, is offline
+// whatever the last health check recorded. A running container leaves the record's words, which
+// say what the session was doing. The read is root's without a prompt: when sudo wants a
+// password, or lxc cannot be asked, the record stands and the row says the container was not read.
+func (c *Collector) liveLXC(ctx context.Context, s *Snapshot, row *Row, lxc lxcstate.Record) {
+	if row.Kind != KindLxc || c.LXCContainers == nil {
+		return
+	}
+	e, ok := lxc.ByHandle(row.Handle)
+	if !ok {
+		return
+	}
+	live := s.lxcLive
+	if !live.asked {
+		live.asked = true
+		live.running, live.stopped, live.err = c.LXCContainers(ctx)
+		if live.err != nil && !errors.Is(live.err, sudo.ErrNeedsPassword) {
+			c.Term.PrintError(live.err.Error())
+		}
+		s.lxcLive = live
+	}
+	box := e.Container.String()
+	switch {
+	case live.err != nil && errors.Is(live.err, sudo.ErrNeedsPassword):
+		row.Where += " (container state not read: sudo wants a password; this is the last health check's reading)"
+	case live.err != nil:
+		row.Where += " (container state not read: " + live.err.Error() + "; this is the last health check's reading)"
+	case slices.Contains(live.stopped, box):
+		row.State, row.Where = stoppedState(row.State, wordStopped), "container "+box+" is stopped (read now)"
+	case !slices.Contains(live.running, box):
+		row.State, row.Where = stoppedState(row.State, wordNoBox), "container "+box+" is not on this host (read now)"
+	}
+}
+
+// stoppedState is the state with its health-check reading of the session replaced by the live one.
+func stoppedState(state, live string) string {
+	base, _, _ := strings.Cut(state, ", ")
+	return base + ", " + live
 }
 
 // v2HumanRow is a v2 team's human, from the status record: its state in the roster and the sessions

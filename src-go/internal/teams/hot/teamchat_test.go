@@ -155,7 +155,7 @@ func newV2Rig(t *testing.T) (*rig, *fakeV2) {
 			Farewell: []state.Farewell{}, Inbound: state.InboundAccept,
 		},
 	}
-	r.x.Teamchat = func(checkout, name string) (TeamchatSeats, bool, error) {
+	r.x.Teamchat = func(checkout, name, _ string) (TeamchatSeats, bool, error) {
 		if checkout != r.Checkout() || name != session {
 			t.Errorf("opened %s in %s", name, checkout)
 		}
@@ -307,7 +307,7 @@ func TestEveryVerbOnAV2SessionActsOrRefusesByName(t *testing.T) {
 func TestAV2SessionsDesiredIsReadUnderItsChangeLock(t *testing.T) {
 	r, v2 := newV2Rig(t)
 	open := r.x.Teamchat
-	r.x.Teamchat = func(checkout, name string) (TeamchatSeats, bool, error) {
+	r.x.Teamchat = func(checkout, name, kind string) (TeamchatSeats, bool, error) {
 		path, err := changePath(r.runtime, session)
 		if err != nil {
 			t.Fatal(err)
@@ -320,7 +320,7 @@ func TestAV2SessionsDesiredIsReadUnderItsChangeLock(t *testing.T) {
 		if relErr := l.release(); relErr != nil {
 			t.Error(relErr)
 		}
-		return open(checkout, name)
+		return open(checkout, name, kind)
 	}
 	if code := r.run(t, "add", session, "beta", "--yes"); code != term.ExitOK || !slices.Equal(v2.calls, []string{"join 2@beta"}) {
 		t.Fatalf("exit %d, calls %v:\n%s", code, v2.calls, r.ErrOut.String())
@@ -391,32 +391,14 @@ func TestAV2PutBackOfASeatTheStoreDoesNotHoldSaysSo(t *testing.T) {
 	}
 }
 
-// Review 5: a running cc session launched on teamchat (no v1 membership, a v2 desired.json) is
-// refused naming teamchat, never as v1's "not running" or "launched without the kit".
-func TestACCSessionOnTeamchatIsRefusedByName(t *testing.T) {
+// A cc session with no v1 membership and no v2 desired.json either is refused as not running a
+// container, as before.
+func TestACCSessionWithNoMembershipOnEitherBusIsRefused(t *testing.T) {
 	r := newCCRig(t, membership.Seat{Team: "alpha", Seat: "1"})
 	if err := os.RemoveAll(r.dir()); err != nil {
 		t.Fatal(err)
 	}
-	v2 := &fakeV2{t: t}
-	r.x.Teamchat = func(checkout, name string) (TeamchatSeats, bool, error) {
-		if checkout != r.Checkout() || name != ccSession {
-			t.Errorf("opened %s in %s", name, checkout)
-		}
-		return v2, true, nil
-	}
-	for _, verb := range [][]string{{"add", ccSession, "beta", "--yes"}, {"remove", ccSession, "alpha", "--yes"}} {
-		code := r.run(t, verb...)
-		out := r.ErrOut.String()
-		if code != exitConfig || !strings.Contains(out, "teamchat") || strings.Contains(out, "bus kit") || strings.Contains(out, "no running container") {
-			t.Fatalf("%v: exit %d:\n%s", verb, code, out)
-		}
-		if len(v2.calls) != 0 {
-			t.Fatalf("calls %v", v2.calls)
-		}
-	}
-	// A cc session with no v2 desired.json either is refused as before.
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
 	if code := r.run(t, "add", ccSession, "beta", "--yes"); code != exitConfig || !strings.Contains(r.ErrOut.String(), "no running container") {
 		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
 	}
@@ -426,7 +408,7 @@ func TestACCSessionOnTeamchatIsRefusedByName(t *testing.T) {
 // refused as a configuration (78), naming both, as a session with neither is.
 func TestASessionWhoseV2DesiredCannotBeReadIsRefusedAsConfig(t *testing.T) {
 	r, v2 := newV2Rig(t)
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) {
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
 		return nil, false, errors.New("the state home: HOME is not set")
 	}
 	if code := r.run(t, "add", session, "beta", "--yes"); code != exitConfig || len(v2.calls) != 0 {
@@ -438,7 +420,7 @@ func TestASessionWhoseV2DesiredCannotBeReadIsRefusedAsConfig(t *testing.T) {
 // A session with neither a v1 membership nor a v2 desired.json is refused as before.
 func TestASessionWithNoMembershipOfEitherBusIsRefusedAsBefore(t *testing.T) {
 	r, v2 := newV2Rig(t)
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
 	if code := r.run(t, "add", session, "beta", "--yes"); code != exitConfig || len(v2.calls) != 0 {
 		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
 	}
@@ -487,7 +469,7 @@ func TestAV2ChangesWhoseRecordCannotBeWrittenStopFirst(t *testing.T) {
 	for _, args := range [][]string{{"add", session, "beta", "--yes"}, {"remove", session, "alpha", "--yes"}} {
 		r, v2 := newV2Rig(t)
 		v2.onCall = func(string) { t.Errorf("%v: the seat store was asked after the record failed", args) }
-		r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) {
+		r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
 			r.breakRecords(t)
 			return v2, true, nil
 		}
@@ -565,7 +547,7 @@ func TestAV2AddWhoseKeeperCheckFailsIsPutBackNamingIt(t *testing.T) {
 func TestTheCCOnTeamchatProbe(t *testing.T) {
 	r, v2 := newV2Rig(t)
 	r.m.container = ""
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) {
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
 		t.Error("a ccy session's record was taken for a cc one")
 		return v2, true, nil
 	}
@@ -578,7 +560,7 @@ func TestTheCCOnTeamchatProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	cc.m.pane = 0
-	cc.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) {
+	cc.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
 		t.Error("a cc session with no pane was asked of teamchat")
 		return v2, true, nil
 	}
@@ -590,7 +572,7 @@ func TestTheCCOnTeamchatProbe(t *testing.T) {
 	if err := os.RemoveAll(cc.dir()); err != nil {
 		t.Fatal(err)
 	}
-	cc.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) {
+	cc.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
 		return nil, false, errors.New("the seat store: permission denied")
 	}
 	if code := cc.run(t, "add", ccSession, "beta", "--yes"); code != exitConfig {
@@ -771,5 +753,47 @@ func TestAV2RepairOfASessionWithNoSeatsSaysThereAreNoneToCheck(t *testing.T) {
 	out := r.ErrOut.String()
 	if !strings.Contains(out, "no seats to check") || strings.Contains(out, "every seat") {
 		t.Fatalf("stderr:\n%s", out)
+	}
+}
+
+// Plan 00282 Task 2.8 (Port 21): a running cc session on a v2 team is changed while it runs, as a
+// ccy one is: found by its pane and its desired.json (no v1 membership), its seats opened as
+// host seats (the kind the lookup passes), the add and the remove the v2 ones.
+func TestACCSessionOnTeamchatIsAddedAndRemovedWhileItRuns(t *testing.T) {
+	r := newCCRig(t, membership.Seat{Team: "alpha", Seat: "1"})
+	if err := os.RemoveAll(r.dir()); err != nil {
+		t.Fatal(err)
+	}
+	r.labelled("")
+	v2 := &fakeV2{
+		t: t, applied: true, pool: map[string][2]string{"beta": {"2", "proj.2+local.host"}},
+		desired: state.Desired{
+			Generation: 1, Seats: []state.DesiredSeat{{Team: mustTeam(t, "alpha"), Seat: "1"}},
+			Farewell: []state.Farewell{}, Inbound: state.InboundAccept,
+		},
+	}
+	var kinds []string
+	r.x.Teamchat = func(checkout, name, kind string) (TeamchatSeats, bool, error) {
+		kinds = append(kinds, kind)
+		if checkout != r.Checkout() || name != ccSession {
+			t.Errorf("opened %s in %s", name, checkout)
+		}
+		return v2, true, nil
+	}
+	if code := r.run(t, "add", ccSession, "beta", "--yes"); code != term.ExitOK {
+		t.Fatalf("add: exit %d:\n%s", code, r.ErrOut.String())
+	}
+	wantLines(t, r.ErrOut.String(), "Done. The session joined beta as proj.2+local.host; its homeserver answered. Nothing restarted.")
+	if code := r.run(t, "remove", ccSession, "alpha", "--yes"); code != term.ExitOK {
+		t.Fatalf("remove: exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if !slices.Equal(v2.calls, []string{"join 2@beta", "leave alpha"}) {
+		t.Fatalf("calls %v", v2.calls)
+	}
+	if len(kinds) == 0 || slices.ContainsFunc(kinds, func(k string) bool { return k != membership.KindCC }) {
+		t.Fatalf("the opener was asked for kinds %v, want only %q", kinds, membership.KindCC)
+	}
+	if strings.Contains(r.ErrOut.String(), "not changed while it runs") {
+		t.Fatalf("a cc session on teamchat was refused:\n%s", r.ErrOut.String())
 	}
 }

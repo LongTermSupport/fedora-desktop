@@ -324,9 +324,28 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   H-C5 and H-C15; build `teamchat-admin status` and `check` (Plan 00246 Task 8.10 keeps
   `declare check`).
   - Acceptance: a backup restores on a host; `status` prints the record; `check` reports drift.
-- [ ] ⬜ **Task 2.8** \[Port 21, 22, 23\]: hot changes to a running host `cc` session; the launch
+- [x] ✅ **Task 2.8** \[Port 21, 22, 23\]: hot changes to a running host `cc` session; the launch
   summary's team rows for v2; the board's offline state read live (Plan 00209 Task 7.4).
   - Acceptance: none of the three answers "not built" or shows the last record for a live state.
+  - Finding: of `ccy-teams session` add, move, remove, role and repair, a ccy session on v2 was
+    already covered (Task 2.2); the only "not built" left was `v2CCNotBuilt`, for a cc session.
+  - Built (a) (`teams/hot`, `teamchatlaunch`): a running cc session with a v2 desired.json is
+    found by its tmux pane and no longer refused; the lookup's `Teamchat` opener takes the
+    session's kind, and `HotSeats` opens host seats for cc (podman for ccy); `session list` shows
+    it controllable with its state from the keeper's report. The coordinator verbs stay the named
+    refusal (D4). Proven by fakes.
+  - Built (b) (`teams/chooser`): the launch summary reads a remembered seat of a teamchat team
+    from this checkout's pool of the launch's kind (held, or no longer a seat here, or pool
+    unreadable: each marks the row), never from agent-bus; changing the row asks the teamchat seat
+    question. A teamchat row's role stays "role unknown" (the duty is the roster's, not read
+    here), so no role-changed mark for v2.
+  - Built (c) (`teams/board`): an LXC member's container is read now (`sudo -n lxc-ls`, once a
+    pass, through `lxcfreeze.Lister`): stopped or absent reads `offline` over the record's
+    "on the bus"; running keeps the record's words; sudo wanting a password leaves the record
+    and says the container was not read. A ccy seat's stopped session already read live from
+    the seat lock (`showHolder`). `lxcfreeze` keeps `sudo.ErrNeedsPassword` through a failed list.
+  - Proven by fakes only: a real host cc session's hot add (host seat take, keeper following a
+    new generation) and a real `lxc-ls`; the old "refused by name" test is replaced.
 - [x] ✅ **Task 2.9** \[Port 26, 27, 28, 29\]: the seat take-over pointer to `history`; the member
   skill's line protocol, "pings first", report duty and house style; one docs page on joining a
   docker or VM member; `gh` check in `lxc apply` if v2 LXC seats push with `gh`.

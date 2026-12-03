@@ -38,7 +38,7 @@ type Running struct {
 type Lookup struct {
 	// Teamchat opens a session's v2 seats in its checkout, found false for none; nil finds v1
 	// sessions only.
-	Teamchat func(checkout, session string) (TeamchatSeats, bool, error)
+	Teamchat func(checkout, session, kind string) (TeamchatSeats, bool, error)
 }
 
 // Lookup is the lookup over this command's teamchat opener.
@@ -69,7 +69,7 @@ func (l Lookup) Running(runtime, kind string, rec registry.Record) (Running, err
 	if l.Teamchat == nil {
 		return run, nil
 	}
-	seats, found, err := l.Teamchat(rec.Dir, rec.Name)
+	seats, found, err := l.Teamchat(rec.Dir, rec.Name, kind)
 	if err != nil {
 		run.Bus = BusV2
 		return run, err
