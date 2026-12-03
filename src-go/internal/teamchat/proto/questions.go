@@ -33,8 +33,9 @@ var questionPrefixRe = regexp.MustCompile(`^[Qq]([1-9][0-9]{0,5})[ :.]`)
 // IndexedQuestion is one counted question: its post, its form, and what its thread holds so
 // far. Latest is the newest event in its thread (the question itself while the thread is
 // empty), which a thread post's fallback reply names (A 10.3); Attached counts the human
-// posts attached to it, and Unanswered holds the ids of those after the last agent post in its
-// thread (P58), oldest first, the 16 oldest, UnansweredMore counting the rest. Hash is the
+// posts attached to it, and Unanswered holds the ids of those no agent post in its thread has
+// answered by replying to it or to a later one (P58, issue #506), oldest first, the 16 oldest,
+// UnansweredMore counting the rest. Hash is the
 // SHA-256 of the `Question:` section, white space collapsed, never its text. A question no
 // event holds, whose number a redacted event held (QX7), has no id, text or hash and is closed.
 // Provisional is the coordinator's own question placed before its echo is folded (QX3); it is
@@ -78,7 +79,7 @@ func (q IndexedQuestion) State() string {
 	return QuestionOpen
 }
 
-// UnansweredCount is the human posts after the coordinator's last post in the thread.
+// UnansweredCount is the human posts attached to the question that no agent post answered.
 func (q IndexedQuestion) UnansweredCount() int64 { return int64(len(q.Unanswered)) + q.UnansweredMore }
 
 // Redacted is whether an admin's redaction holds this number: no event, no text.

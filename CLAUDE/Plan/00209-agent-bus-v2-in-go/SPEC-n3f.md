@@ -534,7 +534,8 @@ admin redaction makes it rebuilt (QX7).
     10.4 rule 2 attaches a reply to a human post only when it is in a thread, so the kind is
     kept; the stored state refuses any other `t`, and `t` 1 with `q` 0). Agent thread posts and
     held slots are in `agent_posts`, each `{"id","q"}`: the question of the thread (an agent's
-    thread post resets its unanswered count and may close it, A 10.4), or 0 for a slot (QX7);
+    thread post answers its unanswered posts up to the one it replies to and may close it,
+    A 10.4, P58), or 0 for a slot (QX7);
     no kind is needed, since `q` tells them apart. Each list evicts its own oldest entry past its
     cap, in stream order, so agent posts never push a human post out. An event id is in at most
     one list (the fold looks in both before it applies an event, and the stored state refuses an

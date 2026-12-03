@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.612 — container 2.84.612
+
+- A human's answer to a question is never hidden from `teamchat questions`' unanswered posts by
+  an agent post that could not have read it. An agent post in a question's thread now answers
+  only the post it replies to and those before it: a thread opener queued while the human
+  answered, or any post sent late, leaves the answer unanswered and does not mark the question
+  waiting. The coordinator's own posts not yet echoed follow the same rule.
+- `teamchat questions --digest` never links a question's root: a waiting question whose thread
+  holds no post yet (asked before 3.124.610, or whose opener was refused) gets its quiet opener
+  first, with its own `sent` record, and its line links to that opener.
+
 ## 3.124.611 — container 2.84.611
 
 - Review fixes to 3.124.610 below: a refused thread opener no longer fails `ask-human`, whose

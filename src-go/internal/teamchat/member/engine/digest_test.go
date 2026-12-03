@@ -20,17 +20,20 @@ import (
 // thread, splits into numbered parts between lines and never cuts one, and refuses before
 // posting anything a digest the hour's report allowance cannot hold.
 
-// qLink is the matrix.to permalink of question event n in the questions room of team ops.
+// qLink is the matrix.to permalink of event n in the questions room of team ops.
 func qLink(ops paths.TeamID, n int) string {
 	return "https://matrix.to/#/" + qRoom + "/" + evID(n) + "?via=" + paths.ServerName(ops)
 }
 
-// waitingQuestions folds k questions of agent 1, each waiting on the humans, the oldest first.
+// waitingQuestions folds k questions of agent 1, each waiting on the humans, the oldest first,
+// each with its thread's opener folded: question i is event qOwnEv+100*i, its opener the next.
 func waitingQuestions(t *testing.T, w *world, f *fakeTeam, ops paths.TeamID, k int) {
 	t.Helper()
 	now := w.clk.WallMS()
 	for i := range k {
-		countQuestion(t, f, ops, evID(qOwnEv+100*i), agent(ops, 1), now-int64(k-i)*60_000)
+		ts := now - int64(k-i)*60_000
+		countQuestion(t, f, ops, evID(qOwnEv+100*i), agent(ops, 1), ts)
+		threadFold(t, f, ops, proto.ThreadPost{N: int64(i + 1), Text: openerText(int64(i + 1)), Note: true}, evID(qOwnEv+100*i+1), ts)
 	}
 }
 
@@ -59,8 +62,8 @@ func TestDigestLinksEachWaitingQuestionToItsThread(t *testing.T) {
 	lines := strings.Split(body, "\n")
 	want := []string{
 		"**Waiting on you: 2 questions**",
-		"❓ Q1 (2m): Which licence for the docs? [open thread](<" + qLink(ops, qOwnEv) + ">)",
-		"❓ Q2 (1m): Which licence for the docs? [open thread](<" + qLink(ops, qOwnEv+100) + ">)",
+		"❓ Q1 (2m): Which licence for the docs? [open thread](<" + qLink(ops, qOwnEv+1) + ">)",
+		"❓ Q2 (1m): Which licence for the docs? [open thread](<" + qLink(ops, qOwnEv+101) + ">)",
 		digestAsk,
 	}
 	if !slices.Equal(lines, want) {
@@ -74,20 +77,19 @@ func TestDigestLinksEachWaitingQuestionToItsThread(t *testing.T) {
 }
 
 // A link to a question's root opens the message, not its thread, in a client that opens a thread
-// only for a post inside it (Lightning, issue #506): a question whose thread holds a post is
-// linked to its thread's latest post; one whose thread is empty still to its root.
-func TestDigestLinksIntoTheThreadOnceItHoldsAPost(t *testing.T) {
+// only for a post inside it (Lightning, issue #506): each line links to its thread's latest post.
+func TestDigestLinksIntoTheThreadsLatestPost(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
 	f := w.coordinating(ops)
 	waitingQuestions(t, w, f, ops, 2)
-	threadFold(t, f, ops, 1, evID(qOwnEv+1), w.clk.WallMS())
+	threadFold(t, f, ops, proto.ThreadPost{N: 1, Text: "Still need this."}, evID(qOwnEv+2), w.clk.WallMS())
 	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
 	if d.d.Error != nil {
 		t.Fatalf("--digest = %v", d.d.Error)
 	}
 	lines := strings.Split(sentContent(t, f, 0).Body, "\n")
-	want := map[string]string{"❓ Q1 ": qLink(ops, qOwnEv+1), "❓ Q2 ": qLink(ops, qOwnEv+100)}
+	want := map[string]string{"❓ Q1 ": qLink(ops, qOwnEv+2), "❓ Q2 ": qLink(ops, qOwnEv+101)}
 	for prefix, link := range want {
 		i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, prefix) })
 		if i < 0 || !strings.HasSuffix(lines[i], "(<"+link+">)") {
@@ -96,12 +98,43 @@ func TestDigestLinksIntoTheThreadOnceItHoldsAPost(t *testing.T) {
 	}
 }
 
-// threadFold folds a waiting post of agent 1 in Q<n>'s thread as event id, posted at ts.
-func threadFold(t *testing.T, f *fakeTeam, ops paths.TeamID, n int64, id string, ts int64) {
+// The digest never links a question's root (the owner's report on issue #506): a waiting
+// question whose thread holds no post (asked before ask-human posted openers) gets its quiet
+// opener first, with its own sent record, and its line links to that opener.
+func TestDigestOpensAnEmptyThreadAndLinksItsOpener(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	f := w.coordinating(ops)
+	waitingQuestions(t, w, f, ops, 1)
+	countQuestion(t, f, ops, evID(qOwnEv+100), agent(ops, 1), w.clk.WallMS()-30_000)
+	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
+	if d.d.Error != nil || d.out.kinds() != "sent,sent" {
+		t.Fatalf("--digest = %v, records %s", d.d.Error, d.out.kinds())
+	}
+	sent := recordsOf[records.Sent](d)
+	opener := sentContent(t, f, 0)
+	if sent[0].ID == nil || opener.Rel.RelType != "m.thread" || opener.Rel.EventID != evID(qOwnEv+100) || opener.MsgType != proto.MsgNotice || len(opener.mentioned()) != 0 {
+		t.Fatalf("the first send = %+v (record %+v), want Q2's quiet opener", opener, sent[0])
+	}
+	lines := strings.Split(sentContent(t, f, 1).Body, "\n")
+	want := map[string]string{"❓ Q1 ": qLink(ops, qOwnEv+1), "❓ Q2 ": "https://matrix.to/#/" + qRoom + "/" + *sent[0].ID + "?via=" + paths.ServerName(ops)}
+	for prefix, link := range want {
+		i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, prefix) })
+		if i < 0 || !strings.HasSuffix(lines[i], "(<"+link+">)") {
+			t.Errorf("the digest = %q, want the line %q... linking %s", lines, prefix, link)
+		}
+	}
+	if strings.Contains(sentContent(t, f, 1).Body, evID(qOwnEv+100)+"?") {
+		t.Errorf("the digest links Q2's root: %q", lines)
+	}
+}
+
+// threadFold folds agent 1's post p in its question's thread as event id, posted at ts.
+func threadFold(t *testing.T, f *fakeTeam, ops paths.TeamID, p proto.ThreadPost, id string, ts int64) {
 	t.Helper()
 	f.q.mu.Lock()
 	defer f.q.mu.Unlock()
-	out, err := proto.Composer{Server: paths.ServerName(ops), Self: agent(ops, 1), Roster: coordinatorRoster(ops), Questions: f.q.idx}.Thread(proto.ThreadPost{N: n, Text: "Still need this."})
+	out, err := proto.Composer{Server: paths.ServerName(ops), Self: agent(ops, 1), Roster: coordinatorRoster(ops), Questions: f.q.idx}.Thread(p)
 	check(t, err)
 	dc, reason := proto.DecodeContent(out.Content, proto.QuestionKeys)
 	if reason != "" {
@@ -124,7 +157,7 @@ func TestDigestLinksEachLineInTheHTML(t *testing.T) {
 		t.Fatalf("--digest = %v", d.d.Error)
 	}
 	html := sentContent(t, f, 0).Formatted
-	for _, n := range []int{qOwnEv, qOwnEv + 100} {
+	for _, n := range []int{qOwnEv + 1, qOwnEv + 101} {
 		if a := `<a href="` + qLink(ops, n) + `">open thread</a>`; !strings.Contains(html, a) {
 			t.Errorf("the HTML has no %s\n in %q", a, html)
 		}
@@ -132,7 +165,7 @@ func TestDigestLinksEachLineInTheHTML(t *testing.T) {
 	if got := strings.Count(html, "matrix.to"); got != 2 {
 		t.Errorf("matrix.to is in the HTML %d times, want once per line, inside its href: %q", got, html)
 	}
-	if strings.Contains(html, ">"+qLink(ops, qOwnEv)) || strings.Contains(html, ">"+qRoom) {
+	if strings.Contains(html, ">"+qLink(ops, qOwnEv+1)) || strings.Contains(html, ">"+qRoom) {
 		t.Errorf("the HTML shows a link's ids as text: %q", html)
 	}
 }
@@ -148,7 +181,7 @@ func TestDigestLineOfAQuestionNotPostedYet(t *testing.T) {
 	r.Rooms.Questions = ""
 	st := sendTeam{id: ops, roster: r, self: agent(ops, 1), anchors: proto.Anchors{Server: paths.ServerName(ops)}}
 	f.q.mu.Lock()
-	lines := digestLines(st, f.q.idx, w.clk.WallMS())
+	lines := digestLines(st, f.q.idx, nil, w.clk.WallMS())
 	f.q.mu.Unlock()
 	if len(lines) != 1 || lines[0].text != "❓ Q1 (1m): Which licence for the docs? (not posted yet)" {
 		t.Errorf("the line of a question with no thread = %+v", lines)
@@ -246,7 +279,7 @@ func TestDigestPostsNumberedPartsNeverCut(t *testing.T) {
 		t.Fatalf("%d lines across the parts, want %d", len(got), k)
 	}
 	for i, l := range got {
-		if !strings.HasPrefix(l, "❓ "+proto.QuestionName(i+1)+" (") || !strings.HasSuffix(l, " [open thread](<"+qLink(ops, qOwnEv+100*i)+">)") {
+		if !strings.HasPrefix(l, "❓ "+proto.QuestionName(i+1)+" (") || !strings.HasSuffix(l, " [open thread](<"+qLink(ops, qOwnEv+100*i+1)+">)") {
 			t.Errorf("line %d = %q", i+1, l)
 		}
 	}

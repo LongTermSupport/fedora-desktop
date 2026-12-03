@@ -1,6 +1,7 @@
 package proto
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -213,9 +214,14 @@ func TestQuestionIndexAttachment(t *testing.T) {
 	if q := r.question(2); q.Attached != 3 || q.UnansweredCount() != 3 {
 		t.Errorf("Q2 = %+v", q)
 	}
+	// A thread post replying to h answers h alone: k and m were attached after it (issue #506).
 	r.post(qid('q'), coordID, 5000, threadPost(1, q1, qid('h'), false))
-	if q := r.question(1); q.UnansweredCount() != 0 || q.Attached != 3 || q.Latest != qid('q') {
+	if q := r.question(1); !slices.Equal(q.Unanswered, []string{qid('k'), qid('m')}) || q.Attached != 3 || q.Latest != qid('q') {
 		t.Errorf("Q1 after the coordinator's post = %+v", q)
+	}
+	r.post(qid('s'), coordID, 4000, threadPost(1, q1, qid('m'), false))
+	if q := r.question(1); q.UnansweredCount() != 0 {
+		t.Errorf("Q1 after a reply to its newest post = %+v", q)
 	}
 }
 

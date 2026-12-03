@@ -26,7 +26,7 @@ func (e PostEntry) eventID() string { return e.ID }
 // AgentPost is one agent event the index has folded by event ID (QX6's second list, OW5 (b)):
 // an agent's thread post in question Q, which A 10.4 rule 2 attaches a reply to, or, with Q 0,
 // a redacted event whose number a question may have held (a slot). Each is remembered so that
-// the event fed again applies once: a thread post resets its question's unanswered count and
+// the event fed again applies once: a thread post answers its question's unanswered posts up to its reply and
 // may close it, and a slot widens Next().
 type AgentPost struct {
 	ID string `json:"id"`
@@ -245,9 +245,9 @@ func (x *QuestionIndex) trim(closed bool, limit int) {
 }
 
 // threadPost is an agent's post in a counted question's thread: it is the thread's latest,
-// leaves no human post unanswered, and may close the question. A reply with no `n` (to an
-// unattached human post) marks that post replied to, and a post rooted elsewhere changes
-// nothing.
+// answers the human posts up to the one it replies to (answerThrough), may mark the question
+// waiting once none is left unanswered, and may close it. A reply with no `n` (to an unattached
+// human post) marks that post replied to, and a post rooted elsewhere changes nothing.
 func (x *QuestionIndex) threadPost(v Verdict) foldResult {
 	t := v.Content.Thread
 	if t.N == 0 {
@@ -267,8 +267,9 @@ func (x *QuestionIndex) threadPost(v Verdict) foldResult {
 		return notCounted
 	}
 	x.agents.add(AgentPost{ID: v.Event.ID, Q: t.N})
-	q.Latest, q.Unanswered, q.UnansweredMore = v.Event.ID, []string{}, 0
-	if t.Wait {
+	q.Latest = v.Event.ID
+	x.answerThrough(q, v.Content.Relation.InReplyTo)
+	if t.Wait && q.UnansweredCount() == 0 {
 		q.WaitingMs = v.Event.OriginTs
 	}
 	if t.Close && !q.Closed {
@@ -276,6 +277,50 @@ func (x *QuestionIndex) threadPost(v Verdict) foldResult {
 		x.trim(true, MaxClosedQuestions)
 	}
 	return counted
+}
+
+// answerThrough takes off q's unanswered list the human posts an agent post replying to id has
+// answered: id itself and every one before it (issue #506). An agent post answers only what it
+// replies to, so one composed before a human post (the opener queued while the human answered,
+// any post sent late) answers none of the posts after its target, and a reply to the question
+// or to an agent post answers none at all: a human's post is never hidden by a post that could
+// not have read it. Unanswered posts are always the newest attached ones, so what is left is
+// the posts attached after id; past the 16 listed, the posts ring gives them in stream order.
+func (x *QuestionIndex) answerThrough(q *IndexedQuestion, id string) {
+	i := slices.Index(q.Unanswered, id)
+	switch {
+	case i >= 0 && q.UnansweredMore == 0:
+		q.Unanswered = slices.Clone(q.Unanswered[i+1:])
+		return
+	case q.UnansweredMore == 0:
+		return
+	}
+	later, ok := x.attachedAfter(q, id, i >= 0)
+	if !ok {
+		return
+	}
+	kept := min(len(later), MaxUnanswered)
+	q.Unanswered, q.UnansweredMore = later[:kept], int64(len(later)-kept)
+}
+
+// attachedAfter is, in stream order, the human posts attached to q after id, when id is an
+// unanswered post of q: listed, or attached after the last listed one (one the more count
+// holds). False when it is neither (answered already, or no longer in the posts ring).
+func (x *QuestionIndex) attachedAfter(q *IndexedQuestion, id string, listed bool) ([]string, bool) {
+	last := q.Unanswered[len(q.Unanswered)-1]
+	later := []string{}
+	lastSeen, found := false, false
+	for _, e := range x.posts.entries() {
+		if e.Q != q.N {
+			continue
+		}
+		if found {
+			later = append(later, e.ID)
+		}
+		lastSeen = lastSeen || e.ID == last
+		found = found || e.ID == id && (listed || lastSeen)
+	}
+	return later, found
 }
 
 // linkBack is the link-back (A 10.3): a top-level reply to a human post attached to its

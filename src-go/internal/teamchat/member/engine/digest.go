@@ -8,6 +8,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
@@ -45,7 +46,11 @@ func (e *Engine) digest(ctx context.Context, flag *paths.TeamID, out RecordWrite
 	if err != nil {
 		return doneOf(err)
 	}
-	lines := digestLines(st, view.Index, e.cfg.Clock.WallMS())
+	openers, d := e.openEmptyThreads(ctx, st, view.Index, out)
+	if d.Error != nil {
+		return d
+	}
+	lines := digestLines(st, view.Index, openers, e.cfg.Clock.WallMS())
 	if len(lines) == 0 {
 		return writeRecords(out)
 	}
@@ -135,6 +140,34 @@ func digestRefusal(st sendTeam, n int64, check wholeCheck, now int64) error {
 		exits.Team(st.id), exits.Count(n), exits.Count(b.Held(l, now)), exits.Count((wait+999)/1000))
 }
 
+// openEmptyThreads posts, before the digest, the opener of each waiting question whose thread
+// holds no post yet (one asked before ask-human posted openers, or whose opener was refused), so
+// that every line links to a post inside its thread (issue #506). Each opener answers its own
+// sent record. It gives each opened question's opener id, nil for one queued.
+func (e *Engine) openEmptyThreads(ctx context.Context, st sendTeam, x *proto.QuestionIndex, out RecordWriter) (map[int64]*string, wire.Done) {
+	openers := map[int64]*string{}
+	if st.roster.Rooms.Questions == "" {
+		return openers, wire.Done{}
+	}
+	for _, n := range waitingNumbers(x) {
+		q, ok := x.Question(n)
+		if !ok || q.EventID == "" || threadTarget(q) != q.EventID {
+			continue
+		}
+		s, _, err := e.qpost(ctx, st, state.SendThread, false, func(c proto.Composer, _ team.QuestionsView) (proto.Outgoing, error) {
+			return c.Thread(proto.ThreadPost{N: n, Text: openerText(n), Note: true})
+		})
+		if err != nil {
+			return nil, doneOf(err)
+		}
+		if err := out.Record(sentRecord(st.id, s)); err != nil {
+			return nil, internal(err)
+		}
+		openers[n] = s.id
+	}
+	return openers, wire.Done{}
+}
+
 // digestLine is one waiting question's line of the digest, without its newline.
 type digestLine struct {
 	n    int64
@@ -142,9 +175,11 @@ type digestLine struct {
 }
 
 // digestLines are the digest's lines, one per question waiting on the humans, the longest
-// waiting first: its name, its age, the seats it is for, its headline and the permalink to its
-// thread. Nothing of the question beyond its headline is written.
-func digestLines(st sendTeam, x *proto.QuestionIndex, now int64) []digestLine {
+// waiting first: its name, its age, the seats it is for, its headline and the permalink to a
+// post inside its thread: the opener just posted (openers), else the thread's latest post. A
+// question whose thread holds no post (its opener queued) has no link: a link to its root would
+// show the message, not open the thread. Nothing of the question beyond its headline is written.
+func digestLines(st sendTeam, x *proto.QuestionIndex, openers map[int64]*string, now int64) []digestLine {
 	server := paths.ServerName(st.id)
 	var out []digestLine
 	for _, n := range waitingNumbers(x) {
@@ -157,20 +192,29 @@ func digestLines(st sendTeam, x *proto.QuestionIndex, now int64) []digestLine {
 			line += ", for " + strings.Join(names(st.namer(), q.AskedBy, nil), ", ")
 		}
 		line += "): " + q.Headline
-		if st.roster.Rooms.Questions != "" && q.EventID != "" {
-			line += " [" + digestLinkText + "](<" + matrixLink(st.roster.Rooms.Questions, threadTarget(q), server) + ">)"
-		} else {
+		target := threadTarget(q)
+		if opener, opened := openers[n]; opened {
+			target = ""
+			if opener != nil {
+				target = *opener
+			}
+		}
+		switch {
+		case st.roster.Rooms.Questions == "" || q.EventID == "":
 			line += " (not posted yet)"
+		case target == q.EventID || target == "":
+			line += " (its thread opens shortly; run the digest again)"
+		default:
+			line += " [" + digestLinkText + "](<" + matrixLink(st.roster.Rooms.Questions, target, server) + ">)"
 		}
 		out = append(out, digestLine{n: n, text: line})
 	}
 	return out
 }
 
-// threadTarget is the event a digest line links to: the latest post in q's thread, else (an
-// empty thread) its root. Lightning opens the thread view only for a link to a post inside a
-// thread; a link to the root scrolls to the message (issue #506). Every question ask-human
-// posts gets a first thread post, so the root is linked only for an older or queued question.
+// threadTarget is the latest post in q's thread, else (an empty thread) its root. Lightning
+// opens the thread view only for a link to a post inside a thread; a link to the root scrolls to
+// the message (issue #506), so the digest never links a root (openEmptyThreads, digestLines).
 func threadTarget(q proto.IndexedQuestion) string {
 	if q.Latest != "" {
 		return q.Latest
