@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress: Tasks 1.3a and 2.1 are done and Task 1.3 is built; the laptop's Phase 1 evidence is in, less what its session refused. Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire; its live trip is owed on the laptop) are built; the laptop's Phase 1 evidence is in, less what its session refused. Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -100,7 +100,7 @@ another batch; this plan decides at the end whether it stays.
   `agent-bus-lightning watch` (`internal/lightning/watch`, W1-W13; L17), the user service
   `agent-bus-lightning-watch`, run by the play only while a team has the key true.
 
-- [ ] ⬜ **Task 1.8**: The owner's Q20 follow-up, 26 Nov 11:08Z (verbatim): "if we set a memory
+- [ ] 🔄 **Task 1.8**: The owner's Q20 follow-up, 26 Nov 11:08Z (verbatim): "if we set a memory
   limit, can we have something that kills and dumps loads of useful info when it hits the
   limit? so we by definition catch it and get all the details when we need it?". A memory
   tripwire that captures everything before it kills. It extends Task 1.7's watch, which
@@ -137,6 +137,34 @@ another batch; this plan decides at the end whether it stays.
     coredump entry. Go, test first, in `internal/lightning/watch`.
   - **Order:** after batch 23 lands, in the batch with 00266's C.2 (batch 24). Its plain memory
     cap is pulled forward as Task 1.9.
+  - **Built** (`watch` W14-W21, `lightning` L20; `element.py` checks the key): the per-team key
+    `lightning_tripwire: {trip, max}` (whole M or G, max at least 1G above trip, only with
+    `lightning_diagnostics: true`; the play refuses a max above `agent_bus_lightning_memory_max`).
+    `apply` writes it in bytes to `lightning-tripwire.conf` in the instance's folder; the watch
+    sets `MemoryMax=max` and `MemoryHigh` halfway from trip to max on the instance's own
+    `app-flatpak-<id>-<n>.scope` (`systemctl --user set-property --runtime`, read back from the
+    cgroup, set again whenever it differs, as after a reload). It trips when the scope's
+    unreclaimable memory (`memory.stat` anon plus shmem) reaches the line, so page cache never
+    trips it; MemoryHigh above the line slows the runaway while it is caught.
+    The capture folder holds the parts listed above, `summary.txt`, `slow-lines.txt` (the
+    `SLOW` sync trace lines of the log's last 1 MiB; Lightning has no read-receipt trace,
+    RESEARCH.md 7.1, so none is captured), `end.txt` and `coredump.txt` (coredumpctl's entry
+    and whether `<id>.Debug` is installed). The signals go through a pidfd checked against the
+    start time; the grace is 15 s, the core-dump wait 600 s. Defaults recorded, not
+    hard-coded: **3G trip, 4G max** in `localhost.yml.dist` (normal 0.41-0.65 GB, busy-day peak
+    2.2 GB, 1 GB of margin under the 5G cap). Deployed by the queued
+    `play-agent-bus-element.yml --tags agent-bus-lightning` entry once the key is set.
+  - **Owed on the laptop** (not proven here): a live trip on a stand-in or a real instance,
+    showing the folder and `coredumpctl` entry; that `set-property --runtime` overrides the
+    Task 1.9 prefix drop-in on a running scope; that systemd-coredump keeps a Flatpak
+    process's core; whether the debug extension is installed (recorded by the first trip).
+  - **Known limit:** removing the key (or turning diagnostics off) leaves a running instance's
+    MemoryHigh and MemoryMax in place until that instance is closed; reopen it after the change.
+    A process that survives SIGKILL makes the watch exit and, restarted, trip it again.
+  - **Owner questions:** the trip and max for each team (3G and 4G suggested); the teamchat
+    notice is still not built, for Task 1.9's reason (the desktop user holds no bus identity),
+    so the notice is the desktop notification only, and a teamchat one needs the owner's
+    choice of identity.
 
 - [x] ✅ **Task 1.9**: A plain memory cap now (5 GB), ahead of 1.8's capture. **Accepted on the
   laptop, 26 Nov** (reported by the coordinating team's host seat, from its own report; not

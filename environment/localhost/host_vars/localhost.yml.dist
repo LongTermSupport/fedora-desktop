@@ -278,6 +278,19 @@ passwordless_sudo_for_unattended_deploys: false
 #     client: lightning
 #     lightning_diagnostics: true
 #
+# A memory tripwire on a traced team's instance (Plan 00268 Task 1.8): the watch above sets
+# the instance scope's MemoryHigh to trip and MemoryMax to max; when the instance reaches trip
+# it captures its memory map counts, open files, threads, cgroup and log tail into
+# <team>/cache/lightning-tripwire-<time>-<pid>/, then stops that one instance (SIGABRT, so
+# systemd-coredump keeps a core; SIGKILL if that does not end it) and raises a desktop
+# notification. Whole numbers of M or G; max at least 1G above trip and at most
+# agent_bus_lightning_memory_max. 3G and 4G suit the evidence (normal instances 0.4-0.65 GB,
+# busy days up to 2.2 GB); only with lightning_diagnostics: true.
+#     lightning_diagnostics: true
+#     lightning_tripwire:
+#       trip: 3G
+#       max: 4G
+#
 # A lightning team's look from another lightning team (Plan 00276): a new team's Lightning
 # settings are seeded with the appearance of the named team's (theme, fonts, scale, layout, pane
 # widths, timeline style, the spaces rail, the composer's Enter key; never its account,

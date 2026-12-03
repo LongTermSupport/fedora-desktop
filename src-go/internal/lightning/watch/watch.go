@@ -6,10 +6,14 @@
 // until systemd-oomd killed it. This watchdog, outside the process, records what such a thread
 // is doing while it is still doing it.
 //
-// It only reads Lightning: /proc, and the diagnostic log's modification time. It never opens the
-// log or any other file of the instance, never signals or kills the process, and installs
+// It only reads Lightning: /proc, and the diagnostic log's modification time. It installs
 // nothing. Its one write is its record beside the log. The backtrace tool attaches with ptrace,
 // which pauses the process while it reads the stacks; the instance is already lost by then.
+//
+// The memory tripwire (Plan 00268 Task 1.8, W14-W21) is the one exception, and only for a team
+// whose key armed it: it sets the instance's scope's limits, and when the trip line is crossed it
+// reads the instance's memory, open files, cgroup and the end of its log into a capture folder
+// beside the log, then stops that one process, so a runaway is caught with its details.
 //
 // Expectations (each has a test whose name starts with its number):
 //
@@ -36,13 +40,48 @@
 //	W9 A process whose /proc files vanish between reads has ended and is skipped.
 //	W10 A process already named in the record (its pid and start time) is not recorded again
 //	   after the watchdog restarts.
-//	W11 Lightning's log is never written, and its cache folder gains only the record (and its
-//	   one rolled copy, W7).
+//	W11 Lightning's log is never written, and read only for a tripwire's capture (W17); its
+//	   cache folder gains only the record (and its one rolled copy, W7) and capture folders.
 //	W12 The record names kernel.yama.ptrace_scope, or that the kernel has no Yama: above 0, a
 //	   backtrace tool the watchdog starts may not attach to Lightning, and the record says why.
 //	W13 A /proc file is read only when it is a regular file; anything else there is an error
 //	   naming it (a named pipe would block the read for ever). A /proc or task entry that is not
-//	   a directory is no process or thread, and is skipped.
+//	   a directory is no process or thread, and is skipped. The same holds for /sys/fs/cgroup.
+//	W14 A team's tripwire is TripwireName in its instance's folder (<Instances>/<team>/), which
+//	   agent-bus-lightning apply writes from the team's lightning_tripwire key: exactly a trip=
+//	   and a max= line in bytes, max MinMargin or more above trip. A malformed file, or a link or
+//	   anything else there, is an error. With no file the instance has no tripwire, and nothing
+//	   of W15-W21 happens.
+//	W15 An instance with a tripwire must be in its own scope, app-flatpak-<AppID>-<n>.scope by
+//	   its /proc cgroup line; any other is an error and nothing is set. Each look, when the
+//	   scope's memory.max is not the limit or memory.high not Tripwire.High (halfway from the
+//	   line to the limit), systemd sets MemoryHigh and MemoryMax on it (until the user manager
+//	   stops), a line on Err names it, and the cgroup is read back: limits that still differ
+//	   are an error. A cgroup file that cannot be read is an error, never a process that ended.
+//	W16 It trips when the scope's unreclaimable memory (memory.stat anon plus shmem; there is no
+//	   swap) reaches the trip line. Page cache, and the high events of the kernel freeing it,
+//	   never trip it. Below, nothing else happens.
+//	W17 On a trip, before any signal, a new folder lightning-tripwire-<UTC time>-<pid> (0700)
+//	   beside the log holds, each file 0600 and never written through a link: summary.txt, the
+//	   process's status and smaps_rollup, maps-counts.txt (all, memfd and QtQml mappings),
+//	   fds.txt (each descriptor and what it is), threads.txt (as W1), cgroup.txt (memory.current,
+//	   .high, .max, .events, .stat), log-tail.txt (the log's last LogTail bytes from a line's
+//	   start) and slow-lines.txt (its SLOW lines, the sync trace). A part that cannot be read
+//	   says so in its file, the stop still happens, and the failure is the look's error after it.
+//	W18 Then the stop of that one process, by its pid and start time (a reused pid is never
+//	   signalled): SIGABRT, so systemd-coredump keeps a core; while the kernel dumps it
+//	   (CoreDumping 1) the wait goes on up to dumpSteps pauses; a process that neither ends nor
+//	   starts dumping within graceSteps pauses gets SIGKILL, and one still there killSteps pauses
+//	   after it is an error. Never SIGTERM (a spinning event loop ignores it), never flatpak
+//	   kill (it would stop every team's instance). end.txt says how it ended.
+//	W19 After a SIGABRT end, coredump.txt holds coredumpctl's entry for the pid since the trip
+//	   (an older core of a reused pid is never taken), each ask bounded alone, asked each pause
+//	   until it lists it (at most coredumpSteps times, else its last answer and "no entry"), and
+//	   whether Lightning's debug extension <AppID>.Debug is installed (flatpak info), which
+//	   decides whether the core's backtrace has symbols.
+//	W20 A line on Err names the folder, and a critical desktop notification (notify-send) names
+//	   the team, how it ended and the folder.
+//	W21 A process trips once: after its trip it is not looked at again.
 package watch
 
 import (
@@ -102,6 +141,17 @@ type Watcher struct {
 	// LogName is the diagnostic log's file name in an instance's cache folder.
 	LogName string
 
+	// The tripwire's world (W14-W21). Cgroup is /sys/fs/cgroup.
+	Cgroup fs.FS
+	// AppID is Lightning's Flatpak app id: an instance's own scope is app-flatpak-<AppID>-<n>.scope.
+	AppID string
+	// Units sets a scope's MemoryHigh and MemoryMax (internal/systemd).
+	Units ScopeMemory
+	// Signal sends a signal to one run of a program: Pidfd on the real system.
+	Signal Signaller
+	// Pause is one PauseStep: PauseWait on the real clock.
+	Pause func() <-chan time.Time
+
 	seen map[process]*instance
 }
 
@@ -113,6 +163,7 @@ type instance struct {
 	logTime  time.Time // the log's modification time when last read
 	baseline int       // RSS in KiB when the log last moved
 	recorded bool
+	tripped  bool // its tripwire was crossed (W21)
 }
 
 // Tick looks at every process once, at now.
@@ -180,6 +231,18 @@ func (w *Watcher) look(ctx context.Context, pid string, now time.Time) (process,
 	}
 	if !info.ModTime().Equal(in.logTime) {
 		in.logTime, in.baseline = info.ModTime(), rss
+	}
+	if in.tripped {
+		return p, nil
+	}
+	tw, armed, err := w.tripwireOf(logPath)
+	if err != nil {
+		return p, err
+	}
+	if armed {
+		if err := w.tripwire(ctx, p, in, logPath, tw, now); err != nil || in.tripped {
+			return p, err
+		}
 	}
 	silent := now.Sub(info.ModTime())
 	if in.recorded || silent < Silence || rss-in.baseline < GrowthKiB {
@@ -293,14 +356,7 @@ func (w *Watcher) stat(file string) (statFields, error) {
 // blocks until something writes to it. /proc's own files are regular, so the check refuses only
 // what a real /proc never holds.
 func (w *Watcher) readProc(name string) ([]byte, error) {
-	info, err := fs.Stat(w.Proc, name)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("reading /proc/%s: not a regular file", name)
-	}
-	return fs.ReadFile(w.Proc, name)
+	return readRegular(w.Proc, name, "/proc/")
 }
 
 // gone is whether err is a process (or thread) that ended between two reads.

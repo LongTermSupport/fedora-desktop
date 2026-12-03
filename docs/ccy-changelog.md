@@ -17,10 +17,23 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.440 — container 2.84.440
+## 3.124.492 — container 2.84.492
 
 - teamchat in the image builds every text of `member reissue` from one home, which a verb's help
   now names too (Plan 00269 decision 4.1-a); the words a person reads are unchanged.
+
+## 3.124.491 — container 2.84.491
+
+- `helpers/agent_bus/element.py`, baked into the image, checks a team's `lightning_tripwire`
+  after its `lightning_look_from`, as agent-bus-lightning does (Plan 00268 Task 1.8). The image
+  never runs that check: no change in what the image does.
+
+## 3.124.490 — container 2.84.490
+
+- `internal/systemd`, which the image's Go commands are built with, gains
+  `SetUserScopeMemory` (`systemctl --user set-property --runtime`) for the Lightning memory
+  tripwire on the desktop (Plan 00268 Task 1.8). Nothing in the image calls it: no change in
+  what the image does.
 
 ## 3.124.402 — container 2.84.402
 
