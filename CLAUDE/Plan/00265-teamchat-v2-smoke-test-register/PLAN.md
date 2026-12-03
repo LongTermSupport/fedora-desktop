@@ -164,7 +164,9 @@ it names its owning plan. Detail and the cited code are in each register entry.
     and re-scanned, 1 Dec. Owed: the host run queued with R79, and the owner's call on one
     journal entry and the history the re-scan found (R84).
 12. R75: `ccy-teams seats forget` and the own-homeserver rule; the owner's Q17 names the teams.
-13. R90 residue (#444): a host seat's conversation is found.
+13. R90 residue (#444): a host seat's conversation is found. Built on ci/265-medium: a host
+    session's end records its seats as cc ones, and `SeatRan` reads them from the host's Claude
+    home. Left: plain `cc --teams` resuming that conversation by itself.
 14. R89 residue: why the session records were missing.
 15. R25: a seat on the fallback image says so. Built on v2-smoke (ccy 3.124.255): a team seat's
     diagnostic first prompt tells it to tell its coordinator before taking work; live check owed.

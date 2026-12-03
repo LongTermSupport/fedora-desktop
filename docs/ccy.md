@@ -1351,7 +1351,10 @@ by `ccy --teams <team>` or a bare `--teams` that was never used starts fresh by 
 record needs `--rebind`; claude's `-c`/`--continue` is refused (it would resume the checkout's
 newest conversation, maybe another seat's), naming the plain form. A bare
 `ccy --resume --teams <team>` is Claude Code's picker, as before. See
-[ccy-changelog.md](ccy-changelog.md) 3.124.45.
+[ccy-changelog.md](ccy-changelog.md) 3.124.45. A host `cc --teams` session's end records its
+seats too, as host ones whose transcript is in the host's Claude home, so the seat rows, the pick
+and `ccy-sessions restore` show when a host seat last ran and its first prompt; `cc` itself does
+not yet resume that conversation by itself (issue 444).
 
 The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is
 tested against it). The rules that hold every ccy run to the whole set:

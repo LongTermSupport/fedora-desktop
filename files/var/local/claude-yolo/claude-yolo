@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.402"  # Container 2.84.402: teamchat's Plan 00267 residuals (recv keeps to an item's slot, a partial write keeps its items' slots, recorded receipts keyed by event) and their review; see docs/ccy-changelog.md
+CCY_VERSION="3.124.450"  # Container 2.84.402: a host cc seat's conversation is recorded at its end and found by the seat rows, the pick and the restore (issue 444); see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the

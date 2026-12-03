@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
@@ -360,15 +361,15 @@ func TestWaysOnNamesTheRepairAndFresh(t *testing.T) {
 func TestSeatLastRanIsTheRecordWhileItsTranscriptIsHere(t *testing.T) {
 	w := newWorld(t)
 	seat := membership.Seat{Team: "alpha", Seat: "1"}
-	if ms, err := SeatLastRan(w.checkout, seat); err != nil || ms != 0 {
+	if ms, err := SeatLastRan(w.checkout, seat, w.where()); err != nil || ms != 0 {
 		t.Fatalf("no record: %d %v", ms, err)
 	}
 	w.record("1@alpha", id, SourceLaunch)
-	if ms, err := SeatLastRan(w.checkout, seat); err != nil || ms != 0 {
+	if ms, err := SeatLastRan(w.checkout, seat, w.where()); err != nil || ms != 0 {
 		t.Fatalf("a record whose transcript is gone: %d %v", ms, err)
 	}
 	w.transcriptFor(id)
-	if ms, err := SeatLastRan(w.checkout, seat); err != nil || ms != recordMS {
+	if ms, err := SeatLastRan(w.checkout, seat, w.where()); err != nil || ms != recordMS {
 		t.Fatalf("a record with its transcript: %d %v, want %d", ms, err, recordMS)
 	}
 }
@@ -378,18 +379,84 @@ func TestSeatLastRanIsTheRecordWhileItsTranscriptIsHere(t *testing.T) {
 func TestSeatRanIsTheRecordItsTimeAndItsFirstPrompt(t *testing.T) {
 	w := newWorld(t)
 	seat := membership.Seat{Team: "alpha", Seat: "1"}
-	if ran, err := SeatRan(w.checkout, seat); err != nil || ran != (Ran{}) {
+	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != (Ran{}) {
 		t.Fatalf("no record: %+v %v", ran, err)
 	}
 	w.record("1@alpha", id, SourceLaunch)
-	if ran, err := SeatRan(w.checkout, seat); err != nil || ran != (Ran{Recorded: true}) {
+	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != (Ran{Recorded: true}) {
 		t.Fatalf("a record whose transcript is gone: %+v %v", ran, err)
 	}
 	write(t, filepath.Join(w.checkout, ".claude/ccy/projects/-workspace", id+".jsonl"),
 		`{"type":"user","message":{"role":"user","content":"Fix the restore"}}`+"\n")
 	want := Ran{Recorded: true, MS: recordMS, Prompt: "Fix the restore"}
-	if ran, err := SeatRan(w.checkout, seat); err != nil || ran != want {
+	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != want {
 		t.Fatalf("a record with its transcript: %+v %v, want %+v", ran, err, want)
+	}
+}
+
+// hostSession plants a host cc teamchat session named session, run in dir, holding seat: its
+// desired membership, its link's conversation record and that conversation's transcript where
+// host Claude Code writes it (the world's Claude home), and none in ccy's transcript directory.
+func (w *world) hostSession(session, dir, sessionID, seat string) {
+	w.t.Helper()
+	w.v2Session(session, sessionID, 1791000000000, seat)
+	if err := os.Remove(filepath.Join(w.checkout, ".claude/ccy/projects/-workspace", sessionID+".jsonl")); err != nil {
+		w.t.Fatal(err)
+	}
+	write(w.t, w.transcriptOf(registry.Record{Prefix: membership.KindCC, Dir: dir}, sessionID),
+		`{"type":"user","message":{"role":"user","content":"Watch the host"}}`+"\n")
+}
+
+// Issue 444 (Plan 00265 R90): a host cc seat's conversation is found where host Claude Code
+// keeps it. The session's end records the seat as a cc one, run in its working directory, and
+// SeatRan reads that conversation from the host's Claude home, not ccy's transcript directory.
+func TestAHostSeatsConversationIsFoundInTheHostsClaudeHome(t *testing.T) {
+	w := newWorld(t)
+	dir := filepath.Join(w.checkout, "sub")
+	w.hostSession("cc-proj", dir, id, "h1@alpha")
+	got, err := SyncHostSession(w.checkout, dir, "cc-proj", w.where(), recordMS)
+	if err != nil || got.ID != id || got.List != "h1@alpha" {
+		t.Fatalf("SyncHostSession = %+v, %v; want %s for h1@alpha", got, err, id)
+	}
+	want := Ran{Recorded: true, MS: recordMS, Prompt: "Watch the host"}
+	if ran, err := SeatRan(w.checkout, membership.Seat{Team: "alpha", Seat: "h1"}, w.where()); err != nil || ran != want {
+		t.Fatalf("SeatRan = %+v, %v; want %+v", ran, err, want)
+	}
+}
+
+// A ccy seat's record is written as before, with no kind and no directory, so a reader built
+// before host records existed still reads it.
+func TestACcySeatRecordCarriesNoKind(t *testing.T) {
+	w := newWorld(t)
+	w.record("1@alpha", id, SourceLaunch)
+	data, err := os.ReadFile(SeatRecordPath(w.checkout, membership.Seat{Seat: "1", Team: "alpha"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"kind"`) || strings.Contains(string(data), `"dir"`) {
+		t.Fatalf("a ccy record names a kind or a directory: %s", data)
+	}
+}
+
+// A record a container could plant in the checkout is refused unless its kind is cc with an
+// absolute, clean directory, or no kind with no directory.
+func TestASeatRecordWithAWrongKindOrDirectoryIsRefused(t *testing.T) {
+	seat := membership.Seat{Team: "alpha", Seat: "1"}
+	for name, fields := range map[string]string{
+		"an unknown kind":          `"kind":"lxc","dir":"/srv/x"`,
+		"cc with no directory":     `"kind":"cc"`,
+		"cc with a relative one":   `"kind":"cc","dir":"srv/x"`,
+		"cc with an unclean one":   `"kind":"cc","dir":"/srv/../x"`,
+		"a directory with no kind": `"dir":"/srv/x"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			write(t, SeatRecordPath(w.checkout, seat),
+				`{"v":1,"seat":"1","team":"alpha","session_id":"`+id+`","source":"exit","written_ms":1,`+fields+"}\n")
+			if _, err := SeatRan(w.checkout, seat, w.where()); err == nil {
+				t.Fatal("SeatRan read the record, want a refusal")
+			}
+		})
 	}
 }
 

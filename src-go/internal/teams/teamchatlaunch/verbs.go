@@ -73,6 +73,9 @@ type Verbs struct {
 	// SyncSeats carries the conversation a session ended in into its seats' records
 	// (conversation.SyncSession, issue 417), before its own state goes.
 	SyncSeats func(checkout, session string) (conversation.Synced, error)
+	// SyncHostSeats is SyncSeats for a host cc session run in dir (conversation.SyncHostSession,
+	// issue 444).
+	SyncHostSeats func(checkout, dir, session string) (conversation.Synced, error)
 	// CC is what host cc's launch reads and starts (cc-run); Foreground runs its teamchat
 	// session as a child.
 	CC         CC

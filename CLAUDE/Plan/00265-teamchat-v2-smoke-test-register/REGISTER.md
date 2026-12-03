@@ -2266,9 +2266,27 @@ before the move to v2. Filled in as causes are found.
     and its conversation's first prompt.
 - **Severity:** high (an owner rule; today's restore asks for exactly what it forbids).
   **Issue:** TBF. **State:** fixed (PLAN Task 4.2 ✅). Asking for a seat's own model in words
-  is not built (`seats model` takes a seat, for scripts). A host seat's conversation always
-  reads as never run, because `conversation.SeatRan` looks only in ccy's transcript directory:
-  #444, not fixed here.
+  is not built (`seats model` takes a seat, for scripts).
+- **#444, a host seat's conversation (built on ci/265-medium, 3 Dec):** checked in code, a host
+  seat had no seat record at all: only a ccy launch and a ccy session's end wrote one, so a host
+  seat read as never run on the rows, the pick and the restore's seat pass skipped it silently
+  (not `Recorded`). And `SeatRan` looked only in ccy's transcript directory.
+  - A host `cc --teams` session's end (`internal cc-run`, whatever ended it) now carries the
+    conversation it ended in into its seats' records (`conversation.SyncHostSession`), each
+    marked `"kind":"cc"` with the directory claude ran in. `SeatRan` reads a cc record's
+    transcript from the host's Claude home for that directory. A ccy record is written as
+    before (no kind), so an older reader still reads it; a planted record with another kind, or
+    a relative or unclean directory, is refused.
+  - Tests: `TestAHostSeatsConversationIsFoundInTheHostsClaudeHome` (red first with the kind
+    ignored: `Recorded:true MS:0`, the issue's symptom), the ccy and refusal rows, and
+    `TestCCRunOnTeamchatRecordsTheHostSeatsConversationFirst`.
+  - Sweep of the class (a transcript path from a fixed kind, not the seat's): the other
+    `transcript.Dir(membership.KindCcy, ...)` call, `TranscriptOf`, serves `ccy` launches and
+    `seats conversation --set` only, so stays ccy by design. No detector: a rule could only flag
+    a constant kind, and every remaining constant is correct by design.
+  - Not built: plain `cc --teams` resuming the seat's recorded conversation by itself (ccy's
+    `seat-resume`), which R90's rule asks of `cc` too. Its restore record still resumes it after
+    a reboot.
 
 ## R91: an update leaves a host cc seat unstartable, with no migration
 

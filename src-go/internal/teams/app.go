@@ -225,7 +225,7 @@ func Wire(h *host.Host) *App {
 		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams, Answers: sys.Answers,
 		Pool: sys.PoolState, Reattach: chooser.TmuxReattach(h.Tmux, h.Getenv),
 		LastRan: func(checkout, team, seat string) (int64, string, error) {
-			ran, err := conversation.SeatRan(checkout, membership.Seat{Team: team, Seat: seat})
+			ran, err := conversation.SeatRan(checkout, membership.Seat{Team: team, Seat: seat}, conversation.Here(h.Getenv))
 			return ran.MS, ran.Prompt, err
 		},
 		NewSeat: adder.NewSeat(sys.Getwd, func(msg string) { h.Print(h.Stderr, msg+"\n") }),
@@ -638,6 +638,9 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 		},
 		SyncSeats: func(checkout, session string) (conversation.Synced, error) {
 			return conversation.SyncSession(checkout, session, conversation.Here(h.Getenv), nowMS())
+		},
+		SyncHostSeats: func(checkout, dir, session string) (conversation.Synced, error) {
+			return conversation.SyncHostSession(checkout, dir, session, conversation.Here(h.Getenv), nowMS())
 		},
 		CC: teamchatlaunch.HostCC, Foreground: execx.OS{},
 	}

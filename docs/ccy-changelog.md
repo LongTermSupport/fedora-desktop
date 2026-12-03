@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.450 — container 2.84.402
+
+- A host `cc --teams` session's end records the conversation it ended in for its seats
+  (issue 444), as a host record naming the directory claude ran in, in the checkout's
+  `.claude/ccy/seat-conversations/`. The seat rows, `ccy --teams`' pick and
+  `ccy-sessions restore`'s seat pass read that transcript from the host's Claude home, so a host
+  seat shows when it last ran and its first prompt instead of never having run. A ccy seat's
+  record is unchanged. Going back below 3.124.450 makes a checkout holding a host record refuse
+  that seat's record until it is rewritten.
+  `cc` does not yet resume the recorded conversation by itself.
+
 ## 3.124.402 — container 2.84.402
 
 - teamchat in the image fixes the review of 3.124.401: the part of a refused batch that was

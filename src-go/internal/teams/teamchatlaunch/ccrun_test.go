@@ -1,6 +1,7 @@
 package teamchatlaunch
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
@@ -118,6 +120,39 @@ func TestCCRunOnTeamchatRunsTheSessionAsAChild(t *testing.T) {
 	}
 	if !strings.Contains(TeamchatPrompt, "teamchat") || strings.Contains(TeamchatPrompt, "pingbus") {
 		t.Errorf("prompt %q", TeamchatPrompt)
+	}
+}
+
+// Issue 444: a host session's end, whatever ended it, first carries the conversation it ended in
+// into its seats' records as a cc one, run in cc's working directory, so a host seat's
+// conversation is found later; nothing to carry is said, and a record that cannot be written is a
+// failure that still ends the session.
+func TestCCRunOnTeamchatRecordsTheHostSeatsConversationFirst(t *testing.T) {
+	for name, exit := range map[string]execx.Exit{"a status": {Code: 0}, "a signal": {Code: 129, Received: []os.Signal{syscall.SIGHUP}}} {
+		w := newCC(t)
+		w.pool("repo.1+site.host")
+		w.holder.holdings = []seat.Holding{holding(t, "cc-s1", "repo.1+site.host")}
+		w.fg.exit = exit
+		w.sync = conversation.Synced{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", List: "1@alpha"}
+		w.ccRun("cc-s1", "1@alpha", "false")
+		if !slices.Equal(w.synced, []string{"host cc-s1"}) || len(w.holder.calls) == 0 {
+			t.Fatalf("%s: synced %q, calls %q", name, w.synced, w.holder.calls)
+		}
+		if !strings.Contains(w.err.String(), "the host seats 1@alpha last ran conversation 0f1e2d3c-4b5a-4968-8776-655443322110") {
+			t.Errorf("%s: stderr %q", name, w.err)
+		}
+	}
+	w := newCC(t)
+	w.pool("repo.1+site.host")
+	w.sync = conversation.Synced{List: "1@alpha", Nothing: "no conversation"}
+	if code := w.ccRun("cc-s1", "1@alpha", "false"); code != term.ExitOK || !strings.Contains(w.err.String(), "left as they were: no conversation") {
+		t.Fatalf("nothing to carry: exit %d: %s", code, w.err)
+	}
+	w = newCC(t)
+	w.pool("repo.1+site.host")
+	w.syncErr = errors.New("disk full")
+	if code := w.ccRun("cc-s1", "1@alpha", "false"); code != term.ExitFailure || !slices.Equal(w.forgot, []string{"cc-s1"}) || !strings.Contains(w.err.String(), "disk full") {
+		t.Fatalf("a record not written: exit %d, forgot %q: %s", code, w.forgot, w.err)
 	}
 }
 

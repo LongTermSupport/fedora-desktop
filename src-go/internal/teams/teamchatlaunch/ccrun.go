@@ -303,13 +303,33 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 	if slices.Contains(exit.Received, os.Signal(syscall.SIGHUP)) || slices.Contains(exit.Received, os.Signal(syscall.SIGTERM)) {
 		status = ""
 	}
-	if err := v.ccEnd(ctx, state, key, name, status); err != nil {
+	synced := v.syncHostSeats(l.checkout, name)
+	if err := errors.Join(synced, v.ccEnd(ctx, state, key, name, status)); err != nil {
 		return 0, err
 	}
 	if exit.Code == 0 {
 		return term.ExitOK, nil
 	}
 	return term.FromChild(exit.Code), nil
+}
+
+// syncHostSeats is the end's first step, whatever ended the session (issue 444): the conversation
+// it ended in goes into its seats' records as a host one, run in cc's working directory, while its
+// own state still names them, so the seat rows, the pick and the restore find it. Nothing to carry
+// is said; a record that cannot be written is an error, and the session is still ended.
+func (v *Verbs) syncHostSeats(checkout string, session paths.SessionName) error {
+	dir, err := v.Getwd()
+	if err != nil {
+		return fmt.Errorf("the working directory, so the seats' conversation records of session %s are left as they were: %w", session, err)
+	}
+	got, err := v.SyncHostSeats(checkout, dir, session.String())
+	switch {
+	case err != nil:
+		return fmt.Errorf("the seats' conversation records of session %s: %w", session, err)
+	case got.Nothing != "":
+		return v.note(fmt.Sprintf("ccy-teams: the seats' conversation records of session %s are left as they were: %s.", session, got.Nothing))
+	}
+	return v.note(fmt.Sprintf("ccy-teams: the host seats %s last ran conversation %s.", got.List, got.ID))
 }
 
 // modelEnv is the host session's environment: ANTHROPIC_MODEL for the seats' model (register

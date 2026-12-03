@@ -65,6 +65,19 @@ type seatRecord struct {
 	SessionID string `json:"session_id"`
 	Source    string `json:"source"`
 	WrittenMS int64  `json:"written_ms"`
+	// Kind is membership.KindCC for a host cc seat's conversation, which host Claude Code keeps
+	// under its own home for the directory it ran in (Dir); empty is a ccy seat's, in the
+	// checkout's ccy transcript directory, written as before so older readers still read it.
+	Kind string `json:"kind,omitempty"`
+	Dir  string `json:"dir,omitempty"`
+}
+
+// where is the record's conversation transcript directory (issue 444).
+func (r seatRecord) where(checkout, claudeHome string) (string, error) {
+	if r.Kind == membership.KindCC {
+		return transcript.Dir(membership.KindCC, r.Dir, claudeHome)
+	}
+	return transcript.Dir(membership.KindCcy, checkout, "")
 }
 
 // SeatRecordPath is where checkout keeps the record of s.
@@ -107,12 +120,12 @@ func RecordSeats(checkout, list, id, source string, nowMS int64) error {
 	if err != nil {
 		return fmt.Errorf("the seat records of %s: %w", checkout, err)
 	}
-	return errors.Join(recordSeatsIn(root, checkout, seats, id, source, nowMS), root.Close())
+	return errors.Join(recordSeatsIn(root, checkout, seats, seatRecord{V: 1, SessionID: id, Source: source, WrittenMS: nowMS}), root.Close())
 }
 
-// recordSeatsIn writes each seat's record under the checkout's seat-record lock, every path
-// resolved inside root.
-func recordSeatsIn(root *os.Root, checkout string, seats []membership.Seat, id, source string, nowMS int64) error {
+// recordSeatsIn writes each seat's record, rec with the seat's own names, under the checkout's
+// seat-record lock, every path resolved inside root.
+func recordSeatsIn(root *os.Root, checkout string, seats []membership.Seat, rec seatRecord) error {
 	if err := root.MkdirAll(seatRecordDir, 0o700); err != nil {
 		return fmt.Errorf("the seat records of %s: %w", checkout, err)
 	}
@@ -122,7 +135,8 @@ func recordSeatsIn(root *os.Root, checkout string, seats []membership.Seat, id, 
 	}
 	return withSeatRecordLock(lock, func() error {
 		for _, s := range seats {
-			data, err := json.Marshal(seatRecord{V: 1, Seat: s.Seat, Team: s.Team, SessionID: id, Source: source, WrittenMS: nowMS})
+			rec.Seat, rec.Team = s.Seat, s.Team
+			data, err := json.Marshal(rec)
 			if err != nil {
 				return fmt.Errorf("the record of seat %s@%s: %w", s.Seat, s.Team, err)
 			}
@@ -266,6 +280,12 @@ func readSeatRecord(checkout string, s membership.Seat) (seatRecord, bool, error
 		return seatRecord{}, false, fmt.Errorf("%s names seat %s@%s", path, r.Seat, r.Team)
 	case !registry.SessionID(r.SessionID):
 		return seatRecord{}, false, fmt.Errorf("%s holds %q, which is not a Claude session id", path, r.SessionID)
+	case r.Kind == "" && r.Dir != "":
+		return seatRecord{}, false, fmt.Errorf("%s names a directory with no kind of session", path)
+	case r.Kind != "" && r.Kind != membership.KindCC:
+		return seatRecord{}, false, fmt.Errorf("%s names kind %q; a seat record's kind is %s or none", path, r.Kind, membership.KindCC)
+	case r.Kind == membership.KindCC && (!filepath.IsAbs(r.Dir) || filepath.Clean(r.Dir) != r.Dir):
+		return seatRecord{}, false, fmt.Errorf("%s names directory %q, which is not an absolute, clean path", path, r.Dir)
 	}
 	return r, true, nil
 }
@@ -384,8 +404,8 @@ func NeverUsed(checkout, list string, where Where) (bool, error) {
 // SeatLastRan is when s last ran in checkout, in Unix milliseconds: its seat record's time, while
 // that conversation's transcript is here. 0 is a seat with no conversation to resume: no record,
 // or one whose transcript is gone. A record that cannot be read is an error.
-func SeatLastRan(checkout string, s membership.Seat) (int64, error) {
-	ran, err := SeatRan(checkout, s)
+func SeatLastRan(checkout string, s membership.Seat, where Where) (int64, error) {
+	ran, err := SeatRan(checkout, s, where)
 	return ran.MS, err
 }
 
@@ -402,14 +422,15 @@ type Ran struct {
 }
 
 // SeatRan is what s ran in checkout (Plan 00265 R89, R90): its record, when its conversation last
-// ran while the transcript is here, and that conversation's first prompt. A record or transcript
-// that cannot be read is an error.
-func SeatRan(checkout string, s membership.Seat) (Ran, error) {
+// ran while the transcript is here, and that conversation's first prompt. A ccy seat's transcript
+// is in the checkout, a host cc seat's under where's Claude home (issue 444). A record or
+// transcript that cannot be read is an error.
+func SeatRan(checkout string, s membership.Seat, where Where) (Ran, error) {
 	r, found, err := readSeatRecord(checkout, s)
 	if err != nil || !found {
 		return Ran{}, err
 	}
-	dir, err := transcript.Dir(membership.KindCcy, checkout, "")
+	dir, err := r.where(checkout, where.ClaudeHome)
 	if err != nil {
 		return Ran{}, err
 	}
@@ -494,6 +515,18 @@ type Synced struct {
 // holds no seat, or recorded no conversation it can resume, carries nothing and says why in
 // Synced.Nothing; an error is only a state or record that could not be read or written.
 func SyncSession(checkout, session string, where Where, nowMS int64) (Synced, error) {
+	return syncSession(registry.Record{Name: session, Dir: checkout, Prefix: membership.KindCcy}, checkout, where, nowMS)
+}
+
+// SyncHostSession is SyncSession for a host cc session run in dir, a directory of checkout (issue
+// 444): its seats' records name the conversation as a cc one, read from the host's Claude home.
+func SyncHostSession(checkout, dir, session string, where Where, nowMS int64) (Synced, error) {
+	return syncSession(registry.Record{Name: session, Dir: dir, Prefix: membership.KindCC}, checkout, where, nowMS)
+}
+
+// syncSession is SyncSession for the session of rec (its name, prefix and directory).
+func syncSession(rec registry.Record, checkout string, where Where, nowMS int64) (Synced, error) {
+	session := rec.Name
 	list, err := sessionSeats(checkout, session, where.Getenv)
 	if err != nil {
 		return Synced{}, err
@@ -501,7 +534,7 @@ func SyncSession(checkout, session string, where Where, nowMS int64) (Synced, er
 	if list == "" {
 		return Synced{Nothing: fmt.Sprintf("session %s holds no seat", session)}, nil
 	}
-	id, err := SyncSeats(checkout, session, list, where, nowMS)
+	id, err := syncSeats(rec, checkout, list, where, nowMS)
 	if errors.Is(err, errNothingToSync) {
 		return Synced{List: list, Nothing: err.Error()}, nil
 	}
@@ -549,12 +582,18 @@ var errNothingToSync = errors.New("the session recorded no conversation to carry
 // (none recorded, or one that never took a turn) is errNothingToSync, and the seats' records stay
 // as they were.
 func SyncSeats(checkout, session, list string, where Where, nowMS int64) (string, error) {
+	return syncSeats(registry.Record{Name: session, Dir: checkout, Prefix: membership.KindCcy}, checkout, list, where, nowMS)
+}
+
+// syncSeats is SyncSeats for the session of rec, a ccy or a host cc one.
+func syncSeats(rec registry.Record, checkout, list string, where Where, nowMS int64) (string, error) {
+	session := rec.Name
 	seats, err := parseList(list)
 	if err != nil {
 		return "", err
 	}
 	canonical := membership.Canonical(seats)
-	rec := registry.Record{Name: session, Dir: checkout, Prefix: membership.KindCcy, Args: []string{ccyenv.FlagTeams, canonical}}
+	rec.Args = []string{ccyenv.FlagTeams, canonical}
 	r, err := readRecorded(rec, where)
 	if errors.Is(err, errNotRecorded) || errors.Is(err, errNoTranscript) {
 		return "", fmt.Errorf("%w (%w)", errNothingToSync, err)
@@ -562,7 +601,15 @@ func SyncSeats(checkout, session, list string, where Where, nowMS int64) (string
 	if err != nil {
 		return "", fmt.Errorf("the conversation of session %s: %w", session, err)
 	}
-	if err := RecordSeats(checkout, canonical, r.id, SourceExit, nowMS); err != nil {
+	written := seatRecord{V: 1, SessionID: r.id, Source: SourceExit, WrittenMS: nowMS}
+	if rec.Prefix == membership.KindCC {
+		written.Kind, written.Dir = membership.KindCC, filepath.Clean(rec.Dir)
+	}
+	root, err := os.OpenRoot(checkout)
+	if err != nil {
+		return "", fmt.Errorf("the seat records of %s: %w", checkout, err)
+	}
+	if err := errors.Join(recordSeatsIn(root, checkout, seats, written), root.Close()); err != nil {
 		return "", err
 	}
 	return r.id, nil
