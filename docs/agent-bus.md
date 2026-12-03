@@ -850,12 +850,21 @@ is the seat's own, else its team's. With none set, claude takes the account's de
 joined to a running session (`ccy-teams session add`) is not launched, so its model is not
 used: the join says so on stderr, and the session keeps the model it was launched on.
 
-**Changing a teamchat (v2) session while it runs.** Only `ccy-teams session add` and `remove`
-work on a running ccy session launched on teamchat: add takes the seat and writes the next
-generation of the session's desired membership, which its keeper follows; remove writes the
-generation without the seat, the member says goodbye, and the seat is released. `move`, `role`,
-`repair`, `add --role`/`--demote-current` and `remove --park`/`--coordinator` are refused naming
-teamchat (a move is an add, then a remove; set a role in `ccy-teams`). A cc session on teamchat
+**Changing a teamchat (v2) session while it runs.** `ccy-teams session add`, `remove`, `move` and
+`repair` work on a running ccy session launched on teamchat: add takes the seat from the team's
+pool and writes the next generation of the session's desired membership, which its keeper
+follows; remove writes the generation without the seat, the member says goodbye, and the seat
+is released; move is an add to the new team, then a remove from the old one, under one question
+for the whole move (answering no changes nothing; a failed add changes nothing; a failed
+remove leaves the session in both, so the same move again finishes it; a seat left but not
+released is released by the seat sweep, and the move is not run again); repair is a check, not
+a restart: a v2 keeper is the session's own process, so repair says whether the keeper holds
+every seat (or that there are no seats to check) and, for one it does not, names it and says to
+end the session and relaunch it from ccy. `move --coordinator` is refused naming `teamchat-admin`. The picker offers the same: a v2 team's menu has Add
+a running session to it, and a v2 session's menu has Add to a team, Move, Repair and Remove
+(the v2 teams only; no seat or role is asked). `role`, `add --role`/`--demote-current` and
+`remove --park`/`--coordinator`, and `move --coordinator`, are refused naming teamchat until
+roles are built over `teamchat-admin` (Plan 00282 Task 2.4). A cc session on teamchat
 is not changed while it runs: it is refused by name; end it and start it again with
 `cc --teams` naming its seats.
 Design: Plan 00209 `DESIGN-host-cc-v2.md`.

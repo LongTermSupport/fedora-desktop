@@ -575,3 +575,14 @@ changed-plays
 # the launcher and its new lib/build-failure-prompt.bash. Live check, when a team seat's project
 # Dockerfile next fails to build: its first prompt tells it to tell its coordinator, and it does
 # so before taking work. Nothing for the owner to do.
+
+# Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
+# anything of v1 (the agent bus) is still here or was used: its units and unit files, the
+# homeserver journal since 2026-11-20, the teams ccy-teams lists, the applied-team stamps, the
+# state roots, installed files and the agentbus0 network connection, and, where the v1 history
+# export exists, its events by type, pings by verb and question keys, sudo's log of agent-bus
+# verbs and the shell history's v1 commands. Nothing is changed. The report is a file in
+# untracked/plan-runs/00282-v1-agent-bus-removal/triage/ named at the end of the run; read it
+# and record the host's verdict, anonymised, in the plan's JOURNAL. Run it on every host that
+# ran v1; the entry leaves the list once each host has reported.
+00282-v1-agent-bus-removal
