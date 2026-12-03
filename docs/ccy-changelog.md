@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.380 — container 2.84.380
+## 3.124.390 — container 2.84.390
 
 - `teamchat status` (Plan 00282 Task 2.10): a team record carries a `problems` list, each with
   what is wrong and the fix, for a team stopped on a bad bundle and for a missing `gh` login
