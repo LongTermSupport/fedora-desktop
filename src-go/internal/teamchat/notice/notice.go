@@ -157,7 +157,7 @@ func LatestOwn(ctx context.Context, c Client, n Notice) (string, bool, error) {
 				return ev.event, true, nil
 			}
 		}
-		if page.End == "" || len(page.Chunk) == 0 {
+		if page.End == "" {
 			return "", false, nil
 		}
 		req.From = page.End

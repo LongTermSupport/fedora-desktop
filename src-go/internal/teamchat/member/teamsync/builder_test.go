@@ -196,6 +196,28 @@ func TestQX1ARoomOf250EventsIsBuiltInThreePagesEachWay(t *testing.T) {
 	}
 }
 
+// QX1: the backward build reads past an empty page with an end token (project_empty_page_end):
+// the room is built whole, not refused as a room with no event.
+func TestQX1ABuildReadsPastAnEmptyPage(t *testing.T) {
+	w := newWorld(t)
+	w.asCoordinator()
+	w.inQuestions(alice, false)
+	w.inQuestions(coord, false)
+	posts := w.seed(w.qroom(), 3)
+	w.clk.StepWall(1000)
+	w.emptyPageFirst(w.qroom())
+	tm := w.newTeam(withIndexBuilder())
+	b := watchBuilds(tm)
+	w.startTeam(tm)
+	b.ended(t)
+	idx := w.atTheHead(posts[len(posts)-1])
+	for _, id := range posts {
+		if _, ok := idx.Attachment(id); !ok {
+			t.Errorf("the post %s is not in the index built past an empty page", id)
+		}
+	}
+}
+
 // QX1: a build is never on the delivery path: over 10 500 events, each questions page held by
 // fakehs until a main item posted meanwhile is in the store, every one of them is delivered while
 // the build runs, and the build keeps within its request bound.

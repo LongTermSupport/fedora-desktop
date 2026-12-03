@@ -2476,3 +2476,30 @@ before the move to v2. Filled in as causes are found.
 - **Severity:** medium (a human post can go unanswered across a handover). **Issue:** TBF.
   **State:** all three fixed on v2-smoke; live checks owed. Plan 00209's n3f-e is complete for
   section 6.1 with this.
+
+## R94: a room's history read stops at an empty page, short and silent
+
+- **Seen:** R81's correctness review (3 Dec): the history window's backward read stopped on a
+  page with no events, though the page carried an end token.
+- **Hazard:** the Matrix API ends a `/messages` read only with a page that has no `end` token.
+  A page with no events and an `end` is one whose events the server dropped (a type filter
+  applied after the page was taken, events the caller may not see), with more beyond it. A
+  reader that stops there reads short and says nothing: a receipt, a recovery anchor or a
+  lifecycle notice older than the page is never seen, a sync gap is not called a gap, and the
+  questions build refuses its room as having no event.
+- **Defence Before Fix:** rule `project_empty_page_end` (`src-go/qa/rules/emptypageend.go`,
+  catalogue in `CLAUDE/GoProjectRules.md`): an empty-chunk test in one condition with the
+  page's end token, or an empty chunk alone breaking a loop. Red on its fixture (5) and on the
+  tree (8): `teamsync` `heard.go` (receipts), `session.go` `fill` (sync gap and questions
+  gap), `builder.go` `buildBack` (questions build), `engine/sender.go` `newerThan` (recovery),
+  `notice/notice.go` `LatestOwn`, `traffic/traffic.go` `readRoom`, `admin/serverestore.go`
+  `roomEvents`, `migrate/v1/client.go` `history`. No instance outside `internal/teamchat`. The
+  rule runs in the analyzers stage of the Go gate, which blocks.
+- **Fix:** each ends on the end token alone, a test red first per reader (an empty page with
+  an end token answered first; names in the catalogue). The restore's read, which has no page
+  bound, also refuses a page whose end token is the one it was read from; the v1 migration
+  already ended there.
+- **Not checked:** whether Tuwunel ever sends such a page. fakehs models it as omitting `end`
+  on an empty page, as Tuwunel's paging appears to; Synapse can send one with a type filter.
+- **Severity:** medium (silent loss of history reads). **Issue:** TBF. **State:** fixed on
+  ci/265-medium.

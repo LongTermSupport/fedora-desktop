@@ -182,7 +182,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
     stopped. Built on v2-smoke: a ccy project whose daemon has no session sidecar is named and
     refused before any signal; a ccy session with no container and no launcher shows as
     stopped. Live checks owed.
-18. R26, R53 (#426): go-qa runs on arm64.
+18. R26, R53 (#426): go-qa runs on arm64. R94: a history read ends only on a page with no end
+    token, never an empty one; rule `project_empty_page_end` and nine readers fixed.
 19. R29: each tooling fault filed with its owner.
 
 **Large, or owned by another plan:**

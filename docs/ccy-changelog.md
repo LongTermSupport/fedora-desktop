@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.456 — container 2.84.456
+
+- teamchat's reads of a room's history end only on a page with no end token: an empty page
+  with one is read past, so the receipts a member reads, a sync gap's fill, the questions
+  build, a send's recovery and the lifecycle notice scan no longer stop short on it (Plan 00265
+  R94; rule `project_empty_page_end`).
+
 ## 3.124.455 — container 2.84.455
 
 - `teamchat history --since`: a page never ends inside a millisecond, so paging by

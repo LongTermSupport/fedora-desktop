@@ -24,7 +24,7 @@ const heardPage = 100
 
 // ReadReceipts is the receipts to this member posted in the reports room at or after sinceMS, by
 // the room's events' times, oldest first (Plan 00267 C5): each a member's teamchat.receipt that
-// decodes and names this member in its `to`. Each receipt's kit is noted for Kits. A reports
+// decodes and names this member in its `to`; an empty page with an end token is read past. Each receipt's kit is noted for Kits. A reports
 // room not joined yet, or none in the verified roster, is an error.
 func (t *Team) ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, error) {
 	s, err := t.reportsSession()
@@ -60,7 +60,7 @@ func (t *Team) ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, 
 				out = append(out, h)
 			}
 		}
-		if older || page.End == "" || len(page.Chunk) == 0 {
+		if older || page.End == "" {
 			break
 		}
 		from = page.End

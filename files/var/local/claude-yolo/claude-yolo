@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.455"  # Container 2.84.455: the review fixes of teamchat history's time window (no page ends inside a millisecond, left_out counted; Plan 00265 R81); see docs/ccy-changelog.md
+CCY_VERSION="3.124.456"  # Container 2.84.456: teamchat's history reads end only on a page with no end token, never an empty one (Plan 00265 R94); see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -107,7 +107,7 @@ ccy_container_limits || exit 1
 # ⚠️  THIS VALUE MUST MATCH the "claude-yolo-version" LABEL in Dockerfile!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: Dockerfile label AND this variable.
-REQUIRED_CONTAINER_VERSION="2.84.455"
+REQUIRED_CONTAINER_VERSION="2.84.456"
 
 set -e
 

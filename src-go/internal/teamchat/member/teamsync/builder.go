@@ -244,7 +244,7 @@ func sideCheck(verr error) string {
 
 // buildBack is one backward page from the room's live end, keeping only the last page that held
 // events and the oldest event of the page before it (the boundary); at the room's start (a page
-// with no `end`) the turn is taken (buildTurn).
+// with no `end`) the turn is taken (buildTurn). A page with no events and an `end` is read past.
 func (s *sess) buildBack(ctx context.Context, r *buildRun) error {
 	if r.atStart {
 		return s.buildTurn(ctx, r)
@@ -263,7 +263,7 @@ func (s *sess) buildBack(ctx context.Context, r *buildRun) error {
 		}
 		r.oldest, r.start, r.oldestEnd = page.Chunk, page.Start, page.End
 	}
-	if page.End != "" && len(page.Chunk) > 0 {
+	if page.End != "" {
 		r.from = page.End
 		return nil
 	}

@@ -146,7 +146,9 @@ func (c client) startToken(ctx context.Context, roomID string) (string, error) {
 }
 
 // history is E10: every event of the room, paged backwards from from with no type filter and no
-// page cap, in chronological order. A failure on any page fails the whole.
+// page cap, in chronological order. A page with no end token, or one naming the token it was
+// read from, ends it; an empty page with another end token is read past. A failure on any page
+// fails the whole.
 func (c client) history(ctx context.Context, roomID, from string) ([]json.RawMessage, error) {
 	path := clientPrefix + "/rooms/" + roomID + "/messages"
 	var all []json.RawMessage
@@ -163,7 +165,7 @@ func (c client) history(ctx context.Context, roomID, from string) ([]json.RawMes
 			return nil, fmt.Errorf("GET %s: a page that is not a chunk of events", path)
 		}
 		all = append(all, *page.Chunk...)
-		if len(*page.Chunk) == 0 || page.End == nil || *page.End == from {
+		if page.End == nil || *page.End == from {
 			break
 		}
 		if !printable([]byte(*page.End)) {

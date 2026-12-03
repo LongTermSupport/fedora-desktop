@@ -397,6 +397,41 @@ func TestLatestOwn(t *testing.T) {
 	}
 }
 
+// emptyFirst answers the first page empty with an end token, and every read from that token as
+// a read from the room's end (project_empty_page_end).
+type emptyFirst struct {
+	Client
+
+	served bool
+}
+
+const emptyEnd = "past-the-empty-page"
+
+func (e *emptyFirst) Messages(ctx context.Context, room string, req matrix.MessagesRequest) (matrix.MessagesPage, error) {
+	if !e.served {
+		e.served = true
+		return matrix.MessagesPage{Chunk: []json.RawMessage{}, End: emptyEnd}, nil
+	}
+	if req.From == emptyEnd {
+		req.From = ""
+	}
+	return e.Client.Messages(ctx, room, req)
+}
+
+// LatestOwn reads past an empty page with an end token: the notice beyond it is found.
+func TestLatestOwnReadsPastAnEmptyPage(t *testing.T) {
+	w := newWorld(t)
+	w.clock.set(2_000)
+	w.post(t, worker, proto.EventDisconnected, "")
+	event, found, err := LatestOwn(t.Context(), &emptyFirst{Client: w.client(t, worker)}, w.notice(t, worker, 0))
+	if err != nil {
+		t.Fatalf("LatestOwn: %v", err)
+	}
+	if !found || event != proto.EventDisconnected {
+		t.Fatalf("LatestOwn past an empty page = %q %v, want %q", event, found, proto.EventDisconnected)
+	}
+}
+
 var errUnread = errors.New("unread")
 
 // unread is a client whose pages fail.
