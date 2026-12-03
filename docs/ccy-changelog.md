@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.503 — container 2.84.503
+
+- A take whose seat is held by another session, where the session records cannot tell whether
+  that session is the taker's earlier name, is refused as held (with the cause) rather than as a
+  bare error, so the launchers give its ways on again (Plan 00266 Task B.5 review, finding 4).
+  The image's teamchat seat store carries the change.
+
 ## 3.124.502 — container 2.84.502
 
 Plan 00266 Phase B (3.124.493 to 3.124.496 below, image 2.84.493) together with F44's 3.124.500

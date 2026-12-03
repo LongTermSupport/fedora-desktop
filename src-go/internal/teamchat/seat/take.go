@@ -271,7 +271,8 @@ func (s *Store) earlierNameHolds(t Take, holder paths.SessionName) (bool, error)
 	}
 	renamed, err := successors.Succeeds(t.Session, holder, t.Seat)
 	if err != nil {
-		return false, fmt.Errorf("seat: whether %s is session %s renamed: %w", t.Session, holder, err)
+		// Fail closed as a holding, so the launchers still give the ways on, with the cause.
+		return false, fmt.Errorf("%w: by session %s, which cannot be told from an earlier name of %s: %w", ErrHeld, holder, t.Session, err)
 	}
 	if !renamed {
 		return true, nil

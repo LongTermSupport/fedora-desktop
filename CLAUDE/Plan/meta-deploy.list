@@ -305,7 +305,7 @@ playbooks/imports/play-claude-code-consumer.yml
 # directory is no checkout (checkout-refused) or whose --token is a path (token-not-a-name); and
 # the per-minute seat sweep frees, saying why, a seat held since before this boot by a session
 # whose keeper is not running and whose record a restore would never start.
-# Plan 00266 Tasks B.3 and B.5-B.8 (ccy 3.124.502, container 2.84.502), the same run: it rebuilds
+# Plan 00266 Tasks B.3 and B.5-B.8 (ccy 3.124.503, container 2.84.503), the same run: it rebuilds
 # the image (its seat refusals name the holding session's tmux attach, or its restore when it is
 # not running), ccy-sessions and ccy-teams; a restore no longer starts fresh a record whose
 # checkout holds a conversation under a renamed session; a renamed seat's own earlier session no longer refuses

@@ -309,7 +309,9 @@ func TestTakeReleasesTheHoldOfTheSessionsEarlierName(t *testing.T) {
 		t.Errorf("a session that is no later name of the holder: %v", err)
 	}
 	w.sessions.renameErr = errors.New("registry unreadable")
-	if _, err := w.tryTake("new", StateActive); err == nil || errors.Is(err, ErrHeld) || !strings.Contains(err.Error(), "registry unreadable") {
+	// Held, so the launchers still give the ways on, with the cause beside it.
+	if _, err := w.tryTake("new", StateActive); !errors.Is(err, ErrHeld) || !strings.Contains(err.Error(), "registry unreadable") ||
+		!strings.Contains(err.Error(), "by session old") {
 		t.Errorf("a rename that cannot be told: %v", err)
 	}
 	w.sessions.renameErr = nil

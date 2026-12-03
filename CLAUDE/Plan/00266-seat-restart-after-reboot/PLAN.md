@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.502, container 2.84.502, merged with F44 4bc89fc78), one owner question open under B.8; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.503, container 2.84.503, merged with F44 4bc89fc78), one owner question open under B.8; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -209,6 +209,8 @@ Each defect goes by Defence Before Fix.
   earlier name to predate the seat naming (`sessionname.Predates`, N8), so two copies of one seat
   (a restorable or starting session and a second launch) are never taken for a rename; tested
   through the real registry and seat store (`TestATakeReleasesOnlyAHoldUnderAnEarlierName`).
+  Review fix (finding 4, ccy 3.124.503, container 2.84.503): a rename the session records cannot
+  tell is refused as held (`ErrHeld` with the cause), so the launchers still give the ways on.
 
 - [x] ✅ **Task B.6**: a seat-held refusal says in plain words which session holds the seat,
   how to reach it (the tmux session and its attach command), and to run from the checkout; not
