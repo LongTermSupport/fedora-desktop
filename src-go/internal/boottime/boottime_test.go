@@ -26,6 +26,18 @@ func TestReadIsTheBtimeLine(t *testing.T) {
 	}
 }
 
+// B3: ReadMS is the same start in Unix milliseconds, for the hold times (since_ms) it is compared
+// with; an error is Read's.
+func TestReadMSIsTheBtimeInMilliseconds(t *testing.T) {
+	got, err := ReadMS(stat(t, "btime 1760000000\n"))
+	if err != nil || got != 1_760_000_000_000 {
+		t.Fatalf("ReadMS = %d, %v", got, err)
+	}
+	if _, err := ReadMS(stat(t, "btime 0\n")); err == nil {
+		t.Error("ReadMS of no boot time answered")
+	}
+}
+
 // B2: a file that cannot be read, has no btime line, or a btime that is not a positive whole
 // number is an error naming the file; no boot time is ever guessed.
 func TestReadRefusesWhatIsNotABootTime(t *testing.T) {

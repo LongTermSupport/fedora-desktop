@@ -190,12 +190,12 @@ Each defect goes by Defence Before Fix.
     both call (`internal/teams/seatdecl`), so it frees the seat of a record a restore refuses as
     `seat-not-declared` or `seat-wrong-kind`, and keeps it when the seats cannot be judged; a
     pool seat name that is no seat handle is an error, no longer skipped.
-  - [ ] ⬜ Awaiting the coordinator's or owner's decision: `transcript.For` reads any stat error
-    as "not there", so `RepairLauncher` can take an unreadable transcript for an absent one. Class
-    "a stat's error dropped and taken for absence": rule `project_stat_error_dropped` is written
-    (red on its fixture, green after) but not registered, because the real tree has 49 findings
-    across both modules, most outside this plan. Sweep them here, in a plan of their own, or
-    narrow the rule; `transcript.For` is fixed after the sweep.
+  - [ ] ⬜ `transcript.For` reads any stat error as "not there", so `RepairLauncher` can take an
+    unreadable transcript for an absent one. Class "a stat's error dropped and taken for
+    absence": rule `project_stat_error_dropped` is written (red on its fixture, green after) and
+    stays committed unregistered (49 findings across both modules). **Decided** (the
+    coordinator, option b): a separate worker sweeps all 49 findings, registers the rule and fixes
+    `transcript.For` after this branch lands; not this plan's work.
 
 - [x] ✅ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
   rename, as ccy 3.124.55's session-name change made) is recognised as that seat's, and released once proven dead, so
@@ -205,6 +205,10 @@ Each defect goes by Defence Before Fix.
   both records naming the seat); when it is the taker's earlier name and its keeper does not hold
   the seat lock, the holding is released and the take goes on. Not a defect class of its own: the
   seat store had no notion of a rename, so there is nothing a detector could look for.
+  Review fix (report `261203-correctness-review-phase-b-5.md`, finding 1): a rename needs the
+  earlier name to predate the seat naming (`sessionname.Predates`, N8), so two copies of one seat
+  (a restorable or starting session and a second launch) are never taken for a rename; tested
+  through the real registry and seat store (`TestATakeReleasesOnlyAHoldUnderAnEarlierName`).
 
 - [x] ✅ **Task B.6**: a seat-held refusal says in plain words which session holds the seat,
   how to reach it (the tmux session and its attach command), and to run from the checkout; not
@@ -218,6 +222,10 @@ Each defect goes by Defence Before Fix.
   X (it took the seat ...): wait for it, then re-attach it" in the chooser and every seat
   refusal, whose way on says not to start another copy; `system.PoolState` carries the hold time
   and whether the keeper runs. The take still refuses the second copy (ErrHeld).
+  Review fix (findings 2 and 3, seatchoice S11): a hold from before this boot, after now, older
+  than the window or of no known time is "Not running, held by session X: restore it", and its
+  way on is the restore alone, with no tmux attach; the chooser and the launch refusals read the
+  boot time (`boottime.ReadMS`).
 
 - [ ] ⬜ **Task B.8**: a recent-seats command that lists the seats last run here and resumes the
   chosen one with its own launcher (ccy or cc) and its recorded conversation.

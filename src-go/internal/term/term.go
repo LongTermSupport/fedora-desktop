@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
 )
 
 // ExitCode is a tool's exit status. Every run function returns one; only a main turns it
@@ -239,6 +241,18 @@ func ExpandHome(path, home string) string {
 		return home + "/" + rest
 	}
 	return path
+}
+
+// HomeWord is path, as AbbrevHome gives it, as one shell word: a leading "~" or "~/" left
+// outside the quotes (shellword.Quote) so the shell still expands it to the home.
+func HomeWord(path string) string {
+	if path == "~" {
+		return path
+	}
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		return "~/" + shellword.Quote(rest)
+	}
+	return shellword.Quote(path)
 }
 
 // AbbrevHome shows a path under home as "~/...".

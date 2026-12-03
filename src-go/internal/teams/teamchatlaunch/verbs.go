@@ -60,7 +60,10 @@ type Verbs struct {
 	// Life is every v2 launch's and join's judgement of a team's lifecycle (Launch.Life).
 	Life  func(paths.TeamID) error
 	NowMS func() int64
-	Exec  execx.Execer
+	// BootMS is when this boot began, Unix milliseconds (boottime.ReadMS): the ways on tell a
+	// session starting up from one held since before a reboot (seatchoice S11).
+	BootMS func() (int64, error)
+	Exec   execx.Execer
 	// Parts is the seat store's clock, credential, session records, announcer and reach; the
 	// verbs fill in where the store is and whose checkout it allocates.
 	Parts seat.Config
@@ -151,14 +154,18 @@ func (v *Verbs) withWays(err error, checkout, list, kind string) error {
 	if !ok {
 		return err
 	}
+	bootMS, berr := v.BootMS()
 	var lines []string
 	for _, team := range teams {
 		pool, perr := v.poolState(checkout, team, kind)
+		if perr == nil {
+			perr = berr
+		}
 		if perr != nil {
 			lines = append(lines, "  The seats could not be read, so no way on is named: "+perr.Error()+".")
 			continue
 		}
-		lines = append(lines, seatchoice.WaysOn(kind, team, term.AbbrevHome(checkout, v.Getenv("HOME")), pool, v.NowMS())...)
+		lines = append(lines, seatchoice.WaysOn(kind, team, term.AbbrevHome(checkout, v.Getenv("HOME")), pool, v.NowMS(), bootMS)...)
 	}
 	return &waysError{err: err, lines: lines}
 }

@@ -109,6 +109,10 @@ func (c *Chooser) teamchatSeat(ctx context.Context, h ui.Heading, team, memberTy
 		return picked.Name + "@" + team, term.ExitOK
 	}
 	nowMS := c.nowMS()
+	bootMS, err := c.BootMS()
+	if err != nil {
+		return "", c.failed(err)
+	}
 	var rows []string
 	var rowSeat []int
 	held, neverShown := 0, false
@@ -122,12 +126,12 @@ func (c *Chooser) teamchatSeat(ctx context.Context, h ui.Heading, team, memberTy
 			}
 			neverShown = true
 		}
-		rows, rowSeat = append(rows, seatchoice.Row(s, team, nowMS)), append(rowSeat, i)
+		rows, rowSeat = append(rows, seatchoice.Row(s, team, nowMS, bootMS)), append(rowSeat, i)
 	}
 	rows = append(rows, seatchoice.NewRow(team, memberType))
 	def := rows[len(rows)-1]
 	if anyFree {
-		def = seatchoice.Row(free, team, nowMS)
+		def = seatchoice.Row(free, team, nowMS, bootMS)
 	} else {
 		c.say("Every seat of " + team + " in this checkout is held by a running session: re-attach one, or start a new seat.")
 	}
@@ -230,7 +234,11 @@ func (c *Chooser) waysOn(ctx context.Context, team, memberType string, seats []s
 	if err != nil {
 		return c.failed(err)
 	}
-	for _, line := range seatchoice.WaysOn(memberType, team, term.AbbrevHome(here.Top, c.Host.Home), seats, c.nowMS()) {
+	bootMS, err := c.BootMS()
+	if err != nil {
+		return c.failed(err)
+	}
+	for _, line := range seatchoice.WaysOn(memberType, team, term.AbbrevHome(here.Top, c.Host.Home), seats, c.nowMS(), bootMS) {
 		c.say(line)
 	}
 	return term.ExitOK

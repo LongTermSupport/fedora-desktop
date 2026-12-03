@@ -18,6 +18,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/discover"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/sessionname"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 )
 
@@ -70,12 +71,15 @@ func (c Check) Refusal(rec registry.Record) (string, string, error) {
 }
 
 // Renamed is whether earlier is an earlier name of later for seat seatNo of team (Plan 00266 Task
-// B.5): both records are of the same launcher, in the same checkout (each path resolved), and
-// both name the seat, as seat@team or the team alone. A rename (ccy 3.124.55's session-name change
-// made one for every session) leaves exactly this pair. A checkout that cannot be resolved is an
+// B.5): both records are of the same launcher, in the same checkout (each path resolved), both
+// name the seat (seat@team, or the team alone for later), and earlier's name predates the seat
+// naming of ccy 3.124.55 (sessionname.Predates), the rename that made one for every session. Two
+// sessions both named as launches are named today are two copies, never a rename: a restorable or
+// starting session keeps its seat against the second. A checkout that cannot be resolved is an
 // error.
 func Renamed(later, earlier registry.Record, seatNo, team string) (bool, error) {
-	if later.Prefix != earlier.Prefix || !namesSeat(later, seatNo, team) || !namesSeat(earlier, seatNo, team) {
+	if later.Prefix != earlier.Prefix || !namesSeat(later, seatNo, team) || !namesSeat(earlier, seatNo, team) ||
+		!sessionname.Predates(earlier.Prefix, earlier.Name, discover.RecordTeams(earlier)) {
 		return false, nil
 	}
 	a, err := resolvedCheckout(later)

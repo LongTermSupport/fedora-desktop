@@ -619,8 +619,9 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 			return in.Lines(ctx, teams)
 		},
 		Membership: membershipInit.Prepare, Status: system.StatusUnder(h.TeamchatRoot), Life: teamLife(h), Exec: h.Echo.Execer(h.Execer),
-		NowMS: nowMS,
-		Parts: storeParts(h),
+		NowMS:  nowMS,
+		BootMS: func() (int64, error) { return boottime.ReadMS(boottime.Kernel) },
+		Parts:  storeParts(h),
 		Taker: func(cfg seat.Config) teamchatlaunch.Taker {
 			return teamchatlaunch.StoreTaker{Open: func() (*seat.Store, error) { return seat.Open(cfg) }}
 		},

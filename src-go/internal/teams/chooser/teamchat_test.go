@@ -26,7 +26,7 @@ type teamchatRig struct {
 	seats   map[string][]string
 	liveErr error
 	asked   []string // each team Live was asked about
-	// held is the session holding each seat part, for every team; a seat not in it is free.
+	// held is the running session holding each seat part, for every team; a seat not in it is free.
 	held map[string]string
 	// poolErr fails Pool; reattachErr fails Reattach, which records each session it is asked for.
 	poolErr     error
@@ -59,7 +59,7 @@ func (r *teamchatRig) ofKind(team, kind string) []seatchoice.Seat {
 		} else if kind == seatchoice.AnyKind {
 			of = seatchoice.KindPodman
 		}
-		pool = append(pool, seatchoice.Seat{Name: name, Handle: "proj." + name + "+local." + of, HeldBy: r.held[name], Role: r.role[name]})
+		pool = append(pool, seatchoice.Seat{Name: name, Handle: "proj." + name + "+local." + of, HeldBy: r.held[name], Live: r.held[name] != "", Role: r.role[name]})
 	}
 	return pool
 }
@@ -157,10 +157,10 @@ func (r *teamchatRig) row(seat string) string { return r.rowOf(seat, seatchoice.
 // rowOf is the chooser's row of a seat of kind of the rig.
 func (r *teamchatRig) rowOf(seat, kind string) string {
 	s := seatchoice.Seat{
-		Name: seat, Handle: "proj." + seat + "+local." + kind, HeldBy: r.held[seat], LastRanMS: r.lastRan[seat],
+		Name: seat, Handle: "proj." + seat + "+local." + kind, HeldBy: r.held[seat], Live: r.held[seat] != "", LastRanMS: r.lastRan[seat],
 		Role: r.role[seat], Prompt: r.prompt[seat],
 	}
-	return seatchoice.Row(s, v2Team, r.c.Now().UnixMilli())
+	return seatchoice.Row(s, v2Team, r.c.Now().UnixMilli(), rigBootMS)
 }
 
 // gumDefault is the default the last gum question offered (its --selected).
@@ -344,6 +344,23 @@ func TestATeamchatTeamWithNoSeatInThisCheckoutIsRefused(t *testing.T) {
 	contains(t, "stderr", r.stderr(), "Team "+v2Team+" is on teamchat, and this checkout has no podman seat of it",
 		"ccy-teams seats add "+v2Team)
 	r.lacksOutput(t)
+}
+
+// A boot time that cannot be read is a failure before any seat is shown or taken: without it a
+// hold from before a reboot would read as a session starting up (seatchoice S11).
+func TestABootTimeThatCannotBeReadShowsNoSeat(t *testing.T) {
+	r := newTeamchatRig(t, alphaCovers, map[string][]string{v2Team: {"2", "3"}})
+	r.held["2"] = "ccy-proj"
+	r.c.BootMS = func() (int64, error) { return 0, errPool }
+	exit(t, r.run("--type=podman", v2Team), term.ExitFailure, r.rig)
+	contains(t, "stderr", r.stderr(), errPool.Error())
+	r.lacksOutput(t)
+	unattended := newTeamchatRig(t, alphaCovers, map[string][]string{v2Team: {"2", "3"}})
+	unattended.held["2"] = "ccy-proj"
+	unattended.Host.IsTerminal = func(any) bool { return false }
+	unattended.c.BootMS = func() (int64, error) { return 0, errPool }
+	exit(t, unattended.run("--type=podman", v2Team), term.ExitFailure, unattended.rig)
+	contains(t, "stderr", unattended.stderr(), errPool.Error())
 }
 
 func TestATeamchatTeamThatCannotBeDecidedIsAFailure(t *testing.T) {

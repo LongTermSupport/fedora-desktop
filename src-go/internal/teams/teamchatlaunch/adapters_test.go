@@ -71,6 +71,8 @@ func TestRegistrySessionsSucceedsByTheRecords(t *testing.T) {
 		{Name: "ccy-old", Dir: checkout, Launcher: "ccy", Prefix: "ccy", Args: []string{"--teams", "1@alpha"}},
 		{Name: "ccy-new", Dir: checkout, Launcher: "ccy", Prefix: "ccy", Args: []string{"--teams", "1@alpha"}},
 		{Name: "ccy-two", Dir: checkout, Launcher: "ccy", Prefix: "ccy", Args: []string{"--teams", "2@alpha"}},
+		{Name: "ccy-alpha-proj-1", Dir: checkout, Launcher: "ccy", Prefix: "ccy", Args: []string{"--teams", "1@alpha"}},
+		{Name: "ccy-alpha-proj-1-2", Dir: checkout, Launcher: "ccy", Prefix: "ccy", Args: []string{"--teams", "1@alpha"}},
 	} {
 		if err := store.Write(rec); err != nil {
 			t.Fatal(err)
@@ -89,7 +91,13 @@ func TestRegistrySessionsSucceedsByTheRecords(t *testing.T) {
 	for _, c := range []struct {
 		later, earlier string
 		want           bool
-	}{{"ccy-new", "ccy-old", true}, {"ccy-two", "ccy-old", false}, {"ccy-new", "ccy-gone", false}} {
+	}{
+		{"ccy-new", "ccy-old", true},
+		{"ccy-two", "ccy-old", false},
+		{"ccy-new", "ccy-gone", false},
+		{"ccy-alpha-proj-1-2", "ccy-alpha-proj-1", false},
+		{"ccy-alpha-proj-1", "ccy-alpha-proj-1-2", false},
+	} {
 		if got, err := s.Succeeds(mustSession(t, c.later), mustSession(t, c.earlier), one); err != nil || got != c.want {
 			t.Errorf("%s after %s: %v %v", c.later, c.earlier, got, err)
 		}

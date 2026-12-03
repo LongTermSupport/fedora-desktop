@@ -119,9 +119,35 @@ func TestRefusalOfRecordsWithNoPoolSeats(t *testing.T) {
 	}
 }
 
+// Two distinct sessions of one checkout and launcher naming one seat (the review of
+// 781325d5f..bc60ad1b0, finding 1): an earlier record whose name is one the seat naming gives
+// today (a second launch, a restorable session not yet restored, one still starting) is no
+// earlier name, nor is a team named alone, whose name the seat naming never changed.
+func TestTwoSessionsOfOneSeatAreNoRename(t *testing.T) {
+	w := newWorld(t)
+	later := w.rec("ccy", "1@alpha")
+	later.Name = "ccy-alpha-proj-1-2"
+	for name, earlierName := range map[string]string{
+		"first copy":  "ccy-alpha-proj-1",
+		"by its role": "ccy-alpha-proj-coordinator",
+	} {
+		earlier := w.rec("ccy", "1@alpha")
+		earlier.Name = earlierName
+		if got, err := Renamed(later, earlier, "1", "alpha"); err != nil || got {
+			t.Errorf("%s: %v %v, want no rename", name, got, err)
+		}
+	}
+	alone := w.rec("ccy", "alpha")
+	alone.Name = "ccy-proj"
+	if got, err := Renamed(later, alone, "1", "alpha"); err != nil || got {
+		t.Errorf("a team named alone: %v %v, want no rename", got, err)
+	}
+}
+
 // Renamed (Plan 00266 Task B.5): a session is another's earlier name when both records are of
-// the same launcher in the same checkout (its path resolved) and both name the seat (seat@team, or
-// the team alone); any other pair is not, and a checkout that cannot be resolved is an error.
+// the same launcher in the same checkout (its path resolved), both name the seat, and the earlier
+// record's name predates the seat naming (sessionname N8); any other pair is not, and a checkout
+// that cannot be resolved is an error.
 func TestRenamedIsTheSameLauncherCheckoutAndSeat(t *testing.T) {
 	w := newWorld(t)
 	link := filepath.Join(t.TempDir(), "link")
@@ -134,7 +160,7 @@ func TestRenamedIsTheSameLauncherCheckoutAndSeat(t *testing.T) {
 		want    bool
 	}{
 		"same seat":      {w.rec("ccy", "1@alpha"), true},
-		"team alone":     {w.rec("ccy", "alpha"), true},
+		"team alone":     {w.rec("ccy", "alpha"), false},
 		"through a link": {registry.Record{Name: "ccy-o", Dir: link, Prefix: "ccy", Args: []string{"--teams", "1@alpha"}}, true},
 		"other seat":     {w.rec("ccy", "3@alpha"), false},
 		"other launcher": {w.rec("cc", "1@alpha"), false},

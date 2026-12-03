@@ -126,6 +126,7 @@ func newVerbs(t *testing.T) *verbsWorld {
 		},
 		Status: func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, false, nil },
 		NowMS:  func() int64 { return 7 },
+		BootMS: func() (int64, error) { return 0, nil },
 		Exec:   w.exec,
 		Taker:  func(seat.Config) Taker { return w.taker },
 		Holder: func(cfg seat.Config) (Holder, error) {
@@ -512,6 +513,23 @@ func TestARefusalOnTeamchatNamesTheSeatsAndEachWayOn(t *testing.T) {
 			t.Errorf("a held seat: stderr lacks %q:\n%s", want, w.err)
 		}
 	}
+
+	// After a reboot (the hold taken before this boot began) the holder is not starting: the ways
+	// on say to restore it and name no tmux session to attach (seatchoice S11).
+	w.err.Reset()
+	w.verbs.BootMS = func() (int64, error) { return 5, nil }
+	if code := w.run("launch-args", "s1", w.checkout, "1@alpha", "", "--"); code != term.ExitBusy ||
+		!strings.Contains(w.err.String(), "Not running, held by session ccy-repo: restore it") ||
+		!strings.Contains(w.err.String(), "restore session ccy-repo, which holds a seat and is not running") ||
+		strings.Contains(w.err.String(), "attach-session") {
+		t.Errorf("a hold from before this boot: exit %d:\n%s", code, w.err)
+	}
+	w.verbs.BootMS = func() (int64, error) { return 0, errors.New("no btime") }
+	if code := w.run("launch-args", "s1", w.checkout, "1@alpha", "", "--"); code != term.ExitBusy ||
+		!strings.Contains(w.err.String(), "The seats could not be read, so no way on is named: no btime") {
+		t.Errorf("an unreadable boot time keeps the refusal and says so: exit %d:\n%s", code, w.err)
+	}
+	w.verbs.BootMS = func() (int64, error) { return 0, nil }
 
 	w.verbs.Parts.Sessions = nil
 	if code := w.run("launch-args", "s1", w.checkout, "1@alpha", "", "--"); code != term.ExitBusy ||

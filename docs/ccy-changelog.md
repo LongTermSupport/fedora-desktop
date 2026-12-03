@@ -17,6 +17,19 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.496 — container 2.84.493
+
+The image is rebuilt: `internal/term`, which its commands build from, gains the shell word of a
+home path.
+
+- A take releases a hold by another session of the same checkout and seat only when that
+  session's name predates the seat naming of 3.124.55 (a rename). A second launch of a seat no
+  longer takes it from a session that is restorable or still starting (Plan 00266 Task B.5,
+  review).
+- A held seat whose session is neither running nor starting (its hold from before this boot,
+  older than 10 minutes, or of no known time) reads "Not running, held by session X: restore
+  it", and its way on is the restore alone, with no tmux attach (Tasks B.6 and B.7, review).
+
 ## 3.124.495 — container 2.84.492
 
 - A seat taken in the last 10 minutes whose session's keeper is not running yet is shown as

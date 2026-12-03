@@ -12,7 +12,7 @@ func seats() []Seat {
 	return []Seat{
 		{Name: "10", Handle: "proj.10+site.podman"},
 		{Name: "lead", Handle: "proj.lead+site.podman"},
-		{Name: "2", Handle: "proj.2+site.podman", HeldBy: "ccy-proj"},
+		{Name: "2", Handle: "proj.2+site.podman", HeldBy: "ccy-proj", Live: true},
 		{Name: "3", Handle: "proj.3+site.podman"},
 	}
 }
@@ -33,6 +33,9 @@ func TestOrderIsNumberedSeatsByNumberThenNamedOnes(t *testing.T) {
 const nowMS = int64(1_800_000_000_000)
 
 const twoHours = int64(2 * 60 * 60 * 1000)
+
+// bootMS is when the tests' boot began: a day before nowMS.
+const bootMS = nowMS - 12*twoHours
 
 // S2 (Plan 00265 R90): the default is the free seat that last ran here, the newest; with none,
 // the lowest free seat; a held seat never is.
@@ -86,9 +89,9 @@ func TestPickTakesTheSeatThisCheckoutWorkedInAndAsksOnlyAGenuineChoice(t *testin
 // S3 (Plan 00265 R90): a row says a seat in words, never its name or handle: when it last ran
 // here, or that it never did, or the session holding it with the re-attach.
 func TestRowsSayASeatInWords(t *testing.T) {
-	used := Row(Seat{Name: "3", Handle: "proj.3+site.podman", LastRanMS: nowMS - twoHours}, team, nowMS)
-	never := Row(Seat{Name: "4", Handle: "proj.4+site.podman"}, team, nowMS)
-	held := Row(Seat{Name: "2", Handle: "proj.2+site.podman", HeldBy: "ccy-proj"}, team, nowMS)
+	used := Row(Seat{Name: "3", Handle: "proj.3+site.podman", LastRanMS: nowMS - twoHours}, team, nowMS, bootMS)
+	never := Row(Seat{Name: "4", Handle: "proj.4+site.podman"}, team, nowMS, bootMS)
+	held := Row(Seat{Name: "2", Handle: "proj.2+site.podman", HeldBy: "ccy-proj", Live: true}, team, nowMS, bootMS)
 	if used != "A seat of "+team+": last ran 2 hours ago" {
 		t.Errorf("used row %q", used)
 	}
@@ -108,21 +111,25 @@ func TestRowsSayASeatInWords(t *testing.T) {
 // S3 (Plan 00265 R90, Q5): a row names the seat by its role in the team, and a seat that ran by
 // its conversation's first prompt too.
 func TestRowsNameTheRoleAndTheFirstPrompt(t *testing.T) {
-	coordinator := Row(Seat{Name: "1", Handle: "proj.1+site.podman", Role: "coordinator", LastRanMS: nowMS - twoHours, Prompt: "Fix the restore"}, team, nowMS)
+	coordinator := Row(Seat{Name: "1", Handle: "proj.1+site.podman", Role: "coordinator", LastRanMS: nowMS - twoHours, Prompt: "Fix the restore"}, team, nowMS, bootMS)
 	if want := "The coordinator of " + team + `: last ran 2 hours ago, "Fix the restore"`; coordinator != want {
 		t.Errorf("coordinator row %q, want %q", coordinator, want)
 	}
-	worker := Row(Seat{Name: "3", Handle: "proj.3+site.podman", Role: "worker", LastRanMS: nowMS - twoHours}, team, nowMS)
+	worker := Row(Seat{Name: "3", Handle: "proj.3+site.podman", Role: "worker", LastRanMS: nowMS - twoHours}, team, nowMS, bootMS)
 	if want := "A worker of " + team + ": last ran 2 hours ago"; worker != want {
 		t.Errorf("worker row %q, want %q", worker, want)
 	}
-	free := Row(Seat{Name: "4", Handle: "proj.4+site.podman", Role: "worker"}, team, nowMS)
+	free := Row(Seat{Name: "4", Handle: "proj.4+site.podman", Role: "worker"}, team, nowMS, bootMS)
 	if want := "A free worker seat of " + team; free != want {
 		t.Errorf("free worker row %q, want %q", free, want)
 	}
-	held := Row(Seat{Name: "2", Handle: "proj.2+site.podman", Role: "coordinator", HeldBy: "ccy-proj"}, team, nowMS)
+	held := Row(Seat{Name: "2", Handle: "proj.2+site.podman", Role: "coordinator", HeldBy: "ccy-proj", Live: true}, team, nowMS, bootMS)
 	if want := "Running now in session ccy-proj (the coordinator of " + team + "): re-attach it"; held != want {
 		t.Errorf("held row %q, want %q", held, want)
+	}
+	stopped := Row(Seat{Name: "2", Handle: "proj.2+site.podman", Role: "coordinator", HeldBy: "ccy-proj"}, team, nowMS, bootMS)
+	if want := "Not running, held by session ccy-proj (the coordinator of " + team + "): restore it"; stopped != want {
+		t.Errorf("stopped row %q, want %q", stopped, want)
 	}
 	if got := Describe(Seat{Role: "probe"}, team); got != "A probe of "+team {
 		t.Errorf("Describe of another role = %q", got)
@@ -154,7 +161,7 @@ func TestAgoSaysHowLongAgoInWords(t *testing.T) {
 // held seat names its session in plain words, the tmux session it runs in with the attach
 // command, and the checkout to run ccy-sessions from (Plan 00266 Task B.6).
 func TestWaysOnNameEverySeatAndTheCommandForEach(t *testing.T) {
-	text := strings.Join(WaysOn(KindPodman, team, "~/proj", seats(), nowMS), "\n")
+	text := strings.Join(WaysOn(KindPodman, team, "~/proj", seats(), nowMS, bootMS), "\n")
 	for _, want := range []string{
 		"Seats of " + team + " in this checkout (~/proj):",
 		"Running now in session ccy-proj",
@@ -172,7 +179,7 @@ func TestWaysOnNameEverySeatAndTheCommandForEach(t *testing.T) {
 	if strings.Contains(text, "@"+team) || strings.Contains(text, "<seat>") {
 		t.Errorf("the ways on name a seat to type:\n%s", text)
 	}
-	host := strings.Join(WaysOn(KindHost, team, "~/proj", seats(), nowMS), "\n")
+	host := strings.Join(WaysOn(KindHost, team, "~/proj", seats(), nowMS, bootMS), "\n")
 	if !strings.Contains(host, "run cc --teams "+team) || !strings.Contains(host, "a new seat: ccy-teams seats add "+team+" --host, then cc --teams "+team) {
 		t.Errorf("a host launch's ways on do not name cc and a host seat's add:\n%s", host)
 	}
@@ -184,27 +191,52 @@ func TestWaysOnNameEverySeatAndTheCommandForEach(t *testing.T) {
 // or the hold is older, it is a running seat again.
 func TestASeatStartingUpIsSaidSo(t *testing.T) {
 	starting := Seat{Name: "2", Handle: "proj.2+site.podman", HeldBy: "ccy-proj", HeldSinceMS: nowMS - 30_000}
-	if got := Row(starting, team, nowMS); got != "Starting up in session ccy-proj (it took the seat just now): wait for it, then re-attach it" {
+	if got := Row(starting, team, nowMS, bootMS); got != "Starting up in session ccy-proj (taken just now): wait for it, then re-attach it" {
 		t.Errorf("starting row %q", got)
 	}
-	text := strings.Join(WaysOn(KindPodman, team, "~/proj", []Seat{starting}, nowMS), "\n")
+	text := strings.Join(WaysOn(KindPodman, team, "~/proj", []Seat{starting}, nowMS, bootMS), "\n")
 	if !strings.Contains(text, "session ccy-proj is starting up: do not start another copy of its seat; once it is up, re-attach session ccy-proj") {
 		t.Errorf("starting ways on:\n%s", text)
 	}
+	running := Seat{Name: "2", HeldBy: "ccy-proj", HeldSinceMS: nowMS - 30_000, Live: true}
+	if running.Starting(nowMS, bootMS) || !strings.HasPrefix(Row(running, team, nowMS, bootMS), "Running now in session ccy-proj") {
+		t.Errorf("keeper running: %q", Row(running, team, nowMS, bootMS))
+	}
+}
+
+// S11 (the review of 781325d5f..bc60ad1b0, findings 2 and 3): a held seat whose keeper is not
+// running and that is not starting (its take older than StartingWindowMS, before this boot began,
+// after now, or of no known time) is not running: its row and its way on say to restore its
+// session, and name no tmux session to attach, which is not there.
+func TestAHeldSeatNotRunningIsToRestore(t *testing.T) {
 	for name, s := range map[string]Seat{
-		"keeper running": {Name: "2", HeldBy: "ccy-proj", HeldSinceMS: nowMS - 30_000, Live: true},
-		"older hold":     {Name: "2", HeldBy: "ccy-proj", HeldSinceMS: nowMS - StartingWindowMS - 1},
-		"no hold time":   {Name: "2", HeldBy: "ccy-proj"},
+		"older hold":       {Name: "2", HeldBy: "ccy-proj", HeldSinceMS: nowMS - StartingWindowMS - 1},
+		"before this boot": {Name: "2", HeldBy: "ccy-proj", HeldSinceMS: nowMS - 60_000},
+		"after now":        {Name: "2", HeldBy: "ccy-proj", HeldSinceMS: nowMS + 60_000},
+		"no hold time":     {Name: "2", HeldBy: "ccy-proj"},
+		"a day old":        {Name: "2", HeldBy: "ccy-proj", HeldSinceMS: bootMS - 1},
 	} {
-		if s.Starting(nowMS) || !strings.HasPrefix(Row(s, team, nowMS), "Running now in session ccy-proj") {
-			t.Errorf("%s: %q", name, Row(s, team, nowMS))
+		boot := bootMS
+		if name == "before this boot" {
+			boot = nowMS - 30_000
+		}
+		if s.Starting(nowMS, boot) {
+			t.Errorf("%s: starting", name)
+		}
+		if got := Row(s, team, nowMS, boot); got != "Not running, held by session ccy-proj: restore it" {
+			t.Errorf("%s: row %q", name, got)
+		}
+		text := strings.Join(WaysOn(KindPodman, team, "~/proj", []Seat{s}, nowMS, boot), "\n")
+		if !strings.Contains(text, "restore session ccy-proj, which holds a seat and is not running: cd ~/proj && ccy-sessions restore ccy-proj") ||
+			strings.Contains(text, "attach-session") || strings.Contains(text, "re-attach") {
+			t.Errorf("%s: ways on:\n%s", name, text)
 		}
 	}
 }
 
 // S5: with no seat at all, the ways on still name the way to have one, of the launch's kind.
 func TestWaysOnWithNoSeatNameTheWayToHaveOne(t *testing.T) {
-	text := strings.Join(WaysOn(KindPodman, team, "~/proj", nil, nowMS), "\n")
+	text := strings.Join(WaysOn(KindPodman, team, "~/proj", nil, nowMS, bootMS), "\n")
 	if !strings.Contains(text, "has no podman seat of "+team) || !strings.Contains(text, AddCommand(team, KindPodman)) {
 		t.Errorf("no seat:\n%s", text)
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 )
@@ -43,6 +44,7 @@ func (noReach) Reach(context.Context, seat.Bundle) error { return errors.New("re
 // team alpha (its held/ written as a take leaves it), and the pool has no other seat.
 type storeWorld struct {
 	taker StoreTaker
+	cfg   seat.Config
 	held  seat.Seat
 	other seat.Seat
 	paths paths.Store
@@ -80,6 +82,7 @@ func newStoreWorld(t *testing.T) storeWorld {
 		StateHome: filepath.Join(home, "state"), RuntimeDir: filepath.Join(home, "run"), Checkout: key,
 		Clock: stillClock{}, Credential: unusedCredential{}, Sessions: restorable(true), Announcer: Announcer{}, Reach: noReach{},
 	}
+	w.cfg = cfg
 	w.taker = StoreTaker{Open: func() (*seat.Store, error) { return seat.Open(cfg) }}
 	return w
 }
@@ -130,6 +133,39 @@ func TestStoreTakerTakesAgainTheSessionsUnfinishedTake(t *testing.T) {
 	err := w.taker.TakeAll(t.Context(), []seat.Take{{Seat: w.held, Session: mustSession(t, "s1"), State: seat.StateNoRoster}})
 	if !errors.Is(err, seat.ErrIncomplete) {
 		t.Fatalf("the session's unfinished take was kept, not taken again: %v", err)
+	}
+}
+
+// A second session of one checkout and seat, through the real registry's records (the review of
+// 781325d5f..bc60ad1b0, finding 1): the seat a restorable session holds is not released to a later
+// launch that names it too, unless the holder's name predates the seat naming (a rename). The take
+// is of a retired seat, whose held/ is cleared before the pool record is read.
+func TestATakeReleasesOnlyAHoldUnderAnEarlierName(t *testing.T) {
+	for _, c := range []struct {
+		holder   string
+		wantHeld bool
+	}{{"ccy-alpha-proj-1", true}, {"ccy-proj", false}} {
+		holder, wantHeld := c.holder, c.wantHeld
+		w := newStoreWorld(t)
+		checkout := t.TempDir()
+		reg := registry.New(t.TempDir())
+		for _, name := range []string{holder, "ccy-alpha-proj-1-2"} {
+			rec := registry.Record{Name: name, Dir: checkout, Launcher: "ccy", Prefix: "ccy", Args: []string{"--teams", "1@alpha"}}
+			if err := reg.Write(rec); err != nil {
+				t.Fatal(err)
+			}
+		}
+		record := w.paths.PoolSeat(w.key, w.held.Team, w.held.Name).HeldRecord()
+		if err := os.WriteFile(record, []byte(`{"v":1,"session":"`+holder+`","claim":"00112233aabbccdd","since_ms":1}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg := w.cfg
+		cfg.Sessions = RegistrySessions{Open: func() (*registry.Store, error) { return reg, nil }}
+		taker := StoreTaker{Open: func() (*seat.Store, error) { return seat.Open(cfg) }}
+		err := taker.TakeAll(t.Context(), []seat.Take{{Seat: w.held, Session: mustSession(t, "ccy-alpha-proj-1-2"), State: seat.StateRetired}})
+		if errors.Is(err, seat.ErrHeld) != wantHeld {
+			t.Errorf("held by %s: %v, want held %v", holder, err, wantHeld)
+		}
 	}
 }
 

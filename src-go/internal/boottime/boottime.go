@@ -17,6 +17,12 @@ import (
 // Kernel is the kernel's stat file.
 const Kernel = "/proc/stat"
 
+// ReadMS is Read in Unix milliseconds, the unit of a seat's hold time (since_ms).
+func ReadMS(path string) (int64, error) {
+	start, err := Read(path)
+	return start * 1000, err
+}
+
 // Read is the boot's start, in Unix seconds, from the stat file at path.
 func Read(path string) (int64, error) {
 	raw, err := os.ReadFile(filepath.Clean(path))
