@@ -71,6 +71,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/picker"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/restart"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatadd"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seats"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatsweep"
@@ -137,6 +138,8 @@ type App struct {
 	SeatConversation *SeatConversation
 	// SeatAdd is `ccy-teams seats add`, one teamchat seat issued and placed for this checkout.
 	SeatAdd *seatadd.Cmd
+	// SeatRenew is `ccy-teams seats renew`, this checkout's placed seats given a new credential.
+	SeatRenew *seatadd.RenewCmd
 	// SeatModel is `ccy-teams seats model`, the model a team's seats, or one seat, start on.
 	SeatModel *seatmodel.Cmd
 	// SeatRecent is `ccy-teams seats recent`, the seats that last ran here, one resumed by its launcher.
@@ -224,6 +227,7 @@ func Wire(h *host.Host) *App {
 		Getenv: h.Getenv, Where: teamWhere(h), HostVars: h.HostVars, SSH: h.Runner, Origin: h.Git.RemoteURL, Site: seatadd.HostVarsSite(h.HostVars),
 		Issuer: seatadd.SudoIssuer{Sudo: h.Sudo}, Place: placeissued.Place,
 		Interactive: func() bool { return h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) }, Pick: kit.Choose,
+		Seats: renewSeats(sys), NowMS: nowMS,
 	}
 	chosen.Teamchat = &chooser.Teamchat{
 		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams, Answers: sys.Answers,
@@ -266,6 +270,7 @@ func Wire(h *host.Host) *App {
 		SeatAdd: &seatadd.Cmd{
 			Stdout: h.Payload, Stderr: h.Stderr, Getwd: os.Getwd, Adder: adder,
 		},
+		SeatRenew:  &seatadd.RenewCmd{Stderr: h.Stderr, Getwd: os.Getwd, Adder: adder},
 		SeatModel:  newSeatModel(h),
 		SeatRecent: newSeatRecent(h, kit, sys),
 		Interrupted: func(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -300,6 +305,28 @@ func newSeatRecent(h *host.Host, kit *flow.Kit, sys *system.Cmd) *SeatRecent {
 		Choose:      kit.Choose,
 		Launcher:    func(prefix string) (string, error) { return registry.LauncherOf(h.Getenv, prefix) },
 		Exec:        h.Exec,
+	}
+}
+
+// renewSeats is `seats renew`'s seats: checkout's pool seats of kind of team as a launch is
+// offered them (sys.PoolState, for checkout rather than the working directory), each with when
+// its conversation last ran there and its first prompt.
+func renewSeats(sys *system.Cmd) func(context.Context, string, paths.TeamID, string) ([]seatchoice.Seat, error) {
+	return func(_ context.Context, checkout string, team paths.TeamID, kind string) ([]seatchoice.Seat, error) {
+		in := *sys
+		in.Getwd = func() (string, error) { return checkout, nil }
+		seats, err := in.PoolState(team.String(), kind)
+		if err != nil {
+			return nil, err
+		}
+		for i := range seats {
+			ran, err := conversation.SeatRan(checkout, membership.Seat{Team: team.String(), Seat: seats[i].Name}, conversation.Here(sys.Getenv))
+			if err != nil {
+				return nil, err
+			}
+			seats[i].LastRanMS, seats[i].Prompt = ran.MS, ran.Prompt
+		}
+		return seats, nil
 	}
 }
 
@@ -388,21 +415,30 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 	case subSystem:
 		return a.System.Run(ctx, args[1:])
 	case subSeats:
-		if len(args) > 1 && args[1] == verbSeatConversation {
-			return a.SeatConversation.Run(args[2:])
-		}
-		if len(args) > 1 && args[1] == seatadd.Verb {
-			return a.SeatAdd.Run(ctx, args[2:])
-		}
-		if len(args) > 1 && args[1] == seatmodel.Verb {
-			return a.SeatModel.Run(args[2:])
-		}
-		if len(args) > 1 && args[1] == verbSeatRecent {
-			return a.SeatRecent.Run(ctx, args[2:])
-		}
-		return a.Sweep.Run(ctx, args[1:])
+		return a.seats(ctx, args[1:])
 	}
 	return a.dispatch(ctx, sub, args[min(1, len(args)):])
+}
+
+// seats dispatches `ccy-teams seats <verb>`; with no verb it names, the sweep.
+func (a *App) seats(ctx context.Context, rest []string) term.ExitCode {
+	verb := ""
+	if len(rest) > 0 {
+		verb = rest[0]
+	}
+	switch verb {
+	case verbSeatConversation:
+		return a.SeatConversation.Run(rest[1:])
+	case seatadd.Verb:
+		return a.SeatAdd.Run(ctx, rest[1:])
+	case seatadd.RenewVerb:
+		return a.SeatRenew.Run(ctx, rest[1:])
+	case seatmodel.Verb:
+		return a.SeatModel.Run(rest[1:])
+	case verbSeatRecent:
+		return a.SeatRecent.Run(ctx, rest[1:])
+	}
+	return a.Sweep.Run(ctx, rest)
 }
 
 // dispatch hands the validated subcommand to the package that implements it.

@@ -17,16 +17,35 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.502 — container 2.84.493
+## 3.124.502 — container 2.84.502
+
+Plan 00266 Phase B (3.124.493 to 3.124.496 below, image 2.84.493) together with F44's 3.124.500
+and 3.124.501 (image 2.84.501), which follow this entry. The image is rebuilt with both.
 
 - `ccy-teams seats recent` lists the working directory's checkout's teamchat seats, ccy and cc,
   that last ran there, newest first, in words, and resumes the one picked with its own installed
   launcher, which goes on with its recorded conversation. A seat a session holds is not started
   again: picking it names its re-attach, or its restore when the session is not running (75). It
   is the way back to a host cc seat after a reboot; `ccy-sessions restore`'s refusal of one now
-  names it (Plan 00266 Task B.8). The image is unchanged.
+  names it (Plan 00266 Task B.8).
 - The project rule `project_seam_commands` flags a program run by the bare name `ccy` or `cc`:
   both are shell aliases, so PATH finds no `ccy` and finds the C compiler for `cc`.
+
+## 3.124.501 — container 2.84.501
+
+F44's.
+
+- The LXC renewal pipe teamchat prints passes `teamchat seat handle` its required `--user`, so
+  the pipe runs as printed (Plan 00269 decision 4.1-a review).
+
+## 3.124.500 — container 2.84.500
+
+F44's.
+
+- teamchat's fix texts that give a seat a new credential (a member's status, the health view,
+  `teamchat-admin team rotate-ca`) name no handle to type: a podman or host seat is renewed on
+  its machine with `ccy-teams seats renew <team>`, an LXC seat on another host by a pipe whose
+  handle the new `teamchat seat handle` supplies from the container (Plan 00269 decision 4.1-a).
 
 ## 3.124.496 — container 2.84.493
 

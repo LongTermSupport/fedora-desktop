@@ -185,6 +185,30 @@ func runPlaceLXC(e Env, inv Invocation) term.ExitCode {
 	return term.ExitOK
 }
 
+// runSeatHandle is `seat handle --user U --team T --checkout DIR` (Plan 00269 decision 4.1-a):
+// guest.HandleOffHost as the identified caller; stdout the handle alone, the reissue pipe's
+// --handle.
+func runSeatHandle(e Env, inv Invocation) term.ExitCode {
+	checkout, given := inv.Flag("checkout")
+	if !given || inv.Team == nil {
+		return exits.Write(e.Stderr, usage(msgSeatHandle))
+	}
+	id, err := identifyOffHost(inv)
+	if err != nil {
+		return exits.Write(e.Stderr, err)
+	}
+	h, err := guest.HandleOffHost(id, *inv.Team, checkout)
+	if err = errors.Join(err, id.Close()); err != nil {
+		return exits.Write(e.Stderr, err)
+	}
+	if _, err := fmt.Fprintln(e.Stdout, h.String()); err != nil {
+		return exits.Write(e.Stderr, err)
+	}
+	return term.ExitOK
+}
+
+const msgSeatHandle exits.Template = "teamchat seat handle takes --user U, --team T and --checkout DIR"
+
 func runSetAside(e Env, inv Invocation) term.ExitCode {
 	dir, given := inv.Flag("state")
 	if !given {

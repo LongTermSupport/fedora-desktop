@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built and under review; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.502, container 2.84.502, merged with F44 4bc89fc78), one owner question open under B.8; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)

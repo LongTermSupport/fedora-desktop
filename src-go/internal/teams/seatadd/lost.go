@@ -177,8 +177,8 @@ func when(ms int64) string {
 }
 
 // reissue gives handle a new credential through issuer and places it (S32); a placement that
-// fails is S28's, since the old credential is already signed out.
-func (a *Adder) reissue(ctx context.Context, issuer Issuer, team paths.TeamID, handle proto.Handle, deps placeissued.Deps) error {
+// fails is unplaced's refusal (S28's words), since the old credential is already signed out.
+func (a *Adder) reissue(ctx context.Context, issuer Issuer, team paths.TeamID, handle proto.Handle, deps placeissued.Deps, unplaced func(error) error) error {
 	doc, err := issuer.Reissue(ctx, team, handle)
 	if err != nil {
 		return err
@@ -194,7 +194,7 @@ func (a *Adder) reissue(ctx context.Context, issuer Issuer, team paths.TeamID, h
 		return fmt.Errorf("%w: it gave another seat a new credential than the one asked", errNotThisCheckouts)
 	}
 	if err := a.place(ctx, deps, doc, handle); err != nil {
-		return notPlaced(team, handle.Type, err)
+		return unplaced(err)
 	}
 	return nil
 }

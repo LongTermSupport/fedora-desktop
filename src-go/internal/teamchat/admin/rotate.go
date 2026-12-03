@@ -21,15 +21,15 @@ import (
 
 const verbRotateCA = "team rotate-ca"
 
-// The pipes that place a seat again with a new credential, after member reissue's text.
-const (
-	placeIssuedPipe = " | [ssh <alias>] teamchat seat place-issued --checkout <dir>"
-	placeLXCPipe    = " | [ssh <alias>] teamchat seat place-lxc --user <user> --checkout <dir>"
-)
+// renewEach is how each podman or host seat on stdout is placed again: on its own machine, by the
+// verb that finds the seat in its checkout, so no handle is typed (Plan 00265 R90).
+func renewEach(team string) string {
+	return "on each seat's machine, in its checkout, run ccy-teams seats renew " + team + " (--host for a cc seat)"
+}
 
-// rotateHelp is `team rotate-ca --help`, its payload. The seats it names are placed by a person's
-// pipe, so they are placed again by member reissue, which keys a seat by its handle alone
-// (reissue.Usage).
+// rotateHelp is `team rotate-ca --help`, its payload. Its next steps never have a person type a
+// handle: a seat is renewed on its machine (renewEach), an LXC seat on another host by the pipe
+// whose handle the container supplies (reissue.LXCPipe).
 func rotateHelp() string {
 	return `usage: ` + paths.AdminBinary + ` team rotate-ca --team <team>
 
@@ -37,11 +37,11 @@ Makes a new CA for the team and a new leaf signed by it, for a CA key that is lo
 and restarts the TLS terminator with the new leaf. A member trusts only the CA its bundle
 carries, so the cut is hard: every seat is cut off until its bundle carries the new CA.
 
-stdout is the handles of the seats this host does not place itself (placed by the owner's
-` + "`seat place-issued`" + ` pipe, here or over ssh), one per line: place each again with
-  ` + reissue.Usage("password") + placeIssuedPipe + `
-An LXC handle among them is a container on another host, placed again with a token:
-  ` + reissue.Usage("token") + placeLXCPipe + `
+stdout is the handles of the seats this host does not place itself, one per line, for a script.
+Place each again with a new credential:
+  ` + renewEach("<team>") + `
+An LXC handle among them is a container on another host, placed again with a token by:
+  ` + reissue.LXCPipe("<team>") + `
 The LXC seats this host's record holds are reissued with the new CA by the next lxc apply (` + paths.PlayFile + `).
 Run the Element play (` + paths.ElementPlayFile + `) again afterwards: the CA it placed is the old one.
 
@@ -184,12 +184,10 @@ func rotatedText(team paths.TeamID, r rotation) string {
 	say := func(s string) { b.WriteString(paths.AdminBinary + ": " + s + "\n") }
 	say("team " + team.String() + "'s CA is rotated: old CA sha256:" + r.ca.Old + ", new CA sha256:" + r.ca.New)
 	if len(r.byOwner) > 0 {
-		say("each handle on stdout holds a bundle with the old CA: place it again with the pipe it was placed by: " +
-			reissue.Command(team, "<handle>", "password") + placeIssuedPipe)
+		say("each handle on stdout holds a bundle with the old CA: " + renewEach(team.String()))
 	}
 	if r.offHostLXC {
-		say("an LXC handle on stdout (a container on another host) is placed again with a token: " +
-			reissue.Command(team, "<handle>", "token") + placeLXCPipe)
+		say("an LXC handle on stdout (a container on another host) is placed again with a token: " + reissue.LXCPipe(team.String()))
 	}
 	if len(r.lxcReissue) > 0 {
 		say("the LXC seats " + strings.Join(r.lxcReissue, ", ") + " are reissued with the new CA by the next lxc apply (" + paths.PlayFile + ")")

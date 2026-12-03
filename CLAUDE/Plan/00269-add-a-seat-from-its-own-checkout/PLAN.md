@@ -295,10 +295,16 @@ document. The local-team path uses the same, so the choice has one home on the s
   `reissue.command`, member reissue's one text, and the LXC doc's pipe keeps its gate row:
   `member reissue` keys a seat by its handle alone, and these seats are placed by a person's pipe,
   often on another machine, which no `ccy-teams` verb reaches to give a placed seat a new
-  credential. A seat-side verb that renews a placed seat from its own checkout would retire both:
-  the coordinator asked for it if context allowed, else a handoff; its design is in
-  [261203-41a-handoff.md](subagent-reports/261203-41a-handoff.md) (not built; "keep vs build" is
-  on the owner's list). The coordinator's further rulings: the rule's trees also cover
+  credential. Part (c), built to the design in
+  [261203-41a-handoff.md](subagent-reports/261203-41a-handoff.md), retires both:
+  `ccy-teams seats renew <team> [--host]` (`seatadd/renew.go`, RN1-RN6) renews this checkout's
+  pool seats through the add's issuer, asking in words at a terminal and never renewing a held
+  seat (headless 78); `teamchat seat handle --user U --team T --checkout DIR` prints an off-host
+  LXC seat's handle, so the LXC pipe's `--handle "$(...)"` is the machine's. The fix texts
+  (`reissue.Fix`, `reissue.LXCPipe`) name these; the allowance and the gate row are removed, and
+  a quoted handle is now a finding (red 2 on the shape test). Open for the owner: several LXC
+  seats of one team placed for one checkout make `seat handle` refuse (ambiguous), so that case
+  still has no typed-handle-free renewal. The coordinator's further rulings: the rule's trees also cover
   `teamchat/carry` and `teamchat/restore` (red 1 fixture, 2 tree), whose pending-operation
   refusals now name `team apply --team <team>`, which finishes any pending operation; and a new
   shape, `--seat` given a number to type (red on the LXC add pipe), whose pipe now says
