@@ -324,6 +324,9 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   H-C5 and H-C15; build `teamchat-admin status` and `check` (Plan 00246 Task 8.10 keeps
   `declare check`).
   - Acceptance: a backup restores on a host; `status` prints the record; `check` reports drift.
+  - Not built unattended: the restore refusal is lifted only after H-C5 and H-C15 pass on a real
+    host, so nothing was changed. `status` and `check` are already verbs of the admin table
+    (`admin/run.go`); whether they print the record and report drift is a host check.
 - [x] ✅ **Task 2.8** \[Port 21, 22, 23\]: hot changes to a running host `cc` session; the launch
   summary's team rows for v2; the board's offline state read live (Plan 00209 Task 7.4).
   - Acceptance: none of the three answers "not built" or shows the last record for a live state.
@@ -402,6 +405,10 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   `table.go`) with their fixtures, and update `CLAUDE/GoProjectRules.md`. Narrowing a rule is the
   owner's decision under Defence Before Fix: each is retired only where its target code is gone,
   and the owner is told which.
+- Phase 3 is not built unattended (Tasks 3.1 to 3.4). Every one removes a v1 branch or constant
+  that a host still on v1 runs today: the tools would refuse on any v1 team before Phase 1 has
+  moved it. That needs the host runs of Phase 1 (Task 1.1 to 1.4, each needing a host or a design
+  call) and a clean triage (Task 0.2) first, so there is nothing to build in a checkout alone.
 
 ### Phase 4: Deletion
 
