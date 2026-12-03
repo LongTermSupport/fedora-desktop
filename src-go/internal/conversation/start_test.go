@@ -92,6 +92,35 @@ func TestStartPlanRefusesAMarkedRecordForAnythingElse(t *testing.T) {
 	}
 }
 
+// Plan 00266 Task B.4: Unresumable is true only of a refusal that stays until a person acts (no
+// conversation, a record that is not the hook's, unworkable arguments, a conversation under
+// another name); a record that could not be read is not one, since the next look may read it.
+func TestUnresumableIsOnlyADefiniteRefusal(t *testing.T) {
+	nothing, notTheHooks, args, unreadable := ccyCase(t), ccyCase(t), ccyCase(t), ccyCase(t)
+	if err := os.Remove(recordPath(nothing.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	write(t, recordPath(notTheHooks.Dir), "not json")
+	args.Compose = "maybe"
+	if err := os.Remove(recordPath(unreadable.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(recordPath(unreadable.Dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, rec := range map[string]registry.Record{"nothing": nothing, "not the hook's": notTheHooks, "arguments": args} {
+		if _, err := StartPlan(rec, none); err == nil || !Unresumable(err) {
+			t.Errorf("%s: %v is not a definite refusal", name, err)
+		}
+	}
+	if _, err := StartPlan(unreadable, none); err == nil || Unresumable(err) {
+		t.Errorf("unreadable: %v", err)
+	}
+	if Unresumable(nil) || Unresumable(errors.New("boom")) {
+		t.Error("no error, or another one, is not a refusal")
+	}
+}
+
 // Arguments that cannot be worked out are told apart from a missing conversation.
 func TestStartPlanMarksUnworkableArguments(t *testing.T) {
 	rec := ccyCase(t)

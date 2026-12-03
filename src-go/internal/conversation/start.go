@@ -81,6 +81,26 @@ func StartPlan(rec registry.Record, where Where) (Start, error) {
 	return Start{}, byHand(rec, err)
 }
 
+// Unresumable is whether StartPlan's error is a refusal that stays until a person acts: no
+// conversation recorded or no transcript for it, a record that is not the hook's, arguments that
+// cannot be worked out, a conversation recorded under another name, or seats that ran under the
+// other launcher. A record that could not be read is not one: the next look may read it. The
+// seat sweep frees a seat only on such a refusal (Plan 00266 Task B.4).
+func Unresumable(err error) bool {
+	var argsErr *ArgsError
+	var elsewhere *ElsewhereError
+	var seatErr *SeatError
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, errNotRecorded), errors.Is(err, errNoTranscript), errors.Is(err, errNotARecord):
+		return true
+	case errors.As(err, &seatErr) && seatErr.Case == CaseOtherLauncher:
+		return true
+	}
+	return errors.As(err, &argsErr) || errors.As(err, &elsewhere)
+}
+
 // errNotSeated is bySeats' answer for a record that is not a seated ccy or cc launch: it has no
 // seats to ask.
 var errNotSeated = errors.New("not a seated launch")

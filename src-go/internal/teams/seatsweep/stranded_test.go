@@ -3,15 +3,18 @@ package seatsweep
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/sweep"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -22,7 +25,8 @@ const bootS = 1_800_000_000
 // refusals is the judge's restore seam: a record named in refused is refused with that error,
 // and every record asked is counted.
 type refusals struct {
-	refused map[string]error
+	refused map[string]string
+	failed  error
 	asked   []string
 }
 
@@ -30,9 +34,12 @@ func (r *refusals) record(n paths.SessionName) (registry.Record, error) {
 	return registry.Record{Name: n.String(), Prefix: "cc"}, nil
 }
 
-func (r *refusals) refusal(rec registry.Record) error {
+func (r *refusals) refusal(rec registry.Record) (string, error) {
 	r.asked = append(r.asked, rec.Name)
-	return r.refused[rec.Name]
+	if why := r.refused[rec.Name]; why != "" {
+		return why, nil
+	}
+	return "", r.failed
 }
 
 func (w *world) judge(r *refusals) Judge {
@@ -75,7 +82,7 @@ func heldSince(t *testing.T, team, name, session string, sinceMS int64) seat.Hol
 // boot, its session's keeper is not running, and a restore refuses its record. A session still
 // starting this boot (B.7's gap), one running now, and one a restore would start keep the seat.
 func TestJudgeStrandsOnlyAnEarlierBootsHoldWithNoKeeperAndARefusedRecord(t *testing.T) {
-	refused := errors.New("its claude configuration is not approved")
+	const refused = "its directory is not there"
 	before, after := int64(bootS*1000-1), int64(bootS*1000)
 	for _, tc := range []struct {
 		name    string
@@ -93,7 +100,7 @@ func TestJudgeStrandsOnlyAnEarlierBootsHoldWithNoKeeperAndARefusedRecord(t *test
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(t)
-			r := &refusals{refused: map[string]error{}}
+			r := &refusals{refused: map[string]string{}}
 			if tc.refuse {
 				r.refused["s1"] = refused
 			}
@@ -104,7 +111,7 @@ func TestJudgeStrandsOnlyAnEarlierBootsHoldWithNoKeeperAndARefusedRecord(t *test
 			if err != nil || got != tc.want {
 				t.Fatalf("Stranded = %q, %v, %v; want %v", why, got, err, tc.want)
 			}
-			if got && (!strings.Contains(why, refused.Error()) || !strings.Contains(why, "has not run since this boot")) {
+			if got && (!strings.Contains(why, refused) || !strings.Contains(why, "has not run since this boot")) {
 				t.Errorf("why %q", why)
 			}
 			if (len(r.asked) > 0) != tc.planned {
@@ -129,6 +136,38 @@ func TestJudgeErrorsAreNeverAStranding(t *testing.T) {
 	if _, got, err := j.Stranded(t.Context(), h); !errors.Is(err, boom) || got {
 		t.Errorf("record: %v %v", got, err)
 	}
+	j = w.judge(&refusals{failed: boom})
+	if _, got, err := j.Stranded(t.Context(), h); !errors.Is(err, boom) || got {
+		t.Errorf("restore could not tell: %v %v", got, err)
+	}
+}
+
+// RestoreRefusal is a refusal only of what stays until a person acts: a directory that no longer
+// exists, a prefix no launcher has, words a restore never replays, and conversation.StartPlan's
+// definite refusals. A conversation record that cannot be read is an error, never a refusal, so
+// the sweep keeps the seat and says why.
+func TestRestoreRefusalIsOnlyADefiniteRefusal(t *testing.T) {
+	getenv := func(k string) string { return map[string]string{"HOME": t.TempDir()}[k] }
+	refusal := RestoreRefusal(getenv)
+	checkout := t.TempDir()
+	gone := filepath.Join(checkout, "gone")
+	for name, rec := range map[string]registry.Record{
+		"directory gone":  {Name: "ccy-a", Dir: gone, Prefix: "ccy"},
+		"unknown prefix":  {Name: "zz-a", Dir: checkout, Prefix: "zz"},
+		"no conversation": {Name: "ccy-a", Dir: checkout, Prefix: "ccy"},
+	} {
+		why, err := refusal(rec)
+		if err != nil || why == "" {
+			t.Errorf("%s: %q, %v", name, why, err)
+		}
+	}
+	unreadable := registry.Record{Name: "ccy-b", Dir: t.TempDir(), Prefix: "ccy"}
+	if err := os.MkdirAll(filepath.Join(membership.SessionDir(unreadable.Dir, unreadable.Name), conversation.File), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if why, err := refusal(unreadable); err == nil || why != "" {
+		t.Errorf("unreadable: %q, %v", why, err)
+	}
 }
 
 // `seats sweep` releases a stranded seat, with its notice, and says why on its line.
@@ -137,7 +176,7 @@ func TestSweepReleasesAStrandedSeatAndSaysWhy(t *testing.T) {
 	stranded := w.hold(w.key("/work/a"), "ops", "repo.1+site.podman", "s1")
 	kept := w.hold(w.key("/work/a"), "dev", "repo.2+site.podman", "s2")
 	w.live["s1"], w.live["s2"] = true, true
-	r := &refusals{refused: map[string]error{"s1": errors.New("its checkout is gone")}}
+	r := &refusals{refused: map[string]string{"s1": "its checkout is gone"}}
 	w.cmd.Stranded = func(paths.Store) sweep.Stranded { return w.judge(r) }
 	if code := w.run("sweep"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, w.errOut.String())

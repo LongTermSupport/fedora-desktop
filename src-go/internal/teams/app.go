@@ -672,10 +672,7 @@ func newSweep(h *host.Host) *seatsweep.Cmd {
 					}
 					return reg.Get(n.String())
 				},
-				Refusal: func(rec registry.Record) error {
-					_, err := conversation.StartPlan(rec, conversation.Here(h.Getenv))
-					return err
-				},
+				Refusal: seatsweep.RestoreRefusal(h.Getenv),
 			}
 		},
 	}

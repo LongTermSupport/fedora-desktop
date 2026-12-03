@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.425 — container 2.84.402
+
+- The seat sweep frees a seat only on a refusal that stays until a person acts (Plan 00266
+  Task B.4, review fixes): the record's directory is not there, its prefix names no launcher, it
+  holds words a restore never replays, or the start decision refuses it for good. A record or
+  directory that could not be read now keeps the seat and is said, instead of freeing it.
+- `docs/ccy.md` lists the restore's `checkout-refused`, `token-not-a-name` and
+  `claude-config-unapproved` reasons.
+
 ## 3.124.424 — container 2.84.402
 
 - `ccy-sessions restore`, `restore --check` and `declare` start a record only in a checkout

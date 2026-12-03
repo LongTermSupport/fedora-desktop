@@ -561,7 +561,10 @@ restore wrote (`~/.local/state/ccy/last-restore`) and prints one line per sessio
 `STARTING`, `SETTING-GOING`, `NOT-SET-GOING <reason>`, `WAITING-AT-PROMPT <prompt>`,
 `DEAD <reason>` or `NOT-STARTED <reason>` (a record the restore could not start:
 `no-conversation`, `directory-gone`, `record-unreadable`, `arguments-unworkable`,
-`launcher-unknown`, `arguments-refused`, `start-failed`). A restore starts each session by the
+`launcher-unknown`, `arguments-refused`, `checkout-refused` (its directory is a symbolic link,
+the home directory or above it, or in no git work tree), `token-not-a-name` (its `--token` is not
+a token's name in the pool), `claude-config-unapproved` (a host cc record whose checkout's
+CLAUDE.md files, hook settings or MCP list nobody approved), `start-failed`). A restore starts each session by the
 installed launcher of its prefix (ccy or cc), never the path its record holds; any other prefix
 is `launcher-unknown`. It replays only the words a launch records: a cc session's own `--bus`
 and `--teams`, and claude's `--model` and `--verbose` (any other word would reach claude on
