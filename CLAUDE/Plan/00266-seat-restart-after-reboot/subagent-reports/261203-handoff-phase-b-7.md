@@ -21,6 +21,11 @@ merge F44 again then). The branch is at ccy 3.124.496, container 2.84.493. The n
 - CI on 4673b4f17 (before these): every job green but `QA (diff, go)`, whose only findings were
   the two project rules fixed in 5c0ef1c29; the askpass suite fix is proven.
 
+- CI on d33441070: every job green but `QA (diff, go)`, one test: `cmd/cc-claude`
+  `TestRunDispatchesThroughTheApp` ran Task A.7's claude-config check in this repository's own
+  checkout (it ran because `internal/term` changed). Fixed in 70b853b58 (its own temporary
+  checkout and state directory); journal `073427Z-finding-95ec84.md`.
+
 ## Left, in order
 
 - CI on the pushed tip (this handoff's commit): watch it (at most once a minute); green means
