@@ -212,11 +212,15 @@ type PermalinkArgs struct {
 	ID   string        `json:"id"`
 }
 
-// HistoryArgs are history's.
+// HistoryArgs are history's: a time window's --since and --until in Unix milliseconds, and
+// --shape, each left out when not given (Plan 00265 R81).
 type HistoryArgs struct {
-	Team  *paths.TeamID `json:"team"`
-	Room  string        `json:"room"`
-	Limit int           `json:"limit"`
+	Team    *paths.TeamID `json:"team"`
+	Room    string        `json:"room"`
+	Limit   int           `json:"limit"`
+	SinceMS int64         `json:"since_ms,omitempty"`
+	UntilMS int64         `json:"until_ms,omitempty"`
+	Shape   bool          `json:"shape,omitempty"`
 }
 
 // The send ops' args. Their text is Request.Stdin: required for say, a plain reply and report,

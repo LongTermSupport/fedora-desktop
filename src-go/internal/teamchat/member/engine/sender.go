@@ -679,7 +679,7 @@ func newerThan(ctx context.Context, n team.Notices, main, anchor string) ([]json
 			}
 			newer = append(newer, raw)
 		}
-		if page.End == "" || len(page.Chunk) == 0 {
+		if page.End == "" {
 			break
 		}
 		from = page.End

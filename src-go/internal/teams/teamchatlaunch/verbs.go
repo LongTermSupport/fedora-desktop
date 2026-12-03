@@ -73,9 +73,16 @@ type Verbs struct {
 	Holder func(cfg seat.Config) (Holder, error)
 	// Forget removes a session's record (seam 54), before its seats are released.
 	Forget func(session string) error
-	// SyncSeats carries the conversation a session of launcher (ccy or cc) ended in into its
-	// seats' records (conversation.SyncSession, issues 417 and 448), before its own state goes.
+	// SyncSeats carries the conversation a session of launcher ended in into its seats' records
+	// (conversation.SyncSession, issues 417 and 448), before its own state goes: a ccy session's
+	// end. Host cc's end names the directory it ran in, through SyncHostSeats.
 	SyncSeats func(launcher, checkout, session string) (conversation.Synced, error)
+	// SyncHostSeats is SyncSeats for a host cc session run in dir (conversation.SyncSessionIn,
+	// issue 444).
+	SyncHostSeats func(checkout, dir, session string) (conversation.Synced, error)
+	// HostSeats is the conversation a host cc launch run in dir resumes for the seats of list
+	// (conversation.ForSeatsIn, issue 444).
+	HostSeats func(checkout, dir, list string) (conversation.Seated, error)
 	// CC is what host cc's launch reads and starts (cc-run); Foreground runs its teamchat
 	// session as a child.
 	CC         CC

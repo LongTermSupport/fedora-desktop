@@ -326,6 +326,17 @@ type Receipts interface {
 	Heard(ctx context.Context, t paths.TeamID, hs []state.Heard) error
 }
 
+// HistoryQuery is one history read of Room. With SinceMS 0 it is the latest Limit events,
+// oldest first; with SinceMS above 0 it is the coordinator's read of every event from SinceMS
+// to UntilMS, the oldest Limit given, closed by a window record (Plan 00265 R81). Shape gives
+// each event of any type without its body, a shape record, in place of a history record.
+type HistoryQuery struct {
+	Room             string
+	Limit            int
+	SinceMS, UntilMS int64
+	Shape            bool
+}
+
 // Team is one team goroutine, as the engine and the link see it.
 type Team interface {
 	// Run runs until ctx ends or a permanent stop.
@@ -334,7 +345,8 @@ type Team interface {
 	Refetch(ctx context.Context, room, id string) (proto.Verdict, error)
 	// Verify is LN6 in the room named (main or questions), or main then questions for nil (R10).
 	Verify(ctx context.Context, id string, room *string) (records.Verified, error)
-	History(ctx context.Context, room string, limit int) ([]records.History, error)
+	// History is LN6's read of a room (HistoryQuery says which); it consumes nothing.
+	History(ctx context.Context, q HistoryQuery) ([]records.Record, error)
 	// Notices is for the ends; it works before Run and after it returns.
 	Notices() Notices
 	// Wake retries a stopped team after a bundle or generation change (SY8).

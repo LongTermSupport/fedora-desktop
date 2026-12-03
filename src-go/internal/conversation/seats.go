@@ -60,13 +60,45 @@ type session struct {
 // another session of the checkout records too, each named with when it was written, the newest
 // marked but never chosen); or the recorded conversation has no transcript.
 func ForSeatsOf(launcher, checkout, list string, where Where) (Seated, error) {
+	return ForSeatsIn(launcher, checkout, checkout, list, where)
+}
+
+// ForSeatsIn is the one reader of the seats' conversation: ForSeatsOf for a start of launcher run
+// in dir. A ccy start runs in its checkout; a host cc start in a directory of the checkout (issue
+// 444), taken with its links resolved as Claude Code names its transcript folder, and it resumes
+// only a host record of that directory. The session records answer only a start in the checkout's
+// top: a host session run in a directory below it is found by its seats' records.
+func ForSeatsIn(launcher, checkout, dir, list string, where Where) (Seated, error) {
+	switch launcher {
+	case membership.KindCcy:
+		if dir != checkout {
+			return Seated{}, fmt.Errorf("a ccy start runs in its checkout %s, not %s", checkout, dir)
+		}
+	case membership.KindCC:
+		resolved, err := hostDir(checkout, dir)
+		if err != nil {
+			return Seated{}, err
+		}
+		dir = resolved
+	default:
+		return Seated{}, fmt.Errorf("%q is not a seat's launcher (ccy or cc)", launcher)
+	}
 	seats, err := parseList(list)
 	if err != nil {
 		return Seated{}, err
 	}
 	canonical := membership.Canonical(seats)
-	if got, ok, err := fromSeatRecords(launcher, checkout, canonical, seats, where); ok || err != nil {
+	if got, ok, err := fromSeatRecords(launcher, checkout, dir, canonical, seats, where); ok || err != nil {
 		return got, err
+	}
+	if launcher == membership.KindCC {
+		top, err := hostDir(checkout, checkout)
+		if err != nil {
+			return Seated{}, err
+		}
+		if dir != top {
+			return Seated{}, &SeatError{Case: CaseNoSession, Err: fmt.Errorf("%w: no seat of %s has a record in %s", ErrNoSeatConversation, canonical, checkout)}
+		}
 	}
 	base := registry.Record{Dir: checkout, Prefix: launcher, Args: []string{ccyenv.FlagTeams, canonical}}
 	sys, err := systemOf(base, checkout, where.Getenv)

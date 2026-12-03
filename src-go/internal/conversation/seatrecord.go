@@ -68,6 +68,13 @@ type seatRecord struct {
 	// Launcher is the launcher that ran the seat: "cc" for a host cc seat, absent for ccy, as
 	// every record before the field was (issue #448), so an older reader still reads a ccy one.
 	Launcher string `json:"launcher,omitempty"`
+	// Dir is the directory a host cc seat's conversation ran in, with its links resolved: a
+	// directory of the checkout, by which host Claude Code keeps the transcript under its own home
+	// (issue 444). Absent for ccy, whose transcripts are in the checkout.
+	Dir string `json:"dir,omitempty"`
+	// Kind is read only: the name the first host records (ccy 3.124.515 to 3.124.517) gave
+	// Launcher; readSeatRecord moves it there.
+	Kind string `json:"kind,omitempty"`
 }
 
 // launcher is the launcher the record names: ccy when it names none.
@@ -76,6 +83,55 @@ func (r seatRecord) launcher() string {
 		return membership.KindCcy
 	}
 	return r.Launcher
+}
+
+// transcriptDir is where the record's conversation transcript is: a ccy seat's in the checkout, a
+// host cc seat's under claudeHome for the directory it ran in.
+func (r seatRecord) transcriptDir(checkout, claudeHome string) (string, error) {
+	dir := checkout
+	if r.launcher() == membership.KindCC {
+		dir = r.Dir
+	}
+	return transcript.Dir(r.launcher(), dir, claudeHome)
+}
+
+// newSeatRecord is the record pointing a seat at conversation id that launcher (ccy or cc) ran
+// in dir, written by source at nowMS, before the seat's own names are put in. It is the one maker
+// of a record, for a launch, a repair and a session's end alike.
+func newSeatRecord(launcher, dir, id, source string, nowMS int64) (seatRecord, error) {
+	r := seatRecord{V: 1, SessionID: id, Source: source, WrittenMS: nowMS}
+	switch launcher {
+	case membership.KindCcy:
+	case membership.KindCC:
+		r.Launcher, r.Dir = launcher, filepath.Clean(dir)
+	default:
+		return seatRecord{}, fmt.Errorf("%q is not a seat's launcher (ccy or cc)", launcher)
+	}
+	return r, nil
+}
+
+// within is whether dir is checkout or under it, checkout taken with its links resolved as a host
+// cc record's directory is written; a checkout that cannot be resolved holds nothing.
+func within(checkout, dir string) bool {
+	resolved, err := filepath.EvalSymlinks(checkout)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(resolved, dir)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+}
+
+// hostDir is dir with its links resolved, as Claude Code names its transcript folder, refused
+// when it is not in checkout.
+func hostDir(checkout, dir string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", fmt.Errorf("the directory cc runs in: %w", err)
+	}
+	if !within(checkout, resolved) {
+		return "", fmt.Errorf("cc ran in %s, which is not in its checkout %s", resolved, checkout)
+	}
+	return resolved, nil
 }
 
 // SeatRecordPath is where checkout keeps the record of s.
@@ -101,15 +157,19 @@ func parseList(list string) ([]membership.Seat, error) {
 }
 
 // RecordSeatsOf points every seat of list at the conversation id that launcher (ccy or cc) ran,
-// written by source at nowMS.
+// written by source at nowMS; a cc one as run in the checkout's top.
 func RecordSeatsOf(launcher, checkout, list, id, source string, nowMS int64) error {
-	recorded := ""
-	switch launcher {
-	case membership.KindCcy:
-	case membership.KindCC:
-		recorded = launcher
-	default:
-		return fmt.Errorf("%q is not a seat's launcher (ccy or cc)", launcher)
+	dir := checkout
+	if launcher == membership.KindCC {
+		resolved, err := hostDir(checkout, checkout)
+		if err != nil {
+			return err
+		}
+		dir = resolved
+	}
+	rec, err := newSeatRecord(launcher, dir, id, source, nowMS)
+	if err != nil {
+		return err
 	}
 	seats, err := parseList(list)
 	if err != nil {
@@ -127,7 +187,7 @@ func RecordSeatsOf(launcher, checkout, list, id, source string, nowMS int64) err
 	if err != nil {
 		return fmt.Errorf("the seat records of %s: %w", checkout, err)
 	}
-	return errors.Join(recordSeatsIn(root, checkout, seats, seatRecord{V: 1, SessionID: id, Source: source, WrittenMS: nowMS, Launcher: recorded}), root.Close())
+	return errors.Join(recordSeatsIn(root, checkout, seats, rec), root.Close())
 }
 
 // recordSeatsIn writes each seat's record under the checkout's seat-record lock, every path
@@ -282,12 +342,26 @@ func readSeatRecord(checkout string, s membership.Seat) (seatRecord, bool, error
 		return seatRecord{}, false, fmt.Errorf("%s is not a seat record: %w", path, errors.Join(err, errNotARecord))
 	}
 	switch {
+	case r.Kind != "" && r.Launcher != "":
+		return seatRecord{}, false, fmt.Errorf("%s names both a kind and a launcher", path)
+	case r.Kind != "" && r.Kind != membership.KindCC:
+		return seatRecord{}, false, fmt.Errorf("%s names kind %q; a seat record's kind is %s or none", path, r.Kind, membership.KindCC)
+	case r.Kind != "":
+		r.Launcher, r.Kind = r.Kind, ""
+	}
+	switch {
 	case r.V != 1 || r.WrittenMS < 0 || !slices.Contains(seatSources, r.Source) || (r.Launcher != "" && r.Launcher != membership.KindCC):
 		return seatRecord{}, false, fmt.Errorf("%s is not a version 1 seat record", path)
 	case r.Seat != s.Seat || r.Team != s.Team:
 		return seatRecord{}, false, fmt.Errorf("%s names seat %s@%s", path, r.Seat, r.Team)
 	case !registry.SessionID(r.SessionID):
 		return seatRecord{}, false, fmt.Errorf("%s holds %q, which is not a Claude session id", path, r.SessionID)
+	case r.Launcher == "" && r.Dir != "":
+		return seatRecord{}, false, fmt.Errorf("%s names a directory with no host launcher", path)
+	case r.Launcher == membership.KindCC && (!filepath.IsAbs(r.Dir) || filepath.Clean(r.Dir) != r.Dir):
+		return seatRecord{}, false, fmt.Errorf("%s names directory %q, which is not an absolute, clean path", path, r.Dir)
+	case r.Launcher == membership.KindCC && !within(checkout, r.Dir):
+		return seatRecord{}, false, fmt.Errorf("%s names directory %q, which is not in the checkout %s", path, r.Dir, checkout)
 	}
 	return r, true, nil
 }
@@ -430,14 +504,15 @@ type Ran struct {
 }
 
 // SeatRan is what s ran in checkout (Plan 00265 R89, R90): its record, when its conversation last
-// ran while the transcript is here, and that conversation's first prompt. A record or transcript
-// that cannot be read is an error.
+// ran while the transcript is here, and that conversation's first prompt. A ccy seat's transcript
+// is in the checkout, a host cc seat's under where's Claude home (issue 444). A record or
+// transcript that cannot be read is an error.
 func SeatRan(checkout string, s membership.Seat, where Where) (Ran, error) {
 	r, found, err := readSeatRecord(checkout, s)
 	if err != nil || !found {
 		return Ran{}, err
 	}
-	dir, err := transcript.Dir(r.launcher(), checkout, where.ClaudeHome)
+	dir, err := r.transcriptDir(checkout, where.ClaudeHome)
 	if err != nil {
 		return Ran{}, err
 	}
@@ -579,15 +654,17 @@ func TranscriptOf(launcher, checkout, id string, where Where) (string, error) {
 	return path, nil
 }
 
-// fromSeatRecords is ForSeatsOf from the seats' own records for a start of launcher; ok is false
-// when no named seat has one.
-func fromSeatRecords(launcher, checkout, canonical string, seats []membership.Seat, where Where) (Seated, bool, error) {
+// fromSeatRecords is ForSeatsOf from the seats' own records for a start of launcher run in dir
+// (the checkout for ccy; for cc, the directory of the checkout it runs in, links resolved); ok is
+// false when no named seat has one. A host record is resumed only from the directory it ran in.
+func fromSeatRecords(launcher, checkout, dir, canonical string, seats []membership.Seat, where Where) (Seated, bool, error) {
 	var (
 		got        Seated
+		rec        seatRecord
 		recorded   []string
 		unrecorded []string
 	)
-	ids, launchers := map[string]bool{}, map[string]bool{}
+	ids, launchers, dirs := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, s := range seats {
 		r, found, err := readSeatRecord(checkout, s)
 		if err != nil {
@@ -599,13 +676,14 @@ func fromSeatRecords(launcher, checkout, canonical string, seats []membership.Se
 			continue
 		}
 		ids[r.SessionID], launchers[r.launcher()] = true, true
-		got.ID, got.Launcher = r.SessionID, r.launcher()
+		got.ID, got.Launcher, rec = r.SessionID, r.launcher(), r
 		recorded = append(recorded, fmt.Sprintf("  %s: %s conversation %s (%s)", item, r.launcher(), r.SessionID, r.Source))
+		dirs[r.Dir] = true
 	}
 	switch {
 	case len(recorded) == 0:
 		return Seated{}, false, nil
-	case len(ids) > 1 || len(launchers) > 1:
+	case len(ids) > 1 || len(launchers) > 1 || len(dirs) > 1:
 		return Seated{}, true, &SeatError{Case: CaseAmbiguous, Err: fmt.Errorf(
 			"the records of the seats %s in %s disagree on their conversation, so which is theirs cannot be told:\n%s",
 			canonical, checkout, strings.Join(recorded, "\n"))}
@@ -613,9 +691,19 @@ func fromSeatRecords(launcher, checkout, canonical string, seats []membership.Se
 		return Seated{}, true, &SeatError{Case: CaseOtherLauncher, Err: fmt.Errorf(
 			"the seats %s last ran under %s, in conversation %s, and a %s start does not resume a %s conversation: start them with %s in %s, or start %s fresh on purpose with %s --fresh",
 			canonical, got.Launcher, got.ID, launcher, got.Launcher, membership.Launch(got.Launcher, canonical), checkout, launcher, membership.Launch(launcher, canonical))}
+	case launcher == membership.KindCC && rec.Dir != dir:
+		return Seated{}, true, &SeatError{Case: CaseNoTranscript, Err: fmt.Errorf(
+			"the seats %s recorded a host conversation (%s) run in %s, and Claude Code resumes it only there: run %s in %s",
+			canonical, got.ID, rec.Dir, membership.Launch(launcher, canonical), rec.Dir)}
 	}
-	if _, err := TranscriptOf(launcher, checkout, got.ID, where); err != nil {
-		return Seated{}, true, &SeatError{Case: CaseNoTranscript, Err: fmt.Errorf("the seats %s recorded a conversation that cannot be resumed: %w", canonical, err)}
+	tdir, err := rec.transcriptDir(checkout, where.ClaudeHome)
+	if err != nil {
+		return Seated{}, true, err
+	}
+	if _, err := transcript.For(tdir, got.ID); err != nil {
+		return Seated{}, true, &SeatError{Case: CaseNoTranscript, Err: fmt.Errorf(
+			"the seats %s recorded a conversation that cannot be resumed: the conversation %s has no transcript on this host: %s is not there",
+			canonical, got.ID, filepath.Join(tdir, got.ID+".jsonl"))}
 	}
 	got.Unrecorded = unrecorded
 	return got, true, nil
@@ -631,8 +719,45 @@ type Synced struct {
 // SyncSession is SyncSeats for the seats session holds by its own state, read before the session's
 // end removes it: its teamchat desired membership, else its v1 keeper's report. A session that
 // holds no seat, or recorded no conversation it can resume, carries nothing and says why in
-// Synced.Nothing; an error is only a state or record that could not be read or written.
+// Synced.Nothing; an error is only a state or record that could not be read or written. A host
+// cc session is taken as run in the checkout's top (SyncSessionIn names another directory).
 func SyncSession(launcher, checkout, session string, where Where, nowMS int64) (Synced, error) {
+	return SyncSessionIn(launcher, checkout, checkout, session, where, nowMS)
+}
+
+// SyncSessionIn is SyncSession for a session of launcher run in dir: a ccy session's is its
+// checkout, a host cc session's a directory of the checkout (issue 444), whose seats' records then
+// name the conversation as a cc one run there, read from the host's Claude home.
+func SyncSessionIn(launcher, checkout, dir, session string, where Where, nowMS int64) (Synced, error) {
+	rec, err := sessionRecord(launcher, checkout, dir, session)
+	if err != nil {
+		return Synced{}, err
+	}
+	return syncSession(rec, checkout, where, nowMS)
+}
+
+// sessionRecord is the registry record a session's end reads its conversation through: a ccy
+// session's in its checkout, a host cc one's in the directory it ran in, links resolved.
+func sessionRecord(launcher, checkout, dir, session string) (registry.Record, error) {
+	switch launcher {
+	case membership.KindCcy:
+		if dir != checkout {
+			return registry.Record{}, fmt.Errorf("session %s: a ccy session runs in its checkout %s, not %s", session, checkout, dir)
+		}
+		return registry.Record{Name: session, Dir: checkout, Prefix: launcher}, nil
+	case membership.KindCC:
+		resolved, err := hostDir(checkout, dir)
+		if err != nil {
+			return registry.Record{}, fmt.Errorf("session %s: %w", session, err)
+		}
+		return registry.Record{Name: session, Dir: resolved, Prefix: launcher}, nil
+	}
+	return registry.Record{}, fmt.Errorf("%q is not a seat's launcher (ccy or cc)", launcher)
+}
+
+// syncSession is SyncSession for the session of rec (its name, launcher and directory).
+func syncSession(rec registry.Record, checkout string, where Where, nowMS int64) (Synced, error) {
+	session := rec.Name
 	list, err := sessionSeats(checkout, session, where.Getenv)
 	if err != nil {
 		return Synced{}, err
@@ -640,7 +765,7 @@ func SyncSession(launcher, checkout, session string, where Where, nowMS int64) (
 	if list == "" {
 		return Synced{Nothing: fmt.Sprintf("session %s holds no seat", session)}, nil
 	}
-	id, err := SyncSeats(launcher, checkout, session, list, where, nowMS)
+	id, err := syncSeats(rec, checkout, list, where, nowMS)
 	if errors.Is(err, errNothingToSync) {
 		return Synced{List: list, Nothing: err.Error()}, nil
 	}
@@ -688,20 +813,38 @@ var errNothingToSync = errors.New("the session recorded no conversation to carry
 // launcher's, and is that id. A session with no conversation (none recorded, or one that never
 // took a turn) is errNothingToSync, and the seats' records stay as they were.
 func SyncSeats(launcher, checkout, session, list string, where Where, nowMS int64) (string, error) {
+	rec, err := sessionRecord(launcher, checkout, checkout, session)
+	if err != nil {
+		return "", err
+	}
+	return syncSeats(rec, checkout, list, where, nowMS)
+}
+
+// syncSeats is SyncSeats for the session of rec, a ccy or a host cc one: the one writer of a
+// session's end into its seats' records.
+func syncSeats(rec registry.Record, checkout, list string, where Where, nowMS int64) (string, error) {
 	seats, err := parseList(list)
 	if err != nil {
 		return "", err
 	}
 	canonical := membership.Canonical(seats)
-	rec := registry.Record{Name: session, Dir: checkout, Prefix: launcher, Args: []string{ccyenv.FlagTeams, canonical}}
+	rec.Args = []string{ccyenv.FlagTeams, canonical}
 	r, err := readRecorded(rec, where)
 	if errors.Is(err, errNotRecorded) || errors.Is(err, errNoTranscript) {
 		return "", fmt.Errorf("%w (%w)", errNothingToSync, err)
 	}
 	if err != nil {
-		return "", fmt.Errorf("the conversation of session %s: %w", session, err)
+		return "", fmt.Errorf("the conversation of session %s: %w", rec.Name, err)
 	}
-	if err := RecordSeatsOf(launcher, checkout, canonical, r.id, SourceExit, nowMS); err != nil {
+	written, err := newSeatRecord(rec.Prefix, rec.Dir, r.id, SourceExit, nowMS)
+	if err != nil {
+		return "", err
+	}
+	root, err := os.OpenRoot(checkout)
+	if err != nil {
+		return "", fmt.Errorf("the seat records of %s: %w", checkout, err)
+	}
+	if err := errors.Join(recordSeatsIn(root, checkout, seats, written), root.Close()); err != nil {
 		return "", err
 	}
 	return r.id, nil

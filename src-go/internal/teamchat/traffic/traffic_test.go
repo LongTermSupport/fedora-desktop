@@ -292,6 +292,20 @@ func TestClassifyKeepsNamesToTheirForms(t *testing.T) {
 	}
 }
 
+// A room's read goes on past an empty page with an end token (project_empty_page_end): the
+// event beyond it is counted.
+func TestReadCountsPastAnEmptyPage(t *testing.T) {
+	at := t0.Add(time.Minute)
+	r := &pages{chunks: [][]string{{}, {`{"type":"m.room.message",` + ts(at) + `,"content":{}}`}}}
+	c, err := Read(t.Context(), r, []Room{{Purpose: proto.PurposeMain, ID: "!r:x"}}, window(t), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Rooms) != 1 || c.Rooms[0].Events != 1 {
+		t.Fatalf("rooms %+v, want the one event past the empty page", c.Rooms)
+	}
+}
+
 // T5: an event with no time, or one that is not JSON, fails the read.
 func TestReadFailsOnAMalformedEvent(t *testing.T) {
 	for _, raw := range []string{`{"type":"m.room.message","content":{}}`, `{"type":`} {

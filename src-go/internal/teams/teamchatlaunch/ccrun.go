@@ -12,8 +12,10 @@ import (
 	"strconv"
 	"syscall"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
@@ -275,10 +277,20 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 	if err != nil {
 		return 0, err
 	}
+	claude, said, err := v.hostConversation(l)
+	if err != nil {
+		return 0, err
+	}
+	l.claude = claude
 	launch := &Launch{Store: store, Checkout: key, Kind: seatchoice.KindHost, Taker: v.Taker(v.config(state, key)), Status: v.Status, Life: v.Life, NowMS: v.NowMS}
 	taken, err := launch.Take(ctx, name, l.seats, nil, false)
 	if err != nil {
 		return 0, err
+	}
+	if said != "" {
+		if err := v.note(said); err != nil {
+			return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
+		}
 	}
 	if err := v.retireV1(membership.KindCC, l.session); err != nil {
 		return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
@@ -303,9 +315,10 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 	if slices.Contains(exit.Received, os.Signal(syscall.SIGHUP)) || slices.Contains(exit.Received, os.Signal(syscall.SIGTERM)) {
 		status = ""
 	}
-	// The seats' records are cc's, carried before the end forgets the session (issue #448).
-	// The exit is claude's own status; a failed sync or end is said, and fails a clean claude.
-	synced := v.syncSeats(membership.KindCC, l.checkout, name)
+	// The seats' records are host cc ones, run in cc's working directory, carried before the end
+	// forgets the session (issues 444, 448). The exit is claude's own status; a failed sync or end
+	// is said, and fails a clean claude.
+	synced := v.syncHostSeats(l.checkout, name)
 	ended := errors.Join(synced, v.ccEnd(ctx, state, key, name, status))
 	if exit.Code == 0 {
 		return term.ExitOK, ended
@@ -316,6 +329,64 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 		}
 	}
 	return term.FromChild(exit.Code), nil
+}
+
+// hostConversation is claude's arguments for the conversation a host launch runs (issue 444, as
+// ccy's seat-resume decides it for a container), and what to say once the seats are taken: a
+// selector of the person's own is theirs; --fresh is a new conversation, and is taken out; a
+// plain launch resumes the conversation the seats recorded as a host one run here, or starts a
+// new one when no seat has a record. A record that cannot be resumed is refused, exit 64,
+// before any seat is taken.
+func (v *Verbs) hostConversation(l ccLaunch) (claude []string, said string, err error) {
+	claude = slices.DeleteFunc(slices.Clone(l.claude), func(a string) bool { return a == registry.FlagFresh })
+	launch := membership.Launch("cc", l.seats)
+	sel := registry.Selectors(claude)
+	switch {
+	case len(claude) != len(l.claude) && sel.Count() > 0:
+		return nil, "", fmt.Errorf("%w: --fresh starts a new conversation, and claude's arguments already select one; drop one", errUsage)
+	case len(claude) != len(l.claude):
+		return claude, "cc: --fresh: a new conversation for " + l.seats + ".", nil
+	case sel.Count() > 0:
+		return claude, "", nil
+	}
+	dir, err := v.Getwd()
+	if err != nil {
+		return nil, "", fmt.Errorf("the working directory, so the seats' conversation cannot be found: %w", err)
+	}
+	got, err := v.HostSeats(l.checkout, dir, l.seats)
+	var seatErr *conversation.SeatError
+	switch {
+	case errors.As(err, &seatErr) && seatErr.Case == conversation.CaseNoSession:
+		return claude, "", nil
+	case errors.As(err, &seatErr):
+		return nil, "", fmt.Errorf("%w: no conversation of the seats %s can be resumed: %w\n"+
+			"  Resume one by its id:                       %s --resume <id>\n"+
+			"  Fresh: start a new conversation on purpose: %s --fresh", errUsage, l.seats, err, launch, launch)
+	case err != nil:
+		return nil, "", fmt.Errorf("the seats' conversation, so none is guessed: %w", err)
+	}
+	return append(claude, "--resume", got.ID),
+		fmt.Sprintf("cc: resuming the conversation %s that the host seats %s recorded (%s --fresh starts a new one).", got.ID, l.seats, launch), nil
+}
+
+// syncHostSeats is the end's first step, whatever ended the session (issue 444): the conversation
+// it ended in goes into its seats' records as a host one, run in cc's working directory, while its
+// own state still names them, so the seat rows, the pick and the restore find it. Nothing to carry
+// is said; a record that cannot be written is an error, and the session is still ended.
+func (v *Verbs) syncHostSeats(checkout string, session paths.SessionName) error {
+	dir, err := v.Getwd()
+	if err != nil {
+		return fmt.Errorf("the working directory, so the seats' conversation records of session %s are left as they were: %w", session, err)
+	}
+	got, err := v.SyncHostSeats(checkout, dir, session.String())
+	switch {
+	case err != nil:
+		return fmt.Errorf("the seats' conversation records of session %s: %w", session, err)
+	case got.Nothing != "":
+		return v.note(fmt.Sprintf("ccy-teams: the seats' conversation records of session %s are left as they were: %s.", session, got.Nothing))
+	}
+	return v.note(fmt.Sprintf("ccy-teams: the host seats %s last ran conversation %s, which they resume on their next launch: %s",
+		got.List, got.ID, membership.Launch(membership.KindCC, got.List)))
 }
 
 // modelEnv is the host session's environment: ANTHROPIC_MODEL for the seats' model (register

@@ -513,7 +513,8 @@ func exportEvents(ctx context.Context, c messagesReader, ids proto.RoomIDs, sinc
 
 // roomEvents reads room backwards from its end until an event before since, oldest first; an
 // event of since's own millisecond is kept, since is a time no event names. cut is set when
-// limit stopped it first.
+// limit stopped it first. An empty page with an end token is read past, and a page whose end
+// token is the one it was read from is an error, as the read has no page bound.
 func roomEvents(ctx context.Context, c messagesReader, room string, since int64, limit, page int) ([]timed, bool, error) {
 	var out []timed
 	size, from := 0, ""
@@ -538,9 +539,12 @@ func roomEvents(ctx context.Context, c messagesReader, room string, since int64,
 			}
 			out, size = append(out, e), size+len(e.line)+1
 		}
-		if older || p.End == "" || len(p.Chunk) == 0 {
+		if older || p.End == "" {
 			slices.Reverse(out)
 			return out, false, nil
+		}
+		if p.End == from {
+			return nil, false, fmt.Errorf("a page of room %s did not move: its end token is the one it was read from", room)
 		}
 		from = p.End
 	}

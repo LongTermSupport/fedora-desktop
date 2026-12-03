@@ -17,6 +17,74 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.518 — container 2.84.518
+
+Plan 00266 Phase B (3.124.502 and 3.124.503 below, image 2.84.503) together with F44's 3.124.517
+(image 2.84.517), which built a host seat's recorded conversation twice (issue 444 there, Task
+B.4 here). The two are one now; the image is rebuilt with both.
+
+- A host `cc` seat's record names its launcher (`"launcher":"cc"`) and the directory cc ran in,
+  so `SeatRan`, the seat rows, `seats recent`, `seats conversation`, the restore and a plain
+  `cc --teams` all read the one record, where host Claude Code keeps that directory's
+  transcript. A record the first host records wrote (`"kind":"cc"`) is still read.
+- A start of one launcher over seats whose record is the other's is refused as
+  `other-launcher`, naming the launch that resumes it; seats whose records name both launchers
+  are refused as ambiguous.
+- cc-run's end says the conversation the host seats last ran and the launch that resumes it, and
+  keeps claude's own exit status when the record cannot be written (the failure is said).
+
+## 3.124.517 — container 2.84.517
+
+- The Plan 00265 line (3.124.514 to 3.124.516 below) and F44's 3.124.500 and 3.124.501 in one
+  image: everything both carried, nothing else changed.
+
+## 3.124.516 — container 2.84.516
+
+- Review fixes to 3.124.515: `ccy-sessions restore` of a `cc --teams ... --fresh` session drops
+  `--fresh` instead of refusing the record; cc says it resumes a conversation only once its seats
+  are taken; a host seat's link that finds a newer signal past its time no longer tells an older
+  one still owed.
+
+## 3.124.515 — container 2.84.515
+
+- teamchat: a host seat's keeper holds an operator signal until its link says the session has
+  taken it (the new control message `taken`), and tells it to each link that starts until then,
+  so a link that ends with the signal still owed loses nothing.
+- cc: a plain `cc --teams <team>` resumes the conversation its seats recorded as a host one run in
+  the same directory, and says so; `--fresh` starts a new one; a record it cannot resume is
+  refused before any seat is taken, naming `--resume <id>` and `--fresh` (issue 444).
+
+## 3.124.514 — container 2.84.514
+
+- teamchat: an operator signal's time (its warning's minutes, or a withdrawal's ten) is worked
+  out in one place, `state.OperatorSignal.UntilMS`, which refuses a signal whose minutes break
+  the file's bound (a week) instead of letting minutes times a minute wrap; the keeper and the
+  link both use it (rule `project_duration_overflow`).
+
+## 3.124.513 — container 2.84.513
+
+- The Plan 00265 line (3.124.510 to 3.124.512 below) and F44's 3.124.492 in one image:
+  everything both carried, nothing else changed.
+
+## 3.124.512 — container 2.84.512
+
+- The review of 3.124.511: a host seat's link tells operator signals in the order given, so a
+  withdrawal never arrives before its warning; it states the minutes left, and tells none past
+  its time; a withdrawal reaches the host seats even when a project refuses it; the countdown's
+  count includes them (Plan 00265 R87).
+
+## 3.124.511 — container 2.84.511
+
+- `ccy-sessions notify` (and the reboot countdown) tells a host `cc --teams` session that is a
+  team seat by teamchat: it writes the signal into the seat's control directory, and the seat's
+  link delivers it into the session as an OPERATOR SIGNAL, once per signal, a withdrawal too.
+  Such a session is named "told by teamchat", no longer "not shown"; a cc session that is no
+  seat still is (Plan 00265 R87). The member skill names the new kind.
+
+## 3.124.510 — container 2.84.510
+
+- The Plan 00265 line (3.124.450 to 3.124.459 below) and F44's 3.124.490 and 3.124.491 in one
+  image: everything both carried, nothing else changed.
 ## 3.124.503 — container 2.84.503
 
 - A take whose seat is held by another session, where the session records cannot tell whether
@@ -117,6 +185,83 @@ F44's own 3.124.492, made beside Plan 00266 Phase B's entry of the same number a
   tripwire on the desktop (Plan 00268 Task 1.8). Nothing in the image calls it: no change in
   what the image does.
 
+## 3.124.459 — container 2.84.459
+
+- When main holds more since a member's previous run than the read's page cap, its take
+  re-sends an attempted goodbye by its recorded transaction and says so, rather than retrying
+  the take for ever; no `back` is posted then, said too; `sent` names the receipts read's page
+  cap with what to do, rather than an internal error (Plan 00265 R94 review).
+
+## 3.124.458 — container 2.84.458
+
+- teamchat's read of the receipts to a member's sends, and its read of a member's latest
+  lifecycle notice, refuse when they reach their page cap with every event still inside the
+  bound, naming the cap and what they read, instead of answering a part as the whole; a
+  `disconnected` notice is then not posted (Plan 00265 R94).
+
+## 3.124.457 — container 2.84.457
+
+- The questions room's backward build, which has no page bound, refuses a page whose end token
+  is the one it was read from, so a server that does not move cannot hold it in a loop (Plan
+  00265 R94 review).
+
+## 3.124.456 — container 2.84.456
+
+- teamchat's reads of a room's history end only on a page with no end token: an empty page
+  with one is read past, so the receipts a member reads, a sync gap's fill, the questions
+  build, a send's recovery and the lifecycle notice scan no longer stop short on it (Plan 00265
+  R94; rule `project_empty_page_end`).
+
+## 3.124.455 — container 2.84.455
+
+- `teamchat history --since`: a page never ends inside a millisecond, so paging by
+  `next_since_ms` repeats and skips nothing; the `window` record counts in `left_out` the events
+  in the window that do not read as their sender's; an event with no `origin_server_ts` is an
+  error, and an empty page with an end token is read past (Plan 00265 R81 review).
+
+## 3.124.454 — container 2.84.454
+
+- `teamchat history --since <time> [--until <time>]` is the coordinator's read of its team's
+  room by time window (Plan 00265 R81): RFC 3339 or Unix milliseconds, every message in the
+  window read back page by page (to 20,000 events back; a window past that is refused, naming
+  the bound), the oldest `--limit` (100, at most 1000) given, then a `window` record whose
+  `next_since_ms` starts the next page. A worker is refused by role and keeps the latest read.
+- `teamchat history --shape` gives each event of any type, state events included, as a `shape`
+  record without its body: type, time, sender and role, relation and target, and content size.
+
+## 3.124.453 — container 2.84.452
+
+- A host seat's record names the directory claude ran in with its links resolved, and only one in
+  the checkout is read or written; a ccy launch over a host seat's record refuses it, naming
+  `cc --teams`.
+
+## 3.124.452 — container 2.84.452
+
+- `ccy-teams seats forget <team> [--allow-known-team <team>]` takes the free teamchat pool
+  seats of a retired team out of the working directory's checkout (Plan 00265 R75): each goes to
+  the pool quarantine with its credential unlinked, no server is contacted, and the choosers stop
+  offering the team. A held seat is kept and named (75); a team this machine still knows is
+  refused as for `seats abandon` (78) unless the override repeats it. Which teams to forget is
+  the owner's call. `seats abandon`'s known-team refusal now ends "If the team is gone for
+  good, repeat with --allow-known-team <team>" (it said "If its server will never answer again").
+
+## 3.124.451 — container 2.84.402
+
+- A teamchat seat's end writes the status ccy-teams was given to the checkout's
+  `.claude/ccy/pingbus/disconnect.log` (`ccy-teams is told the session ended with status N`), so
+  a session whose container was stopped from outside (143 or 137, as at a shutdown) can be told
+  from one that ended (Plan 00265 R89).
+
+## 3.124.450 — container 2.84.402
+
+- A host `cc --teams` session's end records the conversation it ended in for its seats
+  (issue 444), as a host record naming the directory claude ran in, in the checkout's
+  `.claude/ccy/seat-conversations/`. The seat rows, `ccy --teams`' pick and
+  `ccy-sessions restore`'s seat pass read that transcript from the host's Claude home, so a host
+  seat shows when it last ran and its first prompt instead of never having run. A ccy seat's
+  record is unchanged. Going back below 3.124.450 makes a checkout holding a host record refuse
+  that seat's record until it is rewritten.
+  `cc` does not yet resume the recorded conversation by itself.
 ## 3.124.429 — container 2.84.402
 
 - `ccy-teams seats conversation <team>` with no seat record (a session killed before its end

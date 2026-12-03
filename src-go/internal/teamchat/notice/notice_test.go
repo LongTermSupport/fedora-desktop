@@ -341,15 +341,30 @@ func (p *pager) Messages(context.Context, string, matrix.MessagesRequest) (matri
 	return matrix.MessagesPage{Chunk: []json.RawMessage{json.RawMessage(`{"type":"m.room.message","sender":"@x:y","origin_server_ts":9999999999999,"content":{}}`)}, End: "more"}, nil
 }
 
-// NT1: at most 10 pages are read; the bound reached without a goodbye posts.
+// NT1 (R94): at most 10 pages are read; the bound reached without the since time posts nothing
+// and is the outcome whyPageCap: a goodbye beyond the cap is not looked for, so none is assumed.
 func TestThePageBound(t *testing.T) {
 	w := newWorld(t)
 	p := &pager{Client: w.client(t, worker)}
-	if out := disconnected(t.Context(), t, p, w.notice(t, worker, 0)); !out.Posted || out.Found {
+	if out := disconnected(t.Context(), t, p, w.notice(t, worker, 0)); out.Posted || out.Why != whyPageCap {
 		t.Fatalf("%+v", out)
 	}
 	if p.pages != MaxPages {
 		t.Fatalf("read %d pages, want %d", p.pages, MaxPages)
+	}
+}
+
+// R94: LatestOwn at its page cap refuses, naming the cap and what it read.
+func TestLatestOwnRefusesAtItsPageCap(t *testing.T) {
+	w := newWorld(t)
+	event, found, err := LatestOwn(t.Context(), &pager{Client: w.client(t, worker)}, w.notice(t, worker, 0))
+	if !errors.Is(err, ErrPageCap) {
+		t.Fatalf("LatestOwn at its page cap = %q %v %v; want ErrPageCap", event, found, err)
+	}
+	for _, part := range []string{"10 pages of 100", "10 events read"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("the refusal %q does not say %q", err, part)
+		}
 	}
 }
 
@@ -394,6 +409,41 @@ func TestLatestOwn(t *testing.T) {
 	}
 	if _, _, err := LatestOwn(t.Context(), unread{c}, w.notice(t, worker, 0)); !errors.Is(err, errUnread) {
 		t.Fatalf("a failed page: %v", err)
+	}
+}
+
+// emptyFirst answers the first page empty with an end token, and every read from that token as
+// a read from the room's end (project_empty_page_end).
+type emptyFirst struct {
+	Client
+
+	served bool
+}
+
+const emptyEnd = "past-the-empty-page"
+
+func (e *emptyFirst) Messages(ctx context.Context, room string, req matrix.MessagesRequest) (matrix.MessagesPage, error) {
+	if !e.served {
+		e.served = true
+		return matrix.MessagesPage{Chunk: []json.RawMessage{}, End: emptyEnd}, nil
+	}
+	if req.From == emptyEnd {
+		req.From = ""
+	}
+	return e.Client.Messages(ctx, room, req)
+}
+
+// LatestOwn reads past an empty page with an end token: the notice beyond it is found.
+func TestLatestOwnReadsPastAnEmptyPage(t *testing.T) {
+	w := newWorld(t)
+	w.clock.set(2_000)
+	w.post(t, worker, proto.EventDisconnected, "")
+	event, found, err := LatestOwn(t.Context(), &emptyFirst{Client: w.client(t, worker)}, w.notice(t, worker, 0))
+	if err != nil {
+		t.Fatalf("LatestOwn: %v", err)
+	}
+	if !found || event != proto.EventDisconnected {
+		t.Fatalf("LatestOwn past an empty page = %q %v, want %q", event, found, proto.EventDisconnected)
 	}
 }
 

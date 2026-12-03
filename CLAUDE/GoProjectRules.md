@@ -115,6 +115,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_git_unhardened`           | an `execx.Cmd` literal whose `Name` is `git` built anywhere but `gitx`'s `command`, so a git the host runs in a checkout a container mounts reads that checkout's own `.git/config` unhardened (its fsmonitor, hooks, ssh command)                                                                                        | `gitx`'s own `run` and `ProjectHere`, the prompt fetch and the checkout gate's fetch (Plan 00266 Phase A; its bash half is the semgrep rule `ccy-host-git-unhardened`)                                                  |
 | `project_multipart_send_unchecked` | a teamchat send of several parts made in a loop with no whole check of every part's limits first, so a later part can be refused after earlier ones posted                                                                                                                                                                | teamchat `engine`: `questions --digest` checked the report window alone, so the send bucket could post part 1 and refuse part 2 (Plan 00271 review)                                                                     |
 | `project_transcript_launcher`      | a `transcript.Dir` call naming its launcher by a constant, or a constant launcher passed inside `internal/conversation`, so a seat or session another launcher ran is looked for or started in the wrong place                                                                                                            | `conversation` `SeatRan` and `TranscriptOf`: a host cc seat's record never restored (issue #448, Plan 00266 Task B.4)                                                                                                   |
+| `project_empty_page_end`           | a Matrix `/messages` read ended on a page with no events (an empty-chunk test in one condition with the page's end token, or an `if` that breaks or returns on an empty chunk in a backward read), so a page the server filtered empty ends the read short with no word                                                   | teamchat `history --since`'s window read, then nine more readers: the reports room's receipts, the sync gap's fill, the questions build, the engine's recovery, the notice scan, the traffic probe, the restore, the carry's newest event, the v1 migration (Plan 00265 R94) |
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                     |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                             |
 
@@ -5023,3 +5024,56 @@ old ccy default, fixed by hand with finding 4).
 - Green: the two ccy wrappers are gone (`ForSeatsOf` and `RecordSeatsOf` take the launcher, the
   ccy callers pass `membership.KindCcy`), `WaysOn` and `NeverUsed` take it, and
   `TestSeatConversationAnswersForACCSeat` holds the command.
+### project_empty_page_end
+
+**What it is about.** The Matrix client-server API says a `/messages` read has no more events
+only when the page carries no `end` token. A page with no events and an `end` token is a page
+whose events the server dropped (a type filter applied after the page was taken, events the
+caller may not see), with more beyond it. A reader that stops on the empty page reads a room's
+history short and says nothing: a receipt, an anchor or a notice older than it is never seen.
+
+**Why it exists.** Plan 00265 R81's correctness review: `history --since`'s window read stopped
+on an empty page. The same stop was in eight more readers.
+
+**What it flags**, in non-test files: a test of a page's `Chunk` against empty (`len` compared
+with 0) made in one `&&` or `||` condition with a use of the same page's `End`; and, in a
+function that does not name `Forward`, a test that a chunk is empty (`len` `== 0`, `< 1` or
+`<= 0`) that is an `if`'s condition or one of its `||` terms, where the `if`'s body ends in a
+`break` or a `return`. A page is a struct (or a pointer to one) with a slice (or pointer to
+slice) `Chunk` and an `End`, so the v1 migration's own decoded page is judged too.
+
+**Not flagged**: a test that the chunk holds events (it keeps or uses the page: the build's
+backward page kept when it held events); an `if` whose body does not end in a break or a
+return; a forward read's empty page, its head (the function names `Forward`); a condition on
+the end token alone. **Known limit**: an empty-page stop carried through a variable (a flag set
+from the test and read later) is not followed; the owner decides whether that is held by review
+(Plan 00265 R94).
+
+**How to fix a violation.** End the read only on a missing `end` token (and on the read's own
+stop: a page bound, an event older than it wants); read on past an empty page from its `end`.
+A read with no page bound refuses a page whose `end` is the token it was read from, so a server
+that does not move cannot hold it for ever (the restore's `roomEvents`; the v1 migration ends
+there, as it did).
+
+- Red, fixture: `testdata/src/emptypage` (the heard, fill and builder shapes, the v1 pointer
+  page, an empty chunk alone breaking a loop, an older-or-empty break, a `< 1` return: 7
+  findings; the fix, a page kept, a forward head, a struct that is no page: clean). The `if`
+  form was widened after the review (`subagent-reports/261203-r94-qa-review.md`, finding 1):
+  red on the two new fixture cases first. Its one new instance, `admin/servecarry.go`
+  `newestEvent` (the correctness review's finding 2), was fixed test-first
+  (`TestNewestEventReadsPastAnEmptyPage`) before the widened rule ran over the tree, so the
+  tree's red for it is the review's reading, not the rule's. The original reader,
+  `teamsync/history_window.go` as it was in `809201399`, is red through `-overlay` too, and
+  `TestHistoryWindowReadsPastAnEmptyPage` holds its fix.
+- Red, real tree (the driver as `go vet -vettool -project_empty_page_end` over `./internal/...`,
+  `heard.go` as it was through `-overlay`): 8 findings, `admin/serverestore.go:541`,
+  `member/engine/sender.go:682`, `member/teamsync/heard.go:63`, `member/teamsync/builder.go:266`,
+  `member/teamsync/session.go:414`, `notice/notice.go:160`, `traffic/traffic.go:189`,
+  `migrate/v1/client.go:166`. The sweep found no instance outside `internal/teamchat`.
+- Green: each reader ends on the end token alone: 0 findings. Each has a test that was red
+  first, an empty page with an end token answered first: `TestReadReceiptsReadsPastAnEmptyPage`,
+  `TestAFillReadsPastAnEmptyPage`, `TestQX1ABuildReadsPastAnEmptyPage` (the build never ended,
+  backing off on "holds no event"), `TestRecoveryReadsPastAnEmptyPage`,
+  `TestLatestOwnReadsPastAnEmptyPage`, `TestReadCountsPastAnEmptyPage`,
+  `TestRoomEventsReadsPastAnEmptyPage` and `TestRoomEventsRefusesAPageThatDoesNotMove`,
+  `TestE10EmptyPageIsReadPast`.

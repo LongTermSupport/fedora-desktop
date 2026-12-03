@@ -159,9 +159,10 @@ func checkPaging(t *testing.T, n int, noEnd bool) {
 			pages++
 		}
 	}
-	// Each full or part page, then the empty page after the start; with no end on the page that
-	// reaches the start, no page after it.
-	wantPages := (n+99)/100 + 1
+	// Each full or part page, then the empty page after the start, whose end is the token it was
+	// read from (an empty room's first page names another, so it is read past to that one); with
+	// no end on the page that reaches the start, no page after it.
+	wantPages := max((n+99)/100, 1) + 1
 	if noEnd {
 		wantPages = max((n+99)/100, 1)
 	}
@@ -177,6 +178,27 @@ func TestE10EndEqualsFrom(t *testing.T) {
 	got, err := w.client().history(t.Context(), roomID('m'), "s1")
 	if err != nil || len(got) != 1 || len(w.hs.seen()) != 1 {
 		t.Fatalf("%s %v %v", got, err, w.hs.seen())
+	}
+}
+
+// E10: an empty page with an end token that moves is read past (project_empty_page_end): the
+// events beyond it are read.
+func TestE10EmptyPageIsReadPast(t *testing.T) {
+	w := newWorld(t)
+	want := textEvents(t, 3)
+	w.hs.addRoom(roomID('m'), want, `[]`)
+	w.hs.set(func(h *fakeHS) {
+		h.override = func(rw http.ResponseWriter, _ *http.Request) {
+			h.set(func(h *fakeHS) { h.override = nil })
+			writeJSON(rw, http.StatusOK, `{"chunk":[],"end":"p3"}`)
+		}
+	})
+	got, err := w.client().history(t.Context(), roomID('m'), "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("history past an empty page: %d events, want %d", len(got), len(want))
 	}
 }
 

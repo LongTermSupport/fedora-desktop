@@ -100,7 +100,7 @@ func (*fakeTeam) Verify(context.Context, string, *string) (records.Verified, err
 	return records.Verified{}, errors.New("no verify")
 }
 
-func (*fakeTeam) History(context.Context, string, int) ([]records.History, error) {
+func (*fakeTeam) History(context.Context, team.HistoryQuery) ([]records.Record, error) {
 	return nil, nil
 }
 

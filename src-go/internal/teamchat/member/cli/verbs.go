@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
@@ -115,6 +116,21 @@ func validListen(s string) bool {
 	return err == nil && a.String() == s && a.Zone() == "" && !a.IsUnspecified() && a != homeserverAddr
 }
 
+// ParseTime is a history window's time in Unix milliseconds: RFC 3339 with its offset, or a
+// whole number of milliseconds above 0; false for anything else.
+func ParseTime(s string) (int64, bool) {
+	if t, err := time.Parse(time.RFC3339Nano, s); err == nil && t.UnixMilli() > 0 {
+		return t.UnixMilli(), true
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	return n, err == nil && n > 0
+}
+
+func validTime(s string) bool {
+	_, ok := ParseTime(s)
+	return ok
+}
+
 func oneOf(words ...string) func(string) bool {
 	return func(s string) bool { return slices.Contains(words, s) }
 }
@@ -130,6 +146,7 @@ var (
 	checkUser      = &checker{validUser, "--{} takes a user name"}
 	checkKey       = &checker{validKey, "--{} takes a seat key: 16 lowercase hex"}
 	checkCount     = &checker{validCount, "--{} takes a whole number"}
+	checkTime      = &checker{validTime, "--{} takes a time: RFC 3339 with its offset (2026-11-25T14:00:00Z), or Unix milliseconds"}
 	checkPort      = &checker{validPort, "--{} takes a port, 1 to 65535"}
 	checkPerSource = &checker{validPerSource, "--{} takes a whole number, 1 to 256"}
 	checkListen    = &checker{validListen, "--{} takes one IP address in canonical form, not a wildcard and not the homeserver's own 127.0.0.1"}
@@ -281,8 +298,16 @@ var table = []Verb{
 	},
 	{
 		Name: "history", Team: TeamMulti, Agent: true,
-		Flags: []Flag{{Name: "room", Value: "main|questions", check: checkRoom}, {Name: "limit", Value: "N", check: checkCount}},
-		Does:  "the room's recent messages, oldest first, each with its addressees and whether it was for this member",
+		Flags: []Flag{
+			{Name: "room", Value: "main|questions", check: checkRoom},
+			{Name: "limit", Value: "N", check: checkCount},
+			{Name: "since", Value: "TIME", check: checkTime},
+			{Name: "until", Value: "TIME", check: checkTime},
+			{Name: "shape"},
+		},
+		Does: "the room's recent messages, oldest first, each with its addressees and whether it was for this member; " +
+			"--since (and --until, else now) is the coordinator's read of every message in that window, the oldest --limit (100, at most 1000) closed by a window record naming the next page's --since; " +
+			"--shape gives each event of any type without its body: type, time, sender and role, relation, size",
 	},
 	{Name: "verify", Team: TeamOne, Agent: true, Args: []Arg{eventArg}, Flags: []Flag{{Name: "room", Value: "main|questions", check: checkRoom}}, Does: "re-fetches one event from the homeserver: its verified kind, sender, team, room, full text and SHA-256"},
 	{

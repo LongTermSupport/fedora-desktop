@@ -223,8 +223,9 @@ type fakeTeam struct {
 	refetchedFrom []string
 	verified      records.Verified
 	verifyErr     error
-	history       []records.History
+	history       []records.Record
 	historyErr    error
+	historyQuery  team.HistoryQuery
 	flushes       int
 	flushErr      error
 	// flushedOwed are the receipts FlushOwed was given, in order; flushOwedErr its answer.
@@ -353,9 +354,10 @@ func (f *fakeTeam) Verify(context.Context, string, *string) (records.Verified, e
 	return f.verified, f.verifyErr
 }
 
-func (f *fakeTeam) History(context.Context, string, int) ([]records.History, error) {
+func (f *fakeTeam) History(_ context.Context, q team.HistoryQuery) ([]records.Record, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.historyQuery = q
 	return f.history, f.historyErr
 }
 
