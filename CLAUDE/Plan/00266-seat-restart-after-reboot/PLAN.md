@@ -206,9 +206,11 @@ Each defect goes by Defence Before Fix.
   the seat lock, the holding is released and the take goes on. Not a defect class of its own: the
   seat store had no notion of a rename, so there is nothing a detector could look for.
 
-- [ ] ⬜ **Task B.6**: a seat-held refusal says in plain words which session holds the seat,
+- [x] ✅ **Task B.6**: a seat-held refusal says in plain words which session holds the seat,
   how to reach it (the tmux session and its attach command), and to run from the checkout; not
-  only an exit code.
+  only an exit code. **Built**: the ways on of every seat refusal (`seatchoice.WaysOn`) name the
+  holding session, the tmux session it runs in with the attach a person types
+  (`tmuxccy.AttachLine`), and `cd <checkout>` before `ccy-sessions` and its restore.
 
 - [ ] ⬜ **Task B.7**: a visible "starting up" seat state, so nobody starts a second copy of a
   seat while one is starting.

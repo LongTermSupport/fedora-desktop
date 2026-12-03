@@ -150,15 +150,19 @@ func TestAgoSaysHowLongAgoInWords(t *testing.T) {
 }
 
 // S4: the ways on name every seat in words, which are held, and the command for each: the plain
-// launch by team, which asks, a held seat's re-attach, and a new seat; never a seat to type.
+// launch by team, which asks, a held seat's re-attach, and a new seat; never a seat to type. A
+// held seat names its session in plain words, the tmux session it runs in with the attach
+// command, and the checkout to run ccy-sessions from (Plan 00266 Task B.6).
 func TestWaysOnNameEverySeatAndTheCommandForEach(t *testing.T) {
 	text := strings.Join(WaysOn(KindPodman, team, "~/proj", seats(), nowMS), "\n")
 	for _, want := range []string{
 		"Seats of " + team + " in this checkout (~/proj):",
 		"Running now in session ccy-proj",
 		"take a free seat: run ccy --teams " + team + " at a terminal",
-		"re-attach session ccy-proj: ccy-sessions",
-		"ccy-sessions restore ccy-proj",
+		"re-attach session ccy-proj, which holds a seat: it runs in tmux session ccy-proj",
+		"attach it with: tmux -L ccy attach-session -t =ccy-proj",
+		"or from the checkout (cd ~/proj) run ccy-sessions and choose ccy-proj",
+		"not running: cd ~/proj && ccy-sessions restore ccy-proj",
 		"a new seat: ccy-teams seats add " + team + ", then ccy --teams " + team,
 	} {
 		if !strings.Contains(text, want) {

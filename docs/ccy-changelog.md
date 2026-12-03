@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.494 — container 2.84.492
+
+- A seat refusal's ways on name, for each held seat, the session holding it, the tmux session it
+  runs in with the attach a person types (`tmux -L ccy attach-session -t =<session>`), and
+  `cd <checkout>` before `ccy-sessions` and its restore (Plan 00266 Task B.6). The image is
+  unchanged.
+
 ## 3.124.493 — container 2.84.492
 
 - A seat held by a session's own earlier name (a rename, as 3.124.55's session-name change made)

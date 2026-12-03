@@ -401,3 +401,14 @@ type errRunner struct{}
 func (errRunner) Run(context.Context, execx.Cmd) (execx.Result, error) {
 	return execx.Result{}, errors.New("tmux: not installed")
 }
+
+// AttachLine is the attach a person types (Plan 00266 Task B.6): the ccy server, the session as
+// an exact-match target, shell-quoted when it needs to be.
+func TestAttachLineIsTheCommandAPersonTypes(t *testing.T) {
+	if got := tmuxccy.AttachLine("alpha"); got != strings.Join(attachArgs, " ") {
+		t.Errorf("AttachLine(alpha) = %q", got)
+	}
+	if got := tmuxccy.AttachLine("a b"); got != "tmux -L ccy attach-session -t '=a b'" {
+		t.Errorf("AttachLine(a b) = %q", got)
+	}
+}

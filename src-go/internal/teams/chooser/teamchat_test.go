@@ -237,7 +237,7 @@ func TestTheNewSeatRowGoesThroughTheNewSeatSeam(t *testing.T) {
 	exit(t, r.run("--type=podman", v2Team), term.ExitConfig, r.rig)
 	r.lacksOutput(t)
 	contains(t, "stderr", r.stderr(), "a new podman seat of "+v2Team+" is added by ccy-teams seats add "+v2Team,
-		"re-attach session ccy-proj: ccy-sessions", "a new seat: ccy-teams seats add "+v2Team)
+		"re-attach session ccy-proj, which holds a seat: it runs in tmux session ccy-proj", "a new seat: ccy-teams seats add "+v2Team)
 
 	r = newTeamchatRig(t, alphaCovers, map[string][]string{v2Team: {"2"}})
 	r.held["2"] = "ccy-proj"
@@ -301,7 +301,7 @@ func TestAReattachThatCannotBeMadeNamesTheWaysOn(t *testing.T) {
 	exit(t, r.run("--type=host", v2Team), term.ExitBusy, r.rig)
 	r.lacksOutput(t)
 	contains(t, "stderr", r.stderr(), "'cc-proj' is open in another terminal",
-		"take a free seat: run cc --teams "+v2Team+" at a terminal", "re-attach session cc-proj: ccy-sessions")
+		"take a free seat: run cc --teams "+v2Team+" at a terminal", "re-attach session cc-proj, which holds a seat: it runs in tmux session cc-proj")
 }
 
 // A pool whose holders cannot be read is a failure, never a seat taken blind.

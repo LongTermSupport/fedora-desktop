@@ -13,6 +13,9 @@
 //	    nothing to resume, or the session holding it with the re-attach.
 //	S4  WaysOn: every seat in words, then the plain launch by team (which finds or asks for the
 //	    seat), a held seat's re-attach, and a new seat (AddCommand, `ccy-teams seats add <team>`).
+//	    A held seat names its session in words, the tmux session it runs in with the attach a
+//	    person types (tmuxccy.AttachLine), and the checkout to run ccy-sessions from (Plan 00266
+//	    Task B.6).
 //	S9  Pick: the seat a launch takes without asking: the one free seat with a conversation
 //	    here, or a free one when none ever ran and none is held; anything else is asked.
 //	S5  WaysOn with no seat names the way to have one.
@@ -27,7 +30,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 )
 
 // Seat is one pool seat of the checkout in a team.
@@ -268,13 +273,24 @@ func WaysOn(kind, team, checkout string, seats []Seat, nowMS int64) []string {
 			anyFree = true
 			continue
 		}
-		lines = append(lines, "    re-attach session "+s.HeldBy+": ccy-sessions, then choose "+s.HeldBy+
-			" (attach it, or take it over from another terminal); not running, ccy-sessions restore "+s.HeldBy)
+		lines = append(lines, "    re-attach session "+s.HeldBy+", which holds a seat: it runs in tmux session "+s.HeldBy+
+			"; attach it with: "+tmuxccy.AttachLine(s.HeldBy)+", or from the checkout (cd "+cdWord(checkout)+") run ccy-sessions and choose "+
+			s.HeldBy+" (attach it, or take it over from another terminal); not running: cd "+cdWord(checkout)+" && ccy-sessions restore "+
+			shellword.Quote(s.HeldBy))
 	}
 	if anyFree {
 		lines = append(lines, "    take a free seat: run "+launcher+" --teams "+team+" at a terminal, which asks which when there is a choice")
 	}
 	return append(lines, "    a new seat: "+AddCommand(team, kind)+", then "+launcher+" --teams "+team)
+}
+
+// cdWord is checkout as cd's word: quoted for a shell, its leading ~/ (term.AbbrevHome's) left
+// outside the quotes so the shell still expands it.
+func cdWord(checkout string) string {
+	if rest, ok := strings.CutPrefix(checkout, "~/"); ok {
+		return "~/" + shellword.Quote(rest)
+	}
+	return shellword.Quote(checkout)
 }
 
 // AddCommand is the command that adds a new seat of kind of team to this checkout (`ccy-teams
