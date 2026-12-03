@@ -27,6 +27,15 @@ type Sudo interface {
 // Admin runs the member verbs on this machine.
 type Admin struct{ Sudo Sudo }
 
+// Ready makes sudo's credential available before a flow changes anything that a later Park
+// depends on, so a refusal leaves everything as it was.
+func (a Admin) Ready(ctx context.Context) error {
+	if err := a.Sudo.Ready(ctx, "Parking a member runs teamchat-admin member park as root."); err != nil {
+		return fmt.Errorf("sudo is not ready (%w)", err)
+	}
+	return nil
+}
+
 // Park revokes the member's token and keeps its account (`teamchat-admin member park`).
 func (a Admin) Park(ctx context.Context, team, handle string) error {
 	return a.run(ctx, "park", team, handle)

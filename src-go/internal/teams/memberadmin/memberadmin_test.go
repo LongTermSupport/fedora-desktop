@@ -72,3 +72,15 @@ func TestAnAdminVerbThatFailsCarriesItsStderr(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// Ready asks sudo for its credential and runs nothing; a refusal is the error.
+func TestReadyAsksSudoAndRunsNothing(t *testing.T) {
+	s := &fakeSudo{}
+	if err := (Admin{Sudo: s}).Ready(context.Background()); err != nil || s.argv != nil || !strings.Contains(s.why, "teamchat-admin member park") {
+		t.Fatalf("err %v argv %v why %q", err, s.argv, s.why)
+	}
+	s = &fakeSudo{readyErr: errors.New("no terminal")}
+	if err := (Admin{Sudo: s}).Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "no terminal") {
+		t.Fatalf("err %v", err)
+	}
+}

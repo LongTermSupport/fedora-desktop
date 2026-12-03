@@ -34,6 +34,8 @@ type TeamchatSeats interface {
 // MemberAdmin is teamchat-admin's member verbs on this machine (memberadmin.Admin); nil while
 // they are not wired, which refuses `remove --park` by name.
 type MemberAdmin interface {
+	// Ready makes sudo's credential available, asked before anything is changed.
+	Ready(ctx context.Context) error
 	Park(ctx context.Context, team, handle string) error
 }
 
@@ -165,6 +167,11 @@ func (x *Hot) roleV2(t *target, r request) term.ExitCode {
 	return x.refuseV2(t, fmt.Sprintf(v2RoleDeclared, "role "+r.role+" for "+t.session+" in "+r.team+" (its duty is "+string(d)+")"))
 }
 
+// parkCommand is the root command that parks a member, as a person would run it.
+func parkCommand(team, handle string) string {
+	return "sudo " + paths.AdminBinaryPath + " member park --team " + team + " --handle " + handle
+}
+
 // inTeamV2 is whether the session has a seat of team.
 func inTeamV2(t *target, team string) bool {
 	return slices.ContainsFunc(t.v2.Desired().Seats, func(s state.DesiredSeat) bool { return s.Team.String() == team })
@@ -179,21 +186,31 @@ func (x *Hot) removeParkV2(ctx context.Context, t *target, r request) term.ExitC
 		return x.refuseV2(t, fmt.Sprintf(v2ParkNoAdmin, r.team))
 	}
 	if !inTeamV2(t, r.team) {
-		return x.removeV2(ctx, t, r)
+		code := x.removeV2(ctx, t, r)
+		x.say("If its member may still be unparked, park it with: " + parkCommand(r.team, "<handle>"))
+		return code
 	}
 	handle, err := t.v2.Handle(ctx, r.team)
 	if err != nil {
 		x.mark(markFailed, "seat: "+err.Error())
 		return term.ExitFailure
 	}
+	if err = x.Members.Ready(ctx); err != nil {
+		x.mark(markFailed, "member "+handle+": "+lastLine(err)+"; nothing was changed")
+		return term.ExitFailure
+	}
 	removed := x.removeSeatV2(ctx, t, r)
-	if removed.code != term.ExitOK || !removed.left {
+	switch {
+	case removed.code != term.ExitOK && removed.left:
+		x.say(t.session + " is out of " + r.team + " but its seat is not released (above), so its member is not parked: park it with: " +
+			parkCommand(r.team, handle))
+		return removed.code
+	case removed.code != term.ExitOK || !removed.left:
 		return removed.code
 	}
 	if err = x.Members.Park(ctx, r.team, handle); err != nil {
 		x.mark(markFailed, "member "+handle+": "+lastLine(err))
-		x.say(t.session + " is removed from " + r.team + " but not parked: park it with sudo " + paths.AdminBinaryPath +
-			" member park --team " + r.team + " --handle " + handle + ".")
+		x.say(t.session + " is removed from " + r.team + " but not parked: park it with: " + parkCommand(r.team, handle))
 		return term.ExitFailure
 	}
 	x.step(markDone, stepSession, handle+" parked: its token is revoked and its account kept (teamchat-admin member return brings it back)")
@@ -402,6 +419,10 @@ func (x *Hot) removeSeatV2(ctx context.Context, t *target, r request) removal {
 	}
 	seatPart := before[i].Seat
 	question := fmt.Sprintf("Remove %s from %s (seat %s)? Its member says goodbye and stays in the team.", t.session, r.team, seatPart)
+	if r.park {
+		question = fmt.Sprintf("Remove %s from %s (seat %s) and park its member? Parking revokes the member's token (its account is kept; "+
+			"teamchat-admin member return brings it back).", t.session, r.team, seatPart)
+	}
 	if code, proceed := x.confirm(ctx, question, r.yes); !proceed {
 		return removal{code: code}
 	}

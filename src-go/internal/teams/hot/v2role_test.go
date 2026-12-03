@@ -13,8 +13,14 @@ import (
 
 // fakeMembers is teamchat-admin's member verbs on this machine.
 type fakeMembers struct {
-	calls   []string
-	parkErr error
+	calls    []string
+	parkErr  error
+	readyErr error
+}
+
+func (f *fakeMembers) Ready(context.Context) error {
+	f.calls = append(f.calls, "ready")
+	return f.readyErr
 }
 
 func (f *fakeMembers) Park(_ context.Context, team, handle string) error {
@@ -157,7 +163,7 @@ func TestAV2RemoveWithParkParksTheMemberAfterTheSeatIsReleased(t *testing.T) {
 		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
 	}
 	if !slices.Equal(v2.calls, []string{"handle alpha", "leave alpha"}) ||
-		!slices.Equal(membersOf(t, r).calls, []string{"park alpha proj.1+local.podman"}) {
+		!slices.Equal(membersOf(t, r).calls, []string{"ready", "park alpha proj.1+local.podman"}) {
 		t.Fatalf("calls %v, member calls %v", v2.calls, membersOf(t, r).calls)
 	}
 	if !strings.Contains(r.ErrOut.String(), "parked") {
@@ -196,5 +202,76 @@ func TestAV2ParkWithNoMemberVerbsWiredChangesNothing(t *testing.T) {
 	}
 	if len(v2.calls) != 0 || !strings.Contains(r.ErrOut.String(), "teamchat-admin") {
 		t.Fatalf("calls %v:\n%s", v2.calls, r.ErrOut.String())
+	}
+}
+
+// The question of a remove with --park says the member is parked and its token revoked, not that
+// it says goodbye and stays; a "no" removes nothing and parks nothing.
+func TestAV2ParkQuestionSaysItParksAndANoChangesNothing(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	c := r.interactive(t, "NO")
+	if code := r.run(t, "remove", session, "alpha", "--park"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	asked := strings.Join(c.Script.GumLog, "\n")
+	if len(c.Script.GumLog) != 1 || !strings.Contains(asked, "park") || !strings.Contains(asked, "token") ||
+		strings.Contains(asked, "stays in the team") {
+		t.Fatalf("questions %q", c.Script.GumLog)
+	}
+	if slices.Contains(v2.calls, "leave alpha") || slices.Contains(membersOf(t, r).calls, "park alpha proj.1+local.podman") {
+		t.Fatalf("calls %v, member calls %v", v2.calls, membersOf(t, r).calls)
+	}
+}
+
+// A plain remove still says the member stays in the team.
+func TestAV2PlainRemoveQuestionSaysTheMemberStays(t *testing.T) {
+	r, _ := withDuty(t, duty.Worker)
+	c := r.interactive(t, "NO")
+	if code := r.run(t, "remove", session, "alpha"); code != term.ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(strings.Join(c.Script.GumLog, "\n"), "stays in the team") {
+		t.Fatalf("questions %q", c.Script.GumLog)
+	}
+}
+
+// sudo is made ready before the question and before the first write: a refusal changes nothing.
+func TestAV2ParkWhoseSudoIsNotReadyChangesNothing(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	membersOf(t, r).readyErr = errors.New("no terminal")
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if slices.Contains(v2.calls, "leave alpha") || slices.Contains(membersOf(t, r).calls, "park alpha proj.1+local.podman") ||
+		!strings.Contains(r.ErrOut.String(), "no terminal") {
+		t.Fatalf("calls %v, member calls %v:\n%s", v2.calls, membersOf(t, r).calls, r.ErrOut.String())
+	}
+}
+
+// A seat left but not released is not parked here, and the command that finishes it is printed.
+func TestAV2ParkAfterAFailedReleaseSaysItWasSkippedAndHowToFinish(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	v2.relErr = errors.New("store busy")
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code == term.ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	out := r.ErrOut.String()
+	if slices.Contains(membersOf(t, r).calls, "park alpha proj.1+local.podman") || !strings.Contains(out, "not parked") ||
+		!strings.Contains(out, "teamchat-admin member park --team alpha --handle proj.1+local.podman") {
+		t.Fatalf("member calls %v:\n%s", membersOf(t, r).calls, out)
+	}
+}
+
+// A session already out of the team has nothing to remove; the member may still be unparked, so
+// the park command is named.
+func TestAV2ParkOfASessionAlreadyOutNamesTheParkCommand(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	if code := r.run(t, "remove", session, "beta", "--park", "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	out := r.ErrOut.String()
+	if !strings.Contains(out, "Nothing to do") || !strings.Contains(out, "member park --team beta --handle <handle>") ||
+		slices.Contains(v2.calls, "leave beta") || len(membersOf(t, r).calls) != 0 {
+		t.Fatalf("calls %v:\n%s", v2.calls, out)
 	}
 }

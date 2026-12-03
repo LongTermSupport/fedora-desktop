@@ -1,6 +1,6 @@
 # Plan 00282: v1 agent bus removal
 
-**Status**: In Progress (Task 0.1 and Port 1 built; owner decisions D1-D3 open)
+**Status**: In Progress (Task 0.1 and Port 1 built; owner decisions D1-D4 open)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -220,8 +220,13 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     replace the coordinator from the board and `session role`/`--role=coordinator`; they refuse
     naming the declaration and the play.
   - Not built yet: the board's SESSION and RESTORE columns, Attach, restore on or off for v2 seat
-    rows, and Remove and Park lines on a seat row (`member retire`, `member park` are wired in
-    `memberadmin`; the board join to the seat store's holdings is not).
+    rows, and Remove and Park lines on a seat row. `memberadmin` wires only `member park`
+    (`member retire` is not wired, so seat-row Remove is still to build); the board join to the
+    seat store's holdings is not built either.
+  - `session remove --park`: the question says it parks (revokes the token); sudo is made ready
+    before the question and any write; a seat left but not released is not parked and the
+    command that finishes it is printed; `HotSeats.Handle` stays because `DesiredSeat.Seat` is
+    the seat part (`1`), not the handle.
 - [ ] ⬜ **Task 2.5** \[Port 6, 7\]: humans on the board (rows from the record's humans, new
   password, sessions signed in) and opening a team in Element or Lightning from the board.
   - Acceptance: a v2 team's humans are rows; their menu sets a password and opens the client.
@@ -229,6 +234,8 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   `apply` with an applied-against-declared verdict, `remove` (guided take-down), edit settings,
   `lxc-add`, writing `teamchat_teams` and `teamchat_lxc_members` through `tc/declare/hostvars`.
   Each was used for real in v1 (review section 4). One sub-task each.
+  - Owner decision D4 (below) gates the coordinator change on a v2 team, which is a declaration
+    edit this task's writer would make: until decided it stays a named refusal.
   - Acceptance: each wizard writes a valid declaration and the play applies it.
 - [ ] ⬜ **Task 2.7** \[Port 15, 17, 18\]: lift the production restore refusal after host checks
   H-C5 and H-C15; build `teamchat-admin status` and `check` (Plan 00246 Task 8.10 keeps
@@ -358,6 +365,13 @@ None blocks the removal (review section 5).
   that reached a host for at most a week; v2's required `Why a human:` field replaces part of it.
   Task 0.1's export count shows whether any question ever carried a type. Default if not
   decided: drop.
+- **D4**: who approves a v2 team's coordinator change. `teamchat-admin` has no per-member verb to
+  make, stop or replace a coordinator (`member set` takes only `--human-text`; `role apply`
+  re-pushes the applied `team.json`), so a coordinator is changed by editing the team's
+  declaration (`teamchat_teams`), approving it (`team approve` / `teamchat_approve_teams`) and
+  applying it. Whether `ccy-teams` may write that edit and ask for the approval, or the owner
+  edits and approves by hand, is the owner's call. Default if not decided: the coordinator
+  change stays a named refusal.
 
 ## Dependencies
 
@@ -374,7 +388,7 @@ None blocks the removal (review section 5).
 - [ ] No v1 object on any host after the removal play (Task 1.3 acceptance)
 - [ ] The main playbook runs v2; Element and Lightning work for v2 teams under v2 names
 - [ ] Task 5.1's grep is empty; CI's full `qa-all.bash` is green on F44
-- [ ] Each port is done, demoted with its reason, or dropped; D1-D3 answered or defaulted
+- [ ] Each port is done, demoted with its reason, or dropped; D1-D4 answered or defaulted
 - [ ] `qa-reviewer` run over the plan's diff, findings resolved
 
 ## Risks & Mitigations
