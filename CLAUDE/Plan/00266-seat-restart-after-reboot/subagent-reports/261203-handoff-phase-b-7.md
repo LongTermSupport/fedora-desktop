@@ -1,9 +1,11 @@
 # Handoff: Plan 00266 Phase B, after the B.5-B.7 review fixes
 
-Branch `ci/266-phase-b`, detached worktree. ccy versions allowed: 3.124.493 to 3.124.499,
-container 2.84.493 to 2.84.499 (stay above F44's if Plan 00269 lands 3.124.492 there first;
-merge F44 again then). The branch is at ccy 3.124.496, container 2.84.493. The next free
-`CCY_VERSION` is 3.124.497.
+Branch `ci/266-phase-b`, detached worktree. The branch is at ccy 3.124.496, container 2.84.493,
+green in CI at eee748d10 (containing F44 3d19f00d0). F44 has since moved to 4bc89fc78 (ccy
+3.124.501 / 2.84.501), and Plan 00265 lands on F44 next: the coordinator names the F44 tip to
+merge before the next green run. That merge sets ccy and container inside 3.124.502 to 3.124.509
+/ 2.84.502 to 2.84.509 (the coordinator's range), keeping every changelog entry from both sides,
+and regenerates `image-source-paths` if the hook asks.
 
 ## Done
 
