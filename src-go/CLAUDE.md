@@ -734,6 +734,13 @@ the one way to build a bulk delete list (issue #150): it reads the policy throug
 `branchhygiene.ReadPolicy` and origin's refs through one `git ls-remote --symref origin`, and
 refuses the whole list, naming each offender, rather than filtering it. Not a gate either.
 
+`qa/plandrift` + `qa/cmd/plan-drift` are `scripts/plan-drift.bash` (Plan 00284, D1-D5 in its
+package doc): each plan folder in the work tree compared with the same plan on other origin lines
+since each split from HEAD, by git plumbing only (`ls-tree`, `cat-file --batch`, `merge-base`,
+`hash-object`) through `qa/internal/proc`. Advice, never a gate: a coordinator runs it before a
+dispatch and the session-start handler `plan_drift.py` runs the wrapper. Its tests build real
+fixture repositories ([QA.md](../CLAUDE/QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
+
 `qa/internal/rootpath` is the one place a gate turns `--root`/`--scripts` into its root: absolute,
 clean, symlink-free, an unresolvable root being exit 2. No gate resolves a root on its own; each
 carries a symlinked-root test, because an engine that prints realpaths leaks the checkout path

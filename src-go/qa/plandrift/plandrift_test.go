@@ -150,8 +150,110 @@ func TestAgreeingLinesAreSilent(t *testing.T) {
 	root, git := fixture(t)
 	tip := buildOnLine(t, root, git, "F44-arm")
 	git("merge", "-q", "--ff-only", tip)
-	if got := run(t, root); got.code != ExitOK || got.out != "" || got.errOut != "" {
+	if got := run(t, root); got.code != ExitOK || got.out != "" || !strings.Contains(got.errOut, "PLAN-DRIFT-OK: 2 plan(s) compared with 2 line(s)") {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// commitOnLine commits the given files on a side branch from the work tree's HEAD, points
+// refs/remotes/origin/<line> at it, and returns the work tree to HEAD.
+func commitOnLine(t *testing.T, root string, git func(...string) string, line string, files map[string]string) {
+	t.Helper()
+	git("checkout", "-q", "-b", "side-"+line)
+	for rel, body := range files {
+		write(t, root, rel, body)
+	}
+	git("add", "-A")
+	git("commit", "-q", "--allow-empty", "-m", "on "+line)
+	git("update-ref", "refs/remotes/origin/"+line, "HEAD")
+	git("checkout", "-q", "work")
+}
+
+// A line that only holds the older copy is not ahead: a task re-opened here, or a journal file
+// removed here, after the lines split, is this tree's change, not the line's.
+func TestAnOlderCopyIsNotAhead(t *testing.T) {
+	root, git := fixture(t)
+	write(t, root, planDir+"/PLAN.md", planTicked)
+	git("add", "-A")
+	git("commit", "-q", "-m", "tick")
+	git("update-ref", "refs/remotes/origin/F44", "HEAD")
+	commitOnLine(t, root, git, "older", nil)
+	write(t, root, planDir+"/PLAN.md", planOpen)
+	git("rm", "-q", planDir+"/JOURNAL/2026-12-01/100000Z-action-aaaaaa.md")
+	git("commit", "-q", "-am", "re-open")
+	if got := run(t, root, "--line", "origin/older"); got.code != ExitOK || got.out != "" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// An entry appended to an old-style day file on the line is a journal change there.
+func TestADayFileAppendedOnTheLineIsReported(t *testing.T) {
+	root, git := fixture(t)
+	day := planDir + "/JOURNAL/2026-11-30.md"
+	write(t, root, day, "first\n")
+	git("add", "-A")
+	git("commit", "-q", "-m", "day file")
+	commitOnLine(t, root, git, "appender", map[string]string{day: "first\nsecond\n"})
+	got := run(t, root, "--line", "origin/appender")
+	if got.code != ExitDrift || !strings.Contains(got.out, "1 journal file changed there since the lines split (JOURNAL/2026-11-30.md)") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// A line that holds a plan both active and under Completed/ is read from the copy whose PLAN.md
+// it shows, so the read-it line names the copy the ticks came from.
+func TestTheReadLineNamesTheCopyTheTicksCameFrom(t *testing.T) {
+	root, git := fixture(t)
+	commitOnLine(t, root, git, "both", map[string]string{
+		"CLAUDE/Plan/Completed/00007-thing/PLAN.md": planTicked,
+	})
+	got := run(t, root, "--line", "origin/both")
+	if got.code != ExitDrift || !strings.Contains(got.out, "git show origin/both:CLAUDE/Plan/Completed/00007-thing/PLAN.md") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// A checkbox inside a fenced code block is an example, not a task, and does not make a real
+// task's key ambiguous.
+func TestCheckboxesInCodeBlocksAreNotTasks(t *testing.T) {
+	root, git := fixture(t)
+	example := "\n```markdown\n- [ ] ⬜ **Task 2.1**: an example\n```\n"
+	write(t, root, planDir+"/PLAN.md", planOpen+example)
+	git("commit", "-q", "-am", "example")
+	commitOnLine(t, root, git, "ticker", map[string]string{planDir + "/PLAN.md": planTicked + example})
+	got := run(t, root, "--line", "origin/ticker")
+	if got.code != ExitDrift || !strings.Contains(got.out, "open here: Task 2.1") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// A plan only the line has is not drift; a line named twice is compared once.
+func TestAPlanOnOneSideOnlyAndARepeatedLine(t *testing.T) {
+	root, git := fixture(t)
+	commitOnLine(t, root, git, "newplan", map[string]string{"CLAUDE/Plan/00009-new/JOURNAL/2026-12-02/x.md": "x\n"})
+	if got := run(t, root, "--line", "origin/newplan"); got.code != ExitOK || got.out != "" {
+		t.Fatalf("one side only: %+v", got)
+	}
+	buildOnLine(t, root, git, "F44-arm")
+	got := run(t, root, "--line", "origin/F44-arm", "--line", "origin/F44-arm")
+	if got.code != ExitDrift || strings.Count(got.out, "Plan 00007") != 1 {
+		t.Fatalf("repeated line: %+v", got)
+	}
+}
+
+// A tree with no plans, or a dangling origin/HEAD, could not compare anything: exit 2.
+func TestNothingToCompareIsNotAPass(t *testing.T) {
+	root, git := fixture(t)
+	git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone")
+	if got := run(t, root); got.code != ExitCannotRun || !strings.Contains(got.errOut, "refs/remotes/origin/gone") {
+		t.Fatalf("dangling origin/HEAD: %+v", got)
+	}
+	git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/F44")
+	if err := os.RemoveAll(filepath.Join(root, "CLAUDE")); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, root); got.code != ExitCannotRun || !strings.Contains(got.errOut, "no plan") {
+		t.Fatalf("no plans: %+v", got)
 	}
 }
 

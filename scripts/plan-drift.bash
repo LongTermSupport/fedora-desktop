@@ -1,6 +1,6 @@
-#!/usr/bin/env bash
-# plan-drift.bash — which plans another long-lived line holds a newer copy of (Plan 00284):
-# JOURNAL/ entries this tree lacks, or a task ticked there that is open here. A coordinator runs
+#!/usr/bin/bash
+# plan-drift.bash — which plans another origin line has moved on since it split from this tree
+# (Plan 00284): JOURNAL/ files added or changed there, or a task ticked there that is open here. A coordinator runs
 # it before dispatching a plan; the session-start handler plan_drift.py runs it too. It reads the
 # remote-tracking refs as they are, so run `git fetch origin` first for the latest.
 #

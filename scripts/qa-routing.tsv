@@ -325,10 +325,10 @@ also	vars/vm-test-scenarios.yml	vmtest-manifest	covered
 also	vars/fedora-version.yml,helpers/vmtest/scenarios.py,helpers/vmtest/upstream.py,helpers/vmtest/validate_manifest.py,helpers/stdin_text/stdin_text.py,files/home/.local/share/vmtest/guest-acceptance-*,files/home/.local/share/vmtest/guest-prepare-*,playbooks/imports/optional/common/*,playbooks/imports/optional/hardware-specific/*	vmtest-manifest	-
 also	scripts/qa-vmtest-manifest.bash,src-go/qa/vmtestmanifest/*,src-go/qa/cmd/qa-vmtest-manifest/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	vmtest-manifest	-
 # The project-owned hooks-daemon handlers and their tests run whole (it is fast) when one changes
-# or is deleted, or the gate's wrapper, Go package or command does. It needs the daemon's
-# interpreter, so it is a gate, not a per-file check; the handlers' Python still gets its per-file
-# ruff and unit-test routing.
-also	.claude/hooks/handlers/*,scripts/qa-hook-handlers.bash,src-go/qa/hookhandlers/*,src-go/qa/cmd/qa-hook-handlers/*,scripts/lib/go-tool.bash,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	hook-handlers	-
+# or is deleted, or the gate's wrapper, Go package or command does, or the daemon's config (its
+# plugins list is what loads a handler: K9). It needs the daemon's interpreter, so it is a gate,
+# not a per-file check; the handlers' Python still gets its per-file ruff and unit-test routing.
+also	.claude/hooks/handlers/*,.claude/hooks-daemon.yaml,scripts/qa-hook-handlers.bash,src-go/qa/hookhandlers/*,src-go/qa/cmd/qa-hook-handlers/*,scripts/lib/go-tool.bash,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	hook-handlers	-
 # The plan-tests gate runs every active plan folder's own tests whole when a plan's Python or
 # shell changes or is deleted (the tests load the checkers beside them, .py modules and bash
 # scripts alike), or its own script, Go package, command, the shared discovery that lists the

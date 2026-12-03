@@ -48,8 +48,13 @@ open here. It is a Go tool shaped so the generic version can later move into the
 
 ### Phase 2: review
 
-- [ ] ⬜ **Task 2.1**: Correctness review of the diff range and the qa-reviewer, saved in
-  `subagent-reports/`; findings fixed test first.
+- [x] ✅ **Task 2.1**: Correctness review of the diff range and the qa-reviewer, saved in
+  `subagent-reports/`; findings fixed test first. The qa-reviewer found the handler was never
+  registered with the daemon: Defence Before Fix rule K9 in `qa-hook-handlers` (every handler
+  module has a `plugins.plugins` entry, CI's exempt run included), proven red on this branch,
+  then the entry added; a handler test now loads it through the daemon's own loader. The
+  correctness review's findings (journal day files, older copies, code-block checkboxes,
+  archived copies, timeouts) are fixed by comparing from the merge base (D3).
 
 ## Success Criteria
 

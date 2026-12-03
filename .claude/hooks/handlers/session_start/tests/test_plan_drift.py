@@ -6,6 +6,7 @@ its exit status into advice. Each test runs a stand-in for the script that answe
 """
 
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -50,9 +51,29 @@ def test_a_missing_script_is_a_warning(tmp_path: Path) -> None:
     assert lines and lines[0].startswith("WARNING: plan drift could not be checked")
 
 
-def test_a_hung_script_is_a_warning(tmp_path: Path) -> None:
-    lines = advice(_script(tmp_path, "sleep 5"), tmp_path, timeout=0.2)
+def test_a_hung_script_is_a_warning_and_nothing_it_started_is_left(tmp_path: Path) -> None:
+    pidfile = tmp_path / "child.pid"
+    lines = advice(_script(tmp_path, f"sleep 30 & echo $! > {pidfile}; wait"), tmp_path, timeout=0.5)
     assert lines and "did not finish" in lines[0]
+    child = int(pidfile.read_text())
+    for _ in range(50):
+        if not Path(f"/proc/{child}").exists() or "Z" in Path(f"/proc/{child}/stat").read_text().split()[2]:
+            break
+        time.sleep(0.05)
+    else:
+        raise AssertionError(f"the script's child {child} outlived the timeout")
+
+
+def test_the_daemon_loads_the_handler_from_the_projects_own_config() -> None:
+    """The real path: the daemon's own loader, given this checkout's plugins list, loads it."""
+    import yaml
+    from claude_code_hooks_daemon.config.models import PluginsConfig
+    from claude_code_hooks_daemon.plugins.loader import PluginLoader
+
+    root = Path(__file__).resolve().parents[5]
+    config = yaml.safe_load((root / ".claude/hooks-daemon.yaml").read_text())
+    loaded = PluginLoader.load_from_plugins_config(PluginsConfig(**config["plugins"]), workspace_root=root)
+    assert "PlanDriftHandler" in [type(h).__name__ for h in loaded]
 
 
 def test_the_handler_only_advises(tmp_path: Path, monkeypatch) -> None:

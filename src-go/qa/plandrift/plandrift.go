@@ -1,22 +1,29 @@
 // Package plandrift is the plan drift detector (Plan 00284, hooks-daemon issue #342): plans live
-// in CLAUDE/Plan/NNNNN-name/ in the same branches as the code, so every long-lived line carries
-// its own copy of each plan, and a coordinator reading this tree's copy cannot see that another
-// line has moved on. Agents were once sent to rebuild phases another line had finished.
+// in CLAUDE/Plan/NNNNN-name/ in the same branches as the code, so every line carries its own copy
+// of each plan, and a coordinator reading this tree's copy cannot see that another line has moved
+// on. Agents were once sent to rebuild phases another line had finished.
 //
 // D1 The local copy is the work tree as it is on disk (uncommitted edits count), walked under
 // CLAUDE/Plan. A plan is a folder named NNNNN-name directly under CLAUDE/Plan or one level
-// below (Completed/, Cancelled/), so a plan moved there on one line is the same plan.
-// D2 The lines are the remote-tracking refs given with --line, or by default origin's default
-// branch (refs/remotes/origin/HEAD) plus every origin branch not merged into it, except ci/*.
-// Each line's plans are read with git plumbing only (ls-tree, cat-file): no checkout, no fetch.
-// D3 A plan is reported for a line when that line's copy has a JOURNAL/ file this tree lacks, or
-// a task ticked that this tree's copy shows open. A task is a markdown checkbox line; its key is
-// its leading bold label (**Task 2.1**) or else its text. A key found twice in either copy is
-// ambiguous and never compared. A plan only one side has is not drift.
-// D4 Stdout is the report, empty when no line is ahead; exit 1 when it is not empty. It warns:
-// nothing here blocks, and the session-start handler shows it as advice.
-// D5 Any git failure, a missing origin/HEAD, or a --line that does not resolve is exit 2 with
-// the reason on stderr: a detector that could not look must not read as "no drift".
+// below (Completed/, Cancelled/), so a plan moved there on one line is the same plan. Where one
+// side holds a plan in both places, its PLAN.md is read from the deeper (archived) copy.
+// D2 The lines are the remote-tracking refs given with --line (each once), or by default origin's
+// default branch (refs/remotes/origin/HEAD) plus every origin branch not merged into it (work and
+// wip/ branches included), except ci/*. Everything is read with git plumbing (ls-tree, cat-file,
+// merge-base, hash-object): no checkout, no fetch.
+// D3 A line is ahead on a plan when, since the line and this tree's HEAD split (their merge
+// base), the line added a JOURNAL/ file this tree lacks, changed a JOURNAL/ file this tree holds
+// differently (an entry appended to a day file), or ticked a task this tree shows open. What
+// this tree changed since the split (a task re-opened, an entry removed) is never reported. A
+// task is a markdown checkbox line outside a fenced code block; its key is its leading bold label
+// (**Task 2.1**) or else its text. A key found twice in a copy is ambiguous and never compared. A
+// plan only one side has is not drift.
+// D4 Stdout is the report, empty when no line is ahead; exit 1 when it is not empty. A clean run
+// says on stderr how many plans it compared with how many lines. It warns: nothing here blocks,
+// and the session-start handler shows the report as advice.
+// D5 Any git failure, a missing or dangling origin/HEAD, a --line that does not resolve, or a
+// tree with no plan is exit 2 with the reason on stderr: a detector that could not look must not
+// read as "no drift".
 package plandrift
 
 import (
@@ -59,7 +66,7 @@ const (
 	defaultRef    = "refs/remotes/origin/HEAD"
 	originPrefix  = "refs/remotes/origin/"
 	ciPrefix      = "refs/remotes/origin/ci/"
-	gitTimeout    = 20 * time.Second
+	gitTimeout    = 10 * time.Second
 	maxKeyRunes   = 80
 	journalFolder = "JOURNAL/"
 	planFile      = "PLAN.md"
@@ -79,9 +86,10 @@ type Env struct {
 
 const usageText = `usage: plan-drift [--root DIR] [--scripts DIR] [--line REF]...
 
-Reports each plan another long-lived line holds a newer copy of: JOURNAL/ entries this tree
-lacks, or a task ticked there that is open here. Read that line's copy before dispatching work
-from this one. It reads the remote-tracking refs as they are; run git fetch first for news.
+Reports each plan another line has moved on since it and this tree split: JOURNAL/ entries this
+tree lacks or holds differently, or a task ticked there that is open here. Read that line's copy
+before dispatching work from this one. It reads the remote-tracking refs as they are; run
+git fetch origin first for the latest.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
@@ -119,7 +127,9 @@ func parse(argv []string) (args, error) {
 		case "--scripts":
 			a.scripts = argv[i]
 		default:
-			a.lines = append(a.lines, argv[i])
+			if !slices.Contains(a.lines, argv[i]) {
+				a.lines = append(a.lines, argv[i])
+			}
 		}
 	}
 	return a, nil
@@ -147,17 +157,19 @@ func judge(argv []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		errOut.Line("ERROR: " + err.Error())
 		return ExitCannotRun
 	}
-	report, err := Detect(root, env.Git, a.lines)
+	result, err := Detect(root, env.Git, a.lines)
 	if err != nil {
 		errOut.Line("ERROR: plan drift could not be checked, so nothing is known about it: " + err.Error())
 		return ExitCannotRun
 	}
-	if len(report) == 0 {
+	if len(result.Findings) == 0 {
+		errOut.Line(fmt.Sprintf("PLAN-DRIFT-OK: %d plan(s) compared with %d line(s); no line is ahead",
+			result.Plans, len(result.Lines)))
 		return ExitOK
 	}
-	out.Line(fmt.Sprintf("PLAN DRIFT: another line holds a newer copy of %d plan(s). Read that line's copy "+
-		"before dispatching work from this tree's, or merge it:", countPlans(report)))
-	for _, f := range report {
+	out.Line(fmt.Sprintf("PLAN DRIFT: another line has moved on %d plan(s) since it and this tree split. "+
+		"Read that line's copy before dispatching work from this tree's, or merge it:", countPlans(result.Findings)))
+	for _, f := range result.Findings {
 		out.Line(f.String())
 	}
 	return ExitDrift
@@ -167,25 +179,33 @@ func judge(argv []string, env Env, out, errOut *emit.Emitter) ExitCode {
 type Finding struct {
 	Plan     string // the folder name, NNNNN-name
 	Line     string // as shown: origin/F44-arm
-	LinePath string // the plan's folder on that line
+	LinePath string // the folder on that line its PLAN.md was read from
 	Journal  []string
+	Changed  []string
 	Ticked   []string
 }
 
 func (f Finding) String() string {
 	var parts []string
 	if n := len(f.Journal); n > 0 {
-		noun := "entries"
-		if n == 1 {
-			noun = "entry"
-		}
-		parts = append(parts, fmt.Sprintf("%d journal %s this tree lacks (newest %s)", n, noun, f.Journal[n-1]))
+		parts = append(parts, fmt.Sprintf("%d journal %s this tree lacks (newest %s)", n, plural(n, "entry", "entries"), f.Journal[n-1]))
+	}
+	if n := len(f.Changed); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d journal %s changed there since the lines split (%s)",
+			n, plural(n, "file", "files"), strings.Join(f.Changed, ", ")))
 	}
 	if len(f.Ticked) > 0 {
 		parts = append(parts, "ticked there, open here: "+strings.Join(f.Ticked, "; "))
 	}
 	return fmt.Sprintf("  Plan %s (%s): %s: %s\n    read it: git show %s:%s/PLAN.md",
 		f.Plan[:5], f.Plan, f.Line, strings.Join(parts, "; and "), f.Line, f.LinePath)
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func countPlans(report []Finding) int {
@@ -196,34 +216,44 @@ func countPlans(report []Finding) int {
 	return len(seen)
 }
 
-// copyOf is one plan's copy: its folder, its journal files and its PLAN.md (text locally, a
-// blob id on a line).
+// Result is what Detect found: the findings, how many local plans, and the lines compared.
+type Result struct {
+	Findings []Finding
+	Plans    int
+	Lines    []string
+}
+
+// copyOf is one plan's copy on one side: the folder its PLAN.md is in, its journal files by path
+// inside the plan with their blob ids, and its PLAN.md (the text locally, a blob id elsewhere).
 type copyOf struct {
 	folder  string
-	journal map[string]bool
+	journal map[string]string
 	plan    string
 }
 
+type side map[string]*copyOf
+
 // Detect compares every plan in the work tree at root with the same plan on each line.
-func Detect(root string, git Git, lines []string) ([]Finding, error) {
+func Detect(root string, git Git, lines []string) (Result, error) {
 	refs, err := resolveLines(root, git, lines)
 	if err != nil {
-		return nil, err
+		return Result{}, err
 	}
-	local, err := localPlans(root)
+	local, err := localPlans(root, git)
 	if err != nil {
-		return nil, err
+		return Result{}, err
 	}
+	c := &comparer{root: root, git: git, local: local, trees: map[string]side{}, blobs: map[string]string{}}
 	var report []Finding
 	for _, ref := range refs {
-		found, err := compareLine(root, git, ref, local)
+		found, err := c.line(ref)
 		if err != nil {
-			return nil, err
+			return Result{}, err
 		}
 		report = append(report, found...)
 	}
 	slices.SortStableFunc(report, func(a, b Finding) int { return strings.Compare(a.Plan, b.Plan) })
-	return report, nil
+	return Result{Findings: report, Plans: len(local), Lines: refs}, nil
 }
 
 func resolveLines(root string, git Git, lines []string) ([]string, error) {
@@ -241,6 +271,10 @@ func resolveLines(root string, git Git, lines []string) ([]string, error) {
 			"(git remote set-head origin --auto sets it): %w", defaultRef, err)
 	}
 	def = strings.TrimSpace(def)
+	if _, err := git(root, "", "rev-parse", "--verify", "--quiet", def+"^{commit}"); err != nil {
+		return nil, fmt.Errorf("%s points at %s, which does not exist "+
+			"(git remote set-head origin --auto resets it): %w", defaultRef, def, err)
+	}
 	listed, err := git(root, "", "for-each-ref", "--format=%(refname)", "--no-merged="+def, originPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("listing origin's branches: %w", err)
@@ -273,9 +307,29 @@ func split(rel string) (string, string, string, bool) {
 	return "", "", "", false
 }
 
-func localPlans(root string) (map[string]*copyOf, error) {
-	plans := map[string]*copyOf{}
+// entry is the copy of a plan on a side, made on first sight.
+func (s side) entry(name, folder string) *copyOf {
+	c, known := s[name]
+	if !known {
+		c = &copyOf{folder: folder, journal: map[string]string{}}
+		s[name] = c
+	}
+	return c
+}
+
+// takePlan records a PLAN.md found in folder: the deeper (archived) copy wins (D1).
+func (c *copyOf) takePlan(folder, plan string) {
+	if c.plan == "" || strings.Count(folder, "/") > strings.Count(c.folder, "/") {
+		c.folder, c.plan = folder, plan
+	}
+}
+
+func localPlans(root string, git Git) (side, error) {
+	plans := side{}
 	fsys := os.DirFS(root)
+	var journalPaths []string
+	var journalOwners []*copyOf
+	var journalInside []string
 	err := fs.WalkDir(fsys, PlanRoot, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -287,51 +341,122 @@ func localPlans(root string) (map[string]*copyOf, error) {
 		if !isPlan {
 			return nil
 		}
-		c := entry(plans, name, folder)
+		c := plans.entry(name, folder)
 		switch {
 		case strings.HasPrefix(inside, journalFolder):
-			c.journal[inside] = true
+			journalPaths = append(journalPaths, p)
+			journalOwners = append(journalOwners, c)
+			journalInside = append(journalInside, inside)
 		case inside == planFile:
 			body, readErr := fs.ReadFile(fsys, p)
 			if readErr != nil {
 				return readErr
 			}
-			c.plan = string(body)
+			c.takePlan(folder, string(body))
 		}
 		return nil
 	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("no plan folder: %s does not exist in this tree", PlanRoot)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("reading this tree's plans: %w", err)
+	}
+	if len(plans) == 0 {
+		return nil, fmt.Errorf("no plan folder under %s in this tree", PlanRoot)
+	}
+	oids, err := hashFiles(root, git, journalPaths)
+	if err != nil {
+		return nil, err
+	}
+	for i, oid := range oids {
+		journalOwners[i].journal[journalInside[i]] = oid
 	}
 	return plans, nil
 }
 
-func entry(plans map[string]*copyOf, name, folder string) *copyOf {
-	c, known := plans[name]
-	if !known {
-		c = &copyOf{folder: folder, journal: map[string]bool{}}
-		plans[name] = c
+// hashFiles is the blob id git would give each file, in order, from one git hash-object.
+func hashFiles(root string, git Git, paths []string) ([]string, error) {
+	if len(paths) == 0 {
+		return nil, nil
 	}
-	return c
+	ids, err := git(root, strings.Join(paths, "\n")+"\n", "hash-object", "--stdin-paths")
+	if err != nil {
+		return nil, fmt.Errorf("hashing this tree's journal files: %w", err)
+	}
+	oids := strings.Fields(ids)
+	if len(oids) != len(paths) {
+		return nil, fmt.Errorf("git hash-object gave %d ids for %d journal files", len(oids), len(paths))
+	}
+	return oids, nil
 }
 
-func compareLine(root string, git Git, ref string, local map[string]*copyOf) ([]Finding, error) {
-	listing, err := git(root, "", "ls-tree", "-r", "-z", "--full-tree", ref, "--", PlanRoot)
-	if err != nil {
-		return nil, fmt.Errorf("reading the plans on %s: %w", ref, err)
+// comparer holds one run's local plans and what it has read from git, so a tree or blob shared
+// by several lines (a common merge base) is read once.
+type comparer struct {
+	root  string
+	git   Git
+	local side
+	trees map[string]side
+	blobs map[string]string
+}
+
+// tree is the plans this tree also has, as the commit at rev holds them.
+func (c *comparer) tree(rev string) (side, error) {
+	if s, read := c.trees[rev]; read {
+		return s, nil
 	}
-	theirs, err := lineCopies(listing, ref, local)
+	listing, err := c.git(c.root, "", "ls-tree", "-r", "-z", "--full-tree", rev, "--", PlanRoot)
+	if err != nil {
+		return nil, fmt.Errorf("reading the plans at %s: %w", rev, err)
+	}
+	s := side{}
+	for rec := range strings.SplitSeq(listing, "\x00") {
+		meta, p, hasTab := strings.Cut(rec, "\t")
+		fields := strings.Fields(meta)
+		if !hasTab || len(fields) != 3 {
+			if rec != "" {
+				return nil, fmt.Errorf("unreadable ls-tree record at %s: %q", rev, rec)
+			}
+			continue
+		}
+		folder, name, inside, isPlan := split(p)
+		if !isPlan || c.local[name] == nil || fields[1] != "blob" {
+			continue
+		}
+		cp := s.entry(name, folder)
+		switch {
+		case strings.HasPrefix(inside, journalFolder):
+			cp.journal[inside] = fields[2]
+		case inside == planFile:
+			cp.takePlan(folder, fields[2])
+		}
+	}
+	c.trees[rev] = s
+	return s, nil
+}
+
+func (c *comparer) line(ref string) ([]Finding, error) {
+	base, err := c.git(c.root, "", "merge-base", "HEAD", ref)
+	if err != nil {
+		return nil, fmt.Errorf("finding where %s and this tree's HEAD split: %w", ref, err)
+	}
+	theirs, err := c.tree(ref)
 	if err != nil {
 		return nil, err
 	}
-	bodies, err := readBlobs(root, git, theirs)
+	before, err := c.tree(strings.TrimSpace(base))
 	if err != nil {
+		return nil, err
+	}
+	if err := c.readPlans(theirs, before); err != nil {
 		return nil, fmt.Errorf("reading the plans on %s: %w", ref, err)
 	}
 	shown := strings.TrimPrefix(ref, remotePrefix)
 	var found []Finding
 	for name, there := range theirs {
-		if f := findingFor(name, shown, there, local[name], bodies); len(f.Journal) > 0 || len(f.Ticked) > 0 {
+		f := c.finding(name, shown, there, before[name])
+		if len(f.Journal) > 0 || len(f.Changed) > 0 || len(f.Ticked) > 0 {
 			found = append(found, f)
 		}
 	}
@@ -339,96 +464,82 @@ func compareLine(root string, git Git, ref string, local map[string]*copyOf) ([]
 	return found, nil
 }
 
-func findingFor(name, line string, there, here *copyOf, bodies map[string]string) Finding {
+// finding is D3 for one plan: there is the line's copy, base the merge base's (nil when the plan
+// did not exist there).
+func (c *comparer) finding(name, line string, there, base *copyOf) Finding {
+	here := c.local[name]
+	if base == nil {
+		base = &copyOf{journal: map[string]string{}}
+	}
 	f := Finding{Plan: name, Line: line, LinePath: there.folder}
-	for j := range there.journal {
-		if !here.journal[j] {
-			f.Journal = append(f.Journal, j)
+	for p, oid := range there.journal {
+		hereOid, inHere := here.journal[p]
+		baseOid, inBase := base.journal[p]
+		switch {
+		case !inHere && !inBase:
+			f.Journal = append(f.Journal, p)
+		case inHere && oid != hereOid && (!inBase || baseOid != oid):
+			f.Changed = append(f.Changed, p)
 		}
 	}
 	slices.Sort(f.Journal)
+	slices.Sort(f.Changed)
 	if there.plan != "" && here.plan != "" {
-		f.Ticked = tickedThereOpenHere(bodies[there.plan], here.plan)
+		f.Ticked = tickedThereOpenHere(c.blobs[there.plan], here.plan, c.blobs[base.plan])
 	}
 	return f
 }
 
-// lineCopies reads a line's ls-tree listing into its copies of the plans this tree also has.
-func lineCopies(listing, ref string, local map[string]*copyOf) (map[string]*copyOf, error) {
-	theirs := map[string]*copyOf{}
-	for rec := range strings.SplitSeq(listing, "\x00") {
-		meta, p, hasTab := strings.Cut(rec, "\t")
-		fields := strings.Fields(meta)
-		if !hasTab || len(fields) != 3 {
-			if rec != "" {
-				return nil, fmt.Errorf("unreadable ls-tree record on %s: %q", ref, rec)
+// readPlans reads every PLAN.md blob of the given sides not yet read, with one git cat-file --batch.
+func (c *comparer) readPlans(sides ...side) error {
+	var ids []string
+	for _, s := range sides {
+		for _, cp := range s {
+			if _, read := c.blobs[cp.plan]; cp.plan != "" && !read && !slices.Contains(ids, cp.plan) {
+				ids = append(ids, cp.plan)
 			}
-			continue
-		}
-		folder, name, inside, isPlan := split(p)
-		if !isPlan || local[name] == nil || fields[1] != "blob" {
-			continue
-		}
-		c := entry(theirs, name, folder)
-		switch {
-		case strings.HasPrefix(inside, journalFolder):
-			c.journal[inside] = true
-		case inside == planFile:
-			c.plan = fields[2]
 		}
 	}
-	return theirs, nil
-}
-
-// readBlobs reads every PLAN.md blob named in plans with one git cat-file --batch.
-func readBlobs(root string, git Git, plans map[string]*copyOf) (map[string]string, error) {
-	var ids []string
-	for _, c := range plans {
-		if c.plan != "" && !slices.Contains(ids, c.plan) {
-			ids = append(ids, c.plan)
-		}
+	if len(ids) == 0 {
+		return nil
 	}
 	slices.Sort(ids)
-	bodies := map[string]string{}
-	if len(ids) == 0 {
-		return bodies, nil
-	}
-	raw, err := git(root, strings.Join(ids, "\n")+"\n", "cat-file", "--batch")
+	raw, err := c.git(c.root, strings.Join(ids, "\n")+"\n", "cat-file", "--batch")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	r := bufio.NewReader(strings.NewReader(raw))
 	for range ids {
 		header, err := r.ReadString('\n')
 		if err != nil {
-			return nil, fmt.Errorf("cat-file ended early: %w", err)
+			return fmt.Errorf("cat-file ended early: %w", err)
 		}
 		fields := strings.Fields(header)
 		if len(fields) != 3 {
-			return nil, fmt.Errorf("cat-file answered %q", strings.TrimSpace(header))
+			return fmt.Errorf("cat-file answered %q", strings.TrimSpace(header))
 		}
 		size, err := strconv.Atoi(fields[2])
 		if err != nil {
-			return nil, fmt.Errorf("cat-file size %q: %w", fields[2], err)
+			return fmt.Errorf("cat-file size %q: %w", fields[2], err)
 		}
 		body := make([]byte, size+1)
 		if _, err := io.ReadFull(r, body); err != nil {
-			return nil, fmt.Errorf("cat-file body of %s: %w", fields[0], err)
+			return fmt.Errorf("cat-file body of %s: %w", fields[0], err)
 		}
-		bodies[fields[0]] = string(body[:size])
+		c.blobs[fields[0]] = string(body[:size])
 	}
-	return bodies, nil
+	return nil
 }
 
-// tickedThereOpenHere is D3's task half: each key ticked in there and open in here, in there's
-// order, where the key is found exactly once in each.
-func tickedThereOpenHere(there, here string) []string {
-	hereTasks := tasks(here)
-	thereTasks := tasks(there)
+// tickedThereOpenHere is D3's task half: each key ticked in there and open in here, and not
+// already ticked at the merge base (so the tick is the line's, not a re-opening here), in there's
+// order, where the key is found exactly once in each copy.
+func tickedThereOpenHere(there, here, base string) []string {
+	hereTasks, thereTasks, baseTasks := tasks(here), tasks(there), tasks(base)
 	var out []string
 	for _, key := range thereTasks.order {
-		t, h := thereTasks.byKey[key], hereTasks.byKey[key]
-		if t.count == 1 && h.count == 1 && t.ticked && !h.ticked {
+		t, h, b := thereTasks.byKey[key], hereTasks.byKey[key], baseTasks.byKey[key]
+		if t.count == 1 && h.count == 1 && t.ticked && !h.ticked && (b.count != 1 || !b.ticked) {
 			out = append(out, key)
 		}
 	}
@@ -448,9 +559,14 @@ type task struct {
 
 func tasks(text string) taskList {
 	list := taskList{byKey: map[string]task{}}
+	fenced := false
 	for line := range strings.SplitSeq(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fenced = !fenced
+			continue
+		}
 		key, ticked, isTask := taskOf(line)
-		if !isTask {
+		if fenced || !isTask {
 			continue
 		}
 		t, seen := list.byKey[key]

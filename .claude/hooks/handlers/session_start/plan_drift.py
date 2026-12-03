@@ -10,6 +10,7 @@ and a detector that could not look is a loud warning, never silence.
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -25,7 +26,8 @@ __all__ = ["Decision", "PlanDriftHandler", "advice"]
 
 SCRIPT = "scripts/plan-drift.bash"
 EXIT_DRIFT = 1
-_TIMEOUT_SECONDS = 20.0
+# Above the detector's own bound on each git call (10 s), so a slow git is named by the detector.
+_TIMEOUT_SECONDS = 30.0
 _COULD_NOT = "WARNING: plan drift could not be checked, so nothing is known about it"
 _WHAT_TO_DO = (
     "A coordinator reads that line's copy (the git show line) before dispatching work from one of "
@@ -36,17 +38,30 @@ _WHAT_TO_DO = (
 def advice(command: list[str], root: Path, timeout: float = _TIMEOUT_SECONDS) -> list[str]:
     """The context lines for the detector's answer: none when no line is ahead."""
     try:
-        done = subprocess.run(command, cwd=root, check=False, capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return [f"{_COULD_NOT}: ./{SCRIPT} did not finish within {timeout:g}s. Run it yourself."]
+        # Its own process group, so a timeout ends the Go build or the detector it started too.
+        proc = subprocess.Popen(
+            command,
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
     except OSError as err:
         return [f"{_COULD_NOT}: {err}"]
-    report = done.stdout.strip()
-    if done.returncode == 0:
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
+        return [f"{_COULD_NOT}: ./{SCRIPT} did not finish within {timeout:g}s. Run it yourself."]
+    report = stdout.strip()
+    if proc.returncode == 0:
         return []
-    if done.returncode == EXIT_DRIFT and report:
+    if proc.returncode == EXIT_DRIFT and report:
         return [*report.splitlines(), _WHAT_TO_DO]
-    reason = done.stderr.strip() or f"exit {done.returncode} with no report"
+    reason = stderr.strip() or f"exit {proc.returncode} with no report"
     return [f"{_COULD_NOT}: {reason}", f"Run ./{SCRIPT} yourself to see why."]
 
 

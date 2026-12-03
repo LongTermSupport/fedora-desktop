@@ -416,3 +416,9 @@ plugins:
       event_type: "session_start"
       handlers: ["HooksPathHandler"]
       enabled: true
+
+    # A session starts told which plans another long-lived line holds a newer copy of (Plan 00284)
+    - path: ".claude/hooks/handlers/session_start/plan_drift.py"
+      event_type: "session_start"
+      handlers: ["PlanDriftHandler"]
+      enabled: true
