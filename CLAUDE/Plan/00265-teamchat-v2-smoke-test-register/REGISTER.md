@@ -2593,7 +2593,7 @@ before the move to v2. Filled in as causes are found.
 - **Page caps (the coordinator's decision under fail-fast, 3 Dec):** a read that reaches its page
   cap with every event still inside the bound it was asked for refuses, naming the cap and what
   it read, never answering a part as the whole. The receipts read (`teamsync` `ReadReceipts`,
-  `errHeardPageCap`) and `notice.LatestOwn` (`ErrPageCap`) now do; `notice.Disconnected` turns
+  refusing with the exits template `msgHeardFar` in `teamsync/heard.go`) and `notice.LatestOwn` (`ErrPageCap`) now do; `notice.Disconnected` turns
   the cap into the outcome "main holds more events since the seat held than the read's page cap"
   and posts nothing (SPEC-n2e NT2 amended: it used to post as if no goodbye were there). Tests
   `TestReadReceiptsRefusesAtItsPageCap`, `TestLatestOwnRefusesAtItsPageCap` and
