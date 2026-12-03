@@ -582,7 +582,7 @@ None blocks the removal (review section 5).
 - Executes Plan 00209 Task 6.5 ([00209-agent-bus-v2-in-go](../00209-agent-bus-v2-in-go/PLAN.md));
   Plan 00209 remains the owner of v1's retirement and of the v2 backlog.
 - Purge gated by Plan 00178 Task 2.2
-  ([00178-agent-team-history-export](../00178-agent-team-history-export/PLAN.md)).
+  ([00178-agent-team-history-export](../Completed/00178-agent-team-history-export/PLAN.md)).
 - Plan 00209 Task 6.5 names issue #299 as a prerequisite; Task 1.3 checks it.
 - Plan 00246 Task 8.10 owns `declare check`.
 
