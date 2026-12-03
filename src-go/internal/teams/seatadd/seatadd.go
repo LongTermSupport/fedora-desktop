@@ -49,6 +49,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
@@ -263,6 +264,12 @@ type Adder struct {
 	Pick func(ctx context.Context, h ui.Heading, s ui.PickSpec) (ui.Picked, error)
 	// Note says progress to a person; nil says nothing.
 	Note func(string)
+	// Seats is checkout's pool seats of kind (podman, host) of team as a launch is offered them,
+	// each with its role, its last conversation and the session holding it (system's PoolState);
+	// only Renew reads it.
+	Seats func(ctx context.Context, checkout string, team paths.TeamID, kind string) ([]seatchoice.Seat, error)
+	// NowMS is the time now in Unix milliseconds, for Renew's rows (when a seat last ran).
+	NowMS func() int64
 
 	// launch is an add for a launch (NewSeat): its question has the launch's heading.
 	launch bool
@@ -298,7 +305,8 @@ func (a *Adder) Add(ctx context.Context, r Request) (Added, error) {
 	deps := placeissued.OS(state, a.Getenv("XDG_RUNTIME_DIR"), key)
 	if recovering {
 		a.note("Giving a seat of team " + r.Team.String() + " a new credential " + on + "...")
-		if err := a.reissue(ctx, issuer, r.Team, handle, deps); err != nil {
+		unplaced := func(err error) error { return notPlaced(r.Team, handle.Type, err) }
+		if err := a.reissue(ctx, issuer, r.Team, handle, deps, unplaced); err != nil {
 			return Added{}, err
 		}
 	} else {

@@ -394,7 +394,21 @@ Usage:
                                    record here, or declared but not installed (78); a
                                    serving host with no NOPASSWD rule (78, naming it); a
                                    failed issue or placement (1; a new seat issued but not
-                                   placed names its reissue pipe)
+                                   placed is recovered by this add run again at a terminal)
+  ccy-teams seats renew <team> [--host]
+                                   give this checkout's placed seats of <team> (podman, or
+                                   host with --host) a new credential, through the same
+                                   issuer as seats add, and place each again: the fix after
+                                   teamchat-admin team rotate-ca, a lost or exposed
+                                   credential, or a device that is not the seat's. Run it
+                                   on the seat's machine, in its checkout; no seat is typed.
+                                   At a terminal it asks which seat (in words) or every free
+                                   one; headless it renews every seat. A seat a running
+                                   session holds is never renewed (its session would be cut
+                                   off): headless that is refused (78), at a terminal it is
+                                   not offered. Refused: no seat of the kind here (78); a
+                                   team removed or served nowhere known (78); a failed
+                                   reissue or placement (1; run it again for another)
   ccy-teams seats model            print the models teamchat seats start on, one a line:
                                    "<team> team <model>", then "<team> <handle> <model>"
   ccy-teams seats model <team> <model>|--clear

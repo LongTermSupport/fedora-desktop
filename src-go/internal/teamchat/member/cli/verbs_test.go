@@ -32,7 +32,7 @@ var bVerbs = []string{
 	"recv", "wait", "inbox", "reply", "say", "ping", "report", "ask-human", "thread", "close", "retitle", "bump", "questions",
 	"history", "verify", "permalink", "status", "dropped", "version", "help",
 	"run", "link", "hook", "status-line", "whoami", "reach", "tls", "seat disconnected", "seat set-aside", "seat place-issued",
-	"seat place-lxc", "kit assemble", "guest check", "guest find-claude", "guest place-bundle", "guest membership", "guest remove",
+	"seat place-lxc", "seat handle", "kit assemble", "guest check", "guest find-claude", "guest place-bundle", "guest membership", "guest remove",
 }
 
 func TestTheTableIsBsVerbs(t *testing.T) {

@@ -193,6 +193,7 @@ const (
 	verbSetAside    = "seat set-aside"
 	verbPlaceIssued = "seat place-issued"
 	verbPlaceLXC    = "seat place-lxc"
+	verbSeatHandle  = "seat handle"
 	verbKitAssemble = "kit assemble"
 )
 
@@ -363,6 +364,11 @@ var table = []Verb{
 		Name:  verbPlaceLXC,
 		Flags: []Flag{userFlag, {Name: "checkout", Value: valueDir, Required: true, check: checkDir}},
 		Does:  "places the issued LXC token seat on stdin as this user's keyed seat for the checkout, in a container on another host than the homeserver's; prints the key for run --kind lxc --key",
+	},
+	{
+		Name:  verbSeatHandle,
+		Flags: []Flag{userFlag, required(teamFlag), {Name: "checkout", Value: valueDir, Required: true, check: checkDir}},
+		Does:  "prints the handle of the LXC seat of the team that seat place-lxc placed for the checkout, for the reissue pipe's --handle, so no person types it",
 	},
 	{
 		Name:  verbKitAssemble,

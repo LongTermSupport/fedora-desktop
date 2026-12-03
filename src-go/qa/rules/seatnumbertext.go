@@ -15,7 +15,7 @@ import (
 
 // seatTextTrees are the trees whose text a person reads at a launch, a chooser, a restore or a
 // repair: ccy-teams, ccy-sessions and the launch, and teamchat-admin's operator text with the one
-// text of member reissue that its fixes name.
+// text of a seat's renewal that its fixes name.
 var seatTextTrees = []string{
 	"internal/teams", "internal/sessions", "internal/conversation", "internal/ccylaunch",
 	"internal/registry", "cmd/ccy-teams", "cmd/ccy-sessions",
@@ -26,7 +26,6 @@ var seatTextTrees = []string{
 // seatTextAllowances are the functions project_seat_number_text does not judge.
 var seatTextAllowances = []allowance{
 	{pkg: "internal/teams/shutdown", fn: "v2Label", reason: "names an LXC seat that has no handle yet in the not-reached line of a shutdown, for diagnosis; it is never a choice's row"},
-	{pkg: "internal/teamchat/reissue", fn: "command", reason: "member reissue's one text (Plan 00269 decision 4.1-a): teamchat-admin keys a seat by its handle alone, and the seats its fixes name (rotate-ca's, health's, a member's status) are placed by a person's pipe, often on another machine, which no ccy-teams verb reaches to give a placed seat a new credential"},
 }
 
 // seatValue stands, in a string's template, for a value the program fills in.
@@ -55,8 +54,8 @@ person type or pick a seat:
     filled in before the @;
   - a seat placeholder anywhere: <seat>, SEAT@, S@T;
   - hand-to=<seat>, or seats conversation / seats model with a seat before an @;
-  - --handle followed by a handle to type (filled in, or a placeholder): a handle carries the
-    seat; --seat followed by a seat number to type (not --seat next, which the server chooses);
+  - --handle followed by a handle to type (filled in, or a placeholder, quoted or not): a handle
+    carries the seat; one a command substitution supplies ("$(...)") is the machine's; --seat followed by a seat number to type (not --seat next, which the server chooses);
   - --teams followed by a filled-in value whose spelling is a seat, a ref, a list, a handle or
     a member (a canonical seat list);
   - in a function that builds a choice's rows or labels (its name ends in row, rows, choices,

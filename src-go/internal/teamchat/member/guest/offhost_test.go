@@ -87,3 +87,46 @@ func TestPlaceOffHostRefuses(t *testing.T) {
 		})
 	}
 }
+
+// Plan 00269 decision 4.1-a (c): the container names the handle of the LXC seat placed for its
+// checkout in a team, so the reissue pipe types none (Plan 00265 R90).
+func TestHandleOffHostNamesThePlacedSeat(t *testing.T) {
+	w := newWorld(t)
+	_, err := w.placeOffHost(offHostCheckout, w.issued(w.lxcBundle("2"), seat.KindToken, "syt_tok~1"))
+	check(t, err)
+	h, err := HandleOffHost(w.home, w.team, offHostCheckout)
+	check(t, err)
+	if h.String() != "thing.2+site.lxc" {
+		t.Fatalf("handle %s", h)
+	}
+}
+
+// None placed for the checkout is not-found, several are ambiguous, and a checkout the key cannot
+// take is usage: each refused, with nothing placed.
+func TestHandleOffHostRefuses(t *testing.T) {
+	none := newWorld(t)
+	_, err := HandleOffHost(none.home, none.team, offHostCheckout)
+	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeNotFound {
+		t.Errorf("none placed: %v", err)
+	}
+	two := newWorld(t)
+	for _, n := range []string{"2", "5"} {
+		_, err := two.placeOffHost(offHostCheckout, two.issued(two.lxcBundle(n), seat.KindToken, "syt_tok~1"))
+		check(t, err)
+	}
+	_, err = HandleOffHost(two.home, two.team, offHostCheckout)
+	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeAmbiguousMember {
+		t.Errorf("two placed: %v", err)
+	}
+	_, err = HandleOffHost(two.home, two.team, "thing")
+	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeUsage {
+		t.Errorf("a relative checkout: %v", err)
+	}
+	other := newWorld(t)
+	_, err = other.placeOffHost("/srv/checkouts/other", other.issued(other.lxcBundle("2"), seat.KindToken, "syt_tok~1"))
+	check(t, err)
+	_, err = HandleOffHost(other.home, other.team, offHostCheckout)
+	if e, ok := errors.AsType[*exits.Error](err); !ok || e.Code != exits.CodeNotFound {
+		t.Errorf("another checkout's seat: %v", err)
+	}
+}

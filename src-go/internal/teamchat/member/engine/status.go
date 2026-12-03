@@ -403,7 +403,7 @@ func teamProblems(v teamView) []records.TeamProblem {
 	if v.health.Stopped == exits.CodeBundle {
 		fix := "ccy-teams apply " + v.id.String()
 		if v.handle != "" {
-			fix = reissue.Command(v.id, v.handle, "") + " and place it on the seat"
+			fix = reissue.Fix(v.id, v.handle)
 		}
 		out = append(out, records.TeamProblem{
 			What: "the seat bundle (seat.json and its token) of team " + v.id.String() + " is missing, unreadable or malformed: the team is stopped",

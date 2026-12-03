@@ -566,7 +566,7 @@ func TestStatusNamesABadBundleWithANextStep(t *testing.T) {
 	_, out := w.serve(t.Context(), wire.OpStatus, wire.TeamsArgs{})
 	got := teamRecordOf(t, out, ops)
 	if len(got.Problems) != 1 || got.Problems[0].What == "" || got.Problems[0].Fix == "" ||
-		!strings.Contains(got.Problems[0].What, "bundle") || !strings.Contains(got.Problems[0].Fix, "reissue") {
+		!strings.Contains(got.Problems[0].What, "bundle") || !strings.Contains(got.Problems[0].Fix, "ccy-teams seats renew ops") {
 		t.Fatalf("a bad bundle's problems = %+v", got.Problems)
 	}
 	if other := teamRecordOf(t, out, dev); len(other.Problems) != 0 {
@@ -586,13 +586,14 @@ func TestStatusNamesAMissingForgeLoginWithANextStep(t *testing.T) {
 	}
 }
 
-// The bad-bundle fix is the admin reissue command for the team and handle when the handle is
-// known, and `ccy-teams apply` for the team when seat.json never gave one.
+// The bad-bundle fix, when the handle is known, is the seat renewed by its kind with no handle to
+// type (Plan 00265 R90): ccy-teams seats renew in its checkout for a podman seat; and
+// `ccy-teams apply` for the team when seat.json never gave one.
 func TestBadBundleFixText(t *testing.T) {
 	ops := tid(t, "ops")
 	bad := team.Health{Stopped: exits.CodeBundle}
-	got := teamProblems(teamView{id: ops, handle: "h1", health: bad})
-	want := "sudo teamchat-admin member reissue --team ops --handle h1 --credential <password or token> and place it on the seat, then restart the member"
+	got := teamProblems(teamView{id: ops, handle: "repo.2+desk.podman", health: bad})
+	want := "on the seat's machine, in its checkout, run ccy-teams seats renew ops, then restart the member"
 	if len(got) != 1 || got[0].Fix != want {
 		t.Fatalf("with a handle: %+v, want fix %q", got, want)
 	}

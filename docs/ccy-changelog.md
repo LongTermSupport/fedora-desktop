@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.517 — container 2.84.517
+
+- The Plan 00265 line (3.124.514 to 3.124.516 below) and F44's 3.124.500 and 3.124.501 in one
+  image: everything both carried, nothing else changed.
+
 ## 3.124.516 — container 2.84.516
 
 - Review fixes to 3.124.515: `ccy-sessions restore` of a `cc --teams ... --fresh` session drops
@@ -64,6 +69,18 @@ Two version numbers move independently — see
 
 - The Plan 00265 line (3.124.450 to 3.124.459 below) and F44's 3.124.490 and 3.124.491 in one
   image: everything both carried, nothing else changed.
+
+## 3.124.501 — container 2.84.501
+
+- The LXC renewal pipe teamchat prints passes `teamchat seat handle` its required `--user`, so
+  the pipe runs as printed (Plan 00269 decision 4.1-a review).
+
+## 3.124.500 — container 2.84.500
+
+- teamchat's fix texts that give a seat a new credential (a member's status, the health view,
+  `teamchat-admin team rotate-ca`) name no handle to type: a podman or host seat is renewed on
+  its machine with `ccy-teams seats renew <team>`, an LXC seat on another host by a pipe whose
+  handle the new `teamchat seat handle` supplies from the container (Plan 00269 decision 4.1-a).
 
 ## 3.124.492 — container 2.84.492
 
