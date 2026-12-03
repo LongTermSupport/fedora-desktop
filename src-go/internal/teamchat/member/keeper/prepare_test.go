@@ -34,11 +34,21 @@ func (w *world) refused(code string) {
 	}
 }
 
+// refusedMissing is refused that also holds whether the refusal says something is missing: a
+// path that is there but cannot be used is not said to be absent.
+func (w *world) refusedMissing(code string, says bool) {
+	w.t.Helper()
+	w.refused(code)
+	if got := strings.Contains(w.stderr.String(), "missing"); got != says {
+		w.t.Errorf("says missing = %v, want %v: %s", got, says, w.stderr.String())
+	}
+}
+
 // RN1: a runtime parent that is not the user's own, mode 0700, is 78 runtime.
 func TestRuntimeParentMustBePrivate(t *testing.T) {
 	w := newWorld(t, plainLaunch...)
 	mustDo(t, os.Chmod(w.rt, 0o755))
-	w.refused(exits.CodeRuntime)
+	w.refusedMissing(exits.CodeRuntime, false)
 }
 
 // ccy's run root is made without a parent, and must still be the user's own, mode 0700.
@@ -299,7 +309,7 @@ func TestExtraSettingsMergedUnderTheKits(t *testing.T) {
 func TestDesiredAtLaunch(t *testing.T) {
 	t.Run("missing", func(t *testing.T) {
 		w := newWorld(t, claudeLaunch...)
-		w.refused(exits.CodeMembership)
+		w.refusedMissing(exits.CodeMembership, true)
 		if len(w.watch.dirs) != 1 || w.watch.dirs[0] != w.desired {
 			t.Fatalf("watched %v", w.watch.dirs)
 		}
@@ -307,7 +317,12 @@ func TestDesiredAtLaunch(t *testing.T) {
 	t.Run("undecodable", func(t *testing.T) {
 		w := newWorld(t, claudeLaunch...)
 		w.writeDesired(`{"v":1}`)
-		w.refused(exits.CodeMembership)
+		w.refusedMissing(exits.CodeMembership, false)
+	})
+	t.Run("unreadable", func(t *testing.T) {
+		w := newWorld(t, claudeLaunch...)
+		mustDo(t, os.Symlink("elsewhere", w.desired+"/desired.json"))
+		w.refusedMissing(exits.CodeMembership, false)
 	})
 	t.Run("watch fails", func(t *testing.T) {
 		w := newWorld(t, claudeLaunch...)

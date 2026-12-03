@@ -473,7 +473,7 @@ func injectedPackages(out []byte) (map[string]json.RawMessage, error) {
 	for _, key := range []string{"venvs", ansibleVenv, "metadata", "injected_packages"} {
 		var level map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &level); err != nil {
-			return nil, fmt.Errorf("no %s object in its JSON: %w", key, err)
+			return nil, fmt.Errorf("its JSON is not readable as an object above %s: %w", key, err)
 		}
 		next, ok := level[key]
 		if !ok {
@@ -561,10 +561,17 @@ func (r *run) vaultExists(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := vaultPresent(file); err != nil {
+	err = vaultPresent(file)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, errVaultEmpty):
+		return r.failf("The vault password %s is empty: run ./run.bash --consumer first", file)
+	case fsx.Absent(err):
 		return r.failf("The vault password %s is missing (%v): run ./run.bash --consumer first", file, err)
+	default:
+		return r.failf("Cannot check the vault password %s: %v", file, err)
 	}
-	return nil
 }
 
 // --- plays ---

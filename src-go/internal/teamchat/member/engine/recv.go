@@ -348,7 +348,7 @@ func (e *Engine) choose(p plan, names map[paths.TeamID]namer, ack string, c *cop
 		}
 		line, err := records.Encode(r)
 		if err != nil {
-			e.logf("team %s: item %s has no record: %v", cand.team, cand.id, err)
+			e.logf("team %s: item %s could not be encoded as a record: %v", cand.team, cand.id, err)
 			continue
 		}
 		if len(chosen) > 0 && total+len(line)+1 > maxBytes {
@@ -386,7 +386,7 @@ func (e *Engine) chooseRows(chosen []key, kits map[paths.TeamID]map[string]int64
 			rec, ok := receiptRecords(id, []state.Sent{row}, kits[id])[0].(records.Receipt)
 			line, err := records.Encode(rec)
 			if !ok || err != nil {
-				e.logf("team %s: receipt row %s has no record: %v", id, row.ID, err)
+				e.logf("team %s: receipt row %s could not be encoded as a record: %v", id, row.ID, err)
 				continue
 			}
 			if total+len(line)+1 > maxBytes {

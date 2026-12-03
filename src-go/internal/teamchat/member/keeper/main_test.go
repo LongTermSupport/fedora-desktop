@@ -93,11 +93,12 @@ func TestProduction(t *testing.T) {
 		inv  cli.Invocation
 		home string
 		code string
+		says string
 	}{
-		"no launch":        {cli.Invocation{}, "/home/u", exits.CodeInternal},
-		"relative home":    {launch(cli.Launch{Kind: cli.KindHost}), "home", exits.CodeRuntime},
-		"relative state":   {launch(cli.Launch{Kind: cli.KindHost, State: "state"}), "/home/u", exits.CodeRuntime},
-		"relative desired": {launch(cli.Launch{Kind: cli.KindHost, Desired: "desired"}), "/home/u", exits.CodeMembership},
+		"no launch":        {cli.Invocation{}, "/home/u", exits.CodeInternal, ""},
+		"relative home":    {launch(cli.Launch{Kind: cli.KindHost}), "home", exits.CodeRuntime, "absolute, clean path"},
+		"relative state":   {launch(cli.Launch{Kind: cli.KindHost, State: "state"}), "/home/u", exits.CodeRuntime, ""},
+		"relative desired": {launch(cli.Launch{Kind: cli.KindHost, Desired: "desired"}), "/home/u", exits.CodeMembership, "absolute, clean path"},
 	}
 	for name, tc := range refused {
 		t.Run(name, func(t *testing.T) {
@@ -105,6 +106,9 @@ func TestProduction(t *testing.T) {
 			_, err := production(e, tc.inv)
 			if xe, ok := errors.AsType[*exits.Error](err); !ok || xe.Code != tc.code {
 				t.Fatalf("error %v, want %s", err, tc.code)
+			} else if !strings.Contains(xe.Message, tc.says) || strings.Contains(xe.Message, "missing") {
+				// a path that is not absolute and clean is not a directory that is missing
+				t.Fatalf("message %q, want it to say %q and not that anything is missing", xe.Message, tc.says)
 			}
 		})
 	}

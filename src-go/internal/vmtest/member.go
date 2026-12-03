@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -397,8 +398,11 @@ type memberEndpoint struct {
 func (c *cli) endpointOf(name string) (memberEndpoint, error) {
 	portFile := c.paths.at(membersDir, name, memberPortFile)
 	body, err := os.ReadFile(portFile)
-	if err != nil {
+	if fsx.Absent(err) {
 		return memberEndpoint{}, failf("no member %s is up (no %s); start one with: vmtest member-up %s <base-key>", name, portFile, name)
+	}
+	if err != nil {
+		return memberEndpoint{}, failf("cannot read %s: %v", portFile, err)
 	}
 	port, err := strconv.Atoi(strings.TrimSpace(string(body)))
 	if err != nil || port <= 0 {

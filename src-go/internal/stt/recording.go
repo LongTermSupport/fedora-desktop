@@ -93,6 +93,10 @@ func (a App) find(paths []string) ([]recording, error) {
 		}
 		info, err := os.Stat(abs)
 		if err != nil {
+			if !fsx.Absent(err) {
+				a.say("cannot look at " + p + ": " + err.Error())
+				return nil, errFailed
+			}
 			a.say(p + " is not there: " + err.Error())
 			return nil, errFailed
 		}

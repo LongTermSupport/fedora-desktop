@@ -79,8 +79,11 @@ func recipeDigest(l *lab, kind, profile string) (string, error) {
 			return "", failf("%s is not a regular file; deploy the lab again", f)
 		}
 		body, err := os.ReadFile(f)
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			return "", failf("no %s; deploy the lab first", f)
+		}
+		if err != nil {
+			return "", failf("%s cannot be read: %v", f, err)
 		}
 		if _, err := h.Write(body); err != nil {
 			return "", fmt.Errorf("hash the recipe: %w", err)

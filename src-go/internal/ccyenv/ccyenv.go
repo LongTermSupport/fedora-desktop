@@ -3,6 +3,7 @@
 package ccyenv
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -35,11 +36,26 @@ func Missing(tool, lib string, inContainer func() bool) string {
 	return "CCY is not installed here (" + file + " missing). Run playbooks/imports/play-claude-yolo.yml.\n"
 }
 
-// InContainer reports whether this process runs in a CCY container.
-func InContainer() bool { return InContainerAt(Workspace) }
+// InContainer reports whether this process runs in a CCY container. It guards host tools, so a
+// workspace that cannot be looked at is taken as the container, the refusing side: the tool says
+// it runs on the host, and InContainerAt has the cause for a caller that can carry it.
+func InContainer() bool { return containerAt(Workspace) }
 
-// InContainerAt is InContainer for a workspace at dir.
-func InContainerAt(dir string) bool {
+// containerAt is InContainer for a workspace at dir.
+func containerAt(dir string) bool {
+	in, err := InContainerAt(dir)
+	return in || err != nil
+}
+
+// InContainerAt reports whether dir is a mounted workspace. A directory that is not there, or
+// lies below a file, is no container; any other failure to look at it is returned.
+func InContainerAt(dir string) (bool, error) {
 	info, err := os.Stat(dir)
-	return err == nil && info.IsDir()
+	if err != nil {
+		if fsx.Absent(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("looking at the workspace %s: %w", dir, err)
+	}
+	return info.IsDir(), nil
 }

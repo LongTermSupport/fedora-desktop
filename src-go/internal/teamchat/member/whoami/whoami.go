@@ -62,8 +62,11 @@ func read(getenv func(string) string) ([]byte, error) {
 		return nil, err
 	}
 	root, err := homefs.Open(run.Dir(), homefs.Private)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, exits.New(exits.CodeNoLink, nil, msgNoStatus)
+	}
+	if err != nil {
+		return nil, exits.New(exits.CodeRuntime, nil, msgBadStatus)
 	}
 	st, readErr := state.Read(root, run.Status(), state.MaxStatus, state.DecodeStatus)
 	if cerr := root.Close(); cerr != nil && readErr == nil {

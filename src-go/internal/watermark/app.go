@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -246,7 +245,7 @@ func (r *run) mark(ctx context.Context, s Settings, input string) error {
 	r.verbose("write metadata (EXIF/IPTC/XMP + XMP-wm sentinel)")
 	if err := r.tool(ctx, execx.Cmd{Name: exiftoolBin, Args: exif[1:]}); err != nil {
 		// The visible mark without the sentinel would be marked again by the next run (B26).
-		if rmErr := os.Remove(output); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+		if rmErr := os.Remove(output); rmErr != nil && !fsx.Absent(rmErr) {
 			r.say("could not remove the unmarked output: " + rmErr.Error())
 		}
 		return fail(exitExiftool, "exiftool failed (metadata write): %v", err)

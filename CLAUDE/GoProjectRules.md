@@ -5102,15 +5102,18 @@ look.
 `RepairLauncher` could take an unreadable transcript for an absent one and pick the other
 launcher's. The rule found 49 places in both Go modules (`src-go` and `src-go/qa`).
 
-**What it flags**, in non-test files: a call of `os.Stat` or `os.Lstat` whose error is tested with
-`err != nil` (alone or in an `||` with other terms) and then never read in the `if`'s body or its
-`else`; the stat is in the `if`'s own init, or the statement just before the `if`.
+**What it flags**, in non-test files: a stat (`os.Stat`, `os.Lstat`, `fs.Stat`, a `Stat` or `Lstat`
+of an `os.Root` or an `fs.StatFS`, a `DirEntry`'s `Info`) whose error is only ever compared with
+nil, in either direction (`err != nil`, `err == nil`, alone or in an `&&` or `||` with other
+terms), and never otherwise read: not wrapped, printed, returned, stored, given to `errors.Is`,
+`os.IsNotExist` or any call. The uses are those in the `if` or `switch` the stat starts, or in the
+statements after it up to the next assignment of the same variable. A helper that returns
+`err == nil && info.IsDir()` is the same decision handed to every caller as a bool.
 
-**Not flagged**: `err == nil` tested with its `else` taken as absence; the error assigned to a
-variable read only after the `if`; a stat through another API (`fs.Stat`, `(*os.File).Stat`,
-`os.Root`). **Known limit**: those three forms are not followed. The first is in the tree today
-(`isRegular` and `isDir` in `ftpcamera/sort.go`, `isDir` in `vmtest/lab.go`), listed in Plan 00266
-for the owner.
+**Not flagged**: a stat of an open file (`(*os.File).Stat`, `fs.File`'s `Stat`: it names no path); a
+stat through a function value or a struct field (the analyzer cannot see what the value is: a
+toolchain gap, `qa/docs/links.go`'s `g.env.Lstat` and `nvidiastatus`' `env.Stat` are the two in the
+tree, both reading their error today); the error assigned to a variable another function reads.
 
 **How to fix a violation.** Say the error (wrap it, or print it with the refusal), or tell absence
 from a failure with `fsx.Absent(err)` (nothing there, or a name above it is a file) and treat the
@@ -5119,12 +5122,16 @@ false either way: it is satisfied only in form (its stat error is read in `reada
 callers still take the boolean), and Plan 00266 lists it for the owner as a possible false alarm.
 
 - Red, fixture: `testdata/staterror` (the `||` with a type check, Lstat, the stat on the line
-  before the `if`, an `else` that drops it too: red; the error wrapped, `errors.Is`,
-  `os.IsNotExist`, a test file: clean).
-- Red, real tree (the rule alone as a `go vet -vettool` over both modules): 49 findings, 42 in
-  `src-go` and 7 in `src-go/qa`.
+  before the `if`, an `else` that drops it too; `badnil`: the `err == nil` forms, in a helper, an
+  `if`, an `else`, a switch, an `fs.FS`, an `os.Root`, a `DirEntry`'s `Info`: red; the error
+  wrapped, `errors.Is`, `os.IsNotExist`, returned, stored, passed, an open file, a test file:
+  clean).
+- Red, real tree (the rule alone as a `go vet -vettool` over both modules): 49 findings for the
+  `err != nil` form (42 in `src-go` and 7 in `src-go/qa`), then 61 more for the `err == nil` form
+  (56 and 5), and one under the `tuwunel` build tag that the untagged sweep cannot see.
 - Green: 0 findings in both modules. Each behaviour class has a test that was red first, made with
   a symbolic link that points at itself (the stat fails with a loop, not absence, and works as
-  root); the reports are `subagent-reports/261203-stat-sweep-A.md` to `-E.md` in Plan 00266. Two
-  sites have no test because only a race reaches them (`registry.SetRestore`, `exporttoken`'s
-  second stat) and one is fixed by reading the file info the entry's own `Lstat` already gave.
+  root); the reports are `subagent-reports/261203-stat-sweep-A.md` to `-E.md` and
+  `261203-stat2-group-A.md` to `-E.md` in Plan 00266. Two sites have no test because only a race
+  reaches them (`registry.SetRestore`, `exporttoken`'s second stat) and one is fixed by reading the
+  file info the entry's own `Lstat` already gave.

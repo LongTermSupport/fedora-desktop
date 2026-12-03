@@ -385,7 +385,7 @@ func (r *running) evidence(ctx context.Context) {
 	}
 	shot := filepath.Join(r.dir, "screenshot.png")
 	if err := r.c.virshShow(ctx, "screenshot", r.g.domain, shot); err != nil {
-		r.c.logf("screenshot failed (recorded as absent): %v", err)
+		r.c.logf("screenshot failed, so none is recorded: %v", err)
 		return
 	}
 	r.c.p.Print(r.transcript, "VMTEST-EVIDENCE screenshot=runs/"+r.id+"/screenshot.png (evidence only: proves the compositor produced a frame, not that the frame is correct)\n")

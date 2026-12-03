@@ -223,7 +223,7 @@ func (e *Engine) post(ctx context.Context, h *held, p nextPost) *sendHold {
 		return nil
 	}
 	if recErr != nil {
-		e.logf("team %s: a posted send was not recorded; it is put again by its txn: %v", p.id, recErr)
+		e.logf("team %s: a posted send could not be recorded; it is put again by its txn: %v", p.id, recErr)
 		return e.hold(ctx, h)
 	}
 	return nil

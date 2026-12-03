@@ -29,6 +29,8 @@ file could not be read; the answer is malformed) has one failure branch, and a b
 RepairLauncher could take the other launcher's). The caller that folds the errors into one is where
 the distinction is lost, whatever the callee returned.
 
+A constant that runs over several lines is a usage or help page, not a claim, and is not judged.
+
 Not caught: a branch whose message holds no absence word (a silent return false or nil); a message
 built by a function from the error; a claim made after the if; an err examined before the if (the
 rule judges the branch, so the examined case first and the fold after still reports). Not reported:
@@ -152,7 +154,7 @@ func claimsAbsence(pass *analysis.Pass, body *ast.BlockStmt) bool {
 			return true
 		}
 		if tv, has := pass.TypesInfo.Types[expr]; has && tv.Value != nil && tv.Value.Kind() == constant.String {
-			if absenceWords.MatchString(constant.StringVal(tv.Value)) {
+			if text := constant.StringVal(tv.Value); !isHelpPage(text) && absenceWords.MatchString(text) {
 				found = true
 			}
 			return false
@@ -170,6 +172,13 @@ func claimsAbsence(pass *analysis.Pass, body *ast.BlockStmt) bool {
 		return !found
 	})
 	return found
+}
+
+// isHelpPage is whether text runs over more than one line: a usage or help page, which describes
+// a tool and claims nothing about the thing that failed (a message that says a thing is absent is
+// one line, and may end in a newline).
+func isHelpPage(text string) bool {
+	return strings.Contains(strings.TrimRight(text, "\n"), "\n")
 }
 
 // isAbsenceValue is whether id is an error variable whose name stands for absence.
@@ -216,7 +225,14 @@ func examines(n ast.Node, isErr func(ast.Expr) bool) bool {
 
 // namedCallee is the name of the function a call names, without its package or receiver.
 func namedCallee(call *ast.CallExpr) string {
-	switch fn := ast.Unparen(call.Fun).(type) {
+	fun := ast.Unparen(call.Fun)
+	switch inst := fun.(type) {
+	case *ast.IndexExpr:
+		fun = inst.X
+	case *ast.IndexListExpr:
+		fun = inst.X
+	}
+	switch fn := fun.(type) {
 	case *ast.SelectorExpr:
 		return fn.Sel.Name
 	case *ast.Ident:

@@ -234,11 +234,19 @@ func writeInRoot(root *os.Root, rel string, data []byte) error {
 		err = root.Rename(tmp, rel)
 	}
 	if err != nil {
-		if rmErr := root.Remove(tmp); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+		if rmErr := removeTemp(root, tmp); rmErr != nil {
 			err = errors.Join(err, rmErr)
 		}
 	}
 	return err
+}
+
+// removeTemp removes the temporary writeInRoot made; one already gone is not an error.
+func removeTemp(root *os.Root, tmp string) error {
+	if err := root.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // seatRecordLock is the checkout's seat-record lock file, in its seat-record directory.

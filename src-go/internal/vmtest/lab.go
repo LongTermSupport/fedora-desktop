@@ -194,8 +194,11 @@ func (c *cli) loadLab() (*lab, error) {
 	c.sshWait = wait
 	envPath := p.at(labEnvFile)
 	body, err := os.ReadFile(envPath)
-	if err != nil {
+	if fsx.Absent(err) {
 		return nil, failf("no %s; deploy the lab with %s first", envPath, playName)
+	}
+	if err != nil {
+		return nil, failf("cannot read %s: %v", envPath, err)
 	}
 	vars, err := parseLabEnv(envPath, body)
 	if err != nil {

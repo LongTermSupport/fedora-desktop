@@ -144,7 +144,8 @@ func (x Exporter) Export(ctx context.Context, req Request) (Result, error) {
 func readRooms(ctx context.Context, d Deps, t team, say func(string, ...any) error) ([]roomRecord, error) {
 	c := client{http: d.HTTP, port: t.port, token: t.token}
 	if err := c.whoami(ctx, t.serverName); err != nil {
-		if e, ok := errors.AsType[*noAnswerError](err); ok && e != nil {
+		var noAnswer *noAnswerError
+		if errors.As(err, &noAnswer) && noAnswer != nil {
 			return nil, fmt.Errorf("the homeserver of v1 team %s at %s is not running (%w): a team declared absent is stopped "+
 				"and blocked by v1's play, so declare it present again (its archive opened) before it is exported", t.name, c.base(), err)
 		}

@@ -72,8 +72,11 @@ func (c *cli) fetchArtefact(ctx context.Context, l *lab, a artefact) error {
 		return err
 	}
 	expected, err := checksumEntry(checksumFile, a.File)
-	if err != nil {
+	if errors.Is(err, errNoSingleEntry) {
 		return failf("%s has no SHA256 entry for %s", checksumName, a.File)
+	}
+	if err != nil {
+		return failf("cannot read %s: %v", checksumFile, err)
 	}
 	if expected != a.SHA256 {
 		return failf("releases.json (%s) and %s (%s) disagree about %s", a.SHA256, checksumName, expected, a.File)
@@ -90,7 +93,11 @@ func (c *cli) fetchArtefact(ctx context.Context, l *lab, a artefact) error {
 	return nil
 }
 
-// checksumEntry is the one `SHA256 (<file>) = <hex>` line's hash.
+// errNoSingleEntry is checksumEntry's answer for a CHECKSUM with no one line for the file.
+var errNoSingleEntry = errors.New("no single entry")
+
+// checksumEntry is the one `SHA256 (<file>) = <hex>` line's hash; a file that cannot be read is
+// its own error, never errNoSingleEntry.
 func checksumEntry(checksumFile, file string) (string, error) {
 	body, err := os.ReadFile(checksumFile)
 	if err != nil {
@@ -104,7 +111,7 @@ func checksumEntry(checksumFile, file string) (string, error) {
 		}
 	}
 	if len(found) != 1 {
-		return "", errors.New("no single entry")
+		return "", errNoSingleEntry
 	}
 	return found[0], nil
 }

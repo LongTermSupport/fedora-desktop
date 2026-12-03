@@ -265,6 +265,9 @@ func (k *keeper) readLaunchDesired() error {
 	d, err := k.readDesired()
 	if err != nil {
 		k.logf("read %s: %v", k.cfg.Layout.DesiredFile(), err)
+		if errors.Is(err, fs.ErrNotExist) {
+			return fault(exits.CodeMembership, msgDesiredAbsent, exits.Name(k.cfg.Layout.DesiredFile()))
+		}
 		return fault(exits.CodeMembership, msgDesired, exits.Name(k.cfg.Layout.DesiredFile()))
 	}
 	k.desired, k.inbound = &d, d.Inbound

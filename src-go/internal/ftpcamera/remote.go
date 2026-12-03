@@ -209,7 +209,7 @@ func (c *cli) preflight(ctx context.Context) (copyTarget, error) {
 		e.f("ERROR: rclone remote control did not answer at %s\n", t.addr)
 		e.f("  Confirm the mount is running and was started with --rc:\n")
 		e.f("    systemctl --user status rclone-<remote> --no-pager -l\n")
-		e.f("  If --rc is missing from its ExecStart, or the call was refused\n")
+		e.f("  If its ExecStart lacks --rc, or the call was refused\n")
 		e.f("  with HTTP 401, re-run play-rclone.yml — it writes both the unit\n")
 		e.f("  and the RC credential file.\n")
 		return t, errFailed

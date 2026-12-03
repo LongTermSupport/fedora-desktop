@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.590"  # Container 2.84.590: a stat's error, even compared only with nil, is read before a path is taken for absent (Plan 00266)
+CCY_VERSION="3.124.591"  # Container 2.84.591: a stat's error, even compared only with nil, is read before a path is taken for absent (Plan 00266)
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -107,7 +107,7 @@ ccy_container_limits || exit 1
 # ⚠️  THIS VALUE MUST MATCH the "claude-yolo-version" LABEL in Dockerfile!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: Dockerfile label AND this variable.
-REQUIRED_CONTAINER_VERSION="2.84.590"
+REQUIRED_CONTAINER_VERSION="2.84.591"
 
 set -e
 

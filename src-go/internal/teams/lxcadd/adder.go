@@ -859,7 +859,7 @@ func (a *Adder) declareAndApply(ctx context.Context, ans answers) error {
 	}
 	if err = a.ApplyTeams(ctx, ans.team); err != nil {
 		if ans.takeover.holder != "" {
-			a.term.Printf("%s is a worker now, so %s has no coordinator until ccy-teams apply %s succeeds.\n",
+			a.term.Printf("%s is a worker now, so %s stays without a coordinator until ccy-teams apply %s succeeds.\n",
 				ans.takeover.holder, ans.team, ans.team)
 		}
 		return a.failed(ans.label() + " is declared in " + term.AbbrevHome(a.HostVars, a.Home) + " but not joined. " +

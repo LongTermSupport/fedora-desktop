@@ -1001,7 +1001,7 @@ func TestAnApplyThatFailsAfterATakeoverSaysTheOldCoordinatorIsAWorker(t *testing
 	if code := r.run("alpha"); code != term.ExitFailure {
 		t.Fatalf("exit %d: %s", code, r.ErrOut.String())
 	}
-	if want := "proj.1+local.podman is a worker now, so alpha has no coordinator until ccy-teams apply alpha succeeds."; !strings.Contains(r.ErrOut.String(), want) {
+	if want := "proj.1+local.podman is a worker now, so alpha stays without a coordinator until ccy-teams apply alpha succeeds."; !strings.Contains(r.ErrOut.String(), want) {
 		t.Fatalf("stderr lacks %q:\n%s", want, r.ErrOut.String())
 	}
 }

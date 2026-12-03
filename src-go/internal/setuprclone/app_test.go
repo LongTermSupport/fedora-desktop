@@ -268,6 +268,20 @@ func TestPreflightFiles(t *testing.T) {
 		w.wantErr(rel)
 	}
 
+	// A file that cannot be looked at (a link loop above it) is not a missing one.
+	w = newWorld(t)
+	if err := os.RemoveAll(filepath.Join(w.root, "environment")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("environment", filepath.Join(w.root, "environment")); err != nil {
+		t.Fatal(err)
+	}
+	w.wantCode(w.run(), term.ExitFailure)
+	w.wantErr("cannot look at environment/localhost/host_vars/localhost.yml", "symbolic links")
+	if strings.Contains(w.stderr.String(), "is missing") {
+		t.Errorf("a file behind a link loop was said missing:\n%s", w.stderr.String())
+	}
+
 	w = newWorld(t)
 	writeFile(t, w.vars, "rclone_mounts: {a: 1}\n")
 	w.answers = "n\n"

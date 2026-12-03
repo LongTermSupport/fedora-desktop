@@ -70,6 +70,7 @@ const (
 	msgGroups    exits.Template = "the caller holds a group that is not guest user {}'s own; the host runs it with that group only"
 	msgHome      exits.Template = "guest user {}'s passwd home is not a directory of its own that no one else can write"
 	msgNoAccount exits.Template = "guest user {} has no passwd entry"
+	msgLookup    exits.Template = "the passwd entry of guest user {} could not be read"
 )
 
 // Establish checks the caller is user and opens its home (GU1). Every refusal is 78
@@ -98,7 +99,10 @@ func establish(sys System, u paths.GuestUser, ownGroupsOnly bool) (*Identity, er
 	}
 	acct, err := sys.LookupName(u.String())
 	if err != nil {
-		return nil, identityError(msgNoAccount, name)
+		if errors.Is(err, ErrNoAccount) {
+			return nil, identityError(msgNoAccount, name)
+		}
+		return nil, identityError(msgLookup, name)
 	}
 	byID, err := sys.LookupID(uid)
 	if err != nil || acct.UID != uid || byID.Name != u.String() {
@@ -168,11 +172,25 @@ func (OS) Getgroups() ([]int, error) {
 	return groups, nil
 }
 
+// ErrNoAccount is a passwd lookup that found no such entry, as against one that could not be made.
+var ErrNoAccount = errors.New("no such passwd entry")
+
+// lookupFailed is a failed passwd lookup, marked ErrNoAccount when the database has no such entry.
+func lookupFailed(err error) error {
+	if _, absent := errors.AsType[user.UnknownUserError](err); absent {
+		return fmt.Errorf("passwd: %w: %w", ErrNoAccount, err)
+	}
+	if _, absent := errors.AsType[user.UnknownUserIdError](err); absent {
+		return fmt.Errorf("passwd: %w: %w", ErrNoAccount, err)
+	}
+	return fmt.Errorf("passwd: %w", err)
+}
+
 // LookupName is the passwd entry named name.
 func (OS) LookupName(name string) (Account, error) {
 	u, err := user.Lookup(name)
 	if err != nil {
-		return Account{}, fmt.Errorf("passwd: %w", err)
+		return Account{}, lookupFailed(err)
 	}
 	return account(u)
 }
@@ -181,7 +199,7 @@ func (OS) LookupName(name string) (Account, error) {
 func (OS) LookupID(uid int) (Account, error) {
 	u, err := user.LookupId(strconv.Itoa(uid))
 	if err != nil {
-		return Account{}, fmt.Errorf("passwd: %w", err)
+		return Account{}, lookupFailed(err)
 	}
 	return account(u)
 }

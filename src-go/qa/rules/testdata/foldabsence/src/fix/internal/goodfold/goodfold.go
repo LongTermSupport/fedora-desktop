@@ -60,6 +60,33 @@ func Typed(id string) error {
 	return nil
 }
 
+const usageText = `usage: tool [FILE]
+
+Refuses the whole list when a name is not a branch on origin or has no archive ref.
+`
+
+// Usage prints the help page beside a parse error: a multi-line text is a page of help, not a
+// claim about the thing that failed.
+func Usage(args []string, show func(string)) error {
+	if _, err := lookup(args[0]); err != nil {
+		show("ERROR: " + err.Error())
+		show(usageText)
+		return err
+	}
+	return nil
+}
+
+// Generic tests the error's type with the generic errors.AsType.
+func Generic(id string) error {
+	if _, err := lookup(id); err != nil {
+		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+			return fmt.Errorf("%s is not there: %s", id, pathErr.Path)
+		}
+		return err
+	}
+	return nil
+}
+
 // Failure claims no absence.
 func Failure(id string) error {
 	if _, err := lookup(id); err != nil {

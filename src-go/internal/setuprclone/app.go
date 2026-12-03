@@ -25,6 +25,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostvars"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
@@ -250,6 +251,9 @@ func (r *run) preflight(ctx context.Context) (hostVars, []byte, error) {
 	}
 	for _, rel := range []string{hostVarsPath, playPath, "ansible.cfg"} {
 		if _, err := os.Stat(filepath.Join(r.root, rel)); err != nil {
+			if !fsx.Absent(err) {
+				return hostVars{}, nil, r.failf("cannot look at %s: %v", rel, err)
+			}
 			return hostVars{}, nil, r.failf("%s is missing: %v", rel, err)
 		}
 	}

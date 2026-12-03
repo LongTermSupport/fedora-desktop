@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -155,6 +156,28 @@ func TestSettle(t *testing.T) {
 	var refused *Refused
 	if !errors.As(err, &refused) {
 		t.Fatalf("a refusal is not a *Refused: %T", err)
+	}
+}
+
+// A unit that cannot be looked at (a link loop above it) is a failure to read it, said with its
+// cause; only a unit that is not there is "not installed".
+func TestSettleSaysAnUnreadableUnitAsAFailure(t *testing.T) {
+	config := t.TempDir()
+	if err := os.Symlink("loop", filepath.Join(config, "loop")); err != nil {
+		t.Fatal(err)
+	}
+	env := func(name string) string {
+		if name == "XDG_CONFIG_HOME" {
+			return filepath.Join(config, "loop")
+		}
+		return ""
+	}
+	_, err := Settle(env, []byte(meminfo64))
+	if err == nil || !strings.Contains(err.Error(), "could not read") || strings.Contains(err.Error(), "not installed") {
+		t.Fatalf("a unit behind a link loop: %v; want a failure to read, not 'not installed'", err)
+	}
+	if !errors.Is(err, syscall.ELOOP) {
+		t.Fatalf("the cause is lost: %v", err)
 	}
 }
 
