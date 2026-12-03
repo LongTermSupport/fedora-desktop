@@ -1,6 +1,6 @@
 # Plan 00282: v1 agent bus removal
 
-**Status**: In Progress (Task 0.1 and Port 1 built; owner decisions D1-D4 open)
+**Status**: In Progress (Task 0.1 and Port 1 built; owner decisions D1-D3 open, D4 decided 3 Dec)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -84,10 +84,16 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   not, with a coverage line.
   - Acceptance: the script runs on a host with no v1 and on the host that held v1 data, and
     names any v1 unit active, any team applied, any v1 declaration.
-- [ ] ⬜ **Task 0.2** (queued in `meta-deploy.list`; waits for each host's run): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
+- [ ] 🔄 **Task 0.2** (queued in `meta-deploy.list`; the laptop has reported, v1 live): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
   host that ran v1. Record each host's verdict, anonymised, in `JOURNAL/`.
   - Acceptance: every host reports no v1 unit running and no v1 team declared or applied. A host
     that reports v1 live stops Phase 1's host run until the owner says otherwise.
+  - Laptop (3 Dec): v1 installed and running, 4 v1 teams (services, backup and health timers
+    active) and one v2 team; no v1 commands in shell history. Acceptance NOT met there. The run
+    failed on three triage defects, fixed with `test-probe-state.bash`; the entry stays queued
+    for a clean run.
+  - Noted, not fixed: that run's `changed-plays` entry ran 16 plays where its description named
+    about 4.
 - [ ] ⬜ **Task 0.3**: Plan 00178 Task 2.2 (the owner reads one `history.md`) is answered, or the
   owner waives it in writing. This gates the purge of v1 state (Task 1.3's purge leg) only, not
   the code deletion.
@@ -344,8 +350,9 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   `apply` with an applied-against-declared verdict, `remove` (guided take-down), edit settings,
   `lxc-add`, writing `teamchat_teams` and `teamchat_lxc_members` through `tc/declare/hostvars`.
   Each was used for real in v1 (review section 4). One sub-task each.
-  - Owner decision D4 (below) gates the coordinator change on a v2 team, which is a declaration
-    edit this task's writer would make: until decided it stays a named refusal.
+  - Owner decision D4 (below, decided 3 Dec: `ccy-teams` writes the coordinator change and asks
+    the owner to approve it) gates the coordinator change on a v2 team, which is a declaration
+    edit this task's writer makes: to build; until built it stays a named refusal.
   - Acceptance: each wizard writes a valid declaration and the play applies it.
   - Finding: `tc/declare/hostvars` (`teamchat/declare/hostvars`) only reads; no writer of
     `teamchat_teams` or `teamchat_lxc_members` exists yet, so sub-tasks (b) to (e) each need one.
@@ -386,7 +393,7 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     v2-capable team by name; the next step says to queue the play entry and ask the host agent to
     run the whole `meta-deploy.bash` queue; comments the rewrite drops are told; writes are made
     in a hold of the play lock.
-  - Skipped, and why: coordinator change (D4, owner); `lxc-add`'s checkout is typed, with no Tab
+  - Skipped, and why: coordinator change (D4, decided 3 Dec, not built yet); `lxc-add`'s checkout is typed, with no Tab
     completion and no host-side root read of the container (needs a real LXC host); a stage-2
     take-down trusts the person's yes that the play ran (no status read); a comment inside a
     rewritten block may move; the real `KitPrompts` adapter (gum, fzf) and every wizard on a
@@ -576,6 +583,12 @@ None blocks the removal (review section 5).
   applying it. Whether `ccy-teams` may write that edit and ask for the approval, or the owner
   edits and approves by hand, is the owner's call. Default if not decided: the coordinator
   change stays a named refusal.
+  **Decided (owner, 3 Dec): option 1.** Asked "Who writes a coordinator change: ccy-teams (you
+  approve it), or you by hand?", the owner answered, verbatim: "1 is fine". `ccy-teams` writes
+  the declaration edit (through `teams/declwrite`) and then asks the owner for the approval; the
+  approval (`teamchat_approve_teams`) stays the owner's, and `ccy-teams` never writes it. Not
+  built yet: the coordinator verbs stay the named refusal until Task 2.6 builds the writer's
+  coordinator change.
 
 ## Dependencies
 

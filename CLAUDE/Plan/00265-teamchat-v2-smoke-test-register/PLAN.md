@@ -209,8 +209,8 @@ guard keeps an agent from editing; and the history the re-scan found holds more,
 force-push removes).
 
 **Live proof owed, no code:** R1-R5, R10-R17, R19-R21, R23, R34, R35, R41, R51, R57, R59-R65,
-R68-R72, R76-R78, R80, R82, R92. Most wait on the host deploy queued in `meta-deploy.list`
-and a seat relaunch on the new image.
+R68-R72, R76-R78, R80, R82, R92. Most waited on the host deploy, which the laptop ran at F44
+2172bc9e0 (3 Dec, its plays passed), and now wait on a seat relaunch on the new image.
 
 ## Success Criteria
 
