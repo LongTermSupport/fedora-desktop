@@ -12,8 +12,8 @@ Under it, its members and people:
   ccy      a seat of a ccy checkout: the session in it, and RESTORE, whether that
            session is started again after a reboot (yes or no)
            (a teamchat (v2) team's host member shows the session holding its seat; its menu
-           has Attach, restore, Remove its seat from <team> and the same and park its member,
-           while that session runs)
+           has Attach, restore, Remove its seat from <team> and the same and park its member;
+           a holder that does not run keeps them, each saying why it cannot act)
   lxc ...  another member: an LXC container's, or another machine's
 A member's STATE is whether a session of it is listening on the bus now, read from its status
 in the team room as pingbus status reads it, each time the list is drawn:

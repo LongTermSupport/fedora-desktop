@@ -54,9 +54,6 @@ func closeLabel(team string) string {
 
 func compactLabel(team string) string { return "Compact every session of " + team + " (stays open)" }
 
-// lxcMemberKind is an LXC member's row (its handle's type).
-const lxcMemberKind = board.Kind("lxc")
-
 // backToList is the last line of every question: leaving it does nothing and shows the list.
 const backToList = "Back to the list"
 
@@ -100,7 +97,7 @@ func (r *run) v2Actions(row board.Row) []action {
 			{actShutdown, closeLabel(row.Team), "close " + row.Team + "'s sessions"},
 			help,
 		}
-	case row.Kind == lxcMemberKind && r.lxcStarts[lxcStartKey(row)]:
+	case row.Kind == board.KindLxc && r.lxcStarts[lxcStartKey(row)]:
 		return []action{{actStartLxc, "Start its session in its LXC container", "start its session"}, help}
 	case row.Kind.IsSession() && row.Record != "":
 		return r.v2SeatActions(row, help)
@@ -114,7 +111,7 @@ func (r *run) v2Actions(row board.Row) []action {
 // which changes a running session only, so while the session is not running each line stays and
 // says so.
 func (r *run) v2SeatActions(row board.Row, help action) []action {
-	acts := []action{{actAttach, unavailable("Attach this terminal to the seat's session", r.sessionRefusal(row.Record)), "attach its session"}}
+	acts := []action{{actAttach, unavailable("Attach this terminal to the seat's session", r.v2AttachRefusal(row)), "attach its session"}}
 	switch current, recorded := r.snap.SessionRestore[row.Record]; {
 	case !recorded:
 	case current:
@@ -122,20 +119,29 @@ func (r *run) v2SeatActions(row board.Row, help action) []action {
 	default:
 		acts = append(acts, action{actRestore, "Start its session again after a reboot", "turn restore on"})
 	}
-	why := r.v2RemoveRefusal(row.Record)
+	why := r.v2RemoveRefusal(row)
 	remove := "Remove its seat from " + row.Team
 	return append(acts, help,
 		action{actRemove, unavailable(remove, why), "remove its seat"},
 		action{actPark, unavailable(remove+" and park its member", why), "remove its seat and park its member"})
 }
 
-// v2RemoveRefusal is why the session cannot have a seat taken out of a team, "" when it can:
-// `session remove` changes a running session.
-func (r *run) v2RemoveRefusal(session string) string {
-	if _, live := r.snap.Live[session]; !live {
+// v2RemoveRefusal is why the seat's session cannot have a seat taken out of a team, "" when it
+// can: `session remove` changes a running session, and only the holder whose seat lock is held
+// (row.HolderRuns) is the seat's session, never a later session of the same name.
+func (r *run) v2RemoveRefusal(row board.Row) string {
+	if _, live := r.snap.Live[row.Record]; !live || !row.HolderRuns {
 		return "it is not running in ccy's tmux"
 	}
 	return ""
+}
+
+// v2AttachRefusal is why the seat's session cannot be attached from here, "" when it can.
+func (r *run) v2AttachRefusal(row board.Row) string {
+	if why := r.v2RemoveRefusal(row); why != "" {
+		return why
+	}
+	return r.sessionRefusal(row.Record)
 }
 
 // destructive is whether choosing a parks, removes, takes down, closes or restarts sessions or makes a
@@ -266,7 +272,7 @@ func (r *run) memberActions(row board.Row, open, start, help action) []action {
 	handleless := row.Handle == "" || row.Handle == "-"
 	seat := row.Kind.IsSession() && row.Dir != "-"
 	acts := r.seatOwnActions(row)
-	if row.Kind == lxcMemberKind && !handleless && r.lxcStarts[lxcStartKey(row)] {
+	if row.Kind == board.KindLxc && !handleless && r.lxcStarts[lxcStartKey(row)] {
 		// The one start of its session, which never starts with its container (Plan 00257),
 		// offered only where it can work (lxcsession.Starter.Offers).
 		acts = append(acts, action{actStartLxc, "Start its session in its LXC container", "start its session"})

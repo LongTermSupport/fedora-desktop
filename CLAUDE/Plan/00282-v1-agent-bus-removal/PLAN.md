@@ -220,17 +220,23 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     replace the coordinator from the board and `session role`/`--role=coordinator`; they refuse
     naming the declaration and the play.
   - Built (seat rows): a v2 host member's row has SESSION and RESTORE, joined to the seat store's
-    holding (`teams/holdings`, shared with shutdown; the session is the holder, `(stopped)` when
-    not on ccy's tmux, RESTORE the session record's word; "-" for no holder, no record or an LXC
-    seat; an unreadable seat store is said). Its menu, while a session holds it, has Attach,
-    restore on or off (`ToggleRestore` on the holder's record), and Remove / Remove and park,
-    which run `session remove <session> <team> [--park]` (the same path as the session menu).
-  - Skipped, by design: Remove or Park of a seat whose holding session is not running is refused
-    by name, not done: `session remove` changes a running session only, and `memberadmin` wires
-    only `member park` (not `member retire`), which would need the handle and a decision on
-    parking a seat nobody holds. A seat row with no holder (free seat, LXC seat) has no Remove.
-  - Not ticked: make, stop or replace the coordinator (Task 2.6's declaration writer, D4) and the
-    stopped-seat Remove/Park remain; seat rows are proven by fakes, not on a host.
+    holding (`teams/holdings`, shared with shutdown) and to what the holder's seat lock says
+    (`seat.KeeperOf`, a lock probe): the session is shown as the holder only while its lock is
+    held and ccy's tmux lists it; a leftover holding with a live same-named session is
+    `(ended)`, a stopped one `(stopped)`, a lock held off ccy's tmux `(not on ccy's tmux)`, a
+    broken holding `(holding unreadable)`, one seat held in two checkouts `(held in more than
+    one checkout)` with both sessions in WHERE; "-" for no holder or an LXC seat; the seat store
+    is read once a pass and an unreadable one is said once. RESTORE is the holder's record word.
+    Its menu has Attach, restore on or off (`ToggleRestore` on the holder's record) and Remove /
+    Remove and park (`session remove <session> <team> [--park]`, as the session menu); a
+    holder that does not run keeps them, each saying why, and Attach, Remove and Park on it are
+    refused by name and run nothing.
+  - Remaining, not built: Remove or Park of a seat whose session is not running or whose seat
+    nobody holds (`session remove` changes a running session only; `memberadmin` wires only
+    `member park`, so parking such a seat by handle, and any `member retire`, needs the
+    owner's decision on parking a seat nobody holds); make, stop or replace the coordinator
+    (Task 2.6's declaration writer, D4). Seat rows are proven by fakes, not on a host. The task
+    stays open.
   - `session remove --park`: the question says it parks (revokes the token); sudo is made ready
     before the question and any write; a seat left but not released is not parked and the
     command that finishes it is printed; `HotSeats.Handle` stays because `DesiredSeat.Seat` is

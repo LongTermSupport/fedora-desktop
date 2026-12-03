@@ -31,6 +31,9 @@ func (r *run) do(ctx context.Context, id string, row board.Row) (flow.Result, er
 		return flow.Done, nil
 	case actAttach:
 		if row.V2 {
+			if why := r.v2RemoveRefusal(row); why != "" {
+				return r.p.Kit.Refuse(ctx, row.Record+" is not running in ccy's tmux as the seat's session, so there is nothing to attach.")
+			}
 			return r.p.Seats.AttachSession(ctx, r.snap, row.Record)
 		}
 		return r.p.Seats.AttachSeat(ctx, r.snap, row)
@@ -82,7 +85,7 @@ func (r *run) doTeam(ctx context.Context, id string, row board.Row) (flow.Result
 // --park when its member is to be parked too; the command asks its own question. A session that
 // is not running is refused by name: the command changes a running session only.
 func (r *run) removeV2Seat(ctx context.Context, row board.Row, park bool) (flow.Result, error) {
-	if why := r.v2RemoveRefusal(row.Record); why != "" {
+	if why := r.v2RemoveRefusal(row); why != "" {
 		return r.p.Kit.Refuse(ctx, row.Record+" is not running in ccy's tmux, and a seat is taken out of a team only while its session runs. "+
 			"Start the session again, then remove the seat.")
 	}

@@ -30,6 +30,12 @@ const (
 	parkLine   = "Remove its seat from " + teamtest.V2Team + " and park its member"
 )
 
+// running is row with its holder's keeper running: the board's HolderRuns.
+func running(row board.Row) board.Row {
+	row.HolderRuns = true
+	return row
+}
+
 // A seat held by a running session offers its attach, its restore, then help, and last its two
 // removals, which are destructive.
 func TestAV2SeatRowHeldByARunningSessionOffersAttachRestoreAndRemove(t *testing.T) {
@@ -39,12 +45,12 @@ func TestAV2SeatRowHeldByARunningSessionOffersAttachRestoreAndRemove(t *testing.
 	r.snap.Live[v2Held] = 0
 	r.snap.SessionRestore[v2Held] = true
 	want := []string{attachLine, restoreOff, helpLabel, removeLine, parkLine}
-	if got := h.labels(r, v2SeatRow(v2Held, "yes")); !slices.Equal(got, want) {
+	if got := h.labels(r, running(v2SeatRow(v2Held, "yes"))); !slices.Equal(got, want) {
 		t.Fatalf("menu %q, want %q", got, want)
 	}
 	r.snap.SessionRestore[v2Held] = false
 	want[1] = restoreOn
-	if got := h.labels(r, v2SeatRow(v2Held, "no")); !slices.Equal(got, want) {
+	if got := h.labels(r, running(v2SeatRow(v2Held, "no"))); !slices.Equal(got, want) {
 		t.Fatalf("menu %q, want %q", got, want)
 	}
 }
@@ -79,7 +85,7 @@ func TestRemovingAV2SeatRowRunsSessionRemoveOnItsHolder(t *testing.T) {
 	h.withV2(t)
 	r := h.run1(t)
 	r.snap.Live[v2Held] = 0
-	row := v2SeatRow(v2Held, "yes")
+	row := running(v2SeatRow(v2Held, "yes"))
 	for _, id := range []string{actRemove, actPark} {
 		if _, err := r.do(context.Background(), id, row); err != nil {
 			t.Fatal(err)
@@ -100,7 +106,8 @@ func TestRemovingAV2SeatRowOfAStoppedSessionIsRefused(t *testing.T) {
 	h.wantErr(t, "ccy-held is not running in ccy's tmux")
 }
 
-// Attach on a v2 seat row attaches the holding session, not a checkout's seat.
+// Attach on a v2 seat row attaches the holding session, never a checkout's seat; a holder that
+// does not run is refused by name.
 func TestAttachingAV2SeatRowRefusesAStoppedHolderByName(t *testing.T) {
 	h := newRig(t)
 	h.withV2(t)
@@ -108,5 +115,26 @@ func TestAttachingAV2SeatRowRefusesAStoppedHolderByName(t *testing.T) {
 	if _, err := r.do(context.Background(), actAttach, v2SeatRow(v2Held, "yes")); err != nil {
 		t.Fatal(err)
 	}
-	h.wantErr(t, "'ccy-held' is not running in ccy's tmux any more, so there is nothing to attach.")
+	h.wantErr(t, "ccy-held is not running in ccy's tmux as the seat's session, so there is nothing to attach.")
+}
+
+// A session of the holder's name that ccy's tmux lists is not the holder unless its seat lock is
+// held (the board's HolderRuns): its lines say so and Remove and Park run nothing against it.
+func TestAV2SeatRowWhoseHolderIsNotTheKeeperIsNeverActedOn(t *testing.T) {
+	h := newRig(t)
+	h.withV2(t)
+	r := h.run1(t)
+	r.snap.Live[v2Held] = 0
+	row := v2SeatRow(v2Held, "-")
+	why := ": unavailable, it is not running in ccy's tmux"
+	want := []string{attachLine + why, helpLabel, removeLine + why, parkLine + why}
+	if got := h.labels(r, row); !slices.Equal(got, want) {
+		t.Fatalf("menu %q, want %q", got, want)
+	}
+	for _, id := range []string{actRemove, actPark, actAttach} {
+		if _, err := r.do(context.Background(), id, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.wantRuns(t)
 }

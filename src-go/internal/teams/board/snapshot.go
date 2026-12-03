@@ -93,6 +93,9 @@ type Snapshot struct {
 	Incomplete string
 
 	Rows []Row
+
+	// pool is the seat store of this pass and its checkouts, read once (seatPoolOf).
+	pool *seatPool
 }
 
 // NewSnapshot is a Snapshot with nothing read yet.
@@ -358,7 +361,7 @@ func (s *Snapshot) addListedRows(team string, roster agentbus.Roster, shown map[
 	for _, item := range lxc.HeldBack() {
 		if item.Status == lxcrecord.StatusDeferred && !shown[item.Handle] {
 			s.Rows = append(s.Rows, Row{
-				Team: team, Member: item.Label(), Kind: kindLxc, State: lxcrecord.StatusDeferred,
+				Team: team, Member: item.Label(), Kind: KindLxc, State: lxcrecord.StatusDeferred,
 				Applied: "-", Session: "-", Restore: "-", Where: item.Words(), Handle: "-", Dir: "-",
 			})
 		}

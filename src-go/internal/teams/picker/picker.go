@@ -127,7 +127,7 @@ func (r *run) setSnap(ctx context.Context, s *board.Snapshot) {
 	}
 	var rows []board.Row
 	for _, row := range s.Rows {
-		if row.Kind == lxcMemberKind && row.Handle != "" && row.Handle != "-" {
+		if row.Kind == board.KindLxc && row.Handle != "" && row.Handle != "-" {
 			rows = append(rows, row)
 		}
 	}
