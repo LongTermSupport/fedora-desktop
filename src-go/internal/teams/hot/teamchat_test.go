@@ -269,9 +269,8 @@ func TestEveryVerbOnAV2SessionActsOrRefusesByName(t *testing.T) {
 	guardV2Readers(t)
 	guardV1ReaderCalls(t)
 	for _, args := range [][]string{
-		{"move", session, "alpha", "beta", "--yes"},
+		{"move", session, "alpha", "beta", "--coordinator=demote", "--yes"},
 		{"role", session, "alpha", "worker", "--yes"},
-		{"repair", session, "--yes"},
 		{"add", session, "beta", "--role=worker", "--yes"},
 		{"remove", session, "alpha", "--park", "--yes"},
 		{"remove", session, "alpha", "--coordinator=demote", "--yes"},
@@ -592,4 +591,172 @@ func TestTheCCOnTeamchatProbe(t *testing.T) {
 		t.Fatalf("cc, no registry: exit %d:\n%s", code, cc.ErrOut.String())
 	}
 	wantLines(t, cc.ErrOut.String(), "✗ session "+ccSession+": the registry is unreadable")
+}
+
+// Plan 00282 Task 2.2: a move on a v2 session is an add to the new team, then a remove from the
+// old one, each the v2 add and remove.
+func TestAV2MoveAddsToTheNewTeamThenRemovesFromTheOld(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	if code := r.run(t, "move", session, "alpha", "beta", "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if !slices.Equal(v2.calls, []string{"join 2@beta", "leave alpha"}) || !slices.Equal(v2.released, []string{"alpha"}) {
+		t.Fatalf("calls %v released %v", v2.calls, v2.released)
+	}
+	wantLines(t, r.ErrOut.String(), "Moved: "+session+" is in beta, and no longer in alpha.")
+	if got := seatList(v2.desired.Seats); got != "2@beta" {
+		t.Fatalf("seats %s", got)
+	}
+}
+
+// A move whose add fails leaves the old team as it was, and says so.
+func TestAV2MoveWhoseAddFailsChangesNothingElse(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	v2.joinErr = errors.New("seat refused")
+	if code := r.run(t, "move", session, "alpha", "beta", "--yes"); code == term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if slices.Contains(v2.calls, "leave alpha") {
+		t.Fatalf("calls %v", v2.calls)
+	}
+	wantLines(t, r.ErrOut.String(), "Not moved: "+session+" is still in alpha, and nothing else was changed.")
+}
+
+// A move out of a team the session is not in is refused before anything changes.
+func TestAV2MoveFromATeamTheSessionIsNotInChangesNothing(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	if code := r.run(t, "move", session, "gamma", "beta", "--yes"); code != term.ExitUsage {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if len(v2.calls) != 0 {
+		t.Fatalf("calls %v", v2.calls)
+	}
+	if !strings.Contains(r.ErrOut.String(), session+" is not in gamma") {
+		t.Fatalf("stderr:\n%s", r.ErrOut.String())
+	}
+}
+
+// A move whose remove fails leaves the session in both teams and says how to finish it.
+func TestAV2MoveWhoseRemoveFailsSaysHowToFinish(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	v2.leaveErr = errors.New("generation not written")
+	if code := r.run(t, "move", session, "alpha", "beta", "--yes"); code == term.ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	wantLines(t, r.ErrOut.String(), session+" is in beta, and the move out of alpha is not finished: run the same move again to finish it.")
+}
+
+// repair on a v2 session checks that its keeper holds each seat; held seats need nothing.
+func TestAV2RepairOfASessionWhoseSeatsAreHeldHasNothingToDo(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	if code := r.run(t, "repair", session, "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	wantLines(t, r.ErrOut.String(), "Nothing to do: every seat of "+session+" is held by its keeper.")
+	if len(v2.calls) != 0 {
+		t.Fatalf("calls %v", v2.calls)
+	}
+}
+
+// A seat the keeper does not hold is named with the keeper's reason and the way on: a v2 keeper
+// is the session's own parent process, so the session is relaunched.
+func TestAV2RepairOfASeatNotHeldNamesItAndTheWayOn(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	v2.applied, v2.why = false, "keeper report is stale"
+	if code := r.run(t, "repair", session, "--yes"); code != term.ExitFailure {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	out := r.ErrOut.String()
+	for _, want := range []string{"seat 1 of alpha is not held: keeper report is stale", "relaunch"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q:\n%s", want, out)
+		}
+	}
+	if len(v2.calls) != 0 {
+		t.Fatalf("calls %v", v2.calls)
+	}
+}
+
+// A keeper check that fails to run is a failure naming the check, not a pass.
+func TestAV2RepairWhoseCheckFailsSaysSo(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	v2.appErr = errors.New("report unreadable")
+	if code := r.run(t, "repair", session, "--yes"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(r.ErrOut.String(), "report unreadable") {
+		t.Fatalf("stderr:\n%s", r.ErrOut.String())
+	}
+}
+
+// A move asks ONE question for the whole move. Answering no changes nothing, and says so: it is
+// not a move, so no "Moved:" line.
+func TestAV2MoveDeclinedChangesNothing(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	c := r.interactive(t, "NO")
+	if code := r.run(t, "move", session, "alpha", "beta"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if len(v2.calls) != 0 || len(c.Script.GumLog) != 1 {
+		t.Fatalf("calls %v, questions %q", v2.calls, c.Script.GumLog)
+	}
+	out := r.ErrOut.String()
+	if strings.Contains(out, "Moved:") || !strings.Contains(out, "Nothing was changed.") {
+		t.Fatalf("stderr:\n%s", out)
+	}
+}
+
+// Answering yes to the one question moves the session, and nothing else is asked.
+func TestAV2MoveAnsweredYesAsksOnce(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	c := r.interactive(t, "YES")
+	if code := r.run(t, "move", session, "alpha", "beta"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if !slices.Equal(v2.calls, []string{"join 2@beta", "leave alpha"}) || len(c.Script.GumLog) != 1 {
+		t.Fatalf("calls %v, questions %q", v2.calls, c.Script.GumLog)
+	}
+	wantLines(t, r.ErrOut.String(), "Moved: "+session+" is in beta, and no longer in alpha.")
+}
+
+// A move whose seat is left but not released is not finished by running it again (the session is
+// no longer in the old team): the seat sweep releases the seat.
+func TestAV2MoveWhoseReleaseFailsSaysTheSweepReleasesIt(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	v2.relErr = errors.New("store busy")
+	if code := r.run(t, "move", session, "alpha", "beta", "--yes"); code == term.ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	out := r.ErrOut.String()
+	if strings.Contains(out, "run the same move again") || !strings.Contains(out, "the seat sweep releases") ||
+		!strings.Contains(out, session+" is in beta and no longer in alpha") {
+		t.Fatalf("stderr:\n%s", out)
+	}
+}
+
+// A move names its own refusal for --coordinator: the route is teamchat-admin, and the text is
+// not the remove's about --park.
+func TestAV2MoveWithACoordinatorOptionIsRefusedInItsOwnWords(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	if code := r.run(t, "move", session, "alpha", "beta", "--coordinator=demote", "--yes"); code != exitConfig {
+		t.Fatalf("exit %d", code)
+	}
+	out := r.ErrOut.String()
+	if !strings.Contains(out, "--coordinator is not built for a teamchat (v2) session's move yet") ||
+		!strings.Contains(out, "teamchat-admin") || strings.Contains(out, "--park") || len(v2.calls) != 0 {
+		t.Fatalf("calls %v, stderr:\n%s", v2.calls, out)
+	}
+}
+
+// A v2 session with no seats has none to check, and repair says so rather than that all are held.
+func TestAV2RepairOfASessionWithNoSeatsSaysThereAreNoneToCheck(t *testing.T) {
+	r, v2 := newV2Rig(t)
+	v2.desired.Seats = nil
+	if code := r.run(t, "repair", session, "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	out := r.ErrOut.String()
+	if !strings.Contains(out, "no seats to check") || strings.Contains(out, "every seat") {
+		t.Fatalf("stderr:\n%s", out)
+	}
 }

@@ -2,6 +2,7 @@ package picker
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
@@ -86,6 +87,9 @@ func cannotChange(s hot.Session) string {
 func (r *run) addRunningTo(ctx context.Context, team string) (flow.Result, error) {
 	h := flow.Here(team, addRunningCrumb)
 	about := "team " + team
+	if r.isV2Team(team) {
+		return r.addRunningToV2(ctx, team, h, about)
+	}
 	refuse := func(s hot.Session) string {
 		if cell, in := cellOf(s, team); in {
 			return r.alreadyIn(s, cell)
@@ -103,6 +107,42 @@ func (r *run) addRunningTo(ctx context.Context, team string) (flow.Result, error
 		return res, err
 	}
 	return r.addSeatAndRole(ctx, s, team, h, about+" · session "+s.Name)
+}
+
+// isV2Team is whether team is a teamchat (v2) team.
+func (r *run) isV2Team(team string) bool { return slices.Contains(r.snap.V2Teams, team) }
+
+// onAgentBus is why a running agent-bus (v1) session cannot take a seat of team, a teamchat (v2)
+// team.
+func onAgentBus(s hot.Session, team string) string {
+	return s.Name + " runs on agent-bus (v1) teams, and " + team + " is a teamchat (v2) team."
+}
+
+// alreadyInV2 is why s cannot be added to the v2 team of cell: it is in it.
+func alreadyInV2(s hot.Session, cell hot.Cell) string {
+	return s.Name + " is already in " + cell.Team + " as seat " + cell.Seat + ": one seat per team per session."
+}
+
+// addRunningToV2 is the v2 team menu's Add a running session: every running session, each that
+// cannot join team refused with why, then `session add`, which takes the seat from the team's
+// pool (no seat or role is asked: a role is set in ccy-teams once the member is in).
+func (r *run) addRunningToV2(ctx context.Context, team string, h ui.Heading, about string) (flow.Result, error) {
+	refuse := func(s hot.Session) string {
+		switch cell, in := cellOf(s, team); {
+		case in:
+			return alreadyInV2(s, cell)
+		case !s.V2:
+			return onAgentBus(s, team)
+		case !s.Controllable:
+			return cannotChange(s) + "."
+		}
+		return ""
+	}
+	s, res, ok, err := r.chooseRunning(ctx, team, team, h.AtStep(1, 1, "Session").About(about), refuse)
+	if !ok {
+		return res, err
+	}
+	return r.session(ctx, []string{"add", s.Name, team})
 }
 
 // addToSeat is a seat row's Add a running session to this seat: the team and the seat are the

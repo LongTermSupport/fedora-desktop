@@ -1,6 +1,6 @@
 # Plan 00282: v1 agent bus removal
 
-**Status**: Not Started (plan written; owner decisions D1-D3 open)
+**Status**: In Progress (Task 0.1 and Port 1 built; owner decisions D1-D3 open)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -75,7 +75,7 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
 
 ### Phase 0: Prove no host runs v1
 
-- [ ] ⬜ **Task 0.1**: Write `triage.bash` in this folder (on `_planlib.inc.bash`, read-only)
+- [x] ✅ **Task 0.1** (built and lint-clean; its acceptance is Task 0.2's host runs): Write `triage.bash` in this folder (on `_planlib.inc.bash`, read-only; `probe-state.bash` and `probe-usage.bash` are its two legs)
   carrying the review's host probes (review section 3.2, commands 4 and 5): `agent-bus*` units
   and their last journal lines since 2026-11-20, `ccy-teams --list`, the applied-team stamps
   under `/var/lib/agent-bus-applied/`. It also counts the v1 export's event types, pings by verb
@@ -84,7 +84,7 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   not, with a coverage line.
   - Acceptance: the script runs on a host with no v1 and on the host that held v1 data, and
     names any v1 unit active, any team applied, any v1 declaration.
-- [ ] ⬜ **Task 0.2**: Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
+- [ ] ⬜ **Task 0.2** (queued in `meta-deploy.list`; waits for each host's run): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
   host that ran v1. Record each host's verdict, anonymised, in `JOURNAL/`.
   - Acceptance: every host reports no v1 unit running and no v1 team declared or applied. A host
     that reports v1 live stops Phase 1's host run until the owner says otherwise.
@@ -97,7 +97,10 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
 These are the only steps whose absence takes something away from a v2 human today, so they land
 and run before anything is deleted (review section 6, item 3).
 
-- [ ] ⬜ **Task 1.1**: The main playbook imports `play-teamchat.yml` where it imports
+- [ ] ⬜ **Task 1.1** (not built unattended: `play-teamchat.yml` requires `teamchat_owner_group` and
+  builds from a clean `src-go` on the controller, so importing it unconditionally can fail the
+  main run on a host that declares no team; the guard to put on the import, and its host run, are
+  to be settled with a host in hand): The main playbook imports `play-teamchat.yml` where it imports
   `play-agent-bus.yml` today (`playbook-main.yml:48`), and stops importing the v1 play. Drop
   `RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS` from `run.bash` (`:680,1118`).
   - Acceptance: `ansible-playbook --syntax-check` of the main playbook passes; a host run of the
@@ -144,6 +147,24 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   team, move it, change its role, repair it (the picker's add gets the v2 pool chooser; move is
   add then remove). Asked for on 2026-12-02; regression R41 of 2026-11-25.
   - Acceptance: each line acts on a v2 session; none answers "not built".
+  - Built (add, move, repair): a v2 team's menu has Add a running session (the seat comes from
+    the team's pool; no seat or role is asked); a v2 session's menu has Add to a team, Move and
+    Repair, over the v2 teams only; `session move` on a v2 session is the v2 add, then the v2
+    remove (a failed add changes nothing, a failed remove says to run the same move again);
+    `session repair` on a v2 session is a check that its keeper holds every seat, not a restart.
+  - Skipped, owned by Task 2.4: changing a role (`--role`, `--demote-current`, `session role`,
+    `move --coordinator`) stays a named refusal, and the picker offers no Change role line for a
+    v2 session, because the route is `teamchat-admin role apply` and `member set`.
+  - Skipped, needs a real machine: whether a v2 keeper can stop while its session lives is
+    unverified (RESEARCH-sweep.md row 13), so repair reports and names the way on (relaunch the
+    session) and starts nothing. If a real run shows a keeper can die alone, repair gets a restart.
+  - Review fixes: a move (v1 and v2, one class) asks ONE question for the whole move, and
+    neither half asks again, so a "no" cannot be taken for a finished half; a v2 move whose old
+    seat is left but not released says the seat sweep releases it (a rerun would refuse); `move --coordinator` on v2 has its own refusal naming `teamchat-admin`; `session repair` on a v2
+    session with no seats says there are none to check.
+  - Known gap: the picker's `cannotBeJoined` returns "" for a v2 team, so a v2 team whose
+    homeserver is down is refused only by `session add` itself, not before the session list.
+  - Not ticked: the role line of the goal is not built, so the task stays open until 2.4 lands.
 - [ ] ⬜ **Task 2.3** \[Port 2\]: `ccy-teams restart <team>` on a v2 team; the in-place restart
   stops reading the v1 membership generation (`restart/jobs.go:229-239`).
   - Acceptance: every v2 seat restarts and resumes its conversation.
