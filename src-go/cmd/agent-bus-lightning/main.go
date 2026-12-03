@@ -16,6 +16,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -32,6 +33,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		Euid: os.Geteuid(), UID: os.Getuid(), Home: passwdHome,
 		Watch: &lightning.WatchEnv{
 			Ctx: ctx, Proc: os.DirFS("/proc"), Run: execx.OS{}, Now: time.Now, Wait: lightning.IntervalWait,
+			Cgroup: os.DirFS("/sys/fs/cgroup"), Signal: watch.Pidfd{}, Pause: watch.PauseWait,
 		},
 	}.Run()
 }

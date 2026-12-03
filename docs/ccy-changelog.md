@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.490 — container 2.84.490
+
+- `internal/systemd`, which the image's Go commands are built with, gains
+  `SetUserScopeMemory` (`systemctl --user set-property --runtime`) for the Lightning memory
+  tripwire on the desktop (Plan 00268 Task 1.8). Nothing in the image calls it: no change in
+  what the image does.
+
 ## 3.124.402 — container 2.84.402
 
 - teamchat in the image fixes the review of 3.124.401: the part of a refused batch that was

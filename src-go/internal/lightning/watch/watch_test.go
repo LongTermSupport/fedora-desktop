@@ -36,6 +36,11 @@ type world struct {
 	errOut    bytes.Buffer
 	w         *Watcher
 	owner     int // the uid of the instance lightning made last
+	// The tripwire's world (W14-W21): /sys/fs/cgroup, the units, the signals and the pauses.
+	cgroup  fstest.MapFS
+	units   *fakeUnits
+	signals *fakeSignals
+	pauses  *fakePauses
 }
 
 func newWorld(t *testing.T) *world {
@@ -44,7 +49,10 @@ func newWorld(t *testing.T) *world {
 	if err := os.MkdirAll(filepath.Join(instances, "team-a", "cache"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, instances: instances, proc: fstest.MapFS{}, run: &execx.Fake{}}
+	w := &world{t: t, instances: instances, proc: fstest.MapFS{}, run: &execx.Fake{}, cgroup: fstest.MapFS{}}
+	w.units = &fakeUnits{cgroup: w.cgroup}
+	w.signals = &fakeSignals{w: w}
+	w.pauses = &fakePauses{}
 	w.run.On([]string{"gdb"}, execx.Result{Stdout: []byte("Thread 1 (LWP 4242) \"lightning-matri\":\n#0 0x1 in QV4::Heap::alloc ()\n")})
 	w.w = w.watcher()
 	return w
@@ -52,7 +60,10 @@ func newWorld(t *testing.T) *world {
 
 // watcher is a fresh watchdog over the world, as after a restart of the service.
 func (w *world) watcher() *Watcher {
-	return &Watcher{Proc: w.proc, Run: w.run, Err: &w.errOut, UID: uid, Instances: w.instances, LogName: logName}
+	return &Watcher{
+		Proc: w.proc, Run: w.run, Err: &w.errOut, UID: uid, Instances: w.instances, LogName: logName,
+		Cgroup: w.cgroup, AppID: appID, Units: w.units, Signal: w.signals, Pause: w.pauses.pause,
+	}
 }
 
 func (w *world) log() string { return filepath.Join(w.instances, "team-a", "cache", logName) }

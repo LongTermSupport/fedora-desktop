@@ -170,11 +170,44 @@ class TestParseProfiles(unittest.TestCase):
                                                             "team team-a: lightning_diagnostics"):
                 profile(**overrides)
 
+    def test_lightning_tripwire_is_trip_and_max_on_a_traced_team(self) -> None:
+        # Plan 00268 Task 1.8: agent-bus-lightning writes it for its watch; checked here as Go does.
+        self.assertIn("lightning_tripwire", element.PROFILE_KEYS)
+        profile(client="lightning", lightning_diagnostics=True,
+                lightning_tripwire={"trip": "3G", "max": "4G"})
+        profile(client="lightning", lightning_diagnostics=True,
+                lightning_tripwire={"trip": "2560M", "max": "5G"})
+
+    def test_lightning_tripwire_refusals(self) -> None:
+        traced = {"client": "lightning", "lightning_diagnostics": True}
+        cases = {
+            "untraced": ({"client": "lightning", "lightning_tripwire": {"trip": "3G", "max": "4G"}},
+                         "is only for a team whose lightning_diagnostics is true"),
+            "on element": ({"lightning_tripwire": {"trip": "3G", "max": "4G"}},
+                           "is only for a team whose lightning_diagnostics is true"),
+            "a string": ({**traced, "lightning_tripwire": "3G"}, "must be an object of exactly trip and max"),
+            "no max": ({**traced, "lightning_tripwire": {"trip": "3G"}}, "must be an object of exactly trip and max"),
+            "another key": ({**traced, "lightning_tripwire": {"trip": "3G", "max": "4G", "kill": 1}},
+                            "must be an object of exactly trip and max"),
+            "a number": ({**traced, "lightning_tripwire": {"trip": 3, "max": "4G"}},
+                         "trip must be a whole number of M or G"),
+            "in K": ({**traced, "lightning_tripwire": {"trip": "3G", "max": "4000000K"}},
+                     "max must be a whole number of M or G"),
+            "a leading zero": ({**traced, "lightning_tripwire": {"trip": "03G", "max": "4G"}},
+                               "trip must be a whole number of M or G"),
+            "a thin margin": ({**traced, "lightning_tripwire": {"trip": "3G", "max": "3584M"}},
+                              "max must be at least 1G above trip"),
+        }
+        for name, (overrides, why) in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(
+                    element.ElementError, "team team-a: lightning_tripwire " + why):
+                profile(**overrides)
+
     def test_the_unknown_key_refusal_lists_every_key_as_go_does(self) -> None:
         with self.assertRaises(element.ElementError) as caught:
             element.parse_profiles([{"team": "team-a", "base_url": BASE_URL, "port": 8448}])
         self.assertIn("base_url, ca_file, client, lightning_diagnostics, lightning_look_from, "
-                      "server_name, team", str(caught.exception))
+                      "lightning_tripwire, server_name, team", str(caught.exception))
 
     def test_lightning_look_from_names_another_lightning_team(self) -> None:
         # Plan 00276: agent-bus-lightning seeds a new team's settings with that team's look.

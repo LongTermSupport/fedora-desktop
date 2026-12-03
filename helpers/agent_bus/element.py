@@ -16,10 +16,11 @@ refuse a `host` member beside a Matrix client profile (`config.MATRIX_CLIENTS`).
 
 Usage, as the human's desktop user, the profiles as JSON on stdin
 (`[{"team": ..., "base_url": ..., "server_name": ..., "ca_file": ..., "client": ...,
-"lightning_diagnostics": ..., "lightning_look_from": ...}]`, all but `team` and `base_url`
-optional; `lightning_diagnostics`, true only for a Lightning team, and `lightning_look_from`,
-another Lightning team whose look a new Lightning team's settings are seeded with, are read by
-agent-bus-lightning, not here (Plan 00268 Task 1.4, Plan 00276); `ca_file` names the team CA on this machine,
+"lightning_diagnostics": ..., "lightning_look_from": ..., "lightning_tripwire": ...}]`, all
+but `team` and `base_url` optional; `lightning_diagnostics`, true only for a Lightning team,
+`lightning_look_from`, another Lightning team whose look a new Lightning team's settings are
+seeded with, and `lightning_tripwire`, a traced team's memory trip line and limit, are read by
+agent-bus-lightning, not here (Plan 00268 Tasks 1.4 and 1.8, Plan 00276); `ca_file` names the team CA on this machine,
 for an https team whose homeserver is elsewhere, and is read by the CA tasks, not here;
 `client`, `element` (the default) or `lightning`, is the client the team opens in. Only an
 Element team gets a profile and launcher; a team declared for Lightning keeps its Element
@@ -67,7 +68,7 @@ SPELLCHECK_SEED = {"spellCheckerEnabled": False}
 APPLICATIONS_DIR = pathlib.PurePosixPath(".local/share/applications")
 
 PROFILE_KEYS = frozenset({"team", "base_url", "server_name", "ca_file", "client",
-                          "lightning_diagnostics", "lightning_look_from"})
+                          "lightning_diagnostics", "lightning_look_from", "lightning_tripwire"})
 REQUIRED_PROFILE_KEYS = ("team", "base_url")
 #: The Matrix client a team opens in (Plan 00254 DESIGN-client-choice.md). Only an Element team
 #: is written here; a Lightning team's is src-go/cmd/agent-bus-lightning's.
@@ -155,6 +156,7 @@ def _parse_one(position: int, data: object) -> Profile:
     if not isinstance(client, str) or client not in CLIENTS:
         raise refuse("client", f"must be one of {', '.join(CLIENTS)}")
     _check_diagnostics(data, client, refuse)
+    _check_tripwire(data, refuse)
     return Profile(team=team, base_url=base_url, server_name=server_name, ca_file=ca_file,
                    client=client, lightning_look_from=_check_look_from(data, team, client, refuse))
 
@@ -186,6 +188,42 @@ def _check_diagnostics(data: dict, client: str,
         raise refuse("lightning_diagnostics", "must be true or false")
     if on and client != CLIENT_LIGHTNING:
         raise refuse("lightning_diagnostics", f"is only for a team whose client is {CLIENT_LIGHTNING}")
+
+
+# A tripwire size: a whole number of M or G (src-go/internal/lightning/watch ParseSize).
+_TRIPWIRE_SIZE = re.compile(r"([1-9][0-9]{0,6})([MG])")
+_TRIPWIRE_MIN_MARGIN = 1 << 30
+
+
+def _tripwire_size(value: object) -> int | None:
+    if not isinstance(value, str):
+        return None
+    m = _TRIPWIRE_SIZE.fullmatch(value)
+    if m is None:
+        return None
+    return int(m.group(1)) << (30 if m.group(2) == "G" else 20)
+
+
+def _check_tripwire(data: dict, refuse: Callable[[str, str], ElementError]) -> None:
+    """lightning_tripwire (Plan 00268 Task 1.8), when named, is an object of exactly trip and
+    max, each a whole number of M or G, max at least 1G above trip, on a team whose
+    lightning_diagnostics is true: agent-bus-lightning reads it (entries.go checkTripwire)."""
+    if "lightning_tripwire" not in data:
+        return
+    if data.get("lightning_diagnostics") is not True:
+        raise refuse("lightning_tripwire", "is only for a team whose lightning_diagnostics is true")
+    tripwire = data["lightning_tripwire"]
+    if not isinstance(tripwire, dict) or set(tripwire) != {"trip", "max"}:
+        raise refuse("lightning_tripwire", "must be an object of exactly trip and max")
+    trip = _tripwire_size(tripwire["trip"])
+    if trip is None:
+        raise refuse("lightning_tripwire", "trip must be a whole number of M or G, such as 3G")
+    hard = _tripwire_size(tripwire["max"])
+    if hard is None:
+        raise refuse("lightning_tripwire", "max must be a whole number of M or G, such as 4G")
+    if hard - trip < _TRIPWIRE_MIN_MARGIN:
+        raise refuse("lightning_tripwire",
+                     "max must be at least 1G above trip, so the capture is done before the kill")
 
 
 def _check_ca_file(ca_file: object, base_url: str,
