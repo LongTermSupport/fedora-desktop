@@ -299,6 +299,52 @@ func TestQX1APageFailingTransientlyTwiceIsTriedAgainWithThePagesKept(t *testing.
 	}
 }
 
+// Plan 00267 residual 2 through the builder: a page write refused for a full receipt queue, of
+// which the engine wrote the part that fits (writeFitting, here the fake's writePart), keeps the
+// flood slots that part's judging took (commitWritten), and the page tried again judges the rest
+// after them. A human's posts past recv_per_sender_minute in the questions room, ten more than the
+// limit, five written by the refused page: each post is pending once, and exactly the ten past the
+// limit are counted and logged over it, as one judging of the whole page counts them.
+func TestQX1APagePartlyWrittenKeepsItsFloodSlots(t *testing.T) {
+	w := newWorld(t)
+	w.asCoordinator()
+	w.inQuestions(alice, false)
+	w.inQuestions(coord, false)
+	w.clk.StepWall(1000)
+	posts := w.seed(w.qroom(), w.replayed())
+	var refused atomic.Bool
+	w.eng.setPersistErr(func(b team.Batch) error {
+		if b.Page && len(b.Items) > 5 && refused.CompareAndSwap(false, true) {
+			return w.eng.writePart(b, 5)
+		}
+		return nil
+	})
+	tm := w.newTeam(withIndexBuilder())
+	b := watchBuilds(tm)
+	w.startTeam(tm)
+	w.clk.Advance(b.waited(t))
+	b.ended(t)
+	if !refused.Load() {
+		t.Fatal("no page write was refused in part")
+	}
+	bs := w.drained()
+	for _, id := range posts {
+		if n := slices.IndexFunc(w.storeNow().Pending, func(p state.Pending) bool { return p.ID == id }); n < 0 {
+			t.Errorf("the post %s is not pending", id)
+		}
+	}
+	over, want := int64(0), int64(len(posts))-w.roster.Limits.RecvPerSenderMinute
+	for _, bt := range bs {
+		over += bt.Counts.HumanOverLimit
+	}
+	if over != want {
+		t.Errorf("counted %d posts over the flood limit after the part written, want %d", over, want)
+	}
+	if n := w.log.count("over the flood limit"); int64(n) != want {
+		t.Errorf("the log names %d posts over the flood limit, want %d:\n%s", n, want, w.log.String())
+	}
+}
+
 // newest is room's newest event.
 func (w *world) newest(room string) string {
 	w.t.Helper()
