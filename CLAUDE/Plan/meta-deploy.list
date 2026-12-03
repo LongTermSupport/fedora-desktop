@@ -386,6 +386,10 @@ playbooks/imports/play-claude-yolo.yml
 # lost). Member sessions started after the run get it.
 playbooks/imports/play-teamchat.yml
 
+# Plan 00268 Task 1.8 (the memory tripwire): the same run builds the watch that, for a traced
+# team whose entry has lightning_tripwire {trip, max} (set it in host_vars first; 3G and 4G
+# suggested), limits that instance's scope and, at the trip line, captures it into
+# <team>/cache/lightning-tripwire-<time>-<pid>/ and stops it with a core dump. No prompt.
 # Plan 00268 Tasks 1.4, 1.7 (Lightning memory leak): rebuilds agent-bus-lightning and rewrites
 # the Lightning launchers. A lightning team whose agent_bus_element_teams entry has
 # lightning_diagnostics: true (set it first, in host_vars, for the busy team) is launched with a
