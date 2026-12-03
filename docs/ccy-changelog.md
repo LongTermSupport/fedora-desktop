@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.580 — container 2.84.580
+
+- teamchat's Matrix client reads how long ago an account was last active (`last_active_ago`).
+  The status record's member rows gain an optional `last_active_ms`, so the lost-seat question
+  of `ccy-teams seats add` can say when a seat was last active (Plan 00269 decision 3.1-a).
+
 ## 3.124.572 — container 2.84.572
 
 - The coordinator skill's generic rules (3.124.570 and 3.124.571 below, issue 505) and F44's

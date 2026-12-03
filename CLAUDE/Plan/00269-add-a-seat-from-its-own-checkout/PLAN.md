@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phases 2 and 3 done and on F44; Tasks 4.1 to 4.3 done; open: Task 4.4 acceptance on real hosts (owner), decision 3.1-a (member list's last login is null))
+**Status**: In Progress (Phases 2 and 3 done and on F44; Tasks 4.1 to 4.3 done; decision 3.1-a decided by the owner and built (last activity from presence); open: Task 4.4 acceptance on real hosts (owner), the Tuwunel check of last_active_ago)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -239,13 +239,24 @@ document. The local-team path uses the same, so the choice has one home on the s
   its `state`. Decision: an enrolled handle's `enrolled_ms` is the roster's `since_ms`: the add's
   time, or for a member parked and returned the park's (a return and a reissue leave it); any
   other state's is null. `member serve` judges the carry gate on the verb it runs, as typed by name.
-  **Open (decision 3.1-a):** `last_login_ms` is always null. It needs the account's devices'
-  `last_seen_ts` from the homeserver's admin API, which only the `teamchat-ctl` child reaches
-  (it holds the admin token); the view's watch already reads those devices, but carrying the
-  time to root means a new field on the child's `team.view` member answer (shared with the
-  status record's `members` through `status.Member`) or a new child op. That widens the child's
-  answer, so it is left for the owner. Until it is decided, Task 3.2's question cannot give a
-  last sign-in, and must not say "never signed in" for a null.
+  **Decision 3.1-a (the owner's, 3 Dec 11:58Z):** "im not sure on this one actually - seems
+  loike the helper design is wrong? maybe last sign in is somethi9ng that should be actively
+  recorded somewhere so the helper just reads a non sensitive data source". Read by the
+  coordinator: reading the devices' `last_seen_ts` through the admin API is rejected. What the
+  member records by itself and a non-secret record carries is in scope, as one field and no
+  device data. Design: the field is `last_active_ms` (it was `last_login_ms`). Every sync a link
+  makes already marks its member online (HC-A1), and the homeserver keeps that presence's
+  `last_active_ago` up to date while the member syncs, so the link changes nothing. `team.view`
+  reads each enrolled member's presence through the client API (`matrix.Client.LastActiveAgo`,
+  M54a, one GET as M54). That works because the admin shares main with every member. The view
+  dates the read by its clock and carries it as `last_active_ms` in `status.json`'s member row.
+  `member list` reads that row from the status record, with no token and no child. A null reads
+  "no record yet", never "never". Rejected: a member-written `teamchat.active` state event,
+  because it would open a type in main's power levels, loosen I3 and need a lock-step rollout.
+  Rejected: a custom profile field, which anyone can read and whose Tuwunel support is not
+  verified. **Open:** whether the pinned Tuwunel answers `last_active_ago`, and keeps it once the
+  timers set a member offline, is checked only by `presenceCycle` in `matrix/tuwunel_test.go`
+  (tag `tuwunel`), which no gate runs. Run it once with `FAKEHS_TUWUNEL_BIN` before Task 4.4.
 - [x] ✅ **Task 3.2**: the lost-seat classification and the owner's question (D4), test first over a
   fake roster and the fake pools of two checkouts; a seat another checkout holds is never offered.
   Done: the classification (`seatadd/lost.go`): `enrolledListed` reads `member list`'s document
@@ -464,7 +475,9 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
   names a local reissue for a route team, replaced in Task 3.2; (4) the play skips a malformed
   served entry instead of refusing it, for Task 4.1 or a fix of Task 2.2.
 - Task 3.1: `teamchat-admin member list` (`admin/memberlist.go`), read from the roster file;
-  `member serve`'s `list` runs it, carry-gated. Open: decision 3.1-a (`last_login_ms` is null).
+  `member serve`'s `list` runs it, carry-gated.
+- Decision 3.1-a (the owner's): `last_active_ms`, the members' presence `last_active_ago` read
+  by `team.view` into `status.json`, then by `member list`. S31 says "no record yet" for a null.
 - Task 3.2, first part: S30's classification (`seatadd.enrolledListed`, `seatadd.lostHere`) over
   every checkout's pool on this machine.
 - Tasks 3.2 and 3.3: the list, S31's question, S33's headless refusal and the reissue run in

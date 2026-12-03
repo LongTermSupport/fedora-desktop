@@ -1,7 +1,8 @@
 // Package view is the health tick's read of one team (Plan 00209 SPEC-n2e.md VW1-VW6,
 // DESIGN-v2-C-host.md 3.11.2 step 3, DC16), as the `teamchat-ctl` child makes it: read-only, as
 // the admin, from `team.json`, the roster file and `rooms.json`. It gives each member's and
-// human's membership of each room, the humans' devices, the pool-password watch over every
+// human's membership of each room, each enrolled member's last activity (its presence's
+// last_active_ago, decision 3.1-a), the humans' devices, the pool-password watch over every
 // enrolled or parked member's account, the drift of every room (the rooms engine run against a
 // client that writes nothing), the questions room item by item, and a `pending` operation, each
 // a problem with its fix. A problem never carries an error's text, and room state a member can
@@ -16,6 +17,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/apply"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
@@ -34,13 +36,16 @@ type Admin interface {
 	rooms.Client
 	Account(ctx context.Context, userID string) (matrix.Account, bool, error)
 	Devices(ctx context.Context, userID string) ([]matrix.Device, error)
+	LastActiveAgo(ctx context.Context, userID string) (time.Duration, bool, error)
 }
 
-// Input is what the view reads: the applied team, the roster file and the rooms record.
+// Input is what the view reads: the applied team, the roster file and the rooms record, and the
+// clock a member's last activity is dated by.
 type Input struct {
 	Team   declare.Team
 	Roster apply.RosterFile
 	Rooms  proto.RoomIDs
+	Now    func() time.Time
 }
 
 // maxFile caps each of the three files.
@@ -104,8 +109,11 @@ type reader struct {
 
 // Read is the team's view (VW1-VW6). Only a read the homeserver fails is an error.
 func Read(ctx context.Context, a Admin, in Input) (health.View, error) {
+	if in.Now == nil {
+		return health.View{}, errors.New("view: no clock to date a member's last activity by")
+	}
 	r := &reader{a: a, in: in, server: in.Team.ServerName, rooms: map[string]map[string]string{}}
-	steps := []func(context.Context) error{r.memberships, r.humans, r.watch, r.drift, r.questions}
+	steps := []func(context.Context) error{r.memberships, r.lastActive, r.humans, r.watch, r.drift, r.questions}
 	for _, step := range steps {
 		if err := step(ctx); err != nil {
 			return health.View{}, err
@@ -217,6 +225,26 @@ func (r *reader) memberList() []status.Member {
 		out = append(out, status.Member{Handle: handle, Kind: m.Kind, Role: role, Duty: &d, State: m.State, Rooms: r.roomsOf(handle)})
 	}
 	return out
+}
+
+// lastActive dates each enrolled member's last activity (decision 3.1-a): its presence's
+// last_active_ago, which the homeserver refreshes while the member's link syncs, before the
+// view's clock. A member with none recorded keeps none; a failed read is the view's error.
+func (r *reader) lastActive(ctx context.Context) error {
+	nowMS := r.in.Now().UnixMilli()
+	for i, m := range r.view.Members {
+		if m.State != apply.MemberEnrolled {
+			continue
+		}
+		ago, found, err := r.a.LastActiveAgo(ctx, proto.UserID(m.Handle, r.server))
+		if err != nil {
+			return fmt.Errorf("view: the presence of member %s: %w", m.Handle, err)
+		}
+		if at := nowMS - ago.Milliseconds(); found && at > 0 {
+			r.view.Members[i].LastActiveMS = &at
+		}
+	}
+	return nil
 }
 
 // humans is each human's rooms, device count and newest sign-in (VW2).

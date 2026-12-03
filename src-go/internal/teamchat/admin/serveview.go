@@ -48,7 +48,7 @@ func serveView(ctx context.Context, open Opener, team declare.Team) Answer {
 // viewInput is view.Load's input with the team the request carried: the child never reads
 // root's team.json. A missing roster file or rooms record is empty, as view.Load reads them.
 func viewInput(team declare.Team, d apply.Deps) (view.Input, error) {
-	in := view.Input{Team: team, Roster: apply.NewRosterFile(team.ID)}
+	in := view.Input{Team: team, Roster: apply.NewRosterFile(team.ID), Now: d.Now}
 	raw, found, err := state.ReadFile(d.RosterPath, maxChildFile)
 	if err == nil && found {
 		in.Roster, err = apply.DecodeRosterFile(raw, team.ID)

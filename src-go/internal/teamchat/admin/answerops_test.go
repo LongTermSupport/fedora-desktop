@@ -50,6 +50,14 @@ func TestAnswerCarriesAViewANoticeAndTheMainRoom(t *testing.T) {
 				`{"handle":"` + sampleHandle + `","kind":"podman","role":"worker","state":"enrolled","rooms":{"main":"join","reports":"invite"}}],` +
 				`"humans":[],"problems":[{"what":"a member's own","fix":"ccy-teams restart ` + sampleHandle + `","member":"` + sampleHandle + `"}]}}`,
 		},
+		"member's last activity": {
+			Answer{OK: true, View: &health.View{Members: []status.Member{{
+				Handle: sampleHandle, Kind: "podman", Role: "worker", State: "enrolled", Rooms: map[string]string{}, LastActiveMS: new(int64(1760000000000)),
+			}}}},
+			`{"v":1,"ok":true,"changed":[],"view":{"members":[` +
+				`{"handle":"` + sampleHandle + `","kind":"podman","role":"worker","state":"enrolled","rooms":{},"last_active_ms":1760000000000}],` +
+				`"humans":[],"problems":[]}}`,
+		},
 		"posted":     {Answer{OK: true, Notice: &health.Notice{Posted: true}}, `{"v":1,"ok":true,"changed":[],"notice":{"posted":true,"why":""}}`},
 		"not posted": {Answer{OK: true, Notice: &health.Notice{Why: "the member has no token copy"}}, `{"v":1,"ok":true,"changed":[],"notice":{"posted":false,"why":"the member has no token copy"}}`},
 	}
@@ -137,6 +145,9 @@ func TestDecodeAnswerReadsAViewStrictly(t *testing.T) {
 		"member rooms a list":   view(`{"handle":"`+sampleHandle+`","kind":"podman","role":"worker","state":"enrolled","rooms":[]}`, "", ""),
 		"member membership":     view(`{"handle":"`+sampleHandle+`","kind":"podman","role":"worker","state":"enrolled","rooms":{"main":"joined"}}`, "", ""),
 		"member room value":     view(`{"handle":"`+sampleHandle+`","kind":"podman","role":"worker","state":"enrolled","rooms":{"main":1}}`, "", ""),
+		"member active string":  view(`{"handle":"`+sampleHandle+`","kind":"podman","role":"worker","state":"enrolled","rooms":{},"last_active_ms":"1"}`, "", ""),
+		"member active zero":    view(`{"handle":"`+sampleHandle+`","kind":"podman","role":"worker","state":"enrolled","rooms":{},"last_active_ms":0}`, "", ""),
+		"member active null":    view(`{"handle":"`+sampleHandle+`","kind":"podman","role":"worker","state":"enrolled","rooms":{},"last_active_ms":null}`, "", ""),
 		"human extra key":       view(member, `{"name":"alice","state":"enrolled","rooms":{},"devices":0,"last_seen_ms":0,"x":1}`, ""),
 		"human devices string":  view(member, `{"name":"alice","state":"enrolled","rooms":{},"devices":"0","last_seen_ms":0}`, ""),
 		"problem extra key":     view(member, "", `{"what":"a","fix":"b","x":"c"}`),

@@ -203,6 +203,7 @@ func (w *world) input(t *testing.T) Input {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	in.Now = fixedNow
 	return in
 }
 
@@ -291,6 +292,64 @@ func wantMembers(t *testing.T, got, want []status.Member) {
 	}
 }
 
+// VW1 (decision 3.1-a): an enrolled member's last activity is its presence's last_active_ago
+// before the view's clock; a member never seen syncing has none, and a parked one is not read.
+func TestAMembersLastActivityIsItsPresence(t *testing.T) {
+	w := newWorld(t)
+	w.editRoster(t, func(f *apply.RosterFile) {
+		m := f.Members[coord]
+		m.State = apply.MemberParked
+		f.Members[coord] = m
+	})
+	for _, h := range []string{worker, coord} {
+		if _, err := w.seat(t, h).Sync(t.Context(), matrix.SyncRequest{}); err != nil {
+			t.Fatalf("%s syncs: %v", h, err)
+		}
+	}
+	in := w.input(t)
+	in.Now = func() time.Time { return fixedNow().Add(time.Minute) }
+	w.srv.Inject(fakehs.Fault{
+		Method: http.MethodGet, Path: "/presence/", Status: http.StatusOK,
+		Body: []byte(`{"presence":"offline","last_active_ago":60000}`),
+	})
+	v, err := Read(t.Context(), w.admin, in)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	want := fixedNow().UnixMilli()
+	for _, m := range v.Members {
+		switch m.Handle {
+		case worker:
+			if m.LastActiveMS == nil || *m.LastActiveMS != want {
+				t.Fatalf("worker last active %v, want %d", m.LastActiveMS, want)
+			}
+		case coord:
+			if m.LastActiveMS != nil {
+				t.Fatalf("a parked member's activity was read: %d", *m.LastActiveMS)
+			}
+		}
+	}
+	w.editRoster(t, func(f *apply.RosterFile) {
+		f.Members["myrepo.3+desk.podman"] = apply.Member{State: apply.MemberEnrolled, Kind: "podman", HumanText: true, Cred: "password"}
+	})
+	w.srv.AddUser("myrepo.3+desk.podman", pw, false)
+	for _, m := range w.read(t).Members {
+		if m.Handle == "myrepo.3+desk.podman" && m.LastActiveMS != nil {
+			t.Fatalf("a member never seen syncing has a last activity: %d", *m.LastActiveMS)
+		}
+	}
+}
+
+// VW1: the view needs its clock to turn last_active_ago into a time.
+func TestAViewWithoutAClockIsAnError(t *testing.T) {
+	w := newWorld(t)
+	in := w.input(t)
+	in.Now = nil
+	if _, err := Read(t.Context(), w.admin, in); err == nil {
+		t.Fatal("a view with no clock was read")
+	}
+}
+
 // VW2: the newest last_seen_ts of a human's devices.
 func TestAHumansNewestSignIn(t *testing.T) {
 	devices := []matrix.Device{{ID: "A", LastSeen: time.UnixMilli(5)}, {ID: "B", LastSeen: time.UnixMilli(9)}, {ID: "C"}}
@@ -366,7 +425,7 @@ func TestAMissingRoomIsAProblem(t *testing.T) {
 	}
 	f := apply.NewRosterFile(alphaID(t))
 	f.Humans["alice"] = apply.Human{State: apply.HumanEnrolled}
-	v, err := Read(t.Context(), a, Input{Team: team, Roster: f})
+	v, err := Read(t.Context(), a, Input{Team: team, Roster: f, Now: fixedNow})
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -501,7 +560,7 @@ func TestAPendingOperationIsAProblem(t *testing.T) {
 
 // A homeserver that fails is the view's error, not a problem.
 func TestAFailingHomeserverIsAnError(t *testing.T) {
-	for _, path := range []string{"/state", "/devices", "/v2/users/"} {
+	for _, path := range []string{"/state", "/devices", "/v2/users/", "/presence/"} {
 		w := newWorld(t)
 		in := w.input(t)
 		w.srv.Inject(fakehs.Fault{Method: http.MethodGet, Path: path, Status: http.StatusInternalServerError, Times: 100})
