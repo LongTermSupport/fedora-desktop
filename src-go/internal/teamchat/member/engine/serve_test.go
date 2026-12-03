@@ -269,8 +269,10 @@ func TestAFullPendingListRefusesTheWholeBatch(t *testing.T) {
 }
 
 // Plan 00267 C2, C6: a batch's bounce is listed in the drop ledger and owes its sender one
-// bounced receipt; the same event bounced again adds neither; a full receipt queue refuses the
-// whole batch, so nothing is lost and the batch is fetched again.
+// bounced receipt; the same event bounced again adds neither. A batch owing more receipts than
+// the queue holds is refused, so its position is not taken and it is fetched again, but the part
+// that fits is written (Plan 00267 finding #3), so each fetch again advances by the room the
+// queue's posts have made, and the batch is taken whole once the rest fits.
 func TestABouncedDropIsLedgeredAndOwedOnce(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
@@ -292,11 +294,58 @@ func TestABouncedDropIsLedgeredAndOwedOnce(t *testing.T) {
 		b.ID = evID(i)
 		many = append(many, b)
 	}
-	if _, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s2", Bounces: many}); !errors.Is(err, state.ErrFull) {
+	batch := team.Batch{Team: ops, NextBatch: "s2", Bounces: many}
+	if _, err := w.e.Persist(t.Context(), batch); !errors.Is(err, state.ErrFull) {
 		t.Fatalf("a batch owing more receipts than the queue holds: %v, want the queue's refusal", err)
 	}
-	if s := w.store(ops); len(s.Dropped) != 1 || len(s.Owed) != 1 || s.Sync.NextBatch != "s1" {
-		t.Fatalf("part of a refused batch was kept: %d dropped, %d owed, next batch %q", len(s.Dropped), len(s.Owed), s.Sync.NextBatch)
+	if s := w.store(ops); len(s.Dropped) != 256 || len(s.Owed) != 256 || s.Sync.NextBatch != "s1" {
+		t.Fatalf("the refused batch's part that fits: %d dropped, %d owed, next batch %q; want 256, 256, s1", len(s.Dropped), len(s.Owed), s.Sync.NextBatch)
+	}
+	w.postOwed(ops)
+	if _, err := w.e.Persist(t.Context(), batch); err != nil {
+		t.Fatalf("the batch fetched again once the queue's posts made room: %v", err)
+	}
+	if s := w.store(ops); len(s.Dropped) != 301 || len(s.Owed) != 45 || s.Sync.NextBatch != "s2" {
+		t.Fatalf("the batch taken whole: %d dropped, %d owed, next batch %q; want 301, 45, s2", len(s.Dropped), len(s.Owed), s.Sync.NextBatch)
+	}
+}
+
+// postOwed is every receipt the store owes posted: the owed sender's OwedSent for each.
+func (w *world) postOwed(id paths.TeamID) {
+	w.t.Helper()
+	for _, o := range w.store(id).Owed {
+		check(w.t, w.e.OwedSent(w.t.Context(), id, o))
+	}
+}
+
+// Plan 00267 finding #3: one batch of more held agent items than the receipt queue holds, as a
+// flood filled back after a gap brings, is not refused on every fetch: the items that fit are
+// written, held, each owing its held receipt, and the batch advances once those are posted.
+func TestABatchOfMoreHeldItemsThanTheQueueHoldsAdvances(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	items := make([]team.Item, 0, 300)
+	for i := 1; i <= 300; i++ {
+		it := peerItem(ops, i, int64(i), "x")
+		it.Pending.NotBefore, it.Held = startWall+proto.DeliveryWindowMs, proto.ReasonBudget
+		items = append(items, it)
+	}
+	batch := team.Batch{Team: ops, NextBatch: "s2", Items: items, Gap: true}
+	before := w.store(ops).Sync.NextBatch
+	if _, err := w.e.Persist(t.Context(), batch); !errors.Is(err, state.ErrFull) {
+		t.Fatalf("a batch owing more held receipts than the queue holds: %v, want the queue's refusal", err)
+	}
+	s := w.store(ops)
+	if len(s.Pending) != 256 || len(s.Owed) != 256 || s.Sync.NextBatch != before || s.Pending[255].ID != evID(256) {
+		t.Fatalf("the refused batch's part that fits: %d pending, %d owed, next batch %q", len(s.Pending), len(s.Owed), s.Sync.NextBatch)
+	}
+	w.postOwed(ops)
+	if _, err := w.e.Persist(t.Context(), batch); err != nil {
+		t.Fatalf("the batch fetched again once the queue's posts made room: %v", err)
+	}
+	if s := w.store(ops); len(s.Pending) != 300 || len(s.Owed) != 44 || s.Sync.NextBatch != "s2" {
+		t.Fatalf("the batch taken whole: %d pending, %d owed, next batch %q", len(s.Pending), len(s.Owed), s.Sync.NextBatch)
 	}
 }
 

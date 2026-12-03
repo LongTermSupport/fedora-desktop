@@ -265,6 +265,35 @@ is built here, in `member/engine/coalesce.go` (Tasks 7.1 and 7.5), which closes 
   (deliveries, verb outputs, `status`, `recv` and `verify` outputs, the skill's procedures):
   each opportunity with its saving and its cost, in [TURN-SURVEY.md](TURN-SURVEY.md).
 
+### Duplicate-line findings (the check of 3 Dec)
+
+The second review line's findings, checked against this build in
+[subagent-reports/261203-check-duplicate-findings.md](subagent-reports/261203-check-duplicate-findings.md),
+fixed test first (each test seen red for its stated reason). Each is a logic defect of the
+delivery state machine; no `src-go/qa/rules` analyzer can express it, so each is fixed
+conventionally (Defence Before Fix: a class no detector can express).
+
+- [x] ✅ **Fix 01** (#1, #4): a hold has a bound. `Window.ReserveBy` refuses a slot past
+  `proto.HoldBy` (an hour, and a ping awaiting an answer no later than its deadline) and
+  records nothing; the receive window (rule 10) and the delivery budget (teamsync `admit`)
+  drop such an event `rate`, or `expired` at the deadline, and bounce it.
+- [x] ✅ **Fix 02** (#2): a full agent share drops an unheld item `rate` (bounced when owed, else
+  ledgered alone), so the sync never stalls on it.
+- [x] ✅ **Fix 03** (#3): a batch owing more receipts or drops than the queue or ledger holds is
+  still refused, but the part that fits is written as a page (engine `writeFitting`), so each
+  fetch again advances by the room the receipt posts have made.
+- [x] ✅ **Fix 04** (#5): an answer whose item overflowed settles nothing.
+- [x] ✅ **Fix 05** (#6): a delivery never carries an item held to a later slot.
+- [x] ✅ **Fix 06** (#7): an answer judged `Record` at a re-judge is settled, never removed
+  silently.
+- [x] ✅ **Fix 07** (#11): a redaction spares an item the session was handed or that was
+  declared missing.
+- [x] ✅ **Fix 08** (#9): a `recorded` receipt already posted is not owed again after a restart
+  (on-time answers; a late answer has no durable mark, and its repeat is dropped on the wire by
+  its deterministic transaction id).
+- [x] ✅ **Fix 09** (#14): an unproven ping whose bounce is refused waits for its next forge check.
+- [ ] **Item 10** (#13, #24): the owner's decision; not built.
+
 ## Success Criteria
 
 - [x] Every row of DESIGN.md's verdict table marked "bounce" has a passing test that forces it

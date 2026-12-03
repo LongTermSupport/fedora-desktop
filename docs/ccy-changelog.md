@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.375 — container 2.84.375
+## 3.124.376 — container 2.84.376
 
 - teamchat in the image fixes the findings of the Plan 00267 duplicate-line check: a delivery
   never carries an item held to a later slot, and a redaction leaves an item the session was
@@ -29,7 +29,9 @@ Two version numbers move independently — see
   again (held for its forge check, or restored) is recorded against its ping, and its sender
   told `recorded`, instead of vanishing. The receive flood limit and the delivery budget hold
   an agent's event at most an hour, and a ping awaiting an answer no later than its deadline;
-  past that it is dropped and bounced (`rate`, or `expired`).
+  past that it is dropped and bounced (`rate`, or `expired`). A batch owing more receipts
+  than the receipt queue holds (a flood read back after a gap) is no longer refused whole on
+  every fetch: the part that fits is written, and the rest follows as the queue drains.
 
 ## 3.124.350 — container 2.84.350
 

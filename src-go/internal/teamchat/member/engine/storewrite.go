@@ -1,12 +1,14 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
+	"sort"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
@@ -252,6 +254,7 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 		})
 		if out != nil {
 			e.oweFull(b, out, now)
+			e.writeFitting(b, out, now, absent)
 			return
 		}
 		// Memory follows the disk: only a written batch's content, counts and answers are kept.
@@ -301,6 +304,90 @@ func (e *Engine) oweFull(b team.Batch, refused error, now int64) {
 	}); err != nil {
 		e.logf("team %s: the held(full) receipts of a refused batch were not written; its next fetch owes them: %v", b.Team, err)
 	}
+}
+
+// writeFitting is the part of b that fits, when a full receipt queue or drop ledger refused it
+// (refused, its write's error): its items and bounces, in send order, up to the longest run the
+// lists take, written as a page (no position, floors, counts or answers). The batch is still
+// fetched again, and that fetch finds this part done, so it advances by the room the queue's
+// posts have made, where before it was refused whole every time (Plan 00267 finding #3). A part
+// already written is skipped by the next write (an item pending, a drop ledgered), so nothing is
+// owed twice. On the state goroutine.
+func (e *Engine) writeFitting(b team.Batch, refused error, now int64, absent bool) {
+	var full *state.FullError
+	if !errors.As(refused, &full) || (full.List != "owed" && full.List != "dropped") {
+		return
+	}
+	es := entriesOf(b)
+	var (
+		added map[string]proto.Verdict
+		n     int
+	)
+	err := e.changeLocked(b.Team, func(_ *held, s *state.Store) (bool, error) {
+		var err error
+		if n, err = fitting(*s, b, es, now, absent); err != nil || n == 0 {
+			return false, err
+		}
+		added, _, err = apply(s, partOf(b, es, n), now, absent)
+		return err == nil, err
+	})
+	switch {
+	case err != nil:
+		e.logf("team %s: the part of a refused batch that fits was not written; its next fetch tries again: %v", b.Team, err)
+	case n > 0:
+		maps.Copy(e.teams[b.Team].content, added)
+		e.logf("team %s: a batch owing more than its %s list holds: %d of its %d items and drops written, the rest once there is room", b.Team, full.List, n, len(es))
+		e.wake()
+	}
+}
+
+// entry is one of a batch's items (item) or bounces, by its index there and its send time.
+type entry struct {
+	item bool
+	i    int
+	sent int64
+}
+
+// entriesOf are b's items and bounces in send order.
+func entriesOf(b team.Batch) []entry {
+	es := make([]entry, 0, len(b.Items)+len(b.Bounces))
+	for i, it := range b.Items {
+		es = append(es, entry{item: true, i: i, sent: it.Pending.SentMS})
+	}
+	for i, x := range b.Bounces {
+		es = append(es, entry{i: i, sent: x.SentMS})
+	}
+	slices.SortStableFunc(es, func(a, c entry) int { return cmp.Compare(a.sent, c.sent) })
+	return es
+}
+
+// partOf is the page of b's first n entries es.
+func partOf(b team.Batch, es []entry, n int) team.Batch {
+	p := team.Batch{Team: b.Team, Page: true}
+	for _, x := range es[:n] {
+		if x.item {
+			p.Items = append(p.Items, b.Items[x.i])
+		} else {
+			p.Bounces = append(p.Bounces, b.Bounces[x.i])
+		}
+	}
+	return p
+}
+
+// fitting is how many of b's first entries es a write to s at now takes: the most whose page
+// applies to a copy of s. More entries only add list entries, so the answer is found by halving.
+func fitting(s state.Store, b team.Batch, es []entry, now int64, absent bool) (int, error) {
+	var cloneErr error
+	n := sort.Search(len(es), func(k int) bool {
+		c, err := clone(s)
+		if err != nil {
+			cloneErr = err
+			return true
+		}
+		_, _, err = apply(&c, partOf(b, es, k+1), now, absent)
+		return err != nil
+	})
+	return n, cloneErr
 }
 
 // keepUncounted is a written batch's uncounted own posts kept for their hook line (QX3), as the
