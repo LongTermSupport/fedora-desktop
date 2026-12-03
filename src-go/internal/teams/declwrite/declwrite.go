@@ -70,29 +70,8 @@ func NewEntry() Entry { return Entry{node: &yaml.Node{Kind: yaml.MappingNode, Ta
 // false when the edit left the entries as they were (nothing is written). An error from edit,
 // or any refusal in the package doc, writes nothing.
 func (w Writer) Edit(edit func(*Doc) error) (bool, error) {
-	if w.Hostname == nil {
-		return false, errors.New("the declaration writer has no hostname source to check a site against")
-	}
-	data, err := os.ReadFile(filepath.Clean(w.Path))
-	if err != nil {
-		return false, fmt.Errorf("read the host_vars: %w", err)
-	}
-	if _, err := teamhv.Read(data); err != nil {
-		return false, fmt.Errorf("the host_vars %s is not a valid declaration, so it is not edited: %w", w.Path, err)
-	}
-	top, err := hostvars.TopMapping(data)
-	if err != nil {
-		return false, fmt.Errorf("the host_vars %s: %w", w.Path, err)
-	}
-	doc := &Doc{teams: copies(entriesOf(top, keyTeams)), lxc: copies(entriesOf(top, keyLXC))}
-	if err := edit(doc); err != nil {
-		return false, err
-	}
-	out, changed, err := rewrite(string(data), top, map[string][]*yaml.Node{keyTeams: doc.teams, keyLXC: doc.lxc})
+	data, out, changed, err := w.prepare(edit)
 	if err != nil || !changed {
-		return false, err
-	}
-	if err := w.judge(top, out, doc); err != nil {
 		return false, err
 	}
 	again, err := os.ReadFile(filepath.Clean(w.Path))
@@ -106,6 +85,43 @@ func (w Writer) Edit(edit func(*Doc) error) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// Check is every judgement of Edit with no write: nil when Edit of the same edit would commit
+// (or change nothing).
+func (w Writer) Check(edit func(*Doc) error) error {
+	_, _, _, err := w.prepare(edit)
+	return err
+}
+
+// prepare is the file as read, the text the edit makes of it and whether that differs, judged.
+func (w Writer) prepare(edit func(*Doc) error) (data []byte, out string, changed bool, err error) {
+	if w.Hostname == nil {
+		return nil, "", false, errors.New("the declaration writer has no hostname source to check a site against")
+	}
+	data, err = os.ReadFile(filepath.Clean(w.Path))
+	if err != nil {
+		return nil, "", false, fmt.Errorf("read the host_vars: %w", err)
+	}
+	if _, err = teamhv.Read(data); err != nil {
+		return nil, "", false, fmt.Errorf("the host_vars %s is not a valid declaration, so it is not edited: %w", w.Path, err)
+	}
+	top, err := hostvars.TopMapping(data)
+	if err != nil {
+		return nil, "", false, fmt.Errorf("the host_vars %s: %w", w.Path, err)
+	}
+	doc := &Doc{teams: copies(entriesOf(top, keyTeams)), lxc: copies(entriesOf(top, keyLXC))}
+	if err = edit(doc); err != nil {
+		return nil, "", false, err
+	}
+	out, changed, err = rewrite(string(data), top, map[string][]*yaml.Node{keyTeams: doc.teams, keyLXC: doc.lxc})
+	if err != nil || !changed {
+		return nil, "", false, err
+	}
+	if err = w.judge(top, out, doc); err != nil {
+		return nil, "", false, err
+	}
+	return data, out, true, nil
 }
 
 // rewrite puts each block whose entries differ from the file's into the text.
@@ -339,6 +355,24 @@ func (e Entry) SetStrings(key string, v []string) {
 		items[i] = scalar(s, tagStr, yaml.DoubleQuotedStyle)
 	}
 	e.set(key, &yaml.Node{Kind: yaml.SequenceNode, Tag: tagSeq, Style: yaml.FlowStyle, Content: items})
+}
+
+// Items is a list-of-mappings key's entries, each edited in place; SetItems puts a list back.
+func (e Entry) Items(key string) []Entry {
+	v := e.value(key)
+	if v == nil || v.Kind != yaml.SequenceNode {
+		return nil
+	}
+	return wrap(v.Content)
+}
+
+// SetItems sets key to a list of mappings.
+func (e Entry) SetItems(key string, items []Entry) {
+	nodes := make([]*yaml.Node, len(items))
+	for i, it := range items {
+		nodes[i] = it.node
+	}
+	e.set(key, &yaml.Node{Kind: yaml.SequenceNode, Tag: tagSeq, Content: nodes})
 }
 
 // Unset removes key.

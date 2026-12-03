@@ -177,6 +177,43 @@ func TestAddTheFirstEntryOfAnAbsentBlock(t *testing.T) {
 	}
 }
 
+func TestCheckJudgesAnEditAndWritesNothing(t *testing.T) {
+	path := writeFixture(t, fixture, 0o600)
+	if err := writer(path).Check(func(d *Doc) error { return d.AddTeam(newTeam("beta", 8449)) }); err != nil {
+		t.Fatalf("Check of a valid edit = %v", err)
+	}
+	if err := writer(path).Check(func(d *Doc) error { return d.AddTeam(newTeam("beta", 8448)) }); err == nil {
+		t.Fatal("Check of a port taken twice passed")
+	}
+	if read(t, path) != fixture {
+		t.Fatal("Check wrote the file")
+	}
+}
+
+func TestAListOfMappingsIsEditedAsItems(t *testing.T) {
+	text := strings.Replace(fixture, "      kind: github\n",
+		"      kind: github\n      repos:\n        - repo: example-org/thing\n          branches: [main]\n", 1)
+	path := writeFixture(t, text, 0o600)
+	_, err := writer(path).Edit(func(d *Doc) error {
+		trust := mustTeam(t, d, "alpha").Sub("trust")
+		items := trust.Items("repos")
+		if len(items) != 1 || items[0].Text("repo") != "example-org/thing" || items[0].Strings("branches")[0] != "main" {
+			t.Fatalf("items = %+v", items)
+		}
+		added := NewEntry()
+		added.SetString("repo", "example-org/other")
+		trust.SetItems("repos", append(items, added))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := hostvars.Read([]byte(read(t, path)))
+	if err != nil || len(d.Teams[0].Trust.Repos) != 2 || d.Teams[0].Trust.Repos[0].Branches[0] != "main" {
+		t.Fatalf("read back %+v, %v", d.Teams[0].Trust, err)
+	}
+}
+
 func TestNoChangeWritesNothing(t *testing.T) {
 	path := writeFixture(t, fixture, 0o600)
 	changed, err := writer(path).Edit(func(*Doc) error { return nil })
