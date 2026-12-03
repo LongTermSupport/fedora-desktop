@@ -288,10 +288,14 @@ func (a Answer) encodeOps() []proto.Member {
 func encodeView(v health.View) proto.Value {
 	members := make([]proto.Value, 0, len(v.Members))
 	for _, m := range v.Members {
-		members = append(members, proto.Obj(
+		fields := []proto.Member{
 			proto.M("handle", proto.Str(m.Handle)), proto.M("kind", proto.Str(m.Kind)), proto.M("role", proto.Str(m.Role)),
 			proto.M("state", proto.Str(m.State)), proto.M("rooms", encodeRooms(m.Rooms)),
-		))
+		}
+		if m.LastActiveMS != nil {
+			fields = append(fields, proto.M(keyLastActive, proto.Int(*m.LastActiveMS)))
+		}
+		members = append(members, proto.Obj(fields...))
 	}
 	humans := make([]proto.Value, 0, len(v.Humans))
 	for _, h := range v.Humans {
@@ -471,12 +475,22 @@ func (f *fields) rooms() map[string]string {
 
 func (f *fields) err() error { return errors.Join(f.errs...) }
 
+// keyLastActive is a view member's last activity, there only when the view read one.
+const keyLastActive = "last_active_ms"
+
+// decodeMember is one member; its last activity, when there, is an integer that validView then
+// requires above zero.
 func decodeMember(v proto.Value) (status.Member, error) {
-	f, err := newFields(v, "handle", "kind", "role", "state", "rooms")
+	obj, err := keys(v, []string{"handle", "kind", "role", "state", "rooms"}, keyLastActive)
 	if err != nil {
 		return status.Member{}, fmt.Errorf("a member: %w", err)
 	}
+	f := &fields{obj: obj}
 	m := status.Member{Handle: f.str("handle"), Kind: f.str("kind"), Role: f.str("role"), State: f.str("state"), Rooms: f.rooms()}
+	if _, given := obj[keyLastActive]; given {
+		at := f.int(keyLastActive)
+		m.LastActiveMS = &at
+	}
 	return m, f.err()
 }
 

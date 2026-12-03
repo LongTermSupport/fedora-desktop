@@ -34,7 +34,11 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00284-plan-drift-detector](00284-plan-drift-detector/) - In Progress. A warn-only detector compares each plan in the checked-out tree with the same plan on the tips of the long-lived remote lines and reports a plan another line has journal entries or task ticks for that this tree lacks; run at session start and by a coordinator before dispatching a plan. Addresses hooks-daemon #342.
+- [00286-machine-only-command-prefix](00286-machine-only-command-prefix/) - Not Started (design and inventory; owner questions Q1-Q5 open). Commands on PATH that only programs call take a `_<family>-` name (the `_ccy-` rule of #484, widened to every family), held by a QA gate that makes every installed command declare HUMAN, MACHINE or BOTH.
+
+- [00285-seat-levels-and-coordinator-failover](00285-seat-levels-and-coordinator-failover/) - Not Started (design written and reviewed; OQ1 and OQ7 asked of the owner and gating Phase 1, OQ3 open for Phase 3, the other six decided by the coordinator; no code). A v2 team declares a standby coordinator that works as a worker while the primary is present and is made coordinator by the host when the primary's machine is away, then hands back; the first step toward seat levels (controller, a lead per site, workers). Addresses `lts-agentic-teamchat#18` (opened here as issue 419).
+
+- [00284-plan-drift-detector](00284-plan-drift-detector/) - In Progress. A warn-only detector fetches origin and compares each plan in the checked-out tree with the same plan on origin's other lines, reporting a plan another line has journal entries or task ticks for that this tree lacks; run at session start and by a coordinator before dispatching a plan. Addresses hooks-daemon #342.
 
 - [00283-v2-team-wind-down-and-shutdown](00283-v2-team-wind-down-and-shutdown/) - In Progress (verbs and the per-machine compact built; D1-D3 decided by the coordinator, D4-D7 open for the owner). A coordinator winds down every seat of a v2 team on every machine (cancel crons, commit, push, journal, then a compact typed by code) and a separate shut-down verb ends them too. Addresses #291 and #290 (its team half; the machine-local half is built).
 

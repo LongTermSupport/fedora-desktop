@@ -19,11 +19,11 @@ import (
 )
 
 // Listed is one enrolled handle `member list` answers (SPEC-seat-add S29), with its enrolment
-// time and last sign-in in ms since the epoch; nil is not known, never "never".
+// time and last activity in ms since the epoch; nil is no record yet, never "never".
 type Listed struct {
-	Handle      proto.Handle
-	EnrolledMs  *int64
-	LastLoginMs *int64
+	Handle       proto.Handle
+	EnrolledMs   *int64
+	LastActiveMs *int64
 }
 
 // listVersion is the version of member list's document this reader knows.
@@ -44,10 +44,10 @@ func enrolledListed(doc []byte, team paths.TeamID, pre proto.Prefix) ([]Listed, 
 		Team    string `json:"team"`
 		Prefix  string `json:"prefix"`
 		Members []struct {
-			Handle      string `json:"handle"`
-			State       string `json:"state"`
-			EnrolledMs  *int64 `json:"enrolled_ms"`
-			LastLoginMs *int64 `json:"last_login_ms"`
+			Handle       string `json:"handle"`
+			State        string `json:"state"`
+			EnrolledMs   *int64 `json:"enrolled_ms"`
+			LastActiveMs *int64 `json:"last_active_ms"`
 		} `json:"members"`
 	}
 	if err := json.Unmarshal(doc, &answer); err != nil {
@@ -63,7 +63,7 @@ func enrolledListed(doc []byte, team paths.TeamID, pre proto.Prefix) ([]Listed, 
 			return nil, fmt.Errorf("%w: it names %q under %s", errNotThisList, m.Handle, pre)
 		}
 		if m.State == enrolledState {
-			listed = append(listed, Listed{Handle: h, EnrolledMs: m.EnrolledMs, LastLoginMs: m.LastLoginMs})
+			listed = append(listed, Listed{Handle: h, EnrolledMs: m.EnrolledMs, LastActiveMs: m.LastActiveMs})
 		}
 	}
 	return listed, nil
@@ -146,29 +146,29 @@ func (a *Adder) chooseLost(ctx context.Context, team paths.TeamID, lost []Listed
 	return proto.Handle{}, false, fmt.Errorf("the question answered %q, which is no row it asked", picked.Row)
 }
 
-// enrolledWords is S31's "was enrolled on <date> and last signed in <when>", a time not known
-// said as such, never as "never" (decision 3.1-a).
+// enrolledWords is S31's "was enrolled on <date> and was last active on <when>"; a last activity
+// with no record yet is said as such, never as "never" (decision 3.1-a).
 func enrolledWords(l Listed) string {
 	words := "was enrolled (when is not known)"
 	if l.EnrolledMs != nil {
 		words = "was enrolled on " + when(*l.EnrolledMs)
 	}
-	if l.LastLoginMs == nil {
-		return words + " and when it last signed in is not known"
+	if l.LastActiveMs == nil {
+		return words + " and has no record yet of when it was last active"
 	}
-	return words + " and last signed in on " + when(*l.LastLoginMs)
+	return words + " and was last active on " + when(*l.LastActiveMs)
 }
 
-// toldApart is one of several lost seats told apart by enrolment and last sign-in.
+// toldApart is one of several lost seats told apart by enrolment and last activity.
 func toldApart(l Listed) string {
 	words := "enrolled at a time not known"
 	if l.EnrolledMs != nil {
 		words = "enrolled on " + when(*l.EnrolledMs)
 	}
-	if l.LastLoginMs == nil {
-		return words + ", last sign-in not known"
+	if l.LastActiveMs == nil {
+		return words + ", last active: no record yet"
 	}
-	return words + ", last signed in on " + when(*l.LastLoginMs)
+	return words + ", last active on " + when(*l.LastActiveMs)
 }
 
 // when is ms since the epoch as a person reads it, in UTC (named, so no zone is assumed).

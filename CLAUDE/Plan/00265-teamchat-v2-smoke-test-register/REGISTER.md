@@ -2592,8 +2592,13 @@ before the move to v2. Filled in as causes are found.
   disposition `261203-r94-review-disposition.md`. The rule was widened to an `if` that breaks
   or returns on an empty chunk among `||` terms (forward readers exempt), which found the
   carry's `newestEvent`, now fixed; the questions build refuses a page that does not move; the
-  history window has its own empty-page test. Owner call still open: whether an empty-page stop
-  carried through a variable stays with review (the rule's known limit).
+  history window has its own empty-page test.
+- **Owner decision (3 Dec), the rule's known limit:** asked whether to accept that the rule
+  cannot see an empty-page stop carried through a variable (left to code review) or to ask for a
+  deeper analyzer, the owner answered, verbatim: "1 for now, but lets ensure this is properly
+  documented and if it becomes an issue that bites then we can review this decision". The limit
+  is accepted and stays with review; it is documented in the rule's catalogue entry. Review
+  trigger: revisit if a missed stop carried through a variable is ever found.
 - **Page caps (the coordinator's decision under fail-fast, 3 Dec):** a read that reaches its page
   cap with every event still inside the bound it was asked for refuses, naming the cap and what
   it read, never answering a part as the whole. The receipts read (`teamsync` `ReadReceipts`,

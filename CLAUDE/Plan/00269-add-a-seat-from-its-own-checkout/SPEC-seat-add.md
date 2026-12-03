@@ -203,21 +203,25 @@ Judged in this order, before anything is issued. "Status record" is the team's
 ## 8. Recovery of a lost seat (D4)
 
 - **S29. `member list --team T --prefix P`** (ClassRoot, read-only, reached through `member serve`'s `list`) answers one JSON document: each handle under the prefix with its `state`, its
-  enrolment time and its last login (ms since the epoch, or null), and nothing secret. The
-  document is `{"v":1,"team":T,"prefix":P,"members":[{"handle","state","enrolled_ms","last_login_ms"}]}`,
+  enrolment time and its last activity (ms since the epoch, or null), and nothing secret. The
+  document is `{"v":1,"team":T,"prefix":P,"members":[{"handle","state","enrolled_ms","last_active_ms"}]}`,
   sorted by handle. `enrolled_ms` is an enrolled handle's roster `since_ms` (the add's time, or the
-  last park's for a member parked and returned), null in any other state; `last_login_ms` is null until PLAN.md's decision 3.1-a, and
-  a null is "not known", never "never".
+  last park's for a member parked and returned), null in any other state. `last_active_ms` is an
+  enrolled handle's `last_active_ms` in the team's status record (PLAN.md decision 3.1-a), null
+  with no record, no row or no time there, or in any other state; a null is "no record yet",
+  never "never". A status record that cannot be read fails the list.
 - **S30. Classification.** Each `enrolled` handle under this checkout's prefix is: in this
   checkout's pool (held here: nothing to do); in another checkout's pool on this machine
   (`seatcheckouts`: never touched, never offered); in no pool on this machine (lost here). Only
   a lost-here handle is offered.
 - **S31. The question**, at a terminal, through the `ui` prompt seam with a heading (`flow.Here`
-  crumbs): "A seat of team A for this repository on this machine was enrolled on <date> and last
-  signed in <when>, but its credential is not on this machine. Give it a new credential? It
-  keeps its history; anything still signed in with the old credential is signed out." The two
+  crumbs): "A seat of team A for this repository on this machine was enrolled on <date> and was
+  last active on <when>, but its credential is not on this machine. Give it a new credential? It
+  keeps its history; anything still signed in with the old credential is signed out." A null last
+  activity reads "has no record yet of when it was last active". The two
   choices are named rows: "Recover that seat" and "Add a new seat". Several lost seats are one row
-  each, told apart by enrolment and last sign-in, never by number.
+  each, told apart by enrolment and last activity ("last active: no record yet" for a null), never
+  by number.
 - **S32. Recover** runs `member serve`'s `reissue` for that handle and places it (S26); the
   handle is never shown as a thing to type.
 - **S33. Headless** (no terminal on stdin or stderr, a restore): nothing is chosen; with a lost

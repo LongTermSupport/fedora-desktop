@@ -111,6 +111,9 @@ type Member struct {
 	State  string            `json:"state"`
 	Online *bool             `json:"online,omitempty"`
 	Rooms  map[string]string `json:"rooms"`
+	// LastActiveMS is when the member was last active on the homeserver (its presence's
+	// last_active_ago at the view, decision 3.1-a), absent where none was read.
+	LastActiveMS *int64 `json:"last_active_ms,omitempty"`
 }
 
 // Human is one human.
@@ -355,6 +358,9 @@ func (r Record) checkMembers() error {
 		}
 		if m.Duty != nil && (!m.Duty.Valid() || m.Role == proto.RoleProbe) {
 			return invalid("member %s: a duty is coordinator, worker or host, and the probe has none", m.Handle)
+		}
+		if m.LastActiveMS != nil && *m.LastActiveMS <= 0 {
+			return invalid("member %s: last_active_ms is above zero", m.Handle)
 		}
 		if (m.Kind == KindLXC) != (m.Online != nil) {
 			return invalid("member %s: online is on an LXC member's entry only, and always there", m.Handle)
