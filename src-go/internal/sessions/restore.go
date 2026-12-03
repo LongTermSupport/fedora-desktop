@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -201,25 +200,28 @@ func (a *App) planRestore(rec registry.Record, file string) restorePlan {
 }
 
 // claudeConfigRefusal is why a host cc record cannot start: cc-claude starts claude only on the
-// CLAUDE.md files, hook settings and MCP list a person approved for the checkout (Plan 00266 Task
-// A.7), so a restore of a record whose checkout changed them would leave a pane at that refusal.
-// It is said here instead, with the command that approves it. A ccy record's claude runs in its
+// files it runs and loads that a person approved for the checkout (Plan 00266 Task A.7), so a
+// restore of a record whose checkout changed them would leave a pane at that refusal. It is said
+// here instead (the owner's Q11, 3 Dec), with cc's own list of what changed (checkoutpin A6) and
+// the one command that shows the change and approves it. A ccy record's claude runs in its
 // container, and is not judged by it.
 func (a *App) claudeConfigRefusal(rec registry.Record, file string) restorePlan {
 	if rec.Prefix != prefixCC {
 		return restorePlan{}
 	}
-	err := checkoutpin.CheckClaudeConfig(a.Getenv, rec.Dir, io.Discard)
+	var changed strings.Builder
+	err := checkoutpin.CheckClaudeConfig(a.Getenv, rec.Dir, &changed)
 	if err == nil {
 		return restorePlan{}
 	}
 	var refusal *checkoutpin.RefusalError
 	if !errors.As(err, &refusal) {
-		return restorePlan{why: whyClaudeConfigUnapproved, sentence: "whether the CLAUDE.md files, hook settings and MCP list of " + rec.Dir +
-			" are approved for host claude could not be told: " + err.Error() + keptAt(file)}
+		return restorePlan{why: whyClaudeConfigUnapproved, sentence: "whether the files host claude runs and loads from " + rec.Dir +
+			" are approved could not be told: " + err.Error() + keptAt(file)}
 	}
 	return restorePlan{why: whyClaudeConfigUnapproved, sentence: "host cc starts claude in " + rec.Dir +
-		" only on the CLAUDE.md files, hook settings and MCP list a person approved, and they changed since (or were never approved), so a restore would stop at that refusal. If the change is yours, approve it at a terminal: " +
+		" only on the files it runs and loads that you approved, and they changed since (or were never approved), so a restore would stop at that refusal.\n" +
+		strings.TrimSuffix(changed.String(), "\n") + "\nTo see what changed and approve it after a look, run at a terminal: " +
 		checkoutpin.ApproveVerb(checkoutpin.KindClaude, rec.Dir) + "; the next restore then starts it" + keptAt(file)}
 }
 

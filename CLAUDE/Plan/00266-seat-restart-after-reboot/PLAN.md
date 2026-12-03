@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.540, container 2.84.540, merged with F44 673a26fdb; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8 and one under B.4 (issue 444); Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.540, container 2.84.540, merged with F44 673a26fdb; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8, one under B.4 (issue 444) and one under A.7 (v1's agent-bus-claude); Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -81,17 +81,43 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   `project_claude_start_unpinned` ([GoProjectRules.md](../../GoProjectRules.md#project_claude_start_unpinned));
   takes effect with the queued `play-claude-yolo.yml` run. Its review's fixes (B1, B2, S1-S3)
   are in; reports in [subagent-reports/](subagent-reports/261203-review-a7-correctness.md).
-- [ ] ⬜ **Owner question (A.7's residuals, same class, outside the decision's list):** the hook
-  programs a setting names when they live in the checkout (every hook of this repository runs
-  `.claude/hooks/<event>` and the hooks daemon's code in the checkout, so the pin does not yet
-  stop a container's hook change here); `.claude/rules/`, `.claude/agents|commands|skills/` and
-  CLAUDE.md files in subdirectories, which claude loads later; the pingbus and teamchat status
-  lines, which re-read the project's `statusLine` command at every draw and run it; claude's own
-  re-reading of a settings file changed while it runs (and the check-to-load race, which no pin
-  closes); imports of a CLAUDE.md above the checkout, and an absolute import naming the checkout
-  through a link, which are not followed; `wsi-claude-process`, which starts `claude -p` from
-  bash on the host; and whether a `cc --teams` seat's restore should refuse until approved (it
-  does now).
+- [x] ✅ **Task A.7, extended** (the owner's decision of 3 Dec, question Q10, verbatim: "1 is
+  fine - though we do need to make sure we have a clear and human friendly escape hatch here";
+  journal 2026-12-03): the approval also covers the programs the settings run from inside the
+  checkout (hooks, the status line, MCP servers: A7), everything under `.claude/hooks|rules| agents|commands|skills/` and every CLAUDE.md in a sub-folder (A8), and `wsi-claude-process`
+  starts claude through cc-claude, in its own folder. **The escape hatch** (A6): a refusal lists
+  the changed files in words, each with what it is, and the one command,
+  `ccy-teams approve claude-config <checkout>`; the approval lists them, shows the changed lines
+  when asked, then asks `[y/N]` and records only a yes. **No one-off "start anyway"**, judged
+  unsafe: it runs exactly the unread files an approval would, with nothing recorded, so it is
+  the approval minus the record and the look; a flag on `cc` would be replayed by restore
+  (A.5's allowlist would have to know it), and a variable would outlive the one start it was
+  meant for. **Built:** `checkoutpin` A6-A8, the semgrep rule `host-claude-unpinned`
+  ([QA.md](../../QA.md#host-claude-unpinned), red on `wsi-claude-process:144`), ccy 3.124.600.
+  Every checkout is asked about once more after the deploy (the digest covers more).
+- **A.7's known limits** (settled by the seat, journal 2026-12-03): (a) the hooks daemon each
+  hook runs (`.claude/hooks-daemon/`: `init.sh`, the relay binary and venv under `untracked/`)
+  is not pinned, issue #508. Measured: some 20,000 files and 350 MB, 0.8 s more per check
+  (warm) and the approval's kept content would grow by the same 350 MB; git object ids are not
+  sound (the index sits in the same writable checkout, and host git there runs its config); and
+  the hooks reach the daemon through sockets under `untracked/` that a container can answer, so
+  no file pin closes it. (b) The pin is judged at the start only: a covered file changed while
+  claude runs (claude and both status lines read again) is not caught, nor is a CLAUDE.md in a
+  nested checkout, nor imports above the checkout or through a link, issue #507.
+- [x] ✅ **Owner question Q11, decided** (3 Dec, option 1; verbatim answer in journal
+  2026-12-03): a `cc --teams` seat's restore refuses until its checkout's changed files are
+  approved, listing them in words with the approve command (a46c743ed). The branch review's fixes (reports
+  `subagent-reports/261203-w266pin2-*`): the import bound counts imports only, a program's bare
+  argument (`bash stop.sh`, an MCP server's `server.js`) is covered, `$CLAUDE_PROJECT_DIR` is read
+  as the checkout's own folder (a space in its path no longer splits it), a refusal with no file
+  listed says why, `run.bash`'s log sanitiser starts claude through cc-claude (the semgrep rule's
+  scope now holds `run.bash` and more wrapper forms), and the speech-to-text test can no longer
+  reach a host's real cc-claude.
+- [ ] ⬜ **Owner question (A.7, Defence Before Fix):** `files/opt/claude-yolo/optional/agent-bus/agent-bus-claude:99`,
+  v1's member-kit launcher, starts claude with no approval check; the rule `host-claude-unpinned`
+  leaves `files/opt/` out of scope. Routing it through cc-claude would break the LXC and VM
+  members it runs in, which have no `/var/local/claude-code/`. (1) leave it until Plan 00282
+  removes v1 (the seat's recommendation), or (2) fix it now and bring `files/opt/` into scope.
 - [x] ✅ **Review 5, owner question 1** (#471; the owner chose 1a): `project_git_unhardened`
   tells `rev-parse --git-dir` (a query) from git's own `--git-dir` (a repository choice), with
   red and green fixtures, and the prompt's git answers `--git-dir` and `--git-common-dir` from

@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.592"  # Container 2.84.592: Plan 00267 Task 8.1 (one /messages read loop, its page cap a typed error) with F44 3.124.580 in one image; see docs/ccy-changelog.md
+CCY_VERSION="3.124.630"  # Container 2.84.592: F44 3.124.603 (Plan 00266 Task A.7) with Plan 00267 Task 8.1 (one /messages read loop, its page cap a typed error); see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the

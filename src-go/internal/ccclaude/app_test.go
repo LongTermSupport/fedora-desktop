@@ -217,7 +217,7 @@ func TestAFirstSeparatorWithoutClaudeGoesToClaudeUnchanged(t *testing.T) {
 
 // C8: claude starts only when the files it loads from the checkout are as a person approved
 // them (Plan 00266 Task A.7): a changed settings file is refused before any exec, with what
-// changed and the one command that approves it.
+// changed (the files, in words) and the one command that shows the change and approves it.
 func TestUnapprovedSettingsAreRefused(t *testing.T) {
 	w := newWorld(t)
 	if err := os.MkdirAll(filepath.Join(w.dir, ".claude"), 0o700); err != nil {
@@ -232,7 +232,7 @@ func TestUnapprovedSettingsAreRefused(t *testing.T) {
 	if n := len(w.fake.Execs()); n != 0 {
 		t.Fatalf("claude was exec'd %d times", n)
 	}
-	for _, want := range []string{"cc-claude: claude not started", "ccy-teams approve claude-config " + w.dir, `+    1  {"hooks": 1}`} {
+	for _, want := range []string{"cc-claude: claude not started", "ccy-teams approve claude-config " + w.dir, "none approved yet", "1 × settings: hooks, permissions, status line"} {
 		if !strings.Contains(w.stderr.String(), want) {
 			t.Errorf("stderr lacks %q: %s", want, w.stderr.String())
 		}

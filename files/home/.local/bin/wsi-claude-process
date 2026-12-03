@@ -30,8 +30,9 @@ TOKEN_CHOOSER="$(dirname "$(readlink -f "$0")")/wsi-claude-token"
 # The whole run, choosing the token included, stays below the callers' own limits
 # (180 s), so this script reports a timeout itself; claude gets what is left of it. The
 # start is in microseconds: bash's SECONDS counts whole seconds of the clock, so a run
-# that crossed a second boundary in 0.01 s counted as 1 s and a 1 s limit left nothing
-CLAUDE_TIMEOUT_SECONDS="${WSI_CLAUDE_TIMEOUT_SECONDS-170}" STARTED_US=${EPOCHREALTIME/[.,]/}
+# that crossed a second boundary in 0.01 s counted as 1 s and a 1 s limit left nothing.
+# CC_CLAUDE is cc-claude by its full path, never found on PATH (play-claude-yolo.yml).
+CLAUDE_TIMEOUT_SECONDS="${WSI_CLAUDE_TIMEOUT_SECONDS-170}" STARTED_US=${EPOCHREALTIME/[.,]/} CC_CLAUDE="${WSI_CC_CLAUDE_DIR:-/var/local/claude-code}/cc-claude"
 DEBUG_MODE=false
 CLAUDE_MODEL="sonnet"
 STYLE="corporate"
@@ -87,7 +88,7 @@ if ! [[ "$CLAUDE_TIMEOUT_SECONDS" =~ ^([1-9][0-9]?|1[0-6][0-9]|170)$ ]]; then
     error_exit "WSI_CLAUDE_TIMEOUT_SECONDS must be a whole number of seconds from 1 to 170, not '$CLAUDE_TIMEOUT_SECONDS'"
 fi
 [[ -n "$TRANSCRIPTION" ]] || error_exit "No transcription text provided"
-command -v claude &>/dev/null || error_exit "Claude post-processing needs the claude command on the desktop, which only the developer install has (play-claude-yolo.yml; ccc runs Claude in its container only); plain dictation (Insert) works without it"
+[[ -x "$CC_CLAUDE" ]] || error_exit "Claude post-processing needs claude and cc-claude on the desktop, which only the developer install has (play-claude-yolo.yml; ccc runs Claude in its container only); plain dictation (Insert) works without it"
 
 # claude's stderr, and before it the chooser's, are kept apart: a failed run's reason
 # (e.g. "Not logged in") is what the caller must show.
@@ -140,8 +141,10 @@ if (( CLAUDE_BUDGET < 1 )); then
 fi
 log "Calling claude with model=$CLAUDE_MODEL as the $ACCOUNT, within ${CLAUDE_BUDGET} s (prompt ${#FULL_PROMPT} chars, from a ${#PROMPT_TEMPLATE}-char template)"
 claude_rc=0
-RESULT=$(printf '%s\n' "$FULL_PROMPT" |
-    timeout "$CLAUDE_BUDGET" claude -p --model "$CLAUDE_MODEL" 2>"$CLAUDE_ERR") || claude_rc=$?
+# claude starts behind cc-claude's check of what it loads from its folder (Plan 00266 Task
+# A.7), in CONFIG_DIR, so no checkout's hooks or CLAUDE.md files are loaded
+RESULT=$(printf '%s\n' "$FULL_PROMPT" | timeout "$CLAUDE_BUDGET" env -C "$CONFIG_DIR" \
+    "$CC_CLAUDE" -p --model "$CLAUDE_MODEL" 2>"$CLAUDE_ERR") || claude_rc=$?
 if [[ "$claude_rc" -ne 0 ]]; then
     reason=$(tr '\n' ' ' <"$CLAUDE_ERR")
     [[ -n "$reason" ]] || reason="$RESULT"
