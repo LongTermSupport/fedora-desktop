@@ -201,9 +201,36 @@ Each defect goes by Defence Before Fix.
     call sites in `internal/conversation` no longer fold that error into "no transcript" (the QA
     review's blocking finding; `transcript.ErrAbsent`, `fsx.Absent`). For the owner (journal of
     the sweep): `vmtest`'s `readable`, a yes-or-no with about 20 callers, satisfies the rule in
-    form only and may be a false alarm; the `err == nil` form the rule does not see
-    (`isRegular` and `isDir` in `ftpcamera/sort.go`, `isDir` in `vmtest/lab.go`); two stats only a
-    race reaches have no test; no rule yet covers "a caller folds a distinct error into one".
+    form only and may be a false alarm; two stats only a race reaches have no test. The two
+    follow-up classes are the next item.
+  - [x] ✅ Defence Before Fix follow-ups of that sweep, on `ci/266-stat-sweep-2` (ccy 3.124.591,
+    container 2.84.591; DBF report `subagent-reports/261203-dbf-report.md`). **Class 1**: the
+    rule now also flags a stat whose error is only compared with `err == nil` (the shape of
+    `isRegular` and `isDir` in `ftpcamera/sort.go` and `vmtest/lab.go`); red first, then 61
+    findings (56 in `src-go`, 5 in `src-go/qa`) plus one under the `tuwunel` build tag, all fixed
+    test first in five groups (`261203-stat2-group-A.md` to `-E.md`); bool helpers now return the
+    failure, `ccyenv.InContainerAt` returns `(bool, error)` and `ccyenv.InContainer` refuses (is
+    true) when `/workspace` cannot be looked at, `term.FileIsTerminal` asks the terminal when
+    `/dev/null` cannot be looked at. **Class 2**, "a caller folds a distinct error into one"
+    (the shape that kept `transcript.For`'s defect alive in `conversation`): rule
+    `project_error_folded_to_absence` (an `if err != nil` whose body says a thing is absent while
+    it never examines the error), red on its fixtures (the originating shape) and on the history
+    (`5f561ee8c^`: four findings, the sites named above), 54 findings in the first sweep: 46 fixed
+    in the code test first in four groups (`261203-fold-F1.md`, `-F2.md`, `-f3.md`,
+    `-group-F4.md`), six that were the rule's own gaps (a generic `errors.AsType` call, a usage
+    text counted as a claim) fixed in the rule with a fixture each, and two left, the pair in
+    `keeper/seats.go`. The rule is defined and tested but
+    **not registered in `All()`**: `keeper/seats.go:234` publishes the report code `missing` for
+    any failure to watch the desired directory, which `membership_test.go` pins as the contract
+    of B 2.10, so a new code is the owner's decision (below). What no analyzer can express about
+    the class: a branch with no absence word (a silent `return false`), a message built by a
+    function, an error examined only to pick another type while the rest still folds (`reread`).
+  - [ ] ⬜ Owner decisions from those follow-ups: (1) register `project_error_folded_to_absence`
+    (add it to `All()`, 86 rules) once `keeper/seats.go:234` and `:254` publish a refusal code
+    that is not `missing` for an unreadable or unwatchable desired file (proposal: `unreadable`
+    in `state.desiredCodes` and `wire.desiredOf`, a contract change; an older reader refuses it);
+    (2) `vmtest`'s `readable` (above); (3) the stats through a function value (`qa/docs/links.go`
+    `g.env.Lstat`, `nvidiastatus`' `env.Stat`) are outside what the analyzer can see.
   - [x] ✅ Merged with Plan 00265's issue 444 (F44 6bbab2fb8, ccy 3.124.518, container
     2.84.518), which built the same record: one record (`"launcher":"cc"` plus the directory cc
     ran in; a `"kind":"cc"` record is still read), one writer, one reader (`ForSeatsIn`).
