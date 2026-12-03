@@ -29,9 +29,15 @@ func (e *UnknownPrefixError) Error() string {
 // the launcher= path the record holds. A record is a file any process of the user can write,
 // so a recorded path would be a program the next boot runs unasked (Plan 00266 Task A.4).
 func Launcher(getenv func(string) string, rec Record) (string, error) {
-	path, ok := launchers[rec.Prefix]
+	return LauncherOf(getenv, rec.Prefix)
+}
+
+// LauncherOf is the installed launcher of prefix (ccy or cc), from the same table: the program a
+// command starts a seat by, since ccy and cc are shell aliases a lookup on PATH does not find.
+func LauncherOf(getenv func(string) string, prefix string) (string, error) {
+	path, ok := launchers[prefix]
 	if !ok {
-		return "", &UnknownPrefixError{Prefix: rec.Prefix}
+		return "", &UnknownPrefixError{Prefix: prefix}
 	}
 	dir := getenv(LauncherDirEnv)
 	if dir == "" {
@@ -40,5 +46,5 @@ func Launcher(getenv func(string) string, rec Record) (string, error) {
 	if !filepath.IsAbs(dir) {
 		return "", fmt.Errorf("%s is '%s', not an absolute directory", LauncherDirEnv, dir)
 	}
-	return filepath.Join(dir, rec.Prefix), nil
+	return filepath.Join(dir, prefix), nil
 }

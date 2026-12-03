@@ -1346,6 +1346,11 @@ are not given the limits.
 
 **Running sessions** keep the cgroup and limits they started with until relaunched; `podman update` cannot move a running container into the slice.
 
+The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is
+tested against it). The rules that hold every ccy run to the whole set:
+[ccy-container-default-pids-limit](../CLAUDE/QA.md#ccy-container-default-pids-limit) (bash) and
+[project_container_pids_limit](../CLAUDE/GoProjectRules.md#project_container_pids_limit) (Go).
+
 **Team seats resume their conversation.** A plain `ccy --teams <team>` finds this checkout's
 seat by itself and resumes the conversation it recorded (`.claude/ccy/seat-conversations/`,
 written by the launch and at the session's end; `ccy-teams seats conversation <team>` prints
@@ -1367,11 +1372,6 @@ newest first, in words, and resumes the one you pick with its own launcher (`ccy
 its recorded conversation. A seat a session holds is not started again: it shows its re-attach,
 or its restore when the session is not running. It is the way back to a host `cc` seat after a
 reboot, which `ccy-sessions restore` does not start.
-
-The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is
-tested against it). The rules that hold every ccy run to the whole set:
-[ccy-container-default-pids-limit](../CLAUDE/QA.md#ccy-container-default-pids-limit) (bash) and
-[project_container_pids_limit](../CLAUDE/GoProjectRules.md#project_container_pids_limit) (Go).
 
 To see a session's use against its limits, from the host:
 

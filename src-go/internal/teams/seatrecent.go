@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -38,13 +38,18 @@ type SeatRecent struct {
 	Teams func() ([]string, error)
 	// Pool is this checkout's pool seats of team of kind with their holders (system.Cmd.PoolState).
 	Pool func(team, kind string) ([]seatchoice.Seat, error)
-	// LastRan is when seat of team last ran in checkout and its first prompt (conversation.SeatRan).
-	LastRan     func(checkout, team, seat string) (int64, string, error)
+	// LastRan is what seat of team ran in checkout (conversation.SeatRan): when, its first prompt,
+	// and the launcher its record names.
+	LastRan     func(checkout, team, seat string) (conversation.Ran, error)
 	NowMS       func() int64
 	BootMS      func() (int64, error)
 	Interactive func() bool
 	Choose      func(context.Context, ui.Heading, ui.PickSpec) (ui.Picked, error)
-	Exec        execx.Execer
+	// Launcher is the installed launcher of a prefix (ccy, cc), as the restore starts it
+	// (registry.Launcher): ccy and cc are shell aliases, never programs on PATH.
+	Launcher func(prefix string) (string, error)
+	// Exec replaces the process with the launcher at path, argv[0] its name, started in dir.
+	Exec func(path string, argv []string, dir string) error
 }
 
 // ranSeat is one seat that last ran here, with its team and kind.
@@ -120,21 +125,39 @@ func (c *SeatRecent) ranHere(checkout string) ([]ranSeat, error) {
 	var out []ranSeat
 	for _, team := range teams {
 		for _, kind := range []string{seatchoice.KindPodman, seatchoice.KindHost} {
-			pool, err := c.Pool(team, kind)
+			ran, err := c.ranOfKind(checkout, team, kind)
 			if err != nil {
-				return nil, fmt.Errorf("the %s seats of %s: %w", kind, team, err)
+				return nil, err
 			}
-			for _, s := range seatchoice.Order(pool) {
-				if s.LastRanMS, s.Prompt, err = c.LastRan(checkout, team, s.Name); err != nil {
-					return nil, fmt.Errorf("when the seats of %s last ran here: %w", team, err)
-				}
-				if s.Used() {
-					out = append(out, ranSeat{Seat: s, team: team, kind: kind})
-				}
-			}
+			out = append(out, ran...)
 		}
 	}
 	slices.SortStableFunc(out, func(a, b ranSeat) int { return cmp.Compare(b.LastRanMS, a.LastRanMS) })
+	return out, nil
+}
+
+// ranOfKind is team's pool seats of kind in checkout that last ran here, in seat order.
+func (c *SeatRecent) ranOfKind(checkout, team, kind string) ([]ranSeat, error) {
+	pool, err := c.Pool(team, kind)
+	if err != nil {
+		return nil, fmt.Errorf("the %s seats of %s: %w", kind, team, err)
+	}
+	var out []ranSeat
+	for _, s := range seatchoice.Order(pool) {
+		ran, err := c.LastRan(checkout, team, s.Name)
+		if err != nil {
+			return nil, fmt.Errorf("when the seats of %s last ran here: %w", team, err)
+		}
+		// The seat record is keyed by team and seat alone: another launcher's conversation is
+		// not this kind's seat's to resume.
+		if ran.Launcher != seatchoice.Launcher(kind) {
+			continue
+		}
+		s.LastRanMS, s.Prompt = ran.MS, ran.Prompt
+		if s.Used() {
+			out = append(out, ranSeat{Seat: s, team: team, kind: kind})
+		}
+	}
 	return out, nil
 }
 
@@ -148,17 +171,16 @@ func (c *SeatRecent) resume(s ranSeat, checkout, shown string, nowMS, bootMS int
 		return c.say(term.ExitBusy, msg)
 	}
 	launcher := seatchoice.Launcher(s.kind)
+	path, err := c.Launcher(launcher)
+	if err != nil {
+		return c.say(term.ExitFailure, recentPrefix+"the "+launcher+" launcher: "+err.Error())
+	}
 	if code := c.say(term.ExitOK, "Resuming "+seatchoice.InWords(s.Seat, s.team)+" with "+launcher+" in "+shown+
 		": it goes on with its recorded conversation."); code != term.ExitOK {
 		return code
 	}
-	// A successful exec does not return; only a recording Execer returns nil.
-	args := []string{"--teams", s.Name + "@" + s.team}
-	cmd := execx.Cmd{Name: "ccy", Args: args, Dir: checkout}
-	if s.kind == seatchoice.KindHost {
-		cmd = execx.Cmd{Name: "cc", Args: args, Dir: checkout}
-	}
-	err := c.Exec.Exec(cmd)
+	// A successful exec does not return; only a test's Exec returns nil.
+	err = c.Exec(path, []string{launcher, "--teams", s.Name + "@" + s.team}, checkout)
 	if err == nil {
 		return term.ExitOK
 	}

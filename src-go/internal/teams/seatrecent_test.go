@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -34,7 +36,8 @@ var errPickLater = errors.New("only the rows are read")
 type recentRig struct {
 	c           *SeatRecent
 	out, errOut bytes.Buffer
-	exec        *execx.Fake
+	execs       []recentExec
+	execErr     error
 	specs       []ui.PickSpec
 	heads       []ui.Heading
 	pickTag     string
@@ -47,14 +50,25 @@ type recentRig struct {
 	pool        map[string][]seatchoice.Seat
 	lastRan     map[string]int64
 	prompts     map[string]string
+	// launchedBy is the launcher each seat's record names (ccy, cc).
+	launchedBy map[string]string
 }
+
+// recentExec is one launcher the command replaced itself with.
+type recentExec struct {
+	path, dir string
+	argv      []string
+}
+
+// recentLaunchers is where the rig's launchers are installed.
+const recentLaunchers = "/opt/launchers/"
 
 func recentSeat(name, kind, role string) seatchoice.Seat {
 	return seatchoice.Seat{Name: name, Handle: "proj." + name + "+local." + kind, Role: role}
 }
 
 func newRecentRig() *recentRig {
-	r := &recentRig{exec: &execx.Fake{}, interactive: true}
+	r := &recentRig{interactive: true}
 	liveHeld := recentSeat("1", seatchoice.KindPodman, "worker")
 	liveHeld.HeldBy, liveHeld.HeldSinceMS, liveHeld.Live = "proj-beta-1", recentBootMS+minuteMS, true
 	stopped := recentSeat("2", seatchoice.KindPodman, "coordinator")
@@ -69,6 +83,7 @@ func newRecentRig() *recentRig {
 		"beta/1": recentNowMS - 1440*minuteMS, "beta/2": recentNowMS - 3*1440*minuteMS,
 	}
 	r.prompts = map[string]string{"alpha/1": "fix the build"}
+	r.launchedBy = map[string]string{"alpha/1": "ccy", "alpha/3": "cc", "beta/1": "ccy", "beta/2": "ccy"}
 	r.c = &SeatRecent{
 		Stdout: &r.out, Stderr: &r.errOut,
 		Checkout: func(context.Context) (string, error) { return recentTop, r.checkoutErr },
@@ -77,12 +92,16 @@ func newRecentRig() *recentRig {
 		Pool: func(team, kind string) ([]seatchoice.Seat, error) {
 			return slices.Clone(r.pool[team+"/"+kind]), r.poolErr
 		},
-		LastRan: func(checkout, team, seat string) (int64, string, error) {
+		LastRan: func(checkout, team, seat string) (conversation.Ran, error) {
 			if checkout != recentTop {
-				return 0, "", errors.New("asked of another checkout: " + checkout)
+				return conversation.Ran{}, errors.New("asked of another checkout: " + checkout)
 			}
-			return r.lastRan[team+"/"+seat], r.prompts[team+"/"+seat], r.lastRanErr
+			ref := team + "/" + seat
+			return conversation.Ran{
+				Recorded: r.launchedBy[ref] != "", MS: r.lastRan[ref], Prompt: r.prompts[ref], Launcher: r.launchedBy[ref],
+			}, r.lastRanErr
 		},
+		Launcher:    func(prefix string) (string, error) { return recentLaunchers + prefix, nil },
 		NowMS:       func() int64 { return recentNowMS },
 		BootMS:      func() (int64, error) { return recentBootMS, r.bootErr },
 		Interactive: func() bool { return r.interactive },
@@ -97,7 +116,10 @@ func newRecentRig() *recentRig {
 			}
 			return ui.Picked{Row: spec.Rows[i], Tag: r.pickTag}, nil
 		},
-		Exec: r.exec,
+		Exec: func(path string, argv []string, dir string) error {
+			r.execs = append(r.execs, recentExec{path: path, argv: argv, dir: dir})
+			return r.execErr
+		},
 	}
 	return r
 }
@@ -162,8 +184,8 @@ func TestSeatsRecentListsTheSeatsThatRanHereNewestFirst(t *testing.T) {
 	if got := strings.Join(r.heads[0].Crumbs, " "); !strings.Contains(got, "Recent seats") {
 		t.Fatalf("heading crumbs %q name no screen", got)
 	}
-	if len(r.exec.Execs()) != 0 {
-		t.Fatalf("leaving the list started %v", r.exec.Execs())
+	if len(r.execs) != 0 {
+		t.Fatalf("leaving the list started %v", r.execs)
 	}
 	r.noSeatToType(t)
 }
@@ -180,13 +202,13 @@ func TestSeatsRecentResumesAChosenSeatWithItsOwnLauncher(t *testing.T) {
 		if code := r.c.Run(context.Background(), nil); code != term.ExitOK {
 			t.Fatalf("%s: exit %d: %s", tc.words, code, r.errOut.String())
 		}
-		execs := r.exec.Execs()
+		execs := r.execs
 		if len(execs) != 1 {
 			t.Fatalf("%s: execs %v", tc.words, execs)
 		}
 		got := execs[0]
-		if got.Name != tc.launcher || !slices.Equal(got.Args, []string{"--teams", tc.ref}) || got.Dir != recentTop {
-			t.Fatalf("%s: exec %s %q in %q", tc.words, got.Name, got.Args, got.Dir)
+		if got.path != recentLaunchers+tc.launcher || !slices.Equal(got.argv, []string{tc.launcher, "--teams", tc.ref}) || got.dir != recentTop {
+			t.Fatalf("%s: exec %s %q in %q", tc.words, got.path, got.argv, got.dir)
 		}
 		if !strings.Contains(r.errOut.String(), "Resuming ") || !strings.Contains(r.errOut.String(), tc.words+" with "+tc.launcher+" in ~/projects/proj") {
 			t.Fatalf("%s: stderr %q says not what is resumed", tc.words, r.errOut.String())
@@ -207,8 +229,8 @@ func TestSeatsRecentNeverResumesAHeldSeat(t *testing.T) {
 		if code := r.c.Run(context.Background(), nil); code != term.ExitBusy {
 			t.Fatalf("%s: exit %d, want %d (held): %s", tc.words, code, term.ExitBusy, r.errOut.String())
 		}
-		if len(r.exec.Execs()) != 0 {
-			t.Fatalf("%s: a held seat started %v", tc.words, r.exec.Execs())
+		if len(r.execs) != 0 {
+			t.Fatalf("%s: a held seat started %v", tc.words, r.execs)
 		}
 		if !strings.Contains(r.errOut.String(), tc.says) || strings.Contains(r.errOut.String(), tc.not) {
 			t.Fatalf("%s: stderr %q, want %q and not %q", tc.words, r.errOut.String(), tc.says, tc.not)
@@ -223,8 +245,8 @@ func TestSeatsRecentWithNothingRunHereSaysHowToStart(t *testing.T) {
 	if code := r.c.Run(context.Background(), nil); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, r.errOut.String())
 	}
-	if len(r.specs) != 0 || len(r.exec.Execs()) != 0 {
-		t.Fatalf("nothing to resume, yet pickers %d execs %v", len(r.specs), r.exec.Execs())
+	if len(r.specs) != 0 || len(r.execs) != 0 {
+		t.Fatalf("nothing to resume, yet pickers %d execs %v", len(r.specs), r.execs)
 	}
 	for _, want := range []string{"No seat has run in this checkout (~/projects/proj) yet", "ccy --teams <team>", "cc --teams <team>"} {
 		if !strings.Contains(r.errOut.String(), want) {
@@ -241,8 +263,8 @@ func TestSeatsRecentWithNoTerminalPrintsTheList(t *testing.T) {
 	if code := r.c.Run(context.Background(), nil); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, r.errOut.String())
 	}
-	if len(r.specs) != 0 || len(r.exec.Execs()) != 0 {
-		t.Fatalf("no terminal, yet pickers %d execs %v", len(r.specs), r.exec.Execs())
+	if len(r.specs) != 0 || len(r.execs) != 0 {
+		t.Fatalf("no terminal, yet pickers %d execs %v", len(r.specs), r.execs)
 	}
 	lines := strings.Split(strings.TrimSuffix(r.out.String(), "\n"), "\n")
 	if len(lines) != 4 || !strings.HasPrefix(lines[0], "A worker of alpha: last ran 10 minutes ago") {
@@ -266,8 +288,8 @@ func TestSeatsRecentFailuresStartNothing(t *testing.T) {
 		r := newRecentRig()
 		spoil(r)
 		code := r.c.Run(context.Background(), nil)
-		if code != term.ExitFailure || len(r.exec.Execs()) != 0 {
-			t.Fatalf("%s: exit %d execs %v", name, code, r.exec.Execs())
+		if code != term.ExitFailure || len(r.execs) != 0 {
+			t.Fatalf("%s: exit %d execs %v", name, code, r.execs)
 		}
 		if name != "picker" && !strings.Contains(r.errOut.String(), errRecent.Error()) {
 			t.Fatalf("%s: stderr %q does not say why", name, r.errOut.String())
@@ -278,12 +300,42 @@ func TestSeatsRecentFailuresStartNothing(t *testing.T) {
 func TestSeatsRecentALaunchThatCannotStartIsAFailure(t *testing.T) {
 	r := newRecentRig()
 	r.choosing(t, "coordinator of alpha")
-	r.exec.ExecError(&execx.NotInstalledError{Name: "ccy"})
+	r.execErr = errRecent
 	if code := r.c.Run(context.Background(), nil); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
-	if !strings.Contains(r.errOut.String(), "ccy is not installed") {
+	if !strings.Contains(r.errOut.String(), "ccy could not be started: "+errRecent.Error()) {
 		t.Fatalf("stderr %q", r.errOut.String())
+	}
+}
+
+// A launcher the table cannot name starts nothing and says why.
+func TestSeatsRecentALauncherNotFoundIsAFailure(t *testing.T) {
+	r := newRecentRig()
+	r.choosing(t, "worker of alpha")
+	r.c.Launcher = func(string) (string, error) { return "", errRecent }
+	if code := r.c.Run(context.Background(), nil); code != term.ExitFailure || len(r.execs) != 0 {
+		t.Fatalf("exit %d execs %v", code, r.execs)
+	}
+	if !strings.Contains(r.errOut.String(), errRecent.Error()) {
+		t.Fatalf("stderr %q", r.errOut.String())
+	}
+}
+
+// A seat is listed only when its record's launcher is its own kind's: a podman seat and a host
+// seat of one name share the seat record's key, and the other launcher's conversation is not
+// this seat's to resume (#448).
+func TestSeatsRecentListsASeatOnlyForItsOwnLaunchersRecord(t *testing.T) {
+	r := newRecentRig()
+	r.pool["alpha/"+seatchoice.KindPodman] = append(r.pool["alpha/"+seatchoice.KindPodman], recentSeat("3", seatchoice.KindPodman, "reviewer"))
+	r.pickErr = ui.ErrLeave
+	if code := r.c.Run(context.Background(), nil); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, r.errOut.String())
+	}
+	for _, row := range r.spec(t).Rows {
+		if strings.Contains(row, "reviewer") {
+			t.Fatalf("a podman seat was offered the cc seat's conversation: %q", row)
+		}
 	}
 }
 
@@ -302,8 +354,22 @@ func TestDispatchSeatsRecent(t *testing.T) {
 	h := newHarness(t)
 	r := h.app.SeatRecent
 	if r == nil || r.Checkout == nil || r.Teams == nil || r.Pool == nil || r.LastRan == nil || r.NowMS == nil ||
-		r.BootMS == nil || r.Interactive == nil || r.Choose == nil || r.Exec == nil {
+		r.BootMS == nil || r.Interactive == nil || r.Choose == nil || r.Exec == nil || r.Launcher == nil {
 		t.Fatalf("seats recent is not wired: %+v", r)
+	}
+	// ccy and cc are shell aliases: the launcher run is the installed one the restore runs.
+	for _, prefix := range []string{"ccy", "cc"} {
+		got, err := r.Launcher(prefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := registry.Launcher(h.app.Getenv, registry.Record{Prefix: prefix})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want || !filepath.IsAbs(got) {
+			t.Fatalf("the %s launcher is %q, want the installed %q", prefix, got, want)
+		}
 	}
 	r.Teams = func() ([]string, error) { return nil, nil }
 	r.Checkout = func(context.Context) (string, error) { return recentTop, nil }

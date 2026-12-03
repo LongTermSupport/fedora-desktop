@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.502 — container 2.84.493
+
+- `ccy-teams seats recent` lists the working directory's checkout's teamchat seats, ccy and cc,
+  that last ran there, newest first, in words, and resumes the one picked with its own installed
+  launcher, which goes on with its recorded conversation. A seat a session holds is not started
+  again: picking it names its re-attach, or its restore when the session is not running (75). It
+  is the way back to a host cc seat after a reboot; `ccy-sessions restore`'s refusal of one now
+  names it (Plan 00266 Task B.8). The image is unchanged.
+- The project rule `project_seam_commands` flags a program run by the bare name `ccy` or `cc`:
+  both are shell aliases, so PATH finds no `ccy` and finds the C compiler for `cc`.
+
 ## 3.124.496 — container 2.84.493
 
 The image is rebuilt: `internal/term`, which its commands build from, gains the shell word of a

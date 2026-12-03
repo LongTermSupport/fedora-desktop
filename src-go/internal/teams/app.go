@@ -267,7 +267,7 @@ func Wire(h *host.Host) *App {
 			Stdout: h.Payload, Stderr: h.Stderr, Getwd: os.Getwd, Adder: adder,
 		},
 		SeatModel:  newSeatModel(h),
-		SeatRecent: newSeatRecent(h, kit, sys, chosen.Teamchat.LastRan),
+		SeatRecent: newSeatRecent(h, kit, sys),
 		Interrupted: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return signal.NotifyContext(ctx, os.Interrupt)
 		},
@@ -275,9 +275,9 @@ func Wire(h *host.Host) *App {
 }
 
 // newSeatRecent is `ccy-teams seats recent` over h: the working directory's checkout and pool,
-// when each seat last ran as the chooser reads it, the picker, and the launcher exec'd with the
-// terminal's mode put back (Echo.Execer).
-func newSeatRecent(h *host.Host, kit *flow.Kit, sys *system.Cmd, lastRan func(checkout, team, seat string) (int64, string, error)) *SeatRecent {
+// what each seat last ran (conversation.SeatRan, as the chooser reads it), the picker, and the
+// installed launcher (registry.LauncherOf) exec'd with the terminal's mode put back (host.Exec).
+func newSeatRecent(h *host.Host, kit *flow.Kit, sys *system.Cmd) *SeatRecent {
 	return &SeatRecent{
 		Stdout: h.Payload, Stderr: h.Stderr, Home: h.Home,
 		Checkout: func(ctx context.Context) (string, error) {
@@ -290,12 +290,16 @@ func newSeatRecent(h *host.Host, kit *flow.Kit, sys *system.Cmd, lastRan func(ch
 			}
 			return here.Top, nil
 		},
-		Teams: sys.PoolTeams, Pool: sys.PoolState, LastRan: lastRan,
+		Teams: sys.PoolTeams, Pool: sys.PoolState,
+		LastRan: func(checkout, team, seat string) (conversation.Ran, error) {
+			return conversation.SeatRan(checkout, membership.Seat{Team: team, Seat: seat}, conversation.Here(h.Getenv))
+		},
 		NowMS:       nowMS,
 		BootMS:      func() (int64, error) { return boottime.ReadMS(boottime.Kernel) },
 		Interactive: func() bool { return h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) },
 		Choose:      kit.Choose,
-		Exec:        h.Echo.Execer(h.Execer),
+		Launcher:    func(prefix string) (string, error) { return registry.LauncherOf(h.Getenv, prefix) },
+		Exec:        h.Exec,
 	}
 }
 

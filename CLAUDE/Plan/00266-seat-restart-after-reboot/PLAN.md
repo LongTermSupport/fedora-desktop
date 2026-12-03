@@ -237,6 +237,14 @@ Each defect goes by Defence Before Fix.
   restore of a session not running, S11) and exits 75. Nothing printed names a seat to type
   (`project_seat_number_text`); with no terminal the list goes to stdout and nothing starts. The
   restore's refusal of a host seat now names `ccy-teams seats recent` as its way on.
+  Review fix (reports `261203-correctness-review-phase-b-8.md`, `261203-qa-review-phase-b-8.md`):
+  the launcher is the installed one (`registry.LauncherOf`), since `ccy` and `cc` are shell
+  aliases; `project_seam_commands` now flags a bare `ccy` or `cc`. A seat is listed only for its
+  own launcher's record, and a host seat with nothing to resume gets the gone-transcript way on.
+
+  - [ ] ⬜ **Owner question** (from the QA review): the `transcript.For` stat-error sweep above was
+    deferred by the coordinator's decision; leaving a known instance is the owner's call under
+    Defence Before Fix. Raised with the coordinator.
 
 ### Phase C: LXC containers and member sessions
 

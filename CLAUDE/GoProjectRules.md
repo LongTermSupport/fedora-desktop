@@ -153,6 +153,11 @@ assignment to `.Name`; test files are exempt, a test spells out the argv it expe
   has a row in `dynamicNames` (package, function or `Type.method`, reason). A dynamic `Name` is
   not judged against the owner table; each row's reason says what it can be.
 - The program is judged by its base name: `/usr/bin/gum` and `./bin/tmux` are `gum` and `tmux`.
+- A bare `ccy` or `cc` (the `aliasOnly` set), as `Name` or behind a wrapper, is a finding: both
+  are shell aliases of the installed launchers, so a lookup on PATH finds no `ccy` and finds the C
+  compiler for `cc`. The installed launcher's path is run instead (`registry.LauncherOf`, the
+  table a restore starts sessions by); a path such as `/var/local/claude-code/cc` is not flagged.
+  Found by Plan 00266 Task B.8's review: `ccy-teams seats recent` ran `ccy` by name.
 - A wrapper is seen through to the program it runs: `env [-u X] [VAR=val] prog`,
   `sudo [-flags] prog`, `timeout [-s S] DURATION prog`, `nice [-n N] prog`, `setsid prog`,
   `nohup prog` and `systemd-run [options] -- prog`, nested. The wrapper's argv must be a literal,
