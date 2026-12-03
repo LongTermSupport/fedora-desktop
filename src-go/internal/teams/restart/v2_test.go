@@ -254,3 +254,34 @@ func TestAV2SessionHoldingSeveralSeatsReportsThemAll(t *testing.T) {
 	}
 	w.errHas(t, "; seats proj.9+local.podman@ops, proj.8+local.podman@ops held")
 }
+
+// Plan 00266 Task A.4 holds for a v2 session too: it is started by the fixed table's launcher for
+// its record's prefix, never by the launcher= path its record holds.
+func TestAV2SessionIsStartedByTheTablesLauncherNotItsRecordedPath(t *testing.T) {
+	w := newV2World(t)
+	teamtest.MustWrite(t, filepath.Join(w.Root, "home/.local/state/ccy/sessions", v2Session),
+		"ccy-session-record 1\nname="+v2Session+"\ndir="+w.Checkout()+"\nlauncher=/tmp/planted\nprefix=ccy\nrestore=yes\n"+
+			"arg=--teams\narg=9@ops\n")
+	if got := w.run(teamtest.V2Team, "--yes"); got != term.ExitOK {
+		t.Fatalf("exit %d\n%s", got, w.ErrOut.String())
+	}
+	want := "env CCY_SESSION_RESTORE=1 /x/ccy --teams 9@ops --supervise --resume " + conversationOf(v2Session)
+	if !slices.Equal(w.started, []string{want}) {
+		t.Fatalf("started %q, want %q", w.started, want)
+	}
+}
+
+// A v2 session whose record holds a word no launch records is left running, not closed.
+func TestAV2SessionWithARefusedWordIsNotClosed(t *testing.T) {
+	w := newV2World(t)
+	teamtest.MustWrite(t, filepath.Join(w.Root, "home/.local/state/ccy/sessions", v2Session),
+		"ccy-session-record 1\nname="+v2Session+"\ndir="+w.Checkout()+"\nlauncher=/x/ccy\nprefix=ccy\nrestore=yes\n"+
+			"arg=--teams\narg=9@ops\narg=--remove-network\n")
+	if got := w.run(teamtest.V2Team, "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d\n%s", got, w.ErrOut.String())
+	}
+	if len(w.closer.closed) != 0 || len(w.started) != 0 {
+		t.Fatalf("closed %+v started %q", w.closer.closed, w.started)
+	}
+	w.errHas(t, "its recorded arguments hold '--remove-network'")
+}

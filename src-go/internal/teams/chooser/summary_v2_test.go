@@ -31,7 +31,7 @@ func (s *v2SummaryRig) summary(args ...string) term.ExitCode {
 	return s.c.Summary(context.Background(), args)
 }
 
-const v2Row = "Change team " + v2Team + " (seat 2, role unknown)"
+const v2Row = "Change team " + v2Team + " (role unknown)"
 
 // A remembered seat of a teamchat team that is still this checkout's and free is no problem, is
 // not asked of agent-bus, and the launch goes ahead with it.

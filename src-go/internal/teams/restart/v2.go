@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
@@ -88,6 +89,17 @@ func (r *Restart) prepareV2(j *job) {
 		j.done(resultFailed, "its folder no longer exists: "+j.rec.Dir)
 		return
 	}
+	// The launcher is the fixed table's for the record's prefix, never the recorded path, and a
+	// record holding a word no launch records is not replayed: both settled before it is closed.
+	launcher, err := registry.Launcher(r.Getenv, j.rec)
+	if err == nil {
+		err = registry.ReplayRefusal(j.rec)
+	}
+	if err != nil {
+		j.done(resultFailed, err.Error()+"; it is not closed")
+		return
+	}
+	j.launcher = launcher
 	// How it resumes is settled before it is closed, as the v1 start settles it: one that could not
 	// be started again, or would start fresh, is left running.
 	start, err := conversation.StartPlan(j.rec, conversation.Here(r.Getenv))
