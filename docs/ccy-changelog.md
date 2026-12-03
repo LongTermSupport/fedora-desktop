@@ -17,6 +17,29 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.633 — container 2.84.613
+
+- The owner's directive, completed: the checkout-pin feature is removed entirely. Nothing a
+  launch reads from a checkout is approved any more, so nothing asks and nothing stops a launch
+  or a restore for want of an approval. `ccy-teams approve mounts|compose|last-launch`,
+  `ccy-teams internal checkout-pin compose|compose-files`, the `compose-unapproved` stop and
+  the Go package `internal/checkoutpin` are gone. Approvals already recorded under
+  `~/.local/state/ccy/approved/` are ignored; the directory can be deleted.
+- `.claude/ccy/mounts` is still validated before a container exists (`ccy-teams internal
+  project-mounts`, now `internal/projectmounts`): every line well formed, every source present,
+  none on the deny lists (including ccy's own state directory), and none a container could
+  write. A bad file still stops the launch with every finding listed; fix the file or set
+  `CCY_NO_PROJECT_MOUNTS=1`.
+- Compose runs `<command> up -d` on the checkout's own compose files again, with no private
+  copy.
+- The Quick Launch file `.claude/ccy/.last-launch.conf` is still read strictly by the Go front
+  (no code is run from it), with no approval check. `claude-yolo --read-launch-config` takes
+  only the checkout.
+- Reads of checkout files still go through an `os.Root` of the checkout (`internal/checkoutfile`),
+  so a link at a file's name is refused.
+- The QA rules `project_checkout_config_pin` and `project_pin_record_unconfirmed` are removed with the pin;
+  `project_checkout_path_seam` stays, pointing at `internal/checkoutfile`.
+
 ## 3.124.632 — container 2.84.613
 
 - The owner's directive: no approval may block a session start. The custom Dockerfile pin and

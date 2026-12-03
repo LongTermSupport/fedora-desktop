@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.632"  # Container 2.84.613: the custom Dockerfile and host cc's claude files are no longer pinned; see docs/ccy-changelog.md
+CCY_VERSION="3.124.633"  # Container 2.84.613: no checkout content is approved any more (mounts, compose, last launch); see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -543,17 +543,15 @@ PROJECT_NAME=$(get_project_name)
 # Function to load last launch configuration for current project
 # Returns 0 if valid config loaded, 1 if no config or invalid
 load_launch_config() {
-    local saved key value mode=attended
-    ccy_launch_unattended && mode=unattended
+    local saved key value
 
     # The Go front reads the file strictly (F16) and hands back KEY<TAB>value lines, never
-    # code to run; with nobody to ask, only choices ccy wrote or a person approved (a container
-    # can write the file). A file it refuses is said, with its cause, and kept: this launch asks
+    # code to run. A file it refuses is said, with its cause, and kept: this launch asks
     # again, and a headless one is refused for want of saved choices. What the file does not
     # set must not come from the environment, so the keys are cleared first. No file, or an
     # empty one, is nothing saved.
     unset SAVED_CONFIG_VERSION SAVED_CCY_VERSION SAVED_CCY_HASH LAST_TOKEN LAST_SSH_KEYS LAST_NETWORK LAST_TEAMS LAST_TEAM_ROLES LAST_LAUNCH_DATE
-    saved=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$PWD" "$mode") ||
+    saved=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$PWD") ||
         { echo "The saved launch configuration was not read (above); it is kept. Reconfiguring..." >&2; return 1; }
     [[ -n "$saved" ]] || return 1
     while IFS=$'\t' read -r key value && [[ -n "$key" ]]; do printf -v "$key" '%s' "$value"; done <<<"$saved"
@@ -2441,7 +2439,7 @@ DOCKER_MOUNTS=(
 read -ra _extra_mounts <<< "${CCY_EXTRA_MOUNTS:-}"
 DOCKER_MOUNTS+=("${_extra_mounts[@]}")
 
-# Tracked per-project binds from .claude/ccy/mounts, appended to DOCKER_MOUNTS once approved;
+# Tracked per-project binds from .claude/ccy/mounts, appended to DOCKER_MOUNTS once validated;
 # any problem aborts here, before a container exists (see load_project_mounts).
 load_project_mounts || exit 1
 

@@ -412,14 +412,14 @@ check_git_repo() {
 # ═══════════════════════════════════════════════════════════════════════════════
 #
 # Read on the HOST before the container exists, by `ccy-teams internal project-mounts`
-# (src-go/internal/checkoutpin): every line valid, every source there, and the file's content
-# the content a person approved with `ccy-teams approve mounts`, since the container can write
-# it. Any problem stops the launch (a restore's unattended stop) with every finding listed.
-# CCY_NO_PROJECT_MOUNTS=1 launches without them. Appends `-v src:dst:opt` to DOCKER_MOUNTS.
+# (src-go/internal/projectmounts): every line valid, every source there, none on a deny list
+# and none a container could write. Any problem stops the launch (a restore's unattended stop)
+# with every finding listed. CCY_NO_PROJECT_MOUNTS=1 launches without them. Appends
+# `-v src:dst:opt` to DOCKER_MOUNTS.
 load_project_mounts() {
     local out
     out=$(ccy-teams internal project-mounts) || {
-        if ccy_launch_unattended; then ccy_unattended_stop project-mounts "the project mounts were refused (see above): approve them with ccy-teams approve mounts $PWD"; fi
+        if ccy_launch_unattended; then ccy_unattended_stop project-mounts "the project mounts were refused (see above): fix .claude/ccy/mounts, or set CCY_NO_PROJECT_MOUNTS=1"; fi
         return 1
     }
     [ -z "$out" ] || mapfile -t -O "${#DOCKER_MOUNTS[@]}" DOCKER_MOUNTS <<<"$out"

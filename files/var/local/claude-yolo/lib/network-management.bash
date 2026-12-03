@@ -124,8 +124,7 @@ _quick_launch_network() {
     "$SCRIPT_DIR/claude-yolo" --launch-network "$PWD"
 }
 
-# Blank LAST_NETWORK in the Quick Launch config when it names $1 (the Go front, F16: a file
-# no approval covers is removed instead, so a forget never approves a container's choices).
+# Blank LAST_NETWORK in the Quick Launch config when it names $1 (the Go front, F16).
 _forget_quick_launch_network() {
     "$SCRIPT_DIR/claude-yolo" --launch-network "$PWD" --forget "$1"
 }
@@ -898,23 +897,10 @@ CCY_COMPOSE_UP_RETRY_SECONDS=10
 ccy_compose_up() {
     local name="${1:?ccy_compose_up requires a display name}"
     shift
-    local try=1 tries=1 restore_start=false unattended=false
+    local try=1 tries=1 restore_start=false
     [[ "${COMPOSE_MODE:-ask}" == start && "${SESSION_RESTORE:-false}" == true ]] && restore_start=true && tries="$CCY_COMPOSE_UP_TRIES"
-    # The compose files run as this user: a launch nobody attends starts only the content a
-    # person started or approved, since the container can write them (Plan 00266 Task A.3).
-    if [[ "${COMPOSE_MODE:-ask}" == start ]] && ccy_launch_unattended; then unattended=true; fi
-    ccy-teams internal checkout-pin compose "$unattended" || { [[ "$unattended" == false ]] || ccy_unattended_stop compose-unapproved "the compose files were refused (see above): approve them with ccy-teams approve compose $PWD"; return 1; }
-    # Each try checks the files again and gives compose a private copy of exactly them (-f, with
-    # their checkout paths made absolute) and of the .env (--env-file), written into a private
-    # directory, so compose reads no compose file of the checkout (review 2, S1 and S2; review 3,
-    # item 3; V4 in src-go/internal/checkoutpin/composeargs.go and composecopy.go). It is made in
-    # the launcher's CONFIG_TEMP, which cleanup (the EXIT trap) removes, so an interrupt leaves
-    # no copy of the .env behind (review 4).
-    local private pinned=()
-    private=$(mktemp -d -p "${CONFIG_TEMP:?}") || return 1
     while true; do
-        if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d; then
-            rm -rf "$private"
+        if "$@" up -d; then
             CCY_COMPOSE_ASK_AGAIN=false
             return 0
         fi
@@ -923,7 +909,6 @@ ccy_compose_up() {
         sleep "$CCY_COMPOSE_UP_RETRY_SECONDS"
         try=$((try + 1))
     done
-    rm -rf "$private"
     if [[ "$restore_start" == true || "${CCY_COMPOSE_ASK_AGAIN:-false}" == true ]]; then
         CCY_COMPOSE_UP_FAILED_TRIES="$tries"
         COMPOSE_MODE=ask

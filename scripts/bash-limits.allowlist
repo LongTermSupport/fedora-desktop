@@ -44,13 +44,13 @@ files/usr/local/sbin/fedora-desktop-self-update	92	2	99	-
 files/var/local/claude-code/cc	177	2	191	-
 files/var/local/claude-code/cc-teams.bash	52	4	110	-
 files/var/local/claude-yolo/agent-browser-session-guard	123	2	113	data
-files/var/local/claude-yolo/claude-yolo	2667	12	2602	-
+files/var/local/claude-yolo/claude-yolo	2666	12	2599	-
 files/var/local/claude-yolo/entrypoint.sh	321	3	315	data
 files/var/local/claude-yolo/lib/common-pure.bash	242	14	225	-
 files/var/local/claude-yolo/lib/common.bash	528	20	596	-
 files/var/local/claude-yolo/lib/docker-health.bash	384	8	445	-
 files/var/local/claude-yolo/lib/dockerfile-custom.bash	587	4	229	-
-files/var/local/claude-yolo/lib/network-management.bash	908	30	1066	assoc
+files/var/local/claude-yolo/lib/network-management.bash	902	30	1043	assoc
 files/var/local/claude-yolo/lib/restart-request.bash	302	7	305	data
 files/var/local/claude-yolo/lib/session-lifecycle.bash	182	8	223	-
 files/var/local/claude-yolo/lib/session-registry.bash	777	34	808	data
