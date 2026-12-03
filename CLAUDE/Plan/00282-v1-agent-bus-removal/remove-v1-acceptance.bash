@@ -172,12 +172,12 @@ refusal_probe() {
 }
 refusal_probe "9. the play refuses on a host with a declared v1 team" \
     '{"agent_bus_teams":[{"team":"acceptance-probe"}]}' "acceptance-probe"
+probeRecord="/var/lib/${family}/acceptance-probe/team.json"
+probeUnit="${family}-hs@acceptance-probe.service"
 refusal_probe "10. the play refuses on an installed team with no stamp (team.json)" \
-    '{"agent_bus_removal_records_installed":{"files":[{"path":"/var/lib/agent-bus/acceptance-probe/team.json"}]}}' \
-    "/var/lib/agent-bus/acceptance-probe/team.json"
+    "{\"agent_bus_removal_records_installed\":{\"files\":[{\"path\":\"${probeRecord}\"}]}}" "${probeRecord}"
 refusal_probe "11. the play refuses on a failed homeserver unit" \
-    '{"agent_bus_removal_units":{"stdout_lines":["agent-bus-hs@acceptance-probe.service loaded failed failed probe"]}}' \
-    "agent-bus-hs@acceptance-probe.service"
+    "{\"agent_bus_removal_units\":{\"stdout_lines\":[\"${probeUnit} loaded failed failed probe\"]}}" "${probeUnit}"
 
 printf '\ncoverage: %s of %s declared checks ran\n' "${ran}" "${declared}"
 if [[ "${ran}" -ne "${declared}" ]]; then
