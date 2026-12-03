@@ -181,11 +181,12 @@ func (l *link) sessionStart(ctx context.Context, v engine.HookView) hooktext.Ans
 	return hooktext.Context(eventSessionStart, strings.Join(lines, "\n"))
 }
 
-// prompt is UserPromptSubmit's lines: the membership notice the socket could not take, the
+// prompt is UserPromptSubmit's lines: the operator signal and the membership notice the socket
+// could not take, the
 // pending counts when the socket will not push them, a failure line once per 10 minutes and the
 // refusals not yet told.
 func (l *link) prompt(ctx context.Context, v engine.HookView) hooktext.Answer {
-	lines := l.owedMembership()
+	lines := append(l.owedSignalLines(), l.owedMembership()...)
 	if p := pendingLine(v); p != "" {
 		lines = append(lines, p)
 	}

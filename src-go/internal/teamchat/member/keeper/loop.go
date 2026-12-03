@@ -377,6 +377,7 @@ func (k *keeper) onReady(l *link) {
 		k.startCmd()
 	}
 	k.reconcile()
+	k.tellSignal()
 }
 
 // linkExited is the link's end: at launch a failed launch, at the end the last step, and

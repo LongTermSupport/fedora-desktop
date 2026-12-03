@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -144,9 +145,63 @@ func (k *keeper) onWatch(ev WatchEvent, ok bool) {
 		k.watchLost("the watch ended")
 	case ev.Op&(unix.IN_IGNORED|unix.IN_DELETE_SELF|unix.IN_MOVE_SELF) != 0:
 		k.watchLost("its directory went")
-	case ev.Name == filepath.Base(k.cfg.Layout.DesiredFile()) || ev.Op&unix.IN_Q_OVERFLOW != 0:
+	case ev.Op&unix.IN_Q_OVERFLOW != 0:
 		k.reread()
+		k.readSignal()
+	case ev.Name == filepath.Base(k.cfg.Layout.DesiredFile()):
+		k.reread()
+	case ev.Name == filepath.Base(k.cfg.Layout.OperatorSignalFile()):
+		k.readSignal()
 	}
+}
+
+// cancelFresh is how long after it was given a withdrawal is still told.
+const cancelFresh = 10 * time.Minute
+
+// readSignal reads the operator's signal beside desired.json (Plan 00265 R87) and tells the
+// link of one not told before: once per id, and only while it is current, so a session
+// started after a warning's minutes ran out is not warned of a reboot already past. A file
+// that is missing says nothing; one that cannot be trusted or read is logged.
+func (k *keeper) readSignal() {
+	if k.phase == ending {
+		return
+	}
+	data, err := trustedRead(k.cfg.Layout.OperatorSignalFile(), state.MaxOperatorSignal)
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	var s state.OperatorSignal
+	if err == nil {
+		s, err = state.DecodeOperatorSignal(data)
+	}
+	if err != nil {
+		k.logf("the operator signal could not be read: %v", err)
+		return
+	}
+	if s.ID == k.signalTold || k.signal != nil && s.ID == k.signal.ID {
+		return
+	}
+	until := s.AtMS + cancelFresh.Milliseconds()
+	if s.Kind != state.SignalRebootCancelled {
+		until = s.AtMS + (time.Duration(s.Minutes) * time.Minute).Milliseconds()
+	}
+	if k.cfg.Clock.WallMS() >= until {
+		k.logf("the operator signal %s (%s) is past its time; not told", s.ID, s.Kind)
+		return
+	}
+	k.signal = &s
+	k.tellSignal()
+}
+
+// tellSignal gives the read signal to a link that is ready, once.
+func (k *keeper) tellSignal() {
+	if k.signal == nil || k.link == nil || !k.link.ready {
+		return
+	}
+	s := k.signal
+	k.tell(k.link, wire.Msg{Kind: wire.KindSignal, Signal: s}, nil)
+	k.signal, k.signalTold = nil, s.ID
+	k.logf("the operator signal %s (%s) told to the link", s.ID, s.Kind)
 }
 
 // watchLost stops following the old watch and watches the desired directory again, unless a
@@ -178,6 +233,7 @@ func (k *keeper) rewatch() {
 	}
 	k.watch = ch
 	k.reread()
+	k.readSignal()
 }
 
 // reread applies the desired membership afresh; a refused read keeps the last good one and

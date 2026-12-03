@@ -21,6 +21,7 @@ import (
 const (
 	secretToken = "tok_SECRET_0123456789"
 	txn         = "tc0123456789abcdef0123456789abcdef"
+	signalID    = "0123456789abcdef"
 )
 
 func runID(t *testing.T) paths.RunID {
@@ -59,6 +60,8 @@ func sample(t *testing.T) []Msg {
 		{Kind: KindToken, Token: &Token{Token: secretToken}},
 		{Kind: KindDesired, Desired: &state.ReportDesired{Generation: 4, State: state.DesiredApplied}},
 		{Kind: KindDesired, Desired: &state.ReportDesired{Generation: 4, State: state.DesiredRefused, Code: &code}},
+		{Kind: KindSignal, Signal: &state.OperatorSignal{V: state.Version, Kind: state.SignalRebootWarning, Minutes: 5, AtMS: 1_760_000_000_000, ID: signalID}},
+		{Kind: KindSignal, Signal: &state.OperatorSignal{V: state.Version, Kind: state.SignalRebootCancelled, AtMS: 1_760_000_000_000, ID: signalID}},
 		{Kind: KindEnd, End: &End{How: EndRestart, Status: 0}},
 		{Kind: KindEnd, End: &End{How: EndKilled, Status: 255}},
 		{Kind: KindReady, Ready: &Ready{}},
@@ -233,7 +236,17 @@ func TestBodyRules(t *testing.T) {
 	desired := func(gen int64, st string, code *string) Msg {
 		return Msg{Kind: KindDesired, Desired: &state.ReportDesired{Generation: gen, State: st, Code: code}}
 	}
+	signal := func(change func(s *state.OperatorSignal)) Msg {
+		s := state.OperatorSignal{V: state.Version, Kind: state.SignalRebootWarning, Minutes: 5, AtMS: 1, ID: signalID}
+		change(&s)
+		return Msg{Kind: KindSignal, Signal: &s}
+	}
 	bad := map[string]Msg{
+		"signal kind":          signal(func(s *state.OperatorSignal) { s.Kind = "reboot-now" }),
+		"signal minutes":       signal(func(s *state.OperatorSignal) { s.Minutes = 0 }),
+		"signal id":            signal(func(s *state.OperatorSignal) { s.ID = "x" }),
+		"signal version":       signal(func(s *state.OperatorSignal) { s.V = 2 }),
+		"signal time":          signal(func(s *state.OperatorSignal) { s.AtMS = 0 }),
 		"launch kind":          launchWith(t, func(l *Launch) { l.Kind = "vm" }),
 		"launch launch":        launchWith(t, func(l *Launch) { l.Launch = "both" }),
 		"launch inbound":       launchWith(t, func(l *Launch) { l.Inbound = "maybe" }),

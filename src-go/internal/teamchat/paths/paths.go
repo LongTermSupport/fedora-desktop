@@ -427,6 +427,7 @@ func checkBase(kind, dir string) error {
 const (
 	settingsFile     = "settings.json"
 	desiredFile      = "desired.json"
+	signalFile       = "operator-signal.json"
 	conversationFile = "conversation.json"
 )
 
@@ -549,6 +550,10 @@ func runRootUnder(runtimeDir string) string { return runtimeDir + "/" + Product 
 
 // DesiredFile is the session's desired membership.
 func (l Layout) DesiredFile() string { return l.Desired() + "/" + desiredFile }
+
+// OperatorSignalFile is the operator's latest signal to the session, beside its desired
+// membership (Plan 00265 R87).
+func (l Layout) OperatorSignalFile() string { return l.Desired() + "/" + signalFile }
 
 // ConversationFile is the member's persistent conversation record (B43).
 func (l Layout) ConversationFile() string { return l.State() + "/" + conversationFile }
@@ -728,6 +733,10 @@ func (s Store) Control(n SessionName) string { return s.Root() + "/control/" + n
 
 // DesiredFile is the session's desired membership in its control directory.
 func (s Store) DesiredFile(n SessionName) string { return s.Control(n) + "/" + desiredFile }
+
+// OperatorSignalFile is the operator's latest signal to the session in its control directory,
+// which ccy-sessions notify writes for a host seat (Plan 00265 R87).
+func (s Store) OperatorSignalFile(n SessionName) string { return s.Control(n) + "/" + signalFile }
 
 // Released is the quarantine of released seat directories.
 func (s Store) Released() string { return s.Root() + "/released" }

@@ -394,9 +394,16 @@ func (e *Engine) countRender(h *held, ids []string) {
 	}
 }
 
-// memberReq is a SendMembership waiting for its turn in the delivery loop.
+// notice is a session-level notice of teamchat's own: MEMBERSHIP, or the operator's signal.
+type notice interface {
+	Render(nonce string) (string, error)
+}
+
+// memberReq is a SendMembership or SendSignal waiting for its turn in the delivery loop; what
+// names the notice in link.log.
 type memberReq struct {
-	m     proto.Membership
+	m     notice
+	what  string
 	reply chan memberAnswer
 }
 
@@ -413,6 +420,16 @@ func (r memberReq) answer(written bool, err error) { r.reply <- memberAnswer{wri
 // is not live, or the socket refused or is gone; an error is a notice that does not render or a
 // context that ended. Nothing is persisted (n3e-D7).
 func (e *Engine) SendMembership(ctx context.Context, m proto.Membership) (bool, error) {
+	return e.sendNotice(ctx, m, "membership notice")
+}
+
+// SendSignal is the operator's signal (Plan 00265 R87) sent as SendMembership sends its
+// notice, with the same answers.
+func (e *Engine) SendSignal(ctx context.Context, s proto.OperatorSignal) (bool, error) {
+	return e.sendNotice(ctx, s, "operator signal")
+}
+
+func (e *Engine) sendNotice(ctx context.Context, m notice, what string) (bool, error) {
 	live := false
 	if err := e.do(ctx, func() { live = e.liveLocked() }); err != nil {
 		return false, err
@@ -420,7 +437,7 @@ func (e *Engine) SendMembership(ctx context.Context, m proto.Membership) (bool, 
 	if !live {
 		return false, nil
 	}
-	req := memberReq{m: m, reply: make(chan memberAnswer, 1)}
+	req := memberReq{m: m, what: what, reply: make(chan memberAnswer, 1)}
 	select {
 	case e.members <- req:
 	case <-ctx.Done():

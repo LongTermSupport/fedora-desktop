@@ -981,6 +981,36 @@ func TestSendMembership(t *testing.T) {
 	}
 }
 
+// R87: the operator's signal takes the delivery loop's turn as MEMBERSHIP does: written true
+// once on a live socket, false with none, an error when it does not render.
+func TestSendSignal(t *testing.T) {
+	dw := newDeliveryWorld(t, state.DeliverySocket)
+	warning := proto.OperatorSignal{Kind: proto.SignalRebootWarning, Minutes: 5}
+	if ok, err := dw.e.SendSignal(t.Context(), warning); ok || err != nil {
+		t.Fatalf("with no socket: %v, %v", ok, err)
+	}
+	dw.facts(false)
+	got := make(chan membershipAnswer, 1)
+	go func() {
+		ok, err := dw.e.SendSignal(dw.t.Context(), warning)
+		got <- membershipAnswer{ok, err}
+	}()
+	if ev := dw.next(); !strings.Contains(ev.text, "a signal from the machine's owner: this machine reboots in 5 minutes") {
+		t.Fatalf("the signal: %q", ev.text)
+	}
+	if r := <-got; !r.ok || r.err != nil {
+		t.Fatalf("SendSignal = %+v", r)
+	}
+	go func() {
+		ok, err := dw.e.SendSignal(dw.t.Context(), proto.OperatorSignal{Kind: "reboot-now", Minutes: 5})
+		got <- membershipAnswer{ok, err}
+	}()
+	dw.advance(paceWait)
+	if r := <-got; r.ok || r.err == nil {
+		t.Fatalf("a signal that does not render = %+v", r)
+	}
+}
+
 // A notice to a socket that refuses, or is gone, is not written.
 func TestSendMembershipToAFailingSocket(t *testing.T) {
 	dw := newDeliveryWorld(t, state.DeliverySocket)

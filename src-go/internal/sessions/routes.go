@@ -25,6 +25,10 @@ type projectInfo struct {
 	Sessions  []string
 	Engine    string
 	Container string
+	// SeatSignal, when set, makes this entry a host cc session that is a team seat, not a
+	// project: the signal is written to this file for its teamchat link (Plan 00265 R87), and
+	// Sessions holds its one name.
+	SeatSignal string
 }
 
 // route is how a project's daemon CLI is run, and the project root it is told.
@@ -196,18 +200,6 @@ func groupProjects(sessions []tmuxccy.Session, owners []sessprobe.Owner, launche
 	return projects, starting, stopped
 }
 
-// ccSessions names each live cc session: cc runs claude on the host with no ccy supervisor,
-// and only the supervisor reads the daemon's signal and shows the warning.
-func ccSessions(sessions []tmuxccy.Session) []string {
-	var named []string
-	for _, s := range sessions {
-		if s.Name != "" && s.Path != "" && strings.HasPrefix(s.Name, "cc-") {
-			named = append(named, "  not shown: "+s.Name+"  in "+s.Path)
-		}
-	}
-	return named
-}
-
 // brokenProject is a project whose CLI exists but cannot run, with what it said.
 type brokenProject struct {
 	project projectInfo
@@ -252,7 +244,12 @@ func (a *App) checkProjectsTelling(ctx context.Context, kind string, told map[st
 		a.sayf("Left out, stopped: these ccy sessions have no container and no ccy launcher running, so nothing in them can be warned. End each (run ccy-sessions and press Ctrl-X on it):\n%s\n",
 			strings.Join(stopped, "\n"))
 	}
-	if unshown := untold(told, ccSessions(sessions)); kind != kindCancelled && len(unshown) > 0 {
+	seatEntries, seats, unshown := a.ccSessions(sessions)
+	if seats = untold(told, seats); kind != kindCancelled && len(seats) > 0 {
+		a.sayf("Told by teamchat: these cc sessions are team seats with no ccy supervisor, so the warning reaches each through its teamchat link, as teamchat's own delivery:\n%s\n",
+			strings.Join(seats, "\n"))
+	}
+	if unshown = untold(told, unshown); kind != kindCancelled && len(unshown) > 0 {
 		a.sayf("Not shown the warning: these cc sessions run claude on the host with no ccy supervisor, and the supervisor is what puts the warning in front of an agent. Their project is still signalled (any ccy session in it is told); finish or hand off in these yourself:\n%s\n",
 			strings.Join(unshown, "\n"))
 	}
@@ -262,7 +259,7 @@ func (a *App) checkProjectsTelling(ctx context.Context, kind string, told map[st
 	}
 	missing, broken := a.probeProjects(ctx, kind, projects)
 	if len(missing) == 0 && len(broken) == 0 && len(unseen) == 0 {
-		return projects, nil
+		return append(projects, seatEntries...), nil
 	}
 	a.reportRefusals(missing, broken, unseen)
 	return nil, errReported
@@ -364,6 +361,19 @@ func minutesFlag(minutes int) string {
 // a reboot that is not coming. A dry run says what it would do and signals nothing. The CLI's
 // own stdout goes to stderr: this tool's stdout is its payload.
 func (a *App) deliverSignal(ctx context.Context, projects []projectInfo, kind string, minutes int, dryRun bool) (int, error) {
+	seats := slices.DeleteFunc(slices.Clone(projects), func(p projectInfo) bool { return p.SeatSignal == "" })
+	projects = slices.DeleteFunc(slices.Clone(projects), func(p projectInfo) bool { return p.SeatSignal != "" })
+	seatErr := a.tellHostSeats(seats, kind, minutes, dryRun)
+	if seatErr != nil && kind != kindCancelled {
+		return 0, seatErr
+	}
+	failed := seatErr != nil
+	if len(projects) == 0 && failed {
+		return 0, errReported
+	}
+	if len(projects) == 0 && len(seats) > 0 {
+		return 0, nil
+	}
 	if len(projects) == 0 {
 		a.sayf("No CCY or cc sessions need warning; nothing to signal.\n")
 		return 0, nil
@@ -373,7 +383,6 @@ func (a *App) deliverSignal(ctx context.Context, projects []projectInfo, kind st
 		args = append(args, "--minutes", strconv.Itoa(minutes))
 	}
 	args = append(args, "--all-sessions")
-	failed := false
 	for _, p := range projects {
 		r := p.route()
 		if dryRun {

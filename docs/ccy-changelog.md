@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.511 — container 2.84.511
+
+- `ccy-sessions notify` (and the reboot countdown) tells a host `cc --teams` session that is a
+  team seat by teamchat: it writes the signal into the seat's control directory, and the seat's
+  link delivers it into the session as an OPERATOR SIGNAL, once per signal, a withdrawal too.
+  Such a session is named "told by teamchat", no longer "not shown"; a cc session that is no
+  seat still is (Plan 00265 R87). The member skill names the new kind.
+
 ## 3.124.510 — container 2.84.510
 
 - The Plan 00265 line (3.124.450 to 3.124.459 below) and F44's 3.124.490 and 3.124.491 in one

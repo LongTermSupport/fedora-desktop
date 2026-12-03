@@ -2256,14 +2256,28 @@ before the move to v2. Filled in as causes are found.
   (bounded, `trustedRead`) and hands it to the link as a new wire kind beside `KindDesired`
   (`wire/control.go`, `link.go` `dispatch`), and the engine sends it in the delivery loop's turn
   as it sends MEMBERSHIP (`memberReq` carrying a renderer instead of a `proto.Membership`).
-- **Not built (3 Dec):** not for want of a host. It spans proto (a kind), the delivery text,
-  the link's watcher, the engine's send, the sessions writer, the skill and an image bump; it
-  did not fit beside R81 in this session, nor beside R94's page caps in the next; the touch
-  points above are where it starts (subagent-reports `261203-handoff-6.md`).
+- **Built (3 Dec, ccy 3.124.511, container 2.84.511), tests red first:**
+  - `operator-signal.json` beside `desired.json` (`state.OperatorSignal`, strict: kind, minutes
+    1 to a week for a warning and 0 for a withdrawal, `at_ms`, a 16-hex id;
+    `paths.Store.OperatorSignalFile`, `Layout.OperatorSignalFile`).
+  - Writer: `sessions/seatsignal.go`. `checkProjectsTelling` names a cc session whose desired
+    file names seats "told by teamchat" and carries it as an entry (`projectInfo.SeatSignal`);
+    `deliverSignal` writes the signal atomically with a fresh id (a dry run only says so). A cc
+    session that is no seat stays "not shown"; one whose desired file cannot be read is named
+    not shown with why.
+  - Keeper: `onWatch` reads the file on its name or an overflow, at launch and on a rewatch
+    (`trustedRead`, `MaxOperatorSignal`), and tells a ready link once per id (`KindSignal`); a
+    warning past its minutes, or a withdrawal over 10 minutes old, is logged and not told.
+  - Link and engine: `link.signal` sends it through `engine.SendSignal`, which shares
+    MEMBERSHIP's turn (`memberReq` now carries any notice); one the socket did not take is the
+    next prompt's (the latest only).
+  - Text: `proto.OperatorSignal.Render`, kind OPERATOR SIGNAL, its authority bounded to the
+    minutes it states; the member skill names it (two lines shortened to fit 8,192 bytes).
+- **Left:** the host step below.
 - **Host step that proves it, once built:** a host cc seat idle at its prompt, then
   `ccy-sessions notify reboot-warning --minutes 5` on that host: the warning arrives as a turn
   in that session, and `ccy-sessions notify reboot-cancelled` follows as a second.
-- **Severity:** medium. **Issue:** TBF. **State:** designed; open.
+- **Severity:** medium. **Issue:** TBF. **State:** built on ci/265-medium; the host step is open.
 
 ## R88: the shutdown warning prints the same blocks twice
 

@@ -64,6 +64,11 @@ type keeper struct {
 	desiredCode  *string
 	inbound      string
 
+	// signal is the operator's signal read and not yet told to a link; signalTold the id of the
+	// last one told (Plan 00265 R87).
+	signal     *state.OperatorSignal
+	signalTold string
+
 	seats      []*seat
 	removedIDs map[paths.TeamID][]string
 
@@ -262,6 +267,7 @@ func (k *keeper) readLaunchDesired() error {
 		return fault(exits.CodeMembership, msgDesired, exits.Name(k.cfg.Layout.DesiredFile()))
 	}
 	k.desired, k.inbound = &d, d.Inbound
+	k.readSignal()
 	return nil
 }
 
