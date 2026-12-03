@@ -87,7 +87,9 @@ user-manager slice with `ManagedOOMMemoryPressure=kill` at 80%; the user manager
 ### Phase 3: Delivery
 
 - [ ] ⬜ **Task 1.7**: After the host run, confirm a headless host's `agents.slice` `MemoryMax`
-  is its RAM less 2 GiB (the play's own readback task asserts the unit's values).
+  is its RAM less 2 GiB (the play's own readback task asserts the unit's values). The desktop
+  laptop's `play-claude-yolo.yml` run at F44 2172bc9e0 passed (3 Dec), readbacks included; a
+  headless host's run is still owed.
 
 ## Success Criteria
 
