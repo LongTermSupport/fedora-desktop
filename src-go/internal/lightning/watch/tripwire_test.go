@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
@@ -669,5 +670,164 @@ func TestW14SizesAndTheFileText(t *testing.T) {
 		if _, err := NewTripwire(pair[0], pair[1]); err == nil {
 			t.Errorf("NewTripwire(%q, %q) passed", pair[0], pair[1])
 		}
+	}
+}
+
+// TestW18PauseWaitIsOnePauseStep holds the real pause, on synctest's clock.
+func TestW18PauseWaitIsOnePauseStep(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+		if got := <-PauseWait(); !got.Equal(start.Add(PauseStep)) {
+			t.Fatalf("the pause ended at %v", got)
+		}
+	})
+}
+
+// errSignals is a signaller whose every signal fails as given.
+type errSignals struct{ err error }
+
+func (e errSignals) Signal(string, string, syscall.Signal) error { return e.err }
+
+// TestW18TheStopsOtherEnds holds a process gone before SIGABRT, a released zombie, a process
+// whose pid another took, and a signal that fails.
+func TestW18TheStopsOtherEnds(t *testing.T) {
+	gone := newWorld(t)
+	gone.armed()
+	gone.coredumps(0)
+	gone.over(trip)
+	gone.w.Signal = errSignals{fs.ErrNotExist}
+	gone.tick(base.Add(20 * time.Second))
+	if end := gone.captured("end.txt"); !strings.Contains(end, "ended before SIGABRT") {
+		t.Fatalf("end.txt %q", end)
+	}
+
+	zombie := newWorld(t)
+	zombie.armed()
+	zombie.coredumps(0)
+	zombie.over(trip)
+	zombie.signals.on = map[syscall.Signal]func(){syscall.SIGABRT: func() {
+		zombie.proc[strconv.Itoa(pid)+"/status"] = &fstest.MapFile{Data: []byte("Name:\tx\nState:\tZ (zombie)\nThreads:\t1\n")}
+	}}
+	zombie.tick(base.Add(20 * time.Second))
+	if end := zombie.captured("end.txt"); !strings.Contains(end, "ended after SIGABRT") {
+		t.Fatalf("end.txt %q", end)
+	}
+
+	reused := newWorld(t)
+	reused.armed()
+	reused.coredumps(0)
+	reused.over(trip)
+	reused.signals.on = map[syscall.Signal]func(){syscall.SIGABRT: func() {
+		reused.proc[strconv.Itoa(pid)+"/stat"] = &fstest.MapFile{Data: []byte(strings.Replace(stat(pid, "x", "R", 1, 1), start, "1", 1))}
+	}}
+	reused.tick(base.Add(20 * time.Second))
+	if len(reused.signals.sent) != 1 {
+		t.Fatalf("signals %v", reused.signals.sent)
+	}
+
+	failing := newWorld(t)
+	failing.armed()
+	failing.coredumps(0)
+	failing.over(trip)
+	failing.w.Signal = errSignals{syscall.EPERM}
+	if err := failing.w.Tick(context.Background(), base.Add(20*time.Second)); err == nil || !strings.Contains(err.Error(), "operation not permitted") {
+		t.Fatalf("err %v", err)
+	}
+	if end := failing.captured("end.txt"); !strings.Contains(end, "SIGABRT failed") {
+		t.Fatalf("end.txt %q", end)
+	}
+}
+
+// TestW19NoCoredumpctlOrFlatpakIsSaid holds the core's record without either tool.
+func TestW19NoCoredumpctlOrFlatpakIsSaid(t *testing.T) {
+	w := newWorld(t)
+	w.armed()
+	w.run.OnError([]string{"coredumpctl"}, &execx.NotInstalledError{Name: "coredumpctl"})
+	w.run.OnError([]string{"flatpak"}, &execx.NotInstalledError{Name: "flatpak"})
+	w.run.On([]string{"notify-send"}, execx.Result{})
+	w.over(trip)
+	w.signals.on = map[syscall.Signal]func(){syscall.SIGABRT: w.ends}
+	w.tick(base.Add(20 * time.Second))
+	text := w.captured("coredump.txt")
+	if !strings.Contains(text, "no entry found") || !strings.Contains(text, "unknown, flatpak is not installed") {
+		t.Fatalf("coredump.txt %q", text)
+	}
+	installed := newWorld(t)
+	installed.armed()
+	installed.coredumps(0)
+	installed.run.On([]string{"flatpak", "info", appID + ".Debug"}, execx.Result{})
+	installed.over(trip)
+	installed.signals.on = map[syscall.Signal]func(){syscall.SIGABRT: installed.ends}
+	installed.tick(base.Add(20 * time.Second))
+	if text := installed.captured("coredump.txt"); !strings.Contains(text, ".Debug: installed") {
+		t.Fatalf("coredump.txt %q", text)
+	}
+}
+
+// TestW16AMalformedCgroupIsAnError holds each unreadable memory reading as the look's error.
+func TestW16AMalformedCgroupIsAnError(t *testing.T) {
+	for name, set := range map[string]func(w *world){
+		"no anon line":   func(w *world) { w.cgroup[scopePath+"/memory.stat"] = &fstest.MapFile{Data: []byte("shmem 0\n")} },
+		"no shmem line":  func(w *world) { w.cgroup[scopePath+"/memory.stat"] = &fstest.MapFile{Data: []byte("anon 0\n")} },
+		"a word":         func(w *world) { w.cgroup[scopePath+"/memory.current"] = &fstest.MapFile{Data: []byte("lots\n")} },
+		"no high line":   func(w *world) { w.cgroup[scopePath+"/memory.events"] = &fstest.MapFile{Data: []byte("low 0\n")} },
+		"a missing high": func(w *world) { delete(w.cgroup, scopePath+"/memory.high") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.armed()
+			set(w)
+			if err := w.w.Tick(context.Background(), base.Add(20*time.Second)); err == nil || gone(err) {
+				t.Fatalf("err %v", err)
+			}
+		})
+	}
+}
+
+// TestW14ATripwireThatIsAFolderIsAnError holds a directory at the tripwire file refused.
+func TestW14ATripwireThatIsAFolderIsAnError(t *testing.T) {
+	w := newWorld(t)
+	w.lightning(w.argv(), uid)
+	if err := os.Mkdir(w.tripwireFile(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w.writeLog(base)
+	if err := w.w.Tick(context.Background(), base.Add(5*time.Second)); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+// TestW17ACaptureFolderAlreadyThereIsAnError holds that a capture never writes into a folder it
+// did not make.
+func TestW17ACaptureFolderAlreadyThereIsAnError(t *testing.T) {
+	w := newWorld(t)
+	w.armed()
+	w.over(trip)
+	if err := os.Mkdir(filepath.Join(filepath.Dir(w.log()), "lightning-tripwire-20261126T120020Z-4242"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.w.Tick(context.Background(), base.Add(20*time.Second)); err == nil || !strings.Contains(err.Error(), "capture folder") {
+		t.Fatalf("err %v", err)
+	}
+	if len(w.signals.sent) != 0 {
+		t.Fatalf("signalled %v", w.signals.sent)
+	}
+}
+
+// TestW17AnFdThatIsNoLinkIsRecorded holds an fd entry that cannot be read as a link named in
+// fds.txt, and the stop still done.
+func TestW17AnFdThatIsNoLinkIsRecorded(t *testing.T) {
+	w := newWorld(t)
+	w.armed()
+	w.coredumps(0)
+	w.over(trip)
+	w.signals.on = map[syscall.Signal]func(){syscall.SIGABRT: w.ends}
+	w.proc[strconv.Itoa(pid)+"/fd/9"] = &fstest.MapFile{Data: []byte("x")}
+	err := w.w.Tick(context.Background(), base.Add(20*time.Second))
+	if err == nil || !strings.Contains(err.Error(), "fds.txt") || len(w.signals.sent) != 1 {
+		t.Fatalf("err %v signals %v", err, w.signals.sent)
+	}
+	if text := w.captured("fds.txt"); !strings.HasPrefix(text, "not read: ") || !strings.Contains(text, "0 /dev/null") {
+		t.Fatalf("fds.txt %q", text)
 	}
 }
