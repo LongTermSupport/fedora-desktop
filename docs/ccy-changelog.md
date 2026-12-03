@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.493 — container 2.84.492
+
+- A seat held by a session's own earlier name (a rename, as 3.124.55's session-name change made)
+  no longer refuses the renamed launch: once the earlier name's keeper is gone, the take
+  releases its holding and goes on (issue #448 defect 2, Plan 00266 Task B.5). The earlier
+  name is a record of the same launcher, in the same checkout, naming the same seat; a live
+  one keeps the seat. The image's teamchat seat store carries the change.
+- `ccy-teams seats sweep` asks the restore's own seat check (`seat-not-declared`,
+  `seat-wrong-kind`), so it frees the seat of a record a restore refuses for its seats, and keeps
+  it when the seats cannot be judged; a pool seat name that is no seat handle is now an error.
+
 ## 3.124.492 — container 2.84.491
 
 - Plan 00266 Phase B's launcher changes (3.124.420 to 3.124.429 below, built on container

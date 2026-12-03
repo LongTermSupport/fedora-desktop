@@ -132,6 +132,28 @@ type sessions struct {
 	err  error
 	// only, when set, is the one session whose record err breaks; empty breaks every record.
 	only string
+	// renamed is each earlier name's later name (Successors); renameErr breaks that answer.
+	renamed   map[string]string
+	renameErr error
+}
+
+func (s *sessions) Succeeds(later, earlier paths.SessionName, _ Seat) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.renameErr != nil {
+		return false, s.renameErr
+	}
+	return s.renamed[earlier.String()] == later.String(), nil
+}
+
+// rename records later as the session earlier was renamed to.
+func (s *sessions) rename(earlier, later string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.renamed == nil {
+		s.renamed = map[string]string{}
+	}
+	s.renamed[earlier] = later
 }
 
 func (s *sessions) Restorable(n paths.SessionName) (bool, error) {

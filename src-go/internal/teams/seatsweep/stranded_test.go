@@ -13,6 +13,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/sweep"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -148,7 +149,7 @@ func TestJudgeErrorsAreNeverAStranding(t *testing.T) {
 // the sweep keeps the seat and says why.
 func TestRestoreRefusalIsOnlyADefiniteRefusal(t *testing.T) {
 	getenv := func(k string) string { return map[string]string{"HOME": t.TempDir()}[k] }
-	refusal := RestoreRefusal(getenv)
+	refusal := RestoreRefusal(getenv, func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, false, nil })
 	checkout := gitDir(t)
 	gone := filepath.Join(checkout, "gone")
 	for name, rec := range map[string]registry.Record{
@@ -172,6 +173,26 @@ func TestRestoreRefusalIsOnlyADefiniteRefusal(t *testing.T) {
 	}
 	if why, err := refusal(unreadable); err == nil || why != "" {
 		t.Errorf("unreadable: %q, %v", why, err)
+	}
+}
+
+// RestoreRefusal asks the restore's own seat check (seatdecl): a record whose seats its checkout
+// does not declare is refused, as `ccy-sessions restore` refuses it, and seats that cannot be
+// judged are an error, so the seat is kept (Plan 00266 review of dc38de486..f40849da3).
+func TestRestoreRefusalAsksTheRestoresSeatCheck(t *testing.T) {
+	env := map[string]string{"HOME": t.TempDir(), "XDG_STATE_HOME": t.TempDir()}
+	getenv := func(k string) string { return env[k] }
+	rec := registry.Record{Name: "ccy-a", Dir: gitDir(t), Prefix: "ccy", FreshIfNoConversation: true, Args: []string{"--teams", "1@alpha"}}
+	teamchat := func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, true, nil }
+	why, err := RestoreRefusal(getenv, teamchat)(rec)
+	if err != nil || !strings.Contains(why, "this checkout has no seat of team alpha") {
+		t.Errorf("undeclared seat: %q, %v", why, err)
+	}
+	unreadable := func(paths.TeamID) (status.Record, bool, error) {
+		return status.Record{}, false, errors.New("status unreadable")
+	}
+	if why, err := RestoreRefusal(getenv, unreadable)(rec); err == nil || why != "" {
+		t.Errorf("seats not judged: %q, %v", why, err)
 	}
 }
 

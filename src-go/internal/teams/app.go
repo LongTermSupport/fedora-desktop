@@ -672,7 +672,7 @@ func newSweep(h *host.Host) *seatsweep.Cmd {
 					}
 					return reg.Get(n.String())
 				},
-				Refusal: seatsweep.RestoreRefusal(h.Getenv),
+				Refusal: seatsweep.RestoreRefusal(h.Getenv, system.StatusUnder(h.TeamchatRoot)),
 			}
 		},
 	}

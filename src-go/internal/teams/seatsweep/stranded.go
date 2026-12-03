@@ -11,6 +11,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatdecl"
 )
 
 // Judge is the sweep's stranded judge (sweep.Stranded, Plan 00266 Task B.4): a seat whose
@@ -40,11 +42,12 @@ type Judge struct {
 // RestoreRefusal is the production Refusal: why a restore would never start rec, by the record
 // refusals ccy-teams can judge without ccy-sessions: its directory is gone or is no checkout
 // (registry.CheckoutRefusal), its --token is no pool name (registry.TokenNameRefusal), its
-// prefix names no launcher, it holds words a restore never replays, or conversation.StartPlan (the decision every
+// --teams seats are not its checkout's pool seats of its kind (seatdecl, the restore's own seat
+// check; teamStatus reads a team's status record), its prefix names no launcher, it holds words a restore never replays, or conversation.StartPlan (the decision every
 // restore takes, rule project_start_decision) refuses it for good (conversation.Unresumable).
 // What cannot be told now (a directory or a conversation record that could not be read, a
 // launcher directory set wrongly) is an error, so the seat is kept.
-func RestoreRefusal(getenv func(string) string) func(registry.Record) (string, error) {
+func RestoreRefusal(getenv func(string) string, teamStatus func(paths.TeamID) (status.Record, bool, error)) func(registry.Record) (string, error) {
 	return func(rec registry.Record) (string, error) {
 		_, err := os.Stat(rec.Dir)
 		switch {
@@ -60,6 +63,11 @@ func RestoreRefusal(getenv func(string) string) func(registry.Record) (string, e
 		}
 		if token, why := registry.TokenNameRefusal(rec); why != "" {
 			return "its --token " + token + " is not a token's name (" + why + ")", nil
+		}
+		if _, sentence, err := (seatdecl.Check{Getenv: getenv, Status: teamStatus}).Refusal(rec); err != nil {
+			return "", err
+		} else if sentence != "" {
+			return sentence, nil
 		}
 		var unknown *registry.UnknownPrefixError
 		if _, err := registry.Launcher(getenv, rec); errors.As(err, &unknown) {

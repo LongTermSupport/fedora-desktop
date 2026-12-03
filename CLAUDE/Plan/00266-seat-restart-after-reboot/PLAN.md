@@ -186,15 +186,25 @@ Each defect goes by Defence Before Fix.
     `261203-qa-review-phase-b-4.md`), fixed in ccy 3.124.429: `seats conversation` with no seat
     record asks both launchers (`conversation.ForSeats`); the seat check's untested paths have a
     test; docs name the unjudged case of `seat-not-declared` and cc-run's exit status.
-  - [ ] ⬜ Open from that review: the seat sweep (`seatsweep.RestoreRefusal`) does not ask the
-    restore's seat check (`sessions.seatsRefusal`), so it keeps the seat of a record the restore
-    refuses as `seat-not-declared` or `seat-wrong-kind`; move the check where both can call it.
-    And `transcript.For` reads any stat error as "not there", so `RepairLauncher` can take an
-    unreadable transcript for an absent one.
+  - [x] ✅ From that review: the seat sweep asks the restore's own seat check, now one package
+    both call (`internal/teams/seatdecl`), so it frees the seat of a record a restore refuses as
+    `seat-not-declared` or `seat-wrong-kind`, and keeps it when the seats cannot be judged; a
+    pool seat name that is no seat handle is an error, no longer skipped.
+  - [ ] ⬜ Awaiting the coordinator's or owner's decision: `transcript.For` reads any stat error
+    as "not there", so `RepairLauncher` can take an unreadable transcript for an absent one. Class
+    "a stat's error dropped and taken for absence": rule `project_stat_error_dropped` is written
+    (red on its fixture, green after) but not registered, because the real tree has 49 findings
+    across both modules, most outside this plan. Sweep them here, in a plan of their own, or
+    narrow the rule; `transcript.For` is fixed after the sweep.
 
-- [ ] ⬜ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
+- [x] ✅ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
   rename, as ccy 3.124.55's session-name change made) is recognised as that seat's, and released once proven dead, so
-  the renamed launch is not refused by its own predecessor.
+  the renamed launch is not refused by its own predecessor. **Built** (ccy 3.124.493, container
+  2.84.492): a take whose seat is held by another session asks `seat.Successors` (the registry's
+  `RegistrySessions.Succeeds`, by `seatdecl.Renamed`: same launcher, same resolved checkout,
+  both records naming the seat); when it is the taker's earlier name and its keeper does not hold
+  the seat lock, the holding is released and the take goes on. Not a defect class of its own: the
+  seat store had no notion of a rename, so there is nothing a detector could look for.
 
 - [ ] ⬜ **Task B.6**: a seat-held refusal says in plain words which session holds the seat,
   how to reach it (the tmux session and its attach command), and to run from the checkout; not

@@ -289,6 +289,42 @@ func TestTakeRefusesAHeldSeat(t *testing.T) {
 	}
 }
 
+// Plan 00266 Task B.5 (#448 defect 2): a seat held by the session's own earlier name (a rename,
+// as ccy 3.124.55's session-name change made) is the renamed session's to take once the earlier
+// name is proven dead (its keeper does not hold the seat lock): the earlier holding is released
+// and the take goes on. A live earlier name, a session that is no earlier name of the taker, and
+// a rename that cannot be told keep the seat held.
+func TestTakeReleasesTheHoldOfTheSessionsEarlierName(t *testing.T) {
+	w := newWorld(t)
+	w.seed()
+	w.take("old")
+	w.sessions.set("old", true)
+	end := w.keep("old", `{"v":1,"run":"0123456789abcdef","started_ms":1}`)
+	w.sessions.rename("old", "new")
+	if _, err := w.tryTake("new", StateActive); !errors.Is(err, ErrHeld) {
+		t.Errorf("an earlier name that is live: %v", err)
+	}
+	end()
+	if _, err := w.tryTake("other", StateActive); !errors.Is(err, ErrHeld) {
+		t.Errorf("a session that is no later name of the holder: %v", err)
+	}
+	w.sessions.renameErr = errors.New("registry unreadable")
+	if _, err := w.tryTake("new", StateActive); err == nil || errors.Is(err, ErrHeld) || !strings.Contains(err.Error(), "registry unreadable") {
+		t.Errorf("a rename that cannot be told: %v", err)
+	}
+	w.sessions.renameErr = nil
+	if _, err := w.tryTake("new", StateActive); err != nil {
+		t.Fatalf("the renamed session's take: %v", err)
+	}
+	rec, err := decodeHeldRecord([]byte(w.readFile(w.pool().HeldRecord())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Session.String() != "new" {
+		t.Errorf("held/ names %s, want new", rec.Session)
+	}
+}
+
 // ST3: a refused first login removes held/; any other failure leaves it.
 func TestTakeMintFailures(t *testing.T) {
 	w := newWorld(t)

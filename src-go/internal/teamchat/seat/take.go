@@ -221,11 +221,14 @@ func (s *Store) clearHeld(ctx context.Context, t Take, pool paths.PoolSeat) erro
 	if err != nil {
 		return err
 	}
-	if held && rec.Session == t.Session {
+	switch {
+	case held && rec.Session == t.Session:
 		held, err = s.TakeFinished(t)
-		if err != nil {
-			return err
-		}
+	case held:
+		held, err = s.earlierNameHolds(t, rec.Session)
+	}
+	if err != nil {
+		return err
 	}
 	if held {
 		return fmt.Errorf("%w: by session %s", ErrHeld, rec.Session)
@@ -254,6 +257,26 @@ func (s *Store) TakeFinished(t Take) (bool, error) {
 		return true, nil
 	}
 	return found, err
+}
+
+// earlierNameHolds is whether a holding by holder, a session other than the taker that holds its
+// seat, still holds it against the taker (Plan 00266 Task B.5): it does not when holder is the
+// taker's own earlier name (Successors) and its keeper does not hold the seat lock, so the
+// renamed launch is not refused by its predecessor's record. A Sessions that cannot tell a rename
+// leaves every such holding held.
+func (s *Store) earlierNameHolds(t Take, holder paths.SessionName) (bool, error) {
+	successors, ok := s.sessions.(Successors)
+	if !ok {
+		return true, nil
+	}
+	renamed, err := successors.Succeeds(t.Session, holder, t.Seat)
+	if err != nil {
+		return false, fmt.Errorf("seat: whether %s is session %s renamed: %w", t.Session, holder, err)
+	}
+	if !renamed {
+		return true, nil
+	}
+	return s.keeperLive(holder, t.Seat.Team)
 }
 
 // sessionHolds is whether a session holds its seat: its seat lock is held, or it is restorable.
