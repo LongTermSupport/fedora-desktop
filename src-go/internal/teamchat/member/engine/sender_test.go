@@ -549,6 +549,75 @@ func TestN3dD4TheRecoveryReadsBackToTheAnchor(t *testing.T) {
 	}
 }
 
+// busy posts n texts from agent 2 of team id into room: another member's traffic, newer than
+// anything this member posted before.
+func busy(t *testing.T, h hsTeam, id paths.TeamID, room string, n int) {
+	t.Helper()
+	token, err := h.srv.MintToken(agent(id, 2))
+	check(t, err)
+	c, err := matrix.NewMember(matrix.Config{BaseURL: h.srv.URL(), Token: token, Clock: noSleep{}})
+	check(t, err)
+	t.Cleanup(c.Close)
+	adminToken, err := h.srv.MintToken(proto.AdminID(paths.ServerName(id)))
+	check(t, err)
+	admin, err := matrix.NewMember(matrix.Config{BaseURL: h.srv.URL(), Token: adminToken, Clock: noSleep{}})
+	check(t, err)
+	t.Cleanup(admin.Close)
+	if membership, err := admin.Membership(t.Context(), room, agent(id, 2)); err != nil || membership != "join" {
+		check(t, admin.Invite(t.Context(), room, agent(id, 2)))
+		_, err = c.Join(t.Context(), room)
+		check(t, err)
+	}
+	comp := proto.Composer{Server: paths.ServerName(id), Self: agent(id, 2), Roster: sendRoster(id)}
+	for i := range n {
+		out, err := comp.Text(proto.Text{To: []string{agent(id, 1)}, Text: fmt.Sprintf("busy %d", i)}, "", "busy")
+		check(t, err)
+		_, err = c.Send(t.Context(), room, proto.MessageType, fmt.Sprintf("tc%032x", 0x1000+i), out.Content.Compact())
+		check(t, err)
+	}
+}
+
+// Plan 00267 Task 8.1 (the page-cap review, cap 2): a tried send with 600 of another member's
+// events after it, past the old 500-event window, is found through a read of this member's own
+// events and recorded posted, never put again as a duplicate; in main behind its anchor, and in
+// the reports room, which has none.
+func TestTheRecoveryFindsATriedSendPastFiveHundredEvents(t *testing.T) {
+	for _, room := range []string{proto.PurposeMain, proto.PurposeReports} {
+		t.Run(room, func(t *testing.T) {
+			w := newWorld(t, state.DeliverySocket)
+			ops := tid(t, "ops")
+			h := w.onHS(ops)
+			r := h.roster(ops)
+			s := w.newStore(ops)
+			tried := queuedText(w, ops, 1)
+			target := h.main
+			if room == proto.PurposeReports {
+				tried = triedReport(t, ops, r, reportText, "tc"+strings.Repeat("b", 32), w.clk.WallMS())
+				target = h.reports
+			} else {
+				anchor, err := h.client.Send(t.Context(), h.main, proto.MessageType, "tc"+strings.Repeat("8", 32), queuedText(w, ops, 9).Content)
+				check(t, err)
+				s.Outbox.LastSent = &anchor
+			}
+			tried.Tried = true
+			found := postedElsewhere(t, h, ops, target, tried.Content)
+			busy(t, h, ops, target, 600)
+			s.Outbox.Sending = []state.Sending{tried}
+			f := w.sendingUnder(ops, s, r)
+			w.until(w.sendsLeft(ops))
+			if got := f.notices.sent(); len(got) != 0 {
+				t.Errorf("the tried send 600 events back was put again: %v", got)
+			}
+			if n := len(h.ownIn(t, target, agent(ops, 1))); n != map[string]int{proto.PurposeMain: 2, proto.PurposeReports: 1}[room] {
+				t.Errorf("the %s room holds %d own events: the tried send was posted twice", room, n)
+			}
+			if room == proto.PurposeMain && w.lastSent(ops) != found {
+				t.Errorf("last_sent = %q, want the found %s", w.lastSent(ops), found)
+			}
+		})
+	}
+}
+
 // quiet waits until every other goroutine is blocked: the engine has done all it will do
 // without the clock or the test (leakcheck.Drive's step runs only then).
 func quiet(t *testing.T) {

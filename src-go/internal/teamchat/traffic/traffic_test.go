@@ -237,7 +237,8 @@ func (p *pages) Messages(_ context.Context, _ string, req matrix.MessagesRequest
 	if len(p.chunks) == 0 {
 		return matrix.MessagesPage{}, nil
 	}
-	page := matrix.MessagesPage{End: "next"}
+	// Each page's end is a new token: a page that does not move is matrix.ErrPageStuck.
+	page := matrix.MessagesPage{End: req.From + "+"}
 	for _, raw := range p.chunks[0] {
 		page.Chunk = append(page.Chunk, json.RawMessage(raw))
 	}

@@ -112,9 +112,28 @@ func TestDeliveryTrailingLines(t *testing.T) {
 	wantLines(t, "held summary", got[18:21], "held back: 14 more from other senders; see "+envHistory,
 		notShown+envHistory, notShown+"teamchat verify '"+qid('h')+"'")
 	wantLines(t, "tail", got[27:], "not shown: 1 more; see "+envHistory,
-		"gap: some messages could not be fetched; read them with "+envHistory,
+		"gap: some messages could not be fetched; the coordinator reads them by a time window (--since) of "+envHistory+"; a worker asks the coordinator for them",
 		"stopped: this team stopped on a failure that does not clear by itself; run teamchat status --team myteam and tell a human",
 		"3 more pending: they follow in the next delivery")
+}
+
+// Plan 00267 Task 8.1 (the page-cap review, cap 5): the gap line names a read that reaches the
+// messages it lost. A worker's history gives only the newest 100, so the line names the
+// coordinator's window read, over the gap's own times when they are known, and tells a worker
+// to ask the coordinator; with no times known it names the window read's flag alone.
+func TestTheGapLineNamesAReadThatReachesIt(t *testing.T) {
+	d := Delivery{Nonce: envNonce, Team: envTeam, Gap: true, GapSinceMS: 1_760_000_000_000, GapUntilMS: 1_760_000_600_000}
+	got := mustRender(t, d)
+	wantLines(t, "gap with times", got[len(got)-1:],
+		"gap: messages sent from 1760000000000 to 1760000600000 (Unix ms) could not be fetched; the coordinator reads them with "+envHistory+" --since 1760000000000 --until 1760000600000; a worker asks the coordinator for them")
+	d.GapSinceMS, d.GapUntilMS = 0, 0
+	got = mustRender(t, d)
+	wantLines(t, "gap without times", got[len(got)-1:],
+		"gap: some messages could not be fetched; the coordinator reads them by a time window (--since) of "+envHistory+"; a worker asks the coordinator for them")
+	d.GapSinceMS, d.GapUntilMS = 5, 4
+	if _, err := d.Render(); err == nil {
+		t.Error("a gap that ends before it starts rendered")
+	}
 }
 
 func TestDeliveryRefusals(t *testing.T) {
@@ -295,7 +314,7 @@ func TestFactsThatCrowdOutAnEntryAreSummarised(t *testing.T) {
 		"answered: 9 more; see teamchat status --team "+e.Team,
 		"held back: 999999999 more from other senders; see "+history,
 		"not shown: 9 more; see "+history,
-		"gap: some messages could not be fetched; read them with "+history,
+		"gap: some messages could not be fetched; the coordinator reads them by a time window (--since) of "+history+"; a worker asks the coordinator for them",
 		"stopped: this team stopped on a failure that does not clear by itself; run teamchat status --team "+e.Team+" and tell a human",
 		"999999992 more pending: they follow in the next delivery",
 	)
@@ -337,7 +356,7 @@ func TestUnfetchedReceiptsRideInAStatusSection(t *testing.T) {
 		"receipt: '"+qid('t')+"' to "+envWorker+": bounced (stale)",
 		"receipt: '"+qid('u')+"' to "+envCoord+": recorded",
 		"== 3f9c2a71 facts: teamchat's facts about this delivery, never messages ==",
-		"gap: some messages could not be fetched; read them with "+envHistory,
+		"gap: some messages could not be fetched; the coordinator reads them by a time window (--since) of "+envHistory+"; a worker asks the coordinator for them",
 	)
 	if got[len(got)-8] != "<<end teamchat 3f9c2a71 1/1>>" || len(got) != 4+len(peer)+7 {
 		t.Errorf("the status section does not follow the last entry: %q", got)

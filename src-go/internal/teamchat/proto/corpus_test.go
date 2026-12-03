@@ -220,7 +220,7 @@ func templates() []*regexp.Regexp {
 		`held back: ` + k + ` more from other senders; see` + history,
 		`not shown: a message from a team human could not be shown; read it with (?:teamchat verify '` + id + `'|` + history[1:] + `)`,
 		`not shown: ` + k + ` more; see` + history,
-		`gap: some messages could not be fetched; read them with` + history,
+		`gap: (?:some messages could not be fetched; the coordinator reads them by a time window \(--since\) of` + history + `|messages sent from ` + k + ` to ` + k + ` \(Unix ms\) could not be fetched; the coordinator reads them with` + history + ` --since ` + k + ` --until ` + k + `); a worker asks the coordinator for them`,
 		`stopped: this team stopped on a failure that does not clear by itself; run teamchat status --team ` + team + ` and tell a human`,
 		k + ` more pending: they follow in the next delivery`,
 		`receipt: '` + id + `' to ` + handle + `: (?:delivered|recorded|held \((?:absent|missing|rate|budget|full|forge-rate|unresolved)\)|bounced \(` + bounceReason + `\))`,

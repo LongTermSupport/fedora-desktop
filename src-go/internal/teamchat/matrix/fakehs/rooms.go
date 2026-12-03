@@ -757,21 +757,27 @@ func (s *Server) messagesRange(r *request, direction string) (int, int, error) {
 	}
 }
 
-func messageTypes(r *request) ([]string, error) {
+// messagesFilter is the part of a /messages RoomEventFilter the model reads: the event types
+// and the senders wanted, each nil for any.
+type messagesFilter struct {
+	Types   []string `json:"types"`
+	Senders []string `json:"senders"`
+}
+
+func (f messagesFilter) wants(e *event) bool {
+	return typeOK(e.typ, f.Types) && (f.Senders == nil || slices.Contains(f.Senders, e.sender))
+}
+
+func messagesFilterOf(r *request) (messagesFilter, error) {
+	var filter messagesFilter
 	raw, ok := queryValue(r, "filter")
 	if !ok {
-		return nil, nil
-	}
-	var filter struct {
-		Types *[]string `json:"types"`
+		return filter, nil
 	}
 	if err := json.Unmarshal([]byte(raw), &filter); err != nil {
-		return nil, invalidParam("filter is not a valid filter")
+		return filter, invalidParam("filter is not a valid filter")
 	}
-	if filter.Types == nil {
-		return nil, nil
-	}
-	return *filter.Types, nil
+	return filter, nil
 }
 
 func (s *Server) messages(r *request, args []string) (any, error) {
@@ -779,7 +785,7 @@ func (s *Server) messages(r *request, args []string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	types, err := messageTypes(r)
+	filter, err := messagesFilterOf(r)
 	if err != nil {
 		return nil, err
 	}
@@ -796,7 +802,7 @@ func (s *Server) messages(r *request, args []string) (any, error) {
 	}
 	var picked []*event
 	for _, e := range rm.events {
-		if low < e.pos && e.pos <= high && typeOK(e.typ, types) {
+		if low < e.pos && e.pos <= high && filter.wants(e) {
 			picked = append(picked, e)
 		}
 	}

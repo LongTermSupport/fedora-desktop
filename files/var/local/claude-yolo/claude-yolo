@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.614"  # Container 2.84.613: the digest checks its thread openers with its parts before posting any (issue 506), with F44 3.124.613; see docs/ccy-changelog.md
+CCY_VERSION="3.124.631"  # Container 2.84.613: the digest checks its thread openers with its parts before posting any (issue 506), with F44 3.124.630; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the

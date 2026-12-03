@@ -116,6 +116,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_multipart_send_unchecked` | a teamchat send of several parts made in a loop with no whole check of every part's limits first, so a later part can be refused after earlier ones posted; or a send or questions post made before a function's whole check, spending what the check judges                                                              | teamchat `engine`: `questions --digest` checked the report window alone, so the send bucket could post part 1 and refuse part 2 (Plan 00271 review)                                                                                                                          |
 | `project_transcript_launcher`      | a `transcript.Dir` call naming its launcher by a constant, or a constant launcher passed inside `internal/conversation`, so a seat or session another launcher ran is looked for or started in the wrong place                                                                                                            | `conversation` `SeatRan` and `TranscriptOf`: a host cc seat's record never restored (issue #448, Plan 00266 Task B.4)                                                                                                                                                        |
 | `project_empty_page_end`           | a Matrix `/messages` read ended on a page with no events (an empty-chunk test in one condition with the page's end token, or an `if` that breaks or returns on an empty chunk in a backward read), so a page the server filtered empty ends the read short with no word                                                   | teamchat `history --since`'s window read, then nine more readers: the reports room's receipts, the sync gap's fill, the questions build, the engine's recovery, the notice scan, the traffic probe, the restore, the carry's newest event, the v1 migration (Plan 00265 R94) |
+| `project_messages_loop`            | a Matrix `/messages` read in a loop of its own outside `matrix.ReadPages`, so each reader decides alone what its page cap means and one ends there quietly, a short read taken as whole                                                                                                                                   | teamchat's send recovery: 500 events read, then a tried send older than that was put again as a duplicate; seven more readers had their own loops (Plan 00267 Task 8.1)                                                                                                      |
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                                                                          |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                                                                                  |
 
@@ -5112,3 +5113,53 @@ there, as it did).
   `TestLatestOwnReadsPastAnEmptyPage`, `TestReadCountsPastAnEmptyPage`,
   `TestRoomEventsReadsPastAnEmptyPage` and `TestRoomEventsRefusesAPageThatDoesNotMove`,
   `TestE10EmptyPageIsReadPast`.
+
+### project_messages_loop
+
+**What it is about.** The class is a paging read that ends at its page cap without saying so.
+Teamchat's `/messages` readers each wrote their own loop, and each decided alone what reaching
+its cap meant: a refusal, a refusal turned into a logged skip, a flagged partial result, or a
+quiet partial result. A quiet one takes a short read as whole.
+
+**Why it exists.** Plan 00267 Task 8.1, from the review of every page cap. The engine's send
+recovery read at most 500 events and then returned what it had. A tried send older than that
+was not found, so it was put again under a new token: a duplicate post. That broke Fail Fast.
+
+**What it flags**, in non-test files outside the `matrix` package: a call of a method named
+`Messages` that returns the `matrix` package's `MessagesPage`, inside a `for` or `range`
+statement of the same function (not inside a function literal written there).
+`matrix.ReadPages` is the one loop. It reads past an empty page, ends only on a missing end
+token (or a forward head, or the caller's stop), refuses a page that does not move
+(`matrix.ErrPageStuck`), and at its cap returns a `*matrix.PageCapError`. So a reader that goes
+on past its cap must say so with an `errors.As` of its own.
+
+**Not flagged**: `matrix.ReadPages` itself; the visit closure handed to it; one page read
+outside a loop (`history`'s newest page); a page read in a closure that a loop calls (one page
+per room); a call in a `for` statement's init, which runs once; a `Messages` method that
+returns no `MessagesPage`. **Known limits** (the review of Task 8.1): a page loop made by
+recursion or a `goto`, a page read in a named helper a loop calls, a closure written outside the
+loop that a loop calls, and a `Messages` method value called in a loop, are not followed; review
+holds them. A reader whose own functions each read one page
+and are driven by a loop elsewhere (the questions builder, which persists each page and resumes)
+is not flagged; it has no cap to end at.
+
+**How to fix a violation.** Read through `matrix.ReadPages` with the reader's own cap constant
+(each bounds something different, so the numbers are not shared) and a visit function. Map a
+`*matrix.PageCapError` to the reader's own surface: an exits refusal, an `Outcome`, an error, a
+gap. A reader that resumes (a position kept between ticks) takes the error's `Next` and says in a
+comment why its cap is not a loss.
+
+- Red, fixture: `testdata/src/messagesloop` (the recovery's capped loop, a three-clause loop
+  through an interface, an unbounded loop: 3 findings; the loop inside `matrix`, a visit
+  closure, one page outside a loop, a closure called per room, a `Messages` that reads no page:
+  clean).
+- Red, real tree (the driver as `go vet -vettool -project_messages_loop` over both modules, on
+  the tree before the fix): 8 findings, `admin/servecarry.go:227`, `admin/serverestore.go:522`,
+  `member/engine/sender.go:671`, `member/teamsync/heard.go:53`,
+  `member/teamsync/history_window.go:97`, `member/teamsync/session.go:409`,
+  `notice/notice.go:158`, `traffic/traffic.go:170`. None outside `internal/teamchat`.
+- Green: each reader reads through `matrix.ReadPages`: 0 findings. The tests that were red
+  first: `TestTheRecoveryFindsATriedSendPastFiveHundredEvents` (main and the reports room: the
+  send was put again), `TestLatestOwnFindsTheNoticePastAThousandEvents` (`ErrPageCap`),
+  `TestReadReceiptsReadsOnPastOneTicksPages` (refused past 1,000 events), and
+  `TestRecoveryRefusesAtItsPageCap` for the loud cap; `matrix`'s `TestReadPages*` hold the loop.
