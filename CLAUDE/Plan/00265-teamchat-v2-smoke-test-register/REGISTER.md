@@ -2505,8 +2505,24 @@ before the move to v2. Filled in as causes are found.
   disposition `261203-r94-review-disposition.md`. The rule was widened to an `if` that breaks
   or returns on an empty chunk among `||` terms (forward readers exempt), which found the
   carry's `newestEvent`, now fixed; the questions build refuses a page that does not move; the
-  history window has its own empty-page test. Owner calls: whether an empty-page stop carried
-  through a variable stays with review (the rule's known limit), and whether the receipts read
-  and `LatestOwn`, which end quietly at their page caps, should refuse there instead.
+  history window has its own empty-page test. Owner call still open: whether an empty-page stop
+  carried through a variable stays with review (the rule's known limit).
+- **Page caps (the coordinator's decision under fail-fast, 3 Dec):** a read that reaches its page
+  cap with every event still inside the bound it was asked for refuses, naming the cap and what
+  it read, never answering a part as the whole. The receipts read (`teamsync` `ReadReceipts`,
+  `errHeardPageCap`) and `notice.LatestOwn` (`ErrPageCap`) now do; `notice.Disconnected` turns
+  the cap into the outcome "main holds more events since the seat held than the read's page cap"
+  and posts nothing (SPEC-n2e NT2 amended: it used to post as if no goodbye were there). Tests
+  `TestReadReceiptsRefusesAtItsPageCap`, `TestLatestOwnRefusesAtItsPageCap` and
+  `TestThePageBound`, each red first (a quiet empty answer; a post). The receipts loop logs the
+  refusal once and reads again every 20 s, as for any failed read.
+  - Sweep of the class (seven capped `/messages` loops in `internal/teamchat`): the history
+    window (`windowRead`) and the carry's `newestRaw` already refuse; `fill` reports the cap as a
+    gap; `engine/sender.go` `newerThan` ends at `recoveryPages` with what it read, by design
+    (n3d-D4: a tried send not found in the window is put again under a new token, a duplicate
+    rather than a loss). That one is left as it is and is the owner's call.
+  - No detector: whether a loop's end at its cap reaches the caller depends on what the return
+    after the loop means (`fill`'s gap flag, `newerThan`'s designed window), not on a shape a
+    rule can tell from a quiet return.
 - **Severity:** medium (silent loss of history reads). **Issue:** TBF. **State:** fixed on
   ci/265-medium.

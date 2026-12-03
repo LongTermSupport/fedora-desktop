@@ -2,6 +2,8 @@ package teamsync
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"time"
@@ -22,10 +24,16 @@ const maxHeardPages = 10
 // heardPage is one page of a read of the reports room.
 const heardPage = 100
 
+// errHeardPageCap is a read of the reports room that reached maxHeardPages with every event still
+// at or after the bound asked for: the rest of the receipts lie beyond the cap, so the read is
+// refused rather than answered in part.
+var errHeardPageCap = errors.New("the reports room's receipts read reached its page cap")
+
 // ReadReceipts is the receipts to this member posted in the reports room at or after sinceMS, by
 // the room's events' times, oldest first (Plan 00267 C5): each a member's teamchat.receipt that
 // decodes and names this member in its `to`; an empty page with an end token is read past. Each receipt's kit is noted for Kits. A reports
-// room not joined yet, or none in the verified roster, is an error.
+// room not joined yet, or none in the verified roster, is an error, and so is a read that reaches
+// maxHeardPages before an event older than sinceMS (errHeardPageCap, Plan 00265 R94).
 func (t *Team) ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, error) {
 	s, err := t.reportsSession()
 	if err != nil {
@@ -41,11 +49,13 @@ func (t *Team) ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, 
 	}
 	var out []state.Heard
 	from := ""
+	read := 0
 	for range maxHeardPages {
 		page, err := s.c.Messages(ctx, room, matrix.MessagesRequest{From: from, Dir: matrix.Backward, Limit: heardPage, Types: []string{proto.MessageType}})
 		if err != nil {
 			return nil, t.verbErr(err)
 		}
+		read += len(page.Chunk)
 		older := false
 		for _, raw := range page.Chunk {
 			v, err := proto.Parse(raw)
@@ -61,12 +71,12 @@ func (t *Team) ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, 
 			}
 		}
 		if older || page.End == "" {
-			break
+			slices.Reverse(out)
+			return out, nil
 		}
 		from = page.End
 	}
-	slices.Reverse(out)
-	return out, nil
+	return nil, fmt.Errorf("%w of %d pages of %d events: %d events read, every one at or after %d ms", errHeardPageCap, maxHeardPages, heardPage, read, sinceMS)
 }
 
 // heardOf is event v of the reports room as a receipt to this member: a member's receipt that

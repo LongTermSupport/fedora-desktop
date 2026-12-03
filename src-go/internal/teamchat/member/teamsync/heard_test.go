@@ -2,6 +2,7 @@ package teamsync
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -82,6 +83,29 @@ func TestReadReceiptsReadsPastAnEmptyPage(t *testing.T) {
 	want := []state.Heard{{Of: of, From: user(peer), State: proto.ReceiptHeld, Reason: proto.ReasonAbsent, AtMS: mine.At}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("ReadReceipts past an empty page = %+v, want %+v", got, want)
+	}
+	if n := len(waits); n != 0 {
+		t.Errorf("the receipt senders, owing nothing, waited %d backoffs", n)
+	}
+}
+
+// R94: a read of the reports room that reaches its page cap with every event still newer than
+// the bound asked for refuses, naming the cap and what it read, rather than answering a part.
+func TestReadReceiptsRefusesAtItsPageCap(t *testing.T) {
+	w := newWorld(t)
+	tm, waits := w.owedTeam(newFakeReceipts())
+	waitReportsJoined(t, tm)
+	body := []byte(`{"chunk":[{"type":"m.room.message","sender":"@x:y","event_id":"$e","origin_server_ts":9999999999999,"content":{}}],"start":"s","end":"more"}`)
+	path := strings.TrimPrefix(w.ids.Reports, "!") + "/messages"
+	w.srv.Inject(fakehs.Fault{Method: http.MethodGet, Path: path, Status: http.StatusOK, Body: body, Times: maxHeardPages})
+	got, err := tm.ReadReceipts(t.Context(), 0)
+	if !errors.Is(err, errHeardPageCap) {
+		t.Fatalf("ReadReceipts at its page cap = %+v, %v; want errHeardPageCap", got, err)
+	}
+	for _, part := range []string{"10 pages of 100", "10 events read"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("the refusal %q does not say %q", err, part)
+		}
 	}
 	if n := len(waits); n != 0 {
 		t.Errorf("the receipt senders, owing nothing, waited %d backoffs", n)

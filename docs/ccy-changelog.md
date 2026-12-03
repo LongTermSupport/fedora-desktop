@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.458 — container 2.84.458
+
+- teamchat's read of the receipts to a member's sends, and its read of a member's latest
+  lifecycle notice, refuse when they reach their page cap with every event still inside the
+  bound, naming the cap and what they read, instead of answering a part as the whole; a
+  `disconnected` notice is then not posted (Plan 00265 R94).
+
 ## 3.124.457 — container 2.84.457
 
 - The questions room's backward build, which has no page bound, refuses a page whose end token
