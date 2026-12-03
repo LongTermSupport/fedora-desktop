@@ -311,11 +311,14 @@ document. The local-team path uses the same, so the choice has one home on the s
   `--seat next`.
   Part (d), follow-ups of (c)'s reviews: `member reissue` (and return, park, retire) refuses an
   empty or malformed `--handle` as usage before any team is read; the LXC pipe fails fast (the
-  handle taken first, `pipefail` in a subshell; run in bash with ssh faked); `seat handle --role coordinator|worker` chooses among several seats by the role their roster cache gives them, and
+  handle taken first, `pipefail` in a subshell, the bus's command quoted whole so ssh keeps
+  sudo's empty prompt; run in bash with ssh faked as it joins words); `seat handle --role coordinator|worker` chooses among several seats by the newest roster their caches hold, and
   every refusal says the seats' roles in words, which closes the open case above but for two
-  seats of the same role. Open: a verb's `--help` exits 64 (or acts) across the Go commands, a
-  defect class larger than one verb; its sweep is in progress (see the journal and the part (d)
-  handoff, [261203-41a-d-handoff.md](subagent-reports/261203-41a-d-handoff.md)).
+  seats of the same role (open, for the coordinator: nothing yet names one without a number).
+  Reviews: [261203-41a-d-correctness-review.md](subagent-reports/261203-41a-d-correctness-review.md),
+  [261203-41a-d-qa-review.md](subagent-reports/261203-41a-d-qa-review.md). Open: a verb's
+  `--help` exits 64 (or acts) across the Go commands, a defect class larger than one verb; its
+  sweep is handed off ([261203-41a-d-handoff.md](subagent-reports/261203-41a-d-handoff.md)).
 - [x] ✅ **Task 4.2**: docs: `docs/agent-bus-cross-network.md` "A member on another machine" names the
   verb first, replaces the password-sudo pipe with `member serve` and gives D1's sudoers rule as the
   serving host's to declare; `served_by` beside the `teamchat_teams` example; `docs/agent-bus.md`'s

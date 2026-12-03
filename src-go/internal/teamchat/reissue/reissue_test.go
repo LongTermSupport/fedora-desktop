@@ -50,24 +50,37 @@ func TestFixOfAnLXCSeat(t *testing.T) {
 
 func TestLXCPipeSuppliesTheHandleFromTheContainer(t *testing.T) {
 	want := `(set -o pipefail && handle=$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team alpha --checkout <checkout>) && ` +
-		`ssh <bus> sudo -S -p '' teamchat-admin member reissue --team alpha --handle "$handle" --credential token | ` +
+		`ssh <bus> "sudo -S -p '' teamchat-admin member reissue --team alpha --handle $handle --credential token" | ` +
 		"ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>)"
 	if got := LXCPipe("alpha"); got != want {
 		t.Errorf("LXCPipe =\n%s\nwant\n%s", got, want)
 	}
 }
 
-// fakeSSH stands in for ssh in the pipe run by bash: the container's seat handle prints the
-// handle (or fails when FAIL_HANDLE is set), the bus's reissue prints a bundle only for that
-// handle (or fails when FAIL_REISSUE is set), and place-lxc reads it; each call is logged.
-const fakeSSH = `ssh() {
+// fakeSSH stands in for ssh in the pipe run by bash. As the real one does, it joins its words
+// after the host with spaces into one line the remote shell parses again, so an empty word is
+// lost there. The remote programs are functions: sudo wants -S and an empty -p prompt, the
+// container's seat handle prints the handle (or fails when FAIL_HANDLE is set), the bus's
+// reissue prints a bundle only for that handle (or fails when FAIL_REISSUE is set), and
+// place-lxc reads it; each call is logged.
+const fakeSSH = `ssh() { shift; bash -c "$*"; }
+sudo() {
+  [ "$1" = -S ] && [ "$2" = -p ] || { echo "sudo: not -S -p: $*" >>"$LOG"; return 90; }
+  [ -z "$3" ] || { echo "sudo: prompt $3" >>"$LOG"; return 91; }
+  shift 3; "$@"
+}
+teamchat() {
   case "$*" in
-    *"seat handle"*) echo "handle $*" >>"$LOG"; [ -z "${FAIL_HANDLE:-}" ] || return 64; echo thing.2+site.lxc ;;
-    *"member reissue"*) echo "reissue $*" >>"$LOG"; [ -z "${FAIL_REISSUE:-}" ] || return 64
-      case "$*" in *"--handle thing.2+site.lxc "*) echo bundle ;; *) return 64 ;; esac ;;
-    *"place-lxc"*) echo "place $(cat)" >>"$LOG" ;;
+    "seat handle "*) echo "handle $*" >>"$LOG"; [ -z "${FAIL_HANDLE:-}" ] || return 64; echo thing.2+site.lxc ;;
+    "seat place-lxc "*) echo "place $(cat)" >>"$LOG" ;;
+    *) return 92 ;;
   esac
 }
+teamchat-admin() {
+  echo "reissue $*" >>"$LOG"; [ -z "${FAIL_REISSUE:-}" ] || return 64
+  case "$*" in "member reissue --team alpha --handle thing.2+site.lxc --credential token") echo bundle ;; *) return 64 ;; esac
+}
+export -f sudo teamchat teamchat-admin
 `
 
 // runPipe runs LXCPipe in bash with ssh faked and the placeholders filled in; it returns the
@@ -99,7 +112,7 @@ func TestLXCPipeFailsFast(t *testing.T) {
 	if code == 0 || strings.Contains(log, "reissue") || strings.Contains(log, "place") {
 		t.Errorf("a failed seat handle: exit %d, calls\n%s", code, log)
 	}
-	if code, log := runPipe(t, "FAIL_REISSUE=1"); code == 0 {
-		t.Errorf("a failed reissue: exit 0, calls\n%s", log)
+	if code, log := runPipe(t, "FAIL_REISSUE=1"); code == 0 || strings.Contains(log, "place bundle") {
+		t.Errorf("a failed reissue: exit %d, calls\n%s", code, log)
 	}
 }

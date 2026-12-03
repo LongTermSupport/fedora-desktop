@@ -16,10 +16,10 @@ import (
 const (
 	msgHandleCheckout exits.Template = "teamchat seat handle takes --checkout DIR, an absolute, clean path"
 	msgHandleNone     exits.Template = "no LXC seat of team {} is placed for this checkout: place one with member add --kind lxc piped into teamchat seat place-lxc"
-	msgHandleSeveral  exits.Template = "{} LXC seats of team {} are placed for this checkout ({}): name the one to renew by its role with --role (coordinator or worker), or remove the extra ones with teamchat guest remove"
+	msgHandleSeveral  exits.Template = "{} LXC seats of team {} are placed for this checkout ({}): name the one to renew by its role with --role coordinator or --role worker"
 	msgHandleNoRole   exits.Template = "no LXC seat of team {} placed for this checkout is the {} ({}); a seat's role is known once its session has run"
-	msgHandleSameRole exits.Template = "more than one LXC seat of team {} placed for this checkout is a {} ({}), so --role cannot choose one: remove the extra ones with teamchat guest remove"
-	msgHandleRole     exits.Template = "teamchat seat handle takes --role coordinator, worker or probe"
+	msgHandleSameRole exits.Template = "more than one LXC seat of team {} placed for this checkout is a {} ({}), so --role cannot choose one, and nothing yet names one of them without a seat number"
+	msgHandleRole     exits.Template = "teamchat seat handle takes --role coordinator or --role worker"
 	msgHandleBundle   exits.Template = "the seat of team {} placed for this checkout holds a seat.json that is not its own: place it again with teamchat seat place-lxc"
 )
 
@@ -27,9 +27,12 @@ const (
 // not run since it was placed.
 const roleUnknown = ""
 
-// placedSeat is a seat found placed for the checkout, with its role as its roster cache says.
+// placedSeat is a seat found placed for the checkout: its handle, its seat.json and directory,
+// and its role once withRoles has read the cached rosters.
 type placedSeat struct {
 	handle proto.Handle
+	bundle seat.Bundle
+	dir    paths.Seat
 	role   string
 }
 
@@ -46,7 +49,7 @@ func HandleOffHost(h *Identity, team paths.TeamID, checkout, role string) (proto
 	if !paths.ValidGuestPath(checkout) {
 		return proto.Handle{}, exits.New(exits.CodeUsage, nil, msgHandleCheckout)
 	}
-	if role != "" && role != proto.RoleCoordinator && role != proto.RoleWorker && role != proto.RoleProbe {
+	if role != "" && role != proto.RoleCoordinator && role != proto.RoleWorker {
 		return proto.Handle{}, exits.New(exits.CodeUsage, nil, msgHandleRole)
 	}
 	found, err := placedOffHost(h, team, checkout)
@@ -56,10 +59,11 @@ func HandleOffHost(h *Identity, team paths.TeamID, checkout, role string) (proto
 	if len(found) == 0 {
 		return proto.Handle{}, exits.New(exits.CodeNotFound, &team, msgHandleNone, exits.Name(team.String()))
 	}
+	if role == "" && len(found) == 1 {
+		return found[0].handle, nil
+	}
+	withRoles(h, found)
 	if role == "" {
-		if len(found) == 1 {
-			return found[0].handle, nil
-		}
 		return proto.Handle{}, exits.New(exits.CodeAmbiguousMember, &team, msgHandleSeveral,
 			exits.Count(int64(len(found))), exits.Team(team), rolesInWords(found))
 	}
@@ -162,34 +166,39 @@ func placedHandle(h *Identity, team paths.TeamID, k paths.SeatKey, n int) (place
 	if handle.Type != status.KindLXC || handle.Seat != strconv.Itoa(n) {
 		return placedSeat{}, false, exits.New(exits.CodeBundle, &team, msgHandleBundle, exits.Name(team.String()))
 	}
-	role, err := cachedRole(h, l.Seat(team), b)
-	return placedSeat{handle: handle, role: role}, true, err
+	return placedSeat{handle: handle, bundle: b, dir: l.Seat(team)}, true, nil
 }
 
-// cachedRole is the role the seat's roster cache gives the seat's own user: roleUnknown when there
-// is no cache (its session has not run since it was placed) or the cache is not this team's
-// roster at its rev, so the seat is never chosen by a role it may not have. A cache file that
-// cannot be read is an error.
-func cachedRole(h *Identity, s paths.Seat, b seat.Bundle) (string, error) {
-	c, err := state.Read(h.Root, s.RosterCache(), state.MaxRosterCache, state.DecodeRosterCache)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return roleUnknown, nil
-	case err != nil:
-		return roleUnknown, err
+// withRoles gives each placed seat its role in the newest roster any of them caches (the roster
+// a running member keeps in its seat's directory, verified before it is written), so a seat whose
+// own cache predates a coordinator's handover is judged by the later roster. A cache that is
+// missing, unreadable, or not this team's roster at its rev is no cache, as the member's engine
+// treats it; a seat no cached roster names keeps roleUnknown and is never chosen by a role.
+func withRoles(h *Identity, found []placedSeat) {
+	var newest *proto.Roster
+	for _, s := range found {
+		if r, ok := cachedRoster(h, s); ok && (newest == nil || r.Rev > newest.Rev) {
+			newest = &r
+		}
 	}
-	if r, ok := decodedRoster(c, b); ok {
-		return r.Members[b.UserID].Role, nil
+	if newest == nil {
+		return
 	}
-	return roleUnknown, nil
+	for i := range found {
+		found[i].role = newest.Members[found[i].bundle.UserID].Role
+	}
 }
 
-// decodedRoster is the cache's roster, ok only when it is b's team's roster at the cache's rev.
-func decodedRoster(c state.RosterCache, b seat.Bundle) (proto.Roster, bool) {
+// cachedRoster is s's roster cache, ok only when it reads and is s's team's roster at its rev.
+func cachedRoster(h *Identity, s placedSeat) (proto.Roster, bool) {
+	c, rerr := state.Read(h.Root, s.dir.RosterCache(), state.MaxRosterCache, state.DecodeRosterCache)
+	if rerr != nil {
+		return proto.Roster{}, false
+	}
 	v, perr := proto.Parse(c.Content)
-	if perr == nil {
-		r, derr := proto.DecodeRoster(v, b.ServerName, b.Team.String(), b.MainRoom)
-		return r, derr == nil && r.Rev == c.Rev
+	if perr != nil {
+		return proto.Roster{}, false
 	}
-	return proto.Roster{}, false
+	r, derr := proto.DecodeRoster(v, s.bundle.ServerName, s.bundle.Team.String(), s.bundle.MainRoom)
+	return r, derr == nil && r.Rev == c.Rev
 }

@@ -105,8 +105,14 @@ func TestHandleOffHostNamesThePlacedSeat(t *testing.T) {
 }
 
 // cacheRoster writes the roster cache a running member keeps in the LXC seat seatPart of the
-// checkout, naming each of roles' seat parts with its role.
+// checkout, naming each of roles' seat parts with its role, at rev 3.
 func (w *world) cacheRoster(seatPart string, roles map[string]string) {
+	w.t.Helper()
+	w.cacheRosterAt(seatPart, 3, roles)
+}
+
+// cacheRosterAt is cacheRoster at rev.
+func (w *world) cacheRosterAt(seatPart string, rev int64, roles map[string]string) {
 	w.t.Helper()
 	n, err := strconv.Atoi(seatPart)
 	check(w.t, err)
@@ -116,13 +122,43 @@ func (w *world) cacheRoster(seatPart string, roles map[string]string) {
 	}
 	server := paths.ServerName(w.team)
 	r := proto.Roster{
-		Team: w.team.String(), Name: "Operations", Rev: 3, Humans: []string{"@alice:" + server}, Members: members,
+		Team: w.team.String(), Name: "Operations", Rev: rev, Humans: []string{"@alice:" + server}, Members: members,
 		Rooms: proto.SideRooms{Questions: "!" + strings.Repeat("q", 43), Reports: "!" + strings.Repeat("r", 43)},
 		Forge: proto.Forge{Kind: proto.ForgeGitHub, Org: "example-org"}, Limits: proto.DefaultLimits(),
 	}
 	l, err := paths.LXCLayout(w.home.Root.Path(), paths.GuestRuntimeDir(seatKey(w.t, n)), seatKey(w.t, n))
 	check(w.t, err)
-	check(w.t, state.Write(w.home.Root, l.Seat(w.team).RosterCache(), state.RosterCache{Rev: 3, Content: r.Encode().Compact()}))
+	check(w.t, state.Write(w.home.Root, l.Seat(w.team).RosterCache(), state.RosterCache{Rev: rev, Content: r.Encode().Compact()}))
+}
+
+// A coordinator handed over: each seat's role is read from the newest roster any seat caches, so
+// a seat whose own cache predates the handover is not taken for the coordinator. A cache that
+// does not decode is no cache, and one seat alone is named without reading any.
+func TestHandleOffHostReadsTheNewestRoster(t *testing.T) {
+	w := newWorld(t)
+	for _, n := range []string{"2", "5"} {
+		_, err := w.placeOffHost(offHostCheckout, w.issued(w.lxcBundle(n), seat.KindToken, "syt_tok~1"))
+		check(t, err)
+	}
+	w.cacheRosterAt("2", 3, map[string]string{"2": proto.RoleCoordinator, "5": proto.RoleWorker})
+	w.cacheRosterAt("5", 4, map[string]string{"2": proto.RoleWorker, "5": proto.RoleCoordinator})
+	h, err := HandleOffHost(w.home, w.team, offHostCheckout, proto.RoleCoordinator)
+	check(t, err)
+	if h.String() != "thing.5+site.lxc" {
+		t.Fatalf("the coordinator after the handover: %s", h)
+	}
+	one := newWorld(t)
+	_, err = one.placeOffHost(offHostCheckout, one.issued(one.lxcBundle("2"), seat.KindToken, "syt_tok~1"))
+	check(t, err)
+	l, err := paths.LXCLayout(one.home.Root.Path(), paths.GuestRuntimeDir(seatKey(t, 2)), seatKey(t, 2))
+	check(t, err)
+	check(t, state.Write(one.home.Root, l.Seat(one.team).RosterCache(), state.RosterCache{Rev: 3, Content: []byte(`{"v":9}`)}))
+	if h, err := HandleOffHost(one.home, one.team, offHostCheckout, ""); err != nil || h.String() != "thing.2+site.lxc" {
+		t.Fatalf("one seat with a bad cache: %s %v", h, err)
+	}
+	if _, err := HandleOffHost(one.home, one.team, offHostCheckout, proto.RoleWorker); err == nil {
+		t.Fatal("a bad cache gave the seat a role")
+	}
 }
 
 // Plan 00269 decision 4.1-a (d): with several LXC seats of a team placed for the checkout, the
@@ -143,7 +179,7 @@ func TestHandleOffHostChoosesByRole(t *testing.T) {
 	if h.String() != "thing.5+site.lxc" {
 		t.Fatalf("the coordinator's handle: %s", h)
 	}
-	for role, code := range map[string]string{"": exits.CodeAmbiguousMember, proto.RoleWorker: exits.CodeAmbiguousMember, proto.RoleProbe: exits.CodeNotFound, "chef": exits.CodeUsage} {
+	for role, code := range map[string]string{"": exits.CodeAmbiguousMember, proto.RoleWorker: exits.CodeAmbiguousMember, proto.RoleProbe: exits.CodeUsage, "chef": exits.CodeUsage} {
 		_, err := HandleOffHost(w.home, w.team, offHostCheckout, role)
 		e, ok := errors.AsType[*exits.Error](err)
 		if !ok || e.Code != code {

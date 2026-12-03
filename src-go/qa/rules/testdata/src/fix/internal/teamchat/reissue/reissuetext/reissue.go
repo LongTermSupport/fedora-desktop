@@ -21,7 +21,7 @@ func LXCPipe(team string) string {
 // LXCPipeFailFast is clean: the handle the container named, held in a shell variable first.
 func LXCPipeFailFast(team string) string {
 	return "(set -o pipefail && handle=$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team " + team + " --checkout <checkout>) && " +
-		"ssh <bus> sudo -S -p '' teamchat-admin member reissue --team " + team + ` --handle "$handle" --credential token)`
+		`ssh <bus> "sudo -S -p '' teamchat-admin member reissue --team ` + team + ` --handle $handle --credential token")`
 }
 
 // Renew is clean: the seat's own machine finds it in its checkout.

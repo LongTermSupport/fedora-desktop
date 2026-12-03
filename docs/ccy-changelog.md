@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.531 — container 2.84.531
+
+- The LXC renewal pipe quotes the bus's command whole, so ssh keeps sudo's empty prompt word
+  (it used to take `teamchat-admin` for the prompt). `seat handle --role` takes coordinator or
+  worker, reads every seat's role from the newest roster the seats cache, and treats a cache that
+  does not decode as none (Plan 00269 decision 4.1-a part (d) reviews).
+
 ## 3.124.530 — container 2.84.530
 
 - The LXC renewal pipe teamchat prints fails fast: a `teamchat seat handle` that fails stops it

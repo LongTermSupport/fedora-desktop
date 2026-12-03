@@ -140,7 +140,7 @@ var (
 	checkRoom      = &checker{oneOf(historyRooms...), "--{} is main or questions"}
 	checkAnswer    = &checker{proto.IsAnswerVerb, "--{} is one of ack, nack, done, blocked"}
 	checkBranch    = &checker{proto.ValidBranch, "--{} takes a branch name"}
-	checkRole      = &checker{oneOf(proto.RoleCoordinator, proto.RoleWorker, proto.RoleProbe), "--{} is coordinator, worker or probe"}
+	checkRole      = &checker{oneOf(proto.RoleCoordinator, proto.RoleWorker), "--{} is coordinator or worker"}
 	checkEvent     = &checker{proto.ValidEventID, "<{}> is an event id: $ and 43 characters"}
 	checkEventFlag = &checker{proto.ValidEventID, "--{} takes an event id: $ and 43 characters"}
 	checkQ         = &checker{proto.ValidQuestion, "<{}> is a question as Q<n>, such as Q4"}
