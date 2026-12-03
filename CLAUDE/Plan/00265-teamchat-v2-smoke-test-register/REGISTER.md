@@ -2209,9 +2209,39 @@ before the move to v2. Filled in as causes are found.
 - **Hazard:** the lossless rule. An operator signal that cannot reach a session must reach it
   another way. Today it reaches only the operator's terminal.
 - **Fix:** when a session cannot be shown the signal and it is a team seat, the signal also goes
-  to that seat as a teamchat notice (or the cc launch gains the supervisor's signal path). To
-  design.
-- **Severity:** medium. **Issue:** TBF. **State:** open.
+  to that seat as a teamchat notice (or the cc launch gains the supervisor's signal path).
+- **What reaches a cc session today (read in code, 3 Dec):** `ccy-sessions notify` signals each
+  project once through its hooks daemon (`sessions/routes.go` `deliverSignal`); a project with
+  only cc sessions is signalled when one of its sessions has written a context sidecar
+  (`sidecarProjects`), and the daemon's `operator_signal_notice` then adds the warning to the
+  next tool result of a session in a turn. Nothing types it into an idle cc session: only the ccy
+  supervisor does that, and cc has none. `checkProjects` names every `cc-*` session "not shown".
+- **Design (3 Dec):** the owner-to-session route a host seat already has. Its teamchat link
+  delivers owner-side facts to the session through Claude Code's inbox socket, which reaches an
+  idle session too: MEMBERSHIP, a change in the session's held teams, which follow the owner's
+  desired membership (`member/link/membership.go` `announce` to `engine.SendMembership`; a
+  notice the socket does not take is owed to the next prompt). The operator signal takes the same
+  route as a local kind beside it:
+  - Writer: `ccy-sessions notify`, for each live `cc-*` session that is a team seat, also
+    writes the signal (kind, minutes, its time, an id) where that seat's link watches; such a
+    session is then named as reached by teamchat, not "not shown". A cc session that is no seat
+    stays named.
+  - Reader: the link delivers one entry per signal id, at once, as a local fact from the owner
+    on the host (never over the homeserver, so no team member can forge or see it); a
+    `reboot-cancelled` is its own entry. Like the supervisor's line it authorises nothing beyond
+    acting on the minutes it states.
+  - Kit: the kind and its handling in the member skill, which is at 8,190 of its 8,192 bytes, so
+    a line elsewhere must go first.
+  - Tests (no host needed): the link's harness delivering the entry to an idle fake socket, once
+    per id and again for a cancel; `notify` writing it for a seat and still naming a non-seat cc
+    session; the hooktext and proto kind tables.
+- **Not built (3 Dec):** not for want of a host. It spans proto (a kind), the delivery text,
+  the link's watcher, the engine's send, the sessions writer, the skill and an image bump; it
+  did not fit beside R81 in this session.
+- **Host step that proves it, once built:** a host cc seat idle at its prompt, then
+  `ccy-sessions notify reboot-warning --minutes 5` on that host: the warning arrives as a turn
+  in that session, and `ccy-sessions notify reboot-cancelled` follows as a second.
+- **Severity:** medium. **Issue:** TBF. **State:** designed; open.
 
 ## R88: the shutdown warning prints the same blocks twice
 
