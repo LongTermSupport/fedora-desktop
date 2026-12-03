@@ -177,6 +177,9 @@ playbooks/imports/play-claude-code-consumer.yml
 # teamchat knows the closed verbs wind-down and shut-down and their limit, and its skills carry
 # the procedure; ccy-sessions is rebuilt so wind-down takes --team. The host's and the LXC
 # members' teamchat take the same code with the play-teamchat.yml run queued below.
+# Plan 00282 Task 2.9 (ccy 3.124.340, container 2.84.340): the same image rebuild carries the
+# teamchat member skill's line protocol, pings first, report duty and seat take-over pointer; the
+# play-teamchat.yml run queued below copies the kit to the host and the LXC members.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC
