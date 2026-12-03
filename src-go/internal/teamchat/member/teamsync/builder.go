@@ -244,7 +244,8 @@ func sideCheck(verr error) string {
 
 // buildBack is one backward page from the room's live end, keeping only the last page that held
 // events and the oldest event of the page before it (the boundary); at the room's start (a page
-// with no `end`) the turn is taken (buildTurn). A page with no events and an `end` is read past.
+// with no `end`) the turn is taken (buildTurn). A page with no events and an `end` is read past;
+// one whose `end` is the token it was read from is an error, as the read has no page bound.
 func (s *sess) buildBack(ctx context.Context, r *buildRun) error {
 	if r.atStart {
 		return s.buildTurn(ctx, r)
@@ -262,6 +263,9 @@ func (s *sess) buildBack(ctx context.Context, r *buildRun) error {
 			r.boundary = eventID(r.oldest[len(r.oldest)-1])
 		}
 		r.oldest, r.start, r.oldestEnd = page.Chunk, page.Start, page.End
+	}
+	if page.End != "" && page.End == r.from {
+		return errors.New("teamsync: a page of the questions room's events did not move: its end is the token it was read from")
 	}
 	if page.End != "" {
 		r.from = page.End

@@ -4934,16 +4934,18 @@ history short and says nothing: a receipt, an anchor or a notice older than it i
 on an empty page. The same stop was in eight more readers.
 
 **What it flags**, in non-test files: a test of a page's `Chunk` against empty (`len` compared
-with 0) made in one `&&` or `||` condition with a use of the same page's `End`; and an `if`
-whose condition is only that test and whose body is a lone `break`. A page is a struct (or a
-pointer to one) with a slice (or pointer to slice) `Chunk` and an `End`, so the v1 migration's
-own decoded page is judged too.
+with 0) made in one `&&` or `||` condition with a use of the same page's `End`; and, in a
+function that does not name `Forward`, a test that a chunk is empty (`len` `== 0`, `< 1` or
+`<= 0`) that is an `if`'s condition or one of its `||` terms, where the `if`'s body ends in a
+`break` or a `return`. A page is a struct (or a pointer to one) with a slice (or pointer to
+slice) `Chunk` and an `End`, so the v1 migration's own decoded page is judged too.
 
-**Not flagged**: a test of the chunk that only keeps or uses the page (an `if` with more than a
-break: the build's backward page kept when it held events, a forward read's empty page taken as
-the head, the carry's newest event); a condition on the end token alone. **Known limit**: an
-empty-page stop written another way (an `if` that returns, a flag set and read later) is not
-seen; review holds those.
+**Not flagged**: a test that the chunk holds events (it keeps or uses the page: the build's
+backward page kept when it held events); an `if` whose body does not end in a break or a
+return; a forward read's empty page, its head (the function names `Forward`); a condition on
+the end token alone. **Known limit**: an empty-page stop carried through a variable (a flag set
+from the test and read later) is not followed; the owner decides whether that is held by review
+(Plan 00265 R94).
 
 **How to fix a violation.** End the read only on a missing `end` token (and on the read's own
 stop: a page bound, an event older than it wants); read on past an empty page from its `end`.
@@ -4952,8 +4954,15 @@ that does not move cannot hold it for ever (the restore's `roomEvents`; the v1 m
 there, as it did).
 
 - Red, fixture: `testdata/src/emptypage` (the heard, fill and builder shapes, the v1 pointer
-  page, an empty chunk alone breaking a loop: 5 findings; the fix, a page kept, a head handled,
-  a struct that is no page: clean).
+  page, an empty chunk alone breaking a loop, an older-or-empty break, a `< 1` return: 7
+  findings; the fix, a page kept, a forward head, a struct that is no page: clean). The `if`
+  form was widened after the review (`subagent-reports/261203-r94-qa-review.md`, finding 1):
+  red on the two new fixture cases first. Its one new instance, `admin/servecarry.go`
+  `newestEvent` (the correctness review's finding 2), was fixed test-first
+  (`TestNewestEventReadsPastAnEmptyPage`) before the widened rule ran over the tree, so the
+  tree's red for it is the review's reading, not the rule's. The original reader,
+  `teamsync/history_window.go` as it was in `809201399`, is red through `-overlay` too, and
+  `TestHistoryWindowReadsPastAnEmptyPage` holds its fix.
 - Red, real tree (the driver as `go vet -vettool -project_empty_page_end` over `./internal/...`,
   `heard.go` as it was through `-overlay`): 8 findings, `admin/serverestore.go:541`,
   `member/engine/sender.go:682`, `member/teamsync/heard.go:63`, `member/teamsync/builder.go:266`,

@@ -2501,5 +2501,12 @@ before the move to v2. Filled in as causes are found.
   already ended there.
 - **Not checked:** whether Tuwunel ever sends such a page. fakehs models it as omitting `end`
   on an empty page, as Tuwunel's paging appears to; Synapse can send one with a type filter.
+- **Review (3 Dec):** reports `261203-r94-correctness-review.md` and `261203-r94-qa-review.md`;
+  disposition `261203-r94-review-disposition.md`. The rule was widened to an `if` that breaks
+  or returns on an empty chunk among `||` terms (forward readers exempt), which found the
+  carry's `newestEvent`, now fixed; the questions build refuses a page that does not move; the
+  history window has its own empty-page test. Owner calls: whether an empty-page stop carried
+  through a variable stays with review (the rule's known limit), and whether the receipts read
+  and `LatestOwn`, which end quietly at their page caps, should refuse there instead.
 - **Severity:** medium (silent loss of history reads). **Issue:** TBF. **State:** fixed on
   ci/265-medium.

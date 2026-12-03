@@ -90,6 +90,21 @@ func TestHistoryWindowReadsAcrossPages(t *testing.T) {
 	}
 }
 
+// R81, R94: the window's read goes on past an empty page with an end token
+// (project_empty_page_end).
+func TestHistoryWindowReadsPastAnEmptyPage(t *testing.T) {
+	w := newWorld(t)
+	w.asCoordinator()
+	tm := w.newTeam()
+	ts := w.spaced(3)
+	w.emptyPageFirst(w.ids.Main)
+	got, err := tm.History(t.Context(), team.HistoryQuery{Room: proto.PurposeMain, Limit: 100, SinceMS: ts[0], UntilMS: ts[2]})
+	check(t, err)
+	if texts, win := windowOf(t, got); strings.Join(texts, ",") != "post a,post b,post c" || win.Items != 3 {
+		t.Errorf("window items %v (%+v), want a to c past the empty page", texts, win)
+	}
+}
+
 // R81: a window holding more than --limit gives the oldest, and its window record names the
 // next page's start, the time of the first item not given.
 func TestHistoryWindowPages(t *testing.T) {

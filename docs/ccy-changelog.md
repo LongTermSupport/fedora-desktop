@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.457 — container 2.84.457
+
+- The questions room's backward build, which has no page bound, refuses a page whose end token
+  is the one it was read from, so a server that does not move cannot hold it in a loop (Plan
+  00265 R94 review).
+
 ## 3.124.456 — container 2.84.456
 
 - teamchat's reads of a room's history end only on a page with no end token: an empty page

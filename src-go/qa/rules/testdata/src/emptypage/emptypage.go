@@ -109,13 +109,39 @@ func Keep() []json.RawMessage {
 	return kept
 }
 
-// Head handles an empty forward page as the head, with more than a break.
+// Forward stands for matrix.Forward: a function that names it reads forwards.
+const Forward = "f"
+
+func nextDir(string, string) Page { return Page{} }
+
+// Head handles an empty forward page as the head: a forward read's head is its empty page.
 func Head() string {
-	page := next("")
+	page := nextDir("", Forward)
 	if len(page.Chunk) == 0 {
 		return page.Start
 	}
 	return page.End
+}
+
+// Older stops on an older event or an empty page, the end token tested elsewhere.
+func Older(older bool) {
+	from := ""
+	for range 10 {
+		page := next(from)
+		if older || len(page.Chunk) == 0 { // want `an empty page decides where a /messages read ends \(project_empty_page_end\)`
+			break
+		}
+		from = page.End
+	}
+}
+
+// Newest returns on an empty page: the room is said to have no event.
+func Newest() (json.RawMessage, bool) {
+	page := next("")
+	if len(page.Chunk) < 1 { // want `an empty page decides where a /messages read ends \(project_empty_page_end\)`
+		return nil, false
+	}
+	return page.Chunk[0], true
 }
 
 // NotAPage tests a struct that is no page.

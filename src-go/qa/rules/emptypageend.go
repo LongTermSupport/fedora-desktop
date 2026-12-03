@@ -2,6 +2,7 @@ package rules
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 
@@ -19,9 +20,10 @@ var EmptyPageEnd = &analysis.Analyzer{
 	Name: "project_empty_page_end",
 	Doc: `project_empty_page_end flags, in non-test files, a /messages read whose end is decided by an
 empty page: a test of a page's Chunk against empty (len compared with 0) made in one && or ||
-condition with a use of the same page's End, and an if whose condition is only that test and
-whose body is a lone break. A page is a struct (or a pointer to one) with a Chunk field (a slice,
-or a pointer to one) and an End field.
+condition with a use of the same page's End; and, in a function that does not name Forward, a
+test that a chunk is empty (len == 0, < 1 or <= 0) that is an if's condition or one of its ||
+terms, where the if's body ends in a break or a return. A page is a struct (or a pointer to one)
+with a Chunk field (a slice, or a pointer to one) and an End field.
 
 The Matrix client-server API says a read has no more events only when the page carries no end
 token; a page with no events and an end token is a page whose events the server dropped (a type
@@ -32,9 +34,9 @@ history window's read; then the reports room's receipts, the sync gap's fill, th
 room's backward build, the engine's recovery read, the lifecycle notice scan, the traffic probe,
 the restore's room read and the v1 migration's history).
 
-Not flagged: a test of the chunk that only keeps or uses the page (an if with more than a
-break); a forward read's empty page taken as the head with more than a break; a condition on
-the end token alone; a struct that is no page.
+Not flagged: a test that the chunk holds events (it keeps or uses the page); an if whose body
+does not end in a break or a return; a forward read's empty page, its head (the function names
+Forward); a condition on the end token alone; a struct that is no page.
 
 How to fix: end the read only on a missing end token (and on the read's own stop, a page bound
 or an event older than it wants); read on past an empty page from its end token. A read with no
@@ -51,38 +53,129 @@ func runEmptyPageEnd(pass *analysis.Pass) {
 		if isTestFile(pass, f) {
 			continue
 		}
-		inner := map[ast.Node]bool{}
-		ast.Inspect(f, func(n ast.Node) bool {
-			for _, at := range emptyPageEnds(pass, n, inner) {
-				pass.Reportf(at, msgEmptyPageEnd)
+		reported := map[token.Pos]bool{}
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
 			}
-			return true
-		})
+			forward := readsForward(fn.Body)
+			inner := map[ast.Node]bool{}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				for _, at := range emptyPageEnds(pass, n, inner, forward) {
+					if !reported[at] {
+						reported[at] = true
+						pass.Reportf(at, msgEmptyPageEnd)
+					}
+				}
+				return true
+			})
+		}
 	}
 }
 
 // emptyPageEnds are where n ends a read on an empty page: each empty-chunk test of an && or ||
-// chain that also reads the page's End, or an if that breaks on an empty chunk alone.
-func emptyPageEnds(pass *analysis.Pass, n ast.Node, inner map[ast.Node]bool) []token.Pos {
+// chain that also reads the page's End, and, in a function that does not read forwards, each
+// test for an empty chunk that is an if's condition or one of its || terms, where the if's body
+// ends in a break or a return.
+func emptyPageEnds(pass *analysis.Pass, n ast.Node, inner map[ast.Node]bool, forward bool) []token.Pos {
 	var out []token.Pos
 	switch n := n.(type) {
 	case *ast.BinaryExpr:
 		if inner[n] || (n.Op != token.LOR && n.Op != token.LAND) {
 			return nil
 		}
-		terms := logicalTerms(n, inner)
+		terms := logicalTerms(n, map[ast.Node]bool{})
+		markInner(n, inner)
 		for _, t := range terms {
 			if base, ok := emptyChunkTest(pass, t); ok && usesEnd(pass, terms, base) {
 				out = append(out, t.Pos())
 			}
 		}
 	case *ast.IfStmt:
-		if _, ok := emptyChunkTest(pass, n.Cond); ok && loneBreak(n) {
-			out = append(out, n.Cond.Pos())
+		if forward || !endsRead(n.Body) {
+			return nil
+		}
+		for _, t := range orTerms(n.Cond) {
+			if isEmptyTest(pass, t) {
+				out = append(out, t.Pos())
+			}
 		}
 	}
 	return out
 }
+
+// markInner marks every && and || chain under e, so each chain is judged once, whole.
+func markInner(e ast.Expr, inner map[ast.Node]bool) {
+	logicalTerms(e, inner)
+}
+
+// orTerms are the operands of e's || chain (through parentheses), e itself when it is none.
+func orTerms(e ast.Expr) []ast.Expr {
+	e = ast.Unparen(e)
+	if b, ok := e.(*ast.BinaryExpr); ok && b.Op == token.LOR {
+		return append(orTerms(b.X), orTerms(b.Y)...)
+	}
+	return []ast.Expr{e}
+}
+
+// isEmptyTest is whether e says a page's chunk is empty: len == 0, len < 1 or len <= 0.
+func isEmptyTest(pass *analysis.Pass, e ast.Expr) bool {
+	b, ok := ast.Unparen(e).(*ast.BinaryExpr)
+	if !ok {
+		return false
+	}
+	if _, isPage := chunkLen(pass, b.X); isPage {
+		n, ok := intConst(pass, b.Y)
+		return ok && (b.Op == token.EQL && n == 0 || b.Op == token.LSS && n == 1 || b.Op == token.LEQ && n == 0)
+	}
+	if _, isPage := chunkLen(pass, b.Y); isPage {
+		n, ok := intConst(pass, b.X)
+		return ok && (b.Op == token.EQL && n == 0 || b.Op == token.GTR && n == 1 || b.Op == token.GEQ && n == 0)
+	}
+	return false
+}
+
+// intConst is e's value when it is an integer constant.
+func intConst(pass *analysis.Pass, e ast.Expr) (int64, bool) {
+	tv, ok := pass.TypesInfo.Types[e]
+	if !ok || tv.Value == nil || tv.Value.Kind() != constant.Int {
+		return 0, false
+	}
+	return constant.Int64Val(tv.Value)
+}
+
+// endsRead is whether b's last statement is a return or a break.
+func endsRead(b *ast.BlockStmt) bool {
+	if len(b.List) == 0 {
+		return false
+	}
+	switch s := b.List[len(b.List)-1].(type) {
+	case *ast.ReturnStmt:
+		return true
+	case *ast.BranchStmt:
+		return s.Tok == token.BREAK
+	}
+	return false
+}
+
+// readsForward is whether body names Forward (matrix.Forward): a forward read's empty page is
+// its head, not a page to read past.
+func readsForward(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Ident:
+			found = found || x.Name == forwardName
+		case *ast.SelectorExpr:
+			found = found || x.Sel.Name == forwardName
+		}
+		return !found
+	})
+	return found
+}
+
+const forwardName = "Forward"
 
 // logicalTerms are the operands of e's && and || chain (through parentheses); every inner
 // chain is marked so it is not judged again on its own.
@@ -178,13 +271,4 @@ func usesEnd(pass *analysis.Pass, terms []ast.Expr, base string) bool {
 		})
 	}
 	return found
-}
-
-// loneBreak is whether s's body is one break, with no else.
-func loneBreak(s *ast.IfStmt) bool {
-	if s.Else != nil || len(s.Body.List) != 1 {
-		return false
-	}
-	br, ok := s.Body.List[0].(*ast.BranchStmt)
-	return ok && br.Tok == token.BREAK && br.Label == nil
 }

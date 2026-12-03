@@ -218,6 +218,20 @@ func TestQX1ABuildReadsPastAnEmptyPage(t *testing.T) {
 	}
 }
 
+// QX1: the backward build, which has no page bound, refuses a page whose end token is the one it
+// was read from, so a server that does not move cannot hold the build in a tight loop.
+func TestQX1ABuildRefusesAPageThatDoesNotMove(t *testing.T) {
+	w := newWorld(t)
+	w.asCoordinator()
+	w.inQuestions(coord, false)
+	w.emptyPageFirst(w.qroom())
+	s := &sess{t: w.newTeam(), c: w.client(coord)}
+	r := &buildRun{room: w.qroom(), from: "999999"}
+	if err := s.buildBack(t.Context(), r); err == nil || !strings.Contains(err.Error(), "did not move") {
+		t.Fatalf("buildBack over a page that does not move: %v, want a refusal", err)
+	}
+}
+
 // QX1: a build is never on the delivery path: over 10 500 events, each questions page held by
 // fakehs until a main item posted meanwhile is in the store, every one of them is delivered while
 // the build runs, and the build keeps within its request bound.
