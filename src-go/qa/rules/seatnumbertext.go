@@ -23,6 +23,7 @@ var seatTextTrees = []string{
 // seatTextAllowances are the functions project_seat_number_text does not judge.
 var seatTextAllowances = []allowance{
 	{pkg: "internal/teams/shutdown", fn: "v2Label", reason: "names an LXC seat that has no handle yet in the not-reached line of a shutdown, for diagnosis; it is never a choice's row"},
+	{pkg: "internal/teams/hot", fn: "parkCommand", reason: "pending the owner (Plan 00269 Task 4.1, decision 4.1-a): the root member park a removed v2 seat still needs (removeParkV2's refusal, and its two lines naming the removed seat's real handle) has no ccy-teams verb that finds the handle"},
 }
 
 // seatValue stands, in a string's template, for a value the program fills in.
@@ -49,6 +50,8 @@ person type or pick a seat:
     filled in before the @;
   - a seat placeholder anywhere: <seat>, SEAT@, S@T;
   - hand-to=<seat>, or seats conversation / seats model with a seat before an @;
+  - --handle followed by a handle to type (filled in, or a placeholder): a handle carries the
+    seat;
   - --teams followed by a filled-in value whose spelling is a seat, a ref, a list, a handle or
     a member (a canonical seat list);
   - in a function that builds a choice's rows or labels (its name ends in row, rows, choices,

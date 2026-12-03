@@ -122,7 +122,7 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
 
 ### Phase 4: release and proof
 
-- [ ] 🔄 **Task 4.1**: Version bumps for every image change (ccy and container: the skill and
+- [x] ✅ **Task 4.1**: Version bumps for every image change (ccy and container: the skill and
   teamchat are in the image), the changelog, and `play-claude-yolo.yml` and `play-teamchat.yml`
   in `meta-deploy.list`; through CI to F44. Phase 1 is on F44 at `49d119aa5` (CI run
   46735316324 green), as ccy 3.124.88 / container 2.84.97 (the skill) and 3.124.89 / 2.84.98
@@ -131,10 +131,18 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   holding the plugin's skill copies to the kit's yet (`TestThePluginSkillCopiesAreTheKits`, kit
   `text_test.go`, came with v2-smoke's `65d98f638`, Plan 00265 R17); it reaches F44 with the
   next v2-smoke batch. Task 2.5's fixes are on F44 at `585e747d7` (CI run 46756076444 green),
-  as ccy 3.124.91 / container 2.84.100.
+  as ccy 3.124.91 / container 2.84.100. Task 2.6 (`e1b561cec`, ccy 3.124.169 / container
+  2.84.141 on v2-smoke) reached F44 with the v2-smoke landing, as did
+  `TestThePluginSkillCopiesAreTheKits`; the skills on F44 still teach `--digest`'s links and
+  `permalink`. Nothing of this plan's image changes is unbumped or off F44, and both plays are
+  queued in `meta-deploy.list`; the deploy itself is Task 4.2's.
 - [ ] ⬜ **Task 4.2**: Proof run: after the deploy, a coordinator posts a real digest to the
   reports room following the skill; its ids are recorded here, and the owner can open each link.
-- [ ] ⬜ **Task 4.3**: `qa-reviewer` on the plan's diff.
+- [x] ✅ **Task 4.3**: `qa-reviewer` on the plan's diff. No findings for this plan (scope 3 of
+  [261203-qa-review.md](subagent-reports/261203-qa-review.md), a review shared with Plan 00269
+  Task 4.1): Task 2.6 on F44, the skills teach `permalink` and the linked `--digest`, the
+  changelog has every bump, both plays queued. A pass after Task 4.2's proof run is owed only if
+  that run changes code.
 
 ## Success Criteria
 

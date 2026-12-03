@@ -92,8 +92,8 @@ func (s *SSHIssuer) check(ctx context.Context, team paths.TeamID) error {
 // serve runs one member serve request, answering its stdout. A failure carries ssh's exit and its
 // last stderr line, never stdout, which is cleared (S19), except a state refusal read from it; an
 // answer that holds a bundle is an issue (S28).
-func (s *SSHIssuer) serve(ctx context.Context, team paths.TeamID, request any, what string, o op) ([]byte, error) {
-	if err := s.check(ctx, team); err != nil {
+func (s *SSHIssuer) serve(ctx context.Context, of seatsOf, request any, what string, o op) ([]byte, error) {
+	if err := s.check(ctx, of.team); err != nil {
 		return nil, err
 	}
 	req, err := json.Marshal(request)
@@ -104,7 +104,7 @@ func (s *SSHIssuer) serve(ctx context.Context, team paths.TeamID, request any, w
 	res, err := s.ssh(ctx, req, argv[1:]...)
 	if err != nil {
 		cause := fmt.Sprintf("member serve's %s on %s failed (%s): %s", what, s.Route, exitOf(err), lastLine(err))
-		return nil, failed(team, res.Stdout, o, cause)
+		return nil, failed(of, res.Stdout, o, cause)
 	}
 	return res.Stdout, nil
 }
@@ -115,17 +115,17 @@ func (s *SSHIssuer) Issue(ctx context.Context, is Issue) ([]byte, error) {
 	if avoid == nil {
 		avoid = []string{}
 	}
-	return s.serve(ctx, is.Team, serveRequest{V: 1, Op: "add", Team: is.Team.String(), Prefix: is.Prefix.String(), Avoid: avoid, HumanText: is.HumanText}, "add", opIssue)
+	return s.serve(ctx, seatsOf{is.Team, is.Prefix.Type}, serveRequest{V: 1, Op: "add", Team: is.Team.String(), Prefix: is.Prefix.String(), Avoid: avoid, HumanText: is.HumanText}, "add", opIssue)
 }
 
 // Reissue runs member serve's reissue of handle, answering its stdout.
 func (s *SSHIssuer) Reissue(ctx context.Context, team paths.TeamID, handle proto.Handle) ([]byte, error) {
-	return s.serve(ctx, team, serveReissue{V: 1, Op: "reissue", Team: team.String(), Handle: handle.String()}, "reissue", opReissue)
+	return s.serve(ctx, seatsOf{team, handle.Type}, serveReissue{V: 1, Op: "reissue", Team: team.String(), Handle: handle.String()}, "reissue", opReissue)
 }
 
 // List runs member serve's list of pre, answering its document.
 func (s *SSHIssuer) List(ctx context.Context, team paths.TeamID, pre proto.Prefix) ([]byte, error) {
-	return s.serve(ctx, team, serveList{V: 1, Op: "list", Team: team.String(), Prefix: pre.String()}, "list", opList)
+	return s.serve(ctx, seatsOf{team, pre.Type}, serveList{V: 1, Op: "list", Team: team.String(), Prefix: pre.String()}, "list", opList)
 }
 
 // ssh runs ssh with args, stdin given when not nil.

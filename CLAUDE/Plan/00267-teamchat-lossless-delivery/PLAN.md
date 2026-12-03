@@ -304,7 +304,10 @@ conventionally (Defence Before Fix: a class no detector can express).
   delivery budget (`commitWritten`), so the rest, judged again, is judged after them. Tests:
   `TestAPartWrittenKeepsItsBudgetSlots`, `TestAPartWrittenKeepsItsFloodSlots`,
   `TestAPartWrittenNamesOnlyTheItemsTheNextFetchSees`. The builder's page write calls the same
-  `commitWritten`; no test drives a partial write through the builder.
+  `commitWritten`, held by `TestQX1APagePartlyWrittenKeepsItsFloodSlots` (a questions page
+  refused in part, through the fake engine's `writePart`, which models `writeFitting`: the
+  posts past the limit counted once; red at 5 of 10 with the builder's call removed). No
+  teamsync test runs the real engine; `writeFitting`'s own part is held by the engine's tests.
 - [x] ✅ **Review** (subagent-reports/261203-fix267c-correctness-review.md, 261203-fix267c-qa-review.md):
   the part named its bounces, whose slots would be taken twice; the forge-check window, kept
   for the member's life, grew a list of its slots; the flood branch had no test; the file-cap
