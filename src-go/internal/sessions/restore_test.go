@@ -207,8 +207,11 @@ func TestRestoreRefusesAHostCCRecordWhoseClaudeConfigIsUnapproved(t *testing.T) 
 	if want := "cc-a UNRESTORABLE claude-config-unapproved\nccy-a RESTORABLE\n"; h.stdout() != want {
 		t.Fatalf("stdout %q, want %q", h.stdout(), want)
 	}
+	// The owner's Q11 (3 Dec): the refusal stays, and says what changed as cc's own does
+	// (checkoutpin A6), with the one command that shows the change and approves it.
 	contains(t, "why", h.stderr(), "ERROR: cc-a cannot be restored: host cc starts claude in "+a+
-		" only on the CLAUDE.md files, hook settings and MCP list a person approved",
+		" only on the files it runs and loads that you approved",
+		"none approved yet", "1 × a CLAUDE.md",
 		"ccy-teams approve claude-config "+a)
 	h.errOut.Reset()
 	h.out.Reset()
