@@ -2,7 +2,7 @@
 
 Branch `ci/266-phase-b`, detached worktree. Image range ccy 3.124.423-3.124.439, container
 2.84.423-2.84.439; the image is unchanged, so the container stays 2.84.402. Next `CCY_VERSION`:
-3.124.426.
+3.124.427.
 
 ## Done
 
@@ -24,10 +24,9 @@ Branch `ci/266-phase-b`, detached worktree. Image range ccy 3.124.423-3.124.439,
    in `internal/sessions`. Move `checkoutRefusal` and the token-name check into a package both
    import (not `sessions`, which ccy-teams should not pull in), and call it from `recordRefusal`
    and `RestoreRefusal`.
-2. `checkoutRefusal` judges the path as written: a link higher up (`repo/l -> /home`) passes the
-   home and `.git` checks. Judge the resolved path too (keep refusing the link itself). An empty
-   HOME skips the home check silently: refuse instead. A HOME that is itself a git repo makes
-   every directory under it pass the `.git` walk: stop the walk at HOME.
+2. Fixed in the commit after this file's first one (ccy 3.124.426): `checkoutRefusal` judges
+   where the path resolves (the directory itself still may not be a link), refuses when HOME is
+   not set, and stops the `.git` walk below HOME.
 3. `conversation.StartPlan` (start.go 51-79): a fresh-if-no-conversation record whose seats name
    the other launcher's conversation is started fresh; it must be refused (CaseOtherLauncher).
 4. `seats conversation --set` (seatrecord.go ~247, seatconversation.go ~73) falls back to ccy

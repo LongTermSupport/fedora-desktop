@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.426 — container 2.84.402
+
+- `ccy-sessions restore` judges a record's checkout where its path resolves (Plan 00266 Task
+  B.2, review fix): a link higher up the path no longer carries a record to the home directory,
+  a directory under a HOME that is itself a git repository is not a checkout, and a restore with
+  HOME unset refuses rather than passing the record unjudged.
+
 ## 3.124.425 — container 2.84.402
 
 - The seat sweep frees a seat only on a refusal that stays until a person acts (Plan 00266

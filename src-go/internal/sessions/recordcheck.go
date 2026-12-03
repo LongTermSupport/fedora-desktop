@@ -31,8 +31,14 @@ func (a *App) recordRefusal(rec registry.Record, file string) restorePlan {
 	return restorePlan{}
 }
 
-// checkoutRefusal says what makes dir no checkout a session starts in, or "" when it is one.
+// checkoutRefusal says what makes dir no checkout a session starts in, or "" when it is one. The
+// directory itself must not be a link; the place it is judged at is where its path resolves, so
+// a link higher up cannot carry it to the home directory, and the .git walk stops below the home
+// directory, so a HOME that is itself a repository makes no directory under it a checkout.
 func checkoutRefusal(dir, home string) string {
+	if home == "" {
+		return "could not be judged: HOME is not set"
+	}
 	info, err := os.Lstat(dir)
 	switch {
 	case err != nil:
@@ -40,14 +46,18 @@ func checkoutRefusal(dir, home string) string {
 	case info.Mode()&fs.ModeSymlink != 0:
 		return "is a symbolic link; a session starts only in the checkout itself"
 	}
-	clean := filepath.Clean(dir)
-	if home != "" {
-		cleanHome := filepath.Clean(home)
-		if clean == cleanHome || clean == "/" || strings.HasPrefix(cleanHome, clean+"/") {
-			return "is the home directory or above it; a session starts only in a checkout"
-		}
+	at, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "could not be resolved: " + err.Error()
 	}
-	for at := clean; ; at = filepath.Dir(at) {
+	resolvedHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		resolvedHome = filepath.Clean(home)
+	}
+	if at == resolvedHome || at == "/" || strings.HasPrefix(resolvedHome, at+"/") {
+		return "is the home directory or above it; a session starts only in a checkout"
+	}
+	for ; at != resolvedHome; at = filepath.Dir(at) {
 		_, err := os.Lstat(filepath.Join(at, ".git"))
 		if err == nil {
 			return ""
@@ -56,7 +66,8 @@ func checkoutRefusal(dir, home string) string {
 			return "could not be told a git work tree: " + err.Error()
 		}
 		if at == filepath.Dir(at) {
-			return "is not in a git work tree"
+			break
 		}
 	}
+	return "is not in a git work tree"
 }
