@@ -294,6 +294,11 @@ is the shape the endpoint promises).
   refused before a request. `fakehs` answers it from M51's kept presence, and a 404
   `M_NOT_FOUND` for an account none was set for (the specification's answer; HC-A1 recorded the
   read of a set presence only). It is how `status` shows each member's presence (Plan 00265 R14).
+- **M54a.** `LastActiveAgo` is the same GET's `last_active_ago` as a duration: `found=false`
+  where M54's is, or where the answer has none; a value that is not a whole number of
+  milliseconds from zero, or too large for a duration, is malformed. `fakehs` answers the time
+  since the account's last sync or presence PUT. `team.view` reads it for each enrolled member
+  (Plan 00269 decision 3.1-a). The Tuwunel check is `presenceCycle` (tag `tuwunel`).
 
 A dropped `/sync` may be resent by net/http (once, a GET on a reused keep-alive connection closed
 before any answer byte). That is safe, because a sync with a `since` token is idempotent: the

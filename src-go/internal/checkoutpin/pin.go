@@ -113,7 +113,7 @@ func (k Kind) File() string {
 	case KindDockerfile:
 		return Dockerfile
 	case KindClaude:
-		return "settings, MCP list and CLAUDE.md files host claude loads"
+		return "files host claude runs and loads"
 	case KindCompose:
 	}
 	return "compose files"
@@ -182,7 +182,8 @@ func (e *RefusalError) Error() string {
 	case KindCompose:
 		file = "the compose files in " + e.Checkout
 	case KindClaude:
-		file = "the " + e.Kind.File() + " from " + e.Checkout
+		return fmt.Sprintf("the %s from %s are not as you approved them: %s. To see what changed and approve it after a look, run at a terminal: %s",
+			e.Kind.File(), e.Checkout, e.Why, ApproveVerb(e.Kind, e.Checkout))
 	case KindMounts, KindLastLaunch, KindDockerfile:
 	}
 	return fmt.Sprintf("%s: %s, so it is not applied (a container session can write it). If the change is yours, approve it at a terminal: %s",
@@ -281,6 +282,9 @@ type PinnedFile struct {
 	// Compose is whether the file is a compose file (one the engine is given, includes or
 	// extends), which the copy the engine is handed rewrites (V4), rather than one it reads whole.
 	Compose bool
+	// Program is whether a claude setting names the file as a program it runs (A7), which an
+	// approval names as one.
+	Program bool `json:",omitempty"`
 }
 
 // ComposeRead is ComposeDigest with each file's bytes, the .env among them when there is one,
@@ -322,6 +326,10 @@ type composeWalk struct {
 	text     bytes.Buffer
 	// left is what the walk may still read (maxComposeBytes at the start).
 	left int64
+	// folderFiles counts the files A8 read from ClaudeFolders.
+	folderFiles int
+	// importFiles counts the files present that A2 read as imports.
+	importFiles int
 }
 
 // add puts one file into the digest, present or not. A compose file a compose file includes
@@ -363,7 +371,7 @@ func (w *composeWalk) readBounded(name string, limit int64) ([]byte, bool, error
 	}
 	content, here, err := readPinnedUpTo(w.root, name, limit)
 	if errors.Is(err, fsx.ErrTooLarge) && byBudget {
-		err = fmt.Errorf("%s: the files the compose files read come to more than %d bytes in all: %w", w.checkout, maxComposeBytes, err)
+		err = fmt.Errorf("%s: the files this approval covers come to more than %d bytes in all: %w", w.checkout, maxComposeBytes, err)
 	}
 	w.left -= int64(len(content))
 	return content, here, err

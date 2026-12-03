@@ -17,6 +17,7 @@ import (
 type rig struct {
 	home, state, dir string
 	answer           *bool
+	answers          []bool // given in turn, before answer
 	asked            []string
 	out, err         bytes.Buffer
 	env              map[string]string
@@ -42,9 +43,14 @@ func (r *rig) cmd() Command {
 		Stdout: &r.out, Stderr: &r.err,
 		Now: func() time.Time { return testAt },
 	}
-	if r.answer != nil {
+	if r.answer != nil || len(r.answers) > 0 {
 		c.Confirm = func(_ context.Context, q string) (bool, error) {
 			r.asked = append(r.asked, q)
+			if len(r.answers) > 0 {
+				a := r.answers[0]
+				r.answers = r.answers[1:]
+				return a, nil
+			}
 			return *r.answer, nil
 		}
 	}

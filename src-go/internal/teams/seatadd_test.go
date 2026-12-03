@@ -243,7 +243,7 @@ func (f *lostIssuer) List(_ context.Context, team paths.TeamID, pre proto.Prefix
 		return nil, errors.New("no seat 3 under " + pre.String())
 	}
 	return json.Marshal(map[string]any{"v": 1, "team": team.String(), "prefix": pre.String(), "members": []any{
-		map[string]any{"handle": h.String(), "state": "enrolled", "enrolled_ms": 1796205600000, "last_login_ms": nil},
+		map[string]any{"handle": h.String(), "state": "enrolled", "enrolled_ms": 1796205600000, "last_active_ms": nil},
 	}})
 }
 

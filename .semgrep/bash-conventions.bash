@@ -999,3 +999,39 @@ fixture_compose_files_pinned_elsewhere() {
         return 0
     fi
 }
+
+# --- host-claude-unpinned ---
+
+# ruleid: host-claude-unpinned
+RESULT=$(printf '%s\n' "$PROMPT" | timeout "$BUDGET" claude -p --model "$MODEL" 2>"$ERR_FILE")
+# ok: host-claude-unpinned
+RESULT=$(printf '%s\n' "$PROMPT" | timeout "$BUDGET" cc-claude -p --model "$MODEL" 2>"$ERR_FILE")
+
+# ruleid: host-claude-unpinned
+exec claude --resume "$id"
+# ruleid: host-claude-unpinned
+answer=$(claude -p "$prompt")
+# ok: host-claude-unpinned
+claude update
+# ruleid: host-claude-unpinned
+claude -p "$prompt"
+# ok: host-claude-unpinned
+claude_help=$(claude --help 2>&1)
+# ok: host-claude-unpinned
+echo "run claude -p to try it" >&2
+# ok: host-claude-unpinned
+error_exit "claude failed as the $ACCOUNT"
+# ok: host-claude-unpinned
+claude_rc=$?
+# ok: host-claude-unpinned
+note="cc sessions (claude on the host) are named"
+# ruleid: host-claude-unpinned
+timeout -k 5 10 claude -p "$prompt"
+# ruleid: host-claude-unpinned
+env CLAUDE_X=1 claude -p "$prompt"
+# ruleid: host-claude-unpinned
+nohup claude -p "$prompt"
+# ruleid: host-claude-unpinned
+if claude -p "$prompt"; then :; fi
+# ok: host-claude-unpinned
+"$CC_CLAUDE" -p "$prompt"

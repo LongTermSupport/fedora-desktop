@@ -244,6 +244,50 @@ func TestPresenceRead(t *testing.T) {
 	}
 }
 
+// TestLastActiveAgo is M54a: how long ago another account was last active, from the same GET as
+// M54; none recorded, or an answer with no last_active_ago, is found=false, and a time that is
+// not a whole number of milliseconds from zero, or a presence not of the three, is malformed.
+func TestLastActiveAgo(t *testing.T) {
+	srv := newServer(t)
+	alice, bob := user(t, srv, "alice"), user(t, srv, "bob")
+	if ago, found, err := bob.LastActiveAgo(t.Context(), alice.uid); err != nil || found || ago != 0 {
+		t.Fatalf("before any sync = %v, %v, %v; want not found", ago, found, err)
+	}
+	if req := lastRequest(t, srv); req.Method != http.MethodGet || req.Path != "/_matrix/client/v3/presence/%40alice%3Aexample.org/status" {
+		t.Errorf("LastActiveAgo sent %s %s", req.Method, req.Path)
+	}
+	if _, err := alice.Sync(t.Context(), SyncRequest{}); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if ago, found, err := bob.LastActiveAgo(t.Context(), alice.uid); err != nil || !found || ago != 0 {
+		t.Fatalf("after a sync = %v, %v, %v; want found, 0", ago, found, err)
+	}
+	inject(srv, http.MethodGet, "/presence/", http.StatusOK, `{"presence":"offline","last_active_ago":90000}`)
+	if ago, found, err := bob.LastActiveAgo(t.Context(), alice.uid); err != nil || !found || ago != 90*time.Second {
+		t.Fatalf("an answer of 90000 = %v, %v, %v; want 90s", ago, found, err)
+	}
+	inject(srv, http.MethodGet, "/presence/", http.StatusOK, `{"presence":"online"}`)
+	if ago, found, err := bob.LastActiveAgo(t.Context(), alice.uid); err != nil || found || ago != 0 {
+		t.Fatalf("an answer with no time = %v, %v, %v; want not found", ago, found, err)
+	}
+	for _, body := range []string{
+		`{"presence":"online","last_active_ago":-1}`, `{"presence":"online","last_active_ago":"5"}`,
+		`{"presence":"online","last_active_ago":1.5}`, `{"presence":"away","last_active_ago":5}`, `[]`,
+	} {
+		inject(srv, http.MethodGet, "/presence/", http.StatusOK, body)
+		if ago, found, err := bob.LastActiveAgo(t.Context(), alice.uid); !errors.Is(err, ErrUnreachable) || found || ago != 0 {
+			t.Errorf("answer %s = %v, %v, %v; want ErrUnreachable", body, ago, found, err)
+		}
+	}
+	before := len(srv.Requests())
+	if _, _, err := bob.LastActiveAgo(t.Context(), ""); !errors.Is(err, ErrInvalid) {
+		t.Errorf("an empty user ID: %v, want ErrInvalid", err)
+	}
+	if len(srv.Requests()) != before {
+		t.Error("a refused read reached the server")
+	}
+}
+
 func TestSyncMalformed(t *testing.T) {
 	srv := newServer(t)
 	m := user(t, srv, "alice")

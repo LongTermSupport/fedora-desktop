@@ -58,7 +58,12 @@ The roster names one coordinator at every moment. Only who it is changes.
 
 ### The target: levels
 
-The issue's levelled model, with the terms this design uses for it:
+The levelled model is an owner directive of 25 November, recorded outside this repository and
+written up as the issue: one primary, the L3 controller; each machine has a local L2
+coordinator, which "takes over that machine's workers when the controller is on another machine
+that is absent"; and any seat at L2 or above runs on a model of the coordinator's class. A
+search of every branch of this repository found nothing built and no earlier plan for it. The
+model, with the terms this design uses for it:
 
 | Issue's role     | Meaning here                                                                |
 | ---------------- | --------------------------------------------------------------------------- |
@@ -369,8 +374,9 @@ Nothing relaunches a seat at a takeover, so a standby must be launched ready to 
 - **Duty.** The host-side duty gains the value `standby` (the duty never travels on the wire, so
   no kit is affected). It is derived from `standbys` as the coordinator's duty is derived from
   `coordinator`.
-- **Model.** A seat with the standby duty is launched under the coordinator's model rule (the
-  related issue: a coordinator refuses to run below a set model class).
+- **Model.** A seat with the standby duty is launched under the coordinator's model rule. The
+  owner's directive already says any seat at L2 or above runs on a model of the coordinator's
+  class, so this is not a new decision.
 - **Crons.** A coordinator's declared crons must run on the acting seat only. How they are
   attached today is fact F3; the design's requirement is that a returned primary and a stand-in
   never both run them.
@@ -451,7 +457,10 @@ leading their own site only on the acting coordinator's instruction
 - **Plan 00196** (team coordinator role, in progress) built "at most one coordinator" for v1,
   which Plan 00282 removes. Its rule survives here unchanged; its mechanics do not apply.
 - **Plan 00270** (repository split): the issue this plan serves now lives in the teamchat
-  repository, which holds no code yet. Where the build lands depends on when the split happens.
+  repository, which holds no code yet. The plan is kept here, where the teamchat code is today;
+  if the code moves to that repository, this work moves with it.
+- **Issue 420 of this repository** (role procedures per level) writes the skills for each role
+  as the levels land. Phase 3's role names are what it waits for.
 
 ## 9. Failure modes
 
@@ -525,11 +534,29 @@ note) is followed. Those are procedure, and the design says so wherever it relie
 
 ## 11. Owner questions
 
-Each is written to be asked as it stands. The recommended option is first. OQ1, OQ2, OQ5, OQ6
-and OQ7 gate Phase 1; OQ8 and OQ9 shape it and have a safe assumed answer (the recommendation);
-OQ3 and OQ4 gate Phase 3 only.
+Each is written to be asked as it stands. The recommended option is first.
+
+Where each stands:
+
+| Question | State                                                                 | Gates   |
+| -------- | --------------------------------------------------------------------- | ------- |
+| OQ1      | Open. Asked of the owner as Q39.                                      | Phase 1 |
+| OQ2      | Decided by the team's coordinator: option 1.                          |         |
+| OQ3      | Open, the owner's: it would change the 25 November directive.         | Phase 3 |
+| OQ4      | Decided by the team's coordinator: option 1.                          |         |
+| OQ5      | Decided by the team's coordinator: option 1.                          |         |
+| OQ6      | Decided by the team's coordinator: option 1.                          |         |
+| OQ7      | Open. Asked of the owner as Q40.                                      | Phase 1 |
+| OQ8      | Decided by the team's coordinator: option 1.                          |         |
+| OQ9      | Decided by the team's coordinator: option 1.                          |         |
+
+The coordinator decided those six on this design's recommendations, as engineering calls or as
+already answered by the owner's standing words. Each is reversible: the owner may overrule any
+of them, and none is built yet.
 
 ### OQ1: a switch with no human present
+
+**Open: asked of the owner as Q39. Gates Phase 1.**
 
 **Headline:** May the standby take over, and hand back, without asking you each time?
 
@@ -545,6 +572,8 @@ seats only, and every switch would show in the main room.
 
 ### OQ2: hand-back
 
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
+
 **Headline:** When the primary comes back, how does it get the role back?
 
 **Context:** Each switch costs a little: the stand-in writes a handover note and the primary
@@ -559,18 +588,25 @@ stayed present for an hour.
 
 ### OQ3: controller away, several machines up
 
+**Open: the owner's to decide. Gates Phase 3 only; asked when Phase 3 is near.**
+
 **Headline:** With the primary away and two or more servers up, is there one stand-in for the
 whole team, or one lead per machine?
 
-**Context:** Does not affect the first step (one standby). The issue says one lead per machine.
-The questions room, answers to you, and work that crosses machines cannot be split by machine.
+**Context:** Does not affect the first step (one standby). Your directive of 25 November says
+each machine's lead takes over that machine's workers, so option 1 would change it; it is
+recommended because the questions room, answers to you, and work that crosses machines cannot be
+split by machine, which the directive does not cover.
 
 1. **One stand-in for the whole team (the first present seat in a declared order); a machine's
    lead leads its own machine only when the acting coordinator tells it to** (recommended).
-2. One lead per machine, as the issue says, plus one of them named to hold the questions room.
+2. One lead per machine, as the directive says, plus one of them named to hold the questions
+   room and answer you.
 3. One lead per machine, each with its own questions room.
 
 ### OQ4: what the roles are called
+
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
 
 **Headline:** Do we rename the roles now, or keep "coordinator" and add "standby"?
 
@@ -585,6 +621,8 @@ running kit. Renaming it on the wire breaks every kit not yet upgraded.
 
 ### OQ5: a team that was wound down
 
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
+
 **Headline:** You wind the team down and shut the laptop. Should the standby take over?
 
 **Context:** Winding down and then closing the laptop looks, to the host, like the primary
@@ -597,6 +635,8 @@ question you post from your phone overnight waits for the primary.
 3. Yes, in full: the standby carries on the team's work.
 
 ### OQ6: what the stand-in may do
+
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
 
 **Headline:** While standing in, is the standby a full coordinator or a caretaker?
 
@@ -613,6 +653,8 @@ closing issues.
 
 ### OQ7: may the online indicator decide a takeover
 
+**Open: asked of the owner as Q40. Gates Phase 1.**
+
 **Headline:** May the takeover be decided from the bus's online indicator?
 
 **Context:** When v2 was designed you decided the online indicator is for display only and
@@ -627,6 +669,8 @@ minutes from the moment the seat vanishes, and it would never act on a failed re
 
 ### OQ8: the primary is cut off but you are at it
 
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
+
 **Headline:** The laptop loses its connection to the bus while you are working at it. Should the
 standby still take over?
 
@@ -640,6 +684,8 @@ the bus; that is an instruction to the session, not a lock.
 3. No takeover unless the primary said goodbye (a clean shutdown); a silent loss waits for you.
 
 ### OQ9: parking the primary
+
+**Decided by the team's coordinator: option 1.** The owner may overrule it.
 
 **Headline:** If you park the primary's seat, does the standby take over at once?
 

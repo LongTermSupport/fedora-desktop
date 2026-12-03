@@ -19,6 +19,7 @@ Two version numbers move independently — see
 
 ## 3.124.612 — container 2.84.612
 
+- Merged with F44 3.124.603 (container 2.84.580, below), so one image carries both.
 - A human's answer to a question is never hidden from `teamchat questions`' unanswered posts by
   an agent post that could not have read it. An agent post in a question's thread now answers
   only the post it replies to and those before it: a thread opener queued while the human
@@ -42,6 +43,45 @@ Two version numbers move independently — see
   empty). Lightning opens the thread view only for a link to a post inside a thread; a link to
   the question itself scrolls to the message (issue 506). The coordinator and member skills say
   so: `ask-human` now prints a second `sent` record, its thread's opener.
+
+## 3.124.603 — container 2.84.580
+
+- F44 3.124.580 (container 2.84.580, below) merged with Plan 00266 Task A.7's 3.124.600-602, so
+  one image carries both; nothing else changed.
+
+## 3.124.602 — container 2.84.572
+
+- Host `cc`'s approval digest no longer changes between reads of unchanged files when the
+  settings name programs under two or more keys, which would have refused an approved checkout.
+- The image is unchanged.
+
+## 3.124.601 — container 2.84.572
+
+- `run.bash`'s issue reporter starts claude through `cc-claude` when it cleans a log.
+- A program a setting names by a bare word (`bash stop.sh`, an MCP server's `server.js`) is
+  covered too; a checkout whose path holds a space is read right; one import beside many skills
+  no longer makes a checkout unapprovable; a refusal that lists no file says why.
+- Not covered, by measurement and design: the hooks daemon the hooks run (issue #508), and a
+  file changed while claude runs (issue #507).
+- The image is unchanged.
+
+## 3.124.600 — container 2.84.572
+
+- Host `cc`'s approval of a checkout (`ccy-teams approve claude-config`, Plan 00266 Task A.7)
+  now also covers the programs its settings run from inside the checkout (hooks, the status
+  line, MCP servers), everything under `.claude/hooks/`, `rules/`, `agents/`, `commands/` and
+  `skills/`, and every CLAUDE.md in a sub-folder (the owner's decision of 3 Dec). Every checkout
+  is asked about once more after the deploy.
+- A refusal lists the changed files in words (each with what it is) and the one command;
+  the approval lists them, shows the changed lines when asked, then asks `[y/N]`.
+- Speech-to-text post-processing starts claude through `cc-claude`, in its own folder.
+- The image is unchanged.
+
+## 3.124.580 — container 2.84.580
+
+- teamchat's Matrix client reads how long ago an account was last active (`last_active_ago`).
+  The status record's member rows gain an optional `last_active_ms`, so the lost-seat question
+  of `ccy-teams seats add` can say when a seat was last active (Plan 00269 decision 3.1-a).
 
 ## 3.124.572 — container 2.84.572
 
