@@ -21,7 +21,9 @@
 # then writes each lightning team's own instance, settings file and launcher through the Go
 # command agent-bus-lightning (src-go/internal/lightning), and runs that command's diagnostics
 # watchdog as the user service agent-bus-lightning-watch only while a lightning team has
-# lightning_diagnostics true (Plan 00268). A new lightning team whose entry names
+# lightning_diagnostics true (Plan 00268); a traced team whose entry has lightning_tripwire
+# {trip, max} gets that watch's memory tripwire (capture, then stop, at the trip line; Task
+# 1.8). A new lightning team whose entry names
 # lightning_look_from: <team> has its settings seeded with that team's look (theme, fonts,
 # layout); the tag agent-bus-lightning-look alone (never run otherwise) copies that look into
 # the team's existing instance while it is closed (Plan 00276 look.bash). It caps every Lightning instance's memory
@@ -167,6 +169,26 @@
       changed_when: false
       check_mode: false
       tags: [agent-bus-element, agent-bus-lightning, agent-bus-lightning-look]
+
+    # A team's memory tripwire (Plan 00268 Task 1.8; its shape is checked just above): the watch
+    # sets its max as the instance scope's MemoryMax, so a max above the cap every Lightning
+    # scope gets would let the cap's kernel kill, which leaves no core, come first.
+    - name: Check each Lightning tripwire's limit is at or under the Lightning memory cap
+      ansible.builtin.assert:
+        that:
+          - >-
+            not agent_bus_lightning_memory_cap_on
+            or (item.lightning_tripwire.max | ansible.builtin.human_to_bytes)
+               <= (agent_bus_lightning_memory_cap | ansible.builtin.human_to_bytes)
+        fail_msg: >-
+          Team {{ item.team }}: lightning_tripwire max {{ item.lightning_tripwire.max }} is above
+          agent_bus_lightning_memory_max {{ agent_bus_lightning_memory_cap }}; lower the max (and its
+          trip, at least 1G below it) or raise the cap.
+        quiet: true
+      loop: "{{ agent_bus_element_lightning_teams | selectattr('lightning_tripwire', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.team }}"
+      tags: [agent-bus-lightning]
 
     - name: Enable Flathub remote
       become: true

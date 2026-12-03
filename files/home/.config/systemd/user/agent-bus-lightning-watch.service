@@ -4,7 +4,9 @@ Documentation=https://github.com/LongTermSupport/fedora-desktop
 # Plan 00268 Task 1.7. A Lightning instance launched with lightning_diagnostics on writes a
 # memory line to its diagnostic log every 5 s; when that log falls silent while the instance's
 # memory climbs, this records once, beside the log, each thread's CPU and a backtrace of every
-# thread. It only reads Lightning (/proc and the log's modification time) and never signals it.
+# thread. It only reads Lightning (/proc and the log's modification time), except for a team
+# with lightning_tripwire (Task 1.8): it sets that instance scope's MemoryHigh and MemoryMax and,
+# at the trip line, captures the instance beside its log and stops that one process.
 # play-agent-bus-element.yml enables it only while a team has lightning_diagnostics true.
 
 [Service]

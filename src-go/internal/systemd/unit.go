@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
@@ -73,6 +74,17 @@ func (s *Systemd) UserUnitEnvironment(ctx context.Context, unit string) (string,
 		return "", named("systemctl --user show "+unit, err)
 	}
 	return strings.TrimSpace(string(res.Stdout)), nil
+}
+
+// SetUserScopeMemory sets a user scope's MemoryHigh and MemoryMax, in bytes, until the user
+// manager stops ("systemctl --user set-property --runtime"): the Lightning tripwire's limits
+// (Plan 00268 Task 1.8, internal/lightning/watch).
+func (s *Systemd) SetUserScopeMemory(ctx context.Context, scope string, high, maxBytes int64) error {
+	_, err := s.Runner.Run(ctx, execx.Cmd{Name: systemctlBin, Args: []string{
+		"--user", "set-property", "--runtime", scope,
+		"MemoryHigh=" + strconv.FormatInt(high, 10), "MemoryMax=" + strconv.FormatInt(maxBytes, 10),
+	}})
+	return named("systemctl --user set-property "+scope, err)
 }
 
 func named(what string, err error) error {
