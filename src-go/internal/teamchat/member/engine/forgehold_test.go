@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
@@ -113,6 +114,34 @@ func TestARefusedForgeBounceBacksOffToItsNextCheck(t *testing.T) {
 	w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{})
 	if n := len(f.refetchedIDs()); n != 2 {
 		t.Fatalf("%d forge checks at the next check's time, want 2", n)
+	}
+}
+
+// An answer re-judged Record (stale at its re-check: a forge-held one, or one restored and
+// re-fetched past ack_timeout_s) is settled, never removed silently: it answers its ping, it
+// owes its sender recorded, and it leaves pending.
+func TestARejudgedRecordedAnswerIsSettled(t *testing.T) {
+	for name, until := range map[string]int64{"forge-held": startWall + 1000, "restored": 0} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, state.DeliverySocket)
+			ops := tid(t, "ops")
+			ping := outPing(1, startWall, agent(ops, 2))
+			s := w.pingStore(ops, ping)
+			verb := proto.VerbDone
+			s.Pending = []state.Pending{{ID: evID(50), Room: proto.PurposeMain, Item: records.KindPing, SentMS: startWall + 1000, From: agent(ops, 2), Verb: &verb, ForgeUntil: until}}
+			f := w.add(ops, encodeStore(t, s))
+			f.setVerdict(evID(50), proto.Verdict{
+				Outcome: proto.Record, Event: proto.Event{ID: evID(50), Sender: agent(ops, 2), OriginTs: startWall + 1000},
+				Answer: &proto.Answer{Ping: ping.ID, Verb: verb, OnTime: true},
+			})
+			<-f.running
+			w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{})
+			got := w.store(ops)
+			if len(got.Pending) != 0 || !slices.Equal(got.Outbox.Pings[0].Answered, []int{0}) {
+				t.Fatalf("pending %+v, ping answered %v", got.Pending, got.Outbox.Pings[0].Answered)
+			}
+			checkOwed(t, got, owedLine(50, agent(ops, 2), proto.ReceiptRecorded, ""))
+		})
 	}
 }
 

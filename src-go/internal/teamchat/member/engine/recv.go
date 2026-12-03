@@ -175,7 +175,7 @@ func (e *Engine) handOut(p plan, got map[key]fetched, names map[paths.TeamID]nam
 	e.rejudgeAll(got, &c)
 	chosen, recs, total := e.choose(p, names, ack, &c)
 	rows, receipts := e.chooseRows(chosen, kits, total)
-	failed := e.commit(c.stores)
+	failed := e.commitCopies(&c)
 	for id, floor := range c.raised {
 		if !failed[id] {
 			e.floorRaised(id, floor)
@@ -208,11 +208,48 @@ func (e *Engine) handOut(p plan, got map[key]fetched, names map[paths.TeamID]nam
 }
 
 // copies are a hand-out's store copies, one per team touched, written together at its end;
-// raised is each copy's main floor where a drop raised it.
+// raised is each copy's main floor where a drop raised it, and settled each copy's answers
+// recorded at a re-judge, for memory once the copy is written.
 type copies struct {
-	e      *Engine
-	stores map[paths.TeamID]*state.Store
-	raised map[paths.TeamID]state.Floor
+	e       *Engine
+	stores  map[paths.TeamID]*state.Store
+	raised  map[paths.TeamID]state.Floor
+	settled map[paths.TeamID]settledAnswers
+}
+
+// settledAnswers are the answer notes and answered: lines a copy's recorded answers owe memory.
+type settledAnswers struct {
+	notes map[string][]answerNote
+	lines []proto.Answered
+}
+
+// commitCopies writes c's copies (commit), then gives memory the answers each written copy
+// settled; it is the teams whose write failed.
+func (e *Engine) commitCopies(c *copies) map[paths.TeamID]bool {
+	failed := e.commit(c.stores)
+	for id, a := range c.settled {
+		if h := e.teams[id]; h != nil && !failed[id] {
+			h.note(a.notes, nil)
+			h.delivery.hold(team.Batch{Team: id}, a.lines)
+		}
+	}
+	return failed
+}
+
+// settle keeps the answer notes and lines a recorded answer settled in team id's copy.
+func (c *copies) settle(id paths.TeamID, notes map[string][]answerNote, lines []proto.Answered) {
+	if c.settled == nil {
+		c.settled = map[paths.TeamID]settledAnswers{}
+	}
+	a := c.settled[id]
+	if a.notes == nil {
+		a.notes = map[string][]answerNote{}
+	}
+	for ping, ns := range notes {
+		a.notes[ping] = append(a.notes[ping], ns...)
+	}
+	a.lines = append(a.lines, lines...)
+	c.settled[id] = a
 }
 
 func (c *copies) of(h *held) *state.Store {
@@ -238,6 +275,10 @@ func (e *Engine) rejudgeAll(got map[key]fetched, c *copies) {
 			continue
 		}
 		if !gone && e.forgeHeld(h, k.id, f.v, c) {
+			continue
+		}
+		if !gone && f.v.Outcome == proto.Record {
+			e.settleRecorded(h, k.id, f.v, c)
 			continue
 		}
 		var why, reason string
@@ -429,6 +470,42 @@ func (e *Engine) rejudge(h *held, id string, v proto.Verdict) (string, string) {
 		return "it is not newer than its room's floor", ""
 	}
 	return "", ""
+}
+
+// settleRecorded is a re-judged item recorded, not shown (an ack, or an answer stale at its
+// re-check), settled in its copy as a sync settles it (Plan 00267 C2): its sender owed
+// recorded, its answer applied to the outbox, and the item out of pending. A refused receipt
+// keeps the item to ForgeRetryEveryMs on, for its next re-fetch, so it is never lost.
+func (e *Engine) settleRecorded(h *held, id string, v proto.Verdict, c *copies) {
+	s := c.of(h)
+	if s == nil {
+		return
+	}
+	i := slices.IndexFunc(s.Pending, func(it state.Pending) bool { return it.ID == id })
+	if i < 0 {
+		return
+	}
+	wall := e.cfg.Clock.WallMS()
+	if err := owe(s, s.Pending[i], proto.ReceiptRecorded, "", wall); err != nil {
+		s.Pending[i].NotBefore = wall + proto.ForgeRetryEveryMs
+		e.logf("team %s: restored item %s is kept: it is now recorded, and its receipt was refused: %v", h.id, id, err)
+		return
+	}
+	if v.Answer != nil {
+		b := team.Batch{Team: h.id, Answered: []team.Answer{{
+			Ping: v.Answer.Ping, From: v.Event.Sender, Verb: v.Answer.Verb, ID: v.Event.ID, OriginMS: v.Event.OriginTs,
+		}}}
+		notes, unknown := applyOutbox(s, b)
+		for _, ping := range unknown {
+			e.logf("team %s: an answer to %s, which is not in the outbox, is ignored", h.id, ping)
+		}
+		c.settle(h.id, notes, answeredLines(s, b))
+	}
+	if _, err := c.drop(h, id, ""); err != nil {
+		e.logf("team %s: restored item %s is kept: it is now recorded, and it could not leave pending: %v", h.id, id, err)
+		return
+	}
+	e.logf("team %s: restored item %s recorded, not shown: an answer to an own ping", h.id, id)
 }
 
 // forgeHeld is a re-judged item whose forge check failed (Plan 00267 Task 3.2), in its copy: a
