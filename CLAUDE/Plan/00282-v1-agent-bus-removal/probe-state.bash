@@ -58,17 +58,16 @@ ask() {
 # A unit list with no v1 unit is exit 0 and "0 loaded units listed".
 ask "v1 units on this host (all states)" systemctl list-units --no-pager --all 'agent-bus*'
 ask "v1 unit files installed" systemctl list-unit-files --no-pager 'agent-bus*'
-# Counted per day and unit, not printed: a busy v1 host logged 142,200 lines in two weeks. The
-# raw lines stay in the host's journal; this command with -o short-iso prints them.
-ask "journal entries of any v1 unit since 2026-11-20, per day and unit" bash -c \
-    "set -o pipefail; journalctl --no-pager -u 'agent-bus*' -o json --since 2026-11-20 | jq -r '[(.__REALTIME_TIMESTAMP | tonumber / 1000000 | strftime(\"%Y-%m-%d\")), (._SYSTEMD_UNIT // \"(no unit)\")] | @tsv' | sort | uniq -c"
+# Counted per UTC day and unit, not printed: a busy v1 host logged 142,200 lines in two weeks.
+ask "journal entries of any v1 unit since 2026-11-20, per UTC day and unit" \
+    bash "${scriptDir}/journal-counts.bash" 2026-11-20
 ask "teams ccy-teams lists on this host" ccy-teams --list
 # One find for every v1 state root and what is in it (the applied-team stamps included), by the
 # family name rather than a list of roots, so a root this script does not know is found too.
 ask "v1 state roots, and the applied-team stamps in them" sudo -n find /etc /var/lib -maxdepth 2 -path '*/agent-bus*'
 # Under sudo -n like the state roots, since only root may list the sudoers drop-ins; find, not
 # ls, because a v1-free host has nothing to match and that is an answer, not a failure.
-ask "v1 installed files" sudo -n find /usr/local/bin /usr/local/sbin /usr/local/lib /usr/local/share /etc/sudoers.d -maxdepth 1 -name 'agent-bus*'
+ask "v1 installed files" sudo -n find -H /usr/local/bin /usr/local/sbin /usr/local/lib /usr/local/share /etc/sudoers.d -maxdepth 1 -name 'agent-bus*'
 ask "network connections (agentbus0 is v1's)" nmcli -t -f NAME connection show
 
 printf '\nfacts gathered into %s\n' "${report}" >&2

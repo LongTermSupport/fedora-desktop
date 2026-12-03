@@ -5,7 +5,7 @@
 # WHERE TO RUN: on the HOST, in a terminal, through meta-deploy.bash. Enforced by
 # plan_require_host (R2): a container's answer is not evidence about the host.
 #
-# EFFECT ON THE HOST: none. Every leg only reads (systemctl, journalctl, ls, nmcli, the v1
+# EFFECT ON THE HOST: none. Every leg only reads (systemctl, journalctl, find, nmcli, the v1
 # export under sudo, sudo's own journal, the shell history files). It needs `sudo -n` for the
 # state roots and the export; a leg that cannot run fails and names itself, so a host that
 # cannot be asked is never read as a host with no v1.

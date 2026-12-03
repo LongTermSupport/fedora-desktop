@@ -60,6 +60,8 @@ ask() {
     return 0
 }
 
+# The export's files are read through find, not a glob: an export with no questions file is
+# "no questions", where cat of an unmatched glob would fail the pipeline.
 # test exits 1 for "not a directory"; any other status (no sudo, a password wanted) is a failed probe.
 has_export=0
 sudo -n test -d "${export_root}" || has_export=$?
@@ -69,11 +71,11 @@ if [[ ${has_export} -gt 1 ]]; then
 fi
 if [[ ${has_export} -eq 0 ]]; then
     ask "export: events by type" sudo -n bash -c \
-        "set -o pipefail; cat ${export_root}/*/*/events-*.jsonl | jq -r '.type' | sort | uniq -c | sort -rn"
+        "set -o pipefail; find ${export_root} -mindepth 3 -maxdepth 3 -name 'events-*.jsonl' -exec cat {} + | jq -r '.type' | sort | uniq -c | sort -rn"
     ask "export: pings by verb" sudo -n bash -c \
-        "set -o pipefail; cat ${export_root}/*/*/events-main.jsonl | jq -r 'select(.type==\"agent_bus.ping\") | .content.verb' | sort | uniq -c"
+        "set -o pipefail; find ${export_root} -mindepth 3 -maxdepth 3 -name events-main.jsonl -exec cat {} + | jq -r 'select(.type==\"agent_bus.ping\") | .content.verb' | sort | uniq -c"
     ask "export: keys carried by each question" sudo -n bash -c \
-        "set -o pipefail; cat ${export_root}/*/*/events-questions.jsonl | jq -c 'select(.type==\"agent_bus.question\") | .content | keys' | sort | uniq -c"
+        "set -o pipefail; find ${export_root} -mindepth 3 -maxdepth 3 -name events-questions.jsonl -exec cat {} + | jq -c 'select(.type==\"agent_bus.question\") | .content | keys' | sort | uniq -c"
 else
     ask "export: is there one here" echo "no export here: ${export_root} is absent or not readable by sudo -n"
 fi
