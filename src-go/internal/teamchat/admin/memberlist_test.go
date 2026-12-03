@@ -59,8 +59,8 @@ func TestMemberListReadsTheLastActivityFromTheStatusRecord(t *testing.T) {
 		w.ok(t, "", addArgs(seat, "password")...)
 	}
 	w.ok(t, "", "member", "park", "--team", "alpha", "--handle", "myrepo.2+desk.podman")
-	w.writeStatus(t, map[string]int64{"myrepo.1+desk.podman": 1760000000000, "myrepo.2+desk.podman": 1760000001000, "other.1+desk.podman": 5},
-		map[string]string{"myrepo.2+desk.podman": "parked"})
+	// The record still says seat 2 is enrolled: the roster's state, not the record's, decides.
+	w.writeStatus(t, map[string]int64{"myrepo.1+desk.podman": 1760000000000, "myrepo.2+desk.podman": 1760000001000, "other.1+desk.podman": 5}, nil)
 	d := decodeList(t, w.ok(t, "", "member", "list", "--team", "alpha", "--prefix", prefix))
 	got := map[string]*int64{}
 	for _, m := range d.Members {

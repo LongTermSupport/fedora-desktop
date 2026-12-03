@@ -309,7 +309,7 @@ func TestAMembersLastActivityIsItsPresence(t *testing.T) {
 	in := w.input(t)
 	in.Now = func() time.Time { return fixedNow().Add(time.Minute) }
 	w.srv.Inject(fakehs.Fault{
-		Method: http.MethodGet, Path: "/presence/", Status: http.StatusOK,
+		Method: http.MethodGet, Path: "/presence/%40myrepo.2", Status: http.StatusOK,
 		Body: []byte(`{"presence":"offline","last_active_ago":60000}`),
 	})
 	v, err := Read(t.Context(), w.admin, in)

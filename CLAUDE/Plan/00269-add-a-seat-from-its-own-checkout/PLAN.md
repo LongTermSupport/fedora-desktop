@@ -257,6 +257,10 @@ document. The local-team path uses the same, so the choice has one home on the s
   verified. **Open:** whether the pinned Tuwunel answers `last_active_ago`, and keeps it once the
   timers set a member offline, is checked only by `presenceCycle` in `matrix/tuwunel_test.go`
   (tag `tuwunel`), which no gate runs. Run it once with `FAKEHS_TUWUNEL_BIN` before Task 4.4.
+  Rollout: a status record that carries `last_active_ms` cannot be read by a host binary built
+  before this change, because the record is decoded strictly. The host's binaries (the health
+  tick, `teamchat-admin` and `ccy-teams`) therefore move together, in one deploy. A seat's
+  ccy-teams reads an older host's `last_login_ms` as no record.
 - [x] ✅ **Task 3.2**: the lost-seat classification and the owner's question (D4), test first over a
   fake roster and the fake pools of two checkouts; a seat another checkout holds is never offered.
   Done: the classification (`seatadd/lost.go`): `enrolledListed` reads `member list`'s document
