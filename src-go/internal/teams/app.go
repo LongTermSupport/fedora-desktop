@@ -717,7 +717,7 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 			return conversation.SyncSessionIn(membership.KindCC, checkout, dir, session, conversation.Here(h.Getenv), nowMS())
 		},
 		HostSeats: func(checkout, dir, list string) (conversation.Seated, error) {
-			return conversation.ForSeatsIn(membership.KindCC, checkout, dir, list, conversation.Here(h.Getenv))
+			return conversation.ForSeatsRecordedIn(membership.KindCC, checkout, dir, list, conversation.Here(h.Getenv))
 		},
 		CC: teamchatlaunch.HostCC, Foreground: execx.OS{},
 	}

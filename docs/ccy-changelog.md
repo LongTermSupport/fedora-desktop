@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.541 — container 2.84.540
+
+- A plain host `cc --teams` whose seats have no record starts a new conversation, as before
+  3.124.518, even when a session that held the seats recorded one with no cc transcript; only
+  the seats' own records answer it. A restore still asks the session records.
+
 ## 3.124.540 — container 2.84.540
 
 - Plan 00266 Phase B (3.124.518 and 3.124.519 below) and F44's 3.124.520 (image 2.84.520) in one

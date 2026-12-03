@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.540, container 2.84.540, merged with F44 673a26fdb; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8 and two coordinator questions under B.4; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.540, container 2.84.540, merged with F44 673a26fdb; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8 and one under B.4 (issue 444); Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -209,14 +209,16 @@ Each defect goes by Defence Before Fix.
     top only, so a cc seat that ran in a subdirectory cannot be queried or repaired there, and a
     `--set` rewrites its directory to the top. Nothing in app.go's cc-run wiring
     (`SyncSessionIn(KindCC, ...)`) is tested past the `Verbs` seam.
-  - [ ] ⬜ **Coordinator question:** a plain host `cc --teams` at the checkout's top with no seat
-    record now asks the session records (B.4's killed-session case), so a session that held the
-    seats with no cc transcript refuses (exit 64) where F44 started fresh. Keep the refusal, or
-    start fresh for cc when no seat record exists?
-  - [ ] ⬜ **Coordinator question:** ccy 3.124.515 to 3.124.517 (`DisallowUnknownFields`) refuse a
-    record carrying `"launcher"` as not a seat record. Only matters if an older reader meets this
-    checkout's records (a container's older `ccy-teams`). Accept it as is, or write cc records with
-    the old `kind` key until no 3.124.515-517 reader is left?
+  - [x] ✅ Coordinator's ruling (a): a plain host `cc --teams` whose seats have no record starts
+    a new conversation, as F44 did: its reader is `conversation.ForSeatsRecordedIn` (the seats'
+    records only); a restore keeps `ForSeatsIn`'s session-record fallback. Test
+    `TestAPlainHostLaunchWithNoSeatRecordStartsFresh`, red first (it was refused as no
+    transcript).
+  - [ ] ⬜ **Waits on the owner** (issue 444, on their list): whether a never-used host seat should
+    refuse instead of starting fresh. Not built until they answer.
+  - [x] ✅ Coordinator's ruling (b), accepted: ccy 3.124.515 to 3.124.517 (`DisallowUnknownFields`)
+    refuse a record carrying `"launcher"` as not a seat record. That fails closed (a refusal,
+    never a wrong conversation), and one deploy brings every reader to the same version.
 
 - [x] ✅ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
   rename, as ccy 3.124.55's session-name change made) is recognised as that seat's, and released once proven dead, so
