@@ -17,13 +17,20 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.571 — container 2.84.571
+
+- Review fixes to 3.124.570 below: the guard sentence of the branch clean-up rule kept, the
+  digest's parts not repeating its last line.
+
 ## 3.124.570 — container 2.84.570
 
 - The teamchat coordinator skill (and the kit's copy) carries generic coordination rules a
-  project layer used to hold: the status digest's timing and parts (what the human must do,
-  decisions waiting, what was done), issues and pull requests linked by full URL behind a label,
-  and an answer to named options that is one of them or says why none fits. Other wording was
-  tightened to stay within the skill's size cap.
+  project layer used to hold: the status digest's timing and parts (decisions waiting, what was
+  done, and a last line saying what the human must do), issues and pull requests linked by full
+  URL behind a label, and an answer to named options that is one of them or says why none fits.
+  To stay within the skill's size cap, wording that restated another rule was shortened: the
+  reply rule in section 2 now points at section 3, section 12 points at section 8, and the
+  closing "close threads when they are done" in section 6 is left to its Close bullet.
 
 ## 3.124.541 — container 2.84.540
 

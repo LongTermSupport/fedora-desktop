@@ -78,8 +78,9 @@ means and what to do next.
   exists is safe to delete: nothing is lost. A branch you judge to hold no value you delete only
   once its tip is pushed or otherwise kept, so nothing is lost, and only where the repository's
   own guards allow it; log the verdict and list it in your next digest (section 4). Never one with
-  open review comments. Parking is a short pause, at most one session, with the condition that ends it named. A
-  delete the tooling refuses goes to the human, in one batch.
+  open review comments. Your verdict never bypasses a guard. Parking is a short pause, at most
+  one session, with the condition that ends it named. A delete the tooling refuses goes to the
+  human, in one batch.
 - **fetch, sync, halt, wind-down and shut-down are the coordinator's pings**; review and run-qa
   any member may send.
 - **Winding the team down.** Only when the owner asks. `teamchat ping wind-down --to N,N` asks
@@ -88,8 +89,9 @@ means and what to do next.
   with the commit as its ref. A seat that does not answer in time gives you a TIMEOUT. Each
   machine's compact is a command there, ccy-sessions wind-down --team T, which that machine's host
   seat runs once its team-mates have answered. Last, wind yourself down. shut-down is the same
-  ask with the seats then ended; ending is not built yet, so it only winds down. Report per seat to the owner: clean and
-  compacted, clean but not compacted (and why), not clean (what is left), or no answer.
+  ask with the seats then ended; ending is not built yet, so it only winds down. Report per seat
+  to the owner: clean and compacted, clean but not compacted (and why), not clean (what is
+  left), or no answer.
 - **Confirm the ack.** The seat answers the fetch with `teamchat reply '<id>' --verb ack`, then
   `teamchat reply '<id>' --verb done --ref <ref>` naming its commit. No ack within a reasonable
   wait: chase it, and check in `teamchat status` whether the seat is present.
@@ -171,11 +173,10 @@ each in one tap and keep on top of many threads.
   human, in the reports room, sent with `teamchat report` (the headline, then the body, on
   stdin). A digest only points at threads: asks and answers stay in their questions-room threads.
 - **Shape**: the point first, in one bold line. Then the items in parts, each under its own
-  heading: what the human must do, the decisions waiting on them, what was done, what is in
-  flight, and what can wait. One line per item: a status
-  emoji, a title in plain words (no ids), and the link to its thread or message. Findings go by
-  severity, most severe first, each naming who it is handed to. The last line says what the
-  human must do, or "Nothing for you to do".
+  heading: the decisions waiting on the human, what was done, what is in flight, and what can
+  wait. One line per item: a status emoji, a title in plain words (no ids), and the link to its
+  thread or message. Findings go by severity, most severe first, each naming who it is handed
+  to. The last line says what the human must do, or "Nothing for you to do".
 - **Size**: a report refused as too long (exit 10, code body) is split into numbered parts
   ("1/3", "2/3", "3/3"), each its own report, split only at line ends. Never cut a line short or
   drop items to make it fit.
@@ -189,8 +190,8 @@ each in one tap and keep on top of many threads.
 - **Truth**: every line is checked, or labelled unchecked (section 7). The state you report is the
   one `teamchat questions`, the commit or the file shows now, not the one you remember.
 
-`teamchat questions --digest` posts the questions waiting on the humans in this shape: each line
-links to its question's thread, and a long digest goes as numbered parts. A digest of anything
+`teamchat questions --digest` posts the questions waiting on the humans: each line links to its
+question's thread, and a long digest goes as numbered parts. A digest of anything
 else (findings, work in progress) is written by hand as above.
 
 ## 5. When to ask the human, and when not
