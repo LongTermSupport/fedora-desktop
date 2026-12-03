@@ -1,38 +1,45 @@
-=== exit 88
+=== exit 1
 === stdout
 ✓ Creating .claude/ccy/.gitignore for security
 
-════════════════════════════════════════════════════════════════════════════════
-⚠  WARNING: No SSH Keys Available
-════════════════════════════════════════════════════════════════════════════════
+ssh's reply is printed above. 'Permission denied (publickey)' means GitHub does
+not know this key; a timeout or a closed connection means the network, so try again.
 
-No github_ SSH key in ~/.ssh/, no ssh-agent holding a key, and the project
-remote does not use an ssh-config alias bound to GitHub.
-Git push operations will NOT work without SSH keys.
+If GitHub does not know the key:
+  1. Go to https://github.com/settings/keys
+  2. Click 'New SSH key'
+  3. Add the public key from: /home/u/.ssh/id_other.pub
 
-To set up GitHub SSH keys, run:
+Or set up GitHub keys with:
   ansible-playbook playbooks/imports/play-github-cli-multi.yml
-
-Or specify a key manually:
-  ccy --ssh-key ~/.ssh/<your-key>
-
-Or log in with agent forwarding (ssh -A) and pass:
-  ccy --ssh-agent
-
-Nobody to ask (a restore, a restart or no terminal): continuing WITHOUT an SSH key.
-
-════════════════════════════════════════════════════════════════════════════════
-
 === stderr
 ✓ Writing .claude/ccy/ccy.env.local.dist (version 3); commit it
-ccy: {sandbox}/project/.claude/ccy/.last-launch.conf: no approval is recorded for its content, so it is not applied (a container session can write it). If the change is yours, approve it at a terminal: ccy-teams approve last-launch {sandbox}/project
-The saved launch configuration was not read (above); it is kept. Reconfiguring...
-[0;31mERROR:[0m ccy stopped at its token-select question: nobody can answer it here (a --headless launch, or stdin is not a terminal).
-  Launch with --token NAME (ccy --list-tokens lists them).
+
+════════════════════════════════════════════════════════════════════════════════
+Quick Launch Available
+════════════════════════════════════════════════════════════════════════════════
+
+Found previous launch configuration (2030-01-10):
+  Token:   work (expires: [32m2030-06-01[0m)
+  SSH Key: /home/u/.ssh/id_other
+  Network: none
+
+No terminal to ask on: using the previous configuration.
+
+Quick launching with previous configuration...
+
+════════════════════════════════════════════════════════════════════════════════
+
+  GitHub probe for /home/u/.ssh/id_other at github.com:22 (ssh exit 1): no output
+  GitHub probe for /home/u/.ssh/id_other at ssh.github.com:443 (ssh exit 1): no output
+[0;31mERROR:[0m SSH key authentication to GitHub failed: /home/u/.ssh/id_other
 === calls
+ccy-teams describe-seats --prefix '  Team:    ' ''
 getenforce
 podman info --format '{{.Host.Security.SELinuxEnabled}}'
-gh auth token
+ssh-keygen -y -P '' -f /home/u/.ssh/id_other
+ssh -T -i /home/u/.ssh/id_other -o IdentitiesOnly=yes -o IdentityAgent=none -F /dev/null -o StrictHostKeyChecking=no -o ConnectTimeout=10 -o IPQoS=none -p 22 git@github.com
+ssh -T -i /home/u/.ssh/id_other -o IdentitiesOnly=yes -o IdentityAgent=none -F /dev/null -o StrictHostKeyChecking=no -o ConnectTimeout=10 -o IPQoS=none -p 443 git@ssh.github.com
 === files
 dir  home/.claude-tokens 0700
 dir  home/.claude-tokens/ccy 0700
