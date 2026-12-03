@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.540, container 2.84.540, merged with F44 673a26fdb; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8 and one under B.4 (issue 444); Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.540, container 2.84.540, merged with F44 673a26fdb; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8, one under B.4 (issue 444) and one under A.7 (v1's agent-bus-claude); Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -103,8 +103,10 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   the hooks reach the daemon through sockets under `untracked/` that a container can answer, so
   no file pin closes it. (b) The pin is judged at the start only: a covered file changed while
   claude runs (claude and both status lines read again) is not caught, nor is a CLAUDE.md in a
-  nested checkout, nor imports above the checkout or through a link, issue #507. A `cc --teams`
-  restore refuses until approved (the owner's Q11). The branch review's fixes (reports
+  nested checkout, nor imports above the checkout or through a link, issue #507.
+- [x] ✅ **Owner question Q11, decided** (3 Dec, option 1; verbatim answer in journal
+  2026-12-03): a `cc --teams` seat's restore refuses until its checkout's changed files are
+  approved, listing them in words with the approve command (a46c743ed). The branch review's fixes (reports
   `subagent-reports/261203-w266pin2-*`): the import bound counts imports only, a program's bare
   argument (`bash stop.sh`, an MCP server's `server.js`) is covered, `$CLAUDE_PROJECT_DIR` is read
   as the checkout's own folder (a space in its path no longer splits it), a refusal with no file
