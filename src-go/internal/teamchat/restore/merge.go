@@ -279,12 +279,10 @@ func checkRosters(team paths.TeamID, backup apply.RosterFile, others ...apply.Ro
 
 // pendingRefusal is RV5's refusal of the current roster's pending operation, naming the verb
 // that completes it.
+// team apply finishes any pending operation first, a member verb's included, so it is named by the
+// team alone and no handle is typed (Plan 00265 R90).
 func pendingRefusal(team paths.TeamID, p *apply.Pending) error {
-	verb := "team apply"
-	if word, member := strings.CutPrefix(p.Op, "member."); member {
-		verb = "member " + word + " --team " + team.String() + " --handle " + p.Handle
-	}
-	return refusedf("team %s's roster holds a pending %s: run %s first, or restore --offline", team, p.Op, verb)
+	return refusedf("team %s's roster holds a pending %s: run team apply --team %s first, which finishes it, or restore --offline", team, p.Op, team)
 }
 
 func union[V any](a, b map[string]V) []string {

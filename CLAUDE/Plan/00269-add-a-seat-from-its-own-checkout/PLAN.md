@@ -295,9 +295,14 @@ document. The local-team path uses the same, so the choice has one home on the s
   `reissue.command`, member reissue's one text, and the LXC doc's pipe keeps its gate row:
   `member reissue` keys a seat by its handle alone, and these seats are placed by a person's pipe,
   often on another machine, which no `ccy-teams` verb reaches to give a placed seat a new
-  credential. A seat-side verb that renews a placed seat from its own checkout would retire both;
-  not built (raised with the coordinator). Outside the widened trees, the pending-operation
-  refusals of `teamchat/carry` and `teamchat/restore` still name `--handle` (raised too).
+  credential. A seat-side verb that renews a placed seat from its own checkout would retire both:
+  the coordinator asked for it if context allowed, else a handoff; its design is in
+  [261203-41a-handoff.md](subagent-reports/261203-41a-handoff.md) (not built; "keep vs build" is
+  on the owner's list). The coordinator's further rulings: the rule's trees also cover
+  `teamchat/carry` and `teamchat/restore` (red 1 fixture, 2 tree), whose pending-operation
+  refusals now name `team apply --team <team>`, which finishes any pending operation; and a new
+  shape, `--seat` given a number to type (red on the LXC add pipe), whose pipe now says
+  `--seat next`.
 - [x] ✅ **Task 4.2**: docs: `docs/agent-bus-cross-network.md` "A member on another machine" names the
   verb first, replaces the password-sudo pipe with `member serve` and gives D1's sudoers rule as the
   serving host's to declare; `served_by` beside the `teamchat_teams` example; `docs/agent-bus.md`'s

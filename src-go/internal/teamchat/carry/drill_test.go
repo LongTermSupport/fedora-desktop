@@ -208,7 +208,7 @@ func TestDrillRefusals(t *testing.T) {
 			w.putRoster(func(r *apply.RosterFile) {
 				r.Pending = &apply.Pending{Op: apply.OpMemberRetire, Step: "rooms", SinceMS: 1, Handle: "web.1+desk.podman"}
 			})
-		}, ErrRefused, "member retire --team ops --handle web.1+desk.podman"},
+		}, ErrRefused, "pending member.retire: run team apply --team ops first"},
 		"a backup stray":         {func(w *drillWorld) { w.put(paths.BackupDir(team)+"/8.tar.tmp", "x") }, ErrRefused, "admin/backups/8.tar.tmp"},
 		"a stopped server":       {func(w *drillWorld) { w.unit(paths.ServerUnit(team)).active = "inactive" }, ErrRefused, "team apply"},
 		"a server not answering": {func(w *drillWorld) { w.silent = true }, ErrRefused, "team apply"},

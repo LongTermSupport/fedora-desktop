@@ -14,5 +14,6 @@ import (
 func TestSeatNumberText(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), SeatNumberText,
 		"fix/internal/teams/badseattext", "fix/internal/teams/cleanseattext", "fix/internal/outsideseattext",
-		"fix/internal/teamchat/admin/adminseattext", "fix/internal/teamchat/reissue/reissuetext")
+		"fix/internal/teamchat/admin/adminseattext", "fix/internal/teamchat/reissue/reissuetext",
+		"fix/internal/teamchat/carry/carrytext")
 }

@@ -2275,7 +2275,10 @@ before the move to v2. Filled in as causes are found.
     of the team, it parks the member of the seat it left. Kept as allowances with their reason:
     member reissue's one text (`reissue.command`) and the off-host LXC pipe in
     `docs/agent-bus-lxc-members.md`, since member reissue keys a seat by its handle alone and no
-    ccy-teams verb reaches a seat a person's pipe placed on another machine.
+    ccy-teams verb reaches a seat a person's pipe placed on another machine (a seat-side renew
+    verb would retire both: designed in Plan 00269's handoff, not built). The trees also cover
+    teamchat's backup and restore engines, whose pending-operation refusals now name `team apply`,
+    and a `--seat` given a number to type is a finding (the LXC add pipe now says `--seat next`).
 
 ## R91: an update leaves a host cc seat unstartable, with no migration
 

@@ -4320,13 +4320,16 @@ the owner had to know which seat number this checkout last worked in.
 
 **What it flags**, in `internal/teams`, `internal/sessions`, `internal/conversation`,
 `internal/ccylaunch`, `internal/registry`, `cmd/ccy-teams` and `cmd/ccy-sessions`, and
-teamchat-admin's `internal/teamchat/admin`, `internal/teamchat/reissue` and `cmd/teamchat-admin`
+teamchat-admin's `internal/teamchat/admin`, `internal/teamchat/reissue`, `cmd/teamchat-admin`
+and its backup and restore engines `internal/teamchat/carry` and `internal/teamchat/restore`
 (Plan 00269 decision 4.1-a), and below,
 outside `_test.go`: a string (a literal, a constant, a concatenation, or a `fmt` format with its
 arguments) holding a launch with the seat spelt out (`--teams <seat>@`, `SEAT@`, `2@`, a value
 filled in before the `@`), a seat placeholder (`<seat>`, `SEAT@`, `S@T`), a hand-over told as
 `hand-to=<...>` or a seat repair with a seat before an `@`, a member verb given a handle to type
-(`--handle` then a value or a placeholder: a handle carries the seat; Plan 00269 Task 4.1), a
+(`--handle` then a value or a placeholder: a handle carries the seat; Plan 00269 Task 4.1) or a
+seat number to type (`--seat` then a number, a value or a placeholder; `--seat next`, which the
+serving host chooses, is clean), a
 launch or a seat repair whose list
 is filled by a value spelt as a seat, a ref, a list, a handle or a member; and, in a function
 whose name ends in `row`, `rows`, `choices`, `options` or `label`, a row labelled `seat <value>`
@@ -4344,11 +4347,13 @@ handle: `session remove --park` run again parks the member of the seat the sessi
   and `fix/internal/teamchat/reissue/reissuetext` (3 findings) were missed with the old trees; the
   real tree gave 4 (`reissue.Command`, `rotate.go`'s help and its two next steps), now one
   allowance; green over every tree, untagged and `ccyteamstest`.
+- Red, widened again: `fix/internal/teamchat/carry/carrytext` (1 finding) and the real tree's
+  pending-operation refusals in `carry/seal.go` and `restore/merge.go` (2), now named by
+  `team apply --team <team>`, which finishes any pending operation; the `--seat` shape was red on
+  the LXC add pipe in `docs/agent-bus-lxc-members.md`, now `--seat next`.
 
 **Not caught:** a seat list joined into an argv and printed whole (restore's replayed command);
-a row built outside a row builder; teamchat-admin's operator text outside its trees (the
-pending-operation refusals of `internal/teamchat/carry` and `internal/teamchat/restore`, which
-name `member <verb> --handle` with the pending handle). Help text and docs outside Go (embedded `usage.txt` and
+a row built outside a row builder. Help text and docs outside Go (embedded `usage.txt` and
 `help.txt`, markdown, the launchers' messages) are held by the gate `seat-number-text`
 (`scripts/qa-seat-text.bash`, [QA.md](QA.md)), which judges them by the same shapes
 (`src-go/qa/seattext.Finding`; a seat name such as `dev1@` counts as a seat spelt out).

@@ -20,6 +20,7 @@ var seatTextTrees = []string{
 	"internal/teams", "internal/sessions", "internal/conversation", "internal/ccylaunch",
 	"internal/registry", "cmd/ccy-teams", "cmd/ccy-sessions",
 	"internal/teamchat/admin", "internal/teamchat/reissue", "cmd/teamchat-admin",
+	"internal/teamchat/carry", "internal/teamchat/restore",
 }
 
 // seatTextAllowances are the functions project_seat_number_text does not judge.
@@ -45,7 +46,8 @@ var SeatNumberText = &analysis.Analyzer{
 	Name: "project_seat_number_text",
 	Doc: `project_seat_number_text flags, in internal/teams, internal/sessions, internal/conversation,
 internal/ccylaunch, internal/registry, cmd/ccy-teams and cmd/ccy-sessions, and teamchat-admin's
-internal/teamchat/admin, internal/teamchat/reissue and cmd/teamchat-admin, and below, outside test
+internal/teamchat/admin, internal/teamchat/reissue, cmd/teamchat-admin and its backup and restore
+engines internal/teamchat/carry and internal/teamchat/restore, and below, outside test
 files, a string (a literal, a concatenation, or a printf format with its arguments) that has a
 person type or pick a seat:
 
@@ -54,7 +56,7 @@ person type or pick a seat:
   - a seat placeholder anywhere: <seat>, SEAT@, S@T;
   - hand-to=<seat>, or seats conversation / seats model with a seat before an @;
   - --handle followed by a handle to type (filled in, or a placeholder): a handle carries the
-    seat;
+    seat; --seat followed by a seat number to type (not --seat next, which the server chooses);
   - --teams followed by a filled-in value whose spelling is a seat, a ref, a list, a handle or
     a member (a canonical seat list);
   - in a function that builds a choice's rows or labels (its name ends in row, rows, choices,
@@ -67,9 +69,7 @@ seat for diagnosis is not flagged, nor are keeper logs and agent-facing text (te
 teamchat-admin's trees), which no person is asked to act on.
 
 Not caught: a seat list joined into an argv and printed whole (restore's replayed command); a
-row built outside a row builder; teamchat-admin's operator text outside its trees (the pending
-refusals of internal/teamchat/carry and internal/teamchat/restore); help text and docs outside
-Go (embedded .txt, markdown).
+row built outside a row builder; help text and docs outside Go (embedded .txt, markdown).
 
 How to fix: name the command by its team (ccy --teams <team>, cc --teams <team>, ccy-teams),
 which finds the seat, and show a seat by its role and its last conversation.`,
