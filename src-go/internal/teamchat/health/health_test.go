@@ -416,6 +416,22 @@ func TestAStoppedMemberIsShownOfflineAndIsNoTeamProblem(t *testing.T) {
 	}
 }
 
+// Decision 3.1-a: a member's last activity in the view reaches the record the tick writes, beside
+// the online the tick adds; a member with none has none.
+func TestAMembersLastActivityReachesTheRecord(t *testing.T) {
+	w := newWorld(t, "alpha")
+	at := t0.Add(-time.Hour).UnixMilli()
+	w.viewer.view.Members[1].LastActiveMS = &at
+	w.run(t)
+	rec := w.record(t, "alpha")
+	if m := rec.Members[1]; m.LastActiveMS == nil || *m.LastActiveMS != at || m.Online == nil {
+		t.Fatalf("the LXC member's row %+v", m)
+	}
+	if rec.Members[0].LastActiveMS != nil {
+		t.Fatalf("a member with no activity has %d", *rec.Members[0].LastActiveMS)
+	}
+}
+
 func TestNewRefusesAMissingPart(t *testing.T) {
 	if _, err := New(Config{}); err == nil {
 		t.Fatal("New with nothing succeeded")

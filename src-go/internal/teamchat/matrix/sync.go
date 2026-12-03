@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/duration"
 )
 
 const maxSyncTimeout = 30 * time.Second
@@ -98,25 +101,51 @@ func (c *Client) SetPresence(ctx context.Context, userID, presence string) error
 // to this account); any other 404 is ErrNotFound. An answer naming none of the three is
 // malformed.
 func (c *Client) Presence(ctx context.Context, userID string) (string, bool, error) {
+	p, found, err := c.presence(ctx, userID)
+	return p.Presence, found, err
+}
+
+// LastActiveAgo is how long ago an account was last active (SPEC M54a): the last_active_ago of
+// the same GET as Presence, which the homeserver refreshes while the account syncs. found=false
+// is none recorded, or an answer without one; a time below zero is malformed.
+func (c *Client) LastActiveAgo(ctx context.Context, userID string) (time.Duration, bool, error) {
+	p, found, err := c.presence(ctx, userID)
+	if err != nil || !found || p.LastActiveAgo == nil {
+		return 0, false, err
+	}
+	ago, err := duration.Times(int(*p.LastActiveAgo), time.Millisecond)
+	if err != nil {
+		return 0, false, fmt.Errorf("%w: last_active_ago: %w", ErrUnreachable, err)
+	}
+	return ago, true, nil
+}
+
+// presenceAnswer is GET /presence/{u}/status's answer, as far as it is read.
+type presenceAnswer struct {
+	Presence      string `json:"presence"`
+	LastActiveAgo *int64 `json:"last_active_ago"`
+}
+
+// presence is M54's read: found=false for a 404 M_NOT_FOUND, malformed for a presence not of
+// the three or a last_active_ago below zero.
+func (c *Client) presence(ctx context.Context, userID string) (presenceAnswer, bool, error) {
 	path, err := pathf(clientPrefix+"/presence/%s/status", userID)
 	if err != nil {
-		return "", false, err
+		return presenceAnswer{}, false, err
 	}
 	cl := call{method: http.MethodGet, path: path}
-	var out struct {
-		Presence string `json:"presence"`
-	}
+	var out presenceAnswer
 	err = c.object(ctx, cl, &out)
 	if e, failed := errors.AsType[*Error](err); failed && errors.Is(err, ErrNotFound) && e.Errcode == "M_NOT_FOUND" {
-		return "", false, nil
+		return presenceAnswer{}, false, nil
 	}
 	if err != nil {
-		return "", false, err
+		return presenceAnswer{}, false, err
 	}
-	if !presenceOK(out.Presence) {
-		return "", false, cl.malformed()
+	if !presenceOK(out.Presence) || out.LastActiveAgo != nil && *out.LastActiveAgo < 0 {
+		return presenceAnswer{}, false, cl.malformed()
 	}
-	return out.Presence, true, nil
+	return out, true, nil
 }
 
 // SyncResponse is a sync answer: the batch to sync from next, and per room the joined, invited
