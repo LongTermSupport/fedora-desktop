@@ -8,6 +8,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/pycompat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
 )
 
 // The clients a team may open in (element.py CLIENTS); an entry without one is an Element team.
@@ -16,11 +17,13 @@ const (
 	clientLightning = "lightning"
 )
 
-// entry is one validated team of the list; diagnostics is its lightning_diagnostics (L16) and
-// lookFrom its lightning_look_from (L18), "" when it names none.
+// entry is one validated team of the list; diagnostics is its lightning_diagnostics (L16),
+// lookFrom its lightning_look_from (L18), "" when it names none, and tripwire its
+// lightning_tripwire (L20), nil when it has none.
 type entry struct {
 	team, baseURL, client, lookFrom string
 	diagnostics                     bool
+	tripwire                        *watch.Tripwire
 }
 
 // The list's grammar, element.py's and the pingbus rules it calls: protocol.TEAM_NAME_PATTERN,
@@ -44,12 +47,13 @@ const (
 	keyClient      = "client"
 	keyDiagnostics = "lightning_diagnostics"
 	keyLookFrom    = "lightning_look_from"
+	keyTripwire    = "lightning_tripwire"
 	keyServerName  = "server_name"
 	keyTeam        = "team"
 )
 
 // entryKeys are the keys in the order a refusal lists them.
-var entryKeys = []string{keyBaseURL, keyCAFile, keyClient, keyDiagnostics, keyLookFrom, keyServerName, keyTeam}
+var entryKeys = []string{keyBaseURL, keyCAFile, keyClient, keyDiagnostics, keyLookFrom, keyTripwire, keyServerName, keyTeam}
 
 // parseEntries is element.py parse_profiles over the stdin text (L3).
 func parseEntries(text string) ([]entry, error) {
@@ -145,7 +149,45 @@ func parseTeam(team string, d *pycompat.Dict) (entry, error) {
 	if why != "" {
 		return entry{}, refuseKey(keyLookFrom, why)
 	}
-	return entry{team: team, baseURL: baseURL, client: client, diagnostics: diagnostics, lookFrom: lookFrom}, nil
+	tripwire, why := checkTripwire(d, diagnostics)
+	if why != "" {
+		return entry{}, refuseKey(keyTripwire, why)
+	}
+	return entry{team: team, baseURL: baseURL, client: client, diagnostics: diagnostics, lookFrom: lookFrom, tripwire: tripwire}, nil
+}
+
+// tripwireKeys are a lightning_tripwire's keys.
+var tripwireKeys = []string{"max", "trip"}
+
+// checkTripwire is element.py _check_tripwire: lightning_tripwire, when named, is an object of
+// exactly trip and max, each a whole number of M or G, max at least watch.MinMargin above trip,
+// on a team whose lightning_diagnostics is true (the watch that trips it runs only then, and its
+// capture reads that log). It is the tripwire and the refusal, "" when there is none.
+func checkTripwire(d *pycompat.Dict, diagnostics bool) (*watch.Tripwire, string) {
+	found, ok := d.Get(keyTripwire)
+	if !ok {
+		return nil, ""
+	}
+	if !diagnostics {
+		return nil, "is only for a team whose " + keyDiagnostics + " is true"
+	}
+	obj, isObject := found.(*pycompat.Dict)
+	if !isObject || !slices.Equal(slices.Sorted(slices.Values(obj.Keys())), tripwireKeys) {
+		return nil, "must be an object of exactly trip and max"
+	}
+	trip, tripText := text(obj, "trip")
+	maxSize, maxText := text(obj, "max")
+	switch {
+	case !tripText:
+		return nil, "trip must be a whole number of M or G, such as 3G"
+	case !maxText:
+		return nil, "max must be a whole number of M or G, such as 4G"
+	}
+	tw, err := watch.NewTripwire(trip, maxSize)
+	if err != nil {
+		return nil, err.Error()
+	}
+	return &tw, ""
 }
 
 // checkClient is the entry's client, element when it names none, and the refusal, "" when there

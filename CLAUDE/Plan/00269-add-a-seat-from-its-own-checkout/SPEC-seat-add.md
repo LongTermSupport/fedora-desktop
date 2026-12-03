@@ -194,9 +194,11 @@ Judged in this order, before anything is issued. "Status record" is the team's
   asserts the marker in no argv, no stderr, no stdout and no file but the pool record.
 - **S28. Issued but not placed.** The seat stays enrolled on the serving host with its handle
   in no pool here: the run refuses 1, "A seat of team A was issued for this checkout but could
-  not be placed here: <cause>. Run `ccy-teams seats add A` again; it offers to recover that
-  seat." The next run finds it as **lost** (S30). **Departure:** today's message prints a
-  `member reissue --handle <handle>` pipe (R90's class).
+  not be placed here: <cause>. Run `ccy-teams seats add A` again at a terminal; it offers to
+  recover that seat." (`ccy-teams seats add A --host` for a host seat, so the next run looks
+  among the host seats.) The next run at a terminal finds it as **lost** (S30); headless it is
+  S33's refusal. **Departure:** the old message printed a `member reissue --handle <handle>`
+  pipe (R90's class).
 
 ## 8. Recovery of a lost seat (D4)
 

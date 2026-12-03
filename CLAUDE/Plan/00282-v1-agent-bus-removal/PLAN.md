@@ -148,7 +148,7 @@ and run before anything is deleted (review section 6, item 3).
     (`element_team_ca_store_var`, v1 default unchanged). `copy-look` skips the consent check on
     purpose: it writes only appearance keys into an existing instance, never a homeserver or a
     session. The 3.124.410 changelog no longer claims an image rebuild effect.
-  - CI fix (3.124.470 / container 2.84.470): the two Lightning user units are no longer static
+  - CI fix (3.124.520 / container 2.84.520): the two Lightning user units are no longer static
     files (`TestNoTeamchatUnitIsAStaticFile`): their text is Go, in `unitfiles.UserUnits`,
     judged in `madeUnits` (so each carries the six v1 paths as inaccessible; not yet run on a
     host), the command prints each (`teamchat-lightning unit <name>`) and the play places that

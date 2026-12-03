@@ -160,7 +160,7 @@ func TestAddRecoverFailures(t *testing.T) {
 		if name == "refused" && !strings.Contains(w.err.String(), "the member is parked") {
 			t.Errorf("%s: stderr lacks teamchat-admin's reason:\n%s", name, w.err.String())
 		}
-		if name == "not placed" && !strings.Contains(w.err.String(), "Run ccy-teams seats add alpha again; it offers to recover that seat") {
+		if name == "not placed" && !strings.Contains(w.err.String(), "Run ccy-teams seats add alpha again at a terminal; it offers to recover that seat") {
 			t.Errorf("%s: stderr:\n%s", name, w.err.String())
 		}
 		w.noSecretShown()

@@ -17,18 +17,27 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.470 — container 2.84.470
-
-- The two Lightning user units of the teamchat Element play are Go text in `internal/teamchat/unitfiles`
-  (Plan 00282 Task 1.2), judged by the unit gates, instead of static files. The package is image
-  source, so the pre-commit hook asks for a bump; no binary in the image imports it for these units.
-
-## 3.124.410 — container 2.84.410
+## 3.124.520 — container 2.84.520
 
 - A v2 team's `teamchat_element_teams` entry may name `client`, `lightning_diagnostics` and
-  `lightning_look_from` (Plan 00282 Task 1.2). The declaration's reader is Go source the
-  pre-commit hook counts among the image's sources, so it asks for a bump; no binary in the image
-  imports the declaration, element or lightning packages, so none changes behaviour.
+  `lightning_look_from` (Plan 00282 Task 1.2), and the two Lightning user units of the teamchat
+  Element play are Go text in `internal/teamchat/unitfiles`, judged by the unit gates, instead of
+  static files. The declaration reader and the unit package are Go source the pre-commit hook
+  counts among the image's sources, so it asks for a bump; no binary in the image imports the
+  declaration, element, lightning or unitfiles packages for these, so none changes behaviour.
+
+## 3.124.491 — container 2.84.491
+
+- `helpers/agent_bus/element.py`, baked into the image, checks a team's `lightning_tripwire`
+  after its `lightning_look_from`, as agent-bus-lightning does (Plan 00268 Task 1.8). The image
+  never runs that check: no change in what the image does.
+
+## 3.124.490 — container 2.84.490
+
+- `internal/systemd`, which the image's Go commands are built with, gains
+  `SetUserScopeMemory` (`systemctl --user set-property --runtime`) for the Lightning memory
+  tripwire on the desktop (Plan 00268 Task 1.8). Nothing in the image calls it: no change in
+  what the image does.
 
 ## 3.124.402 — container 2.84.402
 

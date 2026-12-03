@@ -159,6 +159,9 @@ func TestL3AnInvalidListIsRefused(t *testing.T) {
 	entry := func(extra string) string {
 		return `[{"team": "team-a", "base_url": "` + baseURL + `"` + extra + `}]`
 	}
+	traced := func(tripwire string) string {
+		return entry(`, "client": "lightning", "lightning_diagnostics": true, "lightning_tripwire": ` + tripwire)
+	}
 	httpsEntry := func(caFile string) string {
 		return `[{"team": "team-a", "base_url": "` + https + `", "ca_file": ` + caFile + `}]`
 	}
@@ -167,11 +170,19 @@ func TestL3AnInvalidListIsRefused(t *testing.T) {
 		"a duplicate key":        {`[{"team": "a", "team": "b"}]`, "not valid JSON"},
 		"not a list":             {lightningTeam("team-a"), "must be a JSON array"},
 		"an entry not object":    {`["team-a"]`, "entry 1: must be an object"},
-		"an unknown key":         {entry(`, "port": 1`), "entry 1: the only keys are base_url, ca_file, client, lightning_diagnostics, lightning_look_from, server_name, team"},
+		"an unknown key":         {entry(`, "port": 1`), "entry 1: the only keys are base_url, ca_file, client, lightning_diagnostics, lightning_look_from, lightning_tripwire, server_name, team"},
 		"diagnostics a string":   {entry(`, "client": "lightning", "lightning_diagnostics": "yes"`), "team team-a: lightning_diagnostics must be true or false"},
 		"diagnostics null":       {entry(`, "client": "lightning", "lightning_diagnostics": null`), "team team-a: lightning_diagnostics must be true or false"},
 		"diagnostics a number":   {entry(`, "client": "lightning", "lightning_diagnostics": 1`), "team team-a: lightning_diagnostics must be true or false"},
 		"diagnostics on element": {entry(`, "lightning_diagnostics": true`), "team team-a: lightning_diagnostics is only for a team whose client is lightning"},
+		"tripwire on element":    {entry(`, "lightning_tripwire": {"trip": "3G", "max": "4G"}`), "team team-a: lightning_tripwire is only for a team whose lightning_diagnostics is true"},
+		"tripwire untraced":      {entry(`, "client": "lightning", "lightning_tripwire": {"trip": "3G", "max": "4G"}`), "team team-a: lightning_tripwire is only for a team whose lightning_diagnostics is true"},
+		"tripwire a string":      {traced(`"3G"`), "team team-a: lightning_tripwire must be an object of exactly trip and max"},
+		"tripwire no max":        {traced(`{"trip": "3G"}`), "team team-a: lightning_tripwire must be an object of exactly trip and max"},
+		"tripwire another key":   {traced(`{"trip": "3G", "max": "4G", "kill": "now"}`), "team team-a: lightning_tripwire must be an object of exactly trip and max"},
+		"tripwire a number":      {traced(`{"trip": 3, "max": "4G"}`), "team team-a: lightning_tripwire trip must be a whole number of M or G"},
+		"tripwire in K":          {traced(`{"trip": "3G", "max": "4000000K"}`), "team team-a: lightning_tripwire max must be a whole number of M or G"},
+		"tripwire thin margin":   {traced(`{"trip": "3G", "max": "3584M"}`), "team team-a: lightning_tripwire max must be at least 1G above trip"},
 		"no team":                {`[{"base_url": "` + baseURL + `"}]`, "entry 1: team is required"},
 		"no base_url":            {`[{"team": "team-a"}]`, "entry 1: base_url is required"},
 		"a bad team":             {`[{"team": "Team_A", "base_url": "` + baseURL + `"}]`, "entry 1: team must match"},
@@ -222,6 +233,7 @@ func TestL3AValidListIsAccepted(t *testing.T) {
 		`{"team": "team-c", "base_url": "HTTPS://bus.example.com", "ca_file": "/etc/teamchat/c.pem", "client": "lightning"}`,
 		`{"team": "team-d", "base_url": "`+baseURL+`", "client": "lightning", "lightning_diagnostics": true}`,
 		`{"team": "team-e", "base_url": "`+baseURL+`", "lightning_diagnostics": false}`,
+		trippedTeam("team-f", "3G", "4G"),
 	)
 	if r := w.run([]string{"check"}, stdin); r.code != term.ExitOK {
 		t.Fatalf("%+v", r)
@@ -440,6 +452,59 @@ func TestL16DiagnosticsAddTheTracesAndALogFile(t *testing.T) {
 	}
 	if exists(filepath.Join(w.team("team-a"), "cache/lightning-diagnostic.log")) {
 		t.Fatal("apply wrote the log file; only Lightning writes it")
+	}
+}
+
+// trippedTeam is a traced lightning team with a memory tripwire (Plan 00268 Task 1.8).
+func trippedTeam(team, trip, maxSize string) string {
+	return `{"team": "` + team + `", "base_url": "` + baseURL + `", "client": "lightning", "lightning_diagnostics": true, ` +
+		`"lightning_tripwire": {"trip": "` + trip + `", "max": "` + maxSize + `"}}`
+}
+
+// TestL20ATripwireIsWrittenForTheWatch holds the tripwire file in the team's instance folder:
+// written from the key, mode 0600, rewritten when the key changes, removed with the key or when
+// the team leaves Lightning, and never written or removed through a link.
+func TestL20ATripwireIsWrittenForTheWatch(t *testing.T) {
+	w := newWorld(t)
+	file := filepath.Join(w.team("team-a"), watch.TripwireName)
+	if r := w.apply(list(trippedTeam("team-a", "3G", "4G"))); r.code != term.ExitOK || !strings.Contains(r.out, "CHANGED\t"+file+"\n") {
+		t.Fatalf("%+v", r)
+	}
+	if got := w.read(file); got != "trip=3221225472\nmax=4294967296\n" || w.mode(file) != 0o600 {
+		t.Fatalf("%q mode %o", got, w.mode(file))
+	}
+	if r := w.apply(list(trippedTeam("team-a", "3G", "4G"))); r.code != term.ExitOK || r.out != "" {
+		t.Fatalf("unchanged: %+v", r)
+	}
+	if r := w.apply(list(trippedTeam("team-a", "2G", "5G"))); r.out != "CHANGED\t"+file+"\n" || !strings.HasPrefix(w.read(file), "trip=2147483648\n") {
+		t.Fatalf("changed: %+v", r)
+	}
+	if r := w.apply(list(diagnosticTeam("team-a"))); r.out != "CHANGED\t"+file+"\n" || exists(file) {
+		t.Fatalf("key dropped: %+v", r)
+	}
+	w.apply(list(trippedTeam("team-a", "3G", "4G")))
+	if r := w.apply(list(elementTeam("team-a"))); !strings.Contains(r.out, "CHANGED\t"+file+"\n") || exists(file) {
+		t.Fatalf("moved to Element: %+v", r)
+	}
+	w.apply(list(trippedTeam("team-a", "3G", "4G")))
+	if r := w.apply(list(lightningTeam("team-b"))); !strings.Contains(r.out, "CHANGED\t"+file+"\n") || exists(file) {
+		t.Fatalf("no longer declared: %+v", r)
+	}
+
+	linked := newWorld(t)
+	linked.apply(list(diagnosticTeam("team-b")))
+	target := filepath.Join(t.TempDir(), "elsewhere")
+	linked.write(target, "x")
+	link := filepath.Join(linked.team("team-b"), watch.TripwireName)
+	symlink(t, target, link)
+	if r := linked.apply(list(trippedTeam("team-b", "3G", "4G"))); r.code != term.ExitConfig || !strings.Contains(r.errOut, "not a regular file") {
+		t.Fatalf("a link written through: %+v", r)
+	}
+	if r := linked.apply(list(diagnosticTeam("team-b"))); r.code != term.ExitConfig || !strings.Contains(r.errOut, "not a regular file") {
+		t.Fatalf("a link removed: %+v", r)
+	}
+	if got := linked.read(target); got != "x" {
+		t.Fatalf("the link's target changed: %q", got)
 	}
 }
 
@@ -900,6 +965,42 @@ func TestL17WatchIgnoresAnotherUsersInstance(t *testing.T) {
 	}
 	if exists(filepath.Join(w.team("team-a"), "cache", watch.RecordName)) {
 		t.Fatal("another user's instance was recorded")
+	}
+}
+
+// TestL17WatchArmsATeamsTripwire holds the tripwire's world reaching the watch: a team with a
+// tripwire file has MemoryHigh and MemoryMax set on its instance's own Lightning scope, through
+// systemctl on the watch's runner.
+func TestL17WatchArmsATeamsTripwire(t *testing.T) {
+	w := newWorld(t)
+	log := w.silentLog()
+	w.write(filepath.Join(w.team("team-a"), watch.TripwireName), "trip=3221225472\nmax=4294967296\n")
+	scopeDir := "user.slice/app.slice/app-flatpak-" + appID + "-9.scope"
+	proc := fstest.MapFS{}
+	lightningProcess(proc, euid, log, 100_000)
+	proc["4242/cgroup"] = &fstest.MapFile{Data: []byte("0::/" + scopeDir + "\n")}
+	cgroup := fstest.MapFS{
+		scopeDir + "/memory.current": {Data: []byte("1073741824\n")},
+		scopeDir + "/memory.events":  {Data: []byte("high 0\n")},
+		scopeDir + "/memory.stat":    {Data: []byte("anon 1073741824\nshmem 0\n")},
+		scopeDir + "/memory.high":    {Data: []byte("max\n")},
+		scopeDir + "/memory.max":     {Data: []byte("5368709120\n")},
+	}
+	f := newFakeWatch(t, proc, []func(){func() {}})
+	f.env.Cgroup = cgroup
+	run := &execx.Fake{}
+	run.OnFunc([]string{"systemctl", "--user", "set-property", "--runtime", "app-flatpak-" + appID + "-9.scope"}, func(execx.Cmd) (execx.Result, error) {
+		cgroup[scopeDir+"/memory.high"] = &fstest.MapFile{Data: []byte("3758096384\n")}
+		cgroup[scopeDir+"/memory.max"] = &fstest.MapFile{Data: []byte("4294967296\n")}
+		return execx.Result{}, nil
+	})
+	f.env.Run = run
+	var out, errOut bytes.Buffer
+	if code := w.watchApp(&out, &errOut, f.env).Run(); code != term.ExitOK {
+		t.Fatalf("exit %d stderr %q", code, errOut.String())
+	}
+	if !run.Called("systemctl --user set-property --runtime app-flatpak-" + appID + "-9.scope MemoryHigh=3758096384 MemoryMax=4294967296") {
+		t.Fatalf("ran %v", run.Calls())
 	}
 }
 

@@ -1,0 +1,3 @@
+## 04:55 · action · —
+
+Task 4.1 checked against F44 (f08302e80): every image change of this plan is bumped and on F44. Task 2.6 (`e1b561cec`, ccy 3.124.169 / container 2.84.141 in v2-smoke's numbering) reached F44 with the v2-smoke landing, as did `TestThePluginSkillCopiesAreTheKits` (kit `text_test.go`), so the plugin's skill copies are held to the kit's on F44. The skills on F44, after Plan 00282's re-fit of the teamchat skill, still teach `--digest`'s links (`skill.txt` line on `questions`, `coordinator.txt` section 4) and `permalink`. `play-claude-yolo.yml` and `play-teamchat.yml` are queued in `meta-deploy.list`. Nothing is owed under Task 4.1; the deploy and the proof are Task 4.2's.
