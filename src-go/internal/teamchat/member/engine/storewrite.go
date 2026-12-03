@@ -421,14 +421,20 @@ func applyBounces(s *state.Store, b team.Batch, now int64) error {
 }
 
 // bounce is x in s at now: listed once in the drop ledger, past its keep pruned first, and a
-// bounced receipt owed to its sender when it is new there; a full list refuses.
+// bounced receipt owed to its sender when it is new there; a full list refuses. A refused
+// receipt takes the new entry out again, so a store written after the refusal (a re-judge's
+// copy) does not list a drop whose bounce was never owed, which a retry would then skip.
 func bounce(s *state.Store, x team.Bounce, now int64) error {
 	s.PruneDropped(now - state.DroppedKeepMS)
 	added, err := s.AddDropped(state.Dropped{ID: x.ID, Room: x.Room, From: x.From, SentMS: x.SentMS, AtMS: now, Reason: x.Reason})
 	if err != nil || !added {
 		return err
 	}
-	return oweTo(s, x.ID, x.From, proto.ReceiptBounced, x.Reason, now)
+	if err := oweTo(s, x.ID, x.From, proto.ReceiptBounced, x.Reason, now); err != nil {
+		s.Dropped = slices.DeleteFunc(s.Dropped, func(d state.Dropped) bool { return d.ID == x.ID })
+		return err
+	}
+	return nil
 }
 
 // ownedFloors is B 2.3.2's floor rule: a room the store owes items in has its floor just below

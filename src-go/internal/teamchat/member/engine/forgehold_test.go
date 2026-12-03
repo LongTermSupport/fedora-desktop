@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
@@ -83,6 +84,35 @@ func TestAnUnprovenPingIsBouncedAtItsDeadline(t *testing.T) {
 				t.Fatalf("pending %+v, dropped %+v, owed %+v", s.Pending, s.Dropped, s.Owed)
 			}
 		})
+	}
+}
+
+// An unproven ping whose bounce the full owed queue refuses is kept to its next check, a forge
+// check per ForgeRetryEveryMs, not one per look or recv; and the refused bounce leaves no drop
+// ledger entry behind, so the retry still owes its sender the bounce.
+func TestARefusedForgeBounceBacksOffToItsNextCheck(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	s := w.newStore(ops)
+	p := haltItem(ops, 1, 100).Pending
+	p.ForgeUntil = startWall + 1000
+	s.Pending, s.Owed = []state.Pending{p}, fullOwed(ops)
+	f := w.add(ops, encodeStore(t, s))
+	f.setVerdict(evID(1), forgeDrop(ops, proto.ReasonProvenance))
+	<-f.running
+	w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{})
+	got := w.store(ops)
+	if len(got.Pending) != 1 || got.Pending[0].NotBefore != startWall+proto.ForgeRetryEveryMs || len(got.Dropped) != 0 {
+		t.Fatalf("after a refused bounce: pending %+v, dropped %+v", got.Pending, got.Dropped)
+	}
+	w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{})
+	if n := len(f.refetchedIDs()); n != 1 {
+		t.Fatalf("%d forge checks before the next check's time, want 1", n)
+	}
+	w.clk.Advance(proto.ForgeRetryEveryMs * time.Millisecond)
+	w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{})
+	if n := len(f.refetchedIDs()); n != 2 {
+		t.Fatalf("%d forge checks at the next check's time, want 2", n)
 	}
 }
 

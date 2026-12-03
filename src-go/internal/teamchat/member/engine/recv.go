@@ -79,6 +79,7 @@ func eligible(h *held, only *paths.TeamID) bool {
 
 func (e *Engine) plan(only *paths.TeamID) plan {
 	p := plan{teams: map[paths.TeamID]team.Team{}}
+	wall := e.cfg.Clock.WallMS()
 	for _, id := range e.order() {
 		h := e.teams[id]
 		if !eligible(h, only) {
@@ -86,7 +87,9 @@ func (e *Engine) plan(only *paths.TeamID) plan {
 		}
 		p.teams[id] = h.team
 		for _, it := range h.store.Pending {
-			if it.Handed != nil {
+			// An unproven ping waits for its next forge check: it cannot be handed before one,
+			// and a recv must not spend a check per call (Plan 00267 Task 3.2a).
+			if it.Handed != nil || it.ForgeUntil != 0 && it.NotBefore > wall {
 				continue
 			}
 			_, known := h.content[it.ID]
@@ -462,6 +465,8 @@ func (e *Engine) forgeHeld(h *held, id string, v proto.Verdict, c *copies) bool 
 		return true
 	}
 	if _, err := c.drop(h, id, v.Reason); err != nil {
+		// Kept to its next check, so a refused bounce spends one forge check per interval.
+		p.NotBefore = wall + proto.ForgeRetryEveryMs
 		e.logf("team %s: item %s is kept: its forge check gave %s, and its bounce was refused: %v", h.id, id, v.Reason, err)
 		return true
 	}
