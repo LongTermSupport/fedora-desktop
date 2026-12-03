@@ -83,13 +83,10 @@
 # over ssh; a failed https fetch says so). Expected: changed for the file and git-prompt-fetch.
 playbooks/imports/play-git-configure-and-tools.yml
 
-# Plan 00266 Task A.7 extended and #471 (ccy 3.124.613; no image input changed, the image is
-# F44's 2.84.580): changed-plays is expected to pick up play-claude-yolo.yml, which rebuilds the
-# launcher's front with the trusted-remote forms above, and cc-claude, ccy-teams and ccy-sessions so host
-# claude's approval also covers the hook programs, .claude/hooks|rules|agents|commands|skills/
-# and sub-folder CLAUDE.md files, and a refusal lists what changed; and, where speech-to-text is
-# installed, play-speech-to-text.yml, whose wsi-claude-process now starts claude through
-# cc-claude; and play-claude-code-consumer.yml where ccc is installed (gitx). Nothing prompts.
-# Afterwards each checkout's next host `cc` (a restore too) is refused once until
-# `ccy-teams approve claude-config <checkout>` is run at a terminal.
+# The checkout-pin removal (ccy 3.124.632 and 3.124.633; the image is 2.84.613):
+# changed-plays is expected to pick up play-claude-yolo.yml, which rebuilds the launcher's
+# front, cc-claude, ccy-teams and ccy-sessions with no approval left anywhere; where
+# speech-to-text is installed, play-speech-to-text.yml (wsi-claude-process starts claude through
+# cc-claude); and play-claude-code-consumer.yml where ccc is installed. Nothing prompts.
+# Afterwards ~/.local/state/ccy/approved/ is unused.
 changed-plays

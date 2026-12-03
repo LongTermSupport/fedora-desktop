@@ -742,77 +742,19 @@ plan_ansible_adhoc localhost -m ansible.builtin.copy -a "$args" || return 1
 # ok: plan-ansible-adhoc-stdout-parsed
 plan_ansible_adhoc localhost -m ansible.builtin.copy -a "$args" 2>&1 | tee "$log"
 
-# --- ccy-host-applies-checkout-config ---
+# --- ccy-host-checkout-path-by-name: the mounts and saved-launch files by name ---
 fixture_mounts() {
     local mounts_file
-    # ruleid: ccy-host-applies-checkout-config, ccy-host-checkout-path-by-name
+    # ruleid: ccy-host-checkout-path-by-name
     mounts_file=".claude/ccy/mounts"
     mapfile -t lines <"$mounts_file"
-    # ok: ccy-host-applies-checkout-config
-    # a comment naming .claude/ccy/mounts is not code
-    # ok: ccy-host-applies-checkout-config
     PROJECT_MOUNTS=$(ccy-teams internal project-mounts)
 }
 
 fixture_last_launch() {
-    # ruleid: ccy-host-applies-checkout-config, ccy-host-checkout-path-by-name
+    # ruleid: ccy-host-checkout-path-by-name
     cat >.claude/ccy/.last-launch.conf <<<"LAST_NETWORK=\"x\""
-    # ruleid: ccy-host-applies-checkout-config
-    local config_file="$1/.last-launch.conf"
-    # ok: ccy-host-applies-checkout-config
-    echo "  ✗ .claude/ccy/.last-launch.conf  (contains token names)" >&2
-    # ok: ccy-host-applies-checkout-config
-    printf '%s\n' "$_name" >"$HOME/.claude/.last-launch.conf"
-    # ok: ccy-host-applies-checkout-config
-    saved=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$PWD" "$mode")
-}
-
-# ruleid: ccy-host-applies-checkout-config
-fixture_compose_unpinned() {
-    while true; do
-        # ruleid: ccy-compose-files-unpinned
-        if "$@" up -d; then
-            return 0
-        fi
-    done
-}
-
-# ruleid: ccy-host-applies-checkout-config
-fixture_compose_variable() {
-    echo "Run '$compose_cmd up -d' when ready"
-    # ruleid: ccy-compose-files-unpinned
-    $compose_cmd up -d
-}
-
-# ruleid: ccy-host-applies-checkout-config
-fixture_compose_podman_subcommand() {
-    # ruleid: ccy-compose-files-unpinned
-    podman compose up -d
-}
-
-# ruleid: ccy-host-applies-checkout-config
-fixture_compose_options_before_verb() {
-    # ruleid: ccy-compose-files-unpinned
-    docker compose -f compose.yaml --project-name proj up -d
-}
-
-# ok: ccy-host-applies-checkout-config
-fixture_compose_pinned() {
-    local restore_start=false
-    ccy-teams internal checkout-pin compose "$restore_start" || return 1
-    # ruleid: ccy-compose-files-unpinned
-    if "$@" up -d; then
-        return 0
-    fi
-}
-
-# ok: ccy-host-applies-checkout-config
-fixture_compose_words() {
-    echo "Run '$compose_cmd up -d' manually when ready"
-    printf '%s\n' "Then run: podman-compose up -d"
-    ccy_compose_up podman-compose podman-compose
-    podman-compose ps -q
-    podman compose -f compose.yaml ps
+    saved=$("$SCRIPT_DIR/claude-yolo" --read-launch-config "$PWD")
 }
 
 # --- ccy-host-git-unhardened ---
@@ -950,7 +892,7 @@ fixture_checkout_path_by_name() {
     # ok: ccy-host-checkout-path-by-name
     mounts+=(-v "$copy:/workspace/.claude/ccy/ccy.env.local:ro")
     # ok: ccy-host-checkout-path-by-name
-    approve="ccy-teams approve mounts $PWD"
+    hint="ccy-teams internal project-mounts $PWD"
     # ruleid: ccy-host-checkout-path-by-name
     echo "${dir}/.claude/ccy"
     # ruleid: ccy-host-checkout-path-by-name
@@ -961,41 +903,4 @@ fixture_checkout_path_by_name() {
     cat <<PROMPT
 mkdir -p .claude/ccy
 PROMPT
-}
-
-# --- ccy-compose-files-unpinned ---
-fixture_compose_files_pinned() {
-    local private pinned=()
-    private=$(mktemp -d) || return 1
-    # ok: ccy-compose-files-unpinned
-    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d; then
-        return 0
-    fi
-    # ok: ccy-compose-files-unpinned
-    ccy_compose_answer "Start the services ($COMPOSE_CMD up -d) [y/N] " N
-    # ok: ccy-compose-files-unpinned
-    echo "Run 'podman-compose up -d' manually when ready"
-    # ok: ccy-compose-files-unpinned
-    $CCY_COMPOSE_CMD down
-    # ruleid: ccy-compose-files-unpinned
-    out=$(podman-compose --env-file .env up -d)
-}
-
-# Review 3, item 3: "${pinned[@]}" counts only when compose-files wrote it on that line, and a
-# compose file, project directory or .env named from the checkout beside it is red.
-fixture_compose_files_pinned_elsewhere() {
-    local private pinned=()
-    pinned=(--profile web)
-    # ruleid: ccy-compose-files-unpinned
-    "$@" "${pinned[@]}" up -d
-    # ruleid: ccy-compose-files-unpinned
-    mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" up -d
-    # ruleid: ccy-compose-files-unpinned
-    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" -f "$PWD/compose.yml" "${pinned[@]}" up -d; then
-        return 0
-    fi
-    # ruleid: ccy-compose-files-unpinned
-    if ccy-teams internal checkout-pin compose-files "$1" "$private" && mapfile -d '' -t pinned <"$private/args" && "$@" "${pinned[@]}" --project-directory . up -d; then
-        return 0
-    fi
 }

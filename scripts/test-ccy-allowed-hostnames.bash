@@ -111,8 +111,8 @@ ln -s "$work/host-allows-this-host" "$linked/.claude/ccy/allowed-hostnames"
 check "a link: refused" "1" "$(verdict "$linked")"
 check "and named as a link" "yes" "$(grep -q 'is a link' "$work/check.log" && echo yes || echo no)"
 
-# The project mounts file is read by `ccy-teams internal project-mounts` now, and its unreadable,
-# link and unapproved cases are src-go/internal/checkoutpin's tests (Plan 00266 Task A.2).
+# The project mounts file is read by `ccy-teams internal project-mounts`, and its unreadable and
+# link cases are src-go/internal/projectmounts' tests.
 
 echo ""
 echo "passed: $passed   failed: $failed"

@@ -2109,28 +2109,11 @@ run code or read other variables. Symlinks inside the checkout do not work for t
 the link is carried into the container, its target is not.
 
 Because the file is tracked, a clone declares binds of the cloner's host paths, and a
-session writes its own checkout, so a container could widen the binds of its next launch.
-So the file is applied only as **you approved it**, and every line is validated on the
-host (`ccy-teams internal project-mounts`); **any problem refuses the launch** with every
-finding listed, before a container exists.
-
-**Approving.** The first launch with a mounts file, and the first after any change to it,
-refuses and names the file and the verb. Read the file, then run, at a terminal on the
-host:
-
-```bash
-ccy-teams approve mounts <checkout>     # <checkout> defaults to this directory
-```
-
-It shows each host path resolved and the container path it binds to, and asks `[y/N]`. A
-yes records the SHA-256 of the file and of where each host path resolves under
-`~/.local/state/ccy/approved/` (beside the session registry, outside every checkout and out
-of reach of any mounts line); from then on that exact content, resolving to those same
-paths, applies at every launch and restore. A link on the way retargeted after the approval
-is refused like an edit of the file. An approval made by a ccy older than 3.124.122 covers
-the text only and is refused: approve the file again. It needs a terminal, so neither a
-session nor a pipe can approve, and a restore after a reboot never asks: it stops, names
-the file, and `ccy-sessions verify-restore` reports it. The rules each line meets:
+session writes its own checkout, so read a cloned project's mounts file before you launch
+it. Every line is validated on the host (`ccy-teams internal project-mounts`), with nothing
+asked; **any problem refuses the launch** with every finding listed, before a container
+exists, and a restore that meets one stops and `ccy-sessions verify-restore` reports it. The
+rules each line meets:
 
 - Both paths must be absolute, with no `..` segments.
 - The host path may not be `/`, your home directory itself, the project directory or any
@@ -2150,7 +2133,7 @@ the file, and `ccy-sessions verify-restore` reports it. The rules each line meet
   path of the same launch (another line of the file, or `CCY_EXTRA_MOUNTS`): a container
   writes those, so it could turn a part of the path into a link to any host path.
 - At launch the host path must exist, and the path it resolves to (a link followed) meets
-  the same rules. An approval may name one not there yet. A FUSE mount that is not up yet binds as an empty
+  the same rules. A FUSE mount that is not up yet binds as an empty
   directory, so start the mount first. Restart ccy after the mount restarts: the bind
   captured the old instance.
 - The container path may not be `/`, `/workspace` itself, anything under
@@ -2175,35 +2158,21 @@ Or comment the line out. To reject a cloned project's mounts permanently, delete
 edit the file; the launcher never re-creates it.
 
 **Compose files.** A restore (and a restart's relaunch, or any launch nobody attends)
-replays `--compose start` as `up -d` on the host, so it starts only compose content a
-person approved. The approval covers the SHA-256 of everything compose reads from the
-checkout: the compose files, their overrides, `.env`, every file they `include` or
-`extend`, each build's Dockerfile, each `env_file` and `label_file`, and each config's and
-secret's file. A launch at a terminal whose compose files are not the approved content
-says so, shows every line of every file, and asks `[y/N]`; only a yes starts them and
-records them. A launch nobody attends refuses them, naming
-`ccy-teams approve compose <checkout>`, which shows every line and asks the same way. Refused
-outright, since no approval could cover what they read: a file read from outside the
-checkout, a link in a compose file's place or anywhere in a bind source, build context,
-config or secret path in the checkout, a `.env` setting `COMPOSE_FILE`, a path interpolated
-from a variable other than `${PWD}`, and a compose key ccy does not know (`x-` extensions
-pass). A build context's other files are not covered: they are the project's source.
+replays `--compose start` as `up -d` on the host, on the checkout's compose files as they
+are.
 
 **Saved Quick Launch choices.** `.claude/ccy/.last-launch.conf` names the token, the SSH
 keys forwarded and the network joined, and a launch nobody attends (a restore, a restart's
-relaunch, `--headless`, no terminal) takes them unasked. A session can write that file too,
-so ccy records the SHA-256 of each one it saves, beside the approvals above, and a launch
-nobody attends refuses a file ccy did not write, naming it and
-`ccy-teams approve last-launch <checkout>`, which shows every saved choice and asks as
-above. A launch at a terminal shows the choices and asks as before, warning when ccy did
-not write them, and its own save records them again. A file saved by a ccy older than
-3.124.107 has no record: launch the checkout once at a terminal, or approve it, before
-the next unattended launch. `ccy --disconnect` blanks a saved network only in a file ccy
-wrote; a file it did not write that names the network is removed instead.
+relaunch, `--headless`, no terminal) takes them unasked. The Go front reads the file
+strictly as data (no line of it runs), and a file it cannot read is said and kept: the
+launch asks again, or a headless one stops for want of saved choices. `ccy --disconnect`
+blanks a saved network in the file.
 
-Neither the custom Dockerfile (`.claude/ccy/Dockerfile`) nor the files host `cc`'s claude loads
-from a checkout (its settings, `.mcp.json` and CLAUDE.md files) are pinned: ccy builds the
-Dockerfile as it is, and `cc` starts claude with no check, so neither ever blocks a start.
+Nothing ccy reads from a checkout is approved or pinned: the mounts file, the compose files,
+the saved choices, the custom Dockerfile (`.claude/ccy/Dockerfile`) and the files host `cc`'s
+claude loads (its settings, `.mcp.json` and CLAUDE.md files) never wait for an approval, so
+none of them blocks a start. A session can write all of them, so review a change to them as
+you would any change to the project.
 
 ### Per launch: `CCY_EXTRA_MOUNTS`
 

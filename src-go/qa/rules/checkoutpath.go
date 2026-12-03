@@ -12,12 +12,12 @@ import (
 )
 
 // CheckoutPathSeam confines the opening of a path in a checkout's .claude/ccy to an os.Root of the
-// checkout, or to internal/checkoutpin.
+// checkout, or to internal/checkoutfile.
 var CheckoutPathSeam = &analysis.Analyzer{
 	Name: "project_checkout_path_seam",
 	Doc: `project_checkout_path_seam flags, in src-go's internal/ and cmd/ trees, a call that opens,
 reads, writes, makes, removes, renames, changes the mode of or walks a path under a checkout's
-.claude/ccy by its path name, outside internal/checkoutpin: os's ReadFile, WriteFile, Open,
+.claude/ccy by its path name, outside internal/checkoutfile: os's ReadFile, WriteFile, Open,
 OpenFile, Create, Mkdir, MkdirAll, Remove, RemoveAll, Rename, ReadDir, Chmod, Chown, Lchown,
 Truncate, Symlink, Link, Chtimes, DirFS and OpenRoot, filepath's Walk and WalkDir, and the
 module's fsx.WriteAtomic.
@@ -27,9 +27,8 @@ there, or make .claude/ccy itself a link. A host call that opens such a path by 
 the link: the host then reads, binds, truncates, creates or deletes a host file the container
 chose (Plan 00266 review findings 1, 6 and 7: the ccy.env.local bind, the .gitignore and
 ccy.env.local.dist writes, the custom Dockerfile build). The class is "host code acts on a path
-in a container-writable checkout without going through the checkoutpin or os.Root seam"; its
-bash half is the semgrep rule ccy-host-applies-checkout-config, and the naming of the files the
-host applies is project_checkout_config_pin.
+in a container-writable checkout without going through the checkoutfile or os.Root seam"; its
+bash half is the semgrep rule ccy-host-checkout-path-by-name.
 
 A call's path is followed through constants, filepath.Join and path.Join (".claude", "ccy" as
 two pieces too), string concatenation, a local the function assigns it, a function of the
@@ -45,13 +44,16 @@ held in a field or a parameter, and a call through a wrapper of another package.
 
 How to fix: open the checkout with os.OpenRoot and act through the *os.Root (Lstat to refuse a
 link at the name, an exclusive temporary renamed into place for a write), or use
-internal/checkoutpin's ReadFile, WriteFile and CopyOut.`,
+internal/checkoutfile's ReadFile, WriteFile and CopyOut.`,
 	Run:        perPass(runCheckoutPathSeam),
 	ResultType: noResultType,
 }
 
 const checkoutPathFix = "%s acts on %s, a path in a checkout a container writes, by its name, so it follows a link the container put there " +
-	"(project_checkout_path_seam): open the checkout with os.OpenRoot and act through the *os.Root, or use internal/checkoutpin's ReadFile, WriteFile and CopyOut"
+	"(project_checkout_path_seam): open the checkout with os.OpenRoot and act through the *os.Root, or use internal/checkoutfile's ReadFile, WriteFile and CopyOut"
+
+// checkoutFilePkg is the seam that may name and open checkout paths.
+const checkoutFilePkg = "internal/checkoutfile"
 
 // checkoutPathMark is the directory whose paths a container session writes.
 const checkoutPathMark = ".claude/ccy"
@@ -89,7 +91,7 @@ const checkoutPathDepth = 6
 func runCheckoutPathSeam(pass *analysis.Pass) {
 	pkg := pass.Pkg.Path()
 	judged := inTree(pkg, "internal") || inTree(pkg, "cmd")
-	if !judged || inTree(pkg, "qa") || ownedBy(pkg, checkoutPinPkg) || ownedBy(pkg, teamtestPkg) {
+	if !judged || inTree(pkg, "qa") || ownedBy(pkg, checkoutFilePkg) || ownedBy(pkg, teamtestPkg) {
 		return
 	}
 	funcs := packageFuncs(pass)

@@ -1,5 +1,5 @@
-// Package checkoutpin is the seam: it may name and open checkout paths.
-package checkoutpin
+// Package checkoutfile is the seam: it may name and open checkout paths.
+package checkoutfile
 
 import (
 	"os"

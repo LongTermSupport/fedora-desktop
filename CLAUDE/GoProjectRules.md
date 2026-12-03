@@ -106,10 +106,8 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_store_refusal_lost`       | a teamchat seat-store add's refusal (its list full) that reaches no return, so the write goes ahead without the entry and what it stood for is lost                                                                                                                                                                       | teamchat `engine`: the proof logged a full read-receipt queue and went on, so the human never saw the message read (Plan 00267 C2)                                                                                                                                           |
 | `project_pending_loss_unsettled`   | a teamchat function that takes items out of a seat store's pending list and neither bounces nor owes them a receipt, nor hands them to a caller that does, so an addressed message is gone with no one told                                                                                                               | teamchat `engine`: a coordinator's demotion dropped the questions room's items with a log line only, unbounced (Plan 00267 DESIGN A row 48)                                                                                                                                  |
 | `project_teamchat_root_read`       | a teamchat machine record (paths' status-root names) handed to a call in ccy-teams with no `TeamchatRoot` in front, so a test world reads the machine's own teams                                                                                                                                                         | `teams` wiring: the session-name role lookup and four more read the status record through `system.StatusRecord`, past `teamtest`'s root (Plan 00265 batch 26 review)                                                                                                         |
-| `project_checkout_config_pin`      | a constant naming a checkout file the host launcher applies (`.claude/ccy/mounts`, `.claude/ccy/.last-launch.conf`, a compose file or override) outside `internal/checkoutpin`, so a container session's write to its checkout reaches the host unapproved                                                                | `sessions` restore's own compose file list (Plan 00266 Task A.1; its bash half is the semgrep rule `ccy-host-applies-checkout-config`)                                                                                                                                       |
 | `project_record_launcher_exec`     | a read of a session record's `Launcher` field (its `launcher=` path) outside `internal/registry`, other than in a comparison, so a planted record line is a program the next boot or a team restart runs                                                                                                                  | `sessions` restore's start of a recorded session and `teams/restart`'s start of a stopped one (Plan 00266 Task A.4)                                                                                                                                                          |
-| `project_pin_record_unconfirmed`   | a `checkoutpin.Store.Record` with no `Confirm` or `YesNo` asked before it in the same function, so a container's write to its checkout is recorded as a person's approval                                                                                                                                                 | the attended compose check's record of whatever the files held (Plan 00266 security review, finding 3)                                                                                                                                                                       |
-| `project_checkout_path_seam`       | a call that opens, reads, writes, makes, removes or walks a path under a checkout's `.claude/ccy` by its name (`os.ReadFile`/`WriteFile`/`Open`/`MkdirAll`/`ReadDir`/..., `filepath.Walk`, `fsx.WriteAtomic`) outside an `os.Root` of the checkout and `internal/checkoutpin`, so it follows a link a container put there | the launcher's `.gitignore` write through a planted link, and ccy-teams' twin of it (Plan 00266 security review, findings 6 and 10; its bash half is the semgrep rule `ccy-host-checkout-path-by-name`)                                                                      |
+| `project_checkout_path_seam`       | a call that opens, reads, writes, makes, removes or walks a path under a checkout's `.claude/ccy` by its name (`os.ReadFile`/`WriteFile`/`Open`/`MkdirAll`/`ReadDir`/..., `filepath.Walk`, `fsx.WriteAtomic`) outside an `os.Root` of the checkout and `internal/checkoutfile`, so it follows a link a container put there | the launcher's `.gitignore` write through a planted link, and ccy-teams' twin of it (Plan 00266 security review, findings 6 and 10; its bash half is the semgrep rule `ccy-host-checkout-path-by-name`)                                                                      |
 | `project_root_read_blocks`         | an open through an `os.Root` that waits for a FIFO's other end (`ReadFile`, `Open` but `Open(".")`, `OpenFile` read-only or write-only without `O_NONBLOCK`), so a FIFO a container puts at a checkout name between the type check and the read hangs the host for ever                                                   | `checkoutpin`'s `readPinned` (`Lstat` then `ReadFile`), which an unattended restore runs (Plan 00266 security review 2, N1)                                                                                                                                                  |
 | `project_git_unhardened`           | an `execx.Cmd` literal whose `Name` is `git` built anywhere but `gitx`'s `command`, so a git the host runs in a checkout a container mounts reads that checkout's own `.git/config` unhardened (its fsmonitor, hooks, ssh command)                                                                                        | `gitx`'s own `run` and `ProjectHere`, the prompt fetch and the checkout gate's fetch (Plan 00266 Phase A; its bash half is the semgrep rule `ccy-host-git-unhardened`)                                                                                                       |
 | `project_multipart_send_unchecked` | a teamchat send of several parts made in a loop with no whole check of every part's limits first, so a later part can be refused after earlier ones posted; or a send or questions post made before a function's whole check, spending what the check judges                                                              | teamchat `engine`: `questions --digest` checked the report window alone, so the send bucket could post part 1 and refuse part 2 (Plan 00271 review)                                                                                                                          |
@@ -4557,57 +4555,6 @@ holds).
 - Green: `settleStore` takes no `*held`, and `settleTeam` deletes the content of the items that
   left once the write returned (`TestAFailedAckKeepsTheContent`): 0 findings.
 
-### project_checkout_config_pin
-
-**What it is about.** A ccy container writes its checkout, `.claude/ccy/` included, so it writes
-the files the host launcher applies there: `.claude/ccy/mounts`, whose lines become the binds of
-the session's next container, and the compose files, which a restore runs `up -d` on as the host
-user. Applied unasked, either lets a container widen its own next launch, unattended after a
-reboot (Plan 00266 Phase A, class "host launcher applies container-writable checkout config").
-`internal/checkoutpin` reads them only when their content is what a person approved (`ccy-teams approve mounts|compose`), whose SHA-256 it keeps outside every checkout.
-
-**What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, whose
-gates scan these files and never apply them; not test files, which plant them), every constant
-string expression, judged whole, whose value is `.claude/ccy/mounts` or a compose file or override
-name (`compose`, `docker-compose`, `podman-compose`, `container-compose`, `.yml` or `.yaml`,
-with or without `.override`), outside `internal/checkoutpin`.
-
-**Red.** `go vet -vettool=<driver> -project_checkout_config_pin ./internal/... ./cmd/...` on the
-tree before the fix flagged `internal/sessions/restore.go:220` six times (restore's own compose
-file list); the fixture `qa/rules/testdata/checkoutpin` holds that defect, the mounts path spelt
-whole and in a `+` expression, a command naming a file, and the owner, a test file and a qa
-package. Green: restore asks `checkoutpin.ComposeFiles`.
-
-**Extended (Plan 00266, the saved launch choices).** `.claude/ccy/.last-launch.conf` and its own
-name `.last-launch.conf` are names of the class too: a restore or a headless launch takes the
-file's SSH keys and network unasked. No Go named it before the fix (the bash half was red on it),
-so the red is the fixture: `testdata/checkoutpin/.../sessions/restore.go` spells both, and
-`TestCheckoutConfigPin` failed on the two new `want` lines until the names joined the list.
-Green: the claude-yolo front reads and writes it only through `checkoutpin.LastLaunchDigest`,
-`WriteLastLaunch` and `LastLaunchPath`.
-
-**Extended (Plan 00266 review finding 10, `container-compose`).** podman-compose also reads
-`container-compose.yml`/`.yaml` and their overrides, which neither `checkoutpin.ComposeFiles` nor
-this rule named, so a container could add an override the compose digest did not cover. No Go
-named them, so the red is the fixture (`ContainerCompose` in `testdata/checkoutpin/.../restore.go`,
-two `want` lines) and `checkoutpin`'s `TestComposeDigest` (both files changed and the digest did
-not). Green: both lists hold the four names.
-
-**Review 2: the owner's constants are reported at each use.** Treating every other package's
-constant as reported where it is written let `checkoutpin.ReadFile(dir, checkoutpin.Mounts)`
-read a pinned file with no digest check, unflagged, since `internal/checkoutpin` is not judged.
-A constant of a judged package is still reported where it is written; one of `checkoutpin` is
-reported at each use outside it. The original false positive (the launcher's in-repo check
-naming `checkoutpin.Dockerfile` for an `Lstat`) is removed by giving that question its own
-answer, `checkoutpin.DockerfilePresent`, which names nothing. **Red:** the fixture's `present`
-and `Bypass` (the raw read). **Green:** the fixture's `Presence`, and the tree.
-
-**Not caught.** A name built at run time, a path joined from pieces each only part of a name
-(`".claude", "ccy", "mounts"`), a file found by listing a directory.
-
-**How to fix.** Ask `internal/checkoutpin`: its names, `MountsDigest`, `ComposeDigest` and
-`Store.Verify`.
-
 ### project_record_launcher_exec
 
 **What it is about.** A session record is a file in the user's state directory that any process
@@ -4632,33 +4579,6 @@ a read kept in a variable, and the clean forms (the table, a comparison, a write
 handed out of `internal/registry` in a copy.
 
 **How to fix.** `registry.Launcher(getenv, rec)`.
-
-### project_pin_record_unconfirmed
-
-**What it is about.** A digest recorded in `internal/checkoutpin`'s store is an approval: every
-later launch nobody attends (a restore after a reboot, a team restart) applies the content it
-covers unasked. A ccy container writes its checkout, so a record of whatever the checkout holds,
-made without showing it, launders a container's write into an approval (Plan 00266 security
-review, finding 3, class "an approval does not cover what is actually run or mounted").
-
-**What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, not test
-files), every call of `checkoutpin.Store.Record` in a function body with no call of a method or
-function field named `Confirm` or `YesNo` before it (a closure is judged as its own body).
-`checkoutpin.WriteLastLaunch` is exempt: it records the digest of the bytes it has just written.
-
-**Red.** `go vet -vettool=<driver> -project_pin_record_unconfirmed ./internal/... ./cmd/...` on the
-tree before the fix flagged exactly `internal/checkoutpin/command.go:161` (`Compose`, the attended
-compose check, which recorded the files' digest unshown after a `[Y/n]` question whose Enter meant
-yes); the fixture `qa/rules/testdata/pinrecord` holds it, a record in a closure that asks nobody,
-a record in another package, and the clean forms (the approve verb, a `YesNo` first,
-`WriteLastLaunch`, a test file). Green: `Compose` shows every file and asks `Confirm` (default no)
-before it records.
-
-**Not caught.** A question whose answer is not consulted, a question asked in another function
-before this one is called, and a digest written to the store by other means.
-
-**How to fix.** Show the content (`Shown`, `showFiles`), ask with `Confirm` or `YesNo` defaulting
-to no, and record only on a yes.
 
 ### project_git_unhardened
 
@@ -4783,10 +4703,10 @@ name follows the link: it reads, binds, truncates, creates or deletes a host fil
 chose (Plan 00266 security review, findings 1, 6 and 7: the `ccy.env.local` bind, the
 `.gitignore` and `ccy.env.local.dist` writes, the custom Dockerfile build; finding 10 named the
 class too narrow, by file name). The class is "host code acts on a path in a container-writable
-checkout without the `checkoutpin` or `os.Root` seam".
+checkout without the `checkoutfile` or `os.Root` seam".
 
 **What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, not
-`internal/checkoutpin`, not test files, not `internal/teams/teamtest`, the fake machine the teams
+`internal/checkoutfile`, not test files, not `internal/teams/teamtest`, the fake machine the teams
 tests run on; review 2 narrowed this from "any function taking a testing type", which reached
 production code by signature: fixture `front.PlantSeat` and `PlantWith` are red, `teamtest` is
 green), a call of `os.ReadFile`,
@@ -4817,7 +4737,7 @@ held in a field or a parameter, and a call through a wrapper of another package.
 
 **How to fix.** Open the checkout with `os.OpenRoot` and act through the `*os.Root` (`Lstat` to
 refuse a link at the name, an exclusive create, a temporary renamed into place for a write), or
-use `internal/checkoutpin`'s `ReadFile`, `WriteFile`, `CopyOut`, `RemoveFile`, `RemoveTree`,
+use `internal/checkoutfile`'s `ReadFile`, `WriteFile`, `CopyOut`, `RemoveFile`, `RemoveTree`,
 `RemoveEmptyDir`, `CountDirs` and `PrivateModes`. Bash asks the front for the same
 (`claude-yolo --checkout-file`, F26), which the semgrep rule `ccy-host-checkout-path-by-name`
 holds ([QA.md](QA.md#ccy-host-checkout-path-by-name)).

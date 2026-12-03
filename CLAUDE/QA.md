@@ -1978,66 +1978,6 @@ message the site already prints; the reason is one lower-case word with hyphens 
 `ccy_known_prompts` name for a launch question), the sentence says what a person must do. For a
 restart, pass the session id as a third argument and it names the manual `ccy --resume`.
 
-### ccy-host-applies-checkout-config
-
-**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under
-`files/var/local/claude-yolo/` and `files/var/local/claude-code/`: a non-comment line naming
-`.claude/ccy/mounts`, and a compose `up`, `run` or `create` (the command `"$@"`,
-`podman-compose`, `docker-compose`, `docker compose`, `podman compose`, or a variable whose name
-holds `compose`, at a command position, with any options such as `-f FILE` before the verb) in a
-function with no `checkout-pin` line above it. The Go halves are `project_checkout_config_pin`
-([GoProjectRules.md](GoProjectRules.md#project_checkout_config_pin)), whose compose names include
-podman-compose's `container-compose` files and overrides, and `project_checkout_path_seam`
-([GoProjectRules.md](GoProjectRules.md#project_checkout_path_seam)), any host open of a
-`.claude/ccy` path by name. Plan 00266 review finding 10 found `podman compose` and options
-before the verb missed; the broadened rule was red on its fixture only, nothing in the tree.
-
-**Why.** Class "host launcher applies container-writable checkout config" (Plan 00266 Task A.1). A
-ccy session writes its checkout, and the launcher bound what `.claude/ccy/mounts` named and ran
-`up -d` on the checkout's compose file as the host user, unasked, so a container could widen its
-own next launch, unattended at a restore. Red on the tree before the fix: `lib/common.bash:425`
-(the mounts reader) and `lib/network-management.bash:941` (`ccy_compose_up`), nothing else. The
-saved launch choices joined the class later: a non-comment line naming `.last-launch.conf`,
-except a message line (`echo`, `printf`, `print_*`) and cc's own file in the host's `~/.claude`.
-Red on the tree before that fix: `claude-yolo:542`, `:3370`, `:3386` and
-`lib/network-management.bash:124`, nothing else; the launcher now reads and writes the file only
-through the Go front (`--read-launch-config`, `--write-launch-config`, `--launch-network`).
-
-**How to fix.** Take the mounts from `ccy-teams internal project-mounts`, and ask
-`ccy-teams internal checkout-pin compose <unattended>` before a compose up: both refuse content no
-person approved with `ccy-teams approve`.
-
-**Not caught.** A compose command outside a function, one run through a variable named
-otherwise, and the mounts path built from pieces.
-
-### ccy-compose-files-unpinned
-
-**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under
-`files/var/local/claude-yolo/` and `files/var/local/claude-code/`: the compose command (as
-[ccy-host-applies-checkout-config](#ccy-host-applies-checkout-config) names it) at a command
-position with `up`, `run` or `create`, on a line that is not a comment or a message and does not
-run `ccy-teams internal checkout-pin compose-files`, read the words it writes into `pinned`
-(`mapfile -d '' -t pinned <"$private/args"`) and give `"${pinned[@]}"`, in that order; and such a
-command given `-f`, `--file`, `--project-directory` or `--env-file` on any line, which would hand
-the engine a file of the checkout beside the copy (review 3, item 3).
-
-**Why.** Class "host launcher runs compose on files it did not check at that try" (Plan 00266
-security review 2, S1 and S2). `ccy_compose_up` checked the compose files once, then let the
-engine find its files: it read them again by path, over up to three tries ten seconds apart with
-no check between, and a `.env` setting `COMPOSE_FILE` in a spelling the check missed (a quoted
-key, `COMPOSE_FILE:`, a line after a bare `\r`) made it read files no approval covered. Red on
-the tree before the fix: `lib/network-management.bash:915`, nothing else.
-
-**How to fix.** Before each try run `ccy-teams internal checkout-pin compose-files <command> <private-dir>` (V4 in `src-go/internal/checkoutpin/composeargs.go`), which checks the files
-again, writes a private copy of the files as checked (their checkout paths made absolute,
-`composecopy.go`) and writes `-f` for the copy of each file the engine would read and
-`--env-file` for a private copy of the `.env`, then `mapfile -d '' -t pinned <"$private/args"`
-and `"$@" "${pinned[@]}" up -d`. Red on the tree before review 3: nothing (the launcher's one
-compose up already had the whole chain); the fixture holds the new forms.
-
-**Not caught.** The words given through another name, or on another line, and the chain split
-over several lines.
-
 ### ccy-host-git-unhardened
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under
@@ -2111,7 +2051,7 @@ variable before the call (the rule cannot see that it was).
 message (`echo`, `printf`, `print_*` up to a redirection, pipe or the end of the logical line; a
 string appended with `+=`), a heredoc, an existence test (`[ -f X ]`), a comparison (`== X`), a
 `git ls-files` or `check-ignore` pathspec, a line asking the front (`--checkout-file`,
-`--checkout-files`, `--env-local-copy`, `checkout-pin`), and the container's own
+`--checkout-files`, `--env-local-copy`), and the container's own
 `/workspace/.claude/ccy`. A second shape is judged on its own: a line whose whole output is one
 quoted path ending in `/.claude/ccy[/...]` (`echo "${dir}/.claude/ccy"`), which hands the path
 to a caller that then acts on it by name through a variable; a message naming such a path is
@@ -2133,7 +2073,7 @@ handing `.claude/ccy` to `dockerfile-custom.bash`, which copied and edited the D
 **How to fix.** Ask the front: `"$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" VERB REL`
 (F26 in `internal/ccylaunch/checkoutop.go`: `read`, `copy-out`, `put`, `edit`, `ensure-line`,
 `remove`, `remove-dir`, `remove-tree`, `count-dirs`, `private-modes`), which acts through an
-`os.Root` of the checkout (`internal/checkoutpin` C1-C8): a link at the name is refused or
+`os.Root` of the checkout (`internal/checkoutfile` C1-C8): a link at the name is refused or
 removed as a link, and a directory linked out of the checkout is never followed.
 
 **Not caught.** A path inside a quoted string after a space (prose, such as a prompt handed to
