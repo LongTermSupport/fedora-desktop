@@ -73,7 +73,7 @@
 # report), since fixed; a clean run there replaces it.
 00282-v1-agent-bus-removal
 
-# Plan 00266 Task A.7 extended (ccy 3.124.601, no image change): changed-plays is expected to
+# Plan 00266 Task A.7 extended (ccy 3.124.602, no image change): changed-plays is expected to
 # pick up play-claude-yolo.yml, which rebuilds cc-claude, ccy-teams and ccy-sessions so host
 # claude's approval also covers the hook programs, .claude/hooks|rules|agents|commands|skills/
 # and sub-folder CLAUDE.md files, and a refusal lists what changed; and, where speech-to-text is

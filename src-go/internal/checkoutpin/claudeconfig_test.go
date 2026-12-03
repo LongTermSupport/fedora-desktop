@@ -247,6 +247,30 @@ func TestClaudeConfigCoversThePrograms(t *testing.T) {
 	}
 }
 
+// A7: the digest of the same files is the same on every read, however many settings keys name
+// programs (a map's order must not reach the digest; analyzer gqaci_map_range_order).
+func TestClaudeConfigProgramsDigestIsStable(t *testing.T) {
+	dir := checkout(t)
+	var b strings.Builder
+	b.WriteString(`{"hooks": {`)
+	for i := range 12 {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		n := strconv.Itoa(i)
+		b.WriteString(`"E` + n + `": [{"hooks": [{"type": "command", "command": "tools/h` + n + `"}]}]`)
+		write(t, dir, "tools/h"+n, n)
+	}
+	b.WriteString(`}}`)
+	write(t, dir, ".claude/settings.json", b.String())
+	first := claudeDigest(t, dir)
+	for range 20 {
+		if got := claudeDigest(t, dir); got != first {
+			t.Fatalf("the digest of unchanged files changed between reads: %s then %s", first, got)
+		}
+	}
+}
+
 // A8: what claude loads later in the session is covered: the hook, rule, agent, command and
 // skill folders, and a CLAUDE.md in any sub-folder (but not inside a nested checkout or .git).
 func TestClaudeConfigCoversWhatLoadsLater(t *testing.T) {

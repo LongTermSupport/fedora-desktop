@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.602 — container 2.84.572
+
+- Host `cc`'s approval digest no longer changes between reads of unchanged files when the
+  settings name programs under two or more keys, which would have refused an approved checkout.
+- The image is unchanged.
+
 ## 3.124.601 — container 2.84.572
 
 - `run.bash`'s issue reporter starts claude through `cc-claude` when it cleans a log.

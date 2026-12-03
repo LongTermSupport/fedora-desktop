@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -215,12 +216,14 @@ type settingCommand struct {
 	argsOnly bool
 }
 
-// commandsIn is every string value of a `command` key, and every `args` list, anywhere in doc.
+// commandsIn is every string value of a `command` key, and every `args` list, anywhere in doc,
+// in the order of the keys (a map's own order would change the digest from read to read).
 func commandsIn(doc any) []settingCommand {
 	var out []settingCommand
 	switch v := doc.(type) {
 	case map[string]any:
-		for key, value := range v {
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			value := v[key]
 			if s, ok := value.(string); ok && key == "command" {
 				out = append(out, settingCommand{s, false})
 			}
