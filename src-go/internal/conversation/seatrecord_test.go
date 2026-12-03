@@ -436,7 +436,7 @@ func TestACcyLaunchRefusesAHostSeatsRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := w.forSeats("h1@alpha")
-	if seatCase(t, err) != CaseNoTranscript || !strings.Contains(err.Error(), "cc --teams alpha") {
+	if seatCase(t, err) != CaseOtherLauncher || !strings.Contains(err.Error(), "cc --teams alpha") {
 		t.Fatalf("ForSeats = %+v, %v; want the host record refused, naming cc", got, err)
 	}
 }
@@ -463,10 +463,10 @@ func TestForSeatsInIsTheHostConversationTheSeatsRecorded(t *testing.T) {
 		t.Fatalf("another directory: %v", err)
 	}
 	w.record("1@beta", id, SourceLaunch)
-	if _, err := ForSeatsIn(membership.KindCC, w.checkout, dir, "1@beta", w.where()); seatCase(t, err) != CaseNoTranscript || !strings.Contains(err.Error(), "ccy --teams beta") {
+	if _, err := ForSeatsIn(membership.KindCC, w.checkout, dir, "1@beta", w.where()); seatCase(t, err) != CaseOtherLauncher || !strings.Contains(err.Error(), "ccy --teams beta") {
 		t.Fatalf("a ccy record: %v", err)
 	}
-	if _, err := ForSeatsIn(membership.KindCC, w.checkout, dir, "h4@alpha,1@beta", w.where()); seatCase(t, err) != CaseNoTranscript {
+	if _, err := ForSeatsIn(membership.KindCC, w.checkout, dir, "h4@alpha,1@beta", w.where()); seatCase(t, err) != CaseAmbiguous {
 		t.Fatalf("a host and a ccy record: %v", err)
 	}
 	w.hostSession("cc-two", dir, id, "h5@beta")
@@ -504,6 +504,20 @@ func TestACcySeatRecordCarriesNoKind(t *testing.T) {
 	}
 	if strings.Contains(string(data), `"kind"`) || strings.Contains(string(data), `"dir"`) {
 		t.Fatalf("a ccy record names a kind or a directory: %s", data)
+	}
+}
+
+// A host record of the first form, "kind":"cc" in place of the launcher key, is still read as a cc seat's conversation, run in its directory.
+func TestAKindCCRecordIsReadAsAHostSeat(t *testing.T) {
+	w := newWorld(t)
+	dir := filepath.Join(w.checkout, "sub")
+	w.hostSession("cc-proj", dir, id, "h1@alpha")
+	seat := membership.Seat{Team: "alpha", Seat: "h1"}
+	write(t, SeatRecordPath(w.checkout, seat),
+		`{"v":1,"seat":"h1","team":"alpha","session_id":"`+id+`","source":"exit","written_ms":1793000000000,"kind":"cc","dir":"`+dir+`"}`+"\n")
+	want := Ran{Recorded: true, MS: recordMS, Prompt: "Watch the host", Launcher: membership.KindCC}
+	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != want {
+		t.Fatalf("SeatRan = %+v, %v; want %+v", ran, err, want)
 	}
 }
 
