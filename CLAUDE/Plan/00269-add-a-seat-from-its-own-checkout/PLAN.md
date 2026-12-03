@@ -330,7 +330,9 @@ document. The local-team path uses the same, so the choice has one home on the s
   listed. Red on 104 runs across 21 commands (before the check that the usage names its command); the fix is `term.AsksHelp` answered by each
   dispatcher before any parser or precondition. Five commands are not held, each with its
   reason in the test (cc-claude and ccy-start-claude: the arguments are claude's; git-prompt-git:
-  git's; claude-yolo: held by its own F8 test; ccc: turned off, issue #452). The go-qa stage
+  git's; claude-yolo: held by its own F8 test; ccc: turned off, issue #452); the owner approved
+  leaving these five out on 3 Dec (journal of that day), and moving the commands not meant for
+  a person to a `_ccy`-style prefix, the second half of that answer, is to be planned. The go-qa stage
   `help-detector` runs it on every src-go change, diff runs included (the built-in runner's diff
   mode reaches it only through its imports); the test reads the sources itself, so Go's test
   cache cannot replay a pass for a changed command. A verb's pass-through words keep their own
