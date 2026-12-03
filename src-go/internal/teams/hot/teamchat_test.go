@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
@@ -29,10 +30,12 @@ type fakeV2 struct {
 	notHeld  bool // the seat store holds no seat of the team for the session
 	leaveErr error
 	appErr   error
-	why      string            // the reason Applied gives while not applied; "" is no report yet
-	onCall   func(call string) // runs as each change or check starts: the world moving meanwhile
-	calls    []string
-	released []string
+	// handleErr is the seat store's refusal to name the session's seat of a team.
+	handleErr error
+	why       string            // the reason Applied gives while not applied; "" is no report yet
+	onCall    func(call string) // runs as each change or check starts: the world moving meanwhile
+	calls     []string
+	released  []string
 }
 
 func (f *fakeV2) called(call string) {
@@ -99,6 +102,14 @@ func (f *fakeV2) Applied(team, seatPart string) (bool, string, error) {
 		return false, f.why, nil
 	}
 	return false, "the session's keeper has written no report of the seat", nil
+}
+
+func (f *fakeV2) Handle(_ context.Context, team string) (string, error) {
+	f.calls = append(f.calls, "handle "+team)
+	if f.handleErr != nil {
+		return "", f.handleErr
+	}
+	return "proj.1+local.podman", nil
 }
 
 func (f *fakeV2) Release(_ context.Context, team string) (bool, error) {
@@ -271,11 +282,12 @@ func TestEveryVerbOnAV2SessionActsOrRefusesByName(t *testing.T) {
 	for _, args := range [][]string{
 		{"move", session, "alpha", "beta", "--coordinator=demote", "--yes"},
 		{"role", session, "alpha", "worker", "--yes"},
-		{"add", session, "beta", "--role=worker", "--yes"},
-		{"remove", session, "alpha", "--park", "--yes"},
+		{"add", session, "beta", "--role=coordinator", "--yes"},
+		{"add", session, "beta", "--demote-current", "--yes"},
 		{"remove", session, "alpha", "--coordinator=demote", "--yes"},
 	} {
 		r, v2 := newV2Rig(t)
+		v2.desired.Seats[0].Duty = duty.Coordinator
 		code := r.run(t, args...)
 		out := r.ErrOut.String()
 		if code != exitConfig || !strings.Contains(out, "teamchat") || strings.Contains(out, "bus kit") {
@@ -738,12 +750,13 @@ func TestAV2MoveWhoseReleaseFailsSaysTheSweepReleasesIt(t *testing.T) {
 // not the remove's about --park.
 func TestAV2MoveWithACoordinatorOptionIsRefusedInItsOwnWords(t *testing.T) {
 	r, v2 := newV2Rig(t)
+	v2.desired.Seats[0].Duty = duty.Coordinator
 	if code := r.run(t, "move", session, "alpha", "beta", "--coordinator=demote", "--yes"); code != exitConfig {
 		t.Fatalf("exit %d", code)
 	}
 	out := r.ErrOut.String()
-	if !strings.Contains(out, "--coordinator is not built for a teamchat (v2) session's move yet") ||
-		!strings.Contains(out, "teamchat-admin") || strings.Contains(out, "--park") || len(v2.calls) != 0 {
+	if !strings.Contains(out, "move --coordinator") || !strings.Contains(out, "declaration") ||
+		strings.Contains(out, "--park") || len(v2.calls) != 0 {
 		t.Fatalf("calls %v, stderr:\n%s", v2.calls, out)
 	}
 }

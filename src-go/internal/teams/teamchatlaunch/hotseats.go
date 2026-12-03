@@ -284,6 +284,26 @@ func (h *HotSeats) Applied(team, seatPart string) (bool, string, error) {
 	return true, "", nil
 }
 
+// Handle is the member handle of the seat the session holds in team, from the seat store: the one
+// name teamchat-admin's member verbs take, which a release takes away with the holding.
+func (h *HotSeats) Handle(_ context.Context, team string) (handle string, err error) {
+	holder, err := h.parts.Holder()
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, holder.Close()) }()
+	holdings, err := holder.Holdings()
+	if err != nil {
+		return "", fmt.Errorf("the seats of session %s: %w", h.session, err)
+	}
+	for _, held := range seat.HeldBy(holdings, h.session) {
+		if held.Seat.Team.String() == team {
+			return held.Seat.Name.String(), nil
+		}
+	}
+	return "", fmt.Errorf("the seat store holds no seat of %s for session %s", team, h.session)
+}
+
 // Release releases the session's seat of team as a leave (no disconnected notice: the session
 // goes on), waiting, bounded, for the keeper to let its seat lock go (C 3.7.3). released is false
 // when the seat store holds no seat of team for the session, so nothing was released.

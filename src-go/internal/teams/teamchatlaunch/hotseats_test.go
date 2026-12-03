@@ -592,6 +592,27 @@ func TestReleaseFailsWhenTheStoreCannotBeRead(t *testing.T) {
 	}
 }
 
+// Handle is the member handle of the seat the session holds in a team, read from the seat store
+// before a release takes the holding away.
+func TestHandleIsTheHandleOfTheSeatTheSessionHolds(t *testing.T) {
+	w := newHotWorld(t)
+	name := mustSeat(t, "repo.1+site.podman")
+	w.holder.holdings = []seat.Holding{{
+		Seat: seat.Seat{Team: w.alpha, Name: name}, Complete: true, Record: seat.HeldRecord{Session: w.session},
+	}}
+	got, err := w.seats.Handle(context.Background(), "alpha")
+	if err != nil || got != "repo.1+site.podman" || !w.holder.closed {
+		t.Fatalf("handle %q err %v closed %v", got, err, w.holder.closed)
+	}
+	if _, err = w.seats.Handle(context.Background(), "beta"); err == nil || !strings.Contains(err.Error(), "holds no seat of beta") {
+		t.Fatalf("a team it holds none of: %v", err)
+	}
+	w.holder.listErr = errors.New("the store is unreadable")
+	if _, err = w.seats.Handle(context.Background(), "alpha"); err == nil {
+		t.Fatal("an unreadable store was not refused")
+	}
+}
+
 // A desired.json that cannot be read or decoded is an error, not "no v2 session".
 func TestOpenHotSeatsFailsOnAnUnreadableDesired(t *testing.T) {
 	w := newLaunchWorld(t)

@@ -857,11 +857,18 @@ remove leaves the session in both, so the same move again finishes it; a seat le
 released is released by the seat sweep, and the move is not run again); repair is a check, not
 a restart: a v2 keeper is the session's own process, so repair says whether the keeper holds
 every seat (or that there are no seats to check) and, for one it does not, names it and says to
-end the session and relaunch it from ccy. `move --coordinator` is refused naming `teamchat-admin`. The picker offers the same: a v2 team's menu has Add
-a running session to it, and a v2 session's menu has Add to a team, Move, Repair and Remove
-(the v2 teams only; no seat or role is asked). `role`, `add --role`/`--demote-current` and
-`remove --park`/`--coordinator`, and `move --coordinator`, are refused naming teamchat until
-roles are built over `teamchat-admin` (Plan 00282 Task 2.4). A cc session on teamchat
+end the session and relaunch it from ccy. `remove --park` removes the seat, then parks its
+member (`sudo teamchat-admin member park`: the token revoked, the account kept; the handle is read
+from the seat store first, and a park that fails says the seat is out and the command that
+finishes it). A v2 team's coordinator is declared, not set per session: it is the team's
+`coordinator` in `teamchat_teams`, applied by the team's play (`team approve`, `team apply`, then
+`role apply` pushes the roles). So `session role` says "nothing to do" for the role the seat's
+recorded duty already is, and refuses any other, as it does `add --role=coordinator`,
+`--demote-current` and `--coordinator` on the coordinator's seat (a worker's seat ignores
+`--coordinator`), each naming that route; `ccy-teams` does not edit the declaration. The picker
+offers the same: a v2 team's menu has Add
+a running session to it, and a v2 session's menu has Add to a team, Move, Repair, Remove and
+Remove and park its member (the v2 teams only; no seat or role is asked). A cc session on teamchat
 is not changed while it runs: it is refused by name; end it and start it again with
 `cc --teams` naming its seats.
 Design: Plan 00209 `DESIGN-host-cc-v2.md`.

@@ -152,9 +152,11 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     Repair, over the v2 teams only; `session move` on a v2 session is the v2 add, then the v2
     remove (a failed add changes nothing, a failed remove says to run the same move again);
     `session repair` on a v2 session is a check that its keeper holds every seat, not a restart.
-  - Skipped, owned by Task 2.4: changing a role (`--role`, `--demote-current`, `session role`,
-    `move --coordinator`) stays a named refusal, and the picker offers no Change role line for a
-    v2 session, because the route is `teamchat-admin role apply` and `member set`.
+  - Role line, answered by Task 2.4 (see there): a v2 team's coordinator is declared, so
+    `session role` answers "nothing to do" for the role the seat has and refuses the other by
+    name; the picker offers no Change role line for a v2 session. `member set` sets only
+    `--human-text` (checked in `admin/verbs.go`), so the sweep's "role apply and member set"
+    route is a declaration edit plus the play, not a verb ccy-teams can run.
   - Skipped, needs a real machine: whether a v2 keeper can stop while its session lives is
     unverified (RESEARCH-sweep.md row 13), so repair reports and names the way on (relaunch the
     session) and starts nothing. If a real run shows a keeper can die alone, repair gets a restart.
@@ -164,7 +166,9 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     session with no seats says there are none to check.
   - Known gap: the picker's `cannotBeJoined` returns "" for a v2 team, so a v2 team whose
     homeserver is down is refused only by `session add` itself, not before the session list.
-  - Not ticked: the role line of the goal is not built, so the task stays open until 2.4 lands.
+  - Not ticked: `session role` no longer answers "not built", but it cannot change a coordinator
+    (the declaration does, see Task 2.4), so the role line is answered and not built; the task
+    stays open until the owner decides whether that answer closes it.
 - [x] ✅ **Task 2.3** \[Port 2\]: `ccy-teams restart <team>` on a v2 team; the in-place restart
   stops reading the v1 membership generation (`restart/jobs.go:229-239`).
   - Acceptance: every v2 seat restarts and resumes its conversation.
@@ -195,6 +199,29 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   `--demote-current`, `--coordinator=` on hot add and remove.
   - Acceptance: the two v2 refusals in `hot/teamchat.go:32-33` are gone and the route they named
     exists.
+  - Built (hot flags, `member park`): `hot/teamchat.go` no longer has the "not built" refusals.
+    The seat's duty is read from the session's desired membership (the duty the host derived from
+    the team's declaration). `session role` on a v2 session says nothing to do for the role the
+    seat has (a host seat counts as a worker) and refuses the other by name; `add --role=worker`
+    adds, `--role=coordinator` and `--demote-current` are refused; `--coordinator=` on `remove`
+    and `move` is ignored for a worker's seat and refused for the coordinator's (and for a seat
+    with no recorded duty); `remove --park` reads the seat's handle from the seat store
+    (`HotSeats.Handle`), removes the seat, then runs `sudo teamchat-admin member park` through
+    the new `teams/memberadmin` (sudo adapter, one argv, handle and team parsed first). A park
+    that fails names the command that finishes it. The picker's v2 session menu has Remove and
+    park its member.
+  - Finding, corrects the sweep (rows 3, 5): `teamchat-admin member set` takes only
+    `--human-text` (`admin/verbs.go`), and `role apply` re-pushes the roles of the applied
+    `team.json`. A team's coordinator is the `coordinator` of its declaration, so make, stop or
+    replace the coordinator is a declaration edit (`teamchat_teams`), `team approve`, `team apply`,
+    `role apply`, which the team's play runs. No per-handle verb exists to call.
+  - Skipped, needs Task 2.6's declaration writer (`tc/declare/hostvars` writing
+    `teamchat_teams`) and the approval route, an owner decision on who approves: make, stop and
+    replace the coordinator from the board and `session role`/`--role=coordinator`; they refuse
+    naming the declaration and the play.
+  - Not built yet: the board's SESSION and RESTORE columns, Attach, restore on or off for v2 seat
+    rows, and Remove and Park lines on a seat row (`member retire`, `member park` are wired in
+    `memberadmin`; the board join to the seat store's holdings is not).
 - [ ] ⬜ **Task 2.5** \[Port 6, 7\]: humans on the board (rows from the record's humans, new
   password, sessions signed in) and opening a team in Element or Lightning from the board.
   - Acceptance: a v2 team's humans are rows; their menu sets a password and opens the client.

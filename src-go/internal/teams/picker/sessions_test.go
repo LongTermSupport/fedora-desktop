@@ -497,7 +497,7 @@ func TestTheMenuOfATeamchatSessionOffersWhatIsBuiltForIt(t *testing.T) {
 	}
 	want := []string{
 		"Add to a team", "Move to another team", "Attach", "Repair (check that its keeper holds its seats)",
-		"Remove from alpha", "Back to the list",
+		"Remove from alpha", "Remove from alpha and park its member", "Back to the list",
 	}
 	if menu := untagged(h.Script.Rows[2]); !slices.Equal(menu, want) {
 		t.Fatalf("menu %q, want %q", menu, want)

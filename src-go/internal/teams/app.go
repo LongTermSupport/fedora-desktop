@@ -53,6 +53,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/login"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/lxcadd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/lxcsession"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/memberadmin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/picker"
@@ -209,6 +210,7 @@ func Wire(h *host.Host) *App {
 		}
 		return seats, true, nil
 	}
+	session.Members = memberadmin.Admin{Sudo: h.Sudo}
 	// restart finds a running session through the same lookup as session list and add (R51).
 	again.Lookup = session.Lookup()
 	return &App{

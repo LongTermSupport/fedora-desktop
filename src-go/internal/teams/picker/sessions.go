@@ -150,9 +150,10 @@ func (r *run) sessionChoices(s hot.Session) []sessionChoice {
 // teamchatChoices is what can be done to a running teamchat (v2) session (register R51, Plan
 // 00282 Task 2.2): its add to a v2 team (the seat comes from the team's pool), its move to
 // another v2 team (an add, then a remove), Attach, a check that its keeper holds its seats
-// (repair), and its removal from each team as `session remove` (no coordinator question: v2
-// refuses --coordinator, and the role stays with the member). Changing its role is not offered:
-// it is built over teamchat-admin (Plan 00282 Task 2.4).
+// (repair), and its removal from each team as `session remove`, with or without parking its
+// member (no coordinator question: a coordinator's seat is refused by the command, because the
+// team's declaration names the coordinator). A role change is not offered: it is a change of
+// that declaration, which `session role` explains.
 func (r *run) teamchatChoices(s hot.Session) []sessionChoice {
 	var cs []sessionChoice
 	if s.Controllable {
@@ -173,6 +174,9 @@ func (r *run) teamchatChoices(s hot.Session) []sessionChoice {
 		for _, c := range s.Teams {
 			cs = append(cs, sessionChoice{"Remove from " + c.Team, func(ctx context.Context) (flow.Result, error) {
 				return r.session(ctx, []string{"remove", s.Name, c.Team})
+			}})
+			cs = append(cs, sessionChoice{"Remove from " + c.Team + " and park its member", func(ctx context.Context) (flow.Result, error) {
+				return r.session(ctx, []string{"remove", s.Name, c.Team, "--park"})
 			}})
 		}
 	}

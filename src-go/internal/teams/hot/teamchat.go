@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -23,16 +26,29 @@ type TeamchatSeats interface {
 	Put(seats []state.DesiredSeat) error
 	Applied(team, seat string) (bool, string, error)
 	Release(ctx context.Context, team string) (bool, error)
+	// Handle is the member handle of the seat the session holds in team, which teamchat-admin's
+	// member verbs take; read before the seat is released.
+	Handle(ctx context.Context, team string) (string, error)
 }
 
-// The refusals of what is not built for a v2 session yet (register R41): each names teamchat
-// and the way on, so none reads as v1's "launched without the kit".
+// MemberAdmin is teamchat-admin's member verbs on this machine (memberadmin.Admin); nil while
+// they are not wired, which refuses `remove --park` by name.
+type MemberAdmin interface {
+	Park(ctx context.Context, team, handle string) error
+}
+
+// The refusals of what a v2 session does not do (register R41): each names teamchat and the way
+// on, so none reads as v1's "launched without the kit".
 const (
-	v2VerbNotBuilt = "'session %s' is not built for a teamchat (v2) session yet; add, remove, move and repair are"
-	v2RoleNotBuilt = "--role and --demote-current are not built for a teamchat (v2) session's add yet: add it, then set the role in ccy-teams (Enter on the member)"
-	// v2MoveCoordinatorNotBuilt: a move's remove half cannot hand a role over; teamchat-admin does.
-	v2MoveCoordinatorNotBuilt = "--coordinator is not built for a teamchat (v2) session's move yet: move it, and set or hand over the coordinator role with teamchat-admin (role apply, member set) before or after"
-	v2RemoveNotBuilt          = "--park and --coordinator are not built for a teamchat (v2) session's remove yet: the member stays in the team with its role; park or hand over the role in ccy-teams"
+	v2VerbUnknown = "'session %s' is not a verb a teamchat (v2) session takes: add, remove, move, role and repair are"
+	// v2RoleDeclared: a team's coordinator is a fact of its declaration, which only the team's play
+	// applies (teamchat-admin team approve, team apply; role apply then pushes the roles), so no
+	// session verb sets it. %s is what was asked, and what the seat is.
+	v2RoleDeclared = "%s: a teamchat (v2) team's coordinator is declared, not set per session. Name it as `coordinator` of the team in " +
+		"teamchat_teams (host_vars), then run the team's play: it approves and applies the declaration, and `teamchat-admin role apply` " +
+		"pushes the roles to the team's rooms. ccy-teams does not edit the declaration"
+	v2NoDuty      = "teamchat (v2) session %s records no duty for its seat of %s, so whether it is the coordinator is not known: relaunch the session, which records it"
+	v2ParkNoAdmin = "--park needs teamchat-admin's member verbs, which this build has not wired: remove the seat without --park, then run sudo " + paths.AdminBinaryPath + " member park --team %s --handle <handle>"
 )
 
 // v2CCNotBuilt refuses a cc session on teamchat: it has no v1 membership to find it by, and hot
@@ -65,26 +81,124 @@ func (x *Hot) ccOnTeamchat(ctx context.Context, session string) (bool, error) {
 	return false, nil
 }
 
-// changeV2 runs a verb on a v2 session: add and remove act on its desired.json; the others are
-// refused by name.
+// changeV2 runs a verb on a v2 session: add, remove, move, role and repair act on its desired.json
+// and on teamchat-admin's member verbs. What only the team's declaration decides (who is the
+// coordinator) is refused by name, before anything changes.
 func (x *Hot) changeV2(ctx context.Context, t *target, r request) term.ExitCode {
-	switch {
-	case r.verb == verbAdd && (r.role != "" || r.demoteCurrent):
-		return x.refuseV2(t, v2RoleNotBuilt)
-	case r.verb == verbAdd:
+	switch r.verb {
+	case verbAdd:
+		if r.role == agentbus.RoleCoordinator || r.demoteCurrent {
+			return x.refuseV2(t, fmt.Sprintf(v2RoleDeclared, "add --role=coordinator and --demote-current"))
+		}
 		return x.addV2(ctx, t, r)
-	case r.verb == verbRemove && (r.park || r.coordinator != ""):
-		return x.refuseV2(t, v2RemoveNotBuilt)
-	case r.verb == verbRemove:
+	case verbRemove:
+		if code, ok := x.handOverV2(t, r, "remove"); !ok {
+			return code
+		}
+		if r.park {
+			return x.removeParkV2(ctx, t, r)
+		}
 		return x.removeV2(ctx, t, r)
-	case r.verb == verbMove && r.coordinator != "":
-		return x.refuseV2(t, v2MoveCoordinatorNotBuilt)
-	case r.verb == verbMove:
+	case verbMove:
+		if code, ok := x.handOverV2(t, r, "move"); !ok {
+			return code
+		}
 		return x.moveV2(ctx, t, r)
-	case r.verb == verbRepair:
+	case verbRole:
+		return x.roleV2(t, r)
+	case verbRepair:
 		return x.repairV2(t)
 	}
-	return x.refuseV2(t, fmt.Sprintf(v2VerbNotBuilt, r.verb))
+	return x.refuseV2(t, fmt.Sprintf(v2VerbUnknown, r.verb))
+}
+
+// dutyV2 is the session's duty in team, from its desired membership (the seat's duty the host
+// derived from the team's declaration); in is false for a team the session is not in, and known
+// false for a seat recorded with no duty.
+func dutyV2(t *target, team string) (d duty.Duty, in, known bool) {
+	i := slices.IndexFunc(t.v2.Desired().Seats, func(s state.DesiredSeat) bool { return s.Team.String() == team })
+	if i < 0 {
+		return "", false, false
+	}
+	d = t.v2.Desired().Seats[i].Duty
+	return d, true, d.Valid()
+}
+
+// handOverV2 decides --coordinator of a remove or a move before anything changes. A seat that is
+// not its team's coordinator has no role to hand on, so the option is said to be ignored; the
+// coordinator's seat cannot hand it on from here (the declaration does), and a seat with no
+// recorded duty cannot be told from it: both are refused.
+func (x *Hot) handOverV2(t *target, r request, verb string) (term.ExitCode, bool) {
+	if r.coordinator == "" {
+		return term.ExitOK, true
+	}
+	d, in, known := dutyV2(t, r.team)
+	switch {
+	case !in:
+		return term.ExitOK, true
+	case !known:
+		return x.refuseV2(t, fmt.Sprintf(v2NoDuty, t.session, r.team)), false
+	case d == duty.Coordinator:
+		return x.refuseV2(t, fmt.Sprintf(v2RoleDeclared, verb+" --coordinator of "+t.session+", "+r.team+"'s coordinator")), false
+	}
+	x.say("--coordinator is ignored: " + t.session + " is not the coordinator of " + r.team + ", so there is no role to hand on.")
+	return term.ExitOK, true
+}
+
+// roleV2 is `session role` on a v2 session. The seat's duty is the declaration's: asking for the
+// role it has is nothing to do, and any other role is a change of the declaration, refused by
+// name. A host seat's role on the wire is a worker's.
+func (x *Hot) roleV2(t *target, r request) term.ExitCode {
+	d, in, known := dutyV2(t, r.team)
+	switch {
+	case !in:
+		x.mark(markFailed, "role: "+t.session+" is not in "+r.team)
+		return term.ExitFailure
+	case !known:
+		return x.refuseV2(t, fmt.Sprintf(v2NoDuty, t.session, r.team))
+	}
+	if (d == duty.Coordinator) == (r.role == agentbus.RoleCoordinator) {
+		x.mark(markSkip, "role: "+t.session+" is "+roleWords(r.team, r.role)+" already")
+		x.say("Nothing to do: " + t.session + " is " + roleWords(r.team, r.role) + ".")
+		return term.ExitOK
+	}
+	return x.refuseV2(t, fmt.Sprintf(v2RoleDeclared, "role "+r.role+" for "+t.session+" in "+r.team+" (its duty is "+string(d)+")"))
+}
+
+// inTeamV2 is whether the session has a seat of team.
+func inTeamV2(t *target, team string) bool {
+	return slices.ContainsFunc(t.v2.Desired().Seats, func(s state.DesiredSeat) bool { return s.Team.String() == team })
+}
+
+// removeParkV2 is a v2 remove, then the member parked (teamchat-admin member park: its token
+// revoked, its account kept). The handle is read from the seat store first, before the release
+// takes the holding; nothing changes when it cannot be read or the verbs are not wired. A park
+// that fails after the seat is out of the team says so and what finishes it.
+func (x *Hot) removeParkV2(ctx context.Context, t *target, r request) term.ExitCode {
+	if x.Members == nil {
+		return x.refuseV2(t, fmt.Sprintf(v2ParkNoAdmin, r.team))
+	}
+	if !inTeamV2(t, r.team) {
+		return x.removeV2(ctx, t, r)
+	}
+	handle, err := t.v2.Handle(ctx, r.team)
+	if err != nil {
+		x.mark(markFailed, "seat: "+err.Error())
+		return term.ExitFailure
+	}
+	removed := x.removeSeatV2(ctx, t, r)
+	if removed.code != term.ExitOK || !removed.left {
+		return removed.code
+	}
+	if err = x.Members.Park(ctx, r.team, handle); err != nil {
+		x.mark(markFailed, "member "+handle+": "+lastLine(err))
+		x.say(t.session + " is removed from " + r.team + " but not parked: park it with sudo " + paths.AdminBinaryPath +
+			" member park --team " + r.team + " --handle " + handle + ".")
+		return term.ExitFailure
+	}
+	x.step(markDone, stepSession, handle+" parked: its token is revoked and its account kept (teamchat-admin member return brings it back)")
+	x.say("Parked. " + handle + " is no longer in " + r.team + " and cannot sign in until it is returned.")
+	return term.ExitOK
 }
 
 // moveV2 is H24 for a v2 session: the add to the new team, then the remove from the old one. A
