@@ -32,10 +32,13 @@ type fakeV2 struct {
 	appErr   error
 	// handleErr is the seat store's refusal to name the session's seat of a team.
 	handleErr error
-	why       string            // the reason Applied gives while not applied; "" is no report yet
-	onCall    func(call string) // runs as each change or check starts: the world moving meanwhile
-	calls     []string
-	released  []string
+	// kind is the seat kind the opener was asked for (hot.MemberType of the session's kind); when
+	// set, Choose offers only the pool seats of that kind, as the real pool does.
+	kind     string
+	why      string            // the reason Applied gives while not applied; "" is no report yet
+	onCall   func(call string) // runs as each change or check starts: the world moving meanwhile
+	calls    []string
+	released []string
 }
 
 func (f *fakeV2) called(call string) {
@@ -48,7 +51,7 @@ func (f *fakeV2) Desired() state.Desired { return f.desired }
 
 func (f *fakeV2) Choose(team, given string) (string, string, error) {
 	p, ok := f.pool[team]
-	if !ok || (given != "" && given != p[0]) {
+	if !ok || (given != "" && given != p[0]) || (f.kind != "" && !strings.HasSuffix(p[1], "."+f.kind)) {
 		return "", "", errors.New("no such pool seat")
 	}
 	return p[0], p[1], nil
@@ -775,6 +778,7 @@ func TestACCSessionOnTeamchatIsAddedAndRemovedWhileItRuns(t *testing.T) {
 	var kinds []string
 	r.x.Teamchat = func(checkout, name, kind string) (TeamchatSeats, bool, error) {
 		kinds = append(kinds, kind)
+		v2.kind = MemberType(kind)
 		if checkout != r.Checkout() || name != ccSession {
 			t.Errorf("opened %s in %s", name, checkout)
 		}
@@ -789,6 +793,9 @@ func TestACCSessionOnTeamchatIsAddedAndRemovedWhileItRuns(t *testing.T) {
 	}
 	if !slices.Equal(v2.calls, []string{"join 2@beta", "leave alpha"}) {
 		t.Fatalf("calls %v", v2.calls)
+	}
+	if v2.kind != "host" {
+		t.Fatalf("a cc session's seats were opened as %q seats, want host", v2.kind)
 	}
 	if len(kinds) == 0 || slices.ContainsFunc(kinds, func(k string) bool { return k != membership.KindCC }) {
 		t.Fatalf("the opener was asked for kinds %v, want only %q", kinds, membership.KindCC)

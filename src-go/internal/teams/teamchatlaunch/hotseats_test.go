@@ -708,3 +708,22 @@ func TestPutWritesTheSeatsGivenAtTheNextGeneration(t *testing.T) {
 		t.Fatalf("desired %+v", d)
 	}
 }
+
+// A cc session's seats are opened as host seats, a ccy session's as podman seats, and any other
+// kind is refused: the seat kind decides which pool seats a join may take (register R55).
+func TestVerbsHotSeatsOpensTheKindItIsGiven(t *testing.T) {
+	w := newVerbs(t)
+	gen1 := state.Desired{Session: mustSession(t, "s1"), Generation: 1, Seats: []state.DesiredSeat{}, Farewell: []state.Farewell{}, Inbound: state.InboundAccept}
+	if err := WriteDesired(w.store, gen1); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{seatchoice.KindHost, seatchoice.KindPodman} {
+		seats, found, err := w.verbs.HotSeats(w.checkout, "s1", kind)
+		if err != nil || !found || seats.parts.Launch.Kind != kind {
+			t.Fatalf("%s: found %v, err %v, seats %+v", kind, found, err, seats)
+		}
+	}
+	if _, _, err := w.verbs.HotSeats(w.checkout, "s1", "lxc"); !errors.Is(err, ErrKind) {
+		t.Fatalf("an unknown kind: %v", err)
+	}
+}

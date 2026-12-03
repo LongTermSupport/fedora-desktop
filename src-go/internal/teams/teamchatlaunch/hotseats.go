@@ -106,6 +106,9 @@ func v2Session(session string) (paths.SessionName, bool) {
 	return name, err == nil
 }
 
+// Kind is the seat kind the session's seats are taken as: podman for a ccy session, host for cc.
+func (h *HotSeats) Kind() string { return h.parts.Launch.Kind }
+
 // Desired is the generation last read or written.
 func (h *HotSeats) Desired() state.Desired { return h.desired }
 

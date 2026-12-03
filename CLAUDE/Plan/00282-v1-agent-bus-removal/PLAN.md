@@ -344,6 +344,7 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     "on the bus"; running keeps the record's words; sudo wanting a password leaves the record
     and says the container was not read. A ccy seat's stopped session already read live from
     the seat lock (`showHolder`). `lxcfreeze` keeps `sudo.ErrNeedsPassword` through a failed list.
+  - Nothing in the three answers "not built" now; only the coordinator verbs stay refused (D4).
   - Proven by fakes only: a real host cc session's hot add (host seat take, keeper following a
     new generation) and a real `lxc-ls`; the old "refused by name" test is replaced.
 - [x] ✅ **Task 2.9** \[Port 26, 27, 28, 29\]: the seat take-over pointer to `history`; the member

@@ -119,7 +119,7 @@ func TestANoTeamSessionStaysV1AndAddable(t *testing.T) {
 }
 
 // The session of the live fault lists as v2, with its teams and a v2 state, never "unguarded",
-// and repair on it is refused by name without starting a seat keeper.
+// and repair on it only checks its keepers hold the seats, starting no seat keeper.
 func TestAV2SessionWithAnOlderEmptyV1MembershipIsV2(t *testing.T) {
 	r, v2 := newV2Rig(t)
 	leftoverV1(t, r, 1000)
@@ -356,7 +356,7 @@ var v1Readers = map[string]string{
 	"teams/hot/running.go membership.DirOf":            "the lookup itself",
 	"teams/hot/running.go membership.Read":             "the lookup itself",
 	"teams/hot/running.go membership.ReadReport":       "Running.Roles: a v1 session's told roles, after the lookup found it on v1",
-	"teams/hot/cc.go membership.CCDir":                 "isCC: locate finds a v1 cc session by its pane; a cc session on teamchat is refused by name (ccOnTeamchat)",
+	"teams/hot/cc.go membership.CCDir":                 "isCC: locate finds a v1 cc session by its pane; a cc session on teamchat is found by ccOnTeamchat, from its record and pane",
 	"teams/hot/cc.go discover.RunningCC":               "the v1 cc sessions; Sessions finds a cc session on teamchat from its record through the lookup",
 	"teams/hot/add.go discover.ReadDesired":            "claims on agent-bus seats; a v2 session holds none",
 	"teams/hot/add.go membership.ReadReport":           "v1 add, after the lookup found a v1 session",

@@ -77,3 +77,21 @@ func TestASummaryMarksAMissingAndAnUnreadableTeamchatSeat(t *testing.T) {
 	exit(t, s.summary("--type=podman", "--token=t", "--ssh=", "--network=", "--teams=2@"+v2Team), term.ExitOK, s.rig)
 	contains(t, "unreadable", s.Script.GumLog[0], "NEEDS AN ANSWER: seat 2 could not be checked: the pool cannot be read")
 }
+
+// A cc (host) launch remembers a teamchat seat of its own kind: held, and not a seat here, are
+// each marked, and the pool asked is the host one.
+func TestAHostSummaryReadsTheHostPoolOfATeamchatTeam(t *testing.T) {
+	s := newV2SummaryRig(t, map[string][]string{v2Team: {"2:host", "3:podman"}})
+	s.held["2"] = "other"
+	s.Script.Gum = []string{"ESC"}
+	exit(t, s.summary("--type=host", "--token=t", "--ssh=", "--network=", "--teams=2@"+v2Team), term.ExitOK, s.rig)
+	contains(t, "held", s.Script.GumLog[0], "NEEDS AN ANSWER: seat 2 is held by a running session")
+
+	s = newV2SummaryRig(t, map[string][]string{v2Team: {"2:podman"}})
+	s.Script.Gum = []string{"ESC"}
+	exit(t, s.summary("--type=host", "--token=t", "--ssh=", "--network=", "--teams=2@"+v2Team), term.ExitOK, s.rig)
+	contains(t, "other kind", s.Script.GumLog[0], "NEEDS AN ANSWER: seat 2 is not a host seat of this checkout")
+	if len(s.probed) != 0 {
+		t.Fatalf("agent-bus was asked about %v", s.probed)
+	}
+}
