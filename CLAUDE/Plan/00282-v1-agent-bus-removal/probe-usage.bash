@@ -53,7 +53,8 @@ ask() {
         printf '%s\n' "${out:-"(no output)"}"
     } >>"${report}"
     if [[ ${status} -ne 0 ]]; then
-        printf '[WARN] %s: exit %s\n' "${title}" "${status}" >&2
+        out="${out//$'\n'/ | }"
+        printf '[WARN] %s: exit %s: %s\n' "${title}" "${status}" "${out:0:400}" >&2
         failed=1
     fi
     return 0
@@ -67,21 +68,21 @@ if [[ ${has_export} -gt 1 ]]; then
     failed=1
 fi
 if [[ ${has_export} -eq 0 ]]; then
-    ask "export: events by type" sudo -n sh -c \
-        "cat ${export_root}/*/*/events-*.jsonl | jq -r '.type' | sort | uniq -c | sort -rn"
-    ask "export: pings by verb" sudo -n sh -c \
-        "cat ${export_root}/*/*/events-main.jsonl | jq -r 'select(.type==\"agent_bus.ping\") | .content.verb' | sort | uniq -c"
-    ask "export: keys carried by each question" sudo -n sh -c \
-        "cat ${export_root}/*/*/events-questions.jsonl | jq -c 'select(.type==\"agent_bus.question\") | .content | keys' | sort | uniq -c"
+    ask "export: events by type" sudo -n bash -c \
+        "set -o pipefail; cat ${export_root}/*/*/events-*.jsonl | jq -r '.type' | sort | uniq -c | sort -rn"
+    ask "export: pings by verb" sudo -n bash -c \
+        "set -o pipefail; cat ${export_root}/*/*/events-main.jsonl | jq -r 'select(.type==\"agent_bus.ping\") | .content.verb' | sort | uniq -c"
+    ask "export: keys carried by each question" sudo -n bash -c \
+        "set -o pipefail; cat ${export_root}/*/*/events-questions.jsonl | jq -c 'select(.type==\"agent_bus.question\") | .content | keys' | sort | uniq -c"
 else
     ask "export: is there one here" echo "no export here: ${export_root} is absent or not readable by sudo -n"
 fi
-ask "sudo's log of agent-bus verbs since 2026-10-06" sudo -n sh -c \
-    "journalctl --no-pager _COMM=sudo --since 2026-10-06 | awk -v re='COMMAND=[^ ]*agent-bus[^ ]*( [a-z-]+){0,2}' -f '${match_all}' | sort | uniq -c | sort -rn"
+ask "sudo's log of agent-bus verbs since 2026-10-06" sudo -n bash -c \
+    "set -o pipefail; journalctl --no-pager _COMM=sudo --since 2026-10-06 | awk -v re='COMMAND=[^ ]*agent-bus[^ ]*( [a-z-]+){0,2}' -f '${match_all}' | sort | uniq -c | sort -rn"
 for history in "${HOME}/.bash_history" "${HOME}/.zsh_history"; do
     [[ -f "${history}" ]] || continue
-    ask "shell history ${history##*/}: v1 commands typed by hand" sh -c \
-        "awk -v re='(ccy-teams|agent-bus|pingbus)( [a-z-]+){0,2}' -f '${match_all}' '${history}' | sort | uniq -c | sort -rn"
+    ask "shell history ${history##*/}: v1 commands typed by hand" bash -c \
+        "set -o pipefail; awk -v re='(ccy-teams|agent-bus|pingbus)( [a-z-]+){0,2}' -f '${match_all}' '${history}' | sort | uniq -c | sort -rn"
 done
 
 printf '\nfacts gathered into %s\n' "${report}" >&2

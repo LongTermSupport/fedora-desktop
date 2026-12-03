@@ -235,6 +235,8 @@ although the installed `//lts-local` was already the commit it built.
   #463); re-run with Task 1.5. Afterwards the cap still reads back on a running Lightning scope
   (`systemctl --user show -p MemoryMax,MemorySwapMax 'app-flatpak-org.lightning_matrix.Lightning-*.scope' | cat`),
   and no `zz-lightning-local-build-memory.conf` is left under `$XDG_RUNTIME_DIR/systemd/user`.
+  The 3 Dec run PASSED (entry out of the list); whether it installed or deferred the install
+  is not yet reported (JOURNAL 2026-12-03).
 - [ ] ⬜ **Task 2.2**: The owner opens thread A, then thread B, in `//lts-local`: no freeze.
 - [ ] ⬜ **Task 2.4**: The owner sets `lightning_look_from` on each other lightning team in
   host_vars; the meta-deploy run of `look.bash` copies the look into each team closed at the

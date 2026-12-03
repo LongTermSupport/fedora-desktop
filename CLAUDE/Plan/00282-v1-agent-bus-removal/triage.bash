@@ -11,7 +11,8 @@
 # cannot be asked is never read as a host with no v1.
 #
 # The report lists, for each question, the command and what it printed:
-#   - v1 units and unit files, and the homeserver's journal lines since 2026-11-20
+#   - v1 units and unit files, and their journal entries since 2026-11-20 counted per day
+#     (UTC) and unit; a failed question names its exit status and its output in the log
 #   - teams `ccy-teams --list` shows, and the applied-team stamps
 #   - v1 state roots, installed files and the agentbus0 network
 #   - on the host that held v1 data: the export's events by type, pings by verb, the keys each
