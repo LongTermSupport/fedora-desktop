@@ -17,6 +17,18 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.613 — container 2.84.580
+
+- The host's trusted git remotes (gitx, which the launcher's front is built with) read the
+  owner's three forms, org/\*, org/name\* and org/name (#471): org/name with or without .git and
+  never org/name-other, org/name\* within one path segment and only for ssh remotes. An https
+  trusted remote is org/\* or org/name, scoped by git's own URL match; an https org/name\* line
+  is refused (list each https repository, or use org/\*). An older entry ending in / is read as
+  org/\*.
+- gitx applies the host's own credential-helper resets itself, so one entry never empties the
+  logins of another entry of its organisation.
+- Built on F44's 3.124.603 (image 2.84.580); the image is unchanged.
+
 ## 3.124.603 — container 2.84.580
 
 - F44 3.124.580 (container 2.84.580, below) merged with Plan 00266 Task A.7's 3.124.600-602, so
