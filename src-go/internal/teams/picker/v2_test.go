@@ -23,8 +23,8 @@ func (h rig) withV2(t *testing.T) {
 	h.OnErr("sudo -n lxc-ls", "sudo: a password is required\n", 1)
 }
 
-// TC1, TC17: a v2 team's row offers only what reaches a v2 team (compact, restart, add a running
-// session, help), its Close every session last; no v1 flow (apply, remove, Element, adding a
+// TC1, TC17: a v2 team's row offers only what reaches a v2 team (compact, add a running session,
+// help), then Restart and Close every session last, as both end sessions; no v1 flow (apply, remove, Element, adding a
 // member) is offered on it.
 func TestAV2TeamsRowOffersOnlyWhatReachesIt(t *testing.T) {
 	h := newRig(t)
@@ -38,8 +38,8 @@ func TestAV2TeamsRowOffersOnlyWhatReachesIt(t *testing.T) {
 	}
 	want := []string{
 		"Compact every session of " + teamtest.V2Team + " (stays open)",
-		"Restart the team's desktop sessions",
 		"Add a running session to " + teamtest.V2Team, helpLabel,
+		"Restart the team's desktop sessions",
 		"Close every session of " + teamtest.V2Team + " (compact, then exit)",
 	}
 	if got := h.labels(r, team); !slices.Equal(got, want) {

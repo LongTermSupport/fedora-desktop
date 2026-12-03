@@ -179,8 +179,12 @@ Usage:
                                    left running (cc has no supervisor: /exit it and run
                                    this again); a stopped one is started as ccy-sessions
                                    restore starts it (180 s), and one whose conversation
-                                   was never recorded is named and not started. LXC
-                                   members are left out and named. It lists what it will
+                                   was never recorded is named and not started. On a v2
+                                   (teamchat) team each ccy session holding a seat is
+                                   closed as shutdown closes it (/compact, then /exit)
+                                   and started again from its record, resuming its
+                                   conversation (180 s); one that cannot resume is not
+                                   closed. LXC members are left out and named. It lists what it will
                                    do and asks (default No; with no terminal, --yes is
                                    required). One line per session: done, failed or left
                                    as it is; exit 1 if any failed. Nothing goes on the bus

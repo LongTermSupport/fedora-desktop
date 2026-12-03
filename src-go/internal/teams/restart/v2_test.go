@@ -7,13 +7,16 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/shutdown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
 )
 
 // v2Finder answers shutdown's finding of the v2 team's sessions.
@@ -56,8 +59,9 @@ const v2Session = "ccy-v2"
 type v2World struct {
 	*machine
 	closer *v2Closer
-	// neverHeld is a restarted session whose seat lock is never held again.
-	neverHeld bool
+	// neverHeld is a restarted session whose seat lock is never held again; lostLock one whose
+	// lock is no longer held when the close is about to begin (another run took its name).
+	neverHeld, lostLock bool
 }
 
 func newV2World(t *testing.T) *v2World {
@@ -76,7 +80,12 @@ func newV2World(t *testing.T) *v2World {
 	m.r.SeatStore = func() (paths.Store, error) { return paths.Store{}, nil }
 	w := &v2World{machine: m, closer: closer}
 	m.r.Keeper = func(_ paths.Store, name paths.SessionName, _ paths.TeamID) (seat.Keeper, error) {
-		if s := m.find(name.String()); s != nil && s.live && !w.neverHeld {
+		s := m.find(name.String())
+		lost := w.lostLock
+		if len(closer.closed) > 0 {
+			lost = w.neverHeld
+		}
+		if s != nil && s.live && !lost {
 			return seat.KeeperRunning, nil
 		}
 		return seat.KeeperEnded, nil
@@ -181,4 +190,67 @@ func TestAV2RestartWithNoTerminalNeedsYes(t *testing.T) {
 	if len(w.closer.closed) != 0 {
 		t.Fatalf("closed %+v", w.closer.closed)
 	}
+}
+
+// tmux reuses names: a session whose seat lock is no longer held when the close is about to begin
+// is not the team's, so nothing is typed into it and it is named.
+func TestAV2SessionWhoseLockChangedWhileConfirmingIsNotClosed(t *testing.T) {
+	w := newV2World(t)
+	w.lostLock = true
+	if got := w.run(teamtest.V2Team, "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d\n%s", got, w.ErrOut.String())
+	}
+	w.errHas(t, "✗ ccy-v2: its seat lock changed while confirming: it is free now; it is not typed into")
+	if len(w.closer.closed) != 0 || len(w.started) != 0 {
+		t.Fatalf("closed %+v started %q", w.closer.closed, w.started)
+	}
+}
+
+// How the session resumes is settled before it is closed: with no conversation recorded it is
+// not closed, and neither is one that would start fresh when it had a conversation to lose.
+func TestAV2SessionThatCannotResumeIsNotClosed(t *testing.T) {
+	w := newV2World(t)
+	if err := os.Remove(filepath.Join(membership.SessionDir(w.Checkout(), v2Session), conversation.File)); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.run(teamtest.V2Team, "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d\n%s", got, w.ErrOut.String())
+	}
+	w.errHas(t, "✗ ccy-v2: not closed, because it could not be started again: ")
+	if len(w.closer.closed) != 0 {
+		t.Fatalf("closed %+v", w.closer.closed)
+	}
+}
+
+func TestAV2SessionThatWouldStartFreshIsNotClosed(t *testing.T) {
+	w := newV2World(t)
+	teamtest.MustWrite(t, filepath.Join(w.Root, "home/.local/state/ccy/sessions", v2Session),
+		"ccy-session-record 1\nname="+v2Session+"\ndir="+w.Checkout()+"\nlauncher=/x/ccy\nprefix=ccy\nrestore=yes\n"+
+			"fresh-if-no-conversation=yes\narg=--teams\narg=9@ops\n")
+	tdir, err := transcript.Dir("ccy", w.Checkout(), conversation.ClaudeHome(w.Host.Getenv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(filepath.Join(tdir, conversationOf(v2Session)+".jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.run(teamtest.V2Team, "--yes"); got != term.ExitFailure {
+		t.Fatalf("exit %d\n%s", got, w.ErrOut.String())
+	}
+	w.errHas(t, "✗ ccy-v2: not closed: it has no conversation to resume, so it would be started fresh and lose the one it is in")
+	if len(w.closer.closed) != 0 || len(w.started) != 0 {
+		t.Fatalf("closed %+v started %q", w.closer.closed, w.started)
+	}
+}
+
+// A session holding several seats of the team is reported by all of them.
+func TestAV2SessionHoldingSeveralSeatsReportsThemAll(t *testing.T) {
+	w := newV2World(t)
+	w.r.V2 = v2Finder{shutdown.V2Found{Sessions: []shutdown.V2Session{{
+		Name: v2Session, Handle: "proj.9+local.podman, proj.8+local.podman",
+	}}}}
+	if got := w.run(teamtest.V2Team, "--yes"); got != term.ExitOK {
+		t.Fatalf("exit %d\n%s", got, w.ErrOut.String())
+	}
+	w.errHas(t, "; seats proj.9+local.podman@ops, proj.8+local.podman@ops held")
 }

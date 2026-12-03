@@ -104,7 +104,8 @@ func (j *job) startedWords() string {
 // heldWords names the seats a session holds again, in the words of its report.
 func (j *job) heldWords() string {
 	if j.v2 {
-		return "seat " + j.handle + "@" + j.team
+		seats := j.v2Seats()
+		return "seat" + plural(len(seats)) + " " + strings.Join(seats, ", ")
 	}
 	return seatWords(j.seats)
 }

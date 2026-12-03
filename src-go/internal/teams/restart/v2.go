@@ -3,6 +3,7 @@ package restart
 import (
 	"context"
 	"os"
+	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
@@ -87,7 +88,17 @@ func (r *Restart) prepareV2(j *job) {
 		j.done(resultFailed, "its folder no longer exists: "+j.rec.Dir)
 		return
 	}
-	j.dir, j.action = j.rec.Dir, actCycle
+	// How it resumes is settled before it is closed, as the v1 start settles it: one that could not
+	// be started again, or would start fresh, is left running.
+	start, err := conversation.StartPlan(j.rec, conversation.Here(r.Getenv))
+	switch {
+	case err != nil:
+		j.done(resultFailed, "not closed, because it could not be started again: "+strings.TrimPrefix(err.Error(), j.rec.Name+": "))
+	case start.Fresh:
+		j.done(resultFailed, "not closed: it has no conversation to resume, so it would be started fresh and lose the one it is in")
+	default:
+		j.dir, j.action = j.rec.Dir, actCycle
+	}
 }
 
 // cycleAll closes every session together (as shutdown does), then starts each one that ended.
@@ -97,8 +108,14 @@ func (r *Restart) cycleAll(ctx context.Context, jobs []*job) {
 	for _, j := range jobs {
 		if j.result == resultPending && j.action == actCycle {
 			cycling = append(cycling, j)
-			targets = append(targets, sessclose.Target{Name: j.name})
 		}
+	}
+	cycling = r.recheck(cycling)
+	if len(cycling) == 0 {
+		return
+	}
+	for _, j := range cycling {
+		targets = append(targets, sessclose.Target{Name: j.name})
 	}
 	results := r.Closer.Close(ctx, targets)
 	for i, j := range cycling {
@@ -133,33 +150,83 @@ func (r *Restart) startAgain(ctx context.Context, j *job) {
 		j.done(resultFailed, left+err.Error())
 		return
 	}
+	if start.Fresh {
+		j.done(resultFailed, left+"it has no conversation to resume, so it would be started fresh; ccy-sessions restore starts it")
+		return
+	}
 	j.id, j.fresh, j.args, j.action = start.ID, start.Fresh, start.Args, actStart
 	if r.start(ctx, j); j.result == resultFailed {
 		j.note = left + j.note
 	}
 }
 
-// v2Unheld is the first seat of the session's team whose seat lock is not held by a live run, "" when
-// it is.
-func (r *Restart) v2Unheld(j *job) (string, error) {
+// v2Keeper is what the session's seat lock of its team says: one lock holds every seat the
+// session has in the team.
+func (r *Restart) v2Keeper(j *job) (seat.Keeper, error) {
 	store, err := r.SeatStore()
 	if err != nil {
-		return "", err
+		return seat.KeeperRefused, err
 	}
 	team, err := paths.ParseTeamID(j.team)
 	if err != nil {
-		return "", err
+		return seat.KeeperRefused, err
 	}
 	session, err := paths.ParseSessionName(j.name)
 	if err != nil {
+		return seat.KeeperRefused, err
+	}
+	return r.Keeper(store, session, team)
+}
+
+// v2Seats is every seat the session holds in the team, as <seat>@<team> (the finding joins the
+// handles with ", ").
+func (j *job) v2Seats() []string {
+	handles := strings.Split(j.handle, ", ")
+	seats := make([]string, len(handles))
+	for i, h := range handles {
+		seats[i] = h + "@" + j.team
+	}
+	return seats
+}
+
+// v2Unheld is the seats of the session's team that a live run does not hold, "" when it does.
+func (r *Restart) v2Unheld(j *job) (string, error) {
+	k, err := r.v2Keeper(j)
+	if err != nil || k == seat.KeeperRunning {
 		return "", err
 	}
-	k, err := r.Keeper(store, session, team)
-	if err != nil {
-		return "", err
+	return strings.Join(j.v2Seats(), ", "), nil
+}
+
+// recheck asks each session's seat lock again just before the close: tmux reuses names, and the
+// question may have waited a long time, so a session that is no longer the team's run is never
+// typed into (shutdown asks the same, Shutdown.recheck).
+func (r *Restart) recheck(jobs []*job) []*job {
+	var kept []*job
+	for _, j := range jobs {
+		k, err := r.v2Keeper(j)
+		switch {
+		case err != nil:
+			j.done(resultFailed, "its seat lock cannot be read now: "+err.Error()+"; it is not typed into")
+		case k != seat.KeeperRunning:
+			j.done(resultFailed, "its seat lock changed while confirming: "+keeperNow(k)+"; it is not typed into")
+		default:
+			kept = append(kept, j)
+		}
 	}
-	if k == seat.KeeperRunning {
-		return "", nil
+	return kept
+}
+
+// keeperNow is what a seat lock that is not held says, in words.
+func keeperNow(k seat.Keeper) string {
+	switch k {
+	case seat.KeeperEnded:
+		return "it is free now"
+	case seat.KeeperNoLock:
+		return "it is not there now"
+	case seat.KeeperRefused:
+		return "it cannot be probed now"
+	case seat.KeeperRunning:
 	}
-	return j.handle + "@" + j.team, nil
+	return "it is held"
 }

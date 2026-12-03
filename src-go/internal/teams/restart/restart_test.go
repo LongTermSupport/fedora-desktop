@@ -158,9 +158,9 @@ func TestAStoppedSessionIsStartedResumingItsConversation(t *testing.T) {
 	)
 }
 
-// A team restart acts on agent-bus teams only (a v2 team is refused, below), so a session of
-// one resumes v1's record: a teamchat record left in the seat store under the same session name
-// is another session's and is never read (Plan 00209 DESIGN-host-cc-v2.md section 4).
+// A v1 team's session resumes v1's record: a teamchat record left in the seat store under the
+// same session name is another session's and is never read (Plan 00209
+// DESIGN-host-cc-v2.md section 4).
 func TestAStoppedSessionResumesItsV1RecordNotASeatStoreRecordOfItsName(t *testing.T) {
 	m := newMachine(t)
 	m.noLxc()

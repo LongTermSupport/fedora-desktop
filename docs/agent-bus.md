@@ -249,8 +249,13 @@ each session, and exits 1 if any failed. Spec: Plan 00203 `SPEC-team-add-and-res
 On a teamchat (v2) team there is no supervisor request, so each ccy session on this desktop that
 holds a seat of the team is closed as **Close every session** closes it (`/compact`, then
 `/exit`) and started again from its record, resuming its conversation with its seats; it is done
-once its seat lock is held. A session that does not close is left running and named, and is not
-started. LXC seats, members on another machine and seats with no session are named and left out.
+once its seat lock is held. Before anything is closed each session's seat lock is asked again (a
+name reused by another run is never typed into) and how it will resume is settled: one with no
+recorded conversation, or one that would start fresh, is named and left running. A session that
+does not close is left running and named, and is not started. LXC seats, members on another
+machine and seats with no session are named and left out. **Restart** sits with the lines that end
+sessions, just above **Close**, on both kinds of team. The session running the command is not
+excluded.
 
 **Change a team's settings.** Enter on the team, then **Edit settings**. One screen lists every
 field of the team's `agent_bus_teams` entry with its value. Choose a field to change it; each

@@ -181,6 +181,14 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     inside their container) and a stopped v2 session with no live holder (named by the finding as
     having no session; not checked here whether a `ccy-sessions` restore starts it). Proven by
     fakes only, not on a host.
+  - Review fixes: each session's seat lock is asked again just before the close (tmux reuses
+    names, as `shutdown`'s recheck); how a session resumes is settled before it is closed (no
+    conversation, or one that would start fresh, leaves it running and named, and a fresh start
+    after the close fails instead of starting); a session holding several seats of the team is
+    checked and reported by all of them; Restart is a destructive menu line on both team menus
+    (just above Close); `usage.txt` and `docs/agent-bus.md` say what a v2 restart does.
+  - Not excluded, unconfirmed: the caller's own session is not left out of a v2 or a v1 restart;
+    whether the caller can be a host ccy session of the team has not been checked.
 - [ ] ⬜ **Task 2.4** \[Port 3, 5\]: seat rows and roles on the board: SESSION and RESTORE columns,
   Attach, restore on or off, Remove and Park over `teamchat-admin member retire` and `park`;
   make, stop or replace the coordinator over `role apply` and `member set`; `--role`,

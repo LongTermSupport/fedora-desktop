@@ -105,10 +105,10 @@ func (r *run) v2Actions(row board.Row) []action {
 	return []action{help}
 }
 
-// destructive is whether choosing a parks, removes, takes down, closes sessions or makes a
+// destructive is whether choosing a parks, removes, takes down, closes or restarts sessions or makes a
 // coordinator a worker. Each still asks first, but none may be where the cursor starts.
 func (a action) destructive() bool {
-	return a.id == actRemove || a.id == actShutdown || a.id == actDemote
+	return a.id == actRemove || a.id == actShutdown || a.id == actDemote || a.id == actRestart
 }
 
 // lastDestructive is acts with every destructive action moved to the end, each group in its
