@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: Not Started (design; no owner questions open: Q1 and Q2 decided 26 Nov 11:07Z)
+**Status**: In Progress (Phases 2 and 3 done and on F44; Tasks 4.2 and 4.3 done; blocked on Plan 00265 Task 4.2: Task 4.1 and review item 3 (a new seat issued and not placed still names the reissue pipe); open: Task 4.4 acceptance on real hosts (owner), decision 3.1-a (member list's last login is null))
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -93,12 +93,14 @@ The team coordinator, 26 Nov 11:07Z, answering Q1 and Q2. Each is reversible on 
 - **The sudoers rule, for the serving host's IaC to add** (`/etc/sudoers.d/`, `visudo -c` checked):
 
   ```
-  <owner-login> ALL=(root) NOPASSWD: /usr/local/sbin/teamchat-admin member serve ""
+  <owner-login> ALL=(root) NOPASSWD: /usr/local/sbin/teamchat-admin member serve
   ```
 
   `<owner-login>` is the owner's existing login there. The path is `paths.AdminBinaryPath`, the
-  link `play-teamchat.yml` installs (`tc_admin_link`). `""` permits no arguments, so the rule allows
-  this one command line and nothing else.
+  link `play-teamchat.yml` installs (`tc_admin_link`). With no wildcard sudo matches the arguments
+  whole, so the rule allows this one command line and nothing else. Correction (Phase 4 review):
+  the rule first ended in `""`, which means "no arguments" only as a Cmnd's whole argument list,
+  so after `member serve` it would have matched nothing. Unverified on a real host until Task 4.4.
 
 - **Why a fixed verb, not a rule over `member add` and `member reissue`:** their values are free
   text, so such a rule needs `*`, and sudoers' `*` matches spaces, so no such rule is narrow.
@@ -137,7 +139,7 @@ teamchat_teams:
 Reading the remote roster to pick a number races with other adders. Instead `member add` gains
 `--seat next` with `--avoid <seat parts>` (the parts this checkout's pool already uses): the serving
 host picks the lowest free number under its own roster lock and answers the handle in the issued
-document. The local-team path uses the same, so `freeHandle` has one home on the serving side.
+document. The local-team path uses the same, so the choice has one home on the serving side (`apply.nextFree`).
 
 ### D4. Recovery of an enrolled seat with no credential here (the reissue case)
 
@@ -176,12 +178,12 @@ document. The local-team path uses the same, so `freeHandle` has one home on the
 
 ### Phase 1: buildable now
 
-- [ ] ⬜ **Task 1.1**: `SPEC-seat-add.md` in this folder: the verb's expectations, numbered (S1...),
+- [x] ✅ **Task 1.1**: [SPEC-seat-add.md](SPEC-seat-add.md) in this folder: the verb's expectations, numbered (S1...),
   each testable through fakes: inputs, the words each screen and refusal says (no seat number, no
   handle to type), exit codes (0, 1, 64, 78, cancelled), the secret rules (argv, stdin, memory,
   clear), the headless refusals, the `member serve` request schema and its refusals, and D1-D5's
   decision table (local, remote, undeclared, removed, lost, held elsewhere, race, no sudo rule).
-- [ ] ⬜ **Task 1.2**: `member add`'s enrolled refusal as a named outcome, test first: `apply` answers
+- [x] ✅ **Task 1.2**: `member add`'s enrolled refusal as a named outcome, test first: `apply` answers
   a typed refusal (carrying the handle and its state) that `teamchat-admin` maps to its exit and a
   machine-readable reason in its error object, and `seatadd` recognises it instead of reading text.
   Red: a `seatadd` test that, given that refusal, expects a named recovery; it fails today.
@@ -191,51 +193,106 @@ document. The local-team path uses the same, so `freeHandle` has one home on the
 
 ### Phase 2: issue over the route
 
-- [ ] ⬜ **Task 2.1**: `member add --seat next --avoid <parts>` on the serving side (D3), test first
+- [x] ✅ **Task 2.1**: `member add --seat next --avoid <parts>` on the serving side (D3), test first
   in `apply` and `admin`; `seatadd`'s local path uses it.
-- [ ] ⬜ **Task 2.2**: `served_by` on a `teamchat_teams` entry (D2), test first: the strict reader
+- [x] ✅ **Task 2.2**: `served_by` on a `teamchat_teams` entry (D2), test first: the strict reader
   (`teamchat/declare`) accepts it alone with `team` and `state`, refuses it beside an install field;
   the play installs nothing for it; `system.Life`'s fifth answer; the alias in the private-names
   pin; `localhost.yml.dist` and the docs' example.
-- [ ] ⬜ **Task 2.3**: `teamchat-admin member serve` (D1), test first: no arguments accepted, one
+- [x] ✅ **Task 2.3**: `teamchat-admin member serve` (D1), test first: no arguments accepted, one
   strict capped JSON request on stdin, `add`/`reissue`/`list` only, `<type>` podman or host only,
   credential always password; every other field or value refused before any work.
-- [ ] ⬜ **Task 2.4**: `SSHIssuer`, test first over a fake `execx`: the argv is exactly
+- [x] ✅ **Task 2.4**: `SSHIssuer`, test first over a fake `execx`: the argv is exactly
   `ssh -T <route> sudo -n /usr/local/sbin/teamchat-admin member serve`, holds no secret, never
   `ssh -t`; the request is the stdin; a failure carries stderr only; `sudo -n`'s "a password is
   required" is a named refusal citing D1's rule; the answer is cleared after placement.
-- [ ] ⬜ **Task 2.5**: `Adder.Add` for a team declared `served_by` takes the route instead of
+  Choices: the request goes as `Cmd.Stdin`, not `execx.Feed` (a Feed carries a `Secret`, and the
+  request holds none, S15); the route check and the rule probe run inside `Issue`, so S8's order
+  has one home. S18's line is `seatadd.SudoersRule`, held to the argv by a test; Task 4.2's docs
+  quote it, and that task adds the test holding the docs to the constant.
+- [x] ✅ **Task 2.5**: `Adder.Add` for a team declared `served_by` takes the route instead of
   refusing 78; removed, undeclared and declared-not-installed teams are still refused (R59). The two
   hand-typed pipes in `seatadd.go` (the not-served-here and issued-not-placed errors) go: an
   issued-not-placed seat is recovered by D4, in words. They are instances of R90's class; R90's
   detector (Plan 00265 Task 4.2) must be red on them before they are removed.
-- [ ] ⬜ **Task 2.6**: `Adder.NewSeat` (the launch) offers the same, in words, at a terminal; refuses
+  Done: `Adder.Where` (`system.Life.Where`) chooses `SudoIssuer` (here) or `SSHIssuer` (route);
+  `ErrNoSudoRule` is 78. The not-served-here pipe went with S11's refusal, because its message
+  claimed a route the verb now takes itself. **Open:** R90's detector does not exist yet (Plan
+  00265 Task 4.2 unticked), so the issued-not-placed pipe stays as the instance it must be proven
+  red on; Task 3.2's recovery replaces it after that.
+- [x] ✅ **Task 2.6**: `Adder.NewSeat` (the launch) offers the same, in words, at a terminal; refuses
   headless, naming the command that asks.
+  Done: for a team served over a route, `NewSeat` asks S38's question (`flow.Kit.Choose`, rows
+  "Fetch a seat" and "Cancel", 130 on cancel or leave) and headless refuses 78 naming
+  `ccy-teams seats add <team>`; a team served here is added unasked, as before. So that a launch
+  reaches that question at all (lts-agentic-ccy#61: the named team fell to v1's "no team called"
+  and its create wizard), `system.Resolve` takes a team the host_vars declare `served_by` as
+  teamchat (`Sources.Served`, wired as `teamServed`). #61's wider ask (never the wizard for any
+  unknown name) is not this plan's; it stays on that issue.
 
 ### Phase 3: recovery
 
-- [ ] ⬜ **Task 3.1**: `teamchat-admin member list --team --prefix` (D4), read-only, test first, and
+- [x] ✅ **Task 3.1**: `teamchat-admin member list --team --prefix` (D4), read-only, test first, and
   `member serve`'s `list`.
-- [ ] ⬜ **Task 3.2**: the lost-seat classification and the owner's question (D4), test first over a
+  Done: root reads the team's roster file itself, owner-checked, as `restore` and `team seal`
+  do (no team lock, no child, nothing written), and answers each handle under the prefix with
+  its `state`. Decision: an enrolled handle's `enrolled_ms` is the roster's `since_ms`: the add's
+  time, or for a member parked and returned the park's (a return and a reissue leave it); any
+  other state's is null. `member serve` judges the carry gate on the verb it runs, as typed by name.
+  **Open (decision 3.1-a):** `last_login_ms` is always null. It needs the account's devices'
+  `last_seen_ts` from the homeserver's admin API, which only the `teamchat-ctl` child reaches
+  (it holds the admin token); the view's watch already reads those devices, but carrying the
+  time to root means a new field on the child's `team.view` member answer (shared with the
+  status record's `members` through `status.Member`) or a new child op. That widens the child's
+  answer, so it is left for the owner. Until it is decided, Task 3.2's question cannot give a
+  last sign-in, and must not say "never signed in" for a null.
+- [x] ✅ **Task 3.2**: the lost-seat classification and the owner's question (D4), test first over a
   fake roster and the fake pools of two checkouts; a seat another checkout holds is never offered.
-- [ ] ⬜ **Task 3.3**: the reissue run: `member serve`'s `reissue` over the route, placed; the old
+  Done: the classification (`seatadd/lost.go`): `enrolledListed` reads `member list`'s document
+  (refusing another version, team, prefix or a handle outside it) and `lostHere` keeps the
+  enrolled handles no checkout's pool on this machine holds. A seat a session holds keeps its pool
+  record (`PoolSeat.Held`), so the pools alone say what this machine holds; an unreadable pool is
+  an error, never "none held". Decision: a seat being placed (its claim directory) is held, never
+  offered for reissue. `Issuer` gains `List` and `Reissue` (`SudoIssuer` through the same sudo,
+  `SSHIssuer` as member serve's `list` and `reissue`, the route checked once per run). `Add`, and
+  so `NewSeat`, lists first; with a lost seat it asks S31's question at a terminal (`flow.Here`
+  crumbs, or the launch's) or refuses 78 headless in S33's words. Decision: a list that fails or
+  is not this checkout's stops the add before any issue. Review item (2) done: a failure holding
+  a bundle says S28's words. Item (3) stays open with Task 2.5's (R90's detector).
+- [x] ✅ **Task 3.3**: the reissue run: `member serve`'s `reissue` over the route, placed; the old
   pool record, if any, quarantined by `Place` as today.
+  Done with Task 3.2: "Recover" reissues the chosen handle and places it; an answer for another
+  handle, a refusal or a failed placement is 1, the last in S28's words.
 
 ### Phase 4: fit, docs, retirement
 
-- [ ] ⬜ **Task 4.1**: the R90 picker's "add a seat" and "recover" rows call this path (with Plan
+- [ ] 🚫 **Task 4.1**: the R90 picker's "add a seat" and "recover" rows call this path (with Plan
   00265 Task 4.2).
-- [ ] ⬜ **Task 4.2**: docs: `docs/agent-bus-cross-network.md` "A member on another machine" names the
+  **Blocked:** Plan 00265 Task 4.2 (the R90 picker and its detector) is not built; the picker's rows
+  call `Adder.Add`/`Adder.NewSeat` once it is. Review item (3) (Task 2.5) waits on the same.
+- [x] ✅ **Task 4.2**: docs: `docs/agent-bus-cross-network.md` "A member on another machine" names the
   verb first, replaces the password-sudo pipe with `member serve` and gives D1's sudoers rule as the
   serving host's to declare; `served_by` beside the `teamchat_teams` example; `docs/agent-bus.md`'s
   seats section; the `ccy-teams` usage text.
-- [ ] ⬜ **Task 4.3**: a row on #416 for this verb; R91's add half pointed at this plan in the Plan
+  Done: the docs' pipes are gone (a seat issued but not placed is recovered by the next add; the
+  code's own issued-not-placed message still prints a reissue pipe, review item 3); the rule's
+  `""` dropped (D1's correction); the docs
+  name that an older serving host without `member serve`'s `list` refuses every add over the route.
+  `TestDocsGiveTheSudoersRuleAndTheServeArgv` holds the docs to `SudoersRule` and the ssh argv
+  (red on the old docs, green on the new).
+- [x] ✅ **Task 4.3**: a row on #416 for this verb; R91's add half pointed at this plan in the Plan
   00265 register.
+  Done: R91's add half in the register; the #416 row "seat add from its own checkout" written once
+  Phases 2-3 reached F44 (built; acceptance on real machines is Task 4.4).
 - [ ] ⬜ **Task 4.4**: acceptance on the laptop against a real serving host whose IaC has declared
   D1's rule: a new seat of a remote team, and the live lost seat recovered; `acceptance.bash` in this
   folder, run through `meta-deploy.bash` on the machine it judges. Then the other repository's team
   is told to delete the two scripts.
-- [ ] ⬜ **Task 4.5**: `qa-reviewer` over the plan's full diff.
+  **Open (owner and host):** needs the serving host's IaC to declare the rule (checked there with
+  `sudo -n -l`), a laptop with the team declared `served_by`, and this branch deployed on both.
+- [ ] 🔄 **Task 4.5**: `qa-reviewer` over the plan's full diff.
+  A pass over the diff to Task 4.2: [261202-qa-review-phase4.md](subagent-reports/261202-qa-review-phase4.md),
+  every finding fixed (its disposition at the end). A last pass is due once Tasks 4.1 and 4.4 are done.
 
 ## Owner questions
 
@@ -261,14 +318,15 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
 
 ## Risks & Mitigations
 
-| Risk                                                        | Impact | Probability | Mitigation                                                                                           |
-| ----------------------------------------------------------- | ------ | ----------- | ---------------------------------------------------------------------------------------------------- |
-| A reissue signs out a seat another machine still uses       | H      | L           | Only handles in no pool here are offered; the words say what is signed out; the owner decides        |
-| Two adders race for one number                              | M      | M           | The serving host picks under its roster lock (D3); a lost race is a named outcome (Task 1.2)         |
-| The issued answer leaks into argv, a log or a pty           | H      | L           | Request on stdin, answer on stdout, no `ssh -t`, the tests of Task 2.4                               |
-| The NOPASSWD rule lets the owner's login do more than issue | H      | L           | Q1 decided: one fixed command, no arguments, no `*`; `member serve` refuses all but add/reissue/list |
-| The serving host's IaC has not declared the rule            | M      | M           | `sudo -n` fails at once; the verb names the rule and whose IaC adds it (Task 2.4)                    |
-| A remote team's route is not declared on a laptop           | L      | M           | Q2 decided: `served_by` in host_vars; `seats add` refuses naming the entry to add (D2)               |
+| Risk                                                        | Impact | Probability | Mitigation                                                                                            |
+| ----------------------------------------------------------- | ------ | ----------- | ----------------------------------------------------------------------------------------------------- |
+| A reissue signs out a seat another machine still uses       | H      | L           | Only handles in no pool here are offered; the words say what is signed out; the owner decides         |
+| Two adders race for one number                              | M      | M           | The serving host picks under its roster lock (D3); a lost race is a named outcome (Task 1.2)          |
+| The issued answer leaks into argv, a log or a pty           | H      | L           | Request on stdin, answer on stdout, no `ssh -t`, the tests of Task 2.4                                |
+| The NOPASSWD rule lets the owner's login do more than issue | H      | L           | Q1 decided: one fixed command, no arguments, no `*`; `member serve` refuses all but add/reissue/list  |
+| The serving host's IaC has not declared the rule            | M      | M           | `sudo -n` fails at once; the verb names the rule and whose IaC adds it (Task 2.4)                     |
+| A remote team's route is not declared on a laptop           | L      | M           | Q2 decided: `served_by` in host_vars; `seats add` refuses naming the entry to add (D2)                |
+| A running container's network policy lacks the team's bus   | M      | H           | Reported, unchecked: the add widens the policy (`ccy --connect`'s, to confirm) or refuses first (S40) |
 
 ## Delivery & Milestones
 
@@ -278,3 +336,35 @@ Both answered by the team coordinator, 26 Nov 11:07Z; reversible on the owner's 
 
 - Plan written.
 - Q1 and Q2 decided by the team coordinator; D1 and D2 revised to match.
+- Phase 1: [SPEC-seat-add.md](SPEC-seat-add.md) (`fe1f9161f`); `member add`'s state refusal typed
+  end to end (`apply.StateRefusal`, error class `state`, `seatadd.Refused` and its bounded retry).
+- Task 2.1: `member add --seat next [--avoid]` chosen under the team lock (`apply.nextFree`,
+  n2d-D15 kept by `pendingNext`); `seatadd` asks it and checks the answer's handle (S22), the
+  S25 retry retired; SPEC-n2d MO4, MO5, D15 and D21 amended.
+- Task 2.2: `served_by` read into `declare.Declaration.Served` (never `Teams`, so no install path
+  sees it); `system.Life.Where` answers `{Here}` or `{Route}` (`DeclaredServed`, the Declared seam
+  now returns `system.Entry`); the play's `tc_teams` drops served entries; the route is pinned by
+  the private-name guard. Decision: a served entry may be `state: absent` (removed, refused as
+  R59's absent case).
+- Task 2.3: `teamchat-admin member serve` (`admin/memberserve.go`): no arguments, one strict
+  request of at most 4 KiB on stdin, `add` and `reissue` run `memberVerb` in process with a
+  password and the prefix's type as the kind; `list` is in the schema and fails 1 until Task 3.1
+  builds `member list`. Decision: an empty `avoid` list sends no `--avoid`.
+- Task 2.4 (`9e45f1de1`): `SSHIssuer` (route check, rule probe, `member serve` with the request on
+  stdin; stderr's last line only on a failure) and `SudoersRule`, held to the argv.
+- Task 2.5 (`0bf25c46f`): `Adder.Where` routes the issue (here, route, or S11's refusal).
+- Task 2.6 (`f1586474f`): `NewSeat` asks "Fetch a seat" or "Cancel" at a terminal, refuses 78
+  headless; `system.Resolve` takes a `served_by` team as teamchat (CCY 3.124.201).
+- Phase 2 review ([subagent-reports/261202-qa-review-phase2.md](subagent-reports/261202-qa-review-phase2.md)):
+  nothing blocking. Open for later tasks: (1) whether sudo matches D1's `""` form after literal
+  arguments, checked with `sudo -l` on a real serving host before Task 4.2 copies the line and in
+  Task 4.4's acceptance; (2) a status refresh failing after an issue reports "nothing was issued"
+  over a bundle (both issuers), which belongs with S28 in Task 3.2; (3) the issued-not-placed text
+  names a local reissue for a route team, replaced in Task 3.2; (4) the play skips a malformed
+  served entry instead of refusing it, for Task 4.1 or a fix of Task 2.2.
+- Task 3.1: `teamchat-admin member list` (`admin/memberlist.go`), read from the roster file;
+  `member serve`'s `list` runs it, carry-gated. Open: decision 3.1-a (`last_login_ms` is null).
+- Task 3.2, first part: S30's classification (`seatadd.enrolledListed`, `seatadd.lostHere`) over
+  every checkout's pool on this machine.
+- Tasks 3.2 and 3.3: the list, S31's question, S33's headless refusal and the reissue run in
+  `Adder.Add` (`seatadd/lost.go`); review item (2) done, (3) open with Task 2.5's.

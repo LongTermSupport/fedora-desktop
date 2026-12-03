@@ -211,8 +211,9 @@ func Wire(h *host.Host) *App {
 	membershipInit := membership.New(h)
 	sys := newSystem(h)
 	adder := &seatadd.Adder{
-		Getenv: h.Getenv, Status: system.StatusRecord, Life: teamLife(h), Origin: h.Git.RemoteURL, Site: seatadd.HostVarsSite(h.HostVars),
+		Getenv: h.Getenv, Where: teamWhere(h), HostVars: h.HostVars, SSH: h.Runner, Origin: h.Git.RemoteURL, Site: seatadd.HostVarsSite(h.HostVars),
 		Issuer: seatadd.SudoIssuer{Sudo: h.Sudo}, Place: placeissued.Place,
+		Interactive: func() bool { return h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) }, Pick: kit.Choose,
 	}
 	chosen.Teamchat = &chooser.Teamchat{
 		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams,
@@ -526,13 +527,33 @@ func newSystem(h *host.Host) *system.Cmd {
 		Status:   system.StatusRecord,
 		Sessions: teamchatlaunch.RegistrySessions{Open: h.Registry},
 		Life:     teamLife(h),
+		Served:   teamServed(h),
+	}
+}
+
+// teamServed is whether the host_vars declare a team served_by another machine, so a launch
+// naming it is a teamchat launch (Plan 00269 S38) and never v1's create wizard.
+func teamServed(h *host.Host) func(paths.TeamID) (bool, error) {
+	declared := seatadd.HostVarsTeams(h.HostVars)
+	return func(team paths.TeamID) (bool, error) {
+		entry, err := declared(team)
+		return entry.Declared == system.DeclaredServed, err
 	}
 }
 
 // teamLife is every pool seat chooser's judgement of a team's lifecycle on this machine: its
 // status record, else what the host_vars' teamchat_teams declare (register R59).
 func teamLife(h *host.Host) func(paths.TeamID) error {
-	return system.Life{Status: system.StatusRecord, Declared: seatadd.HostVarsTeams(h.HostVars), HostVars: h.HostVars}.Check
+	return lifeOf(h).Check
+}
+
+// teamWhere is where a team is served, as seats add chooses its issuer (Plan 00269).
+func teamWhere(h *host.Host) func(paths.TeamID) (system.Where, error) {
+	return lifeOf(h).Where
+}
+
+func lifeOf(h *host.Host) system.Life {
+	return system.Life{Status: system.StatusRecord, Declared: seatadd.HostVarsTeams(h.HostVars), HostVars: h.HostVars}
 }
 
 // newLaunch is the launcher's verbs over h: membership-init for agent-bus, and for teamchat the

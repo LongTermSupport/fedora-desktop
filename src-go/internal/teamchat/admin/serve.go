@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/apply"
@@ -67,6 +68,13 @@ var argKeys = map[string][]string{
 	apply.OpHumanDevices:  {keyTeamFile, keyName},
 }
 
+// optionalArgKeys are the args an op takes beside argKeys' only when given: an add of the next
+// seat may name the seat parts it avoids (SPEC-seat-add S20).
+var optionalArgKeys = map[string][]string{apply.OpMemberAdd: {keyAvoid}}
+
+// seatNext is the seat of an add whose number the child chooses (SPEC-seat-add S20).
+const seatNext = "next"
+
 // The args' keys; each flag of a member verb is the key of the same name (--human-text is
 // human_text).
 const (
@@ -74,6 +82,7 @@ const (
 	keyHandle     = "handle"
 	keyPrefix     = "prefix"
 	keySeat       = "seat"
+	keyAvoid      = "avoid"
 	keyKind       = "kind"
 	keyHumanText  = "human_text"
 	keyCredential = "credential"
@@ -87,7 +96,7 @@ func Serve(ctx context.Context, open Opener, req Request) Answer {
 	if !served {
 		return failure(ClassFailed, "op "+req.Op+" is not served by this build")
 	}
-	args, err := exactKeys(req.Args, want...)
+	args, err := keys(req.Args, want, optionalArgKeys[req.Op]...)
 	if err != nil {
 		return failure(ClassFailed, "op "+req.Op+" args: "+err.Error())
 	}
@@ -154,6 +163,9 @@ func failure(class ErrorClass, message string) Answer {
 func answerOf(res apply.Result, err error) Answer {
 	if err != nil {
 		a := failure(errorClass(err), err.Error())
+		if s, ok := errors.AsType[*apply.StateRefusal](err); ok && a.Error.Class == ClassState {
+			a.Error.Handle, a.Error.State = s.Handle, s.State
+		}
 		a.Changed = res.Changed
 		return a
 	}
@@ -168,6 +180,9 @@ func answerOf(res apply.Result, err error) Answer {
 func errorClass(err error) ErrorClass {
 	if errors.Is(err, apply.ErrRetired) {
 		return ClassRetired
+	}
+	if s, ok := errors.AsType[*apply.StateRefusal](err); ok && s != nil {
+		return ClassState
 	}
 	code := ExitCodeOf(err)
 	if code == ExitRefused {
@@ -213,13 +228,37 @@ func memberRequest(op string, args map[string]proto.Value) (apply.MemberRequest,
 		mr.HumanText = v.Kind() == proto.KindBool && v.Bool()
 	}
 	if v, given := args[keySeat]; given {
-		if v.Kind() != proto.KindInt || !paths.ValidLXCSeat(int(v.Int())) {
-			errs = append(errs, fmt.Errorf("seat is not a number from 1 to %d", paths.MaxLXCSeat))
-		} else {
+		switch {
+		case v.Kind() == proto.KindString && v.Str() == seatNext:
+			mr.Next = true
+		case v.Kind() != proto.KindInt || !paths.ValidLXCSeat(int(v.Int())):
+			errs = append(errs, fmt.Errorf("seat is not a number from 1 to %d or %s", paths.MaxLXCSeat, seatNext))
+		default:
 			mr.Seat = int(v.Int())
 		}
 	}
+	if v, given := args[keyAvoid]; given {
+		avoid, err := avoidList(v)
+		errs = append(errs, err)
+		mr.Avoid = avoid
+	}
 	return mr, errors.Join(errs...)
+}
+
+// avoidList is an add's avoid: an array of at most apply.MaxAvoid distinct seat parts
+// (SPEC-seat-add S15).
+func avoidList(v proto.Value) ([]string, error) {
+	if v.Kind() != proto.KindArray || len(v.Items()) > apply.MaxAvoid {
+		return nil, fmt.Errorf("avoid is not an array of at most %d seat parts", apply.MaxAvoid)
+	}
+	var out []string
+	for _, item := range v.Items() {
+		if item.Kind() != proto.KindString || !proto.ValidSeat(item.Str()) || slices.Contains(out, item.Str()) {
+			return nil, errors.New("avoid holds a value that is no seat part, or one twice")
+		}
+		out = append(out, item.Str())
+	}
+	return out, nil
 }
 
 func serveTeamApply(ctx context.Context, open Opener, id paths.TeamID, args map[string]proto.Value) Answer {

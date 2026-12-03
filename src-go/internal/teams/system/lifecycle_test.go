@@ -12,9 +12,43 @@ import (
 // lifeOf is a Life over a status record found or not and the host_vars' word on the team.
 func lifeOf(found bool, declared Declared) Life {
 	return Life{
-		Status:   func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, found, nil },
-		Declared: func(paths.TeamID) (Declared, error) { return declared, nil },
+		Status: func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, found, nil },
+		Declared: func(paths.TeamID) (Entry, error) {
+			if declared == DeclaredServed {
+				return Entry{Declared: declared, Route: "serving-host"}, nil
+			}
+			return Entry{Declared: declared}, nil
+		},
 		HostVars: "/checkout/environment/localhost/host_vars/localhost.yml",
+	}
+}
+
+// Plan 00269 D2, SPEC-seat-add S10: the fifth answer. A team with no status record here whose
+// entry declares served_by is served on another machine by that route: its seats can be taken,
+// and Where answers the route. A status record wins: the team is installed here.
+func TestLifeAnswersWhereATeamIsServed(t *testing.T) {
+	team := mustTeam(t, "far")
+	for name, c := range map[string]struct {
+		life Life
+		want Where
+	}{
+		"installed here":           {life: lifeOf(true, NotDeclared), want: Where{Here: true}},
+		"installed, declared away": {life: lifeOf(true, DeclaredServed), want: Where{Here: true}},
+		"served by a route":        {life: lifeOf(false, DeclaredServed), want: Where{Route: "serving-host"}},
+		"undeclared, no record":    {life: lifeOf(false, NotDeclared), want: Where{}},
+	} {
+		got, err := c.life.Where(team)
+		if err != nil || got != c.want {
+			t.Errorf("%s: %+v %v, want %+v", name, got, err, c.want)
+		}
+		if err := c.life.Check(team); err != nil {
+			t.Errorf("%s: Check refused: %v", name, err)
+		}
+	}
+	for name, l := range map[string]Life{"removed": lifeOf(false, DeclaredAbsent), "not installed": lifeOf(false, DeclaredPresent)} {
+		if _, err := l.Where(team); !errors.Is(err, ErrTeamGone) {
+			t.Errorf("%s: Where answered %v, want ErrTeamGone", name, err)
+		}
 	}
 }
 
@@ -63,7 +97,7 @@ func TestLifeFailsWhenASourceCannotBeRead(t *testing.T) {
 	noStatus := lifeOf(false, NotDeclared)
 	noStatus.Status = func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, false, broken }
 	noDecl := lifeOf(false, NotDeclared)
-	noDecl.Declared = func(paths.TeamID) (Declared, error) { return NotDeclared, broken }
+	noDecl.Declared = func(paths.TeamID) (Entry, error) { return Entry{}, broken }
 	unwired := Life{}
 	for name, l := range map[string]Life{"status": noStatus, "declaration": noDecl, "unwired": unwired} {
 		err := l.Check(team)

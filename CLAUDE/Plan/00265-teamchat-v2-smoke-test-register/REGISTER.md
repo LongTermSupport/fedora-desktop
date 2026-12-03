@@ -1859,4 +1859,8 @@ before the move to v2. Filled in as causes are found.
   - Or `cc` offers to fetch the seat from the machine that serves the team, in words, with no
     number, asking for the owner's password once.
   - To design with R90 (PLAN Task 4.2).
+  - The add half is Plan 00269: a team the laptop's host_vars declare `served_by` is taken as a
+    teamchat team, and `cc` with no seat of it asks "Fetch a seat" in words, then issues on the
+    serving host over the owner's ssh (one fixed command under a NOPASSWD rule there, no password
+    asked) and places it here. The carry-over half stays open here.
 - **Severity:** high. **Issue:** TBF. **State:** open.

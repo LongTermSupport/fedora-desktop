@@ -50,7 +50,11 @@ const (
 	keyLXCMembers, keyAddress, keyVersion      = "lxc_members", "address", "v"
 	keyColour, keyCarriedFrom                  = "colour", "carried_from"
 	keyConnectionsPerSource                    = "connections_per_source"
+	keyServedBy                                = "served_by"
 )
+
+// maxRoute is the longest served_by (SPEC-seat-add S9).
+const maxRoute = 64
 
 // HostVarSite is the machine's site, the host_vars key beside paths' HostVar names (paths is
 // another slice's file; the name moves there with them).
@@ -63,8 +67,12 @@ type Declaration struct {
 	// Site is teamchat_site, empty when undeclared (a handle is then made with the default,
 	// local): the one site of a machine's members, which an LXC entry that names none takes.
 	// It is the only source of a handle's site besides an entry's own (SPEC-cross-network X25).
-	Site    string
-	Teams   []Team
+	Site string
+	// Teams are the teams this machine installs (or removes): never one served elsewhere.
+	Teams []Team
+	// Served are the teams declared served on another machine (served_by, Plan 00269 D2): this
+	// machine installs nothing for them, and no LXC or Element entry may name one.
+	Served  []ServedTeam
 	LXC     []LXCMember
 	Element []ElementTeam
 }
@@ -100,6 +108,15 @@ type Team struct {
 	// none. Only its presence has effect: a first `team apply` of a marked team is refused until
 	// `team import` has placed it (SPEC-carry SG6).
 	CarriedFrom string
+}
+
+// ServedTeam is a teamchat_teams entry with served_by: a team whose homeserver runs on another
+// machine, reached over Route, an entry of the owner's ssh configuration (SPEC-seat-add S9). Its
+// State absent says it was removed.
+type ServedTeam struct {
+	ID    paths.TeamID
+	State State
+	Route string
 }
 
 // LXCMember is one teamchat_lxc_members entry.
@@ -162,7 +179,7 @@ func FromValue(v proto.Value) (Declaration, error) {
 			return Declaration{}, err
 		}
 	}
-	if d.Teams, err = readTeams(f, paths.HostVarTeams, d.Address); err != nil {
+	if d.Teams, d.Served, err = readTeams(f, paths.HostVarTeams, d.Address); err != nil {
 		return Declaration{}, err
 	}
 	if d.LXC, err = readLXC(f, paths.HostVarLXCMembers, d.presentTeams()); err != nil {
@@ -197,31 +214,84 @@ func (f fields) optList(k string) ([]node, error) {
 	return f.at(k).list()
 }
 
-func readTeams(f fields, key, address string) ([]Team, error) {
+// readTeams reads the team entries: those installed here, and those served elsewhere.
+func readTeams(f fields, key, address string) ([]Team, []ServedTeam, error) {
 	items, err := f.optList(key)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make([]Team, 0, len(items))
+	var served []ServedTeam
 	ids, ports := map[string]bool{}, map[int]bool{}
 	for _, item := range items {
+		if _, elsewhere := item.v.Get(keyServedBy); elsewhere && item.v.Kind() == proto.KindObject {
+			s, err := readServed(item)
+			if err != nil {
+				return nil, nil, err
+			}
+			if ids[s.ID.String()] {
+				return nil, nil, item.key(keyTeam).fail("is declared twice")
+			}
+			ids[s.ID.String()] = true
+			served = append(served, s)
+			continue
+		}
 		t, err := readTeam(item, address)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if ids[t.ID.String()] {
-			return nil, item.key(keyTeam).fail("is declared twice")
+			return nil, nil, item.key(keyTeam).fail("is declared twice")
 		}
 		ids[t.ID.String()] = true
 		if t.Port != 0 {
 			if ports[t.Port] {
-				return nil, item.key(keyPort).fail("is another team's port")
+				return nil, nil, item.key(keyPort).fail("is another team's port")
 			}
 			ports[t.Port] = true
 		}
 		out = append(out, t)
 	}
-	return out, nil
+	return out, served, nil
+}
+
+// readServed reads an entry with served_by: team, state and the route, nothing else, since this
+// machine installs nothing for it (SPEC-seat-add S9).
+func readServed(n node) (ServedTeam, error) {
+	for _, m := range n.v.Members() {
+		if m.Key != keyTeam && m.Key != keyState && m.Key != keyServedBy {
+			return ServedTeam{}, n.key(m.Key).fail("is an install field, which a team served elsewhere (served_by) does not take")
+		}
+	}
+	f, err := n.object([]string{keyTeam, keyState, keyServedBy})
+	if err != nil {
+		return ServedTeam{}, err
+	}
+	var s ServedTeam
+	if s.ID, err = teamID(f.at(keyTeam)); err != nil {
+		return ServedTeam{}, err
+	}
+	if s.State, err = state(f.at(keyState)); err != nil {
+		return ServedTeam{}, err
+	}
+	if s.Route, err = f.at(keyServedBy).checked(ValidRoute, "is not an ssh host alias: 1-64 of [A-Za-z0-9._-], not starting with -"); err != nil {
+		return ServedTeam{}, err
+	}
+	return s, nil
+}
+
+// ValidRoute is a served_by value: one ssh host alias token that ssh can never read as an option.
+func ValidRoute(s string) bool {
+	if s == "" || len(s) > maxRoute || s[0] == '-' {
+		return false
+	}
+	for _, r := range s {
+		ok := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-'
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 var teamOptional = []string{

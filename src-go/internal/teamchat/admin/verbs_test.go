@@ -33,6 +33,14 @@ type doc struct {
 		Kind   string `json:"kind"`
 		Secret string `json:"secret"`
 	} `json:"bundle"`
+	Error *docError `json:"error"`
+}
+
+// docError is the error object of a failed verb's document (SPEC-seat-add S24).
+type docError struct {
+	Class  string  `json:"class"`
+	Handle *string `json:"handle"`
+	State  *string `json:"state"`
 }
 
 func decodeDoc(t *testing.T, out outcome) doc {
@@ -443,6 +451,68 @@ func TestVerbRefusals(t *testing.T) {
 	}
 }
 
+// SPEC-seat-add S24 (Plan 00269 Task 1.2): a refusal by the handle's state is 70 with the
+// document's error object naming the class, the handle and the state, so a caller tells a seat
+// taken from any other refusal without reading the words; another refusal names its class only.
+func TestAStateRefusalIsInTheDocument(t *testing.T) {
+	w := newWorld(t)
+	w.applied(t)
+	w.ok(t, "", addArgs("3", "password")...)
+	out := w.verb("", addArgs("3", "password")...)
+	d := decodeDoc(t, out)
+	if out.code != ExitRefused || d.Error == nil || d.Error.Class != string(ClassState) ||
+		d.Error.Handle == nil || *d.Error.Handle != sampleHandle || d.Error.State == nil || *d.Error.State != apply.MemberEnrolled {
+		t.Fatalf("a seat taken: exit %d, document %s", out.code, out.stdout)
+	}
+	if strings.Contains(out.stdout, "is taken") {
+		t.Errorf("the document carries the words: %s", out.stdout)
+	}
+	out = w.verb("", "member", "reissue", "--team", "alpha", "--handle", "myrepo.9+desk.podman", "--credential", "password")
+	if d = decodeDoc(t, out); out.code != ExitRefused || d.Error == nil || d.Error.Class != string(ClassState) || d.Error.State == nil || *d.Error.State != "" {
+		t.Fatalf("a reissue of no member: exit %d, document %s", out.code, out.stdout)
+	}
+	out = w.verb("", "member", "add", "--team", "alpha", "--prefix", prefix, "--seat", "4", "--kind", "host", "--human-text", "true", "--credential", "password")
+	if d = decodeDoc(t, out); out.code != ExitRefused || d.Error == nil || d.Error.Class != string(ClassRefused) || d.Error.Handle != nil || d.Error.State != nil {
+		t.Fatalf("a refused kind: exit %d, document %s", out.code, out.stdout)
+	}
+}
+
+// SPEC-seat-add S20 (Plan 00269 Task 2.1): `member add --seat next [--avoid <parts>]` lets the
+// serving side choose the lowest free number under its team lock, and the document answers the
+// handle chosen, with its bundle.
+func TestMemberAddOfTheNextSeat(t *testing.T) {
+	w := newWorld(t)
+	w.applied(t)
+	w.ok(t, "", addArgs("1", "password")...)
+	d := decodeDoc(t, w.ok(t, "", append(addArgs("next", "password"), "--avoid", "2,3")...))
+	if d.Handle != "myrepo.4+desk.podman" || d.Bundle == nil || d.Bundle.Handle != d.Handle || !w.signsIn(t, d.Handle, d.Bundle.Secret) {
+		t.Fatalf("next avoiding 2 and 3: %+v, want seat 4 issued", d)
+	}
+	if d = decodeDoc(t, w.ok(t, "", addArgs("next", "password")...)); d.Handle != "myrepo.2+desk.podman" {
+		t.Fatalf("next with nothing avoided answered %q, want seat 2", d.Handle)
+	}
+}
+
+// SPEC-seat-add S20: root checks the child's answer to a next against the request: a handle
+// under the prefix, numbered, whose seat part the request avoided is a lie and no bundle is made.
+func TestAskedHoldsANextToItsAvoid(t *testing.T) {
+	args := []proto.Member{
+		proto.M(keyPrefix, proto.Str(prefix)), proto.M(keySeat, proto.Str(seatNext)), proto.M(keyAvoid, proto.Arr(proto.Str("2"))),
+		proto.M(keyKind, proto.Str("podman")), proto.M(keyHumanText, proto.Bool(true)), proto.M(keyCredential, proto.Str("password")),
+	}
+	answer := func(h string) Answer {
+		return Answer{OK: true, Handle: h, Credential: &apply.Credential{Kind: "password", Secret: "s"}, MainRoom: "!m"}
+	}
+	if err := asked(apply.OpMemberAdd, args, answer(sampleHandle)); err != nil {
+		t.Fatalf("seat 3 for a next avoiding 2: %v", err)
+	}
+	for _, h := range []string{"myrepo.2+desk.podman", "other.3+desk.podman", "myrepo.named+desk.podman"} {
+		if err := asked(apply.OpMemberAdd, args, answer(h)); err == nil {
+			t.Errorf("%s for a next avoiding 2 was taken", h)
+		}
+	}
+}
+
 func TestVerbBusy(t *testing.T) {
 	w := newWorld(t)
 	w.applied(t)
@@ -476,7 +546,11 @@ func TestVerbFlagsAreStrict(t *testing.T) {
 		"seat zero":           addArgs("0", "password"),
 		"seat past the bound": addArgs(strconv.Itoa(paths.MaxLXCSeat+1), "password"),
 		"seat word":           addArgs("three", "password"),
-		"seat next":           addArgs("next", "password"),
+		"avoid with a number": append(addArgs("3", "password"), "--avoid", "1"),
+		"avoid not a part":    append(addArgs("next", "password"), "--avoid", "1,a b"),
+		"avoid empty part":    append(addArgs("next", "password"), "--avoid", "1,,2"),
+		"avoid twice":         append(addArgs("next", "password"), "--avoid", "1,1"),
+		"avoid on park":       {"member", "park", "--team", "alpha", "--handle", sampleHandle, "--avoid", "1"},
 		"credential":          addArgs("3", "key"),
 		"human text":          {"member", "set", "--team", "alpha", "--handle", sampleHandle, "--human-text", "yes"},
 		"flag value a flag":   {"member", "park", "--team", "--handle", sampleHandle},

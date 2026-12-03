@@ -338,22 +338,32 @@ Usage:
                                    whose transcript must be in this checkout
   ccy-teams seats add <team> [--host] [--human-text]
                                    issue and place one teamchat seat for the working
-                                   directory's checkout, on the machine that runs the team's
-                                   homeserver. Its handle is derived, never typed:
+                                   directory's checkout. A team served here is issued
+                                   here; one the host_vars declare served_by is issued on
+                                   that ssh route with sudo -n of teamchat-admin member
+                                   serve (no password; the serving host's own IaC declares
+                                   its NOPASSWD rule). Its handle is derived, never typed:
                                    <repo>.<N>+<site>.podman (.host with --host, a cc seat),
                                    repo from the checkout's origin (else its directory name),
                                    site the host_vars' teamchat_site (else local), N the
                                    lowest number free in this checkout and on the roster.
                                    The seat takes no human text unless --human-text is
-                                   given (a worker's default). sudo asks your password once
-                                   for teamchat-admin member add; its answer goes straight
-                                   into the seat pool and is never shown. Prints <N>@<team>
-                                   to launch with ccy --teams (cc --teams with --host). A
-                                   bare ccy --teams <team> (cc --teams <team>) with no free
-                                   seat of its kind runs this add and launches the seat.
-                                   Refused: a team with no status record here, whose homeserver is elsewhere (78,
-                                   naming the place-issued pipe); a failed issue or placement
-                                   (1; a seat issued but not placed names its reissue pipe)
+                                   given (a worker's default). Served here, sudo asks your
+                                   password once for teamchat-admin's member verbs; either way
+                                   the answer goes straight into the seat pool and is never
+                                   shown. Prints <N>@<team> to launch with ccy --teams (cc
+                                   --teams with --host). A bare ccy --teams <team> (cc
+                                   --teams <team>) with no free seat of its kind runs this
+                                   add (asking first for a team served elsewhere) and
+                                   launches the seat. A seat of this checkout enrolled on
+                                   the team but held by no checkout on this machine is
+                                   offered for recovery (a new credential, its history
+                                   kept) before a new seat; headless that choice is refused
+                                   (78). Refused: a team removed, undeclared with no status
+                                   record here, or declared but not installed (78); a
+                                   serving host with no NOPASSWD rule (78, naming it); a
+                                   failed issue or placement (1; a new seat issued but not
+                                   placed names its reissue pipe)
   ccy-teams seats model            print the models teamchat seats start on, one a line:
                                    "<team> team <model>", then "<team> <handle> <model>"
   ccy-teams seats model <team> <model>|--clear

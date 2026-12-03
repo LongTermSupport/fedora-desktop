@@ -52,6 +52,9 @@ type Sources struct {
 	Status    func(paths.TeamID) (status.Record, bool, error)
 	PoolHolds func(paths.TeamID) (bool, error)
 	Declared  func(context.Context) ([]string, error)
+	// Served is whether the host_vars declare the team served_by another machine (Plan 00269
+	// D2); nil reads no host_vars, as for a session already launched.
+	Served func(paths.TeamID) (bool, error)
 }
 
 // Resolve decides each given team's system and refuses a launch on both.
@@ -96,6 +99,16 @@ func v2Why(given string, id paths.TeamID, src Sources) (string, error) {
 	}
 	if holds {
 		return "pool seat in this checkout", nil
+	}
+	if src.Served == nil {
+		return "", nil
+	}
+	served, err := src.Served(id)
+	if err != nil {
+		return "", fmt.Errorf("whether the host_vars declare team %s served by another machine: %w", given, err)
+	}
+	if served {
+		return "declared served_by another machine", nil
 	}
 	return "", nil
 }
