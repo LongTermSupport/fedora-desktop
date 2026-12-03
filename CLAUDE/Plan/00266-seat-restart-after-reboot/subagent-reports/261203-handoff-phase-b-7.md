@@ -14,9 +14,17 @@ merge F44 again then). The branch is at ccy 3.124.496, container 2.84.493. The n
   (`project_seat_number_text`, `project_homeabbrev`; `term.HomeWord`). Findings 4 and 6 left
   (see the journal). PLAN.md records the stat-error decision (b).
 
+- `2e8cecde5`: origin/F44 3d19f00d0 merged (Plan 00269's 3.124.492 landed there; both changelog
+  entries kept, F44's marked). The project rules (`TestAllIsValid` still 83) and vet over the
+  changed packages pass after the merge.
+
+- CI on 4673b4f17 (before these): every job green but `QA (diff, go)`, whose only findings were
+  the two project rules fixed in 5c0ef1c29; the askpass suite fix is proven.
+
 ## Left, in order
 
-- CI green on the pushed tip, then the sha to the coordinator.
+- CI on the pushed tip (this handoff's commit): watch it (at most once a minute); green means
+  send the coordinator the sha at once.
 - Task B.8, test first: a recent-seats command (`ccy-teams seats recent` fits beside
   `seats conversation` in `internal/teams/app.go`'s `subSeats` dispatch) that lists this
   checkout's pool seats of both kinds that last ran here, newest first, in words
