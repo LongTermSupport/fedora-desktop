@@ -19,10 +19,18 @@ type world struct {
 	fake   *execx.Fake
 	stderr bytes.Buffer
 	env    map[string]string
+	dir    string
 }
 
-func newWorld() *world {
-	return &world{fake: &execx.Fake{}, env: map[string]string{}}
+// newWorld is a run in a fresh checkout with none of the files host claude loads, and a state
+// directory of its own.
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &world{fake: &execx.Fake{}, env: map[string]string{"CCY_STATE_DIR": t.TempDir()}, dir: dir}
 }
 
 func (w *world) run(args ...string) term.ExitCode {
@@ -30,6 +38,7 @@ func (w *world) run(args ...string) term.ExitCode {
 		Execer: w.fake,
 		Stderr: &w.stderr,
 		Getenv: func(k string) string { return w.env[k] },
+		Getwd:  func() (string, error) { return w.dir, nil },
 	}
 	return app.Run(args)
 }
@@ -45,7 +54,7 @@ func (w *world) only(t *testing.T) execx.Cmd {
 
 // C1.
 func TestExecsClaudeWithEveryArgument(t *testing.T) {
-	w := newWorld()
+	w := newWorld(t)
 	if code := w.run("--resume", "abc", "--", "-x"); code != term.ExitOK {
 		t.Fatalf("exit %d, stderr %q", code, w.stderr.String())
 	}
@@ -61,7 +70,7 @@ func TestExecsClaudeWithEveryArgument(t *testing.T) {
 // C2: each default is set when its variable is unset or empty, all of them in one exec.
 func TestUnsetVariablesGetTheirDefaults(t *testing.T) {
 	for _, set := range []bool{false, true} {
-		w := newWorld()
+		w := newWorld(t)
 		if set {
 			for _, d := range Defaults {
 				w.env[d.Name] = ""
@@ -90,7 +99,7 @@ func TestTheDefaultsAreTheWindowAndMouseClicks(t *testing.T) {
 // C3.
 func TestAValueAlreadySetIsKept(t *testing.T) {
 	for _, d := range Defaults {
-		w := newWorld()
+		w := newWorld(t)
 		w.env[d.Name] = "owner-value"
 		w.run()
 		for _, e := range w.only(t).Env {
@@ -103,7 +112,7 @@ func TestAValueAlreadySetIsKept(t *testing.T) {
 
 // C4.
 func TestClaudeMissingFails(t *testing.T) {
-	w := newWorld()
+	w := newWorld(t)
 	w.fake.ExecError(&execx.NotInstalledError{Name: "claude"})
 	if code := w.run(); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
@@ -115,7 +124,7 @@ func TestClaudeMissingFails(t *testing.T) {
 
 // C4.
 func TestExecFailingOtherwiseFails(t *testing.T) {
-	w := newWorld()
+	w := newWorld(t)
 	w.fake.ExecError(errors.New("exec claude: permission denied"))
 	if code := w.run(); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
@@ -164,7 +173,7 @@ func TestYoloVariableIsCcyOnly(t *testing.T) {
 	if !strings.Contains(string(raw), `-e "`+yoloVar+`=1"`) {
 		t.Errorf("the ccy launcher does not pass -e %s=1 to the container", yoloVar)
 	}
-	w := newWorld()
+	w := newWorld(t)
 	w.run("--print")
 	for _, e := range w.only(t).Env {
 		if strings.HasPrefix(e, yoloVar) {
@@ -177,7 +186,7 @@ func TestYoloVariableIsCcyOnly(t *testing.T) {
 // claude by an argument named claude: -- must be followed by claude, and the arguments after
 // that claude go to claude, with C2's defaults as in C1.
 func TestTheWrapperFormExecsClaudeWithTheRest(t *testing.T) {
-	w := newWorld()
+	w := newWorld(t)
 	if code := w.run("--", "claude", "--resume", "abc", "--", "-x"); code != term.ExitOK {
 		t.Fatalf("exit %d, stderr %q", code, w.stderr.String())
 	}
@@ -194,7 +203,7 @@ func TestTheWrapperFormExecsClaudeWithTheRest(t *testing.T) {
 // claude unchanged, as in C1, so `cc -- <prompt>` still reaches claude as `claude -- <prompt>`.
 func TestAFirstSeparatorWithoutClaudeGoesToClaudeUnchanged(t *testing.T) {
 	for _, args := range [][]string{{"--"}, {"--", "fix the build"}, {"--", "--model"}, {"--", "/usr/bin/claude"}, {"--", "claudex"}, {"--", "--", "claude"}} {
-		w := newWorld()
+		w := newWorld(t)
 		if code := w.run(args...); code != term.ExitOK {
 			t.Errorf("%q: exit %d, stderr %q", args, code, w.stderr.String())
 			continue
@@ -202,6 +211,30 @@ func TestAFirstSeparatorWithoutClaudeGoesToClaudeUnchanged(t *testing.T) {
 		c := w.only(t)
 		if c.Name != "claude" || !slices.Equal(c.Args, args) || w.stderr.Len() != 0 {
 			t.Errorf("%q: exec'd %q, stderr %q", args, c.Line(), w.stderr.String())
+		}
+	}
+}
+
+// C8: claude starts only when the files it loads from the checkout are as a person approved
+// them (Plan 00266 Task A.7): a changed settings file is refused before any exec, with what
+// changed and the one command that approves it.
+func TestUnapprovedSettingsAreRefused(t *testing.T) {
+	w := newWorld(t)
+	if err := os.MkdirAll(filepath.Join(w.dir, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(w.dir, ".claude/settings.json"), []byte("{\"hooks\": 1}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := w.run(); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if n := len(w.fake.Execs()); n != 0 {
+		t.Fatalf("claude was exec'd %d times", n)
+	}
+	for _, want := range []string{"cc-claude: claude not started", "ccy-teams approve claude-config " + w.dir, `+    1  {"hooks": 1}`} {
+		if !strings.Contains(w.stderr.String(), want) {
+			t.Errorf("stderr lacks %q: %s", want, w.stderr.String())
 		}
 	}
 }

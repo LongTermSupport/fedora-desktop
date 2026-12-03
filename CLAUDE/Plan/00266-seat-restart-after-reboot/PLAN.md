@@ -68,14 +68,24 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   command; a value flag before `--` is refused on replay. **Built:** `tmuxccy.commandWord`,
   `project_tmux_command_word` and `tmux-command-word-unescaped` (ccy 3.124.129;
   [PHASE-A-BUILT.md](PHASE-A-BUILT.md#security-review-findings-2-and-12)).
-- [ ] ⬜ **Task A.7** (#445, the owner's decision of 1 Dec: pin, #445's option 2; journal 2026-12-01): host `cc` starts as
+- [x] ✅ **Task A.7** (#445, the owner's decision of 1 Dec: pin, #445's option 2; journal 2026-12-01): host `cc` starts as
   normal unless the checkout's hook settings (`.claude/settings.json` and
   `.claude/settings.local.json`, which cc loads the same way, so #445's list widens to it), its MCP list (`.mcp.json`) or its `CLAUDE.md` files changed
   since last approved; then it refuses, shows the diff, and names the one host command that
   approves it. Unconditional: every checkout may be mounted in a ccy container (the owner:
   "any repo can be run from cc or ccy"), so nothing tries to detect a mount. Built on the
   checkoutpin store and approval screens. Git a person runs in a checkout stays #445's open
-  half.
+  half. **Built:** `checkoutpin.CheckClaudeConfig` (A1-A5: the six files and their `@` imports,
+  the approved content kept beside the digest for the diff), cc-claude's C8 (both cc launch
+  paths, so attended, `--teams` and restore), `ccy-teams approve claude-config`, rule
+  `project_claude_start_unpinned` ([GoProjectRules.md](../../GoProjectRules.md#project_claude_start_unpinned));
+  takes effect with the queued `play-claude-yolo.yml` run. **Open, for the owner** (same class,
+  not in the decision's list, so not decided here): the hook programs a setting names (this
+  repository's hooks run code in the checkout's `.claude/hooks-daemon/`), `.claude/rules/`,
+  `.claude/agents|commands|skills/` and CLAUDE.md files in subdirectories, which claude loads
+  later; the pingbus and teamchat status lines, which re-read the project's `statusLine`
+  command at every draw and run it; claude's own re-reading of a settings file changed while it
+  runs; and an absolute import naming the checkout through a link, which is not followed.
 - [x] ✅ **Review 5, owner question 1** (#471; the owner chose 1a): `project_git_unhardened`
   tells `rev-parse --git-dir` (a query) from git's own `--git-dir` (a repository choice), with
   red and green fixtures, and the prompt's git answers `--git-dir` and `--git-common-dir` from

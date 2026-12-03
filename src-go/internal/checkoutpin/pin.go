@@ -112,6 +112,8 @@ func (k Kind) File() string {
 		return LastLaunch
 	case KindDockerfile:
 		return Dockerfile
+	case KindClaude:
+		return "settings, MCP list and CLAUDE.md files host claude loads"
 	case KindCompose:
 	}
 	return "compose files"
@@ -176,8 +178,12 @@ type RefusalError struct {
 
 func (e *RefusalError) Error() string {
 	file := e.Checkout + "/" + e.Kind.File()
-	if e.Kind == KindCompose {
+	switch e.Kind {
+	case KindCompose:
 		file = "the compose files in " + e.Checkout
+	case KindClaude:
+		file = "the " + e.Kind.File() + " from " + e.Checkout
+	case KindMounts, KindLastLaunch, KindDockerfile:
 	}
 	return fmt.Sprintf("%s: %s, so it is not applied (a container session can write it). If the change is yours, approve it at a terminal: %s",
 		file, e.Why, ApproveVerb(e.Kind, e.Checkout))

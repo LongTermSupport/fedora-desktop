@@ -296,6 +296,10 @@ playbooks/imports/play-claude-code-consumer.yml
 # the teamchat member skill's line protocol, pings first, report duty and seat take-over pointer,
 # and `teamchat status` naming a bad bundle or a missing gh login; the play-teamchat.yml run queued
 # below copies the kit to the host and the LXC members.
+# Plan 00266 Task A.7 (issue #445, no image change): the same run rebuilds cc-claude and
+# ccy-teams, so host cc starts claude only when the checkout's hook settings, .mcp.json and
+# CLAUDE.md files are approved. After it, the first cc in each checkout that has them refuses
+# and names `ccy-teams approve claude-config <checkout>`, for the owner to run at a terminal.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC

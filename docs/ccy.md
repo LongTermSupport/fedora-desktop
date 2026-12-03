@@ -2178,6 +2178,18 @@ not write them, and its own save records them again. A file saved by a ccy older
 the next unattended launch. `ccy --disconnect` blanks a saved network only in a file ccy
 wrote; a file it did not write that names the network is removed instead.
 
+**Host `cc`: the files host claude loads.** Host `cc` starts claude on the host, which runs
+the hooks of the checkout's `.claude/settings.json` and `.claude/settings.local.json`, starts
+the MCP servers of its `.mcp.json` and reads its `CLAUDE.md`, `CLAUDE.local.md` and
+`.claude/CLAUDE.md` (with the files they import, `@path`). Any checkout may be mounted in a
+ccy container, which can write all of them, so claude starts only when they are the content a
+person approved, in every checkout. Otherwise `cc` (attended, a `--teams` seat or a restore
+alike) refuses before claude starts, prints what changed since the last approval (every line,
+the first time), and names `ccy-teams approve claude-config <checkout>`, which shows the same
+change and asks `[y/N]` at a terminal. A checkout with none of these files starts as before.
+Claude itself writes `.claude/settings.local.json` when you allow a permission for the
+project, so that is a change to approve before the next `cc` too.
+
 ### Per launch: `CCY_EXTRA_MOUNTS`
 
 For ad-hoc debugging of host state, export raw volume tokens for one launch:

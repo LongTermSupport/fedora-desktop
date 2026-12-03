@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.420 — container 2.84.402
+
+- Host `cc` starts claude only when the checkout's hook settings (`.claude/settings.json`,
+  `.claude/settings.local.json`), `.mcp.json` and CLAUDE.md files (with their `@` imports) are
+  the content a person approved (Plan 00266 Task A.7, issue #445). Otherwise it refuses before
+  claude starts, prints what changed since the approval, and names
+  `ccy-teams approve claude-config <checkout>`. A checkout with none of these files starts as
+  before. The image is unchanged.
+- Upgrading: the first `cc` in each checkout that has these files refuses until it is approved,
+  a `cc --teams` seat's restore after a reboot included.
+
 ## 3.124.402 — container 2.84.402
 
 - teamchat in the image fixes the review of 3.124.401: the part of a refused batch that was
