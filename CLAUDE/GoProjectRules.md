@@ -5062,9 +5062,10 @@ slice) `Chunk` and an `End`, so the v1 migration's own decoded page is judged to
 **Not flagged**: a test that the chunk holds events (it keeps or uses the page: the build's
 backward page kept when it held events); an `if` whose body does not end in a break or a
 return; a forward read's empty page, its head (the function names `Forward`); a condition on
-the end token alone. **Known limit**: an empty-page stop carried through a variable (a flag set
-from the test and read later) is not followed; the owner decides whether that is held by review
-(Plan 00265 R94).
+the end token alone. **Known limit, accepted by the owner (3 Dec)**: an empty-page stop carried
+through a variable (a flag set from the test and read later) is not followed; code review holds
+that shape (Plan 00265 R94). Review trigger: revisit the decision, and build an analyzer that
+follows the stop through variables, if a missed stop carried through a variable is ever found.
 
 **How to fix a violation.** End the read only on a missing `end` token (and on the read's own
 stop: a page bound, an event older than it wants); read on past an empty page from its `end`.
