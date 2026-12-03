@@ -12,6 +12,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix/fakehs"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
@@ -99,10 +100,11 @@ func TestReadReceiptsRefusesAtItsPageCap(t *testing.T) {
 	path := strings.TrimPrefix(w.ids.Reports, "!") + "/messages"
 	w.srv.Inject(fakehs.Fault{Method: http.MethodGet, Path: path, Status: http.StatusOK, Body: body, Times: maxHeardPages})
 	got, err := tm.ReadReceipts(t.Context(), 0)
-	if !errors.Is(err, errHeardPageCap) {
-		t.Fatalf("ReadReceipts at its page cap = %+v, %v; want errHeardPageCap", got, err)
+	refusal, ok := errors.AsType[*exits.Error](err)
+	if !ok || refusal.Code != exits.CodeUsage {
+		t.Fatalf("ReadReceipts at its page cap = %+v, %v; want a usage refusal", got, err)
 	}
-	for _, part := range []string{"10 pages of 100", "10 events read"} {
+	for _, part := range []string{"more than 10 events", "ask a human for an admin read"} {
 		if !strings.Contains(err.Error(), part) {
 			t.Errorf("the refusal %q does not say %q", err, part)
 		}

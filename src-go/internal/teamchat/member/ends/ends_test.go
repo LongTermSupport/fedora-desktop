@@ -299,6 +299,38 @@ func TestCloseAnAttemptedEnd(t *testing.T) {
 	}
 }
 
+// EN3 (R94): an attempted end whose goodbye cannot be looked for (main holds more since the run
+// started than the read's page cap) is re-sent by its recorded txn and said, never retried for
+// ever: the read's refusal must not keep the team from starting.
+func TestCloseAnAttemptedEndPastThePageCap(t *testing.T) {
+	w := newWorld(t)
+	f := newEnds(t, nil)
+	alpha := teamOf(t, teamID)
+	n := w.notices(t, worker, true)
+	n.busy = true
+	txn := "tc" + strings.Repeat("d", 32)
+	w.clock.set(5_000)
+	prev := state.StoreRun{
+		ID: runID(t, priorRun), StartedMS: 4_000,
+		Ended: &state.RunEnd{Notice: state.NoticeLeft, Reason: new("logout"), State: state.StateAttempted, Txn: &txn, AtMS: 4_500},
+	}
+	if err := f.e.Close(t.Context(), alpha, n, prev); err != nil {
+		t.Fatalf("Close past the page cap: %v", err)
+	}
+	if sent := w.sentTxns(); len(sent) != 1 || sent[0] != txn {
+		t.Fatalf("sent %v, want the recorded txn once", sent)
+	}
+	if said := f.log.String(); !strings.Contains(said, "page cap") {
+		t.Fatalf("the cap was not said: %q", said)
+	}
+	if err := f.e.Back(t.Context(), alpha, n, state.StoreRun{ID: runID(t, thisRun)}); err != nil {
+		t.Fatalf("Back past the page cap: %v", err)
+	}
+	if sent := w.sentTxns(); len(sent) != 1 {
+		t.Fatalf("Back past the page cap posted: %v", sent)
+	}
+}
+
 // EN3: a transient failure is the team's error, so it closes the run again later.
 func TestCloseTransient(t *testing.T) {
 	w := newWorld(t)

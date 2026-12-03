@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.459 — container 2.84.459
+
+- When main holds more since a member's previous run than the read's page cap, its take
+  re-sends an attempted goodbye by its recorded transaction and says so, rather than retrying
+  the take for ever; no `back` is posted then, said too; `sent` names the receipts read's page
+  cap with what to do, rather than an internal error (Plan 00265 R94 review).
+
 ## 3.124.458 — container 2.84.458
 
 - teamchat's read of the receipts to a member's sends, and its read of a member's latest

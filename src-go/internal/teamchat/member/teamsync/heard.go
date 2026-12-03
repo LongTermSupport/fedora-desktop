@@ -2,13 +2,12 @@ package teamsync
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
@@ -24,16 +23,16 @@ const maxHeardPages = 10
 // heardPage is one page of a read of the reports room.
 const heardPage = 100
 
-// errHeardPageCap is a read of the reports room that reached maxHeardPages with every event still
-// at or after the bound asked for: the rest of the receipts lie beyond the cap, so the read is
+// msgHeardFar is a read of the reports room that reached maxHeardPages with every event still at
+// or after the bound asked for: the rest of the receipts lie beyond the cap, so the read is
 // refused rather than answered in part.
-var errHeardPageCap = errors.New("the reports room's receipts read reached its page cap")
+const msgHeardFar exits.Template = "team {}'s reports room holds more than {} events since the oldest send asked about, past what one receipts read takes, so no receipt is read; ask about newer sends only, or ask a human for an admin read of the homeserver"
 
 // ReadReceipts is the receipts to this member posted in the reports room at or after sinceMS, by
 // the room's events' times, oldest first (Plan 00267 C5): each a member's teamchat.receipt that
 // decodes and names this member in its `to`; an empty page with an end token is read past. Each receipt's kit is noted for Kits. A reports
 // room not joined yet, or none in the verified roster, is an error, and so is a read that reaches
-// maxHeardPages before an event older than sinceMS (errHeardPageCap, Plan 00265 R94).
+// maxHeardPages before an event older than sinceMS (msgHeardFar, Plan 00265 R94).
 func (t *Team) ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, error) {
 	s, err := t.reportsSession()
 	if err != nil {
@@ -76,7 +75,7 @@ func (t *Team) ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, 
 		}
 		from = page.End
 	}
-	return nil, fmt.Errorf("%w of %d pages of %d events: %d events read, every one at or after %d ms", errHeardPageCap, maxHeardPages, heardPage, read, sinceMS)
+	return nil, exits.New(exits.CodeUsage, &t.cfg.Team, msgHeardFar, exits.Team(t.cfg.Team), exits.Count(int64(read)))
 }
 
 // heardOf is event v of the reports room as a receipt to this member: a member's receipt that

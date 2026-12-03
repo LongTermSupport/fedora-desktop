@@ -2246,8 +2246,9 @@ before the move to v2. Filled in as causes are found.
   (`paths.SeatStore(paths.StateHome(HOME, XDG_STATE_HOME))`). A host `cc --teams` session's
   tmux name is its `paths.SessionName` (`internal cc-run` refuses a launch without one), and
   its desired membership is `store.DesiredFile(name)`, in `store.Control(name)`: a session whose
-  desired file names seats is a team seat. `conversation.sessionSeats` already reads exactly
-  this for a session name (the issue 444 sync uses it), so the writer can reuse it. Where that
+  desired file names seats is a team seat. `conversation.sessionSeats` (unexported; it falls
+  back to the v1 membership report) already reads this for a session name (the issue 444 sync
+  uses it), so the writer can share it once it is exported. Where that
   seat's link watches: cc-run starts `teamchat run --kind host --desired store.Control(name)`,
   and the session's keeper already watches that directory with inotify (`keeper/seats.go`
   `onWatch`, which re-reads on an event naming `desired.json`). So the writer's file goes in the
@@ -2530,9 +2531,19 @@ before the move to v2. Filled in as causes are found.
   and posts nothing (SPEC-n2e NT2 amended: it used to post as if no goodbye were there). Tests
   `TestReadReceiptsRefusesAtItsPageCap`, `TestLatestOwnRefusesAtItsPageCap` and
   `TestThePageBound`, each red first (a quiet empty answer; a post). The receipts loop logs the
-  refusal once and reads again every 20 s, as for any failed read.
+  refusal once and reads again every 20 s, as for any failed read; its refusal is a usage
+  record naming the team, the events read and the next step, so `sent <id>` and `--all-open`
+  show it rather than an internal error. Cost: while a busy reports room holds more than 1000
+  events since the oldest open send, no receipt of any open send is read.
+  - The callers of `LatestOwn` (review, 3 Dec): the previous run's close (EN3) at the cap
+    re-sends an attempted end by its recorded txn and says so in `link.log`, rather than
+    failing the take for ever (SPEC-n3 EN3 and n3c-D19 amended); `back` at the cap posts none
+    and says so (it reads from 0, so a main room past 1000 events reaches it at every start).
+    Test `TestCloseAnAttemptedEndPastThePageCap`, red first (the take failed). The health tick
+    (`health/online.go`) still drops every `Outcome.Why` of the disconnected notice, the new
+    page-cap one among them, with no trace; left open, an owner call (it predates R94).
   - Sweep of the class (seven capped `/messages` loops in `internal/teamchat`): the history
-    window (`windowRead`) and the carry's `newestRaw` already refuse; `fill` reports the cap as a
+    window (`windowRead`), the carry's `newestRaw` and `traffic.readRoom` already refuse; `fill` reports the cap as a
     gap; `engine/sender.go` `newerThan` ends at `recoveryPages` with what it read, by design
     (n3d-D4: a tried send not found in the window is put again under a new token, a duplicate
     rather than a loss). That one is left as it is and is the owner's call.
