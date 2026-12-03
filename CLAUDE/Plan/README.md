@@ -34,6 +34,8 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
+- [00285-seat-levels-and-coordinator-failover](00285-seat-levels-and-coordinator-failover/) - Not Started (design written and reviewed; owner questions OQ1-OQ9 open; no code). A v2 team declares a standby coordinator that works as a worker while the primary is present and is made coordinator by the host when the primary's machine is away, then hands back; the first step toward seat levels (controller, a lead per site, workers). Addresses `lts-agentic-teamchat#18` (opened here as issue 419).
+
 - [00283-v2-team-wind-down-and-shutdown](00283-v2-team-wind-down-and-shutdown/) - In Progress (verbs and the per-machine compact built; D1-D3 decided by the coordinator, D4-D7 open for the owner). A coordinator winds down every seat of a v2 team on every machine (cancel crons, commit, push, journal, then a compact typed by code) and a separate shut-down verb ends them too. Addresses #291 and #290 (its team half; the machine-local half is built).
 
 - [00282-v1-agent-bus-removal](00282-v1-agent-bus-removal/) - In Progress (Task 0.1 and Port 1 built; owner decisions D1-D3 open). v1 (the agent bus) is removed from the tree and every host, executing Plan 00209 Task 6.5: prove no host runs it, move Element and Lightning to v2 names and put the v2 play in the main playbook, a removal play (purge gated by Plan 00178 Task 2.2), the ccy image without the v1 kit, then the v1 branches of `ccy-teams` rewritten and v1 deleted. The v1-to-v2 gap sweep and its review are the research; ports are listed in priority order and not tied to the deletion, drops each with a reason.
