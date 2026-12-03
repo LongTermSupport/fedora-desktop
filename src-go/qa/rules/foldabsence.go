@@ -72,7 +72,10 @@ func runErrorFoldedToAbsence(pass *analysis.Pass) {
 			if errVar == nil || fromBareLookPath(pass, assigns[errVar], ifs.Cond.Pos()) {
 				return true
 			}
-			if !claimsAbsence(pass, failed) || examinesErr(pass, failed, errVar) {
+			if !claimsAbsence(pass, failed) {
+				return true
+			}
+			if examinesErr(pass, failed, errVar) && !newFolder(pass, failed, errVar).foldsRemainder(failed.List) {
 				return true
 			}
 			pass.Reportf(ifs.Cond.Pos(), "error is read as absence: this branch says a thing is not there for every error of the call; tell absence from a failure (errors.Is(err, fs.ErrNotExist), fsx.Absent, the callee's sentinel) and say the failure with its cause (project_error_folded_to_absence)")
@@ -150,7 +153,7 @@ func fromBareLookPath(pass *analysis.Pass, list []errAssign, pos token.Pos) bool
 
 // claimsAbsence is whether body holds a string constant with an absence word, or an error value
 // named for absence.
-func claimsAbsence(pass *analysis.Pass, body *ast.BlockStmt) bool {
+func claimsAbsence(pass *analysis.Pass, body ast.Node) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if found {
@@ -194,16 +197,160 @@ func isAbsenceValue(pass *analysis.Pass, id *ast.Ident) bool {
 // errors.AsType, to os.IsNotExist and its kin, to a function named Absent or starting with Is, it
 // is type-asserted or type-switched, or it is compared with a value.
 func examinesErr(pass *analysis.Pass, body *ast.BlockStmt, errVar types.Object) bool {
-	isErr := func(e ast.Expr) bool {
+	return containsExamine(body, errMatcher(pass, errVar))
+}
+
+// errMatcher is whether an expression is the variable errVar.
+func errMatcher(pass *analysis.Pass, errVar types.Object) func(ast.Expr) bool {
+	return func(e ast.Expr) bool {
 		id, ok := ast.Unparen(e).(*ast.Ident)
 		return ok && pass.TypesInfo.Uses[id] == errVar
 	}
+}
+
+// containsExamine is whether n holds an examination of the error isErr names.
+func containsExamine(n ast.Node, isErr func(ast.Expr) bool) bool {
+	if n == nil {
+		return false
+	}
 	found := false
-	ast.Inspect(body, func(n ast.Node) bool {
-		found = found || examines(n, isErr)
+	ast.Inspect(n, func(c ast.Node) bool {
+		found = found || examines(c, isErr)
 		return !found
 	})
 	return found
+}
+
+// folder judges one failure branch that examines its error: isErr names the error, and derived
+// holds the variables assigned from an examination (gone := errors.Is(err, ErrGone)), which a
+// test of stands for the examination.
+type folder struct {
+	pass    *analysis.Pass
+	isErr   func(ast.Expr) bool
+	derived map[types.Object]bool
+}
+
+// newFolder collects the variables of body assigned from an expression that examines the error.
+func newFolder(pass *analysis.Pass, body *ast.BlockStmt, errVar types.Object) *folder {
+	f := &folder{pass: pass, isErr: errMatcher(pass, errVar), derived: map[types.Object]bool{}}
+	ast.Inspect(body, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		for i, lhs := range as.Lhs {
+			rhs := as.Rhs[min(i, len(as.Rhs)-1)]
+			id, isIdent := lhs.(*ast.Ident)
+			if isIdent && containsExamine(rhs, f.isErr) {
+				f.derived[pass.TypesInfo.ObjectOf(id)] = true
+			}
+		}
+		return true
+	})
+	return f
+}
+
+// examining is whether n tells the error's kinds apart, directly or through a derived variable.
+func (f *folder) examining(n ast.Node) bool {
+	if n == nil {
+		return false
+	}
+	if containsExamine(n, f.isErr) {
+		return true
+	}
+	found := false
+	ast.Inspect(n, func(c ast.Node) bool {
+		if id, ok := c.(*ast.Ident); ok && f.derived[f.pass.TypesInfo.Uses[id]] {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// foldsRemainder is whether, in a failure branch that examines its error, a claim of absence is
+// made on a path the examination does not lead to: outside the body of an if or case that tested
+// the error (an else, a default, a statement after the if), so the errors not told still read as
+// absence. The rest of a block after an if with a negated test (if !errors.Is(err, X) { return })
+// is under the examination, as is the body of an if with a positive one.
+func (f *folder) foldsRemainder(stmts []ast.Stmt) bool {
+	for _, s := range stmts {
+		if f.stmtFolds(s) {
+			return true
+		}
+		if ifs, isIf := s.(*ast.IfStmt); isIf && f.ifExamines(ifs) && negatedTest(ifs.Cond) {
+			return false
+		}
+	}
+	return false
+}
+
+// ifExamines is whether the init or the condition of ifs tells the error's kinds apart.
+func (f *folder) ifExamines(ifs *ast.IfStmt) bool {
+	return f.examining(ifs.Init) || f.examining(ifs.Cond)
+}
+
+// negatedTest is whether cond is a negation (!x) or an inequality (x != y).
+func negatedTest(cond ast.Expr) bool {
+	switch c := ast.Unparen(cond).(type) {
+	case *ast.UnaryExpr:
+		return c.Op == token.NOT
+	case *ast.BinaryExpr:
+		return c.Op == token.NEQ
+	}
+	return false
+}
+
+// stmtFolds is whether s makes a claim of absence outside what an examination of the error guards.
+func (f *folder) stmtFolds(s ast.Stmt) bool {
+	switch st := s.(type) {
+	case *ast.BlockStmt:
+		return f.foldsRemainder(st.List)
+	case *ast.IfStmt:
+		return f.ifFolds(st)
+	case *ast.SwitchStmt:
+		tagged := st.Tag != nil && f.isErr(st.Tag)
+		return f.clausesFold(st.Body, func(cc *ast.CaseClause) bool {
+			return len(cc.List) > 0 && (tagged || slices.ContainsFunc(cc.List, func(e ast.Expr) bool { return f.examining(e) }))
+		})
+	case *ast.TypeSwitchStmt:
+		typed := f.examining(st.Assign)
+		return f.clausesFold(st.Body, func(cc *ast.CaseClause) bool { return typed && len(cc.List) > 0 })
+	}
+	if f.examining(s) {
+		return false
+	}
+	return claimsAbsence(f.pass, s)
+}
+
+// ifFolds judges an if: a test of the error guards its body (positive) or its else (negated); the
+// other arm, and every arm of an if that tests nothing, is judged for a claim.
+func (f *folder) ifFolds(ifs *ast.IfStmt) bool {
+	examining := f.ifExamines(ifs)
+	negated := negatedTest(ifs.Cond)
+	if !examining {
+		if claimsAbsence(f.pass, ifs.Cond) || (ifs.Init != nil && claimsAbsence(f.pass, ifs.Init)) {
+			return true
+		}
+	}
+	if (!examining || negated) && f.foldsRemainder(ifs.Body.List) {
+		return true
+	}
+	if ifs.Else != nil && (!examining || !negated) {
+		return f.stmtFolds(ifs.Else)
+	}
+	return false
+}
+
+// clausesFold is whether a switch has a case clause that makes a claim without being guarded.
+func (f *folder) clausesFold(body *ast.BlockStmt, guarded func(*ast.CaseClause) bool) bool {
+	for _, c := range body.List {
+		cc, isCase := c.(*ast.CaseClause)
+		if isCase && !guarded(cc) && f.foldsRemainder(cc.Body) {
+			return true
+		}
+	}
+	return false
 }
 
 // examines is whether n tells an error's kinds apart, isErr naming the error.

@@ -108,3 +108,100 @@ func Dynamic(name string) error {
 	}
 	return nil
 }
+
+const codeMissing = "missing"
+
+// ErrBusy is a sentinel the callee names for one refusal.
+var ErrBusy = errors.New("busy")
+
+type invalidError struct{ code string }
+
+func (e *invalidError) Error() string { return e.code }
+
+// RereadAsType examines the error to pick one type; every other error still falls to a default that
+// says missing.
+func RereadAsType(id string) string {
+	_, err := lookup(id)
+	if err != nil { // want `error is read as absence`
+		code := codeMissing
+		if inv, isInvalid := errors.AsType[*invalidError](err); isInvalid {
+			code = inv.code
+		}
+		return code
+	}
+	return ""
+}
+
+// RereadAs is the same shape with errors.As.
+func RereadAs(id string) string {
+	_, err := lookup(id)
+	if err != nil { // want `error is read as absence`
+		code := codeMissing
+		var inv *invalidError
+		if errors.As(err, &inv) {
+			code = inv.code
+		}
+		return code
+	}
+	return ""
+}
+
+// IsThenFold handles one error with errors.Is and claims absence for the rest, after the if.
+func IsThenFold(id string) error {
+	if _, err := lookup(id); err != nil { // want `error is read as absence`
+		if errors.Is(err, ErrBusy) {
+			return err
+		}
+		return fmt.Errorf("record %s is not there", id)
+	}
+	return nil
+}
+
+// ElseFold claims absence in the else of the one error that was told.
+func ElseFold(id string) error {
+	if _, err := lookup(id); err != nil { // want `error is read as absence`
+		if errors.Is(err, ErrBusy) {
+			return err
+		} else {
+			return fmt.Errorf("record %s is not there", id)
+		}
+	}
+	return nil
+}
+
+// SwitchDefault claims absence in the default of a switch that told one error.
+func SwitchDefault(id string) error {
+	if _, err := lookup(id); err != nil { // want `error is read as absence`
+		switch {
+		case errors.Is(err, ErrBusy):
+			return err
+		default:
+			return fmt.Errorf("record %s is not there", id)
+		}
+	}
+	return nil
+}
+
+// TypeSwitchDefault claims absence in the default of a type switch.
+func TypeSwitchDefault(id string) error {
+	if _, err := lookup(id); err != nil { // want `error is read as absence`
+		switch err.(type) {
+		case *invalidError:
+			return err
+		default:
+			return fmt.Errorf("record %s is not there", id)
+		}
+	}
+	return nil
+}
+
+// NegatedBody claims absence for every error that is not the busy one.
+func NegatedBody(id string) error {
+	if _, err := lookup(id); err != nil { // want `error is read as absence`
+		if !errors.Is(err, ErrBusy) {
+			return fmt.Errorf("record %s is not there", id)
+		}
+		return err
+	}
+	return nil
+}

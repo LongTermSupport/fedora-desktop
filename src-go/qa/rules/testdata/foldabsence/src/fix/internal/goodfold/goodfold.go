@@ -125,3 +125,119 @@ func Validation(args []string) error {
 	}
 	return nil
 }
+
+const codeUnknown = "unknown"
+
+type invalidError struct{ code string }
+
+func (e *invalidError) Error() string { return e.code }
+
+// DefaultNotAbsent picks one type and says nothing of absence for the rest.
+func DefaultNotAbsent(id string) string {
+	_, err := lookup(id)
+	if err != nil {
+		code := codeUnknown
+		if inv, isInvalid := errors.AsType[*invalidError](err); isInvalid {
+			code = inv.code
+		}
+		return code
+	}
+	return ""
+}
+
+// DefaultWrapped handles one type and wraps the rest.
+func DefaultWrapped(id string) error {
+	if _, err := lookup(id); err != nil {
+		var inv *invalidError
+		if errors.As(err, &inv) {
+			return fmt.Errorf("record %s is not there: %w", id, err)
+		}
+		return fmt.Errorf("looking up %s: %w", id, err)
+	}
+	return nil
+}
+
+// NegatedGuard returns every error that is not absence, so the claim is made for absence alone.
+func NegatedGuard(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return fmt.Errorf("%s is missing", path)
+	}
+	return nil
+}
+
+// ElseOfNegated claims absence in the else of a negated test.
+func ElseOfNegated(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		} else {
+			return fmt.Errorf("%s is missing", path)
+		}
+	}
+	return nil
+}
+
+// SwitchGuarded claims absence only in the case that tested for it.
+func SwitchGuarded(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return fmt.Errorf("%s is missing", path)
+		default:
+			return err
+		}
+	}
+	return nil
+}
+
+// TypeSwitchGuarded claims absence only in the case of the absent type.
+func TypeSwitchGuarded(id string) error {
+	if _, err := lookup(id); err != nil {
+		switch err.(type) {
+		case *notThere:
+			return fmt.Errorf("record %s is not there", id)
+		default:
+			return err
+		}
+	}
+	return nil
+}
+
+// ElseIfChain claims absence in the arm that tested for it.
+func ElseIfChain(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			return err
+		} else if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%s is missing", path)
+		}
+		return err
+	}
+	return nil
+}
+
+// Derived keeps the examination in a variable and claims absence only under it.
+func Derived(id string, say func(string)) {
+	if _, err := lookup(id); err != nil {
+		gone := errors.Is(err, ErrAbsent)
+		if gone {
+			say("the record is gone")
+		}
+	}
+}
+
+// DerivedPair keeps the examination in two variables of one multi-value assignment.
+func DerivedPair(id string, show func(string)) error {
+	if _, err := lookup(id); err != nil {
+		_, own := errors.AsType[*usageError](err)
+		_, other := errors.AsType[*notThere](err)
+		if own || other {
+			show(usageText)
+		}
+		return err
+	}
+	return nil
+}
