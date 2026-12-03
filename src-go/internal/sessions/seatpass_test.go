@@ -113,7 +113,7 @@ func TestRestoreStartsEverySeatNoRecordCovers(t *testing.T) {
 	contains(t, "dry run", h.stdout(),
 		`would start the coordinator of alpha in `+w.checkout+`, resuming "Plan the release" (last ran 2 hours ago)`,
 		"would not start a worker of alpha in "+w.checkout+": its conversation's transcript is gone; run ccy --teams alpha there to choose",
-		"would not start a host seat of alpha in "+w.checkout+": the restore starts ccy seats only; run cc --teams alpha there")
+		"would not start a host seat of alpha in "+w.checkout+": the restore starts ccy seats only; run ccy-teams seats recent there to resume it with cc")
 	lacks(t, "dry run", h.stdout()+h.stderr(), "1@alpha", "seat 1", "a seat of alpha in") // seat 3 never ran
 	if n := h.count("systemd-run"); n != 0 {
 		t.Fatalf("the dry run started %d sessions", n)

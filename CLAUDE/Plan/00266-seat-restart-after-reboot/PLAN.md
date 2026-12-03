@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.4 built with their review findings fixed, B.5-B.8 next; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built and under review; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -227,8 +227,16 @@ Each defect goes by Defence Before Fix.
   way on is the restore alone, with no tmux attach; the chooser and the launch refusals read the
   boot time (`boottime.ReadMS`).
 
-- [ ] ⬜ **Task B.8**: a recent-seats command that lists the seats last run here and resumes the
-  chosen one with its own launcher (ccy or cc) and its recorded conversation.
+- [x] ✅ **Task B.8**: a recent-seats command that lists the seats last run here and resumes the
+  chosen one with its own launcher (ccy or cc) and its recorded conversation. **Built**:
+  `ccy-teams seats recent` (`teams.SeatRecent`) lists this checkout's pool seats of both kinds
+  that last ran here (`conversation.SeatRan`, as the chooser reads it), newest first, each as
+  `seatchoice.Row` with its launcher, in a picker under a heading; a free seat picked is exec'd as
+  `<launcher> --teams <seat>@<team>` in the checkout, whose plain launch resumes the recorded
+  conversation. A held seat is never started: picking it prints its ways on (re-attach, or the
+  restore of a session not running, S11) and exits 75. Nothing printed names a seat to type
+  (`project_seat_number_text`); with no terminal the list goes to stdout and nothing starts. The
+  restore's refusal of a host seat now names `ccy-teams seats recent` as its way on.
 
 ### Phase C: LXC containers and member sessions
 

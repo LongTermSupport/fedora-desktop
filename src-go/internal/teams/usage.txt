@@ -358,6 +358,13 @@ Usage:
                                    records disagree (seats, sessions, or one id twice), or its
                                    transcript is not here. --set points the seats at <id>,
                                    whose transcript must be in this checkout
+  ccy-teams seats recent           list the working directory's checkout's teamchat seats, ccy
+                                   and cc, that last ran here, newest first, in words, and
+                                   resume the one you pick with its own launcher (ccy or cc),
+                                   which goes on with its recorded conversation. A seat a
+                                   session holds is never started again: picking it names its
+                                   re-attach, or its restore when the session is not running
+                                   (75). With no terminal the list is printed and nothing starts
   ccy-teams seats add <team> [--host] [--human-text]
                                    issue and place one teamchat seat for the working
                                    directory's checkout. A team served here is issued

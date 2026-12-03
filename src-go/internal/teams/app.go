@@ -139,6 +139,8 @@ type App struct {
 	SeatAdd *seatadd.Cmd
 	// SeatModel is `ccy-teams seats model`, the model a team's seats, or one seat, start on.
 	SeatModel *seatmodel.Cmd
+	// SeatRecent is `ccy-teams seats recent`, the seats that last ran here, one resumed by its launcher.
+	SeatRecent *SeatRecent
 	// SeatResume is `ccy-teams internal seat-resume`, the conversation a seated launch runs.
 	SeatResume *SeatResume
 	// Interrupted makes the run's context: Ctrl-C cancels it instead of ending the process,
@@ -264,10 +266,36 @@ func Wire(h *host.Host) *App {
 		SeatAdd: &seatadd.Cmd{
 			Stdout: h.Payload, Stderr: h.Stderr, Getwd: os.Getwd, Adder: adder,
 		},
-		SeatModel: newSeatModel(h),
+		SeatModel:  newSeatModel(h),
+		SeatRecent: newSeatRecent(h, kit, sys, chosen.Teamchat.LastRan),
 		Interrupted: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return signal.NotifyContext(ctx, os.Interrupt)
 		},
+	}
+}
+
+// newSeatRecent is `ccy-teams seats recent` over h: the working directory's checkout and pool,
+// when each seat last ran as the chooser reads it, the picker, and the launcher exec'd with the
+// terminal's mode put back (Echo.Execer).
+func newSeatRecent(h *host.Host, kit *flow.Kit, sys *system.Cmd, lastRan func(checkout, team, seat string) (int64, string, error)) *SeatRecent {
+	return &SeatRecent{
+		Stdout: h.Payload, Stderr: h.Stderr, Home: h.Home,
+		Checkout: func(ctx context.Context) (string, error) {
+			here, err := h.Checkouts.Find(ctx, "")
+			if err != nil {
+				return "", err
+			}
+			if here.Top == "" {
+				return "", errors.New("the working directory is in no checkout: run it from the checkout whose seats it lists")
+			}
+			return here.Top, nil
+		},
+		Teams: sys.PoolTeams, Pool: sys.PoolState, LastRan: lastRan,
+		NowMS:       nowMS,
+		BootMS:      func() (int64, error) { return boottime.ReadMS(boottime.Kernel) },
+		Interactive: func() bool { return h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) },
+		Choose:      kit.Choose,
+		Exec:        h.Echo.Execer(h.Execer),
 	}
 }
 
@@ -364,6 +392,9 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 		}
 		if len(args) > 1 && args[1] == seatmodel.Verb {
 			return a.SeatModel.Run(args[2:])
+		}
+		if len(args) > 1 && args[1] == verbSeatRecent {
+			return a.SeatRecent.Run(ctx, args[2:])
 		}
 		return a.Sweep.Run(ctx, args[1:])
 	}

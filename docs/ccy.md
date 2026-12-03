@@ -1362,6 +1362,12 @@ names a conversation, refuses when both do, and gives the ways on for each launc
 not tell apart. See
 [ccy-changelog.md](ccy-changelog.md) 3.124.45.
 
+`ccy-teams seats recent`, run in a checkout, lists its seats of both kinds that last ran there,
+newest first, in words, and resumes the one you pick with its own launcher (`ccy` or `cc`) and
+its recorded conversation. A seat a session holds is not started again: it shows its re-attach,
+or its restore when the session is not running. It is the way back to a host `cc` seat after a
+reboot, which `ccy-sessions restore` does not start.
+
 The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is
 tested against it). The rules that hold every ccy run to the whole set:
 [ccy-container-default-pids-limit](../CLAUDE/QA.md#ccy-container-default-pids-limit) (bash) and

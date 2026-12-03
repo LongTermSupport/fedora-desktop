@@ -130,7 +130,7 @@ func (r *restoreRun) seat(ctx context.Context, reading registry.Reading, dir, te
 		if s.Role == "" {
 			words = "a host seat of " + team
 		}
-		r.notStartedSeat(words, dir, "the restore starts ccy seats only; run cc --teams "+team+" there")
+		r.notStartedSeat(words, dir, "the restore starts ccy seats only; run ccy-teams seats recent there to resume it with cc")
 		return nil
 	}
 	if ran.MS == 0 {
