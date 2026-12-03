@@ -84,10 +84,16 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   not, with a coverage line.
   - Acceptance: the script runs on a host with no v1 and on the host that held v1 data, and
     names any v1 unit active, any team applied, any v1 declaration.
-- [ ] ⬜ **Task 0.2** (queued in `meta-deploy.list`; waits for each host's run): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
+- [ ] 🔄 **Task 0.2** (queued in `meta-deploy.list`; the laptop has reported, v1 live): Queue the triage in `CLAUDE/Plan/meta-deploy.list` and have it run on every
   host that ran v1. Record each host's verdict, anonymised, in `JOURNAL/`.
   - Acceptance: every host reports no v1 unit running and no v1 team declared or applied. A host
     that reports v1 live stops Phase 1's host run until the owner says otherwise.
+  - Laptop (3 Dec): v1 installed and running, 4 v1 teams (services, backup and health timers
+    active) and one v2 team; no v1 commands in shell history. Acceptance NOT met there. The run
+    failed on three triage defects, fixed with `test-probe-state.bash`; the entry stays queued
+    for a clean run.
+  - Noted, not fixed: that run's `changed-plays` entry ran 16 plays where its description named
+    about 4.
 - [ ] ⬜ **Task 0.3**: Plan 00178 Task 2.2 (the owner reads one `history.md`) is answered, or the
   owner waives it in writing. This gates the purge of v1 state (Task 1.3's purge leg) only, not
   the code deletion.
