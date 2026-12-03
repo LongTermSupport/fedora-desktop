@@ -292,6 +292,7 @@ echo "=== the checkout gate (R78): a single play runs only what the remote holds
 run_play FAKE_NOPASSWD=1 -- --headless "$PLAY"
 check "level with its upstream: the play runs" "1" "$(ran)"
 check "and the gate says so" "yes" "$(yes_if grep -q 'clean and level with origin/F44' <<<"$out")"
+[ "$(ran)" = 1 ] || printf '        the run said:\n%s\n' "$out"
 INTERACTIVE_PATH="$FAKE_HOME/.local/bin:$BIN:/usr/bin:/bin"
 # gated <what> <the cause as the refusal names it>: refused in both modes, run with --force.
 gated() {
