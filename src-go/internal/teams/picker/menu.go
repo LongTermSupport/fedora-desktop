@@ -38,6 +38,8 @@ const (
 	actRestart    = "restart"
 	actWindDown   = "wind-down"
 	actSettings   = "settings"
+	// actDevices lists the sessions a v2 team's person has signed in.
+	actDevices = "devices"
 	// actAskDescription and actAskLimit undo a never answer to an offer: menu lines of a team
 	// marked never.
 	actAskDescription = "ask-description"
@@ -97,6 +99,8 @@ func (r *run) v2Actions(row board.Row) []action {
 			{actShutdown, closeLabel(row.Team), "close " + row.Team + "'s sessions"},
 			help,
 		}
+	case row.Kind == board.KindHuman:
+		return r.v2HumanActions(row, help)
 	case row.Kind == board.KindLxc && r.lxcStarts[lxcStartKey(row)]:
 		return []action{{actStartLxc, "Start its session in its LXC container", "start its session"}, help}
 	case row.Kind.IsSession() && row.Record != "":

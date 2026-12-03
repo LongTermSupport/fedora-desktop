@@ -50,6 +50,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/gocache"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/hot"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/humanadmin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/login"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/lxcadd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/lxcsession"
@@ -182,6 +183,7 @@ func Wire(h *host.Host) *App {
 	list.WindDown = calm
 	list.LxcSession = lxcsession.New(h, kit)
 	list.Settings = settings.New(h, kit, o.ApplyTeams, o.Locked, s.ChangeRole)
+	list.Humans = humanadmin.Admin{Sudo: h.Sudo}
 	session := hot.New(h, kit, s.Roles)
 	o.SessionsIn, o.TakeOut = session.SessionsIn, session.TakeOut
 	o.ForgetTeam = func(team string) error { return forgetTeam(h.Registry, team) }

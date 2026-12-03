@@ -70,6 +70,8 @@ type Picker struct {
 	LxcSession *lxcsession.Starter
 	// Settings is the team row's "Edit settings"; teams.Wire sets it.
 	Settings *settings.Settings
+	// Humans is a v2 team's person's new password and sessions; teams.Wire sets it.
+	Humans HumanAdmin
 	// Session is the Running sessions view's hot control (Tab); teams.Wire sets it.
 	Session SessionControl
 

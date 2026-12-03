@@ -25,7 +25,12 @@ func (r *run) do(ctx context.Context, id string, row board.Row) (flow.Result, er
 	case actElement:
 		return r.p.Login.OpenTeam(ctx, r.snap, row.Team)
 	case actPassword:
+		if row.V2 {
+			return r.v2Password(ctx, row)
+		}
 		return r.p.Login.PasswordRow(ctx, r.snap, row)
+	case actDevices:
+		return r.v2Devices(ctx, row)
 	case actHelp:
 		r.p.showHelp(ctx)
 		return flow.Done, nil

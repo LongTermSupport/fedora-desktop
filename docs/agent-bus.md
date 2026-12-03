@@ -220,7 +220,7 @@ be read, is left alone. Local only: nothing goes on the bus. Spec: Plan 00201 `S
 **v2 (teamchat) teams on the board.** A v2 team is listed from its status record (the record
 `teamchat-admin status` reads), its STATE its homeserver unit's, and an expired or missing record
 said in WHERE; its members are the record's, an LXC seat's row naming its container and whether
-its session was on the bus at the last health check; its humans are rows too (KIND human, the record's `humans`: their state in the roster, and in SESSION how many sessions they had on the homeserver at the last health check). A v2 team's menu offers only what reaches it: **Close every session of
+its session was on the bus at the last health check; its humans are rows too (KIND human, the record's `humans`: their state in the roster, and in SESSION how many sessions they had on the homeserver at the last health check). A v2 team's person's menu has **New password** (or **Sign in: set a password** for one with no session) and **List its signed-in sessions**: `sudo teamchat-admin human password` makes the 32-character password itself (it is not typed in), and the board shows it once on the terminal's secret screen, asking first when it would sign sessions out; `human devices` lists the sessions. A person removed from the roster has neither. A v2 team's menu offers only what reaches it: **Close every session of
 `<team>` (compact, then exit)** (its LXC seats' sessions, each closed on the seat's own tmux server in its running
 container, as above, and each ccy session on this host that holds a seat of the team in the
 owner's seat store, as its holding record names it, while its run is live (its seat lock of the
