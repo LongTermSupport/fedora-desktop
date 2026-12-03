@@ -5,13 +5,14 @@
 # WHERE TO RUN: on the HOST, in a terminal, through meta-deploy.bash. Enforced by
 # plan_require_host (R2): a container's answer is not evidence about the host.
 #
-# EFFECT ON THE HOST: none. Every leg only reads (systemctl, journalctl, ls, nmcli, the v1
+# EFFECT ON THE HOST: none. Every leg only reads (systemctl, journalctl, find, nmcli, the v1
 # export under sudo, sudo's own journal, the shell history files). It needs `sudo -n` for the
 # state roots and the export; a leg that cannot run fails and names itself, so a host that
 # cannot be asked is never read as a host with no v1.
 #
 # The report lists, for each question, the command and what it printed:
-#   - v1 units and unit files, and the homeserver's journal lines since 2026-11-20
+#   - v1 units and unit files, and their journal entries since 2026-11-20 counted per day
+#     (UTC) and unit; a failed question names its exit status and its output in the log
 #   - teams `ccy-teams --list` shows, and the applied-team stamps
 #   - v1 state roots, installed files and the agentbus0 network
 #   - on the host that held v1 data: the export's events by type, pings by verb, the keys each
