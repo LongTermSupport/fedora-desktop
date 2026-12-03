@@ -219,10 +219,18 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     `teamchat_teams`) and the approval route, an owner decision on who approves: make, stop and
     replace the coordinator from the board and `session role`/`--role=coordinator`; they refuse
     naming the declaration and the play.
-  - Not built yet: the board's SESSION and RESTORE columns, Attach, restore on or off for v2 seat
-    rows, and Remove and Park lines on a seat row. `memberadmin` wires only `member park`
-    (`member retire` is not wired, so seat-row Remove is still to build); the board join to the
-    seat store's holdings is not built either.
+  - Built (seat rows): a v2 host member's row has SESSION and RESTORE, joined to the seat store's
+    holding (`teams/holdings`, shared with shutdown; the session is the holder, `(stopped)` when
+    not on ccy's tmux, RESTORE the session record's word; "-" for no holder, no record or an LXC
+    seat; an unreadable seat store is said). Its menu, while a session holds it, has Attach,
+    restore on or off (`ToggleRestore` on the holder's record), and Remove / Remove and park,
+    which run `session remove <session> <team> [--park]` (the same path as the session menu).
+  - Skipped, by design: Remove or Park of a seat whose holding session is not running is refused
+    by name, not done: `session remove` changes a running session only, and `memberadmin` wires
+    only `member park` (not `member retire`), which would need the handle and a decision on
+    parking a seat nobody holds. A seat row with no holder (free seat, LXC seat) has no Remove.
+  - Not ticked: make, stop or replace the coordinator (Task 2.6's declaration writer, D4) and the
+    stopped-seat Remove/Park remain; seat rows are proven by fakes, not on a host.
   - `session remove --park`: the question says it parks (revokes the token); sudo is made ready
     before the question and any write; a seat left but not released is not parked and the
     command that finishes it is printed; `HotSeats.Handle` stays because `DesiredSeat.Seat` is

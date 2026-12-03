@@ -238,6 +238,15 @@ session does not run, **Start its session in its LXC container**, which runs `su
 that already runs as it is: a start never ends one). `ccy-teams restart` and `ccy-teams wind-down`
 work on a v2 team too (below). Spec: Plan 00257 `SPEC-team-close.md` TC15-TC17.
 
+A v2 host member's row has SESSION and RESTORE as a v1 seat's has: SESSION is the ccy session that
+holds the seat in the owner's seat store (`(stopped)` when it is not on ccy's tmux), RESTORE is
+whether that session's record starts it again after a reboot. A seat nothing holds, a holder with
+no record and an LXC seat show `-`; a seat store that cannot be read is said, and no seat then shows
+a session. While a session holds the seat its menu has **Attach this terminal to the seat's
+session**, **Start/Stop starting its session again after a reboot**, **Remove its seat from
+`<team>`** and **Remove its seat from `<team>` and park its member**: the last two are `ccy-teams session remove <session> <team> [--park]`, which changes a running session only, so on a stopped
+session they say so and run nothing.
+
 **Restart a team's desktop sessions**, after a reboot or whenever. `ccy-teams restart <team>`
 (or Enter on the team, then **Restart the team's desktop sessions**) resumes each member's own
 conversation by its recorded id, never `--continue`. A running ccy session restarts in place at

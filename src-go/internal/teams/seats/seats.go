@@ -224,13 +224,19 @@ func (s *Seats) NewSession(ctx context.Context, snap *board.Snapshot, team strin
 // Turning it off asks first, default No (Plan 00177 Task 10.6); turning it on asks nothing.
 func (s *Seats) ToggleRestore(ctx context.Context, snap *board.Snapshot, row board.Row) (flow.Result, error) {
 	current, recorded := snap.SeatRestore[row.Dir+"|"+row.Member+"@"+row.Team]
+	ref, where := row.Member+"@"+row.Team, "in "+s.Kit.Abbrev(row.Dir)
+	if row.V2 {
+		// A v2 seat's session is the seat store's holder (the row's Record), and its restore is that
+		// session record's; the seat is named by its handle.
+		current, recorded = snap.SessionRestore[row.Record]
+		ref, where = row.Handle, "on this machine"
+	}
 	if !row.Kind.IsSession() || !recorded {
 		return s.Kit.Note(ctx, "Restore after a reboot is whether a seat's ccy session comes back after a reboot, and this row has no session.")
 	}
 	name := row.Record
 	if current {
-		ref := row.Member + "@" + row.Team
-		yes, err := s.Kit.Confirm(ctx, flow.Here(row.Team, row.Crumb(), "Restore off").About("seat "+ref+" · session "+name+" · in "+s.Kit.Abbrev(row.Dir)),
+		yes, err := s.Kit.Confirm(ctx, flow.Here(row.Team, row.Crumb(), "Restore off").About("seat "+ref+" · session "+name+" · "+where),
 			"Turn restore off for seat "+ref+"? Its session, "+name+", will not come back after a reboot: "+
 				"it stays down until it is started by hand. Start its session again after a reboot, on the seat's menu, turns restore on again.",
 			"turn restore off for "+ref, false)

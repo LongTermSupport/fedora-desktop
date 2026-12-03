@@ -597,3 +597,33 @@ func TestStartCcyWithNoSeatsRunsABareTeamsLaunch(t *testing.T) {
 		t.Fatalf("execs %+v", h.Execs)
 	}
 }
+
+// A v2 seat's session is the seat store's holder, so its restore is the session record's: the
+// question names the member and the session, and the answer flips the record of that session.
+func TestToggleRestoreOfAV2SeatFlipsItsSessionsRecord(t *testing.T) {
+	h := newRig(t)
+	h.Script.Fzf = []string{"|YES"}
+	snap := h.pass(t)
+	row := board.Row{
+		Team: "ops", Member: "proj.9+local.podman", Kind: board.KindCcy, Handle: "proj.9+local.podman", Dir: "-",
+		Session: "ccy-proj", Record: "ccy-proj", Restore: "yes", V2: true,
+	}
+	snap.SessionRestore["ccy-proj"] = true
+	if _, err := h.s.ToggleRestore(context.Background(), snap, row); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.Script.Rows) != 1 || !slices.Equal(h.Script.Rows[0], []string{"Yes, turn restore off for proj.9+local.podman", "Exit"}) {
+		t.Fatalf("rows %q", h.Script.Rows)
+	}
+	if h.restoreRecord(t) {
+		t.Fatal("a yes turns restore off")
+	}
+	// A v2 seat whose session has no record has nothing to turn.
+	row.Record = "ccy-none"
+	if _, err := h.s.ToggleRestore(context.Background(), snap, row); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.ErrOut.String(), "this row has no session") {
+		t.Fatalf("stderr %q", h.ErrOut.String())
+	}
+}

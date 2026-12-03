@@ -17,7 +17,10 @@ func (r *run) do(ctx context.Context, id string, row board.Row) (flow.Result, er
 		return r.p.Seats.NewSession(ctx, r.snap, row.Team)
 	case actRestore:
 		return r.p.Seats.ToggleRestore(ctx, r.snap, row)
-	case actRemove:
+	case actRemove, actPark:
+		if row.V2 {
+			return r.removeV2Seat(ctx, row, id == actPark)
+		}
 		return r.p.Seats.RemoveOrPark(ctx, r.snap, row)
 	case actElement:
 		return r.p.Login.OpenTeam(ctx, r.snap, row.Team)
@@ -27,6 +30,9 @@ func (r *run) do(ctx context.Context, id string, row board.Row) (flow.Result, er
 		r.p.showHelp(ctx)
 		return flow.Done, nil
 	case actAttach:
+		if row.V2 {
+			return r.p.Seats.AttachSession(ctx, r.snap, row.Record)
+		}
 		return r.p.Seats.AttachSeat(ctx, r.snap, row)
 	case actCoordinator, actDemote:
 		return r.p.Seats.ToggleCoordinator(ctx, r.snap, row)
@@ -70,6 +76,21 @@ func (r *run) doTeam(ctx context.Context, id string, row board.Row) (flow.Result
 	}
 	// Every ID comes from a menu line actionsFor built, so an unknown one is a defect here.
 	return flow.Done, fmt.Errorf("picker: no action %q on the row", id)
+}
+
+// removeV2Seat is `session remove` of the session that holds a v2 seat, from the seat's team, with
+// --park when its member is to be parked too; the command asks its own question. A session that
+// is not running is refused by name: the command changes a running session only.
+func (r *run) removeV2Seat(ctx context.Context, row board.Row, park bool) (flow.Result, error) {
+	if why := r.v2RemoveRefusal(row.Record); why != "" {
+		return r.p.Kit.Refuse(ctx, row.Record+" is not running in ccy's tmux, and a seat is taken out of a team only while its session runs. "+
+			"Start the session again, then remove the seat.")
+	}
+	args := []string{"remove", row.Record, row.Team}
+	if park {
+		args = append(args, "--park")
+	}
+	return r.session(ctx, args)
 }
 
 // updateAll brings every team that is out of date or not built up to what is declared.
