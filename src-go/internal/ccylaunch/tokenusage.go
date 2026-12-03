@@ -309,7 +309,10 @@ func (r *usageReport) entry(name string) ([]string, os.FileInfo, string) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, ""
 	}
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil {
+		return nil, nil, "a usage cache entry cannot be looked at: " + name + ": " + err.Error()
+	}
+	if !info.Mode().IsRegular() {
 		return nil, nil, "a usage cache entry is not a regular file: " + name
 	}
 	raw, err := os.ReadFile(path)

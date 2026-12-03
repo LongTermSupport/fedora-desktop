@@ -100,7 +100,7 @@ func pinned(dir, gitDir, common, workTree, walked string) (repo, error) {
 // not there or not a directory; a path that cannot be looked at is an error.
 func dirIdentity(path string) (string, error) {
 	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if fsx.Absent(err) {
 		return "", nil
 	}
 	if err != nil {

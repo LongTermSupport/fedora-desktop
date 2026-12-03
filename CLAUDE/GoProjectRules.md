@@ -5098,12 +5098,15 @@ launcher's. The rule found 49 places in both Go modules (`src-go` and `src-go/qa
 
 **Not flagged**: `err == nil` tested with its `else` taken as absence; the error assigned to a
 variable read only after the `if`; a stat through another API (`fs.Stat`, `(*os.File).Stat`,
-`os.Root`). **Known limit**: those three forms are not followed.
+`os.Root`). **Known limit**: those three forms are not followed. The first is in the tree today
+(`isRegular` and `isDir` in `ftpcamera/sort.go`, `isDir` in `vmtest/lab.go`), listed in Plan 00266
+for the owner.
 
 **How to fix a violation.** Say the error (wrap it, or print it with the refusal), or tell absence
-from a failure with `errors.Is(err, fs.ErrNotExist)` and treat the failure as one. A predicate that
-answers a yes-or-no (`readable`) keeps its boolean and wraps a function that returns the reason
-(`readableErr`), so the stat's error is read where it is made.
+from a failure with `fsx.Absent(err)` (nothing there, or a name above it is a file) and treat the
+failure as one. `vmtest`'s `readable` is a yes-or-no with about 20 callers that each refuse on
+false either way: it is satisfied only in form (its stat error is read in `readableErr`, but the
+callers still take the boolean), and Plan 00266 lists it for the owner as a possible false alarm.
 
 - Red, fixture: `testdata/staterror` (the `||` with a type check, Lstat, the stat on the line
   before the `if`, an `else` that drops it too: red; the error wrapped, `errors.Is`,

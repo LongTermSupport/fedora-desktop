@@ -265,6 +265,9 @@ func readRecorded(rec registry.Record, where Where) (entry, error) {
 		return entry{}, err
 	}
 	if _, err := transcript.For(dir, r.id); err != nil {
+		if !errors.Is(err, transcript.ErrAbsent) {
+			return entry{}, fmt.Errorf("the recorded conversation %s (%s): %w", r.id, loc.Path, err)
+		}
 		return entry{}, fmt.Errorf("the recorded conversation %s (%s) has no transcript (%w): %w", r.id, loc.Path, errNoTranscript, err)
 	}
 	return r, nil

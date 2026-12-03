@@ -311,6 +311,14 @@ playbooks/imports/play-claude-code-consumer.yml
 # checkout holds a conversation under a renamed session; a renamed seat's own earlier session no longer refuses
 # its launch, and `ccy-teams seats recent` lists the seats that last ran in a checkout and resumes
 # one with its own launcher (the way back to a host cc seat after a reboot).
+# Plan 00266 stat-error sweep (ccy 3.124.561, container 2.84.561), the same run: it rebuilds the
+# image and the Go tools in it (ccy-sessions, ccy-teams, the claude-yolo front, the teamchat kit
+# and the lightning commands); a path that could not be looked at (a loop, no permission above it,
+# an I/O error) is now said or refused, where it was taken for one that is not there: a restore
+# of a session whose directory could not be looked at is refused as directory-unreadable, and an
+# unreadable transcript is no longer taken for an absent one. The same change reaches the plays
+# changed-plays picks up for vmtest (play-vm-test-lab), ftp-camera, watermarking, speech-to-text,
+# the nord and cli tools, and the teamchat Element play (the lightning commands).
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC

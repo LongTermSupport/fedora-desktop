@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 )
 
@@ -51,7 +52,7 @@ func Missing(kit paths.Kit) ([]string, error) {
 	var missing []string
 	for _, e := range names(kit) {
 		info, err := os.Lstat(filepath.Join(kit.String(), e.path))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err != nil && !fsx.Absent(err) {
 			return nil, fmt.Errorf("looking at the kit's %s: %w", e.path, err)
 		}
 		if err != nil || !kindIs(info, e.content == nil) {

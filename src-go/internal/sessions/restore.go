@@ -14,6 +14,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/restore"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
@@ -175,7 +176,7 @@ type restorePlan struct {
 // this, so the check cannot pass a record the restore would refuse.
 func (a *App) planRestore(rec registry.Record, file string) restorePlan {
 	info, statErr := os.Stat(rec.Dir)
-	if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+	if statErr != nil && !fsx.Absent(statErr) {
 		return restorePlan{why: whyDirectoryUnreadable, sentence: "its directory could not be looked at: " + statErr.Error() +
 			keptAt(file)}
 	}

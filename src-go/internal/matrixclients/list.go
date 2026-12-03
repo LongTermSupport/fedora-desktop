@@ -21,7 +21,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -29,6 +28,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 //go:embed clients.json
@@ -237,7 +238,7 @@ const (
 func (l List) Accepted(home string, uid int) ([]string, error) {
 	dir := filepath.Join(home, AcceptedDir)
 	info, err := os.Lstat(dir)
-	if errors.Is(err, fs.ErrNotExist) {
+	if fsx.Absent(err) {
 		return nil, nil
 	}
 	if err != nil {

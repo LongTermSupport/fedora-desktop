@@ -770,3 +770,21 @@ func TestUsageJSONString(t *testing.T) {
 		t.Fatalf("got %s, want %s", got, want)
 	}
 }
+
+// A cache entry that could not be looked at (a loop above it) is said so; it is not taken for a
+// file of the wrong kind, and an absent entry is no entry and no refusal.
+func TestUsageEntryNamesAFailureToLookAtIt(t *testing.T) {
+	root := t.TempDir()
+	loop := filepath.Join(root, "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	r := &usageReport{cacheDir: loop}
+	if _, _, why := r.entry("odd.2030-06-01.token"); !strings.Contains(why, "cannot be looked at") || strings.Contains(why, "not a regular file") {
+		t.Fatalf("a failure to look is said as one: %q", why)
+	}
+	r = &usageReport{cacheDir: filepath.Join(root, "absent")}
+	if lines, info, why := r.entry("odd"); lines != nil || info != nil || why != "" {
+		t.Fatalf("an absent entry is nothing and no refusal: %v %v %q", lines, info, why)
+	}
+}

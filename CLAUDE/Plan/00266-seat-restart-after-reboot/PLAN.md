@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.541, container 2.84.540, merged with F44 673a26fdb; the stat-error sweep follows at ccy 3.124.560, container 2.84.560; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8 and two coordinator questions under B.4; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.541, container 2.84.540, merged with F44 673a26fdb; the stat-error sweep follows at ccy 3.124.561, container 2.84.561; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8 and two coordinator questions under B.4; Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -194,12 +194,16 @@ Each defect goes by Defence Before Fix.
     unreadable transcript for an absent one. Class "a stat's error dropped and taken for
     absence": rule `project_stat_error_dropped` (red on its fixture, green after). **Decided**
     (the coordinator, option b): a separate worker sweeps all 49 findings, registers the rule and
-    fixes `transcript.For` after this branch lands. Done on `ci/266-stat-sweep` (ccy 3.124.560,
-    container 2.84.560): all 49 findings fixed test first (five groups, reports
+    fixes `transcript.For` after this branch lands. Done on `ci/266-stat-sweep` (ccy 3.124.561,
+    container 2.84.561): all 49 findings fixed test first (five groups, reports
     `subagent-reports/261203-stat-sweep-A.md` to `-E.md`), the rule registered and blocking, 0
-    findings in both modules, `transcript.For` fails on a transcript it cannot read. Not changed,
-    for the owner: see the sweep's journal entry (the `isRegular` and `isDir` helpers in
-    `ftpcamera/sort.go` the rule does not flag; two stats only a race reaches have no test).
+    findings in both modules, `transcript.For` fails on a transcript it cannot read, and its three
+    callers in `internal/conversation` no longer fold that error into "no transcript" (the QA
+    review's blocking finding; `transcript.ErrAbsent`, `fsx.Absent`). For the owner (journal of
+    the sweep): `vmtest`'s `readable`, a yes-or-no with about 20 callers, satisfies the rule in
+    form only and may be a false alarm; the `err == nil` form the rule does not see
+    (`isRegular` and `isDir` in `ftpcamera/sort.go`, `isDir` in `vmtest/lab.go`); two stats only a
+    race reaches have no test; no rule yet covers "a caller folds a distinct error into one".
   - [x] ✅ Merged with Plan 00265's issue 444 (F44 6bbab2fb8, ccy 3.124.518, container
     2.84.518), which built the same record: one record (`"launcher":"cc"` plus the directory cc
     ran in; a `"kind":"cc"` record is still read), one writer, one reader (`ForSeatsIn`).

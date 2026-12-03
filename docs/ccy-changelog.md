@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.561 — container 2.84.561
+
+- Review fixes to 3.124.560: a transcript that could not be read is no longer taken for an absent
+  one by the callers of `transcript.For` either (a record marked fresh-if-no-conversation is not
+  started fresh, its seat is not freed, and `RepairLauncher` does not take the other launcher's);
+  a kit whose `bin` became a file is rebuilt as before; a usage cache entry that could not be
+  looked at is said so.
+
 ## 3.124.560 — container 2.84.560
 
 - A stat's error is read before a path is taken for absent, in 49 places of the Go tools (Plan 00266

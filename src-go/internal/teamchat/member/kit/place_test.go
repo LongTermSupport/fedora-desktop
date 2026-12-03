@@ -260,3 +260,25 @@ func TestMissingSaysAKitItCannotLookAt(t *testing.T) {
 		t.Fatal("Place went on over a kit it could not look at")
 	}
 }
+
+// A kit whose bin is a regular file where a directory belongs is not whole, and the next run
+// replaces it: a path below a file cannot be there, which is absence, not a part that could not
+// be looked at.
+func TestPlaceReplacesAKitWhoseBinIsAFile(t *testing.T) {
+	k := tempKit(t)
+	if _, err := Place(k, strings.NewReader("first")); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Dir(k.Binary())
+	if err := os.RemoveAll(bin); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	placed, err := Place(k, strings.NewReader("first"))
+	if err != nil || !placed {
+		t.Fatalf("placed %v, %v; want the kit assembled again", placed, err)
+	}
+	requireWhole(t, k)
+}
