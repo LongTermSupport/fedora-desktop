@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phases 2 and 3 done and on F44; Tasks 4.1, 4.2 and 4.3 done; open: Task 4.4 acceptance on real hosts (owner), decisions 3.1-a (member list's last login is null) and 4.1-a (two handle commands held pending the owner))
+**Status**: In Progress (Phases 2 and 3 done and on F44; Tasks 4.2 and 4.3 done; Task 4.1 built; open: Task 4.4 acceptance on real hosts (owner), decisions 3.1-a (member list's last login is null) and 4.1-a (handle commands held pending the owner))
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -266,19 +266,24 @@ document. The local-team path uses the same, so the choice has one home on the s
 
 ### Phase 4: fit, docs, retirement
 
-- [x] ✅ **Task 4.1**: the R90 picker's "add a seat" and "recover" rows call this path (with Plan
-  00265 Task 4.2).
-  Done: the picker's new-seat row and its no-seat outcome go to `Teamchat.NewSeat`, wired as
+- [ ] 🔄 **Task 4.1**: the R90 picker's "add a seat" and "recover" rows call this path (with Plan
+  00265 Task 4.2). Built; held open on decision 4.1-a (the owner), since leaving a known
+  instance of the class is the owner's call.
+  Built: the picker's new-seat row and its no-seat outcome go to `Teamchat.NewSeat`, wired as
   `Adder.NewSeat`, so "recover" is S31's question inside that add (one remote list per add, never
   one per picker draw). `TestChooseTeamsRecoversALostSeatThroughTheRealAdder` drives it through
   the App: the launch's heading, rows in words, the lost seat reissued and placed, nothing issued.
   Review item (3) done by Defence Before Fix: `project_seat_number_text` and the gate
   `seat-number-text` gained the shape "a member verb given a handle to type" (`--handle`), red on
-  the issued-not-placed pipe, which is now S28's words (`notPlaced`). The sweep found three more.
+  the issued-not-placed pipe, which is now S28's words (`notPlaced`, naming `--host` for a host
+  seat and "at a terminal", review 261203). Besides it the sweep found `hot`'s park text (three
+  Go findings: `v2ParkNoAdmin`, `parkCommand`, the refusal built from them) and one doc line.
   **Open (decision 4.1-a, the owner):** `hot`'s `parkCommand` (the root `member park` a removed v2
-  seat still needs) and the LXC hand pipe in `docs/agent-bus-lxc-members.md` have no `ccy-teams`
-  verb to name instead; each is held by an allowance row "pending the owner" so the rule can be
-  blocking. Build such verbs, or keep the rows as admin-facing text.
+  seat still needs, with `<handle>` or, after a failed park, the removed seat's real handle) and
+  the LXC hand pipe in `docs/agent-bus-lxc-members.md` have no `ccy-teams` verb to name instead;
+  each is held by an allowance row "pending the owner" so the rule can be blocking. Outside the
+  rule's trees, teamchat-admin's operator text gives the same pipes (`admin/rotate.go`,
+  `reissue.Command`). Build such verbs, or keep these as admin-facing text.
 - [x] ✅ **Task 4.2**: docs: `docs/agent-bus-cross-network.md` "A member on another machine" names the
   verb first, replaces the password-sudo pipe with `member serve` and gives D1's sudoers rule as the
   serving host's to declare; `served_by` beside the `teamchat_teams` example; `docs/agent-bus.md`'s
@@ -301,8 +306,10 @@ document. The local-team path uses the same, so the choice has one home on the s
   `sudo -n -l`), a laptop with the team declared `served_by`, and this branch deployed on both.
 - [ ] 🔄 **Task 4.5**: `qa-reviewer` over the plan's full diff.
   A pass over the diff to Task 4.2: [261202-qa-review-phase4.md](subagent-reports/261202-qa-review-phase4.md),
-  every finding fixed (its disposition at the end). A pass after Task 4.1 is due, then a last
-  one once Task 4.4 is done.
+  every finding fixed (its disposition at the end). A pass after Task 4.1:
+  [261203-qa-review-task41.md](subagent-reports/261203-qa-review-task41.md), with the correctness
+  review [261203-task41-correctness-review.md](subagent-reports/261203-task41-correctness-review.md);
+  every finding fixed but the owner's decision 4.1-a. A last pass is due once Task 4.4 is done.
 
 ## Owner questions
 

@@ -4335,7 +4335,9 @@ not-reached line's name for an LXC seat with no handle yet, and `hot`'s `parkCom
 `member park` a removed seat still needs, held pending the owner (Plan 00269 decision 4.1-a).
 
 **Not caught:** a seat list joined into an argv and printed whole (restore's replayed command);
-a row built outside a row builder. Help text and docs outside Go (embedded `usage.txt` and
+a row built outside a row builder; teamchat's own operator text, outside the rule's trees, which
+still gives `member reissue --handle <handle>` pipes (`admin/rotate.go`, `reissue.Command` as
+`health/view` and the engine's status print it; raised with Plan 00269 decision 4.1-a). Help text and docs outside Go (embedded `usage.txt` and
 `help.txt`, markdown, the launchers' messages) are held by the gate `seat-number-text`
 (`scripts/qa-seat-text.bash`, [QA.md](QA.md)), which judges them by the same shapes
 (`src-go/qa/seattext.Finding`; a seat name such as `dev1@` counts as a seat spelt out).

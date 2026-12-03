@@ -519,7 +519,7 @@ func TestAddDoesNotAskAgainOnARefusal(t *testing.T) {
 		}
 		// S28: a failure whose document holds a bundle was issued; it is never "nothing was issued".
 		issued := strings.Contains(w.err.String(), "a seat of team alpha was issued for this checkout but could not be placed here") &&
-			strings.Contains(w.err.String(), "Run ccy-teams seats add alpha again; it offers to recover that seat")
+			strings.Contains(w.err.String(), "Run ccy-teams seats add alpha again at a terminal; it offers to recover that seat")
 		if bundled := name == "a bundle beside it"; issued != bundled || bundled == strings.Contains(w.err.String(), "nothing was issued") {
 			t.Errorf("%s: stderr does not say whether the seat was issued:\n%s", name, w.err.String())
 		}
@@ -537,7 +537,7 @@ func TestAddReportsAFailedPlacement(t *testing.T) {
 	}
 	for _, s := range []string{
 		"the seat store is busy", "a seat of team alpha was issued for this checkout but could not be placed here",
-		"Run ccy-teams seats add alpha again; it offers to recover that seat",
+		"Run ccy-teams seats add alpha again at a terminal; it offers to recover that seat",
 	} {
 		if !strings.Contains(w.err.String(), s) {
 			t.Errorf("stderr lacks %q:\n%s", s, w.err.String())
@@ -552,6 +552,14 @@ func TestAddReportsAFailedPlacement(t *testing.T) {
 		t.Errorf("stdout %q after a failure", w.out.String())
 	}
 	w.noSecretShown()
+	// A host seat's add is run again as a host seat's, or it would look among the podman seats
+	// and issue a new one, leaving the host seat enrolled and lost.
+	host := newWorld(t)
+	host.placeErr = errors.New("the seat store is busy")
+	if code := host.run("--host", "alpha"); code != term.ExitFailure ||
+		!strings.Contains(host.err.String(), "Run ccy-teams seats add alpha --host again at a terminal") {
+		t.Errorf("a host seat not placed: exit %d, stderr:\n%s", code, host.err.String())
+	}
 }
 
 func TestAddRefusesAPlacementOfAnotherSeat(t *testing.T) {

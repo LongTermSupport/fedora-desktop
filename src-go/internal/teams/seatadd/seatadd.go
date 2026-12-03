@@ -115,19 +115,25 @@ func (s SudoIssuer) Issue(ctx context.Context, is Issue) ([]byte, error) {
 		argv = append(argv, "--avoid", strings.Join(is.Avoid, ","))
 	}
 	argv = append(argv, "--kind", is.Prefix.Type, "--human-text", strconv.FormatBool(is.HumanText), "--credential", "password")
-	return s.root(ctx, is.Team, "Issuing the seat runs teamchat-admin member add as root.", opIssue, argv)
+	return s.root(ctx, seatsOf{is.Team, is.Prefix.Type}, "Issuing the seat runs teamchat-admin member add as root.", opIssue, argv)
 }
 
 // Reissue runs member reissue of handle with a password and answers its stdout.
 func (s SudoIssuer) Reissue(ctx context.Context, team paths.TeamID, handle proto.Handle) ([]byte, error) {
-	return s.root(ctx, team, "Giving the seat a new credential runs teamchat-admin member reissue as root.", opReissue,
+	return s.root(ctx, seatsOf{team, handle.Type}, "Giving the seat a new credential runs teamchat-admin member reissue as root.", opReissue,
 		[]string{paths.AdminBinaryPath, "member", "reissue", "--team", team.String(), "--handle", handle.String(), "--credential", "password"})
 }
 
 // List runs member list of pre and answers its document.
 func (s SudoIssuer) List(ctx context.Context, team paths.TeamID, pre proto.Prefix) ([]byte, error) {
-	return s.root(ctx, team, "Listing the team's seats runs teamchat-admin member list as root.", opList,
+	return s.root(ctx, seatsOf{team, pre.Type}, "Listing the team's seats runs teamchat-admin member list as root.", opList,
 		[]string{paths.AdminBinaryPath, "member", "list", "--team", team.String(), "--prefix", pre.String()})
+}
+
+// seatsOf is the seats an issuer's run is about: the team's, of one kind (a handle's type).
+type seatsOf struct {
+	team paths.TeamID
+	kind string
 }
 
 // op is one of the issuer's three runs, by what a failure of it says was not done.
@@ -140,13 +146,13 @@ const (
 )
 
 // root runs argv through password sudo, answering its stdout.
-func (s SudoIssuer) root(ctx context.Context, team paths.TeamID, why string, o op, argv []string) ([]byte, error) {
+func (s SudoIssuer) root(ctx context.Context, of seatsOf, why string, o op, argv []string) ([]byte, error) {
 	if err := s.Sudo.Ready(ctx, why); err != nil {
 		return nil, fmt.Errorf("%s: sudo is not ready (%w)", o, err)
 	}
 	res, err := s.Sudo.Capture(ctx, argv...)
 	if err != nil {
-		return nil, failed(team, res.Stdout, o, fmt.Sprintf("sudo %s failed (%v): %s", strings.Join(argv, " "), err, strings.TrimSpace(string(res.Stderr))))
+		return nil, failed(of, res.Stdout, o, fmt.Sprintf("sudo %s failed (%v): %s", strings.Join(argv, " "), err, strings.TrimSpace(string(res.Stderr))))
 	}
 	return res.Stdout, nil
 }
@@ -155,12 +161,12 @@ func (s SudoIssuer) root(ctx context.Context, team paths.TeamID, why string, o o
 // stdout holding a bundle was issued (an issue whose status refresh failed after it), so it is
 // S28's issued-but-not-placed, never "nothing was issued"; else a state refusal is read from its
 // error object (Refused).
-func failed(team paths.TeamID, stdout []byte, o op, cause string) error {
+func failed(of seatsOf, stdout []byte, o op, cause string) error {
 	issued := bytes.Contains(stdout, []byte(`"bundle"`))
 	refusal := RefusalOf(stdout)
 	clear(stdout)
 	if issued {
-		return notPlaced(team, errors.New(cause))
+		return notPlaced(of.team, of.kind, errors.New(cause))
 	}
 	err := errors.New(string(o) + ": " + cause)
 	if refusal != nil {
@@ -170,11 +176,19 @@ func failed(team paths.TeamID, stdout []byte, o op, cause string) error {
 	return err
 }
 
-// notPlaced is S28's refusal of a seat issued (or given a new credential) for this checkout but
-// not placed here; the next run finds it lost and offers to recover it.
-func notPlaced(team paths.TeamID, cause error) error {
-	return fmt.Errorf("a seat of team %s was issued for this checkout but could not be placed here: %w. Run ccy-teams seats add %s again; it offers to recover that seat", team, cause, team)
+// notPlaced is S28's refusal of a seat of kind (its handle's type) issued, or given a new
+// credential, for this checkout but not placed here; the next add of that kind, at a terminal,
+// finds it lost and offers to recover it (headless it is refused, S33).
+func notPlaced(team paths.TeamID, kind string, cause error) error {
+	again := "ccy-teams seats add " + team.String()
+	if kind == kindHost {
+		again += " --host"
+	}
+	return fmt.Errorf("a seat of team %s was issued for this checkout but could not be placed here: %w. Run %s again at a terminal; it offers to recover that seat", team, cause, again)
 }
+
+// kindHost is a host cc seat's handle type.
+const kindHost = "host"
 
 // Refused is member add's refusal by the roster state of the handle it was asked for, read from
 // the error object of teamchat-admin's document (class state, SPEC-seat-add S24), never from its
@@ -299,7 +313,7 @@ func (a *Adder) Add(ctx context.Context, r Request) (Added, error) {
 			return Added{}, err
 		}
 		if err := a.place(ctx, deps, doc, handle); err != nil {
-			return Added{}, notPlaced(r.Team, err)
+			return Added{}, notPlaced(r.Team, pre.Type, err)
 		}
 	}
 	added := Added{Handle: handle, List: handle.Seat + "@" + r.Team.String(), Launcher: "ccy"}
