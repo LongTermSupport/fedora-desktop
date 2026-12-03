@@ -32,6 +32,9 @@ type TeamchatSeats interface {
 	// checkout's pool: its member handle and the session that holds it now ("" free); found is
 	// false when the session left no seat of team that the pool still has.
 	Left(team string) (handle, heldBy string, found bool, err error)
+	// Parked records that the member of the seat the session last left in team is parked, so
+	// Left no longer names it.
+	Parked(team string) error
 }
 
 // MemberAdmin is teamchat-admin's member verbs on this machine (memberadmin.Admin); nil while
@@ -221,6 +224,11 @@ func (x *Hot) parkV2(ctx context.Context, t *target, r request, handle string) t
 		return term.ExitFailure
 	}
 	x.step(markDone, stepSession, handle+" parked: its token is revoked and its account kept (teamchat-admin member return brings it back)")
+	if err := t.v2.Parked(r.team); err != nil {
+		x.mark(markFailed, "membership: the park is not recorded: "+err.Error())
+		x.say(handle + " is parked, but the session's record of it is not written: the same command again would ask to park it again, and teamchat-admin refuses a parked member.")
+		return term.ExitFailure
+	}
 	x.say("Parked. " + handle + " is no longer in " + r.team + " and cannot sign in until it is returned.")
 	return term.ExitOK
 }
@@ -229,7 +237,10 @@ func (x *Hot) parkV2(ctx context.Context, t *target, r request, handle string) t
 // there (its released farewell) is parked, so the same command finishes a park that did not, and
 // parks after a plain remove. The seat is found by the session and the team, never a typed handle.
 // A seat it left that another session now holds is not parked; one it still holds (its release did
-// not finish) is released first. A session that left no seat of the team has nothing to do.
+// not finish) is released first. A park that finishes is recorded on the seat's farewell, so the
+// same command again has nothing to park; so has a session that left no seat of the team since its
+// launch (a launch writes no farewells). A seat another session took and released meanwhile is
+// still parked: it is the same member, free in the pool.
 func (x *Hot) parkLeftV2(ctx context.Context, t *target, r request) term.ExitCode {
 	handle, heldBy, found, err := t.v2.Left(r.team)
 	switch {
@@ -237,7 +248,9 @@ func (x *Hot) parkLeftV2(ctx context.Context, t *target, r request) term.ExitCod
 		x.mark(markFailed, "seat: "+err.Error()+"; nothing was changed")
 		return term.ExitFailure
 	case !found:
-		return x.removeV2(ctx, t, r)
+		x.mark(markSkip, "team "+r.team+": "+t.session+" is not in it")
+		x.say("Nothing to park: " + t.session + " is not in " + r.team + ", and no seat it left there since it was launched is waiting to be parked.")
+		return term.ExitOK
 	case heldBy != "" && heldBy != t.session:
 		x.mark(markFailed, "seat: the seat "+t.session+" left in "+r.team+" is now held by "+heldBy+", so its member is not parked; nothing was changed")
 		return term.ExitFailure

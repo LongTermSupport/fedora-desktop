@@ -638,11 +638,31 @@ func TestLeftIsTheSeatTheSessionLeftAndWhoHoldsItNow(t *testing.T) {
 	if got := w.leftOf(t, "beta"); got.found {
 		t.Fatal("a team the session left no seat of was named")
 	}
+	if err := w.seats.Parked("alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if d := w.onDisk(t); d.Generation != 3 || d.Farewell[0].Reason != state.FarewellParked {
+		t.Fatalf("desired %+v", d)
+	}
+	if got := w.leftOf(t, "alpha"); got.found {
+		t.Fatal("a seat whose member is parked was named")
+	}
+	if err := w.seats.Parked("alpha"); err == nil {
+		t.Fatal("a park with no released farewell was recorded")
+	}
+}
+
+// A seat the session left that the pool no longer has is an error, never "nothing to park".
+func TestLeftOfASeatThePoolNoLongerHasFails(t *testing.T) {
+	w := newHotWorld(t)
+	if _, err := w.seats.Leave("alpha"); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.RemoveAll(w.launch.Store.PoolTeam(w.launch.Checkout, w.alpha)); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.leftOf(t, "alpha"); got.found {
-		t.Fatal("a seat the pool no longer has was named")
+	if handle, heldBy, found, err := w.seats.Left("alpha"); err == nil || !strings.Contains(err.Error(), "no longer in this checkout's pool") {
+		t.Fatalf("got %q %q %v %v", handle, heldBy, found, err)
 	}
 }
 

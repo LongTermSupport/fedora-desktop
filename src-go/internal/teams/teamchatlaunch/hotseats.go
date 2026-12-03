@@ -335,7 +335,7 @@ func (h *HotSeats) Left(team string) (handle, heldBy string, found bool, err err
 	}
 	name, inPool := leftInPool(pool, farewell.Seat, l.Kind)
 	if !inPool {
-		return "", "", false, nil
+		return "", "", false, fmt.Errorf("the seat session %s left in %s (seat %s) is no longer in this checkout's pool, so its member cannot be found here", h.session, team, farewell.Seat)
 	}
 	holder, err := h.parts.Holder()
 	if err != nil {
@@ -352,6 +352,24 @@ func (h *HotSeats) Left(team string) (handle, heldBy string, found bool, err err
 		}
 	}
 	return name.String(), heldBy, true, nil
+}
+
+// Parked writes the next generation with the last released farewell of team marked parked: its
+// member is parked, so Left no longer names it. The keeper reads a farewell only for a seat it is
+// removing, so marking one it has let go changes nothing it does.
+func (h *HotSeats) Parked(team string) error {
+	id, err := paths.ParseTeamID(team)
+	if err != nil {
+		return err
+	}
+	farewell := slices.Clone(h.desired.Farewell)
+	for i := len(farewell) - 1; i >= 0; i-- {
+		if farewell[i].Team == id && farewell[i].Reason == state.FarewellReleased {
+			farewell[i].Reason = state.FarewellParked
+			return h.write(slices.Clone(h.desired.Seats), farewell)
+		}
+	}
+	return fmt.Errorf("session %s has no released farewell of %s to mark parked", h.session, team)
 }
 
 // leftInPool is the pool seat of kind whose handle's seat part is seatPart; false for none.

@@ -1,6 +1,6 @@
 # Plan 00269: add a seat from its own checkout
 
-**Status**: In Progress (Phases 2 and 3 done and on F44; Tasks 4.2 and 4.3 done; Tasks 4.1 to 4.3 done; open: Task 4.4 acceptance on real hosts (owner), decision 3.1-a (member list's last login is null))
+**Status**: In Progress (Phases 2 and 3 done and on F44; Tasks 4.1 to 4.3 done; open: Task 4.4 acceptance on real hosts (owner), decision 3.1-a (member list's last login is null))
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -283,7 +283,12 @@ document. The local-team path uses the same, so the choice has one home on the s
   session already out of the team parks the member of the seat it last left there
   (`HotSeats.Left`: its released farewell, found in the checkout's pool), releasing it first if
   the session still holds it and refusing one another session holds; every unfinished park says
-  "run ccy-teams session remove <session> <team> --park again". Its allowance row is removed.
+  "run ccy-teams session remove <session> <team> --park again", and a finished one marks the
+  farewell parked (`HotSeats.Parked`), so the same command again has nothing to park. A seat the
+  pool no longer has is an error; a farewell older than the session's launch is not kept (a
+  launch writes none), which the "Nothing to park" line says. Its allowance row is removed.
+  Reviews: [261203-41a-correctness-review.md](subagent-reports/261203-41a-correctness-review.md),
+  [261203-41a-qa-review.md](subagent-reports/261203-41a-qa-review.md), dispositions in each.
   (2) and (3), kept with the reason, not "pending the owner": the rule and its gate now judge
   teamchat-admin's trees (`internal/teamchat/admin`, `internal/teamchat/reissue`,
   `cmd/teamchat-admin`; red 3 on fixtures, 4 on the tree). The four became one allowance,
