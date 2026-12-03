@@ -102,7 +102,11 @@ func Place(kit paths.Kit, binary io.Reader) (placed bool, err error) {
 	if err != nil {
 		return false, fmt.Errorf("reading the binary for the kit: %w", err)
 	}
-	if _, err := os.Lstat(final); err == nil {
+	_, err = os.Lstat(final)
+	if err != nil && !fsx.Absent(err) {
+		return false, fmt.Errorf("looking at the kit %s: %w", final, err)
+	}
+	if err == nil {
 		missing, err := Missing(kit)
 		if err != nil {
 			return false, err

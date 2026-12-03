@@ -252,7 +252,12 @@ func (k *kit) app() App {
 		Alive:    func(pid int) bool { return k.alive[pid] },
 		FreeKB:   func(string) (uint64, error) { return k.free, nil },
 		Writable: func(path string) bool { return !slices.Contains(k.missing, "writable:"+path) },
-		IsSocket: func(path string) bool { return path == k.socket && !slices.Contains(k.missing, "socket") },
+		IsSocket: func(path string) (bool, error) {
+			if slices.Contains(k.missing, "socket-unlookable") {
+				return false, errors.New("too many levels of symbolic links")
+			}
+			return path == k.socket && !slices.Contains(k.missing, "socket"), nil
+		},
 		Account:  func() (string, error) { return "account", nil },
 		BinDir:   k.bin,
 		TempDir:  k.tmp,

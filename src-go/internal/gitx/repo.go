@@ -320,30 +320,53 @@ func linkedGitDir(top string) (gitDir, common string, err error) {
 	if err != nil {
 		return refuse("%v", err)
 	}
-	if !samePath(strings.TrimRight(back, "\n"), filepath.Join(top, gitEntry), gitDir) {
+	same, err := samePath(strings.TrimRight(back, "\n"), filepath.Join(top, gitEntry), gitDir)
+	if err != nil {
+		return refuse("%s/gitdir: %v", gitDir, err)
+	}
+	if !same {
 		return refuse("%s/gitdir names %q, not this worktree", gitDir, strings.TrimSpace(back))
 	}
 	commonText, err := readSmall(gitDir, "commondir")
 	if err != nil {
 		return refuse("%v", err)
 	}
-	if !samePath(strings.TrimRight(commonText, "\n"), common, gitDir) {
+	same, err = samePath(strings.TrimRight(commonText, "\n"), common, gitDir)
+	if err != nil {
+		return refuse("%s/commondir: %v", gitDir, err)
+	}
+	if !same {
 		return refuse("%s/commondir names %q, not %s", gitDir, strings.TrimSpace(commonText), common)
 	}
 	return gitDir, common, nil
 }
 
 // samePath is whether named (relative to base when not absolute) resolves to the same file as want.
-func samePath(named, want, base string) bool {
+// A path nothing is at is not the same file; one that cannot be looked at is an error.
+func samePath(named, want, base string) (bool, error) {
 	if named == "" || strings.ContainsAny(named, "\n\x00") {
-		return false
+		return false, nil
 	}
 	if !filepath.IsAbs(named) {
 		named = filepath.Join(base, named)
 	}
-	a, errA := os.Stat(named)
-	b, errB := os.Stat(want)
-	return errA == nil && errB == nil && os.SameFile(a, b)
+	a, err := os.Stat(named)
+	if err != nil {
+		return false, absentOrError(err, named)
+	}
+	b, err := os.Stat(want)
+	if err != nil {
+		return false, absentOrError(err, want)
+	}
+	return os.SameFile(a, b), nil
+}
+
+// absentOrError is nil for a path that is not there and the failure to look otherwise.
+func absentOrError(err error, path string) error {
+	if fsx.Absent(err) {
+		return nil
+	}
+	return fmt.Errorf("%s could not be looked at: %w", path, err)
 }
 
 // readSmall is the text of name, a regular file in dir of at most gitfileMax bytes, opened

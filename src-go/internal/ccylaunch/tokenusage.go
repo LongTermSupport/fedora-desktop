@@ -188,9 +188,15 @@ func (r *usageReport) prepare() string {
 		r.err = "usage reading is turned off (CCY_TOKEN_USAGE=0)"
 	case !r.f.found(usageCurl):
 		r.err = "needs curl (run play-claude-yolo.yml)"
-	case !isDir(r.dir):
-		r.err = "no token directory at " + r.dir + " (create a token with: ccy --create-token)"
 	default:
+		there, err := isDir(r.dir)
+		if err != nil {
+			return err.Error()
+		}
+		if !there {
+			r.err = "no token directory at " + r.dir + " (create a token with: ccy --create-token)"
+			break
+		}
 		if why := r.readNames(); why != "" {
 			return why
 		}
@@ -206,9 +212,17 @@ func (f Front) found(tool string) bool {
 	return err == nil
 }
 
-func isDir(path string) bool {
+// isDir is whether path is a directory. A path that is not there is false; one that cannot be
+// looked at is an error, never "not there".
+func isDir(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+	return info.IsDir(), nil
 }
 
 // readNames is the pool as a launch groups it: one name per first file of the name, in byte
@@ -242,7 +256,11 @@ func (r *usageReport) checkFetch() string {
 	if len(r.toFetch()) == 0 {
 		return ""
 	}
-	if info, err := os.Lstat(r.cacheDir); err == nil && !info.IsDir() {
+	info, err := os.Lstat(r.cacheDir)
+	if err != nil && !fsx.Absent(err) {
+		return "cannot look at " + r.cacheDir + ": " + err.Error()
+	}
+	if err == nil && !info.IsDir() {
 		return "the usage cache is not a directory"
 	}
 	for _, i := range r.toFetch() {

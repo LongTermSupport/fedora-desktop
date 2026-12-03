@@ -69,3 +69,18 @@ func TestInContainerIsTrueOnlyWhereTheWorkspaceIsMounted(t *testing.T) {
 		t.Fatal("InContainer asks about the workspace")
 	}
 }
+
+func TestMissingRefusesALibraryItCannotLookAt(t *testing.T) {
+	dir := t.TempDir()
+	loop := filepath.Join(dir, "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	got := Missing("ccy-teams", loop, func() bool { return false })
+	if !strings.Contains(got, "cannot look at "+filepath.Join(loop, SessionLib)) || strings.Contains(got, "not installed") {
+		t.Fatalf("got %q", got)
+	}
+	if !strings.HasSuffix(got, "\n") {
+		t.Fatalf("the refusal ends in a newline: %q", got)
+	}
+}

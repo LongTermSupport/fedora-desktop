@@ -27,6 +27,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 )
 
@@ -191,7 +192,14 @@ func processes(proc string, want []byte) ([]int, error) {
 			continue
 		}
 		path := filepath.Join(proc, e.Name(), "environ")
-		if info, serr := os.Lstat(path); serr != nil || !info.Mode().IsRegular() {
+		info, serr := os.Lstat(path)
+		if serr != nil {
+			if fsx.Absent(serr) || errors.Is(serr, syscall.ESRCH) {
+				continue
+			}
+			return nil, fmt.Errorf("tuwunel: looking at %s: %w", path, serr)
+		}
+		if !info.Mode().IsRegular() {
 			continue
 		}
 		env, rerr := os.ReadFile(filepath.Clean(path))

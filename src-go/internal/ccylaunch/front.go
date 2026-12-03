@@ -493,7 +493,11 @@ func (f Front) plan(bash string) (engine.Kind, launcher, flagKind, string) {
 		return "", launcher{}, flag, why
 	}
 	for _, d := range hostDirs {
-		if !hostDirOK(f.getenv(d.env), d.def, d.absentOK) {
+		ok, err := hostDirOK(f.getenv(d.env), d.def, d.absentOK)
+		if err != nil {
+			return "", launcher{}, flag, d.env + " could not be checked: " + err.Error()
+		}
+		if !ok {
 			return "", launcher{}, flag, d.env + " is refused by the library"
 		}
 	}

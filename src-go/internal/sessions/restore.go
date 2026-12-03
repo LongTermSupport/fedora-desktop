@@ -298,7 +298,11 @@ func composeUnanswered(rec registry.Record, file string) string {
 	}
 	var found []string
 	for _, name := range checkoutpin.ComposeFiles {
-		if info, err := os.Stat(filepath.Join(rec.Dir, name)); err == nil && info.Mode().IsRegular() {
+		info, err := os.Stat(filepath.Join(rec.Dir, name))
+		if err != nil && !fsx.Absent(err) {
+			return "its project " + rec.Dir + " cannot be looked at for compose files, so its first restore might stop at the compose question: " + err.Error() + keptAt(file)
+		}
+		if err == nil && info.Mode().IsRegular() {
 			found = append(found, name)
 		}
 	}
@@ -328,10 +332,18 @@ func ownArgs(args []string) []string {
 }
 
 // restoreEnabled says whether this user's restore unit is enabled (the wants-symlink the play
-// manages). A link that points at nothing pulls in nothing at boot, so it counts as off.
-func (a *App) restoreEnabled() bool {
-	_, err := os.Stat(a.Getenv("HOME") + "/.config/systemd/user/default.target.wants/ccy-sessions-restore.service")
-	return err == nil
+// manages). A link that points at nothing pulls in nothing at boot, so it counts as off; a link
+// that cannot be looked at is an error, not an answer.
+func (a *App) restoreEnabled() (bool, error) {
+	path := a.Getenv("HOME") + "/.config/systemd/user/default.target.wants/ccy-sessions-restore.service"
+	_, err := os.Stat(path)
+	switch {
+	case err == nil:
+		return true, nil
+	case fsx.Absent(err):
+		return false, nil
+	}
+	return false, fmt.Errorf("cannot tell whether session restore is enabled: %w", err)
 }
 
 // checkRestore judges every record the next boot's restore would start, live sessions included
@@ -341,7 +353,12 @@ func (a *App) restoreEnabled() bool {
 // nothing, so there is nothing to judge. The self-update cycle asks this before it warns anyone of
 // a reboot (fedora-desktop#108).
 func (a *App) checkRestore(ctx context.Context) term.ExitCode {
-	if !a.restoreEnabled() {
+	enabled, err := a.restoreEnabled()
+	if err != nil {
+		a.failErr(err)
+		return term.ExitFailure
+	}
+	if !enabled {
 		a.sayf("session restore is off for this user (ccy-sessions-restore.service is not enabled), so the next boot restores no session; nothing to check.\n")
 		return term.ExitOK
 	}

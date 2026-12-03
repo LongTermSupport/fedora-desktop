@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // Client makes RC calls. Getenv reads RCLONE_RC_AUTH_FILE and HOME; Proc is /proc.
@@ -201,8 +202,11 @@ func (c *Client) mountProcesses() ([][]string, error) {
 	for _, pid := range pids {
 		name := strconv.Itoa(pid) + "/cmdline"
 		info, err := fs.Stat(c.Proc, name)
-		if err != nil {
+		if fsx.Absent(err) {
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read /proc: %s cannot be looked at: %w", name, err)
 		}
 		if !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("read /proc: %s is not a regular file", name)

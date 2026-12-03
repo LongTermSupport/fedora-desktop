@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ghlogin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -1018,6 +1019,7 @@ func (r *run) checkAccount(ctx context.Context, a account) bool {
 		r.checkScopes(ctx, login, issue)
 	}
 	key := r.keyPath(a)
+	keyThere := false
 	if _, err := os.Stat(key); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			issue("SSH key: missing (~/.ssh/github_%s)", a.alias)
@@ -1025,12 +1027,19 @@ func (r *run) checkAccount(ctx context.Context, a account) bool {
 			issue("SSH key: cannot be looked at (~/.ssh/github_%s): %v", a.alias, err)
 		}
 	} else {
+		keyThere = true
 		r.okf(r.out, "SSH key: exists")
 	}
-	if _, err := os.Stat(key + ".pub"); err == nil && login != "" {
+	pubThere := false
+	if _, err := os.Stat(key + ".pub"); err == nil {
+		pubThere = true
+	} else if !fsx.Absent(err) {
+		issue("SSH public key: cannot be looked at (~/.ssh/github_%s.pub): %v", a.alias, err)
+	}
+	if pubThere && login != "" {
 		r.checkRegistered(ctx, login, key+".pub", issue)
 	}
-	if _, err := os.Stat(key); err == nil && r.sshTest(ctx, r.out, a, key) != sshVerified {
+	if keyThere && r.sshTest(ctx, r.out, a, key) != sshVerified {
 		healthy = false
 	}
 	if healthy {

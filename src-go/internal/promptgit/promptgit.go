@@ -31,11 +31,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -112,11 +114,30 @@ func PathWithout(path, self string) (string, error) {
 	var kept []string
 	for _, dir := range filepath.SplitList(path) {
 		if dir != "" {
-			if info, err := os.Stat(filepath.Join(dir, "git")); err == nil && os.SameFile(info, selfInfo) {
+			isSelf, err := holdsSelf(dir, selfInfo)
+			if err != nil {
+				return "", err
+			}
+			if isSelf {
 				continue
 			}
 		}
 		kept = append(kept, dir)
 	}
 	return strings.Join(kept, string(os.PathListSeparator)), nil
+}
+
+// holdsSelf is whether dir's git is the file self. No git there, or a directory the user may not
+// search (the ordinary reasons a PATH entry holds none, and no shell runs a git it cannot reach),
+// is no; any other failure to look is an error, since this command might be what is there.
+func holdsSelf(dir string, self os.FileInfo) (bool, error) {
+	path := filepath.Join(dir, "git")
+	info, err := os.Stat(path)
+	if fsx.Absent(err) || errors.Is(err, fs.ErrPermission) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("git-prompt-git cannot keep itself off PATH: %s cannot be looked at: %w", path, err)
+	}
+	return os.SameFile(info, self), nil
 }

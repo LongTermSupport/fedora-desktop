@@ -37,6 +37,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 var (
@@ -107,24 +109,58 @@ func parseEntry(line, planRoot, repoRoot string) (Entry, error) {
 		e.Path = filepath.Join(repoRoot, "run.bash")
 		e.Words = []string{"--changed", "--yes"}
 	}
-	if info, err := os.Stat(e.Path); err == nil && info.IsDir() {
-		e.dir = true
+	info, err := lookAt(e.Path)
+	if err != nil {
+		return Entry{}, err
 	}
+	e.dir = info != nil && info.IsDir()
 	return e, nil
 }
 
-func executable(path string) bool {
+// lookAt is the file at path, nil when nothing is there (or a name above it is a file); a path
+// that cannot be looked at (a loop, no permission above it) is an error, never absence.
+func lookAt(path string) (os.FileInfo, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.Mode()&0o111 != 0
+	if err != nil {
+		if fsx.Absent(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+	return info, nil
+}
+
+// present is whether anything is at path; see lookAt for a path that cannot be looked at.
+func present(path string) (bool, error) {
+	info, err := lookAt(path)
+	return info != nil, err
+}
+
+// executable is whether path is a file with an execute bit; see lookAt for a path that cannot be
+// looked at.
+func executable(path string) (bool, error) {
+	info, err := lookAt(path)
+	if info == nil {
+		return false, err
+	}
+	return info.Mode()&0o111 != 0, nil
 }
 
 func (e Entry) runnable() error {
-	if !executable(e.Path) {
+	ok, err := executable(e.Path)
+	if err != nil {
+		return err
+	}
+	if !ok {
 		return errors.New(e.nothingRunnable())
 	}
 	if e.dir {
 		for _, s := range []string{"deploy.bash", "acceptance.bash", "triage.bash"} {
-			if executable(filepath.Join(e.Path, s)) {
+			ok, err := executable(filepath.Join(e.Path, s))
+			if err != nil {
+				return err
+			}
+			if ok {
 				return nil
 			}
 		}

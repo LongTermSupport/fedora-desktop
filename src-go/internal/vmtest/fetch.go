@@ -124,23 +124,29 @@ func (c *cli) download(ctx context.Context, url, dest string) (err error) {
 	}()
 	partial := filepath.Join(dir, filepath.Base(dest)+".partial")
 	args := []string{"-fL", "--progress-bar", "-o", partial}
-	_, statErr := os.Stat(dest)
-	if statErr == nil {
+	_, haveCopy, err := lookAt(os.Stat, dest)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if haveCopy {
 		args = append(args, "-z", dest)
 	}
 	args = append(args, url)
 	if _, err := c.env.Runner.Run(ctx, execx.Cmd{Name: "curl", Args: args, Stdout: c.env.Stderr, Stderr: c.env.Stderr}); err != nil {
 		return ctxErr(ctx, failf("download failed: %s: %v", url, err))
 	}
-	info, err := os.Stat(partial)
-	if err == nil && info.Size() > 0 {
+	info, written, err := lookAt(os.Stat, partial)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if written && info.Size() > 0 {
 		if err := os.Rename(partial, dest); err != nil {
 			return failf("cannot move %s into place: %v", partial, err)
 		}
 		c.logf("downloaded %s (%d bytes)", filepath.Base(dest), info.Size())
 		return nil
 	}
-	if statErr != nil {
+	if !haveCopy {
 		return failf("no local copy and the server sent nothing: %s", url)
 	}
 	c.logf("%s is current (not modified upstream)", filepath.Base(dest))

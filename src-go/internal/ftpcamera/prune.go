@@ -56,12 +56,16 @@ func hasJPG(dateDir, raw string) bool {
 
 // prune lists the orphan RAWs, asks, and removes them as root (E36-E40).
 func (c *cli) prune(ctx context.Context) error {
-	if !isDir(c.upload) {
-		return c.failErr("Upload directory not found: %s", c.upload)
+	if err := c.needUpload(); err != nil {
+		return err
 	}
 	o := c.out
 	photos := filepath.Join(c.upload, photoDir)
-	if !isDir(photos) {
+	hasPhotos, err := isDir(photos)
+	if err != nil {
+		return c.failErr("%v", err)
+	}
+	if !hasPhotos {
 		o.f("%sNo %s/ subtree — nothing to prune.%s\n", o.g, photoDir, o.n)
 		return nil
 	}

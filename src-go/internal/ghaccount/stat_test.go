@@ -95,3 +95,14 @@ func TestCheckSaysWhenTheKeyCannotBeLookedAt(t *testing.T) {
 		t.Errorf("a failure to look was reported as missing:\n%s", w.stdout.String())
 	}
 }
+
+func TestCheckSaysWhenThePublicKeyCannotBeLookedAt(t *testing.T) {
+	w := newWorld(t)
+	w.config("oss:bob")
+	w.ready("oss", "bob")
+	loopAt(t, filepath.Join(w.home, ".ssh", "github_oss.pub"))
+	if code := w.run("--check"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	w.mustContain("stdout", "SSH public key: cannot be looked at")
+}

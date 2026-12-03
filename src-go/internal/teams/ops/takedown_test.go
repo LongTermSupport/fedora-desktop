@@ -311,6 +311,20 @@ func TestRemoveOfAWatchedTeamWhoseLauncherStaysFails(t *testing.T) {
 	}
 }
 
+// A launcher that cannot be looked at after the removal play is not one that is gone.
+func TestRemoveOfAWatchedTeamWhoseLauncherCannotBeLookedAtFails(t *testing.T) {
+	r := removeRig(t)
+	r.declareElement(t, "alpha")
+	r.filesErr = errors.New("too many levels of symbolic links")
+	r.on(opsElementPlay, execx.Result{})
+	if code := r.ops.Remove(context.Background(), []string{"alpha"}); code == 0 {
+		t.Fatalf("a launcher that could not be looked at passed: %s", r.said())
+	}
+	if !strings.Contains(r.said(), "alpha's Element launcher could not be looked at: too many levels of symbolic links") {
+		t.Errorf("said %q", r.said())
+	}
+}
+
 // questionDrains is, for each gum question and fzf screen run (not gum style), whether it
 // discarded the keys typed before it drew.
 func (r *opsRig) questionDrains() []bool {

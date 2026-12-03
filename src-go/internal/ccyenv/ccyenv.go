@@ -5,6 +5,8 @@ package ccyenv
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 const (
@@ -20,7 +22,11 @@ const (
 // when the library in lib is installed. inContainer says whether this is a CCY container.
 func Missing(tool, lib string, inContainer func() bool) string {
 	file := filepath.Join(lib, SessionLib)
-	if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() {
+	info, err := os.Stat(file)
+	if err != nil && !fsx.Absent(err) {
+		return tool + ": cannot look at " + file + ": " + err.Error() + "\n"
+	}
+	if err == nil && info.Mode().IsRegular() {
 		return ""
 	}
 	if inContainer() {

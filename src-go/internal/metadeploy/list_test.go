@@ -127,6 +127,47 @@ func TestReadListKinds(t *testing.T) {
 	}
 }
 
+// loopTree is a checkout whose "loop" entry is a symlink to itself, so looking at anything below
+// it fails with ELOOP: a path that cannot be looked at, which is not one that is not there.
+func loopTree(t *testing.T) tree {
+	t.Helper()
+	tr := newTree(t)
+	if err := os.Symlink("loop", filepath.Join(tr.root, "loop")); err != nil {
+		t.Fatal(err)
+	}
+	return tr
+}
+
+func TestFindRepoRootRefusesAPathItCannotLookAt(t *testing.T) {
+	tr := loopTree(t)
+	got, err := findRepoRoot(filepath.Join(tr.root, "loop", "Plan"))
+	if err == nil {
+		t.Fatalf("findRepoRoot = %q, nil; want the failure to look", got)
+	}
+	if !strings.Contains(err.Error(), "too many levels of symbolic links") {
+		t.Errorf("error %q does not say why the path could not be looked at", err)
+	}
+}
+
+func TestReadListRefusesAnEntryItCannotLookAt(t *testing.T) {
+	tr := loopTree(t)
+	tr.list("00001-demo\n")
+	loopRoot := filepath.Join(tr.root, "loop", "Plan")
+	_, err := ReadList(filepath.Join(tr.planRoot, "meta-deploy.list"), loopRoot, tr.root)
+	if err == nil || !strings.Contains(err.Error(), "too many levels of symbolic links") {
+		t.Fatalf("ReadList error = %v; want the failure to look at the entry", err)
+	}
+}
+
+func TestPlanFolderThatCannotBeLookedAtFailsTheBatch(t *testing.T) {
+	tr := loopTree(t)
+	b := &batch{env: Env{Stdout: new(strings.Builder)}}
+	b.planFolder(t.Context(), Entry{Name: "00001-demo", Path: filepath.Join(tr.root, "loop", "00001-demo"), dir: true})
+	if b.fault == nil || !strings.Contains(b.fault.Error(), "too many levels of symbolic links") {
+		t.Fatalf("fault = %v; want the failure to look at the plan's scripts", b.fault)
+	}
+}
+
 func TestSelect(t *testing.T) {
 	entries := []Entry{{Name: "a"}, {Name: "playbooks/x.yml", Words: []string{"--tags", "t"}}, {Name: "b"}, {Name: "a"}}
 	got, err := Select(entries, []string{"b", "a"})

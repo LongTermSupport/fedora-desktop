@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/rclonerc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -219,7 +220,11 @@ func (r *run) targetSubject(target string) (string, string, error) {
 		}
 		path = filepath.Join(cwd, path)
 	}
-	if !isDirectory(path) {
+	found, err := isDirectory(path)
+	if err != nil {
+		return "", "", err
+	}
+	if !found {
 		return "", target, nil
 	}
 	resolved, err := filepath.EvalSymlinks(path)
@@ -229,9 +234,17 @@ func (r *run) targetSubject(target string) (string, string, error) {
 	return resolved, "", nil
 }
 
-func isDirectory(path string) bool {
+// isDirectory is whether path is a directory: nothing there (or a file above it) is no, and a
+// path that cannot be looked at is the error.
+func isDirectory(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("%s cannot be looked at: %w", path, err)
+	}
+	return info.IsDir(), nil
 }
 
 // containing is the deepest mount whose target is path or above it (E6).

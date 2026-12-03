@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // The lab tree's files, relative to VMTEST_HOME. Every one is deployed by play-vm-test-lab.yml.
@@ -152,9 +153,35 @@ func readableErr(path string) error {
 	return f.Close()
 }
 
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+// lookAt asks stat about path: found is false with no error when the path is not there (or is
+// below a file), and an error names a path that could not be looked at, which is not the same
+// answer.
+func lookAt(stat func(string) (os.FileInfo, error), path string) (info os.FileInfo, found bool, err error) {
+	info, err = stat(path)
+	switch {
+	case err == nil:
+		return info, true, nil
+	case fsx.Absent(err):
+		return nil, false, nil
+	default:
+		return nil, false, fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+}
+
+// isDir is whether path is a directory, following symlinks; a path that is not there is false,
+// one that could not be looked at is an error.
+func isDir(path string) (bool, error) {
+	info, found, err := lookAt(os.Stat, path)
+	if err != nil || !found {
+		return false, err
+	}
+	return info.IsDir(), nil
+}
+
+// present is whether anything is at path, without following a final symlink.
+func present(path string) (bool, error) {
+	_, found, err := lookAt(os.Lstat, path)
+	return found, err
 }
 
 // loadLab checks the deployed lab and reads lab.env (E7, E8).
@@ -191,7 +218,12 @@ func (c *cli) loadLab() (*lab, error) {
 		return nil, failf("no lab SSH key at %s; deploy the lab first", p.at(sshKeyFile))
 	case !readable(p.at(guestCleanup)):
 		return nil, failf("no %s; deploy the lab first", p.at(guestCleanup))
-	case !isDir(c.env.GPGKeyDir):
+	}
+	gpgDir, err := isDir(c.env.GPGKeyDir)
+	if err != nil {
+		return nil, failf("%v", err)
+	}
+	if !gpgDir {
 		return nil, failf("%s is missing; distribution-gpg-keys is installed by %s", c.env.GPGKeyDir, playName)
 	}
 	for _, dir := range []string{imagesDir, basesDir} {
@@ -204,7 +236,15 @@ func (c *cli) loadLab() (*lab, error) {
 
 // needCheckout is VMTEST_CHECKOUT, which verify and sweep need as an existing directory (E7).
 func (l *lab) needCheckout() (string, error) {
-	if l.checkout == "" || !isDir(l.checkout) {
+	named := l.checkout != ""
+	if named {
+		dir, err := isDir(l.checkout)
+		if err != nil {
+			return "", failf("%v", err)
+		}
+		named = dir
+	}
+	if !named {
 		return "", failf("%s does not name an existing VMTEST_CHECKOUT; re-run %s", l.at(labEnvFile), playName)
 	}
 	return l.checkout, nil

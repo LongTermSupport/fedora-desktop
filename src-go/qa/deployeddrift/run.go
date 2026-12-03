@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/absent"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
 )
 
@@ -292,14 +293,31 @@ func containerMarker(host fs.FS) (string, error) {
 // hostPath is an absolute path as a name in the host file system.
 func hostPath(abs string) string { return strings.TrimPrefix(abs, "/") }
 
+// dirPresent is whether p is a directory in fsys: false with no error for a path that is not
+// there, a fatal error naming the path for one that could not be looked at.
+func dirPresent(fsys fs.FS, p string) (bool, error) {
+	info, err := fs.Stat(fsys, p)
+	if err != nil {
+		if absent.Is(err) {
+			return false, nil
+		}
+		return false, fatalf("cannot look at %s: %v", p, err)
+	}
+	return info.IsDir(), nil
+}
+
 // scanRepo is the source-tree half: it runs before any host check.
 func scanRepo(root string, env Env) (*repoTree, error) {
 	fsys := env.Open(root)
 	repo := &repoTree{fsys: fsys, plays: map[string]string{}}
-	if info, err := fs.Stat(fsys, binDir); err != nil || !info.IsDir() {
+	if found, err := dirPresent(fsys, binDir); err != nil {
+		return nil, err
+	} else if !found {
 		return nil, fatalf("source directory not found: %s/%s", root, binDir)
 	}
-	if info, err := fs.Stat(fsys, "playbooks"); err != nil || !info.IsDir() {
+	if found, err := dirPresent(fsys, "playbooks"); err != nil {
+		return nil, err
+	} else if !found {
 		return nil, fatalf("playbooks directory not found: %s/playbooks", root)
 	}
 	if err := fs.WalkDir(fsys, "playbooks", func(p string, d fs.DirEntry, err error) error {
@@ -403,6 +421,9 @@ func (r *repoTree) scanPairs() error {
 	for _, p := range pairs {
 		glob := p.repoDir + "/" + p.pattern
 		if _, err := fs.Stat(r.fsys, p.play); err != nil {
+			if !absent.Is(err) {
+				return fatalf("cannot look at %s: %v", p.play, err)
+			}
 			return fatalf("pair %s: the play that deploys it is missing: %s", glob, p.play)
 		}
 		matches, err := fs.Glob(r.fsys, glob)

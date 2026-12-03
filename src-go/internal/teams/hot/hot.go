@@ -529,7 +529,12 @@ func (x *Hot) locate(ctx context.Context, t *target) (term.ExitCode, bool) {
 		t.container = id
 		return term.ExitOK, true
 	}
-	if isCC(t.runtime, t.session) {
+	cc, err := isCC(t.runtime, t.session)
+	if err != nil {
+		x.mark(markFailed, "session "+t.session+": "+err.Error())
+		return term.ExitFailure, false
+	}
+	if cc {
 		return x.locateCC(ctx, t)
 	}
 	pane, err := x.ccOnTeamchat(ctx, t.session)

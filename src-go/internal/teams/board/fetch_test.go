@@ -210,6 +210,29 @@ func TestCollectSaysASeatDirectoryItCannotLookAt(t *testing.T) {
 	}
 }
 
+// A checkout whose seat directory cannot be looked at is not taken for one with no seats to
+// remember: the failure is told, and the board says its seat list is incomplete.
+func TestCollectSaysACheckoutItCannotTellHasSeatsToRemember(t *testing.T) {
+	h := populated(t)
+	dir := seatDir(h.Checkout())
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, dir); err != nil {
+		t.Fatal(err)
+	}
+	s, err := h.c.Collect(t.Context())
+	if err != nil {
+		t.Fatalf("%v: %s", err, h.ErrOut.String())
+	}
+	if !strings.Contains(h.ErrOut.String(), "its seats are left out once its session ends") {
+		t.Fatalf("the failure to look at %s was not told as a checkout to remember: %q", dir, h.ErrOut.String())
+	}
+	if s.Incomplete == "" {
+		t.Fatal("the board does not say it is incomplete")
+	}
+}
+
 func TestCollectReadsEachCheckoutsSeatsOnce(t *testing.T) {
 	w := busy(t, []string{"alpha"}, 3)
 	c := collectorOf(w)

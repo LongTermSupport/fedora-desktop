@@ -31,6 +31,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
@@ -290,8 +291,12 @@ func CheckoutOf(rec registry.Record) (string, error) {
 		return rec.Dir, nil
 	}
 	for dir := filepath.Clean(rec.Dir); ; dir = filepath.Dir(dir) {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+		_, err := os.Lstat(filepath.Join(dir, ".git"))
+		if err == nil {
 			return dir, nil
+		}
+		if !fsx.Absent(err) {
+			return "", fmt.Errorf("%s cannot be looked at, where cc records its conversation: %w", dir, err)
 		}
 		if dir == filepath.Dir(dir) {
 			return "", fmt.Errorf("%s is not in a git checkout, where cc records its conversation", rec.Dir)

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/rclonecache"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
@@ -27,11 +28,29 @@ const (
 
 var journalSize = regexp.MustCompile(`^[0-9]+[KMGT]?$`)
 
-func isDir(p string) string {
-	if info, err := os.Stat(p); err == nil && info.IsDir() {
-		return ""
+// dirState is whether p is a directory. A path that is not there is false; one that cannot be
+// looked at is an error, never "not there".
+func dirState(p string) (bool, error) {
+	info, err := os.Stat(p)
+	if fsx.Absent(err) {
+		return false, nil
 	}
-	return "Not a directory: " + p
+	if err != nil {
+		return false, err
+	}
+	return info.IsDir(), nil
+}
+
+// isDir is askValue's check: why p is not a directory, or "".
+func isDir(p string) string {
+	ok, err := dirState(p)
+	switch {
+	case err != nil:
+		return "Cannot look at " + p + ": " + err.Error()
+	case !ok:
+		return "Not a directory: " + p
+	}
+	return ""
 }
 
 func positive(s string) string {
@@ -330,7 +349,12 @@ func (r *run) cache(ctx context.Context) bool {
 	if r.isLink(cache, "~/.cache") {
 		return false
 	}
-	if isDir(cache) != "" {
+	there, err := dirState(cache)
+	if err != nil {
+		r.errLine("  ~/.cache could not be looked at: " + err.Error())
+		return false
+	}
+	if !there {
 		r.okLine("  No ~/.cache directory.")
 		return true
 	}
@@ -363,7 +387,12 @@ func (r *run) trash(ctx context.Context) bool {
 		r.isLink(info, "~/.local/share/Trash/info") {
 		return false
 	}
-	if isDir(trash) != "" {
+	there, err := dirState(trash)
+	if err != nil {
+		r.errLine("  The trash could not be looked at: " + err.Error())
+		return false
+	}
+	if !there {
 		r.okLine("  No trash directory.")
 		return true
 	}

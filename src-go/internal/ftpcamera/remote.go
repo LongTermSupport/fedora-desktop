@@ -136,8 +136,8 @@ func (c *cli) push(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !isDir(c.upload) {
-		return c.failErr("Upload directory not found: %s", c.upload)
+	if err := c.needUpload(); err != nil {
+		return err
 	}
 	o := c.out
 	o.f("%sPushing sorted uploads:%s\n", o.b, o.n)
@@ -181,13 +181,17 @@ func (c *cli) preflight(ctx context.Context) (copyTarget, error) {
 		return t, err
 	}
 	t.remote = remote
-	if !isDir(c.upload) {
-		return t, c.failErr("Upload directory not found: %s", c.upload)
+	if err = c.needUpload(); err != nil {
+		return t, err
 	}
 	if t.dest, err = c.mountPath(ctx, remote); err != nil {
 		return t, c.failErr("%v", err)
 	}
-	if !isDir(t.dest) {
+	destThere, err := isDir(t.dest)
+	if err != nil {
+		return t, c.failErr("%v", err)
+	}
+	if !destThere {
 		c.err.f("ERROR: Mount destination not found: %s\n  Is the rclone mount active?\n", t.dest)
 		return t, errFailed
 	}

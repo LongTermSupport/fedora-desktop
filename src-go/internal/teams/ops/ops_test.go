@@ -42,6 +42,7 @@ type opsRig struct {
 	refreshEr error
 	checkout  error
 	files     map[string]bool
+	filesErr  error
 	tools     map[string]bool
 	// home is the user's home, a scratch folder; hostVars is the host_vars file in it that the
 	// reads answer from (empty unless a test declares Element teams in it).
@@ -111,7 +112,7 @@ func newOpsRig(t *testing.T) *opsRig {
 			}
 			return "", errors.New("not found")
 		},
-		FileExists: func(p string) bool { return r.files[p] },
+		FileExists: func(p string) (bool, error) { return r.files[p], r.filesErr },
 		Width:      func(context.Context) int { return 80 },
 		PlayLock: &playlock.Waiter{
 			RuntimeDir: r.runDir, UID: os.Getuid(), GID: os.Getgid(), PID: 4321,
@@ -452,6 +453,37 @@ func TestApplyTeamsElementLauncherMissing(t *testing.T) {
 	}
 }
 
+// A path that cannot be looked at (a loop above it) is an error from FileExists, not a path that
+// is not there.
+func TestFileExistsSaysAPathItCannotLookAt(t *testing.T) {
+	w := teamtest.New(t)
+	o := New(w.Host, func(context.Context) (map[string]declare.Status, error) { return map[string]declare.Status{}, nil }, nil)
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	if there, err := o.FileExists(filepath.Join(loop, "launcher")); err == nil || there {
+		t.Fatalf("FileExists = %v, %v, want an error", there, err)
+	}
+}
+
+// A launcher the play may have written that cannot be looked at is not one that is not there:
+// the apply says it could not look.
+func TestApplyTeamsElementLauncherThatCannotBeLookedAt(t *testing.T) {
+	r := newOpsRig(t)
+	r.on(opsPlay, execx.Result{})
+	r.declareElement(t, "beta")
+	r.on(opsElementPlay, execx.Result{})
+	r.statuses = []map[string]declare.Status{{"beta": st("current", "")}}
+	r.filesErr = errors.New("too many levels of symbolic links")
+	if err := r.ops.ApplyTeams(context.Background(), []string{"beta"}); err == nil {
+		t.Fatal("want an error")
+	}
+	if !strings.Contains(r.said(), "beta's Element launcher could not be looked at: too many levels of symbolic links") || strings.Contains(r.said(), "is not there") {
+		t.Errorf("said %q", r.said())
+	}
+}
+
 func TestElementTeamsKeepsDeclaredOrderAndOnlyNamed(t *testing.T) {
 	r := newOpsRig(t)
 	r.declareElement(t, "z", "a", "q")
@@ -678,8 +710,11 @@ func TestNewIsOverTheHostsAdapters(t *testing.T) {
 		o.Picker != w.Host.Picker || o.Refresh == nil || o.NeedCheckout == nil || o.IsTerminal == nil || o.Term == w.Host.Term {
 		t.Fatalf("Ops %+v", o)
 	}
-	if !o.FileExists(w.Root) || o.FileExists(w.Root+"/nowhere") {
-		t.Fatal("FileExists does not follow the file system")
+	if there, err := o.FileExists(w.Root); err != nil || !there {
+		t.Fatalf("FileExists(root) = %v, %v", there, err)
+	}
+	if there, err := o.FileExists(w.Root + "/nowhere"); err != nil || there {
+		t.Fatalf("FileExists(nowhere) = %v, %v: an absent path is false, not an error", there, err)
 	}
 	o.Changed()
 	if changed != 1 {

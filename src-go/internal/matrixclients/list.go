@@ -155,8 +155,12 @@ func (l List) Present(home string) ([]Found, error) {
 	var found []Found
 	for _, c := range l.Clients {
 		flatpak := filepath.Join(home, c.FlatpakDir())
-		if _, err := os.Lstat(flatpak); err == nil {
+		_, err := os.Lstat(flatpak)
+		switch {
+		case err == nil:
 			found = append(found, Found{c, flatpak})
+		case !fsx.Absent(err):
+			return nil, fmt.Errorf("%s cannot be looked at to find a %s profile (%w)", flatpak, c.Name, err)
 		}
 		for _, n := range c.Native {
 			paths, err := nativeProfiles(home, c, n)
@@ -345,7 +349,13 @@ func relativeDir(dir string) bool {
 // not a folder holds none.
 func nativeProfiles(home string, c Client, n Native) ([]string, error) {
 	parent := filepath.Join(home, n.Parent)
-	if !isDir(parent) {
+	info, err := os.Stat(parent)
+	switch {
+	case err != nil && fsx.Absent(err):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("%s cannot be looked at to find a %s profile (%w)", parent, c.Name, err)
+	case !info.IsDir():
 		return nil, nil
 	}
 	entries, err := os.ReadDir(parent)
@@ -359,10 +369,4 @@ func nativeProfiles(home string, c Client, n Native) ([]string, error) {
 		}
 	}
 	return paths, nil
-}
-
-// isDir is whether path is a folder, through a link (pathlib's is_dir).
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }

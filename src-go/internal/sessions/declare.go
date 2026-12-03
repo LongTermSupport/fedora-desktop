@@ -151,7 +151,11 @@ func (a *App) declareSession(ctx context.Context, args []string) term.ExitCode {
 	if err != nil {
 		return a.failed(err)
 	}
-	if !a.restoreEnabled() {
+	enabled, err := a.restoreEnabled()
+	if err != nil {
+		return a.failed(err)
+	}
+	if !enabled {
 		a.sayf("session restore is off for this user (ccy-sessions-restore.service is not enabled), so no boot starts %s until it is on.\n", rec.Name)
 	}
 	a.out(rec.Name + verdict + "\n")

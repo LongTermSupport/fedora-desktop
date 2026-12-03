@@ -278,7 +278,11 @@ func (c *cli) checkMemberFree(ctx context.Context, name, dir string, nics []memb
 	if err != nil {
 		return err
 	}
-	if _, serr := os.Lstat(dir); serr == nil || listed {
+	onDisk, err := present(dir)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if onDisk || listed {
 		return failf("member %s already exists (%s or guest %s); remove it with: vmtest member-down %s", name, dir, domain, name)
 	}
 	return c.planNICs(name, nics)
@@ -498,7 +502,11 @@ func (c *cli) cmdMemberDown(ctx context.Context, args []string) error {
 		return err
 	}
 	dir := c.paths.at(membersDir, name)
-	if _, err := os.Lstat(dir); err == nil {
+	exists, err := present(dir)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if exists {
 		if err := os.RemoveAll(dir); err != nil {
 			return failf("cannot remove %s: %v", dir, err)
 		}

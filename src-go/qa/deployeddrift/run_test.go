@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 )
@@ -25,6 +26,22 @@ type world struct {
 	unreadOn string            // a host path that fails to open
 	links    map[string]string // a symlinked root and its target (the Resolve seam)
 	resolve  error
+	// unlooked maps a repo path to the error a stat of it fails with.
+	unlooked map[string]error
+}
+
+// repoFS is the repo with some paths that cannot be looked at.
+type repoFS struct {
+	fs.FS
+
+	unlooked map[string]error
+}
+
+func (r repoFS) Stat(name string) (fs.FileInfo, error) {
+	if err := r.unlooked[name]; err != nil {
+		return nil, &fs.PathError{Op: "stat", Path: name, Err: err}
+	}
+	return fs.Stat(r.FS, name)
 }
 
 type result struct {
@@ -94,7 +111,7 @@ func (w *world) run(args ...string) result {
 	}
 	env := Env{
 		Stdout: &out, Stderr: &errOut, Cwd: w.root, Home: w.home,
-		Open: func(string) fs.FS { return w.repo },
+		Open: func(string) fs.FS { return repoFS{FS: w.repo, unlooked: w.unlooked} },
 		Host: host,
 		Resolve: func(p string) (string, error) {
 			if w.resolve != nil {
@@ -155,6 +172,26 @@ func TestE4MissingSourceDirectoryIsExitTwo(t *testing.T) {
 	r := w.run()
 	r.expect(t, ExitCannotRun)
 	contains(t, "stderr", r.errOut, "ERROR: source directory not found: /repo/files/home/.local/bin")
+}
+
+// E4: a source path that could not be looked at is exit 2 saying so, never a path that is not
+// there: the bin directory, the playbooks directory and the play a pair names.
+func TestE4APathThatCannotBeLookedAtIsExitTwo(t *testing.T) {
+	loop := syscall.ELOOP
+	for name, path := range map[string]string{
+		"the bin directory":       "files/home/.local/bin",
+		"the playbooks directory": "playbooks",
+		"a pair's play":           "playbooks/imports/play-agent-bus.yml",
+	} {
+		w := base()
+		w.unlooked = map[string]error{path: loop}
+		r := w.run()
+		r.expect(t, ExitCannotRun)
+		contains(t, name+" stderr", r.errOut, "cannot look at "+path)
+		if strings.Contains(r.errOut, "not found") || strings.Contains(r.errOut, "is missing") {
+			t.Errorf("%s: taken for absent: %s", name, r.errOut)
+		}
+	}
 }
 
 func TestE4MissingPlaybooksIsExitTwo(t *testing.T) {

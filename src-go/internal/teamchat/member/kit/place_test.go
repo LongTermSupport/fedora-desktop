@@ -282,3 +282,20 @@ func TestPlaceReplacesAKitWhoseBinIsAFile(t *testing.T) {
 	}
 	requireWhole(t, k)
 }
+
+// A kit directory that cannot be looked at (a loop in a parent component) is not an absent kit
+// to assemble: Place refuses and says it could not look, before it clears or assembles anything.
+func TestPlaceRefusesAKitDirectoryItCannotLookAt(t *testing.T) {
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	k, err := paths.KitAt(filepath.Join(loop, "digest"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	placed, err := Place(k, strings.NewReader("bin"))
+	if placed || err == nil || !strings.Contains(err.Error(), "looking at the kit") {
+		t.Fatalf("placed %v, err %v: the failure to look at the kit directory was not said", placed, err)
+	}
+}

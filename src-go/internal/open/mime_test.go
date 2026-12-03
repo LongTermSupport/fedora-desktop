@@ -93,6 +93,23 @@ func TestDirectoryIsInodeDirectory(t *testing.T) {
 	}
 }
 
+// E6: a path that cannot be looked at is refused saying so, and no detector is asked.
+func TestATargetThatCannotBeLookedAtIsRefusedNotTyped(t *testing.T) {
+	w := newWorld(t)
+	w.install("mimetype", "xdg-mime", "file")
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.app().newRun().typeOf(context.Background(), filepath.Join(loop, "x"))
+	if err == nil || !strings.Contains(err.Error(), "cannot read") || got != "" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if len(w.ran()) != 0 {
+		t.Fatalf("a detector ran: %q", w.ran())
+	}
+}
+
 // E6: the detectors in order, the first installed one that answers one type/subtype word.
 func TestDetectorsAreAskedInOrder(t *testing.T) {
 	w := newWorld(t)

@@ -131,13 +131,18 @@ func (s *session) hotspotDown(ctx context.Context) error {
 // uploadSummary lists what arrived during the session (E57).
 func (s *session) uploadSummary() {
 	c, o := s.c, s.c.out
-	if !isDir(c.upload) {
+	there, err := isDir(c.upload)
+	if err != nil {
+		c.err.f("note: no upload summary — %v\n", err)
+		return
+	}
+	if !there {
 		return
 	}
 	var paths []string
 	var sizes []int64
 	var total int64
-	err := regularFiles(c.upload, func(path string, info fs.FileInfo) {
+	err = regularFiles(c.upload, func(path string, info fs.FileInfo) {
 		if info.ModTime().After(s.start) {
 			paths = append(paths, path)
 			sizes = append(sizes, info.Size())

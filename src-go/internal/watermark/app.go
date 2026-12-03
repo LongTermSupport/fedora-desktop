@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -192,7 +193,11 @@ func (r *run) tools() error {
 	if r.exifCfg == "" {
 		r.exifCfg = defaultExiftoolConfig
 	}
-	if !isRegular(r.exifCfg) {
+	regular, err := isRegular(r.exifCfg)
+	if err != nil {
+		return fail(exitExiftool, "%v", err)
+	}
+	if !regular {
 		return fail(exitExiftool, "missing exiftool config: %s (deploy via play-image-watermarking.yml)", r.exifCfg)
 	}
 	return nil
@@ -218,7 +223,11 @@ func (r *run) mark(ctx context.Context, s Settings, input string) error {
 	if outputReal == inputReal {
 		return fail(exitUsage, "--output resolves to the same path as input (%s); refusing to overwrite source", inputReal)
 	}
-	if _, err := os.Stat(output); err == nil {
+	_, statErr := os.Stat(output)
+	if statErr != nil && !fsx.Absent(statErr) {
+		return fail(exitUsage, "cannot look at %s: %v", output, statErr)
+	}
+	if statErr == nil {
 		if !r.opts.force {
 			return fail(exitUsage, "output already exists: %s (pass --force to overwrite)", output)
 		}
@@ -306,7 +315,11 @@ func (r *run) settings() (Settings, error) {
 		layers = append(layers, struct{ path, required string }{c, "--config file not found: " + c})
 	}
 	for _, l := range layers {
-		if !isRegular(l.path) {
+		regular, err := isRegular(l.path)
+		if err != nil {
+			return s, fail(exitUsage, "%v", err)
+		}
+		if !regular {
 			if l.required != "" {
 				return s, fail(exitUsage, "%s", l.required)
 			}
@@ -362,7 +375,15 @@ func (s *Settings) checkRequired() error {
 	return nil
 }
 
-func isRegular(path string) bool {
+// isRegular is whether path is a regular file. A path that is not there is false; one that
+// cannot be looked at is an error, never "not there".
+func isRegular(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+	return info.Mode().IsRegular(), nil
 }

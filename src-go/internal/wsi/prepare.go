@@ -199,10 +199,13 @@ func (r *run) failWithHint(ctx context.Context, msg, hint string) error {
 // pasteTools is the half of W12 that depends on how the text is delivered.
 func (r *run) pasteTools(ctx context.Context) error {
 	if r.o.autoPaste {
+		isSocket, lookErr := r.env.IsSocket(r.socket)
 		switch {
 		case !r.has(ydotoolBin):
 			return r.failWithHint(ctx, "ydotool not found (required for auto-paste)", "Install with: sudo dnf install ydotool")
-		case !r.env.IsSocket(r.socket):
+		case lookErr != nil:
+			return r.failWithHint(ctx, "ydotool socket cannot be looked at: "+r.socket+": "+lookErr.Error(), "ydotool service not running?")
+		case !isSocket:
 			err := r.failWithHint(ctx, "ydotool socket not found: "+r.socket, "ydotool service not running")
 			r.log.toFile("Fix: sudo systemctl restart ydotool")
 			return err

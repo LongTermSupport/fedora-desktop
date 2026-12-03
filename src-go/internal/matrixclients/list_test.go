@@ -158,6 +158,25 @@ func TestPresentFindsEveryClientsProfile(t *testing.T) {
 	}
 }
 
+// A home or a profile parent that cannot be looked at (a symbolic-link loop) is an error naming the
+// cause, not a home with no profiles.
+func TestPresentRefusesAPathItCannotLookAt(t *testing.T) {
+	list := twoClientList(t)
+	loopHome := t.TempDir()
+	mustDo(t, os.Symlink("loop", filepath.Join(loopHome, "loop")))
+	parentLoop := t.TempDir()
+	mustDo(t, os.Symlink(".config", filepath.Join(parentLoop, ".config")))
+	for name, home := range map[string]string{
+		"flatpak data folder": filepath.Join(loopHome, "loop"),
+		"native parent":       parentLoop,
+	} {
+		found, err := list.Present(home)
+		if err == nil || !strings.Contains(err.Error(), "too many levels of symbolic links") {
+			t.Errorf("%s: Present = %+v, %v; want the failure to look", name, found, err)
+		}
+	}
+}
+
 // Plan 00254 Task 5.4: the list's Lightning entry names the folder each team's own instance lives
 // in (teams/<team>/{data,config,cache} under its Flatpak data), so a session there is found as
 // one under the app's default root is.

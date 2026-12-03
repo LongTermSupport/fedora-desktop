@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -169,7 +169,11 @@ func (s *session) prepareCopy(ctx context.Context) error {
 	if s.mount, err = c.mountPath(ctx, remote); err != nil {
 		return c.failErr("%v", err)
 	}
-	if !isDir(s.mount) {
+	mounted, err := isDir(s.mount)
+	if err != nil {
+		return c.failErr("%v", err)
+	}
+	if !mounted {
 		c.err.f("ERROR: rclone mount path not found: %s\n  Is rclone-%s.service running?\n", s.mount, remoteName(remote))
 		return errFailed
 	}
@@ -200,7 +204,11 @@ func (s *session) checkViewer() error {
 func (s *session) hotspotUp(ctx context.Context) error {
 	c := s.c
 	s.profile = defaultProfile
-	if _, err := os.Stat(c.env.ConfigPath); err == nil {
+	_, configThere, err := lookAt(c.env.ConfigPath)
+	if err != nil {
+		return c.failErr("%v", err)
+	}
+	if configThere {
 		cfg, err := c.loadConfig()
 		if err != nil {
 			return err
@@ -468,7 +476,8 @@ const gib = 1 << 30
 
 // regularFiles calls fn for each regular file under dir. An entry below dir that cannot be
 // read is not visited, so an advisory or a summary undercounts rather than stops the session
-// (E50, E57); dir itself unreadable is the error.
+// (E50, E57); dir itself unreadable is the error, and so is a file whose info cannot be read
+// for any reason but its having gone since the directory was listed.
 func regularFiles(dir string, fn func(path string, info fs.FileInfo)) error {
 	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -483,9 +492,14 @@ func regularFiles(dir string, fn func(path string, info fs.FileInfo)) error {
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		if info, err := d.Info(); err == nil {
-			fn(path, info)
+		info, err := d.Info()
+		if fsx.Absent(err) {
+			return nil
 		}
+		if err != nil {
+			return fmt.Errorf("%s cannot be looked at: %w", path, err)
+		}
+		fn(path, info)
 		return nil
 	})
 }
@@ -504,7 +518,12 @@ func staleBytes(dir string, now time.Time, days int64) (int64, error) {
 // landingAdvisory suggests clearing old uploads out of the landing zone (E50).
 func (s *session) landingAdvisory() {
 	c, o := s.c, s.c.out
-	if !isDir(c.upload) {
+	there, err := isDir(c.upload)
+	if err != nil {
+		c.err.f("note: no landing-zone check — %v\n", err)
+		return
+	}
+	if !there {
 		return
 	}
 	stale, err := staleBytes(c.upload, c.env.Now(), c.tun.warnAgeDays)

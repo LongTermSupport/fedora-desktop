@@ -104,8 +104,9 @@ type Env struct {
 	Resolve rootpath.Eval
 	// Getenv reads the environment.
 	Getenv func(string) string
-	// IsDir says whether a path is a directory.
-	IsDir func(string) bool
+	// IsDir says whether a path is a directory: false and no error for a path that is not there,
+	// an error for one that could not be looked at.
+	IsDir func(string) (bool, error)
 	// Runner starts every program.
 	Runner proc.Runner
 	// Timeout bounds the test run; zero is defaultTimeout.
@@ -212,13 +213,21 @@ func (g *gate) check() (ExitCode, string, error) {
 // daemonDir is the daemon's directory (K3).
 func (g *gate) daemonDir() (string, error) {
 	if set := g.env.Getenv(daemonRootVar); set != "" {
-		if !g.env.IsDir(set) {
+		isDir, err := g.env.IsDir(set)
+		if err != nil {
+			return "", cannot("cannot look at %s: %v", set, err)
+		}
+		if !isDir {
 			return "", cannot("%s=%s is not a directory: point it at the daemon, or unset it", daemonRootVar, set)
 		}
 		return set, nil
 	}
 	own := filepath.Join(g.root, ".claude", "hooks-daemon")
-	if g.env.IsDir(own) {
+	ownIsDir, err := g.env.IsDir(own)
+	if err != nil {
+		return "", cannot("cannot look at %s: %v", own, err)
+	}
+	if ownIsDir {
 		return own, nil
 	}
 	common, err := g.ask([]string{"git", "-C", g.root, "rev-parse", "--path-format=absolute", "--git-common-dir"}, "git cannot say where the main checkout is")
@@ -226,7 +235,11 @@ func (g *gate) daemonDir() (string, error) {
 		return "", err
 	}
 	main := filepath.Join(filepath.Dir(common), ".claude", "hooks-daemon")
-	if !g.env.IsDir(main) {
+	mainIsDir, err := g.env.IsDir(main)
+	if err != nil {
+		return "", cannot("cannot look at %s: %v", main, err)
+	}
+	if !mainIsDir {
 		return "", cannot("no hooks daemon at %s or %s: %s", own, main, provisionFix)
 	}
 	return main, nil

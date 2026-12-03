@@ -232,7 +232,13 @@ func (r *run) autoPaste(ctx context.Context, text string) error {
 		r.askPanel(ctx, false)
 	}
 	r.log.debug(fmt.Sprintf("Text length: %d characters", len([]rune(text))))
-	if !r.env.IsSocket(r.socket) {
+	isSocket, lookErr := r.env.IsSocket(r.socket)
+	if lookErr != nil {
+		err := r.fail(ctx, "ydotool socket cannot be looked at: "+r.socket+": "+lookErr.Error())
+		r.log.toFile("Service may have crashed during recording")
+		return err
+	}
+	if !isSocket {
 		err := r.fail(ctx, "ydotool socket disappeared before paste")
 		r.log.toFile("Service may have crashed during recording")
 		return err
