@@ -359,6 +359,10 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 	switch {
 	case sub == "" || slices.Contains(topVerbs, sub):
 	case sub == "-l" || sub == "--list" || sub == subGraph:
+		if term.AsksHelp(args[1:]) {
+			a.Print(a.Stdout, usage)
+			return term.ExitOK
+		}
 		if len(args) > 1 {
 			return a.usageError(fmt.Sprintf("'%s' takes no further arguments.", sub))
 		}

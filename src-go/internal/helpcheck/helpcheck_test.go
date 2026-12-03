@@ -119,6 +119,7 @@ func TestEveryCommandAnswersHelp(t *testing.T) {
 			t.Errorf("commands names %s, which is not a directory under cmd/", n)
 		}
 	}
+	readSources(t, root)
 	sandbox := t.TempDir()
 	bin := filepath.Join(sandbox, "bin")
 	build(t, root, bin, filepath.Join(sandbox, "checkout"))
@@ -131,6 +132,45 @@ func TestEveryCommandAnswersHelp(t *testing.T) {
 			t.Run(strings.Join(append([]string{n}, verb...), " "), func(t *testing.T) {
 				askHelp(t, filepath.Join(bin, n), verb)
 			})
+		}
+	}
+}
+
+// readSources reads every file the binaries can be built from (embedded files too), and the
+// module files: the go
+// command's test cache keys a cached pass on the files the test itself read, never on what its
+// child go build read, so without this a change to a command could replay an old pass.
+func readSources(t *testing.T, root string) {
+	t.Helper()
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := r.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	for _, f := range []string{"go.mod", "go.sum"} {
+		if _, err := r.ReadFile(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range []string{"cmd", "internal", "vendor"} {
+		err := fs.WalkDir(r.FS(), dir, func(p string, d fs.DirEntry, err error) error {
+			switch {
+			case err != nil:
+				return err
+			case d.IsDir() && d.Name() == "testdata":
+				return fs.SkipDir
+			case !d.Type().IsRegular():
+				return nil
+			}
+			_, err = r.ReadFile(p)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }

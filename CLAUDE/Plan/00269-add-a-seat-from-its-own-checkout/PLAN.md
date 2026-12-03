@@ -328,9 +328,17 @@ document. The local-team path uses the same, so the choice has one home on the s
   `--help` in a sandbox (empty HOME, PATH with no program, no stdin), wanting exit 0, the usage
   on stdout naming the command or verb, and nothing written; a new command fails it until it is
   listed. Red on 104 runs across 21 commands (before the check that the usage names its command); the fix is `term.AsksHelp` answered by each
-  dispatcher before any parser or precondition. Four commands are not held, each with its
+  dispatcher before any parser or precondition. Five commands are not held, each with its
   reason in the test (cc-claude and ccy-start-claude: the arguments are claude's; git-prompt-git:
-  git's; claude-yolo: held by its own F8 test; ccc: turned off, issue #452).
+  git's; claude-yolo: held by its own F8 test; ccc: turned off, issue #452). The go-qa stage
+  `help-detector` runs it on every src-go change, diff runs included (the built-in runner's diff
+  mode reaches it only through its imports); the test reads the sources itself, so Go's test
+  cache cannot replay a pass for a changed command. A verb's pass-through words keep their own
+  `-h` (vmtest `member-ssh <member> df -h` runs `df -h`). Reviews:
+  [261203-41a-e-correctness-review.md](subagent-reports/261203-41a-e-correctness-review.md),
+  [261203-41a-e-qa-review.md](subagent-reports/261203-41a-e-qa-review.md), all findings fixed
+  but the sandbox walk (it sees only the sandbox, not `/tmp`) and `-h` as an operand needing `--`
+  (by design).
   **Open, for the coordinator (R90): two LXC seats of one team and role in one checkout.**
   `seat handle --role` refuses them, and `teamchat guest-remove` keys a seat by `--key`, which no
   screen shows. What a person sees of a seat is the launch chooser's row (`seatchoice.Row`): its

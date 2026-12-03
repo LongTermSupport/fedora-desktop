@@ -126,3 +126,13 @@ func TestAHelpPastTheSeparatorIsNotHelp(t *testing.T) {
 		t.Fatalf("a --help after -- was taken as help: %q", h.Out.String())
 	}
 }
+
+// The board's flags ask for help too: `--list --help` prints the usage and exits 0, nothing run.
+func TestBoardFlagsAnswerHelp(t *testing.T) {
+	for _, flag := range []string{"-l", "--list", subGraph} {
+		h := newHarness(t)
+		if code := h.app.Run([]string{flag, "--help"}); code != term.ExitOK || !strings.Contains(h.Out.String(), "--list") {
+			t.Errorf("%s --help: exit %d, stdout %q, stderr %q", flag, code, h.Out.String(), h.ErrOut.String())
+		}
+	}
+}

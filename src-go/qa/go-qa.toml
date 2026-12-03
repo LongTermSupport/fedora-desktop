@@ -48,6 +48,18 @@ driver = "./driver"
 [coverage]
 fail_under_statements = 90
 
+# The help detector (internal/helpcheck, Plan 00269 part (e)) builds and runs every command under
+# cmd/, so it judges a change to any of them; the built-in test runner's --changed run reaches it
+# only when a package it imports changed. This stage has no `when`, so it runs on every src-go
+# change, in full and --changed runs alike. The test reads the sources itself, so a cached pass
+# is replayed only for an unchanged tree.
+[[stage]]
+name = "help-detector"
+phase = "runners"
+says = "every command and verb under cmd/ answers --help with its usage on stdout, exit 0, nothing changed"
+fix = "Make the command or verb named in the failure answer term.AsksHelp first, or list a new cmd/ directory in internal/helpcheck"
+command = ["go", "test", "./internal/helpcheck"]
+
 # teamchat's armed failpoints, and the crash scenarios they drive, exist only in the busfailpoints
 # build (Plan 00209 SPEC-n3 PT1, gap 9); the built-in tools never set the tag, so these stages
 # lint, vet, build and test that build.

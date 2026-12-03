@@ -80,6 +80,7 @@ const usage = "seats sweep, " + abandonUsage + ", " + forgetUsage + ", seats uni
 const (
 	verbSweep   = "sweep"
 	verbAbandon = "abandon"
+	verbForget  = "forget"
 	verbUnits   = "units"
 	verbList    = "list"
 	verbPrint   = "print"
@@ -87,7 +88,7 @@ const (
 
 // Verbs is every verb path Run routes, the list ccy-teams answers --help for.
 func Verbs() [][]string {
-	return [][]string{{verbSweep}, {verbAbandon}, {verbUnits}, {verbUnits, verbList}, {verbUnits, verbPrint}}
+	return [][]string{{verbSweep}, {verbAbandon}, {verbForget}, {verbUnits}, {verbUnits, verbList}, {verbUnits, verbPrint}}
 }
 
 // Run dispatches one verb.
@@ -95,7 +96,7 @@ func (c *Cmd) Run(ctx context.Context, args []string) term.ExitCode {
 	if len(args) > 0 && args[0] == verbAbandon {
 		return c.abandon(ctx, args[1:])
 	}
-	if len(args) > 0 && args[0] == "forget" {
+	if len(args) > 0 && args[0] == verbForget {
 		return c.forget(ctx, args[1:])
 	}
 	var err error

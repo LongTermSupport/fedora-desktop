@@ -29,6 +29,11 @@ func TestEveryVerbAnswersHelp(t *testing.T) {
 	if code := w.run("--engine", "podman", "before", "--help"); code != term.ExitOK || !strings.Contains(w.out.String(), "before") {
 		t.Errorf("--engine podman before --help: exit %d stdout %q stderr %q", code, w.out.String(), w.err.String())
 	}
+	// Help asked after the engine flag alone, with no verb, is the command's usage.
+	w = newWorld(t)
+	if code := w.run("--engine", "podman", "--help"); code != term.ExitOK || !strings.Contains(w.out.String(), "container-images") || len(w.fake.Calls()) != 0 {
+		t.Errorf("--engine podman --help: exit %d stdout %q stderr %q", code, w.out.String(), w.err.String())
+	}
 }
 
 // The help list is the dispatch tables: the verbs, and old-range's subcommands.
@@ -51,9 +56,9 @@ func TestHelpVerbsAreTheDispatchTables(t *testing.T) {
 }
 
 // A verb the table does not route, or the engine flag before one that does not take it, is
-// still the usage on stderr and exit 64, running nothing.
+// still the usage on stderr and exit 64, running nothing (a --help among them is help).
 func TestAnUnroutedVerbIsAUsageError(t *testing.T) {
-	for _, args := range [][]string{{"--engine", "podman", "prune"}, {"--engine"}, {"--engine", "podman"}, {"--help", "x"}} {
+	for _, args := range [][]string{{"--engine", "podman", "prune"}, {"--engine"}, {"--engine", "podman"}} {
 		w := newWorld(t)
 		if code := w.run(args...); code != term.ExitUsage || !strings.Contains(w.err.String(), "usage: container-images") {
 			t.Errorf("%v: exit %d stderr %q", args, code, w.err.String())

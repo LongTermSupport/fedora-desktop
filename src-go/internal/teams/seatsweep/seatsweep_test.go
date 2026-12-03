@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -399,16 +400,23 @@ func TestDesiredReadGivesTheMembership(t *testing.T) {
 	}
 }
 
-// Verbs is every verb path Run routes, so ccy-teams can answer each one's --help.
+// Verbs is every verb path Run routes, so ccy-teams can answer each one's --help: each form the
+// usage names (its words before the first operand) is one of them, and each of them is routed.
 func TestVerbsIsEveryVerbRunRoutes(t *testing.T) {
-	want := [][]string{{verbSweep}, {verbAbandon}, {verbUnits}, {verbUnits, verbList}, {verbUnits, verbPrint}}
-	got := Verbs()
-	if len(got) != len(want) {
-		t.Fatalf("Verbs %q, want %q", got, want)
+	var got []string
+	for _, v := range Verbs() {
+		got = append(got, strings.Join(v, " "))
 	}
-	for i := range want {
-		if strings.Join(got[i], " ") != strings.Join(want[i], " ") {
-			t.Fatalf("Verbs %q, want %q", got, want)
+	for _, form := range strings.Split(usage, ", ") {
+		var path []string
+		for _, w := range strings.Fields(strings.TrimPrefix(strings.TrimPrefix(form, "or "), "seats ")) {
+			if strings.ContainsAny(w, "<[-") {
+				break
+			}
+			path = append(path, w)
+		}
+		if !slices.Contains(got, strings.Join(path, " ")) {
+			t.Errorf("the usage names %q, which Verbs %q leaves out", path, got)
 		}
 	}
 }

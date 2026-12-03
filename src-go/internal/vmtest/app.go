@@ -229,11 +229,24 @@ func (c *cli) dispatch(ctx context.Context, args []string) error {
 		c.p.Print(c.env.Stderr, usageText)
 		return usagef("unknown command: %s", name)
 	}
-	if term.AsksHelp(args) {
+	if term.AsksHelp(ownWords(name, args)) {
 		c.p.Print(c.env.Stdout, usageText)
 		return nil
 	}
 	return cmd(c, ctx, args)
+}
+
+// ownWords is the part of a verb's arguments that is vmtest's: member-ssh's end at the member
+// name ([--as USER] NAME), and the remote command after it keeps its own -h and --help.
+func ownWords(name string, args []string) []string {
+	if name != "member-ssh" {
+		return args
+	}
+	own := 1
+	if len(args) > 0 && args[0] == "--as" {
+		own = 3
+	}
+	return args[:min(own, len(args))]
 }
 
 // finish turns the command's error into its exit status and its one ERROR line.

@@ -212,15 +212,14 @@ type App struct{ Env Env }
 
 // Run runs the command line.
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+	name, rest, ok := routedVerb(args)
+	// Help is asked of a verb in its own words, or of the command when no verb is routed
+	// (`--engine podman --help`).
+	if ok && term.AsksHelp(rest) || !ok && term.AsksHelp(args) {
 		return a.print(a.Env.Stdout, usage)
 	}
-	name, rest, ok := routedVerb(args)
 	if !ok {
 		return a.usageError()
-	}
-	if term.AsksHelp(rest) {
-		return a.print(a.Env.Stdout, usage)
 	}
 	if name == verbOldRange {
 		return a.oldRange(ctx, rest)
