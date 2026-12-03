@@ -240,6 +240,7 @@ func presenceCycle(ctx context.Context, t *testing.T, member, observer *Client, 
 	}
 	syncAs("")
 	want("after a default sync", "online")
+	activeAgo(ctx, t, observer, uid, "after a default sync")
 	syncAs("offline")
 	want("after a sync with set_presence=offline", "offline")
 	syncAs("")
@@ -251,6 +252,18 @@ func presenceCycle(ctx context.Context, t *testing.T, member, observer *Client, 
 	syncAs("")
 	want("after a default sync before the timers", "online")
 	presenceTimers(ctx, t, observer, uid)
+	activeAgo(ctx, t, observer, uid, "once the timers set it offline")
+}
+
+// activeAgo is M54a against Tuwunel (decision 3.1-a): the presence read answers last_active_ago,
+// and it outlives the timers that set a member offline, which is what the view reads as the
+// member's last activity.
+func activeAgo(ctx context.Context, t *testing.T, observer *Client, uid, when string) {
+	t.Helper()
+	limit := time.Duration(presenceIdleS+presenceOfflineS+30) * time.Second
+	if ago, found, err := observer.LastActiveAgo(ctx, uid); err != nil || !found || ago > limit {
+		t.Fatalf("last_active_ago %s = %v, %v, %v; want found, at most %v", when, ago, found, err, limit)
+	}
 }
 
 // presenceTimers polls the presence of a member that has stopped syncing until it is offline,

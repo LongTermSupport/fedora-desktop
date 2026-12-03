@@ -5,6 +5,7 @@
 :(glob)src-go/cmd/pingbus-status-line/*
 :(glob)src-go/cmd/teamchat/*
 :(glob)src-go/internal/ccystart/*
+:(glob)src-go/internal/duration/*
 :(glob)src-go/internal/execx/*
 :(glob)src-go/internal/fsx/*
 :(glob)src-go/internal/matrixclients/*

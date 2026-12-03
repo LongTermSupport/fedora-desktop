@@ -50,10 +50,14 @@ func newTeam(t *testing.T) *team {
 	return newTeamWith(t, Options{})
 }
 
-// newTeamWith is newTeam on a server built from opts, its name, clock and quirks the team's.
+// newTeamWith is newTeam on a server built from opts, its name and quirks the team's, and its
+// clock fixedNow unless opts gives one.
 func newTeamWith(t *testing.T, opts Options) *team {
 	t.Helper()
-	opts.ServerName, opts.Now, opts.Quirks = teamServerName, fixedNow, TuwunelQuirks()
+	opts.ServerName, opts.Quirks = teamServerName, TuwunelQuirks()
+	if opts.Now == nil {
+		opts.Now = fixedNow
+	}
 	s := New(opts)
 	tm := &team{t: t, s: s, tok: map[string]string{}}
 	tm.admin = s.AddUser("admin", "", true)

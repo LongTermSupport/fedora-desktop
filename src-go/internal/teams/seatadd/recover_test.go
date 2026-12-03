@@ -15,14 +15,14 @@ import (
 )
 
 // lostOne is member list's answer with one enrolled seat of this checkout's prefix, seat 3,
-// enrolled 2 December 2026 10:00 UTC, its last sign-in not known (decision 3.1-a).
+// enrolled 2 December 2026 10:00 UTC, with no record yet of its last activity (decision 3.1-a).
 const lostOne = `{"v":1,"team":"alpha","prefix":"fedora-desktop+local.podman","members":[` +
-	`{"handle":"fedora-desktop.3+local.podman","state":"enrolled","enrolled_ms":1796205600000,"last_login_ms":null}]}`
+	`{"handle":"fedora-desktop.3+local.podman","state":"enrolled","enrolled_ms":1796205600000,"last_active_ms":null}]}`
 
-// lostTwo adds seat 5, enrolled the day before and last signed in that evening.
+// lostTwo adds seat 5, enrolled the day before and last active that evening.
 const lostTwo = `{"v":1,"team":"alpha","prefix":"fedora-desktop+local.podman","members":[` +
-	`{"handle":"fedora-desktop.3+local.podman","state":"enrolled","enrolled_ms":1796205600000,"last_login_ms":null},` +
-	`{"handle":"fedora-desktop.5+local.podman","state":"enrolled","enrolled_ms":1796119200000,"last_login_ms":1796151600000}]}`
+	`{"handle":"fedora-desktop.3+local.podman","state":"enrolled","enrolled_ms":1796205600000,"last_active_ms":null},` +
+	`{"handle":"fedora-desktop.5+local.podman","state":"enrolled","enrolled_ms":1796119200000,"last_active_ms":1796151600000}]}`
 
 // asking is a world at a terminal whose person answers pick with the row (and tag) returned by
 // answer; each question's heading and spec is kept.
@@ -67,7 +67,7 @@ func row(name string) func(ui.PickSpec) (ui.Picked, error) {
 
 // SPEC-seat-add S29, S31: an add lists the seats under this checkout's prefix first (member list
 // through the same sudo); a lost seat is offered at a terminal in words, its enrolment told and
-// a last sign-in not known said as such (never "never"), with the two named rows. "Add a new
+// a last activity with no record yet said as such (never "never"), with the two named rows. "Add a new
 // seat" goes on to issue the next seat; the lost one is not touched.
 func TestAddAsksAboutALostSeatAndAddsANewOne(t *testing.T) {
 	w := newAsking(t, lostOne)
@@ -89,7 +89,7 @@ func TestAddAsksAboutALostSeatAndAddsANewOne(t *testing.T) {
 	}
 	for _, words := range []string{
 		"A seat of team alpha for this repository on this machine was enrolled on 2 December 2026 at 10:00 UTC",
-		"when it last signed in is not known",
+		"and has no record yet of when it was last active",
 		"but its credential is not on this machine. Give it a new credential? It keeps its history; anything still signed in with the old credential is signed out.",
 	} {
 		if !strings.Contains(s.Header, words) {
@@ -167,18 +167,18 @@ func TestAddRecoverFailures(t *testing.T) {
 	}
 }
 
-// S31: several lost seats are one row each, told apart by enrolment and last sign-in, never by
+// S31: several lost seats are one row each, told apart by enrolment and last activity, never by
 // number; the row picked is the one recovered.
 func TestAddOffersEachLostSeat(t *testing.T) {
 	w := newAsking(t, lostTwo)
-	w.answer = row("Recover the seat enrolled on 1 December 2026 at 10:00 UTC, last signed in on 1 December 2026 at 19:00 UTC")
+	w.answer = row("Recover the seat enrolled on 1 December 2026 at 10:00 UTC, last active on 1 December 2026 at 19:00 UTC")
 	w.placeAs = "fedora-desktop.5+local.podman"
 	if code := w.run("alpha"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s; asked %+v", code, w.err.String(), w.specs)
 	}
 	wantRows := []string{
-		"Recover the seat enrolled on 2 December 2026 at 10:00 UTC, last sign-in not known",
-		"Recover the seat enrolled on 1 December 2026 at 10:00 UTC, last signed in on 1 December 2026 at 19:00 UTC",
+		"Recover the seat enrolled on 2 December 2026 at 10:00 UTC, last active: no record yet",
+		"Recover the seat enrolled on 1 December 2026 at 10:00 UTC, last active on 1 December 2026 at 19:00 UTC",
 		"Add a new seat",
 	}
 	if !slices.Equal(w.specs[0].Rows, wantRows) {

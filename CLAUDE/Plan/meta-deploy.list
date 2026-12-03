@@ -82,3 +82,8 @@
 # (play-vm-test-lab), ftp-camera, watermarking, speech-to-text, the nord and cli tools, and the
 # teamchat Element play (the lightning commands).
 playbooks/imports/play-claude-yolo.yml
+
+# Plan 00269 decision 3.1-a (teamchat reads a member's last activity from its presence, ccy
+# 3.124.580): rebuilds the teamchat commands on the host so the lost-seat question of
+# ccy-teams seats add can say when a seat was last active.
+playbooks/imports/play-teamchat.yml
