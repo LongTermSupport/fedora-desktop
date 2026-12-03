@@ -17,6 +17,12 @@ func (x *Hot) move(ctx context.Context, t *target, r request) term.ExitCode {
 	if code, ok := x.coordinatorSaid(ctx, t, r); !ok {
 		return code
 	}
+	if code, proceed := x.confirm(ctx, moveQuestion(t.session, r.team, r.to), r.yes); !proceed {
+		return code
+	}
+	// The one question is answered, so neither half asks: a half's own "no" would return exit 0
+	// that this function could not tell from a finished half.
+	r.yes = true
 	add := r
 	add.role, add.demoteCurrent = "", false
 	if code := x.addTo(ctx, t, add, r.to, r.toSeat); code != term.ExitOK {
@@ -29,6 +35,11 @@ func (x *Hot) move(ctx context.Context, t *target, r request) term.ExitCode {
 	}
 	x.say(fmt.Sprintf(movedText, t.session, r.to, r.team))
 	return term.ExitOK
+}
+
+// moveQuestion is the one question a move asks: both halves are covered by it.
+func moveQuestion(session, from, to string) string {
+	return fmt.Sprintf("Move %s from %s to %s? It is added to %s, then removed from %s (its member there says goodbye).", session, from, to, to, from)
 }
 
 // coordinatorSaid refuses, before the add changes anything, what the remove half would refuse

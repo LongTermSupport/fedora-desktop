@@ -36,7 +36,7 @@ Use these Unicode icons in plan documents:
 
 - [00283-v2-team-wind-down-and-shutdown](00283-v2-team-wind-down-and-shutdown/) - In Progress (verbs and the per-machine compact built; D1-D3 decided by the coordinator, D4-D7 open for the owner). A coordinator winds down every seat of a v2 team on every machine (cancel crons, commit, push, journal, then a compact typed by code) and a separate shut-down verb ends them too. Addresses #291 and #290 (its team half; the machine-local half is built).
 
-- [00282-v1-agent-bus-removal](00282-v1-agent-bus-removal/) - Not Started (plan written; owner decisions D1-D3 open). v1 (the agent bus) is removed from the tree and every host, executing Plan 00209 Task 6.5: prove no host runs it, move Element and Lightning to v2 names and put the v2 play in the main playbook, a removal play (purge gated by Plan 00178 Task 2.2), the ccy image without the v1 kit, then the v1 branches of `ccy-teams` rewritten and v1 deleted. The v1-to-v2 gap sweep and its review are the research; ports are listed in priority order and not tied to the deletion, drops each with a reason.
+- [00282-v1-agent-bus-removal](00282-v1-agent-bus-removal/) - In Progress (Task 0.1 and Port 1 built; owner decisions D1-D3 open). v1 (the agent bus) is removed from the tree and every host, executing Plan 00209 Task 6.5: prove no host runs it, move Element and Lightning to v2 names and put the v2 play in the main playbook, a removal play (purge gated by Plan 00178 Task 2.2), the ccy image without the v1 kit, then the v1 branches of `ccy-teams` rewritten and v1 deleted. The v1-to-v2 gap sweep and its review are the research; ports are listed in priority order and not tied to the deletion, drops each with a reason.
 
 - [00279-fedora-desktop-laptop-host-seat](00279-fedora-desktop-laptop-host-seat/) - In Progress (placed and started; the Task 1.5 proof is next). The `fedora-desktop` team's own `cc --teams` host seat on the owner's laptop: declared, issued, placed and started with the existing verbs, then proven live.
 
@@ -461,8 +461,6 @@ Use these Unicode icons in plan documents:
 - [00082-run-bash-github-accounts-none](Completed/00082-run-bash-github-accounts-none/) - Lets `run.bash` headless v1 provision with `RUN_BASH_GITHUB_ACCOUNTS=none`, which previously failed preflight as an unsupported follow-up. Merged as PR #33 (`68f1596f`); Phase 5's live proof came from Plan 00110's lab run, whose `vmtest` default provisions with `none` and asserts a clone in a guest with no GitHub identity.
 
 - [00076-bash-gate-coverage-hole-nonexecutable-scripts](Completed/00076-bash-gate-coverage-hole-nonexecutable-scripts/) - `qa-all.bash` reported 125 bash files OK against 152 in the repo: the other 27 were never opened, having neither a shell extension nor an execute bit, and hid 34 gating findings. Discovery now keys on the shebang, with a coverage assertion behind it. Task 4.5, found while closing and outside every success criterion, became Plan 00129.
-
-- [00125-ci-qa-gate-red-and-machine-dependent](Completed/00125-ci-qa-gate-red-and-machine-dependent/) - The `QA` workflow had been red for three weeks and `qa-all.bash` answered differently per machine; the docs gate now asks trackedness rather than existence, and a failing gate no longer aborts the suite.
 
 **Older completed plans** — everything beyond the most recent 30 — are in
 [Completed/README.md](Completed/README.md), moved there verbatim. The retention window
