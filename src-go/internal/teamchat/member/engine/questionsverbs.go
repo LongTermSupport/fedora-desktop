@@ -273,10 +273,8 @@ func (e *Engine) askHuman(ctx context.Context, a wire.AskArgs, stdin *string, wh
 		return c.Thread(proto.ThreadPost{N: n, Text: openerText(n), Note: true, Root: *s.id})
 	})
 	if err != nil {
-		if d := writeRecords(out, sentRecord(st.id, s), questionAfter(st, v, n, s, true, true)); d.Error != nil {
-			return d
-		}
-		return doneOf(err)
+		e.logf("team %s: %s is posted but its thread's opener was not: %v", st.id, proto.QuestionName(int(n)), err)
+		return writeRecords(out, sentRecord(st.id, s), questionAfter(st, v, n, s, true, true))
 	}
 	return writeRecords(out, sentRecord(st.id, s), sentRecord(st.id, opened), questionAfter(st, openedView, n, s, true, true))
 }
@@ -284,10 +282,11 @@ func (e *Engine) askHuman(ctx context.Context, a wire.AskArgs, stdin *string, wh
 // openerText is the first post in Q<n>'s thread, which ask-human posts as soon as the question
 // is posted (issue #506): the thread exists from the start, so a link to a post inside it (the
 // digest's) opens the thread in a client that opens a thread only for a post in it. A question
-// that is queued, not posted, has no root id yet and gets no opener; its thread is opened by the
-// first post in it.
+// that is queued, not posted, has no root id yet and gets no opener. A refused opener does not
+// fail the verb, whose question is posted (a retry would ask it twice): the records then carry
+// one sent, not two, and the thread is opened by the first post in it.
 func openerText(n int64) string {
-	return "Answer " + proto.QuestionName(int(n)) + " in this thread: reply here with an option's number or your own words."
+	return "Answer " + proto.QuestionName(int(n)) + " in this thread: reply here."
 }
 
 // askUsage is ask-human's arguments checked before any team is read.

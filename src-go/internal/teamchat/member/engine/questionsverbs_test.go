@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
@@ -176,7 +177,7 @@ func TestAskHumanOpensTheQuestionsThread(t *testing.T) {
 	r := coordinatorRoster(ops)
 	h := w.onHSUnder(ops, r)
 	r.Rooms = proto.SideRooms{Reports: h.reports, Questions: h.questions}
-	w.coordinatingUnder(ops, w.newStore(ops), r)
+	f := w.coordinatingUnder(ops, w.newStore(ops), r)
 	a := w.q(wire.OpAskHuman, wire.AskArgs{}, new(askBody))
 	if a.d.Error != nil || a.out.kinds() != "sent,sent,question" {
 		t.Fatalf("ask-human = %v, records %s", a.d.Error, a.out.kinds())
@@ -204,6 +205,58 @@ func TestAskHumanOpensTheQuestionsThread(t *testing.T) {
 	}
 	if q := recordsOf[records.Question](a)[0]; q.ID == nil || *q.ID != root || q.WaitingSinceMS == nil {
 		t.Errorf("the question record = %+v, want the question's id and waiting", q)
+	}
+	// The homeserver's echoes, folded in stream order, make the opener the thread's latest, and
+	// the digest links into the thread through it.
+	for _, ev := range got {
+		foldEcho(t, f, ev, agent(ops, 1), w.clk.WallMS())
+	}
+	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
+	if d.d.Error != nil {
+		t.Fatalf("--digest = %v", d.d.Error)
+	}
+	link := "https://matrix.to/#/" + h.questions + "/" + opener + "?via=" + paths.ServerName(ops)
+	if reports := h.ownIn(t, h.reports, agent(ops, 1)); len(reports) != 1 || !strings.Contains(string(reports[0].Compact()), link) {
+		t.Errorf("the digest does not link into the thread through the opener %s", link)
+	}
+}
+
+// The opener is a convenience, the question is not: once the question is posted, a refused
+// opener leaves ask-human exit 0 with the question's records alone (no second sent), so the
+// coordinator never sends the question again and posts in its thread instead.
+func TestAskHumanWhoseOpenerIsRefusedStillSucceeds(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	f := w.coordinating(ops)
+	f.notices.mu.Lock()
+	f.notices.sendErrs = []error{nil, matrix.StatusError("PUT", "/send", 403, "M_FORBIDDEN")}
+	f.notices.mu.Unlock()
+	a := w.q(wire.OpAskHuman, wire.AskArgs{}, new(askBody))
+	if a.d.Error != nil || a.out.kinds() != "sent,question" {
+		t.Fatalf("ask-human with its opener refused = %v, records %s", a.d.Error, a.out.kinds())
+	}
+	if q := recordsOf[records.Question](a)[0]; q.N == nil || *q.N != 1 || q.ID == nil {
+		t.Errorf("the question record = %+v", q)
+	}
+}
+
+// foldEcho folds the homeserver's event ev, sent by sender at ts, into the fake's index, as the
+// team's sync would.
+func foldEcho(t *testing.T, f *fakeTeam, ev proto.Value, sender string, ts int64) {
+	t.Helper()
+	content, ok := ev.Get("content")
+	if !ok {
+		t.Fatal("an echo with no content")
+	}
+	dc, reason := proto.DecodeContent(content, proto.QuestionKeys)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	f.q.mu.Lock()
+	defer f.q.mu.Unlock()
+	e := proto.Event{ID: eventID(t, ev), Type: proto.MessageType, Sender: sender, OriginTs: ts}
+	if !f.q.idx.Feed(proto.Verdict{Outcome: proto.Index, Event: e, Content: dc}) {
+		t.Fatalf("the echo of %s was not folded", e.ID)
 	}
 }
 

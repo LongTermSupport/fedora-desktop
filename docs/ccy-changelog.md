@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.611 — container 2.84.611
+
+- Review fixes to 3.124.610 below: a refused thread opener no longer fails `ask-human`, whose
+  question is already posted (a retry would ask it twice); it exits 0 with one `sent`. The
+  opener's text no longer assumes the question has options.
+
 ## 3.124.610 — container 2.84.610
 
 - teamchat's `ask-human` posts a first, quiet post in each question's thread as soon as the

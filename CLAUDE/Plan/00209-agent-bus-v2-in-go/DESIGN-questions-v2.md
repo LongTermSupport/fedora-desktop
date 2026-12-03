@@ -80,7 +80,11 @@ wire field `asked_by`, n3f-D4 holds); it also drives delivery (section 4).
   posted, the `question` record with `n` null, and, once the seat duty work
   ([PROPOSAL-seat-kinds.md](PROPOSAL-seat-kinds.md)) has landed, one `hint` record per roster seat
   whose duty could do a `physical` request (a host seat). Exit 0, or the refusal it would give.
-- Output, exit codes and events: AK1 step 7 (`sent`, then `question`). The `question` record
+- Output, exit codes and events: AK1 step 7 (`sent`, then `question`), with, once the question
+  is posted (not queued), a second `sent` before `question`: the quiet first post ask-human
+  makes in the question's thread, so a link to a post inside the thread opens it (issue #506).
+  If that post is refused, the verb still exits 0 with one `sent` (a retry would ask the
+  question twice); `teamchat thread Q<n> --note` opens the thread then. The `question` record
   gains `why`, `for` (the `asked_by` short names) and `waiting_since_ms`.
 - **Protocol change (A 10.2):** `teamchat.question` gains `why` (one of the four words), required
   for a coordinator's question and absent from the admin's carried ones (A 7.7). FACT: no seat

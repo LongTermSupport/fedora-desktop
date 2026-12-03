@@ -41,9 +41,11 @@ type QuestionPost struct {
 // answering the attached human post Answers when one is named; without N it is the reply to
 // the unattached human post Answers. A post in the thread that answers nothing waits on the
 // humans, `m.text` mentioning them all, unless it is a Note or a Close (quiet); a reply
-// mentions only To, the human it answers ("" for none, quiet). Close closes Q<N>. Root is the
-// thread an unattached post is in ("" for a top-level post, which becomes a new thread's root):
-// a reply without N stays in the human's thread, never a plain reply in the room.
+// mentions only To, the human it answers ("" for none, quiet). Close closes Q<N>. Without N,
+// Root is the thread an unattached post is in ("" for a top-level post, which becomes a new
+// thread's root): a reply without N stays in the human's thread, never a plain reply in the
+// room. With N and no Answers, Root is Q<N>'s event, which the question's own send answered:
+// it lets a post open Q<N>'s thread before the index has folded the question's echo.
 type ThreadPost struct {
 	N                 int64
 	Text              string
@@ -563,7 +565,7 @@ func (c Composer) threadRelation(t ThreadPost) (Relation, error) {
 // echo folded yet, no event id); once the index knows the question, root must be its event.
 func openerRelation(q IndexedQuestion, root string) (Relation, error) {
 	switch {
-	case !ValidEventID(root) || q.EventID != "" && q.EventID != root:
+	case !ValidEventID(root) || q.EventID != "" && q.EventID != root || q.EventID == "" && !q.Provisional:
 		return Relation{}, refused(ReasonTarget, "the thread root is not "+QuestionName(int(q.N))+"'s event")
 	case q.EventID == "":
 		return InThread(root, root, true), nil
