@@ -283,7 +283,7 @@ var table = []Verb{
 		Name: "status", Team: TeamMulti, Agent: true,
 		Args:  []Arg{{Name: "event-id", Optional: true, check: checkEvent}},
 		Flags: []Flag{{Name: "all-open"}},
-		Does:  "this session's teams, roles, members, side rooms, delivery state, open pings and runtime; with an event id, the state of that own send at each addressee; --all-open, each own recent send not yet delivered or bounced everywhere",
+		Does:  "this session's teams, roles, members, side rooms, delivery state, open pings and runtime; with an event id, the state of that own send at each addressee; --all-open, each own recent send not yet delivered, bounced or recorded everywhere",
 		Notes: statusNotes,
 	},
 	{
@@ -465,7 +465,7 @@ func statusNotes() string {
 	lines := []string{
 		"    the team record's counts, since the link started:",
 		"      ignored: events this member read and did not deliver because they were not for it (not addressed, a type or schema it does not take, its own); a repeat of one already seen is not counted",
-		"      dropped: events addressed to this member that it did not deliver (a trust rule, a limit past its hold, stale, gone, redacted); each is listed, with its bounce, by teamchat dropped",
+		"      dropped: events addressed to this member that its judgement dropped (a trust rule, stale, gone, a full pending share); a loss after the judge (a hold past its hour, a forge recheck, a redaction) is not counted here; teamchat dropped lists the drop ledger, its newest 256, with each bounce",
 		"      dropped_by: dropped split by reason, one key per reason",
 		"      unheard: human posts that addressed no agent of the team, counted once each; the coordinator bounces them to the human",
 		"      gaps: syncs whose timeline the homeserver cut short, so events were read back from the room rather than taken live",

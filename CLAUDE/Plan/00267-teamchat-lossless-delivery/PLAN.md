@@ -168,6 +168,12 @@ file and line.
   and the kit. The member record carries `kit` (the team goroutine remembers each agent's last
   judged kit, `teamsync/kits.go`; this member's own for itself). The skill (kit copy and plugin
   copy, identical) names `status <id>`, `--all-open`, `dropped` and `--redeliver`.
+- [x] ✅ **Phase 5 review** (`subagent-reports/261203-phase5-qa-review.md`, no blockers): `status <id>` with several teams and no `--team` asks each held team in turn (an own send is in no
+  store); a send-state addressee takes the kits the link has judged (coordinators and workers,
+  the classes whose receipts it reads), so one heard but with no receipt in the page is
+  `awaiting`; help status's `dropped` count says it counts judged drops only and that the
+  ledger keeps the newest 256; tests for redelivering a drop whose bounce is owed and for the
+  delivered receipt a redelivered item's proof owes.
 
 ### Phase 6: proof (DESIGN.md D)
 

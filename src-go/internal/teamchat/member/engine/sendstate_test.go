@@ -46,11 +46,10 @@ func TestStatusSentAsksTheTeams(t *testing.T) {
 	if d, out := w.serve(t.Context(), wire.OpSendState, wire.SendStateArgs{Team: &ops, AllOpen: true}); d != (wire.Done{}) || out.kinds() != "send-state" {
 		t.Fatalf("--all-open --team ops = %+v %s", d, out.kinds())
 	}
-	// Two teams and no clue to the id's is a usage error, as are both forms or neither.
+	// Both forms or neither is a usage error.
 	for name, a := range map[string]wire.SendStateArgs{
-		"unknown id": {ID: &id},
-		"both":       {Team: &dev, ID: &id, AllOpen: true},
-		"neither":    {Team: &dev},
+		"both":    {Team: &dev, ID: &id, AllOpen: true},
+		"neither": {Team: &dev},
 	} {
 		if d := w.done(wire.OpSendState, a); d.Exit != int(exits.ExitUsage) {
 			t.Errorf("%s = %+v", name, d)
@@ -65,5 +64,37 @@ func TestStatusSentAsksTheTeams(t *testing.T) {
 	other := tid(t, "qa")
 	if d := w.done(wire.OpSendState, wire.SendStateArgs{Team: &other, AllOpen: true}); d.Exit != int(exits.ExitUsage) {
 		t.Fatalf("--team of a team not held = %+v", d)
+	}
+}
+
+// An own send is in no store, so with two teams held and no --team, status <event-id> asks each
+// team in order and the first whose main room holds it as this member's send answers; a team
+// that refuses it as not found or not this member's is passed, and any other failure is the
+// answer.
+func TestStatusSentFindsTheSendsTeam(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops, dev := tid(t, "ops"), tid(t, "dev")
+	fo, fd := w.held(ops), w.held(dev)
+	id := evID(7)
+	set := func(f *fakeTeam, ss []records.SendState, err error) {
+		f.mu.Lock()
+		f.sendStates, f.sendStatesErr = ss, err
+		f.mu.Unlock()
+	}
+	notOwn := exits.New(exits.CodeUsage, &ops, "event {} is not a send of this member's", exits.Name(id))
+	notFound := exits.New(exits.CodeNotFound, &dev, "no event {} in main", exits.Name(id))
+	set(fo, nil, notOwn)
+	set(fd, []records.SendState{{Team: dev, ID: id, To: "b", State: records.SendHeld}}, nil)
+	d, out := w.serve(t.Context(), wire.OpSendState, wire.SendStateArgs{ID: &id})
+	if d != (wire.Done{}) || out.kinds() != "send-state" {
+		t.Fatalf("status %s over two teams = %+v %s", id, d, out.kinds())
+	}
+	set(fd, nil, notFound)
+	if d := w.done(wire.OpSendState, wire.SendStateArgs{ID: &id}); d.Error == nil || d.Error.Code != exits.CodeNotFound {
+		t.Fatalf("status %s that no team sent = %+v", id, d)
+	}
+	set(fd, nil, context.DeadlineExceeded)
+	if d := w.done(wire.OpSendState, wire.SendStateArgs{ID: &id}); d.Error == nil || d.Error.Code != exits.CodeTimedOut {
+		t.Fatalf("status %s past a team's deadline = %+v", id, d)
 	}
 }

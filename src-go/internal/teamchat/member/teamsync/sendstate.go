@@ -52,6 +52,15 @@ func (t *Team) sendStates(ctx context.Context, id *string) ([]records.SendState,
 		return nil, err
 	}
 	seen := receiptsTo(page.Chunk, r, a)
+	// The kits judged (Task 5.3) count too: an addressee heard with a kit that sends receipts
+	// but with none in the page is awaiting, as its member record shows its kit. Only the
+	// classes whose receipts receiptsTo reads: a probe's kit is remembered for the roster view,
+	// but a probe sends pings only, so a send to one is never awaiting a receipt.
+	for sender, kit := range t.Notices().Kits() {
+		if receipting(r.Sender(sender, a.Server)) {
+			seen.kits[sender] = max(seen.kits[sender], kit)
+		}
+	}
 	var out []records.SendState
 	for _, m := range sends {
 		states := t.statesOf(m, seen, a)
@@ -112,7 +121,7 @@ func receiptsTo(chunk []json.RawMessage, r proto.Roster, a proto.Anchors) receip
 			continue
 		}
 		sender := str(v, "sender")
-		if class := r.Sender(sender, a.Server); class != proto.SenderCoordinator && class != proto.SenderWorker {
+		if !receipting(r.Sender(sender, a.Server)) {
 			continue
 		}
 		c, reason := proto.DecodeContent(member(v, "content"), proto.ReportKeys)
@@ -130,6 +139,11 @@ func receiptsTo(chunk []json.RawMessage, r proto.Roster, a proto.Anchors) receip
 		}
 	}
 	return seen
+}
+
+// receipting is whether a sender of class c posts receipts: a coordinator or a worker.
+func receipting(c proto.SenderClass) bool {
+	return c == proto.SenderCoordinator || c == proto.SenderWorker
 }
 
 // statesOf is send m's state at each of its addressees: its receipt's, else awaiting from one

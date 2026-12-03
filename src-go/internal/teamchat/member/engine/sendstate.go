@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
@@ -13,7 +14,7 @@ import (
 const msgSendStateForm exits.Template = "status takes an event id or --all-open, never both; teamchat help status"
 
 // sendState is status <event-id> and status --all-open (Plan 00267 Task 5.1, C5): the id's send
-// asked of the one team it resolves to; --all-open asked of the team --team names, else of every
+// asked of the one team it resolves to, else of each held team in turn; --all-open asked of the team --team names, else of every
 // held team, in the teams' order.
 func (e *Engine) sendState(ctx context.Context, a wire.SendStateArgs, out RecordWriter) wire.Done {
 	if (a.ID != nil) == a.AllOpen {
@@ -21,6 +22,9 @@ func (e *Engine) sendState(ctx context.Context, a wire.SendStateArgs, out Record
 	}
 	if a.ID != nil {
 		t, tm, err := e.single(ctx, a.Team, *a.ID)
+		if xe := (*exits.Error)(nil); a.Team == nil && errors.As(err, &xe) && xe.Code == exits.CodeAmbiguousTeam {
+			return e.sendStateOfAnyTeam(ctx, *a.ID, out)
+		}
 		if err != nil {
 			return doneOf(err)
 		}
@@ -44,6 +48,30 @@ func (e *Engine) sendState(ctx context.Context, a wire.SendStateArgs, out Record
 	}
 	return writeDone(out, recs)
 }
+
+// sendStateOfAnyTeam is status <event-id> with several teams held and no --team. An own send is
+// in no store, so each held team is asked in order and the first whose main room holds the id as
+// this member's send answers. A team refusing it as not found or not this member's (teamsync's
+// only usage refusal here) is passed; any other failure is the answer.
+func (e *Engine) sendStateOfAnyTeam(ctx context.Context, id string, out RecordWriter) wire.Done {
+	teams, err := e.openTeams(ctx, nil)
+	if err != nil {
+		return doneOf(err)
+	}
+	for _, ht := range teams {
+		ss, err := ht.team.SendStates(ctx, &id)
+		if xe := (*exits.Error)(nil); errors.As(err, &xe) && (xe.Code == exits.CodeNotFound || xe.Code == exits.CodeUsage) {
+			continue
+		}
+		if err != nil {
+			return teamDone(ht.id, err)
+		}
+		return writeDone(out, sendRecords(ss))
+	}
+	return doneOf(exits.New(exits.CodeNotFound, nil, msgNoTeamSent, exits.Name(id)))
+}
+
+const msgNoTeamSent exits.Template = "event {} is not a send of yours in the main room of any team this session holds; status <event-id> takes one of your own sends (--team names its team)"
 
 type heldTeam struct {
 	id   paths.TeamID

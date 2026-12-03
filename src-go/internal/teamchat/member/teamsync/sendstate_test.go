@@ -75,6 +75,30 @@ func TestSendStatesOfOneSend(t *testing.T) {
 	}
 }
 
+// Plan 00267 Task 5.1 with 5.3: an addressee the link has judged with a kit that sends receipts,
+// but with no receipt in the reports room's page, is awaiting with that kit, as its member record
+// shows it; one never heard with a kit stays unconfirmable.
+func TestSendStatesTakeTheKitsJudged(t *testing.T) {
+	w := newWorld(t)
+	r := w.start()
+	w.joinReports(me)
+	w.batch()
+	r.poll(t)
+	id := w.agentText(me, "to two", user(peer), user(deaf))
+	w.agentText(peer, "hello", user(me))
+	w.batch()
+	r.poll(t)
+	got, err := r.tm.SendStates(t.Context(), &id)
+	check(t, err)
+	by := statesByTo(got, id)
+	if s := by[peer]; s.State != records.SendAwaiting || s.Kit == nil || *s.Kit != proto.KitLevel {
+		t.Errorf("peer %+v, want awaiting with the kit judged", s)
+	}
+	if s := by[deaf]; s.State != records.SendUnconfirmable || s.Kit != nil {
+		t.Errorf("deaf %+v, want unconfirmable with no kit", s)
+	}
+}
+
 // Plan 00267 Task 5.1: --all-open gives the own sends with an addressee not yet delivered,
 // bounced or recorded, oldest first; a held one stays open, with its reason.
 func TestSendStatesAllOpen(t *testing.T) {

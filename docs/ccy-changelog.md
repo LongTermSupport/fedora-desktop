@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.346 — container 2.84.346
+
+- teamchat in the image answers `teamchat status <event-id>` in a session holding several teams
+  without `--team`: each team is asked in turn, and the one whose main room holds the id as
+  this member's send answers. A send's addressee that the link has heard with a receipt-sending
+  kit is `awaiting` with that kit even with no receipt in the reports room's last page.
+  `teamchat help status` says which drops the `dropped` count counts and that `teamchat dropped`
+  lists the newest 256 (Plan 00267 Phase 5 review).
+
 ## 3.124.340 — container 2.84.340
 
 - teamchat in the image serves `teamchat status <event-id>` and `teamchat status --all-open`:

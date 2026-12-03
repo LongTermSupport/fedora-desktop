@@ -1,10 +1,12 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/faketranscript"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
@@ -115,6 +117,47 @@ func TestRedeliverPutsADropBackPending(t *testing.T) {
 	if d := w.done(wire.OpDropped, wire.DroppedArgs{Redeliver: &gone}); d.Error == nil || d.Error.Code != exits.CodeNotFound {
 		t.Fatalf("a redelivery of an event the server no longer serves = %+v", d)
 	}
+}
+
+// A drop whose bounce is still owed is redelivered the same way, and its bounce stays owed: the
+// sender is told of the drop, and the delivered receipt the item's proof owes (a later `at`)
+// supersedes it at the sender's status.
+func TestRedeliverOfADropWhoseBounceIsOwed(t *testing.T) {
+	w, f, ops := droppedWorld(t)
+	owed := evID(1)
+	f.mu.Lock()
+	again := peerItem(ops, 1, 1, "again").Verdict
+	again.Kind = proto.KindPeer
+	f.verdicts = map[string]proto.Verdict{owed: again}
+	f.mu.Unlock()
+	if s := w.store(ops); len(s.Outgoing) != 1 || s.Drops[0].Bounce != state.BounceOwed {
+		t.Fatalf("before: %+v %+v", s.Drops, s.Outgoing)
+	}
+	if d, out := w.serve(t.Context(), wire.OpDropped, wire.DroppedArgs{Redeliver: &owed}); d != (wire.Done{}) || len(droppedRecords(t, out)) != 1 {
+		t.Fatalf("redeliver of an owed drop = %+v", d)
+	}
+	s := w.store(ops)
+	if slices.ContainsFunc(s.Drops, func(d state.Drop) bool { return d.ID == owed }) ||
+		len(s.Pending) != 1 || s.Pending[0].ID != owed || !s.Pending[0].Redelivered {
+		t.Fatalf("after: drops %+v pending %+v", s.Drops, s.Pending)
+	}
+	if len(s.Outgoing) != 1 || s.Outgoing[0].Of != owed || s.Outgoing[0].State != proto.ReceiptBounced {
+		t.Fatalf("the bounce owed after the redelivery: %+v", s.Outgoing)
+	}
+}
+
+// A redelivered item's proof owes its sender the delivered receipt, as any agent item's does.
+func TestARedeliveredItemsProofOwesItsDeliveredReceipt(t *testing.T) {
+	pw := newProofWorld(t)
+	a := tid(t, "alpha")
+	pw.live(a)
+	it := peerItem(a, 3, startWall, "again")
+	it.Pending.Redelivered, it.Pending.Late = true, true
+	text := pw.deliver(a, true, it)
+	outgoingIs(t, pw.store(a))
+	pw.tr.Record(text, faketranscript.Idle, 0)
+	pw.settled(a)
+	outgoingIs(t, pw.store(a), delivered(3, it.Pending.From))
 }
 
 // A redelivered item is never judged against its room's floor at its rejudge: the floor passed
