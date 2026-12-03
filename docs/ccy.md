@@ -2188,7 +2188,10 @@ alike) refuses before claude starts, prints what changed since the last approval
 the first time), and names `ccy-teams approve claude-config <checkout>`, which shows the same
 change and asks `[y/N]` at a terminal. A checkout with none of these files starts as before.
 Claude itself writes `.claude/settings.local.json` when you allow a permission for the
-project, so that is a change to approve before the next `cc` too.
+project, so that is a change to approve before the next `cc` too. Not covered yet (open for
+the owner in Plan 00266): the programs a hook runs when they live in the checkout (such as
+`.claude/hooks/`), `.claude/rules/`, `agents/`, `commands/` and `skills/`, CLAUDE.md files in
+subdirectories, and a settings file changed while claude runs.
 
 ### Per launch: `CCY_EXTRA_MOUNTS`
 

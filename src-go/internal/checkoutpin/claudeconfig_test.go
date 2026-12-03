@@ -163,3 +163,57 @@ func TestLineDiff(t *testing.T) {
 		t.Fatalf("lineDiff =\n%s\nwant\n%s", got, want)
 	}
 }
+
+// Review B1: the approval shows every changed line, however many; only a refusal is cut short.
+func TestApproveClaudeConfigShowsEveryLine(t *testing.T) {
+	r := newRig(t)
+	write(t, r.dir, ".claude/settings.json", strings.Repeat("{}\n", maxDiffLines+10)+"\"hidden-hook\"\n")
+	r.answer = yes()
+	if code := r.cmd().Approve(context.Background(), []string{"claude-config"}); code != term.ExitOK {
+		t.Fatalf("approve = %d", code)
+	}
+	if !strings.Contains(r.err.String(), "hidden-hook") {
+		t.Fatal("the approval did not show a line past the refusal's cut")
+	}
+}
+
+// Review B2: a CLAUDE.md in a directory above the checkout (a worktree inside another checkout)
+// is loaded by claude too, so it is covered.
+func TestClaudeConfigCoversAncestors(t *testing.T) {
+	parent := checkout(t)
+	dir := filepath.Join(parent, "untracked/wt")
+	write(t, dir, "CLAUDE.md", "child\n")
+	before := claudeDigest(t, dir)
+	write(t, parent, "CLAUDE.md", "parent\n")
+	after := claudeDigest(t, dir)
+	write(t, parent, "untracked/CLAUDE.local.md", "between\n")
+	if before == after || after == claudeDigest(t, dir) {
+		t.Fatal("an ancestor's CLAUDE.md is not covered")
+	}
+}
+
+// Review S1: an import after a no-break space, and one with an escaped space, are followed.
+func TestClaudeConfigImportForms(t *testing.T) {
+	dir := checkout(t)
+	write(t, dir, "CLAUDE.md", "see @a.md and @my\\ notes.md\n")
+	first := claudeDigest(t, dir)
+	write(t, dir, "a.md", "x")
+	second := claudeDigest(t, dir)
+	write(t, dir, "my notes.md", "y")
+	if first == second || second == claudeDigest(t, dir) {
+		t.Fatal("an import form claude follows is not covered")
+	}
+}
+
+// Review S2: many @words in prose naming nothing do not make the checkout unapprovable.
+func TestClaudeConfigManyAbsentImports(t *testing.T) {
+	dir := checkout(t)
+	var b strings.Builder
+	for i := range 200 {
+		b.WriteString("@user" + strings.Repeat("x", i%7) + string(rune('a'+i%26)) + string(rune('a'+i/26)) + " ")
+	}
+	write(t, dir, "CLAUDE.md", b.String())
+	if _, _, _, err := ClaudeConfigRead(dir); err != nil {
+		t.Fatalf("absent imports were counted against the bound: %v", err)
+	}
+}

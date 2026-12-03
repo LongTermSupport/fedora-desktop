@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.421 — container 2.84.402
+
+- The review of 3.124.420: `ccy-teams approve claude-config` shows every changed line (only a
+  refusal's diff is cut short), the CLAUDE.md and CLAUDE.local.md files above the checkout are
+  covered too, an import after a Unicode space or with an escaped space is followed, and prose
+  `@words` naming no file no longer make a checkout unapprovable. The image is unchanged.
+
 ## 3.124.420 — container 2.84.402
 
 - Host `cc` starts claude only when the checkout's hook settings (`.claude/settings.json`,

@@ -79,13 +79,19 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   the approved content kept beside the digest for the diff), cc-claude's C8 (both cc launch
   paths, so attended, `--teams` and restore), `ccy-teams approve claude-config`, rule
   `project_claude_start_unpinned` ([GoProjectRules.md](../../GoProjectRules.md#project_claude_start_unpinned));
-  takes effect with the queued `play-claude-yolo.yml` run. **Open, for the owner** (same class,
-  not in the decision's list, so not decided here): the hook programs a setting names (this
-  repository's hooks run code in the checkout's `.claude/hooks-daemon/`), `.claude/rules/`,
-  `.claude/agents|commands|skills/` and CLAUDE.md files in subdirectories, which claude loads
-  later; the pingbus and teamchat status lines, which re-read the project's `statusLine`
-  command at every draw and run it; claude's own re-reading of a settings file changed while it
-  runs; and an absolute import naming the checkout through a link, which is not followed.
+  takes effect with the queued `play-claude-yolo.yml` run. Its review's fixes (B1, B2, S1-S3)
+  are in; reports in [subagent-reports/](subagent-reports/261203-review-a7-correctness.md).
+- [ ] ⬜ **Owner question (A.7's residuals, same class, outside the decision's list):** the hook
+  programs a setting names when they live in the checkout (every hook of this repository runs
+  `.claude/hooks/<event>` and the hooks daemon's code in the checkout, so the pin does not yet
+  stop a container's hook change here); `.claude/rules/`, `.claude/agents|commands|skills/` and
+  CLAUDE.md files in subdirectories, which claude loads later; the pingbus and teamchat status
+  lines, which re-read the project's `statusLine` command at every draw and run it; claude's own
+  re-reading of a settings file changed while it runs (and the check-to-load race, which no pin
+  closes); imports of a CLAUDE.md above the checkout, and an absolute import naming the checkout
+  through a link, which are not followed; `wsi-claude-process`, which starts `claude -p` from
+  bash on the host; and whether a `cc --teams` seat's restore should refuse until approved (it
+  does now).
 - [x] ✅ **Review 5, owner question 1** (#471; the owner chose 1a): `project_git_unhardened`
   tells `rev-parse --git-dir` (a query) from git's own `--git-dir` (a repository choice), with
   red and green fixtures, and the prompt's git answers `--git-dir` and `--git-common-dir` from

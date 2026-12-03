@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
@@ -25,7 +26,8 @@ import (
 //
 //   - A1. ClaudeFiles are read, each present or not: the hook settings (.claude/settings.json and
 //     .claude/settings.local.json, whose hooks claude runs on the host), the MCP list (.mcp.json,
-//     whose servers it starts) and the CLAUDE.md files it loads at its start.
+//     whose servers it starts) and the CLAUDE.md files it loads at its start; and CLAUDE.md and
+//     CLAUDE.local.md in every directory above the checkout, which claude loads too.
 //   - A2. Each file a CLAUDE.md names as an import (`@path`, at a line's start or after a blank),
 //     and each file those import, up to maxImportDepth hops as claude follows them, is read too:
 //     present or not, so one appearing changes the digest. A path outside the checkout is not
@@ -46,7 +48,7 @@ const (
 	KindClaude Kind = "claude-config"
 	// maxImportDepth is how many hops of imports claude follows.
 	maxImportDepth = 5
-	// maxClaudeFiles bounds the files one read follows.
+	// maxClaudeFiles bounds the files there that one read follows (an absent one costs a name).
 	maxClaudeFiles = 64
 	// maxClaudeBytes is the most one read takes over all its files.
 	maxClaudeBytes = 16 << 20
@@ -62,8 +64,9 @@ var ClaudeFiles = []string{
 	"CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md",
 }
 
-// importToken is an import in a CLAUDE.md: `@` and a path, at a line's start or after a blank.
-var importToken = regexp.MustCompile(`(?:^|\s)@(\S+)`)
+// importToken is an import in a CLAUDE.md: `@` and a path, at a line's start or after any
+// space (Unicode's too), the path running to the next space but an escaped one (`\ `).
+var importToken = regexp.MustCompile(`(?:^|[\s\p{Z}])@((?:[^\s\p{Z}\\]|\\.)+)`)
 
 // ClaudeConfigRead is the files A1 and A2 read in checkout, their digest, and whether any is
 // there.
@@ -84,6 +87,9 @@ func ClaudeConfigRead(checkout string) (files []PinnedFile, digest string, prese
 			queue = append(queue, queuedImport{name, 0})
 		}
 	}
+	if err := w.ancestors(); err != nil {
+		return nil, "", false, err
+	}
 	for i := 0; i < len(queue); i++ {
 		more, err := w.followImports(queue[i])
 		if err != nil {
@@ -96,6 +102,46 @@ func ClaudeConfigRead(checkout string) (files []PinnedFile, digest string, prese
 	}
 	sum := sha256.Sum256(w.text.Bytes())
 	return w.read, hex.EncodeToString(sum[:]), true, nil
+}
+
+// ancestorFiles are the files claude loads from each directory above the one it starts in.
+var ancestorFiles = []string{"CLAUDE.md", "CLAUDE.local.md"}
+
+// ancestors hashes ancestorFiles in every directory above the checkout, by their full path
+// (A1): a worktree inside another checkout loads that checkout's, which its container writes.
+// Their imports are not followed.
+func (w *composeWalk) ancestors() error {
+	for dir := filepath.Dir(w.checkout); ; dir = filepath.Dir(dir) {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return fmt.Errorf("the CLAUDE.md files above %s: %w", w.checkout, err)
+		}
+		err = w.ancestorIn(root, dir)
+		if closeErr := root.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil || dir == filepath.Dir(dir) {
+			return err
+		}
+	}
+}
+
+// ancestorIn hashes ancestorFiles in one directory above the checkout.
+func (w *composeWalk) ancestorIn(root *os.Root, dir string) error {
+	for _, name := range ancestorFiles {
+		full := filepath.Join(dir, name)
+		content, here, err := readPinnedUpTo(root, name, MaxFileBytes)
+		if errors.Is(err, fs.ErrPermission) {
+			w.text.WriteString(full + "\x00unreadable\x00")
+			continue
+		}
+		if err != nil {
+			return wrapRel(dir, name, err)
+		}
+		w.left -= int64(len(content))
+		w.entry(full, here, content)
+	}
+	return nil
 }
 
 // queuedImport is a file read whose imports are still to follow, and its hops from A1's files.
@@ -114,8 +160,8 @@ func (w *composeWalk) followImports(q queuedImport) ([]queuedImport, error) {
 		if w.seen[rel] {
 			continue
 		}
-		if len(w.seen) >= maxClaudeFiles {
-			return nil, fmt.Errorf("%s: the CLAUDE.md files import more than %d files, which ccy does not follow", w.checkout, maxClaudeFiles)
+		if len(w.read) >= maxClaudeFiles {
+			return nil, fmt.Errorf("%s: the CLAUDE.md files import more than %d files, which ccy does not follow; import fewer", w.checkout, maxClaudeFiles)
 		}
 		here, err := w.claudeAdd(rel)
 		if err != nil {
@@ -155,7 +201,8 @@ func (w *composeWalk) claudeAdd(name string) (bool, error) {
 func (w *composeWalk) imports(from string) []string {
 	var out []string
 	for _, m := range importToken.FindAllStringSubmatch(string(w.content(from)), -1) {
-		for _, ref := range []string{m[1], strings.TrimRight(m[1], ".,;:!?)]}'\"`")} {
+		token := strings.ReplaceAll(m[1], `\ `, " ")
+		for _, ref := range []string{token, strings.TrimRight(token, ".,;:!?)]}'\"`")} {
 			if rel, ok := w.importPath(from, ref); ok {
 				out = append(out, rel)
 			}
@@ -213,7 +260,7 @@ func CheckClaudeConfig(getenv func(string) string, dir string, w io.Writer) erro
 	if readErr != nil {
 		return errors.Join(err, readErr)
 	}
-	for _, line := range claudeDiff(approved, files) {
+	for _, line := range claudeDiff(approved, files, maxDiffLines) {
 		if _, werr := io.WriteString(w, Shown(line)+"\n"); werr != nil {
 			return errors.Join(err, werr)
 		}
@@ -242,7 +289,7 @@ func (c Command) approveClaude(ctx context.Context, dir string) term.ExitCode {
 		approved = nil
 	}
 	c.say("What host claude would load from " + dir + " at its start (hooks and MCP servers run as you, on this machine), against the last approval:")
-	diff := claudeDiff(approved, files)
+	diff := claudeDiff(approved, files, 0)
 	if len(diff) == 0 {
 		c.say("  (no change in content)")
 	}
@@ -257,10 +304,13 @@ func (c Command) approveClaude(ctx context.Context, dir string) term.ExitCode {
 		c.say("Not approved; nothing recorded.")
 		return term.ExitFailure
 	}
-	if err := store.Record(dir, KindClaude, digest, c.Now()); err != nil {
+	if err := os.MkdirAll(filepath.Dir(store.contentPath(dir, KindClaude)), 0o700); err != nil {
 		return c.fail(err)
 	}
 	if err := store.recordContent(dir, KindClaude, files); err != nil {
+		return c.fail(err)
+	}
+	if err := store.Record(dir, KindClaude, digest, c.Now()); err != nil {
 		return c.fail(err)
 	}
 	c.say("✓ Approved. A change to them needs approving again.")
@@ -306,8 +356,9 @@ func (s Store) readContent(checkout string, kind Kind) ([]PinnedFile, error) {
 	return snap.Files, nil
 }
 
-// claudeDiff is A5 over every file: each one changed, added or removed under its name.
-func claudeDiff(approved, current []PinnedFile) []string {
+// claudeDiff is A5 over every file: each one changed, added or removed under its name; a limit
+// above 0 cuts a refusal's diff short, and an approval passes 0, so it shows every line.
+func claudeDiff(approved, current []PinnedFile, limit int) []string {
 	old := map[string][]byte{}
 	var names []string
 	for _, f := range approved {
@@ -338,9 +389,9 @@ func claudeDiff(approved, current []PinnedFile) []string {
 		out = append(out, head)
 		out = append(out, lineDiff(splitLines(a), splitLines(b))...)
 	}
-	if len(out) > maxDiffLines {
-		more := len(out) - maxDiffLines
-		out = append(out[:maxDiffLines], fmt.Sprintf("… and %d more lines (the approval shows them all)", more))
+	if limit > 0 && len(out) > limit {
+		more := len(out) - limit
+		out = append(out[:limit], fmt.Sprintf("… and %d more lines (the approval shows them all)", more))
 	}
 	return out
 }
