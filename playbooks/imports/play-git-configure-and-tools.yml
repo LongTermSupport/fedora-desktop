@@ -271,17 +271,18 @@
     # so nothing the login user runs can add to it.
     #
     # By default the list is what the host already declares: for each github_accounts entry,
-    # every repository of that GitHub user and of each organisation it administers, over https,
-    # ssh to github.com and ssh to its alias host github.com-<alias>. git_trusted_remotes in
-    # host_vars adds to it (an organisation you are only a member of, another forge). The
-    # organisations are asked of GitHub as each account at deploy time; one joined later is
-    # trusted once this play runs again.
-    - name: Find the Organisations Each GitHub Account Administers
+    # every repository of that GitHub user and of each organisation it is an active member of
+    # (any role; a pending invitation is not), over https, ssh to github.com and ssh to its alias
+    # host github.com-<alias>: the owner's "trust by org" (#471). git_trusted_remotes in
+    # host_vars adds to it (another forge, another prefix). The organisations are asked of
+    # GitHub as each account at deploy time (read:org, which gh-account-setup grants); one
+    # joined later is trusted once this play runs again.
+    - name: Find the Organisations Each GitHub Account Is a Member Of
       ansible.builtin.shell: |
         set -euo pipefail
         GH_TOKEN=$(gh auth token --hostname github.com --user "$GH_LOGIN")
         export GH_TOKEN
-        gh api --paginate user/memberships/orgs --jq '.[] | select(.state == "active" and .role == "admin") | .organization.login'
+        gh api --paginate user/memberships/orgs --jq '.[] | select(.state == "active") | .organization.login'
       args:
         executable: /bin/bash
       environment:
@@ -302,8 +303,8 @@
           - item.stdout_lines | reject('match', '^[A-Za-z0-9][A-Za-z0-9-]*$') | list | length == 0
         fail_msg: >-
           Could not list the organisations GitHub account {{ item.item.value }} (alias
-          {{ item.item.key }}) administers, which the host's trusted git remotes are derived
-          from: {{ item.stderr | default('') }}. Log the account in with
+          {{ item.item.key }}) is a member of, which the host's trusted git remotes are derived
+          from: {{ item.stderr | default('') }}. Log the account in, with the read:org scope, with
           scripts/gh-account-setup.bash --add={{ item.item.key }}:{{ item.item.value }} and run
           this play again.
         quiet: true

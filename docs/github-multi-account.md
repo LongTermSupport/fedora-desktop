@@ -226,10 +226,12 @@ credential helpers only for a remote in `/etc/git-trusted-remotes`, which
 no login; any other ssh remote is not fetched.
 
 By default the list is derived from `github_accounts`: every repository of each account's
-user and of each organisation it administers, over https, ssh to `github.com` and ssh to its
-`github.com-<alias>` host. The organisations are asked of GitHub when the play runs, so after
-joining a new one run the play again. Add anything else (an organisation you are only a member
-of, another forge) with `git_trusted_remotes` in `localhost.yml`; the commented example in
+user and of each organisation it is an active member of, whatever its role (a pending
+invitation is not), over https, ssh to `github.com` and ssh to its `github.com-<alias>` host.
+The organisations are asked of GitHub as each account when the play runs, with the `read:org`
+scope `gh-account-setup.bash` grants, so after joining a new one run the play again. Add
+anything else (another forge, another prefix) with `git_trusted_remotes` in `localhost.yml`;
+the commented example in
 `localhost.yml.dist` shows the forms. A list that cannot be read, or holds a line of another
 form, trusts only this repository's own remote, and every fetch that fails says so.
 
