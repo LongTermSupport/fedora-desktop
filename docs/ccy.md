@@ -2202,20 +2202,43 @@ not write them, and its own save records them again. A file saved by a ccy older
 the next unattended launch. `ccy --disconnect` blanks a saved network only in a file ccy
 wrote; a file it did not write that names the network is removed instead.
 
-**Host `cc`: the files host claude loads.** Host `cc` starts claude on the host, which runs
-the hooks of the checkout's `.claude/settings.json` and `.claude/settings.local.json`, starts
-the MCP servers of its `.mcp.json` and reads its `CLAUDE.md`, `CLAUDE.local.md` and
-`.claude/CLAUDE.md` (with the files they import, `@path`). Any checkout may be mounted in a
-ccy container, which can write all of them, so claude starts only when they are the content a
-person approved, in every checkout. Otherwise `cc` (attended, a `--teams` seat or a restore
-alike) refuses before claude starts, prints what changed since the last approval (every line,
-the first time), and names `ccy-teams approve claude-config <checkout>`, which shows the same
-change and asks `[y/N]` at a terminal. A checkout with none of these files starts as before.
-Claude itself writes `.claude/settings.local.json` when you allow a permission for the
-project, so that is a change to approve before the next `cc` too. Not covered yet (open for
-the owner in Plan 00266): the programs a hook runs when they live in the checkout (such as
-`.claude/hooks/`), `.claude/rules/`, `agents/`, `commands/` and `skills/`, CLAUDE.md files in
-subdirectories, and a settings file changed while claude runs.
+**Host `cc`: the files host claude runs and loads.** Host `cc` starts claude on the host,
+which runs the hooks and status line of the checkout's `.claude/settings.json` and
+`.claude/settings.local.json`, starts the MCP servers of its `.mcp.json`, and reads its
+`CLAUDE.md` files. Any checkout may be mounted in a ccy container, which can write all of
+them, so claude starts only when they are the content you approved, in every checkout. The
+approval covers:
+
+- the settings files, `.mcp.json`, and `CLAUDE.md`, `CLAUDE.local.md` and `.claude/CLAUDE.md`
+  with the files they import (`@path`), and the CLAUDE.md files of the folders above;
+- the programs those settings run from inside the checkout (each hook's, the status line's and
+  an MCP server's, `$CLAUDE_PROJECT_DIR/...` included);
+- what claude loads later in a session: everything under `.claude/hooks/`, `rules/`,
+  `agents/`, `commands/` and `skills/`, and every CLAUDE.md in a sub-folder (not inside `.git`
+  or a nested checkout, which has its own approval).
+
+Otherwise `cc` (attended, a `--teams` seat or a restore alike) refuses before claude starts. It
+lists the files that changed, each with what it is, and the one command to run:
+
+```text
+What changed in the files host claude runs or loads from <checkout> since you last approved them:
+  changed  .claude/hooks/pre-tool-use     a hook program
+  new      .claude/skills/x/SKILL.md      a skill
+A ccy container that mounts this checkout can write these files, and host claude runs its hooks, status line and MCP servers as you, so it waits for your look.
+cc-claude: claude not started: the files host claude runs and loads from <checkout> are not as you approved them: ... To see what changed and approve it after a look, run at a terminal: ccy-teams approve claude-config <checkout>
+```
+
+`ccy-teams approve claude-config <checkout>` lists every changed file, asks whether to show the
+changed lines, then asks `[y/N]` before recording anything; a pipe or a session cannot answer
+it. The first time, a checkout's files are all new, so the refusal counts them by kind instead.
+There is no "start once anyway": that would run the same unread files with nothing recorded.
+A checkout with none of these files starts as before. Claude itself writes
+`.claude/settings.local.json` when you allow a permission for the project, so that is a change
+to approve before the next `cc` too. Speech-to-text post-processing starts claude the same way,
+through `cc-claude`, in `~/.config/speech-to-text`. Not covered (open for the owner in Plan
+00266): what those programs run in turn (the hooks daemon's own code under
+`.claude/hooks-daemon/`), and a file changed while claude runs, which claude and the status line
+read again.
 
 ### Per launch: `CCY_EXTRA_MOUNTS`
 

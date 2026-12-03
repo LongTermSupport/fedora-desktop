@@ -31,7 +31,9 @@ TOKEN_CHOOSER="$(dirname "$(readlink -f "$0")")/wsi-claude-token"
 # (180 s), so this script reports a timeout itself; claude gets what is left of it. The
 # start is in microseconds: bash's SECONDS counts whole seconds of the clock, so a run
 # that crossed a second boundary in 0.01 s counted as 1 s and a 1 s limit left nothing
-CLAUDE_TIMEOUT_SECONDS="${WSI_CLAUDE_TIMEOUT_SECONDS-170}" STARTED_US=${EPOCHREALTIME/[.,]/}
+# claude starts through cc-claude (play-claude-yolo.yml), which first checks the approval of
+# what claude loads from its folder (Plan 00266 Task A.7), and in CONFIG_DIR, not a checkout
+CLAUDE_TIMEOUT_SECONDS="${WSI_CLAUDE_TIMEOUT_SECONDS-170}" STARTED_US=${EPOCHREALTIME/[.,]/} PATH="/var/local/claude-code:$PATH"
 DEBUG_MODE=false
 CLAUDE_MODEL="sonnet"
 STYLE="corporate"
@@ -87,7 +89,7 @@ if ! [[ "$CLAUDE_TIMEOUT_SECONDS" =~ ^([1-9][0-9]?|1[0-6][0-9]|170)$ ]]; then
     error_exit "WSI_CLAUDE_TIMEOUT_SECONDS must be a whole number of seconds from 1 to 170, not '$CLAUDE_TIMEOUT_SECONDS'"
 fi
 [[ -n "$TRANSCRIPTION" ]] || error_exit "No transcription text provided"
-command -v claude &>/dev/null || error_exit "Claude post-processing needs the claude command on the desktop, which only the developer install has (play-claude-yolo.yml; ccc runs Claude in its container only); plain dictation (Insert) works without it"
+command -v cc-claude &>/dev/null || error_exit "Claude post-processing needs claude and cc-claude on the desktop, which only the developer install has (play-claude-yolo.yml; ccc runs Claude in its container only); plain dictation (Insert) works without it"
 
 # claude's stderr, and before it the chooser's, are kept apart: a failed run's reason
 # (e.g. "Not logged in") is what the caller must show.
@@ -140,8 +142,8 @@ if (( CLAUDE_BUDGET < 1 )); then
 fi
 log "Calling claude with model=$CLAUDE_MODEL as the $ACCOUNT, within ${CLAUDE_BUDGET} s (prompt ${#FULL_PROMPT} chars, from a ${#PROMPT_TEMPLATE}-char template)"
 claude_rc=0
-RESULT=$(printf '%s\n' "$FULL_PROMPT" |
-    timeout "$CLAUDE_BUDGET" claude -p --model "$CLAUDE_MODEL" 2>"$CLAUDE_ERR") || claude_rc=$?
+RESULT=$(cd "$CONFIG_DIR" && printf '%s\n' "$FULL_PROMPT" |
+    timeout "$CLAUDE_BUDGET" cc-claude -p --model "$CLAUDE_MODEL" 2>"$CLAUDE_ERR") || claude_rc=$?
 if [[ "$claude_rc" -ne 0 ]]; then
     reason=$(tr '\n' ' ' <"$CLAUDE_ERR")
     [[ -n "$reason" ]] || reason="$RESULT"

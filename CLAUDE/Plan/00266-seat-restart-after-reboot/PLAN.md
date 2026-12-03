@@ -81,17 +81,28 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   `project_claude_start_unpinned` ([GoProjectRules.md](../../GoProjectRules.md#project_claude_start_unpinned));
   takes effect with the queued `play-claude-yolo.yml` run. Its review's fixes (B1, B2, S1-S3)
   are in; reports in [subagent-reports/](subagent-reports/261203-review-a7-correctness.md).
-- [ ] ⬜ **Owner question (A.7's residuals, same class, outside the decision's list):** the hook
-  programs a setting names when they live in the checkout (every hook of this repository runs
-  `.claude/hooks/<event>` and the hooks daemon's code in the checkout, so the pin does not yet
-  stop a container's hook change here); `.claude/rules/`, `.claude/agents|commands|skills/` and
-  CLAUDE.md files in subdirectories, which claude loads later; the pingbus and teamchat status
-  lines, which re-read the project's `statusLine` command at every draw and run it; claude's own
-  re-reading of a settings file changed while it runs (and the check-to-load race, which no pin
-  closes); imports of a CLAUDE.md above the checkout, and an absolute import naming the checkout
-  through a link, which are not followed; `wsi-claude-process`, which starts `claude -p` from
-  bash on the host; and whether a `cc --teams` seat's restore should refuse until approved (it
-  does now).
+- [x] ✅ **Task A.7, extended** (the owner's decision of 3 Dec, question Q10, verbatim: "1 is
+  fine - though we do need to make sure we have a clear and human friendly escape hatch here";
+  journal 2026-12-03): the approval also covers the programs the settings run from inside the
+  checkout (hooks, the status line, MCP servers: A7), everything under `.claude/hooks|rules| agents|commands|skills/` and every CLAUDE.md in a sub-folder (A8), and `wsi-claude-process`
+  starts claude through cc-claude, in its own folder. **The escape hatch** (A6): a refusal lists
+  the changed files in words, each with what it is, and the one command,
+  `ccy-teams approve claude-config <checkout>`; the approval lists them, shows the changed lines
+  when asked, then asks `[y/N]` and records only a yes. **No one-off "start anyway"**, judged
+  unsafe: it runs exactly the unread files an approval would, with nothing recorded, so it is
+  the approval minus the record and the look; a flag on `cc` would be replayed by restore
+  (A.5's allowlist would have to know it), and a variable would outlive the one start it was
+  meant for. **Built:** `checkoutpin` A6-A8, the semgrep rule `host-claude-unpinned`
+  ([QA.md](../../QA.md#host-claude-unpinned), red on `wsi-claude-process:144`), ccy 3.124.600.
+  Every checkout is asked about once more after the deploy (the digest covers more).
+- [ ] ⬜ **Owner question (A.7's residuals after Q10, same class):** what the covered programs
+  run in turn (every hook here runs the hooks daemon's code under `.claude/hooks-daemon/`, 154 MB
+  with its own checkout, which no pin reads); a covered file changed while claude runs, which
+  claude and the pingbus and teamchat status lines read again (the pin is judged at the start
+  only; the check-to-load race no pin closes); a CLAUDE.md inside a nested checkout or `.git`,
+  which the walk does not enter; imports of a CLAUDE.md above the checkout, and an absolute
+  import naming the checkout through a link, which are not followed; and whether a `cc --teams`
+  seat's restore should refuse until approved (it does now).
 - [x] ✅ **Review 5, owner question 1** (#471; the owner chose 1a): `project_git_unhardened`
   tells `rev-parse --git-dir` (a query) from git's own `--git-dir` (a repository choice), with
   red and green fixtures, and the prompt's git answers `--git-dir` and `--git-common-dir` from

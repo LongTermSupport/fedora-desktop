@@ -782,6 +782,41 @@ rules:
   # path built from pieces or held in a variable named elsewhere, and a message redirected
   # into the checkout. Test suites build their own checkouts and are not judged, nor is
   # entrypoint.sh, which runs inside the container.
+  # Rule: a host script starts claude only through cc-claude, which first checks that the files
+  # claude runs and loads from its folder are as a person approved them (Defence Before Fix;
+  # Plan 00266 Task A.7, the owner's decision of 3 Dec; CLAUDE/QA.md "host-claude-unpinned").
+  # The Go side is project_claude_start_unpinned; wsi-claude-process ran `claude -p` from bash.
+  #
+  # WRONG: timeout "$budget" claude -p --model "$model"
+  # RIGHT: timeout "$budget" cc-claude -p --model "$model"
+  #
+  # Caught: the word claude with an argument at a command position (a line's start, after ; & |
+  # or $(, or after exec, command, env, then, do, or timeout and its limit), on a line that is
+  # not a comment or a message, in the trees that run on the host. Not caught: claude through a
+  # variable or a path; `claude update`, `--help` and `--version`, which load no checkout file.
+  - id: host-claude-unpinned
+    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]|error_exit[ \t]))[^\n#]*?(?:^[ \t]*|[;&|][ \t]*|\$\([ \t]*|\b(?:exec|command|env|then|do)[ \t]+|\btimeout[ \t]+\S+[ \t]+)claude[ \t]+(?!(?:update|--help|--version)\b)\S'
+    paths:
+      include:
+        - 'files/home/**'
+        - 'files/usr/**'
+        - 'files/var/local/claude-code/**'
+        - 'files/var/local/claude-yolo/claude-yolo'
+        - 'scripts/**'
+      exclude:
+        - 'scripts/test-*.bash'
+    message: >
+      host-claude-unpinned: host claude runs the hooks and loads the CLAUDE.md files of the
+      folder it starts in, which a ccy container mounting that checkout can write. Start it
+      through cc-claude (/var/local/claude-code/cc-claude), which refuses files no person
+      approved (ccy-teams approve claude-config). See CLAUDE/QA.md "host-claude-unpinned".
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: security
+      confidence: HIGH
+      dbf-class: host program starts claude past the approval of the files it loads
+
   - id: ccy-host-checkout-path-by-name
     pattern-either:
       - patterns:

@@ -26,9 +26,12 @@ SCRIPT = pathlib.Path(os.environ.get(
     "STT_TEST_BIN", pathlib.Path(__file__).resolve().parents[2] / "files/home/.local/bin")) / "wsi-claude-process"
 TOKEN = "sk-ant-oat01-" + "x" * 95
 
+# Stands in for cc-claude, which checks the approval of what claude loads from its working
+# folder (Plan 00266 Task A.7) and then becomes claude.
 STUB_CLAUDE = """#!/bin/bash
-# Records the token it ran with, then answers as $STUB_CLAUDE_MODE says
+# Records the token and folder it ran with, then answers as $STUB_CLAUDE_MODE says
 printf '%s' "${CLAUDE_CODE_OAUTH_TOKEN:-}" > "$HOME/claude-saw-token"
+printf '%s' "$PWD" > "$HOME/claude-saw-folder"
 prompt=$(cat)
 case "$STUB_CLAUDE_MODE" in
     echo-prompt) printf '%s\\n' "$prompt" ;;
@@ -49,8 +52,8 @@ class ClaudeProcessTest(unittest.TestCase):
         self.bin.mkdir()
         shutil.copy(SCRIPT, self.bin / "wsi-claude-process")
         (self.bin / "wsi-claude-process").chmod(0o755)
-        (self.bin / "claude").write_text(STUB_CLAUDE)
-        (self.bin / "claude").chmod(0o755)
+        (self.bin / "cc-claude").write_text(STUB_CLAUDE)
+        (self.bin / "cc-claude").chmod(0o755)
         self.token_dir = self.home / ".claude-tokens/ccy/tokens"
         self.token_dir.mkdir(parents=True)
         prompts = self.home / ".config/speech-to-text"
@@ -108,11 +111,20 @@ class ClaudeProcessTest(unittest.TestCase):
     def test_no_claude_says_post_processing_needs_the_developer_install(self):
         """A consumer install (Plan 00228) has no claude and no ccy: the item says so plainly."""
         self.chooser()
-        (self.bin / "claude").unlink()
+        (self.bin / "cc-claude").unlink()
         result = self.run_script()
         self.assertEqual((result.returncode, result.stdout), (1, ""))
         self.assertIn("only the developer install has", result.stderr)
         self.assertIn("plain dictation (Insert) works without it", result.stderr)
+
+    def test_claude_starts_through_the_approval_check_in_the_prompt_folder(self):
+        """Host claude starts only behind cc-claude's approval check (Plan 00266 Task A.7), and
+        in the speech-to-text folder, so no checkout's hooks or CLAUDE.md files are loaded."""
+        self.chooser()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.home / "claude-saw-folder").read_text(),
+                         str(self.home / ".config/speech-to-text"))
 
     def test_an_empty_answer_fails(self):
         self.chooser()

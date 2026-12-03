@@ -169,7 +169,8 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - `internal/ccclaude/` — `cc-claude`, the claude host `cc` starts on both its launch paths
   (C1-C8 in its package doc): ccy's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
   `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` defaults, then an exec of claude, only once the checkout's
-  hook settings, MCP list and CLAUDE.md files are as a person approved them
+  settings, MCP list, CLAUDE.md files, the programs the settings run and what claude loads
+  later are as a person approved them
   (`ccy-teams approve claude-config`, `checkoutpin` A1-A5; rule `project_claude_start_unpinned`);
   a test pins each default to the one the ccy launcher passes its container.
 - `internal/fetchage/` — `git-fetch-age`, the shell prompt's stale-fetch mark (Plan 00183,

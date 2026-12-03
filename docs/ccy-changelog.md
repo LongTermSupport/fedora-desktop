@@ -17,6 +17,18 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.600 — container 2.84.572
+
+- Host `cc`'s approval of a checkout (`ccy-teams approve claude-config`, Plan 00266 Task A.7)
+  now also covers the programs its settings run from inside the checkout (hooks, the status
+  line, MCP servers), everything under `.claude/hooks/`, `rules/`, `agents/`, `commands/` and
+  `skills/`, and every CLAUDE.md in a sub-folder (the owner's decision of 3 Dec). Every checkout
+  is asked about once more after the deploy.
+- A refusal lists the changed files in words (each with what it is) and the one command;
+  the approval lists them, shows the changed lines when asked, then asks `[y/N]`.
+- Speech-to-text post-processing starts claude through `cc-claude`, in its own folder.
+- The image is unchanged.
+
 ## 3.124.572 — container 2.84.572
 
 - The coordinator skill's generic rules (3.124.570 and 3.124.571 below, issue 505) and F44's
