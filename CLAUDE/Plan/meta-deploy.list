@@ -466,9 +466,10 @@ playbooks/imports/optional/common/play-claude-devtools.yml
 # rebuild the launcher's front and ccc with the same gitx: ccc refuses to commit a folder holding
 # a submodule, and no host fetch reaches a local path or file:// remote. Nothing for the owner to do.
 # Owner question 3 (#471, ccy 3.124.202): the same run asks GitHub, as each github_accounts login,
-# which organisations it is an active member of, whatever its role (the owner's "trust by org";
-# it fails naming scripts/gh-account-setup.bash for a login gh cannot answer for or that lacks
-# read:org), asserts each git_trusted_remotes entry's form, and writes root-owned
+# which organisations it administers (it fails naming scripts/gh-account-setup.bash for a login gh
+# cannot answer for), asserts each git_trusted_remotes entry is a forge then org/*, org/name* or
+# org/name (the owner's forms; any other entry, an older one ending in / included, fails the run
+# naming it: change org/ to org/* in host_vars and run again), and writes root-owned
 # /etc/git-trusted-remotes: each account's user and those organisations, over https, ssh
 # github.com and ssh github.com-<alias>, plus git_trusted_remotes. From then on the tooling's
 # fetches use the host's logins only for those remotes and this repository's own: another ssh
@@ -477,8 +478,9 @@ playbooks/imports/optional/common/play-claude-devtools.yml
 # them, and a checkout that sets one for a URL or a remote, or its own CA, has its fetch refused
 # (ccy 3.124.213 and 3.124.230). With no list yet, a failed fetch names the file and this play.
 # Expected: changed for the file and for git-prompt-git and git-prompt-fetch (rebuilt).
-# An organisation joined later is trusted once this play runs again; another forge needs a
-# git_trusted_remotes entry in host_vars.
+# The rebuilt git-prompt-fetch gives no checkout's https remote a login (Q14, the owner's "1"):
+# the prompt keeps a private repository fresh only over ssh, and a failed https fetch says so.
+# An organisation you are only a member of needs a git_trusted_remotes entry (org/*).
 playbooks/imports/play-git-configure-and-tools.yml
 
 # Issue #322 (ccy 3.124.18): line-based listings are captured first instead of read through a

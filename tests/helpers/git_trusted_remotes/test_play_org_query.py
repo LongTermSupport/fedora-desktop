@@ -1,14 +1,18 @@
-"""The organisations play-git-configure-and-tools.yml trusts for each GitHub account (#471).
+"""What play-git-configure-and-tools.yml trusts for the host's git logins (#471).
 
-The owner's answer to which private repositories the shell prompt's background fetch may use
-their logins for was "trust by org": every organisation an account is an active member of,
-whatever its role, is trusted; an invitation not yet accepted is not. The play's own shell
-block is read out of the play and run by bash against a fake gh on PATH, which answers the
-memberships call by applying the play's own --jq filter (with jq) to a recorded-shape reply.
-Nothing reaches GitHub. Every name here is invented.
+Two parts of the play, each read out of the real play file:
 
-The play file is parsed under the interpreter from `ansible-playbook`'s shebang (its venv has
-PyYAML), as test_play_pinned_list.py does; this file stays stdlib-only.
+1. The organisations each GitHub account administers: the play's own shell block is run by
+   bash against a fake gh on PATH, which answers the memberships call by applying the play's
+   own --jq filter (with jq) to a recorded-shape reply. Only an active admin membership is
+   trusted automatically; an organisation the account is only a member of is listed by hand.
+2. The git_trusted_remotes entries, in the owner's three forms ("I'd suggest trust can be
+   org/* or org/name* or org/name"): the play's assert conditions are templated by the real
+   ansible over each entry, so a malformed one fails the play.
+
+Nothing reaches GitHub. Every name here is invented. The play file is parsed under the
+interpreter from `ansible-playbook`'s shebang (its venv has PyYAML and ansible), as
+test_play_pinned_list.py does; this file stays stdlib-only.
 """
 
 from __future__ import annotations
@@ -29,8 +33,11 @@ PLAY = os.path.join(
 )
 SCOPES = os.path.join(REPO_ROOT, "vars", "github-required-scopes.yml")
 
-#: The task is found by what it registers, so a renamed task still meets this test.
+#: The org query is found by what it registers, so a renamed task still meets this test.
 REGISTER = "git_trusted_account_orgs"
+
+#: The entry check is found by what it loops over.
+ENTRY_LOOP = "{{ git_trusted_remotes | default([]) }}"
 
 #: Runs under the ansible interpreter: prints the shell block of the task registering argv[1].
 PROBE = textwrap.dedent(
@@ -46,10 +53,40 @@ PROBE = textwrap.dedent(
     """
 )
 
+#: Runs under the ansible interpreter: reads {play, loop, entries} on stdin and prints, for each
+#: entry, whether every condition of the assert looping over `loop` holds for it.
+ASSERT_PROBE = textwrap.dedent(
+    r"""
+    import json, sys
+    import yaml
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.plugins.loader import init_plugin_loader
+    from ansible.template import Templar, trust_as_template
+
+    init_plugin_loader()
+    req = json.load(sys.stdin)
+    with open(req["play"], encoding="utf-8") as handle:
+        play = next(p for p in yaml.safe_load(handle) if "hosts" in p)
+    found = [t for t in play["tasks"] if t.get("loop") == req["loop"] and "ansible.builtin.assert" in t]
+    if len(found) != 1:
+        sys.exit(f"expected one assert looping over {req['loop']}, found {len(found)}")
+    that = found[0]["ansible.builtin.assert"]["that"]
+    out = {}
+    for entry in req["entries"]:
+        templar = Templar(loader=DataLoader(), variables={"item": entry})
+        out[entry] = all(bool(templar.template(trust_as_template("{{ " + c + " }}"))) for c in that)
+    print(json.dumps(out))
+    """
+)
+
 #: GET /user/memberships/orgs, in the shape GitHub answers it.
 MEMBERSHIPS = [
     {"state": "active", "role": "admin", "organization": {"login": "lanternworks"}},
-    {"state": "active", "role": "member", "organization": {"login": "quill-and-ferry"}},
+    {
+        "state": "active",
+        "role": "member",
+        "organization": {"login": "quill-and-ferry"},
+    },
     {"state": "pending", "role": "member", "organization": {"login": "invited-only"}},
     {"state": "pending", "role": "admin", "organization": {"login": "invited-admin"}},
 ]
@@ -73,6 +110,36 @@ FAKE_GH = textwrap.dedent(
     """
 )
 
+#: Entries the play accepts: each form, over https, ssh:// (with a port) and scp-like ssh.
+GOOD_ENTRIES = [
+    "https://github.com/quill-and-ferry/*",
+    "https://github.com/quill-and-ferry/tool*",
+    "https://github.com/quill-and-ferry/app",
+    "https://git.example.com:8443/team/app.git",
+    "git@github.com:quill-and-ferry/*",
+    "git@github.com-work:quill-and-ferry/tool*",
+    "ssh://git@git.example.com:2222/team/*",
+    "ssh://git@git.example.com/team/app",
+]
+
+#: Entries the play refuses, each naming what is wrong with it.
+BAD_ENTRIES = [
+    "https://github.com/quill-and-ferry/",  # the old prefix form: org/* now
+    "https://github.com/quill-and-ferry",  # no repository part
+    "https://github.com/*",  # every organisation
+    "https://github.com/quill*/app",  # a * in the organisation
+    "https://github.com/quill-and-ferry/a*b",  # a * not at the end
+    "https://github.com/quill-and-ferry/**",  # two *
+    "https://github.com/quill-and-ferry/app/sub",  # deeper than org/name
+    "https://github.com/../app",  # a .. segment
+    "https://github.com/quill-and-ferry/..*",  # a .. name prefix
+    "http://github.com/quill-and-ferry/*",  # not https
+    "git@github.com:/quill-and-ferry/*",  # scp-like with a leading /
+    "git@github.com:2222/team/*",  # a port in scp-like form
+    "file:///srv/repo",
+    "https://github.com/quill and ferry/*",
+]
+
 
 def _ansible_python() -> str:
     """The interpreter `ansible-playbook` itself runs under, from its shebang."""
@@ -89,9 +156,10 @@ def _ansible_python() -> str:
     return first[2:].split()[0]
 
 
-def _task(test: unittest.TestCase) -> dict:
+def _under_ansible(test: unittest.TestCase, argv: list[str], stdin: str = "") -> dict:
     result = subprocess.run(
-        [_ansible_python(), "-I", "-c", PROBE, REGISTER, PLAY],
+        [_ansible_python(), "-I", "-c", *argv],
+        input=stdin,
         capture_output=True,
         text=True,
         check=False,
@@ -110,7 +178,7 @@ class TestTrustedOrganisations(unittest.TestCase):
             self.fail(
                 "jq is not on PATH: the fake gh applies the play's --jq filter with it"
             )
-        self.task = _task(self)
+        self.task = _under_ansible(self, [PROBE, REGISTER, PLAY])
         self.work = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.work)
         bindir = os.path.join(self.work, "bin")
@@ -143,12 +211,10 @@ class TestTrustedOrganisations(unittest.TestCase):
             env=env,
         )
 
-    def test_every_active_membership_is_trusted_whatever_its_role(self) -> None:
+    def test_only_an_active_admin_membership_is_trusted_automatically(self) -> None:
         result = self._run_block()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            result.stdout.splitlines(), ["lanternworks", "quill-and-ferry"]
-        )
+        self.assertEqual(result.stdout.splitlines(), ["lanternworks"])
 
     def test_the_query_is_asked_as_the_account_itself(self) -> None:
         result = self._run_block()
@@ -164,6 +230,20 @@ class TestTrustedOrganisations(unittest.TestCase):
         # login the scopes vars/github-required-scopes.yml names.
         with open(SCOPES, encoding="utf-8") as handle:
             self.assertIn("read:org", load_required(handle.read()))
+
+
+class TestTrustedRemoteEntries(unittest.TestCase):
+    def test_each_form_passes_and_each_malformed_entry_fails_the_play(self) -> None:
+        request = {
+            "play": PLAY,
+            "loop": ENTRY_LOOP,
+            "entries": GOOD_ENTRIES + BAD_ENTRIES,
+        }
+        verdicts = _under_ansible(self, [ASSERT_PROBE], json.dumps(request))
+        for entry in GOOD_ENTRIES:
+            self.assertTrue(verdicts[entry], f"refused a good entry: {entry}")
+        for entry in BAD_ENTRIES:
+            self.assertFalse(verdicts[entry], f"accepted a malformed entry: {entry}")
 
 
 if __name__ == "__main__":

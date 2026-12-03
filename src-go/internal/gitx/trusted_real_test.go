@@ -122,6 +122,86 @@ func TestRealGitCredentialScope(t *testing.T) {
 	}
 }
 
+// patternList is a list with each of the owner's three forms ("org/* or org/name* or org/name",
+// #471), each on its own organisation, over scp-like ssh, ssh:// and https.
+var patternList = []string{
+	"git@example.com:alpha/*", "git@example.com:beta/tool*", "git@example.com:gamma/app",
+	"ssh://git@example.com/delta/svc*",
+	"https://example.com/alpha/*", "https://example.com/beta/tool*", "https://example.com/gamma/app",
+}
+
+// patternCases are a repository path and whether patternList trusts it: each form, and the near
+// misses that must not match (another repository whose name only starts with the trusted one,
+// another organisation whose name starts with the trusted one, a name prefix reaching a deeper
+// path, a .. segment).
+var patternCases = []struct {
+	path    string
+	trusted bool
+}{
+	{"alpha/x.git", true},
+	{"alpha/y", true},
+	{"alphabet/x.git", false},
+	{"beta/tool.git", true},
+	{"beta/tool-cli.git", true},
+	{"beta/toolbox", true},
+	{"beta/other.git", false},
+	{"beta/tool/sub.git", false},
+	{"betamax/tool.git", false},
+	{"gamma/app", true},
+	{"gamma/app.git", true},
+	{"gamma/app-other.git", false},
+	{"gamma/apple", false},
+	{"gammax/app.git", false},
+	{"alpha/../beta/other.git", false},
+}
+
+// G8, on real git: the ssh gate trusts org/*, org/name* and org/name as the owner gave them, and
+// none of the near misses.
+func TestRealGitSSHGatePatterns(t *testing.T) {
+	set := mustTrust(t, patternList...)
+	urls := map[string]bool{"ssh://git@example.com/delta/svc-a.git": true, "ssh://git@example.com/delta/other.git": false, "ssh://git@example.com/deltax/svc.git": false}
+	for _, pc := range patternCases {
+		urls["git@example.com:"+pc.path] = pc.trusted
+	}
+	for url, want := range urls {
+		ssh, log := recorder(t)
+		c := command(realRepo(t), trust{ssh: ssh, remotes: set}, "ls-remote", uploadPackArg, url)
+		res, err := execx.OS{}.Run(context.Background(), c)
+		if err == nil {
+			t.Fatalf("%s: ls-remote succeeded against a failing ssh", url)
+		}
+		if _, statErr := os.Stat(log); (statErr == nil) != want {
+			t.Errorf("%s: ssh reached %v, want %v; git said %s", url, statErr == nil, want, res.Stderr)
+		}
+	}
+}
+
+// G9, on real git: the host's helpers answer for an https URL under org/*, org/name* or org/name
+// and for none of the near misses, and are never handed the path (credential.useHttpPath is the
+// gate's own: a helper that stores logins by host still finds them).
+func TestRealGitCredentialPatterns(t *testing.T) {
+	seen := filepath.Join(t.TempDir(), "seen")
+	host := `!f() { cat >> '` + seen + `'; echo username=host; echo password=host; }; f`
+	set := mustTrust(t, patternList...)
+	for _, pc := range patternCases {
+		url := "https://example.com/" + pc.path
+		c := command(realRepo(t), trust{ssh: plainSSH, remotes: set, helpers: scopedHelpers([][2]string{{"credential.helper", host}}, set)}, "credential", "fill")
+		c.Stdin = strings.NewReader("url=" + url + "\n\n")
+		c.Env = append(c.Env, "GIT_TERMINAL_PROMPT=0")
+		res, err := execx.OS{}.Run(context.Background(), c)
+		if got := err == nil && strings.Contains(string(res.Stdout), "username=host"); got != pc.trusted {
+			t.Errorf("%s: login given %v, want %v (%s)", url, got, pc.trusted, res.Stderr)
+		}
+	}
+	asked, err := os.ReadFile(seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(asked), "path=") || !strings.Contains(string(asked), "host=example.com") {
+		t.Fatalf("the host's helper was asked %q", asked)
+	}
+}
+
 // G6, on real git: with no list on the host, this repository's own remote over ssh is trusted
 // on github.com and on a per-account alias (run.bash's checkout gate runs before any play), and
 // nothing else is.

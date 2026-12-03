@@ -179,8 +179,8 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - `internal/promptfetch/` — `git-prompt-fetch`, bash-git-prompt's background fetch made unable
   to prompt (Plan 00183, F1-F9 in its package doc): `git fetch` with ssh in BatchMode (added to
   the ssh command git would use), no terminal prompt, no askpass, stdin from `/dev/null`,
-  bounded by `FetchBound`; the host's logins reach only the remotes in `/etc/git-trusted-remotes`
-  (gitx's `trusted.go`, Plan 00266 review 5).
+  bounded by `FetchBound`; the host's ssh keys reach only the remotes in `/etc/git-trusted-remotes`
+  (gitx's `trusted.go`, Plan 00266 review 5), and an https remote gets no login (Q14, F10).
 - `internal/promptgit/` — `git-prompt-git`, the shell prompt's own git (Plan 00266 review 4,
   P1-P6 in its package doc): installed as `/usr/local/libexec/git-prompt/git`, which the prompt
   hook puts first on PATH for bash-git-prompt's calls only; each call runs through

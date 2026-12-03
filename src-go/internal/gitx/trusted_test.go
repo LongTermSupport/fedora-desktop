@@ -62,17 +62,28 @@ func TestHostHelpersAreScopedToTrustedRemotes(t *testing.T) {
 	if err := gitx.NewTrusting(f, file).FetchUpstream(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
+	// Each helper runs behind the entry's gate (its real command last); the reset stays empty.
 	want := [][2]string{
 		{"credential.helper", ""},
-		{"credential.https://github.com/o/r.git.helper", "cache"},
+		{"credential.useHttpPath", "true"},
+		{"credential.https://github.com/o/r.git.helper", "{ git credential-cache "},
 		{"credential.https://github.com/o/r.git.helper", ""},
-		{"credential.https://github.com/o/r.git.helper", "!gh auth git-credential"},
-		{"credential.https://github.com/team/.helper", "cache"},
+		{"credential.https://github.com/o/r.git.helper", "{ gh auth git-credential "},
+		{"credential.https://github.com/o/r.helper", "{ git credential-cache "},
+		{"credential.https://github.com/o/r.helper", ""},
+		{"credential.https://github.com/o/r.helper", "{ gh auth git-credential "},
+		{"credential.https://github.com/team/.helper", "{ git credential-cache "},
 		{"credential.https://github.com/team/.helper", ""},
-		{"credential.https://github.com/team/.helper", "!gh auth git-credential"},
+		{"credential.https://github.com/team/.helper", "{ gh auth git-credential "},
 	}
-	if got := helperPairs(t, last(f)); !slices.Equal(got, want) {
+	got := helperPairs(t, last(f))
+	if len(got) != len(want) {
 		t.Fatalf("credential pairs\n got %q\nwant %q", got, want)
+	}
+	for i, w := range want {
+		if got[i][0] != w[0] || (w[1] == "") != (got[i][1] == "") || !strings.Contains(got[i][1], w[1]) {
+			t.Errorf("pair %d: got %q, want %q", i, got[i], w)
+		}
 	}
 }
 
@@ -128,6 +139,8 @@ func TestBadTrustedListTrustsOnlyTheBuiltin(t *testing.T) {
 		"http://example.com/r.git", "file:///srv/r.git", "/srv/r.git", "./r", "ext::sh -c x",
 		"https://example.com/a/../b.git", "git@example.com:a/../b", "https://", "git@example.com:",
 		"https://example.com/a b.git", "ssh://[::1]/r.git",
+		"https://example.com/a*/b", "git@example.com:a/*b", "https://example.com/a/**", "git@example.com:*",
+		"ssh://git@example.com/a/b*c", "https://example.com/*",
 	} {
 		list := trustFile(t, "https://example.com/r.git", "git@example.com:o/r.git", bad)
 		f := probed()
@@ -168,6 +181,43 @@ func TestMissingTrustedListIsNamedOnFailure(t *testing.T) {
 	f.On([]string{"git"}, execx.Result{})
 	if err := gitx.NewTrusting(f, list).FetchUpstream(context.Background(), dir); err != nil {
 		t.Errorf("a working fetch failed over a missing list: %v", err)
+	}
+}
+
+// T6: the prompt's background fetch hands no checkout the host's https logins (the owner's
+// answer to Q14, #471: a container can rewrite a checkout's https settings between the check and
+// git reading them), only the reset; ssh still runs through the gate with the host's keys. A
+// failed fetch of a checkout with an https remote says the login was skipped, why, and that an
+// ssh remote works. The other fetches still name the helpers for a trusted https remote (T1).
+func TestUnattendedFetchGivesHTTPSNoLogin(t *testing.T) {
+	list := trustFile(t, "https://example.com/r.git", "git@example.com:o/r.git")
+	config := listing(append(remotes, [3]string{"global", "credential.helper", "store"})...)
+	f := &execx.Fake{}
+	f.On([]string{"git"}, execx.Result{})
+	f.On(configList, config)
+	if err := gitx.NewTrusting(f, list).FetchUnattended(context.Background(), dir, "ssh -o BatchMode=yes"); err != nil {
+		t.Fatal(err)
+	}
+	if pairs := helperPairs(t, last(f)); !slices.Equal(pairs, [][2]string{{"credential.helper", ""}}) {
+		t.Fatalf("the unattended fetch named %q", pairs)
+	}
+	if ssh := hardenedPairs(t, last(f))["core.sshCommand"]; !strings.Contains(ssh, `'\''o/r.git'\'''`) {
+		t.Fatalf("the trusted ssh remote is not in the gate: %q", ssh)
+	}
+	f = &execx.Fake{}
+	f.OnError([]string{"git"}, &execx.ExitError{Code: 128, Stderr: "fatal: could not read Username"})
+	f.On(configList, config)
+	err := gitx.NewTrusting(f, list).FetchUnattended(context.Background(), dir, "ssh -o BatchMode=yes")
+	for _, want := range []string{"could not read Username", "https://example.com/r.git", "no login", "rewrite", "ssh remote"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("the failure does not say %q: %v", want, err)
+		}
+	}
+	f = &execx.Fake{}
+	f.OnError([]string{"git"}, &execx.ExitError{Code: 128, Stderr: "fatal: Permission denied"})
+	f.On(configList, listing([3]string{"local", "remote.up.url", "git@example.com:o/r.git"}))
+	if err := gitx.NewTrusting(f, list).FetchUnattended(context.Background(), dir, "ssh"); err == nil || strings.Contains(err.Error(), "no login") {
+		t.Errorf("an ssh-only checkout's failure names the https skip: %v", err)
 	}
 }
 

@@ -25,9 +25,12 @@
 //     running into the next one bash-git-prompt starts.
 //   - F9 the host's logins reach only the host's trusted remotes (Plan 00266 review 5, owner
 //     question 3; gitx's trusted.go): ssh runs behind gitx's gate, which refuses any other
-//     remote before ssh starts, and the host's credential helpers are named only for a trusted
-//     https URL, so another https remote is fetched with no login. The checkout's own config,
-//     which a container can write, cannot add to the list (/etc/git-trusted-remotes).
+//     remote before ssh starts. The checkout's own config, which a container can write, cannot
+//     add to the list (/etc/git-trusted-remotes).
+//   - F10 no https remote gets the host's logins (the owner's answer to Q14, #471): every checkout
+//     may be one a container mounts, and the container could rewrite its https settings between
+//     the check and git reading them. An https remote is fetched with no login; a failed fetch
+//     says the login was skipped, why, and that an ssh remote works (gitx's FetchUnattended, T6).
 package promptfetch
 
 import (

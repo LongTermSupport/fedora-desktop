@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.610 — container 2.84.572
+
+- The host's trusted git remotes (gitx, which the launcher's front is built with) read the
+  owner's three forms, org/\*, org/name\* and org/name (#471): org/name with or without .git and
+  never org/name-other, org/name\* within one path segment; over https each host credential
+  helper runs behind a gate that judges the request's host and path. The image is unchanged.
+
 ## 3.124.572 — container 2.84.572
 
 - The coordinator skill's generic rules (3.124.570 and 3.124.571 below, issue 505) and F44's

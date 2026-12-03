@@ -271,18 +271,18 @@
     # so nothing the login user runs can add to it.
     #
     # By default the list is what the host already declares: for each github_accounts entry,
-    # every repository of that GitHub user and of each organisation it is an active member of
-    # (any role; a pending invitation is not), over https, ssh to github.com and ssh to its alias
-    # host github.com-<alias>: the owner's "trust by org" (#471). git_trusted_remotes in
-    # host_vars adds to it (another forge, another prefix). The organisations are asked of
-    # GitHub as each account at deploy time (read:org, which gh-account-setup grants); one
-    # joined later is trusted once this play runs again.
-    - name: Find the Organisations Each GitHub Account Is a Member Of
+    # every repository of that GitHub user and of each organisation it administers, over https,
+    # ssh to github.com and ssh to its alias host github.com-<alias>. git_trusted_remotes in
+    # host_vars adds to it, in the owner's three forms (#471): org/* (every repository of an
+    # organisation), org/name* (those whose name starts with name) and org/name (one). The
+    # organisations are asked of GitHub as each account at deploy time; one it comes to
+    # administer later is trusted once this play runs again.
+    - name: Find the Organisations Each GitHub Account Administers
       ansible.builtin.shell: |
         set -euo pipefail
         GH_TOKEN=$(gh auth token --hostname github.com --user "$GH_LOGIN")
         export GH_TOKEN
-        gh api --paginate user/memberships/orgs --jq '.[] | select(.state == "active") | .organization.login'
+        gh api --paginate user/memberships/orgs --jq '.[] | select(.state == "active" and .role == "admin") | .organization.login'
       args:
         executable: /bin/bash
       environment:
@@ -303,7 +303,7 @@
           - item.stdout_lines | reject('match', '^[A-Za-z0-9][A-Za-z0-9-]*$') | list | length == 0
         fail_msg: >-
           Could not list the organisations GitHub account {{ item.item.value }} (alias
-          {{ item.item.key }}) is a member of, which the host's trusted git remotes are derived
+          {{ item.item.key }}) administers, which the host's trusted git remotes are derived
           from: {{ item.stderr | default('') }}. Log the account in, with the read:org scope, with
           scripts/gh-account-setup.bash --add={{ item.item.key }}:{{ item.item.value }} and run
           this play again.
@@ -312,20 +312,22 @@
       loop_control:
         label: "{{ item.item.key }}"
 
-    # The forms gitx's parseTrusted reads (trusted.go): https://host/path,
-    # ssh://[user@]host[:port]/path or [user@]host:path, no space, backslash or .. segment. A
-    # line of another form would make gitx trust nothing but this repository's own remote.
-    - name: Assert Each git_trusted_remotes Entry Is a Remote gitx Reads
+    # Each entry is a forge (https://host[:port]/, ssh://[user@]host[:port]/ or [user@]host:)
+    # then org/*, org/name* or org/name, nothing else: gitx's parseTrusted (trusted.go) reads
+    # these, and a line it cannot read would make it trust nothing but this repository's own
+    # remote.
+    - name: Assert Each git_trusted_remotes Entry Is org/*, org/name* or org/name on a Forge
       ansible.builtin.assert:
         that:
           - item is string
           - >-
-            item is match('^(https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?/[A-Za-z0-9._~/+-]*|ssh://([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?/[A-Za-z0-9._~+-][A-Za-z0-9._~/+-]*|([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9.-]*:/?[A-Za-z0-9._~+-][A-Za-z0-9._~/+-]*)$')
-          - item is not search('(^|[/:])[.][.](/|$)')
+            item is match('^(https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?/|ssh://([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?/|([A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9.-]*:)[A-Za-z0-9][A-Za-z0-9._-]*/([*]|[A-Za-z0-9._-]+[*]?)$')
+          - item is not search('(^|[/:])[.][.]([/*]|$)')
         fail_msg: >-
-          git_trusted_remotes entry {{ item }} is not https://host/path,
-          ssh://[user@]host[:port]/path or [user@]host:path (no space, backslash or ..
-          segment; end it in / to cover every repository under it). Fix it in host_vars.
+          git_trusted_remotes entry {{ item }} is not a forge (https://host[:port]/,
+          ssh://[user@]host[:port]/ or [user@]host:) followed by org/* (every repository of
+          the organisation), org/name* (those whose name starts with name) or org/name (that
+          one, with or without .git); no space, backslash or .. segment. Fix it in host_vars.
         quiet: true
       loop: "{{ git_trusted_remotes | default([]) }}"
 
