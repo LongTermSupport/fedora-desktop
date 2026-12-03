@@ -1,0 +1,40 @@
+# Handoff: Plan 00266 Phase B, after B.5 to B.7
+
+Branch `ci/266-phase-b`, detached worktree. ccy versions given above F44's 3.124.491: 3.124.492
+to 3.124.499. ccy is at 3.124.495; container 2.84.492 (one image bump, for
+`internal/teamchat/seat`). The next free `CCY_VERSION` is 3.124.496.
+
+## Done
+
+- `781325d5f`: origin/F44 b1edc954c merged (changelog and launcher version kept from both sides,
+  ccy 3.124.492). `f81e38411`: the merge's hand-held rule count (TestAllIsValid) set to 83.
+- `3421bb2d1`: Task B.5 (a take releases its own earlier name's hold once that name's keeper is
+  gone: `seat.Successors`, `RegistrySessions.Succeeds`, `seatdecl.Renamed`) and the open review
+  items: the seat check moved to `internal/teams/seatdecl`, which restore and the seat sweep both
+  call. Rule `project_stat_error_dropped` written, red on its fixture and green, NOT registered
+  (49 findings in both modules): its sweep's scope was sent to the coordinator; `transcript.For`
+  waits on that decision (PLAN.md under B.4). Journals 061748Z and 062221Z.
+- `feb55dcaa`: Task B.6 (`seatchoice.WaysOn` names the tmux session, `tmuxccy.AttachLine`, and
+  `cd <checkout>`).
+- `36d0696fa`: Task B.7 (`seatchoice` S10, starting-up state; `system.PoolState` carries
+  `HeldSinceMS` and `Live`).
+
+## Left, in order
+
+- Push and CI: f81e38411 was the CI candidate for the F44 merge; push the later commits once its
+  run ends (a push cancels a running one), and get CI green on the tip.
+- Task B.8 as PLAN.md words it. `sessions/seatpass.go` still says the restore starts ccy seats
+  only.
+- Journal entries for B.6 and B.7 (red: `TestWaysOnNameEverySeatAndTheCommandForEach` lacked the
+  tmux and checkout words; `TestASeatStartingUpIsSaidSo` with `Starting` stubbed false, and
+  `TestCmdPoolStateNamesTheSessionHoldingEachSeat` with since 0; green after each).
+- Reviews over fa1c6e4ab..tip: a general-purpose correctness review given only the diff, and the
+  qa-reviewer; fix; save both reports here.
+- The coordinator's answer on the stat-error sweep.
+
+## Tooling faults met (unfiled; for the coordinator)
+
+- A merge of two branches that each add a project rule keeps one side's hand-held count in
+  `qa/rules/rules_test.go` (`TestAllIsValid`) without a conflict; only the test run shows it.
+- The lint-on-edit hook lints `qa/rules/testdata` fixtures as code (package comments,
+  indent-error-flow), though the gate never lints testdata.
