@@ -1359,8 +1359,8 @@ newest conversation, maybe another seat's), naming the plain form. A bare
 seats too, as host ones whose transcript is in the host's Claude home, so the seat rows, the pick
 and `ccy-sessions restore` show when a host seat last ran and its first prompt. A plain
 `cc --teams <team>` resumes that conversation, run in the same directory, by itself, and says so;
-`cc --teams <team> --fresh` starts a new one, and a record it cannot resume is refused with both
-ways on (issue 444).
+`cc --teams <team> --fresh` starts a new one, and a record it cannot resume is refused, naming
+`cc --teams <team> --resume <id>` and `--fresh` (issue 444).
 
 The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is
 tested against it). The rules that hold every ccy run to the whole set:

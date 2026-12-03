@@ -469,6 +469,13 @@ func TestForHostSeatsIsTheHostConversationTheSeatsRecorded(t *testing.T) {
 	if _, err := ForHostSeats(w.checkout, dir, "h4@alpha,1@beta", w.where()); seatCase(t, err) != CaseNoTranscript {
 		t.Fatalf("a host and a ccy record: %v", err)
 	}
+	w.hostSession("cc-two", dir, id, "h5@beta")
+	if _, err := SyncHostSession(w.checkout, dir, "cc-two", w.where(), recordMS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ForHostSeats(w.checkout, dir, "h4@alpha,h5@beta", w.where()); seatCase(t, err) != CaseAmbiguous {
+		t.Fatalf("records that disagree: %v", err)
+	}
 	if err := os.Remove(w.transcriptOf(registry.Record{Prefix: membership.KindCC, Dir: dir}, thirdID)); err != nil {
 		t.Fatal(err)
 	}

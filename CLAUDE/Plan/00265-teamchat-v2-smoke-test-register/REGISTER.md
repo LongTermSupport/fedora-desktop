@@ -2289,6 +2289,10 @@ before the move to v2. Filled in as causes are found.
   tells it to each link that becomes ready until then, so a link that ends with it owed loses
   nothing. `operator-signal.json` is left in place, as before. Test red first:
   `TestOperatorSignalIsHeldUntilTaken` (a restarted link was not told the untaken signal).
+  Delivery is now at least once: a link that exits before the keeper reads its `taken` has the
+  next link tell the signal again (review `261203-r87-444-correctness-review.md` F1, left as
+  is: a duplicate warning over a lost one). A signal past its time or unrenderable now also
+  clears an older owed one (F2).
 - **CI (ccy 3.124.514):** `project_duration_overflow` found the signal's minutes made into a
   Duration with the bound only in state's decoder; `state.OperatorSignal.UntilMS` now works the
   time out in one place, refusing a signal that breaks the file's rules.
@@ -2435,6 +2439,12 @@ before the move to v2. Filled in as causes are found.
     silently, as before. ccy refuses that case unless the seats were picked in the list
     (`--fresh` asked for). Should `cc --teams` refuse it the same way? `--continue` is likewise
     left to claude in cc, where ccy refuses it.
+  - Review (`261203-r87-444-correctness-review.md`, `261203-r87-444-qa-review.md`): fixed: a
+    restore of a `cc --teams ... --fresh` session was refused (the replay check knew `--fresh`
+    only as ccy's; it is now dropped for cc too, `withoutSelectors`); the "resuming" line is said
+    only after the seats are taken; tests for disagreeing records, `--fresh` with a selector and
+    an unreadable record; `internal cc-run`'s help. Left as known: an empty selector
+    (`--resume=`) reads as none, and a `--fresh` that is another flag's value is taken out.
   - Plan 00269 decision 4.1-a (the coordinator, under this rule): the rule and its gate shape "a
     member verb given a handle to type" now judge teamchat-admin's trees too (`admin`, `reissue`,
     `cmd/teamchat-admin`). `session remove --park` needs no handle: run again on a session out

@@ -155,7 +155,7 @@ func (k *keeper) onWatch(ev WatchEvent, ok bool) {
 }
 
 // readSignal reads the operator's signal beside desired.json (Plan 00265 R87) and tells the
-// link of one not told before: once per id, and only while it is current, so a session
+// link of one it has not taken (held until it is: tellSignal), and only while it is current, so a session
 // started after a warning's minutes ran out is not warned of a reboot already past. A file
 // that is missing says nothing; one that cannot be trusted or read is logged.
 func (k *keeper) readSignal() {

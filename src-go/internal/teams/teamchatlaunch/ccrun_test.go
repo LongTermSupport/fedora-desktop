@@ -209,6 +209,17 @@ func TestCCRunOnTeamchatResumesTheHostSeatsConversation(t *testing.T) {
 		!strings.Contains(w.err.String(), "the transcript is gone") || !strings.Contains(w.err.String(), "cc --teams alpha --fresh") {
 		t.Fatalf("cannot resume: exit %d, took %+v: %s", code, w.taker.took, w.err)
 	}
+	w = newCC(t)
+	w.pool("repo.1+site.host")
+	if code := w.ccRun("cc-s1", "1@alpha", "false", "--fresh", "-c"); code != term.ExitUsage || len(w.taker.took) != 0 {
+		t.Fatalf("--fresh with a selector: exit %d: %s", code, w.err)
+	}
+	w = newCC(t)
+	w.pool("repo.1+site.host")
+	w.hostSeatedErr = errors.New("the record is unreadable")
+	if code := w.ccRun("cc-s1", "1@alpha", "false"); code != term.ExitFailure || len(w.taker.took) != 0 || !strings.Contains(w.err.String(), "unreadable") {
+		t.Fatalf("a record that cannot be read: exit %d: %s", code, w.err)
+	}
 }
 
 // Register R65: a cc launch on teamchat retires the cc v1 membership an earlier launch of the same

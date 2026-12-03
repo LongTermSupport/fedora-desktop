@@ -277,13 +277,20 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 	if err != nil {
 		return 0, err
 	}
-	if l.claude, err = v.hostConversation(l); err != nil {
+	claude, said, err := v.hostConversation(l)
+	if err != nil {
 		return 0, err
 	}
+	l.claude = claude
 	launch := &Launch{Store: store, Checkout: key, Kind: seatchoice.KindHost, Taker: v.Taker(v.config(state, key)), Status: v.Status, Life: v.Life, NowMS: v.NowMS}
 	taken, err := launch.Take(ctx, name, l.seats, nil, false)
 	if err != nil {
 		return 0, err
+	}
+	if said != "" {
+		if err := v.note(said); err != nil {
+			return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
+		}
 	}
 	if err := v.retireV1(membership.KindCC, l.session); err != nil {
 		return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
@@ -319,38 +326,41 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 }
 
 // hostConversation is claude's arguments for the conversation a host launch runs (issue 444, as
-// ccy's seat-resume decides it for a container): a selector of the person's own is theirs;
-// --fresh is a new conversation, and is taken out; a plain launch resumes the conversation the
-// seats recorded as a host one run here, said, or starts a new one when no seat has a record. A
-// record that cannot be resumed is refused, exit 64, before any seat is taken.
-func (v *Verbs) hostConversation(l ccLaunch) ([]string, error) {
-	claude := slices.DeleteFunc(slices.Clone(l.claude), func(a string) bool { return a == registry.FlagFresh })
+// ccy's seat-resume decides it for a container), and what to say once the seats are taken: a
+// selector of the person's own is theirs; --fresh is a new conversation, and is taken out; a
+// plain launch resumes the conversation the seats recorded as a host one run here, or starts a
+// new one when no seat has a record. A record that cannot be resumed is refused, exit 64,
+// before any seat is taken.
+func (v *Verbs) hostConversation(l ccLaunch) (claude []string, said string, err error) {
+	claude = slices.DeleteFunc(slices.Clone(l.claude), func(a string) bool { return a == registry.FlagFresh })
 	launch := membership.Launch("cc", l.seats)
 	sel := registry.Selectors(claude)
 	switch {
 	case len(claude) != len(l.claude) && sel.Count() > 0:
-		return nil, fmt.Errorf("%w: --fresh starts a new conversation, and claude's arguments already select one; drop one", errUsage)
+		return nil, "", fmt.Errorf("%w: --fresh starts a new conversation, and claude's arguments already select one; drop one", errUsage)
 	case len(claude) != len(l.claude):
-		return claude, v.note("cc: --fresh: a new conversation for " + l.seats + ".")
+		return claude, "cc: --fresh: a new conversation for " + l.seats + ".", nil
 	case sel.Count() > 0:
-		return claude, nil
+		return claude, "", nil
 	}
 	dir, err := v.Getwd()
 	if err != nil {
-		return nil, fmt.Errorf("the working directory, so the seats' conversation cannot be found: %w", err)
+		return nil, "", fmt.Errorf("the working directory, so the seats' conversation cannot be found: %w", err)
 	}
 	got, err := v.HostSeats(l.checkout, dir, l.seats)
 	var seatErr *conversation.SeatError
 	switch {
 	case errors.As(err, &seatErr) && seatErr.Case == conversation.CaseNoSession:
-		return claude, nil
+		return claude, "", nil
 	case errors.As(err, &seatErr):
-		return nil, fmt.Errorf("%w: no conversation of the seats %s can be resumed: %w\n"+
-			"  Resume one by its id: %s --resume <id>\n  Fresh: start a new conversation on purpose: %s --fresh", errUsage, l.seats, err, launch, launch)
+		return nil, "", fmt.Errorf("%w: no conversation of the seats %s can be resumed: %w\n"+
+			"  Resume one by its id:                       %s --resume <id>\n"+
+			"  Fresh: start a new conversation on purpose: %s --fresh", errUsage, l.seats, err, launch, launch)
 	case err != nil:
-		return nil, err
+		return nil, "", fmt.Errorf("the seats' conversation, so none is guessed: %w", err)
 	}
-	return append(claude, "--resume", got.ID), v.note(fmt.Sprintf("cc: resuming the conversation %s that the host seats %s recorded (%s --fresh starts a new one).", got.ID, l.seats, launch))
+	return append(claude, "--resume", got.ID),
+		fmt.Sprintf("cc: resuming the conversation %s that the host seats %s recorded (%s --fresh starts a new one).", got.ID, l.seats, launch), nil
 }
 
 // syncHostSeats is the end's first step, whatever ended the session (issue 444): the conversation

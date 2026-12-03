@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.516 — container 2.84.516
+
+- Review fixes to 3.124.515: `ccy-sessions restore` of a `cc --teams ... --fresh` session drops
+  `--fresh` instead of refusing the record; cc says it resumes a conversation only once its seats
+  are taken; a host seat's link that finds a newer signal past its time no longer tells an older
+  one still owed.
+
 ## 3.124.515 — container 2.84.515
 
 - teamchat: a host seat's keeper holds an operator signal until its link says the session has

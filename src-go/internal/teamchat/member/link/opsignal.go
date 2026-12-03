@@ -64,19 +64,22 @@ func (l *link) notice(s state.OperatorSignal) (proto.OperatorSignal, bool) {
 
 // signal tells one signal on the inbox socket in the delivery loop's turn, as MEMBERSHIP is: a
 // local fact from the owner on the host, never sent over the homeserver. One the socket did not
-// take is owed to the next prompt; one told replaces any owed before it; one that cannot render
-// never can, so it is logged and dropped. The keeper is told the signal is taken only once the
+// take is owed to the next prompt; one told, past its time or unrenderable replaces any owed
+// before it (a later signal supersedes an earlier one); one that cannot render never can, so it
+// is logged and dropped. The keeper is told the signal is taken only once the
 // session has it or it can never be told, so one owed when this link ends reaches the next.
 func (l *link) signal(ctx context.Context, s state.OperatorSignal) {
 	sig, current := l.notice(s)
 	if !current {
 		l.logf("link: the operator signal %s (%s) is past its time; not told", s.ID, s.Kind)
+		l.owedSignal.Store(nil)
 		l.taken(s.ID)
 		return
 	}
 	written, err := l.eng.SendSignal(ctx, sig)
 	if se, ok := errors.AsType[*proto.SlotError](err); ok {
 		l.logf("link: the operator signal %s cannot be told (%v); dropped", s.ID, se)
+		l.owedSignal.Store(nil)
 		l.taken(s.ID)
 		return
 	}
