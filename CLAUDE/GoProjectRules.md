@@ -2835,7 +2835,14 @@ guessing; the catalogue claims no more than the code does.
   under `cmd/` and runs it, and each verb its package's `HelpVerbs()` lists (built from the
   dispatch table itself), with `--help` in a sandbox, wanting exit 0, the usage on stdout naming
   the command or verb, and nothing written; a directory under `cmd/` not in its table fails it.
-  The commands answer through one predicate, `term.AsksHelp`.
+  The commands answer through one predicate, `term.AsksHelp`. **Accepted limit (owner,
+  3 Dec):** five commands are not held, each with its reason in the test's table: `cc-claude`
+  and `ccy-start-claude` (their arguments are claude's), `git-prompt-git` (git's),
+  `claude-yolo` (held by ccylaunch's own F8 test) and `ccc` (turned off, issue #452). The
+  owner approved leaving these five out; adding a sixth narrows the rule again and needs the
+  owner's approval. Separately, two limits recorded by the build's review (shown to the owner
+  with the question, not part of the approval): the "writes nothing" check sees only the test's
+  own sandbox, and an operand that is literally `-h` or `--help` needs `--` before it.
 
 - **teamchat code shaped by a fake homeserver answer that Tuwunel does not give** (Plan 00265
   R10, R12). `fakehs` answered a non-member's GET event 403, where Tuwunel 1.9.4 answers 404
@@ -5057,9 +5064,10 @@ slice) `Chunk` and an `End`, so the v1 migration's own decoded page is judged to
 **Not flagged**: a test that the chunk holds events (it keeps or uses the page: the build's
 backward page kept when it held events); an `if` whose body does not end in a break or a
 return; a forward read's empty page, its head (the function names `Forward`); a condition on
-the end token alone. **Known limit**: an empty-page stop carried through a variable (a flag set
-from the test and read later) is not followed; the owner decides whether that is held by review
-(Plan 00265 R94).
+the end token alone. **Known limit, accepted by the owner (3 Dec)**: an empty-page stop carried
+through a variable (a flag set from the test and read later) is not followed; code review holds
+that shape (Plan 00265 R94). Review trigger: revisit the decision, and build an analyzer that
+follows the stop through variables, if a missed stop carried through a variable is ever found.
 
 **How to fix a violation.** End the read only on a missing `end` token (and on the read's own
 stop: a page bound, an event older than it wants); read on past an empty page from its `end`.
