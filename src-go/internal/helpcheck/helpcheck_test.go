@@ -31,7 +31,8 @@ import (
 
 // command is how one cmd/ command is held to the help rule: every verb path in verbs (the
 // command alone is always checked) asked with --help, or the reason --help is not the
-// command's own to answer.
+// command's own to answer. Each notOurs entry narrows the rule, so each is one the owner
+// approved (Plan 00269 part (e)); a new one waits for the owner's approval.
 type command struct {
 	verbs   [][]string
 	notOurs string
