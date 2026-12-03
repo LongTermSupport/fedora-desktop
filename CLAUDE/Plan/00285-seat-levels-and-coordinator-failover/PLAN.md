@@ -54,7 +54,8 @@ each open point, the failure modes, the tests, the owner questions and the engin
   reuses its declaration writer. Decided; the writer is that plan's Task 2.6 and is not built.
 - **Plan 00283, decision D4** (its wound-down state; a different D4): Tasks 0.4 and 1.11 need a
   host-side "team is resting" fact.
-- **Plan 00270** (repository split): decides where the build lands (Task 0.3).
+- **Plan 00270** (repository split): the plan lives here, where the teamchat code is today. If
+  the code moves to the teamchat repository, this work moves with it (Task 0.3).
 
 ## Tasks
 
@@ -66,8 +67,8 @@ each open point, the failure modes, the tests, the owner questions and the engin
 - [ ] ⬜ **Task 0.2**: Check facts F1-F10 of DESIGN.md section 13: the source facts with the plan
   fact-checker, the homeserver's presence behaviour with tagged tests against the real server.
   Correct the design where one is wrong.
-- [ ] ⬜ **Task 0.3**: Decide where the build lands: this repository, or the teamchat repository
-  once Plan 00270 has moved the code.
+- [ ] ⬜ **Task 0.3**: Before building, check where the teamchat code lives: here, or in the
+  teamchat repository if Plan 00270 has moved it, in which case this plan moves with it.
 - [ ] ⬜ **Task 0.4**: Settle with Plan 00283 where the "team is resting" fact lives.
 
 ### Phase 1: one standby (the minimal useful step)

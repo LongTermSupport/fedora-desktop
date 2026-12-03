@@ -58,7 +58,12 @@ The roster names one coordinator at every moment. Only who it is changes.
 
 ### The target: levels
 
-The issue's levelled model, with the terms this design uses for it:
+The levelled model is an owner directive of 25 November, recorded outside this repository and
+written up as the issue: one primary, the L3 controller; each machine has a local L2
+coordinator, which "takes over that machine's workers when the controller is on another machine
+that is absent"; and any seat at L2 or above runs on a model of the coordinator's class. A
+search of every branch of this repository found nothing built and no earlier plan for it. The
+model, with the terms this design uses for it:
 
 | Issue's role     | Meaning here                                                                |
 | ---------------- | --------------------------------------------------------------------------- |
@@ -369,8 +374,9 @@ Nothing relaunches a seat at a takeover, so a standby must be launched ready to 
 - **Duty.** The host-side duty gains the value `standby` (the duty never travels on the wire, so
   no kit is affected). It is derived from `standbys` as the coordinator's duty is derived from
   `coordinator`.
-- **Model.** A seat with the standby duty is launched under the coordinator's model rule (the
-  related issue: a coordinator refuses to run below a set model class).
+- **Model.** A seat with the standby duty is launched under the coordinator's model rule. The
+  owner's directive already says any seat at L2 or above runs on a model of the coordinator's
+  class, so this is not a new decision.
 - **Crons.** A coordinator's declared crons must run on the acting seat only. How they are
   attached today is fact F3; the design's requirement is that a returned primary and a stand-in
   never both run them.
@@ -451,7 +457,10 @@ leading their own site only on the acting coordinator's instruction
 - **Plan 00196** (team coordinator role, in progress) built "at most one coordinator" for v1,
   which Plan 00282 removes. Its rule survives here unchanged; its mechanics do not apply.
 - **Plan 00270** (repository split): the issue this plan serves now lives in the teamchat
-  repository, which holds no code yet. Where the build lands depends on when the split happens.
+  repository, which holds no code yet. The plan is kept here, where the teamchat code is today;
+  if the code moves to that repository, this work moves with it.
+- **Issue 420 of this repository** (role procedures per level) writes the skills for each role
+  as the levels land. Phase 3's role names are what it waits for.
 
 ## 9. Failure modes
 
@@ -562,12 +571,15 @@ stayed present for an hour.
 **Headline:** With the primary away and two or more servers up, is there one stand-in for the
 whole team, or one lead per machine?
 
-**Context:** Does not affect the first step (one standby). The issue says one lead per machine.
-The questions room, answers to you, and work that crosses machines cannot be split by machine.
+**Context:** Does not affect the first step (one standby). Your directive of 25 November says
+each machine's lead takes over that machine's workers, so option 1 would change it; it is
+recommended because the questions room, answers to you, and work that crosses machines cannot be
+split by machine, which the directive does not cover.
 
 1. **One stand-in for the whole team (the first present seat in a declared order); a machine's
    lead leads its own machine only when the acting coordinator tells it to** (recommended).
-2. One lead per machine, as the issue says, plus one of them named to hold the questions room.
+2. One lead per machine, as the directive says, plus one of them named to hold the questions
+   room and answer you.
 3. One lead per machine, each with its own questions room.
 
 ### OQ4: what the roles are called
