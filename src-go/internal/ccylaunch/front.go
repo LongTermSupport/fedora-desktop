@@ -122,13 +122,12 @@
 //     quota on each), and prints the used-up mark on stdout ("   ✗ no usage left: ...", led
 //     by three spaces because the chooser prints it straight after the token's row), nothing
 //     otherwise; exit 0. Anything but `[--mark] [--] FILE` is exit 64.
-//   - F16. `--read-launch-config CHECKOUT attended|unattended`, `--write-launch-config CHECKOUT`
-//     and `--launch-network CHECKOUT [--forget NETWORK]` (launchconfig.go) are the bash
-//     launcher's only way to its saved launch configuration, through internal/checkoutpin: read
-//     strictly and handed back one KEY<TAB>value line per key, a launch nobody attends taking
-//     only content the launcher wrote or a person approved; a file that cannot be read or is
-//     malformed is exit 1, its path and cause on stderr, and is never changed. Answered under
-//     CCY_LEGACY too: the bash asks them.
+//   - F16. `--read-launch-config CHECKOUT`, `--write-launch-config CHECKOUT` and
+//     `--launch-network CHECKOUT [--forget NETWORK]` (launchconfig.go) are the bash launcher's
+//     only way to its saved launch configuration, through internal/checkoutfile: read strictly
+//     and handed back one KEY<TAB>value line per key; a file that cannot be read or is malformed
+//     is exit 1, its path and cause on stderr, and is never changed. Answered under CCY_LEGACY
+//     too: the bash asks them.
 //   - F17. `--check-token ENGINE IMAGE` (checktoken.go) asks the API, from inside the image,
 //     whether it accepts the token in CLAUDE_CODE_OAUTH_TOKEN: exit 0 accepted, 3 refused (the
 //     one case for token recovery), 1 a check that could not be made, its cause on stderr and
@@ -366,7 +365,7 @@ func (f Front) Run(ctx context.Context) term.ExitCode {
 // other run.
 func (f Front) ownFlag(ctx context.Context) (term.ExitCode, bool) {
 	if len(f.Args) > 0 && f.Args[0] == launchConfigFlag {
-		return f.launchConfig(ctx), true
+		return f.launchConfig(), true
 	}
 	if len(f.Args) > 0 {
 		if answer, ok := bashQuestions[f.Args[0]]; ok {

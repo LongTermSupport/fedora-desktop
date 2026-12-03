@@ -1,7 +1,6 @@
-package checkoutpin
+package projectmounts
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,15 +30,6 @@ func mkdirs(t *testing.T, base string, dirs ...string) {
 	}
 }
 
-// approve approves the mounts file at r.dir, or fails the test.
-func (r *rig) approve(t *testing.T) {
-	t.Helper()
-	r.answer = yes()
-	if code := r.cmd().Approve(context.Background(), []string{"mounts", r.dir}); code != term.ExitOK {
-		t.Fatalf("approve: %v %s", code, r.err.String())
-	}
-}
-
 // M1 (finding 4): the temporary directories every process shares, the user's runtime
 // directory and tmux's socket directory are denied: tmux's socket there runs any command on the
 // host, and podman's socket is a container engine.
@@ -54,7 +44,7 @@ func TestSharedTmpIsDenied(t *testing.T) {
 	mkdirs(t, r.home, "run-user/podman", "tmux-dir/tmux-1000")
 	r.env["XDG_RUNTIME_DIR"], r.env["TMUX_TMPDIR"] = runtime, tmux
 	for _, line := range []string{"~/run-user/podman:/p\n", "~/tmux-dir/tmux-1000:/t\n"} {
-		write(t, r.dir, Mounts, line)
+		writeMounts(t, r.dir, line)
 		if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || !strings.Contains(r.err.String(), "off limits") {
 			t.Errorf("%q: %v %q", line, code, r.err.String())
 		}
@@ -82,61 +72,39 @@ func TestMountsRefuseContainerWritableSources(t *testing.T) {
 		"~/extra/in:/x:ro\n":                      "inside " + filepath.Join(r.home, "extra"),
 	} {
 		r.env["CCY_EXTRA_MOUNTS"] = "-v " + filepath.Join(r.home, "extra") + ":/e:rw -v /srv/ro:/r:ro"
-		write(t, r.dir, Mounts, content)
-		r.answer = yes()
-		if code := r.cmd().Approve(context.Background(), []string{"mounts", r.dir}); code != term.ExitFailure || !strings.Contains(r.err.String(), want) {
-			t.Errorf("%q approved, or not for %q: %v %q", content, want, code, r.err.String())
+		writeMounts(t, r.dir, content)
+		if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || !strings.Contains(r.err.String(), want) {
+			t.Errorf("%q bound, or not refused for %q: %v %q", content, want, code, r.err.String())
 		}
 	}
-	write(t, r.dir, Mounts, "~/lib:/l:ro\n~/lib/sub:/s:ro\n")
-	r.approve(t)
+	writeMounts(t, r.dir, "~/lib:/l:ro\n~/lib/sub:/s:ro\n")
 	if code := r.cmd().ProjectMounts(nil); code != term.ExitOK {
 		t.Errorf("nested read-only sources refused: %s", r.err.String())
 	}
 }
 
-// M3 (finding 4, the hazard): the approval covers where each source resolves, not only the
-// file's text: a link on the way retargeted after the approval, or a source absent then and a
-// link now, is refused at the next launch, unattended or not; the same target is not.
-func TestMountsApprovalCoversWhereSourcesResolve(t *testing.T) {
+// M3 (finding 4): each source is bound where it resolves at this launch, so the engine is given
+// the path judged, never a link; a link retargeted at a denied path is refused like a line
+// naming it.
+func TestMountsBindWhereSourcesResolve(t *testing.T) {
 	r := newRig(t)
-	mkdirs(t, r.home, "a", "b", "later-target")
+	mkdirs(t, r.home, "a", ".ssh")
 	link := filepath.Join(r.home, "data")
 	if err := os.Symlink(filepath.Join(r.home, "a"), link); err != nil {
 		t.Fatal(err)
 	}
-	write(t, r.dir, Mounts, "~/data:/d:ro\n~/later:/l:ro\n")
-	r.approve(t)
-	if !strings.Contains(r.err.String(), filepath.Join(r.home, "a")+" → /d (ro)") || !strings.Contains(r.err.String(), filepath.Join(r.home, "later")+" → /l (ro), not there yet") {
-		t.Fatalf("approval did not show the resolved sources: %q", r.err.String())
-	}
-	mkdirs(t, r.home, "later")
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitOK || !strings.Contains(r.out.String(), filepath.Join(r.home, "a")+":/d:ro") {
-		t.Fatalf("approved, same targets: %v %q %s", code, r.out.String(), r.err.String())
+	writeMounts(t, r.dir, "~/data:/d:ro\n")
+	if code := r.cmd().ProjectMounts(nil); code != term.ExitOK || r.out.String() != "-v\n"+filepath.Join(r.home, "a")+":/d:ro\n" {
+		t.Fatalf("a linked source: %v %q %s", code, r.out.String(), r.err.String())
 	}
 	if err := os.Remove(link); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(r.home, "b"), link); err != nil {
+	if err := os.Symlink(filepath.Join(r.home, ".ssh"), link); err != nil {
 		t.Fatal(err)
 	}
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || r.out.Len() != 0 || !strings.Contains(r.err.String(), "resolve") {
-		t.Errorf("retargeted link: %v %q %q", code, r.out.String(), r.err.String())
-	}
-	if err := os.Remove(link); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(r.home, "a"), link); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(r.home, "later")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(r.home, "later-target"), filepath.Join(r.home, "later")); err != nil {
-		t.Fatal(err)
-	}
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || r.out.Len() != 0 {
-		t.Errorf("an absent source that became a link: %v %q %q", code, r.out.String(), r.err.String())
+	if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || r.out.Len() != 0 || !strings.Contains(r.err.String(), "off limits") {
+		t.Errorf("a link retargeted at a denied path: %v %q %q", code, r.out.String(), r.err.String())
 	}
 }
 
@@ -152,10 +120,9 @@ func TestMountsDenyUnderALinkedHome(t *testing.T) {
 	}
 	r.env["HOME"] = linked
 	for _, line := range []string{"~/.ssh:/s\n", r.home + "/.ssh:/s\n", "~/.local/share/dbus-1:/d\n", r.home + "/.local/share/dbus-1/services:/d\n"} {
-		write(t, r.dir, Mounts, line)
-		r.answer = yes()
-		if code := r.cmd().Approve(context.Background(), []string{"mounts", r.dir}); code != term.ExitFailure || !strings.Contains(r.err.String(), "off limits") {
-			t.Errorf("%q approved under a linked home: %v %q", line, code, r.err.String())
+		writeMounts(t, r.dir, line)
+		if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || !strings.Contains(r.err.String(), "off limits") {
+			t.Errorf("%q bound under a linked home: %v %q", line, code, r.err.String())
 		}
 	}
 }

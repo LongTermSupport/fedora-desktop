@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/hot"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatadd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
@@ -17,7 +16,7 @@ import (
 // topVerbs is every subcommand run accepts besides the picker, --list, --graph and --help: the
 // gate an unknown one is refused at, and the first word of every verb HelpVerbs lists.
 var topVerbs = []string{
-	"create", "lxc-add", subApprove, "apply", "remove", subSettings, subRename, "backup", "restore",
+	"create", "lxc-add", "apply", "remove", subSettings, subRename, "backup", "restore",
 	"shutdown", subRestart, subWindDown, "for-checkout", "record-seats", subChooseSeat, subDescribeSeats,
 	subChooseTeams, subLaunchSummary, subInternal, subSession, subSystem, subSeats,
 }
@@ -62,8 +61,7 @@ func (a *App) internalRoutes() []route {
 		}},
 		{"claim-container-name", func(ctx context.Context, rest []string) term.ExitCode { return a.ContainerName.Run(ctx, rest) }},
 		{"go-cache", func(ctx context.Context, rest []string) term.ExitCode { return a.GoCache.Run(ctx, rest) }},
-		{"project-mounts", func(_ context.Context, rest []string) term.ExitCode { return a.Pin.ProjectMounts(rest) }},
-		{verbCheckoutPin, a.checkoutPin},
+		{"project-mounts", func(_ context.Context, rest []string) term.ExitCode { return a.Mounts.ProjectMounts(rest) }},
 		{"session-name", func(ctx context.Context, rest []string) term.ExitCode {
 			return sessionname.Command{
 				Server: a.Host.Tmux, Records: a.readRegistry, Roles: a.System.SeatRoles, Stdout: a.Payload, Stderr: a.Stderr,
@@ -72,27 +70,6 @@ func (a *App) internalRoutes() []route {
 		{verbSeatResume, func(_ context.Context, rest []string) term.ExitCode { return a.SeatResume.Run(rest) }},
 		launch(verbLaunchArgs), launch(verbSeatCheck), launch("seat-take"), launch("bus-disconnected"), launch("cc-run"),
 	}
-}
-
-// verbCheckoutPin is `internal checkout-pin`, the launcher's checks of approved checkout files.
-const verbCheckoutPin = "checkout-pin"
-
-// checkoutPinRoutes is the `internal checkout-pin` verbs.
-func (a *App) checkoutPinRoutes() []route {
-	return []route{
-		{string(checkoutpin.KindCompose), func(ctx context.Context, rest []string) term.ExitCode { return a.Pin.Compose(ctx, rest) }},
-		{"compose-files", func(_ context.Context, rest []string) term.ExitCode { return a.Pin.ComposeFiles(rest) }},
-	}
-}
-
-// checkoutPin runs one `internal checkout-pin` verb, or is internal's usage error.
-func (a *App) checkoutPin(ctx context.Context, rest []string) term.ExitCode {
-	if len(rest) > 0 {
-		if r, ok := routeNamed(a.checkoutPinRoutes(), rest[0]); ok {
-			return r.run(ctx, rest[1:])
-		}
-	}
-	return a.internalUsage()
 }
 
 // HelpVerbs is every verb path ccy-teams routes, nested verbs included, each answering --help
@@ -115,9 +92,6 @@ func HelpVerbs() [][]string {
 	}
 	for _, r := range a.internalRoutes() {
 		add([]string{subInternal}, r.name)
-	}
-	for _, r := range a.checkoutPinRoutes() {
-		add([]string{subInternal, verbCheckoutPin}, r.name)
 	}
 	for _, v := range hot.Verbs() {
 		add([]string{subSession}, v)

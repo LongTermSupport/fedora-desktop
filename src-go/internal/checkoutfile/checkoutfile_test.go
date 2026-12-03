@@ -1,12 +1,75 @@
-package checkoutpin
+package checkoutfile
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
+
+// checkout is a fresh checkout directory, its real path.
+func checkout(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func write(t *testing.T, dir, name, content string) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// RealCheckout refuses a file and an absent directory.
+func TestRealCheckoutRefusesWhatIsNoDirectory(t *testing.T) {
+	dir := checkout(t)
+	write(t, dir, "file", "x")
+	if _, err := RealCheckout(dir + "/file"); err == nil {
+		t.Error("a file was taken for a checkout")
+	}
+	if _, err := RealCheckout(dir + "/absent"); err == nil {
+		t.Error("an absent directory was taken for a checkout")
+	}
+	if got, err := RealCheckout(dir); err != nil || got != dir {
+		t.Errorf("RealCheckout(%s) = %q, %v", dir, got, err)
+	}
+}
+
+// WritePrivate leaves a file only its owner reads.
+func TestWritePrivateIsPrivate(t *testing.T) {
+	dir := checkout(t)
+	if err := WritePrivate(dir, ".claude/ccy/private", []byte("x\n")); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, ".claude/ccy/private"))
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v, %v", info, err)
+	}
+}
+
+// A FIFO at the name is refused at once, never waited on.
+func TestReadFileRefusesAFIFOWithoutWaiting(t *testing.T) {
+	dir := checkout(t)
+	if err := os.MkdirAll(filepath.Join(dir, ".claude/ccy"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(dir, ".claude/ccy/fifo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ReadFile(dir, ".claude/ccy/fifo"); err == nil {
+		t.Fatal("a FIFO was read")
+	}
+}
 
 // plantLink puts a link at name in dir, pointing at target.
 func plantLink(t *testing.T, dir, name, target string) {

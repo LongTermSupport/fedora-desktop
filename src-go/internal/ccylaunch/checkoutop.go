@@ -8,14 +8,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutfile"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
 // F26, every other checkout file the bash launcher reads, writes or removes (Plan 00266 review
 // finding 10): `--checkout-file CHECKOUT VERB REL [ARG]`, each through an os.Root of the checkout
-// (internal/checkoutpin C1-C8), so a link a container put at REL, or a directory of it linked out
+// (internal/checkoutfile C1-C8), so a link a container put at REL, or a directory of it linked out
 // of the checkout, is never followed. Semgrep rule ccy-host-checkout-path-by-name keeps the bash
 // from naming such a file any other way.
 //
@@ -54,7 +54,7 @@ type checkoutOp struct {
 
 var checkoutOps = map[string]checkoutOp{
 	"read": {act: func(p *term.Printer, f Front, checkout, rel, _ string) (term.ExitCode, error) {
-		content, present, err := checkoutpin.ReadFile(checkout, rel)
+		content, present, err := checkoutfile.ReadFile(checkout, rel)
 		if err != nil || !present {
 			return exitAbsent, err
 		}
@@ -62,7 +62,7 @@ var checkoutOps = map[string]checkoutOp{
 		return term.ExitOK, nil
 	}},
 	"copy-out": {arg: 2, act: func(p *term.Printer, f Front, checkout, rel, dir string) (term.ExitCode, error) {
-		copied, present, err := checkoutpin.CopyOut(checkout, rel, dir)
+		copied, present, err := checkoutfile.CopyOut(checkout, rel, dir)
 		if present {
 			p.Print(f.Stdout, copied+"\n")
 		}
@@ -73,13 +73,13 @@ var checkoutOps = map[string]checkoutOp{
 		if err != nil {
 			return term.ExitFailure, err
 		}
-		return term.ExitOK, checkoutpin.WriteFile(checkout, rel, content)
+		return term.ExitOK, checkoutfile.WriteFile(checkout, rel, content)
 	}},
 	"edit": {act: func(_ *term.Printer, f Front, checkout, rel, _ string) (term.ExitCode, error) {
 		return term.ExitOK, f.editCheckoutFile(checkout, rel)
 	}},
 	"ensure-line": {arg: 1, act: func(p *term.Printer, f Front, checkout, rel, line string) (term.ExitCode, error) {
-		raw, _, err := checkoutpin.ReadFile(checkout, rel)
+		raw, _, err := checkoutfile.ReadFile(checkout, rel)
 		if err != nil {
 			return term.ExitFailure, err
 		}
@@ -96,20 +96,20 @@ var checkoutOps = map[string]checkoutOp{
 		return term.ExitOK, nil
 	}},
 	"remove": {act: func(_ *term.Printer, _ Front, checkout, rel, _ string) (term.ExitCode, error) {
-		return term.ExitOK, checkoutpin.RemoveFile(checkout, rel)
+		return term.ExitOK, checkoutfile.RemoveFile(checkout, rel)
 	}},
 	"remove-dir": {act: func(_ *term.Printer, _ Front, checkout, rel, _ string) (term.ExitCode, error) {
-		return term.ExitOK, checkoutpin.RemoveEmptyDir(checkout, rel)
+		return term.ExitOK, checkoutfile.RemoveEmptyDir(checkout, rel)
 	}},
 	"remove-tree": {act: func(_ *term.Printer, _ Front, checkout, rel, _ string) (term.ExitCode, error) {
-		return term.ExitOK, checkoutpin.RemoveTree(checkout, rel)
+		return term.ExitOK, checkoutfile.RemoveTree(checkout, rel)
 	}},
 	"count-dirs": {act: func(p *term.Printer, f Front, checkout, rel, _ string) (term.ExitCode, error) {
-		n, err := checkoutpin.CountDirs(checkout, rel)
+		n, err := checkoutfile.CountDirs(checkout, rel)
 		return printCount(p, f, n, err)
 	}},
 	"private-modes": {act: func(p *term.Printer, f Front, checkout, rel, _ string) (term.ExitCode, error) {
-		n, err := checkoutpin.PrivateModes(checkout, rel)
+		n, err := checkoutfile.PrivateModes(checkout, rel)
 		return printCount(p, f, n, err)
 	}},
 }
@@ -135,7 +135,7 @@ func (f Front) checkoutFile() term.ExitCode {
 	if !known || (op.arg == 0) != (len(f.Args) == 4) || (op.arg == 2 && !filepath.IsAbs(arg)) {
 		return f.usage(checkoutFileUsage)
 	}
-	checkout, err := checkoutpin.RealCheckout(f.Args[1])
+	checkout, err := checkoutfile.RealCheckout(f.Args[1])
 	if err != nil {
 		return f.fail("ccy: " + err.Error())
 	}
@@ -157,7 +157,7 @@ func (f Front) editCheckoutFile(checkout, rel string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	copied, present, err := checkoutpin.CopyOut(checkout, rel, dir)
+	copied, present, err := checkoutfile.CopyOut(checkout, rel, dir)
 	if err != nil {
 		return err
 	}
@@ -183,5 +183,5 @@ func (f Front) editCheckoutFile(checkout, rel string) (err error) {
 	if err != nil {
 		return err
 	}
-	return checkoutpin.WriteFile(checkout, rel, content)
+	return checkoutfile.WriteFile(checkout, rel, content)
 }

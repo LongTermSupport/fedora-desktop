@@ -1,4 +1,4 @@
-package checkoutpin
+package projectmounts
 
 import (
 	"slices"
@@ -19,8 +19,7 @@ type Problem struct {
 }
 
 // hostDenied are the host paths no mounts line may bind, nor any path under one, nor any
-// directory above one: credentials, the launcher's own state (the session registry and this
-// package's approvals), what the host runs as the user (programs, shell start-up files, user
+// directory above one: credentials, the launcher's own state (the session registry), what the host runs as the user (programs, shell start-up files, user
 // units, autostart entries, D-Bus activation files, tmpfiles applied at login, the user's
 // Flatpak installs and overrides, the container engine's configuration and storage, what the desktop,
 // editors and language tools load or run: dconf, file-manager scripts, MIME handlers, user

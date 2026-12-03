@@ -1,4 +1,4 @@
-package checkoutpin
+package projectmounts
 
 import (
 	"slices"

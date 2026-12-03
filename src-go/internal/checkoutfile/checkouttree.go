@@ -1,4 +1,4 @@
-package checkoutpin
+package checkoutfile
 
 import (
 	"errors"

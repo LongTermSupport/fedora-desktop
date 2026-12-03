@@ -1,4 +1,10 @@
-package checkoutpin
+// Package checkoutfile is the one way the host launcher touches a file in a checkout a ccy
+// container writes: every read, write, copy and removal goes through an os.Root of the checkout,
+// so a link a container put at a name, or a linked directory that leaves the checkout, is refused
+// rather than followed (Plan 00266 review findings 1, 6 and 10; rule project_checkout_path_seam,
+// and its bash half, the semgrep rule ccy-host-checkout-path-by-name). It approves nothing: it
+// keeps the host's own files out of reach of a container's links.
+package checkoutfile
 
 import (
 	"crypto/rand"
@@ -8,11 +14,13 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
-// The checkout files the host launcher reads, writes or binds besides the pinned ones (Plan 00266
-// review findings 1 and 6), and the one way it touches them:
+// The checkout files the host launcher reads, writes or binds, and the one way it touches them:
 //
 //   - C1. ReadFile reads a checkout file through an os.Root of the checkout: a link at the name,
 //     anything but a regular file, and a linked directory that leaves the checkout are refused,
@@ -54,8 +62,55 @@ func ReadFile(checkout, rel string) (content []byte, present bool, err error) {
 	if err := refuseLink(root, checkout, rel); err != nil {
 		return nil, false, err
 	}
-	content, present, err = readPinnedUpTo(root, rel, MaxFileBytes)
+	content, present, err = readUpTo(root, rel, MaxFileBytes)
 	return content, present, wrapRel(checkout, rel, err)
+}
+
+// readUpTo is name's content through root, up to limit bytes, and whether it is there. Anything
+// but a regular file is refused, a FIFO at once and never waited on, so a container cannot hang
+// the host by putting one at the name (Plan 00266 security review 2, N1).
+func readUpTo(root *os.Root, name string, limit int64) (data []byte, present bool, err error) {
+	data, err = fsx.ReadRegularIn(root, name, limit)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, false, nil
+	case err != nil:
+		return nil, false, err
+	}
+	return data, true, nil
+}
+
+// RealCheckout is a checkout directory's real path.
+func RealCheckout(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("%s is not a directory", resolved)
+	}
+	return resolved, nil
+}
+
+func removeIfThere(root *os.Root, name string) error {
+	if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func closeRoot(root *os.Root, err *error) {
+	if closeErr := root.Close(); closeErr != nil && *err == nil {
+		*err = closeErr
+	}
 }
 
 // refuseLink is an error naming rel when a link is at it, or when it cannot be looked at (an
@@ -74,8 +129,17 @@ func refuseLink(root *os.Root, checkout, rel string) error {
 	return fmt.Errorf("%s/%s is a link, which a container session can put there; ccy reads and writes it only as a plain file, so remove the link", checkout, rel)
 }
 
-// WriteFile is C2: rel in checkout replaced by text.
-func WriteFile(checkout, rel string, text []byte) (err error) {
+// WriteFile is C2: rel in checkout replaced by text, its mode the umask's.
+func WriteFile(checkout, rel string, text []byte) error {
+	return writeFile(checkout, rel, text, sharedFileMode)
+}
+
+// WritePrivate is C2 for a file only its owner reads (0600): rel in checkout replaced by text.
+func WritePrivate(checkout, rel string, text []byte) error {
+	return writeFile(checkout, rel, text, 0o600)
+}
+
+func writeFile(checkout, rel string, text []byte, perm os.FileMode) (err error) {
 	rel = path.Clean(rel)
 	root, err := os.OpenRoot(checkout)
 	if err != nil {
@@ -101,7 +165,7 @@ func WriteFile(checkout, rel string, text []byte) (err error) {
 		return err
 	}
 	tmp := rel + ".tmp." + hex.EncodeToString(suffix[:])
-	if err := writeNewMode(root, tmp, text, sharedFileMode); err != nil {
+	if err := writeNewMode(root, tmp, text, perm); err != nil {
 		return errors.Join(wrapRel(checkout, rel, err), removeIfThere(root, tmp))
 	}
 	if err := root.Rename(tmp, rel); err != nil {

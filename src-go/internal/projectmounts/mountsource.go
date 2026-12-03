@@ -1,8 +1,6 @@
-package checkoutpin
+package projectmounts
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -187,18 +185,6 @@ func writableProblem(resolved string, line int, writable []writableSource) strin
 		}
 	}
 	return ""
-}
-
-// mountsApproval is the digest a mounts approval records (K8): the file's bytes and, for each
-// mount, where its source resolves, so a link on the way retargeted after the approval is a
-// change like any other.
-func mountsApproval(content []byte, mounts []Mount, resolved []string) string {
-	text := string(content)
-	for i, m := range mounts {
-		text += "\x00" + strconv.Itoa(m.Line) + "\x00" + resolved[i]
-	}
-	sum := sha256.Sum256([]byte(text))
-	return hex.EncodeToString(sum[:])
 }
 
 // realDenied is the home directory's real path and the deny list a resolved source is judged

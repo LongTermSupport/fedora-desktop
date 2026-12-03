@@ -37,11 +37,11 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/boottime"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lxcfreeze"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/projectmounts"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	teamdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
@@ -83,7 +83,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2wizard"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/winddown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
 
 //go:embed usage.txt
@@ -121,9 +120,9 @@ type App struct {
 	ContainerName *containername.Claim
 	// GoCache is `internal go-cache`, the launcher's.
 	GoCache *gocache.Cache
-	// Pin is `approve` (a person's) and `internal project-mounts` and `internal checkout-pin`
-	// (the launcher's): checkout files the host applies, only as a person approved them.
-	Pin checkoutpin.Command
+	// Mounts is `internal project-mounts`, the launcher's: a checkout's declared host binds,
+	// validated.
+	Mounts projectmounts.Command
 	// Session is `ccy-teams session ...`, hot control of a running session.
 	Session *hot.Hot
 	// System is `ccy-teams system`, each team's live system, the launcher's.
@@ -255,7 +254,7 @@ func Wire(h *host.Host) *App {
 		Host:     h, Board: b, Ops: o, Login: l, Seats: s, Create: c, Lxc: x, Find: find.New(h), Choose: pick,
 		Chooser: chosen,
 		Picker:  list, Shutdown: down, Restart: again, WindDown: calm, Membership: membershipInit, ContainerName: containername.New(h), GoCache: gocache.New(h),
-		Pin:     newPin(h),
+		Mounts:  projectmounts.Command{Getenv: h.Getenv, Getwd: os.Getwd, Stdout: h.Payload, Stderr: h.Stderr},
 		Session: session,
 		System:  sys,
 		Launch:  launch,
@@ -433,8 +432,6 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 // dispatch hands the validated subcommand to the package that implements it.
 func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.ExitCode {
 	switch sub {
-	case subApprove:
-		return a.Pin.Approve(ctx, rest)
 	case "create":
 		if i := slices.Index(rest, flagTeamchat); i >= 0 {
 			if len(rest) != 1 {
@@ -525,9 +522,6 @@ func (a *App) teamSessions(ctx context.Context, sub string, rest []string) term.
 	return a.Shutdown.Run(ctx, rest)
 }
 
-// subApprove is `ccy-teams approve`, a person's approval of a checkout's mounts or compose files.
-const subApprove = "approve"
-
 // subInternal groups the commands only ccy's launcher runs; subSession is hot control.
 const (
 	subInternal = "internal"
@@ -557,7 +551,7 @@ func (a *App) internal(ctx context.Context, rest []string) term.ExitCode {
 func (a *App) internalUsage() term.ExitCode {
 	return a.usageError("'internal' takes a command: internal membership-init [--kind=cc] <session> <checkout> <seats>, " +
 		"internal restart-args <session>, internal claim-container-name <project> <suffix> <owner-pid>, " +
-		"internal go-cache <project> [z], internal project-mounts, internal checkout-pin compose true|false, internal checkout-pin compose-files <command> <private-dir>, internal session-name <ccy|cc> <project> <seats> <checkout>, " +
+		"internal go-cache <project> [z], internal project-mounts, internal session-name <ccy|cc> <project> <seats> <checkout>, " +
 		"internal launch-args <session> <checkout> <seats> <Z or empty> -- <mounts...>, " +
 		"internal seat-check <list> [--resolved], internal seat-take <list> [--no-prompt], " +
 		seatResumeUsage + ", " +
@@ -576,23 +570,6 @@ func (a *App) inCheckout(run func() term.ExitCode) term.ExitCode {
 func (a *App) usageError(msg string) term.ExitCode {
 	a.Print(a.Stderr, "ccy-teams: "+msg+" See ccy-teams --help.\n")
 	return term.ExitUsage
-}
-
-// newPin is the approval verbs over h: the question is asked only when stdin and stderr are a
-// terminal, so a session or a pipe cannot approve.
-func newPin(h *host.Host) checkoutpin.Command {
-	pin := checkoutpin.Command{Getenv: h.Getenv, Getwd: os.Getwd, Stdout: h.Payload, Stderr: h.Stderr, Now: time.Now}
-	if h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) {
-		pin.Confirm = func(ctx context.Context, question string) (bool, error) {
-			lines := &ui.Lines{In: h.Stdin, Out: h.Stderr, Prog: "ccy-teams"}
-			answer, err := lines.YesNo(ctx, ui.Here("ccy-teams", "approve"), question, false)
-			if closeErr := lines.Close(); err == nil {
-				err = closeErr
-			}
-			return answer, err
-		}
-	}
-	return pin
 }
 
 // newSystem is `ccy-teams system` over h: the declared v1 teams from the host_vars, the status

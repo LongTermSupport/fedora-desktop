@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutfile"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -209,7 +209,7 @@ func notADir(path string) string {
 // readText is a checkout file's text, read through the checkout's os.Root, nil when there is
 // none, or why it cannot be taken: a link, not a regular file, unreadable, or holding a NUL.
 func readText(dir, rel string) (*string, string) {
-	raw, present, err := checkoutpin.ReadFile(dir, rel)
+	raw, present, err := checkoutfile.ReadFile(dir, rel)
 	if err != nil {
 		return nil, err.Error()
 	}
@@ -285,7 +285,7 @@ func (r inRepo) writeGitignore(p *term.Printer) error {
 			p.Print(f.Stdout, f.yellow(f.Stdout, inRepoWarning+"Updating .claude/ccy/.gitignore (was missing protection rules)")+"\n")
 		}
 		text = gitignoreText
-		if err := checkoutpin.WriteFile(f.root(), gitignoreRel, []byte(text)); err != nil {
+		if err := checkoutfile.WriteFile(f.root(), gitignoreRel, []byte(text)); err != nil {
 			return err
 		}
 	}
@@ -295,7 +295,7 @@ func (r inRepo) writeGitignore(p *term.Printer) error {
 		}
 		p.Print(f.Stdout, "✓ Adding the "+exception+" exception to .claude/ccy/.gitignore\n")
 		text += "!" + exception + "\n"
-		if err := checkoutpin.WriteFile(f.root(), gitignoreRel, []byte(text)); err != nil {
+		if err := checkoutfile.WriteFile(f.root(), gitignoreRel, []byte(text)); err != nil {
 			return err
 		}
 	}
@@ -321,7 +321,7 @@ func (r inRepo) syncDist(p *term.Printer) error {
 		write = true
 	}
 	if write {
-		if err := checkoutpin.WriteFile(f.root(), distRel, []byte(distText)); err != nil {
+		if err := checkoutfile.WriteFile(f.root(), distRel, []byte(distText)); err != nil {
 			return err
 		}
 	}
@@ -347,11 +347,11 @@ func hasLine(text, want string) bool {
 // appendLine is echo LINE >> rel, the file read and written whole through the checkout's
 // os.Root, so a link at rel is refused rather than appended through.
 func (f Front) appendLine(rel, line string) error {
-	raw, _, err := checkoutpin.ReadFile(f.root(), rel)
+	raw, _, err := checkoutfile.ReadFile(f.root(), rel)
 	if err != nil {
 		return err
 	}
-	return checkoutpin.WriteFile(f.root(), rel, append(raw, line+"\n"...))
+	return checkoutfile.WriteFile(f.root(), rel, append(raw, line+"\n"...))
 }
 
 // colourOnFor is D2 and D10: colour only when w is a terminal, and never with NO_COLOR.

@@ -3,13 +3,13 @@ package ccylaunch
 import (
 	"path/filepath"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutfile"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
 // F25, the checkout files the bash launcher writes and binds that no person approves (Plan 00266
 // review findings 1 and 6), which it reaches only through these questions and so only through an
-// os.Root of the checkout (internal/checkoutpin C1-C3): a link a container put at one of them, or a
+// os.Root of the checkout (internal/checkoutfile C1-C3): a link a container put at one of them, or a
 // .claude/ccy linked out of the checkout, is exit 1 naming the file, never followed.
 //
 //   - `--env-local-copy CHECKOUT DIR` copies the checkout's .claude/ccy/ccy.env.local into a new
@@ -35,11 +35,11 @@ func (f Front) envLocalCopy() term.ExitCode {
 	if len(f.Args) != 3 || !filepath.IsAbs(f.Args[1]) || !filepath.IsAbs(f.Args[2]) {
 		return f.usage(envLocalCopyUsage)
 	}
-	checkout, err := checkoutpin.RealCheckout(f.Args[1])
+	checkout, err := checkoutfile.RealCheckout(f.Args[1])
 	if err != nil {
 		return f.fail("ccy: " + err.Error())
 	}
-	copied, present, err := checkoutpin.CopyOut(checkout, localRel, f.Args[2])
+	copied, present, err := checkoutfile.CopyOut(checkout, localRel, f.Args[2])
 	if err != nil {
 		return f.fail("ccy: not binding this checkout's own settings: " + err.Error())
 	}
@@ -59,7 +59,7 @@ func (f Front) checkoutFiles() term.ExitCode {
 	if len(f.Args) != 3 || !filepath.IsAbs(f.Args[1]) || (f.Args[2] != "gitignore" && f.Args[2] != "dist") {
 		return f.usage(filesUsage)
 	}
-	checkout, err := checkoutpin.RealCheckout(f.Args[1])
+	checkout, err := checkoutfile.RealCheckout(f.Args[1])
 	if err != nil {
 		return f.fail("ccy: " + err.Error())
 	}
