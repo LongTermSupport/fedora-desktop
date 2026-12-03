@@ -440,6 +440,10 @@ func WriteConsent(env Env, now time.Time) error {
 	return state.WriteFile(path, append(rec.Compact(), '\n'), fileMode, -1)
 }
 
+// Consented is nil when home holds uid's valid consent record (EL4); the Lightning command asks
+// the same rule before it writes a team's instance, which holds the same session.
+func Consented(home string, uid int) error { return consented(home, uid) }
+
 // consented is nil when the consent record is valid (EL4): a regular file the user owns, no
 // group or other bits, in a directory the user owns with none either, naming today's text.
 func consented(home string, uid int) error {

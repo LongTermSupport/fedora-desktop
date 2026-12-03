@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.410 — container 2.84.410
+
+- A v2 team's `teamchat_element_teams` entry may name `client`, `lightning_diagnostics` and
+  `lightning_look_from` (Plan 00282 Task 1.2); the declaration's reader in the image's Go source
+  validates them, so the image is rebuilt.
+
 ## 3.124.400 — container 2.84.400
 
 - The Matrix client list `src-go/internal/matrixclients/clients.json` is its own source of
