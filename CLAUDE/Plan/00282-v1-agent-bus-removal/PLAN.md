@@ -377,7 +377,7 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     (set by `teamsync.noteForge`) and a `problems` list (`what`, `fix`) on the team record
     (`engine/status.go` `teamProblems`), tested in `engine/status_test.go`
     (`TestStatusNamesABadBundleWithANextStep`, `TestStatusNamesAMissingForgeLoginWithANextStep`).
-  - Fix texts: a bad bundle names `teamchat-admin member reissue --team <team> --handle <handle> --credential <kind>` (`paths.ReissueCommand`, pinned to the admin verb table by a test), the
+  - Fix texts: a bad bundle names `teamchat-admin member reissue --team <team> --handle <handle> --credential <kind>` (`reissue.Command`, pinned to the admin verb table by a test), the
     same text the health view uses. `ForgeLogin` stays true after gh is fixed until the next forge
     check is answered; the problem's text says so. The member kit skill lists `problems`.
   - Remains: a run on a real test seat with a damaged bundle and a logged-out gh (not run here).
