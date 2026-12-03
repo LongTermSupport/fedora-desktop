@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostcheckout"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lxcfreeze"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
@@ -70,6 +71,10 @@ type Collector struct {
 	}
 	// startup is the read of the teams an open's start-up shares, while on (HoldTeams).
 	startup startup
+	// LXCContainers are the host's running and stopped LXC containers, asked as root without a
+	// prompt (sudo.ErrNeedsPassword when it would want one); nil reads none, so an LXC member
+	// shows the status record's reading only.
+	LXCContainers func(ctx context.Context) (running, stopped []string, err error)
 }
 
 type startup struct {
@@ -84,6 +89,9 @@ func New(h *host.Host) *Collector {
 		Registry: h.Registry, Term: h.Term, Out: h.Out, Stdout: h.Stdout, Stderr: h.Stderr,
 		NeedCheckout: h.NeedCheckout, Now: time.Now, Getenv: h.Getenv,
 		Columns: func(v any) int { return h.Columns(v) },
+		LXCContainers: func(ctx context.Context) ([]string, []string, error) {
+			return (&lxcfreeze.Lister{Sudo: h.Sudo, LookPath: h.LookPath}).Containers(ctx)
+		},
 	}
 }
 

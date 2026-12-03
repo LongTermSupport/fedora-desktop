@@ -11,6 +11,9 @@ APPLIED, whether it runs what the host_vars declare:
 Under it, its members and people:
   ccy      a seat of a ccy checkout: the session in it, and RESTORE, whether that
            session is started again after a reboot (yes or no)
+           (a teamchat (v2) team's host member shows the session holding its seat; its menu
+           has Attach, restore, Remove its seat from <team> and the same and park its member;
+           a holder that does not run keeps them, each saying why it cannot act)
   lxc ...  another member: an LXC container's, or another machine's
 A member's STATE is whether a session of it is listening on the bus now, read from its status
 in the team room as pingbus status reads it, each time the list is drawn:
@@ -39,6 +42,10 @@ the list, and Esc or q on the list leaves. There are no shortcut keys. Among the
                            (shown once). If they have sessions on the homeserver it asks
                            first, saying how many it signs out; one never signed in has Sign
                            in instead
+                           A v2 (teamchat) team's person has the same, and List its signed-in
+                           sessions: the password is made by teamchat-admin and shown once
+                           Their and the team's menu open it in Element only (Lightning has
+                           no v2 setup yet); with no launcher yet it asks for consent first
   Open <team> in <client>  in Element, or in Lightning where the host_vars say so (the team's
                            client:, else agent_bus_matrix_client); it starts apart, and you
                            stay on the list. Each team is its own window (each is its own

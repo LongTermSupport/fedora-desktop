@@ -98,7 +98,9 @@ type Hot struct {
 	Waits Waits
 	// Teamchat opens a running v2 session's seats in its checkout, found false for a session
 	// with no v2 desired membership; nil changes v1 sessions only.
-	Teamchat func(checkout, session string) (TeamchatSeats, bool, error)
+	Teamchat func(checkout, session, kind string) (TeamchatSeats, bool, error)
+	// Members are teamchat-admin's member verbs, which a v2 remove's --park runs; nil refuses it.
+	Members MemberAdmin
 
 	// head is the heading of this run's questions: the session and the change asked of it.
 	head ui.Heading
@@ -168,10 +170,14 @@ pool seat of the checkout (the one given, or the lowest free one; ccy-teams seat
 a new one) and waits for the session's keeper to hold it; remove writes the member's farewell
 (it posts its own goodbye and stays in the team) and releases the seat; move is an add, then a
 remove, under one question; repair checks that its keeper holds every seat (the keeper is the session's own process:
-a seat not held means relaunching the session). --role, --demote-current, --park, --coordinator
-and role are not built for one yet, and say so. list shows one with
+a seat not held means relaunching the session). remove --park then parks the member through
+sudo teamchat-admin member park (its token revoked, its account kept). A team's coordinator is
+declared (coordinator in teamchat_teams) and applied by the team's play, so role, --role=coordinator,
+--demote-current and --coordinator on the coordinator's seat are refused naming that route; asking
+for the role the seat already has is nothing to do, and --coordinator on a worker's seat is
+ignored. list shows one with
 its teams, seats and duties, and a state read from its keeper's report of each seat; a cc
-session on teamchat is listed as one not changed while it runs.
+session on teamchat is changed the same way, its seats being host seats.
 
 Each change asks first; with no terminal, --yes is required. One change runs at a time per
 session, and one seat allocation at a time per checkout: a second one is refused (exit 75),
@@ -517,13 +523,14 @@ func (x *Hot) locate(ctx context.Context, t *target) (term.ExitCode, bool) {
 	if isCC(t.runtime, t.session) {
 		return x.locateCC(ctx, t)
 	}
-	ccV2, err := x.ccOnTeamchat(ctx, t.session)
+	pane, err := x.ccOnTeamchat(ctx, t.session)
 	if err != nil {
 		x.mark(markFailed, "session "+t.session+": "+err.Error())
 		return exitConfig, false
 	}
-	if ccV2 {
-		return x.refuseV2(t, v2CCNotBuilt), false
+	if pane != 0 {
+		t.kind, t.pane = membership.KindCC, pane
+		return term.ExitOK, true
 	}
 	x.mark(markFailed, "session "+t.session+": no running container is labelled "+sessionTag+t.session+
 		": it is not running, or it was started outside ccy's tmux, so it cannot be changed while it runs")

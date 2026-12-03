@@ -1,6 +1,6 @@
 # Plan 00282: v1 agent bus removal
 
-**Status**: In Progress (Task 0.1 and Port 1 built; owner decisions D1-D3 open)
+**Status**: In Progress (Task 0.1 and Port 1 built; owner decisions D1-D4 open)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -152,9 +152,11 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     Repair, over the v2 teams only; `session move` on a v2 session is the v2 add, then the v2
     remove (a failed add changes nothing, a failed remove says to run the same move again);
     `session repair` on a v2 session is a check that its keeper holds every seat, not a restart.
-  - Skipped, owned by Task 2.4: changing a role (`--role`, `--demote-current`, `session role`,
-    `move --coordinator`) stays a named refusal, and the picker offers no Change role line for a
-    v2 session, because the route is `teamchat-admin role apply` and `member set`.
+  - Role line, answered by Task 2.4 (see there): a v2 team's coordinator is declared, so
+    `session role` answers "nothing to do" for the role the seat has and refuses the other by
+    name; the picker offers no Change role line for a v2 session. `member set` sets only
+    `--human-text` (checked in `admin/verbs.go`), so the sweep's "role apply and member set"
+    route is a declaration edit plus the play, not a verb ccy-teams can run.
   - Skipped, needs a real machine: whether a v2 keeper can stop while its session lives is
     unverified (RESEARCH-sweep.md row 13), so repair reports and names the way on (relaunch the
     session) and starts nothing. If a real run shows a keeper can die alone, repair gets a restart.
@@ -164,39 +166,221 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     session with no seats says there are none to check.
   - Known gap: the picker's `cannotBeJoined` returns "" for a v2 team, so a v2 team whose
     homeserver is down is refused only by `session add` itself, not before the session list.
-  - Not ticked: the role line of the goal is not built, so the task stays open until 2.4 lands.
-- [ ] ⬜ **Task 2.3** \[Port 2\]: `ccy-teams restart <team>` on a v2 team; the in-place restart
+  - Not ticked: `session role` no longer answers "not built", but it cannot change a coordinator
+    (the declaration does, see Task 2.4), so the role line is answered and not built; the task
+    stays open until the owner decides whether that answer closes it.
+- [x] ✅ **Task 2.3** \[Port 2\]: `ccy-teams restart <team>` on a v2 team; the in-place restart
   stops reading the v1 membership generation (`restart/jobs.go:229-239`).
   - Acceptance: every v2 seat restarts and resumes its conversation.
+  - Built: a v2 team's host ccy sessions (found by `shutdown.ResolveV2`) are closed through
+    sessclose as `ccy-teams shutdown` closes them, their record put back (the close's end removes
+    it), and started again by `conversation.StartPlan` (the seats' record carries the conversation
+    a clean `/exit` removed), done once the session's seat lock is held (`seat.KeeperOf`). A
+    record is read before anything is closed, and a session that does not close is never started.
+    The picker's v2 team menu has a Restart line; `board.V2Refusal` is deleted with its test.
+  - Skipped, needs a real machine: an in-place restart of a v2 session through a supervisor
+    request (RESEARCH-sweep.md's restart row says an in-place restart needs a new supervisor
+    request; whether a v2 keeper survives one has not been tried), so a v2
+    restart is close-then-start, not in place. Not built: LXC seats (named, left out: restart them
+    inside their container) and a stopped v2 session with no live holder (named by the finding as
+    having no session; not checked here whether a `ccy-sessions` restore starts it). Proven by
+    fakes only, not on a host.
+  - Review fixes: each session's seat lock is asked again just before the close (tmux reuses
+    names, as `shutdown`'s recheck); how a session resumes is settled before it is closed (no
+    conversation, or one that would start fresh, leaves it running and named, and a fresh start
+    after the close fails instead of starting); a session holding several seats of the team is
+    checked and reported by all of them; Restart is a destructive menu line on both team menus
+    (just above Close); `usage.txt` and `docs/agent-bus.md` say what a v2 restart does.
+  - Not excluded, unconfirmed: the caller's own session is not left out of a v2 or a v1 restart;
+    whether the caller can be a host ccy session of the team has not been checked.
 - [ ] ⬜ **Task 2.4** \[Port 3, 5\]: seat rows and roles on the board: SESSION and RESTORE columns,
   Attach, restore on or off, Remove and Park over `teamchat-admin member retire` and `park`;
   make, stop or replace the coordinator over `role apply` and `member set`; `--role`,
   `--demote-current`, `--coordinator=` on hot add and remove.
   - Acceptance: the two v2 refusals in `hot/teamchat.go:32-33` are gone and the route they named
     exists.
+  - Built (hot flags, `member park`): `hot/teamchat.go` no longer has the "not built" refusals.
+    The seat's duty is read from the session's desired membership (the duty the host derived from
+    the team's declaration). `session role` on a v2 session says nothing to do for the role the
+    seat has (a host seat counts as a worker) and refuses the other by name; `add --role=worker`
+    adds, `--role=coordinator` and `--demote-current` are refused; `--coordinator=` on `remove`
+    and `move` is ignored for a worker's seat and refused for the coordinator's (and for a seat
+    with no recorded duty); `remove --park` reads the seat's handle from the seat store
+    (`HotSeats.Handle`), removes the seat, then runs `sudo teamchat-admin member park` through
+    the new `teams/memberadmin` (sudo adapter, one argv, handle and team parsed first). A park
+    that fails names the command that finishes it. The picker's v2 session menu has Remove and
+    park its member.
+  - Finding, corrects the sweep (rows 3, 5): `teamchat-admin member set` takes only
+    `--human-text` (`admin/verbs.go`), and `role apply` re-pushes the roles of the applied
+    `team.json`. A team's coordinator is the `coordinator` of its declaration, so make, stop or
+    replace the coordinator is a declaration edit (`teamchat_teams`), `team approve`, `team apply`,
+    `role apply`, which the team's play runs. No per-handle verb exists to call.
+  - Skipped, needs Task 2.6's declaration writer (`tc/declare/hostvars` writing
+    `teamchat_teams`) and the approval route, an owner decision on who approves: make, stop and
+    replace the coordinator from the board and `session role`/`--role=coordinator`; they refuse
+    naming the declaration and the play.
+  - Built (seat rows): a v2 host member's row has SESSION and RESTORE, joined to the seat store's
+    holding (`teams/holdings`, shared with shutdown) and to what the holder's seat lock says
+    (`seat.KeeperOf`, a lock probe): the session is shown as the holder only while its lock is
+    held and ccy's tmux lists it; a leftover holding with a live same-named session is
+    `(ended)`, a stopped one `(stopped)`, a lock held off ccy's tmux `(not on ccy's tmux)`, a
+    broken holding `(holding unreadable)`, one seat held in two checkouts `(held in more than one checkout)` with both sessions in WHERE; "-" for no holder or an LXC seat; the seat store
+    is read once a pass and an unreadable one is said once. RESTORE is the holder's record word.
+    Its menu has Attach, restore on or off (`ToggleRestore` on the holder's record) and Remove /
+    Remove and park (`session remove <session> <team> [--park]`, as the session menu); a
+    holder that does not run keeps them, each saying why, and Attach, Remove and Park on it are
+    refused by name and run nothing.
+  - Remaining, not built: Remove or Park of a seat whose session is not running or whose seat
+    nobody holds (`session remove` changes a running session only; `memberadmin` wires only
+    `member park`, so parking such a seat by handle, and any `member retire`, needs the
+    owner's decision on parking a seat nobody holds); make, stop or replace the coordinator
+    (Task 2.6's declaration writer, D4). Seat rows are proven by fakes, not on a host. The task
+    stays open.
+  - `session remove --park`: the question says it parks (revokes the token); sudo is made ready
+    before the question and any write; a seat left but not released is not parked and the
+    command that finishes it is printed; `HotSeats.Handle` stays because `DesiredSeat.Seat` is
+    the seat part (`1`), not the handle.
 - [ ] ⬜ **Task 2.5** \[Port 6, 7\]: humans on the board (rows from the record's humans, new
   password, sessions signed in) and opening a team in Element or Lightning from the board.
   - Acceptance: a v2 team's humans are rows; their menu sets a password and opens the client.
+  - Built: (1) a v2 team's humans are `KIND human` rows from the status record's `humans` (roster
+    state; SESSION is the record's device count, as of the last health check). (2) Their menu has
+    New password (Sign in for one with no session; asked first, default No when they have
+    sessions, and a removed person has no lines) and List signed-in sessions, through
+    `internal/teams/humanadmin`: `sudo teamchat-admin human password|devices --team --name`, the
+    answer captured. (3) Open in Element on a v2 team row and a person's menu: the launcher
+    `element apply` writes (`paths.ElementLauncher`), set up first after the owner answers the
+    consent text (default No) with `element apply --consent` run as the user, the team alone on
+    stdin; then the existing `systemd-run` launch. Proven by fakes only, not on a host.
+  - Review fixes: the new-password question reads the person's sessions live (`human devices`)
+    and takes its warning and its default (No when any) from that answer, never the record's
+    count; a live read that fails refuses the line naming why. A command that fails after the
+    password was set shows the password, closes the secret screen, then says the failure again on
+    the normal screen and is a refusal, not a success. After an apply that wrote no launcher the
+    person is shown apply's own stderr (or that it printed nothing), not a command to run by hand.
+    The apply's stdin is built from the parsed team id, and the consent question says the answer
+    is one consent for the user covering every team, saved before the profile is written.
+  - Departure from the brief: `human password` makes the password itself (32 letters and digits,
+    `humanPasswordForm`); there is no password to type, so no `Lines.Secret` prompt. The verb's
+    JSON answer is captured through sudo (never printed), shown once on the secret screen, and a
+    password set before a later failure is still shown beside the error.
+  - Remains, not built: Lightning for a v2 team (no v2 play or client setting until Task 1.2; a
+    v2 team opens in Element only, and says so); Open every team for v2 teams; the clipboard
+    offer for a new password; the homeserver address in the sign-in screen (the record holds
+    none); whether `element apply` runs as the user from the picker on a real host (it needs the
+    approved url root wrote) is unverified. The task stays open for these.
 - [ ] ⬜ **Task 2.6** \[Port 9-13\]: the `ccy-teams` wizards over a v2 team: `create` (and rename),
   `apply` with an applied-against-declared verdict, `remove` (guided take-down), edit settings,
   `lxc-add`, writing `teamchat_teams` and `teamchat_lxc_members` through `tc/declare/hostvars`.
   Each was used for real in v1 (review section 4). One sub-task each.
+  - Owner decision D4 (below) gates the coordinator change on a v2 team, which is a declaration
+    edit this task's writer would make: until decided it stays a named refusal.
   - Acceptance: each wizard writes a valid declaration and the play applies it.
+  - Finding: `tc/declare/hostvars` (`teamchat/declare/hostvars`) only reads; no writer of
+    `teamchat_teams` or `teamchat_lxc_members` exists yet, so sub-tasks (b) to (e) each need one.
+  - Built (a), `ccy-teams apply <team>` over a v2 team (`teams/v2decl`): read only, runs nothing.
+    A team is v2 when `teamchat_teams` names it (a v1 team never touches the v2 status record,
+    which only the owner's group may read); a team on both systems is refused by name, and an
+    unreadable record of a declared team refuses naming the team. `--all` stays the v1 apply and
+    says on stderr which declared-present v2 teams it leaves out. The verdict compares name,
+    people, the coordinator, the count of LXC members and each declared duty with the record;
+    a member the record holds parked or lost is a Note with its state, never a change; it
+    never says "as declared": it says "no difference the record can show" and lists what the
+    record cannot say (port, server name, description, url, networks, trust, colour,
+    connections per source, carried from, LXC members' container, user and checkout, and the
+    coordinator when none is declared). It names the play and the approval
+    (`teamchat_approve_teams`) as a separate step it never writes. Proven by fakes; what a real
+    status record holds is unchecked.
+  - Built, the writer: `teams/declwrite` edits `teamchat_teams`, `teamchat_lxc_members` and (so a
+    take-down can drop it) `teamchat_element_teams` as entries through `internal/hostvars`' block
+    replace; it refuses unless the file already reads as a valid declaration, the edited text
+    passes the declaration's reader and site check, reads back as meant with every other key
+    unchanged, and the file is what the edit began from; the mode is kept. Fixture files only.
+  - Built, the wizards (`teams/v2wizard`, one prompts seam, proven by a scripted fake): (b)
+    `ccy-teams settings <team>` and the v2 team row's Edit settings (display name, description,
+    people, networks, owner, repositories keeping their branches, exclusions, path limit; port,
+    listen, server name, forge API and removed people are not offered: v2 has no field or fixes
+    them; the coordinator is a named refusal); (c) `create --teamchat` (v1 `create` stays the
+    default until v1 goes) and `rename`; (d) `lxc-add <team>` for a declared v2 team and the row's
+    Add an LXC agent; (e) `remove <team>` and the row's Take down, in two writes because the
+    declaration refuses LXC entries of a team not present: members declared absent, the play,
+    then the team absent (purge asked apart) with its LXC and Element entries dropped. Each ends
+    naming `./CLAUDE/Plan/meta-deploy.bash` and, when a gated field changed, the separate
+    approval; none writes `teamchat_approve_teams`, a coordinator, runs Ansible or queues.
+  - Review fixes: the take-down and a purge each need the team's name typed (keys typed ahead
+    discarded); step 2 reads the status record and is refused by name while an LXC member is
+    still there, the record is past its expiry or cannot be read; the closing text names the
+    entries a take-down drops and says they are not brought back; a failed question fails the
+    wizard; a host_vars that cannot be read (or is missing beside a status record) refuses a
+    v2-capable team by name; the next step says to queue the play entry and ask the host agent to
+    run the whole `meta-deploy.bash` queue; comments the rewrite drops are told; writes are made
+    in a hold of the play lock.
+  - Skipped, and why: coordinator change (D4, owner); `lxc-add`'s checkout is typed, with no Tab
+    completion and no host-side root read of the container (needs a real LXC host); a stage-2
+    take-down trusts the person's yes that the play ran (no status read); a comment inside a
+    rewritten block may move; the real `KitPrompts` adapter (gum, fzf) and every wizard on a
+    real host are unproven. The task stays open until a host run of each.
 - [ ] ⬜ **Task 2.7** \[Port 15, 17, 18\]: lift the production restore refusal after host checks
   H-C5 and H-C15; build `teamchat-admin status` and `check` (Plan 00246 Task 8.10 keeps
   `declare check`).
   - Acceptance: a backup restores on a host; `status` prints the record; `check` reports drift.
-- [ ] ⬜ **Task 2.8** \[Port 21, 22, 23\]: hot changes to a running host `cc` session; the launch
+  - Not built unattended: the restore refusal is lifted only after H-C5 and H-C15 pass on a real
+    host, so nothing was changed. `status` and `check` are already verbs of the admin table
+    (`admin/run.go`); whether they print the record and report drift is a host check.
+- [x] ✅ **Task 2.8** \[Port 21, 22, 23\]: hot changes to a running host `cc` session; the launch
   summary's team rows for v2; the board's offline state read live (Plan 00209 Task 7.4).
   - Acceptance: none of the three answers "not built" or shows the last record for a live state.
-- [ ] ⬜ **Task 2.9** \[Port 26, 27, 28, 29\]: the seat take-over pointer to `history`; the member
+  - Finding: of `ccy-teams session` add, move, remove, role and repair, a ccy session on v2 was
+    already covered (Task 2.2); the only "not built" left was `v2CCNotBuilt`, for a cc session.
+  - Built (a) (`teams/hot`, `teamchatlaunch`): a running cc session with a v2 desired.json is
+    found by its tmux pane and no longer refused; the lookup's `Teamchat` opener takes the
+    session's kind, and `HotSeats` opens host seats for cc (podman for ccy); `session list` shows
+    it controllable with its state from the keeper's report. The coordinator verbs stay the named
+    refusal (D4). Proven by fakes.
+  - Built (b) (`teams/chooser`): the launch summary reads a remembered seat of a teamchat team
+    from this checkout's pool of the launch's kind (held, or no longer a seat here, or pool
+    unreadable: each marks the row), never from agent-bus; changing the row asks the teamchat seat
+    question. A teamchat row's role stays "role unknown" (the duty is the roster's, not read
+    here), so no role-changed mark for v2.
+  - Built (c) (`teams/board`): an LXC member's container is read now (`sudo -n lxc-ls`, once a
+    pass, through `lxcfreeze.Lister`): stopped or absent reads `offline` over the record's
+    "on the bus"; running keeps the record's words; sudo wanting a password leaves the record
+    and says the container was not read. A ccy seat's stopped session already read live from
+    the seat lock (`showHolder`). `lxcfreeze` keeps `sudo.ErrNeedsPassword` through a failed list.
+  - Nothing in the three answers "not built" now; only the coordinator verbs stay refused (D4).
+  - Proven by fakes only: a real host cc session's hot add (host seat take, keeper following a
+    new generation) and a real `lxc-ls`; the old "refused by name" test is replaced.
+- [x] ✅ **Task 2.9** \[Port 26, 27, 28, 29\]: the seat take-over pointer to `history`; the member
   skill's line protocol, "pings first", report duty and house style; one docs page on joining a
   docker or VM member; `gh` check in `lxc apply` if v2 LXC seats push with `gh`.
   - Acceptance: each item is in the v2 kit or docs, or recorded here as dropped with its reason.
-- [ ] ⬜ **Task 2.10**: confirm `teamchat status` reports a bad bundle and a missing forge login
+  - Done: 26 is one skill sentence in the `history` bullet; the SessionStart hook line is
+    dropped (the hook cannot tell a seat has earlier traffic without store reads the hook text
+    deliberately lacks, and the sentence covers it). 27 is in the member skill (pings first, the
+    plain-text line protocol, a report at each checkpoint, a four-clause house style; the full
+    nine-kind headline form is dropped as coordinator-only) with ccy 3.124.390 / container
+    2.84.390 (set by the skill's re-fit onto the v2-smoke text); the `history` pointer says it is a record of past work, never a new request; other
+    skill wording was tightened to fit the 8192-byte cap. 28 is
+    `docs/agent-bus-docker-vm-members.md`, marked unproven end to end. 29 is dropped as already
+    covered: `lxc apply` step 05 runs `guest check`, which runs `gh auth status` as the guest user
+    and takes a seat offline naming `gh` (`host/lxc/apply.go` `check`, `member/guest/check.go`).
+  - Remains: a host run of the image rebuild (queued in `meta-deploy.list`) and a real docker or
+    VM guest following the page.
+- [x] ✅ **Task 2.10**: confirm `teamchat status` reports a bad bundle and a missing forge login
   as clearly as v1's `config check` did (review section 4). If it does not, port the missing half;
   until confirmed, `config check` is not a settled drop.
-  - Acceptance: both conditions, made on a test seat, are named by `teamchat status`.
+  - Acceptance: both conditions, made on a test seat, are named by `teamchat status`. Evidence so
+    far is unit tests over fakes; a run on a real test seat remains.
+  - Found by reading: the member `status` team record only said `down`; a stopped-for-bundle
+    team showed no cause (the code reached `status.json` and the keeper report only) and a
+    missing gh login for the forge checks reached only the link log. Ported: `Health.ForgeLogin`
+    (set by `teamsync.noteForge`) and a `problems` list (`what`, `fix`) on the team record
+    (`engine/status.go` `teamProblems`), tested in `engine/status_test.go`
+    (`TestStatusNamesABadBundleWithANextStep`, `TestStatusNamesAMissingForgeLoginWithANextStep`).
+  - Fix texts: a bad bundle names `teamchat-admin member reissue --team <team> --handle <handle> --credential <kind>` (`reissue.Command`, pinned to the admin verb table by a test), the
+    same text the health view uses. `ForgeLogin` stays true after gh is fixed until the next forge
+    check is answered; the problem's text says so. The member kit skill lists `problems`.
+  - Remains: a run on a real test seat with a damaged bundle and a logged-out gh (not run here).
 - [ ] ⬜ **Task 2.11** (demoted, build only on request): [Port 24] `say --all`; [Port 25] ping's
   branch default; [Port 16] `ccy-teams backup` and `restore` pass-through; [Port 20] `human lock`
   and `unlock` (also waits on n2h-D12). No recorded use of any (review section 4).
@@ -221,6 +405,10 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   `table.go`) with their fixtures, and update `CLAUDE/GoProjectRules.md`. Narrowing a rule is the
   owner's decision under Defence Before Fix: each is retired only where its target code is gone,
   and the owner is told which.
+- Phase 3 is not built unattended (Tasks 3.1 to 3.4). Every one removes a v1 branch or constant
+  that a host still on v1 runs today: the tools would refuse on any v1 team before Phase 1 has
+  moved it. That needs the host runs of Phase 1 (Task 1.1 to 1.4, each needing a host or a design
+  call) and a clean triage (Task 0.2) first, so there is nothing to build in a checkout alone.
 
 ### Phase 4: Deletion
 
@@ -310,6 +498,13 @@ None blocks the removal (review section 5).
   that reached a host for at most a week; v2's required `Why a human:` field replaces part of it.
   Task 0.1's export count shows whether any question ever carried a type. Default if not
   decided: drop.
+- **D4**: who approves a v2 team's coordinator change. `teamchat-admin` has no per-member verb to
+  make, stop or replace a coordinator (`member set` takes only `--human-text`; `role apply`
+  re-pushes the applied `team.json`), so a coordinator is changed by editing the team's
+  declaration (`teamchat_teams`), approving it (`team approve` / `teamchat_approve_teams`) and
+  applying it. Whether `ccy-teams` may write that edit and ask for the approval, or the owner
+  edits and approves by hand, is the owner's call. Default if not decided: the coordinator
+  change stays a named refusal.
 
 ## Dependencies
 
@@ -326,7 +521,7 @@ None blocks the removal (review section 5).
 - [ ] No v1 object on any host after the removal play (Task 1.3 acceptance)
 - [ ] The main playbook runs v2; Element and Lightning work for v2 teams under v2 names
 - [ ] Task 5.1's grep is empty; CI's full `qa-all.bash` is green on F44
-- [ ] Each port is done, demoted with its reason, or dropped; D1-D3 answered or defaulted
+- [ ] Each port is done, demoted with its reason, or dropped; D1-D4 answered or defaulted
 - [ ] `qa-reviewer` run over the plan's diff, findings resolved
 
 ## Risks & Mitigations

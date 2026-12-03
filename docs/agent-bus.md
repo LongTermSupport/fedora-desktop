@@ -147,13 +147,34 @@ launch does not start.
    `apply --all` (Update every team on a team row's menu in the picker, which also offers it when it opens), runs
    `play-agent-bus.yml` for those teams and checks the result. Neither ever takes a team
    down or deletes data: a team declared `absent`, or running but no longer declared,
-   says "decide" and is left alone. A full run of `play-agent-bus.yml` (the main playbook)
+   says "decide" and is left alone. For a teamchat (v2) team `ccy-teams apply <team>` runs
+   nothing: it reads the team's `teamchat_teams` entry against its status record and prints
+   what a run of `play-teamchat.yml` would change (a person to add, a coordinator, an LXC
+   member count, a duty, a team to take down), notes a member the record holds parked or
+   lost, and lists what the record cannot say (port, networks, trust, an LXC member's
+   container and the like), so "no difference" never means those match. `apply --all` is the
+   v1 apply and says which v2 teams it leaves out. You run the play as you run the
+   repository's plays; who approves a declaration change (`teamchat_approve_teams`) is a
+   separate step it never writes. **Wizards over a v2 team** write the declaration (never apply
+   it): `ccy-teams create --teamchat`, `settings <team>` (also the team row's Edit settings),
+   `rename <team> [name]`, `lxc-add <team>` and `remove <team>` (the row's Take down: LXC members
+   declared absent first, then the team once the status record shows them gone or parked; the
+   team's name is typed to go ahead and again for a purge). The take-down drops the team's LXC
+   member entries and its `teamchat_element_teams` entry with it, and declaring the team present
+   again does not bring those back (re-add the members with `lxc-add`, the Element entry by
+   hand). Each answer is judged by the
+   declaration's own reader, every other line of the host_vars stays, and each ends by naming
+   the play entry to queue in `CLAUDE/Plan/meta-deploy.list` and the host agent to ask to run
+   `./CLAUDE/Plan/meta-deploy.bash` (which runs the whole queue), and, for people, networks, trust,
+   a new team or LXC members, the separate approval. None writes `teamchat_approve_teams` or
+   changes a coordinator (an open owner decision). A full run of `play-agent-bus.yml` (the main playbook)
    does apply an `absent` entry, as declared.
-   Every ccy-teams change that runs a play (apply, Save and apply, a description, create,
+   Every v1 ccy-teams change that runs a play (apply, Save and apply, a description, create,
    lxc-add, remove) first takes the host's play lock, the one every play run shares. If another
    play run holds it (a `meta-deploy.bash` unit, say), ccy-teams names it and how long it has
    held the lock, and waits up to 30 minutes (with a **Stop waiting** row on a terminal). It
-   writes the host_vars only once it has the lock, so stopping the wait changes nothing.
+   writes the host_vars only once it has the lock, so stopping the wait changes nothing. The v2
+   wizards run no play, but write the declaration in the same hold of that lock.
 9. **Take a team down.** `ccy-teams remove <team>` (or Take `<team>` down on the team's menu), on a terminal
    only, one team at a time. It says what is lost, offers a backup first, and by default
    keeps the team's data (its whole room history); deleting the data as well needs the
@@ -222,7 +243,7 @@ be read, is left alone. Local only: nothing goes on the bus. Spec: Plan 00201 `S
 **v2 (teamchat) teams on the board.** A v2 team is listed from its status record (the record
 `teamchat-admin status` reads), its STATE its homeserver unit's, and an expired or missing record
 said in WHERE; its members are the record's, an LXC seat's row naming its container and whether
-its session was on the bus at the last health check. A v2 team's menu offers only what reaches it: **Close every session of
+its session was on the bus at the last health check; its humans are rows too (KIND human, the record's `humans`: their state in the roster, and in SESSION how many sessions they had on the homeserver at the last health check). A v2 team's person's menu has **New password** (or **Sign in: set a password** for one with no session) and **List its signed-in sessions**: `sudo teamchat-admin human password` makes the 32-character password itself (it is not typed in), and the board shows it once on the terminal's secret screen, reading the person's sessions live first and asking (default No when there are any) what it would sign out; `human devices` lists the sessions. A person removed from the roster has neither. A v2 team's row and its people's menus also have **Open `<team>` in Element**: with no launcher on this desktop it asks first (default No) whether you accept that an Element profile keeps your session token in your home directory (one consent for you, covering every team, saved before the profile is written), then runs `teamchat-admin element apply --consent` as you (not root) and opens Element; Lightning is not offered for a v2 team yet. A v2 team's menu offers only what reaches it: **Close every session of
 `<team>` (compact, then exit)** (its LXC seats' sessions, each closed on the seat's own tmux server in its running
 container, as above, and each ccy session on this host that holds a seat of the team in the
 owner's seat store, as its holding record names it, while its run is live (its seat lock of the
@@ -237,8 +258,17 @@ lock changed while the question waited (each holder's lock is checked again once
 is answered, just before its close begins)) and,
 on an LXC seat's row where its container runs, its unit file is placed (`service: true`) and its
 session does not run, **Start its session in its LXC container**, which runs `sudo teamchat-admin lxc start --member <container>/<seat key>` and says so (systemd's start, which leaves a session
-that already runs as it is: a start never ends one). `ccy-teams restart` acts on v1 teams only
-and says so when given a v2 team; `ccy-teams wind-down` works on a v2 team too (below). Spec: Plan 00257 `SPEC-team-close.md` TC15-TC17.
+that already runs as it is: a start never ends one). `ccy-teams restart` and `ccy-teams wind-down`
+work on a v2 team too (below). Spec: Plan 00257 `SPEC-team-close.md` TC15-TC17.
+
+A v2 host member's row has SESSION and RESTORE as a v1 seat's has: SESSION is the ccy session that
+holds the seat in the owner's seat store (`(stopped)` when it is not on ccy's tmux), RESTORE is
+whether that session's record starts it again after a reboot. A seat nothing holds, a holder with
+no record and an LXC seat show `-`; a seat store that cannot be read is said, and no seat then shows
+a session. While a session holds the seat its menu has **Attach this terminal to the seat's
+session**, **Start/Stop starting its session again after a reboot**, **Remove its seat from
+`<team>`** and **Remove its seat from `<team>` and park its member**: the last two are `ccy-teams session remove <session> <team> [--park]`, which changes a running session only, so on a stopped
+session they say so and run nothing.
 
 **Restart a team's desktop sessions**, after a reboot or whenever. `ccy-teams restart <team>`
 (or Enter on the team, then **Restart the team's desktop sessions**) resumes each member's own
@@ -248,6 +278,16 @@ its next idle moment, through its supervisor, in a fresh container; a stopped on
 `/exit` it and restart again), and one whose conversation was never recorded is named and not
 started. LXC members are left out. It asks first (`--yes` where there is no terminal), reports
 each session, and exits 1 if any failed. Spec: Plan 00203 `SPEC-team-add-and-restart.md` B1-B11.
+On a teamchat (v2) team there is no supervisor request, so each ccy session on this desktop that
+holds a seat of the team is closed as **Close every session** closes it (`/compact`, then
+`/exit`) and started again from its record, resuming its conversation with its seats; it is done
+once its seat lock is held. Before anything is closed each session's seat lock is asked again (a
+name reused by another run is never typed into) and how it will resume is settled: one with no
+recorded conversation, or one that would start fresh, is named and left running. A session that
+does not close is left running and named, and is not started. LXC seats, members on another
+machine and seats with no session are named and left out. **Restart** sits with the lines that end
+sessions, just above **Close**, on both kinds of team. The session running the command is not
+excluded.
 
 **Change a team's settings.** Enter on the team, then **Edit settings**. One screen lists every
 field of the team's `agent_bus_teams` entry with its value. Choose a field to change it; each
@@ -861,13 +901,19 @@ remove leaves the session in both, so the same move again finishes it; a seat le
 released is released by the seat sweep, and the move is not run again); repair is a check, not
 a restart: a v2 keeper is the session's own process, so repair says whether the keeper holds
 every seat (or that there are no seats to check) and, for one it does not, names it and says to
-end the session and relaunch it from ccy. `move --coordinator` is refused naming `teamchat-admin`. The picker offers the same: a v2 team's menu has Add
-a running session to it, and a v2 session's menu has Add to a team, Move, Repair and Remove
-(the v2 teams only; no seat or role is asked). `role`, `add --role`/`--demote-current` and
-`remove --park`/`--coordinator`, and `move --coordinator`, are refused naming teamchat until
-roles are built over `teamchat-admin` (Plan 00282 Task 2.4). A cc session on teamchat
-is not changed while it runs: it is refused by name; end it and start it again with
-`cc --teams` naming its seats.
+end the session and relaunch it from ccy. `remove --park` removes the seat, then parks its
+member (`sudo teamchat-admin member park`: the token revoked, the account kept; the handle is read
+from the seat store first, and a park that fails says the seat is out and the command that
+finishes it). A v2 team's coordinator is declared, not set per session: it is the team's
+`coordinator` in `teamchat_teams`, applied by the team's play (`team approve`, `team apply`, then
+`role apply` pushes the roles). So `session role` says "nothing to do" for the role the seat's
+recorded duty already is, and refuses any other, as it does `add --role=coordinator`,
+`--demote-current` and `--coordinator` on the coordinator's seat (a worker's seat ignores
+`--coordinator`), each naming that route; `ccy-teams` does not edit the declaration. The picker
+offers the same: a v2 team's menu has Add
+a running session to it, and a v2 session's menu has Add to a team, Move, Repair, Remove and
+Remove and park its member (the v2 teams only; no seat or role is asked). A cc session on teamchat
+is changed the same way while it runs; its seats are host seats.
 Design: Plan 00209 `DESIGN-host-cc-v2.md`.
 
 **A seat of a team whose server is gone for good** (issue #386). Releasing a teamchat seat (a

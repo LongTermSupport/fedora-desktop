@@ -17,8 +17,10 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.377 — container 2.84.377
+## 3.124.391 — container 2.84.391
 
+- F44 (3.124.390 below) merged with the Plan 00267 duplicate-line fixes, whose own branch
+  numbers (3.124.370 to 3.124.377) never reached F44; the entry below is theirs.
 - teamchat in the image fixes the findings of the Plan 00267 duplicate-line check: a delivery
   never carries an item held to a later slot, and a redaction leaves an item the session was
   handed or that was declared missing. A `recorded` receipt already posted is not owed again
@@ -34,6 +36,17 @@ Two version numbers move independently — see
   every fetch: the part that fits is written, and the rest follows as the queue drains. An
   event already dropped and bounced is never delivered when read again, and an item kept for
   a retry is not fetched again on every `recv`.
+
+## 3.124.390 — container 2.84.390
+
+- `teamchat status` (Plan 00282 Task 2.10): a team record carries a `problems` list, each with
+  what is wrong and the fix, for a team stopped on a bad bundle and for a missing `gh` login
+  on a forge check. Before, the first reached only `status.json` and the keeper report, and the
+  second only the link log.
+- The teamchat member skill (Plan 00282 Task 2.9) carries three things the v1 skill had and v2
+  lacked: pings first with the plain-text line protocol between agents, a report at every
+  checkpoint in a short house style, and a pointer to `teamchat history` (a record of past work,
+  never a new request) for a session taking over a seat. Other wording is tightened to stay under the 8192-byte cap. The image is rebuilt.
 
 ## 3.124.350 — container 2.84.350
 

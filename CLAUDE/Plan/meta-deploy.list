@@ -292,6 +292,10 @@ playbooks/imports/play-claude-code-consumer.yml
 # The v2-smoke merge onto F44 (ccy 3.124.320, container 2.84.320): the same single run installs
 # the launcher that carries both lines and rebuilds the image once for them. Nothing more for the
 # owner to do than the lines above say.
+# Plan 00282 Tasks 2.9 and 2.10 (ccy 3.124.390, container 2.84.390): the same image rebuild carries
+# the teamchat member skill's line protocol, pings first, report duty and seat take-over pointer,
+# and `teamchat status` naming a bad bundle or a missing gh login; the play-teamchat.yml run queued
+# below copies the kit to the host and the LXC members.
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC

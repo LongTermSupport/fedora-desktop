@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -733,5 +734,22 @@ func TestACredentialThatCannotBeDroppedFailsTheRun(t *testing.T) {
 	}
 	if !strings.Contains(h.ErrOut.String(), "the sudo credential could not be dropped") {
 		t.Fatalf("stderr %q", h.ErrOut.String())
+	}
+}
+
+func TestApplyOfADeclaredV2TeamPrintsTheVerdictAndRunsNothing(t *testing.T) {
+	h := newHarness(t)
+	h.WriteHostVars(t, "teamchat_address: 192.0.2.10\nteamchat_teams:\n  - team: gamma\n    state: absent\n")
+	h.app.V2Apply.Status = func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, false, nil }
+	if code := h.app.Run([]string{"apply", "gamma"}); code != term.ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, h.ErrOut.String())
+	}
+	if !strings.Contains(h.Out.String(), "declared absent") || !strings.Contains(h.Out.String(), "play-teamchat.yml") {
+		t.Fatalf("stdout %q", h.Out.String())
+	}
+	for _, c := range h.Fake.Calls() {
+		if strings.Contains(c.Name, "play") || strings.Contains(c.Name, "ansible") {
+			t.Fatalf("apply ran %s", c.Name)
+		}
 	}
 }

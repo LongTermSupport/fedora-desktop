@@ -78,8 +78,9 @@ func OpenHotSeats(parts HotParts, session paths.SessionName) (*HotSeats, bool, e
 
 // HotSeats opens the seats of the running session in checkout, for ccy-teams session add and
 // remove; found is false for a session with no v2 desired membership (a name v2 cannot give a
-// session included).
-func (v *Verbs) HotSeats(checkout, session string) (*HotSeats, bool, error) {
+// session included). kind is the session's seat kind: podman for a ccy session, host for a cc one;
+// any other is refused (ErrKind).
+func (v *Verbs) HotSeats(checkout, session, kind string) (*HotSeats, bool, error) {
 	name, ok := v2Session(session)
 	if !ok {
 		return nil, false, nil
@@ -90,8 +91,7 @@ func (v *Verbs) HotSeats(checkout, session string) (*HotSeats, bool, error) {
 	}
 	cfg := v.config(home, key)
 	parts := HotParts{
-		// A podman seat: a cc session on teamchat is not changed while it runs (hot's v2CCNotBuilt).
-		Launch:   &Launch{Store: store, Checkout: key, Kind: seatchoice.KindPodman, Taker: v.Taker(cfg), Status: v.Status, Life: v.Life, NowMS: v.NowMS},
+		Launch:   &Launch{Store: store, Checkout: key, Kind: kind, Taker: v.Taker(cfg), Status: v.Status, Life: v.Life, NowMS: v.NowMS},
 		Sessions: cfg.Sessions,
 		Holder:   func() (Holder, error) { return v.Holder(cfg) },
 		Keeper:   seat.KeeperOf,
@@ -105,6 +105,9 @@ func v2Session(session string) (paths.SessionName, bool) {
 	name, err := paths.ParseSessionName(session)
 	return name, err == nil
 }
+
+// Kind is the seat kind the session's seats are taken as: podman for a ccy session, host for cc.
+func (h *HotSeats) Kind() string { return h.parts.Launch.Kind }
 
 // Desired is the generation last read or written.
 func (h *HotSeats) Desired() state.Desired { return h.desired }
@@ -282,6 +285,26 @@ func (h *HotSeats) Applied(team, seatPart string) (bool, string, error) {
 		return false, fmt.Sprintf("the session's link has had no answer from team %s's homeserver yet", team), nil
 	}
 	return true, "", nil
+}
+
+// Handle is the member handle of the seat the session holds in team, from the seat store: the one
+// name teamchat-admin's member verbs take, which a release takes away with the holding.
+func (h *HotSeats) Handle(_ context.Context, team string) (handle string, err error) {
+	holder, err := h.parts.Holder()
+	if err != nil {
+		return "", err
+	}
+	defer func() { err = errors.Join(err, holder.Close()) }()
+	holdings, err := holder.Holdings()
+	if err != nil {
+		return "", fmt.Errorf("the seats of session %s: %w", h.session, err)
+	}
+	for _, held := range seat.HeldBy(holdings, h.session) {
+		if held.Seat.Team.String() == team {
+			return held.Seat.Name.String(), nil
+		}
+	}
+	return "", fmt.Errorf("the seat store holds no seat of %s for session %s", team, h.session)
 }
 
 // Release releases the session's seat of team as a leave (no disconnected notice: the session

@@ -111,6 +111,18 @@ Usage:
                                    checkout of the team's, starts a ccy session there.
                                    --yes asks and offers nothing: give --org or --repo,
                                    --team and --human. The port is chosen for you
+  ccy-teams create --teamchat      add a teamchat (v2) team to teamchat_teams: asks for the id,
+                                   display name, description, people, port, networks, the
+                                   members' url (only when no teamchat_address is declared),
+                                   GitHub owner and repositories, each answer judged by the
+                                   declaration's own reader as it is given; writes the entry,
+                                   sets no coordinator, applies nothing
+  ccy-teams settings <team>        edit a teamchat (v2) team's declaration: display name,
+                                   description, people, networks, GitHub owner, repositories,
+                                   excluded repositories and path limit (the fields v1's
+                                   settings edit that v2 has; the coordinator is not changed
+                                   here). Writes one edit on Save and applies nothing
+  ccy-teams rename <team> [<name>] change a teamchat team's display name (its id never changes)
   ccy-teams lxc-add <team>         add an LXC container's agent to a team, on a terminal only,
                                    with no hand edit of the host_vars. It lists this host's
                                    running containers (as root: sudo asks), then asks, with
@@ -143,6 +155,23 @@ Usage:
                                    matches its declaration. --all never takes a team
                                    down: a team declared absent, or built but no longer
                                    declared, needs your decision (ccy-teams remove)
+                                   A v2 team (teamchat_teams) is only read: it prints
+                                   what a play run of play-teamchat.yml would change
+                                   against the status record, and runs nothing
+  ccy-teams lxc-add <team>         (for a teamchat (v2) team, declared in teamchat_teams) pick a running
+                                   container and its user, type the checkout, and write a
+                                   teamchat_lxc_members entry for the play to join; it runs
+                                   nothing in the container. remove <team> on a v2 team is
+                                   the guided take-down in two writes: its LXC members are
+                                   declared absent (run the play), then, once the status record
+                                   shows them gone, the team is declared absent (its name typed;
+                                   a purge asked and typed separately) with its LXC member and
+                                   Element entries dropped (not brought back by declaring it
+                                   present again). Every v2 wizard ends by naming the play to run
+                                   by queueing it in CLAUDE/Plan/meta-deploy.list and asking the host agent to run
+                                   ./CLAUDE/Plan/meta-deploy.bash (the whole queue) and, when the change
+                                   touches what the gate holds, the separate approval
+                                   (teamchat_approve_teams), which it never writes
   ccy-teams remove <team>          take a team down, on a terminal only: it says what is
                                    lost, offers a backup first, and keeps the team's data
                                    unless you choose to delete it and type its name; once
@@ -179,8 +208,12 @@ Usage:
                                    left running (cc has no supervisor: /exit it and run
                                    this again); a stopped one is started as ccy-sessions
                                    restore starts it (180 s), and one whose conversation
-                                   was never recorded is named and not started. LXC
-                                   members are left out and named. It lists what it will
+                                   was never recorded is named and not started. On a v2
+                                   (teamchat) team each ccy session holding a seat is
+                                   closed as shutdown closes it (/compact, then /exit)
+                                   and started again from its record, resuming its
+                                   conversation (180 s); one that cannot resume is not
+                                   closed. LXC members are left out and named. It lists what it will
                                    do and asks (default No; with no terminal, --yes is
                                    required). One line per session: done, failed or left
                                    as it is; exit 1 if any failed. Nothing goes on the bus

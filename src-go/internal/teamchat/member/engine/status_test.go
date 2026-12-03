@@ -484,6 +484,7 @@ var healthInReport = map[string]struct {
 	"Coordinator":  {why: "a hook fact, the roster's coordinator"},
 	"Verified":     {why: "main is verified before the first sync answer, which last_sync_ok_ms carries"},
 	"Questions":    {why: "the questions room, a room record of status; a seat is joined without it"},
+	"ForgeLogin":   {why: "a team record's problem in status; the forge checks only hold pings, the seat stays joined"},
 }
 
 func TestEveryHealthFieldReachesTheReportOrSaysWhyNot(t *testing.T) {
@@ -541,5 +542,70 @@ func TestSameStateComparesTheSyncTime(t *testing.T) {
 	e.Down, f.Down, g.Down = new("x"), new("y"), new("x")
 	if sameState(d, e) || sameState(e, f) || !sameState(e, g) {
 		t.Fatal("a down cause is not compared by its text")
+	}
+}
+
+// Plan 00282 Task 2.10: what the retired v1 config check named, `status` names in the team's record.
+func teamRecordOf(t *testing.T, out *recorder, id paths.TeamID) records.Team {
+	t.Helper()
+	for _, r := range out.recs {
+		if tr, ok := r.(records.Team); ok && tr.Team == id {
+			return tr
+		}
+	}
+	t.Fatalf("no team record for %s in %s", id, out.kinds())
+	return records.Team{}
+}
+
+func TestStatusNamesABadBundleWithANextStep(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops, dev := tid(t, "ops"), tid(t, "dev")
+	w.held(ops)
+	w.held(dev)
+	w.e.SetHealth(ops, team.Health{Stopped: exits.CodeBundle, Down: true})
+	_, out := w.serve(t.Context(), wire.OpStatus, wire.TeamsArgs{})
+	got := teamRecordOf(t, out, ops)
+	if len(got.Problems) != 1 || got.Problems[0].What == "" || got.Problems[0].Fix == "" ||
+		!strings.Contains(got.Problems[0].What, "bundle") || !strings.Contains(got.Problems[0].Fix, "reissue") {
+		t.Fatalf("a bad bundle's problems = %+v", got.Problems)
+	}
+	if other := teamRecordOf(t, out, dev); len(other.Problems) != 0 {
+		t.Fatalf("a well team shows problems %+v", other.Problems)
+	}
+}
+
+func TestStatusNamesAMissingForgeLoginWithANextStep(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	w.e.SetHealth(ops, team.Health{ForgeLogin: true})
+	_, out := w.serve(t.Context(), wire.OpStatus, wire.TeamsArgs{})
+	got := teamRecordOf(t, out, ops)
+	if len(got.Problems) != 1 || !strings.Contains(got.Problems[0].What, "gh") || !strings.Contains(got.Problems[0].Fix, "gh auth login") {
+		t.Fatalf("a missing forge login's problems = %+v", got.Problems)
+	}
+}
+
+// The bad-bundle fix is the admin reissue command for the team and handle when the handle is
+// known, and `ccy-teams apply` for the team when seat.json never gave one.
+func TestBadBundleFixText(t *testing.T) {
+	ops := tid(t, "ops")
+	bad := team.Health{Stopped: exits.CodeBundle}
+	got := teamProblems(teamView{id: ops, handle: "h1", health: bad})
+	want := "sudo teamchat-admin member reissue --team ops --handle h1 --credential <password or token> and place it on the seat, then restart the member"
+	if len(got) != 1 || got[0].Fix != want {
+		t.Fatalf("with a handle: %+v, want fix %q", got, want)
+	}
+	got = teamProblems(teamView{id: ops, health: bad})
+	if len(got) != 1 || got[0].Fix != "ccy-teams apply ops, then restart the member" {
+		t.Fatalf("without a handle: %+v", got)
+	}
+}
+
+// ForgeLogin's problem says when it goes away: it is not cleared by fixing gh alone.
+func TestForgeLoginProblemSaysWhenItClears(t *testing.T) {
+	got := teamProblems(teamView{id: tid(t, "ops"), health: team.Health{ForgeLogin: true}})
+	if len(got) != 1 || !strings.Contains(got[0].Fix, "clears when the next forge check succeeds") {
+		t.Fatalf("problems %+v", got)
 	}
 }

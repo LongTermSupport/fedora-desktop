@@ -95,10 +95,3 @@ func TestATeamWithAStatusDirectoryIsNotSeatsOnlyToo(t *testing.T) {
 		}
 	}
 }
-
-func TestTheV2RefusalNamesWhatWorks(t *testing.T) {
-	got := V2Refusal("ops")
-	if !strings.Contains(got, "ccy-sessions wind-down") || !strings.Contains(got, "ccy-teams shutdown ops") {
-		t.Fatalf("refusal %q", got)
-	}
-}

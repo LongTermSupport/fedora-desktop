@@ -21,6 +21,7 @@ const (
 	actNew         = "new"
 	actRestore     = "restore"
 	actRemove      = "remove"
+	actPark        = "park"
 	actElement     = "element"
 	actPassword    = "password"
 	actUpdate      = "update"
@@ -37,6 +38,8 @@ const (
 	actRestart    = "restart"
 	actWindDown   = "wind-down"
 	actSettings   = "settings"
+	// actDevices lists the sessions a v2 team's person has signed in.
+	actDevices = "devices"
 	// actAskDescription and actAskLimit undo a never answer to an offer: menu lines of a team
 	// marked never.
 	actAskDescription = "ask-description"
@@ -52,9 +55,6 @@ func closeLabel(team string) string {
 }
 
 func compactLabel(team string) string { return "Compact every session of " + team + " (stays open)" }
-
-// lxcMemberKind is an LXC member's row (its handle's type).
-const lxcMemberKind = board.Kind("lxc")
 
 // backToList is the last line of every question: leaving it does nothing and shows the list.
 const backToList = "Back to the list"
@@ -85,29 +85,78 @@ func (r *run) actionsFor(row board.Row) []action {
 }
 
 // v2Actions are what reaches a row of a v2 (teamchat) team (SPEC-team-close TC1, TC16, TC17):
-// its team's Compact (wind-down) and Close, an LXC seat's start where it can work, and help. No v1
-// flow (apply, remove, restart, Element, adding a member) is offered on one: each acts on
-// agent-bus.
+// its team's Compact (wind-down), Restart and Close, an LXC seat's start where it can work, a host
+// seat's own lines while a session holds it (v2SeatActions), a team's own Edit settings, Add an
+// LXC agent and Take down (the v2 wizards, which write the declaration), and help. No v1 flow
+// (apply, remove, Element, adding a member) is offered on one: each acts on agent-bus.
 func (r *run) v2Actions(row board.Row) []action {
 	help := action{actHelp, helpLabel, "help"}
 	switch {
 	case row.Kind == board.KindTeam:
 		return []action{
+			r.v2OpenAction(row.Team),
 			{actWindDown, compactLabel(row.Team), "compact " + row.Team + "'s sessions"},
+			{actRestart, "Restart the team's desktop sessions", "restart " + row.Team + "'s desktop sessions"},
 			{actAddRunning, "Add a running session to " + row.Team, "add a running session to " + row.Team},
+			{actSettings, "Edit settings", "edit " + row.Team + "'s settings"},
+			{actLxc, "Add an LXC container's agent to " + row.Team, "add an LXC container to " + row.Team},
 			{actShutdown, closeLabel(row.Team), "close " + row.Team + "'s sessions"},
 			help,
+			{actRemove, "Take " + row.Team + " down", "take " + row.Team + " down"},
 		}
-	case row.Kind == lxcMemberKind && r.lxcStarts[lxcStartKey(row)]:
+	case row.Kind == board.KindHuman:
+		return r.v2HumanActions(row, help)
+	case row.Kind == board.KindLxc && r.lxcStarts[lxcStartKey(row)]:
 		return []action{{actStartLxc, "Start its session in its LXC container", "start its session"}, help}
+	case row.Kind.IsSession() && row.Record != "":
+		return r.v2SeatActions(row, help)
 	}
 	return []action{help}
 }
 
-// destructive is whether choosing a parks, removes, takes down, closes sessions or makes a
+// v2SeatActions are a v2 host seat's, held by the session in row.Record (the seat store's holder):
+// attaching it, whether it is started again after a reboot (when its record says), and taking
+// the seat out of the team, with or without parking its member. Removal is `session remove`,
+// which changes a running session only, so while the session is not running each line stays and
+// says so.
+func (r *run) v2SeatActions(row board.Row, help action) []action {
+	acts := []action{{actAttach, unavailable("Attach this terminal to the seat's session", r.v2AttachRefusal(row)), "attach its session"}}
+	switch current, recorded := r.snap.SessionRestore[row.Record]; {
+	case !recorded:
+	case current:
+		acts = append(acts, action{actRestore, "Stop starting its session again after a reboot", "turn restore off"})
+	default:
+		acts = append(acts, action{actRestore, "Start its session again after a reboot", "turn restore on"})
+	}
+	why := r.v2RemoveRefusal(row)
+	remove := "Remove its seat from " + row.Team
+	return append(acts, help,
+		action{actRemove, unavailable(remove, why), "remove its seat"},
+		action{actPark, unavailable(remove+" and park its member", why), "remove its seat and park its member"})
+}
+
+// v2RemoveRefusal is why the seat's session cannot have a seat taken out of a team, "" when it
+// can: `session remove` changes a running session, and only the holder whose seat lock is held
+// (row.HolderRuns) is the seat's session, never a later session of the same name.
+func (r *run) v2RemoveRefusal(row board.Row) string {
+	if _, live := r.snap.Live[row.Record]; !live || !row.HolderRuns {
+		return "it is not running in ccy's tmux"
+	}
+	return ""
+}
+
+// v2AttachRefusal is why the seat's session cannot be attached from here, "" when it can.
+func (r *run) v2AttachRefusal(row board.Row) string {
+	if why := r.v2RemoveRefusal(row); why != "" {
+		return why
+	}
+	return r.sessionRefusal(row.Record)
+}
+
+// destructive is whether choosing a parks, removes, takes down, closes or restarts sessions or makes a
 // coordinator a worker. Each still asks first, but none may be where the cursor starts.
 func (a action) destructive() bool {
-	return a.id == actRemove || a.id == actShutdown || a.id == actDemote
+	return a.id == actRemove || a.id == actPark || a.id == actShutdown || a.id == actDemote || a.id == actRestart
 }
 
 // lastDestructive is acts with every destructive action moved to the end, each group in its
@@ -232,7 +281,7 @@ func (r *run) memberActions(row board.Row, open, start, help action) []action {
 	handleless := row.Handle == "" || row.Handle == "-"
 	seat := row.Kind.IsSession() && row.Dir != "-"
 	acts := r.seatOwnActions(row)
-	if row.Kind == lxcMemberKind && !handleless && r.lxcStarts[lxcStartKey(row)] {
+	if row.Kind == board.KindLxc && !handleless && r.lxcStarts[lxcStartKey(row)] {
 		// The one start of its session, which never starts with its container (Plan 00257),
 		// offered only where it can work (lxcsession.Starter.Offers).
 		acts = append(acts, action{actStartLxc, "Start its session in its LXC container", "start its session"})

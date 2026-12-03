@@ -28,15 +28,21 @@ package teams
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lxcfreeze"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	teamdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
@@ -47,14 +53,17 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/containername"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/create"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/declwrite"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/find"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/gocache"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/hot"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/humanadmin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/login"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/lxcadd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/lxcsession"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/memberadmin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/picker"
@@ -68,6 +77,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/shutdown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamchatlaunch"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2decl"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2wizard"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/winddown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
@@ -80,14 +91,19 @@ var usage string
 type App struct {
 	*host.Host
 
-	Board  *board.Collector
-	Ops    *ops.Ops
-	Login  *login.Login
-	Seats  *seats.Seats
-	Create *create.Wizard
-	Lxc    *lxcadd.Adder
-	Find   *find.Find
-	Choose *choose.Choose
+	Board *board.Collector
+	Ops   *ops.Ops
+	// V2Apply is apply over a v2 team: the verdict, read only.
+	V2Apply *v2decl.Apply
+	// V2Wizard is create --teamchat, settings, rename, lxc-add and remove over a v2 team: each writes
+	// the declaration and says what to run next.
+	V2Wizard *v2wizard.Wizard
+	Login    *login.Login
+	Seats    *seats.Seats
+	Create   *create.Wizard
+	Lxc      *lxcadd.Adder
+	Find     *find.Find
+	Choose   *choose.Choose
 	// Chooser is choose-teams.
 	Chooser *chooser.Chooser
 	Picker  *picker.Picker
@@ -187,6 +203,9 @@ func Wire(h *host.Host) *App {
 	list.WindDown = calm
 	list.LxcSession = lxcsession.New(h, kit)
 	list.Settings = settings.New(h, kit, o.ApplyTeams, o.Locked, s.ChangeRole)
+	list.Humans = humanadmin.Admin{Sudo: h.Sudo}
+	v2Wizard := newV2Wizard(h, kit, o.Locked)
+	list.V2Wizards = v2Wizard
 	session := hot.New(h, kit, s.Roles)
 	o.SessionsIn, o.TakeOut = session.SessionsIn, session.TakeOut
 	o.ForgetTeam = func(team string) error { return forgetTeam(h.Registry, team) }
@@ -213,17 +232,20 @@ func Wire(h *host.Host) *App {
 	}
 	pick.Teamchat = sys.Live
 	launch := newLaunch(h, membershipInit, sys)
-	session.Teamchat = func(checkout, name string) (hot.TeamchatSeats, bool, error) {
-		seats, found, err := launch.HotSeats(checkout, name)
+	session.Teamchat = func(checkout, name, kind string) (hot.TeamchatSeats, bool, error) {
+		seats, found, err := launch.HotSeats(checkout, name, hot.MemberType(kind))
 		if err != nil || !found {
 			return nil, false, err
 		}
 		return seats, true, nil
 	}
+	session.Members = memberadmin.Admin{Sudo: h.Sudo}
 	// restart finds a running session through the same lookup as session list and add (R51).
 	again.Lookup = session.Lookup()
 	return &App{
-		Host: h, Board: b, Ops: o, Login: l, Seats: s, Create: c, Lxc: x, Find: find.New(h), Choose: pick,
+		V2Apply:  newV2Apply(h),
+		V2Wizard: v2Wizard,
+		Host:     h, Board: b, Ops: o, Login: l, Seats: s, Create: c, Lxc: x, Find: find.New(h), Choose: pick,
 		Chooser: chosen,
 		Picker:  list, Shutdown: down, Restart: again, WindDown: calm, Membership: membershipInit, ContainerName: containername.New(h), GoCache: gocache.New(h),
 		Pin:     newPin(h),
@@ -309,7 +331,7 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 		sub = args[0]
 	}
 	switch sub {
-	case "", "create", "lxc-add", subApprove, "apply", "remove", "backup", "restore", "shutdown", subRestart, subWindDown, "for-checkout", "record-seats",
+	case "", "create", "lxc-add", subApprove, "apply", "remove", subSettings, subRename, "backup", "restore", "shutdown", subRestart, subWindDown, "for-checkout", "record-seats",
 		subChooseSeat, subDescribeSeats, subChooseTeams, subLaunchSummary, subInternal, subSession, subSystem, subSeats:
 	case "-l", "--list", subGraph:
 		if len(args) > 1 {
@@ -352,12 +374,33 @@ func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.Exit
 	case subApprove:
 		return a.Pin.Approve(ctx, rest)
 	case "create":
+		if i := slices.Index(rest, flagTeamchat); i >= 0 {
+			if len(rest) != 1 {
+				return a.usageError("'create --teamchat' takes no other argument.")
+			}
+			return a.V2Wizard.Create(ctx)
+		}
 		return a.inCheckout(func() term.ExitCode { return a.Create.Run(ctx, rest) })
+	case subSettings, subRename:
+		return a.v2Team(ctx, sub, rest)
 	case "lxc-add":
+		if v2, code, done := a.v2Route(rest); done {
+			return code
+		} else if v2 {
+			return a.v2Team(ctx, sub, rest)
+		}
 		return a.inCheckout(func() term.ExitCode { return a.Lxc.Run(ctx, rest) })
 	case "apply":
+		if code, handled := a.V2Apply.Run(ctx, rest); handled {
+			return code
+		}
 		return a.Ops.Apply(ctx, rest)
 	case "remove":
+		if v2, code, done := a.v2Route(rest); done {
+			return code
+		} else if v2 {
+			return a.v2Team(ctx, sub, rest)
+		}
 		return a.Ops.Remove(ctx, rest)
 	case "backup":
 		return a.Ops.Backup(ctx, rest)
@@ -622,3 +665,99 @@ func newSweep(h *host.Host) *seatsweep.Cmd {
 
 // nowMS is the wall clock in milliseconds, the production clock of the commands that stamp records.
 func nowMS() int64 { return time.Now().UnixMilli() }
+
+// newV2Apply is `ccy-teams apply` over a v2 team: the host_vars' declaration, the team's status
+// record, and whether the team is also a declared v1 team.
+func newV2Apply(h *host.Host) *v2decl.Apply {
+	return &v2decl.Apply{
+		Stdout: h.Stdout, Stderr: h.Stderr,
+		Declaration: func() (teamdeclare.Declaration, error) { return v2decl.Load(h.HostVars) },
+		Status:      system.StatusRecord,
+		V1Declared: func(ctx context.Context, team string) (bool, error) {
+			teams, err := h.Declare.Declared(ctx)
+			if err != nil {
+				return false, err
+			}
+			return slices.ContainsFunc(teams, func(t declare.Team) bool { return t.Name == team }), nil
+		},
+		Now: time.Now,
+	}
+}
+
+// The v2 wizards' own subcommands, and the flag that sends create to a teamchat team.
+const (
+	subSettings  = "settings"
+	subRename    = "rename"
+	flagTeamchat = "--teamchat"
+)
+
+// v2Route is how a one-team remove or lxc-add is routed: v2 when teamchat_teams names the team (a
+// v1 team never touches the v2 declaration). A host_vars that cannot be read, or a missing one
+// beside a status record of the team, could be hiding a v2 team, so it is a refusal by name, never
+// the v1 flow quietly.
+func (a *App) v2Route(args []string) (v2 bool, refused term.ExitCode, done bool) {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		return false, term.ExitOK, false
+	}
+	team := args[0]
+	declared, err := v2decl.Declares(a.HostVars, team)
+	switch {
+	case err == nil:
+		return declared, term.ExitOK, false
+	case !errors.Is(err, os.ErrNotExist):
+		return false, a.fail("team " + team + " may be a teamchat (v2) team, but the host_vars cannot be read: " + err.Error()), true
+	}
+	id, idErr := paths.ParseTeamID(team)
+	if idErr != nil {
+		return false, term.ExitOK, false
+	}
+	_, found, err := a.V2Apply.Status(id)
+	switch {
+	case err != nil:
+		return false, a.fail("there is no host_vars, and the status record of team " + team + " could not be read to tell whether it is a teamchat (v2) team: " + err.Error()), true
+	case found:
+		return false, a.fail("team " + team + " has a teamchat status record but there is no host_vars to declare it in, so it is not changed as a v1 team"), true
+	}
+	return false, term.ExitOK, false
+}
+
+func (a *App) fail(msg string) term.ExitCode {
+	a.Print(a.Stderr, "ccy-teams: "+msg+"\n")
+	return term.ExitFailure
+}
+
+// v2Team runs the v2 wizard sub of one team: settings, rename [name], lxc-add or remove.
+func (a *App) v2Team(ctx context.Context, sub string, args []string) term.ExitCode {
+	switch {
+	case sub == subRename && (len(args) == 1 || len(args) == 2) && !strings.HasPrefix(args[0], "-"):
+		name := ""
+		if len(args) == 2 {
+			name = args[1]
+		}
+		return a.V2Wizard.Rename(ctx, args[0], name)
+	case sub == subRename:
+		return a.usageError("'rename' takes one team and, optionally, its new display name.")
+	case len(args) != 1 || strings.HasPrefix(args[0], "-"):
+		return a.usageError("'" + sub + "' takes one team.")
+	}
+	switch sub {
+	case subSettings:
+		return a.V2Wizard.Settings(ctx, args[0])
+	case "lxc-add":
+		return a.V2Wizard.LXCAdd(ctx, args[0])
+	}
+	return a.V2Wizard.Remove(ctx, args[0])
+}
+
+// newV2Wizard is the v2 wizards over the host_vars of h: prompts through the kit, LXC through
+// the host's lister, the declaration written through declwrite.
+func newV2Wizard(h *host.Host, kit *flow.Kit, locked func(ctx context.Context, purpose string, fn func(context.Context) error) error) *v2wizard.Wizard {
+	return &v2wizard.Wizard{
+		Writer:  declwrite.Writer{Path: h.HostVars, Hostname: teamdeclare.MachineHostname},
+		Prompts: v2wizard.KitPrompts{Kit: kit},
+		Lister:  &lxcfreeze.Lister{Sudo: h.Sudo, LookPath: h.LookPath},
+		Ready:   h.Sudo.Ready,
+		Stderr:  h.Stderr,
+		Status:  system.StatusRecord, Now: time.Now, Destructive: h.Gum.Destructive, Locked: locked,
+	}
+}

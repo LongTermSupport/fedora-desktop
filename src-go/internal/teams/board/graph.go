@@ -175,7 +175,7 @@ func (g *teamGraph) line(depth int, text string) {
 // lxcItem is the LXC member record's item for an LXC member's row: by its handle, or, for one
 // deferred before it ever joined, by user@container.
 func (g *teamGraph) lxcItem(r Row) (lxcrecord.Item, bool) {
-	if r.Kind != kindLxc {
+	if r.Kind != KindLxc {
 		return lxcrecord.Item{}, false
 	}
 	for _, item := range g.s.LXC[g.team].Members {

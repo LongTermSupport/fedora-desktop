@@ -227,6 +227,10 @@ type Health struct {
 	// Questions is the questions room as this member stands to it (QS2, QS8), the zero value
 	// for a member that is not the coordinator.
 	Questions QuestionsHealth
+	// ForgeLogin is true while the forge checks have no gh login (n3d-D10): referenced pings
+	// are held unresolved. It stays true after gh is fixed until the next forge check is
+	// answered, which clears it.
+	ForgeLogin bool
 }
 
 // The states of the questions room for a coordinator (the `room` record's `state` and `check`).

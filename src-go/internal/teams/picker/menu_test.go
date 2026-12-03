@@ -137,18 +137,15 @@ func TestATeamsMenuShutsItsSessionsDown(t *testing.T) {
 }
 
 // Plan 00203 SPEC-team-add-and-restart B1: a team row's menu restarts the team's desktop
-// sessions, a visible line with no key, after Update and before the lines that end things; it
-// asks first, default No.
+// sessions, a visible line with no key, among the lines that end things (just before Close);
+// it asks first, default No.
 func TestATeamsMenuRestartsItsDesktopSessions(t *testing.T) {
 	h := newRig(t)
 	r := h.run1(t)
 	labels := h.labels(r, h.row(t, r.snap, board.NoDescription))
 	at := index(t, labels, "Restart the team's desktop sessions")
-	if update := index(t, labels, "Update every team that is out of date or not built"); at != update+1 {
-		t.Fatalf("restart follows Update: %q", labels)
-	}
-	if shutdown := index(t, labels, closeAlpha); at > shutdown {
-		t.Fatalf("restart comes before Close: %q", labels)
+	if shutdown := index(t, labels, closeAlpha); at+1 != shutdown {
+		t.Fatalf("restart comes just before Close: %q", labels)
 	}
 	checkOrder(t, "team menu", labels)
 	h.Env["XDG_RUNTIME_DIR"] = filepath.Join(h.Root, "run")
@@ -180,17 +177,18 @@ func TestATeamsMenuRestartsItsDesktopSessions(t *testing.T) {
 }
 
 // Plan 00203 SPEC-team-wind-down.md W12: a team row's menu winds its sessions down, a visible
-// line with no key, after Restart and before Close, never first; it asks first, default No.
+// line with no key, after Update and before the lines that end sessions, never first; it asks
+// first, default No.
 func TestATeamsMenuWindsItsSessionsDown(t *testing.T) {
 	h := newRig(t)
 	r := h.run1(t)
 	labels := h.labels(r, h.row(t, r.snap, board.NoDescription))
 	at := index(t, labels, compactAlpha)
-	if restart := index(t, labels, "Restart the team's desktop sessions"); at != restart+1 {
-		t.Fatalf("wind down follows Restart: %q", labels)
+	if update := index(t, labels, "Update every team that is out of date or not built"); at != update+1 {
+		t.Fatalf("wind down follows Update: %q", labels)
 	}
-	if shutdown := index(t, labels, closeAlpha); at > shutdown || at == 0 {
-		t.Fatalf("wind down comes before Close and is not first: %q", labels)
+	if restart := index(t, labels, "Restart the team's desktop sessions"); at > restart || at == 0 {
+		t.Fatalf("wind down comes before Restart and is not first: %q", labels)
 	}
 	checkOrder(t, "team menu", labels)
 	h.Script.Fzf = []string{"|alpha", "|" + compactAlpha, "|EXIT", "|ABORT"}

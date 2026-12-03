@@ -59,6 +59,12 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - `internal/hostvars/` — the `host_vars` editing setup-rclone and vault-list share: the file read
   as YAML nodes (a `!vault` value is data), a top-level key's block replaced in the text, the
   edit compared on read-back, and the file replaced whole with its mode kept.
+- `internal/teams/declwrite/` — the writer of a teamchat (v2) declaration (Plan 00282 Task 2.6):
+  `teamchat_teams`, `teamchat_lxc_members` and `teamchat_element_teams` (so a take-down drops its entry) edited as entries (one added, changed or removed) and
+  put back with `internal/hostvars`' block replace; the edited text must pass the declaration's own
+  reader and site check, read back as meant with every other key unchanged, and the file must be
+  what the edit started from, before the atomic write that keeps its mode. The wizards of
+  `ccy-teams` over a v2 team write only through it.
 - `internal/vaultlist/` — the `vault-list` command (Plan 00265 R79, V1-V6 in its package doc):
   values added to a `host_vars` list whose every item is vault-encrypted (`private_name_terms`),
   each asked with the echo off through `ui.Lines.Secret`, encrypted by `./vault.bash encrypt`

@@ -80,10 +80,30 @@ func TestTheMenuOfAV2SessionOffersAddMoveAndRepair(t *testing.T) {
 		"Add to a team", "Move to another team",
 		unavailable("Attach", r.sessionRefusal(s.Name)),
 		"Repair (check that its keeper holds its seats)", "Remove from " + teamtest.V2Team,
+		"Remove from " + teamtest.V2Team + " and park its member",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("menu %q, want %q", got, want)
 	}
+}
+
+// Remove and park runs `session remove --park`: the seat leaves and its member is parked through
+// teamchat-admin, with no coordinator question (a coordinator's seat is refused by the command).
+func TestRemovingAndParkingAV2SessionsMemberRunsSessionRemovePark(t *testing.T) {
+	h := newRig(t)
+	h.withTwoV2(t)
+	s := h.v2Session()
+	h.ses.list = []hot.Session{s}
+	r := h.run1(t)
+	line := "Remove from " + teamtest.V2Team + " and park its member"
+	i := slices.IndexFunc(r.sessionChoices(s), func(c sessionChoice) bool { return c.line == line })
+	if i < 0 {
+		t.Fatalf("no %q line", line)
+	}
+	if _, err := r.sessionChoices(s)[i].do(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h.wantRuns(t, []string{"remove", s.Name, teamtest.V2Team, "--park"})
 }
 
 // Add to a team on a v2 session offers the v2 teams only, and runs `session add`.

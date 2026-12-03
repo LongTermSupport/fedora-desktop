@@ -183,9 +183,14 @@ func article(name string) string {
 // which is the answer, not a side effect of an unchecked error. Who is signed in is read again
 // afterwards, as the person is about to sign in.
 func (l *Login) LaunchTeam(ctx context.Context, team string, c ops.Client) error {
+	return l.launch(ctx, team, c, l.Ops.Launcher(team, c))
+}
+
+// launch is LaunchTeam for the launcher desktop names.
+func (l *Login) launch(ctx context.Context, team string, c ops.Client, desktop string) error {
 	log := filepath.Join(l.StateDir, c.Key+"-"+team+".log")
 	err := l.Systemd.LaunchClient(ctx, systemd.Launch{
-		Team: team, Client: c.Name, Desktop: l.Ops.Launcher(team, c), PID: os.Getpid(), Log: log,
+		Team: team, Client: c.Name, Desktop: desktop, PID: os.Getpid(), Log: log,
 	})
 	if launchErr, ok := errors.AsType[*systemd.LaunchError](err); ok {
 		l.Kit.Term.PrintError(c.Name + " did not start; its messages are in " + l.Kit.Abbrev(launchErr.Log) + ":")

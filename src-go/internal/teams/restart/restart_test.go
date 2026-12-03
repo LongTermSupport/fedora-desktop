@@ -194,9 +194,9 @@ func TestAStoppedSessionWithARefusedWordIsNotStarted(t *testing.T) {
 	m.errHas(t, "its recorded arguments hold '--remove-network'")
 }
 
-// A team restart acts on agent-bus teams only (a v2 team is refused, below), so a session of
-// one resumes v1's record: a teamchat record left in the seat store under the same session name
-// is another session's and is never read (Plan 00209 DESIGN-host-cc-v2.md section 4).
+// A v1 team's session resumes v1's record: a teamchat record left in the seat store under the
+// same session name is another session's and is never read (Plan 00209
+// DESIGN-host-cc-v2.md section 4).
 func TestAStoppedSessionResumesItsV1RecordNotASeatStoreRecordOfItsName(t *testing.T) {
 	m := newMachine(t)
 	m.noLxc()
@@ -390,7 +390,7 @@ func TestARunningSessionOnTeamchatIsRefusedByName(t *testing.T) {
 	if err := os.RemoveAll(m.dir("ccy-proj")); err != nil {
 		t.Fatal(err)
 	}
-	m.r.Lookup = hot.Lookup{Teamchat: func(checkout, session string) (hot.TeamchatSeats, bool, error) {
+	m.r.Lookup = hot.Lookup{Teamchat: func(checkout, session, _ string) (hot.TeamchatSeats, bool, error) {
 		if session != "ccy-proj" {
 			t.Errorf("opened %s in %s", session, checkout)
 		}
@@ -420,7 +420,7 @@ func TestARunningSessionOnTeamchatIsRefusedByName(t *testing.T) {
 	if err := os.RemoveAll(m.dir("ccy-proj")); err != nil {
 		t.Fatal(err)
 	}
-	m.r.Lookup = hot.Lookup{Teamchat: func(string, string) (hot.TeamchatSeats, bool, error) {
+	m.r.Lookup = hot.Lookup{Teamchat: func(string, string, string) (hot.TeamchatSeats, bool, error) {
 		return nil, false, errors.New("HOME is not set")
 	}}
 	if got := m.run("alpha", "--yes"); got != term.ExitFailure {
@@ -510,17 +510,4 @@ func TestNothingGoesOnTheBus(t *testing.T) {
 			t.Fatalf("a restart ran %q", line)
 		}
 	}
-}
-
-// No v1 flow acts on a v2 (teamchat) team: it is refused by what it is, naming what reaches it.
-func TestAV2TeamIsRefusedByWhatItIs(t *testing.T) {
-	m := newMachine(t)
-	m.WriteV2Status(t, teamtest.V2Team, true)
-	m.On("systemctl is-active teamchat-server@"+teamtest.V2Team+".service", "active\n", 0)
-	if got := m.run(teamtest.V2Team, "--yes"); got != term.ExitFailure {
-		t.Fatalf("exit %d", got)
-	}
-	m.errHas(t, "ERROR: ops is a v2 (teamchat) team, and this acts on agent-bus (v1) teams only; "+
-		"ccy-teams shutdown ops closes the team's sessions on this machine (its ccy seats and its LXC seats), "+
-		"and ccy-sessions wind-down winds down all of this machine's sessions.")
 }

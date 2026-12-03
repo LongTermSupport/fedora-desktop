@@ -12,6 +12,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -158,7 +159,7 @@ func TestVerbsHotSeatsOpensTheSessionInTheCheckoutsStore(t *testing.T) {
 	if err := WriteDesired(w.store, gen1); err != nil {
 		t.Fatal(err)
 	}
-	seats, found, err := w.verbs.HotSeats(w.checkout, "s1")
+	seats, found, err := w.verbs.HotSeats(w.checkout, "s1", seatchoice.KindPodman)
 	if err != nil || !found || seats.Desired().Generation != 1 {
 		t.Fatalf("got %v %v", found, err)
 	}
@@ -166,7 +167,7 @@ func TestVerbsHotSeatsOpensTheSessionInTheCheckoutsStore(t *testing.T) {
 		t.Fatalf("release: %v %v, closed %v", released, err, w.holder.closed)
 	}
 	for _, name := range []string{"s2", "not a session"} {
-		if _, found, err := w.verbs.HotSeats(w.checkout, name); err != nil || found {
+		if _, found, err := w.verbs.HotSeats(w.checkout, name, seatchoice.KindPodman); err != nil || found {
 			t.Fatalf("%q: got %v %v", name, found, err)
 		}
 	}
@@ -592,6 +593,27 @@ func TestReleaseFailsWhenTheStoreCannotBeRead(t *testing.T) {
 	}
 }
 
+// Handle is the member handle of the seat the session holds in a team, read from the seat store
+// before a release takes the holding away.
+func TestHandleIsTheHandleOfTheSeatTheSessionHolds(t *testing.T) {
+	w := newHotWorld(t)
+	name := mustSeat(t, "repo.1+site.podman")
+	w.holder.holdings = []seat.Holding{{
+		Seat: seat.Seat{Team: w.alpha, Name: name}, Complete: true, Record: seat.HeldRecord{Session: w.session},
+	}}
+	got, err := w.seats.Handle(context.Background(), "alpha")
+	if err != nil || got != "repo.1+site.podman" || !w.holder.closed {
+		t.Fatalf("handle %q err %v closed %v", got, err, w.holder.closed)
+	}
+	if _, err = w.seats.Handle(context.Background(), "beta"); err == nil || !strings.Contains(err.Error(), "holds no seat of beta") {
+		t.Fatalf("a team it holds none of: %v", err)
+	}
+	w.holder.listErr = errors.New("the store is unreadable")
+	if _, err = w.seats.Handle(context.Background(), "alpha"); err == nil {
+		t.Fatal("an unreadable store was not refused")
+	}
+}
+
 // A desired.json that cannot be read or decoded is an error, not "no v2 session".
 func TestOpenHotSeatsFailsOnAnUnreadableDesired(t *testing.T) {
 	w := newLaunchWorld(t)
@@ -638,7 +660,7 @@ func TestWriteDesiredFailsWhenTheControlDirectoryCannotBeMade(t *testing.T) {
 func TestVerbsHotSeatsFailsWithNoStateHome(t *testing.T) {
 	w := newVerbs(t)
 	w.verbs.Getenv = func(string) string { return "" }
-	if _, found, err := w.verbs.HotSeats(w.checkout, "s1"); err == nil || found {
+	if _, found, err := w.verbs.HotSeats(w.checkout, "s1", seatchoice.KindPodman); err == nil || found {
 		t.Fatalf("got %v %v", found, err)
 	}
 }
@@ -684,5 +706,24 @@ func TestPutWritesTheSeatsGivenAtTheNextGeneration(t *testing.T) {
 	}
 	if d := w.onDisk(t); d.Generation != 3 || d.Holds(w.beta, "2") || !d.Holds(w.alpha, "1") || len(d.Farewell) != 0 {
 		t.Fatalf("desired %+v", d)
+	}
+}
+
+// A cc session's seats are opened as host seats, a ccy session's as podman seats, and any other
+// kind is refused: the seat kind decides which pool seats a join may take (register R55).
+func TestVerbsHotSeatsOpensTheKindItIsGiven(t *testing.T) {
+	w := newVerbs(t)
+	gen1 := state.Desired{Session: mustSession(t, "s1"), Generation: 1, Seats: []state.DesiredSeat{}, Farewell: []state.Farewell{}, Inbound: state.InboundAccept}
+	if err := WriteDesired(w.store, gen1); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{seatchoice.KindHost, seatchoice.KindPodman} {
+		seats, found, err := w.verbs.HotSeats(w.checkout, "s1", kind)
+		if err != nil || !found || seats.parts.Launch.Kind != kind {
+			t.Fatalf("%s: found %v, err %v, seats %+v", kind, found, err, seats)
+		}
+	}
+	if _, _, err := w.verbs.HotSeats(w.checkout, "s1", "lxc"); !errors.Is(err, ErrKind) {
+		t.Fatalf("an unknown kind: %v", err)
 	}
 }
