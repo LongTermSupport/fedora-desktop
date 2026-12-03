@@ -2142,6 +2142,34 @@ redirected into the checkout. The second shape was red on exactly `files/home/.l
 and `:98` (a viewer that bound the `.claude/ccy` its functions printed into a third-party
 container); ccdt was removed, not fixed (Plan 00266 `subagent-reports/261201-sec-bash10.md`).
 
+### host-claude-unpinned
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under the trees
+that run on the host (`files/home/`, `files/usr/`, `files/var/local/claude-code/`, the ccy
+launcher, `scripts/` and `run.bash`, not test suites): the word `claude` with an argument at a
+command position (a line's start, after `;`, `&`, `|`, `!` or `$(`, after `exec`, `command`,
+`env` and its assignments, `then`, `do`, `if`, `while`, `until`, `time`, `nohup`, `nice`,
+`xargs` or `stdbuf`, or after `timeout` with its options and limit) on a line that is not a
+comment or a message.
+`claude update`, `--help` and `--version` are not judged: they load no checkout file. The Go
+half is `project_claude_start_unpinned` ([GoProjectRules.md](GoProjectRules.md)).
+
+**Why.** Class "host program starts claude past the approval of the files it loads" (Plan 00266
+Task A.7, the owner's decision of 3 Dec). Host claude runs the hooks and loads the CLAUDE.md
+files of the folder it starts in, which a ccy container mounting that checkout can write.
+Red on `files/home/.local/bin/wsi-claude-process:144` (`timeout … claude -p`), and, once the
+review widened the scope, on `run.bash:1832` (the issue reporter's log sanitiser); no other.
+
+**How to fix.** Start it through `cc-claude` (`/var/local/claude-code/cc-claude`), which runs
+`checkoutpin.CheckClaudeConfig` first and refuses files no person approved
+(`ccy-teams approve claude-config <checkout>`).
+
+**Not caught.** claude run through a variable or a path, a wrapper's own options
+(`nice -n 5 claude`), a subshell's `(` or a backtick (prose in strings holds them as often), and
+a program other than bash (a Python `subprocess` naming claude). Not in scope: `files/opt/`, whose
+v1 member-kit launcher `agent-bus-claude` starts claude in team members; whether to change it
+before Plan 00282 removes it is the owner's question (Plan 00266 Task A.7).
+
 ### ready-wait-ignores-child-exit
 
 **What it is.** A loop that waits for a process this code started to become ready,

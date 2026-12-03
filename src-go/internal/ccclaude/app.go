@@ -22,11 +22,12 @@
 //     first `--` followed by anything else is not the wrapper form and goes to claude
 //     unchanged (C1), so `cc -- <prompt>` reaches claude as `claude -- <prompt>`; only a
 //     prompt that is the one word `claude` cannot be given that way.
-//   - C8. Before claude starts, the files it loads from the working directory (its hook
-//     settings, MCP list and CLAUDE.md files, with their imports) must be as a person approved
-//     them (checkoutpin's A4; Plan 00266 Task A.7, issue #445): otherwise nothing is exec'd, what
-//     changed is printed, and the refusal names `ccy-teams approve claude-config <checkout>`,
-//     exit 1. Every checkout is held so, since any may be mounted in a ccy container that writes
+//   - C8. Before claude starts, the files it runs and loads from the working directory (its
+//     settings, MCP list and CLAUDE.md files with their imports, the programs the settings run
+//     from the checkout, and what it loads later: checkoutpin's A1-A8) must be as a person
+//     approved them (Plan 00266 Task A.7, issue #445): otherwise nothing is exec'd, the changed
+//     files are listed in words, and the refusal names `ccy-teams approve claude-config
+//     <checkout>`, exit 1. Every checkout is held so, since any may be mounted in a ccy container that writes
 //     it. A checkout with none of those files starts as before.
 //
 // stdout is claude's; cc-claude writes only errors, to stderr.

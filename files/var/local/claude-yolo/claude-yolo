@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.580"  # Container 2.84.580: teamchat reads a member's last activity from its presence (Plan 00269 decision 3.1-a); see docs/ccy-changelog.md
+CCY_VERSION="3.124.603"  # Container 2.84.580: F44 3.124.580 with Plan 00266 Task A.7's host claude approval fixes in one image; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the

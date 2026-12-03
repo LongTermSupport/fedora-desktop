@@ -4690,8 +4690,9 @@ calls the check first and execs nothing on a refusal.
 
 **Not caught.** claude started under another name (a path, a shell, a wrapper's argv such as
 `teamchat run`'s `-- claude`, which reaches claude through cc-claude), a check whose answer is
-ignored, a check in another function. Open instances of the class outside this rule's shape are
-in Plan 00266 PLAN.md, Task A.7.
+ignored, a check in another function. A bash script that starts claude is the semgrep rule
+`host-claude-unpinned`'s ([QA.md](QA.md#host-claude-unpinned)); open instances of the class
+outside both rules' shapes are in Plan 00266 PLAN.md, Task A.7.
 
 **How to fix.** `err := checkoutpin.CheckClaudeConfig(getenv, dir, stderr)` first, and exec claude
 only when it is nil.
