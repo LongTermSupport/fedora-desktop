@@ -178,6 +178,27 @@ func awaitingIDs(s *state.Store) map[string]bool {
 	return out
 }
 
+// seenIDs are the items of s the session may have seen, which a redaction leaves for their own
+// settlement: those awaiting a delivery's proof, those handed to a recv (its ack settles them)
+// and those declared missing (a late proof finds them).
+func seenIDs(s *state.Store) map[string]bool {
+	out := awaitingIDs(s)
+	if s == nil {
+		return out
+	}
+	for _, p := range s.Pending {
+		if p.Handed != nil {
+			out[p.ID] = true
+		}
+	}
+	for _, m := range s.Missed {
+		for _, id := range m.IDs {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 // deliverable is whether item id of s can still be delivered: pending, not handed, not held.
 func deliverable(s *state.Store, id string) bool {
 	return slices.ContainsFunc(s.Pending, func(p state.Pending) bool { return p.ID == id && p.Handed == nil && !p.Held })
@@ -196,13 +217,15 @@ func takePending(s *state.Store, ids []string) []state.Pending {
 	return left
 }
 
-// deliveryItems are h's deliverable items for deliver.Build, in the store's order: a verdict
-// from memory (nil for a restored item not fetched again), a TIMEOUT from its key and the
-// outbox. Question is the question the item is in, as the team's index places it (R34).
-func deliveryItems(h *held) []deliver.Item {
+// deliveryItems are h's deliverable items at wall for deliver.Build, in the store's order: a
+// verdict from memory (nil for a restored item not fetched again), a TIMEOUT from its key and
+// the outbox. An item held to a later slot (NotBefore) waits for it, as in lookAt, so a due
+// item's delivery never carries it early. Question is the question the item is in, as the
+// team's index places it (R34).
+func deliveryItems(h *held, wall int64) []deliver.Item {
 	var out []deliver.Item
 	for _, p := range h.store.Pending {
-		if p.Handed != nil || p.Held {
+		if p.Handed != nil || p.Held || p.NotBefore > wall {
 			continue
 		}
 		v, known := h.content[p.ID]

@@ -174,6 +174,7 @@ func TestARefusedDeliveredReceiptLeavesTheAckUnsettled(t *testing.T) {
 	s := w.newStore(ops)
 	s.Owed = fullOwed(ops)
 	w.heldWith(ops, s)
+	t.Logf("DEBUG loaded %+v %+v", w.store(ops).Pending, w.store(ops).Missed)
 	w.persist(ops, peerItem(ops, 1, 1, "x"))
 	d := w.done(wire.OpRecv, wire.TeamsArgs{})
 	if err := w.e.Ack(t.Context(), d.Ack); !errors.Is(err, state.ErrFull) {
@@ -377,6 +378,44 @@ func TestARedactedItemIsBounced(t *testing.T) {
 		t.Fatalf("pending %+v", s.Pending)
 	}
 	checkOwed(t, s, owedLine(1, agent(ops, 2), proto.ReceiptBounced, proto.ReasonRedacted))
+}
+
+// A redaction spares an item the session has seen, as it spares one awaiting proof: one handed
+// to a recv (its ack settles it) and one declared missing (its late proof settles it). Only the
+// unseen item is removed and bounced.
+func TestARedactionSparesAnItemTheSessionSaw(t *testing.T) {
+	t.Run("handed to a recv", func(t *testing.T) {
+		w := newWorld(t, state.DeliverySocket)
+		ops := tid(t, "ops")
+		w.held(ops)
+		w.persist(ops, peerItem(ops, 1, 1, "x"))
+		if d := w.done(wire.OpRecv, wire.TeamsArgs{}); d.Ack == "" {
+			t.Fatalf("recv handed nothing: %+v", d)
+		}
+		w.persist(ops, peerItem(ops, 3, 3, "z"))
+		w.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Redacts: []string{evID(1), evID(3)}})
+		got := w.store(ops)
+		if len(got.Pending) != 1 || got.Pending[0].ID != evID(1) || got.Pending[0].Handed == nil {
+			t.Fatalf("a redaction removed the item handed to a recv: %+v", got.Pending)
+		}
+		checkOwed(t, got, owedLine(3, agent(ops, 2), proto.ReceiptBounced, proto.ReasonRedacted))
+	})
+	t.Run("declared missing", func(t *testing.T) {
+		w := newWorld(t, state.DeliverySocket)
+		ops := tid(t, "ops")
+		s := w.newStore(ops)
+		s.Pending = []state.Pending{peerItem(ops, 2, 2, "").Pending}
+		s.Pending[0].Repeat, s.Pending[0].Held = true, true
+		s.Missed = []state.Missed{{Nonce: "0000000b", IDs: []string{evID(2)}, Offset: 4, AtMS: 3}}
+		w.heldWith(ops, s)
+		w.persist(ops, peerItem(ops, 3, 3, "z"))
+		w.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Redacts: []string{evID(2), evID(3)}})
+		got := w.store(ops)
+		if len(got.Pending) != 1 || got.Pending[0].ID != evID(2) {
+			t.Fatalf("a redaction removed the item declared missing: %+v", got.Pending)
+		}
+		checkOwed(t, got, owedLine(3, agent(ops, 2), proto.ReceiptBounced, proto.ReasonRedacted))
+	})
 }
 
 // Plan 00267 Task 4.1: an own ping's ack, recorded and never shown as an item, owes its sender

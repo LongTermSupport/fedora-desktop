@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.370 — container 2.84.370
+
+- teamchat in the image fixes the findings of the Plan 00267 duplicate-line check: a delivery
+  never carries an item held to a later slot, and a redaction leaves an item the session was
+  handed or that was declared missing.
+
 ## 3.124.350 — container 2.84.350
 
 - F44 merged into the v2-smoke landing, with Plan 00269's seat add (3.124.275 to 3.124.310 below). The copy of Plan 00267 Phases 2-4 that F44 carried

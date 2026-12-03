@@ -252,9 +252,9 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 		// Memory follows the disk: only a written batch's content, counts and answers are kept.
 		h := e.teams[b.Team]
 		maps.Copy(h.content, added)
-		awaiting := awaitingIDs(h.store)
+		seen := seenIDs(h.store)
 		for _, id := range b.Redacts {
-			if !awaiting[id] {
+			if !seen[id] {
 				delete(h.content, id)
 			}
 		}
@@ -375,12 +375,13 @@ func addItems(s *state.Store, b team.Batch, now int64, absent bool) (map[string]
 }
 
 // applyRedacts removes b's redacted items from s, each bounced `redacted` to its sender at now.
-// An item awaiting proof was shown already; its proof, not a redaction, settles it.
+// An item the session may have seen (seenIDs) is left: its proof or ack, not a redaction,
+// settles it.
 func applyRedacts(s *state.Store, b team.Batch, now int64) error {
-	awaiting := awaitingIDs(s)
+	seen := seenIDs(s)
 	var redacted []state.Pending
 	s.Pending = slices.DeleteFunc(s.Pending, func(p state.Pending) bool {
-		gone := slices.Contains(b.Redacts, p.ID) && !awaiting[p.ID]
+		gone := slices.Contains(b.Redacts, p.ID) && !seen[p.ID]
 		if gone {
 			redacted = append(redacted, p)
 		}
