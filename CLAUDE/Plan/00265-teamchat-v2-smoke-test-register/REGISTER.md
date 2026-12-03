@@ -2273,6 +2273,16 @@ before the move to v2. Filled in as causes are found.
     next prompt's (the latest only).
   - Text: `proto.OperatorSignal.Render`, kind OPERATOR SIGNAL, its authority bounded to the
     minutes it states; the member skill names it (two lines shortened to fit 8,192 bytes).
+- **Review (ccy 3.124.512; reports `261203-r87-correctness-review.md`, `261203-r87-qa-review.md`):**
+  fixed: the link tells signals one at a time in the keeper's order, so a withdrawal never
+  overtakes its warning, and the prompt's owed signal is the latest; the session is told the
+  minutes left, and a signal past its time is not told, at the socket or the prompt; a
+  withdrawal reaches the host seats when a project's check refuses; the count includes the
+  seats; `docs/ccy.md` and PLAN item 21.
+- **Known limits, for the owner (not decided here):** the keeper counts a signal told once it
+  hands it to the link, so a link restart before the socket took it loses it (the prompt
+  fallback lives in the link's memory); "told by teamchat" rests on the seat's desired file,
+  not on its link being up; a session never warned can be told a recent withdrawal.
 - **Left:** the host step below.
 - **Host step that proves it, once built:** a host cc seat idle at its prompt, then
   `ccy-sessions notify reboot-warning --minutes 5` on that host: the warning arrives as a turn

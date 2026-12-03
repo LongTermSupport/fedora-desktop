@@ -217,7 +217,8 @@ func (a *App) checkProjects(ctx context.Context, kind string) ([]projectInfo, er
 
 // checkProjectsTelling is checkProjects for a countdown that checks more than once (Plan 00265
 // R88): a left-out or not-shown session already in told is not named again, and each one named
-// is added to it. A nil told names every one.
+// is added to it. A nil told names every one. A refusal comes back with the host seat entries
+// alone (R87), which a withdrawal still tells.
 func (a *App) checkProjectsTelling(ctx context.Context, kind string, told map[string]bool) ([]projectInfo, error) {
 	// Read whole first: a listing that failed would otherwise read as "no sessions", after
 	// which a reboot would proceed with every session unwarned.
@@ -255,14 +256,15 @@ func (a *App) checkProjectsTelling(ctx context.Context, kind string, told map[st
 	}
 	projects, unseen, ok := a.sidecarProjects(kind, projects, told)
 	if !ok {
-		return nil, errReported
+		return seatEntries, errReported
 	}
 	missing, broken := a.probeProjects(ctx, kind, projects)
 	if len(missing) == 0 && len(broken) == 0 && len(unseen) == 0 {
 		return append(projects, seatEntries...), nil
 	}
 	a.reportRefusals(missing, broken, unseen)
-	return nil, errReported
+	// The host seats need no project's daemon, so a withdrawal can still reach them.
+	return seatEntries, errReported
 }
 
 // untold is the lines not yet in told, each then added to it; a nil told keeps them all.
@@ -372,7 +374,7 @@ func (a *App) deliverSignal(ctx context.Context, projects []projectInfo, kind st
 		return 0, errReported
 	}
 	if len(projects) == 0 && len(seats) > 0 {
-		return 0, nil
+		return len(seats), nil
 	}
 	if len(projects) == 0 {
 		a.sayf("No CCY or cc sessions need warning; nothing to signal.\n")
@@ -408,7 +410,7 @@ func (a *App) deliverSignal(ctx context.Context, projects []projectInfo, kind st
 	if failed {
 		return 0, errReported
 	}
-	return len(projects), nil
+	return len(projects) + len(seats), nil
 }
 
 // signalProjects checks every live project, then signals each once. Every project is checked
@@ -416,6 +418,13 @@ func (a *App) deliverSignal(ctx context.Context, projects []projectInfo, kind st
 // then not going to happen.
 func (a *App) signalProjects(ctx context.Context, kind string, minutes int, dryRun bool) (int, error) {
 	projects, err := a.checkProjects(ctx, kind)
+	if err != nil && kind == kindCancelled && len(projects) > 0 {
+		// A refused check still names the host seats, which need no project's daemon: a
+		// withdrawal reaches them, as it reaches every project it can (Plan 00265 R87).
+		if _, seatErr := a.deliverSignal(ctx, projects, kind, minutes, dryRun); seatErr != nil {
+			return 0, errors.Join(err, seatErr)
+		}
+	}
 	if err != nil {
 		return 0, err
 	}

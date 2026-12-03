@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.512 — container 2.84.512
+
+- The review of 3.124.511: a host seat's link tells operator signals in the order given, so a
+  withdrawal never arrives before its warning; it states the minutes left, and tells none past
+  its time; a withdrawal reaches the host seats even when a project refuses it; the countdown's
+  count includes them (Plan 00265 R87).
+
 ## 3.124.511 — container 2.84.511
 
 - `ccy-sessions notify` (and the reboot countdown) tells a host `cc --teams` session that is a

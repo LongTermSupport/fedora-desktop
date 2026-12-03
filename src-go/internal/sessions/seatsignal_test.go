@@ -103,6 +103,32 @@ func TestNotifyWritesTheSignalForAHostSeat(t *testing.T) {
 	}
 }
 
+// Plan 00265 R87: a withdrawal reaches a host seat even when a project's check refuses (here
+// one with no daemon CLI): the seat needs no project's daemon. A warning then tells no seat.
+func TestAWithdrawalReachesAHostSeatPastARefusedProject(t *testing.T) {
+	h := newHarness(t)
+	a, none := h.project("a", true), h.project("none", false)
+	h.okCLI(a)
+	alpha, err := paths.ParseTeamID("alpha")
+	mustNot(t, err)
+	file := h.hostSeat("cc-a", state.DesiredSeat{Team: alpha, Seat: "1"})
+	h.sessions("cc-a 1 "+a, "cc-x 0 "+none)
+	h.tmuxOut("list-panes", "")
+	h.fake.On([]string{"ps"}, execx.Result{})
+	if _, err := h.app.signalProjects(context.Background(), "reboot-warning", 5, false); !errors.Is(err, errReported) {
+		t.Fatalf("the warning: %v", err)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a refused warning told the seat: %v", err)
+	}
+	if _, err := h.app.signalProjects(context.Background(), kindCancelled, 0, false); !errors.Is(err, errReported) {
+		t.Fatalf("the withdrawal: %v", err)
+	}
+	if s := readSignal(t, file); s.Kind != kindCancelled {
+		t.Fatalf("signal %+v", s)
+	}
+}
+
 func readSignal(t *testing.T, file string) state.OperatorSignal {
 	t.Helper()
 	data, err := os.ReadFile(file)

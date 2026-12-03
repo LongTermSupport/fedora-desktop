@@ -34,7 +34,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -137,9 +136,13 @@ type link struct {
 
 	hooks hookMemory
 	mem   membership
-	// owedSignal is the operator's latest signal the socket did not take, for the next prompt
-	// (R87); a later signal replaces it.
-	owedSignal atomic.Pointer[proto.OperatorSignal]
+	// signals is the operator's signals waiting to be told, in the keeper's order, and
+	// draining whether a goroutine is telling them (R87); owedSignal is the latest one the
+	// socket did not take, for the next prompt, which a later signal told replaces.
+	signalMu   sync.Mutex
+	signals    []state.OperatorSignal
+	draining   bool
+	owedSignal atomic.Pointer[state.OperatorSignal]
 }
 
 // Run is the link (LN1): link.lock (78 if another link holds it), the keeper's pidfd, the
@@ -386,8 +389,7 @@ func (l *link) dispatch(ctx context.Context, r received) bool {
 		l.setGeneration(m.Desired.Generation)
 		l.logErr("set the desired membership", l.eng.SetDesired(ctx, *m.Desired))
 	case wire.KindSignal:
-		s := *m.Signal
-		l.bg.Go(func() { l.signal(ctx, s) })
+		l.queueSignal(ctx, *m.Signal)
 	case wire.KindRefused:
 		l.logErr("show a refused add", l.eng.Refuse(ctx, m.Refused.Team, m.Refused.HolderRun))
 	case wire.KindEnd:

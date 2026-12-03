@@ -191,8 +191,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
 20. R19's typing-aware hold (#424), after a live check that Lightning sends typing notices.
 21. R87: an operator signal reaches a host `cc` seat (a teamchat notice or the supervisor path).
     Designed (3 Dec): `notify` writes it where the seat's link watches, and the link delivers it
-    as a local entry through the inbox socket, as MEMBERSHIP is. Not built; no host needed to
-    build it, one to prove it (the entry's steps are in the register).
+    as a local entry through the inbox socket, as MEMBERSHIP is. Built on ci/265-medium (ccy
+    3.124.512); the host step that proves it is in the register.
 22. R91: Plan 00269 (the add half); the v1 carry-over has no owner.
 23. R56: Plans 00268 and 00276.
 24. R73: Plan 00146. R30, R74: Plan 00270.
