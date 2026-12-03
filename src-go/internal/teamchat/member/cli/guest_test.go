@@ -385,7 +385,7 @@ func TestSeatHandleChoosesAmongSeveral(t *testing.T) {
 	if got != term.ExitOK || g.out.String() != "thing.2+site.lxc\n" {
 		t.Fatalf("at a terminal: exit %d stdout %q stderr %q", got, g.out.String(), g.err.String())
 	}
-	if menu := g.err.String(); !strings.Contains(menu, "1) A free seat of alpha (placed ") || !strings.Contains(menu, "2) A free seat of alpha (placed ") || strings.Contains(menu, "thing.") {
+	if menu := g.err.String(); !strings.Contains(menu, "1) A free seat of alpha (placed ") || !strings.Contains(menu, ", the oldest)") || !strings.Contains(menu, "2) A free seat of alpha (placed ") || !strings.Contains(menu, ", the newest)") || strings.Contains(menu, "thing.") {
 		t.Errorf("the menu: %q", menu)
 	}
 }

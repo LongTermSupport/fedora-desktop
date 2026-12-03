@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strings"
 
@@ -205,7 +206,11 @@ func (l *Lines) ask(ctx context.Context, h Heading, body, prompt string, judge f
 
 // askWith is ask with each reply read by read.
 func (l *Lines) askWith(ctx context.Context, h Heading, body, prompt string, read func(context.Context) (string, error), judge func(reply string) (complaint string, ok bool)) error {
-	heading, err := h.Draw(l.Colour, l.Width)
+	width := l.Width
+	if width <= 0 {
+		width = math.MaxInt32
+	}
+	heading, err := h.Draw(l.Colour, width)
 	if err != nil {
 		return err
 	}

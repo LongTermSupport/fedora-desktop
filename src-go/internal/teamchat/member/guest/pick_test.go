@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
@@ -117,8 +118,8 @@ func TestPickAsksAtATerminal(t *testing.T) {
 		t.Fatalf("chose %s from %q", h, offered)
 	}
 	want := []string{
-		`A worker of ops: last ran 2 hours ago, "fix the build" (placed 3 days ago)`,
-		"A free worker seat of ops (placed yesterday)",
+		`A worker of ops: last ran 2 hours ago, "fix the build" (placed 3 days ago, the oldest)`,
+		"A free worker seat of ops (placed yesterday, the newest)",
 	}
 	if strings.Join(offered, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("rows %q, want %q", offered, want)
@@ -130,7 +131,7 @@ func TestPickAsksAtATerminal(t *testing.T) {
 		return 1, nil
 	}, NowMS: pickNowMS})
 	check(t, err)
-	if offered[0] != "A worker of ops: last ran 2 hours ago (placed 3 days ago)" {
+	if offered[0] != "A worker of ops: last ran 2 hours ago (placed 3 days ago, the oldest)" {
 		t.Errorf("no transcript: %q", offered)
 	}
 	// A chooser that ends with no answer chooses nothing.
@@ -148,6 +149,27 @@ func TestPickAsksAtATerminal(t *testing.T) {
 	}
 }
 
+// A row is said on a person's terminal: a control character the transcript's prompt holds (an
+// escape that would move the cursor or clear the screen) is shown as a space, never sent.
+func TestPickRowsHoldNoControl(t *testing.T) {
+	w := newWorld(t)
+	w.placeWorkers(map[string]int64{"2": pickNowMS - 3*dayMS, "5": pickNowMS - dayMS})
+	w.ran(2, pickNowMS-2*hourMS, "0f6e2a1c-0000-4000-8000-000000000001", `fix\u001b[2J the build`)
+	var offered []string
+	_, err := HandleOffHost(w.home, w.team, offHostCheckout, Pick{Choose: func(rows []string) (int, error) {
+		offered = rows
+		return 0, nil
+	}, NowMS: pickNowMS})
+	check(t, err)
+	if strings.ContainsFunc(strings.Join(offered, ""), unicode.IsControl) || !strings.Contains(offered[0], `"fix [2J the build"`) {
+		t.Fatalf("rows %q", offered)
+	}
+	_, err = HandleOffHost(w.home, w.team, offHostCheckout, Pick{NowMS: pickNowMS})
+	if err == nil || !strings.Contains(err.Error(), `"fix [2J the build"`) {
+		t.Fatalf("the refusal: %v", err)
+	}
+}
+
 // With neither an order nor a terminal, several seats are refused, the refusal listing them in
 // the chooser's words and naming both ways to choose in words.
 func TestPickRefusesWithNoWayToChoose(t *testing.T) {
@@ -161,7 +183,7 @@ func TestPickRefusesWithNoWayToChoose(t *testing.T) {
 			t.Fatalf("%+v: %v", pick, err)
 		}
 		msg := err.Error()
-		for _, part := range []string{"2 workers", `"fix the build"`, "placed yesterday", "at a terminal", "--newest", "--oldest"} {
+		for _, part := range []string{"2 workers", `"fix the build"`, "placed yesterday, the newest", "at a terminal", "--newest", "--oldest"} {
 			if !strings.Contains(msg, part) {
 				t.Errorf("%+v: the refusal does not say %q: %s", pick, part, msg)
 			}

@@ -348,7 +348,13 @@ document. The local-team path uses the same, so the choice has one home on the s
   `seatchoice.Row` words it (role, last ran from its `conversation.json`, first prompt from its
   transcript under `~/.claude` or `CLAUDE_CONFIG_DIR`) with when it was placed; with neither and
   no terminal the refusal lists those rows (`exits.Said`) and names both ways. The LXC doc says
-  all three. The write-up the choice was made from:
+  all three; the menu marks the oldest and the newest, since over `ssh -t` it cannot feed the
+  renewal pipe, which chooses by word. Reviews:
+  [261203-41a-f-correctness-review.md](subagent-reports/261203-41a-f-correctness-review.md),
+  [261203-41a-f-qa-review.md](subagent-reports/261203-41a-f-qa-review.md), dispositions in each;
+  found with them, `ui.Lines` with no width wrapped its heading two cells wide (fixed by Defence
+  Before Fix). Open, for the coordinator: a seat between the oldest and the newest of three or
+  more of one role has no word a pipe can give. The write-up the choice was made from:
   `seat handle --role` refuses them, and `teamchat guest-remove` keys a seat by `--key`, which no
   screen shows. What a person sees of a seat is the launch chooser's row (`seatchoice.Row`): its
   role, when it last ran here, and its conversation's first prompt. Design, either choice keyed

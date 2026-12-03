@@ -7,6 +7,8 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
@@ -196,7 +198,8 @@ func byPlacement(seats []placedSeat) []placedSeat {
 
 // seatRows are the seats as the chooser offers them, oldest placed first: the launch chooser's row
 // (seatchoice.Row) from the seat's conversation record and that conversation's transcript, then
-// when the seat was placed. No row names a seat number or handle.
+// when the seat was placed, the first and last said to be the oldest and the newest (what
+// --oldest and --newest take). No row names a seat number or handle.
 func seatRows(h *Identity, team paths.TeamID, checkout string, seats []placedSeat, p Pick) ([]string, error) {
 	home := p.ClaudeHome
 	if home == "" {
@@ -213,9 +216,27 @@ func seatRows(h *Identity, team paths.TeamID, checkout string, seats []placedSea
 			return nil, err
 		}
 		row := seatchoice.Row(seatchoice.Seat{Role: s.role, LastRanMS: ran, Prompt: prompt}, team.String(), p.NowMS)
-		rows[i] = row + " (placed " + seatchoice.Ago(p.NowMS, s.bundle.IssuedMS) + ")"
+		placed := "placed " + seatchoice.Ago(p.NowMS, s.bundle.IssuedMS)
+		switch i {
+		case 0:
+			placed += ", the oldest"
+		case len(seats) - 1:
+			placed += ", the newest"
+		}
+		rows[i] = shown(row + " (" + placed + ")")
 	}
 	return rows, nil
+}
+
+// shown is a row as a terminal may be sent it: each control character (an escape a transcript's
+// prompt may hold) a space.
+func shown(row string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, row)
 }
 
 // lastRan is when s's session last ran (its conversation record) and that conversation's first

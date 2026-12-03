@@ -176,7 +176,8 @@ func TestNewFillsTheTemplateWithCheckedNamesOnly(t *testing.T) {
 		{"said with an escape", Said("a\x1b[2Jb"), "?"},
 		{"said with a newline", Said("a\nb"), "?"},
 		{"said that is not UTF-8", Said("a\xffb"), "?"},
-		{"said too long", Said(strings.Repeat("a", 257)), "?"},
+		{"said long", Said(strings.Repeat("é", 512)), strings.Repeat("é", 512)},
+		{"said too long", Said(strings.Repeat("a", 1025)), "?"},
 		{"said empty", Said(""), "?"},
 	}
 	for _, c := range cases {
