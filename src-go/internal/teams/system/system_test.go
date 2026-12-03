@@ -19,6 +19,7 @@ type fakeSources struct {
 	records  map[string]status.Record
 	pool     map[string]bool
 	declared []string
+	served   map[string]bool
 	err      error
 }
 
@@ -30,6 +31,7 @@ func (f fakeSources) sources() Sources {
 		},
 		PoolHolds: func(t paths.TeamID) (bool, error) { return f.pool[t.String()], nil },
 		Declared:  func(context.Context) ([]string, error) { return f.declared, nil },
+		Served:    func(t paths.TeamID) (bool, error) { return f.served[t.String()], nil },
 	}
 }
 
@@ -56,6 +58,17 @@ func TestAV2NativeStatusRecordIsTeamchat(t *testing.T) {
 func TestAPoolSeatInTheSessionsCheckoutIsTeamchat(t *testing.T) {
 	src := fakeSources{pool: map[string]bool{"beta": true}}
 	lines, err := Resolve(context.Background(), []string{"beta"}, src.sources())
+	if err != nil || lines[0].System != Teamchat {
+		t.Fatalf("got %+v, %v", lines, err)
+	}
+}
+
+// Plan 00269 S38 and lts-agentic-ccy#61: a team the host_vars declare served_by another machine is
+// teamchat with no record or seat here, so a launch naming it reaches the new-seat question,
+// never v1's "no team called" and its create wizard.
+func TestATeamDeclaredServedElsewhereIsTeamchat(t *testing.T) {
+	src := fakeSources{served: map[string]bool{"epsilon": true}}
+	lines, err := Resolve(context.Background(), []string{"epsilon"}, src.sources())
 	if err != nil || lines[0].System != Teamchat {
 		t.Fatalf("got %+v, %v", lines, err)
 	}

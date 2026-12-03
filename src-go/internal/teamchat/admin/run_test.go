@@ -97,6 +97,10 @@ func specVerbs() map[string]Class {
 	// The read-only traffic probe (Plan 00268 Task 1.3).
 	add(ClassRoot, "team", "traffic")
 	add(ClassRoot, "member", "add", "return", "park", "retire", "reissue", "set")
+	// The one command line a serving host's sudoers rule allows (Plan 00269 D1, SPEC-seat-add S15-S18).
+	add(ClassRoot, "member", "serve")
+	// The read member serve's list reaches (Plan 00269 D4, SPEC-seat-add S29).
+	add(ClassRoot, "member", "list")
 	add(ClassRoot, "role", "apply")
 	add(ClassRoot, "human", "password", "devices", "logout", "lock", "unlock")
 	for _, v := range []string{"redact", "backup", "backups", "restore", "restore-drill", "health", "check", "footprint"} {
@@ -164,6 +168,7 @@ func wantBare(t *testing.T, name string, caller Class, got outcome) {
 var flagsFirst = map[string]bool{
 	"human password": true, "human logout": true, "human devices": true,
 	"migrate export": true, "migrate export-verify": true, "team traffic": true,
+	"member list": true,
 }
 
 // unbuilt is what a verb this build lacks says, or one built whose seams are not wired.

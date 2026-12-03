@@ -125,6 +125,20 @@ func TestThePinnedListPinWritesIsTheOneTheGuardReads(t *testing.T) {
 	}
 }
 
+// Plan 00269 D2: a team served elsewhere names its route, an ssh host alias of the owner's
+// configuration, which is private like the team's own name.
+func TestAServedByRouteIsPinned(t *testing.T) {
+	fl := files{}
+	w := pinRig(`{"teamchat_teams": [{"team": "quillworks", "state": "present", "served_by": "otterbank-relay"}]}`, fl)
+	if code := w.run("pin"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, w.text())
+	}
+	if got := pinnedBody(t, fl[pinnedFile]); strings.Join(got, ",") != "otterbank-relay,quillworks" {
+		t.Fatalf("pinned names: %v", got)
+	}
+	assertNoNamePrinted(t, w.rig)
+}
+
 // A team removed from the inventory is gone from the list at the next run: the list is the
 // inventory's, rewritten whole, never added to.
 func TestATeamRemovedFromTheInventoryDropsOut(t *testing.T) {

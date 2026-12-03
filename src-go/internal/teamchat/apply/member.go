@@ -72,15 +72,20 @@ var fromStates = map[string][]string{
 }
 
 // MemberRequest is one member verb: the handle, or for `add` the prefix, the seat (a number
-// from 1, MO4) and the kind; human_text for `add` and `set`; the credential kind for
-// `add`, `return` and `reissue`.
+// from 1, MO4, or Next with the seat parts to Avoid, SPEC-seat-add S20) and the kind;
+// human_text for `add` and `set`; the credential kind for `add`, `return` and `reissue`.
 type MemberRequest struct {
 	Op, Handle, Prefix string
 	Seat               int
+	Next               bool
+	Avoid              []string
 	Kind               string
 	HumanText          bool
 	Credential         string
 }
+
+// MaxAvoid is the most seat parts one `add --seat next` avoids (SPEC-seat-add S15).
+const MaxAvoid = 64
 
 // Credential is an issued credential (C 3.6.3); no format of it shows the secret.
 type Credential struct {
@@ -165,6 +170,9 @@ func (r *run) settle(ctx context.Context, req MemberRequest) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if pendingNext(req, p) {
+		handle = p.Handle
+	}
 	retry, err := r.retryOf(req, handle, p)
 	switch {
 	case err != nil:
@@ -175,6 +183,18 @@ func (r *run) settle(ctx context.Context, req MemberRequest) (bool, error) {
 	r.res.Handle = p.Handle
 	err = r.resume(ctx, p, req.Credential)
 	return err != nil || req.Op != OpMemberSet, err
+}
+
+// pendingNext is whether req, an add of the next seat, asks again for the pending add p (n2d-D15):
+// p's handle is numbered under req's prefix and its seat part is not one req avoids. Treating it
+// as another verb's would leave the seat enrolled with its credential revoked and no holder.
+func pendingNext(req MemberRequest, p *Pending) bool {
+	if !req.Next || p.Op != OpMemberAdd {
+		return false
+	}
+	h := mustHandle(p.Handle)
+	_, numbered := h.SeatNumber()
+	return numbered && h.Prefix().String() == req.Prefix && !slices.Contains(req.Avoid, h.Seat)
 }
 
 // admit is the handle req takes once MO3's refusals pass. An add or a return whose account is
@@ -251,7 +271,9 @@ func (r *run) target(req MemberRequest) (string, error) {
 	return req.Handle, nil
 }
 
-// addTarget is the handle an `add` claims: the prefix numbered by the seat (MO4).
+// addTarget is the handle an `add` claims: the prefix numbered by the seat (MO4), or with Next
+// the one nextFree chooses from the roster this run holds under the team lock (SPEC-seat-add
+// S20), so two adders never choose one number.
 func (r *run) addTarget(req MemberRequest) (string, error) {
 	p, ok := proto.ParsePrefix(req.Prefix)
 	switch {
@@ -259,6 +281,13 @@ func (r *run) addTarget(req MemberRequest) (string, error) {
 		return "", refusedf("%q is not a handle prefix", req.Prefix)
 	case req.Kind != p.Type:
 		return "", refusedf("the kind %q is not the prefix's type %q", req.Kind, p.Type)
+	case req.Next && req.Seat != 0:
+		return "", refusedf("the seat is a number or next, not both")
+	case req.Next:
+		h, err := nextFree(p, func(h string) bool { _, known := r.files.roster.Members[h]; return known }, req.Avoid)
+		return h.String(), err
+	case len(req.Avoid) > 0:
+		return "", refusedf("avoid goes with the seat next only")
 	case req.Seat < 1:
 		return "", refusedf("the seat is a number from 1")
 	}
@@ -267,6 +296,28 @@ func (r *run) addTarget(req MemberRequest) (string, error) {
 		return "", refusedf("seat %d of %s is not a member handle", req.Seat, p)
 	}
 	return h.String(), nil
+}
+
+// nextFree is the lowest numbered handle under p that the roster keeps for no handle (known), in
+// any state, and whose seat part avoid does not name (SPEC-seat-add S20, S21).
+func nextFree(p proto.Prefix, known func(string) bool, avoid []string) (proto.Handle, error) {
+	if len(avoid) > MaxAvoid {
+		return proto.Handle{}, refusedf("avoid names %d seats, over %d", len(avoid), MaxAvoid)
+	}
+	for _, seat := range avoid {
+		if _, ok := p.Named(seat); !ok {
+			return proto.Handle{}, refusedf("avoid %q is not a seat part", seat)
+		}
+	}
+	for n := 1; ; n++ {
+		h, ok := p.Numbered(n)
+		if !ok {
+			return proto.Handle{}, refusedf("there is no free seat under %s", p)
+		}
+		if !h.IsProbe() && !known(h.String()) && !slices.Contains(avoid, h.Seat) {
+			return h, nil
+		}
+	}
 }
 
 func issues(op string) bool {
@@ -302,9 +353,9 @@ func (r *run) refuseState(req MemberRequest, h string) error {
 	case req.Op == OpMemberAdd:
 		return nil
 	case !known:
-		return refusedf("%s is not a member of the team", h)
+		return stateRefused(req.Op, h, "", h+" is not a member of the team")
 	case !slices.Contains(fromStates[req.Op], m.State):
-		return refusedf("member %s is %s; %s takes a member that is %s", h, m.State, req.Op, strings.Join(fromStates[req.Op], " or "))
+		return stateRefused(req.Op, h, m.State, fmt.Sprintf("member %s is %s; %s takes a member that is %s", h, m.State, req.Op, strings.Join(fromStates[req.Op], " or ")))
 	case req.Op == OpMemberRetire && coordinator:
 		return refusedf("member %s is the coordinator: change the declaration and run team apply first", h)
 	case req.Op == OpMemberSet && !req.HumanText && coordinator:
@@ -314,16 +365,47 @@ func (r *run) refuseState(req MemberRequest, h string) error {
 }
 
 func refusedAdd(h, state string) error {
+	why := "member " + h + " is " + state + " by an add that did not finish"
 	switch state {
 	case MemberEnrolled:
-		return refusedf("member %s is enrolled: the seat number is taken, perhaps just now by another checkout of the same repository; choose again (member reissue only for a bundle this checkout lost)", h)
+		why = "member " + h + " is enrolled: the seat number is taken, perhaps just now by another checkout of the same repository; choose again (member reissue only for a bundle this checkout lost)"
 	case MemberParked, MemberLost:
-		return refusedf("member %s is %s: bring it back with member return", h, state)
+		why = "member " + h + " is " + state + ": bring it back with member return"
 	case MemberRetired:
-		return refusedf("member %s is retired and can never return", h)
+		why = "member " + h + " is retired and can never return"
 	}
-	return refusedf("member %s is %s by an add that did not finish", h, state)
+	return stateRefused(OpMemberAdd, h, state, why)
 }
+
+// StateRefusal is an MO3 refusal of a verb by the roster state of its handle (State "" when the
+// handle is no member), so a caller that recovers (an adder choosing again, a reissue offered)
+// branches on Op, Handle and State and never on the words, which are Why (SPEC-seat-add S23).
+type StateRefusal struct {
+	Op, Handle, State string
+}
+
+// Error is the refusal's words, which stateRefused carries beside it.
+func (e *StateRefusal) Error() string {
+	state := e.State
+	if state == "" {
+		state = "no member"
+	}
+	return e.Op + " refused: " + e.Handle + " is " + state
+}
+
+// stateRefused is the refusal (70) whose message is why and whose cause is the StateRefusal.
+func stateRefused(op, h, state, why string) error {
+	return refused(StepFiles, &stateWords{why: why, cause: &StateRefusal{Op: op, Handle: h, State: state}})
+}
+
+// stateWords keeps MO3's words as the message while errors.AsType finds the StateRefusal.
+type stateWords struct {
+	why   string
+	cause *StateRefusal
+}
+
+func (e *stateWords) Error() string { return e.why }
+func (e *stateWords) Unwrap() error { return e.cause }
 
 // start makes the operation's first write, its pending record with it (MO1), and runs it.
 func (r *run) start(ctx context.Context, req MemberRequest, h string) error {

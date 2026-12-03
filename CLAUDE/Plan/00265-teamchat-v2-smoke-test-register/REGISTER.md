@@ -2292,9 +2292,12 @@ before the move to v2. Filled in as causes are found.
   - Or `cc` offers to fetch the seat from the machine that serves the team, in words, with no
     number, asking for the owner's password once.
   - To design with R90 (PLAN Task 4.2).
-- **Severity:** high. **Issue:** TBF. **State:** open; the add half is owned by Plan 00269 (Task
-  2.6: `cc` offers to fetch the seat from the serving machine, in words; not started). The v1
-  carry-over half has no owner.
+  - The add half is Plan 00269: a team the laptop's host_vars declare `served_by` is taken as a
+    teamchat team, and `cc` with no seat of it asks "Fetch a seat" in words, then issues on the
+    serving host over the owner's ssh (one fixed command under a NOPASSWD rule there, no password
+    asked) and places it here. The carry-over half stays open here.
+- **Severity:** high. **Issue:** TBF. **State:** open; the add half is built by Plan 00269 (Task
+  2.6), and the v1 carry-over half has no owner.
 
 ## R92: the team chooser offers teamchat teams whose bus does not answer
 

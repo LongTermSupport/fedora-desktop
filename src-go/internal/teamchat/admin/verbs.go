@@ -86,10 +86,12 @@ const (
 // maxTeamFile caps the `team.json` root reads.
 const maxTeamFile = 64 << 10
 
-// ChildError is a failure the child answered; its class decides the exit code (CC6).
+// ChildError is a failure the child answered; its class decides the exit code (CC6). A
+// ClassState failure names the handle and its state.
 type ChildError struct {
-	Class   ErrorClass
-	Message string
+	Class         ErrorClass
+	Message       string
+	Handle, State string
 }
 
 func (e *ChildError) Error() string { return e.Message }
@@ -122,6 +124,7 @@ func rootRuns() map[string]func(context.Context, Env, []string) term.ExitCode {
 		"human password": humanVerb(apply.OpHumanPassword), "human logout": humanVerb(apply.OpHumanLogout),
 		"human devices":   humanVerb(apply.OpHumanDevices),
 		verbMigrateExport: migrateExport, verbMigrateExportVerify: migrateExportVerify,
+		"member serve": memberServe, "member list": memberList,
 	}
 	for _, op := range []string{apply.OpMemberAdd, apply.OpMemberReturn, apply.OpMemberReissue, apply.OpMemberPark, apply.OpMemberRetire, apply.OpMemberSet} {
 		runs["member "+strings.TrimPrefix(op, "member.")] = memberVerb(op)
@@ -257,7 +260,11 @@ func awaitEnter(ctx context.Context, e Env) error {
 
 func memberArgs(op string, args []string) (paths.TeamID, []proto.Member, error) {
 	names := memberFlags[op]
-	flags, err := parseFlags(args, append([]string{flagTeam}, names...))
+	values := append([]string{flagTeam}, names...)
+	if op == apply.OpMemberAdd {
+		values = append(values, keyAvoid)
+	}
+	flags, err := parseFlags(args, values)
 	if err != nil {
 		return paths.TeamID{}, nil, err
 	}
@@ -277,7 +284,34 @@ func memberArgs(op string, args []string) (paths.TeamID, []proto.Member, error) 
 		}
 		members = append(members, proto.M(strings.ReplaceAll(name, "-", "_"), arg))
 	}
+	if v, given := flags[keyAvoid]; given {
+		if flags[keySeat] != seatNext {
+			return paths.TeamID{}, nil, usagef("--avoid goes with --seat %s only", seatNext)
+		}
+		avoid, err := avoidFlag(v)
+		if err != nil {
+			return paths.TeamID{}, nil, err
+		}
+		members = append(members, proto.M(keyAvoid, avoid))
+	}
 	return team, members, nil
+}
+
+// avoidFlag is --avoid's comma-separated seat parts as the child's array (SPEC-seat-add S20).
+func avoidFlag(v string) (proto.Value, error) {
+	var items []proto.Value
+	var seen []string
+	for part := range strings.SplitSeq(v, ",") {
+		if !proto.ValidSeat(part) || slices.Contains(seen, part) {
+			return proto.Value{}, usagef("--avoid is distinct seat parts joined by commas, not %q", v)
+		}
+		seen = append(seen, part)
+		items = append(items, proto.Str(part))
+	}
+	if len(items) > apply.MaxAvoid {
+		return proto.Value{}, usagef("--avoid names at most %d seats", apply.MaxAvoid)
+	}
+	return proto.Arr(items...), nil
 }
 
 func teamFlag(flags map[string]string) (paths.TeamID, error) {
@@ -292,14 +326,17 @@ func teamFlag(flags map[string]string) (paths.TeamID, error) {
 	return team, nil
 }
 
-// flagArg is a flag's value as the child's arg: --seat a number from 1,
+// flagArg is a flag's value as the child's arg: --seat a number from 1 or next,
 // --human-text true or false, --credential password or token.
 func flagArg(name, v string) (proto.Value, error) {
 	switch name {
 	case keySeat:
+		if v == seatNext {
+			return proto.Str(v), nil
+		}
 		n, err := strconv.Atoi(v)
 		if err != nil || !paths.ValidLXCSeat(n) || strconv.Itoa(n) != v {
-			return proto.Value{}, usagef("--seat is a number from 1 to %d", paths.MaxLXCSeat)
+			return proto.Value{}, usagef("--seat is a number from 1 to %d, or %s", paths.MaxLXCSeat, seatNext)
 		}
 		return proto.Int(int64(n)), nil
 	case flagHumanText:
@@ -379,6 +416,9 @@ func memberWork(ctx context.Context, sys *System, op string, team paths.TeamID, 
 	if len(a.Notes) > 0 {
 		members = append(members, proto.M("notes", lineArray(a.Notes)))
 	}
+	if a.Error != nil {
+		members = append(members, errorMember(a.Error))
+	}
 	if a.Credential != nil {
 		b, berr := sys.Bundles.Bundle(ctx, decl, a.Handle, a.MainRoom, *a.Credential, reach)
 		if berr != nil {
@@ -447,6 +487,9 @@ func answeredHandle(req apply.MemberRequest, handle string) bool {
 			return false
 		}
 		n, numbered := h.SeatNumber()
+		if req.Next {
+			return numbered && !slices.Contains(req.Avoid, h.Seat)
+		}
 		return numbered && n == req.Seat
 	}
 	return handle == req.Handle
@@ -476,9 +519,20 @@ func ask(ctx context.Context, sys *System, op string, team paths.TeamID, args pr
 		return nil, fmt.Errorf("the %s child: %w", paths.CtlUser, err)
 	}
 	if !a.OK {
-		return &a, &ChildError{Class: a.Error.Class, Message: a.Error.Message}
+		return &a, &ChildError{Class: a.Error.Class, Message: a.Error.Message, Handle: a.Error.Handle, State: a.Error.State}
 	}
 	return &a, nil
+}
+
+// errorMember is a failed answer's error object in root's document: the class, and for
+// ClassState the handle and its state, never the message, which goes to stderr (SPEC-seat-add
+// S24).
+func errorMember(e *AnswerError) proto.Member {
+	members := []proto.Member{proto.M("class", proto.Str(string(e.Class)))}
+	if e.Class == ClassState {
+		members = append(members, proto.M(keyHandle, proto.Str(e.Handle)), proto.M("state", proto.Str(e.State)))
+	}
+	return proto.M("error", proto.Obj(members...))
 }
 
 // printChanged prints the play's CHANGED lines, those before a failure included, then the

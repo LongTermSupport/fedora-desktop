@@ -155,7 +155,7 @@ func buildTable() []verb {
 		}
 	}
 	group(ClassRoot, "team", "apply", "approve", "remove", "rotate-ca", "seal", "export", "import", "carry-check", "traffic")
-	group(ClassRoot, "member", "add", "return", "park", "retire", "reissue", "set")
+	group(ClassRoot, "member", "add", "return", "park", "retire", "reissue", "set", "serve", "list")
 	group(ClassRoot, "role", "apply")
 	group(ClassRoot, "human", "password", "devices", "logout", "lock", "unlock")
 	group(ClassRoot, "redact")

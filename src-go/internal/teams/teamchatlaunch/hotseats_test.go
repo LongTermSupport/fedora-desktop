@@ -265,11 +265,11 @@ func TestChooseWithNoSeatIsTheLowestFreePoolSeat(t *testing.T) {
 func (w *hotWorld) removedBeta() {
 	w.launch.Life = system.Life{
 		Status: w.launch.Status,
-		Declared: func(team paths.TeamID) (system.Declared, error) {
+		Declared: func(team paths.TeamID) (system.Entry, error) {
 			if team.String() == "beta" {
-				return system.DeclaredAbsent, nil
+				return system.Entry{Declared: system.DeclaredAbsent}, nil
 			}
-			return system.NotDeclared, nil
+			return system.Entry{}, nil
 		},
 		HostVars: "host_vars/localhost.yml",
 	}.Check
@@ -307,7 +307,7 @@ func TestChooseOffersATeamServedElsewhere(t *testing.T) {
 	w := newHotWorld(t)
 	w.launch.Life = system.Life{
 		Status:   w.launch.Status,
-		Declared: func(paths.TeamID) (system.Declared, error) { return system.NotDeclared, nil },
+		Declared: func(paths.TeamID) (system.Entry, error) { return system.Entry{}, nil },
 	}.Check
 	if seatPart, _, err := w.seats.Choose("beta", ""); err != nil || seatPart != "1" {
 		t.Fatalf("a team served elsewhere: %q %v", seatPart, err)

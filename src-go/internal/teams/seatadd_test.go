@@ -2,6 +2,8 @@ package teams
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,8 +12,10 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatadd"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -20,9 +24,22 @@ import (
 func TestDispatchSeatsAdd(t *testing.T) {
 	h := newHarness(t)
 	c := h.app.SeatAdd
-	if c == nil || c.Getwd == nil || c.Adder == nil || c.Adder.Status == nil || c.Adder.Origin == nil ||
-		c.Adder.Site == nil || c.Adder.Issuer == nil || c.Adder.Place == nil {
+	if c == nil || c.Getwd == nil || c.Adder == nil || c.Adder.Where == nil || c.Adder.Origin == nil ||
+		c.Adder.Site == nil || c.Adder.Issuer == nil || c.Adder.SSH == nil || c.Adder.HostVars == "" || c.Adder.Place == nil ||
+		c.Adder.Interactive == nil || c.Adder.Pick == nil {
 		t.Fatalf("seats add is not wired: %+v", c)
+	}
+	// Plan 00269 S38: a team declared served_by is a teamchat launch; alpha has no teamchat entry.
+	h.WriteHostVars(t, teamtest.HostVarsAlpha)
+	if h.app.System.Served == nil {
+		t.Fatal("the launch's served_by reader is not wired")
+	}
+	alpha, err := paths.ParseTeamID("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if served, servedErr := h.app.System.Served(alpha); servedErr != nil || served {
+		t.Errorf("alpha, no teamchat entry: served %v, %v", served, servedErr)
 	}
 	// Register R5: a launch with no free seat adds one through the same adder.
 	if h.app.Chooser.Teamchat == nil || h.app.Chooser.Teamchat.NewSeat == nil {
@@ -36,13 +53,27 @@ func TestDispatchSeatsAdd(t *testing.T) {
 	}
 }
 
-// fakeIssuer records the seat it is asked to issue and answers a document the fake placement
-// reads back.
+// fakeIssuer records the seat it is asked to issue and answers a document naming seat 1 of the
+// prefix asked, which the fake placement reads back.
 type fakeIssuer struct{ asked []seatadd.Issue }
 
 func (f *fakeIssuer) Issue(_ context.Context, is seatadd.Issue) ([]byte, error) {
 	f.asked = append(f.asked, is)
-	return []byte(is.Handle.String()), nil
+	h, ok := is.Prefix.Numbered(1)
+	if !ok {
+		return nil, errors.New("no seat 1 under " + is.Prefix.String())
+	}
+	return json.Marshal(map[string]string{"handle": h.String()})
+}
+
+// Reissue is never reached here: the list names no seat to recover.
+func (f *fakeIssuer) Reissue(context.Context, paths.TeamID, proto.Handle) ([]byte, error) {
+	return nil, errors.New("no seat was offered to recover")
+}
+
+// List answers no seat under the prefix asked, so nothing is lost.
+func (f *fakeIssuer) List(_ context.Context, team paths.TeamID, pre proto.Prefix) ([]byte, error) {
+	return json.Marshal(map[string]any{"v": 1, "team": team.String(), "prefix": pre.String(), "members": []any{}})
 }
 
 // Register R5, through the App: a bare `choose-teams --type=podman <team>` on a teamchat team
@@ -73,7 +104,8 @@ func TestChooseTeamsAddsASeatThroughTheRealAdder(t *testing.T) {
 	issuer := &fakeIssuer{}
 	var origins []string
 	var placed []string
-	adder.Status, adder.Issuer = v2, issuer
+	adder.Where = func(paths.TeamID) (system.Where, error) { return system.Where{Here: true}, nil }
+	adder.Issuer = issuer
 	adder.Origin = func(_ context.Context, dir string) (string, error) {
 		origins = append(origins, dir)
 		return "git@github.com:example-org/proj.git", nil
@@ -84,8 +116,12 @@ func TestChooseTeamsAddsASeatThroughTheRealAdder(t *testing.T) {
 		if readErr != nil {
 			return placeissued.Placed{}, readErr
 		}
-		placed = append(placed, string(data))
-		name, parseErr := paths.ParseSeatName(string(data))
+		var answer struct{ Handle string }
+		if err := json.Unmarshal(data, &answer); err != nil {
+			return placeissued.Placed{}, err
+		}
+		placed = append(placed, answer.Handle)
+		name, parseErr := paths.ParseSeatName(answer.Handle)
 		return placeissued.Placed{Seat: name}, parseErr
 	}
 
@@ -98,10 +134,10 @@ func TestChooseTeamsAddsASeatThroughTheRealAdder(t *testing.T) {
 	if len(origins) != 1 || filepath.Clean(origins[0]) != filepath.Clean(wd) {
 		t.Fatalf("the checkout asked of git: %v, want the working directory %s", origins, wd)
 	}
-	if len(issuer.asked) != 1 || issuer.asked[0].Handle.String() != "proj.1+local.podman" || len(placed) != 1 {
+	if len(issuer.asked) != 1 || issuer.asked[0].Prefix.String() != "proj+local.podman" || placed[0] != "proj.1+local.podman" || len(placed) != 1 {
 		t.Fatalf("issued %+v, placed %v", issuer.asked, placed)
 	}
-	for _, note := range []string{"Seat 1 of team " + team + " for this checkout: proj.1+local.podman", "Seat 1@" + team + " is in this checkout's pool", "This ccy launch takes seat 1@" + team + "."} {
+	for _, note := range []string{"Issuing a new seat of team " + team + " on this machine", "Seat 1@" + team + " is in this checkout's pool", "This ccy launch takes seat 1@" + team + "."} {
 		if !strings.Contains(h.ErrOut.String(), note) {
 			t.Errorf("stderr lacks %q: %s", note, h.ErrOut.String())
 		}

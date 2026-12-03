@@ -310,15 +310,23 @@ const (
 	ClassRefused ErrorClass = "refused"
 	// ClassRetired is the refusal of an add or a return whose account is deactivated, the
 	// handle now retired (SPEC-n2d MO4); lxc apply tells it from every other refusal.
-	ClassRetired     ErrorClass = "retired"
+	ClassRetired ErrorClass = "retired"
+	// ClassState is a refusal by the roster state of the verb's handle (apply.StateRefusal), its
+	// handle and state carried beside the message, so a caller recovers by them and never by the
+	// words (SPEC-seat-add S24).
+	ClassState       ErrorClass = "state"
 	ClassUnreachable ErrorClass = "unreachable"
 	ClassConfig      ErrorClass = "config"
 )
 
 var classExit = map[ErrorClass]term.ExitCode{
-	ClassFailed: term.ExitFailure, ClassRefused: ExitRefused, ClassRetired: ExitRefused, ClassUnreachable: ExitUnreachable,
-	ClassConfig: ExitConfig,
+	ClassFailed: term.ExitFailure, ClassRefused: ExitRefused, ClassRetired: ExitRefused, ClassState: ExitRefused,
+	ClassUnreachable: ExitUnreachable, ClassConfig: ExitConfig,
 }
+
+// refusedStates are the states a ClassState error may name: the roster's, and "" for a handle
+// that is no member.
+var refusedStates = []string{apply.MemberEnrolled, apply.MemberParked, apply.MemberLost, apply.MemberRetired, apply.MemberClaimed, ""}
 
 // Answer is the child's one answer (CC5, CV2, CO1-CO3, BU1): what changed, and for a member
 // verb its handle, the credential the caller asked for with the team's main room, and notes for
@@ -345,10 +353,13 @@ type Answer struct {
 	Error   *AnswerError
 }
 
-// AnswerError is a failed answer's class and one-line message.
+// AnswerError is a failed answer's class and one-line message, and for ClassState the handle and
+// its state (none for any other class).
 type AnswerError struct {
 	Class   ErrorClass
 	Message string
+	Handle  string
+	State   string
 }
 
 // ExitCode is root's exit code for the answer; the child's own exit code is never used (CC6).
@@ -393,6 +404,24 @@ func (a Answer) validateFailure() error {
 	}
 	if !validLine(a.Error.Message) {
 		return errors.New("the error message is not one line")
+	}
+	return a.Error.validateState()
+}
+
+// validateState holds a ClassState error to a member handle and a refused state, and every other
+// class to neither.
+func (e *AnswerError) validateState() error {
+	if e.Class != ClassState {
+		if e.Handle != "" || e.State != "" {
+			return errors.New("only a state error carries a handle or a state")
+		}
+		return nil
+	}
+	if !validHandle(e.Handle) {
+		return errors.New("the state error's handle is not a member handle")
+	}
+	if !slices.Contains(refusedStates, e.State) {
+		return fmt.Errorf("the state error's state %s is not a member state", strconv.Quote(e.State))
 	}
 	return nil
 }
@@ -440,8 +469,11 @@ func EncodeAnswer(a Answer) ([]byte, error) {
 		members = append(members, proto.M("changed", lineArray(a.Changed)))
 	}
 	if !a.OK {
-		errValue := proto.Obj(proto.M("class", proto.Str(string(a.Error.Class))), proto.M("message", proto.Str(a.Error.Message)))
-		return proto.Obj(append(members, proto.M("error", errValue))...).Compact(), nil
+		errMembers := []proto.Member{proto.M("class", proto.Str(string(a.Error.Class))), proto.M("message", proto.Str(a.Error.Message))}
+		if a.Error.Class == ClassState {
+			errMembers = append(errMembers, proto.M(keyHandle, proto.Str(a.Error.Handle)), proto.M("state", proto.Str(a.Error.State)))
+		}
+		return proto.Obj(append(members, proto.M("error", proto.Obj(errMembers...)))...).Compact(), nil
 	}
 	if a.Handle != "" {
 		members = append(members, proto.M("handle", proto.Str(a.Handle)))
@@ -553,14 +585,11 @@ func decodeFailed(v proto.Value) (Answer, error) {
 	if err = checkMajor(obj["v"]); err != nil {
 		return Answer{}, err
 	}
-	e, err := exactKeys(obj["error"], "class", "message")
+	ae, err := decodeError(obj["error"])
 	if err != nil {
 		return Answer{}, fmt.Errorf("error: %w", err)
 	}
-	if e["class"].Kind() != proto.KindString || e["message"].Kind() != proto.KindString {
-		return Answer{}, errors.New("error class and message are not strings")
-	}
-	a := Answer{Error: &AnswerError{Class: ErrorClass(e["class"].Str()), Message: e["message"].Str()}}
+	a := Answer{Error: ae}
 	if lines, given := obj["changed"]; given {
 		if a.Changed, err = stringList(lines, "changed"); err != nil {
 			return Answer{}, err
@@ -570,6 +599,31 @@ func decodeFailed(v proto.Value) (Answer, error) {
 		}
 	}
 	return a, a.validate()
+}
+
+// decodeError is a failed answer's error object: exactly class and message, and for class state
+// exactly handle and state beside them, each a string (CC6 as SPEC-seat-add S24 amends it).
+func decodeError(v proto.Value) (*AnswerError, error) {
+	want := []string{"class", "message"}
+	if v.Kind() == proto.KindObject {
+		if c, ok := v.Get("class"); ok && c.Kind() == proto.KindString && ErrorClass(c.Str()) == ClassState {
+			want = append(want, keyHandle, "state")
+		}
+	}
+	e, err := exactKeys(v, want...)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range want {
+		if e[k].Kind() != proto.KindString {
+			return nil, fmt.Errorf("%s is not a string", k)
+		}
+	}
+	ae := &AnswerError{Class: ErrorClass(e["class"].Str()), Message: e["message"].Str()}
+	if ae.Class == ClassState {
+		ae.Handle, ae.State = e[keyHandle].Str(), e["state"].Str()
+	}
+	return ae, nil
 }
 
 func checkMajor(v proto.Value) error {

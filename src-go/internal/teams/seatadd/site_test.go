@@ -47,15 +47,23 @@ func TestHostVarsTeams(t *testing.T) {
 	text := "teamchat_address: 192.0.2.10\nteamchat_teams:\n" +
 		"  - {team: gone, state: absent, purge: true}\n" +
 		"  - {team: live, state: present, port: 8448, description: The live team., networks: [192.0.2.0/24], humans: [ann], coordinator: repo.1+desk.podman, " +
-		"trust: {kind: github, org: example-org, repos: [{repo: example-org/thing, branches: [main]}]}}\n"
+		"trust: {kind: github, org: example-org, repos: [{repo: example-org/thing, branches: [main]}]}}\n" +
+		"  - {team: far, state: present, served_by: serving-host}\n" +
+		"  - {team: farewell, state: absent, served_by: serving-host}\n"
 	read := HostVarsTeams(hostVars(t, text))
-	for team, want := range map[string]system.Declared{"gone": system.DeclaredAbsent, "live": system.DeclaredPresent, "other": system.NotDeclared} {
+	for team, want := range map[string]system.Entry{
+		"gone":     {Declared: system.DeclaredAbsent},
+		"live":     {Declared: system.DeclaredPresent},
+		"other":    {Declared: system.NotDeclared},
+		"far":      {Declared: system.DeclaredServed, Route: "serving-host"},
+		"farewell": {Declared: system.DeclaredAbsent},
+	} {
 		got, err := read(mustTeam(t, team))
 		if err != nil || got != want {
 			t.Errorf("%s: %v %v, want %v", team, got, err, want)
 		}
 	}
-	if got, err := HostVarsTeams(hostVars(t, "other: 1\n"))(mustTeam(t, "gone")); err != nil || got != system.NotDeclared {
+	if got, err := HostVarsTeams(hostVars(t, "other: 1\n"))(mustTeam(t, "gone")); err != nil || got != (system.Entry{}) {
 		t.Errorf("no teamchat_teams: %v %v", got, err)
 	}
 	if _, err := HostVarsTeams(filepath.Join(t.TempDir(), "none.yml"))(mustTeam(t, "gone")); err == nil {

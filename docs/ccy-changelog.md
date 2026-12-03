@@ -19,7 +19,7 @@ Two version numbers move independently — see
 
 ## 3.124.350 — container 2.84.350
 
-- F44 merged into the v2-smoke landing. The copy of Plan 00267 Phases 2-4 that F44 carried
+- F44 merged into the v2-smoke landing, with Plan 00269's seat add (3.124.275 to 3.124.310 below). The copy of Plan 00267 Phases 2-4 that F44 carried
   (3.124.290 to 3.124.296 below) is superseded by the v2-smoke implementation of Plan 00267,
   which is the teamchat in this launcher and image; the entries below are kept as history.
 
@@ -39,6 +39,21 @@ Two version numbers move independently — see
   network, Claude Code version and token-usage ones. A new team's Lightning settings start with
   Enter inserting a newline and the spaces rail hidden; a team that takes another team's look
   takes that team's values for both.
+
+## 3.124.310 — container 2.84.310
+
+- The landing of 3.124.280 (Plan 00269) with 3.124.266 and 3.124.296 (F44); no change of its own. The
+  image carries both sides' changes, so it is rebuilt.
+
+## 3.124.280 — container 2.84.280
+
+- The landing of 3.124.275 (Plan 00269) and 3.124.263 (F44) together; no change of its own. The
+  image carries both sides' changes, so it is rebuilt.
+
+## 3.124.275 — container 2.84.275
+
+- The landing of 3.124.201 (Plan 00269) and 3.124.260 (F44) together; no change of its own. The
+  image carries both sides' changes, so it is rebuilt.
 
 ## 3.124.296 — container 2.84.296
 
@@ -151,6 +166,21 @@ Two version numbers move independently — see
   tidy-up checklist (Plan 00283). The image is rebuilt once so every seat's teamchat accepts them.
   The coordinator sends them with `teamchat ping wind-down --to ...`; the team-wide command that
   also compacts each machine's seats comes with later changes.
+
+## 3.124.201 — container 2.84.102
+
+- A `ccy --teams <team>` or `cc --teams <team>` launch naming a team declared `served_by` takes it
+  as a teamchat team (Plan 00269). With no seat of it in the checkout, the launch asks "Fetch a
+  seat" or "Cancel" before fetching one from the serving host; with no terminal it refuses (78)
+  naming `ccy-teams seats add <team>`. It no longer opens the New agent team wizard for such a
+  team. `ccy-teams seats add` issues over the route itself.
+
+## 3.124.200 — container 2.84.102
+
+- A `teamchat_teams` entry may declare a team served on another machine: `served_by`, an ssh
+  host alias, beside `team` and `state` only (Plan 00269). ccy-teams' team lifecycle reads it as
+  a team whose seats can be taken there; the teamchat play installs nothing for it; the
+  private-name guard pins the alias. The number leaves room for the lines in flight.
 
 ## 3.124.263 — container 2.84.260
 

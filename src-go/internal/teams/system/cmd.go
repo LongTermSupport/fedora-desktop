@@ -29,6 +29,8 @@ type Cmd struct {
 	Stderr   io.Writer
 	Declared func(context.Context) ([]string, error)
 	Status   func(paths.TeamID) (status.Record, bool, error)
+	// Served is whether the host_vars declare a team served_by another machine (Sources.Served).
+	Served func(paths.TeamID) (bool, error)
 	// Sessions are the session records a seat's holder is judged by (PoolState).
 	Sessions seat.Sessions
 	// Life is nil for a team whose pool seats can be taken here, else why not (Life.Check,
@@ -71,7 +73,7 @@ func (c *Cmd) Lines(ctx context.Context, teams []string) ([]Line, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Resolve(ctx, teams, Sources{Status: c.Status, PoolHolds: PoolHolds(store, key), Declared: c.Declared})
+	return Resolve(ctx, teams, Sources{Status: c.Status, PoolHolds: PoolHolds(store, key), Declared: c.Declared, Served: c.Served})
 }
 
 // Live is whether team is live on teamchat for the working directory's checkout (choose-teams).

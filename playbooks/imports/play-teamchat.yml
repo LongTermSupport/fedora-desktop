@@ -49,7 +49,10 @@
 # Inputs (inventory variables of the target; the names are paths.HostVar*):
 #   teamchat_owner_group     required: the group that may read the status records. Made if absent.
 #   teamchat_teams           optional list, DESIGN-v2-C-host.md 3.8; teamchat_only_teams scopes
-#                            step 5 to the teams it names, each of which must be declared.
+#                            step 5 to the teams it names, each of which must be declared. An
+#                            entry with served_by (team, state and the ssh host alias only, Plan
+#                            00269 D2) is a team served on another machine: this play installs
+#                            and removes nothing for it; ccy-teams reads it to reach that machine.
 #   teamchat_approve_teams   optional list of team ids whose declared security fields the OPERATOR
 #                            approves in this run. This is the owner's gate (DC18) done by IaC: a
 #                            listed team is approved exactly as declared, so the review of the
@@ -120,7 +123,9 @@
     tc_selinux_cil: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/teamchat/teamchat.cil') }}"
     tc_arch: "{{ ansible_facts['architecture'] }}"
     tc_version: "{{ tc_pin.tuwunel_version | regex_replace('^v', '') }}"
-    tc_teams: "{{ teamchat_teams | default([]) }}"
+    tc_declared_teams: "{{ teamchat_teams | default([]) }}"
+    # The teams this machine installs or removes: an entry with served_by is served elsewhere.
+    tc_teams: "{{ tc_declared_teams | rejectattr('served_by', 'defined') | list }}"
     tc_present: "{{ tc_teams | rejectattr('state', 'defined') | list + tc_teams | selectattr('state', 'defined') | selectattr('state', 'eq', 'present') | list }}"
     tc_absent: "{{ tc_teams | selectattr('state', 'defined') | selectattr('state', 'eq', 'absent') | list }}"
     tc_scoped_present: "{{ tc_present if teamchat_only_teams is not defined else tc_present | selectattr('team', 'in', teamchat_only_teams) | list }}"
@@ -164,10 +169,10 @@
           - tc_carry_max_archive_bytes | int <= 9223372036854775807
           - tc_pin.tuwunel_version is match('^v[0-9]+[.][0-9]+[.][0-9]+$')
           - tc_pin['tuwunel_sha256_' ~ tc_arch] is match('^[0-9a-f]{64}$')
-          - tc_teams is sequence and tc_teams is not string
-          - tc_teams | reject('mapping') | list | length == 0
-          - tc_teams | rejectattr('team', 'defined') | list | length == 0
-          - tc_teams | map(attribute='team') | unique | list | length == tc_teams | length
+          - tc_declared_teams is sequence and tc_declared_teams is not string
+          - tc_declared_teams | reject('mapping') | list | length == 0
+          - tc_declared_teams | rejectattr('team', 'defined') | list | length == 0
+          - tc_declared_teams | map(attribute='team') | unique | list | length == tc_declared_teams | length
           - teamchat_only_teams is not defined or (teamchat_only_teams is sequence and teamchat_only_teams is not string)
           - teamchat_approve_teams is not defined or (teamchat_approve_teams is sequence and teamchat_approve_teams is not string)
           - teamchat_address | default('') == ''
@@ -219,7 +224,8 @@
         fail_msg: >-
           play-teamchat.yml refused its team lists.
           {% if tc_unknown_scoped %}teamchat_only_teams names {{ tc_unknown_scoped | join(', ') }},
-          which teamchat_teams does not declare. {% endif %}
+          which teamchat_teams does not declare as a team this machine serves (an entry with
+          served_by is served elsewhere). {% endif %}
           {% if tc_unapplied_approvals %}teamchat_approve_teams names
           {{ tc_unapplied_approvals | join(', ') }}, which this run does not apply: each approved
           team must be declared present{{ ' and named in teamchat_only_teams' if teamchat_only_teams is defined else '' }}. {% endif %}

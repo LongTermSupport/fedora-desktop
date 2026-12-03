@@ -203,6 +203,115 @@ func TestAnAddNamesItsSeat(t *testing.T) {
 	}
 }
 
+// next is an add whose seat the serving side chooses (SPEC-seat-add S20), avoiding the seat
+// parts avoid names.
+func next(avoid ...string) MemberRequest {
+	return MemberRequest{Op: OpMemberAdd, Prefix: prefix, Next: true, Avoid: avoid, Kind: "podman", HumanText: true, Credential: credPassword}
+}
+
+// SPEC-seat-add S20 (Plan 00269 Task 2.1): `--seat next` takes the lowest number under the
+// prefix that the roster keeps for no handle, in any state, and that avoid does not name; the
+// handle chosen is answered, claimed and issued like a named seat's.
+func TestAnAddOfTheNextSeatChoosesTheLowestFree(t *testing.T) {
+	w := newWorld(t)
+	team := w.team(t)
+	w.member(t, team, add(1, credPassword))
+	w.member(t, team, MemberRequest{Op: OpMemberAdd, Prefix: "other+desk.podman", Seat: 3, Kind: "podman", HumanText: true, Credential: credPassword})
+	for handle, state := range map[string]string{"myrepo.2+desk.podman": MemberRetired, "myrepo.4+desk.podman": MemberLost} {
+		m := enrolled()
+		m.State = state
+		w.addMember(t, handle, m)
+	}
+	res := w.member(t, team, next())
+	if res.Handle != third || res.Credential == nil || !w.signsIn(t, third, res.Credential.Secret) {
+		t.Fatalf("next with nothing avoided: %+v, want %s issued", res, third)
+	}
+	res = w.member(t, team, next("5", "6"))
+	if res.Handle != "myrepo.7+desk.podman" {
+		t.Fatalf("next avoiding 5 and 6 answered %q, want seat 7", res.Handle)
+	}
+	if m := w.file(t).roster.Members["myrepo.7+desk.podman"]; m.State != MemberEnrolled {
+		t.Fatalf("seat 7 is %+v, want enrolled", m)
+	}
+}
+
+// SPEC-seat-add S20, S21: next refuses a named seat beside it, an avoid without it, an avoid
+// that is no seat part or over 64 of them, and a prefix with no free number, each before any write.
+func TestAnAddOfTheNextSeatRefuses(t *testing.T) {
+	w := newWorld(t)
+	team := w.team(t)
+	many := make([]string, 65)
+	for i := range many {
+		many[i] = strconv.Itoa(i + 1)
+	}
+	named := next()
+	named.Seat = 3
+	avoidNamed := add(3, credPassword)
+	avoidNamed.Avoid = []string{"1"}
+	mark, seq := w.mark(), w.file(t).roster.Seq
+	cases := []struct {
+		name string
+		req  MemberRequest
+		text string
+	}{
+		{"next and a seat", named, "next"},
+		{"avoid with a seat", avoidNamed, "avoid"},
+		{"avoid not a seat part", next("a b"), "seat part"},
+		{"avoid over 64", next(many...), "64"},
+	}
+	for _, c := range cases {
+		_, err := RunMember(t.Context(), w.memberDeps(nil), team, c.req)
+		refusedAt(t, c.name, err, StepFiles, c.text)
+	}
+	if len(w.writes(mark)) != 0 || w.file(t).roster.Seq != seq {
+		t.Fatalf("a refusal wrote: %v", w.writes(mark))
+	}
+	_, err := RunMember(t.Context(), w.memberDeps(nil), team, MemberRequest{Op: OpMemberAdd, Prefix: prefix, Next: true, Avoid: many[:64], Kind: "podman", Credential: credPassword})
+	if err != nil {
+		t.Fatalf("64 avoided: %v", err)
+	}
+}
+
+// n2d-D15 as SPEC-seat-add S20 brings next back: a pending add under the prefix whose seat the
+// request does not avoid is the same verb asked again, so a next after a crash finishes that seat
+// and answers its credential instead of leaving it enrolled with no holder. An add pending under
+// another prefix, or on an avoided seat, is another verb's and is rolled forward.
+func TestANextAddFinishesThePendingAddOfItsPrefix(t *testing.T) {
+	w := newWorld(t)
+	team := w.team(t)
+	bad := &crashing{Admin: w.admin, method: "Invite", n: 1}
+	if _, err := RunMember(t.Context(), w.memberDeps(bad), team, next()); !errors.Is(err, errCrash) {
+		t.Fatalf("err = %v, want the crash", err)
+	}
+	res := w.member(t, team, next())
+	if res.Handle != "myrepo.1+desk.podman" || res.Credential == nil || !w.signsIn(t, res.Handle, res.Credential.Secret) {
+		t.Fatalf("the next after a crash: %+v, want seat 1 finished with a working credential", res)
+	}
+	if n := countPrefixed(w.notices(t), "added "); n != 1 {
+		t.Fatalf("notices %v", w.notices(t))
+	}
+
+	bad = &crashing{Admin: w.admin, method: "Invite", n: 1}
+	if _, err := RunMember(t.Context(), w.memberDeps(bad), team, next()); !errors.Is(err, errCrash) {
+		t.Fatalf("err = %v, want the crash", err)
+	}
+	res = w.member(t, team, next("2"))
+	if res.Handle != third {
+		t.Fatalf("a next avoiding the pending seat answered %q, want %s", res.Handle, third)
+	}
+	if m := w.file(t).roster.Members["myrepo.2+desk.podman"]; m.State != MemberEnrolled || m.Needs != "reissue" {
+		t.Fatalf("the avoided pending seat %+v, want rolled forward to enrolled needing a reissue", m)
+	}
+}
+
+// SPEC-seat-add S21: no number free under the prefix is a refusal naming it, not a state refusal.
+func TestNoFreeSeatIsARefusal(t *testing.T) {
+	if _, err := nextFree(proto.Prefix{Repo: "myrepo", Site: "desk", Type: "podman"}, func(string) bool { return true }, nil); err == nil ||
+		!strings.Contains(err.Error(), "no free seat") {
+		t.Fatalf("every number taken: %v, want no free seat", err)
+	}
+}
+
 func refusedAt(t *testing.T, name string, err error, step, text string) {
 	t.Helper()
 	e, ok := errors.AsType[*Error](err)
@@ -247,6 +356,47 @@ func TestMemberRefusals(t *testing.T) {
 	}
 	if len(w.writes(mark)) != 0 || w.file(t).roster.Seq != seq {
 		t.Fatalf("a refusal wrote: %v", w.writes(mark))
+	}
+}
+
+// SPEC-seat-add S23 (Plan 00269 Task 1.2): every MO3 refusal of the handle's roster state is a
+// *StateRefusal naming the op, the handle and its state ("" for no member), so a caller branches
+// on the state and never on the words; the words and the refusal (70) are MO3's as before. A
+// refusal of the request itself (the kind) is not one.
+func TestAStateRefusalIsTyped(t *testing.T) {
+	w := newWorld(t)
+	team := w.team(t)
+	for handle, state := range map[string]string{"myrepo.1+desk.podman": MemberEnrolled, "myrepo.2+desk.podman": MemberParked, "myrepo.4+desk.podman": MemberLost, "myrepo.5+desk.podman": MemberRetired, "myrepo.6+desk.podman": MemberClaimed} {
+		m := enrolled()
+		m.State = state
+		w.addMember(t, handle, m)
+	}
+	cases := []struct {
+		name string
+		req  MemberRequest
+		want StateRefusal
+	}{
+		{"add enrolled", add(1, credPassword), StateRefusal{OpMemberAdd, "myrepo.1+desk.podman", MemberEnrolled}},
+		{"add parked", add(2, credPassword), StateRefusal{OpMemberAdd, "myrepo.2+desk.podman", MemberParked}},
+		{"add lost", add(4, credPassword), StateRefusal{OpMemberAdd, "myrepo.4+desk.podman", MemberLost}},
+		{"add retired", add(5, credPassword), StateRefusal{OpMemberAdd, "myrepo.5+desk.podman", MemberRetired}},
+		{"add claimed", add(6, credPassword), StateRefusal{OpMemberAdd, "myrepo.6+desk.podman", MemberClaimed}},
+		{"return enrolled", on(OpMemberReturn, "myrepo.1+desk.podman"), StateRefusal{OpMemberReturn, "myrepo.1+desk.podman", MemberEnrolled}},
+		{"reissue parked", on(OpMemberReissue, "myrepo.2+desk.podman"), StateRefusal{OpMemberReissue, "myrepo.2+desk.podman", MemberParked}},
+		{"reissue no member", on(OpMemberReissue, third), StateRefusal{OpMemberReissue, third, ""}},
+		{"park parked", on(OpMemberPark, "myrepo.2+desk.podman"), StateRefusal{OpMemberPark, "myrepo.2+desk.podman", MemberParked}},
+	}
+	for _, c := range cases {
+		_, err := RunMember(t.Context(), w.memberDeps(nil), team, c.req)
+		refusedAt(t, c.name, err, StepFiles, c.want.Handle)
+		got, ok := errors.AsType[*StateRefusal](err)
+		if !ok || *got != c.want {
+			t.Errorf("%s: %v (%T), want the state refusal %+v", c.name, err, err, c.want)
+		}
+	}
+	_, err := RunMember(t.Context(), w.memberDeps(nil), team, MemberRequest{Op: OpMemberAdd, Prefix: prefix, Seat: 3, Kind: "lxc", Credential: credPassword})
+	if got, ok := errors.AsType[*StateRefusal](err); ok {
+		t.Errorf("a refused kind is the state refusal %+v", got)
 	}
 }
 
