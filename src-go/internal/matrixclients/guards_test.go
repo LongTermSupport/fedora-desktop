@@ -32,7 +32,7 @@ import (
 
 const (
 	repoRoot        = "../../.."
-	canonicalList   = "helpers/pingbus/matrix_clients.json"
+	pingbusCopy     = "helpers/pingbus/matrix_clients.json"
 	listCopy        = "src-go/internal/matrixclients/clients.json"
 	matrixPlay      = "playbooks/imports/optional/common/play-matrix-clients.yml"
 	denySettings    = "files/var/local/claude-code/cc-teams-settings.json"
@@ -69,19 +69,11 @@ func readRepo(t *testing.T, rel string) []byte {
 
 func repoList(t *testing.T) List {
 	t.Helper()
-	list, err := Parse(readRepo(t, canonicalList))
+	list, err := Parse(listJSON)
 	if err != nil {
-		t.Fatalf("%s: %s: %v; see CLAUDE/QA.md %q", ruleUncovered, canonicalList, err, ruleUncovered)
+		t.Fatalf("%s: %s: %v; see CLAUDE/QA.md %q", ruleUncovered, listCopy, err, ruleUncovered)
 	}
 	return list
-}
-
-// The Go guards read the embedded copy, which is the canonical list byte for byte.
-func TestTheEmbeddedCopyIsTheList(t *testing.T) {
-	if !bytes.Equal(listJSON, readRepo(t, canonicalList)) {
-		t.Fatalf("%s: %s differs from %s; copy the list over it. See CLAUDE/QA.md %q",
-			ruleUncovered, listCopy, canonicalList, ruleUncovered)
-	}
 }
 
 // install is one thing a YAML file installs: a Flatpak app id, a package name, or an app-id
@@ -259,7 +251,7 @@ func TestEveryMatrixClientInstalledIsListed(t *testing.T) {
 	}
 	for _, in := range unlisted(list, installs) {
 		t.Errorf("%s: %s:%d installs %s (%s), a Matrix client %s does not list; add it with its data paths. "+
-			"See CLAUDE/QA.md %q", ruleUnlisted, in.file, in.line, in.id, in.how, canonicalList, ruleUnlisted)
+			"See CLAUDE/QA.md %q", ruleUnlisted, in.file, in.line, in.id, in.how, listCopy, ruleUnlisted)
 	}
 }
 
@@ -432,7 +424,7 @@ func TestNoGuardNamesAClientByHand(t *testing.T) {
 		}
 	}
 	allowed := readClientSpecific(t)
-	for _, f := range []string{canonicalList, listCopy, denySettings, kitLauncher, clientSpecific} {
+	for _, f := range []string{pingbusCopy, listCopy, denySettings, kitLauncher, clientSpecific} {
 		allowed[f] = true
 	}
 	hits, err := namedByHand(os.DirFS(repoRoot), needles, allowed)
@@ -441,6 +433,6 @@ func TestNoGuardNamesAClientByHand(t *testing.T) {
 	}
 	for _, hit := range hits {
 		t.Errorf("%s: %s by hand; read the list (%s) instead, or declare the file in %s if it configures "+
-			"that client itself. See CLAUDE/QA.md %q", ruleNamedByHand, hit, canonicalList, clientSpecific, ruleNamedByHand)
+			"that client itself. See CLAUDE/QA.md %q", ruleNamedByHand, hit, listCopy, clientSpecific, ruleNamedByHand)
 	}
 }

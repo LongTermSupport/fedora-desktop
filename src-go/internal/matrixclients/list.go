@@ -1,9 +1,9 @@
 // Package matrixclients is the one list of the Matrix desktop clients this repository installs,
 // read by every Go guard that keeps an agent away from a human's Matrix session (issue #251).
 //
-// The list is helpers/pingbus/matrix_clients.json, which pingbus (Python) reads at run time;
-// clients.json here is its copy, embedded, and this package's tests hold the two equal byte for
-// byte. Each client is a Flatpak whose data lives under ~/.var/app/<app_id>, with any native
+// The list is clients.json here, embedded; it is the one source of truth. (helpers/pingbus
+// keeps an older copy for the v1 Python until v1 is removed; no test holds the two equal.)
+// Each client is a Flatpak whose data lives under ~/.var/app/<app_id>, with any native
 // install's folders (parent/name, and parent/name-<profile> when it has profiles), and whether it
 // keeps its session in the keyring. The same file names, in legacy_consent, the clients a consent
 // record written before the record named its clients was given for.

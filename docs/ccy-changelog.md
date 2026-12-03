@@ -17,14 +17,22 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.400 — container 2.84.400
+## 3.124.401 — container 2.84.401
 
+- F44 (3.124.400 below) merged with the Plan 00267 residual fixes, whose own branch number
+  (3.124.400) was taken by F44 meanwhile.
 - teamchat in the image fixes three residuals of the Plan 00267 duplicate-line fixes: `recv`
   hands no item before the slot it is held to, as no delivery does; the part of a refused batch
   that was written keeps the receive-rate and delivery-budget slots it took, so the rest is not
   booked into the same slots; and a `recorded` receipt is deduped by the answer's own event (a
   new `recorded` list in the seat store, omitted when empty), so a second answer from the same
   addressee gets its receipt and a late answer read again is not told twice.
+
+## 3.124.400 — container 2.84.400
+
+- The Matrix client list `src-go/internal/matrixclients/clients.json` is its own source of
+  truth (Plan 00282 Task 1.2): no test holds it byte-equal to the v1 pingbus copy. A comment
+  change in the image's Go source; the image is rebuilt.
 
 ## 3.124.391 — container 2.84.391
 

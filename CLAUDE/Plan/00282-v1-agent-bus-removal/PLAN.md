@@ -114,16 +114,54 @@ and run before anything is deleted (review section 6, item 3).
   its own source of truth (no byte-equal test against `helpers/pingbus/matrix_clients.json`).
   - Acceptance: on a host, a v2 team's human still trusts the team CA in Element and Lightning,
     the Lightning units run under their new names, and the old v1-named units are gone.
+  - Built: `internal/matrixclients/clients.json` is its own source of truth (the byte-equal test
+    is gone; the guards read the embedded list; the named-by-hand guard still allows the old
+    pingbus copy until v1 goes). CCY 3.124.400 (the package doc is image source).
+  - Survey: the CA task files are already neutral (`element_team_ca_*`, `lightning_team_ca_*`;
+    only comments name v1) and already read v2's roots, so the v2 play can import them as they
+    are. The v1 play (`optional/common/play-agent-bus-element.yml`) feeds them from
+    `agent_bus_element_teams`.
+  - Skipped, needs a design call (the `meta-deploy.list` entry is left as it is, because no new
+    play exists to replace it): v2's `teamchat_element_teams` entry is `{team}` alone
+    (`teamchat/declare` `ElementTeam`; the url comes from `approved.json`), so v2 has no place for
+    a team's client, `lightning_diagnostics`, `lightning_look_from`, `ca_file` or `server_name`,
+    and `internal/lightning` reads exactly those v1 entry keys (plus `base_url`) and refuses a
+    user holding pingbus bundles (v2 asks recorded consent instead). Before the play, decide where
+    a v2 team's client and Lightning settings live and how `internal/lightning` gets its url (the
+    approved record), then rename `cmd/agent-bus-lightning`, the `agent-bus-<team>-lightning`
+    launchers and the two user units (`agent-bus-lightning-watch`, `agent-bus-lightning-capped@`)
+    to v2 names. Task 1.3 removes by the family prefix, so any v2 unit name must not start with
+    it. A v2 name for the host-side units is not built, so nothing here can collide.
+  - Unproven: everything on a host; the play, units and unit names are not written.
 - [ ] ⬜ **Task 1.3**: Write the v1 removal play (Plan 00209 Task 6.5; design
   `DESIGN-v2-D-migration.md` 7.2 steps 4-7). It refuses to run while any v1 team is declared or
   applied; removes v1's unit templates and instances, `/usr/local/{bin,sbin,lib,share}/agent-bus*`,
   the sudoers file, the `agent-bus` user, the `agentbus0` connection, v1's firewall rules and the
   v1-named Lightning units; and, behind an explicit purge switch gated on Task 0.3, the state
   roots `/etc/agent-bus` and `/var/lib/agent-bus*`. It is written while `agent-bus-install` and
-  the v1 file list still exist in the tree. Plan-local `deploy.bash` and `acceptance.bash` (with
-  a coverage line) drive it; the plan is queued in `meta-deploy.list`.
+  the v1 file list still exist in the tree. Plan-local `remove-v1.bash` and
+  `remove-v1-acceptance.bash` (with a coverage line) drive it.
+  - Built, not run: `playbooks/imports/play-agent-bus-v1-removal.yml` (syntax-checked), with
+    `remove-v1.bash` (`--purge-state` sets the purge switch, off by default and gated on Task 0.3)
+    and `remove-v1-acceptance.bash` (nine checks, a coverage line, and a refusal probe that
+    injects a declared team, a team.json record and a failed unit as extra vars). They are not named `deploy.bash` and `acceptance.bash` on purpose:
+    this plan folder is in the `meta-deploy.list` queue for its triage, and the queue runs a
+    folder's `deploy.bash` and `acceptance.bash` on every host, which would run the removal.
+    Whoever queues the removal adds a separate entry or renames the two once Task 1.2 and each
+    host's triage allow it. The play refuses while a team is declared in `agent_bus_teams`, any
+    `/var/lib/agent-bus/*/team.json` exists (an installed team whose stamp is gone), a stamp exists
+    under the applied-stamps directory, or a homeserver unit is active, activating, reloading or
+    failed. The switch is passed as JSON (`-e '{"agent_bus_removal_purge_state":true}'`) so the
+    strict boolean assert holds. The v1 system user is deleted only with the purge, so its UID
+    cannot be reused over the secrets in the state roots. **Task 1.1 must land first**:
+    `playbook-main.yml:48` still imports `play-agent-bus.yml`, so a main run after the removal
+    reinstalls v1. It finds every object by
+    v1's family name (the firewall rules are judged from the state-root records). Not queued: a
+    queued run reaches every host at once. The owner or coordinator queues it after Task 1.2 and
+    each host's triage (Task 0.2) shows no v1 team. Remains: the host runs (twice, then
+    acceptance) on a host that held v1.
   - Acceptance: run twice on a host that held v1, it removes every listed object and then changes
-    nothing; `acceptance.bash` finds none of them; it refuses on a host with a v1 team.
+    nothing; `remove-v1-acceptance.bash` finds none of them; it refuses on a host with a v1 team.
 - [ ] ⬜ **Task 1.4**: The ccy image drops the v1 kit: `Dockerfile` (`:27-28,86-91,566-576,586-588`),
   `tasks/claude-yolo-image.yml` (`:11,284-336,435-436,460`), `image-source-paths`, the git-hook
   image libs, `entrypoint.sh`'s `PINGBUS_*` guard, `internal/ccystart`'s v1 branch and its parity

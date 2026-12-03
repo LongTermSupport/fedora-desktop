@@ -3701,7 +3701,7 @@ Raise `golang_min_version` only once Fedora ships that Go.
 ### matrix-client-unlisted
 
 **What it is.** A Matrix desktop client that a play installs and that
-`helpers/pingbus/matrix_clients.json` does not list. That file is the one list of the Matrix
+`src-go/internal/matrixclients/clients.json` does not list. That file is the one list of the Matrix
 clients this repository installs: each client's Flatpak app id (its data under
 `~/.var/app/<app id>`), any native install's folders, and whether it keeps its session in the
 keyring. Every guard that keeps an agent away from a human's Matrix session reads it or is
@@ -3722,9 +3722,9 @@ installed Nheko and Lightning, and a sign-in to either keeps a Matrix session th
 detected and no deny rule named, so a cc host seat could run beside a session the owner's
 consent never covered (issue #251). Found and defended under Defence Before Fix.
 
-**How to fix a finding.** Add the client to `helpers/pingbus/matrix_clients.json` with its data
-paths and keyring use. Copy the file over `src-go/internal/matrixclients/clients.json`. Then
-fix what `matrix-client-guard-uncovered` reports. A Matrix client installed as a package (an
+**How to fix a finding.** Add the client to `src-go/internal/matrixclients/clients.json` with its
+data paths and keyring use (the v1 copy `helpers/pingbus/matrix_clients.json` is not held equal
+and goes with v1). Then fix what `matrix-client-guard-uncovered` reports. A Matrix client installed as a package (an
 RPM) has no Flatpak app id, and the list cannot express it yet: extend the list's format and
 every reader together. A newly listed client is not covered by an owner's earlier consent, so
 `cc --teams` asks the owner again (see `docs/agent-bus.md`).
@@ -3734,15 +3734,14 @@ every reader together. A newly listed client is not covered by an owner's earlie
 **What it is.** A guard that cannot read the Matrix client list at run time, and does not cover
 exactly what the list says. These are cc's deny rules (`files/var/local/claude-code/cc-teams-settings.json`),
 the member kit's launcher `agent-bus-claude` (which runs before pingbus and cannot read JSON),
-and the list's Go copy `src-go/internal/matrixclients/clients.json`, which must equal the list
-byte for byte. The tests are `TestTheDenyRulesCoverEveryClient`,
-`TestTheKitLauncherCoversEveryClient` and `TestTheEmbeddedCopyIsTheList` in the same package.
+which are checked against `src-go/internal/matrixclients/clients.json`. The tests are
+`TestTheDenyRulesCoverEveryClient` and `TestTheKitLauncherCoversEveryClient` in the same package.
 For each client the deny rules must hold a `Read` and an `Edit` rule on its Flatpak data and on
 every native folder (and each `-<profile>` folder), plus `Bash(*<app id>*)` and
 `Bash(*<parent>/<name>*)`. While any client keeps its session in the keyring they must also
 hold the Secret Service denies. The launcher's `MATRIX_PROFILE_PATHS` and
 `MATRIX_PROFILE_PREFIXES` arrays, each on one line, must be the list's paths and prefixes in
-order. Run it alone with `go -C src-go test ./internal/matrixclients -run 'Cover|Copy'`.
+order. Run it alone with `go -C src-go test ./internal/matrixclients -run Cover`.
 `src-go/internal/chatclientinfo`'s `hole_test.go` holds the one hole in those deny rules
 (`chat-client-info`, Plan 00265 R82): the app-id and data-path denies are still there, a
 `flatpak run --command`, `flatpak enter`, `flatpak info` or data-path read naming a client is
