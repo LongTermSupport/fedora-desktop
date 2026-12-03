@@ -387,7 +387,7 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     v2-capable team by name; the next step says to queue the play entry and ask the host agent to
     run the whole `meta-deploy.bash` queue; comments the rewrite drops are told; writes are made
     in a hold of the play lock.
-  - Skipped, and why: coordinator change (D4, owner); `lxc-add`'s checkout is typed, with no Tab
+  - Skipped, and why: coordinator change (D4, decided 3 Dec, not built yet); `lxc-add`'s checkout is typed, with no Tab
     completion and no host-side root read of the container (needs a real LXC host); a stage-2
     take-down trusts the person's yes that the play ran (no status read); a comment inside a
     rewritten block may move; the real `KitPrompts` adapter (gum, fzf) and every wizard on a

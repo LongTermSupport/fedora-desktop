@@ -2840,8 +2840,9 @@ guessing; the catalogue claims no more than the code does.
   and `ccy-start-claude` (their arguments are claude's), `git-prompt-git` (git's),
   `claude-yolo` (held by ccylaunch's own F8 test) and `ccc` (turned off, issue #452). The
   owner approved leaving these five out; adding a sixth narrows the rule again and needs the
-  owner's approval. Two further limits: the "writes nothing" check sees only the test's own
-  sandbox, and an operand that is literally `-h` or `--help` needs `--` before it.
+  owner's approval. Separately, two limits recorded by the build's review (shown to the owner
+  with the question, not part of the approval): the "writes nothing" check sees only the test's
+  own sandbox, and an operand that is literally `-h` or `--help` needs `--` before it.
 
 - **teamchat code shaped by a fake homeserver answer that Tuwunel does not give** (Plan 00265
   R10, R12). `fakehs` answered a non-member's GET event 403, where Tuwunel 1.9.4 answers 404
