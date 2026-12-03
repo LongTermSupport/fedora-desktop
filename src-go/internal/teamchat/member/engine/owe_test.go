@@ -174,7 +174,6 @@ func TestARefusedDeliveredReceiptLeavesTheAckUnsettled(t *testing.T) {
 	s := w.newStore(ops)
 	s.Owed = fullOwed(ops)
 	w.heldWith(ops, s)
-	t.Logf("DEBUG loaded %+v %+v", w.store(ops).Pending, w.store(ops).Missed)
 	w.persist(ops, peerItem(ops, 1, 1, "x"))
 	d := w.done(wire.OpRecv, wire.TeamsArgs{})
 	if err := w.e.Ack(t.Context(), d.Ack); !errors.Is(err, state.ErrFull) {

@@ -145,6 +145,39 @@ func TestARejudgedRecordedAnswerIsSettled(t *testing.T) {
 	}
 }
 
+// Plan 00267 review: a restored answer re-judged Record whose recorded receipt the full owed
+// queue refuses is kept to its retry, ForgeRetryEveryMs on, and a recv before then fetches it
+// no more; at the retry's time it is fetched again.
+func TestARefusedRecordedReceiptBacksOffToItsRetry(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	ping := outPing(1, startWall, agent(ops, 2))
+	s := w.pingStore(ops, ping)
+	verb := proto.VerbDone
+	s.Pending = []state.Pending{{ID: evID(50), Room: proto.PurposeMain, Item: records.KindPing, SentMS: startWall + 1000, From: agent(ops, 2), Verb: &verb}}
+	s.Owed = fullOwed(ops)
+	f := w.add(ops, encodeStore(t, s))
+	f.setVerdict(evID(50), proto.Verdict{
+		Outcome: proto.Record, Event: proto.Event{ID: evID(50), Sender: agent(ops, 2), OriginTs: startWall + 1000},
+		Answer: &proto.Answer{Ping: ping.ID, Verb: verb, OnTime: true},
+	})
+	<-f.running
+	w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{})
+	got := w.store(ops)
+	if len(got.Pending) != 1 || got.Pending[0].NotBefore != startWall+proto.ForgeRetryEveryMs {
+		t.Fatalf("after a refused recorded receipt: pending %+v", got.Pending)
+	}
+	w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{})
+	if n := len(f.refetchedIDs()); n != 1 {
+		t.Fatalf("%d fetches before the retry's time, want 1", n)
+	}
+	w.clk.Advance(proto.ForgeRetryEveryMs * time.Millisecond)
+	w.serve(t.Context(), wire.OpRecv, wire.TeamsArgs{})
+	if n := len(f.refetchedIDs()); n != 2 {
+		t.Fatalf("%d fetches at the retry's time, want 2", n)
+	}
+}
+
 // Plan 00267 Task 3.2: an unproven ping the forge now proves is handed.
 func TestAnUnprovenPingThatProvesIsHanded(t *testing.T) {
 	w, ops := unprovenWorld(t, startWall+1000, haltItem(tid(t, "ops"), 1, 100).Verdict)

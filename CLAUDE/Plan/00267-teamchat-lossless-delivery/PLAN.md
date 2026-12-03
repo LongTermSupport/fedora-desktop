@@ -293,6 +293,12 @@ conventionally (Defence Before Fix: a class no detector can express).
   its deterministic transaction id).
 - [x] ✅ **Fix 09** (#14): an unproven ping whose bounce is refused waits for its next forge check.
 - [ ] **Item 10** (#13, #24): the owner's decision; not built.
+- [x] ✅ **Review** (subagent-reports/261203-fix267b-correctness-review.md, 261203-fix267b-qa-review.md):
+  a dropped event fetched again is not delivered too; an item kept to its retry is not fetched
+  on every recv. Open for the coordinator: fix 08's skip by ping and addressee loses the
+  recorded receipt of a second, distinct on-time answer (keying it by event needs a store
+  field); after a partial write the rest is re-judged without the written part's
+  reservations; recv hands a limit-held item before its slot when its content is in memory.
 
 ## Success Criteria
 

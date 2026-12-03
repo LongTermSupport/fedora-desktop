@@ -310,6 +310,23 @@ func TestABouncedDropIsLedgeredAndOwedOnce(t *testing.T) {
 	}
 }
 
+// Plan 00267 review of fix 03: an event in the drop ledger, its bounce owed, is not added to
+// pending when a batch brings it again (the batch fetched again after its part that fits was
+// written, with room in the agent share by then), so its sender is never told both bounced and
+// delivered.
+func TestADroppedEventFetchedAgainIsNotDelivered(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	x := team.Bounce{ID: evID(1), Room: proto.PurposeMain, From: agent(ops, 2), Reason: proto.ReasonRate, SentMS: 1}
+	_, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s1", Bounces: []team.Bounce{x}})
+	check(t, err)
+	w.persist(ops, peerItem(ops, 1, 1, "x"))
+	if s := w.store(ops); len(s.Pending) != 0 || len(s.Dropped) != 1 {
+		t.Fatalf("a dropped event fetched again: pending %+v, dropped %+v", s.Pending, s.Dropped)
+	}
+}
+
 // postOwed is every receipt the store owes posted: the owed sender's OwedSent for each.
 func (w *world) postOwed(id paths.TeamID) {
 	w.t.Helper()
@@ -432,9 +449,6 @@ func TestATimeoutRendersFromItsKeyAndTheOutbox(t *testing.T) {
 	}
 }
 
-// Plan 00267 C4's bound: a held agent item that finds pending's agent share full bounces rate
-// (listed in the drop ledger, a bounced receipt owed its sender) instead of refusing the batch;
-// the rest of the batch is kept.
 // agentShareFull is 1792 agent items of ops's coordinator, from n on: pending's agent share
 // filled.
 func agentShareFull(ops paths.TeamID, n int) []team.Item {
@@ -495,6 +509,9 @@ func TestAFullAgentShareDoesNotStallOnAnUnheldItem(t *testing.T) {
 	}
 }
 
+// Plan 00267 C4's bound: a held agent item that finds pending's agent share full bounces rate
+// (listed in the drop ledger, a bounced receipt owed its sender) instead of refusing the batch;
+// the rest of the batch is kept.
 func TestAHeldItemPastTheAgentShareBouncesRate(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")

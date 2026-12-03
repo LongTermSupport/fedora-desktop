@@ -460,6 +460,11 @@ func addItems(s *state.Store, b team.Batch, now int64, absent bool) (map[string]
 	for _, l := range s.Ledger {
 		known[l.ID] = true
 	}
+	// A dropped event's sender was told bounced: fetched again (a refused batch's part already
+	// written, a re-read), it is not delivered too. `dropped --redeliver` takes it off the ledger.
+	for _, d := range s.Dropped {
+		known[d.ID] = true
+	}
 	for _, it := range b.Items {
 		if known[it.Pending.ID] {
 			continue

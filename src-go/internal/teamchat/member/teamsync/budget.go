@@ -31,8 +31,9 @@ func (s *sess) admitted(j *judged, v proto.Verdict) (proto.Verdict, int64) {
 // admit is the delivery budget applied as v would enter pending: deliver_per_sender items per
 // (team, sender) per DeliveryWindowMs. It is when the item may be shown: the budget window's next
 // free slot for an item over it, which enters pending held until then (Plan 00267 C4). The hold
-// is bounded as the receive window's is (proto.HoldBy): a slot past the bound is refused and
-// recorded nowhere, and the refusal is the drop reason, `rate` or `expired`; "" when admitted.
+// is bounded as the receive window's is (proto.HoldBy): a slot past the bound is refused and not
+// recorded in the budget window (the receive slot judging gave it stays taken), and the refusal
+// is the drop reason, `rate` or `expired`; "" when admitted.
 // The window lives in memory only, so a link restart resets it.
 func (s *sess) admit(j *judged, v proto.Verdict) (int64, string) {
 	if !budgeted(v) {
