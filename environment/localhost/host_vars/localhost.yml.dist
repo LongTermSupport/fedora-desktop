@@ -35,8 +35,9 @@ passwordless_sudo_for_unattended_deploys: false
 # each github_accounts user and of each organisation it administers, over https, ssh to
 # github.com and ssh to its github.com-<alias> host. List here what that misses: a forge
 # (https://host/, ssh://[user@]host[:port]/ or [user@]host:) then org/* (every repository of
-# the organisation), org/name* (those whose name starts with name) or org/name (that one, with
-# or without .git); the play refuses any other entry. Any other https remote is fetched with no
+# the organisation), org/name* (those whose name starts with name; ssh remotes only) or
+# org/name (that one, with or without .git); the play refuses any other entry, and org/name*
+# over https (list each https repository, or use org/*). Any other https remote is fetched with no
 # login, any other ssh remote is not fetched. The prompt's own fetch uses ssh keys only. This
 # repository's own ssh remote is trusted without being listed.
 # git_trusted_remotes:

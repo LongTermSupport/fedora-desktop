@@ -62,23 +62,16 @@ func TestHostHelpersAreScopedToTrustedRemotes(t *testing.T) {
 	if err := gitx.NewTrusting(f, file).FetchUpstream(context.Background(), dir); err != nil {
 		t.Fatal(err)
 	}
-	// Each helper runs behind the entry's gate (its real command last). The host's reset for
-	// github.com is applied, not named again: it drops the system's cache helper before it.
+	// The host's reset for github.com is applied, not named again: it drops the system's cache
+	// helper before it. An exact entry is named with and without .git.
 	want := [][2]string{
 		{"credential.helper", ""},
-		{"credential.useHttpPath", "true"},
-		{"credential.https://github.com/o/r.git.helper", "{ gh auth git-credential "},
-		{"credential.https://github.com/o/r.helper", "{ gh auth git-credential "},
-		{"credential.https://github.com/team/.helper", "{ gh auth git-credential "},
+		{"credential.https://github.com/o/r.git.helper", "!gh auth git-credential"},
+		{"credential.https://github.com/o/r.helper", "!gh auth git-credential"},
+		{"credential.https://github.com/team/.helper", "!gh auth git-credential"},
 	}
-	got := helperPairs(t, last(f))
-	if len(got) != len(want) {
+	if got := helperPairs(t, last(f)); !slices.Equal(got, want) {
 		t.Fatalf("credential pairs\n got %q\nwant %q", got, want)
-	}
-	for i, w := range want {
-		if got[i][0] != w[0] || (w[1] == "") != (got[i][1] == "") || !strings.Contains(got[i][1], w[1]) {
-			t.Errorf("pair %d: got %q, want %q", i, got[i], w)
-		}
 	}
 }
 
@@ -135,7 +128,7 @@ func TestBadTrustedListTrustsOnlyTheBuiltin(t *testing.T) {
 		"https://example.com/a/../b.git", "git@example.com:a/../b", "https://", "git@example.com:",
 		"https://example.com/a b.git", "ssh://[::1]/r.git",
 		"https://example.com/a*/b", "git@example.com:a/*b", "https://example.com/a/**", "git@example.com:*",
-		"ssh://git@example.com/a/b*c", "https://example.com/*",
+		"ssh://git@example.com/a/b*c", "https://example.com/*", "https://example.com/team/tool*",
 	} {
 		list := trustFile(t, "https://example.com/r.git", "git@example.com:o/r.git", bad)
 		f := probed()

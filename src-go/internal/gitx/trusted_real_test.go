@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,11 +124,13 @@ func TestRealGitCredentialScope(t *testing.T) {
 }
 
 // patternList is a list with each of the owner's three forms ("org/* or org/name* or org/name",
-// #471), each on its own organisation, over scp-like ssh, ssh:// and https.
+// #471), each on its own organisation, over scp-like ssh and ssh://; over https only org/* and
+// org/name, since git's credential match cannot say a name prefix (an https org/name* is
+// refused, T4).
 var patternList = []string{
 	"git@example.com:alpha/*", "git@example.com:beta/tool*", "git@example.com:gamma/app",
 	"ssh://git@example.com/delta/svc*",
-	"https://example.com/alpha/*", "https://example.com/beta/tool*", "https://example.com/gamma/app",
+	"https://example.com/alpha/*", "https://example.com/gamma/app",
 }
 
 // patternCases are a repository path and whether patternList trusts it: each form, and the near
@@ -176,9 +179,9 @@ func TestRealGitSSHGatePatterns(t *testing.T) {
 	}
 }
 
-// G9, on real git: the host's helpers answer for an https URL under org/*, org/name* or org/name
-// and for none of the near misses, and are never handed the path (credential.useHttpPath is the
-// gate's own: a helper that stores logins by host still finds them).
+// G9, on real git: the host's helpers answer for an https URL under org/* or org/name (with or
+// without .git) and for none of the near misses, and are never handed the path, so a helper that
+// stores logins by host still finds them. beta/ has no https entry, so nothing there is trusted.
 func TestRealGitCredentialPatterns(t *testing.T) {
 	seen := filepath.Join(t.TempDir(), "seen")
 	host := `!f() { cat >> '` + seen + `'; echo username=host; echo password=host; }; f`
@@ -189,8 +192,9 @@ func TestRealGitCredentialPatterns(t *testing.T) {
 		c.Stdin = strings.NewReader("url=" + url + "\n\n")
 		c.Env = append(c.Env, "GIT_TERMINAL_PROMPT=0")
 		res, err := execx.OS{}.Run(context.Background(), c)
-		if got := err == nil && strings.Contains(string(res.Stdout), "username=host"); got != pc.trusted {
-			t.Errorf("%s: login given %v, want %v (%s)", url, got, pc.trusted, res.Stderr)
+		want := pc.trusted && !strings.HasPrefix(pc.path, "beta/")
+		if got := err == nil && strings.Contains(string(res.Stdout), "username=host"); got != want {
+			t.Errorf("%s: login given %v, want %v (%s)", url, got, want, res.Stderr)
 		}
 	}
 	asked, err := os.ReadFile(seen)
@@ -204,7 +208,7 @@ func TestRealGitCredentialPatterns(t *testing.T) {
 
 // G10, on real git: the host's own reset (an empty credential helper, which gh auth setup-git
 // writes before its helper) is applied where the host wrote it and never named again, so one
-// entry's scope cannot empty another's helpers: an org/* entry and an org/name* entry of the same
+// entry's scope cannot empty another's helpers: an org/* entry and an org/name entry of the same
 // organisation, in either order, both keep their logins.
 func TestRealGitHostResetDoesNotEmptyAnotherEntry(t *testing.T) {
 	host := [][2]string{
@@ -212,14 +216,15 @@ func TestRealGitHostResetDoesNotEmptyAnotherEntry(t *testing.T) {
 		{"credential.https://example.com.helper", `!f() { echo username=host; echo password=host; }; f`},
 	}
 	for _, list := range [][]string{
-		{"https://example.com/owner/*", "https://example.com/owner/tool*"},
-		{"https://example.com/owner/tool*", "https://example.com/owner/*"},
-		{"https://example.com/owner/app", "https://example.com/owner/tool*", "https://example.com/owner/box*"},
+		{"https://example.com/owner/*", "https://example.com/owner/app"},
+		{"https://example.com/owner/app", "https://example.com/owner/*"},
+		{"https://example.com/owner/app", "https://example.com/owner/box"},
 	} {
 		set := mustTrust(t, list...)
-		for path, want := range map[string]bool{"owner/other.git": list[0] != "https://example.com/owner/app", "owner/tool-x.git": true, "owner/app.git": true, "elsewhere/app.git": false} {
-			if list[0] == "https://example.com/owner/app" && path == "owner/other.git" {
-				want = false
+		orgWide := slices.Contains(list, "https://example.com/owner/*")
+		for path, want := range map[string]bool{"owner/other.git": orgWide, "owner/box.git": true, "owner/app.git": true, "elsewhere/app.git": false} {
+			if path == "owner/box.git" {
+				want = orgWide || slices.Contains(list, "https://example.com/owner/box")
 			}
 			c := command(realRepo(t), trust{ssh: plainSSH, remotes: set, helpers: scopedHelpers(host, set)}, "credential", "fill")
 			c.Stdin = strings.NewReader("url=https://example.com/" + path + "\n\n")

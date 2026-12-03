@@ -312,6 +312,17 @@
       loop_control:
         label: "{{ item.item.key }}"
 
+    # git scopes an https login by whole path segments, so a name prefix cannot be said there.
+    - name: Refuse a git_trusted_remotes org/name* Entry for an https Remote
+      ansible.builtin.assert:
+        that:
+          - item is not string or not (item is match('^https://') and item is search('[^/*][*]$'))
+        fail_msg: >-
+          git_trusted_remotes entry {{ item }}: org/name* is matched only for ssh remotes; list
+          each https repo, or use org/*. Fix it in host_vars.
+        quiet: true
+      loop: "{{ git_trusted_remotes | default([]) }}"
+
     # Each entry is a forge (https://host[:port]/, ssh://[user@]host[:port]/ or [user@]host:)
     # then org/*, org/name* or org/name, nothing else: gitx's parseTrusted (trusted.go) reads
     # these, and a line it cannot read would make it trust nothing but this repository's own

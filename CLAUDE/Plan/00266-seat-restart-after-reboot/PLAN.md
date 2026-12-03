@@ -123,9 +123,12 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   removed; a bad list trusts only the built-in remote, says so in every refusal and failed
   fetch, and is never read by a verb that reaches no remote; the play derives the default list
   from `github_accounts` (users, organisations they administer, alias hosts) and asserts each
-  `git_trusted_remotes` entry is a forge then `org/*`, `org/name*` or `org/name` (the owner's
-  forms, #471; gitx matches them, the name prefix within one path segment, over https through
-  a credential gate). Choices in the journal entry of this review and in the 3 Dec entries. **The second
+  `git_trusted_remotes` entry is a forge then `org/*`, `org/name*` or `org/name`. The owner
+  answered Q13 "trust by org", then "I'd suggest trust can be org/\* or org/name\* or org/name"
+  (#471): gitx matches the three forms, the name prefix within one path segment and for ssh
+  only; the play refuses an https `org/name*` ("list each https repo, or use org/\*": git's
+  credential match cannot say a name prefix, and a helper wrapper waits for a real need).
+  Choices in the journal entry of this review and in the 3 Dec entries. **The second
   review's fixes** (ccy 3.124.213): https also runs unproxied (`http.proxy` and
   `remote.origin.proxy` pinned), and a checkout's `remote.<name>.proxy` refuses the fetch.
   **The third review's fixes** (ccy 3.124.230): no cookie jar (`http.cookieFile` empty, `http.saveCookies`

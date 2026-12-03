@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.612 — container 2.84.572
+
+- gitx no longer wraps the host's credential helpers in a gate: an https trusted remote is org/\*
+  or org/name only, scoped by git's own URL match, and an https org/name\* line is refused (the
+  play refuses it first: list each https repository, or use org/\*). org/name\* stays for ssh
+  remotes (#471, the lead's call). The image is unchanged.
+
 ## 3.124.611 — container 2.84.572
 
 - gitx applies the host's own credential-helper resets itself instead of naming them again under

@@ -67,14 +67,16 @@ ASSERT_PROBE = textwrap.dedent(
     req = json.load(sys.stdin)
     with open(req["play"], encoding="utf-8") as handle:
         play = next(p for p in yaml.safe_load(handle) if "hosts" in p)
-    found = [t for t in play["tasks"] if t.get("loop") == req["loop"] and "ansible.builtin.assert" in t]
-    if len(found) != 1:
-        sys.exit(f"expected one assert looping over {req['loop']}, found {len(found)}")
-    that = found[0]["ansible.builtin.assert"]["that"]
+    found = [t["ansible.builtin.assert"] for t in play["tasks"] if t.get("loop") == req["loop"] and "ansible.builtin.assert" in t]
+    if not found:
+        sys.exit(f"no assert loops over {req['loop']}")
     out = {}
     for entry in req["entries"]:
         templar = Templar(loader=DataLoader(), variables={"item": entry})
-        out[entry] = all(bool(templar.template(trust_as_template("{{ " + c + " }}"))) for c in that)
+        out[entry] = [
+            a["fail_msg"] for a in found
+            if not all(bool(templar.template(trust_as_template("{{ " + c + " }}"))) for c in a["that"])
+        ]
     print(json.dumps(out))
     """
 )
@@ -110,10 +112,10 @@ FAKE_GH = textwrap.dedent(
     """
 )
 
-#: Entries the play accepts: each form, over https, ssh:// (with a port) and scp-like ssh.
+#: Entries the play accepts: each form over ssh:// (with a port) and scp-like ssh, and org/* and
+#: org/name over https.
 GOOD_ENTRIES = [
     "https://github.com/quill-and-ferry/*",
-    "https://github.com/quill-and-ferry/tool*",
     "https://github.com/quill-and-ferry/app",
     "https://git.example.com:8443/team/app.git",
     "git@github.com:quill-and-ferry/*",
@@ -138,6 +140,7 @@ BAD_ENTRIES = [
     "git@github.com:2222/team/*",  # a port in scp-like form
     "file:///srv/repo",
     "https://github.com/quill and ferry/*",
+    "https://github.com/quill-and-ferry/tool*",  # a name prefix over https
 ]
 
 
@@ -241,9 +244,22 @@ class TestTrustedRemoteEntries(unittest.TestCase):
         }
         verdicts = _under_ansible(self, [ASSERT_PROBE], json.dumps(request))
         for entry in GOOD_ENTRIES:
-            self.assertTrue(verdicts[entry], f"refused a good entry: {entry}")
+            self.assertEqual(verdicts[entry], [], f"refused a good entry: {entry}")
         for entry in BAD_ENTRIES:
-            self.assertFalse(verdicts[entry], f"accepted a malformed entry: {entry}")
+            self.assertNotEqual(
+                verdicts[entry], [], f"accepted a malformed entry: {entry}"
+            )
+
+    def test_an_https_name_prefix_is_refused_saying_it_is_ssh_only(self) -> None:
+        entry = "https://github.com/quill-and-ferry/tool*"
+        request = {"play": PLAY, "loop": ENTRY_LOOP, "entries": [entry]}
+        verdicts = _under_ansible(self, [ASSERT_PROBE], json.dumps(request))
+        said = " ".join(verdicts[entry])
+        for words in (
+            "org/name* is matched only for ssh remotes",
+            "list each https repo, or use org/*",
+        ):
+            self.assertIn(words, said)
 
 
 if __name__ == "__main__":

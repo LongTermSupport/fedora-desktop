@@ -26,9 +26,9 @@ import (
 //
 //   - https: the credential helpers are reset in the command scope and the host's own named
 //     again only under credential.<trusted URL>.helper, which git matches against the URL of
-//     the request (scheme, host and whole path segments), each behind a gate that judges the
-//     request's host and path against the entry (credentialGate: org/name* is a name prefix,
-//     which git's URL match cannot say); any other https remote is fetched with no credentials.
+//     the request (scheme, host and whole path segments), so an https entry is org/* or org/name
+//     only (a name prefix, org/name*, cannot be said that way and is refused); any other https
+//     remote is fetched with no credentials.
 //   - ssh: core.sshCommand is a shell gate (sshGate) that reads the host, port and remote
 //     command git passes ssh and runs the real ssh only for git-upload-pack of a trusted path;
 //     anything else is refused before ssh starts. GIT_SSH_COMMAND and GIT_SSH are removed from
@@ -97,12 +97,9 @@ type sshRemote struct {
 }
 
 // httpsRemote is one trusted https entry: the URLs its logins are scoped to
-// (credential.<url>.helper), the host[:port] git names in a credential request, and the shell
-// case on the request's path that admits it (credentialGate).
+// (credential.<url>.helper).
 type httpsRemote struct {
-	scopes    []string
-	host      string
-	pathCases string
+	scopes []string
 }
 
 // builtinSSH is this repository's own remote over ssh, trusted with no list: run.bash's checkout
@@ -223,31 +220,29 @@ func (s *trustedRemotes) add(url string) error {
 	return nil
 }
 
-// parseHTTPSRemote is https://host/path in one of the listed forms (listedPath).
+// errHTTPSNamePrefix is an https org/name*: git matches a credential.<url>.helper by whole path
+// segments, so a login cannot be scoped to a name prefix.
+var errHTTPSNamePrefix = errors.New("is org/name* over https, which is matched only for ssh remotes; list each https repository, or use org/*")
+
+// parseHTTPSRemote is https://host/path as org/* (one URL scope) or org/name (with and without
+// .git); org/name* is refused (errHTTPSNamePrefix).
 func parseHTTPSRemote(host, path string) (httpsRemote, error) {
 	base, kind, err := listedPath(path)
 	if err != nil {
 		return httpsRemote{}, err
 	}
 	root := "https://" + host + "/"
-	r := httpsRemote{host: host}
 	switch kind {
 	case exactPath:
-		variants := exactVariants(base)
-		quoted := make([]string, len(variants))
-		for i, v := range variants {
+		var r httpsRemote
+		for _, v := range exactVariants(base) {
 			r.scopes = append(r.scopes, root+v)
-			quoted[i] = shellword.Quote(v)
 		}
-		r.pathCases = strings.Join(quoted, "|") + `) ;; `
+		return r, nil
 	case dirPath:
-		r.scopes = []string{root + base}
-		r.pathCases = shellword.Quote(base) + `*) ;; `
-	default:
-		r.scopes = []string{root + base[:strings.LastIndexByte(base, '/')+1]}
-		r.pathCases = shellword.Quote(base) + `*/*) return 0;; ` + shellword.Quote(base) + `*) ;; `
+		return httpsRemote{scopes: []string{root + base}}, nil
 	}
-	return r, nil
+	return httpsRemote{}, errHTTPSNamePrefix
 }
 
 // parseSSHRemote is an ssh:// or scp-like URL as git hands it to ssh: one remote, or for an
@@ -470,11 +465,10 @@ func sshGate(realSSH string, set trustedRemotes) string {
 
 // scopedHelpers are the host's credential helpers (hostHelpers, in order) named again for each
 // trusted https entry's URLs: a helper of no URL under that URL's key, one scoped to a URL under
-// the more specific of the two when one contains the other, and none otherwise. Each is wrapped
-// in the entry's credentialGate, and git is told to name the request's path (useHttpPath), which
-// the gate judges and keeps from the host's helper. The host's resets (an empty helper) are
-// applied here, to the helpers before them for that URL, and never named again: named under an
-// entry's URL, one would empty the helpers of every other entry that URL covers.
+// the more specific of the two when one contains the other, and none otherwise. The host's resets
+// (an empty helper) are applied here, to the helpers before them for that URL, and never named
+// again: named under an entry's URL, one would empty the helpers of every other entry that URL
+// covers.
 func scopedHelpers(host [][2]string, set trustedRemotes) [][2]string {
 	var out [][2]string
 	for _, r := range set.https {
@@ -495,37 +489,12 @@ func scopedHelpers(host [][2]string, set trustedRemotes) [][2]string {
 					named = nil
 					continue
 				}
-				named = append(named, [2]string{key, credentialGate(r, h[1])})
+				named = append(named, [2]string{key, h[1]})
 			}
 			out = append(out, named...)
 		}
 	}
-	if len(out) == 0 {
-		return nil
-	}
-	return append([][2]string{{"credential.useHttpPath", "true"}}, out...)
-}
-
-// credentialGate is helper (a credential.helper value) run only for a request of r's host whose
-// path r admits, and handed the request without its path, as the host's helper would have seen it
-// with useHttpPath off. An empty helper is the reset, kept as it is. Any other request gets no
-// answer from it, so git asks the next helper or, with none, gives no login.
-func credentialGate(r httpsRemote, helper string) string {
-	if helper == "" {
-		return ""
-	}
-	cmd := helper[1:]
-	switch {
-	case helper[0] == '!':
-	case filepath.IsAbs(helper):
-		cmd = helper
-	default:
-		cmd = "git credential-" + helper
-	}
-	return `!gitx_cred() { r=$(cat); h=$(printf '%s\n' "$r" | grep '^host='); q=$(printf '%s\n' "$r" | grep '^path='); h=${h#host=}; q=${q#path=}; ` +
-		`case "$q" in *..*) return 0;; esac; [ "$h" = ` + shellword.Quote(r.host) + ` ] || return 0; ` +
-		`case "$q" in ` + r.pathCases + `*) return 0;; esac; ` +
-		`printf '%s\n' "$r" | grep -v '^path=' | { ` + cmd + ` "$@"; }; }; gitx_cred`
+	return out
 }
 
 // helperScope is the URL of a credential.<url>.helper key, "" for credential.helper.

@@ -231,7 +231,8 @@ user and of each organisation it administers, over https, ssh to `github.com` an
 taking on a new one run the play again. Add anything else with `git_trusted_remotes` in
 `localhost.yml`: a forge (`https://host/`, `ssh://git@host:port/` or `git@host:`) followed by
 `org/*` (every repository of the organisation), `org/name*` (those whose name starts with
-`name`) or `org/name` (that one, with or without `.git`). The play refuses any other entry,
+`name`; ssh remotes only: over https list each repository, or use `org/*`) or `org/name` (that
+one, with or without `.git`). The play refuses any other entry,
 naming it; the commented example in `localhost.yml.dist` shows the forms. A list that cannot
 be read trusts only this repository's own remote, and every fetch that fails says so.
 

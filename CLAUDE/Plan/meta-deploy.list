@@ -73,17 +73,18 @@
 # report), since fixed; a clean run there replaces it.
 00282-v1-agent-bus-removal
 
-# Plan 00266, #471 and Q14 (ccy 3.124.611), the owner's "org/* or org/name* or org/name" and
+# Plan 00266, #471 and Q14 (ccy 3.124.612), the owner's "org/* or org/name* or org/name" and
 # "1": play-git-configure-and-tools.yml now asserts each git_trusted_remotes entry is a forge
-# (https://host/, ssh://[user@]host[:port]/ or [user@]host:) then org/*, org/name* or org/name,
-# and fails naming any other entry, an older one ending in / included (change org/ to org/* in
-# host_vars and run again); it rewrites /etc/git-trusted-remotes with each account's user and
+# (https://host/, ssh://[user@]host[:port]/ or [user@]host:) then org/*, org/name* (ssh only)
+# or org/name, and fails naming any other entry, an older one ending in / included (change org/
+# to org/* in host_vars and run again), or an https org/name* (list each https repository, or
+# use org/*); it rewrites /etc/git-trusted-remotes with each account's user and
 # administered organisations as owner/*, and rebuilds git-prompt-fetch, which from then on
 # gives no checkout's https remote a login (the prompt keeps a private repository fresh only
 # over ssh; a failed https fetch says so). Expected: changed for the file and git-prompt-fetch.
 playbooks/imports/play-git-configure-and-tools.yml
 
 # The same change reaches the other gitx users: changed-plays is expected to pick up
-# play-claude-yolo.yml (the launcher's front, ccy 3.124.611; no image rebuild) and
+# play-claude-yolo.yml (the launcher's front, ccy 3.124.612; no image rebuild) and
 # play-claude-code-consumer.yml where ccc is installed. Nothing to do afterwards.
 changed-plays
