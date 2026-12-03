@@ -34,11 +34,11 @@ func (r *roomRecorder) Record(purpose, id string) error {
 }
 
 // hsTeam is team id's rooms on fakehs, its clock the world's wall clock, with this member
-// (agent 1) joined to main and the reports room through client.
+// (agent 1) joined to main, the reports room and the questions room through client.
 type hsTeam struct {
-	srv           *fakehs.Server
-	client        *matrix.Client
-	main, reports string
+	srv                      *fakehs.Server
+	client                   *matrix.Client
+	main, reports, questions string
 }
 
 // roster is sendRoster naming the reports room this server made.
@@ -49,6 +49,12 @@ func (h hsTeam) roster(id paths.TeamID) proto.Roster {
 }
 
 func (w *world) onHS(id paths.TeamID) hsTeam {
+	w.t.Helper()
+	return w.onHSUnder(id, sendRoster(id))
+}
+
+// onHSUnder is onHS with the rooms converged for roster r.
+func (w *world) onHSUnder(id paths.TeamID, r proto.Roster) hsTeam {
 	w.t.Helper()
 	server := paths.ServerName(id)
 	srv := fakehs.New(fakehs.Options{
@@ -62,7 +68,6 @@ func (w *world) onHS(id paths.TeamID) hsTeam {
 		check(w.t, srv.Close())
 	})
 	srv.AddUser(proto.AdminLocalpart, "pw", true)
-	r := sendRoster(id)
 	for _, user := range append(slices.Collect(maps.Keys(r.Members)), alice(id)) {
 		local, ok := proto.Localpart(user, server)
 		if !ok {
@@ -80,16 +85,16 @@ func (w *world) onHS(id paths.TeamID) hsTeam {
 	if _, convErr := rooms.Converge(w.t.Context(), admin, rec, rooms.Team{Server: server, Team: id.String(), Roster: r}, proto.RoomIDs{}); convErr != nil {
 		w.t.Fatalf("Converge: %v", convErr)
 	}
-	main, reports := rec.ids[proto.PurposeMain], rec.ids[proto.PurposeReports]
-	if main == "" || reports == "" {
-		w.t.Fatalf("Converge made rooms %v, want main and reports", rec.ids)
+	main, reports, questions := rec.ids[proto.PurposeMain], rec.ids[proto.PurposeReports], rec.ids[proto.PurposeQuestions]
+	if main == "" || reports == "" || questions == "" {
+		w.t.Fatalf("Converge made rooms %v, want main, reports and questions", rec.ids)
 	}
 	token, err := srv.MintToken(agent(id, 1))
 	check(w.t, err)
 	c, err := matrix.NewMember(matrix.Config{BaseURL: srv.URL(), Token: token, Clock: noSleep{}})
 	check(w.t, err)
 	w.t.Cleanup(c.Close)
-	for _, room := range []string{main, reports} {
+	for _, room := range []string{main, reports, questions} {
 		if _, err := c.Join(w.t.Context(), room); err != nil {
 			w.t.Fatalf("join %s: %v", room, err)
 		}
@@ -101,7 +106,7 @@ func (w *world) onHS(id paths.TeamID) hsTeam {
 	f.notices.mu.Lock()
 	f.notices.hs = c
 	f.notices.mu.Unlock()
-	return hsTeam{srv: srv, client: c, main: main, reports: reports}
+	return hsTeam{srv: srv, client: c, main: main, reports: reports, questions: questions}
 }
 
 // own are this member's message events in main, oldest first: each event's id and content.

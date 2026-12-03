@@ -266,7 +266,28 @@ func (e *Engine) askHuman(ctx context.Context, a wire.AskArgs, stdin *string, wh
 	if a.Check {
 		return writeRecords(out, checkedQuestion(st, n, text, asked))
 	}
-	return writeRecords(out, sentRecord(st.id, s), questionAfter(st, v, n, s, true, true))
+	if s.id == nil {
+		return writeRecords(out, sentRecord(st.id, s), questionAfter(st, v, n, s, true, true))
+	}
+	opened, openedView, err := e.qpost(ctx, st, state.SendThread, false, func(c proto.Composer, _ team.QuestionsView) (proto.Outgoing, error) {
+		return c.Thread(proto.ThreadPost{N: n, Text: openerText(n), Note: true, Root: *s.id})
+	})
+	if err != nil {
+		if d := writeRecords(out, sentRecord(st.id, s), questionAfter(st, v, n, s, true, true)); d.Error != nil {
+			return d
+		}
+		return doneOf(err)
+	}
+	return writeRecords(out, sentRecord(st.id, s), sentRecord(st.id, opened), questionAfter(st, openedView, n, s, true, true))
+}
+
+// openerText is the first post in Q<n>'s thread, which ask-human posts as soon as the question
+// is posted (issue #506): the thread exists from the start, so a link to a post inside it (the
+// digest's) opens the thread in a client that opens a thread only for a post in it. A question
+// that is queued, not posted, has no root id yet and gets no opener; its thread is opened by the
+// first post in it.
+func openerText(n int64) string {
+	return "Answer " + proto.QuestionName(int(n)) + " in this thread: reply here with an option's number or your own words."
 }
 
 // askUsage is ask-human's arguments checked before any team is read.

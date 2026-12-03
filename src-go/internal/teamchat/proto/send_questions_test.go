@@ -96,6 +96,27 @@ func TestComposeThreadPost(t *testing.T) {
 	}
 }
 
+// A question placed but not yet echoed has no event id in the index, so its thread's opening
+// post names the root the question's send answered (issue #506); a root that is not the
+// question's, or no root at all before the echo, is refused.
+func TestComposeThreadOpenerOfAnUnechoedQuestion(t *testing.T) {
+	c := composer(t, coordID)
+	c.Questions = NewQuestionIndex(testServer, 0)
+	if err := c.Questions.PlaceQuestion("txn-1", coordID, Question{N: 1}, QuestionName(1)+" "+goodQuestion); err != nil {
+		t.Fatal(err)
+	}
+	out := mustSend(t)(c.Thread(ThreadPost{N: 1, Text: "Reply here.", Note: true, Root: qid('a')}))
+	if !at(t, out.Content, keyRelatesTo).Equal(InThread(qid('a'), qid('a'), true).Encode()) {
+		t.Errorf("the opener of an unechoed question = %s", at(t, out.Content, keyRelatesTo).Compact())
+	}
+	refusedWith(t, "no root before the echo", firstErr(c.Thread(ThreadPost{N: 1, Text: "x", Note: true})), ReasonTarget)
+	refusedWith(t, "a root that is not the question's", firstErr(asked(t).Thread(ThreadPost{N: 1, Text: "x", Note: true, Root: qid('z')})), ReasonTarget)
+	known := mustSend(t)(asked(t).Thread(ThreadPost{N: 1, Text: "x", Note: true, Root: qid('a')}))
+	if !at(t, known.Content, keyRelatesTo).Equal(InThread(qid('a'), qid('h'), true).Encode()) {
+		t.Errorf("a root the index knows keeps the thread's latest: %s", at(t, known.Content, keyRelatesTo).Compact())
+	}
+}
+
 func TestComposeUnattachedReply(t *testing.T) {
 	c := asked(t)
 	out := mustSend(t)(c.Thread(ThreadPost{Answers: qid('u'), Text: "Which question do you mean?"}))

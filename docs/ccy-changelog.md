@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.610 — container 2.84.610
+
+- teamchat's `ask-human` posts a first, quiet post in each question's thread as soon as the
+  question is posted, so the thread exists from the start, and `teamchat questions --digest`
+  links each question to the newest post in its thread (its root only while the thread is
+  empty). Lightning opens the thread view only for a link to a post inside a thread; a link to
+  the question itself scrolls to the message (issue 506). The coordinator and member skills say
+  so: `ask-human` now prints a second `sent` record, its thread's opener.
+
 ## 3.124.572 — container 2.84.572
 
 - The coordinator skill's generic rules (3.124.570 and 3.124.571 below, issue 505) and F44's

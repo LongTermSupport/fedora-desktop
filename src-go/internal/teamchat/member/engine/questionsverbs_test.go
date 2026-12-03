@@ -147,13 +147,14 @@ func (w *world) q(op string, args any, stdin *string) answer {
 }
 
 // ask-human (2.1): posted to questions as m.text mentioning the humans, with why and the --for
-// seats; the records are sent, then the question with its why, for and waiting time.
+// seats; the records are the question's sent, its thread opener's sent, then the question with
+// its why, for and waiting time.
 func TestAskHumanPostsANotifyingQuestion(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
 	f := w.coordinating(ops)
 	a := w.q(wire.OpAskHuman, wire.AskArgs{For: []string{"repo.3"}}, new(askBody))
-	if a.d.Error != nil || a.out.kinds() != "sent,question" {
+	if a.d.Error != nil || a.out.kinds() != "sent,sent,question" {
 		t.Fatalf("ask-human = %+v %v, records %s", a.d, a.d.Error, a.out.kinds())
 	}
 	c := sentContent(t, f, 0)
@@ -163,6 +164,46 @@ func TestAskHumanPostsANotifyingQuestion(t *testing.T) {
 	q := recordsOf[records.Question](a)[0]
 	if q.N == nil || *q.N != 1 || q.Why == nil || *q.Why != "decision" || !slices.Equal(q.For, []string{"repo.3"}) || q.WaitingSinceMS == nil {
 		t.Errorf("the question record = %+v", q)
+	}
+}
+
+// ask-human opens the question's thread (issue #506): on the homeserver, the question, then one
+// quiet post in its thread, so the thread exists from the start and the digest can link to a
+// post inside it. The records are the question's sent, the opener's sent, then the question.
+func TestAskHumanOpensTheQuestionsThread(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	r := coordinatorRoster(ops)
+	h := w.onHSUnder(ops, r)
+	r.Rooms = proto.SideRooms{Reports: h.reports, Questions: h.questions}
+	w.coordinatingUnder(ops, w.newStore(ops), r)
+	a := w.q(wire.OpAskHuman, wire.AskArgs{}, new(askBody))
+	if a.d.Error != nil || a.out.kinds() != "sent,sent,question" {
+		t.Fatalf("ask-human = %v, records %s", a.d.Error, a.out.kinds())
+	}
+	got := h.ownIn(t, h.questions, agent(ops, 1))
+	if len(got) != 2 {
+		t.Fatalf("questions holds %d own events, want the question and its thread's opener", len(got))
+	}
+	root, opener := eventID(t, got[0]), eventID(t, got[1])
+	sent := recordsOf[records.Sent](a)
+	if sent[0].ID == nil || *sent[0].ID != root || sent[1].ID == nil || *sent[1].ID != opener {
+		t.Errorf("the sent records = %+v, want %s then %s", sent, root, opener)
+	}
+	content, ok := got[1].Get("content")
+	if !ok {
+		t.Fatal("the opener has no content")
+	}
+	var c sentEv
+	check(t, json.Unmarshal(content.Compact(), &c))
+	if c.Rel.RelType != "m.thread" || c.Rel.EventID != root || c.MsgType != proto.MsgNotice || len(c.mentioned()) != 0 || c.Thread.Wait {
+		t.Errorf("the opener = %+v, want a quiet post in %s's thread", c, root)
+	}
+	if !strings.Contains(c.Body, "Q1") || !strings.Contains(c.Body, "this thread") {
+		t.Errorf("the opener's body = %q", c.Body)
+	}
+	if q := recordsOf[records.Question](a)[0]; q.ID == nil || *q.ID != root || q.WaitingSinceMS == nil {
+		t.Errorf("the question record = %+v, want the question's id and waiting", q)
 	}
 }
 

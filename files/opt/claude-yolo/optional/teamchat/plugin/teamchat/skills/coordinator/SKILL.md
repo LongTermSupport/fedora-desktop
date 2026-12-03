@@ -182,11 +182,11 @@ each in one tap and keep on top of many threads.
   drop items to make it fit.
 - **Links**: `teamchat permalink '<id>'` prints the link (its `url`) of a message delivered to
   you, pending or dropped, a say or ping you sent, or a question you coordinate. Build any other
-  as `https://matrix.to/#/<room id>/<event id>?via=<server name>`: `teamchat status` gives each
-  room's `room_id` and `server`; the event id is the message's `id` (a question's in
-  `teamchat questions`, a message's in its delivery), in the room it is in. Never ask a human to
-  copy a link. Write ids as Matrix gives them, percent-encoding any character but letters, digits
-  and `-._~!$&'()*+,;=:@`.
+  as `https://matrix.to/#/<room id>/<event id>?via=<server name>`, with `room_id` and `server`
+  from `teamchat status` and the message's `id`. A link opens a thread only if it names a post
+  inside it: for a question, the opener `ask-human` posted (its second `sent`) or a later post,
+  never the question. Never ask a human to copy a link. Percent-encode any id byte but letters,
+  digits and `-._~!$&'()*+,;=:@`.
 - **Truth**: every line is checked, or labelled unchecked (section 7). The state you report is the
   one `teamchat questions`, the commit or the file shows now, not the one you remember.
 

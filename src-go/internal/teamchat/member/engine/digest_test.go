@@ -73,6 +73,46 @@ func TestDigestLinksEachWaitingQuestionToItsThread(t *testing.T) {
 	}
 }
 
+// A link to a question's root opens the message, not its thread, in a client that opens a thread
+// only for a post inside it (Lightning, issue #506): a question whose thread holds a post is
+// linked to its thread's latest post; one whose thread is empty still to its root.
+func TestDigestLinksIntoTheThreadOnceItHoldsAPost(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	f := w.coordinating(ops)
+	waitingQuestions(t, w, f, ops, 2)
+	threadFold(t, f, ops, 1, evID(qOwnEv+1), w.clk.WallMS())
+	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
+	if d.d.Error != nil {
+		t.Fatalf("--digest = %v", d.d.Error)
+	}
+	lines := strings.Split(sentContent(t, f, 0).Body, "\n")
+	want := map[string]string{"❓ Q1 ": qLink(ops, qOwnEv+1), "❓ Q2 ": qLink(ops, qOwnEv+100)}
+	for prefix, link := range want {
+		i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, prefix) })
+		if i < 0 || !strings.HasSuffix(lines[i], "(<"+link+">)") {
+			t.Errorf("the digest = %q, want the line %q... linking %s", lines, prefix, link)
+		}
+	}
+}
+
+// threadFold folds a waiting post of agent 1 in Q<n>'s thread as event id, posted at ts.
+func threadFold(t *testing.T, f *fakeTeam, ops paths.TeamID, n int64, id string, ts int64) {
+	t.Helper()
+	f.q.mu.Lock()
+	defer f.q.mu.Unlock()
+	out, err := proto.Composer{Server: paths.ServerName(ops), Self: agent(ops, 1), Roster: coordinatorRoster(ops), Questions: f.q.idx}.Thread(proto.ThreadPost{N: n, Text: "Still need this."})
+	check(t, err)
+	dc, reason := proto.DecodeContent(out.Content, proto.QuestionKeys)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	ev := proto.Event{ID: id, Type: proto.MessageType, Sender: agent(ops, 1), OriginTs: ts}
+	if !f.q.idx.Feed(proto.Verdict{Outcome: proto.Index, Event: ev, Content: dc}) {
+		t.Fatal("the thread post was not folded")
+	}
+}
+
 // What the human taps is the HTML: each line's link is an `<a href>` to its question's thread,
 // named in plain words, and no id is shown as text (the coordinator skill's shape, section 4).
 func TestDigestLinksEachLineInTheHTML(t *testing.T) {

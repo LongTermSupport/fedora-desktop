@@ -158,13 +158,24 @@ func digestLines(st sendTeam, x *proto.QuestionIndex, now int64) []digestLine {
 		}
 		line += "): " + q.Headline
 		if st.roster.Rooms.Questions != "" && q.EventID != "" {
-			line += " [" + digestLinkText + "](<" + matrixLink(st.roster.Rooms.Questions, q.EventID, server) + ">)"
+			line += " [" + digestLinkText + "](<" + matrixLink(st.roster.Rooms.Questions, threadTarget(q), server) + ">)"
 		} else {
 			line += " (not posted yet)"
 		}
 		out = append(out, digestLine{n: n, text: line})
 	}
 	return out
+}
+
+// threadTarget is the event a digest line links to: the latest post in q's thread, else (an
+// empty thread) its root. Lightning opens the thread view only for a link to a post inside a
+// thread; a link to the root scrolls to the message (issue #506). Every question ask-human
+// posts gets a first thread post, so the root is linked only for an older or queued question.
+func threadTarget(q proto.IndexedQuestion) string {
+	if q.Latest != "" {
+		return q.Latest
+	}
+	return q.EventID
 }
 
 // digestHead is the digest's headline over k waiting questions, bold, with part (a part's
