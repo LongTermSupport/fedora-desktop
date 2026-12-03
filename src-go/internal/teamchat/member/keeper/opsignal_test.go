@@ -55,8 +55,32 @@ func TestOperatorSignalGoesToTheLinkOncePerID(t *testing.T) {
 	ended(t, l, res, wire.EndExit, 0, 0)
 }
 
+// R87 lossless: the keeper holds a signal until the link says the session has taken it, so a
+// link that ends before then does not lose it: the next link is told it again, and once taken
+// no later link is.
+func TestOperatorSignalIsHeldUntilTaken(t *testing.T) {
+	w, l, c, res := claudeWorld(t)
+	w.writeSignal(state.OperatorSignal{Kind: state.SignalRebootWarning, Minutes: 5, AtMS: wallStart, ID: signalA}, 0o600)
+	l.expect(t, wire.KindSignal)
+	l.code(1)
+	w.advance(time.Second)
+	l = w.up(0)
+	l.expect(t, wire.KindPID)
+	if s := l.expect(t, wire.KindSignal).Signal; s.ID != signalA {
+		t.Fatalf("the restarted link was told %+v", s)
+	}
+	l.send(t, wire.Msg{Kind: wire.KindTaken, Taken: &wire.Taken{ID: signalA}})
+	w.logged("the operator signal " + signalA + " taken by the session")
+	l.code(1)
+	w.advance(2 * time.Second)
+	l = w.up(0)
+	l.expect(t, wire.KindPID)
+	c.code(0)
+	ended(t, l, res, wire.EndExit, 0, 0)
+}
+
 // R87: a signal read while no link is up (here, at launch) is given to the link when it
-// starts, and not again to a link restarted after it was told.
+// starts.
 func TestOperatorSignalWaitsForTheLink(t *testing.T) {
 	w := newWorld(t, claudeLaunch...)
 	w.writeDesired(desiredJSON(1, state.InboundAccept))

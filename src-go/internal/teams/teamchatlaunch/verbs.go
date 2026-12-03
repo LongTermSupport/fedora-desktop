@@ -76,6 +76,9 @@ type Verbs struct {
 	// SyncHostSeats is SyncSeats for a host cc session run in dir (conversation.SyncHostSession,
 	// issue 444).
 	SyncHostSeats func(checkout, dir, session string) (conversation.Synced, error)
+	// HostSeats is the conversation a host cc launch run in dir resumes for the seats of list
+	// (conversation.ForHostSeats, issue 444).
+	HostSeats func(checkout, dir, list string) (conversation.Seated, error)
 	// CC is what host cc's launch reads and starts (cc-run); Foreground runs its teamchat
 	// session as a child.
 	CC         CC

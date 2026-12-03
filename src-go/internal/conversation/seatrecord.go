@@ -522,6 +522,72 @@ func fromSeatRecords(checkout, canonical string, seats []membership.Seat) (Seate
 	return got, true, nil
 }
 
+// ForHostSeats is ForSeats for a host cc launch run in dir, a directory of checkout (issue 444):
+// the conversation the seats of list recorded as a host one run in that directory, whose
+// transcript is in where's Claude home. Only the seats' own records answer. No named seat with a
+// record is CaseNoSession; a ccy record, a host record of another directory, records that
+// disagree and a transcript gone are refused in their case, each naming the launch that can
+// resume it.
+func ForHostSeats(checkout, dir, list string, where Where) (Seated, error) {
+	seats, err := parseList(list)
+	if err != nil {
+		return Seated{}, err
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return Seated{}, fmt.Errorf("the directory cc runs in: %w", err)
+	}
+	canonical := membership.Canonical(seats)
+	var (
+		got        Seated
+		rec        seatRecord
+		recorded   []string
+		unrecorded []string
+	)
+	for _, s := range seats {
+		r, found, err := readSeatRecord(checkout, s)
+		if err != nil {
+			return Seated{}, err
+		}
+		item := s.Seat + "@" + s.Team
+		switch {
+		case !found:
+			unrecorded = append(unrecorded, item)
+			continue
+		case r.Kind != membership.KindCC:
+			return Seated{}, &SeatError{Case: CaseNoTranscript, Err: fmt.Errorf(
+				"seat %s recorded a ccy conversation (%s), which host cc cannot resume: start that seat with %s",
+				item, r.SessionID, membership.Launch("ccy", s.Team))}
+		case r.Dir != resolved:
+			return Seated{}, &SeatError{Case: CaseNoTranscript, Err: fmt.Errorf(
+				"seat %s recorded a host conversation (%s) run in %s, and Claude Code resumes it only there: run cc --teams %s in %s",
+				item, r.SessionID, r.Dir, s.Team, r.Dir)}
+		}
+		if got.ID != "" && got.ID != r.SessionID {
+			recorded = append(recorded, fmt.Sprintf("  %s: conversation %s (%s)", item, r.SessionID, r.Source))
+			return Seated{}, &SeatError{Case: CaseAmbiguous, Err: fmt.Errorf(
+				"the records of the seats %s in %s disagree on their conversation, so which is theirs cannot be told:\n%s",
+				canonical, checkout, strings.Join(recorded, "\n"))}
+		}
+		got.ID, rec = r.SessionID, r
+		recorded = append(recorded, fmt.Sprintf("  %s: conversation %s (%s)", item, r.SessionID, r.Source))
+	}
+	if got.ID == "" {
+		return Seated{}, &SeatError{Case: CaseNoSession, Err: fmt.Errorf("%w: no seat of %s has a record in %s", ErrNoSeatConversation, canonical, checkout)}
+	}
+	tdir, err := rec.where(checkout, where.ClaudeHome)
+	if err != nil {
+		return Seated{}, err
+	}
+	if _, err := transcript.For(tdir, got.ID); err != nil {
+		return Seated{}, &SeatError{Case: CaseNoTranscript, Err: fmt.Errorf(
+			"the seats %s recorded the host conversation %s, which cannot be resumed: %s is not there",
+			canonical, got.ID, filepath.Join(tdir, got.ID+".jsonl"))}
+	}
+	got.Unrecorded = unrecorded
+	return got, nil
+}
+
 // Synced is what SyncSession carried: the conversation and the seats it now names, or why nothing
 // was carried (Nothing, with ID empty), which is an answer and not a failure.
 type Synced struct {

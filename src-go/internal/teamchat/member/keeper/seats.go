@@ -174,7 +174,7 @@ func (k *keeper) readSignal() {
 		k.logf("the operator signal could not be read: %v", err)
 		return
 	}
-	if s.ID == k.signalTold || k.signal != nil && s.ID == k.signal.ID {
+	if s.ID == k.signalTaken || k.signal != nil && s.ID == k.signal.ID {
 		return
 	}
 	until, err := s.UntilMS()
@@ -190,15 +190,26 @@ func (k *keeper) readSignal() {
 	k.tellSignal()
 }
 
-// tellSignal gives the read signal to a link that is ready, once.
+// tellSignal gives the held signal to a link that is ready. It stays held until the link says
+// the session has taken it (onTaken), so a link that ends first does not lose it: the next
+// link is told it on its ready.
 func (k *keeper) tellSignal() {
 	if k.signal == nil || k.link == nil || !k.link.ready {
 		return
 	}
 	s := k.signal
 	k.tell(k.link, wire.Msg{Kind: wire.KindSignal, Signal: s}, nil)
-	k.signal, k.signalTold = nil, s.ID
 	k.logf("the operator signal %s (%s) told to the link", s.ID, s.Kind)
+}
+
+// onTaken is the link done with the signal id: the held one is let go. An id that is not the
+// held signal's is one a later signal replaced, and changes nothing.
+func (k *keeper) onTaken(id string) {
+	if k.signal == nil || k.signal.ID != id {
+		return
+	}
+	k.signal, k.signalTaken = nil, id
+	k.logf("the operator signal %s taken by the session", id)
 }
 
 // watchLost stops following the old watch and watches the desired directory again, unless a

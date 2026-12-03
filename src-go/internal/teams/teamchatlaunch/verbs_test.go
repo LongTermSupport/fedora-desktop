@@ -66,12 +66,17 @@ type verbsWorld struct {
 	forgot   []string
 	synced   []string
 	// runDir is where a host session ran (cc-run's working directory): the checkout unless set.
-	runDir   string
-	sync     conversation.Synced
-	syncErr  error
-	checkout string
-	store    paths.Store
-	key      paths.CheckoutKey
+	runDir  string
+	sync    conversation.Synced
+	syncErr error
+	// hostSeated and hostSeatedErr are the fake HostSeats' answer; by default no seat has a
+	// record (CaseNoSession).
+	hostSeated    conversation.Seated
+	hostSeatedErr error
+	hostAsked     []string
+	checkout      string
+	store         paths.Store
+	key           paths.CheckoutKey
 }
 
 func newVerbs(t *testing.T) *verbsWorld {
@@ -148,7 +153,22 @@ func newVerbs(t *testing.T) *verbsWorld {
 	}
 	w.runDir = checkout
 	w.verbs.SyncHostSeats = w.syncHostSeats(t, checkout)
+	w.hostSeatedErr = &conversation.SeatError{Case: conversation.CaseNoSession, Err: conversation.ErrNoSeatConversation}
+	w.verbs.HostSeats = w.hostSeats(t, checkout)
 	return w
+}
+
+// hostSeats is the fake HostSeats: it holds that it is asked in the checkout, for a session run
+// in runDir, and notes the list asked.
+func (w *verbsWorld) hostSeats(t *testing.T, checkout string) func(wd, dir, list string) (conversation.Seated, error) {
+	t.Helper()
+	return func(wd, dir, list string) (conversation.Seated, error) {
+		if wd != checkout || dir != w.runDir {
+			t.Errorf("host seats' conversation asked in %s, run in %s; want %s, %s", wd, dir, checkout, w.runDir)
+		}
+		w.hostAsked = append(w.hostAsked, list)
+		return w.hostSeated, w.hostSeatedErr
+	}
 }
 
 // syncHostSeats is the fake SyncHostSeats: it holds that the seats are synced in the checkout,

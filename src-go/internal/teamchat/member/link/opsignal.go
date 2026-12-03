@@ -8,6 +8,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/hooktext"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
@@ -64,16 +65,19 @@ func (l *link) notice(s state.OperatorSignal) (proto.OperatorSignal, bool) {
 // signal tells one signal on the inbox socket in the delivery loop's turn, as MEMBERSHIP is: a
 // local fact from the owner on the host, never sent over the homeserver. One the socket did not
 // take is owed to the next prompt; one told replaces any owed before it; one that cannot render
-// never can, so it is logged and dropped.
+// never can, so it is logged and dropped. The keeper is told the signal is taken only once the
+// session has it or it can never be told, so one owed when this link ends reaches the next.
 func (l *link) signal(ctx context.Context, s state.OperatorSignal) {
 	sig, current := l.notice(s)
 	if !current {
 		l.logf("link: the operator signal %s (%s) is past its time; not told", s.ID, s.Kind)
+		l.taken(s.ID)
 		return
 	}
 	written, err := l.eng.SendSignal(ctx, sig)
 	if se, ok := errors.AsType[*proto.SlotError](err); ok {
 		l.logf("link: the operator signal %s cannot be told (%v); dropped", s.ID, se)
+		l.taken(s.ID)
 		return
 	}
 	if err != nil || !written {
@@ -83,6 +87,7 @@ func (l *link) signal(ctx context.Context, s state.OperatorSignal) {
 	}
 	l.owedSignal.Store(nil)
 	l.logf("link: the operator signal %s (%s) delivered", s.ID, s.Kind)
+	l.taken(s.ID)
 }
 
 // owedSignalLines is the prompt's signal: the one the socket did not take, with the minutes
@@ -92,6 +97,7 @@ func (l *link) owedSignalLines() []string {
 	if s == nil {
 		return nil
 	}
+	defer l.taken(s.ID)
 	sig, current := l.notice(*s)
 	if !current {
 		return nil
@@ -106,4 +112,9 @@ func (l *link) owedSignalLines() []string {
 	}
 	l.logErr("render the owed operator signal", err)
 	return nil
+}
+
+// taken tells the keeper this link is done with the signal id.
+func (l *link) taken(id string) {
+	l.send(wire.Msg{Kind: wire.KindTaken, Taken: &wire.Taken{ID: id}})
 }

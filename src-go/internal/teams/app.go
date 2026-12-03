@@ -642,6 +642,9 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 		SyncHostSeats: func(checkout, dir, session string) (conversation.Synced, error) {
 			return conversation.SyncHostSession(checkout, dir, session, conversation.Here(h.Getenv), nowMS())
 		},
+		HostSeats: func(checkout, dir, list string) (conversation.Seated, error) {
+			return conversation.ForHostSeats(checkout, dir, list, conversation.Here(h.Getenv))
+		},
 		CC: teamchatlaunch.HostCC, Foreground: execx.OS{},
 	}
 }

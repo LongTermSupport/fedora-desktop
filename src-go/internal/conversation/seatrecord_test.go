@@ -441,6 +441,42 @@ func TestACcyLaunchRefusesAHostSeatsRecord(t *testing.T) {
 	}
 }
 
+// Issue 444's open half: a plain host cc launch resumes the conversation its seats recorded as a
+// host one run in the same directory, read from the host's Claude home; seats with no record are
+// CaseNoSession (the launch starts a new one); a ccy record, a host record of another directory,
+// records that disagree and a transcript gone are each refused in their case, naming cc.
+func TestForHostSeatsIsTheHostConversationTheSeatsRecorded(t *testing.T) {
+	w := newWorld(t)
+	dir := filepath.Join(w.checkout, "sub")
+	w.hostSession("cc-sub", dir, thirdID, "h4@alpha")
+	if _, err := SyncHostSession(w.checkout, dir, "cc-sub", w.where(), recordMS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ForHostSeats(w.checkout, dir, "h3@delta", w.where()); seatCase(t, err) != CaseNoSession {
+		t.Fatalf("no record: %v", err)
+	}
+	got, err := ForHostSeats(w.checkout, dir, "h4@alpha,h2@gamma", w.where())
+	if err != nil || got.ID != thirdID || !slices.Equal(got.Unrecorded, []string{"h2@gamma"}) {
+		t.Fatalf("ForHostSeats = %+v, %v; want %s with h2@gamma unrecorded", got, err, thirdID)
+	}
+	if _, err := ForHostSeats(w.checkout, w.checkout, "h4@alpha", w.where()); seatCase(t, err) != CaseNoTranscript || !strings.Contains(err.Error(), "cc --teams alpha") {
+		t.Fatalf("another directory: %v", err)
+	}
+	w.record("1@beta", id, SourceLaunch)
+	if _, err := ForHostSeats(w.checkout, dir, "1@beta", w.where()); seatCase(t, err) != CaseNoTranscript || !strings.Contains(err.Error(), "ccy --teams beta") {
+		t.Fatalf("a ccy record: %v", err)
+	}
+	if _, err := ForHostSeats(w.checkout, dir, "h4@alpha,1@beta", w.where()); seatCase(t, err) != CaseNoTranscript {
+		t.Fatalf("a host and a ccy record: %v", err)
+	}
+	if err := os.Remove(w.transcriptOf(registry.Record{Prefix: membership.KindCC, Dir: dir}, thirdID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ForHostSeats(w.checkout, dir, "h4@alpha", w.where()); seatCase(t, err) != CaseNoTranscript {
+		t.Fatalf("the transcript gone: %v", err)
+	}
+}
+
 // A host session that ran outside its checkout records nothing.
 func TestSyncHostSessionRefusesADirectoryOutsideTheCheckout(t *testing.T) {
 	w := newWorld(t)

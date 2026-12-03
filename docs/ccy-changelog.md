@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.515 — container 2.84.515
+
+- teamchat: a host seat's keeper holds an operator signal until its link says the session has
+  taken it (the new control message `taken`), and tells it to each link that starts until then,
+  so a link that ends with the signal still owed loses nothing.
+- cc: a plain `cc --teams <team>` resumes the conversation its seats recorded as a host one run in
+  the same directory, and says so; `--fresh` starts a new one; a record it cannot resume is
+  refused before any seat is taken, naming `--resume <id>` and `--fresh` (issue 444).
+
 ## 3.124.514 — container 2.84.514
 
 - teamchat: an operator signal's time (its warning's minutes, or a withdrawal's ten) is worked

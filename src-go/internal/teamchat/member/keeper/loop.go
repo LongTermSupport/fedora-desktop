@@ -349,6 +349,8 @@ func (k *keeper) onMsg(l *link, m wire.Msg, fd *os.File) {
 		k.onRemoved(*m.Removed)
 	case wire.KindLeft:
 		k.onLeft(m.Left.Team)
+	case wire.KindTaken:
+		k.onTaken(m.Taken.ID)
 	case wire.KindToken:
 		k.token = m.Token
 	case wire.KindClaude:

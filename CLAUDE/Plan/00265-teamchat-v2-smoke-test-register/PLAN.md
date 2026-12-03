@@ -168,7 +168,8 @@ it names its owning plan. Detail and the cited code are in each register entry.
     which teams to forget (Q17) are open.
 13. R90 residue (#444): a host seat's conversation is found. Built on ci/265-medium: a host
     session's end records its seats as cc ones, and `SeatRan` reads them from the host's Claude
-    home. Left: plain `cc --teams` resuming that conversation by itself.
+    home, and plain `cc --teams` resumes that conversation by itself (`--fresh` for a new one).
+    Left: the owner's answer on a never-used host seat (REGISTER #444), and review.
 14. R89 residue: why the session records were missing. Investigated: a shutdown that stops the
     container before the pane reads as an ended session (record removed, seats released);
     Task 4.2's restore seat pass already recovers it. The disconnect log now names the status;

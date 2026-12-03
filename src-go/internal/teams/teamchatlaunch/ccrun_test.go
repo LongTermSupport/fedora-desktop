@@ -158,6 +158,59 @@ func TestCCRunOnTeamchatRecordsTheHostSeatsConversationFirst(t *testing.T) {
 	}
 }
 
+// Issue 444's open half: a plain host cc launch resumes the conversation its seats recorded as a
+// host one run here, and says so; --fresh starts a new one (and never reaches claude); a selector
+// of the person's own is theirs; seats with no record start a new one; a record that cannot be
+// resumed is refused before any seat is taken, naming the ways on.
+func TestCCRunOnTeamchatResumesTheHostSeatsConversation(t *testing.T) {
+	const conv = "0f1e2d3c-4b5a-4968-8776-655443322110"
+	argsOf := func(w *ccWorld) []string {
+		t.Helper()
+		if len(w.fg.cmds) != 1 {
+			t.Fatalf("started %+v: %s", w.fg.cmds, w.err)
+		}
+		args := w.fg.cmds[0].Args
+		return args[slices.Index(args, TeamchatPrompt)+1:]
+	}
+	w := newCC(t)
+	w.pool("repo.1+site.host")
+	w.hostSeated, w.hostSeatedErr = conversation.Seated{ID: conv}, nil
+	if code := w.ccRun("cc-s1", "1@alpha", "false", "--model", "opus"); code != term.ExitOK || !slices.Equal(argsOf(w), []string{"--model", "opus", "--resume", conv}) {
+		t.Fatalf("plain: exit %d, claude %q: %s", code, argsOf(w), w.err)
+	}
+	if !strings.Contains(w.err.String(), "resuming the conversation "+conv+" that the host seats 1@alpha recorded") || !strings.Contains(w.err.String(), "cc --teams alpha --fresh") {
+		t.Errorf("plain: stderr %q", w.err)
+	}
+	if !slices.Equal(w.hostAsked, []string{"1@alpha"}) {
+		t.Errorf("asked for %q", w.hostAsked)
+	}
+	w = newCC(t)
+	w.pool("repo.1+site.host")
+	w.hostSeated, w.hostSeatedErr = conversation.Seated{ID: conv}, nil
+	if code := w.ccRun("cc-s1", "1@alpha", "false", "--fresh"); code != term.ExitOK || len(argsOf(w)) != 0 {
+		t.Fatalf("--fresh: exit %d, claude %q", code, argsOf(w))
+	}
+	w = newCC(t)
+	w.pool("repo.1+site.host")
+	w.hostSeated, w.hostSeatedErr = conversation.Seated{ID: conv}, nil
+	if code := w.ccRun("cc-s1", "1@alpha", "false", "--resume", "11111111-2222-4333-8444-555555555555"); code != term.ExitOK ||
+		!slices.Equal(argsOf(w), []string{"--resume", "11111111-2222-4333-8444-555555555555"}) {
+		t.Fatalf("own selector: exit %d, claude %q", code, argsOf(w))
+	}
+	w = newCC(t)
+	w.pool("repo.1+site.host")
+	if code := w.ccRun("cc-s1", "1@alpha", "false"); code != term.ExitOK || len(argsOf(w)) != 0 {
+		t.Fatalf("never used: exit %d, claude %q", code, argsOf(w))
+	}
+	w = newCC(t)
+	w.pool("repo.1+site.host")
+	w.hostSeatedErr = &conversation.SeatError{Case: conversation.CaseNoTranscript, Err: errors.New("the transcript is gone")}
+	if code := w.ccRun("cc-s1", "1@alpha", "false"); code != term.ExitUsage || len(w.fg.cmds) != 0 || len(w.taker.took) != 0 ||
+		!strings.Contains(w.err.String(), "the transcript is gone") || !strings.Contains(w.err.String(), "cc --teams alpha --fresh") {
+		t.Fatalf("cannot resume: exit %d, took %+v: %s", code, w.taker.took, w.err)
+	}
+}
+
 // Register R65: a cc launch on teamchat retires the cc v1 membership an earlier launch of the same
 // name left, after its take; a refused take keeps it, and a failed removal ends the session's seats.
 func TestCCRunOnTeamchatRetiresTheNamesV1Membership(t *testing.T) {

@@ -2279,10 +2279,19 @@ before the move to v2. Filled in as causes are found.
   minutes left, and a signal past its time is not told, at the socket or the prompt; a
   withdrawal reaches the host seats when a project's check refuses; the count includes the
   seats; `docs/ccy.md` and PLAN item 21.
-- **Known limits, for the owner (not decided here):** the keeper counts a signal told once it
-  hands it to the link, so a link restart before the socket took it loses it (the prompt
-  fallback lives in the link's memory); "told by teamchat" rests on the seat's desired file,
-  not on its link being up; a session never warned can be told a recent withdrawal.
+- **Known limits, for the owner (not decided here):** "told by teamchat" rests on the seat's
+  desired file, not on its link being up; a session never warned can be told a recent
+  withdrawal. The keeper holds a signal only in memory, so a keeper restart (the session's own
+  end) re-reads `operator-signal.json` and tells a still-current signal again.
+- **The first limit, fixed (ccy 3.124.515, lossless as Plan 00267's rule):** the keeper holds the
+  signal until the link says the session has taken it (wire kind `taken`: delivered at the
+  inbox socket, rendered into a prompt, or never tellable: past its time or not renderable), and
+  tells it to each link that becomes ready until then, so a link that ends with it owed loses
+  nothing. `operator-signal.json` is left in place, as before. Test red first:
+  `TestOperatorSignalIsHeldUntilTaken` (a restarted link was not told the untaken signal).
+- **CI (ccy 3.124.514):** `project_duration_overflow` found the signal's minutes made into a
+  Duration with the bound only in state's decoder; `state.OperatorSignal.UntilMS` now works the
+  time out in one place, refusing a signal that breaks the file's rules.
 - **Left:** the host step below.
 - **Host step that proves it, once built:** a host cc seat idle at its prompt, then
   `ccy-sessions notify reboot-warning --minutes 5` on that host: the warning arrives as a turn
@@ -2411,9 +2420,21 @@ before the move to v2. Filled in as causes are found.
     `transcript.Dir(membership.KindCcy, ...)` call, `TranscriptOf`, serves `ccy` launches and
     `seats conversation --set` only, so stays ccy by design. No detector: a rule could only flag
     a constant kind, and every remaining constant is correct by design.
-  - Not built: plain `cc --teams` resuming the seat's recorded conversation by itself (ccy's
-    `seat-resume`), which R90's rule asks of `cc` too. Its restore record still resumes it after
-    a reboot.
+  - The open half, built (ccy 3.124.515): plain `cc --teams` resumes the seats' recorded
+    conversation by itself, as ccy's `seat-resume` does (`conversation.ForHostSeats`, cc-run's
+    `hostConversation`). Only the seats' own records answer: every recorded seat must name one
+    host conversation run in cc's own directory (Claude Code resumes a transcript only from its
+    directory) whose transcript is in the host's Claude home. `--fresh` starts a new one and
+    never reaches claude; a selector of the person's own (`--resume <id>`, `-c`, the picker, or a
+    restore's) is left alone, and the session's end records whatever it ran. A ccy record, a host
+    record of another directory, records that disagree and a transcript gone are refused, exit
+    64, before any seat is taken, naming `cc --teams <teams> --resume <id>` and `--fresh`.
+    Tests red first: `TestCCRunOnTeamchatResumesTheHostSeatsConversation` (a plain launch got
+    no `--resume`), `TestForHostSeatsIsTheHostConversationTheSeatsRecorded`.
+  - **Owner question (not decided here):** seats with no record start a new conversation
+    silently, as before. ccy refuses that case unless the seats were picked in the list
+    (`--fresh` asked for). Should `cc --teams` refuse it the same way? `--continue` is likewise
+    left to claude in cc, where ccy refuses it.
   - Plan 00269 decision 4.1-a (the coordinator, under this rule): the rule and its gate shape "a
     member verb given a handle to type" now judge teamchat-admin's trees too (`admin`, `reissue`,
     `cmd/teamchat-admin`). `session remove --park` needs no handle: run again on a session out

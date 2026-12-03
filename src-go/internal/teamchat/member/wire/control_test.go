@@ -79,6 +79,7 @@ func sample(t *testing.T) []Msg {
 		{Kind: KindRemoved, Removed: &Removed{Team: ops, UserID: agentID(ops)}},
 		{Kind: KindRemoved, Removed: &Removed{Team: ops}},
 		{Kind: KindLeft, Left: &Left{Team: ops}},
+		{Kind: KindTaken, Taken: &Taken{ID: signalID}},
 		{Kind: KindRefused, Refused: &Refused{Team: ops, HolderRun: runID(t)}},
 	}
 }
@@ -247,6 +248,7 @@ func TestBodyRules(t *testing.T) {
 		"signal id":            signal(func(s *state.OperatorSignal) { s.ID = "x" }),
 		"signal version":       signal(func(s *state.OperatorSignal) { s.V = 2 }),
 		"signal time":          signal(func(s *state.OperatorSignal) { s.AtMS = 0 }),
+		"taken id":             {Kind: KindTaken, Taken: &Taken{ID: "000000000000000A"}},
 		"launch kind":          launchWith(t, func(l *Launch) { l.Kind = "vm" }),
 		"launch launch":        launchWith(t, func(l *Launch) { l.Launch = "both" }),
 		"launch inbound":       launchWith(t, func(l *Launch) { l.Inbound = "maybe" }),

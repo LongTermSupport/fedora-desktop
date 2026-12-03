@@ -41,6 +41,14 @@ type OperatorSignal struct {
 	ID      string `json:"id"`
 }
 
+// SignalIDRule is the rule id breaks as a signal's id, "" for none.
+func SignalIDRule(id string) string {
+	if signalIDRe.MatchString(id) {
+		return ""
+	}
+	return "id is not 16 hex digits"
+}
+
 // CancelFresh is how long after it was given a withdrawal is still told.
 const CancelFresh = 10 * time.Minute
 
@@ -89,5 +97,7 @@ func (s OperatorSignal) check(c *rules) {
 		c.need(s.Minutes >= 1 && s.Minutes <= maxSignalMinutes, "a warning's minutes is not 1 to a week")
 	}
 	c.need(validMS(s.AtMS) && s.AtMS > 0, "at_ms is not a time")
-	c.need(signalIDRe.MatchString(s.ID), "id is not 16 hex digits")
+	if rule := SignalIDRule(s.ID); rule != "" {
+		c.need(false, rule)
+	}
 }
