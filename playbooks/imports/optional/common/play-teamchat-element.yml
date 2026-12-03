@@ -1,0 +1,424 @@
+#!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
+---
+# Element Desktop and Lightning for a v2 team (Plan 00282 Task 1.2): the teamchat twin of the v1
+# Element play. Optional: only a desktop whose human watches a team runs it.
+#
+# teamchat_element_teams is the teams this desktop's human watches. An entry is `team` and, when
+# the team opens in Lightning, `client: lightning` with the optional `lightning_diagnostics` and
+# `lightning_look_from` (the declaration's reader holds them: src-go/internal/teamchat/declare).
+# A team's url and server name are never declared: they are its approved record's, and its CA is
+# the one `team apply` made. A team ccy-teams removed (teamchat_teams state absent) keeps its entry
+# and gets nothing here.
+#
+# For an Element team whose approved url is https it places the team CA where Element reads it and
+# fails unless a handshake from Element's sandbox trusts it (tasks/element-team-ca.yml). For
+# Lightning it installs the Flatpak, places each https team's CA where Lightning reads it and
+# fails unless a handshake from its sandbox trusts it (tasks/lightning-team-ca.yml), then writes
+# each Lightning team's own instance, settings file and launcher through the Go command
+# teamchat-lightning (src-go/internal/lightning, its v2 path), and runs that command's diagnostics
+# watchdog as the user service teamchat-lightning-watch only while a Lightning team has
+# lightning_diagnostics true. A new Lightning team whose entry names lightning_look_from has its
+# settings seeded with that team's look; the tag teamchat-lightning-look alone (never run
+# otherwise) copies that look into the team's existing instance while it is closed. It caps every
+# Lightning instance's memory (teamchat_lightning_memory_max, 5G by default, no swap) with a
+# drop-in on the app's Flatpak scopes, and a kill at the cap raises a desktop notification.
+#
+# An Element profile is written by `teamchat-admin element apply`, which asks the owner's recorded
+# consent (ccy-teams runs it); this play does not write one. The Lightning command asks the same
+# recorded consent before it writes an instance, because the instance holds the same session, and
+# refuses (exit 78) without it.
+#
+# The unit names, the command and the drop-in all start with teamchat, never with the v1 family
+# name, so removing v1 never touches them. Until v1 is removed
+# the two Lightning memory-cap drop-ins both apply, so a kill at the cap raises both notifications.
+#
+# Teams live in the untracked host_vars localhost.yml (see localhost.yml.dist).
+- import_playbook: ../../play-golang.yml
+  tags: [teamchat-lightning]
+
+- hosts: desktop
+  name: Teamchat Element Desktop and Lightning
+  become: false
+  vars:
+    root_dir: "{{ lookup('ansible.builtin.config', 'CONFIG_FILE') | dirname }}"
+    scope: gnome   # general | gnome | server — see CLAUDE/AnsibleStyle.md
+    audience: developer   # all | developer — see CLAUDE/AnsibleStyle.md
+    teamchat_element_declared: "{{ teamchat_element_teams | default([]) }}"
+    teamchat_element_clients: [element, lightning]
+    teamchat_element_absent: >-
+      {{ teamchat_teams | default([]) | selectattr('state', 'defined')
+         | selectattr('state', 'equalto', 'absent') | map(attribute='team') | list }}
+    teamchat_element_present: >-
+      {{ teamchat_element_declared | rejectattr('team', 'in', teamchat_element_absent) | list }}
+    teamchat_element_lightning_teams: >-
+      {{ teamchat_element_present | selectattr('client', 'defined')
+         | selectattr('client', 'equalto', 'lightning') | list }}
+    teamchat_element_element_teams: >-
+      {{ teamchat_element_present | difference(teamchat_element_lightning_teams) }}
+    # Whether a Lightning team is traced: the watchdog runs only then.
+    teamchat_lightning_diagnostics_on: >-
+      {{ teamchat_element_lightning_teams | selectattr('lightning_diagnostics', 'defined')
+         | selectattr('lightning_diagnostics', 'equalto', true) | list | length > 0 }}
+    # The memory cap on every Lightning instance: systemd's MemoryMax size, or false for no cap.
+    # 5G: older builds reached 2.2 GB on busy days with no runaway, and a runaway grows about
+    # 2.7 GB a minute, so the margin costs only a minute or so.
+    teamchat_lightning_memory_cap: "{{ teamchat_lightning_memory_max | default('5G') }}"
+    teamchat_lightning_memory_cap_on: "{{ teamchat_lightning_memory_cap is not sameas false }}"
+    # Lightning's Flatpak app id, read from the one Matrix client list, never spelt here.
+    teamchat_lightning_app_id: >-
+      {{ (lookup('ansible.builtin.file', root_dir ~ '/src-go/internal/matrixclients/clients.json') | from_json).clients
+         | selectattr('name', 'equalto', 'Lightning') | map(attribute='app_id') | first }}
+    # The prefix drop-in holding the cap, in the desktop user's systemd folder.
+    teamchat_lightning_cap_file: >-
+      {{ ansible_facts['getent_passwd'][user_login][4] }}/.config/systemd/user/app-flatpak-{{ teamchat_lightning_app_id }}-.scope.d/teamchat-memory-cap.conf
+    # Matches the command's CHANGED<TAB><path> marker lines.
+    teamchat_element_changed_re: "^CHANGED\t"
+    # Where an https team's CA is put for Element (tasks/element-team-ca.yml): nssdb or system.
+    teamchat_element_ca_default_store: nssdb
+  tasks:
+    - name: Scope guard — assert provisioning_profile is recognised
+      ansible.builtin.assert:
+        that:
+          - provisioning_profile in ['desktop', 'server']
+        fail_msg: |
+          provisioning_profile={{ provisioning_profile }} is not recognised.
+          Valid values: desktop, server.
+          Auto-detected from `systemctl get-default`
+          (see environment/localhost/group_vars/desktop.yml) or overridden
+          via -e provisioning_profile=desktop|server.
+
+    - name: Scope guard — end play if provisioning_profile does not match declared scope
+      ansible.builtin.meta: end_play
+      when: (scope == 'gnome' and provisioning_profile == 'server') or (scope == 'server' and provisioning_profile != 'server')
+
+    - name: Audience guard — end play on a consumer install
+      ansible.builtin.meta: end_play
+      when: install_audience != 'developer'
+
+    - name: Check teamchat_element_teams declares at least one team
+      ansible.builtin.assert:
+        that:
+          - teamchat_element_declared is sequence and teamchat_element_declared is not string
+          - teamchat_element_declared | length > 0
+        fail_msg: >-
+          teamchat_element_teams in the host_vars file must list the teams user_login watches, each
+          with team and, for Lightning, client: lightning. See localhost.yml.dist.
+        quiet: true
+      tags: [teamchat-element, teamchat-lightning]
+
+    - name: Check each team's Matrix client is element or lightning
+      ansible.builtin.assert:
+        that:
+          - item.client | default('element') in teamchat_element_clients
+        fail_msg: >-
+          Team {{ item.team | default('(no team)') }} opens in {{ item.client | default('element') }};
+          the client must be element or lightning.
+        quiet: true
+      loop: "{{ teamchat_element_present }}"
+      loop_control:
+        label: "{{ item.team | default('(no team)') }}"
+      tags: [teamchat-element, teamchat-lightning]
+
+    - name: Check the Lightning memory cap is a size or false
+      ansible.builtin.assert:
+        that:
+          - >-
+            teamchat_lightning_memory_cap is sameas false
+            or (teamchat_lightning_memory_cap is string
+                and teamchat_lightning_memory_cap is match('^[1-9][0-9]*[KMG]$'))
+        fail_msg: >-
+          teamchat_lightning_memory_max must be a size systemd's MemoryMax takes, a whole number
+          and K, M or G (5G is the default), or false for no cap on Lightning's memory.
+        quiet: true
+      tags: [teamchat-lightning]
+
+    - name: Enable Flathub remote
+      become: true
+      community.general.flatpak_remote:
+        name: flathub
+        flatpakrepo_url: https://flathub.org/repo/flathub.flatpakrepo
+        state: present
+      tags: [teamchat-element, teamchat-lightning]
+
+    # The install and the keyring grant are written once, in tasks/element-desktop.yml, which
+    # play-matrix-clients.yml imports too; this play still imports it because ccy-teams runs it
+    # on its own.
+    - name: Install Element Desktop and let it reach the keyring
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/element-desktop.yml"
+      tags: [teamchat-element]
+
+    # Last of Element's steps, because its last task is the proof: for each Element team whose
+    # approved url is https, the team CA placed where Element reads it and a handshake from
+    # Element's sandbox checked against it. A team with no approval here is untouched.
+    - name: Trust each https team's CA in Element Desktop, and prove it from Element's sandbox
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/element-team-ca.yml"
+      vars:
+        element_team_ca_teams: "{{ teamchat_element_element_teams | map(attribute='team') | list }}"
+        element_team_ca_store: "{{ teamchat_element_ca_store | default(teamchat_element_ca_default_store) }}"
+        # paths.StatusRoot/teams and paths.AdminStateRoot in src-go/internal/teamchat/paths.
+        element_team_ca_approved_root: /var/lib/teamchat-status/teams
+        element_team_ca_admin_root: /var/lib/teamchat-admin
+      tags: [teamchat-element]
+
+    # Lightning: installed, with each https team's CA where its rustls reads it, proven from its
+    # sandbox.
+    - name: Install Lightning, trust each https team's CA in it, and prove it from its sandbox
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/lightning-team-ca.yml"
+      vars:
+        lightning_team_ca_teams: "{{ teamchat_element_lightning_teams | map(attribute='team') | list }}"
+        # paths.StatusRoot/teams and paths.AdminStateRoot in src-go/internal/teamchat/paths.
+        lightning_team_ca_approved_root: /var/lib/teamchat-status/teams
+        lightning_team_ca_admin_root: /var/lib/teamchat-admin
+      tags: [teamchat-lightning]
+
+    # After the CA proof, so a team's launcher is written only once its CA is trusted.
+    - name: Resolve the desktop user's home for the per-team Lightning command
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ user_login }}"
+      tags: [teamchat-lightning, teamchat-lightning-look]
+
+    - name: Name the per-team Lightning command's path
+      ansible.builtin.set_fact:
+        teamchat_lightning_command: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.local/libexec/teamchat-lightning"
+      tags: [teamchat-lightning, teamchat-lightning-look]
+
+    - name: Ensure the directory the per-team Lightning command is installed in exists
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.file:
+        path: "{{ teamchat_lightning_command | dirname }}"
+        state: directory
+        mode: "0755"
+      tags: [teamchat-lightning]
+
+    # Read before and after the build, so the watchdog is restarted onto a new binary.
+    - name: Read the installed per-team Lightning command's checksum before the build
+      ansible.builtin.stat:
+        path: "{{ teamchat_lightning_command }}"
+        get_checksum: true
+      register: teamchat_lightning_command_before
+      tags: [teamchat-lightning]
+
+    - name: Build and install the per-team Lightning command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: teamchat-lightning
+        go_command_dest: "{{ teamchat_lightning_command }}"
+        go_command_mode: "0755"
+      tags: [teamchat-lightning]
+
+    # Each Lightning team's instance folders, settings file and launcher; the launcher of a team
+    # moved to Element or no longer declared is removed. No instance is ever removed: one of a
+    # team no longer declared is named on a KEPT line, for the owner to delete.
+    - name: Write each team's Lightning instance and launcher, and remove those of teams not on Lightning
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.command:
+        argv: ["{{ teamchat_lightning_command }}", apply]
+        stdin: "{{ teamchat_element_present | to_json }}"
+      register: teamchat_lightning_apply
+      changed_when: teamchat_lightning_apply.stdout_lines | select('match', teamchat_element_changed_re) | list | length > 0
+      # In --check nothing was built, so there is nothing to run.
+      when: not ansible_check_mode
+      tags: [teamchat-lightning]
+
+    # A kept instance may hold a signed-in session, so it is shown here for the owner to delete
+    # by hand; the run does not fail on it.
+    - name: Show each Lightning instance kept for a team no longer declared
+      ansible.builtin.debug:
+        msg: >-
+          Kept, not deleted (it may hold a signed-in session; delete it by hand when it is no
+          longer wanted): {{ teamchat_lightning_kept | join(', ') }}
+      vars:
+        teamchat_lightning_kept: >-
+          {{ teamchat_lightning_apply.stdout_lines | select('match', '^KEPT\t')
+             | map('regex_replace', '^KEPT\t', '') | list }}
+      when:
+        - not ansible_check_mode
+        - teamchat_lightning_kept | length > 0
+      tags: [teamchat-lightning]
+
+    # A new team named another team for its look before that team had a settings file, so it was
+    # seeded without one; the look can be copied later with the teamchat-lightning-look tag.
+    - name: Show each new Lightning team seeded without a look, the named team having no settings yet
+      ansible.builtin.debug:
+        msg: >-
+          Seeded without a look, no settings file yet at: {{ teamchat_lightning_nolook | join(', ') }}.
+          Open that team once, then run this play with the tag teamchat-lightning-look.
+      vars:
+        teamchat_lightning_nolook: >-
+          {{ teamchat_lightning_apply.stdout_lines | select('match', '^NOLOOK\t')
+             | map('regex_replace', '^NOLOOK\t', '') | list }}
+      when:
+        - not ansible_check_mode
+        - teamchat_lightning_nolook | length > 0
+      tags: [teamchat-lightning]
+
+    # Only on request (tag teamchat-lightning-look): each Lightning team with lightning_look_from
+    # gets that team's look in its existing settings file, only while its instance is closed (the
+    # command prints "skipped: <team> is open" otherwise). Never on an ordinary run, which would
+    # undo a look the owner changed in that team since.
+    - name: Copy the named team's look into each Lightning team's existing settings
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.command:
+        argv:
+          - "{{ teamchat_lightning_command }}"
+          - copy-look
+          - --from
+          - "{{ item.lightning_look_from }}"
+          - --to
+          - "{{ item.team }}"
+      loop: "{{ teamchat_element_lightning_teams | selectattr('lightning_look_from', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.team }}"
+      register: teamchat_lightning_look
+      changed_when: teamchat_lightning_look.stdout_lines | select('match', teamchat_element_changed_re) | list | length > 0
+      when: not ansible_check_mode
+      tags: [never, teamchat-lightning-look]
+
+    - name: Show each Lightning team whose look was not copied, and why
+      ansible.builtin.debug:
+        msg: "{{ teamchat_lightning_look_skipped }}"
+      vars:
+        teamchat_lightning_look_skipped: >-
+          {{ teamchat_lightning_look.results | default([]) | map(attribute='stdout_lines')
+             | flatten | select('match', '^skipped: ') | list }}
+      when:
+        - not ansible_check_mode
+        - teamchat_lightning_look_skipped | length > 0
+      tags: [never, teamchat-lightning-look]
+
+    # The diagnostics watchdog: teamchat-lightning watch, a user service that records a stalled
+    # instance's threads once, beside its diagnostic log. It runs only while a Lightning team has
+    # lightning_diagnostics true, and is stopped and disabled otherwise. The unit is always
+    # placed, so the disable below has a unit to act on. Its backtrace tools are gdb, else eu-stack
+    # (elfutils); the command never installs anything itself. With kernel.yama.ptrace_scope above
+    # 0 (play-self-update.yml sets 1) they may not attach to Lightning; the record then says so,
+    # and the per-thread lines remain.
+    - name: Install the Lightning watchdog's backtrace tools while a team is traced
+      become: true
+      ansible.builtin.dnf:
+        name:
+          - gdb
+          - elfutils
+        state: present
+      when: teamchat_lightning_diagnostics_on
+      tags: [teamchat-lightning]
+
+    - name: Read the per-team Lightning command's checksum after the build
+      ansible.builtin.stat:
+        path: "{{ teamchat_lightning_command }}"
+        get_checksum: true
+      register: teamchat_lightning_command_after
+      tags: [teamchat-lightning]
+
+    - name: Ensure the desktop user's systemd unit directory exists
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.file:
+        path: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.config/systemd/user"
+        state: directory
+        mode: "0755"
+      tags: [teamchat-lightning]
+
+    - name: Place the Lightning diagnostics watchdog's user unit
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/teamchat-lightning-watch.service"
+        dest: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.config/systemd/user/teamchat-lightning-watch.service"
+        mode: "0644"
+      register: teamchat_lightning_watch_unit
+      tags: [teamchat-lightning]
+
+    # The memory cap: a prefix drop-in that systemd applies to every app-flatpak-<app id>-<n>.scope
+    # flatpak run starts, whichever team's launcher (or none) started it. No swap, so the cap is
+    # the whole of the instance's memory, not RAM with zram behind it. A kill at the cap fails the
+    # scope, and its OnFailure= raises a desktop notification through the template unit below.
+    # Nothing restarts Lightning.
+    - name: Place the user unit that says a Lightning instance was stopped
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/home/.config/systemd/user/teamchat-lightning-capped@.service"
+        dest: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.config/systemd/user/teamchat-lightning-capped@.service"
+        mode: "0644"
+      register: teamchat_lightning_capped_unit
+      tags: [teamchat-lightning]
+
+    - name: Ensure the drop-in directory of Lightning's Flatpak scopes exists while the cap is on
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.file:
+        path: "{{ teamchat_lightning_cap_file | dirname }}"
+        state: directory
+        mode: "0755"
+      when: teamchat_lightning_memory_cap_on
+      tags: [teamchat-lightning]
+
+    - name: Cap every Lightning instance's memory while the cap is on
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.copy:
+        content: |
+          # Placed by play-teamchat-element.yml (teamchat_lightning_memory_max).
+          [Scope]
+          MemoryMax={{ teamchat_lightning_memory_cap }}
+          MemorySwapMax=0
+
+          [Unit]
+          OnFailure=teamchat-lightning-capped@%n.service
+        dest: "{{ teamchat_lightning_cap_file }}"
+        mode: "0644"
+      when: teamchat_lightning_memory_cap_on
+      register: teamchat_lightning_cap_placed
+      tags: [teamchat-lightning]
+
+    - name: Remove the Lightning memory cap while it is off
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.file:
+        path: "{{ teamchat_lightning_cap_file }}"
+        state: absent
+      when: not teamchat_lightning_memory_cap_on
+      register: teamchat_lightning_cap_removed
+      tags: [teamchat-lightning]
+
+    - name: Reload the desktop user's systemd manager so it reads the watchdog's unit and the cap
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.systemd:
+        scope: user
+        daemon_reload: true
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      when:
+        - not ansible_check_mode
+        - teamchat_lightning_watch_unit is changed
+          or teamchat_lightning_capped_unit is changed
+          or teamchat_lightning_cap_placed is changed
+          or teamchat_lightning_cap_removed is changed
+      tags: [teamchat-lightning]
+
+    - name: Run the Lightning diagnostics watchdog while a team has diagnostics on, else stop it
+      become: true
+      become_user: "{{ user_login }}"
+      ansible.builtin.systemd:
+        name: teamchat-lightning-watch.service
+        scope: user
+        enabled: "{{ teamchat_lightning_diagnostics_on }}"
+        state: >-
+          {{ 'stopped' if not teamchat_lightning_diagnostics_on
+             else 'restarted' if teamchat_lightning_watch_renewed else 'started' }}
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][user_login][1] }}"
+      vars:
+        teamchat_lightning_watch_renewed: >-
+          {{ teamchat_lightning_watch_unit is changed
+             or teamchat_lightning_command_before.stat.checksum | default('')
+                != teamchat_lightning_command_after.stat.checksum | default('') }}
+      # In --check nothing was built or reloaded, so there is nothing to run.
+      when: not ansible_check_mode
+      tags: [teamchat-lightning]

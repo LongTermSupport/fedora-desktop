@@ -59,6 +59,12 @@ func InScope(p string) bool {
 var SharedFiles = map[string]string{
 	"tasks/build-go-command.yml": "the one build of every Go command in this repository (src-go/CLAUDE.md)",
 	"vars/golang.yml":            "the oldest Go every Go build in this repository accepts; v2's controller build checks it like play-golang.yml",
+	"tasks/element-desktop.yml":  "Element's one install, which every play that opens a team in Element imports",
+	"tasks/element-team-ca.yml": "the team CA placed where Element reads it: client-neutral, reads v2's roots, and " +
+		"the v1 Element play imports it too until v1 goes (Plan 00282 Task 1.2)",
+	"tasks/https-team-ca.yml": "the https teams and their CAs, read the same for every client from v2's roots",
+	"tasks/lightning-team-ca.yml": "the team CA placed where Lightning reads it: client-neutral, reads v2's roots, " +
+		"and the v1 Element play imports it too until v1 goes (Plan 00282 Task 1.2)",
 	"files/var/local/claude-yolo/image-source-digest": "teamchat's source digest, the one script the ccy image's builder stage " +
 		"and the teamchat play both run, so one teamchat source prints one digest (Plan 00265 R57)",
 	"files/var/local/claude-yolo/image-source-paths": "the paths that digest covers: the ccy image's source, teamchat's among it",
