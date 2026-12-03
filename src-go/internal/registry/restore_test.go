@@ -48,6 +48,7 @@ func TestResumeArgsGoldenCases(t *testing.T) {
 		{"supervise after dash dash is claude's", "", "ccy", []string{"--", "--supervise"}, "--supervise|--|--supervise|" + r},
 		{"cc gets the resume only", "", "cc", []string{"--model", "opus", "-c"}, "--model|opus|" + r},
 		{"cc keeps its bus", "", "cc", []string{"--bus", "-c"}, "--bus|" + r},
+		{"cc's one-shot fresh goes (issue 444)", "", "cc", []string{"--teams", "1@a", "--fresh"}, "--teams|1@a|" + r},
 		{"empty in", "", "ccy", nil, "--supervise|" + r},
 		{"compose started", "started", "ccy", []string{"--token", "t"}, "--token|t|--compose|start|--supervise|" + r},
 		{"compose running", "running", "ccy", nil, "--compose|start|--supervise|" + r},

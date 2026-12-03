@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
@@ -135,6 +136,13 @@ type link struct {
 
 	hooks hookMemory
 	mem   membership
+	// signals is the operator's signals waiting to be told, in the keeper's order, and
+	// draining whether a goroutine is telling them (R87); owedSignal is the latest one the
+	// socket did not take, for the next prompt, which a later signal told replaces.
+	signalMu   sync.Mutex
+	signals    []state.OperatorSignal
+	draining   bool
+	owedSignal atomic.Pointer[state.OperatorSignal]
 }
 
 // Run is the link (LN1): link.lock (78 if another link holds it), the keeper's pidfd, the
@@ -380,6 +388,8 @@ func (l *link) dispatch(ctx context.Context, r received) bool {
 	case wire.KindDesired:
 		l.setGeneration(m.Desired.Generation)
 		l.logErr("set the desired membership", l.eng.SetDesired(ctx, *m.Desired))
+	case wire.KindSignal:
+		l.queueSignal(ctx, *m.Signal)
 	case wire.KindRefused:
 		l.logErr("show a refused add", l.eng.Refuse(ctx, m.Refused.Team, m.Refused.HolderRun))
 	case wire.KindEnd:

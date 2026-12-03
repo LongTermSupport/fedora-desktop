@@ -221,7 +221,7 @@ func callsOwnUID(pass *analysis.Pass, e ast.Expr) bool {
 // isZero is whether e is the constant 0.
 func isZero(pass *analysis.Pass, e ast.Expr) bool {
 	tv, ok := pass.TypesInfo.Types[e]
-	if !ok || tv.Value == nil {
+	if !ok || tv.Value == nil || tv.Value.Kind() != constant.Int {
 		return false
 	}
 	id, exact := constant.Int64Val(tv.Value)

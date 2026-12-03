@@ -349,6 +349,8 @@ func (k *keeper) onMsg(l *link, m wire.Msg, fd *os.File) {
 		k.onRemoved(*m.Removed)
 	case wire.KindLeft:
 		k.onLeft(m.Left.Team)
+	case wire.KindTaken:
+		k.onTaken(m.Taken.ID)
 	case wire.KindToken:
 		k.token = m.Token
 	case wire.KindClaude:
@@ -377,6 +379,7 @@ func (k *keeper) onReady(l *link) {
 		k.startCmd()
 	}
 	k.reconcile()
+	k.tellSignal()
 }
 
 // linkExited is the link's end: at launch a failed launch, at the end the last step, and

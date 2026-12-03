@@ -36,6 +36,8 @@ const (
 	KindBump       = "bump"
 	KindUnattached = "unattached"
 	KindHistory    = "history"
+	KindShape      = "shape"
+	KindWindow     = "window"
 	KindVerified   = "verified"
 	KindMore       = "more"
 	KindTeam       = "team"
@@ -52,7 +54,7 @@ const (
 // Kinds is every record kind.
 var Kinds = []string{
 	KindHuman, KindPeer, KindPing, KindTimeout, KindNotice, KindFact, KindOutbox, KindSent,
-	KindQueued, KindPending, KindQuestion, KindBump, KindUnattached, KindHistory, KindVerified, KindMore, KindTeam,
+	KindQueued, KindPending, KindQuestion, KindBump, KindUnattached, KindHistory, KindShape, KindWindow, KindVerified, KindMore, KindTeam,
 	KindMember, KindRoom, KindRuntime, KindTeamFailed, KindVersion, KindReceipt, KindDropped,
 	KindPermalink,
 }
@@ -386,6 +388,40 @@ func (h History) MarshalJSON() ([]byte, error) {
 	}{h.Team, h.Dir, to, h.ForMe, item})
 }
 
+// Shape is one event of a room without its body (history --shape, Plan 00265 R81), for incident
+// work that must not copy message text: its Matrix type, the teamchat item it reads as (null
+// for none), its time, its sender (a handle on the team's server, else the user ID) and the
+// sender's class, its relation (rel_type, or m.in_reply_to) and target, and the size in bytes
+// of its content.
+type Shape struct {
+	Team   paths.TeamID `json:"team"`
+	ID     string       `json:"id"`
+	Room   string       `json:"room"`
+	Type   string       `json:"type"`
+	Item   *string      `json:"item"`
+	SentMS int64        `json:"sent_ms"`
+	From   string       `json:"from"`
+	Role   string       `json:"role"`
+	Rel    *string      `json:"rel"`
+	RelTo  *string      `json:"rel_to"`
+	Bytes  int          `json:"bytes"`
+}
+
+// Window ends a history read by time window (Plan 00265 R81): the window read, the items given,
+// the events in it left out as not reading as their sender's, and whether it holds more than
+// were given; NextSinceMS, the time of the first item not given, is the next page's --since. A
+// page never ends inside a millisecond, so no item is given twice.
+type Window struct {
+	Team        paths.TeamID `json:"team"`
+	Room        string       `json:"room"`
+	SinceMS     int64        `json:"since_ms"`
+	UntilMS     int64        `json:"until_ms"`
+	Items       int          `json:"items"`
+	LeftOut     int          `json:"left_out"`
+	More        bool         `json:"more"`
+	NextSinceMS *int64       `json:"next_since_ms"`
+}
+
 // Verified is one event re-fetched from the homeserver, with its full text and its hash.
 type Verified struct {
 	Team       paths.TeamID `json:"team"`
@@ -645,6 +681,12 @@ func (Unattached) Kind() string { return KindUnattached }
 func (History) Kind() string { return KindHistory }
 
 // Kind is the record kind.
+func (Shape) Kind() string { return KindShape }
+
+// Kind is the record kind.
+func (Window) Kind() string { return KindWindow }
+
+// Kind is the record kind.
 func (Verified) Kind() string { return KindVerified }
 
 // Kind is the record kind.
@@ -691,6 +733,8 @@ func (Question) record()   {}
 func (Bump) record()       {}
 func (Unattached) record() {}
 func (History) record()    {}
+func (Shape) record()      {}
+func (Window) record()     {}
 func (Verified) record()   {}
 func (More) record()       {}
 func (Team) record()       {}

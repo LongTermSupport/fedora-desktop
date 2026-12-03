@@ -40,6 +40,7 @@ import (
 type Store interface {
 	sweep.Store
 	Abandon(ctx context.Context, s seat.Seat, reason, by string) (seat.Abandoned, error)
+	Forget(ctx context.Context, s seat.Seat) (bool, error)
 	Close() error
 }
 
@@ -73,7 +74,7 @@ type Cmd struct {
 // errUsage is a call the units never make: said, exit 64.
 var errUsage = errors.New("usage")
 
-const usage = "seats sweep, " + abandonUsage + ", seats units list, or seats units print <name>"
+const usage = "seats sweep, " + abandonUsage + ", " + forgetUsage + ", seats units list, or seats units print <name>"
 
 // The verbs Run routes.
 const (
@@ -93,6 +94,9 @@ func Verbs() [][]string {
 func (c *Cmd) Run(ctx context.Context, args []string) term.ExitCode {
 	if len(args) > 0 && args[0] == verbAbandon {
 		return c.abandon(ctx, args[1:])
+	}
+	if len(args) > 0 && args[0] == "forget" {
+		return c.forget(ctx, args[1:])
 	}
 	var err error
 	switch {

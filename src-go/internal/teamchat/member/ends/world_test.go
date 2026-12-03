@@ -224,6 +224,9 @@ type fakeNotices struct {
 	verified bool
 
 	sendErr, messagesErr, stateErr error
+	// busy answers every page of main with another member's newer event and an end token, so a
+	// read backwards reaches its page cap (Plan 00265 R94).
+	busy bool
 
 	mu   sync.Mutex
 	own  map[string]proto.Related
@@ -245,6 +248,9 @@ func (n *fakeNotices) Send(ctx context.Context, roomID, eventType, txnID string,
 func (n *fakeNotices) Messages(ctx context.Context, roomID string, req matrix.MessagesRequest) (matrix.MessagesPage, error) {
 	if n.messagesErr != nil {
 		return matrix.MessagesPage{}, n.messagesErr
+	}
+	if n.busy {
+		return matrix.MessagesPage{Chunk: []json.RawMessage{json.RawMessage(`{"type":"m.room.message","sender":"@x:y","origin_server_ts":9999999999999,"content":{}}`)}, End: "more"}, nil
 	}
 	return n.Client.Messages(ctx, roomID, req)
 }

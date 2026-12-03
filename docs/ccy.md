@@ -637,12 +637,16 @@ run only ccy, and their daemon has no venv on the host. A project with only `cc`
 is reached on the host. The signal is a file in the project's own tree, so one delivery
 reaches every `ccy` session of that project.
 
-**A `cc` session is never shown the warning.** The ccy supervisor is what reads the signal
-and puts the text in front of the agent, and `cc` runs `claude` on the host with no
-supervisor; a `claude` started outside `cc` is not on CCY's tmux server at all. Every
-warning names each `cc` session on stderr as one it is not shown in, so finish or hand
-off in those yourself before the countdown ends. A `cc` session never stops a reboot or
-shutdown, on either profile, including an unattended server self-update.
+**A `cc` session is shown the warning only if it is a team seat.** The ccy supervisor is
+what reads the signal and puts the text in front of the agent, and `cc` runs `claude` on
+the host with no supervisor; a `claude` started outside `cc` is not on CCY's tmux server at
+all. A `cc --teams` session is a team seat, so the helper also writes the signal into the
+seat's control directory, and its teamchat link delivers it into the session as an
+OPERATOR SIGNAL, the withdrawal too (since CCY 3.124.511); stderr names it "told by
+teamchat". Its project is still signalled through its hooks daemon, so a seat in a turn may
+see the warning twice. Every other `cc` session is named on stderr as one it is not shown
+in, so finish or hand off in those yourself before the countdown ends. A `cc` session never
+stops a reboot or shutdown, on either profile, including an unattended server self-update.
 
 Before it warns anyone, the helper checks everything that would stop the reboot, and
 reports all of it at once (since CCY 3.82.0):
@@ -1351,7 +1355,12 @@ by `ccy --teams <team>` or a bare `--teams` that was never used starts fresh by 
 record needs `--rebind`; claude's `-c`/`--continue` is refused (it would resume the checkout's
 newest conversation, maybe another seat's), naming the plain form. A bare
 `ccy --resume --teams <team>` is Claude Code's picker, as before. See
-[ccy-changelog.md](ccy-changelog.md) 3.124.45.
+[ccy-changelog.md](ccy-changelog.md) 3.124.45. A host `cc --teams` session's end records its
+seats too, as host ones whose transcript is in the host's Claude home, so the seat rows, the pick
+and `ccy-sessions restore` show when a host seat last ran and its first prompt. A plain
+`cc --teams <team>` resumes that conversation, run in the same directory, by itself, and says so;
+`cc --teams <team> --fresh` starts a new one, and a record it cannot resume is refused, naming
+`cc --teams <team> --resume <id>` and `--fresh` (issue 444).
 
 The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is
 tested against it). The rules that hold every ccy run to the whole set:

@@ -963,6 +963,19 @@ The running check is per team: a session's live seat of another team does not st
 left alone. The token itself stays valid on the server if the server still exists, so abandon
 only a team you know is gone.
 
+Abandon ends holdings; the free seats a retired team leaves in a checkout's pool are what keep
+it in the team pickers (Plan 00265 R75). To take those out, from that checkout:
+
+```bash
+ccy-teams seats forget <team> [--allow-known-team <team>]
+```
+
+Each free pool seat of the team goes to quarantine whole, its credential file unlinked, under
+the allocation lock and with no server contacted; one line per seat forgotten. A held seat is
+kept and named (exit 75): abandon or release it first. No seat of the team here, or a team this
+machine still knows (judged as for abandon), is refused (exit 78), the second unless
+`--allow-known-team` repeats the team.
+
 It runs as you, with no dedicated agent user, so it can reach what you can, including the
 Matrix session you are signed in to in Element, Nheko or Lightning (the Matrix clients this
 repository installs, one list: `helpers/pingbus/matrix_clients.json`). A misbehaving agent

@@ -322,22 +322,35 @@ func sessionFolder(path string, mode fs.FileMode) (bool, error) {
 // refusal is the known-team refusal: the source that knows it, or the one that could not be
 // read, and the override.
 func refusal(team paths.TeamID, why string, err error) error {
+	return refusalTo("abandon", team, why, err)
+}
+
+// refusalTo is the known-team refusal of the verb (abandon or forget).
+func refusalTo(verb string, team paths.TeamID, why string, err error) error {
 	if err != nil {
 		why = "a source that says whether team " + team.String() + " is still known could not be read: " + err.Error()
 	}
-	return fmt.Errorf("refusing to abandon the seats of team %s: %s. If its server will never answer again, repeat with %s %s", team, why, flagAllowKnow, team)
+	return fmt.Errorf("refusing to %s the seats of team %s: %s. If the team is gone for good, repeat with %s %s", verb, team, why, flagAllowKnow, team)
 }
 
 // fail says err for `seats abandon` and answers code.
 func (c *Cmd) fail(err error, code term.ExitCode) term.ExitCode {
-	if werr := c.sayAbandon(err); werr != nil {
+	return c.failAs("abandon", err, code)
+}
+
+// failAs says err for `seats <verb>` and answers code; a stderr that cannot be written is 1.
+func (c *Cmd) failAs(verb string, err error, code term.ExitCode) term.ExitCode {
+	if werr := c.sayVerb(verb, err); werr != nil {
 		return term.ExitFailure
 	}
 	return code
 }
 
-func (c *Cmd) sayAbandon(err error) error {
-	_, werr := fmt.Fprintf(c.Stderr, "ccy-teams: seats abandon: %v.\n", err)
+func (c *Cmd) sayAbandon(err error) error { return c.sayVerb("abandon", err) }
+
+// sayVerb is err on stderr as `seats <verb>`'s.
+func (c *Cmd) sayVerb(verb string, err error) error {
+	_, werr := fmt.Fprintf(c.Stderr, "ccy-teams: seats %s: %v.\n", verb, err)
 	return werr
 }
 

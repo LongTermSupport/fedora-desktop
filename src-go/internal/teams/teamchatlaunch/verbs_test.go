@@ -65,11 +65,18 @@ type verbsWorld struct {
 	initArgs []string
 	forgot   []string
 	synced   []string
-	sync     conversation.Synced
-	syncErr  error
-	checkout string
-	store    paths.Store
-	key      paths.CheckoutKey
+	// runDir is where a host session ran (cc-run's working directory): the checkout unless set.
+	runDir  string
+	sync    conversation.Synced
+	syncErr error
+	// hostSeated and hostSeatedErr are the fake HostSeats' answer; by default no seat has a
+	// record (CaseNoSession).
+	hostSeated    conversation.Seated
+	hostSeatedErr error
+	hostAsked     []string
+	checkout      string
+	store         paths.Store
+	key           paths.CheckoutKey
 }
 
 func newVerbs(t *testing.T) *verbsWorld {
@@ -144,7 +151,40 @@ func newVerbs(t *testing.T) *verbsWorld {
 			return w.sync, w.syncErr
 		},
 	}
+	w.runDir = checkout
+	w.verbs.SyncHostSeats = w.syncHostSeats(t, checkout)
+	w.hostSeatedErr = &conversation.SeatError{Case: conversation.CaseNoSession, Err: conversation.ErrNoSeatConversation}
+	w.verbs.HostSeats = w.hostSeats(t, checkout)
 	return w
+}
+
+// hostSeats is the fake HostSeats: it holds that it is asked in the checkout, for a session run
+// in runDir, and notes the list asked.
+func (w *verbsWorld) hostSeats(t *testing.T, checkout string) func(wd, dir, list string) (conversation.Seated, error) {
+	t.Helper()
+	return func(wd, dir, list string) (conversation.Seated, error) {
+		if wd != checkout || dir != w.runDir {
+			t.Errorf("host seats' conversation asked in %s, run in %s; want %s, %s", wd, dir, checkout, w.runDir)
+		}
+		w.hostAsked = append(w.hostAsked, list)
+		return w.hostSeated, w.hostSeatedErr
+	}
+}
+
+// syncHostSeats is the fake SyncHostSeats: it holds that the seats are synced in the checkout,
+// for a session run there, before the session's end begins, and notes the session.
+func (w *verbsWorld) syncHostSeats(t *testing.T, checkout string) func(wd, dir, session string) (conversation.Synced, error) {
+	t.Helper()
+	return func(wd, dir, session string) (conversation.Synced, error) {
+		if wd != checkout || dir != w.runDir {
+			t.Errorf("host seats synced in %s, run in %s; want %s, %s", wd, dir, checkout, w.runDir)
+		}
+		if len(w.holder.calls) != 0 || len(w.forgot) != 0 {
+			t.Errorf("host seats synced after the session's end began: %q", w.holder.calls)
+		}
+		w.synced = append(w.synced, "host "+session)
+		return w.sync, w.syncErr
+	}
 }
 
 // Issue 417: the launcher's exit carries the conversation the session ended in into its seats'

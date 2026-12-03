@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
@@ -360,15 +361,15 @@ func TestWaysOnNamesTheRepairAndFresh(t *testing.T) {
 func TestSeatLastRanIsTheRecordWhileItsTranscriptIsHere(t *testing.T) {
 	w := newWorld(t)
 	seat := membership.Seat{Team: "alpha", Seat: "1"}
-	if ms, err := SeatLastRan(w.checkout, seat); err != nil || ms != 0 {
+	if ms, err := SeatLastRan(w.checkout, seat, w.where()); err != nil || ms != 0 {
 		t.Fatalf("no record: %d %v", ms, err)
 	}
 	w.record("1@alpha", id, SourceLaunch)
-	if ms, err := SeatLastRan(w.checkout, seat); err != nil || ms != 0 {
+	if ms, err := SeatLastRan(w.checkout, seat, w.where()); err != nil || ms != 0 {
 		t.Fatalf("a record whose transcript is gone: %d %v", ms, err)
 	}
 	w.transcriptFor(id)
-	if ms, err := SeatLastRan(w.checkout, seat); err != nil || ms != recordMS {
+	if ms, err := SeatLastRan(w.checkout, seat, w.where()); err != nil || ms != recordMS {
 		t.Fatalf("a record with its transcript: %d %v, want %d", ms, err, recordMS)
 	}
 }
@@ -378,18 +379,154 @@ func TestSeatLastRanIsTheRecordWhileItsTranscriptIsHere(t *testing.T) {
 func TestSeatRanIsTheRecordItsTimeAndItsFirstPrompt(t *testing.T) {
 	w := newWorld(t)
 	seat := membership.Seat{Team: "alpha", Seat: "1"}
-	if ran, err := SeatRan(w.checkout, seat); err != nil || ran != (Ran{}) {
+	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != (Ran{}) {
 		t.Fatalf("no record: %+v %v", ran, err)
 	}
 	w.record("1@alpha", id, SourceLaunch)
-	if ran, err := SeatRan(w.checkout, seat); err != nil || ran != (Ran{Recorded: true}) {
+	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != (Ran{Recorded: true}) {
 		t.Fatalf("a record whose transcript is gone: %+v %v", ran, err)
 	}
 	write(t, filepath.Join(w.checkout, ".claude/ccy/projects/-workspace", id+".jsonl"),
 		`{"type":"user","message":{"role":"user","content":"Fix the restore"}}`+"\n")
 	want := Ran{Recorded: true, MS: recordMS, Prompt: "Fix the restore"}
-	if ran, err := SeatRan(w.checkout, seat); err != nil || ran != want {
+	if ran, err := SeatRan(w.checkout, seat, w.where()); err != nil || ran != want {
 		t.Fatalf("a record with its transcript: %+v %v, want %+v", ran, err, want)
+	}
+}
+
+// hostSession plants a host cc teamchat session named session, run in dir, holding seat: its
+// desired membership, its link's conversation record and that conversation's transcript where
+// host Claude Code writes it (the world's Claude home), and none in ccy's transcript directory.
+func (w *world) hostSession(session, dir, sessionID, seat string) {
+	w.t.Helper()
+	w.v2Session(session, sessionID, 1791000000000, seat)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(w.checkout, ".claude/ccy/projects/-workspace", sessionID+".jsonl")); err != nil {
+		w.t.Fatal(err)
+	}
+	write(w.t, w.transcriptOf(registry.Record{Prefix: membership.KindCC, Dir: dir}, sessionID),
+		`{"type":"user","message":{"role":"user","content":"Watch the host"}}`+"\n")
+}
+
+// Issue 444 (Plan 00265 R90): a host cc seat's conversation is found where host Claude Code
+// keeps it. The session's end records the seat as a cc one, run in its working directory, and
+// SeatRan reads that conversation from the host's Claude home, not ccy's transcript directory.
+func TestAHostSeatsConversationIsFoundInTheHostsClaudeHome(t *testing.T) {
+	w := newWorld(t)
+	dir := filepath.Join(w.checkout, "sub")
+	w.hostSession("cc-proj", dir, id, "h1@alpha")
+	got, err := SyncHostSession(w.checkout, dir, "cc-proj", w.where(), recordMS)
+	if err != nil || got.ID != id || got.List != "h1@alpha" {
+		t.Fatalf("SyncHostSession = %+v, %v; want %s for h1@alpha", got, err, id)
+	}
+	want := Ran{Recorded: true, MS: recordMS, Prompt: "Watch the host"}
+	if ran, err := SeatRan(w.checkout, membership.Seat{Team: "alpha", Seat: "h1"}, w.where()); err != nil || ran != want {
+		t.Fatalf("SeatRan = %+v, %v; want %+v", ran, err, want)
+	}
+}
+
+// A ccy launch never resumes a host seat's conversation (its transcript is in the host's Claude
+// home, not the container's): the seats' record names it and the way on.
+func TestACcyLaunchRefusesAHostSeatsRecord(t *testing.T) {
+	w := newWorld(t)
+	w.hostSession("cc-proj", w.checkout, id, "h1@alpha")
+	if _, err := SyncHostSession(w.checkout, w.checkout, "cc-proj", w.where(), recordMS); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.forSeats("h1@alpha")
+	if seatCase(t, err) != CaseNoTranscript || !strings.Contains(err.Error(), "cc --teams alpha") {
+		t.Fatalf("ForSeats = %+v, %v; want the host record refused, naming cc", got, err)
+	}
+}
+
+// Issue 444's open half: a plain host cc launch resumes the conversation its seats recorded as a
+// host one run in the same directory, read from the host's Claude home; seats with no record are
+// CaseNoSession (the launch starts a new one); a ccy record, a host record of another directory,
+// records that disagree and a transcript gone are each refused in their case, naming cc.
+func TestForHostSeatsIsTheHostConversationTheSeatsRecorded(t *testing.T) {
+	w := newWorld(t)
+	dir := filepath.Join(w.checkout, "sub")
+	w.hostSession("cc-sub", dir, thirdID, "h4@alpha")
+	if _, err := SyncHostSession(w.checkout, dir, "cc-sub", w.where(), recordMS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ForHostSeats(w.checkout, dir, "h3@delta", w.where()); seatCase(t, err) != CaseNoSession {
+		t.Fatalf("no record: %v", err)
+	}
+	got, err := ForHostSeats(w.checkout, dir, "h4@alpha,h2@gamma", w.where())
+	if err != nil || got.ID != thirdID || !slices.Equal(got.Unrecorded, []string{"h2@gamma"}) {
+		t.Fatalf("ForHostSeats = %+v, %v; want %s with h2@gamma unrecorded", got, err, thirdID)
+	}
+	if _, err := ForHostSeats(w.checkout, w.checkout, "h4@alpha", w.where()); seatCase(t, err) != CaseNoTranscript || !strings.Contains(err.Error(), "cc --teams alpha") {
+		t.Fatalf("another directory: %v", err)
+	}
+	w.record("1@beta", id, SourceLaunch)
+	if _, err := ForHostSeats(w.checkout, dir, "1@beta", w.where()); seatCase(t, err) != CaseNoTranscript || !strings.Contains(err.Error(), "ccy --teams beta") {
+		t.Fatalf("a ccy record: %v", err)
+	}
+	if _, err := ForHostSeats(w.checkout, dir, "h4@alpha,1@beta", w.where()); seatCase(t, err) != CaseNoTranscript {
+		t.Fatalf("a host and a ccy record: %v", err)
+	}
+	w.hostSession("cc-two", dir, id, "h5@beta")
+	if _, err := SyncHostSession(w.checkout, dir, "cc-two", w.where(), recordMS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ForHostSeats(w.checkout, dir, "h4@alpha,h5@beta", w.where()); seatCase(t, err) != CaseAmbiguous {
+		t.Fatalf("records that disagree: %v", err)
+	}
+	if err := os.Remove(w.transcriptOf(registry.Record{Prefix: membership.KindCC, Dir: dir}, thirdID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ForHostSeats(w.checkout, dir, "h4@alpha", w.where()); seatCase(t, err) != CaseNoTranscript {
+		t.Fatalf("the transcript gone: %v", err)
+	}
+}
+
+// A host session that ran outside its checkout records nothing.
+func TestSyncHostSessionRefusesADirectoryOutsideTheCheckout(t *testing.T) {
+	w := newWorld(t)
+	w.hostSession("cc-proj", w.checkout, id, "h1@alpha")
+	if _, err := SyncHostSession(w.checkout, t.TempDir(), "cc-proj", w.where(), recordMS); err == nil {
+		t.Fatal("SyncHostSession recorded a session run outside its checkout")
+	}
+}
+
+// A ccy seat's record is written as before, with no kind and no directory, so a reader built
+// before host records existed still reads it.
+func TestACcySeatRecordCarriesNoKind(t *testing.T) {
+	w := newWorld(t)
+	w.record("1@alpha", id, SourceLaunch)
+	data, err := os.ReadFile(SeatRecordPath(w.checkout, membership.Seat{Seat: "1", Team: "alpha"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"kind"`) || strings.Contains(string(data), `"dir"`) {
+		t.Fatalf("a ccy record names a kind or a directory: %s", data)
+	}
+}
+
+// A record a container could plant in the checkout is refused unless its kind is cc with an
+// absolute, clean directory, or no kind with no directory.
+func TestASeatRecordWithAWrongKindOrDirectoryIsRefused(t *testing.T) {
+	seat := membership.Seat{Team: "alpha", Seat: "1"}
+	for name, fields := range map[string]string{
+		"an unknown kind":          `"kind":"lxc","dir":"/srv/x"`,
+		"cc with no directory":     `"kind":"cc"`,
+		"cc with a relative one":   `"kind":"cc","dir":"srv/x"`,
+		"cc with an unclean one":   `"kind":"cc","dir":"/srv/../x"`,
+		"a directory with no kind": `"dir":"/srv/x"`,
+		"cc outside the checkout":  `"kind":"cc","dir":"/srv/x"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			write(t, SeatRecordPath(w.checkout, seat),
+				`{"v":1,"seat":"1","team":"alpha","session_id":"`+id+`","source":"exit","written_ms":1,`+fields+"}\n")
+			if _, err := SeatRan(w.checkout, seat, w.where()); err == nil {
+				t.Fatal("SeatRan read the record, want a refusal")
+			}
+		})
 	}
 }
 

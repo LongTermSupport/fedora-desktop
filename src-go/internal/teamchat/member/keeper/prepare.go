@@ -64,6 +64,12 @@ type keeper struct {
 	desiredCode  *string
 	inbound      string
 
+	// signal is the operator's signal read and not yet taken by the session, told to each link
+	// that becomes ready until one says it is taken; signalTaken is the id of the last one taken
+	// (Plan 00265 R87).
+	signal      *state.OperatorSignal
+	signalTaken string
+
 	seats      []*seat
 	removedIDs map[paths.TeamID][]string
 
@@ -262,6 +268,7 @@ func (k *keeper) readLaunchDesired() error {
 		return fault(exits.CodeMembership, msgDesired, exits.Name(k.cfg.Layout.DesiredFile()))
 	}
 	k.desired, k.inbound = &d, d.Inbound
+	k.readSignal()
 	return nil
 }
 

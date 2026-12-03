@@ -28,8 +28,8 @@ const MaxMessage = 64 << 10
 const maxFDs = 4
 
 // The kinds of control message (B 2.4.2, 2.5, 2.10; n3c-D6). The keeper sends launch, add,
-// remove, owed, pid, claude, token, desired, end and refused; the link sends ready, started,
-// state, removed, left, claude and token.
+// remove, owed, pid, claude, token, desired, signal, end and refused; the link sends ready,
+// started, state, removed, left, taken, claude and token.
 const (
 	KindLaunch  = "launch"
 	KindAdd     = "add"
@@ -39,12 +39,14 @@ const (
 	KindClaude  = "claude"
 	KindToken   = "token"
 	KindDesired = "desired"
+	KindSignal  = "signal"
 	KindEnd     = "end"
 	KindReady   = "ready"
 	KindStarted = "started"
 	KindState   = "state"
 	KindRemoved = "removed"
 	KindLeft    = "left"
+	KindTaken   = "taken"
 	KindRefused = "refused"
 )
 
@@ -68,22 +70,24 @@ func refuse(rule string) error { return fmt.Errorf("%w: %s", ErrProtocol, rule) 
 
 // Msg is one control message, {"<kind>":{body}}: Kind and the one body of that kind are set.
 type Msg struct {
-	Kind    string               `json:"-"`
-	Launch  *Launch              `json:"launch,omitempty"`
-	Add     *Add                 `json:"add,omitempty"`
-	Remove  *Remove              `json:"remove,omitempty"`
-	Owed    *Owed                `json:"owed,omitempty"`
-	PID     *state.Process       `json:"pid,omitempty"`
-	Claude  *state.Process       `json:"claude,omitempty"`
-	Token   *Token               `json:"token,omitempty"`
-	Desired *state.ReportDesired `json:"desired,omitempty"`
-	End     *End                 `json:"end,omitempty"`
-	Ready   *Ready               `json:"ready,omitempty"`
-	Started *Started             `json:"started,omitempty"`
-	State   *State               `json:"state,omitempty"`
-	Removed *Removed             `json:"removed,omitempty"`
-	Left    *Left                `json:"left,omitempty"`
-	Refused *Refused             `json:"refused,omitempty"`
+	Kind    string                `json:"-"`
+	Launch  *Launch               `json:"launch,omitempty"`
+	Add     *Add                  `json:"add,omitempty"`
+	Remove  *Remove               `json:"remove,omitempty"`
+	Owed    *Owed                 `json:"owed,omitempty"`
+	PID     *state.Process        `json:"pid,omitempty"`
+	Claude  *state.Process        `json:"claude,omitempty"`
+	Token   *Token                `json:"token,omitempty"`
+	Desired *state.ReportDesired  `json:"desired,omitempty"`
+	Signal  *state.OperatorSignal `json:"signal,omitempty"`
+	End     *End                  `json:"end,omitempty"`
+	Ready   *Ready                `json:"ready,omitempty"`
+	Started *Started              `json:"started,omitempty"`
+	State   *State                `json:"state,omitempty"`
+	Removed *Removed              `json:"removed,omitempty"`
+	Left    *Left                 `json:"left,omitempty"`
+	Taken   *Taken                `json:"taken,omitempty"`
+	Refused *Refused              `json:"refused,omitempty"`
 }
 
 // Launch is the keeper's first message, sent once: the session's facts (B 2.4.1).
@@ -170,6 +174,13 @@ type Left struct {
 	Team paths.TeamID `json:"team"`
 }
 
+// Taken is the link done with the operator signal ID (R87): the session took it, at its inbox
+// socket or in a prompt, or it can never be told (past its time, or not renderable). Until
+// then the keeper holds the signal and tells it to the next link.
+type Taken struct {
+	ID string `json:"id"`
+}
+
 // Refused is an add refused because another run holds the seat (RC1).
 type Refused struct {
 	Team      paths.TeamID `json:"team"`
@@ -208,12 +219,14 @@ func (m Msg) bodies() []body {
 		{KindClaude, m.Claude != nil, func() string { return checkProcess(m.Claude) }},
 		{KindToken, m.Token != nil, func() string { return m.Token.check() }},
 		{KindDesired, m.Desired != nil, func() string { return checkDesired(m.Desired) }},
+		{KindSignal, m.Signal != nil, func() string { return m.Signal.Rule() }},
 		{KindEnd, m.End != nil, func() string { return m.End.check() }},
 		{KindReady, m.Ready != nil, none},
 		{KindStarted, m.Started != nil, none},
 		{KindState, m.State != nil, func() string { return m.State.check() }},
 		{KindRemoved, m.Removed != nil, func() string { return m.Removed.check() }},
 		{KindLeft, m.Left != nil, func() string { return checkTeam(m.Left.Team) }},
+		{KindTaken, m.Taken != nil, func() string { return state.SignalIDRule(m.Taken.ID) }},
 		{KindRefused, m.Refused != nil, func() string { return m.Refused.check() }},
 	}
 }

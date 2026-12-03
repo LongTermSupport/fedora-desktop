@@ -67,9 +67,9 @@ func TestHistoryReadsTheTeamsRoom(t *testing.T) {
 	ops := tid(t, "ops")
 	f := w.held(ops)
 	f.mu.Lock()
-	f.history = []records.History{
-		{Team: ops, Dir: "back", Item: records.Peer{Team: ops, ID: evID(1)}},
-		{Team: ops, Dir: "back", Item: records.Peer{Team: ops, ID: evID(2)}},
+	f.history = []records.Record{
+		records.History{Team: ops, Dir: "back", Item: records.Peer{Team: ops, ID: evID(1)}},
+		records.History{Team: ops, Dir: "back", Item: records.Peer{Team: ops, ID: evID(2)}},
 	}
 	f.mu.Unlock()
 	d, out := w.serve(t.Context(), wire.OpHistory, wire.HistoryArgs{Room: proto.PurposeMain, Limit: 2})
@@ -96,6 +96,37 @@ func TestHistoryReadsTheTeamsRoom(t *testing.T) {
 	check(t, w.e.Shutdown(t.Context()))
 	if d := w.done(wire.OpHistory, wire.HistoryArgs{Room: proto.PurposeMain, Limit: 5}); d.Exit != int(exits.ExitUsage) {
 		t.Fatalf("history with no team = %+v", d)
+	}
+}
+
+// R81: a window is passed to the team as asked, --limit up to 1000 in it; a window that ends
+// before it starts, or an --until with no --since, is a usage error before the team is asked.
+func TestHistoryWindowArguments(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	f := w.held(ops)
+	f.mu.Lock()
+	f.history = []records.Record{records.Window{Team: ops, Room: proto.PurposeMain, SinceMS: 5, UntilMS: 9}}
+	f.mu.Unlock()
+	d, out := w.serve(t.Context(), wire.OpHistory, wire.HistoryArgs{Room: proto.PurposeMain, Limit: 1000, SinceMS: 5, UntilMS: 9, Shape: true})
+	if d != (wire.Done{}) || out.kinds() != "window" {
+		t.Fatalf("a window = %+v %s", d, out.kinds())
+	}
+	f.mu.Lock()
+	q := f.historyQuery
+	f.mu.Unlock()
+	if q != (team.HistoryQuery{Room: proto.PurposeMain, Limit: 1000, SinceMS: 5, UntilMS: 9, Shape: true}) {
+		t.Errorf("the team was asked %+v", q)
+	}
+	for name, a := range map[string]wire.HistoryArgs{
+		"limit 1001":         {Room: proto.PurposeMain, Limit: 1001, SinceMS: 5, UntilMS: 9},
+		"until before since": {Room: proto.PurposeMain, Limit: 5, SinceMS: 9, UntilMS: 5},
+		"until alone":        {Room: proto.PurposeMain, Limit: 5, UntilMS: 9},
+		"since negative":     {Room: proto.PurposeMain, Limit: 5, SinceMS: -1, UntilMS: 9},
+	} {
+		if d := w.done(wire.OpHistory, a); d.Exit != int(exits.ExitUsage) {
+			t.Errorf("%s = %+v", name, d)
+		}
 	}
 }
 

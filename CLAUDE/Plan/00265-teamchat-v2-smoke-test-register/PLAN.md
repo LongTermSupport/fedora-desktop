@@ -164,22 +164,36 @@ it names its owning plan. Detail and the cited code are in each register entry.
     and re-scanned, 1 Dec. Owed: the host run queued with R79, and the owner's call on one
     journal entry and the history the re-scan found (R84).
 12. R75: `ccy-teams seats forget` and the own-homeserver rule; the owner's Q17 names the teams.
-13. R90 residue (#444): a host seat's conversation is found.
-14. R89 residue: why the session records were missing.
+    `seats forget <team>` built generically on ci/265-medium; the own-homeserver rule (a) and
+    which teams to forget (Q17) are open.
+13. R90 residue (#444): a host seat's conversation is found. Built on ci/265-medium: a host
+    session's end records its seats as cc ones, and `SeatRan` reads them from the host's Claude
+    home, and plain `cc --teams` resumes that conversation by itself (`--fresh` for a new one).
+    Left: the owner's answer on a never-used host seat (REGISTER #444), and review.
+14. R89 residue: why the session records were missing. Investigated: a shutdown that stops the
+    container before the pane reads as an ended session (record removed, seats released);
+    Task 4.2's restore seat pass already recovers it. The disconnect log now names the status;
+    a read of the laptop's log around 26 Nov is owed.
 15. R25: a seat on the fallback image says so. Built on v2-smoke (ccy 3.124.255): a team seat's
     diagnostic first prompt tells it to tell its coordinator before taking work; live check owed.
-16. R81: a coordinator's room read by time window, paged, with a body-free mode.
+16. R81: a coordinator's room read by time window, paged, with a body-free mode. Built
+    (ccy 3.124.454): `history --since/--until`, the `window` record's next page, `--shape`.
+    Live check owed.
 17. R85, R86: the shutdown warning reaches every live session or names it; a stale record shows
     stopped. Built on v2-smoke: a ccy project whose daemon has no session sidecar is named and
     refused before any signal; a ccy session with no container and no launcher shows as
     stopped. Live checks owed.
-18. R26, R53 (#426): go-qa runs on arm64.
+18. R26, R53 (#426): go-qa runs on arm64. R94: a history read ends only on a page with no end
+    token, never an empty one; rule `project_empty_page_end` and nine readers fixed.
 19. R29: each tooling fault filed with its owner.
 
 **Large, or owned by another plan:**
 
 20. R19's typing-aware hold (#424), after a live check that Lightning sends typing notices.
 21. R87: an operator signal reaches a host `cc` seat (a teamchat notice or the supervisor path).
+    Designed (3 Dec): `notify` writes it where the seat's link watches, and the link delivers it
+    as a local entry through the inbox socket, as MEMBERSHIP is. Built on ci/265-medium (ccy
+    3.124.512); the host step that proves it is in the register.
 22. R91: Plan 00269 (the add half); the v1 carry-over has no owner.
 23. R56: Plans 00268 and 00276.
 24. R73: Plan 00146. R30, R74: Plan 00270.
@@ -199,31 +213,11 @@ force-push removes).
 R68-R72, R76-R78, R80, R82, R92. Most wait on the host deploy queued in `meta-deploy.list`
 and a seat relaunch on the new image.
 
-### Phase 4: owner requirements met on the way
-
-- [ ] ⬜ **Task 4.1**: R78 (the owner's Q18): run.bash refuses a dirty checkout, or one behind or
-  ahead of its upstream after a fetch, and `--force` runs anyway. The batch after 24. Built in Go, since
-  run.bash may not grow (bash-limits ratchet).
-
-- [ ] ⬜ **Task 4.2**: R90 and R89 (the owner, 26 Nov 10:44Z): a human never needs a seat
-  number. A standing rule, built in this order:
-
-  1. A detector first (Defence Before Fix): no human-facing text (a message, an error, a
-     prompt, a doc, restore output) asks for or shows a seat number as the thing to type.
-     Prove it red on today's tree, and sweep.
-  2. `ccy --teams <team>`, a bare `ccy --teams`, and `cc` in a checkout pick the seat this
-     checkout already holds and resume its recorded conversation. They ask only when there is
-     a genuine choice, in words (what each seat is for, when it last ran).
-  3. R89's one restore command for every seat on a machine, with a dry run, speaking the same
-     way.
-  4. Docs and errors rewritten without seat numbers.
-     The design goes here before the build; it touches `ccy-teams` and the launch, so it follows
-     batch 24. Design: [DESIGN-4.2-no-seat-numbers.md](DESIGN-4.2-no-seat-numbers.md).
-
 ## Success Criteria
 
 - [ ] Every register entry is proven fixed or deferred by the owner.
-- [ ] `v2-smoke` has passed CI and one review, and has landed on F44.
+- [x] `v2-smoke` has passed CI and one review, and has landed on F44 (3 Dec, merge 9cc09a111;
+  `origin/v2-smoke` is an ancestor of `origin/F44`).
 
 ## Delivery & Milestones
 

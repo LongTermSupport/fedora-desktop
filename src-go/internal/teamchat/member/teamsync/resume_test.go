@@ -191,6 +191,21 @@ func TestPastThePageBoundIsAGap(t *testing.T) {
 	}
 }
 
+// SY1 (b) and SY3: a fill reads past an empty page with an end token
+// (project_empty_page_end): main's events beyond it are read, and no gap is said.
+func TestAFillReadsPastAnEmptyPage(t *testing.T) {
+	w := newWorld(t)
+	w.posts(3)
+	s := &sess{t: w.newTeam(), c: w.client(me)}
+	w.emptyPageFirst(w.ids.Main)
+	never := func([]json.RawMessage) bool { return false }
+	got, gap, err := s.fill(t.Context(), w.ids.Main, "999999", "", never)
+	check(t, err)
+	if gap || len(got) != w.roomEvents(w.ids.Main) {
+		t.Errorf("filled %d events (gap %v), want main's %d with no gap", len(got), gap, w.roomEvents(w.ids.Main))
+	}
+}
+
 // SY3: a limited long-poll answer is filled back to the position it was asked from.
 func TestALimitedAnswerIsFilledToSince(t *testing.T) {
 	for _, small := range []bool{false, true} {

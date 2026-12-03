@@ -14,14 +14,20 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 )
 
-// history's --limit (n3c-D8): at most one /messages page.
-const maxHistory = 100
+// history's --limit (n3c-D8): at most one /messages page; in a time window, at most maxWindow
+// items a page of the window (Plan 00265 R81).
+const (
+	maxHistory = 100
+	maxWindow  = 1000
+)
 
 const (
-	msgNotHeld   exits.Template = "this session holds no team {}; run status for its teams"
-	msgUnbuilt   exits.Template = "the link does not serve {} yet"
-	msgLimit     exits.Template = "history --limit is 1 to 100"
-	msgNoTeamNow exits.Template = "team {} is held but its team goroutine could not start; run status"
+	msgWindow      exits.Template = "history --since and --until are a window: --until needs --since, and ends at or after it"
+	msgWindowLimit exits.Template = "history --limit is 1 to 1000 with --since"
+	msgNotHeld     exits.Template = "this session holds no team {}; run status for its teams"
+	msgUnbuilt     exits.Template = "the link does not serve {} yet"
+	msgLimit       exits.Template = "history --limit is 1 to 100"
+	msgNoTeamNow   exits.Template = "team {} is held but its team goroutine could not start; run status"
 )
 
 // Serve answers one request (B 2.4.4) with its records into out and its done: recv, wait,
@@ -259,14 +265,19 @@ func (e *Engine) verify(ctx context.Context, a wire.VerifyArgs, out RecordWriter
 
 // history reads the room backwards and consumes nothing.
 func (e *Engine) history(ctx context.Context, a wire.HistoryArgs, out RecordWriter) wire.Done {
-	if a.Limit < 1 || a.Limit > maxHistory {
+	switch {
+	case a.SinceMS < 0 || a.UntilMS < 0 || (a.SinceMS == 0 && a.UntilMS != 0) || (a.SinceMS > 0 && a.UntilMS < a.SinceMS):
+		return doneOf(exits.New(exits.CodeUsage, a.Team, msgWindow))
+	case a.SinceMS > 0 && (a.Limit < 1 || a.Limit > maxWindow):
+		return doneOf(exits.New(exits.CodeUsage, a.Team, msgWindowLimit))
+	case a.SinceMS == 0 && (a.Limit < 1 || a.Limit > maxHistory):
 		return doneOf(exits.New(exits.CodeUsage, a.Team, msgLimit))
 	}
 	t, tm, err := e.single(ctx, a.Team, "")
 	if err != nil {
 		return doneOf(err)
 	}
-	hs, err := tm.History(ctx, a.Room, a.Limit)
+	hs, err := tm.History(ctx, team.HistoryQuery{Room: a.Room, Limit: a.Limit, SinceMS: a.SinceMS, UntilMS: a.UntilMS, Shape: a.Shape})
 	if err != nil {
 		return teamDone(t, err)
 	}

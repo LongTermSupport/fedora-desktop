@@ -179,6 +179,7 @@ func TestCCYLayout(t *testing.T) {
 		{l.Desired(), "/run/teamchat/membership"},
 		{l.RunRoot(), "/tmp/teamchat"},
 		{l.DesiredFile(), "/run/teamchat/membership/desired.json"},
+		{l.OperatorSignalFile(), "/run/teamchat/membership/operator-signal.json"},
 		{l.ConversationFile(), "/run/teamchat/seats/conversation.json"},
 		{l.Seat(team).Dir(), "/run/teamchat/seats/ops"},
 		{l.Run(run).Dir(), "/tmp/teamchat/0123456789abcdef"},
@@ -383,6 +384,7 @@ func TestOwnerSeatStore(t *testing.T) {
 		{store.Session(session), "/home/u/.local/state/teamchat/seats/sessions/sess-1"},
 		{store.Control(session), "/home/u/.local/state/teamchat/seats/control/sess-1"},
 		{store.DesiredFile(session), "/home/u/.local/state/teamchat/seats/control/sess-1/desired.json"},
+		{store.OperatorSignalFile(session), "/home/u/.local/state/teamchat/seats/control/sess-1/operator-signal.json"},
 		{store.Released(), "/home/u/.local/state/teamchat/seats/released"},
 		{lock, "/run/user/1000/teamchat/alloc/" + strings.Repeat("ab", 16) + ".lock"},
 	} {

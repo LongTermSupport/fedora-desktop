@@ -345,6 +345,15 @@ Usage:
                                    cannot be read, unless --allow-known-team repeats the team
                                    (exit 78); a seat whose link of that team is running, or
                                    whose seat lock cannot be looked at (75)
+  ccy-teams seats forget <team> [--allow-known-team <team>]
+                                   take the free teamchat pool seats of a retired team out of
+                                   the working directory's checkout, so no chooser offers the
+                                   team again: each seat's folder goes to quarantine with its
+                                   credential unlinked, and no server is contacted. One line
+                                   per seat forgotten. Refused: no seat of the team in this
+                                   checkout's pool (78); a team a local source still knows, as
+                                   for abandon, unless --allow-known-team repeats it (78); a
+                                   held seat is kept and said (75): release or abandon it first
   ccy-teams seats conversation <team>[,<team>...] [--set <id>]
                                    print the conversation the seats of the working directory's
                                    checkout resume, the one a plain `ccy --teams <list>` resumes:
@@ -523,7 +532,11 @@ Usage:
                                    host cc's session (cc --teams, cc --bus). On agent-bus: the
                                    settings in <tmp>, then pingbus's seat keeper becomes the
                                    session. On teamchat (a session name is needed, so ccy's
-                                   tmux): the seats taken from your seat store, then teamchat
+                                   tmux): with no conversation of your own in claude's
+                                   arguments, the one the seats recorded as a host one run in
+                                   this directory is resumed (--fresh starts a new one; a
+                                   record that cannot be resumed is refused, 64, before any
+                                   seat is taken); the seats taken from your seat store, then teamchat
                                    run --kind host as a child, with ANTHROPIC_MODEL when a
                                    seat has a model and your environment sets none; its exit status ends the
                                    session (record removed, seats released), and SIGHUP or

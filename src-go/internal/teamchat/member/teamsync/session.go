@@ -400,8 +400,8 @@ func originTs(v proto.Value) int64 {
 }
 
 // fill reads a room backwards from a batch token (down to another, when not empty), 100 a page,
-// until stop says so or the pages end; past the page bound it is a gap. The events come oldest
-// first.
+// until stop says so or the pages end (a page with no end token; an empty page with one is read
+// past); past the page bound it is a gap. The events come oldest first.
 func (s *sess) fill(ctx context.Context, room, from, to string, stop func([]json.RawMessage) bool) ([]json.RawMessage, bool, error) {
 	var pages [][]json.RawMessage
 	done := false
@@ -411,7 +411,7 @@ func (s *sess) fill(ctx context.Context, room, from, to string, stop func([]json
 			return nil, false, err
 		}
 		pages = append(pages, page.Chunk)
-		if done = page.End == "" || len(page.Chunk) == 0 || stop(page.Chunk); done {
+		if done = page.End == "" || stop(page.Chunk); done {
 			break
 		}
 		from = page.End
