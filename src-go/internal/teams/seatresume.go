@@ -25,7 +25,7 @@ const seatResumeUsage = "internal seat-resume [--fresh] [--rebind] [--relaunch=<
 // that carry it, each followed by a NUL on stdout (none: the arguments already say it). Every
 // refusal is on stderr, exit 64:
 //
-//   - no selector: the seats' recorded conversation (conversation.ForSeats) is resumed
+//   - no selector: the seats' recorded conversation (conversation.ForSeatsOf ccy) is resumed
 //     (`--resume <id>`) and recorded for the named seats that had none; none can be named is
 //     refused in its case, naming the repair and --fresh;
 //   - --fresh: a new conversation with an id chosen here (`--session-id <id>`), recorded for
@@ -209,7 +209,7 @@ func (r *SeatResume) fresh(wd string, req seatLaunch) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("a new conversation id: %w", err)
 	}
-	if err := conversation.RecordSeats(wd, req.list, id, conversation.SourceFresh, r.NowMS()); err != nil {
+	if err := conversation.RecordSeatsOf(membership.KindCcy, wd, req.list, id, conversation.SourceFresh, r.NowMS()); err != nil {
 		return nil, err
 	}
 	if err := r.say("ccy: --fresh: a new conversation %s for %s; a plain ccy --teams %s resumes it.", id, req.list, req.list); err != nil {
@@ -224,11 +224,11 @@ func (r *SeatResume) named(wd string, req seatLaunch) error {
 	if !registry.SessionID(id) {
 		return usageErr("%q is not a Claude session id: a seat resumes a conversation by its id", id)
 	}
-	got, err := conversation.ForSeats(wd, req.list, conversation.Here(r.Getenv))
+	got, err := conversation.ForSeatsOf(membership.KindCcy, wd, req.list, conversation.Here(r.Getenv))
 	var seatErr *conversation.SeatError
 	switch {
 	case err != nil && !errors.As(err, &seatErr):
-		return fmt.Errorf("%w\n%s", err, conversation.WaysOn(req.list))
+		return fmt.Errorf("%w\n%s", err, conversation.WaysOn(membership.KindCcy, req.list))
 	case err == nil && got.ID == id:
 		return r.record(wd, strings.Join(got.Unrecorded, ","), id, conversation.SourceLaunch)
 	case err == nil && !req.rebind && !req.relaunch:
@@ -248,7 +248,7 @@ func (r *SeatResume) named(wd string, req seatLaunch) error {
 
 // recorded is a plain launch: the seats' recorded conversation, or the refusal in its case.
 func (r *SeatResume) recorded(wd string, req seatLaunch) ([]string, error) {
-	got, err := conversation.ForSeats(wd, req.list, conversation.Here(r.Getenv))
+	got, err := conversation.ForSeatsOf(membership.KindCcy, wd, req.list, conversation.Here(r.Getenv))
 	var seatErr *conversation.SeatError
 	switch {
 	case errors.As(err, &seatErr) && seatErr.Case == conversation.CaseNoSession && req.chosen():
@@ -257,9 +257,9 @@ func (r *SeatResume) recorded(wd string, req seatLaunch) ([]string, error) {
 		}
 		return r.fresh(wd, req)
 	case errors.As(err, &seatErr):
-		return nil, usageErr("no conversation of the seats %s can be resumed: %w\n%s", req.list, err, conversation.WaysOn(req.list))
+		return nil, usageErr("no conversation of the seats %s can be resumed: %w\n%s", req.list, err, conversation.WaysOn(membership.KindCcy, req.list))
 	case err != nil:
-		return nil, fmt.Errorf("%w\n%s", err, conversation.WaysOn(req.list))
+		return nil, fmt.Errorf("%w\n%s", err, conversation.WaysOn(membership.KindCcy, req.list))
 	}
 	if err := r.record(wd, strings.Join(got.Unrecorded, ","), got.ID, conversation.SourceLaunch); err != nil {
 		return nil, err
@@ -275,7 +275,7 @@ func (r *SeatResume) record(wd, list, id, source string) error {
 	if list == "" {
 		return nil
 	}
-	return conversation.RecordSeats(wd, list, id, source, r.NowMS())
+	return conversation.RecordSeatsOf(membership.KindCcy, wd, list, id, source, r.NowMS())
 }
 
 func (r *SeatResume) say(format string, a ...any) error {

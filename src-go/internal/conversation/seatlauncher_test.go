@@ -54,7 +54,7 @@ func TestSyncSeatsOfACCSessionRecordsACCSeat(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), `"launcher":"cc"`) {
 		t.Fatalf("the seat record %q, %v does not name cc", data, err)
 	}
-	seated, err := forSeatsOf(membership.KindCC, w.checkout, "1@beta", w.where())
+	seated, err := ForSeatsOf(membership.KindCC, w.checkout, "1@beta", w.where())
 	if err != nil || seated.ID != id || seated.Launcher != membership.KindCC {
 		t.Fatalf("a cc start's seats = %+v, %v", seated, err)
 	}
@@ -82,7 +82,7 @@ func TestALaunchOfTheOtherLauncherIsRefusedInWords(t *testing.T) {
 	}
 	w.transcriptFor(otherID)
 	w.record("2@alpha", otherID, SourceLaunch)
-	_, err = forSeatsOf(membership.KindCC, w.checkout, "2@alpha", w.where())
+	_, err = ForSeatsOf(membership.KindCC, w.checkout, "2@alpha", w.where())
 	if seatCase(t, err) != CaseOtherLauncher || !strings.Contains(err.Error(), "ccy --teams alpha") {
 		t.Fatalf("a cc start of a ccy seat: %v", err)
 	}
@@ -146,11 +146,48 @@ func TestStartPlanResumesACCRecordByItsSeatRecord(t *testing.T) {
 	}
 }
 
+// A record marked fresh-if-no-conversation is still refused, never started fresh, while its
+// seats name the other launcher's conversation: a fresh start would orphan it (review finding 3).
+func TestStartPlanRefusesAMarkedRecordWhoseSeatsRanTheOtherLauncher(t *testing.T) {
+	w := newWorld(t)
+	rec := registry.Record{
+		Name: "cc-alpha-proj-4", Dir: w.checkout, Prefix: membership.KindCC, Restore: true,
+		FreshIfNoConversation: true, Args: []string{"--teams", "4@alpha"},
+	}
+	w.transcriptFor(id)
+	w.record("4@alpha", id, SourceLaunch)
+	got, err := StartPlan(rec, w.where())
+	if err == nil || seatCase(t, err) != CaseOtherLauncher || !Unresumable(err) {
+		t.Fatalf("a marked cc record over a ccy seat record: %+v, %v", got, err)
+	}
+}
+
+// The repair's launcher: the one the seats' records name, else the one whose transcript holds
+// the conversation; under both, or under neither, it is refused (review finding 4).
+func TestLauncherOfTheRepair(t *testing.T) {
+	w := newWorld(t)
+	if _, _, err := RepairLauncher(w.checkout, "1@alpha", id, w.where()); err == nil {
+		t.Fatal("no transcript anywhere was given a launcher")
+	}
+	want := w.ccTranscript(id)
+	if l, path, err := RepairLauncher(w.checkout, "1@alpha", id, w.where()); err != nil || l != membership.KindCC || path != want {
+		t.Fatalf("a cc transcript only: %q %q, %v", l, path, err)
+	}
+	w.transcriptFor(id)
+	if _, _, err := RepairLauncher(w.checkout, "1@alpha", id, w.where()); err == nil || !strings.Contains(err.Error(), "both") {
+		t.Fatalf("under both launchers: %v", err)
+	}
+	w.record("1@alpha", id, SourceLaunch)
+	if l, _, err := RepairLauncher(w.checkout, "1@alpha", id, w.where()); err != nil || l != membership.KindCcy {
+		t.Fatalf("a ccy record: %q, %v", l, err)
+	}
+}
+
 // --set keeps the launcher the seats' records already name.
 func TestSeatsLauncherIsTheirRecordsLauncher(t *testing.T) {
 	w := newWorld(t)
-	if got, err := SeatsLauncher(w.checkout, "1@alpha"); err != nil || got != membership.KindCcy {
-		t.Fatalf("no record: %q, %v; want ccy", got, err)
+	if got, err := SeatsLauncher(w.checkout, "1@alpha"); err != nil || got != "" {
+		t.Fatalf("no record: %q, %v; want none named", got, err)
 	}
 	w.recordOf(membership.KindCC, "1@alpha", id)
 	if got, err := SeatsLauncher(w.checkout, "1@alpha,2@beta"); err != nil || got != membership.KindCC {

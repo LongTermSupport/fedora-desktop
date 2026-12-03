@@ -17,6 +17,24 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.427 — container 2.84.402
+
+- Plan 00266 Phase B review findings:
+  - `ccy-teams seats sweep` frees a stranded seat whose record a restore refuses as
+    `checkout-refused` or `token-not-a-name`, judged by the same code as `ccy-sessions restore`
+    (`registry.CheckoutRefusal`, `registry.TokenNameRefusal`); a checkout that cannot be judged
+    now keeps the seat.
+  - A record marked fresh-if-no-conversation whose seats ran the other launcher (ccy or cc) is
+    refused, never started fresh over their conversation.
+  - `ccy-teams seats conversation <team>` answers for a host cc seat by its cc record and names
+    `cc --teams` in its ways on; `--set` on seats with no record yet takes the launcher whose
+    transcript holds the conversation (refused when both do). Rule
+    `project_transcript_launcher` now also flags a constant launcher inside
+    `internal/conversation`.
+  - `cc-run` exits with claude's own status; a seat-record sync or end that fails is said on
+    stderr, and fails a run whose claude exited 0.
+  - A restore's `--token` lookup no longer treats a value with a slash as a file.
+
 ## 3.124.426 — container 2.84.402
 
 - `ccy-sessions restore` judges a record's checkout where its path resolves (Plan 00266 Task

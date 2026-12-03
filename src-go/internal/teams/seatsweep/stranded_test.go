@@ -149,25 +149,40 @@ func TestJudgeErrorsAreNeverAStranding(t *testing.T) {
 func TestRestoreRefusalIsOnlyADefiniteRefusal(t *testing.T) {
 	getenv := func(k string) string { return map[string]string{"HOME": t.TempDir()}[k] }
 	refusal := RestoreRefusal(getenv)
-	checkout := t.TempDir()
+	checkout := gitDir(t)
 	gone := filepath.Join(checkout, "gone")
 	for name, rec := range map[string]registry.Record{
-		"directory gone":  {Name: "ccy-a", Dir: gone, Prefix: "ccy"},
-		"unknown prefix":  {Name: "zz-a", Dir: checkout, Prefix: "zz"},
-		"no conversation": {Name: "ccy-a", Dir: checkout, Prefix: "ccy"},
+		"directory gone":   {Name: "ccy-a", Dir: gone, Prefix: "ccy"},
+		"unknown prefix":   {Name: "zz-a", Dir: checkout, Prefix: "zz"},
+		"no conversation":  {Name: "ccy-a", Dir: checkout, Prefix: "ccy"},
+		"not a checkout":   {Name: "ccy-a", Dir: t.TempDir(), Prefix: "ccy", FreshIfNoConversation: true},
+		"token not a name": {Name: "ccy-a", Dir: checkout, Prefix: "ccy", FreshIfNoConversation: true, Args: []string{"--token", "/x/y.token"}},
 	} {
 		why, err := refusal(rec)
 		if err != nil || why == "" {
 			t.Errorf("%s: %q, %v", name, why, err)
 		}
 	}
-	unreadable := registry.Record{Name: "ccy-b", Dir: t.TempDir(), Prefix: "ccy"}
+	if why, err := refusal(registry.Record{Name: "ccy-a", Dir: checkout, Prefix: "ccy", FreshIfNoConversation: true}); why != "" || err != nil {
+		t.Errorf("a restorable record: %q, %v", why, err)
+	}
+	unreadable := registry.Record{Name: "ccy-b", Dir: gitDir(t), Prefix: "ccy"}
 	if err := os.MkdirAll(filepath.Join(membership.SessionDir(unreadable.Dir, unreadable.Name), conversation.File), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if why, err := refusal(unreadable); err == nil || why != "" {
 		t.Errorf("unreadable: %q, %v", why, err)
 	}
+}
+
+// gitDir is a fresh checkout: a directory holding .git.
+func gitDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 // `seats sweep` releases a stranded seat, with its notice, and says why on its line.

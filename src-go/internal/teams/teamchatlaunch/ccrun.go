@@ -304,12 +304,16 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 		status = ""
 	}
 	// The seats' records are cc's, carried before the end forgets the session (issue #448).
+	// The exit is claude's own status; a failed sync or end is said, and fails a clean claude.
 	synced := v.syncSeats(membership.KindCC, l.checkout, name)
-	if err := errors.Join(synced, v.ccEnd(ctx, state, key, name, status)); err != nil {
-		return 0, err
-	}
+	ended := errors.Join(synced, v.ccEnd(ctx, state, key, name, status))
 	if exit.Code == 0 {
-		return term.ExitOK, nil
+		return term.ExitOK, ended
+	}
+	if ended != nil {
+		if _, err := fmt.Fprintf(v.Stderr, "ccy-teams: cc-run: %v.\n", ended); err != nil {
+			return 0, errors.Join(ended, err)
+		}
 	}
 	return term.FromChild(exit.Code), nil
 }

@@ -3,6 +3,7 @@ package sessions
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
@@ -77,8 +78,10 @@ func TestRestoreRefusesARecordWhenHomeIsNotSet(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(checkout, ".git"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got := checkoutRefusal(checkout, ""); got != "could not be judged: HOME is not set" {
-		t.Fatalf("checkoutRefusal = %q", got)
+	a := &App{Getenv: func(string) string { return "" }}
+	plan := a.recordRefusal(registry.Record{Name: "ccy-a", Dir: checkout}, "the record")
+	if plan.why != whyCheckoutRefused || !strings.Contains(plan.sentence, "its directory "+checkout+" could not be judged: HOME is not set") {
+		t.Fatalf("plan %+v", plan)
 	}
 }
 

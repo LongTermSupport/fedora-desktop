@@ -10,6 +10,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatcheckouts"
 )
 
@@ -75,7 +76,7 @@ func (w *seatWorld) seat(t *testing.T, handle string) {
 // ran records seat@team's conversation id here; with prompt, its transcript too.
 func (w *seatWorld) ran(t *testing.T, seat, id, prompt string) {
 	t.Helper()
-	if err := conversation.RecordSeats(w.checkout, seat, id, conversation.SourceExit, w.h.clock.UnixMilli()-2*60*60*1000); err != nil {
+	if err := conversation.RecordSeatsOf(membership.KindCcy, w.checkout, seat, id, conversation.SourceExit, w.h.clock.UnixMilli()-2*60*60*1000); err != nil {
 		t.Fatal(err)
 	}
 	if prompt == "" {

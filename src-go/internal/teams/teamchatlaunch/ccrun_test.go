@@ -1,6 +1,7 @@
 package teamchatlaunch
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -190,6 +191,27 @@ func TestCCRunOnTeamchatRecordsTheSeatsConversationAsCCs(t *testing.T) {
 		}
 		if !strings.Contains(w.err.String(), "on their next launch: cc --teams alpha\n") {
 			t.Fatalf("exit %+v: %s", exit, w.err)
+		}
+	}
+}
+
+// cc-run's exit is claude's own status; a seat-record sync that fails is said on stderr, and
+// fails a run claude itself finished cleanly (coordinator's decision, Plan 00266 finding 7).
+func TestCCRunReturnsClaudesStatusAndSaysAFailedSync(t *testing.T) {
+	for _, tc := range []struct {
+		claude int
+		want   term.ExitCode
+	}{{claude: 78, want: term.ExitConfig}, {claude: 0, want: term.ExitFailure}} {
+		w := newCC(t)
+		w.pool("repo.1+site.host")
+		w.holder.holdings = []seat.Holding{holding(t, "cc-s1", "repo.1+site.host")}
+		w.syncErr = errors.New("disk full")
+		w.fg.exit = execx.Exit{Code: tc.claude}
+		if code := w.ccRun("cc-s1", "1@alpha", "false"); code != tc.want || !strings.Contains(w.err.String(), "disk full") {
+			t.Fatalf("claude %d: exit %d, want %d: %s", tc.claude, code, tc.want, w.err)
+		}
+		if !slices.Equal(w.forgot, []string{"cc-s1"}) {
+			t.Errorf("claude %d: forgot %q", tc.claude, w.forgot)
 		}
 	}
 }

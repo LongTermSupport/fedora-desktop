@@ -38,8 +38,9 @@ type Judge struct {
 }
 
 // RestoreRefusal is the production Refusal: why a restore would never start rec, by the record
-// refusals ccy-teams can judge without ccy-sessions: its directory is gone, its prefix names no
-// launcher, it holds words a restore never replays, or conversation.StartPlan (the decision every
+// refusals ccy-teams can judge without ccy-sessions: its directory is gone or is no checkout
+// (registry.CheckoutRefusal), its --token is no pool name (registry.TokenNameRefusal), its
+// prefix names no launcher, it holds words a restore never replays, or conversation.StartPlan (the decision every
 // restore takes, rule project_start_decision) refuses it for good (conversation.Unresumable).
 // What cannot be told now (a directory or a conversation record that could not be read, a
 // launcher directory set wrongly) is an error, so the seat is kept.
@@ -51,6 +52,14 @@ func RestoreRefusal(getenv func(string) string) func(registry.Record) (string, e
 			return "its directory " + rec.Dir + " is not there", nil
 		case err != nil:
 			return "", err
+		}
+		if why, err := registry.CheckoutRefusal(rec.Dir, getenv("HOME")); err != nil {
+			return "", err
+		} else if why != "" {
+			return "its directory " + rec.Dir + " " + why, nil
+		}
+		if token, why := registry.TokenNameRefusal(rec); why != "" {
+			return "its --token " + token + " is not a token's name (" + why + ")", nil
 		}
 		var unknown *registry.UnknownPrefixError
 		if _, err := registry.Launcher(getenv, rec); errors.As(err, &unknown) {

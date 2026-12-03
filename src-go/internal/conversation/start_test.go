@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 )
 
 func transcriptPath(rec string) string {
@@ -147,7 +148,7 @@ func TestStartPlanResumesASeatedRecordByItsSeatRecord(t *testing.T) {
 			t.Fatal(err)
 		}
 		write(t, filepath.Join(rec.Dir, ".claude/ccy/projects/-workspace", otherID+".jsonl"), "{}\n")
-		if err := RecordSeats(rec.Dir, "4@alpha", otherID, SourceRelaunch, 1); err != nil {
+		if err := RecordSeatsOf(membership.KindCcy, rec.Dir, "4@alpha", otherID, SourceRelaunch, 1); err != nil {
 			t.Fatal(err)
 		}
 		got, err := StartPlan(rec, none)
@@ -168,7 +169,7 @@ func TestStartPlanResumesASeatedRecordByItsSeatRecord(t *testing.T) {
 func TestStartPlanPrefersTheSessionsOwnRecord(t *testing.T) {
 	rec := ccyCase(t, "--teams", "4@alpha")
 	write(t, filepath.Join(rec.Dir, ".claude/ccy/projects/-workspace", otherID+".jsonl"), "{}\n")
-	if err := RecordSeats(rec.Dir, "4@alpha", otherID, SourceRelaunch, 1); err != nil {
+	if err := RecordSeatsOf(membership.KindCcy, rec.Dir, "4@alpha", otherID, SourceRelaunch, 1); err != nil {
 		t.Fatal(err)
 	}
 	got, err := StartPlan(rec, none)

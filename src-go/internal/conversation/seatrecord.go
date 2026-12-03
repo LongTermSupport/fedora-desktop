@@ -100,11 +100,6 @@ func parseList(list string) ([]membership.Seat, error) {
 	return seats, nil
 }
 
-// RecordSeats points every seat of list at the ccy conversation id, written by source at nowMS.
-func RecordSeats(checkout, list, id, source string, nowMS int64) error {
-	return RecordSeatsOf(membership.KindCcy, checkout, list, id, source, nowMS)
-}
-
 // RecordSeatsOf points every seat of list at the conversation id that launcher (ccy or cc) ran,
 // written by source at nowMS.
 func RecordSeatsOf(launcher, checkout, list, id, source string, nowMS int64) error {
@@ -311,7 +306,7 @@ const (
 	CaseOtherLauncher Case = "other-launcher"
 )
 
-// SeatError is ForSeats' refusal in one of the four cases; Err says it.
+// SeatError is ForSeatsOf's refusal in one of the four cases; Err says it.
 type SeatError struct {
 	Case Case
 	Err  error
@@ -321,10 +316,11 @@ func (e *SeatError) Error() string { return e.Err.Error() }
 
 func (e *SeatError) Unwrap() error { return e.Err }
 
-// WaysOn is the two ways on from a refusal for list: repair the record, or start fresh on purpose.
-// Both name the list's teams, never its seats (Plan 00265 R90): the launch finds the seat.
-func WaysOn(list string) string {
-	launch := membership.Launch("ccy", list)
+// WaysOn is the two ways on from a refusal for list, launched by launcher (ccy or cc): repair the
+// record, or start fresh on purpose. Both name the list's teams, never its seats (Plan 00265
+// R90): the launch finds the seat.
+func WaysOn(launcher, list string) string {
+	launch := membership.Launch(launcher, list)
 	return "  Repair: resume the conversation and point the seats at it: " + launch + " --resume <id> --rebind\n" +
 		"  Fresh:  start a new conversation on purpose:              " + launch + " --fresh"
 }
@@ -397,10 +393,10 @@ func teamRecordEntries(checkout, team string) (entries []fs.DirEntry, err error)
 
 // NeverUsed is whether the seats of list were never used in checkout: no named seat has a record
 // and no session held them all (CaseNoSession), so a plain launch naming them is refused and a
-// first launch says --fresh. Any other refusal of ForSeats means they were used, and is the
-// launch's to say; a record or state that cannot be read is an error.
-func NeverUsed(checkout, list string, where Where) (bool, error) {
-	_, err := ForSeats(checkout, list, where)
+// first launch of launcher (ccy or cc) says --fresh. Any other refusal of ForSeatsOf means they
+// were used, and is the launch's to say; a record or state that cannot be read is an error.
+func NeverUsed(launcher, checkout, list string, where Where) (bool, error) {
+	_, err := ForSeatsOf(launcher, checkout, list, where)
 	var seatErr *SeatError
 	switch {
 	case errors.As(err, &seatErr):
@@ -462,7 +458,44 @@ func SeatRan(checkout string, s membership.Seat, where Where) (Ran, error) {
 	return Ran{Recorded: true, MS: r.WrittenMS, Prompt: prompt, Launcher: r.launcher()}, nil
 }
 
-// SeatsLauncher is the launcher the records of the seats of list name: ccy when none has a
+// launchers is the two launchers a seat runs under, in the order a lookup that knows neither
+// asks them.
+var launchers = []string{membership.KindCcy, membership.KindCC}
+
+// RepairLauncher is the launcher a repair (seats conversation --set) points the seats of list at
+// conversation id with, and its transcript: the launcher their records name, else the one launcher
+// whose transcript of id is on this host. Under both launchers, or neither, it is refused: which
+// one ran it cannot be told, and a seat is never pointed at a conversation with no transcript.
+func RepairLauncher(checkout, list, id string, where Where) (launcher, path string, err error) {
+	launcher, err = SeatsLauncher(checkout, list)
+	if err != nil {
+		return "", "", err
+	}
+	if launcher != "" {
+		path, err = TranscriptOf(launcher, checkout, id, where)
+		return launcher, path, err
+	}
+	var found, paths []string
+	var missing []error
+	for _, l := range launchers {
+		p, err := TranscriptOf(l, checkout, id, where)
+		if err != nil {
+			missing = append(missing, fmt.Errorf("under %s: %w", l, err))
+			continue
+		}
+		found, paths = append(found, l), append(paths, p)
+	}
+	switch len(found) {
+	case 0:
+		return "", "", fmt.Errorf("no seat of %s has a record yet, and %w", list, errors.Join(missing...))
+	case 1:
+		return found[0], paths[0], nil
+	}
+	return "", "", fmt.Errorf("no seat of %s has a record yet, and the conversation %s has a transcript under both launchers (%s), so which one ran it cannot be told",
+		list, id, strings.Join(paths, ", "))
+}
+
+// SeatsLauncher is the launcher the records of the seats of list name: "" when none has a
 // record, and an error when they name both.
 func SeatsLauncher(checkout, list string) (string, error) {
 	seats, err := parseList(list)
@@ -481,7 +514,7 @@ func SeatsLauncher(checkout, list string) (string, error) {
 	}
 	switch len(named) {
 	case 0:
-		return membership.KindCcy, nil
+		return "", nil
 	case 1:
 		for l := range named {
 			return l, nil
@@ -504,7 +537,7 @@ func TranscriptOf(launcher, checkout, id string, where Where) (string, error) {
 	return path, nil
 }
 
-// fromSeatRecords is ForSeats from the seats' own records for a start of launcher; ok is false
+// fromSeatRecords is ForSeatsOf from the seats' own records for a start of launcher; ok is false
 // when no named seat has one.
 func fromSeatRecords(launcher, checkout, canonical string, seats []membership.Seat, where Where) (Seated, bool, error) {
 	var (

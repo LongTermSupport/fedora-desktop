@@ -175,6 +175,11 @@ Each defect goes by Defence Before Fix.
     `conversation.StartPlan` refuses (`seatsweep.Judge`, the `sweep.Stranded` seam). A cc record
     refused only for unapproved claude configuration keeps its seat: approving it restores the
     session. The boot time has one reader, `internal/boottime`.
+  - [x] ✅ Review findings of f08302e80..9013eee28 fixed (ccy 3.124.427): the sweep asks the
+    checkout and token refusals restore asks (`registry.CheckoutRefusal`,
+    `registry.TokenNameRefusal`); a marked record whose seats ran the other launcher is refused;
+    `seats conversation` answers for and repairs a cc seat (rule `project_transcript_launcher`,
+    second shape); `cc-run` exits with claude's status and says a failed sync.
 
 - [ ] ⬜ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
   rename, as ccy 3.124.55's session-name change made) is recognised as that seat's, and released once proven dead, so

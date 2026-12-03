@@ -11,9 +11,9 @@ import (
 )
 
 // The production reader finds a launch's token file as the launcher does (claude-yolo, "Token
-// name provided"): a value with a slash is the file itself; a name is the first of
-// <dir>/<name>.*.token in byte order, a regular file. A name matches literally, never as a
-// pattern.
+// name provided"): a name is the first of <dir>/<name>.*.token in byte order, a regular file,
+// matched literally, never as a pattern. A value with a slash is no pool name, so it names no
+// file here, even one that exists (restore refuses it first as token-not-a-name).
 func TestLaunchFileIsTheLaunchersChoice(t *testing.T) {
 	home := t.TempDir()
 	dir := filepath.Join(home, ".claude-tokens", "ccy", "tokens")
@@ -33,8 +33,9 @@ func TestLaunchFileIsTheLaunchersChoice(t *testing.T) {
 		"wor":     "",
 		"gone":    "",
 		"nobody":  "",
-		filepath.Join(dir, "work.2031-05-01.token"):   filepath.Join(dir, "work.2031-05-01.token"),
+		filepath.Join(dir, "work.2031-05-01.token"):   "",
 		filepath.Join(dir, "absent.2031-05-01.token"): "",
+		"../tokens/work": "",
 	} {
 		got, found := l.LaunchFile(token)
 		if got != want || found != (want != "") {
@@ -55,26 +56,5 @@ func TestUsabilityIsTheLaunchsReader(t *testing.T) {
 	u := app.Tokens.Usability(t.Context(), filepath.Join(os.Getenv("HOME"), "work.2099-01-01.token"))
 	if u.State != ccylaunch.UsageUnknown || !strings.Contains(u.Reason, "no token directory") {
 		t.Fatalf("got %+v", u)
-	}
-}
-
-// The recorded token is the last --token among the launcher's own arguments, its value whatever
-// it is; a --token with no value, or one after --, is no token.
-func TestRecordedToken(t *testing.T) {
-	for _, c := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"--token", "work", "--no-ssh"}, "work"},
-		{[]string{"--token", "a", "--token", "b"}, "b"},
-		{[]string{"--token", "-c"}, "-c"},
-		{[]string{"--no-ssh", "--token"}, ""},
-		{[]string{"--", "--token", "work"}, ""},
-		{nil, ""},
-	} {
-		got, ok := recordedToken(c.args)
-		if got != c.want || ok != (c.want != "") {
-			t.Errorf("%q: %q %v, want %q", c.args, got, ok, c.want)
-		}
 	}
 }

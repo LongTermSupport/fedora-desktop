@@ -114,7 +114,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_root_read_blocks`         | an open through an `os.Root` that waits for a FIFO's other end (`ReadFile`, `Open` but `Open(".")`, `OpenFile` read-only or write-only without `O_NONBLOCK`), so a FIFO a container puts at a checkout name between the type check and the read hangs the host for ever                                                   | `checkoutpin`'s `readPinned` (`Lstat` then `ReadFile`), which an unattended restore runs (Plan 00266 security review 2, N1)                                                                                             |
 | `project_git_unhardened`           | an `execx.Cmd` literal whose `Name` is `git` built anywhere but `gitx`'s `command`, so a git the host runs in a checkout a container mounts reads that checkout's own `.git/config` unhardened (its fsmonitor, hooks, ssh command)                                                                                        | `gitx`'s own `run` and `ProjectHere`, the prompt fetch and the checkout gate's fetch (Plan 00266 Phase A; its bash half is the semgrep rule `ccy-host-git-unhardened`)                                                  |
 | `project_multipart_send_unchecked` | a teamchat send of several parts made in a loop with no whole check of every part's limits first, so a later part can be refused after earlier ones posted                                                                                                                                                                | teamchat `engine`: `questions --digest` checked the report window alone, so the send bucket could post part 1 and refuse part 2 (Plan 00271 review)                                                                     |
-| `project_transcript_launcher`      | a `transcript.Dir` call naming its launcher by a constant, so a seat or session another launcher ran has its transcript looked for in the wrong place                                                                                                                                                                     | `conversation` `SeatRan` and `TranscriptOf`: a host cc seat's record never restored (issue #448, Plan 00266 Task B.4)                                                                                                   |
+| `project_transcript_launcher`      | a `transcript.Dir` call naming its launcher by a constant, or a constant launcher passed inside `internal/conversation`, so a seat or session another launcher ran is looked for or started in the wrong place                                                                                                            | `conversation` `SeatRan` and `TranscriptOf`: a host cc seat's record never restored (issue #448, Plan 00266 Task B.4)                                                                                                   |
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                     |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                             |
 
@@ -4980,3 +4980,20 @@ seat record's launcher), or the launcher the caller was given.
   `TranscriptOf` take it, and `conversation` tests `TestSeatRanOfACCSeat`,
   `TestSyncSeatsOfACCSessionRecordsACCSeat` and `TestStartPlanResumesACCRecordByItsSeatRecord`
   hold it.
+
+**Second shape** (Plan 00266 review finding 5): inside `internal/conversation`, the seat records'
+library that serves both launchers, outside test files, a constant given to a parameter named
+`launcher`. `ForSeats` looked up ccy's seats only and `WaysOn` named ccy's launch line, so
+`ccy-teams seats conversation` could neither answer for nor name the repair of a host `cc` seat.
+A caller outside the library that is itself one launcher's (the ccy launch's `seat-resume`) may
+name it. **Not caught**: a constant returned as a launcher rather than passed (`SeatsLauncher`'s
+old ccy default, fixed by hand with finding 4).
+
+- Red, fixture: `conversation/seats.go` (the wrapper and the launch line: 2 findings; the launcher
+  handed in, a constant to a parameter named otherwise, and `sessions/launch.go` outside the
+  library: clean).
+- Red, real tree (`go vet -vettool` over `./...`): `seats.go:61` (`ForSeats`), `seatrecord.go:105`
+  (`RecordSeats`) and `seatrecord.go:327` (`WaysOn`).
+- Green: the two ccy wrappers are gone (`ForSeatsOf` and `RecordSeatsOf` take the launcher, the
+  ccy callers pass `membership.KindCcy`), `WaysOn` and `NeverUsed` take it, and
+  `TestSeatConversationAnswersForACCSeat` holds the command.

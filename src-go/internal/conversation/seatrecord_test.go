@@ -27,7 +27,7 @@ func (w *world) transcriptFor(sessionID string) {
 // record writes the seat records of list, failing the test on an error.
 func (w *world) record(list, sessionID, source string) {
 	w.t.Helper()
-	if err := RecordSeats(w.checkout, list, sessionID, source, recordMS); err != nil {
+	if err := RecordSeatsOf(membership.KindCcy, w.checkout, list, sessionID, source, recordMS); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -165,14 +165,14 @@ func TestNeverUsedTellsAFirstLaunch(t *testing.T) {
 		"ops@alpha": true, "ops@alpha,9@beta": true,
 		"1@alpha": false, "9@beta,1@alpha": false, "dev1@alpha": false, "qa@alpha": false,
 	} {
-		got, err := NeverUsed(w.checkout, list, w.where())
+		got, err := NeverUsed(membership.KindCcy, w.checkout, list, w.where())
 		if err != nil || got != want {
 			t.Errorf("%s: NeverUsed %v, %v; want %v", list, got, err, want)
 		}
 	}
 	write(t, SeatRecordPath(w.checkout, membership.Seat{Seat: "2", Team: "alpha"}), "{")
 	for _, list := range []string{"2@alpha", "nonsense"} {
-		if got, err := NeverUsed(w.checkout, list, w.where()); err == nil {
+		if got, err := NeverUsed(membership.KindCcy, w.checkout, list, w.where()); err == nil {
 			t.Errorf("%s: NeverUsed %v with no error", list, got)
 		}
 	}
@@ -203,7 +203,7 @@ func TestRecordSeatsRefusesWhatIsNotARecord(t *testing.T) {
 		{"", id, SourceLaunch},
 		{"1@alpha", id, "guess"},
 	} {
-		if err := RecordSeats(w.checkout, c.list, c.id, c.source, recordMS); err == nil {
+		if err := RecordSeatsOf(membership.KindCcy, w.checkout, c.list, c.id, c.source, recordMS); err == nil {
 			t.Errorf("%+v recorded", c)
 		}
 	}
@@ -224,7 +224,7 @@ func TestRecordSeatsNeverWritesThroughALinkOutOfTheCheckout(t *testing.T) {
 			if err := os.Symlink(outside, at); err != nil {
 				t.Fatal(err)
 			}
-			if err := RecordSeats(w.checkout, "1@alpha", id, SourceLaunch, recordMS); err == nil {
+			if err := RecordSeatsOf(membership.KindCcy, w.checkout, "1@alpha", id, SourceLaunch, recordMS); err == nil {
 				t.Error("recorded through a link out of the checkout, want a refusal")
 			}
 			entries, err := os.ReadDir(outside)
@@ -344,7 +344,7 @@ func TestSyncSessionCarriesASessionThatResumedIntoItsSeat(t *testing.T) {
 }
 
 func TestWaysOnNamesTheRepairAndFresh(t *testing.T) {
-	got := WaysOn("1@alpha")
+	got := WaysOn(membership.KindCcy, "1@alpha")
 	for _, want := range []string{"ccy --teams alpha --resume <id> --rebind", "ccy --teams alpha --fresh"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q does not say %q", got, want)
@@ -495,7 +495,7 @@ func lockedDuring(t *testing.T, checkout string, write func() error) []string {
 func TestRecordSeatsWritesUnderTheCheckoutsLock(t *testing.T) {
 	w := newWorld(t)
 	seen := lockedDuring(t, w.checkout, func() error {
-		return RecordSeats(w.checkout, "1@alpha,2@beta", id, SourceLaunch, recordMS)
+		return RecordSeatsOf(membership.KindCcy, w.checkout, "1@alpha,2@beta", id, SourceLaunch, recordMS)
 	})
 	if !slices.Equal(seen, []string{"locked"}) {
 		t.Fatalf("RecordSeats under the lock: %v, want the lock taken once and held", seen)
@@ -547,7 +547,7 @@ func TestSeatRecordWritersFailNamingALockHeldTooLong(t *testing.T) {
 		write func(checkout string) error
 	}{
 		{"RecordSeats", func(checkout string) error {
-			return RecordSeats(checkout, "1@alpha", id, SourceLaunch, recordMS)
+			return RecordSeatsOf(membership.KindCcy, checkout, "1@alpha", id, SourceLaunch, recordMS)
 		}},
 		{"ForgetTeam", func(checkout string) error { return ForgetTeam([]string{checkout}, "alpha") }},
 	} {
@@ -596,7 +596,7 @@ func TestForgetTeamRefusesALinkedLock(t *testing.T) {
 	if err := ForgetTeam([]string{w.checkout}, "alpha"); err == nil || !strings.Contains(err.Error(), "could not open the seat-record lock") {
 		t.Errorf("ForgetTeam with the lock a link: %v, want the lock refused", err)
 	}
-	if err := RecordSeats(w.checkout, "2@beta", id, SourceLaunch, recordMS); err == nil || !strings.Contains(err.Error(), "could not open the seat-record lock") {
+	if err := RecordSeatsOf(membership.KindCcy, w.checkout, "2@beta", id, SourceLaunch, recordMS); err == nil || !strings.Contains(err.Error(), "could not open the seat-record lock") {
 		t.Errorf("RecordSeats with the lock a link: %v, want the lock refused", err)
 	}
 }
@@ -617,7 +617,7 @@ func TestSeatRecordWritersCreateNothingThroughADanglingLock(t *testing.T) {
 	if err := ForgetTeam([]string{w.checkout}, "alpha"); err == nil || !strings.Contains(err.Error(), "could not open the seat-record lock") {
 		t.Errorf("ForgetTeam with the lock a dangling link: %v, want the lock refused", err)
 	}
-	if err := RecordSeats(w.checkout, "2@beta", id, SourceLaunch, recordMS); err == nil || !strings.Contains(err.Error(), "could not open the seat-record lock") {
+	if err := RecordSeatsOf(membership.KindCcy, w.checkout, "2@beta", id, SourceLaunch, recordMS); err == nil || !strings.Contains(err.Error(), "could not open the seat-record lock") {
 		t.Errorf("RecordSeats with the lock a dangling link: %v, want the lock refused", err)
 	}
 	if _, err := os.Lstat(planted); !errors.Is(err, fs.ErrNotExist) {

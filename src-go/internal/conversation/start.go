@@ -37,7 +37,8 @@ func (e *ArgsError) Unwrap() error { return e.Err }
 // A seated ccy or host cc record with no conversation of its own (its end removed the record, or it never
 // wrote one) is resumed by its seats' record instead (issue 417, register R4: a clean /exit of a
 // teamchat session removes its own state), so it is never started fresh while its seats name a
-// conversation; when they name none either, the seat lookup's reason joins the session's.
+// conversation; when they name none either, the seat lookup's reason joins the session's. Seats
+// that ran the other launcher refuse the record, marked or not (CaseOtherLauncher).
 //
 // Fresh is for a session that has never recorded a conversation, under any name
 // (fedora-desktop#431): when nothing answers by the record's own name or seats while its
@@ -71,7 +72,7 @@ func StartPlan(rec registry.Record, where Where) (Start, error) {
 			return Start{}, &ArgsError{Err: argsErr}
 		}
 		return Start{ID: id, Why: why, Args: args}, nil
-	case rec.FreshIfNoConversation && (errors.Is(err, errNotRecorded) || errors.Is(err, errNoTranscript)):
+	case rec.FreshIfNoConversation && !otherLauncher(err) && (errors.Is(err, errNotRecorded) || errors.Is(err, errNoTranscript)):
 		args, argsErr := registry.FreshArgs(rec.Compose, rec.Prefix, rec.Dir, rec.Args)
 		if argsErr != nil {
 			return Start{}, &ArgsError{Err: argsErr}
@@ -89,23 +90,27 @@ func StartPlan(rec registry.Record, where Where) (Start, error) {
 func Unresumable(err error) bool {
 	var argsErr *ArgsError
 	var elsewhere *ElsewhereError
-	var seatErr *SeatError
 	switch {
 	case err == nil:
 		return false
-	case errors.Is(err, errNotRecorded), errors.Is(err, errNoTranscript), errors.Is(err, errNotARecord):
-		return true
-	case errors.As(err, &seatErr) && seatErr.Case == CaseOtherLauncher:
+	case errors.Is(err, errNotRecorded), errors.Is(err, errNoTranscript), errors.Is(err, errNotARecord), otherLauncher(err):
 		return true
 	}
 	return errors.As(err, &argsErr) || errors.As(err, &elsewhere)
+}
+
+// otherLauncher is whether err carries seats whose conversation the other launcher ran: such a
+// record is refused, marked fresh-if-no-conversation or not, so its seats' conversation is kept.
+func otherLauncher(err error) bool {
+	var seatErr *SeatError
+	return errors.As(err, &seatErr) && seatErr.Case == CaseOtherLauncher
 }
 
 // errNotSeated is bySeats' answer for a record that is not a seated ccy or cc launch: it has no
 // seats to ask.
 var errNotSeated = errors.New("not a seated launch")
 
-// bySeats is the conversation the seats of a seated ccy or host cc record resume (forSeatsOf for
+// bySeats is the conversation the seats of a seated ccy or host cc record resume (ForSeatsOf for
 // the record's launcher, in the record's checkout): a cc record resumes only a cc seat record's
 // conversation, a ccy one only a ccy one's (issue #448).
 func bySeats(rec registry.Record, where Where) (string, error) {
@@ -113,7 +118,7 @@ func bySeats(rec registry.Record, where Where) (string, error) {
 	if (rec.Prefix != membership.KindCcy && rec.Prefix != membership.KindCC) || list == "" || !discover.LaunchedWithBus(rec) {
 		return "", errNotSeated
 	}
-	got, err := forSeatsOf(rec.Prefix, rec.Dir, list, where)
+	got, err := ForSeatsOf(rec.Prefix, rec.Dir, list, where)
 	if err != nil {
 		return "", err
 	}

@@ -156,7 +156,7 @@ func TestNewSessionTakesAFreeSeat(t *testing.T) {
 		h := newSessionHarness(t)
 		want := []string{"/x/launcher", "--teams", "dev@alpha", "--fresh"}
 		if recorded {
-			if err := conversation.RecordSeats(h.Checkout(), "dev@alpha", seatConversation, conversation.SourceExit, 1); err != nil {
+			if err := conversation.RecordSeatsOf(membership.KindCcy, h.Checkout(), "dev@alpha", seatConversation, conversation.SourceExit, 1); err != nil {
 				t.Fatal(err)
 			}
 			want = want[:3]

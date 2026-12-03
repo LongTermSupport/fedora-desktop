@@ -47,7 +47,7 @@ func TestForgetTeamRemovesTheRecordsInACheckoutWhoseSessionHasEnded(t *testing.T
 		t.Fatal(err)
 	}
 	const id = "0f8b7c1e-3d2a-4b5c-9e6f-1a2b3c4d5e6f"
-	if err := conversation.RecordSeats(ended, "1@alpha", id, conversation.SourceExit, 1); err != nil {
+	if err := conversation.RecordSeatsOf(membership.KindCcy, ended, "1@alpha", id, conversation.SourceExit, 1); err != nil {
 		t.Fatal(err)
 	}
 	record := conversation.SeatRecordPath(ended, membership.Seat{Seat: "1", Team: "alpha"})
@@ -75,7 +75,7 @@ func TestWireGivesRemoveTheForgettingOfTheTeamsSeatRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	const id = "0f8b7c1e-3d2a-4b5c-9e6f-1a2b3c4d5e6f"
-	if err := conversation.RecordSeats(checkout, "1@alpha", id, conversation.SourceExit, 1); err != nil {
+	if err := conversation.RecordSeatsOf(membership.KindCcy, checkout, "1@alpha", id, conversation.SourceExit, 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.app.Ops.ForgetTeam("alpha"); err != nil {
@@ -189,13 +189,13 @@ func TestATeamMadeAgainResumesNothingOfAStoppedSessionTakenOff(t *testing.T) {
 	dir := t.TempDir()
 	writeRecords(t, store, registry.Record{Name: "ccy-a", Dir: dir, Launcher: "/x/ccy", Prefix: "ccy", Args: []string{"--teams", "1@alpha"}})
 	plantV1Seat(t, dir, "ccy-a", "1", "alpha", seatConvID)
-	if got, err := conversation.ForSeats(dir, "1@alpha", conversation.Here(noHome)); err != nil || got.ID != seatConvID {
+	if got, err := conversation.ForSeatsOf(membership.KindCcy, dir, "1@alpha", conversation.Here(noHome)); err != nil || got.ID != seatConvID {
 		t.Fatalf("before: the seat lookup found %+v, %v, want the old conversation", got, err)
 	}
 	if err := takeStoppedOff(store, "alpha", []string{"ccy-a"}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := conversation.ForSeats(dir, "1@alpha", conversation.Here(noHome))
+	got, err := conversation.ForSeatsOf(membership.KindCcy, dir, "1@alpha", conversation.Here(noHome))
 	if !errors.Is(err, conversation.ErrNoSeatConversation) {
 		t.Fatalf("after: the seat lookup found %+v, %v, want no session that held the seat", got, err)
 	}

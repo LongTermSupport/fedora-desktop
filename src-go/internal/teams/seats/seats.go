@@ -21,6 +21,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/roles"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -56,7 +57,7 @@ func New(h *host.Host, kit *flow.Kit, o *ops.Ops) *Seats {
 		Kit: kit, Ops: o, Tmux: h.Tmux, Checkouts: h.Checkouts, Bus: h.Bus, Systemd: h.Systemd, Registry: h.Registry,
 		Here: h.Here, Exec: h.Exec, Launcher: h.Launcher,
 		NeverUsed: func(dir, refs string) (bool, error) {
-			return conversation.NeverUsed(dir, refs, conversation.Here(h.Getenv))
+			return conversation.NeverUsed(membership.KindCcy, dir, refs, conversation.Here(h.Getenv))
 		},
 		Roles: roles.New(h, kit, func(ctx context.Context, teams ...string) error { return o.ApplyTeams(ctx, teams) }, o.Locked),
 	}

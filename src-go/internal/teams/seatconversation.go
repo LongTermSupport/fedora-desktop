@@ -15,7 +15,7 @@ const verbSeatConversation = "conversation"
 const seatConversationUsage = "ccy-teams seats conversation <team>[,<team>...] [--set <id>]"
 
 // SeatConversation is `ccy-teams seats conversation <team>[,...]` (issues 409 and 417): the
-// conversation the seats of the working directory's checkout resume (conversation.ForSeats), alone
+// conversation the seats of the working directory's checkout resume on their own launcher (conversation.ForSeatsOf), alone
 // on stdout. A team is the one seat of it this checkout records (conversation.SeatsOfTeams, Plan
 // 00265 R90: a person names the team, never the seat); a seat list is still taken, for scripts.
 // Every refusal is on stderr, exit 1, with the two ways on. With `--set <id>` it is the repair:
@@ -49,9 +49,18 @@ func (c *SeatConversation) Run(args []string) term.ExitCode {
 	if set != "" {
 		return c.set(wd, list, set)
 	}
-	got, err := conversation.ForSeats(wd, list, conversation.Here(c.Getenv))
+	launcher, err := conversation.SeatsLauncher(wd, list)
 	if err != nil {
-		return c.say(term.ExitFailure, prefix+err.Error()+"\n"+conversation.WaysOn(list))
+		return c.say(term.ExitFailure, prefix+err.Error())
+	}
+	if launcher == "" {
+		// No seat has a record: the session records answer, and ccy's are the ones kept without
+		// one (a host cc session's end always writes its seats' records).
+		launcher = membership.KindCcy
+	}
+	got, err := conversation.ForSeatsOf(launcher, wd, list, conversation.Here(c.Getenv))
+	if err != nil {
+		return c.say(term.ExitFailure, prefix+err.Error()+"\n"+conversation.WaysOn(launcher, list))
 	}
 	if _, err := io.WriteString(c.Stdout, got.ID+"\n"); err != nil {
 		return c.say(term.ExitFailure, prefix+"could not print the id: "+err.Error())
@@ -68,14 +77,11 @@ func cutSet(args []string) ([]string, string, bool) {
 }
 
 // set is --set: the seats' records point at id, once its transcript is found here, keeping the
-// launcher (ccy or cc) their records already name.
+// launcher (ccy or cc) their records already name, or for seats with none yet the launcher whose
+// transcript holds id (conversation.RepairLauncher).
 func (c *SeatConversation) set(wd, list, id string) term.ExitCode {
 	const prefix = "ccy-teams seats conversation --set: "
-	launcher, err := conversation.SeatsLauncher(wd, list)
-	if err != nil {
-		return c.say(term.ExitFailure, prefix+err.Error())
-	}
-	path, err := conversation.TranscriptOf(launcher, wd, id, conversation.Here(c.Getenv))
+	launcher, path, err := conversation.RepairLauncher(wd, list, id, conversation.Here(c.Getenv))
 	if err != nil {
 		return c.say(term.ExitFailure, prefix+err.Error())
 	}

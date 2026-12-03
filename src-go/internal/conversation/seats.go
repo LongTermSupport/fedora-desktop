@@ -31,7 +31,7 @@ type Seated struct {
 	Launcher string
 }
 
-// ErrNoSeatConversation is ForSeats' refusal when no session that held the seats has a
+// ErrNoSeatConversation is ForSeatsOf's refusal when no session that held the seats has a
 // conversation to resume (none held them, or none recorded one), as opposed to a choice it will
 // not make (two sessions, or one id recorded twice).
 var ErrNoSeatConversation = errors.New("no recorded conversation")
@@ -46,10 +46,12 @@ type session struct {
 	err      error
 }
 
-// ForSeats is the conversation the seats of list in checkout resume. Their own records answer
+// ForSeatsOf is the conversation the seats of list in checkout resume on a start of launcher (ccy
+// or cc): a seat record naming the other launcher's conversation is CaseOtherLauncher, and the
+// session records are read with their transcripts where launcher keeps them. Their own records answer
 // first (issue 417): every named seat with a record must name one id, whose transcript is here; a
 // named seat with none is allowed when another has one, and is listed in Unrecorded. With no seat
-// record at all, the session records answer as before: the ccy session in checkout that held every
+// record at all, the session records answer as before: the launcher's session in checkout that held every
 // seat of list, whose keeper's report (agent-bus) or desired membership (teamchat) names them all,
 // its record read through Locate as a restore reads it, transcript included. It never falls back
 // to the checkout's newest transcript. Each refusal is a *SeatError of one of the four cases: no
@@ -57,14 +59,7 @@ type session struct {
 // records disagree (seats with different ids, more than one session with a record, or an id
 // another session of the checkout records too, each named with when it was written, the newest
 // marked but never chosen); or the recorded conversation has no transcript.
-func ForSeats(checkout, list string, where Where) (Seated, error) {
-	return forSeatsOf(membership.KindCcy, checkout, list, where)
-}
-
-// forSeatsOf is ForSeats for a start of launcher (ccy or cc): a seat record naming the other
-// launcher's conversation is CaseOtherLauncher, and the session records are read with their
-// transcripts where launcher keeps them.
-func forSeatsOf(launcher, checkout, list string, where Where) (Seated, error) {
+func ForSeatsOf(launcher, checkout, list string, where Where) (Seated, error) {
 	seats, err := parseList(list)
 	if err != nil {
 		return Seated{}, err
@@ -99,7 +94,7 @@ func forSeatsOf(launcher, checkout, list string, where Where) (Seated, error) {
 	return got, err
 }
 
-// choose is ForSeats' verdict over every session of the checkout.
+// choose is ForSeatsOf's verdict over every session of the checkout.
 func choose(checkout, canonical string, all []session) (Seated, error) {
 	var holding, found []session
 	for _, s := range all {

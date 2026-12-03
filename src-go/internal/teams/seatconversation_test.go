@@ -85,7 +85,7 @@ func TestSeatConversationRefusesASeatWithNoRecord(t *testing.T) {
 func TestSeatConversationSetTakesATeam(t *testing.T) {
 	checkout := t.TempDir()
 	plantV1Seat(t, checkout, "ccy-proj", "dev1", "team-a", seatConvID)
-	if err := conversation.RecordSeats(checkout, "dev1@team-a", seatConvID, conversation.SourceLaunch, 1791000000000); err != nil {
+	if err := conversation.RecordSeatsOf(membership.KindCcy, checkout, "dev1@team-a", seatConvID, conversation.SourceLaunch, 1791000000000); err != nil {
 		t.Fatal(err)
 	}
 	c, out, errOut := seatConversation(checkout)
@@ -133,6 +133,73 @@ func TestSeatConversationSetKeepsACCSeatACCs(t *testing.T) {
 	ran, err := conversation.SeatRan(checkout, membership.Seat{Team: "team-a", Seat: "dev1"}, conversation.Here(c.Getenv))
 	if err != nil || ran.Launcher != "cc" {
 		t.Fatalf("after --set the seat ran %+v, %v", ran, err)
+	}
+}
+
+// plantCCTranscript writes the host cc transcript of seatConvID for checkout under home.
+func plantCCTranscript(t *testing.T, checkout, home string) {
+	t.Helper()
+	dir, err := transcript.Dir(membership.KindCC, checkout, home+"/.claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, seatConvID+".jsonl"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// withHome is c reading HOME as home.
+func withHome(c *SeatConversation, home string) {
+	c.Getenv = func(k string) string {
+		if k == "HOME" {
+			return home
+		}
+		return ""
+	}
+}
+
+// Plan 00266 review finding 4: seats with no record yet take the launcher whose transcript holds
+// the conversation, so the #431 repair can record a host cc conversation; one found under both
+// launchers is refused, as which one ran it cannot be told.
+func TestSeatConversationSetOnUnrecordedSeatsTakesTheTranscriptsLauncher(t *testing.T) {
+	checkout, home := t.TempDir(), t.TempDir()
+	plantCCTranscript(t, checkout, home)
+	c, out, errOut := seatConversation(checkout)
+	withHome(c, home)
+	if code := c.Run([]string{"dev1@team-a", "--set", seatConvID}); code != term.ExitOK || out.String() != seatConvID+"\n" ||
+		!strings.HasSuffix(errOut.String(), ": cc --teams team-a\n") {
+		t.Fatalf("exit %d: stdout %q stderr %q", code, out.String(), errOut.String())
+	}
+	both := t.TempDir()
+	plantCCTranscript(t, both, home)
+	plantV1Seat(t, both, "ccy-proj", "dev1", "team-a", seatConvID)
+	c, _, errOut = seatConversation(both)
+	withHome(c, home)
+	if code := c.Run([]string{"dev1@team-a", "--set", seatConvID}); code != term.ExitFailure || !strings.Contains(errOut.String(), "both") {
+		t.Fatalf("a conversation under both launchers: exit %d: %s", code, errOut.String())
+	}
+}
+
+// Plan 00266 review finding 5: the plain query answers for a host cc seat by its cc record, and
+// its refusal names cc's launch line, never ccy's.
+func TestSeatConversationAnswersForACCSeat(t *testing.T) {
+	checkout, home := t.TempDir(), t.TempDir()
+	if err := conversation.RecordSeatsOf(membership.KindCC, checkout, "dev1@team-a", seatConvID, conversation.SourceExit, 1791000000000); err != nil {
+		t.Fatal(err)
+	}
+	c, out, errOut := seatConversation(checkout)
+	withHome(c, home)
+	if code := c.Run([]string{"team-a"}); code != term.ExitFailure || !strings.Contains(errOut.String(), "cc --teams team-a --fresh") ||
+		strings.Contains(errOut.String(), "ccy --teams") {
+		t.Fatalf("a cc seat with no transcript: exit %d: %s", code, errOut.String())
+	}
+	plantCCTranscript(t, checkout, home)
+	errOut.Reset()
+	if code := c.Run([]string{"team-a"}); code != term.ExitOK || out.String() != seatConvID+"\n" {
+		t.Fatalf("exit %d: stdout %q stderr %q", code, out.String(), errOut.String())
 	}
 }
 
