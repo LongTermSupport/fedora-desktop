@@ -17,6 +17,26 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.572 — container 2.84.572
+
+- The coordinator skill's generic rules (3.124.570 and 3.124.571 below, issue 505) and F44's
+  3.124.551 (image 2.84.551) in one image: everything both carried, nothing else changed.
+
+## 3.124.571 — container 2.84.571
+
+- Review fixes to 3.124.570 below: the guard sentence of the branch clean-up rule kept, the
+  digest's parts not repeating its last line.
+
+## 3.124.570 — container 2.84.570
+
+- The teamchat coordinator skill (and the kit's copy) carries generic coordination rules a
+  project layer used to hold: the status digest's timing and parts (decisions waiting, what was
+  done, and a last line saying what the human must do), issues and pull requests linked by full
+  URL behind a label, and an answer to named options that is one of them or says why none fits.
+  To stay within the skill's size cap, wording that restated another rule was shortened: the
+  reply rule in section 2 now points at section 3, section 12 points at section 8, and the
+  closing "close threads when they are done" in section 6 is left to its Close bullet.
+
 ## 3.124.551 — container 2.84.551
 
 - Two or more LXC seats of one team and role placed for one checkout are told apart in words,
@@ -29,6 +49,7 @@ Two version numbers move independently — see
   the oldest and newest seat, so it says which word the renewal pipe needs.
 - A numbered-line question with no width set draws its heading on one line, as documented; it
   was wrapped two cells wide (`ccy-teams`, the ccy build lock's question, `histclean`).
+
 ## 3.124.541 — container 2.84.540
 
 - Plan 00266 Phase B with F44's 3.124.532 (image 2.84.532, Plan 00269 below) in one image.

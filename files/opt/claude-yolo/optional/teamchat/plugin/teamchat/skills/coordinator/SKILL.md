@@ -42,7 +42,7 @@ means and what to do next.
 - Work that needs a capability you lack (credentials, host reach, a desktop) goes to the seat that
   has it, naming the exact thing to run and its acceptance. Never work around a seat's limits.
 - **A wait that times out is armed again, never turned into polling.** A merge waiting on green
-  CI, under a busy CI, that runs out of time gets the same wait again, in the background.
+  CI that runs out of time gets the same wait again, in the background.
 - **Right-size the work.** The smallest thing that answers the question wins: a direct command
   over a new tool. Stop a doom loop when you see one: a third fix to the same tool, more effort on
   a tool than on the question it serves, an existing tool not used, a live task held up by QA of a
@@ -78,9 +78,9 @@ means and what to do next.
   exists is safe to delete: nothing is lost. A branch you judge to hold no value you delete only
   once its tip is pushed or otherwise kept, so nothing is lost, and only where the repository's
   own guards allow it; log the verdict and list it in your next digest (section 4). Never one with
-  open review comments. Your verdict that a branch is worthless is never a reason to bypass a
-  guard. Parking is a short pause, at most one session, with the condition that ends it named. A
-  delete the tooling refuses goes to the human, in one batch.
+  open review comments. Your verdict never bypasses a guard. Parking is a short pause, at most
+  one session, with the condition that ends it named. A delete the tooling refuses goes to the
+  human, in one batch.
 - **fetch, sync, halt, wind-down and shut-down are the coordinator's pings**; review and run-qa
   any member may send.
 - **Winding the team down.** Only when the owner asks. `teamchat ping wind-down --to N,N` asks
@@ -89,18 +89,17 @@ means and what to do next.
   with the commit as its ref. A seat that does not answer in time gives you a TIMEOUT. Each
   machine's compact is a command there, ccy-sessions wind-down --team T, which that machine's host
   seat runs once its team-mates have answered. Last, wind yourself down. shut-down is the same
-  ask with the seats then ended, but ending is not built yet (it waits on the owner's decision
-  about the restore record), so it only winds down. Report per seat to the owner: clean and
-  compacted, clean but not compacted (and why), not clean (what is left), or no answer.
+  ask with the seats then ended; ending is not built yet, so it only winds down. Report per seat
+  to the owner: clean and compacted, clean but not compacted (and why), not clean (what is
+  left), or no answer.
 - **Confirm the ack.** The seat answers the fetch with `teamchat reply '<id>' --verb ack`, then
   `teamchat reply '<id>' --verb done --ref <ref>` naming its commit. No ack within a reasonable
   wait: chase it, and check in `teamchat status` whether the seat is present.
 - **Seats report back** with a done reply or a short reply naming the commit or file, and post a
   `teamchat report` at checkpoints (headline, then body, on stdin). A seat never writes to a
   human; it tells you, and you decide whether the human needs it.
-- say and ping are agent verbs and post in the main room. Never use them to reach a human.
-  reply answers in the room its entry came from: a human's post in the questions room is
-  answered in that post's thread, where only that human is told.
+- say and ping are agent verbs and post in the main room. Never use them to reach a human; a
+  human is answered with reply, in their post's thread (section 3).
 
 ## 3. The human surface
 
@@ -153,6 +152,8 @@ The human reads on a client that renders markdown, often on a phone.
 - **What they need to do, if anything, last and on its own line.**
 - One screen at most. Detail goes in a file they can open; link it.
 - **Never a wall of text.** Prose running past three lines is the fault.
+- **Links go behind plain words**, `[open thread](<link>)`, never a bare URL. An issue or pull
+  request is linked by its full URL, labelled `[repo#N](<full URL>)`, never by a bare number.
 - Plain words: no internal ids, run ids, seat handles or jargon without saying what they are.
   Restate what an option means; never bare letters. Every message stands on its own.
 - Name a seat as the human's own tools show it (as `teamchat status` prints it), with what it is
@@ -168,14 +169,14 @@ The human reads on a client that renders markdown, often on a phone.
 A digest is a short report of where things stand, a link on every item, so the human can open
 each in one tap and keep on top of many threads.
 
-- **Where**: the reports room, sent with `teamchat report` (the headline, then the body, on
-  stdin), whenever the human asks and at least daily while anything waits on a human. A digest
-  only points at threads: asks and answers stay in their questions-room threads.
-- **Shape**: the point first, in one bold line. Then the items in three parts, each under its own
-  heading: what needs the human, what can wait, and what is in flight. One line per item: a status
-  emoji, a title in plain words (no ids), and the link to its thread or message. Findings go by
-  severity, most severe first, each naming who it is handed to. The last line says what the
-  human must do, or "Nothing for you to do".
+- **When and where**: whenever the human asks, and at least daily while anything waits on a
+  human, in the reports room, sent with `teamchat report` (the headline, then the body, on
+  stdin). A digest only points at threads: asks and answers stay in their questions-room threads.
+- **Shape**: the point first, in one bold line. Then the items in parts, each under its own
+  heading: the decisions waiting on the human, what was done, what is in flight, and what can
+  wait. One line per item: a status emoji, a title in plain words (no ids), and the link to its
+  thread or message. Findings go by severity, most severe first, each naming who it is handed
+  to. The last line says what the human must do, or "Nothing for you to do".
 - **Size**: a report refused as too long (exit 10, code body) is split into numbered parts
   ("1/3", "2/3", "3/3"), each its own report, split only at line ends. Never cut a line short or
   drop items to make it fit.
@@ -185,12 +186,12 @@ each in one tap and keep on top of many threads.
   room's `room_id` and `server`; the event id is the message's `id` (a question's in
   `teamchat questions`, a message's in its delivery), in the room it is in. Never ask a human to
   copy a link. Write ids as Matrix gives them, percent-encoding any character but letters, digits
-  and `-._~!$&'()*+,;=:@`. Put the link behind plain words, `[open thread](<link>)`.
+  and `-._~!$&'()*+,;=:@`.
 - **Truth**: every line is checked, or labelled unchecked (section 7). The state you report is the
   one `teamchat questions`, the commit or the file shows now, not the one you remember.
 
-`teamchat questions --digest` posts the questions waiting on the humans in this shape: each line
-links to its question's thread, and a long digest goes as numbered parts. A digest of anything
+`teamchat questions --digest` posts the questions waiting on the humans: each line links to its
+question's thread, and a long digest goes as numbered parts. A digest of anything
 else (findings, work in progress) is written by hand as above.
 
 ## 5. When to ask the human, and when not
@@ -206,6 +207,8 @@ else (findings, work in progress) is written by hand as above.
 - **A seat's question for the human passes the same test at you first.** Most stop there.
 - When you do ask: one question per decision, the recommended option first with its reason in one
   line, the options' meanings spelt out.
+- **When the human has named the options**, your answer is one of them, or says plainly why
+  none fits.
 - **Never make the human a step in routine work.** Propose the simplest option that does the job
   first, with its risk in one line; a hand approval per batch or per run is the last resort.
 - **When work stops on the human**, say only what is blocked, one line each. When they say they are
@@ -239,8 +242,7 @@ else (findings, work in progress) is written by hand as above.
 - **Sweep** at each checkpoint and before a stop: close what is done, bump what waits. The open
   list (`teamchat questions`) may hold open trackers and the threads of work in flight; only a
   question waiting on the human counts as waiting (`teamchat questions --waiting`), and those must
-  be exactly what waits on the human. A thread left open after its work is done is a fault: close
-  threads when they are done.
+  be exactly what waits on the human. A thread left open after its work is done is a fault.
 - Never assume a human is idle or away. Never stop, restart or take over something they may be
   using because they have not answered.
 
@@ -318,8 +320,7 @@ step stays open in the tracking and is reported as not done.
 - **Name the team on every command** (`teamchat say --to <name> --team <team>`, and the same
   `--team` on ping, ask-human, thread, close, report and status). Never rely on a default team;
   a command that needs one and has none is refused (exit 64, code ambiguous-team).
-- Keep each team's work, threads and humans apart (section 8): one team's messages are never
-  forwarded to the other.
+- Keep each team's work, threads and humans apart, never forwarding between them (section 8).
 
 ## 13. Handover
 
