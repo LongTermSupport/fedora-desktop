@@ -237,12 +237,12 @@ func PoolState(store paths.Store, checkout paths.CheckoutKey, team paths.TeamID,
 			if !h.Complete || h.Seat.Team != team || h.Seat.Name != n {
 				continue
 			}
-			held, err := sessionHolds(store, sessions, h.Record.Session, team)
+			held, live, err := sessionHolds(store, sessions, h.Record.Session, team)
 			if err != nil {
 				return nil, fmt.Errorf("is seat %s of %s held: %w", n, team, err)
 			}
 			if held {
-				s.HeldBy = h.Record.Session.String()
+				s.HeldBy, s.HeldSinceMS, s.Live = h.Record.Session.String(), h.Record.SinceMS, live
 			}
 		}
 		out = append(out, s)
@@ -250,14 +250,15 @@ func PoolState(store paths.Store, checkout paths.CheckoutKey, team paths.TeamID,
 	return out, nil
 }
 
-// sessionHolds is whether session holds its seat of team: its keeper runs now, or its record is
-// kept (the seat store's own test).
-func sessionHolds(store paths.Store, sessions seat.Sessions, session paths.SessionName, team paths.TeamID) (bool, error) {
+// sessionHolds is whether session holds its seat of team: its keeper runs now (live), or its
+// record is kept (the seat store's own test).
+func sessionHolds(store paths.Store, sessions seat.Sessions, session paths.SessionName, team paths.TeamID) (held, live bool, err error) {
 	keeper, err := seat.KeeperOf(store, session, team)
 	if err != nil || keeper == seat.KeeperRunning {
-		return keeper == seat.KeeperRunning, err
+		return keeper == seat.KeeperRunning, keeper == seat.KeeperRunning, err
 	}
-	return sessions.Restorable(session)
+	held, err = sessions.Restorable(session)
+	return held, false, err
 }
 
 // PoolTeams are the teams with a seat in the working directory's pool, sorted, less those whose

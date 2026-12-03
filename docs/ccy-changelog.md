@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.495 — container 2.84.492
+
+- A seat taken in the last 10 minutes whose session's keeper is not running yet is shown as
+  "Starting up in session X" in the seat chooser and every seat refusal, whose way on says to
+  wait rather than start another copy (Plan 00266 Task B.7). The image is unchanged.
+
 ## 3.124.494 — container 2.84.492
 
 - A seat refusal's ways on name, for each held seat, the session holding it, the tmux session it

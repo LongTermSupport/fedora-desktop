@@ -178,6 +178,30 @@ func TestWaysOnNameEverySeatAndTheCommandForEach(t *testing.T) {
 	}
 }
 
+// S10 (Plan 00266 Task B.7): a seat whose holding session took it within StartingWindowMS and
+// whose keeper is not running yet is starting up, said so in its row and its way on, so nobody
+// starts a second copy of it or attaches a session that is not there yet; once the keeper runs,
+// or the hold is older, it is a running seat again.
+func TestASeatStartingUpIsSaidSo(t *testing.T) {
+	starting := Seat{Name: "2", Handle: "proj.2+site.podman", HeldBy: "ccy-proj", HeldSinceMS: nowMS - 30_000}
+	if got := Row(starting, team, nowMS); got != "Starting up in session ccy-proj (it took the seat just now): wait for it, then re-attach it" {
+		t.Errorf("starting row %q", got)
+	}
+	text := strings.Join(WaysOn(KindPodman, team, "~/proj", []Seat{starting}, nowMS), "\n")
+	if !strings.Contains(text, "session ccy-proj is starting up: do not start another copy of its seat; once it is up, re-attach session ccy-proj") {
+		t.Errorf("starting ways on:\n%s", text)
+	}
+	for name, s := range map[string]Seat{
+		"keeper running": {Name: "2", HeldBy: "ccy-proj", HeldSinceMS: nowMS - 30_000, Live: true},
+		"older hold":     {Name: "2", HeldBy: "ccy-proj", HeldSinceMS: nowMS - StartingWindowMS - 1},
+		"no hold time":   {Name: "2", HeldBy: "ccy-proj"},
+	} {
+		if s.Starting(nowMS) || !strings.HasPrefix(Row(s, team, nowMS), "Running now in session ccy-proj") {
+			t.Errorf("%s: %q", name, Row(s, team, nowMS))
+		}
+	}
+}
+
 // S5: with no seat at all, the ways on still name the way to have one, of the launch's kind.
 func TestWaysOnWithNoSeatNameTheWayToHaveOne(t *testing.T) {
 	text := strings.Join(WaysOn(KindPodman, team, "~/proj", nil, nowMS), "\n")

@@ -212,8 +212,12 @@ Each defect goes by Defence Before Fix.
   holding session, the tmux session it runs in with the attach a person types
   (`tmuxccy.AttachLine`), and `cd <checkout>` before `ccy-sessions` and its restore.
 
-- [ ] ⬜ **Task B.7**: a visible "starting up" seat state, so nobody starts a second copy of a
-  seat while one is starting.
+- [x] ✅ **Task B.7**: a visible "starting up" seat state, so nobody starts a second copy of a
+  seat while one is starting. **Built** (seatchoice S10): a held seat whose keeper is not running
+  yet and whose take is under `StartingWindowMS` (10 minutes) old reads "Starting up in session
+  X (it took the seat ...): wait for it, then re-attach it" in the chooser and every seat
+  refusal, whose way on says not to start another copy; `system.PoolState` carries the hold time
+  and whether the keeper runs. The take still refuses the second copy (ErrHeld).
 
 - [ ] ⬜ **Task B.8**: a recent-seats command that lists the seats last run here and resumes the
   chosen one with its own launcher (ccy or cc) and its recorded conversation.

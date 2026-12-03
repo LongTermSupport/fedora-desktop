@@ -42,6 +42,11 @@ type Seat struct {
 	Handle string
 	// HeldBy is the session a take would be refused for (live or restorable); "" is free.
 	HeldBy string
+	// HeldSinceMS is when HeldBy took the seat (its held.json since_ms), Unix milliseconds; 0
+	// when not known.
+	HeldSinceMS int64
+	// Live is whether HeldBy's keeper holds the seat lock now: the session is up.
+	Live bool
 	// LastRanMS is when the seat's conversation last ran in this checkout (its seat record, while
 	// the transcript is here), Unix milliseconds; 0 is a seat with no conversation to resume.
 	LastRanMS int64
@@ -54,6 +59,16 @@ type Seat struct {
 
 // Held is whether a session holds the seat.
 func (s Seat) Held() bool { return s.HeldBy != "" }
+
+// StartingWindowMS is how long after its take a held seat whose keeper is not running yet is
+// taken to be starting up: a launch's take comes before its container and keeper start.
+const StartingWindowMS = 10 * 60_000
+
+// Starting is whether the seat's session is starting up at nowMS (S10): held, its keeper not
+// running yet, and its take within StartingWindowMS.
+func (s Seat) Starting(nowMS int64) bool {
+	return s.Held() && !s.Live && s.HeldSinceMS > 0 && nowMS-s.HeldSinceMS < StartingWindowMS
+}
 
 // Order is the seats numbered ones first, by number, then named ones by name.
 func Order(seats []Seat) []Seat {
@@ -128,6 +143,8 @@ func Pick(seats []Seat) (Seat, bool) {
 // back to the seat.
 func Row(s Seat, team string, nowMS int64) string {
 	switch {
+	case s.Starting(nowMS):
+		return "Starting up in session " + s.HeldBy + " (it took the seat " + Ago(nowMS, s.HeldSinceMS) + "): wait for it, then re-attach it"
 	case s.Held() && s.Role != "":
 		return "Running now in session " + s.HeldBy + " (" + InWords(s, team) + "): re-attach it"
 	case s.Held():
@@ -273,7 +290,11 @@ func WaysOn(kind, team, checkout string, seats []Seat, nowMS int64) []string {
 			anyFree = true
 			continue
 		}
-		lines = append(lines, "    re-attach session "+s.HeldBy+", which holds a seat: it runs in tmux session "+s.HeldBy+
+		wait := ""
+		if s.Starting(nowMS) {
+			wait = "session " + s.HeldBy + " is starting up: do not start another copy of its seat; once it is up, "
+		}
+		lines = append(lines, "    "+wait+"re-attach session "+s.HeldBy+", which holds a seat: it runs in tmux session "+s.HeldBy+
 			"; attach it with: "+tmuxccy.AttachLine(s.HeldBy)+", or from the checkout (cd "+cdWord(checkout)+") run ccy-sessions and choose "+
 			s.HeldBy+" (attach it, or take it over from another terminal); not running: cd "+cdWord(checkout)+" && ccy-sessions restore "+
 			shellword.Quote(s.HeldBy))

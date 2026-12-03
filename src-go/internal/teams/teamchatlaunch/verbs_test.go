@@ -495,7 +495,7 @@ func TestARefusalOnTeamchatNamesTheSeatsAndEachWayOn(t *testing.T) {
 		t.Fatalf("a team alone: exit %d, out %q", code, w.out)
 	}
 	for _, want := range []string{
-		"chosen by the launch at a terminal", "Running now in session ccy-repo", "take a free seat: run ccy --teams alpha at a terminal",
+		"chosen by the launch at a terminal", "Starting up in session ccy-repo", "take a free seat: run ccy --teams alpha at a terminal",
 		"re-attach session ccy-repo, which holds a seat: it runs in tmux session ccy-repo", "ccy-teams seats add alpha",
 	} {
 		if !strings.Contains(w.err.String(), want) {
