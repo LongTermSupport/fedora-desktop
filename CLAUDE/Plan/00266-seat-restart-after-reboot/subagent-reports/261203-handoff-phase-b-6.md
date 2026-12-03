@@ -25,6 +25,14 @@ to 3.124.499. ccy is at 3.124.495; container 2.84.492 (one image bump, for
   run ends (a push cancels a running one), and get CI green on the tip.
 - Task B.8 as PLAN.md words it. `sessions/seatpass.go` still says the restore starts ccy seats
   only.
+- The correctness review of 781325d5f..bc60ad1b0 is saved
+  (`261203-correctness-review-phase-b-5.md`), not yet acted on. Its bug: `seatdecl.Renamed`
+  takes any two records of one launcher in one checkout naming the same seat for a rename, so a
+  second, distinct session can take the seat of a restorable (not yet restored) or starting
+  session; B.5 needs a narrower proof of a rename (and a test of two distinct sessions). Its
+  risks: B.7's 10-minute window shows "starting" for a hold from before a reboot (compare with
+  the boot time, `internal/boottime`, as the sweep does); B.6 offers the tmux attach for a seat
+  that is not running. Then the qa-reviewer.
 - Reviews over fa1c6e4ab..tip: a general-purpose correctness review given only the diff, and the
   qa-reviewer; fix; save both reports here.
 - The coordinator's answer on the stat-error sweep.
