@@ -90,6 +90,7 @@ only, until its store is emptied.
 - [x] ✅ **Task 1.2**: fakehs models Tuwunel's pagination tokens, and the Tuwunel corpus replays.
 - [x] ✅ **Task 1.3**: The builder folds the boundary event and starts at the live end; teamsync and every fakehs user are green.
 - [ ] ⬜ **Task 1.4**: ccy and container version bump; host run queued in `meta-deploy.list`.
+  The laptop's `play-claude-yolo.yml` run at F44 2172bc9e0 passed (3 Dec) and left the list.
 - [ ] ⬜ **Task 1.5**: Recover the coordinator's register (recreate its container after the run) and confirm `teamchat questions --all` lists Q1-Q41.
 - [ ] ⬜ **Task 1.6**: `qa-reviewer` over the change.
 
