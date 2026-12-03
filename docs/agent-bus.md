@@ -148,8 +148,10 @@ launch does not start.
    says "decide" and is left alone. For a teamchat (v2) team `ccy-teams apply <team>` runs
    nothing: it reads the team's `teamchat_teams` entry against its status record and prints
    what a run of `play-teamchat.yml` would change (a person to add, a coordinator, an LXC
-   member, a team to take down), and says which declared settings the record does not hold
-   (port, networks, trust) so they are not compared. You run the play as you run the
+   member count, a duty, a team to take down), notes a member the record holds parked or
+   lost, and lists what the record cannot say (port, networks, trust, an LXC member's
+   container and the like), so "no difference" never means those match. `apply --all` is the
+   v1 apply and says which v2 teams it leaves out. You run the play as you run the
    repository's plays; who approves a declaration change (`teamchat_approve_teams`) is a
    separate step it never writes. A full run of `play-agent-bus.yml` (the main playbook)
    does apply an `absent` entry, as declared.

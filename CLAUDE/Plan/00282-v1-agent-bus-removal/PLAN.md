@@ -224,7 +224,8 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     (`seat.KeeperOf`, a lock probe): the session is shown as the holder only while its lock is
     held and ccy's tmux lists it; a leftover holding with a live same-named session is
     `(ended)`, a stopped one `(stopped)`, a lock held off ccy's tmux `(not on ccy's tmux)`, a
-    broken holding `(holding unreadable)`, one seat held in two checkouts `(held in more than one checkout)` with both sessions in WHERE; "-" for no holder or an LXC seat; the seat store
+    broken holding `(holding unreadable)`, one seat held in two checkouts `(held in more than
+    one checkout)` with both sessions in WHERE; "-" for no holder or an LXC seat; the seat store
     is read once a pass and an unreadable one is said once. RESTORE is the holder's record word.
     Its menu has Attach, restore on or off (`ToggleRestore` on the holder's record) and Remove /
     Remove and park (`session remove <session> <team> [--park]`, as the session menu); a
@@ -279,12 +280,16 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
   - Finding: `tc/declare/hostvars` (`teamchat/declare/hostvars`) only reads; no writer of
     `teamchat_teams` or `teamchat_lxc_members` exists yet, so sub-tasks (b) to (e) each need one.
   - Built (a), `ccy-teams apply <team>` over a v2 team (`teams/v2decl`): read only, runs nothing.
-    A team is v2 when `teamchat_teams` names it or its status record says origin v2 (`--all` and
-    a v1 team stay with the v1 apply; a team on both systems and an undeclared team with a v2
-    record are refused by name). The verdict compares name, enrolled people, coordinator handle
-    and the count of LXC members with the record, flags a record past its expiry, says which
-    declared settings the record does not hold (port, server name, description, networks, trust,
-    colour; only the play applies them) and names the play to run and the approval
+    A team is v2 when `teamchat_teams` names it (a v1 team never touches the v2 status record,
+    which only the owner's group may read); a team on both systems is refused by name, and an
+    unreadable record of a declared team refuses naming the team. `--all` stays the v1 apply and
+    says on stderr which declared-present v2 teams it leaves out. The verdict compares name,
+    people, the coordinator, the count of LXC members and each declared duty with the record;
+    a member the record holds parked or lost is a Note with its state, never a change; it
+    never says "as declared": it says "no difference the record can show" and lists what the
+    record cannot say (port, server name, description, url, networks, trust, colour,
+    connections per source, carried from, LXC members' container, user and checkout, and the
+    coordinator when none is declared). It names the play and the approval
     (`teamchat_approve_teams`) as a separate step it never writes. Proven by fakes; what a real
     status record holds is unchecked.
   - Remaining: (b) edit settings, (c) create and rename, (d) lxc-add, (e) remove (guided

@@ -12,6 +12,8 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -673,6 +675,7 @@ func TestACredentialThatCannotBeDroppedFailsTheRun(t *testing.T) {
 func TestApplyOfADeclaredV2TeamPrintsTheVerdictAndRunsNothing(t *testing.T) {
 	h := newHarness(t)
 	h.WriteHostVars(t, "teamchat_address: 192.0.2.10\nteamchat_teams:\n  - team: gamma\n    state: absent\n")
+	h.app.V2Apply.Status = func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, false, nil }
 	if code := h.app.Run([]string{"apply", "gamma"}); code != term.ExitOK {
 		t.Fatalf("exit %d, stderr %q", code, h.ErrOut.String())
 	}

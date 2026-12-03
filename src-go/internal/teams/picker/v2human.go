@@ -88,7 +88,7 @@ func (r *run) v2Password(ctx context.Context, row board.Row) (flow.Result, error
 	k.EndSecret(ctx, "Shown on a screen of its own, which is cleared when you are done with it: it is kept nowhere. "+
 		"Once "+row.Member+" has signed in, press Enter here to clear the password from the screen.")
 	if err != nil {
-		// Said again here: what was said on the secret screen went with it.
+		// The failure is shown on the normal screen: what the secret screen said went with it.
 		return k.Refuse(ctx, "The password for "+row.Member+" was set and shown, but the command then failed: "+err.Error())
 	}
 	return flow.Done, nil

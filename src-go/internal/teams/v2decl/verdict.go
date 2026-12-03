@@ -8,6 +8,7 @@ package v2decl
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -28,6 +29,9 @@ type Verdict struct {
 	Stale bool
 	// Changes is what a play run would change, one line each; empty when the team is as declared.
 	Changes []string
+	// Notes are members the record holds in a state other than enrolled (parked, lost): not
+	// changes a play run makes, but said so a difference is not read into them.
+	Notes []string
 	// NotCompared names the declared settings the record does not hold, which only the play can
 	// apply or check.
 	NotCompared []string
@@ -36,8 +40,11 @@ type Verdict struct {
 // Current is a team a play run would leave as it is.
 func (v Verdict) Current() bool { return len(v.Changes) == 0 }
 
-// notCompared is declared settings the status record carries no copy of.
-var notCompared = []string{"port", "server name", "description", "networks", "trust", "colour"}
+// Settings the status record carries no copy of: only the play applies or checks them.
+var notCompared = []string{
+	"port", "server name", "description", "url", "networks", "trust", "colour", "connections per source",
+	"carried from", "LXC members' container, user, checkout, seat and site (the record holds their handles only)",
+}
 
 // Judge reads team id's declaration in d against its status record (found false: none). A team
 // the declaration does not name is refused by name: taking one down is remove's.
@@ -59,8 +66,11 @@ func Judge(d declare.Declaration, id paths.TeamID, rec status.Record, found bool
 		v.Changes = append(v.Changes, "build the team: no status record (never applied, or not read yet)")
 		v.NotCompared = notCompared
 	default:
-		v.Changes = compare(d, t, rec)
-		v.NotCompared = notCompared
+		v.Changes, v.Notes = compare(d, t, rec)
+		v.NotCompared = slices.Clone(notCompared)
+		if t.Coordinator == "" {
+			v.NotCompared = append(v.NotCompared, "coordinator (none declared, so the record's is not checked)")
+		}
 	}
 	return v, nil
 }
@@ -72,40 +82,64 @@ func yesNo(b bool) string {
 	return "no"
 }
 
-func compare(d declare.Declaration, t declare.Team, rec status.Record) []string {
-	var out []string
+func compare(d declare.Declaration, t declare.Team, rec status.Record) (changes, notes []string) {
 	if rec.Name != t.Name {
-		out = append(out, fmt.Sprintf("name: the record has %q, declared %q", rec.Name, t.Name))
+		changes = append(changes, fmt.Sprintf("name: the record has %q, declared %q", rec.Name, t.Name))
 	}
-	out = append(out, compareHumans(t, rec)...)
-	if t.Coordinator != "" && coordinatorOf(rec) != t.Coordinator {
-		out = append(out, fmt.Sprintf("coordinator: the record has %q, declared %q", coordinatorOf(rec), t.Coordinator))
-	}
-	return append(out, compareLXC(d, t, rec)...)
+	c, n := compareHumans(t, rec)
+	changes, notes = append(changes, c...), append(notes, n...)
+	c, n = compareCoordinator(t, rec)
+	changes, notes = append(changes, c...), append(notes, n...)
+	c, n = compareLXC(d, t, rec)
+	changes, notes = append(changes, c...), append(notes, n...)
+	return append(changes, compareDuties(t, rec)...), notes
 }
 
-func compareHumans(t declare.Team, rec status.Record) []string {
-	var out []string
-	enrolled := map[string]bool{}
+func compareHumans(t declare.Team, rec status.Record) (changes, notes []string) {
+	states := map[string]string{}
 	for _, h := range rec.Humans {
-		if h.State == "enrolled" {
-			enrolled[h.Name] = true
-		}
+		states[h.Name] = h.State
 	}
 	for _, name := range t.Humans {
-		if !enrolled[name] {
-			out = append(out, "add person "+name)
+		switch state, ok := states[name]; {
+		case !ok:
+			changes = append(changes, "add person "+name)
+		case state != rosterEnrolled:
+			notes = append(notes, "person "+name+" is "+state+" in the record")
 		}
 	}
 	for _, h := range rec.Humans {
-		if h.State == "enrolled" && !slices.Contains(t.Humans, h.Name) {
-			out = append(out, "person "+h.Name+" is enrolled but no longer declared")
+		if h.State == rosterEnrolled && !slices.Contains(t.Humans, h.Name) {
+			changes = append(changes, "person "+h.Name+" is enrolled but no longer declared")
 		}
 	}
-	return out
+	return changes, notes
 }
 
-func compareLXC(d declare.Declaration, t declare.Team, rec status.Record) []string {
+// rosterEnrolled is the record's state of a member or person that is in the team and neither
+// parked, lost nor retired.
+const rosterEnrolled = "enrolled"
+
+func compareCoordinator(t declare.Team, rec status.Record) (changes, notes []string) {
+	if t.Coordinator == "" {
+		return nil, nil
+	}
+	for _, m := range rec.Members {
+		if m.Handle != t.Coordinator {
+			continue
+		}
+		switch {
+		case m.State != rosterEnrolled:
+			return nil, []string{"coordinator " + m.Handle + " is " + m.State + " in the record"}
+		case m.Role != "coordinator":
+			return []string{fmt.Sprintf("coordinator: %s is a %s in the record, declared coordinator", m.Handle, m.Role)}, nil
+		}
+		return nil, nil
+	}
+	return []string{fmt.Sprintf("coordinator: %q is not a member in the record, declared coordinator", t.Coordinator)}, nil
+}
+
+func compareLXC(d declare.Declaration, t declare.Team, rec status.Record) (changes, notes []string) {
 	declared := 0
 	for _, m := range d.LXC {
 		if m.Team == t.ID && m.State == declare.StatePresent {
@@ -114,21 +148,28 @@ func compareLXC(d declare.Declaration, t declare.Team, rec status.Record) []stri
 	}
 	held := 0
 	for _, m := range rec.Members {
-		if m.Kind == status.KindLXC && m.State == "enrolled" {
-			held++
+		if m.Kind != status.KindLXC || m.State == "retired" {
+			continue
+		}
+		held++
+		if m.State != rosterEnrolled {
+			notes = append(notes, "LXC member "+m.Handle+" is "+m.State+" in the record")
 		}
 	}
 	if declared != held {
-		return []string{fmt.Sprintf("LXC members: %d declared present, %d enrolled in the record", declared, held)}
+		changes = append(changes, fmt.Sprintf("LXC members: %d declared present, %d in the record (enrolled, parked or lost)", declared, held))
 	}
-	return nil
+	return changes, notes
 }
 
-func coordinatorOf(rec status.Record) string {
-	for _, m := range rec.Members {
-		if m.Role == "coordinator" && m.State == "enrolled" {
-			return m.Handle
+func compareDuties(t declare.Team, rec status.Record) []string {
+	var out []string
+	for _, handle := range slices.Sorted(maps.Keys(t.Duties)) {
+		for _, m := range rec.Members {
+			if m.Handle == handle && m.Duty != nil && *m.Duty != t.Duties[handle] {
+				out = append(out, fmt.Sprintf("duty of %s: the record has %s, declared %s", handle, *m.Duty, t.Duties[handle]))
+			}
 		}
 	}
-	return ""
+	return out
 }

@@ -38,10 +38,6 @@ func (a *Apply) Run(ctx context.Context, args []string) (term.ExitCode, bool) {
 	if len(args) != 1 {
 		return term.ExitOK, false
 	}
-	id, err := paths.ParseTeamID(args[0])
-	if err != nil {
-		return term.ExitOK, false
-	}
 	d, err := a.Declaration()
 	if errors.Is(err, os.ErrNotExist) {
 		return term.ExitOK, false // no host_vars: the v1 apply says so in its own words
@@ -49,13 +45,16 @@ func (a *Apply) Run(ctx context.Context, args []string) (term.ExitCode, bool) {
 	if err != nil {
 		return a.fail(term.ExitFailure, "read the declaration: "+err.Error()), true
 	}
+	if args[0] == flagAll {
+		return a.leaveOut(d), false
+	}
+	id, err := paths.ParseTeamID(args[0])
+	if err != nil || !declared(d, id) {
+		return term.ExitOK, false // a v1 team never touches the v2 record
+	}
 	rec, found, err := a.Status(id)
 	if err != nil {
 		return a.fail(term.ExitFailure, "read the status record of team "+args[0]+": "+err.Error()), true
-	}
-	named := declared(d, id)
-	if !named && (!found || rec.Origin != status.OriginV2) {
-		return term.ExitOK, false
 	}
 	v1, err := a.V1Declared(ctx, args[0])
 	if err != nil {
@@ -65,9 +64,6 @@ func (a *Apply) Run(ctx context.Context, args []string) (term.ExitCode, bool) {
 		return a.fail(term.ExitUsage, "team "+args[0]+" is both a declared v1 team and a teamchat team; remove one declaration."), true
 	}
 	v, err := Judge(d, id, rec, found, a.Now())
-	if errors.Is(err, ErrNotDeclared) {
-		return a.fail(term.ExitUsage, "team "+args[0]+" has a teamchat record but is not declared in teamchat_teams; ccy-teams remove "+args[0]+" takes a team down."), true
-	}
 	if err != nil {
 		return a.fail(term.ExitFailure, err.Error()), true
 	}
@@ -75,6 +71,23 @@ func (a *Apply) Run(ctx context.Context, args []string) (term.ExitCode, bool) {
 		return term.ExitFailure, true
 	}
 	return term.ExitOK, true
+}
+
+const flagAll = "--all"
+
+// leaveOut says apply --all, which is the v1 apply's, leaves the declared-present v2 teams out.
+func (a *Apply) leaveOut(d declare.Declaration) term.ExitCode {
+	var names []string
+	for _, t := range d.Teams {
+		if t.State == declare.StatePresent {
+			names = append(names, t.ID.String())
+		}
+	}
+	if len(names) == 0 {
+		return term.ExitOK
+	}
+	return a.say("--all applies the v1 teams only; teamchat team(s) " + strings.Join(names, ", ") +
+		" are left out: ccy-teams apply <team> reads each one's verdict.")
 }
 
 func declared(d declare.Declaration, id paths.TeamID) bool {
@@ -87,10 +100,17 @@ func declared(d declare.Declaration, id paths.TeamID) bool {
 }
 
 func (a *Apply) fail(code term.ExitCode, msg string) term.ExitCode {
-	if _, err := fmt.Fprintf(a.Stderr, "ccy-teams: %s\n", msg); err != nil {
+	if a.say(msg) != term.ExitOK {
 		return term.ExitFailure
 	}
 	return code
+}
+
+func (a *Apply) say(msg string) term.ExitCode {
+	if _, err := fmt.Fprintf(a.Stderr, "ccy-teams: %s\n", msg); err != nil {
+		return term.ExitFailure
+	}
+	return term.ExitOK
 }
 
 // Report is the verdict as the person reads it.
@@ -100,12 +120,15 @@ func (v Verdict) Report() string {
 	case v.Absent && !v.Built:
 		fmt.Fprintf(&b, "Team %s is declared absent and is not built: a play run changes nothing.\n", v.Team)
 	case v.Current():
-		fmt.Fprintf(&b, "Team %s is as declared: a play run would change nothing the record can show.\n", v.Team)
+		fmt.Fprintf(&b, "Team %s: no difference the record can show; a play run may still change what it cannot (below).\n", v.Team)
 	default:
 		fmt.Fprintf(&b, "Team %s differs from its declaration; a play run would:\n", v.Team)
 		for _, c := range v.Changes {
 			fmt.Fprintf(&b, "  - %s\n", c)
 		}
+	}
+	for _, n := range v.Notes {
+		fmt.Fprintf(&b, "Note: %s.\n", n)
 	}
 	if v.Stale {
 		b.WriteString("The status record is past its expiry: it shows the team as of the last health check, not now.\n")

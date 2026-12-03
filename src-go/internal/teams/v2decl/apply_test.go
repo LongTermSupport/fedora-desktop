@@ -52,7 +52,7 @@ func TestApplyPrintsTheVerdictAndNamesThePlay(t *testing.T) {
 func TestApplyOfACurrentTeamSaysSo(t *testing.T) {
 	w := newApply(t, declare.Declaration{Teams: []declare.Team{present(t)}}, record(t), true)
 	_, _ = w.cmd.Run(context.Background(), []string{"alpha"})
-	if !strings.Contains(w.out.String(), "as declared") {
+	if strings.Contains(w.out.String(), "as declared") || !strings.Contains(w.out.String(), "no difference") {
 		t.Fatalf("output:\n%s", w.out.String())
 	}
 }
@@ -66,11 +66,53 @@ func TestApplyLeavesV1AndAllAlone(t *testing.T) {
 	}
 }
 
-func TestApplyTakesATeamWithAV2Record(t *testing.T) {
-	w := newApply(t, declare.Declaration{}, record(t), true)
+func TestApplyNeverReadsTheV2RecordOfATeamTheDeclarationDoesNotName(t *testing.T) {
+	w := newApply(t, declare.Declaration{}, status.Record{}, false)
+	w.cmd.Status = func(paths.TeamID) (status.Record, bool, error) {
+		t.Fatal("the status record of a v1 team was read")
+		return status.Record{}, false, nil
+	}
+	if _, handled := w.cmd.Run(context.Background(), []string{"alpha"}); handled {
+		t.Fatal("a team the declaration does not name was taken")
+	}
+}
+
+func TestApplyRefusesByNameWhenTheRecordOfADeclaredTeamCannotBeRead(t *testing.T) {
+	w := newApply(t, declare.Declaration{Teams: []declare.Team{present(t)}}, status.Record{}, false)
+	w.cmd.Status = func(paths.TeamID) (status.Record, bool, error) {
+		return status.Record{}, false, errors.New("permission denied")
+	}
 	code, handled := w.cmd.Run(context.Background(), []string{"alpha"})
-	if !handled || code != term.ExitUsage || !strings.Contains(w.out.String()+w.err.String(), "not declared") {
-		t.Fatalf("handled %v code %v out %q err %q", handled, code, w.out.String(), w.err.String())
+	if !handled || code != term.ExitFailure || !strings.Contains(w.err.String(), "status record of team alpha") {
+		t.Fatalf("handled %v code %v err %q", handled, code, w.err.String())
+	}
+}
+
+func TestApplyAllSaysItLeavesTheV2TeamsOut(t *testing.T) {
+	other := present(t)
+	other.ID = team(t, "beta")
+	absent := present(t)
+	absent.ID = team(t, "gamma")
+	absent.State = declare.StateAbsent
+	w := newApply(t, declare.Declaration{Teams: []declare.Team{present(t), other, absent}}, status.Record{}, false)
+	if _, handled := w.cmd.Run(context.Background(), []string{"--all"}); handled {
+		t.Fatal("--all was taken")
+	}
+	for _, want := range []string{"--all", "alpha", "beta", "ccy-teams apply <team>"} {
+		if !strings.Contains(w.err.String(), want) {
+			t.Errorf("stderr lacks %q: %q", want, w.err.String())
+		}
+	}
+	if strings.Contains(w.err.String(), "gamma") {
+		t.Errorf("an absent team was named: %q", w.err.String())
+	}
+}
+
+func TestApplyAllSaysNothingWhenNoV2TeamIsDeclared(t *testing.T) {
+	w := newApply(t, declare.Declaration{}, status.Record{}, false)
+	_, _ = w.cmd.Run(context.Background(), []string{"--all"})
+	if w.err.Len() != 0 {
+		t.Fatalf("stderr %q", w.err.String())
 	}
 }
 
