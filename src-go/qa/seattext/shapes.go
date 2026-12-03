@@ -8,7 +8,8 @@
 //
 //   - S1 Finding names each shape: a launch with the seat spelt out (--teams <seat>@, SEAT@,
 //     2@, a filled-in seat), a hand-to=<seat>, a seats conversation / seats model naming a seat,
-//     a --handle given a handle to type (filled in, or a placeholder; Plan 00269 Task 4.1),
+//     a --handle given a handle to type (filled in, or a placeholder, quoted or not; Plan 00269
+//     Task 4.1; a handle a command substitution supplies, "$(...)", is the machine's, not typed),
 //     a --seat given a seat number to type (not --seat next; Plan 00269 decision 4.1-a),
 //     a seat placeholder (<seat>, SEAT@, S@T), a --teams filled by a value spelt as a seat or a
 //     list, and in a choice's rows a row labelled "seat <name>" or showing a handle.
@@ -61,10 +62,11 @@ var (
 	placeholderRe = regexp.MustCompile(`<seat>|\bSEAT@|\bS@T\b`)
 	// A hand-over told as a seat to type, a seat repair that names the seat, or a member verb
 	// given a handle (which carries the seat) or a seat number to type (--seat next, which the
-	// serving side chooses, is not). A hand-to= filled in is the person's own value echoed back,
-	// for diagnosis.
+	// serving side chooses, is not). A handle in quotes is one to type all the same; one a command
+	// substitution supplies ("$(...)", the machine naming its own seat) is not. A hand-to= filled
+	// in is the person's own value echoed back, for diagnosis.
 	repairRe = regexp.MustCompile(`hand-to=(?:<[^>]*>|\d+)|seats (?:conversation|model)\b[^\n]*(?:<[^>]*>|\d+|` + Value + `)@|` +
-		`--handle[ =]+(?:<[^>]*>|` + Value + `)|--seat[ =]+(?:<[^>]*>|\d+\b|` + Value + `)`)
+		`--handle[ =]+["']?(?:<[^>]*>|` + Value + `)|--seat[ =]+(?:<[^>]*>|\d+\b|` + Value + `)`)
 	// A launch (ccy, cc, or a launcher filled in) whose list is filled in, judged by what fills
 	// it; a bare --teams is a record's words, not a command.
 	listRe = regexp.MustCompile(`(?:(?:\bccy|\bcc|` + Value + `) --teams[ =]+|seats (?:conversation|model) )` + Value)

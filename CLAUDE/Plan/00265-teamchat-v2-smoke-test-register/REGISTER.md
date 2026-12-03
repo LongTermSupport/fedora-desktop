@@ -2272,11 +2272,13 @@ before the move to v2. Filled in as causes are found.
   - Plan 00269 decision 4.1-a (the coordinator, under this rule): the rule and its gate shape "a
     member verb given a handle to type" now judge teamchat-admin's trees too (`admin`, `reissue`,
     `cmd/teamchat-admin`). `session remove --park` needs no handle: run again on a session out
-    of the team, it parks the member of the seat it left. Kept as allowances with their reason:
-    member reissue's one text (`reissue.command`) and the off-host LXC pipe in
-    `docs/agent-bus-lxc-members.md`, since member reissue keys a seat by its handle alone and no
-    ccy-teams verb reaches a seat a person's pipe placed on another machine (a seat-side renew
-    verb would retire both: designed in Plan 00269's handoff, not built). The trees also cover
+    of the team, it parks the member of the seat it left. A placed seat is given a new
+    credential with no handle typed: `ccy-teams seats renew <team> [--host]`, run on the seat's
+    machine in its checkout, finds its pool seats (asking in words at a terminal, never renewing
+    one a running session holds); an LXC seat on another host is renewed by a pipe whose
+    `--handle` the container's `teamchat seat handle` supplies. Every fix text (rotate-ca, the
+    health view, a member's status) names these, and both allowances (`reissue.command`, the LXC
+    doc's gate row) are gone; a handle in quotes is a finding too. The trees also cover
     teamchat's backup and restore engines, whose pending-operation refusals now name `team apply`,
     and a `--seat` given a number to type is a finding (the LXC add pipe now says `--seat next`).
 

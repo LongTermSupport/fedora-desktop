@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.500 — container 2.84.500
+
+- teamchat's fix texts that give a seat a new credential (a member's status, the health view,
+  `teamchat-admin team rotate-ca`) name no handle to type: a podman or host seat is renewed on
+  its machine with `ccy-teams seats renew <team>`, an LXC seat on another host by a pipe whose
+  handle the new `teamchat seat handle` supplies from the container (Plan 00269 decision 4.1-a).
+
 ## 3.124.492 — container 2.84.492
 
 - teamchat in the image builds every text of `member reissue` from one home, which a verb's help

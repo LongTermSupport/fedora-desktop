@@ -1,31 +1,53 @@
-// Package reissue is the one text of the admin command that issues a seat's credential again, which
-// every fix text that sends a person to reissue a seat names; a test in the admin package holds
-// Verb to the admin tool's verb table.
+// Package reissue is the one text of the fix that gives a placed seat a new credential, which
+// every fix text naming that repair uses (rotate-ca's next steps, health's problems, a member's
+// status). No text has a person type a handle (Plan 00265 R90, Plan 00269 decision 4.1-a): a
+// podman or host seat is renewed on its machine, in its checkout, by `ccy-teams seats renew`,
+// which finds the seat itself; an LXC seat by this host's lxc apply, or, in a container on another
+// host, by the pipe whose handle the container's own `teamchat seat handle` supplies. A test in
+// the admin package holds Verb to the admin tool's verb table.
 package reissue
 
-import "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+import (
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+)
 
 // Verb is the admin verb that issues a seat's credential again.
 const Verb = "member reissue"
 
-// Command is the admin command that issues handle's credential again, for the owner to run on
-// the host and pipe to the seat. cred is the seat's credential kind, "" when not known.
-func Command(team paths.TeamID, handle, cred string) string {
-	return command(team.String(), handle, cred)
-}
+// The kinds of seat, by their handle's type.
+const (
+	kindPodman = "podman"
+	kindHost   = "host"
+	kindLXC    = "lxc"
+)
 
-// Usage is the command for any seat of any team, as a verb's help names it.
-func Usage(cred string) string {
-	return command("<team>", "<handle>", cred)
-}
-
-// command is the command's one text. It names the seat by its handle: member reissue keys a seat
-// by nothing else, and the seats these texts name are placed by a person's pipe, often on another
-// machine, which no ccy-teams verb reaches (an allowance of project_seat_number_text, Plan 00269
-// decision 4.1-a).
-func command(team, handle, cred string) string {
-	if cred == "" {
-		cred = "<password or token>"
+// Fix is the repair that gives the seat whose handle is handle a new credential in team, by the
+// seat's kind (its handle's type; a name that is no handle has no kind known); it never names
+// the handle.
+func Fix(team paths.TeamID, handle string) string {
+	kind := ""
+	if h, ok := proto.ParseHandle(handle); ok {
+		kind = h.Type
 	}
-	return "sudo " + paths.AdminBinary + " " + Verb + " --team " + team + " --handle " + handle + " --credential " + cred
+	renew := "on the seat's machine, in its checkout, run ccy-teams seats renew " + team.String()
+	switch kind {
+	case kindPodman:
+		return renew
+	case kindHost:
+		return renew + " --host"
+	case kindLXC:
+		return "an LXC seat this host places is reissued by the next lxc apply (" + paths.PlayFile +
+			"); one in a container on another host by the pipe " + LXCPipe(team.String())
+	}
+	return renew + " (--host for a cc seat)"
+}
+
+// LXCPipe is the pipe that gives an LXC seat in a container on another host a new credential and
+// places it: the container names the seat placed for its checkout (teamchat seat handle), so no
+// handle is typed.
+func LXCPipe(team string) string {
+	return "ssh <bus> sudo -S -p '' " + paths.AdminBinary + " " + Verb + " --team " + team +
+		` --handle "$(ssh <agent-user>@<container> teamchat seat handle --team ` + team + ` --checkout <checkout>)" --credential token | ` +
+		"ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>"
 }

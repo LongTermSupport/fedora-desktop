@@ -121,9 +121,10 @@ func (r *reader) problem(what, fix string) {
 	r.view.Problems = append(r.view.Problems, status.Problem{What: what, Fix: fix})
 }
 
-// reissueFix is the admin command that issues the seat's credential again, of the kind the roster holds.
+// reissueFix is the repair that gives the seat a new credential, by its kind, naming no handle to
+// type (reissue.Fix).
 func (r *reader) reissueFix(handle string) string {
-	return reissue.Command(r.in.Team.ID, handle, r.in.Roster.Members[handle].Cred)
+	return reissue.Fix(r.in.Team.ID, handle)
 }
 
 func (r *reader) applyFix() string { return "ccy-teams apply " + r.in.Team.ID.String() }
