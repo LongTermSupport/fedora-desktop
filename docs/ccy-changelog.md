@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.570 — container 2.84.570
+
+- The teamchat coordinator skill (and the kit's copy) carries generic coordination rules a
+  project layer used to hold: the status digest's timing and parts (what the human must do,
+  decisions waiting, what was done), issues and pull requests linked by full URL behind a label,
+  and an answer to named options that is one of them or says why none fits. Other wording was
+  tightened to stay within the skill's size cap.
+
 ## 3.124.541 — container 2.84.540
 
 - Plan 00266 Phase B with F44's 3.124.532 (image 2.84.532, Plan 00269 below) in one image.
