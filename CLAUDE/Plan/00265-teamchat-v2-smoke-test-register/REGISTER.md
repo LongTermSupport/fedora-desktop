@@ -2241,9 +2241,24 @@ before the move to v2. Filled in as causes are found.
   - Tests (no host needed): the link's harness delivering the entry to an idle fake socket, once
     per id and again for a cancel; `notify` writing it for a seat and still naming a non-seat cc
     session; the hooktext and proto kind tables.
+- **The first question, answered from the code (3 Dec, no host needed):** `notify` can tell a
+  `cc-*` session is a team seat from the seat store, which is host-wide under the state home
+  (`paths.SeatStore(paths.StateHome(HOME, XDG_STATE_HOME))`). A host `cc --teams` session's
+  tmux name is its `paths.SessionName` (`internal cc-run` refuses a launch without one), and
+  its desired membership is `store.DesiredFile(name)`, in `store.Control(name)`: a session whose
+  desired file names seats is a team seat. `conversation.sessionSeats` already reads exactly
+  this for a session name (the issue 444 sync uses it), so the writer can reuse it. Where that
+  seat's link watches: cc-run starts `teamchat run --kind host --desired store.Control(name)`,
+  and the session's keeper already watches that directory with inotify (`keeper/seats.go`
+  `onWatch`, which re-reads on an event naming `desired.json`). So the writer's file goes in the
+  same control directory beside `desired.json`, `onWatch` gains its name, the keeper reads it
+  (bounded, `trustedRead`) and hands it to the link as a new wire kind beside `KindDesired`
+  (`wire/control.go`, `link.go` `dispatch`), and the engine sends it in the delivery loop's turn
+  as it sends MEMBERSHIP (`memberReq` carrying a renderer instead of a `proto.Membership`).
 - **Not built (3 Dec):** not for want of a host. It spans proto (a kind), the delivery text,
   the link's watcher, the engine's send, the sessions writer, the skill and an image bump; it
-  did not fit beside R81 in this session.
+  did not fit beside R81 in this session, nor beside R94's page caps in the next; the touch
+  points above are where it starts (subagent-reports `261203-handoff-6.md`).
 - **Host step that proves it, once built:** a host cc seat idle at its prompt, then
   `ccy-sessions notify reboot-warning --minutes 5` on that host: the warning arrives as a turn
   in that session, and `ccy-sessions notify reboot-cancelled` follows as a second.
