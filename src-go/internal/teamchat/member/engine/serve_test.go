@@ -386,6 +386,66 @@ func TestATimeoutRendersFromItsKeyAndTheOutbox(t *testing.T) {
 // Plan 00267 C4's bound: a held agent item that finds pending's agent share full bounces rate
 // (listed in the drop ledger, a bounced receipt owed its sender) instead of refusing the batch;
 // the rest of the batch is kept.
+// agentShareFull is 1792 agent items of ops's coordinator, from n on: pending's agent share
+// filled.
+func agentShareFull(ops paths.TeamID, n int) []team.Item {
+	batch := make([]team.Item, 0, 1792)
+	for i := n; i < n+1792; i++ {
+		it := humanItem(ops, i, int64(i), "")
+		it.Pending.Item, it.Verdict.Content.Body = records.KindPeer, "x"
+		it.Pending.From = agent(ops, 2)
+		batch = append(batch, it)
+	}
+	return batch
+}
+
+// An answer whose item a full agent share bounces does not settle its ping: the ping stays open
+// for its addressee, and no answered: line is owed for it.
+func TestAnAnswerThatOverflowsLeavesItsPingOpen(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	p := outPing(1, startWall, agent(ops, 2))
+	w.heldWith(ops, w.pingStore(ops, p))
+	w.persistBatch(team.Batch{Team: ops, Items: agentShareFull(ops, 100)})
+	done := ans(p, agent(ops, 2), 50, startWall+1000)
+	it := peerItem(ops, 50, startWall+1000, "done")
+	it.Pending.Item, it.Pending.NotBefore = records.KindPing, startWall+60_000
+	w.persistBatch(team.Batch{Team: ops, NextBatch: "s2", Items: []team.Item{it}, Answered: []team.Answer{done}})
+	s := w.store(ops)
+	if !slices.ContainsFunc(s.Dropped, func(d state.Dropped) bool { return d.ID == evID(50) && d.Reason == proto.ReasonRate }) {
+		t.Fatalf("the answer was not bounced rate: dropped %+v", s.Dropped)
+	}
+	if got := s.Outbox.Pings[0].Answered; len(got) != 0 {
+		t.Fatalf("a bounced answer settled its ping: answered %v", got)
+	}
+}
+
+// A full agent share does not stall the sync on an item that is not held: an agent's PEER is
+// bounced rate, and an admin notice, which owes no bounce, is listed in the drop ledger (where
+// `dropped --redeliver` reaches it) with no receipt; the batch is written and its position kept.
+func TestAFullAgentShareDoesNotStallOnAnUnheldItem(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	w.held(ops)
+	w.persistBatch(team.Batch{Team: ops, Items: agentShareFull(ops, 100)})
+	notice := peerItem(ops, 50, 50, "")
+	notice.Pending.Item, notice.Pending.From = records.KindNotice, proto.AdminID(paths.ServerName(ops))
+	peer := peerItem(ops, 51, 51, "unheld")
+	_, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s2", Items: []team.Item{notice, peer}})
+	check(t, err)
+	s := w.store(ops)
+	listed := func(id string) bool {
+		return slices.ContainsFunc(s.Dropped, func(d state.Dropped) bool { return d.ID == id && d.Reason == proto.ReasonRate })
+	}
+	if s.Sync.NextBatch != "s2" || !listed(evID(50)) || !listed(evID(51)) {
+		t.Fatalf("next batch %q, dropped %+v", s.Sync.NextBatch, s.Dropped)
+	}
+	wantOwed := []state.Owed{{Of: evID(51), To: agent(ops, 2), State: proto.ReceiptBounced, Reason: proto.ReasonRate, AtMS: startWall}}
+	if !slices.Equal(s.Owed, wantOwed) {
+		t.Fatalf("owed %+v", s.Owed)
+	}
+}
+
 func TestAHeldItemPastTheAgentShareBouncesRate(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")

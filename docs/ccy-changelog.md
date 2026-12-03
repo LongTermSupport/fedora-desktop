@@ -17,13 +17,15 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.371 — container 2.84.371
+## 3.124.372 — container 2.84.372
 
 - teamchat in the image fixes the findings of the Plan 00267 duplicate-line check: a delivery
   never carries an item held to a later slot, and a redaction leaves an item the session was
   handed or that was declared missing. A `recorded` receipt already posted is not owed again
   after a restart, and an unproven ping whose bounce is refused waits for its next forge check
-  instead of spending one per look.
+  instead of spending one per look. A full agent share of pending no longer stalls the sync on
+  an item that is not held (it is dropped `rate`, and bounced when its sender is owed one), and
+  an answer so dropped no longer settles its ping.
 
 ## 3.124.350 — container 2.84.350
 

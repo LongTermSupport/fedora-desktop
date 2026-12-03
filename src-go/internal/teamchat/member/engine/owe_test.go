@@ -239,23 +239,27 @@ func TestAHeldItemOwesHeldWithItsReason(t *testing.T) {
 		owedLine(3, agent(ops, 2), proto.ReceiptHeld, proto.ReasonUnresolved))
 }
 
-// Plan 00267 Task 4.1: a batch the full pending list refuses is fetched again, and its agent
-// items owe held(full) meanwhile, written apart from the refused batch.
+// Plan 00267 Task 4.1: a batch the full pending list refuses (a HUMAN item past the whole list)
+// is fetched again, and its agent items owe held(full) meanwhile, written apart from the
+// refused batch.
 func TestAFullPendingListOwesHeldFull(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
 	w.held(ops)
-	batch := make([]team.Item, 0, 1792)
+	batch := make([]team.Item, 0, 2048)
 	for i := 1; i <= 1792; i++ {
 		batch = append(batch, peerItem(ops, i, int64(i), "x"))
+	}
+	for i := 1793; i <= 2048; i++ {
+		batch = append(batch, humanItem(ops, i, int64(i), ""))
 	}
 	w.persist(ops, batch...)
 	_, err := w.e.Persist(t.Context(), team.Batch{Team: ops, NextBatch: "s2", Items: []team.Item{peerItem(ops, 5000, 900, "x"), humanItem(ops, 5001, 901, "")}})
 	if !errors.Is(err, state.ErrFull) {
-		t.Fatalf("a batch past the agent share = %v, want the refusal", err)
+		t.Fatalf("a batch past the whole list = %v, want the refusal", err)
 	}
 	s := w.store(ops)
-	if s.Sync.NextBatch != "s1" || len(s.Pending) != 1792 {
+	if s.Sync.NextBatch != "s1" || len(s.Pending) != 2048 {
 		t.Fatalf("part of the refused batch was kept: next batch %q, %d pending", s.Sync.NextBatch, len(s.Pending))
 	}
 	checkOwed(t, s, owedLine(5000, agent(ops, 2), proto.ReceiptHeld, proto.ReasonFull))

@@ -209,8 +209,10 @@ func roomID(main string, r proto.Roster, purpose string) string {
 // removing items still pending or handed, and the outbox updates its echoes and answers made,
 // expired pings pruned; then a wake of every wait and the TIMEOUT timer re-armed. It returns the
 // store's main floor after the write. An item already pending or delivered is not added twice.
-// A full pending list refuses the whole batch, loudly (B 2.3.2), so nothing is dropped and the
-// batch is fetched again; an answer in a refused batch is not counted until it is (SY7 case 4).
+// An agent item past pending's agent share is dropped `rate` (overflow), and its answer settles
+// nothing; a HUMAN or TIMEOUT item past the whole list refuses the whole batch, loudly (B 2.3.2),
+// so nothing is dropped and the batch is fetched again; an answer in a refused batch is not
+// counted until it is (SY7 case 4).
 func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error) {
 	var (
 		out   error
@@ -230,7 +232,8 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 		absent := e.delivers() && !e.liveLocked()
 		out = e.changeLocked(b.Team, func(_ *held, s *state.Store) (bool, error) {
 			var err error
-			if added, err = apply(s, b, now, absent); err != nil {
+			var overflowed []string
+			if added, overflowed, err = apply(s, b, now, absent); err != nil {
 				return false, err
 			}
 			if dropped, err = applyQuestions(s, b, now); err != nil {
@@ -240,8 +243,10 @@ func (e *Engine) Persist(ctx context.Context, b team.Batch) (state.Floor, error)
 				return false, err
 			}
 			floor, _ = s.Sync.Floor(proto.PurposeMain)
-			notes, unknown = applyOutbox(s, b)
-			lines = answeredLines(s, b)
+			// An answer whose item overflowed was bounced, never shown: it settles nothing.
+			settling := withoutAnswers(b, overflowed)
+			notes, unknown = applyOutbox(s, settling)
+			lines = answeredLines(s, settling)
 			pruned = pruneOutbox(s, now)
 			return true, nil
 		})
@@ -312,32 +317,55 @@ func (h *held) keepUncounted(b team.Batch) {
 // apply is b in a copy of its store at now, its bounces and receipts too (Plan 00267 C2): an
 // item added held owes its sender held with the reason, or held(absent) when absent (a socket
 // session not taking deliveries); a redacted item is bounced; a recorded answer owes recorded.
-// It is the items added, with their verdicts.
-func apply(s *state.Store, b team.Batch, now int64, absent bool) (map[string]proto.Verdict, error) {
+// It is the items added, with their verdicts, and those pending's full share bounced.
+func apply(s *state.Store, b team.Batch, now int64, absent bool) (map[string]proto.Verdict, []string, error) {
 	if !b.Page {
 		s.Sync.NextBatch, s.Sync.RestoreEpoch, s.Sync.Fresh = b.NextBatch, b.RestoreEpoch, b.Fresh
 	}
 	for room, f := range b.Floors {
 		s.Sync.SetFloor(room, f)
 	}
-	added, err := addItems(s, b, now, absent)
+	added, overflowed, err := addItems(s, b, now, absent)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := applyRedacts(s, b, now); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := oweRecorded(s, b, now); err != nil {
-		return nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
+		return nil, nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
 	}
 	ownedFloors(s)
-	return added, applyBounces(s, b, now)
+	return added, overflowed, applyBounces(s, b, now)
+}
+
+// overflow is item p, refused by pending's full agent share, dropped `rate` at now: bounced to
+// its sender when it is owed a receipt (receiptTo), else, as an admin notice is, listed in the
+// drop ledger alone, where `dropped --redeliver` reaches it. A full ledger or queue refuses.
+func overflow(s *state.Store, p state.Pending, now int64) error {
+	x := team.Bounce{ID: p.ID, Room: p.Room, From: p.From, SentMS: p.SentMS, Reason: proto.ReasonRate}
+	if _, owed := receiptTo(s, p, proto.ReceiptBounced); owed {
+		return bounce(s, x, now)
+	}
+	s.PruneDropped(now - state.DroppedKeepMS)
+	_, err := s.AddDropped(state.Dropped{ID: x.ID, Room: x.Room, From: x.From, SentMS: x.SentMS, AtMS: now, Reason: x.Reason})
+	return err
+}
+
+// withoutAnswers is b with no answer whose event is one of ids.
+func withoutAnswers(b team.Batch, ids []string) team.Batch {
+	if len(ids) == 0 {
+		return b
+	}
+	b.Answered = slices.DeleteFunc(slices.Clone(b.Answered), func(a team.Answer) bool { return slices.Contains(ids, a.ID) })
+	return b
 }
 
 // addItems is b's new items in s at now, each owing its held receipt (oweHeld); it is the items
-// added, with their verdicts.
-func addItems(s *state.Store, b team.Batch, now int64, absent bool) (map[string]proto.Verdict, error) {
+// added, with their verdicts, and the ids of those bounced past pending's full share.
+func addItems(s *state.Store, b team.Batch, now int64, absent bool) (map[string]proto.Verdict, []string, error) {
 	added := map[string]proto.Verdict{}
+	var overflowed []string
 	known := map[string]bool{}
 	for _, p := range s.Pending {
 		known[p.ID] = true
@@ -363,15 +391,17 @@ func addItems(s *state.Store, b team.Batch, now int64, absent bool) (map[string]
 		case err == nil:
 			added[it.Pending.ID] = it.Verdict
 			err = oweHeld(s, p, it.Held, now, absent)
-		case p.NotBefore != 0 && errors.Is(err, state.ErrFull):
-			// A held item past pending's agent share bounces rate (Plan 00267 C4's bound).
-			err = bounce(s, team.Bounce{ID: p.ID, Room: p.Room, From: p.From, SentMS: p.SentMS, Reason: proto.ReasonRate}, now)
+		case !state.Reserved(p.Item) && errors.Is(err, state.ErrFull):
+			// An item past pending's agent share, held or not, bounces rate (Plan 00267 C4's
+			// bound), so a full share never stalls the sync on it.
+			overflowed = append(overflowed, p.ID)
+			err = overflow(s, p, now)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
+			return nil, nil, fmt.Errorf("engine: team %s: %w", b.Team, err)
 		}
 	}
-	return added, nil
+	return added, overflowed, nil
 }
 
 // applyRedacts removes b's redacted items from s, each bounced `redacted` to its sender at now.
