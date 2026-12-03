@@ -335,8 +335,9 @@ blocks Phase 4. Numbers in brackets are the sweep's Port numbers.
     dropped (the hook cannot tell a seat has earlier traffic without store reads the hook text
     deliberately lacks, and the sentence covers it). 27 is in the member skill (pings first, the
     plain-text line protocol, a report at each checkpoint, a four-clause house style; the full
-    nine-kind headline form is dropped as coordinator-only) with ccy 3.124.340 / container
-    2.84.340; other skill wording was tightened to fit the 8192-byte cap. 28 is
+    nine-kind headline form is dropped as coordinator-only) with ccy 3.124.360 / container
+    2.84.360; the `history` pointer says it is a record of past work, never a new request; other
+    skill wording was tightened to fit the 8192-byte cap. 28 is
     `docs/agent-bus-docker-vm-members.md`, marked unproven end to end. 29 is dropped as already
     covered: `lxc apply` step 05 runs `guest check`, which runs `gh auth status` as the guest user
     and takes a seat offline naming `gh` (`host/lxc/apply.go` `check`, `member/guest/check.go`).
