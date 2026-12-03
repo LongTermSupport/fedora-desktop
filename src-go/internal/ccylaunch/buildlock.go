@@ -1,7 +1,6 @@
 package ccylaunch
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -15,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/boottime"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/playlock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
@@ -426,27 +426,7 @@ func (f Front) stillRuns(pid int, state string) (bool, error) {
 
 // bootTime is the machine's boot time in epoch seconds (btime in <proc>/stat).
 func (f Front) bootTime() (int64, error) {
-	path := filepath.Join(f.procRoot(), "stat")
-	fh, err := os.Open(filepath.Clean(path))
-	if err != nil {
-		return 0, fmt.Errorf("could not read the boot time: %w", err)
-	}
-	scan := bufio.NewScanner(fh)
-	boot := int64(-1)
-	for scan.Scan() {
-		if v, ok := strings.CutPrefix(scan.Text(), "btime "); ok {
-			if n, parseErr := strconv.ParseInt(strings.TrimSpace(v), 10, 64); parseErr == nil {
-				boot = n
-			}
-		}
-	}
-	if err := errors.Join(scan.Err(), fh.Close()); err != nil {
-		return 0, fmt.Errorf("could not read the boot time from %s: %w", path, err)
-	}
-	if boot < 0 {
-		return 0, fmt.Errorf("%s has no btime line", path)
-	}
-	return boot, nil
+	return boottime.Read(filepath.Join(f.procRoot(), "stat"))
 }
 
 // processTree is pid and every process under it, parents before children.

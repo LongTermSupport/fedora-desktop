@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -222,6 +223,12 @@ func SingleAttachHook() string {
 // "#{session_name}" would run $(...) from a directory-derived name and prefix-match a longer one.
 func SingleAttachHookFor(socket string) string {
 	return "if-shell 'test $(tmux -L " + socket + ` list-clients -t =#{q:session_name} | wc -l) -gt 1' 'detach-client'`
+}
+
+// AttachLine is the command a person types to attach session name on the CCY server: its name as
+// an exact-match target, quoted for a shell when it needs to be.
+func AttachLine(name string) string {
+	return shellword.Join([]string{tmuxBinary, "-L", Socket, "attach-session", "-t", "=" + name})
 }
 
 // InstallHook sets the single-attach hook on the server.

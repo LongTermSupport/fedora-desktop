@@ -112,6 +112,22 @@ func TestAbbrevHome(t *testing.T) {
 	}
 }
 
+// HomeWord is a path AbbrevHome gave as one shell word: its "~" or "~/" left outside the quotes,
+// so the shell still expands it, and the rest quoted.
+func TestHomeWord(t *testing.T) {
+	for path, want := range map[string]string{
+		"~/my proj":  "~/'my proj'",
+		"~/proj":     "~/proj",
+		"~":          "~",
+		"/etc/x y":   "'/etc/x y'",
+		"~other/x y": "'~other/x y'",
+	} {
+		if got := HomeWord(path); got != want {
+			t.Errorf("HomeWord(%q)=%q want %q", path, got, want)
+		}
+	}
+}
+
 func TestExpandHome(t *testing.T) {
 	cases := []struct{ path, home, want string }{
 		{"~/.ssh/id_x", "/home/u", "/home/u/.ssh/id_x"},

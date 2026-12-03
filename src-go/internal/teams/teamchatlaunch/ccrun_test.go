@@ -274,6 +274,47 @@ func TestCCRunOnTeamchatEndsOnAnyStatus(t *testing.T) {
 	}
 }
 
+// Issue #448 defect 1: host cc's end carries the conversation it ended in into its seats' records
+// as cc's, before its record is forgotten, whatever the status: a reboot's SIGTERM included, so
+// the seats resume it on a restore even once the session's own state is gone.
+func TestCCRunOnTeamchatRecordsTheSeatsConversationAsCCs(t *testing.T) {
+	for _, exit := range []execx.Exit{{Code: 0}, {Code: 3}, {Code: 143, Received: []os.Signal{syscall.SIGTERM}}} {
+		w := newCC(t)
+		w.pool("repo.1+site.host")
+		w.holder.holdings = []seat.Holding{holding(t, "cc-s1", "repo.1+site.host")}
+		w.sync = conversation.Synced{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", List: "1@alpha"}
+		w.fg.exit = exit
+		w.ccRun("cc-s1", "1@alpha", "false")
+		if !slices.Equal(w.synced, []string{"host cc-s1"}) || len(w.syncedBy) != 0 || w.forgotBeforeSync != 0 {
+			t.Fatalf("exit %+v: synced %q by %q: %s", exit, w.synced, w.syncedBy, w.err)
+		}
+		if !strings.Contains(w.err.String(), "on their next launch: cc --teams alpha\n") {
+			t.Fatalf("exit %+v: %s", exit, w.err)
+		}
+	}
+}
+
+// cc-run's exit is claude's own status; a seat-record sync that fails is said on stderr, and
+// fails a run claude itself finished cleanly (coordinator's decision, Plan 00266 finding 7).
+func TestCCRunReturnsClaudesStatusAndSaysAFailedSync(t *testing.T) {
+	for _, tc := range []struct {
+		claude int
+		want   term.ExitCode
+	}{{claude: 78, want: term.ExitConfig}, {claude: 0, want: term.ExitFailure}} {
+		w := newCC(t)
+		w.pool("repo.1+site.host")
+		w.holder.holdings = []seat.Holding{holding(t, "cc-s1", "repo.1+site.host")}
+		w.syncErr = errors.New("disk full")
+		w.fg.exit = execx.Exit{Code: tc.claude}
+		if code := w.ccRun("cc-s1", "1@alpha", "false"); code != tc.want || !strings.Contains(w.err.String(), "disk full") {
+			t.Fatalf("claude %d: exit %d, want %d: %s", tc.claude, code, tc.want, w.err)
+		}
+		if !slices.Equal(w.forgot, []string{"cc-s1"}) {
+			t.Errorf("claude %d: forgot %q", tc.claude, w.forgot)
+		}
+	}
+}
+
 // (b) SIGHUP or SIGTERM reached cc-run (a killed pane, a reboot): forwarded to the child by
 // Foreground, and then the seats are announced and kept, the record left for a restore.
 func TestCCRunOnTeamchatKeepsTheSeatsOnASignal(t *testing.T) {

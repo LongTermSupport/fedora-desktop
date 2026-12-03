@@ -145,7 +145,7 @@ func (w *world) hold() {
 
 func (w *world) sweep() []Result {
 	w.t.Helper()
-	got, err := Sweep(w.t.Context(), w.store, w.sessions, w.desired)
+	got, err := Sweep(w.t.Context(), w.store, w.sessions, w.desired, stranded{})
 	if err != nil {
 		w.t.Fatal(err)
 	}

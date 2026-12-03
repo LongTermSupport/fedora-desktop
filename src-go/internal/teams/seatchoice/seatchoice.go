@@ -13,6 +13,9 @@
 //	    nothing to resume, or the session holding it with the re-attach.
 //	S4  WaysOn: every seat in words, then the plain launch by team (which finds or asks for the
 //	    seat), a held seat's re-attach, and a new seat (AddCommand, `ccy-teams seats add <team>`).
+//	    A held seat names its session in words, the tmux session it runs in with the attach a
+//	    person types (tmuxccy.AttachLine), and the checkout to run ccy-sessions from (Plan 00266
+//	    Task B.6).
 //	S9  Pick: the seat a launch takes without asking: the one free seat with a conversation
 //	    here, or a free one when none ever ran and none is held; anything else is asked.
 //	S5  WaysOn with no seat names the way to have one.
@@ -27,7 +30,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 )
 
 // Seat is one pool seat of the checkout in a team.
@@ -37,6 +43,11 @@ type Seat struct {
 	Handle string
 	// HeldBy is the session a take would be refused for (live or restorable); "" is free.
 	HeldBy string
+	// HeldSinceMS is when HeldBy took the seat (its held.json since_ms), Unix milliseconds; 0
+	// when not known.
+	HeldSinceMS int64
+	// Live is whether HeldBy's keeper holds the seat lock now: the session is up.
+	Live bool
 	// LastRanMS is when the seat's conversation last ran in this checkout (its seat record, while
 	// the transcript is here), Unix milliseconds; 0 is a seat with no conversation to resume.
 	LastRanMS int64
@@ -49,6 +60,24 @@ type Seat struct {
 
 // Held is whether a session holds the seat.
 func (s Seat) Held() bool { return s.HeldBy != "" }
+
+// StartingWindowMS is how long after its take a held seat whose keeper is not running yet is
+// taken to be starting up: a launch's take comes before its container and keeper start.
+const StartingWindowMS = 10 * 60_000
+
+// Starting is whether the seat's session is starting up at nowMS (S10): held, its keeper not
+// running yet, and its take within StartingWindowMS, in this boot (bootMS is when it began, Unix
+// milliseconds) and not after now (S11): a hold from before a reboot is a session to restore.
+func (s Seat) Starting(nowMS, bootMS int64) bool {
+	return s.Held() && !s.Live && s.HeldSinceMS > 0 && s.HeldSinceMS >= bootMS && s.HeldSinceMS <= nowMS &&
+		nowMS-s.HeldSinceMS < StartingWindowMS
+}
+
+// Stopped is whether the seat is held by a session that is neither running nor starting (S11):
+// there is no tmux session to attach, and its session is restored to go on.
+func (s Seat) Stopped(nowMS, bootMS int64) bool {
+	return s.Held() && !s.Live && !s.Starting(nowMS, bootMS)
+}
 
 // Order is the seats numbered ones first, by number, then named ones by name.
 func Order(seats []Seat) []Seat {
@@ -119,10 +148,16 @@ func Pick(seats []Seat) (Seat, bool) {
 
 // Row is the seat as the chooser shows it, in words: its role, when it last ran here (nowMS is
 // the time now) and its first prompt, free with nothing to resume, or the session holding it with
-// the re-attach. It never names the seat or its handle (Plan 00265 R90): the chooser maps the row
-// back to the seat.
-func Row(s Seat, team string, nowMS int64) string {
+// the re-attach, or the restore of one not running (bootMS is when this boot began: Starting). It
+// never names the seat or its handle (Plan 00265 R90): the chooser maps the row back to the seat.
+func Row(s Seat, team string, nowMS, bootMS int64) string {
 	switch {
+	case s.Starting(nowMS, bootMS):
+		return "Starting up in session " + s.HeldBy + " (taken " + Ago(nowMS, s.HeldSinceMS) + "): wait for it, then re-attach it"
+	case s.Stopped(nowMS, bootMS) && s.Role != "":
+		return "Not running, held by session " + s.HeldBy + " (" + InWords(s, team) + "): restore it"
+	case s.Stopped(nowMS, bootMS):
+		return "Not running, held by session " + s.HeldBy + ": restore it"
 	case s.Held() && s.Role != "":
 		return "Running now in session " + s.HeldBy + " (" + InWords(s, team) + "): re-attach it"
 	case s.Held():
@@ -248,8 +283,9 @@ func WrongKind(seat, team, handle, kind string) string {
 
 // WaysOn are the lines a refusal prints for team in checkout (as shown to a person): the seats
 // of kind in words (Row, at nowMS), then the command for each way on, through the launcher of
-// kind and by team: the launch finds the seat, and asks when there is a choice.
-func WaysOn(kind, team, checkout string, seats []Seat, nowMS int64) []string {
+// kind and by team: the launch finds the seat, and asks when there is a choice. A seat held by a
+// session not running (Stopped, by bootMS) is restored, with no tmux session to attach.
+func WaysOn(kind, team, checkout string, seats []Seat, nowMS, bootMS int64) []string {
 	launcher := Launcher(kind)
 	ordered := Order(seats)
 	var lines []string
@@ -258,7 +294,7 @@ func WaysOn(kind, team, checkout string, seats []Seat, nowMS int64) []string {
 	} else {
 		lines = append(lines, "  Seats of "+team+" in this checkout ("+checkout+"):")
 		for _, s := range ordered {
-			lines = append(lines, "    "+Row(s, team, nowMS))
+			lines = append(lines, "    "+Row(s, team, nowMS, bootMS))
 		}
 	}
 	lines = append(lines, "  Ways on:")
@@ -268,8 +304,19 @@ func WaysOn(kind, team, checkout string, seats []Seat, nowMS int64) []string {
 			anyFree = true
 			continue
 		}
-		lines = append(lines, "    re-attach session "+s.HeldBy+": ccy-sessions, then choose "+s.HeldBy+
-			" (attach it, or take it over from another terminal); not running, ccy-sessions restore "+s.HeldBy)
+		if s.Stopped(nowMS, bootMS) {
+			lines = append(lines, "    restore session "+s.HeldBy+", which holds a seat and is not running: cd "+term.HomeWord(checkout)+
+				" && ccy-sessions restore "+shellword.Quote(s.HeldBy))
+			continue
+		}
+		wait := ""
+		if s.Starting(nowMS, bootMS) {
+			wait = "session " + s.HeldBy + " is starting up: do not start another copy of its seat; once it is up, "
+		}
+		lines = append(lines, "    "+wait+"re-attach session "+s.HeldBy+", which holds a seat: it runs in tmux session "+s.HeldBy+
+			"; attach it with: "+tmuxccy.AttachLine(s.HeldBy)+", or from the checkout (cd "+term.HomeWord(checkout)+") run ccy-sessions and choose "+
+			s.HeldBy+" (attach it, or take it over from another terminal); not running: cd "+term.HomeWord(checkout)+" && ccy-sessions restore "+
+			shellword.Quote(s.HeldBy))
 	}
 	if anyFree {
 		lines = append(lines, "    take a free seat: run "+launcher+" --teams "+team+" at a terminal, which asks which when there is a choice")

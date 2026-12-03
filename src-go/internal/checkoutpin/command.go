@@ -33,10 +33,11 @@ import (
 //     line of every file the digest covers, says why, and asks [y/N]: only a yes records it and
 //     is exit 0; a no, or no terminal, is exit 1 and records nothing, since the container could
 //     have written what a person's Enter would otherwise approve. No compose file is exit 0.
-//   - V3. `ccy-teams approve mounts|compose|last-launch|dockerfile [CHECKOUT]` (the checkout
+//   - V3. `ccy-teams approve mounts|compose|last-launch|dockerfile|claude-config [CHECKOUT]` (the checkout
 //     defaults to the working directory), a person's: shown what it approves (each mount
 //     resolved, every line of every file the compose digest covers, each saved launch choice, or
-//     every line of the custom Dockerfile, D3 in dockerfile.go), a [y/N] question at a terminal, and only a yes records the digest. No terminal is
+//     every line of the custom Dockerfile, D3 in dockerfile.go, or what changed in the files host
+//     claude loads, A4 in claudeconfig.go), a [y/N] question at a terminal, and only a yes records the digest. No terminal is
 //     exit 1, so neither a session nor a pipe can approve; a mounts file that breaks a rule cannot
 //     be approved, nor a saved launch file the launcher would not read.
 //
@@ -53,7 +54,7 @@ type Command struct {
 
 const (
 	noMountsEnv  = "CCY_NO_PROJECT_MOUNTS"
-	usageApprove = "usage: ccy-teams approve mounts|compose|last-launch|dockerfile [CHECKOUT]"
+	usageApprove = "usage: ccy-teams approve mounts|compose|last-launch|dockerfile|claude-config [CHECKOUT]"
 	usageCompose = "usage: ccy-teams internal checkout-pin compose true|false"
 )
 
@@ -228,7 +229,7 @@ func (c Command) Compose(ctx context.Context, args []string) term.ExitCode {
 
 // Approve is V3.
 func (c Command) Approve(ctx context.Context, args []string) term.ExitCode {
-	if len(args) < 1 || len(args) > 2 || !slices.Contains([]Kind{KindMounts, KindCompose, KindLastLaunch, KindDockerfile}, Kind(args[0])) {
+	if len(args) < 1 || len(args) > 2 || !slices.Contains([]Kind{KindMounts, KindCompose, KindLastLaunch, KindDockerfile, KindClaude}, Kind(args[0])) {
 		return c.usage(usageApprove)
 	}
 	kind, given := Kind(args[0]), ""
@@ -241,6 +242,9 @@ func (c Command) Approve(ctx context.Context, args []string) term.ExitCode {
 	dir, err := c.checkout(given)
 	if err != nil {
 		return c.fail(err)
+	}
+	if kind == KindClaude {
+		return c.approveClaude(ctx, dir)
 	}
 	digest, ok := c.shown(dir, kind)
 	if !ok {

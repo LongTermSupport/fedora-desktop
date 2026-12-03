@@ -8,6 +8,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 )
 
 const thirdID = "11111111-2222-4333-8444-555555555555"
@@ -89,7 +90,7 @@ func (w *world) v2Session(session, sessionID string, ms int64, seats ...string) 
 }
 
 func (w *world) forSeats(list string) (Seated, error) {
-	return ForSeats(w.checkout, list, w.where())
+	return ForSeatsOf(membership.KindCcy, w.checkout, list, w.where())
 }
 
 func mustRefuse(t *testing.T, got Seated, err error, says ...string) {

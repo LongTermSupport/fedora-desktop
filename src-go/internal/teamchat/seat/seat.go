@@ -47,6 +47,14 @@ type Sessions interface {
 	Restorable(n paths.SessionName) (bool, error)
 }
 
+// Successors is the session records that can tell a renamed session from its earlier name (Plan
+// 00266 Task B.5): Succeeds is whether later is earlier renamed, both records naming the seat. A
+// Sessions that is also one lets a take release the hold of its own earlier name once that name's
+// keeper is gone.
+type Successors interface {
+	Succeeds(later, earlier paths.SessionName, seat Seat) (bool, error)
+}
+
 // Seat is one pool seat: its team and its handle (n2c-D1).
 type Seat struct {
 	Team paths.TeamID

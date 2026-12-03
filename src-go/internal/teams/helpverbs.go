@@ -44,6 +44,7 @@ func (a *App) seatRoutes() []route {
 		{seatadd.Verb, func(ctx context.Context, rest []string) term.ExitCode { return a.SeatAdd.Run(ctx, rest) }},
 		{seatadd.RenewVerb, func(ctx context.Context, rest []string) term.ExitCode { return a.SeatRenew.Run(ctx, rest) }},
 		{seatmodel.Verb, func(_ context.Context, rest []string) term.ExitCode { return a.SeatModel.Run(rest) }},
+		{verbSeatRecent, func(ctx context.Context, rest []string) term.ExitCode { return a.SeatRecent.Run(ctx, rest) }},
 	}
 }
 

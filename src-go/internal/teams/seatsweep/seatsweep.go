@@ -69,6 +69,9 @@ type Cmd struct {
 	Status func(paths.TeamID) (status.Record, bool, error)
 	// Who is the caller, as `seats abandon` records it: a user name, or a uid.
 	Who func() (string, error)
+	// Stranded is the judge of a seat whose session's record is there but can never come back
+	// to it (Judge), over the seat store.
+	Stranded func(paths.Store) sweep.Stranded
 }
 
 // errUsage is a call the units never make: said, exit 64.
@@ -188,7 +191,7 @@ func (c *Cmd) checkout(ctx context.Context, home string, store paths.Store, name
 	if err != nil {
 		return 0, err
 	}
-	results, err := sweep.Sweep(ctx, s, cfg.Sessions, Desired{Store: store})
+	results, err := sweep.Sweep(ctx, s, cfg.Sessions, Desired{Store: store}, c.Stranded(store))
 	err = errors.Join(err, s.Close())
 	failed := 0
 	for _, r := range results {
@@ -197,6 +200,8 @@ func (c *Cmd) checkout(ctx context.Context, home string, store paths.Store, name
 		case r.Err != nil:
 			failed++
 			line = c.say(fmt.Errorf("seat %s of team %s: %w", r.Seat.Name, r.Seat.Team, r.Err))
+		case r.Action != sweep.Kept && r.Why != "":
+			line = c.print(fmt.Sprintf("%s seat %s of team %s (session %s): %s\n", r.Action, r.Seat.Name, r.Seat.Team, r.Session, r.Why))
 		case r.Action != sweep.Kept:
 			line = c.print(fmt.Sprintf("%s seat %s of team %s (session %s)\n", r.Action, r.Seat.Name, r.Seat.Team, r.Session))
 		}

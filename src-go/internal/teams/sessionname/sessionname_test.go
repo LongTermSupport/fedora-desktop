@@ -65,6 +65,35 @@ func TestATooLongNameKeepsTheProjectNameAndSaysSo(t *testing.T) {
 	}
 }
 
+// N8 (Plan 00266 Task B.5): a session name predates N1 when its list names seats and the name
+// is none N1 gives them: not `<launcher>-<team>-...` for the list's first team, and not the
+// project name a list too long for N1 keeps (N4). A list N1 does not name by its seats (none, a
+// team alone, one the check refuses) keeps the project name now as before, so it never predates.
+func TestANameBeforeTheSeatNamingIsTold(t *testing.T) {
+	long := strings.Repeat("p", 110)
+	for _, tc := range []struct {
+		launcher, name, seats string
+		want                  bool
+	}{
+		{"cc", "cc-proj", "1@alpha", true},
+		{"cc", "cc-proj-2", "1@alpha", true},
+		{"ccy", "ccy-proj", "1@alpha,3@beta", true},
+		{"cc", "cc-alpha-proj-1", "1@alpha", false},
+		{"cc", "cc-alpha-proj-1-2", "1@alpha", false},
+		{"ccy", "ccy-alpha-proj-coordinator", "1@alpha", false},
+		{"ccy", "ccy-alpha-proj-1_beta-proj-3", "1@alpha, 3@beta", false},
+		{"cc", "cc-proj", "alpha", false},
+		{"cc", "cc-proj-2", "", false},
+		{"cc", "cc-proj", "1@alpha,beta", false},
+		{"ccy", "ccy-" + long, "1@alpha", false},
+		{"ccy", "ccy-" + long + "-2", "1@alpha", false},
+	} {
+		if got := Predates(tc.launcher, tc.name, tc.seats); got != tc.want {
+			t.Errorf("%s %q in %q: %v, want %v", tc.launcher, tc.name, tc.seats, got, tc.want)
+		}
+	}
+}
+
 func TestWrongLauncherOrProjectIsRefused(t *testing.T) {
 	for _, tc := range []struct{ launcher, project string }{
 		{"podman", "proj"}, {"", "proj"}, {"ccy", ""}, {"ccy", "a.b"}, {"ccy", "-x"},

@@ -315,12 +315,18 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 	if slices.Contains(exit.Received, os.Signal(syscall.SIGHUP)) || slices.Contains(exit.Received, os.Signal(syscall.SIGTERM)) {
 		status = ""
 	}
+	// The seats' records are host cc ones, run in cc's working directory, carried before the end
+	// forgets the session (issues 444, 448). The exit is claude's own status; a failed sync or end
+	// is said, and fails a clean claude.
 	synced := v.syncHostSeats(l.checkout, name)
-	if err := errors.Join(synced, v.ccEnd(ctx, state, key, name, status)); err != nil {
-		return 0, err
-	}
+	ended := errors.Join(synced, v.ccEnd(ctx, state, key, name, status))
 	if exit.Code == 0 {
-		return term.ExitOK, nil
+		return term.ExitOK, ended
+	}
+	if ended != nil {
+		if _, err := fmt.Fprintf(v.Stderr, "ccy-teams: cc-run: %v.\n", ended); err != nil {
+			return 0, errors.Join(ended, err)
+		}
 	}
 	return term.FromChild(exit.Code), nil
 }
@@ -379,7 +385,8 @@ func (v *Verbs) syncHostSeats(checkout string, session paths.SessionName) error 
 	case got.Nothing != "":
 		return v.note(fmt.Sprintf("ccy-teams: the seats' conversation records of session %s are left as they were: %s.", session, got.Nothing))
 	}
-	return v.note(fmt.Sprintf("ccy-teams: the host seats %s last ran conversation %s.", got.List, got.ID))
+	return v.note(fmt.Sprintf("ccy-teams: the host seats %s last ran conversation %s, which they resume on their next launch: %s",
+		got.List, got.ID, membership.Launch(membership.KindCC, got.List)))
 }
 
 // modelEnv is the host session's environment: ANTHROPIC_MODEL for the seats' model (register

@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/client"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatdecl"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -38,6 +39,26 @@ func (r RegistrySessions) Restorable(n paths.SessionName) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// Succeeds is whether later is earlier renamed, by their two records (seat.Successors,
+// seatdecl.Renamed); a session with no record is no rename.
+func (r RegistrySessions) Succeeds(later, earlier paths.SessionName, s seat.Seat) (bool, error) {
+	store, err := r.Open()
+	if err != nil {
+		return false, fmt.Errorf("open the session registry: %w", err)
+	}
+	var recs [2]registry.Record
+	for i, n := range []paths.SessionName{later, earlier} {
+		recs[i], err = store.Get(n.String())
+		switch {
+		case errors.Is(err, registry.ErrNoRecord):
+			return false, nil
+		case err != nil:
+			return false, err
+		}
+	}
+	return seatdecl.SeatRenamed(recs[0], recs[1], s)
 }
 
 // Announcer is the seat store's notice poster (seat.Announcer): area B's

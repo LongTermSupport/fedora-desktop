@@ -38,6 +38,9 @@
 //     adds ` yes` to the line, for the launcher to keep the mark. Two such records are neither
 //     taken, and stderr names them; an unreadable record is named on stderr and never taken; a
 //     registry that cannot be read is exit 1. The re-attach offer handles running sessions.
+//   - N8. A name predates N1 (Predates) when its list names seats and the name is none N1 or N4
+//     gives them; the seat store takes such a session's hold as the earlier name of a later
+//     session in the same seats (Plan 00266 Task B.5), and no other.
 package sessionname
 
 import (
@@ -184,6 +187,34 @@ func Free(base string, taken []tmuxccy.Session) string {
 		candidate = base + "-" + strconv.Itoa(n)
 	}
 	return candidate
+}
+
+// Predates is N8 (Plan 00266 Task B.5): whether name, a session of launcher in seats, was named
+// before N1 named sessions by their seats (ccy 3.124.55), so a later session in the same seats is
+// it renamed rather than a second copy. Only a list N1 names by its seats can tell: the name must
+// not begin `<launcher>-<team>-` for the list's first team (N1, by seat or role, with any N5
+// suffix), nor be the project name N4 keeps for a list too long to name (the project read back
+// from the name, with or without an N5 suffix). A list N1 does not name by its seats keeps the
+// project name now as before, so its name never predates. N4 is judged with the seats' numbers,
+// not their roles, which no record holds.
+func Predates(launcher, name, seats string) bool {
+	parsed, ok := parseSeats(seats)
+	if !ok || strings.HasPrefix(name, launcher+"-"+parsed[0].Team+"-") {
+		return false
+	}
+	project := strings.TrimPrefix(name, launcher+"-")
+	candidates := []string{project}
+	if i := strings.LastIndex(project, "-"); i > 0 {
+		if _, err := strconv.Atoi(project[i+1:]); err == nil {
+			candidates = append(candidates, project[:i])
+		}
+	}
+	for _, p := range candidates {
+		if _, note, err := Name(launcher, p, seats); err == nil && note != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // Server lists the sessions on ccy's tmux server.

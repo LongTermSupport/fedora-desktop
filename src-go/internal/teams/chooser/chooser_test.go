@@ -113,8 +113,12 @@ func newRig(t *testing.T, entries string) *rig {
 			return fn(ctx)
 		})
 	r.c.Payload = r.payload
+	r.c.BootMS = func() (int64, error) { return rigBootMS, nil }
 	return r
 }
+
+// rigBootMS is when the rig's boot began: the Unix epoch, before every hold time a test writes.
+const rigBootMS = int64(0)
 
 func (r *rig) run(args ...string) term.ExitCode {
 	return r.c.Run(context.Background(), args)

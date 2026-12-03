@@ -561,7 +561,12 @@ restore wrote (`~/.local/state/ccy/last-restore`) and prints one line per sessio
 `STARTING`, `SETTING-GOING`, `NOT-SET-GOING <reason>`, `WAITING-AT-PROMPT <prompt>`,
 `DEAD <reason>` or `NOT-STARTED <reason>` (a record the restore could not start:
 `no-conversation`, `directory-gone`, `record-unreadable`, `arguments-unworkable`,
-`launcher-unknown`, `arguments-refused`, `start-failed`). A restore starts each session by the
+`launcher-unknown`, `arguments-refused`, `checkout-refused` (its directory is a symbolic link,
+the home directory or above it, or in no git work tree), `token-not-a-name` (its `--token` is not
+a token's name in the pool), `seat-not-declared` (a teamchat seat of its `--teams` this checkout's
+pool does not have, or seats that could not be judged now, the error said), `seat-wrong-kind` (a seat of the other launcher's kind: podman for ccy, host
+for cc), `claude-config-unapproved` (a host cc record whose checkout's
+CLAUDE.md files, hook settings or MCP list nobody approved), `start-failed`). A restore starts each session by the
 installed launcher of its prefix (ccy or cc), never the path its record holds; any other prefix
 is `launcher-unknown`. It replays only the words a launch records: a cc session's own `--bus`
 and `--teams`, and claude's `--model` and `--verbose` (any other word would reach claude on
@@ -1345,6 +1350,11 @@ are not given the limits.
 
 **Running sessions** keep the cgroup and limits they started with until relaunched; `podman update` cannot move a running container into the slice.
 
+The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is
+tested against it). The rules that hold every ccy run to the whole set:
+[ccy-container-default-pids-limit](../CLAUDE/QA.md#ccy-container-default-pids-limit) (bash) and
+[project_container_pids_limit](../CLAUDE/GoProjectRules.md#project_container_pids_limit) (Go).
+
 **Team seats resume their conversation.** A plain `ccy --teams <team>` finds this checkout's
 seat by itself and resumes the conversation it recorded (`.claude/ccy/seat-conversations/`,
 written by the launch and at the session's end; `ccy-teams seats conversation <team>` prints
@@ -1360,12 +1370,17 @@ seats too, as host ones whose transcript is in the host's Claude home, so the se
 and `ccy-sessions restore` show when a host seat last ran and its first prompt. A plain
 `cc --teams <team>` resumes that conversation, run in the same directory, by itself, and says so;
 `cc --teams <team> --fresh` starts a new one, and a record it cannot resume is refused, naming
-`cc --teams <team> --resume <id>` and `--fresh` (issue 444).
+`cc --teams <team> --resume <id>` and `--fresh` (issue 444). `seats conversation` answers for a
+host `cc` seat too, by the launcher its record names; with no seat record (a session killed
+before its end wrote one) it asks the session records under both launchers, takes the one that
+names a conversation, refuses when both do, and gives the ways on for each launcher it could not
+tell apart.
 
-The setting lives in `lib/container-limits.bash` (the Go copy, `src-go/internal/ccylimits`, is
-tested against it). The rules that hold every ccy run to the whole set:
-[ccy-container-default-pids-limit](../CLAUDE/QA.md#ccy-container-default-pids-limit) (bash) and
-[project_container_pids_limit](../CLAUDE/GoProjectRules.md#project_container_pids_limit) (Go).
+`ccy-teams seats recent`, run in a checkout, lists its seats of both kinds that last ran there,
+newest first, in words, and resumes the one you pick with its own launcher (`ccy` or `cc`) and
+its recorded conversation. A seat a session holds is not started again: it shows its re-attach,
+or its restore when the session is not running. It is the way back to a host `cc` seat after a
+reboot, which `ccy-sessions restore` does not start.
 
 To see a session's use against its limits, from the host:
 
@@ -2186,6 +2201,21 @@ not write them, and its own save records them again. A file saved by a ccy older
 3.124.107 has no record: launch the checkout once at a terminal, or approve it, before
 the next unattended launch. `ccy --disconnect` blanks a saved network only in a file ccy
 wrote; a file it did not write that names the network is removed instead.
+
+**Host `cc`: the files host claude loads.** Host `cc` starts claude on the host, which runs
+the hooks of the checkout's `.claude/settings.json` and `.claude/settings.local.json`, starts
+the MCP servers of its `.mcp.json` and reads its `CLAUDE.md`, `CLAUDE.local.md` and
+`.claude/CLAUDE.md` (with the files they import, `@path`). Any checkout may be mounted in a
+ccy container, which can write all of them, so claude starts only when they are the content a
+person approved, in every checkout. Otherwise `cc` (attended, a `--teams` seat or a restore
+alike) refuses before claude starts, prints what changed since the last approval (every line,
+the first time), and names `ccy-teams approve claude-config <checkout>`, which shows the same
+change and asks `[y/N]` at a terminal. A checkout with none of these files starts as before.
+Claude itself writes `.claude/settings.local.json` when you allow a permission for the
+project, so that is a change to approve before the next `cc` too. Not covered yet (open for
+the owner in Plan 00266): the programs a hook runs when they live in the checkout (such as
+`.claude/hooks/`), `.claude/rules/`, `agents/`, `commands/` and `skills/`, CLAUDE.md files in
+subdirectories, and a settings file changed while claude runs.
 
 ### Per launch: `CCY_EXTRA_MOUNTS`
 

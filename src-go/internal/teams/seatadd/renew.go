@@ -168,8 +168,9 @@ func (a *Adder) chooseRenew(ctx context.Context, team, kind string, seats []seat
 		now = a.NowMS()
 	}
 	spec := ui.PickSpec{Title: flow.TeamsCrumb}
+	// Only free seats are rows, and a free seat's row never reads the boot time (S10, S11).
 	for _, s := range free {
-		spec.Rows, spec.Tags = append(spec.Rows, seatchoice.Row(s, team, now)), append(spec.Tags, s.Handle)
+		spec.Rows, spec.Tags = append(spec.Rows, seatchoice.Row(s, team, now, 0)), append(spec.Tags, s.Handle)
 	}
 	if len(free) > 1 {
 		spec.Rows = append(spec.Rows, "Every free seat of "+team+" ("+strconv.Itoa(len(free))+")")

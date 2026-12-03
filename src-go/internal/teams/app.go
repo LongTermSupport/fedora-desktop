@@ -36,6 +36,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/boottime"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
@@ -47,6 +48,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/sweep"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/choose"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/chooser"
@@ -139,6 +141,8 @@ type App struct {
 	SeatRenew *seatadd.RenewCmd
 	// SeatModel is `ccy-teams seats model`, the model a team's seats, or one seat, start on.
 	SeatModel *seatmodel.Cmd
+	// SeatRecent is `ccy-teams seats recent`, the seats that last ran here, one resumed by its launcher.
+	SeatRecent *SeatRecent
 	// SeatResume is `ccy-teams internal seat-resume`, the conversation a seated launch runs.
 	SeatResume *SeatResume
 	// Interrupted makes the run's context: Ctrl-C cancels it instead of ending the process,
@@ -265,11 +269,41 @@ func Wire(h *host.Host) *App {
 		SeatAdd: &seatadd.Cmd{
 			Stdout: h.Payload, Stderr: h.Stderr, Getwd: os.Getwd, Adder: adder,
 		},
-		SeatRenew: &seatadd.RenewCmd{Stderr: h.Stderr, Getwd: os.Getwd, Adder: adder},
-		SeatModel: newSeatModel(h),
+		SeatRenew:  &seatadd.RenewCmd{Stderr: h.Stderr, Getwd: os.Getwd, Adder: adder},
+		SeatModel:  newSeatModel(h),
+		SeatRecent: newSeatRecent(h, kit, sys),
 		Interrupted: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return signal.NotifyContext(ctx, os.Interrupt)
 		},
+	}
+}
+
+// newSeatRecent is `ccy-teams seats recent` over h: the working directory's checkout and pool,
+// what each seat last ran (conversation.SeatRan, as the chooser reads it), the picker, and the
+// installed launcher (registry.LauncherOf) exec'd with the terminal's mode put back (host.Exec).
+func newSeatRecent(h *host.Host, kit *flow.Kit, sys *system.Cmd) *SeatRecent {
+	return &SeatRecent{
+		Stdout: h.Payload, Stderr: h.Stderr, Home: h.Home,
+		Checkout: func(ctx context.Context) (string, error) {
+			here, err := h.Checkouts.Find(ctx, "")
+			if err != nil {
+				return "", err
+			}
+			if here.Top == "" {
+				return "", errors.New("the working directory is in no checkout: run it from the checkout whose seats it lists")
+			}
+			return here.Top, nil
+		},
+		Teams: sys.PoolTeams, Pool: sys.PoolState,
+		LastRan: func(checkout, team, seat string) (conversation.Ran, error) {
+			return conversation.SeatRan(checkout, membership.Seat{Team: team, Seat: seat}, conversation.Here(h.Getenv))
+		},
+		NowMS:       nowMS,
+		BootMS:      func() (int64, error) { return boottime.ReadMS(boottime.Kernel) },
+		Interactive: func() bool { return h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) },
+		Choose:      kit.Choose,
+		Launcher:    func(prefix string) (string, error) { return registry.LauncherOf(h.Getenv, prefix) },
+		Exec:        h.Exec,
 	}
 }
 
@@ -623,8 +657,9 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 			return in.Lines(ctx, teams)
 		},
 		Membership: membershipInit.Prepare, Status: system.StatusUnder(h.TeamchatRoot), Life: teamLife(h), Exec: h.Echo.Execer(h.Execer),
-		NowMS: nowMS,
-		Parts: storeParts(h),
+		NowMS:  nowMS,
+		BootMS: func() (int64, error) { return boottime.ReadMS(boottime.Kernel) },
+		Parts:  storeParts(h),
 		Taker: func(cfg seat.Config) teamchatlaunch.Taker {
 			return teamchatlaunch.StoreTaker{Open: func() (*seat.Store, error) { return seat.Open(cfg) }}
 		},
@@ -642,14 +677,14 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 			}
 			return store.RemoveSession(session)
 		},
-		SyncSeats: func(checkout, session string) (conversation.Synced, error) {
-			return conversation.SyncSession(checkout, session, conversation.Here(h.Getenv), nowMS())
+		SyncSeats: func(launcher, checkout, session string) (conversation.Synced, error) {
+			return conversation.SyncSession(launcher, checkout, session, conversation.Here(h.Getenv), nowMS())
 		},
 		SyncHostSeats: func(checkout, dir, session string) (conversation.Synced, error) {
-			return conversation.SyncHostSession(checkout, dir, session, conversation.Here(h.Getenv), nowMS())
+			return conversation.SyncSessionIn(membership.KindCC, checkout, dir, session, conversation.Here(h.Getenv), nowMS())
 		},
 		HostSeats: func(checkout, dir, list string) (conversation.Seated, error) {
-			return conversation.ForHostSeats(checkout, dir, list, conversation.Here(h.Getenv))
+			return conversation.ForSeatsRecordedIn(membership.KindCC, checkout, dir, list, conversation.Here(h.Getenv))
 		},
 		CC: teamchatlaunch.HostCC, Foreground: execx.OS{},
 	}
@@ -672,6 +707,19 @@ func newSweep(h *host.Host) *seatsweep.Cmd {
 	return &seatsweep.Cmd{
 		Stdout: h.Payload, Stderr: h.Stderr, Getenv: h.Getenv, Parts: storeParts(h), Open: seatsweep.OpenStore,
 		Getwd: os.Getwd, Status: system.StatusUnder(h.TeamchatRoot), Who: seatsweep.CurrentUser,
+		Stranded: func(store paths.Store) sweep.Stranded {
+			return seatsweep.Judge{
+				Store: store, Boot: func() (int64, error) { return boottime.Read(boottime.Kernel) },
+				Record: func(n paths.SessionName) (registry.Record, error) {
+					reg, err := h.Registry()
+					if err != nil {
+						return registry.Record{}, fmt.Errorf("open the session registry: %w", err)
+					}
+					return reg.Get(n.String())
+				},
+				Refusal: seatsweep.RestoreRefusal(h.Getenv, system.StatusUnder(h.TeamchatRoot)),
+			}
+		},
 	}
 }
 

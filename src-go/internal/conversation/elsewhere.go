@@ -35,7 +35,7 @@ func recordedElsewhere(rec registry.Record, where Where) ([]elsewhere, error) {
 	if err != nil {
 		return nil, err
 	}
-	checkout, err := checkoutOf(rec)
+	checkout, err := CheckoutOf(rec)
 	if err != nil {
 		return nil, err
 	}

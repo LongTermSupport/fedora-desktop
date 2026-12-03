@@ -2457,6 +2457,10 @@ before the move to v2. Filled in as causes are found.
     doc's gate row) are gone; a handle in quotes is a finding too. The trees also cover
     teamchat's backup and restore engines, whose pending-operation refusals now name `team apply`,
     and a `--seat` given a number to type is a finding (the LXC add pipe now says `--seat next`).
+  - Merged with Plan 00266 Task B.4, which built the same record: one record (`"launcher":"cc"`
+    plus this entry's `dir`; a `"kind":"cc"` record is still read), one writer and one reader,
+    `ForSeatsIn`/`SyncSessionIn` in place of `ForHostSeats`/`SyncHostSession`. The reason is in
+    Plan 00266's journal `2026-12-03/084903Z-decision-8c6724.md`.
 
 ## R91: an update leaves a host cc seat unstartable, with no migration
 

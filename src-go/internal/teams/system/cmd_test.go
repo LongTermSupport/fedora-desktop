@@ -212,6 +212,9 @@ func TestCmdPoolStateNamesTheSessionHoldingEachSeat(t *testing.T) {
 	if byName["1 repo.1+site.podman"] != "ccy-repo" {
 		t.Errorf("seat 1 is held by ccy-repo: %+v", got)
 	}
+	if got[0].HeldSinceMS != 1 || got[0].Live {
+		t.Errorf("seat 1's hold time and keeper (Plan 00266 Task B.7): since %d live %v", got[0].HeldSinceMS, got[0].Live)
+	}
 	if held, ok := byName["2 repo.2+site.podman"]; !ok || held != "" {
 		t.Errorf("seat 2's session is over, so it is free: %+v", got)
 	}

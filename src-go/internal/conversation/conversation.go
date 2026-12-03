@@ -67,7 +67,7 @@ type Location struct {
 // live on: teamchat's in the seat store, agent-bus's (or a launch's with no list) in its
 // checkout. A list on both systems is system.One's refusal.
 func Locate(rec registry.Record, getenv func(string) string) (Location, error) {
-	checkout, err := checkoutOf(rec)
+	checkout, err := CheckoutOf(rec)
 	if err != nil {
 		return Location{}, err
 	}
@@ -280,9 +280,9 @@ func decodeV2(data []byte, _ string) (entry, error) {
 	return entry{id: r.SessionID, writtenMS: r.WrittenMS}, nil
 }
 
-// checkoutOf is the checkout the session's hook wrote under: ccy's is its folder (mounted as
+// CheckoutOf is the checkout the session's hook wrote under, and whose pool its seats are in: ccy's is its folder (mounted as
 // /workspace), cc's the git checkout around its folder (cc-teams.bash takes the top level).
-func checkoutOf(rec registry.Record) (string, error) {
+func CheckoutOf(rec registry.Record) (string, error) {
 	if rec.Prefix != membership.KindCC {
 		return rec.Dir, nil
 	}

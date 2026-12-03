@@ -57,6 +57,9 @@ For an execx.Cmd built outside internal/execx (a composite literal, or an assign
   it. A Name chosen at run time needs a row in the dynamicNames table of the rules package,
   with its reason.
 - The program is judged by its base name: /usr/bin/gum and ./bin/tmux are gum and tmux.
+- A bare ccy or cc (aliasOnly) is a finding: both are shell aliases of the installed launchers,
+  so PATH finds no ccy and finds the C compiler for cc. Run the installed launcher's path
+  (registry.LauncherOf).
 - A wrapper is seen through: env [-u X] [VAR=val] prog, sudo [-flags] prog, timeout [-s S] D
   prog, nice [-n N] prog, setsid prog, nohup prog and systemd-run [opts] -- prog are judged by
   prog. The wrapper's argv must be a literal (or append/slices.Concat of literals) that shows
@@ -256,7 +259,7 @@ func checkRunnerCall(pass *analysis.Pass, call *ast.CallExpr, ex excuse) {
 			reportDynamicProgram(pass, first, ex.dynamic)
 			return
 		}
-		walkProgram(pass, first, path.Base(elems[0].text), elems[1:], complete, ex)
+		walkProgram(pass, first, elems[0].text, elems[1:], complete, ex)
 		return
 	}
 	name, ok := programName(pass, first, ex.dynamic)
@@ -293,7 +296,7 @@ func reportDynamicProgram(pass *analysis.Pass, at ast.Expr, dynamicOK bool) {
 	}
 }
 
-// programName is the base name of the constant program an expression names; false (after the
+// programName is the constant program an expression names, as written; false (after the
 // finding, unless excused) when it is not a constant.
 func programName(pass *analysis.Pass, nameExpr ast.Expr, dynamicOK bool) (string, bool) {
 	tv, ok := pass.TypesInfo.Types[nameExpr]
@@ -301,7 +304,7 @@ func programName(pass *analysis.Pass, nameExpr ast.Expr, dynamicOK bool) (string
 		reportDynamicProgram(pass, nameExpr, dynamicOK)
 		return "", false
 	}
-	return path.Base(constant.StringVal(tv.Value)), true
+	return constant.StringVal(tv.Value), true
 }
 
 // checkProgram judges the program a Cmd runs: Name, and through a wrapper the program after it.
@@ -323,8 +326,15 @@ func checkProgram(pass *analysis.Pass, nameExpr, argsExpr ast.Expr, argsShown bo
 // whether args is every argument the call passes; ex is what the enclosing function's rows
 // excuse: a shell string (shellStrings), and a run-time program inside an inner wrapper
 // (dynamicNames), which is not judged against the owner table, as a dynamic Name is not.
-func walkProgram(pass *analysis.Pass, nameExpr ast.Expr, name string, args []argElem, complete bool, ex excuse) {
+// program is as written: a bare name is looked up on PATH, a path is judged by its base name.
+func walkProgram(pass *analysis.Pass, nameExpr ast.Expr, program string, args []argElem, complete bool, ex excuse) {
 	for {
+		if aliasOnly[program] {
+			pass.Reportf(nameExpr.Pos(), "%q is a shell alias, not a program on PATH (no %s is found there, or another program of that name): "+
+				"run the installed launcher by its path, as registry.Launcher's table names it", program, program)
+			return
+		}
+		name := path.Base(program)
 		if !judgeProgram(pass, nameExpr, name, args, ex.shell) {
 			return
 		}
@@ -344,10 +354,15 @@ func walkProgram(pass *analysis.Pass, nameExpr ast.Expr, name string, args []arg
 			pass.Reportf(nameExpr.Pos(), "cannot see which program %q runs: %s; spell the arguments as a literal that names the program", name, why)
 			return
 		}
-		name = path.Base(args[at].text)
+		program = args[at].text
 		args = args[at+1:]
 	}
 }
+
+// aliasOnly are the launchers a person types that exist only as shell aliases of the installed
+// launchers (play-claude-yolo.yml): run by bare name, a lookup on PATH finds no ccy, and finds the
+// C compiler for cc.
+var aliasOnly = map[string]bool{"ccy": true, "cc": true}
 
 // judgeProgram reports a program this package may not run, and says whether the walk through
 // wrappers should go on: it does not once the owner is reached (the owner decides its own

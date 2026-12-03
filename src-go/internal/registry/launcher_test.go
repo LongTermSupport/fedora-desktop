@@ -46,3 +46,15 @@ func TestLauncherDirectoryOverride(t *testing.T) {
 		t.Fatalf("a relative %s: err = %v; want a refusal naming it", LauncherDirEnv, err)
 	}
 }
+
+// LauncherOf is the same table by prefix alone, for a command that starts a seat it chose itself.
+func TestLauncherOfIsTheSameTable(t *testing.T) {
+	none := func(string) string { return "" }
+	for _, prefix := range []string{"ccy", "cc", "opencode"} {
+		of, errOf := LauncherOf(none, prefix)
+		rec, errRec := Launcher(none, Record{Prefix: prefix})
+		if of != rec || (errOf == nil) != (errRec == nil) {
+			t.Errorf("LauncherOf(%s) = %q, %v; Launcher = %q, %v", prefix, of, errOf, rec, errRec)
+		}
+	}
+}

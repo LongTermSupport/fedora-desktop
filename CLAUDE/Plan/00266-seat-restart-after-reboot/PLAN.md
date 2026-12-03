@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.6 and three security reviews' fixes are built and await review 4 and the host deploy, and A.7 (#445, decided 1 Dec) is next; Phase B is cleared to build, and Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.540, container 2.84.540, merged with F44 673a26fdb; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8 and one under B.4 (issue 444); Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -68,14 +68,30 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   command; a value flag before `--` is refused on replay. **Built:** `tmuxccy.commandWord`,
   `project_tmux_command_word` and `tmux-command-word-unescaped` (ccy 3.124.129;
   [PHASE-A-BUILT.md](PHASE-A-BUILT.md#security-review-findings-2-and-12)).
-- [ ] ⬜ **Task A.7** (#445, the owner's decision of 1 Dec: pin, #445's option 2; journal 2026-12-01): host `cc` starts as
+- [x] ✅ **Task A.7** (#445, the owner's decision of 1 Dec: pin, #445's option 2; journal 2026-12-01): host `cc` starts as
   normal unless the checkout's hook settings (`.claude/settings.json` and
   `.claude/settings.local.json`, which cc loads the same way, so #445's list widens to it), its MCP list (`.mcp.json`) or its `CLAUDE.md` files changed
   since last approved; then it refuses, shows the diff, and names the one host command that
   approves it. Unconditional: every checkout may be mounted in a ccy container (the owner:
   "any repo can be run from cc or ccy"), so nothing tries to detect a mount. Built on the
   checkoutpin store and approval screens. Git a person runs in a checkout stays #445's open
-  half.
+  half. **Built:** `checkoutpin.CheckClaudeConfig` (A1-A5: the six files and their `@` imports,
+  the approved content kept beside the digest for the diff), cc-claude's C8 (both cc launch
+  paths, so attended, `--teams` and restore), `ccy-teams approve claude-config`, rule
+  `project_claude_start_unpinned` ([GoProjectRules.md](../../GoProjectRules.md#project_claude_start_unpinned));
+  takes effect with the queued `play-claude-yolo.yml` run. Its review's fixes (B1, B2, S1-S3)
+  are in; reports in [subagent-reports/](subagent-reports/261203-review-a7-correctness.md).
+- [ ] ⬜ **Owner question (A.7's residuals, same class, outside the decision's list):** the hook
+  programs a setting names when they live in the checkout (every hook of this repository runs
+  `.claude/hooks/<event>` and the hooks daemon's code in the checkout, so the pin does not yet
+  stop a container's hook change here); `.claude/rules/`, `.claude/agents|commands|skills/` and
+  CLAUDE.md files in subdirectories, which claude loads later; the pingbus and teamchat status
+  lines, which re-read the project's `statusLine` command at every draw and run it; claude's own
+  re-reading of a settings file changed while it runs (and the check-to-load race, which no pin
+  closes); imports of a CLAUDE.md above the checkout, and an absolute import naming the checkout
+  through a link, which are not followed; `wsi-claude-process`, which starts `claude -p` from
+  bash on the host; and whether a `cc --teams` seat's restore should refuse until approved (it
+  does now).
 - [x] ✅ **Review 5, owner question 1** (#471; the owner chose 1a): `project_git_unhardened`
   tells `rev-parse --git-dir` (a query) from git's own `--git-dir` (a repository choice), with
   red and green fixtures, and the prompt's git answers `--git-dir` and `--git-common-dir` from
@@ -122,10 +138,19 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
 
 ### Phase B: host cc seats and field validation
 
-- [ ] ⬜ **Task B.1**: Resume by seat record for cc seats (`bySeats` is ccy-only today).
-- [ ] ⬜ **Task B.2**: In `judgeRestore`, validate the checkout (a real git work tree, not a
+- [x] ✅ **Task B.1**: Resume by seat record for cc seats. **Built** (ccy 3.124.422): a seat
+  record names its launcher (`"launcher":"cc"`, absent for ccy), `bySeats` takes a cc record
+  and resumes only a cc seat record's conversation (`CaseOtherLauncher` names the other launcher's
+  command), rule `project_transcript_launcher`.
+- [x] ✅ **Task B.2**: In `judgeRestore`, validate the checkout (a real git work tree, not a
   link, not at or above `$HOME`), the token (a pool name, never a path) and the seats
   (declared for this machine, of the record's kind).
+  - [x] ✅ Checkout and token built (ccy 3.124.424): `planRestore` asks `recordRefusal` first,
+    so restore, `--check` and `declare` refuse `checkout-refused` and `token-not-a-name`.
+  - [x] ✅ Seats built (ccy 3.124.428): each `--teams` seat of a teamchat record must be one of
+    its checkout's pool seats of the record's kind (`seatsRefusal`: `seat-not-declared`,
+    `seat-wrong-kind`); a team named alone needs a pool seat of that kind. An agent-bus team is
+    not judged (v1 has no pool).
 - [x] ✅ **Task B.3** (issue #431): a restore never starts a record fresh while its checkout
   records a conversation under another session name that no registry record owns (a rename
   leaves one); `conversation.StartPlan` refuses and names the repair. Rule
@@ -135,21 +160,116 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
 Issue #448 and the owner's directives with it (1 Dec, relayed by the coordinator) add B.4-B.8.
 Each defect goes by Defence Before Fix.
 
-- [ ] ⬜ **Task B.4** (#448 defect 1): a host `cc --teams` seat's record restores.
+- [x] ✅ **Task B.4** (#448 defect 1): a host `cc --teams` seat's record restores.
   `transcript.Dir` already finds a cc transcript under `~/.claude/projects/`; the gap is the
   seat-record path, which hardcodes `KindCcy` (`seatrecord.go` near lines 411 and 435) and the
   `.claude/ccy/seat-conversations` store. A record that cannot restore stops holding its seat,
   so the per-minute sweep frees it after a reboot. With B.1.
-- [ ] ⬜ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
+
+  - [x] ✅ First half built (ccy 3.124.422): host cc's end (`cc-run`, every status, a reboot's
+    SIGTERM included) writes its seats' records as cc's; `SeatRan`, `TranscriptOf` and
+    `seats conversation --set` read the launcher. A cc record whose checkout's claude
+    configuration is unapproved (A.7) is refused by restore and `--check` as
+    `claude-config-unapproved`, naming `ccy-teams approve claude-config <checkout>`.
+  - [x] ✅ Second half built (ccy 3.124.423): `ccy-teams seats sweep` releases, with its notice
+    and the reason on its line, a seat whose hold predates this boot, whose session's keeper is
+    not running (a lock the probe will not open keeps it), and whose record
+    `conversation.StartPlan` refuses (`seatsweep.Judge`, the `sweep.Stranded` seam). A cc record
+    refused only for unapproved claude configuration keeps its seat: approving it restores the
+    session. The boot time has one reader, `internal/boottime`.
+  - [x] ✅ Review findings of f08302e80..9013eee28 fixed (ccy 3.124.427): the sweep asks the
+    checkout and token refusals restore asks (`registry.CheckoutRefusal`,
+    `registry.TokenNameRefusal`); a marked record whose seats ran the other launcher is refused;
+    `seats conversation` answers for and repairs a cc seat (rule `project_transcript_launcher`,
+    second shape); `cc-run` exits with claude's status and says a failed sync.
+  - [x] ✅ Review of dc38de486..f40849da3 (reports `261203-correctness-review-phase-b-4.md`,
+    `261203-qa-review-phase-b-4.md`), fixed in ccy 3.124.429: `seats conversation` with no seat
+    record asks both launchers (`conversation.ForSeats`); the seat check's untested paths have a
+    test; docs name the unjudged case of `seat-not-declared` and cc-run's exit status.
+  - [x] ✅ From that review: the seat sweep asks the restore's own seat check, now one package
+    both call (`internal/teams/seatdecl`), so it frees the seat of a record a restore refuses as
+    `seat-not-declared` or `seat-wrong-kind`, and keeps it when the seats cannot be judged; a
+    pool seat name that is no seat handle is an error, no longer skipped.
+  - [ ] ⬜ `transcript.For` reads any stat error as "not there", so `RepairLauncher` can take an
+    unreadable transcript for an absent one. Class "a stat's error dropped and taken for
+    absence": rule `project_stat_error_dropped` is written (red on its fixture, green after) and
+    stays committed unregistered (49 findings across both modules). **Decided** (the
+    coordinator, option b): a separate worker sweeps all 49 findings, registers the rule and fixes
+    `transcript.For` after this branch lands; not this plan's work.
+  - [x] ✅ Merged with Plan 00265's issue 444 (F44 6bbab2fb8, ccy 3.124.518, container
+    2.84.518), which built the same record: one record (`"launcher":"cc"` plus the directory cc
+    ran in; a `"kind":"cc"` record is still read), one writer, one reader (`ForSeatsIn`).
+    Decisions in journal 2026-12-03 `084903Z-decision-8c6724.md` and `085205Z-decision-063f06.md`.
+    Review (`261203-f44-merge-correctness-review.md`, `261203-f44-merge-qa-review.md`) fixed: a
+    restore of a cc session run below its checkout's top reads its seats' records in the
+    checkout; a linked checkout finds a host transcript under its resolved path; the launcher
+    key's refusals tested; `seats conversation`'s usage names cc (ccy 3.124.519, container
+    unchanged: no image source changed).
+  - [ ] ⬜ Known, not built: `seats conversation` (query and `--set`) works at the checkout's
+    top only, so a cc seat that ran in a subdirectory cannot be queried or repaired there, and a
+    `--set` rewrites its directory to the top. Nothing in app.go's cc-run wiring
+    (`SyncSessionIn(KindCC, ...)`) is tested past the `Verbs` seam.
+  - [x] ✅ Coordinator's ruling (a): a plain host `cc --teams` whose seats have no record starts
+    a new conversation, as F44 did: its reader is `conversation.ForSeatsRecordedIn` (the seats'
+    records only); a restore keeps `ForSeatsIn`'s session-record fallback. Test
+    `TestAPlainHostLaunchWithNoSeatRecordStartsFresh`, red first (it was refused as no
+    transcript).
+  - [ ] ⬜ **Waits on the owner** (issue 444, on their list): whether a never-used host seat should
+    refuse instead of starting fresh. Not built until they answer.
+  - [x] ✅ Coordinator's ruling (b), accepted: ccy 3.124.515 to 3.124.517 (`DisallowUnknownFields`)
+    refuse a record carrying `"launcher"` as not a seat record. That fails closed (a refusal,
+    never a wrong conversation), and one deploy brings every reader to the same version.
+
+- [x] ✅ **Task B.5** (#448 defect 2): a hold by an earlier-named session for the same seat (a
   rename, as ccy 3.124.55's session-name change made) is recognised as that seat's, and released once proven dead, so
-  the renamed launch is not refused by its own predecessor.
-- [ ] ⬜ **Task B.6**: a seat-held refusal says in plain words which session holds the seat,
+  the renamed launch is not refused by its own predecessor. **Built** (ccy 3.124.493, container
+  2.84.492): a take whose seat is held by another session asks `seat.Successors` (the registry's
+  `RegistrySessions.Succeeds`, by `seatdecl.Renamed`: same launcher, same resolved checkout,
+  both records naming the seat); when it is the taker's earlier name and its keeper does not hold
+  the seat lock, the holding is released and the take goes on. Not a defect class of its own: the
+  seat store had no notion of a rename, so there is nothing a detector could look for.
+  Review fix (report `261203-correctness-review-phase-b-5.md`, finding 1): a rename needs the
+  earlier name to predate the seat naming (`sessionname.Predates`, N8), so two copies of one seat
+  (a restorable or starting session and a second launch) are never taken for a rename; tested
+  through the real registry and seat store (`TestATakeReleasesOnlyAHoldUnderAnEarlierName`).
+  Review fix (finding 4, ccy 3.124.503, container 2.84.503): a rename the session records cannot
+  tell is refused as held (`ErrHeld` with the cause), so the launchers still give the ways on.
+
+- [x] ✅ **Task B.6**: a seat-held refusal says in plain words which session holds the seat,
   how to reach it (the tmux session and its attach command), and to run from the checkout; not
-  only an exit code.
-- [ ] ⬜ **Task B.7**: a visible "starting up" seat state, so nobody starts a second copy of a
-  seat while one is starting.
-- [ ] ⬜ **Task B.8**: a recent-seats command that lists the seats last run here and resumes the
-  chosen one with its own launcher (ccy or cc) and its recorded conversation.
+  only an exit code. **Built**: the ways on of every seat refusal (`seatchoice.WaysOn`) name the
+  holding session, the tmux session it runs in with the attach a person types
+  (`tmuxccy.AttachLine`), and `cd <checkout>` before `ccy-sessions` and its restore.
+
+- [x] ✅ **Task B.7**: a visible "starting up" seat state, so nobody starts a second copy of a
+  seat while one is starting. **Built** (seatchoice S10): a held seat whose keeper is not running
+  yet and whose take is under `StartingWindowMS` (10 minutes) old reads "Starting up in session
+  X (it took the seat ...): wait for it, then re-attach it" in the chooser and every seat
+  refusal, whose way on says not to start another copy; `system.PoolState` carries the hold time
+  and whether the keeper runs. The take still refuses the second copy (ErrHeld).
+  Review fix (findings 2 and 3, seatchoice S11): a hold from before this boot, after now, older
+  than the window or of no known time is "Not running, held by session X: restore it", and its
+  way on is the restore alone, with no tmux attach; the chooser and the launch refusals read the
+  boot time (`boottime.ReadMS`).
+
+- [x] ✅ **Task B.8**: a recent-seats command that lists the seats last run here and resumes the
+  chosen one with its own launcher (ccy or cc) and its recorded conversation. **Built**:
+  `ccy-teams seats recent` (`teams.SeatRecent`) lists this checkout's pool seats of both kinds
+  that last ran here (`conversation.SeatRan`, as the chooser reads it), newest first, each as
+  `seatchoice.Row` with its launcher, in a picker under a heading; a free seat picked is exec'd as
+  `<launcher> --teams <seat>@<team>` in the checkout, whose plain launch resumes the recorded
+  conversation. A held seat is never started: picking it prints its ways on (re-attach, or the
+  restore of a session not running, S11) and exits 75. Nothing printed names a seat to type
+  (`project_seat_number_text`); with no terminal the list goes to stdout and nothing starts. The
+  restore's refusal of a host seat now names `ccy-teams seats recent` as its way on.
+  Review fix (reports `261203-correctness-review-phase-b-8.md`, `261203-qa-review-phase-b-8.md`):
+  the launcher is the installed one (`registry.LauncherOf`), since `ccy` and `cc` are shell
+  aliases; `project_seam_commands` now flags a bare `ccy` or `cc`. A seat is listed only for its
+  own launcher's record, and a host seat with nothing to resume gets the gone-transcript way on.
+
+  - [ ] ⬜ **Owner question** (from the QA review): the `transcript.For` stat-error sweep above was
+    deferred by the coordinator's decision; leaving a known instance is the owner's call under
+    Defence Before Fix. Raised with the coordinator.
 
 ### Phase C: LXC containers and member sessions
 

@@ -126,15 +126,16 @@ func (r *restoreRun) seat(ctx context.Context, reading registry.Reading, dir, te
 		return err
 	}
 	words := seatchoice.InWords(s, team)
-	if kind == seatchoice.KindHost {
-		if s.Role == "" {
-			words = "a host seat of " + team
-		}
-		r.notStartedSeat(words, dir, "the restore starts ccy seats only; run cc --teams "+team+" there")
+	if kind == seatchoice.KindHost && s.Role == "" {
+		words = "a host seat of " + team
+	}
+	// A seat with nothing to resume is not one `ccy-teams seats recent` lists, so this comes first.
+	if ran.MS == 0 {
+		r.notStartedSeat(words, dir, "its conversation's transcript is gone; run "+seatchoice.Launcher(kind)+" --teams "+team+" there to choose")
 		return nil
 	}
-	if ran.MS == 0 {
-		r.notStartedSeat(words, dir, "its conversation's transcript is gone; run ccy --teams "+team+" there to choose")
+	if kind == seatchoice.KindHost {
+		r.notStartedSeat(words, dir, "the restore starts ccy seats only; run ccy-teams seats recent there to resume it with cc")
 		return nil
 	}
 	resuming := "its conversation"

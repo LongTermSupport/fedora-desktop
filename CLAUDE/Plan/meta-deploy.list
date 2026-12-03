@@ -296,6 +296,21 @@ playbooks/imports/play-claude-code-consumer.yml
 # the teamchat member skill's line protocol, pings first, report duty and seat take-over pointer,
 # and `teamchat status` naming a bad bundle or a missing gh login; the play-teamchat.yml run queued
 # below copies the kit to the host and the LXC members.
+# Plan 00266 Task A.7 (issue #445, no image change): the same run rebuilds cc-claude and
+# ccy-teams, so host cc starts claude only when the checkout's hook settings, .mcp.json and
+# CLAUDE.md files are approved. After it, the first cc in each checkout that has them refuses
+# and names `ccy-teams approve claude-config <checkout>`, for the owner to run at a terminal.
+# Plan 00266 Tasks B.1, B.2 and B.4 (ccy 3.124.422-424, no image change), the same run: host cc
+# writes its seats' records as cc's at its end; ccy-sessions restore refuses a record whose
+# directory is no checkout (checkout-refused) or whose --token is a path (token-not-a-name); and
+# the per-minute seat sweep frees, saying why, a seat held since before this boot by a session
+# whose keeper is not running and whose record a restore would never start.
+# Plan 00266 Tasks B.3 and B.5-B.8 (ccy 3.124.503, container 2.84.503), the same run: it rebuilds
+# the image (its seat refusals name the holding session's tmux attach, or its restore when it is
+# not running), ccy-sessions and ccy-teams; a restore no longer starts fresh a record whose
+# checkout holds a conversation under a renamed session; a renamed seat's own earlier session no longer refuses
+# its launch, and `ccy-teams seats recent` lists the seats that last ran in a checkout and resumes
+# one with its own launcher (the way back to a host cc seat after a reboot).
 playbooks/imports/play-claude-yolo.yml
 
 # Plan 00265 R23 (issue #425): teamchat run --kind lxc --key now reads the key, so a v2 LXC

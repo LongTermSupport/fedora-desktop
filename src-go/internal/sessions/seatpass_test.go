@@ -10,7 +10,9 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatcheckouts"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
 )
 
 // seatWorld is a checkout with teamchat pool seats, listed in seat-checkouts.
@@ -75,7 +77,7 @@ func (w *seatWorld) seat(t *testing.T, handle string) {
 // ran records seat@team's conversation id here; with prompt, its transcript too.
 func (w *seatWorld) ran(t *testing.T, seat, id, prompt string) {
 	t.Helper()
-	if err := conversation.RecordSeats(w.checkout, seat, id, conversation.SourceExit, w.h.clock.UnixMilli()-2*60*60*1000); err != nil {
+	if err := conversation.RecordSeatsOf(membership.KindCcy, w.checkout, seat, id, conversation.SourceExit, w.h.clock.UnixMilli()-2*60*60*1000); err != nil {
 		t.Fatal(err)
 	}
 	if prompt == "" {
@@ -85,9 +87,29 @@ func (w *seatWorld) ran(t *testing.T, seat, id, prompt string) {
 	w.h.write(strings.TrimPrefix(filepath.Join(w.checkout, ".claude/ccy/projects/-workspace", id+".jsonl"), w.h.root+"/"), line)
 }
 
+// ranCC records host cc's run of seat@team here, with its transcript where cc keeps it.
+func (w *seatWorld) ranCC(t *testing.T, seat, id string) {
+	t.Helper()
+	if err := conversation.RecordSeatsOf(membership.KindCC, w.checkout, seat, id, conversation.SourceExit, w.h.clock.UnixMilli()-2*60*60*1000); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := transcript.Dir("cc", w.checkout, conversation.ClaudeHome(w.h.app.Getenv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"user","message":{"role":"user","content":"Review the docs"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 const (
 	seatConvA = "aaaaaaaa-0000-4000-8000-000000000000"
 	seatConvB = "bbbbbbbb-0000-4000-8000-000000000000"
+	seatConvC = "cccccccc-0000-4000-8000-000000000000"
 )
 
 // Plan 00265 R89 (design section 3): after the records, the restore starts each pool seat with
@@ -102,17 +124,22 @@ func TestRestoreStartsEverySeatNoRecordCovers(t *testing.T) {
 	w.seat(t, "repo.2+site.podman")
 	w.seat(t, "repo.3+site.podman")
 	w.seat(t, "repo.4+site.host")
+	w.seat(t, "repo.5+site.host")
 	w.roles["repo.1+site.podman"] = "coordinator"
 	w.roles["repo.2+site.podman"] = "worker"
+	w.roles["repo.5+site.host"] = "reviewer"
 	w.ran(t, "1@alpha", seatConvA, "Plan the release")
 	w.ran(t, "2@alpha", seatConvB, "")
 	w.ran(t, "4@alpha", seatConvB, "")
+	w.ranCC(t, "5@alpha", seatConvC)
 
 	exitCodeIs(t, h.run("restore", "--dry-run"), 0, h)
 	contains(t, "dry run", h.stdout(),
 		`would start the coordinator of alpha in `+w.checkout+`, resuming "Plan the release" (last ran 2 hours ago)`,
 		"would not start a worker of alpha in "+w.checkout+": its conversation's transcript is gone; run ccy --teams alpha there to choose",
-		"would not start a host seat of alpha in "+w.checkout+": the restore starts ccy seats only; run cc --teams alpha there")
+		// A host seat with nothing to resume is not one `seats recent` lists.
+		"would not start a host seat of alpha in "+w.checkout+": its conversation's transcript is gone; run cc --teams alpha there to choose",
+		"would not start a reviewer of alpha in "+w.checkout+": the restore starts ccy seats only; run ccy-teams seats recent there to resume it with cc")
 	lacks(t, "dry run", h.stdout()+h.stderr(), "1@alpha", "seat 1", "a seat of alpha in") // seat 3 never ran
 	if n := h.count("systemd-run"); n != 0 {
 		t.Fatalf("the dry run started %d sessions", n)

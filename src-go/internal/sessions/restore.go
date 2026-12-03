@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,14 +35,21 @@ const endOfOptions = "--"
 // The words a record that cannot be restored is reported by: the manifest's detail for a
 // not-started entry, and what `restore --check` prints after UNRESTORABLE.
 const (
-	whyDirectoryGone      = "directory-gone"
-	whyNoConversation     = "no-conversation"
-	whyNoComposeAnswer    = "no-compose-answer"
-	whyArgumentsUnknown   = "arguments-unworkable"
-	whyStartFailed        = "start-failed"
-	whyRecordUnreadable   = "record-unreadable"
-	whyLauncherUnknown    = "launcher-unknown"
-	whyArgumentsRefused   = "arguments-refused"
+	whyDirectoryGone    = "directory-gone"
+	whyNoConversation   = "no-conversation"
+	whyNoComposeAnswer  = "no-compose-answer"
+	whyArgumentsUnknown = "arguments-unworkable"
+	whyStartFailed      = "start-failed"
+	whyRecordUnreadable = "record-unreadable"
+	whyLauncherUnknown  = "launcher-unknown"
+	whyArgumentsRefused = "arguments-refused"
+	// whyClaudeConfigUnapproved is a host cc record whose checkout's claude configuration no
+	// person approved (claudeConfigRefusal).
+	whyClaudeConfigUnapproved = "claude-config-unapproved"
+	// whyCheckoutRefused and whyTokenNotAName are a record whose directory is not a checkout a
+	// session may start in, or whose --token is not a pool name (recordRefusal).
+	whyCheckoutRefused    = "checkout-refused"
+	whyTokenNotAName      = "token-not-a-name"
 	checkLineRestorable   = " RESTORABLE"
 	checkLineUnrestorable = " UNRESTORABLE "
 	// detailFresh is the manifest's detail for a session started fresh, not resumed.
@@ -166,6 +174,9 @@ func (a *App) planRestore(rec registry.Record, file string) restorePlan {
 		return restorePlan{why: whyDirectoryGone, sentence: "its directory no longer exists: " + rec.Dir +
 			keptAtAdvising(file, "; remove it if the project is gone")}
 	}
+	if refused := a.recordRefusal(rec, file); refused.why != "" {
+		return refused
+	}
 	launcher, err := registry.Launcher(a.Getenv, rec)
 	if err != nil {
 		return restorePlan{why: whyLauncherUnknown, sentence: err.Error() + keptAt(file)}
@@ -183,7 +194,33 @@ func (a *App) planRestore(rec registry.Record, file string) restorePlan {
 	case err != nil:
 		return restorePlan{why: whyNoConversation, sentence: err.Error() + keptAt(file), elsewhere: errors.As(err, &elsewhere)}
 	}
+	if unapproved := a.claudeConfigRefusal(rec, file); unapproved.why != "" {
+		return unapproved
+	}
 	return restorePlan{start: start, launcher: launcher}
+}
+
+// claudeConfigRefusal is why a host cc record cannot start: cc-claude starts claude only on the
+// CLAUDE.md files, hook settings and MCP list a person approved for the checkout (Plan 00266 Task
+// A.7), so a restore of a record whose checkout changed them would leave a pane at that refusal.
+// It is said here instead, with the command that approves it. A ccy record's claude runs in its
+// container, and is not judged by it.
+func (a *App) claudeConfigRefusal(rec registry.Record, file string) restorePlan {
+	if rec.Prefix != prefixCC {
+		return restorePlan{}
+	}
+	err := checkoutpin.CheckClaudeConfig(a.Getenv, rec.Dir, io.Discard)
+	if err == nil {
+		return restorePlan{}
+	}
+	var refusal *checkoutpin.RefusalError
+	if !errors.As(err, &refusal) {
+		return restorePlan{why: whyClaudeConfigUnapproved, sentence: "whether the CLAUDE.md files, hook settings and MCP list of " + rec.Dir +
+			" are approved for host claude could not be told: " + err.Error() + keptAt(file)}
+	}
+	return restorePlan{why: whyClaudeConfigUnapproved, sentence: "host cc starts claude in " + rec.Dir +
+		" only on the CLAUDE.md files, hook settings and MCP list a person approved, and they changed since (or were never approved), so a restore would stop at that refusal. If the change is yours, approve it at a terminal: " +
+		checkoutpin.ApproveVerb(checkoutpin.KindClaude, rec.Dir) + "; the next restore then starts it" + keptAt(file)}
 }
 
 // replayFix is how a person gives a session refused by registry.ReplayRefusal the words it

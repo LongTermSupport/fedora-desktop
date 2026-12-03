@@ -30,28 +30,28 @@ type launchTokens struct {
 	front ccylaunch.Front
 }
 
-// LaunchFile is the launcher's choice for --token (claude-yolo, "Token name provided"): a value
-// with a slash is that file; a name is the first <pool>/<name>.*.token in byte order. Either
-// must be a regular file.
+// LaunchFile is the launcher's choice for a pool name given as --token (claude-yolo, "Token
+// name provided"): the first <pool>/<name>.*.token in byte order, a regular file. A value with
+// a slash is no pool name (restore refuses it as token-not-a-name) and names nothing here.
 func (l launchTokens) LaunchFile(token string) (string, bool) {
-	file := token
-	if !strings.Contains(token, "/") {
-		entries, err := os.ReadDir(l.front.TokenDir())
-		if err != nil {
-			return "", false
-		}
-		names := make([]string, 0, len(entries))
-		for _, e := range entries {
-			if n := e.Name(); strings.HasPrefix(n, token+".") && strings.HasSuffix(n, tokens.Suffix) && len(n) > len(token)+len(tokens.Suffix) {
-				names = append(names, n)
-			}
-		}
-		if len(names) == 0 {
-			return "", false
-		}
-		slices.Sort(names)
-		file = filepath.Join(l.front.TokenDir(), names[0])
+	if strings.Contains(token, "/") {
+		return "", false
 	}
+	entries, err := os.ReadDir(l.front.TokenDir())
+	if err != nil {
+		return "", false
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if n := e.Name(); strings.HasPrefix(n, token+".") && strings.HasSuffix(n, tokens.Suffix) && len(n) > len(token)+len(tokens.Suffix) {
+			names = append(names, n)
+		}
+	}
+	if len(names) == 0 {
+		return "", false
+	}
+	slices.Sort(names)
+	file := filepath.Join(l.front.TokenDir(), names[0])
 	info, err := os.Stat(file)
 	if err != nil || !info.Mode().IsRegular() {
 		return "", false
@@ -72,25 +72,12 @@ const (
 	whyTokenCheckFailed = "token-check-failed"
 )
 
-// recordedToken is the --token value of a recorded launch: the last one among the launcher's
-// own arguments, whatever it is; a --token with nothing after it is none (as in the launcher).
-func recordedToken(args []string) (string, bool) {
-	own := ownArgs(args)
-	token, found := "", false
-	for i, word := range own {
-		if word == "--token" && i+1 < len(own) {
-			token, found = own[i+1], true
-		}
-	}
-	return token, found
-}
-
 // tokenRefusal judges a ccy record's --token as its unattended launch would: a token that is
 // gone, has expired, has no usage left, or whose usage check fails stops the launch before the
 // session starts, and the plan says why. Usage that cannot be read does not stop the launch, so
 // the plan is restorable and note says so. A record with no --token is not judged here.
 func (a *App) tokenRefusal(ctx context.Context, rec registry.Record, file string) restorePlan {
-	token, found := recordedToken(rec.Args)
+	token, found := registry.RecordedToken(rec.Args)
 	if rec.Prefix != prefixCcy || !found {
 		return restorePlan{}
 	}

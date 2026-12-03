@@ -34,7 +34,7 @@ func plantTranscript(t *testing.T, checkout, sessionID string) {
 
 func plantSeatRecord(t *testing.T, checkout, list, sessionID string) {
 	t.Helper()
-	if err := conversation.RecordSeats(checkout, list, sessionID, conversation.SourceLaunch, 1); err != nil {
+	if err := conversation.RecordSeatsOf(membership.KindCcy, checkout, list, sessionID, conversation.SourceLaunch, 1); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -59,7 +59,7 @@ func seatResume(checkout string) (*SeatResume, *bytes.Buffer, *bytes.Buffer) {
 // recordedID is the id the seat records of list name in checkout (ForSeats').
 func recordedID(t *testing.T, checkout, list string) string {
 	t.Helper()
-	got, err := conversation.ForSeats(checkout, list, conversation.Here(noHome))
+	got, err := conversation.ForSeatsOf(membership.KindCcy, checkout, list, conversation.Here(noHome))
 	if err != nil {
 		t.Fatalf("the seats' record: %v", err)
 	}

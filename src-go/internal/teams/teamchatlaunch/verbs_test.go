@@ -65,6 +65,9 @@ type verbsWorld struct {
 	initArgs []string
 	forgot   []string
 	synced   []string
+	syncedBy []string
+	// forgotBeforeSync is how many records were forgotten when the seats were last synced.
+	forgotBeforeSync int
 	// runDir is where a host session ran (cc-run's working directory): the checkout unless set.
 	runDir  string
 	sync    conversation.Synced
@@ -130,6 +133,7 @@ func newVerbs(t *testing.T) *verbsWorld {
 		},
 		Status: func(paths.TeamID) (status.Record, bool, error) { return status.Record{}, false, nil },
 		NowMS:  func() int64 { return 7 },
+		BootMS: func() (int64, error) { return 0, nil },
 		Exec:   w.exec,
 		Taker:  func(seat.Config) Taker { return w.taker },
 		Holder: func(cfg seat.Config) (Holder, error) {
@@ -143,19 +147,25 @@ func newVerbs(t *testing.T) *verbsWorld {
 			w.holder.calls = append(w.holder.calls, "forget "+session)
 			return nil
 		},
-		SyncSeats: func(wd, session string) (conversation.Synced, error) {
-			if wd != checkout {
-				t.Errorf("synced in %s", wd)
-			}
-			w.synced = append(w.synced, session)
-			return w.sync, w.syncErr
-		},
+		SyncSeats: w.syncSeats,
 	}
 	w.runDir = checkout
 	w.verbs.SyncHostSeats = w.syncHostSeats(t, checkout)
 	w.hostSeatedErr = &conversation.SeatError{Case: conversation.CaseNoSession, Err: conversation.ErrNoSeatConversation}
 	w.verbs.HostSeats = w.hostSeats(t, checkout)
 	return w
+}
+
+// syncSeats is the fake SyncSeats: it records the session, its launcher and the records forgotten
+// before it, and fails a sync made elsewhere than the checkout.
+func (w *verbsWorld) syncSeats(launcher, wd, session string) (conversation.Synced, error) {
+	if wd != w.checkout {
+		w.t.Errorf("synced in %s", wd)
+	}
+	w.forgotBeforeSync = len(w.forgot)
+	w.synced = append(w.synced, session)
+	w.syncedBy = append(w.syncedBy, launcher)
+	return w.sync, w.syncErr
 }
 
 // hostSeats is the fake HostSeats: it holds that it is asked in the checkout, for a session run
@@ -182,6 +192,7 @@ func (w *verbsWorld) syncHostSeats(t *testing.T, checkout string) func(wd, dir, 
 		if len(w.holder.calls) != 0 || len(w.forgot) != 0 {
 			t.Errorf("host seats synced after the session's end began: %q", w.holder.calls)
 		}
+		w.forgotBeforeSync = len(w.forgot)
 		w.synced = append(w.synced, "host "+session)
 		return w.sync, w.syncErr
 	}
@@ -193,7 +204,10 @@ func TestBusDisconnectedRecordsTheSeatsConversationFirst(t *testing.T) {
 	for _, v1 := range []bool{false, true} {
 		w := newVerbs(t)
 		w.sync = conversation.Synced{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", List: "1@alpha"}
-		w.verbs.SyncSeats = func(_, session string) (conversation.Synced, error) {
+		w.verbs.SyncSeats = func(launcher, _, session string) (conversation.Synced, error) {
+			if launcher != membership.KindCcy {
+				t.Errorf("v1 %v: a ccy session's seats synced as %s's", v1, launcher)
+			}
 			if len(w.forgot) != 0 || len(w.exec.Execs()) != 0 {
 				t.Errorf("v1 %v: the seats were synced after the session was ended", v1)
 			}
@@ -523,8 +537,8 @@ func TestARefusalOnTeamchatNamesTheSeatsAndEachWayOn(t *testing.T) {
 		t.Fatalf("a team alone: exit %d, out %q", code, w.out)
 	}
 	for _, want := range []string{
-		"chosen by the launch at a terminal", "Running now in session ccy-repo", "take a free seat: run ccy --teams alpha at a terminal",
-		"re-attach session ccy-repo: ccy-sessions", "ccy-teams seats add alpha",
+		"chosen by the launch at a terminal", "Starting up in session ccy-repo", "take a free seat: run ccy --teams alpha at a terminal",
+		"re-attach session ccy-repo, which holds a seat: it runs in tmux session ccy-repo", "ccy-teams seats add alpha",
 	} {
 		if !strings.Contains(w.err.String(), want) {
 			t.Errorf("a team alone: stderr lacks %q:\n%s", want, w.err)
@@ -540,6 +554,23 @@ func TestARefusalOnTeamchatNamesTheSeatsAndEachWayOn(t *testing.T) {
 			t.Errorf("a held seat: stderr lacks %q:\n%s", want, w.err)
 		}
 	}
+
+	// After a reboot (the hold taken before this boot began) the holder is not starting: the ways
+	// on say to restore it and name no tmux session to attach (seatchoice S11).
+	w.err.Reset()
+	w.verbs.BootMS = func() (int64, error) { return 5, nil }
+	if code := w.run("launch-args", "s1", w.checkout, "1@alpha", "", "--"); code != term.ExitBusy ||
+		!strings.Contains(w.err.String(), "Not running, held by session ccy-repo: restore it") ||
+		!strings.Contains(w.err.String(), "restore session ccy-repo, which holds a seat and is not running") ||
+		strings.Contains(w.err.String(), "attach-session") {
+		t.Errorf("a hold from before this boot: exit %d:\n%s", code, w.err)
+	}
+	w.verbs.BootMS = func() (int64, error) { return 0, errors.New("no btime") }
+	if code := w.run("launch-args", "s1", w.checkout, "1@alpha", "", "--"); code != term.ExitBusy ||
+		!strings.Contains(w.err.String(), "The seats could not be read, so no way on is named: no btime") {
+		t.Errorf("an unreadable boot time keeps the refusal and says so: exit %d:\n%s", code, w.err)
+	}
+	w.verbs.BootMS = func() (int64, error) { return 0, nil }
 
 	w.verbs.Parts.Sessions = nil
 	if code := w.run("launch-args", "s1", w.checkout, "1@alpha", "", "--"); code != term.ExitBusy ||

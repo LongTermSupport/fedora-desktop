@@ -29,6 +29,41 @@ Two version numbers move independently — see
   the oldest and newest seat, so it says which word the renewal pipe needs.
 - A numbered-line question with no width set draws its heading on one line, as documented; it
   was wrapped two cells wide (`ccy-teams`, the ccy build lock's question, `histclean`).
+## 3.124.541 — container 2.84.540
+
+- Plan 00266 Phase B with F44's 3.124.532 (image 2.84.532, Plan 00269 below) in one image.
+- A plain host `cc --teams` whose seats have no record starts a new conversation, as before
+  3.124.518, even when a session that held the seats recorded one with no cc transcript; only
+  the seats' own records answer it. A restore still asks the session records.
+
+## 3.124.540 — container 2.84.540
+
+- Plan 00266 Phase B (3.124.518 and 3.124.519 below) and F44's 3.124.520 (image 2.84.520) in one
+  image: everything both carried, nothing else changed.
+
+## 3.124.519 — container 2.84.518
+
+- A restore of a host `cc` session that ran in a directory below its checkout's top, its own
+  record gone, is resumed by its seats' records, which are read in the checkout.
+- A checkout reached through a link finds a host session's transcript where Claude Code keeps
+  it, under the path with its links resolved.
+
+## 3.124.518 — container 2.84.518
+
+Plan 00266 Phase B (3.124.502 and 3.124.503 below, image 2.84.503) together with F44's 3.124.517
+(image 2.84.517), which built a host seat's recorded conversation twice (issue 444 there, Task
+B.4 here). The two are one now; the image is rebuilt with both.
+
+- A host `cc` seat's record names its launcher (`"launcher":"cc"`) and the directory cc ran in,
+  so `SeatRan`, the seat rows, `seats recent`, `seats conversation`, the restore and a plain
+  `cc --teams` all read the one record, where host Claude Code keeps that directory's
+  transcript. A record the first host records wrote (`"kind":"cc"`) is still read.
+- A start of one launcher over seats whose record is the other's is refused as
+  `other-launcher`, naming the launch that resumes it; seats whose records name both launchers
+  are refused as ambiguous.
+- cc-run's end says the conversation the host seats last ran and the launch that resumes it. When
+  the record cannot be written the failure is said, and a clean claude exit becomes a failure;
+  a failing one keeps claude's own status.
 
 ## 3.124.532 — container 2.84.532
 
@@ -114,19 +149,89 @@ Two version numbers move independently — see
 - The Plan 00265 line (3.124.450 to 3.124.459 below) and F44's 3.124.490 and 3.124.491 in one
   image: everything both carried, nothing else changed.
 
+## 3.124.503 — container 2.84.503
+
+- A take whose seat is held by another session, where the session records cannot tell whether
+  that session is the taker's earlier name, is refused as held (with the cause) rather than as a
+  bare error, so the launchers give its ways on again (Plan 00266 Task B.5 review, finding 4).
+  The image's teamchat seat store carries the change.
+
+## 3.124.502 — container 2.84.502
+
+Plan 00266 Phase B (3.124.493 to 3.124.496 below, image 2.84.493) together with F44's 3.124.500
+and 3.124.501 (image 2.84.501), which follow this entry. The image is rebuilt with both.
+
+- `ccy-teams seats recent` lists the working directory's checkout's teamchat seats, ccy and cc,
+  that last ran there, newest first, in words, and resumes the one picked with its own installed
+  launcher, which goes on with its recorded conversation. A seat a session holds is not started
+  again: picking it names its re-attach, or its restore when the session is not running (75). It
+  is the way back to a host cc seat after a reboot; `ccy-sessions restore`'s refusal of one now
+  names it (Plan 00266 Task B.8).
+- The project rule `project_seam_commands` flags a program run by the bare name `ccy` or `cc`:
+  both are shell aliases, so PATH finds no `ccy` and finds the C compiler for `cc`.
+
 ## 3.124.501 — container 2.84.501
+
+F44's.
 
 - The LXC renewal pipe teamchat prints passes `teamchat seat handle` its required `--user`, so
   the pipe runs as printed (Plan 00269 decision 4.1-a review).
 
 ## 3.124.500 — container 2.84.500
 
+F44's.
+
 - teamchat's fix texts that give a seat a new credential (a member's status, the health view,
   `teamchat-admin team rotate-ca`) name no handle to type: a podman or host seat is renewed on
   its machine with `ccy-teams seats renew <team>`, an LXC seat on another host by a pipe whose
   handle the new `teamchat seat handle` supplies from the container (Plan 00269 decision 4.1-a).
 
+## 3.124.496 — container 2.84.493
+
+The image is rebuilt: `internal/term`, which its commands build from, gains the shell word of a
+home path.
+
+- A take releases a hold by another session of the same checkout and seat only when that
+  session's name predates the seat naming of 3.124.55 (a rename). A second launch of a seat no
+  longer takes it from a session that is restorable or still starting (Plan 00266 Task B.5,
+  review).
+- A held seat whose session is neither running nor starting (its hold from before this boot,
+  older than 10 minutes, or of no known time) reads "Not running, held by session X: restore
+  it", and its way on is the restore alone, with no tmux attach (Tasks B.6 and B.7, review).
+
+## 3.124.495 — container 2.84.492
+
+- A seat taken in the last 10 minutes whose session's keeper is not running yet is shown as
+  "Starting up in session X" in the seat chooser and every seat refusal, whose way on says to
+  wait rather than start another copy (Plan 00266 Task B.7). The image is unchanged.
+
+## 3.124.494 — container 2.84.492
+
+- A seat refusal's ways on name, for each held seat, the session holding it, the tmux session it
+  runs in with the attach a person types (`tmux -L ccy attach-session -t =<session>`), and
+  `cd <checkout>` before `ccy-sessions` and its restore (Plan 00266 Task B.6). The image is
+  unchanged.
+
+## 3.124.493 — container 2.84.492
+
+- A seat held by a session's own earlier name (a rename, as 3.124.55's session-name change made)
+  no longer refuses the renamed launch: once the earlier name's keeper is gone, the take
+  releases its holding and goes on (issue #448 defect 2, Plan 00266 Task B.5). The earlier
+  name is a record of the same launcher, in the same checkout, naming the same seat; a live
+  one keeps the seat. The image's teamchat seat store carries the change.
+- `ccy-teams seats sweep` asks the restore's own seat check (`seat-not-declared`,
+  `seat-wrong-kind`), so it frees the seat of a record a restore refuses for its seats, and keeps
+  it when the seats cannot be judged; a pool seat name that is no seat handle is now an error.
+
+## 3.124.492 — container 2.84.491
+
+- Plan 00266 Phase B's launcher changes (3.124.420 to 3.124.429 below, built on container
+  2.84.402) together with F44's 3.124.490 and 3.124.491. The image is F44's 2.84.491.
+
 ## 3.124.492 — container 2.84.492
+
+F44's own 3.124.492, made beside Plan 00266 Phase B's entry of the same number above; 3.124.496
+(container 2.84.493) carries both.
 
 - teamchat in the image builds every text of `member reissue` from one home, which a verb's help
   now names too (Plan 00269 decision 4.1-a); the words a person reads are unchanged.
@@ -221,6 +326,104 @@ Two version numbers move independently — see
   record is unchanged. Going back below 3.124.450 makes a checkout holding a host record refuse
   that seat's record until it is rewritten.
   `cc` does not yet resume the recorded conversation by itself.
+
+## 3.124.429 — container 2.84.402
+
+- `ccy-teams seats conversation <team>` with no seat record (a session killed before its end
+  wrote one) asks the session records under both launchers instead of assuming ccy: it takes the
+  one that names a conversation, refuses when both do, and gives the ways on for each launcher it
+  could not tell apart (Plan 00266 Phase B review).
+- `docs/ccy.md` says `seat-not-declared` also covers seats that could not be judged, and
+  `docs/agent-bus.md` gives cc-run's exit status.
+
+## 3.124.428 — container 2.84.402
+
+- `ccy-sessions restore`, `--check` and `declare` start a teamchat record only on seats its
+  checkout's pool declares, of the record's kind (podman for ccy, host for cc): `seat-not-declared`
+  and `seat-wrong-kind`, each naming the seat and the add of a seat of the right kind (Plan 00266
+  Task B.2).
+
+## 3.124.427 — container 2.84.402
+
+- Plan 00266 Phase B review findings:
+  - `ccy-teams seats sweep` frees a stranded seat whose record a restore refuses as
+    `checkout-refused` or `token-not-a-name`, judged by the same code as `ccy-sessions restore`
+    (`registry.CheckoutRefusal`, `registry.TokenNameRefusal`); a checkout that cannot be judged
+    now keeps the seat.
+  - A record marked fresh-if-no-conversation whose seats ran the other launcher (ccy or cc) is
+    refused, never started fresh over their conversation.
+  - `ccy-teams seats conversation <team>` answers for a host cc seat by its cc record and names
+    `cc --teams` in its ways on; `--set` on seats with no record yet takes the launcher whose
+    transcript holds the conversation (refused when both do). Rule
+    `project_transcript_launcher` now also flags a constant launcher inside
+    `internal/conversation`.
+  - `cc-run` exits with claude's own status; a seat-record sync or end that fails is said on
+    stderr, and fails a run whose claude exited 0.
+  - A restore's `--token` lookup no longer treats a value with a slash as a file.
+
+## 3.124.426 — container 2.84.402
+
+- `ccy-sessions restore` judges a record's checkout where its path resolves (Plan 00266 Task
+  B.2, review fix): a link higher up the path no longer carries a record to the home directory,
+  a directory under a HOME that is itself a git repository is not a checkout, and a restore with
+  HOME unset refuses rather than passing the record unjudged.
+
+## 3.124.425 — container 2.84.402
+
+- The seat sweep frees a seat only on a refusal that stays until a person acts (Plan 00266
+  Task B.4, review fixes): the record's directory is not there, its prefix names no launcher, it
+  holds words a restore never replays, or the start decision refuses it for good. A record or
+  directory that could not be read now keeps the seat and is said, instead of freeing it.
+- `docs/ccy.md` lists the restore's `checkout-refused`, `token-not-a-name` and
+  `claude-config-unapproved` reasons.
+
+## 3.124.424 — container 2.84.402
+
+- `ccy-sessions restore`, `restore --check` and `declare` start a record only in a checkout
+  (Plan 00266 Task B.2): its directory must be in a git work tree, not a symbolic link, and not
+  the home directory or above it (`checkout-refused`), and its `--token` must be a token's name
+  in the pool, never a path (`token-not-a-name`). Each refusal says how to put it right.
+
+## 3.124.423 — container 2.84.402
+
+- The per-minute seat sweep (`ccy-teams seats sweep`) frees a seat whose session can never come
+  back to it (issue #448, Plan 00266 Task B.4): its hold predates this boot, its keeper is not
+  running, and a restore's start decision refuses its record. The sweep's line says why. A
+  session still starting this boot, one running now, and one a restore would start keep their
+  seats.
+- The boot time (`btime` of `/proc/stat`) has one reader (`internal/boottime`), which
+  `ccy-sessions set-going`, `ccy --build-lock` and the sweep share.
+
+## 3.124.422 — container 2.84.402
+
+- A host `cc --teams` seat's record restores (issue #448, Plan 00266 Tasks B.1 and B.4): a seat
+  record now names the launcher that ran the seat (`"launcher":"cc"`; a ccy record is written as
+  before), host cc's end writes its seats' records as cc's (a reboot's end included), and a cc
+  restore with no record of its own resumes by them, its transcript looked for under Claude's
+  home. A start of one launcher never resumes the other's conversation and says which to run.
+  `ccy-teams seats conversation --set` keeps the seats' launcher.
+- A host cc record whose checkout's CLAUDE.md files, hook settings or MCP list are not approved
+  is refused by `ccy-sessions restore` and `--check` as `claude-config-unapproved`, naming
+  `ccy-teams approve claude-config <checkout>`, instead of starting a pane that stops there.
+- Rule `project_transcript_launcher`. The image is unchanged.
+
+## 3.124.421 — container 2.84.402
+
+- The review of 3.124.420: `ccy-teams approve claude-config` shows every changed line (only a
+  refusal's diff is cut short), the CLAUDE.md and CLAUDE.local.md files above the checkout are
+  covered too, an import after a Unicode space or with an escaped space is followed, and prose
+  `@words` naming no file no longer make a checkout unapprovable. The image is unchanged.
+
+## 3.124.420 — container 2.84.402
+
+- Host `cc` starts claude only when the checkout's hook settings (`.claude/settings.json`,
+  `.claude/settings.local.json`), `.mcp.json` and CLAUDE.md files (with their `@` imports) are
+  the content a person approved (Plan 00266 Task A.7, issue #445). Otherwise it refuses before
+  claude starts, prints what changed since the approval, and names
+  `ccy-teams approve claude-config <checkout>`. A checkout with none of these files starts as
+  before. The image is unchanged.
+- Upgrading: the first `cc` in each checkout that has these files refuses until it is approved,
+  a `cc --teams` seat's restore after a reboot included.
 
 ## 3.124.402 — container 2.84.402
 

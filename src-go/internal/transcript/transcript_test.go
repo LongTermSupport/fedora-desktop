@@ -27,6 +27,14 @@ func TestDir(t *testing.T) {
 	}
 }
 
+// ClaudeDir is where Claude Code itself keeps the transcripts of a session run in a directory, as
+// an LXC seat's runs (no launcher between): the same directory Dir gives for cc.
+func TestClaudeDir(t *testing.T) {
+	if got := ClaudeDir("/p/my proj/v1.2", "/home/u/.claude"); got != "/home/u/.claude/projects/-p-my-proj-v1-2" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestDirUnknownLauncher(t *testing.T) {
 	_, err := Dir("zz", "/p", "/h")
 	if err == nil || err.Error() != "no transcript directory is known for launcher 'zz'" {

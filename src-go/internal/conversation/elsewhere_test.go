@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
 )
 
@@ -93,7 +94,7 @@ func TestStartPlanRefusesARenamedTeamchatSessionAndResumesItOnceItsSeatsAreSet(t
 		t.Fatalf("started fresh: %+v", got)
 	}
 	mustSay(t, err, "ccy-proj", id, "ccy-teams seats conversation team-a --set "+id)
-	if err := RecordSeats(w.checkout, "1@team-a", id, SourceSet, 1); err != nil {
+	if err := RecordSeatsOf(membership.KindCcy, w.checkout, "1@team-a", id, SourceSet, 1); err != nil {
 		t.Fatal(err)
 	}
 	got, err = StartPlan(rec, w.where())

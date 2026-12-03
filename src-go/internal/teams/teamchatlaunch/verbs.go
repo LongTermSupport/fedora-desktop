@@ -60,7 +60,10 @@ type Verbs struct {
 	// Life is every v2 launch's and join's judgement of a team's lifecycle (Launch.Life).
 	Life  func(paths.TeamID) error
 	NowMS func() int64
-	Exec  execx.Execer
+	// BootMS is when this boot began, Unix milliseconds (boottime.ReadMS): the ways on tell a
+	// session starting up from one held since before a reboot (seatchoice S11).
+	BootMS func() (int64, error)
+	Exec   execx.Execer
 	// Parts is the seat store's clock, credential, session records, announcer and reach; the
 	// verbs fill in where the store is and whose checkout it allocates.
 	Parts seat.Config
@@ -70,14 +73,15 @@ type Verbs struct {
 	Holder func(cfg seat.Config) (Holder, error)
 	// Forget removes a session's record (seam 54), before its seats are released.
 	Forget func(session string) error
-	// SyncSeats carries the conversation a session ended in into its seats' records
-	// (conversation.SyncSession, issue 417), before its own state goes.
-	SyncSeats func(checkout, session string) (conversation.Synced, error)
-	// SyncHostSeats is SyncSeats for a host cc session run in dir (conversation.SyncHostSession,
+	// SyncSeats carries the conversation a session of launcher ended in into its seats' records
+	// (conversation.SyncSession, issues 417 and 448), before its own state goes: a ccy session's
+	// end. Host cc's end names the directory it ran in, through SyncHostSeats.
+	SyncSeats func(launcher, checkout, session string) (conversation.Synced, error)
+	// SyncHostSeats is SyncSeats for a host cc session run in dir (conversation.SyncSessionIn,
 	// issue 444).
 	SyncHostSeats func(checkout, dir, session string) (conversation.Synced, error)
 	// HostSeats is the conversation a host cc launch run in dir resumes for the seats of list
-	// (conversation.ForHostSeats, issue 444).
+	// (conversation.ForSeatsIn, issue 444).
 	HostSeats func(checkout, dir, list string) (conversation.Seated, error)
 	// CC is what host cc's launch reads and starts (cc-run); Foreground runs its teamchat
 	// session as a child.
@@ -157,14 +161,18 @@ func (v *Verbs) withWays(err error, checkout, list, kind string) error {
 	if !ok {
 		return err
 	}
+	bootMS, berr := v.BootMS()
 	var lines []string
 	for _, team := range teams {
 		pool, perr := v.poolState(checkout, team, kind)
+		if perr == nil {
+			perr = berr
+		}
 		if perr != nil {
 			lines = append(lines, "  The seats could not be read, so no way on is named: "+perr.Error()+".")
 			continue
 		}
-		lines = append(lines, seatchoice.WaysOn(kind, team, term.AbbrevHome(checkout, v.Getenv("HOME")), pool, v.NowMS())...)
+		lines = append(lines, seatchoice.WaysOn(kind, team, term.AbbrevHome(checkout, v.Getenv("HOME")), pool, v.NowMS(), bootMS)...)
 	}
 	return &waysError{err: err, lines: lines}
 }
@@ -384,7 +392,7 @@ func (v *Verbs) busDisconnected(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	synced := v.syncSeats(wd, session)
+	synced := v.syncSeats(membership.KindCcy, wd, session)
 	if filepath.Clean(root) != store.Control(session) {
 		return errors.Join(synced, v.Exec.Exec(execx.Cmd{Name: pingbus, Args: rest}))
 	}
@@ -399,17 +407,17 @@ func (v *Verbs) busDisconnected(ctx context.Context, args []string) error {
 // in goes into its seats' records while its own state still names them, so ending it, which
 // removes that state, loses nothing a later plain launch or restore needs. Nothing to carry (no
 // seat, no conversation, none with a transcript) is said; a record that cannot be written is an
-// error, and the session is still ended.
-func (v *Verbs) syncSeats(checkout string, session paths.SessionName) error {
-	got, err := v.SyncSeats(checkout, session.String())
+// error, and the session is still ended. launcher is the session's (ccy, or cc for host cc's end).
+func (v *Verbs) syncSeats(launcher, checkout string, session paths.SessionName) error {
+	got, err := v.SyncSeats(launcher, checkout, session.String())
 	switch {
 	case err != nil:
 		return fmt.Errorf("the seats' conversation records of session %s: %w", session, err)
 	case got.Nothing != "":
-		_, werr := fmt.Fprintf(v.Stderr, "ccy-teams: internal bus-disconnected: the seats' conversation records of session %s are left as they were: %s.\n", session, got.Nothing)
+		_, werr := fmt.Fprintf(v.Stderr, "ccy-teams: the seats' conversation records of session %s are left as they were: %s.\n", session, got.Nothing)
 		return werr
 	}
-	_, err = fmt.Fprintf(v.Stderr, "ccy-teams: the seats %s resume conversation %s on their next launch: %s\n", got.List, got.ID, membership.Launch("ccy", got.List))
+	_, err = fmt.Fprintf(v.Stderr, "ccy-teams: the seats %s resume conversation %s on their next launch: %s\n", got.List, got.ID, membership.Launch(launcher, got.List))
 	return err
 }
 

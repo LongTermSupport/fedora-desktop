@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/boottime"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
@@ -78,6 +79,9 @@ type Chooser struct {
 	Teamchat *Teamchat
 	// Now stamps the owner's acceptance.
 	Now func() time.Time
+	// BootMS is when this boot began, Unix milliseconds (boottime.ReadMS): a seat's hold from
+	// before it is not starting up (seatchoice S11).
+	BootMS func() (int64, error)
 	// UID is the user the acceptance record must belong to.
 	UID func() int
 
@@ -90,6 +94,7 @@ func New(h *host.Host, seat SeatFunc, create CreateFunc, apply ApplyFunc, locked
 	return &Chooser{
 		Host: h, Declare: h.Declare, Systemd: h.Systemd, Gum: h.Gum, Picker: h.Picker, Payload: h.Payload,
 		Seat: seat, Create: create, Apply: apply, Locked: locked, Now: time.Now, UID: os.Getuid,
+		BootMS: func() (int64, error) { return boottime.ReadMS(boottime.Kernel) },
 	}
 }
 

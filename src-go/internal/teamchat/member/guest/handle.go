@@ -205,17 +205,15 @@ func seatRows(h *Identity, team paths.TeamID, checkout string, seats []placedSea
 	if home == "" {
 		home = h.Root.Path() + "/.claude"
 	}
-	dir, err := transcript.Dir("cc", checkout, home)
-	if err != nil {
-		return nil, err
-	}
+	dir := transcript.ClaudeDir(checkout, home)
 	rows := make([]string, len(seats))
 	for i, s := range seats {
 		ran, prompt, err := lastRan(h, s, dir)
 		if err != nil {
 			return nil, err
 		}
-		row := seatchoice.Row(seatchoice.Seat{Role: s.role, LastRanMS: ran, Prompt: prompt}, team.String(), p.NowMS)
+		// No boot time: an LXC seat is offered here only as placed, never as held by a session.
+		row := seatchoice.Row(seatchoice.Seat{Role: s.role, LastRanMS: ran, Prompt: prompt}, team.String(), p.NowMS, 0)
 		placed := "placed " + seatchoice.Ago(p.NowMS, s.bundle.IssuedMS)
 		switch i {
 		case 0:
