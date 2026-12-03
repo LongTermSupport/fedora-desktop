@@ -63,12 +63,26 @@ func ForSeatsOf(launcher, checkout, list string, where Where) (Seated, error) {
 	return ForSeatsIn(launcher, checkout, checkout, list, where)
 }
 
+// ForSeatsRecordedIn is ForSeatsIn from the seats' own records only, for a plain host cc launch:
+// seats with none are CaseNoSession, so the launch starts a new conversation as before. Whether
+// a session record should answer here too is the owner's open question (issue 444, Plan 00266
+// B.4); a restore keeps ForSeatsIn's fallback.
+func ForSeatsRecordedIn(launcher, checkout, dir, list string, where Where) (Seated, error) {
+	return forSeatsIn(launcher, checkout, dir, list, where, false)
+}
+
 // ForSeatsIn is the one reader of the seats' conversation: ForSeatsOf for a start of launcher run
 // in dir. A ccy start runs in its checkout; a host cc start in a directory of the checkout (issue
 // 444), taken with its links resolved as Claude Code names its transcript folder, and it resumes
 // only a host record of that directory. The session records answer only a start in the checkout's
 // top: a host session run in a directory below it is found by its seats' records.
 func ForSeatsIn(launcher, checkout, dir, list string, where Where) (Seated, error) {
+	return forSeatsIn(launcher, checkout, dir, list, where, true)
+}
+
+// forSeatsIn is ForSeatsIn, asking the session records when no seat has a record only when
+// sessions is true.
+func forSeatsIn(launcher, checkout, dir, list string, where Where, sessions bool) (Seated, error) {
 	switch launcher {
 	case membership.KindCcy:
 		if dir != checkout {
@@ -90,6 +104,9 @@ func ForSeatsIn(launcher, checkout, dir, list string, where Where) (Seated, erro
 	canonical := membership.Canonical(seats)
 	if got, ok, err := fromSeatRecords(launcher, checkout, dir, canonical, seats, where); ok || err != nil {
 		return got, err
+	}
+	if !sessions {
+		return Seated{}, &SeatError{Case: CaseNoSession, Err: fmt.Errorf("%w: no seat of %s has a record in %s", ErrNoSeatConversation, canonical, checkout)}
 	}
 	base := registry.Record{Dir: checkout, Prefix: launcher, Args: []string{ccyenv.FlagTeams, canonical}}
 	if launcher == membership.KindCC {

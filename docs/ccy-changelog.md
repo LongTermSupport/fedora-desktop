@@ -34,6 +34,13 @@ Two version numbers move independently — see
   looked at is refused as `directory-unreadable` (not `directory-gone`), and a failure to look
   at a file is said where it used to be read as a missing one or skipped.
 
+## 3.124.541 — container 2.84.540
+
+- Plan 00266 Phase B with F44's 3.124.532 (image 2.84.532, Plan 00269 below) in one image.
+- A plain host `cc --teams` whose seats have no record starts a new conversation, as before
+  3.124.518, even when a session that held the seats recorded one with no cc transcript; only
+  the seats' own records answer it. A restore still asks the session records.
+
 ## 3.124.540 — container 2.84.540
 
 - Plan 00266 Phase B (3.124.518 and 3.124.519 below) and F44's 3.124.520 (image 2.84.520) in one
@@ -62,6 +69,28 @@ B.4 here). The two are one now; the image is rebuilt with both.
 - cc-run's end says the conversation the host seats last ran and the launch that resumes it. When
   the record cannot be written the failure is said, and a clean claude exit becomes a failure;
   a failing one keeps claude's own status.
+
+## 3.124.532 — container 2.84.532
+
+- Asking for help is help: `teamchat --help`, `teamchat <verb> --help`, `pingbus-status-line --help`, `ccy-token-usable --help` and every other Go command and verb print their usage on
+  stdout and exit 0 before anything is read, run or changed (before, most exited 64, and some
+  verbs took `--help` as an operand and acted). `internal/helpcheck` holds every command to it
+  (Plan 00269 part (e)).
+
+## 3.124.531 — container 2.84.531
+
+- The LXC renewal pipe quotes the bus's command whole, so ssh keeps sudo's empty prompt word
+  (it used to take `teamchat-admin` for the prompt). `seat handle --role` takes coordinator or
+  worker, reads every seat's role from the newest roster the seats cache, and treats a cache that
+  does not decode as none (Plan 00269 decision 4.1-a part (d) reviews).
+
+## 3.124.530 — container 2.84.530
+
+- The LXC renewal pipe teamchat prints fails fast: a `teamchat seat handle` that fails stops it
+  before the bus is asked, and a failed reissue fails the whole pipe (Plan 00269 decision 4.1-a,
+  part (d)).
+- `teamchat seat handle --role coordinator|worker` chooses among several LXC seats of a team
+  placed for one checkout by role, in words; its refusals say the seats' roles, never a seat.
 
 ## 3.124.520 — container 2.84.520
 

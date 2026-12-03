@@ -272,6 +272,25 @@ func TestG14Usage(t *testing.T) {
 	}
 }
 
+// G14: asking the gate for help, before the checkout, prints the usage on stdout and exits 0 with
+// no git run; a --help after the checkout is run.bash's, and the checkout is judged as ever.
+func TestG14Help(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"--force", "--help"}, {"--help", checkout}} {
+		f := world{}.fake()
+		var out, errOut bytes.Buffer
+		code := checkoutgate.App{Git: gitx.New(f), Stdout: &out, Stderr: &errOut}.Run(context.Background(), args)
+		if code != term.ExitOK || !strings.HasPrefix(out.String(), "usage: checkout-gate [--force] <checkout>") ||
+			errOut.Len() != 0 || len(f.Calls()) != 0 {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q, git %v", args, code, out.String(), errOut.String(), f.Calls())
+		}
+	}
+	r := run(t, world{behind: 1}, checkout, "--help")
+	if r.code != term.ExitFailure {
+		t.Fatalf("run.bash's --help was not gated: exit %d: %s", r.code, r.stderr)
+	}
+	r.says(t, "✗ ./run.bash --help refused")
+}
+
 // G11, G14: the refusal names run.bash as it was run, each word quoted for a shell, and the
 // command to run anyway puts --force first, where a single play's arguments cannot swallow it.
 func TestG14TheRefusalRepeatsTheCommandLine(t *testing.T) {

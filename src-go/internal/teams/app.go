@@ -75,7 +75,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seats"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatsweep"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/sessionname"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/settings"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/shutdown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
@@ -391,18 +390,24 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 	if len(args) > 0 {
 		sub = args[0]
 	}
-	switch sub {
-	case "", "create", "lxc-add", subApprove, "apply", "remove", subSettings, subRename, "backup", "restore", "shutdown", subRestart, subWindDown, "for-checkout", "record-seats",
-		subChooseSeat, subDescribeSeats, subChooseTeams, subLaunchSummary, subInternal, subSession, subSystem, subSeats:
-	case "-l", "--list", subGraph:
+	switch {
+	case sub == "" || slices.Contains(topVerbs, sub):
+	case sub == "-l" || sub == "--list" || sub == subGraph:
+		if term.AsksHelp(args[1:]) {
+			a.Print(a.Stdout, usage)
+			return term.ExitOK
+		}
 		if len(args) > 1 {
 			return a.usageError(fmt.Sprintf("'%s' takes no further arguments.", sub))
 		}
-	case "-h", "--help":
+	case sub == "-h" || sub == "--help":
 		a.Print(a.Stdout, usage)
 		return term.ExitOK
 	default:
 		return a.usageError(fmt.Sprintf("unknown option '%s'.", sub))
+	}
+	if sub != "" && term.AsksHelp(args[1:]) {
+		return a.help(ctx, args)
 	}
 	if !a.CcyInstalled() {
 		return term.ExitFailure
@@ -415,30 +420,14 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 	case subSystem:
 		return a.System.Run(ctx, args[1:])
 	case subSeats:
-		return a.seats(ctx, args[1:])
+		if len(args) > 1 {
+			if r, ok := routeNamed(a.seatRoutes(), args[1]); ok {
+				return r.run(ctx, args[2:])
+			}
+		}
+		return a.Sweep.Run(ctx, args[1:])
 	}
 	return a.dispatch(ctx, sub, args[min(1, len(args)):])
-}
-
-// seats dispatches `ccy-teams seats <verb>`; with no verb it names, the sweep.
-func (a *App) seats(ctx context.Context, rest []string) term.ExitCode {
-	verb := ""
-	if len(rest) > 0 {
-		verb = rest[0]
-	}
-	switch verb {
-	case verbSeatConversation:
-		return a.SeatConversation.Run(rest[1:])
-	case seatadd.Verb:
-		return a.SeatAdd.Run(ctx, rest[1:])
-	case seatadd.RenewVerb:
-		return a.SeatRenew.Run(ctx, rest[1:])
-	case seatmodel.Verb:
-		return a.SeatModel.Run(rest[1:])
-	case verbSeatRecent:
-		return a.SeatRecent.Run(ctx, rest[1:])
-	}
-	return a.Sweep.Run(ctx, rest)
 }
 
 // dispatch hands the validated subcommand to the package that implements it.
@@ -557,37 +546,15 @@ func (a *App) readRegistry() (registry.Reading, error) {
 // internal dispatches `ccy-teams internal <command>`.
 func (a *App) internal(ctx context.Context, rest []string) term.ExitCode {
 	if len(rest) > 0 {
-		switch rest[0] {
-		case "membership-init":
-			return a.Membership.Run(ctx, rest[1:])
-		case "restart-args":
-			return a.Find.RestartArgs(ctx, rest[1:], a.Stdin, a.Payload)
-		case "claim-container-name":
-			return a.ContainerName.Run(ctx, rest[1:])
-		case "go-cache":
-			return a.GoCache.Run(ctx, rest[1:])
-		case "project-mounts":
-			return a.Pin.ProjectMounts(rest[1:])
-		case "checkout-pin":
-			if len(rest) > 1 && rest[1] == string(checkoutpin.KindCompose) {
-				return a.Pin.Compose(ctx, rest[2:])
-			}
-			if len(rest) > 1 && rest[1] == string(checkoutpin.KindDockerfile) {
-				return a.Pin.Dockerfile(ctx, rest[2:])
-			}
-			if len(rest) > 1 && rest[1] == "compose-files" {
-				return a.Pin.ComposeFiles(rest[2:])
-			}
-		case "session-name":
-			return sessionname.Command{
-				Server: a.Host.Tmux, Records: a.readRegistry, Roles: a.System.SeatRoles, Stdout: a.Payload, Stderr: a.Stderr,
-			}.Run(ctx, rest[1:])
-		case verbSeatResume:
-			return a.SeatResume.Run(rest[1:])
-		case verbLaunchArgs, verbSeatCheck, "seat-take", "bus-disconnected", "cc-run":
-			return a.Launch.Run(ctx, rest)
+		if r, ok := routeNamed(a.internalRoutes(), rest[0]); ok {
+			return r.run(ctx, rest[1:])
 		}
 	}
+	return a.internalUsage()
+}
+
+// internalUsage is the usage error of an `internal` with no command it routes.
+func (a *App) internalUsage() term.ExitCode {
 	return a.usageError("'internal' takes a command: internal membership-init [--kind=cc] <session> <checkout> <seats>, " +
 		"internal restart-args <session>, internal claim-container-name <project> <suffix> <owner-pid>, " +
 		"internal go-cache <project> [z], internal project-mounts, internal checkout-pin compose true|false, internal checkout-pin compose-files <command> <private-dir>, internal checkout-pin dockerfile true|false <dir>, internal session-name <ccy|cc> <project> <seats> <checkout>, " +
@@ -717,7 +684,7 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 			return conversation.SyncSessionIn(membership.KindCC, checkout, dir, session, conversation.Here(h.Getenv), nowMS())
 		},
 		HostSeats: func(checkout, dir, list string) (conversation.Seated, error) {
-			return conversation.ForSeatsIn(membership.KindCC, checkout, dir, list, conversation.Here(h.Getenv))
+			return conversation.ForSeatsRecordedIn(membership.KindCC, checkout, dir, list, conversation.Here(h.Getenv))
 		},
 		CC: teamchatlaunch.HostCC, Foreground: execx.OS{},
 	}

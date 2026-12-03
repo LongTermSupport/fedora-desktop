@@ -483,7 +483,7 @@ Asserted:
 
 - the member joins by X21's relay form, with the bus guest's outbound ssh blocked (its egress
   to port 22 dropped, as the first real host's is) and a password sudo on the guest, no
-  NOPASSWD: `read -rs pw; printf '%s\n' "$pw" | ssh <bus> sudo -S -p '' teamchat-admin member add ... --credential password | ssh <member> teamchat seat place-issued ...` places the seat (X22), and the
+  NOPASSWD: `read -rs pw; printf '%s\n' "$pw" | ssh <bus> "sudo -S -p '' teamchat-admin member add ... --credential password" | ssh <member> teamchat seat place-issued ...` places the seat (X22), and the
   member sends and receives a message over TLS with the CA pinned (X16). The guest-prepare
   fixture gives the issuing user a throwaway sudo password. The pull form runs the same way from
   the member guest;

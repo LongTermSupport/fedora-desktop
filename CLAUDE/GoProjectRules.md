@@ -2828,6 +2828,16 @@ scope (server; session; pane or window).
 A class is listed here, with what holds it instead, when no analyzer can judge it without
 guessing; the catalogue claims no more than the code does.
 
+- **Asking for help is not help** (Plan 00269 part (e)): a command or verb given `--help` exits
+  non-zero, prints its usage only to stderr or not at all, or takes `--help` as an operand and
+  acts (`ccy-teams rename <team> --help` set the display name "--help"). Whether a dispatcher
+  answers help before its parser and preconditions is behaviour across a whole call path, not
+  a shape in one function. What holds it: `internal/helpcheck`'s test builds every command
+  under `cmd/` and runs it, and each verb its package's `HelpVerbs()` lists (built from the
+  dispatch table itself), with `--help` in a sandbox, wanting exit 0, the usage on stdout naming
+  the command or verb, and nothing written; a directory under `cmd/` not in its table fails it.
+  The commands answer through one predicate, `term.AsksHelp`.
+
 - **teamchat code shaped by a fake homeserver answer that Tuwunel does not give** (Plan 00265
   R10, R12). `fakehs` answered a non-member's GET event 403, where Tuwunel 1.9.4 answers 404
   M_NOT_FOUND. So a worker's link joined questions only on a 403, never joined, and dropped

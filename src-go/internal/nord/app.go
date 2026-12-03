@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,6 +137,16 @@ var commands = map[string]command{
 	cmdCleanup:    {changes: true},
 }
 
+// HelpVerbs is every command the dispatcher routes, sorted, each of which answers --help.
+func HelpVerbs() [][]string {
+	names := slices.Sorted(maps.Keys(commands))
+	out := make([][]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, []string{n})
+	}
+	return out
+}
+
 // dispatch is the command line (E1, E2).
 func (r *run) dispatch(ctx context.Context, args []string) term.ExitCode {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
@@ -159,6 +171,10 @@ func (r *run) dispatch(ctx context.Context, args []string) term.ExitCode {
 	cmd, ok := commands[name]
 	if !ok {
 		return r.usageError("unknown command: " + name)
+	}
+	if term.AsksHelp(rest) {
+		r.out.Print(r.env.Stdout, usageText)
+		return term.ExitOK
 	}
 	rest, ok = r.commandOptions(name, rest)
 	if !ok {

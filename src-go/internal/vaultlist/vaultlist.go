@@ -115,10 +115,17 @@ type run struct {
 	importFile string
 }
 
+// addVerb is the one verb.
+const addVerb = "add"
+
+// HelpVerbs is each verb, as the words that name it, so the help detector (internal/helpcheck)
+// asks each one for --help.
+func HelpVerbs() [][]string { return [][]string{{addVerb}} }
+
 // Run is the whole command; it returns the exit code.
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	r := &run{env: a.Env}
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+	if term.AsksHelp(args) {
 		r.p.Print(r.env.Stdout, usageText)
 		return r.finish(term.ExitOK)
 	}
@@ -134,7 +141,7 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 }
 
 func (r *run) parse(args []string) error {
-	if len(args) < 2 || args[0] != "add" {
+	if len(args) < 2 || args[0] != addVerb {
 		return errors.New("the one verb is: add VARIABLE [--import FILE]")
 	}
 	if !variableGrammar.MatchString(args[1]) {

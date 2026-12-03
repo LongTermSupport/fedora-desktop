@@ -37,7 +37,6 @@ type App struct {
 
 type options struct {
 	list bool
-	help bool
 	only []string
 }
 
@@ -47,8 +46,6 @@ func parseArgs(args []string) (options, error) {
 		switch a := args[i]; {
 		case a == "--list":
 			o.list = true
-		case a == "-h" || a == "--help":
-			o.help = true
 		case a == "--only":
 			if i+1 >= len(args) || args[i+1] == "" {
 				return o, errors.New("--only needs an entry name, as written in meta-deploy.list")
@@ -79,19 +76,25 @@ The list is written by hand and validated whole before anything runs. HOST ONLY:
 script refuses to run in the CCY container.
 `
 
+// Help prints the usage on stdout. It needs no queue folder, so a caller answers --help with it
+// before it reads its environment.
+func Help(stdout io.Writer) term.ExitCode {
+	var p term.Printer
+	p.Print(stdout, usage)
+	return finish(&p)
+}
+
 // Run is the whole command; it returns the exit code.
 func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	env := a.Env
+	if term.AsksHelp(args) {
+		return Help(env.Stdout)
+	}
 	var diag term.Printer
 	opts, err := parseArgs(args)
 	if err != nil {
 		diag.Print(env.Stderr, fmt.Sprintf("[FATAL] %s\n", err))
 		return term.ExitUsage
-	}
-	if opts.help {
-		var p term.Printer
-		p.Print(env.Stdout, usage)
-		return finish(&p)
 	}
 	repoRoot, err := findRepoRoot(env.PlanRoot)
 	if err != nil {

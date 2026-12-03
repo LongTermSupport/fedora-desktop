@@ -229,6 +229,16 @@ func TestUsableUsage(t *testing.T) {
 	}
 }
 
+// Asking for help prints the usage on stdout and exits 0, before any file is read or call made;
+// a -h after "--" is a token file's name.
+func TestUsableHelp(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"--mark", "--help"}, {"--help", "f"}} {
+		r := usableRun(t, "200", "", 0)
+		r.front.Args = args
+		r.usable(t, term.ExitOK, "usage: ccy-token-usable [--mark] [--] TOKEN_FILE\n", "", 0)
+	}
+}
+
 // U7: the clock times and durations a reset is told in.
 func TestClearsText(t *testing.T) {
 	now := pinnedNow

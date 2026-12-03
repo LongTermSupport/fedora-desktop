@@ -185,9 +185,9 @@ func runPlaceLXC(e Env, inv Invocation) term.ExitCode {
 	return term.ExitOK
 }
 
-// runSeatHandle is `seat handle --user U --team T --checkout DIR` (Plan 00269 decision 4.1-a):
-// guest.HandleOffHost as the identified caller; stdout the handle alone, the reissue pipe's
-// --handle.
+// runSeatHandle is `seat handle --user U --team T --checkout DIR [--role R]` (Plan 00269
+// decision 4.1-a): guest.HandleOffHost as the identified caller; stdout the handle alone, the
+// reissue pipe's --handle.
 func runSeatHandle(e Env, inv Invocation) term.ExitCode {
 	checkout, given := inv.Flag("checkout")
 	if !given || inv.Team == nil {
@@ -197,7 +197,11 @@ func runSeatHandle(e Env, inv Invocation) term.ExitCode {
 	if err != nil {
 		return exits.Write(e.Stderr, err)
 	}
-	h, err := guest.HandleOffHost(id, *inv.Team, checkout)
+	role, chosen := inv.Flag("role")
+	if !chosen {
+		role = ""
+	}
+	h, err := guest.HandleOffHost(id, *inv.Team, checkout, role)
 	if err = errors.Join(err, id.Close()); err != nil {
 		return exits.Write(e.Stderr, err)
 	}

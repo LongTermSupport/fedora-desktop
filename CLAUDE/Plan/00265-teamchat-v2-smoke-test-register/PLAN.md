@@ -115,8 +115,7 @@ the coordinator's worker restarts.
   3. R89's one restore command for every seat on a machine, with a dry run, speaking the same
      way.
   4. Docs and errors rewritten without seat numbers.
-     The design goes here before the build; it touches `ccy-teams` and the launch, so it follows
-     batch 24. Design: [DESIGN-4.2-no-seat-numbers.md](DESIGN-4.2-no-seat-numbers.md).
+     Design: [DESIGN-4.2-no-seat-numbers.md](DESIGN-4.2-no-seat-numbers.md).
 
   Built: step 1's Go rule `project_seat_number_text` (blocking, red then green) with its Go
   sweep, and step 2 for `ccy --teams <team>` and `cc --teams <team>` at a terminal

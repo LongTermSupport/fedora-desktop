@@ -116,9 +116,25 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
-const (
-	usage = "usage: agent-bus-lightning check|apply|watch|copy-look --from <team> --to <team> " +
+// plainVerbs are the verbs that take no argument; verbs is every verb Run takes.
+var (
+	plainVerbs = []string{"check", "apply", "watch"}
+	verbs      = slices.Concat(plainVerbs, []string{"copy-look"})
+	usage      = "usage: agent-bus-lightning " + strings.Join(verbs, "|") + " --from <team> --to <team> " +
 		"(check and apply read the team list as JSON on stdin)"
+)
+
+// HelpVerbs is each verb Run takes, as the words that name it, so the help detector
+// (internal/helpcheck) asks each one for --help.
+func HelpVerbs() [][]string {
+	out := make([][]string, 0, len(verbs))
+	for _, v := range verbs {
+		out = append(out, []string{v})
+	}
+	return out
+}
+
+const (
 	prefix = "agent-bus-lightning: "
 
 	clientName = "Lightning" // the list's name for the client
@@ -213,16 +229,27 @@ func refuse(format string, args ...any) error { return refusal{fmt.Sprintf(forma
 func isRefusal(err error) bool { return errors.As(err, new(refusal)) }
 
 // Run is the command; it returns the exit code.
+// Asking for help is answered before anything is checked or read.
 func (a App) Run() term.ExitCode {
+	if term.AsksHelp(a.Args) {
+		if err := writeAll(a.Stdout, a.usage()+"\n"); err != nil {
+			return a.fail(term.ExitFailure, "writing the usage: "+err.Error())
+		}
+		return term.ExitOK
+	}
+	return a.run()
+}
+
+func (a App) run() term.ExitCode {
 	verb := ""
 	if len(a.Args) > 0 {
 		verb = a.Args[0]
 	}
-	if a.V2 != nil && verb == "unit" {
+	if a.V2 != nil && verb == verbUnit {
 		return a.unit()
 	}
 	from, to, lookArgs := copyLookArgs(a.Args[min(1, len(a.Args)):])
-	plain := len(a.Args) == 1 && slices.Contains([]string{"check", "apply", "watch"}, verb)
+	plain := len(a.Args) == 1 && slices.Contains(plainVerbs, verb)
 	if !plain && (verb != "copy-look" || !lookArgs) {
 		return a.fail(term.ExitUsage, a.usage())
 	}

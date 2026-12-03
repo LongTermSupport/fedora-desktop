@@ -150,6 +150,15 @@ func TestSeatPlaceLXC(t *testing.T) {
 	if got := g.runIn("", "seat", "handle", "--user", "dev", "--team", "alpha", "--checkout", "/srv/thing"); got != term.ExitOK || g.out.String() != "thing.2+site.lxc\n" {
 		t.Fatalf("seat handle: exit %d stdout %q stderr %q", got, g.out.String(), g.err.String())
 	}
+	// Part (d): --role chooses in words; a role the seat's roster does not give it is not-found,
+	// and a word that is no role is a usage refusal.
+	g.out.Reset()
+	if got := g.runIn("", "seat", "handle", "--user", "dev", "--team", "alpha", "--checkout", "/srv/thing", "--role", "coordinator"); got == term.ExitOK || g.out.Len() != 0 || g.lastError(t).Code != exits.CodeNotFound {
+		t.Fatalf("seat handle --role, no roster: exit %d stdout %q stderr %q", got, g.out.String(), g.err.String())
+	}
+	if got := g.runIn("", "seat", "handle", "--user", "dev", "--team", "alpha", "--checkout", "/srv/thing", "--role", "chef"); got != term.ExitUsage || g.out.Len() != 0 {
+		t.Fatalf("seat handle --role chef: exit %d stdout %q stderr %q", got, g.out.String(), g.err.String())
+	}
 	g.out.Reset()
 	if got := g.runIn("", "seat", "handle", "--user", "dev", "--team", "alpha", "--checkout", "/srv/other"); got == term.ExitOK || g.out.Len() != 0 || g.lastError(t).Code != exits.CodeNotFound {
 		t.Fatalf("seat handle, none placed: exit %d stdout %q stderr %q", got, g.out.String(), g.err.String())

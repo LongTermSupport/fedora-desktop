@@ -545,6 +545,17 @@ func TestAHostTranscriptIsFoundThroughALinkedCheckout(t *testing.T) {
 	}
 }
 
+// The coordinator's ruling (Plan 00266 B.4, until the owner answers issue 444): a plain host cc
+// launch whose seats have no record starts a new conversation, as before, even when a session
+// that held the seats has no cc transcript; only the seats' own records answer it.
+func TestAPlainHostLaunchWithNoSeatRecordStartsFresh(t *testing.T) {
+	w := newWorld(t)
+	w.v2Session("cc-other", id, recordMS, "h1@alpha")
+	if _, err := ForSeatsRecordedIn(membership.KindCC, w.checkout, w.checkout, "h1@alpha", w.where()); seatCase(t, err) != CaseNoSession {
+		t.Fatalf("ForSeatsRecordedIn: %v; want CaseNoSession (a fresh start)", err)
+	}
+}
+
 // A host record of the first form, "kind":"cc" in place of the launcher key, is still read as a cc seat's conversation, run in its directory.
 func TestAKindCCRecordIsReadAsAHostSeat(t *testing.T) {
 	w := newWorld(t)

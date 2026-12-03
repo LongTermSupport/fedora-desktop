@@ -231,6 +231,14 @@ func (f Front) alarm(w io.Writer, text string) string {
 // TokenUsable is F15, the ccy-token-usable command.
 func (f Front) TokenUsable(ctx context.Context) term.ExitCode {
 	args := f.Args
+	var p term.Printer
+	if term.AsksHelp(args) {
+		p.Print(f.Stdout, usableUsage)
+		if p.Err() != nil {
+			return term.ExitFailure
+		}
+		return term.ExitOK
+	}
 	mark := len(args) > 0 && args[0] == markFlag
 	if mark {
 		args = args[1:]
@@ -238,7 +246,6 @@ func (f Front) TokenUsable(ctx context.Context) term.ExitCode {
 	if len(args) > 0 && args[0] == argsEnd {
 		args = args[1:]
 	}
-	var p term.Printer
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
 		p.Print(f.Stderr, usableUsage)
 		if p.Err() != nil {

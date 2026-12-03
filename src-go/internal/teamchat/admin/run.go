@@ -64,9 +64,16 @@ func (e Env) readStdin(prog string, limit int64) ([]byte, error) {
 }
 
 // Run is `teamchat-admin`: it finds the verb, decides the caller class, refuses the wrong one
-// (CA3), and runs the verb.
+// (CA3), and runs the verb. Asking for help (term.AsksHelp) answers first, before the class is
+// decided or anything is read.
 func Run(ctx context.Context, e Env) term.ExitCode {
 	v, rest, ok := lookup(e.Args)
+	if term.AsksHelp(e.Args) {
+		if !ok {
+			return answer(e, usageText())
+		}
+		return answer(e, v.usage())
+	}
 	if !ok {
 		return usage(e.Stderr)
 	}
@@ -108,6 +115,11 @@ func answer(e Env, payload string) term.ExitCode {
 }
 
 func usage(stderr io.Writer) term.ExitCode {
+	return fail(stderr, term.ExitUsage, strings.TrimSuffix(usageText(), "\n"))
+}
+
+// usageText is every verb, by the class that runs it: --help's answer, and a refusal's text.
+func usageText() string {
 	var b strings.Builder
 	b.WriteString("usage: " + paths.AdminBinary + " <verb> [flags]\n")
 	for _, class := range []Class{ClassRoot, ClassCtl, ClassOther, ClassAny} {
@@ -118,7 +130,8 @@ func usage(stderr io.Writer) term.ExitCode {
 			}
 		}
 	}
-	return fail(stderr, term.ExitUsage, strings.TrimSuffix(b.String(), "\n"))
+	b.WriteString(paths.AdminBinary + " <verb> --help shows one verb's usage.\n")
+	return b.String()
 }
 
 // version prints the source digest the build carries (CA6).
@@ -138,6 +151,22 @@ type verb struct {
 	name  string
 	class Class
 	run   func(ctx context.Context, e Env, args []string) term.ExitCode
+	help  func() string
+}
+
+// helps are the verbs with their own --help text; every other verb's names it and its class.
+var helps = map[string]func() string{
+	"team rotate-ca": rotateHelp,
+	"restore-drill":  func() string { return drillHelp },
+}
+
+// usage is the verb's --help answer.
+func (v verb) usage() string {
+	if v.help != nil {
+		return v.help()
+	}
+	return "usage: " + paths.AdminBinary + " " + v.name + " [flags]\n" +
+		"Run by " + v.class.String() + ". " + paths.AdminBinary + " --help lists every verb.\n"
 }
 
 // verbTable is C 3.3's verbs (CA1).
@@ -148,10 +177,11 @@ func buildTable() []verb {
 	runs := rootRuns()
 	group := func(class Class, head string, words ...string) {
 		if len(words) == 0 {
-			table = append(table, verb{name: head, class: class, run: runs[head]})
+			table = append(table, verb{name: head, class: class, run: runs[head], help: helps[head]})
 		}
 		for _, w := range words {
-			table = append(table, verb{name: head + " " + w, class: class, run: runs[head+" "+w]})
+			name := head + " " + w
+			table = append(table, verb{name: name, class: class, run: runs[name], help: helps[name]})
 		}
 	}
 	group(ClassRoot, "team", "apply", "approve", "remove", "rotate-ca", "seal", "export", "import", "carry-check", "traffic")
@@ -175,6 +205,16 @@ func buildTable() []verb {
 	group(ClassOther, "status")
 	group(ClassAny, "units", "list", "print")
 	return append(table, verb{name: "version", class: ClassAny, run: version})
+}
+
+// HelpVerbs is every verb's words, from verbTable: the command lines the help detector
+// (internal/helpcheck) runs with --help.
+func HelpVerbs() [][]string {
+	out := make([][]string, len(verbTable))
+	for i, v := range verbTable {
+		out[i] = strings.Fields(v.name)
+	}
+	return out
 }
 
 // lookup is the verb args name, two words before one (CA1), and the arguments after it.

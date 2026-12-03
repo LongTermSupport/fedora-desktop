@@ -189,3 +189,16 @@ func TestParsedTargetSet(t *testing.T) {
 		t.Fatal("any mode is a target")
 	}
 }
+
+// TestHelpVerbsAreTheParsedVerbs holds HelpVerbs to the parser: each is read as a verb.
+func TestHelpVerbsAreTheParsedVerbs(t *testing.T) {
+	for _, v := range HelpVerbs() {
+		p, err := Parse(Spec{}, v)
+		if err != nil || p.Verb != v[0] {
+			t.Errorf("Parse(%q) = verb %q, err %v; want the verb", v, p.Verb, err)
+		}
+	}
+	if len(HelpVerbs()) != 3 {
+		t.Errorf("HelpVerbs() = %q; want list, freeze and thaw", HelpVerbs())
+	}
+}
