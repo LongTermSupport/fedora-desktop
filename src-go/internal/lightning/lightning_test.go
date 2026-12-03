@@ -982,6 +982,7 @@ func TestL17WatchArmsATeamsTripwire(t *testing.T) {
 	cgroup := fstest.MapFS{
 		scopeDir + "/memory.current": {Data: []byte("1073741824\n")},
 		scopeDir + "/memory.events":  {Data: []byte("high 0\n")},
+		scopeDir + "/memory.stat":    {Data: []byte("anon 1073741824\nshmem 0\n")},
 		scopeDir + "/memory.high":    {Data: []byte("max\n")},
 		scopeDir + "/memory.max":     {Data: []byte("5368709120\n")},
 	}
@@ -989,7 +990,7 @@ func TestL17WatchArmsATeamsTripwire(t *testing.T) {
 	f.env.Cgroup = cgroup
 	run := &execx.Fake{}
 	run.OnFunc([]string{"systemctl", "--user", "set-property", "--runtime", "app-flatpak-" + appID + "-9.scope"}, func(execx.Cmd) (execx.Result, error) {
-		cgroup[scopeDir+"/memory.high"] = &fstest.MapFile{Data: []byte("3221225472\n")}
+		cgroup[scopeDir+"/memory.high"] = &fstest.MapFile{Data: []byte("3758096384\n")}
 		cgroup[scopeDir+"/memory.max"] = &fstest.MapFile{Data: []byte("4294967296\n")}
 		return execx.Result{}, nil
 	})
@@ -998,7 +999,7 @@ func TestL17WatchArmsATeamsTripwire(t *testing.T) {
 	if code := w.watchApp(&out, &errOut, f.env).Run(); code != term.ExitOK {
 		t.Fatalf("exit %d stderr %q", code, errOut.String())
 	}
-	if !run.Called("systemctl --user set-property --runtime app-flatpak-" + appID + "-9.scope MemoryHigh=3221225472 MemoryMax=4294967296") {
+	if !run.Called("systemctl --user set-property --runtime app-flatpak-" + appID + "-9.scope MemoryHigh=3758096384 MemoryMax=4294967296") {
 		t.Fatalf("ran %v", run.Calls())
 	}
 }

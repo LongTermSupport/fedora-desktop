@@ -102,6 +102,10 @@ func (t Tripwire) check() error {
 	return nil
 }
 
+// High is the scope's MemoryHigh: halfway from the line to the limit, so a runaway trips the
+// line before the kernel slows it, and is slowed while it is captured.
+func (t Tripwire) High() int64 { return t.Trip + (t.Max-t.Trip)/2 }
+
 // Text is the tripwire file's content.
 func (t Tripwire) Text() string {
 	return "trip=" + strconv.FormatInt(t.Trip, 10) + "\nmax=" + strconv.FormatInt(t.Max, 10) + "\n"
@@ -145,24 +149,41 @@ type Signaller interface {
 	Signal(pid, start string, sig syscall.Signal) error
 }
 
+// notEnded is an error that is never a process that ended: its cause is kept as text only, so
+// gone cannot take a tripwire's unreadable file, or a failure after a trip, for an end.
+type notEnded struct{ msg string }
+
+func (e notEnded) Error() string { return e.msg }
+
+func noEnd(what string, err error) error { return notEnded{what + ": " + err.Error()} }
+
 // PauseWait is Watcher.Pause on the real clock. The bound is the constant PauseStep.
 func PauseWait() <-chan time.Time { return time.After(PauseStep) }
 
 // tripwireOf is the team's tripwire, beside the instance's cache folder; false without one.
 func (w *Watcher) tripwireOf(logPath string) (Tripwire, bool, error) {
 	file := filepath.Join(filepath.Dir(filepath.Dir(logPath)), TripwireName)
-	info, err := os.Lstat(file)
+	// Opened without following a link and without waiting, then judged as opened: a file
+	// swapped after a look could otherwise be a link followed or a pipe that blocks the watch.
+	f, err := os.OpenFile(filepath.Clean(file), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return Tripwire{}, false, nil
-	case err != nil:
-		return Tripwire{}, false, err
-	case !info.Mode().IsRegular():
+	case errors.Is(err, syscall.ELOOP):
 		return Tripwire{}, false, fmt.Errorf("%s is not a regular file", file)
+	case err != nil:
+		return Tripwire{}, false, fmt.Errorf("reading %s: %w", file, err)
 	}
-	data, err := os.ReadFile(filepath.Clean(file))
-	if err != nil {
-		return Tripwire{}, false, err
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", file)
+	}
+	var data []byte
+	if err == nil {
+		data, err = io.ReadAll(io.LimitReader(f, 4096))
+	}
+	if err := errors.Join(err, f.Close()); err != nil {
+		return Tripwire{}, false, fmt.Errorf("reading %s: %w", file, err)
 	}
 	tw, err := ParseTripwire(string(data))
 	if err != nil {
@@ -194,9 +215,14 @@ func (w *Watcher) scopeOf(pid string) (string, string, error) {
 }
 
 // readCgroup is one of the scope's memory files.
+// A cgroup file that cannot be read is an error of the tripwire, never a process that ended
+// (gone), so it is never skipped.
 func (w *Watcher) readCgroup(dir, name string) (string, error) {
 	data, err := readRegular(w.Cgroup, path.Join(dir, name), "/sys/fs/cgroup/")
-	return strings.TrimSpace(string(data)), err
+	if err != nil {
+		return "", noEnd("reading /sys/fs/cgroup/"+dir+"/"+name, err)
+	}
+	return strings.TrimSpace(string(data)), nil
 }
 
 // keepLimits sets the scope's MemoryHigh and MemoryMax to the tripwire when either differs, and
@@ -208,45 +234,73 @@ func (w *Watcher) keepLimits(ctx context.Context, unit, dir string, tw Tripwire)
 			return false, err
 		}
 		hard, err := w.readCgroup(dir, "memory.max")
-		return high == strconv.FormatInt(tw.Trip, 10) && hard == strconv.FormatInt(tw.Max, 10), err
+		return high == strconv.FormatInt(tw.High(), 10) && hard == strconv.FormatInt(tw.Max, 10), err
 	}
 	ok, err := holds()
 	if err != nil || ok {
 		return err
 	}
-	if err := w.Units.SetUserScopeMemory(ctx, unit, tw.Trip, tw.Max); err != nil {
+	if err := w.Units.SetUserScopeMemory(ctx, unit, tw.High(), tw.Max); err != nil {
 		return fmt.Errorf("setting the tripwire on %s: %w", unit, err)
 	}
 	if ok, err = holds(); err != nil || !ok {
 		return errors.Join(err, fmt.Errorf("the tripwire's limits do not hold on %s after systemd set them", unit))
 	}
-	_, err = fmt.Fprintf(w.Err, "agent-bus-lightning watch: tripwire on %s: MemoryHigh %d, MemoryMax %d\n", unit, tw.Trip, tw.Max)
+	_, err = fmt.Fprintf(w.Err, "agent-bus-lightning watch: tripwire on %s: trip line %d, MemoryHigh %d, MemoryMax %d\n", unit, tw.Trip, tw.High(), tw.Max)
 	return err
 }
 
-// tripped is whether the scope is at or past the line, or the kernel has held it at MemoryHigh.
-func (w *Watcher) tripped(dir string, tw Tripwire) (int64, int64, bool, error) {
-	text, err := w.readCgroup(dir, "memory.current")
-	if err != nil {
-		return 0, 0, false, err
+// tripped reads the scope's memory: memory.current, its unreclaimable part (memory.stat's anon
+// and shmem: there is no swap, so neither can be given back) and memory.events' high count. It
+// trips when the unreclaimable part reaches the line; page cache, which the kernel frees at
+// MemoryHigh, never trips it (W16).
+func (w *Watcher) tripped(dir string, tw Tripwire) (reading, bool, error) {
+	var r reading
+	var err error
+	if r.current, err = w.cgroupNumber(dir, "memory.current", ""); err != nil {
+		return r, false, err
 	}
-	current, err := strconv.ParseInt(text, 10, 64)
+	anon, err := w.cgroupNumber(dir, "memory.stat", "anon ")
 	if err != nil {
-		return 0, 0, false, fmt.Errorf("reading %s/memory.current: %w", dir, err)
+		return r, false, err
 	}
-	events, err := w.readCgroup(dir, "memory.events")
+	shmem, err := w.cgroupNumber(dir, "memory.stat", "shmem ")
 	if err != nil {
-		return 0, 0, false, err
+		return r, false, err
 	}
-	var high int64
-	for line := range strings.Lines(events) {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "high "); ok {
-			if high, err = strconv.ParseInt(v, 10, 64); err != nil {
-				return 0, 0, false, fmt.Errorf("reading %s/memory.events: %w", dir, err)
+	r.held = anon + shmem
+	if r.high, err = w.cgroupNumber(dir, "memory.events", "high "); err != nil {
+		return r, false, err
+	}
+	return r, r.held >= tw.Trip, nil
+}
+
+// reading is the scope's memory at a look.
+type reading struct{ current, held, high int64 }
+
+// cgroupNumber is a number of the scope's memory file: the whole file, or the line key starts.
+func (w *Watcher) cgroupNumber(dir, name, key string) (int64, error) {
+	text, err := w.readCgroup(dir, name)
+	if err != nil {
+		return 0, err
+	}
+	if key != "" {
+		var found bool
+		for line := range strings.Lines(text) {
+			if v, ok := strings.CutPrefix(strings.TrimSpace(line), key); ok {
+				text, found = v, true
+				break
 			}
 		}
+		if !found {
+			return 0, fmt.Errorf("reading /sys/fs/cgroup/%s/%s: no %sline", dir, name, key)
+		}
 	}
-	return current, high, current >= tw.Trip || high > 0, nil
+	n, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("reading /sys/fs/cgroup/%s/%s: %w", dir, name, err)
+	}
+	return n, nil
 }
 
 // tripwire is the instance's tripwire at one look: the limits kept, and on a trip the capture,
@@ -259,7 +313,7 @@ func (w *Watcher) tripwire(ctx context.Context, p process, in *instance, logPath
 	if err := w.keepLimits(ctx, unit, dir, tw); err != nil {
 		return err
 	}
-	current, high, over, err := w.tripped(dir, tw)
+	r, over, err := w.tripped(dir, tw)
 	if err != nil || !over {
 		return err
 	}
@@ -269,11 +323,15 @@ func (w *Watcher) tripwire(ctx context.Context, p process, in *instance, logPath
 	if err != nil {
 		return err
 	}
-	tripErr := w.trip(ctx, p, dirFile, dir, logPath, fmt.Sprintf(
-		"Lightning tripwire capture, %s\npid %s start %s, scope %s\nmemory.current %d, memory.events high %d\n"+
-			"trip line %d (MemoryHigh), MemoryMax %d\nThe parts were read before any signal; end.txt says how it ended, coredump.txt where its core is.\n",
-		now.UTC().Format(time.RFC3339), p.pid, p.start, unit, current, high, tw.Trip, tw.Max))
-	return errors.Join(tripErr, dirFile.Close())
+	tripErr := w.trip(ctx, p, dirFile, dir, logPath, now, fmt.Sprintf(
+		"Lightning tripwire capture, %s\npid %s start %s, scope %s\nmemory.current %d, anon+shmem %d, memory.events high %d\n"+
+			"trip line %d, MemoryHigh %d, MemoryMax %d\nThe parts were read before any signal; end.txt says how it ended, coredump.txt where its core is.\n",
+		now.UTC().Format(time.RFC3339), p.pid, p.start, unit, r.current, r.held, r.high, tw.Trip, tw.High(), tw.Max))
+	if err := errors.Join(tripErr, dirFile.Close()); err != nil {
+		// After a trip every failure is reported, a part of a process that ended included.
+		return noEnd("the tripwire of pid "+p.pid, err)
+	}
+	return nil
 }
 
 // makeFolder makes a capture folder, mode 0700, and holds it open: every part is created in the
@@ -290,7 +348,7 @@ func makeFolder(folder string) (*os.File, error) {
 }
 
 // trip is the capture, the stop and the word to the desktop, into the folder held.
-func (w *Watcher) trip(ctx context.Context, p process, folder *os.File, dir, logPath, summary string) error {
+func (w *Watcher) trip(ctx context.Context, p process, folder *os.File, dir, logPath string, now time.Time, summary string) error {
 	captureErr := errors.Join(writePart(folder, "summary.txt", summary, nil), w.capture(folder, p.pid, dir, logPath))
 	if _, err := fmt.Fprintf(w.Err, "agent-bus-lightning watch: pid %s tripped its memory line; captured in %s\n", p.pid, folder.Name()); err != nil {
 		captureErr = errors.Join(captureErr, err)
@@ -299,10 +357,12 @@ func (w *Watcher) trip(ctx context.Context, p process, folder *os.File, dir, log
 	endErr := writePart(folder, "end.txt", how+"\n", nil)
 	var coreErr error
 	if aborted {
-		coreErr = w.coredump(ctx, folder, p.pid)
+		coreErr = w.coredump(ctx, folder, p.pid, now)
 	}
 	team := filepath.Base(filepath.Dir(filepath.Dir(logPath)))
-	_, noteErr := w.Run.Run(ctx, execx.Cmd{Name: "notify-send", Args: []string{
+	noteCtx, cancel := context.WithTimeout(ctx, toolBound)
+	defer cancel()
+	_, noteErr := w.Run.Run(noteCtx, execx.Cmd{Name: "notify-send", Args: []string{
 		"--urgency=critical", "--app-name=Lightning", "Lightning (" + team + ") tripped its memory line",
 		"Its instance was captured and stopped (" + how + "). Capture: " + folder.Name() + ". Reopen it from its team launcher.",
 	}})
@@ -542,16 +602,20 @@ func (w *Watcher) endState(p process) (bool, bool, error) {
 
 // coredump records systemd-coredump's entry for the pid, asked each pause until it lists it,
 // and whether Lightning's debug extension is installed (W19).
-func (w *Watcher) coredump(ctx context.Context, folder *os.File, pid string) error {
-	ctx, cancel := context.WithTimeout(ctx, toolBound)
-	defer cancel()
-	ask := execx.Cmd{Name: "coredumpctl", Args: []string{"--no-pager", "info", pid}}
+func (w *Watcher) coredump(ctx context.Context, folder *os.File, pid string, since time.Time) error {
+	// --since the trip, so an older core of a reused pid is never taken for this one.
+	ask := execx.Cmd{Name: "coredumpctl", Args: []string{"--no-pager", "--since=@" + strconv.FormatInt(since.Unix(), 10), "info", pid}}
+	run := func(c execx.Cmd) (execx.Result, error) {
+		bounded, cancel := context.WithTimeout(ctx, toolBound)
+		defer cancel()
+		return w.Run.Run(bounded, c)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n", ask.Line())
 	var res execx.Result
 	var err error
 	for step := range coredumpSteps {
-		if res, err = w.Run.Run(ctx, ask); err == nil {
+		if res, err = run(ask); err == nil {
 			break
 		}
 		if execx.IsNotInstalled(err) || step == coredumpSteps-1 {
@@ -563,7 +627,7 @@ func (w *Watcher) coredump(ctx context.Context, folder *os.File, pid string) err
 	b.Write(res.Stdout)
 	b.Write(res.Stderr)
 	debug := w.AppID + ".Debug"
-	info, err := w.Run.Run(ctx, execx.Cmd{Name: "flatpak", Args: []string{"info", debug}})
+	info, err := run(execx.Cmd{Name: "flatpak", Args: []string{"info", debug}})
 	switch {
 	case execx.IsNotInstalled(err):
 		fmt.Fprintf(&b, "\ndebug extension %s: unknown, flatpak is not installed\n", debug)

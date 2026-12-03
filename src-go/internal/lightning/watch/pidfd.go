@@ -44,7 +44,8 @@ func signalHeld(f *os.File, pid int, start string, sig syscall.Signal) error {
 	fields := strings.Fields(line[strings.LastIndex(line, ")")+1:])
 	const startField = 22 - 3
 	if len(fields) <= startField || fields[startField] != start {
-		return fmt.Errorf("pid %d is not the process that started at %s", pid, start)
+		// Another process holds the pid now: the one meant has ended.
+		return fmt.Errorf("pid %d is not the process that started at %s: %w", pid, start, fs.ErrNotExist)
 	}
 	rc, err := f.SyscallConn()
 	if err != nil {

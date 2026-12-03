@@ -141,10 +141,11 @@ another batch; this plan decides at the end whether it stays.
     `lightning_tripwire: {trip, max}` (whole M or G, max at least 1G above trip, only with
     `lightning_diagnostics: true`; the play refuses a max above `agent_bus_lightning_memory_max`).
     `apply` writes it in bytes to `lightning-tripwire.conf` in the instance's folder; the watch
-    sets `MemoryHigh=trip` and `MemoryMax=max` on the instance's own
+    sets `MemoryMax=max` and `MemoryHigh` halfway from trip to max on the instance's own
     `app-flatpak-<id>-<n>.scope` (`systemctl --user set-property --runtime`, read back from the
-    cgroup, set again whenever it differs, as after a reload). It trips on `memory.current` at
-    the line or a `memory.events` high count (MemoryHigh slows the runaway while it is caught).
+    cgroup, set again whenever it differs, as after a reload). It trips when the scope's
+    unreclaimable memory (`memory.stat` anon plus shmem) reaches the line, so page cache never
+    trips it; MemoryHigh above the line slows the runaway while it is caught.
     The capture folder holds the parts listed above, `summary.txt`, `slow-lines.txt` (the
     `SLOW` sync trace lines of the log's last 1 MiB; Lightning has no read-receipt trace,
     RESEARCH.md 7.1, so none is captured), `end.txt` and `coredump.txt` (coredumpctl's entry
@@ -157,6 +158,9 @@ another batch; this plan decides at the end whether it stays.
     showing the folder and `coredumpctl` entry; that `set-property --runtime` overrides the
     Task 1.9 prefix drop-in on a running scope; that systemd-coredump keeps a Flatpak
     process's core; whether the debug extension is installed (recorded by the first trip).
+  - **Known limit:** removing the key (or turning diagnostics off) leaves a running instance's
+    MemoryHigh and MemoryMax in place until that instance is closed; reopen it after the change.
+    A process that survives SIGKILL makes the watch exit and, restarted, trip it again.
   - **Owner questions:** the trip and max for each team (3G and 4G suggested); the teamchat
     notice is still not built, for Task 1.9's reason (the desktop user holds no bus identity),
     so the notice is the desktop notification only, and a teamchat one needs the owner's

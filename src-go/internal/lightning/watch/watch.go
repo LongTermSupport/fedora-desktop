@@ -54,11 +54,13 @@
 //	   of W15-W21 happens.
 //	W15 An instance with a tripwire must be in its own scope, app-flatpak-<AppID>-<n>.scope by
 //	   its /proc cgroup line; any other is an error and nothing is set. Each look, when the
-//	   scope's memory.high or memory.max is not the trip line or the limit, systemd sets
-//	   MemoryHigh and MemoryMax on it (until the user manager stops), a line on Err names it,
-//	   and the cgroup is read back: limits that still differ are an error.
-//	W16 It trips when the scope's memory.current is at or past the trip line, or memory.events
-//	   counts a high event (MemoryHigh holds it near the line). Below, nothing else happens.
+//	   scope's memory.max is not the limit or memory.high not Tripwire.High (halfway from the
+//	   line to the limit), systemd sets MemoryHigh and MemoryMax on it (until the user manager
+//	   stops), a line on Err names it, and the cgroup is read back: limits that still differ
+//	   are an error. A cgroup file that cannot be read is an error, never a process that ended.
+//	W16 It trips when the scope's unreclaimable memory (memory.stat anon plus shmem; there is no
+//	   swap) reaches the trip line. Page cache, and the high events of the kernel freeing it,
+//	   never trip it. Below, nothing else happens.
 //	W17 On a trip, before any signal, a new folder lightning-tripwire-<UTC time>-<pid> (0700)
 //	   beside the log holds, each file 0600 and never written through a link: summary.txt, the
 //	   process's status and smaps_rollup, maps-counts.txt (all, memfd and QtQml mappings),
@@ -72,7 +74,8 @@
 //	   starts dumping within graceSteps pauses gets SIGKILL, and one still there killSteps pauses
 //	   after it is an error. Never SIGTERM (a spinning event loop ignores it), never flatpak
 //	   kill (it would stop every team's instance). end.txt says how it ended.
-//	W19 After a SIGABRT end, coredump.txt holds coredumpctl's entry for the pid, asked each pause
+//	W19 After a SIGABRT end, coredump.txt holds coredumpctl's entry for the pid since the trip
+//	   (an older core of a reused pid is never taken), each ask bounded alone, asked each pause
 //	   until it lists it (at most coredumpSteps times, else its last answer and "no entry"), and
 //	   whether Lightning's debug extension <AppID>.Debug is installed (flatpak info), which
 //	   decides whether the core's backtrace has symbols.

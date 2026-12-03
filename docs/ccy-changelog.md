@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.491 — container 2.84.491
+
+- `helpers/agent_bus/element.py`, baked into the image, checks a team's `lightning_tripwire`
+  after its `lightning_look_from`, as agent-bus-lightning does (Plan 00268 Task 1.8). The image
+  never runs that check: no change in what the image does.
+
 ## 3.124.490 — container 2.84.490
 
 - `internal/systemd`, which the image's Go commands are built with, gains

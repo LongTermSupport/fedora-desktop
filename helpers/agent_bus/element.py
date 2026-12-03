@@ -156,9 +156,10 @@ def _parse_one(position: int, data: object) -> Profile:
     if not isinstance(client, str) or client not in CLIENTS:
         raise refuse("client", f"must be one of {', '.join(CLIENTS)}")
     _check_diagnostics(data, client, refuse)
+    look_from = _check_look_from(data, team, client, refuse)
     _check_tripwire(data, refuse)
     return Profile(team=team, base_url=base_url, server_name=server_name, ca_file=ca_file,
-                   client=client, lightning_look_from=_check_look_from(data, team, client, refuse))
+                   client=client, lightning_look_from=look_from)
 
 
 def _check_look_from(data: dict, team: str, client: str,

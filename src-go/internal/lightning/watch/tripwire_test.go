@@ -126,7 +126,8 @@ func (w *world) tripwireFile() string { return filepath.Join(w.instances, "team-
 
 // over puts the cgroup's memory at n bytes.
 func (w *world) over(n int64) {
-	w.cgroup[scopePath+"/memory.current"] = &fstest.MapFile{Data: []byte(strconv.FormatInt(n, 10) + "\n")}
+	w.cgroup[scopePath+"/memory.current"] = &fstest.MapFile{Data: []byte(strconv.FormatInt(n+1<<20, 10) + "\n")}
+	w.cgroup[scopePath+"/memory.stat"] = &fstest.MapFile{Data: []byte("anon " + strconv.FormatInt(n-1<<20, 10) + "\nfile 1048576\nshmem 1048576\n")}
 }
 
 // ends is the process gone from /proc.
@@ -258,7 +259,7 @@ func TestW14ABadTripwireIsAnError(t *testing.T) {
 func TestW15TheScopesLimitsAreSetAndKept(t *testing.T) {
 	w := newWorld(t)
 	w.armed()
-	want := scope + " 3221225472 4294967296"
+	want := scope + " 3758096384 4294967296"
 	if !slices.Equal(w.units.calls, []string{want}) {
 		t.Fatalf("set %v", w.units.calls)
 	}
@@ -340,17 +341,29 @@ func TestW16BelowTheLineNothingHappens(t *testing.T) {
 	}
 }
 
-// TestW16AHighEventTrips holds memory.events' high count as a trip even below the line, since
-// MemoryHigh holds the instance near it.
-func TestW16AHighEventTrips(t *testing.T) {
+// TestW16PageCacheNeverTrips holds that only anon and shmem count: a scope full of page cache,
+// with high events from the kernel freeing it, is not tripped.
+func TestW16PageCacheNeverTrips(t *testing.T) {
 	w := newWorld(t)
 	w.armed()
-	w.coredumps(0)
+	w.cgroup[scopePath+"/memory.current"] = &fstest.MapFile{Data: []byte(strconv.FormatInt(hardMax-1, 10) + "\n")}
+	w.cgroup[scopePath+"/memory.stat"] = &fstest.MapFile{Data: []byte("anon 1073741824\nfile 3000000000\nshmem 0\n")}
 	w.cgroup[scopePath+"/memory.events"] = &fstest.MapFile{Data: []byte("low 0\nhigh 12\nmax 0\noom 0\noom_kill 0\n")}
-	w.signals.on = map[syscall.Signal]func(){syscall.SIGABRT: w.ends}
 	w.tick(base.Add(20 * time.Second))
-	if !slices.Equal(w.signals.sent, []syscall.Signal{syscall.SIGABRT}) {
-		t.Fatalf("signals %v", w.signals.sent)
+	if len(w.signals.sent) != 0 || w.pauses.n != 0 {
+		t.Fatalf("signals %v pauses %d", w.signals.sent, w.pauses.n)
+	}
+}
+
+// TestW16AMissingCgroupFileIsAnErrorNotAnEnd holds that an armed instance whose cgroup cannot
+// be read is the look's error, never skipped as a process that ended.
+func TestW16AMissingCgroupFileIsAnErrorNotAnEnd(t *testing.T) {
+	w := newWorld(t)
+	w.armed()
+	delete(w.cgroup, scopePath+"/memory.stat")
+	err := w.w.Tick(context.Background(), base.Add(20*time.Second))
+	if err == nil || !strings.Contains(err.Error(), "memory.stat") || gone(err) {
+		t.Fatalf("err %v", err)
 	}
 }
 
@@ -386,13 +399,13 @@ func TestW17TheCaptureHoldsEverythingBeforeAnySignal(t *testing.T) {
 		t.Fatalf("at the signal the folder held %v, want %v", atSignal, parts)
 	}
 	for name, wants := range map[string][]string{
-		"summary.txt":     {"pid 4242 start 987654", scope, "memory.current 3221225472", "trip line 3221225472", "MemoryMax 4294967296"},
+		"summary.txt":     {"pid 4242 start 987654", scope, "anon+shmem 3221225472", "trip line 3221225472", "MemoryHigh 3758096384", "MemoryMax 4294967296"},
 		"smaps_rollup":    {"Anonymous: 3000000 kB"},
 		"status":          {"VmRSS:"},
 		"maps-counts.txt": {"mappings 5\n", "memfd 3\n", "QtQml 2\n"},
 		"fds.txt":         {"0 /dev/null\n", "7 /memfd:unknown-usage:QtQml (deleted)\n"},
 		"threads.txt":     {"4242 lightning-matri R 90000 300 0", "4243 QSGRenderThread S 120 40 futex_wait_queue"},
-		"cgroup.txt":      {"memory.current\n3221225472", "memory.events\nlow 0", "memory.stat\nanon", "memory.max\n4294967296", "memory.high\n3221225472"},
+		"cgroup.txt":      {"memory.current\n3222274048", "memory.events\nlow 0", "memory.stat\nanon", "memory.max\n4294967296", "memory.high\n3758096384"},
 		"log-tail.txt":    {"scroll-memory rssKiB=1"},
 	} {
 		text := w.captured(name)
@@ -552,7 +565,7 @@ func TestW19TheCoredumpEntryAndTheDebugExtensionAreRecorded(t *testing.T) {
 	w.signals.on = map[syscall.Signal]func(){syscall.SIGABRT: w.ends}
 	w.tick(base.Add(20 * time.Second))
 	text := w.captured("coredump.txt")
-	for _, want := range []string{"Signal: 6 (ABRT)", "debug extension " + appID + ".Debug: not installed", "coredumpctl --no-pager info 4242"} {
+	for _, want := range []string{"Signal: 6 (ABRT)", "debug extension " + appID + ".Debug: not installed", "coredumpctl --no-pager --since=@1795694420 info 4242"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("coredump.txt lacks %q:\n%s", want, text)
 		}
@@ -561,7 +574,7 @@ func TestW19TheCoredumpEntryAndTheDebugExtensionAreRecorded(t *testing.T) {
 	for _, c := range w.run.Calls() {
 		if c.Name == "coredumpctl" {
 			asks++
-			if !slices.Equal(c.Args, []string{"--no-pager", "info", "4242"}) {
+			if !slices.Equal(c.Args, []string{"--no-pager", "--since=@1795694420", "info", "4242"}) {
 				t.Errorf("coredumpctl %v", c.Args)
 			}
 		}
