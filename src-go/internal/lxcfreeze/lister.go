@@ -161,7 +161,7 @@ func (l *Lister) preflight() error {
 // namesOf is the sorted names an lxc-ls run printed, or why it failed.
 func namesOf(res execx.Result, err error) ([]string, error) {
 	if err != nil {
-		return nil, fmt.Errorf("lxc-ls failed, so the container list is unknown: %s", failureWords(string(res.Stderr), err))
+		return nil, listFailure{msg: "lxc-ls failed, so the container list is unknown: " + failureWords(string(res.Stderr), err), cause: err}
 	}
 	var names []string
 	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
@@ -172,6 +172,16 @@ func namesOf(res execx.Result, err error) ([]string, error) {
 	slices.Sort(names)
 	return names, nil
 }
+
+// listFailure is a failed container list: its words, and the error behind them (so a caller can
+// tell sudo wanting a password from lxc-ls failing).
+type listFailure struct {
+	msg   string
+	cause error
+}
+
+func (e listFailure) Error() string { return e.msg }
+func (e listFailure) Unwrap() error { return e.cause }
 
 // ordinaryUser is the name on a passwd line when it is a user a person logs in as.
 func ordinaryUser(line string) (string, bool) {

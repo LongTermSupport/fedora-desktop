@@ -179,7 +179,7 @@ func TestAV2TeamsStartLinesAreAskedOnceARefresh(t *testing.T) {
 		}
 		return n
 	}
-	if a, ls, path := count("sudo -n lxc-attach"), count("sudo -n lxc-ls"), count("sudo -n lxc-config"); a != 1 || ls != 2 || path != 1 {
-		t.Fatalf("lxc-attach %d, lxc-ls %d, lxc-config %d times; want 1, 2, 1: %v", a, ls, path, h.Fake.Calls())
+	if a, ls, path := count("sudo -n lxc-attach"), count("sudo -n lxc-ls"), count("sudo -n lxc-config"); a != 1 || ls != 4 || path != 1 {
+		t.Fatalf("lxc-attach %d, lxc-ls %d, lxc-config %d times; want 1, 4, 1 (two lxc-ls for the board's live container read, two for the start lines): %v", a, ls, path, h.Fake.Calls())
 	}
 }

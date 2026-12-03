@@ -32,7 +32,7 @@ func TestTheLookupIsV1ElseV2ElseNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return &fakeV2{t: t}, true, nil }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) { return &fakeV2{t: t}, true, nil }
 	run, err := r.x.Lookup().Running(r.runtime, membership.KindCcy, rec)
 	if err != nil || run.Bus != BusV1 || run.Dir != r.dir() || run.V1.Generation != 1 || run.V2 != nil {
 		t.Fatalf("v1 beside an older desired.json: %+v %v", run, err)
@@ -43,11 +43,13 @@ func TestTheLookupIsV1ElseV2ElseNone(t *testing.T) {
 	if run, err = r.x.Lookup().Running(r.runtime, membership.KindCcy, rec); err != nil || run.Bus != BusV2 || run.V2 == nil || run.Dir != r.dir() {
 		t.Fatalf("v2: %+v %v", run, err)
 	}
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
 	if run, err = r.x.Lookup().Running(r.runtime, membership.KindCcy, rec); err != nil || run.Bus != BusNone {
 		t.Fatalf("none: %+v %v", run, err)
 	}
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return nil, false, errors.New("HOME is not set") }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
+		return nil, false, errors.New("HOME is not set")
+	}
 	if run, err = r.x.Lookup().Running(r.runtime, membership.KindCcy, rec); err == nil || run.Bus != BusV2 {
 		t.Fatalf("v2 unreadable: %+v %v", run, err)
 	}
@@ -91,7 +93,9 @@ func TestTheLookupChoosesTheNewerOfBothMemberships(t *testing.T) {
 	if run, runErr := r.x.Lookup().Running(r.runtime, membership.KindCcy, rec); runErr != nil || run.Bus != BusV1 || run.V2 != nil {
 		t.Fatalf("a v1 launch after a v2 one: %+v %v", run, runErr)
 	}
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return nil, false, errors.New("HOME is not set") }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
+		return nil, false, errors.New("HOME is not set")
+	}
 	if run, runErr := r.x.Lookup().Running(r.runtime, membership.KindCcy, rec); runErr == nil || run.Bus != BusV2 {
 		t.Fatalf("v2 unreadable beside v1: %+v %v", run, runErr)
 	}
@@ -100,7 +104,7 @@ func TestTheLookupChoosesTheNewerOfBothMemberships(t *testing.T) {
 // A no-team session (an empty v1 membership, no desired.json) stays v1, and add can change it.
 func TestANoTeamSessionStaysV1AndAddable(t *testing.T) {
 	r := newRig(t)
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
 	rec, err := r.store.Get(session)
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +119,7 @@ func TestANoTeamSessionStaysV1AndAddable(t *testing.T) {
 }
 
 // The session of the live fault lists as v2, with its teams and a v2 state, never "unguarded",
-// and repair on it is refused by name without starting a seat keeper.
+// and repair on it only checks its keepers hold the seats, starting no seat keeper.
 func TestAV2SessionWithAnOlderEmptyV1MembershipIsV2(t *testing.T) {
 	r, v2 := newV2Rig(t)
 	leftoverV1(t, r, 1000)
@@ -242,20 +246,22 @@ func TestListShowsARunningV2Session(t *testing.T) {
 func TestListOfASessionWithNoV2MembershipOrAnUnreadableOne(t *testing.T) {
 	r := v2RigOf(newV2Rig(t))
 	r.labelled("abc123\trunning\t" + session + "\n")
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
 	if code := r.run(t, "list"); code != term.ExitOK ||
 		r.Out.String() != "SESSION\t"+session+"\tccy\t-\t-\told or --no-bus: relaunch it to change it while it runs\n" {
 		t.Fatalf("none: exit %d: %q", code, r.Out.String())
 	}
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return nil, false, errors.New("HOME is not set") }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
+		return nil, false, errors.New("HOME is not set")
+	}
 	if code := r.run(t, "list"); code != term.ExitOK ||
 		!strings.HasSuffix(r.Out.String(), "\tits teamchat (v2) membership cannot be read: HOME is not set\n") {
 		t.Fatalf("unreadable: exit %d: %q", code, r.Out.String())
 	}
 }
 
-// A running cc session launched on teamchat is listed (it was invisible), with its teams, and
-// as one that is not changed while it runs, naming why.
+// A running cc session launched on teamchat is listed with its teams, as one that is changed
+// while it runs.
 func TestListShowsACCSessionOnTeamchat(t *testing.T) {
 	r := newCCRig(t, membership.Seat{Team: "alpha", Seat: "1"})
 	if err := os.RemoveAll(r.dir()); err != nil {
@@ -263,7 +269,7 @@ func TestListShowsACCSessionOnTeamchat(t *testing.T) {
 	}
 	r.labelled("")
 	v2 := &fakeV2{t: t, applied: true, desired: state.Desired{Seats: []state.DesiredSeat{{Team: mustTeam(t, "alpha"), Seat: "1"}}}}
-	r.x.Teamchat = func(checkout, name string) (TeamchatSeats, bool, error) {
+	r.x.Teamchat = func(checkout, name, _ string) (TeamchatSeats, bool, error) {
 		if checkout != r.Checkout() || name != ccSession {
 			t.Errorf("opened %s in %s", name, checkout)
 		}
@@ -274,7 +280,7 @@ func TestListShowsACCSessionOnTeamchat(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Session{
-		Name: ccSession, Kind: "cc", Checkout: r.Checkout(), State: v2CCNotBuilt, V2: true,
+		Name: ccSession, Kind: "cc", Checkout: r.Checkout(), State: stateOK, V2: true, Controllable: true,
 		Teams: []Cell{{Team: "alpha", Seat: "1", Role: "-"}},
 	}
 	if len(got) != 1 || !reflect.DeepEqual(got[0], want) {
@@ -350,7 +356,7 @@ var v1Readers = map[string]string{
 	"teams/hot/running.go membership.DirOf":            "the lookup itself",
 	"teams/hot/running.go membership.Read":             "the lookup itself",
 	"teams/hot/running.go membership.ReadReport":       "Running.Roles: a v1 session's told roles, after the lookup found it on v1",
-	"teams/hot/cc.go membership.CCDir":                 "isCC: locate finds a v1 cc session by its pane; a cc session on teamchat is refused by name (ccOnTeamchat)",
+	"teams/hot/cc.go membership.CCDir":                 "isCC: locate finds a v1 cc session by its pane; a cc session on teamchat is found by ccOnTeamchat, from its record and pane",
 	"teams/hot/cc.go discover.RunningCC":               "the v1 cc sessions; Sessions finds a cc session on teamchat from its record through the lookup",
 	"teams/hot/add.go discover.ReadDesired":            "claims on agent-bus seats; a v2 session holds none",
 	"teams/hot/add.go membership.ReadReport":           "v1 add, after the lookup found a v1 session",

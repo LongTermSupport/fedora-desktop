@@ -17,6 +17,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix/tuwunelhs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reissue"
 )
 
 const tuwunelTestLimit = 2 * time.Minute
@@ -70,7 +71,7 @@ func TestTuwunelSeatWatch(t *testing.T) {
 	if _, err := anon.Login(ctx, coord, password, "another"); err != nil {
 		t.Fatalf("Login: %v", err)
 	}
-	if got := watch(); len(got) != 1 || got[0] != coord+" has a device that is not its seat's | ccy-teams reissue "+coord {
+	if got := watch(); len(got) != 1 || got[0] != coord+" has a device that is not its seat's | "+reissue.Command(paths.TeamID{}, coord, "password") {
 		t.Fatalf("a second device: %v", got)
 	}
 	if err := a.SetDeactivated(ctx, user(coord), true); err != nil {
@@ -81,7 +82,7 @@ func TestTuwunelSeatWatch(t *testing.T) {
 	}
 	delete(roster.Members, coord)
 	roster.Members[worker] = apply.Member{State: apply.MemberParked, Kind: "podman", HumanText: true, Cred: "password"}
-	if got := watch(); len(got) != 1 || got[0] != worker+" has no account | ccy-teams reissue "+worker {
+	if got := watch(); len(got) != 1 || got[0] != worker+" has no account | "+reissue.Command(paths.TeamID{}, worker, "password") {
 		t.Fatalf("no account: %v", got)
 	}
 }

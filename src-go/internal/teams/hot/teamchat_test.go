@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
@@ -29,6 +30,11 @@ type fakeV2 struct {
 	notHeld  bool // the seat store holds no seat of the team for the session
 	leaveErr error
 	appErr   error
+	// handleErr is the seat store's refusal to name the session's seat of a team.
+	handleErr error
+	// kind is the seat kind the opener was asked for (hot.MemberType of the session's kind); when
+	// set, Choose offers only the pool seats of that kind, as the real pool does.
+	kind     string
 	why      string            // the reason Applied gives while not applied; "" is no report yet
 	onCall   func(call string) // runs as each change or check starts: the world moving meanwhile
 	calls    []string
@@ -45,7 +51,7 @@ func (f *fakeV2) Desired() state.Desired { return f.desired }
 
 func (f *fakeV2) Choose(team, given string) (string, string, error) {
 	p, ok := f.pool[team]
-	if !ok || (given != "" && given != p[0]) {
+	if !ok || (given != "" && given != p[0]) || (f.kind != "" && !strings.HasSuffix(p[1], "."+f.kind)) {
 		return "", "", errors.New("no such pool seat")
 	}
 	return p[0], p[1], nil
@@ -101,6 +107,14 @@ func (f *fakeV2) Applied(team, seatPart string) (bool, string, error) {
 	return false, "the session's keeper has written no report of the seat", nil
 }
 
+func (f *fakeV2) Handle(_ context.Context, team string) (string, error) {
+	f.calls = append(f.calls, "handle "+team)
+	if f.handleErr != nil {
+		return "", f.handleErr
+	}
+	return "proj.1+local.podman", nil
+}
+
 func (f *fakeV2) Release(_ context.Context, team string) (bool, error) {
 	if f.relErr != nil {
 		return false, f.relErr
@@ -144,7 +158,7 @@ func newV2Rig(t *testing.T) (*rig, *fakeV2) {
 			Farewell: []state.Farewell{}, Inbound: state.InboundAccept,
 		},
 	}
-	r.x.Teamchat = func(checkout, name string) (TeamchatSeats, bool, error) {
+	r.x.Teamchat = func(checkout, name, _ string) (TeamchatSeats, bool, error) {
 		if checkout != r.Checkout() || name != session {
 			t.Errorf("opened %s in %s", name, checkout)
 		}
@@ -271,11 +285,12 @@ func TestEveryVerbOnAV2SessionActsOrRefusesByName(t *testing.T) {
 	for _, args := range [][]string{
 		{"move", session, "alpha", "beta", "--coordinator=demote", "--yes"},
 		{"role", session, "alpha", "worker", "--yes"},
-		{"add", session, "beta", "--role=worker", "--yes"},
-		{"remove", session, "alpha", "--park", "--yes"},
+		{"add", session, "beta", "--role=coordinator", "--yes"},
+		{"add", session, "beta", "--demote-current", "--yes"},
 		{"remove", session, "alpha", "--coordinator=demote", "--yes"},
 	} {
 		r, v2 := newV2Rig(t)
+		v2.desired.Seats[0].Duty = duty.Coordinator
 		code := r.run(t, args...)
 		out := r.ErrOut.String()
 		if code != exitConfig || !strings.Contains(out, "teamchat") || strings.Contains(out, "bus kit") {
@@ -295,7 +310,7 @@ func TestEveryVerbOnAV2SessionActsOrRefusesByName(t *testing.T) {
 func TestAV2SessionsDesiredIsReadUnderItsChangeLock(t *testing.T) {
 	r, v2 := newV2Rig(t)
 	open := r.x.Teamchat
-	r.x.Teamchat = func(checkout, name string) (TeamchatSeats, bool, error) {
+	r.x.Teamchat = func(checkout, name, kind string) (TeamchatSeats, bool, error) {
 		path, err := changePath(r.runtime, session)
 		if err != nil {
 			t.Fatal(err)
@@ -308,7 +323,7 @@ func TestAV2SessionsDesiredIsReadUnderItsChangeLock(t *testing.T) {
 		if relErr := l.release(); relErr != nil {
 			t.Error(relErr)
 		}
-		return open(checkout, name)
+		return open(checkout, name, kind)
 	}
 	if code := r.run(t, "add", session, "beta", "--yes"); code != term.ExitOK || !slices.Equal(v2.calls, []string{"join 2@beta"}) {
 		t.Fatalf("exit %d, calls %v:\n%s", code, v2.calls, r.ErrOut.String())
@@ -379,32 +394,14 @@ func TestAV2PutBackOfASeatTheStoreDoesNotHoldSaysSo(t *testing.T) {
 	}
 }
 
-// Review 5: a running cc session launched on teamchat (no v1 membership, a v2 desired.json) is
-// refused naming teamchat, never as v1's "not running" or "launched without the kit".
-func TestACCSessionOnTeamchatIsRefusedByName(t *testing.T) {
+// A cc session with no v1 membership and no v2 desired.json either is refused as not running a
+// container, as before.
+func TestACCSessionWithNoMembershipOnEitherBusIsRefused(t *testing.T) {
 	r := newCCRig(t, membership.Seat{Team: "alpha", Seat: "1"})
 	if err := os.RemoveAll(r.dir()); err != nil {
 		t.Fatal(err)
 	}
-	v2 := &fakeV2{t: t}
-	r.x.Teamchat = func(checkout, name string) (TeamchatSeats, bool, error) {
-		if checkout != r.Checkout() || name != ccSession {
-			t.Errorf("opened %s in %s", name, checkout)
-		}
-		return v2, true, nil
-	}
-	for _, verb := range [][]string{{"add", ccSession, "beta", "--yes"}, {"remove", ccSession, "alpha", "--yes"}} {
-		code := r.run(t, verb...)
-		out := r.ErrOut.String()
-		if code != exitConfig || !strings.Contains(out, "teamchat") || strings.Contains(out, "bus kit") || strings.Contains(out, "no running container") {
-			t.Fatalf("%v: exit %d:\n%s", verb, code, out)
-		}
-		if len(v2.calls) != 0 {
-			t.Fatalf("calls %v", v2.calls)
-		}
-	}
-	// A cc session with no v2 desired.json either is refused as before.
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
 	if code := r.run(t, "add", ccSession, "beta", "--yes"); code != exitConfig || !strings.Contains(r.ErrOut.String(), "no running container") {
 		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
 	}
@@ -414,7 +411,7 @@ func TestACCSessionOnTeamchatIsRefusedByName(t *testing.T) {
 // refused as a configuration (78), naming both, as a session with neither is.
 func TestASessionWhoseV2DesiredCannotBeReadIsRefusedAsConfig(t *testing.T) {
 	r, v2 := newV2Rig(t)
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) {
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
 		return nil, false, errors.New("the state home: HOME is not set")
 	}
 	if code := r.run(t, "add", session, "beta", "--yes"); code != exitConfig || len(v2.calls) != 0 {
@@ -426,7 +423,7 @@ func TestASessionWhoseV2DesiredCannotBeReadIsRefusedAsConfig(t *testing.T) {
 // A session with neither a v1 membership nor a v2 desired.json is refused as before.
 func TestASessionWithNoMembershipOfEitherBusIsRefusedAsBefore(t *testing.T) {
 	r, v2 := newV2Rig(t)
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) { return nil, false, nil }
 	if code := r.run(t, "add", session, "beta", "--yes"); code != exitConfig || len(v2.calls) != 0 {
 		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
 	}
@@ -475,7 +472,7 @@ func TestAV2ChangesWhoseRecordCannotBeWrittenStopFirst(t *testing.T) {
 	for _, args := range [][]string{{"add", session, "beta", "--yes"}, {"remove", session, "alpha", "--yes"}} {
 		r, v2 := newV2Rig(t)
 		v2.onCall = func(string) { t.Errorf("%v: the seat store was asked after the record failed", args) }
-		r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) {
+		r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
 			r.breakRecords(t)
 			return v2, true, nil
 		}
@@ -553,7 +550,7 @@ func TestAV2AddWhoseKeeperCheckFailsIsPutBackNamingIt(t *testing.T) {
 func TestTheCCOnTeamchatProbe(t *testing.T) {
 	r, v2 := newV2Rig(t)
 	r.m.container = ""
-	r.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) {
+	r.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
 		t.Error("a ccy session's record was taken for a cc one")
 		return v2, true, nil
 	}
@@ -566,7 +563,7 @@ func TestTheCCOnTeamchatProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	cc.m.pane = 0
-	cc.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) {
+	cc.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
 		t.Error("a cc session with no pane was asked of teamchat")
 		return v2, true, nil
 	}
@@ -578,7 +575,7 @@ func TestTheCCOnTeamchatProbe(t *testing.T) {
 	if err := os.RemoveAll(cc.dir()); err != nil {
 		t.Fatal(err)
 	}
-	cc.x.Teamchat = func(string, string) (TeamchatSeats, bool, error) {
+	cc.x.Teamchat = func(string, string, string) (TeamchatSeats, bool, error) {
 		return nil, false, errors.New("the seat store: permission denied")
 	}
 	if code := cc.run(t, "add", ccSession, "beta", "--yes"); code != exitConfig {
@@ -738,12 +735,13 @@ func TestAV2MoveWhoseReleaseFailsSaysTheSweepReleasesIt(t *testing.T) {
 // not the remove's about --park.
 func TestAV2MoveWithACoordinatorOptionIsRefusedInItsOwnWords(t *testing.T) {
 	r, v2 := newV2Rig(t)
+	v2.desired.Seats[0].Duty = duty.Coordinator
 	if code := r.run(t, "move", session, "alpha", "beta", "--coordinator=demote", "--yes"); code != exitConfig {
 		t.Fatalf("exit %d", code)
 	}
 	out := r.ErrOut.String()
-	if !strings.Contains(out, "--coordinator is not built for a teamchat (v2) session's move yet") ||
-		!strings.Contains(out, "teamchat-admin") || strings.Contains(out, "--park") || len(v2.calls) != 0 {
+	if !strings.Contains(out, "move --coordinator") || !strings.Contains(out, "declaration") ||
+		strings.Contains(out, "--park") || len(v2.calls) != 0 {
 		t.Fatalf("calls %v, stderr:\n%s", v2.calls, out)
 	}
 }
@@ -758,5 +756,51 @@ func TestAV2RepairOfASessionWithNoSeatsSaysThereAreNoneToCheck(t *testing.T) {
 	out := r.ErrOut.String()
 	if !strings.Contains(out, "no seats to check") || strings.Contains(out, "every seat") {
 		t.Fatalf("stderr:\n%s", out)
+	}
+}
+
+// Plan 00282 Task 2.8 (Port 21): a running cc session on a v2 team is changed while it runs, as a
+// ccy one is: found by its pane and its desired.json (no v1 membership), its seats opened as
+// host seats (the kind the lookup passes), the add and the remove the v2 ones.
+func TestACCSessionOnTeamchatIsAddedAndRemovedWhileItRuns(t *testing.T) {
+	r := newCCRig(t, membership.Seat{Team: "alpha", Seat: "1"})
+	if err := os.RemoveAll(r.dir()); err != nil {
+		t.Fatal(err)
+	}
+	r.labelled("")
+	v2 := &fakeV2{
+		t: t, applied: true, pool: map[string][2]string{"beta": {"2", "proj.2+local.host"}},
+		desired: state.Desired{
+			Generation: 1, Seats: []state.DesiredSeat{{Team: mustTeam(t, "alpha"), Seat: "1"}},
+			Farewell: []state.Farewell{}, Inbound: state.InboundAccept,
+		},
+	}
+	var kinds []string
+	r.x.Teamchat = func(checkout, name, kind string) (TeamchatSeats, bool, error) {
+		kinds = append(kinds, kind)
+		v2.kind = MemberType(kind)
+		if checkout != r.Checkout() || name != ccSession {
+			t.Errorf("opened %s in %s", name, checkout)
+		}
+		return v2, true, nil
+	}
+	if code := r.run(t, "add", ccSession, "beta", "--yes"); code != term.ExitOK {
+		t.Fatalf("add: exit %d:\n%s", code, r.ErrOut.String())
+	}
+	wantLines(t, r.ErrOut.String(), "Done. The session joined beta as proj.2+local.host; its homeserver answered. Nothing restarted.")
+	if code := r.run(t, "remove", ccSession, "alpha", "--yes"); code != term.ExitOK {
+		t.Fatalf("remove: exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if !slices.Equal(v2.calls, []string{"join 2@beta", "leave alpha"}) {
+		t.Fatalf("calls %v", v2.calls)
+	}
+	if v2.kind != "host" {
+		t.Fatalf("a cc session's seats were opened as %q seats, want host", v2.kind)
+	}
+	if len(kinds) == 0 || slices.ContainsFunc(kinds, func(k string) bool { return k != membership.KindCC }) {
+		t.Fatalf("the opener was asked for kinds %v, want only %q", kinds, membership.KindCC)
+	}
+	if strings.Contains(r.ErrOut.String(), "not changed while it runs") {
+		t.Fatalf("a cc session on teamchat was refused:\n%s", r.ErrOut.String())
 	}
 }

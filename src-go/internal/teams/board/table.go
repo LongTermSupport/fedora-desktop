@@ -31,9 +31,9 @@ const (
 	KindHuman Kind = "human"
 )
 
-// kindLxc is the KIND of an LXC container's agent, one of the type words a member is listed
+// KindLxc is the KIND of an LXC container's agent, one of the type words a member is listed
 // with; untyped, so it is not a fourth case every switch on Kind must take.
-const kindLxc = "lxc"
+const KindLxc = "lxc"
 
 // wordParked is the STATE of a member that is parked.
 const wordParked = "parked"
@@ -70,6 +70,10 @@ type Row struct {
 	Live agentbus.Liveness
 	// V2 is a row of a v2 (teamchat) team, read from its status record: no v1 flow acts on it.
 	V2 bool
+	// HolderRuns is, on a v2 host seat's row, whether the holder's seat lock is held (its keeper
+	// runs now) and ccy's tmux lists it: the only holder a line may act on. A leftover holding
+	// never makes a later session of the same name the holder.
+	HolderRuns bool
 }
 
 // The columns, in order; a column's index is its place in headings and in Row.cells.

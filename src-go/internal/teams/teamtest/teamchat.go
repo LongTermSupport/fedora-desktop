@@ -37,6 +37,12 @@ func V2Member(handle, kind string, online bool) status.Member {
 // it: current, or expired long ago.
 func (w *World) WriteV2Status(t *testing.T, team string, current bool, members ...status.Member) {
 	t.Helper()
+	w.WriteV2StatusWithHumans(t, team, current, nil, members...)
+}
+
+// WriteV2StatusWithHumans is WriteV2Status with the record's humans.
+func (w *World) WriteV2StatusWithHumans(t *testing.T, team string, current bool, humans []status.Human, members ...status.Member) {
+	t.Helper()
 	id := mustTeam(t, team)
 	written := expiredMS
 	if current {
@@ -46,7 +52,7 @@ func (w *World) WriteV2Status(t *testing.T, team string, current bool, members .
 		V: 1, Team: id, Name: team, Origin: status.OriginV2, Seq: 1,
 		WrittenMS: written, ExpiresMS: written + status.Lifetime.Milliseconds(),
 		Homeserver: status.Homeserver{Unit: "active", Probe: status.ProbeOK},
-		Members:    members, Backup: status.Backup{LastRun: status.RunNone},
+		Members:    members, Humans: humans, Backup: status.Backup{LastRun: status.RunNone},
 	}
 	path := w.Host.TeamchatRoot + paths.StatusFile(id)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

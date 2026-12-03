@@ -53,9 +53,11 @@ type Snapshot struct {
 	// V2SeatsOnly names a v2 team known only from this machine's session records (no status
 	// directory here: its homeserver is on another machine); it is in V2Teams too.
 	V2SeatsOnly map[string]bool
-	Port        map[string]string
-	URL         map[string]string
-	Server      map[string]string
+	// lxcLive is the host's containers, read once for the pass when a v2 LXC member first asks.
+	lxcLive lxcLiveRead
+	Port    map[string]string
+	URL     map[string]string
+	Server  map[string]string
 	// Description is what each declared team is for; empty for a team that has none.
 	Description map[string]string
 	// DescriptionState says a team's description cannot be shown (vaulted, invalid).
@@ -67,6 +69,9 @@ type Snapshot struct {
 	Live        map[string]int    // tmux session name -> attached clients
 	SeatSession map[string]string // "<dir>|<seat>@<team>" -> registry session name
 	SeatRestore map[string]bool   // same key -> whether the session is started again after a reboot
+	// SessionRestore is whether each ccy or cc session's record starts it again after a reboot,
+	// by session name: the answer for a v2 seat, whose holder the seat store names.
+	SessionRestore map[string]bool
 	// Seats is the one lookup of which session names a seat (records and desired memberships);
 	// SeatSession and SeatRestore are its answers keyed for the table.
 	Seats     *discover.Index
@@ -90,6 +95,9 @@ type Snapshot struct {
 	Incomplete string
 
 	Rows []Row
+
+	// pool is the seat store of this pass and its checkouts, read once (seatPoolOf).
+	pool *seatPool
 }
 
 // NewSnapshot is a Snapshot with nothing read yet.
@@ -98,7 +106,7 @@ func NewSnapshot() *Snapshot {
 		Port: map[string]string{}, URL: map[string]string{}, Server: map[string]string{}, Description: map[string]string{},
 		DescriptionState: map[string]declare.DescriptionState{},
 		Loaded:           map[string]bool{}, Active: map[string]string{}, Status: map[string]declare.Status{},
-		Live: map[string]int{}, SeatSession: map[string]string{}, SeatRestore: map[string]bool{}, Seats: discover.New(),
+		Live: map[string]int{}, SeatSession: map[string]string{}, SeatRestore: map[string]bool{}, SessionRestore: map[string]bool{}, Seats: discover.New(),
 		Members: map[string]agentbus.Roster{}, LXC: map[string]lxcrecord.Record{}, MembersUnknown: map[string]string{}, SignedIn: map[string]string{},
 		Sessions: map[string]int{}, V2Shadowed: map[string]bool{}, V2SeatsOnly: map[string]bool{},
 	}
@@ -269,6 +277,7 @@ func (s *Snapshot) addRecord(rec registry.Record) {
 		return
 	}
 	s.addCheckout(rec.Dir)
+	s.SessionRestore[rec.Name] = rec.Restore
 	s.Seats.AddRecord(rec)
 	s.fillSeats()
 }
@@ -354,9 +363,16 @@ func (s *Snapshot) addListedRows(team string, roster agentbus.Roster, shown map[
 	for _, item := range lxc.HeldBack() {
 		if item.Status == lxcrecord.StatusDeferred && !shown[item.Handle] {
 			s.Rows = append(s.Rows, Row{
-				Team: team, Member: item.Label(), Kind: kindLxc, State: lxcrecord.StatusDeferred,
+				Team: team, Member: item.Label(), Kind: KindLxc, State: lxcrecord.StatusDeferred,
 				Applied: "-", Session: "-", Restore: "-", Where: item.Words(), Handle: "-", Dir: "-",
 			})
 		}
 	}
+}
+
+// lxcLiveRead is one pass's read of the host's LXC containers.
+type lxcLiveRead struct {
+	asked            bool
+	running, stopped []string
+	err              error
 }

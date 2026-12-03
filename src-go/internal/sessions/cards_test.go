@@ -299,7 +299,10 @@ func (w *lookupWorld) teams(t *testing.T) func(*harness) Memberships {
 				`{"v":1,"generation":1,"seats":[{"team":"team-v1","seat":"3","handle":"project-a.3+box.podman","state":"held"}],"refused":[],`+
 					`"told":{"generation":1,"roles":[{"team":"team-v1","handle":"project-a.3+box.podman","role":"coordinator"}]}}`)
 		}
-		return lookupTeams{getenv: h.app.Getenv, lookup: hot.Lookup{Teamchat: func(checkout, session string) (hot.TeamchatSeats, bool, error) {
+		return lookupTeams{getenv: h.app.Getenv, lookup: hot.Lookup{Teamchat: func(checkout, session, kind string) (hot.TeamchatSeats, bool, error) {
+			if kind != membership.KindCcy {
+				t.Errorf("the lookup opened %s as a %q session, want a ccy one", session, kind)
+			}
 			w.opened++
 			return w.teamchat(checkout, session)
 		}}}

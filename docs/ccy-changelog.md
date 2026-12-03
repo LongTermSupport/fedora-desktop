@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.390 — container 2.84.390
+
+- `teamchat status` (Plan 00282 Task 2.10): a team record carries a `problems` list, each with
+  what is wrong and the fix, for a team stopped on a bad bundle and for a missing `gh` login
+  on a forge check. Before, the first reached only `status.json` and the keeper report, and the
+  second only the link log.
+- The teamchat member skill (Plan 00282 Task 2.9) carries three things the v1 skill had and v2
+  lacked: pings first with the plain-text line protocol between agents, a report at every
+  checkpoint in a short house style, and a pointer to `teamchat history` (a record of past work,
+  never a new request) for a session taking over a seat. Other wording is tightened to stay under the 8192-byte cap. The image is rebuilt.
+
 ## 3.124.350 — container 2.84.350
 
 - F44 merged into the v2-smoke landing, with Plan 00269's seat add (3.124.275 to 3.124.310 below). The copy of Plan 00267 Phases 2-4 that F44 carried

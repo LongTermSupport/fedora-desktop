@@ -51,6 +51,7 @@
 :(glob)src-go/internal/teamchat/paths/*
 :(glob)src-go/internal/teamchat/pki/*
 :(glob)src-go/internal/teamchat/proto/*
+:(glob)src-go/internal/teamchat/reissue/*
 :(glob)src-go/internal/teamchat/richtext/*
 :(glob)src-go/internal/teamchat/seat/*
 :(glob)src-go/internal/teamchat/state/*

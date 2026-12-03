@@ -1,17 +1,15 @@
 package shutdown
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/holdings"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 )
 
@@ -69,18 +67,20 @@ func (s *Shutdown) resolveV2Host(snap *board.Snapshot, team string, p *plan) {
 		p.notReached(whyUnreachable+"the seat store: "+err.Error(), failed...)
 		return
 	}
-	keys, bad, err := checkouts(store)
+	keys, bad, err := holdings.Checkouts(store)
 	if err != nil {
 		p.notReached(whyUnreachable+"the seat store's pool: "+err.Error(), failed...)
 		return
 	}
-	p.unreached = append(p.unreached, bad...)
-	holdings, err := teamHoldings(store, keys, id)
+	for _, b := range bad {
+		p.unreached = append(p.unreached, unreached{b.Path, b.Why})
+	}
+	held, err := holdings.OfTeam(store, keys, id)
 	if err != nil {
 		p.notReached(whyUnreachable+"the seat store's holdings: "+err.Error(), failed...)
 		return
 	}
-	live, notLive, err := s.byKeeper(store, holdings)
+	live, notLive, err := s.byKeeper(store, held)
 	if err != nil {
 		p.notReached(whyUnreachable+"the seat store's seat locks: "+err.Error(), failed...)
 		return
@@ -90,7 +90,7 @@ func (s *Shutdown) resolveV2Host(snap *board.Snapshot, team string, p *plan) {
 		if closed[row.Handle] {
 			continue
 		}
-		if p.heldNotClosed(snap, row.Handle, holdings, notLive) {
+		if p.heldNotClosed(snap, row.Handle, held, notLive) {
 			continue
 		}
 		pooled, err := inPool(store, keys, id, row.Handle)
@@ -233,54 +233,6 @@ func (p *plan) closeHolders(snap *board.Snapshot, store paths.Store, team paths.
 		})
 	}
 	return closed
-}
-
-// teamHoldings is the holdings of the team's seats in the checkouts of this host's seat store.
-func teamHoldings(store paths.Store, keys []paths.CheckoutKey, team paths.TeamID) ([]seat.Holding, error) {
-	var out []seat.Holding
-	for _, key := range keys {
-		holdings, err := seat.ReadHoldings(store, key)
-		if err != nil {
-			return nil, err
-		}
-		for _, h := range holdings {
-			if h.Seat.Team == team {
-				out = append(out, h)
-			}
-		}
-	}
-	return out, nil
-}
-
-// checkouts is the checkouts with a pool in the seat store, none when it has no pool, and each
-// pool entry that is not a checkout's pool directory, named as not reachable. The pool is the
-// owner's alone, so such an entry is never skipped silently; it is reported and the other
-// checkouts are read, as the seat sweep judges it.
-func checkouts(store paths.Store) ([]paths.CheckoutKey, []unreached, error) {
-	entries, err := os.ReadDir(store.Pool())
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	var keys []paths.CheckoutKey
-	var bad []unreached
-	for _, e := range entries {
-		key, err := paths.ParseCheckoutKey(e.Name())
-		if err == nil && !e.IsDir() {
-			err = errors.New("not a directory")
-		}
-		if err != nil {
-			bad = append(bad, unreached{
-				store.Pool() + "/" + e.Name(),
-				"not a checkout's pool (" + err.Error() + "), so no seat in it is read; the seat sweep reports it too",
-			})
-			continue
-		}
-		keys = append(keys, key)
-	}
-	return keys, bad, nil
 }
 
 // inPool is whether a checkout of this host's seat store holds the handle's seat of the team.

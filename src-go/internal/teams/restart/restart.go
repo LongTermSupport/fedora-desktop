@@ -26,10 +26,14 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/hot"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/shutdown"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 )
@@ -67,6 +71,12 @@ type Restart struct {
 	// Lookup finds a running session's membership, v1 or teamchat (register R51); its zero
 	// value finds v1 sessions only.
 	Lookup hot.Lookup
+	// V2 finds a v2 team's host and LXC sessions; Closer closes each host one (as ccy-teams
+	// shutdown does); SeatStore and Keeper say whether a restarted one holds its seat lock again.
+	V2        V2Finder
+	Closer    sessclose.Closing
+	SeatStore func() (paths.Store, error)
+	Keeper    func(paths.Store, paths.SessionName, paths.TeamID) (seat.Keeper, error)
 
 	Term   *term.Term
 	Out    *term.Printer
@@ -84,8 +94,10 @@ type Restart struct {
 
 // New is the Restart of a host, reading the machine through the table's collector.
 func New(h *host.Host, kit *flow.Kit, b *board.Collector) *Restart {
+	closing := shutdown.New(h, kit, b)
 	return &Restart{
 		Kit: kit, Collect: b.Collect, Tmux: h.Tmux, Bus: h.Bus, Runner: h.Runner, Registry: h.Registry, Getenv: h.Getenv,
+		V2: closing, Closer: closing.Closer, SeatStore: closing.SeatStore, Keeper: closing.Keeper,
 		Term: h.Term, Out: h.Out, Stderr: h.Stderr, Payload: h.Payload, Stdin: h.Stdin, IsTerminal: h.IsTerminal, Home: h.Home,
 		Now: time.Now, Sleep: time.Sleep, Waits: DefaultWaits,
 	}
@@ -103,6 +115,13 @@ Restarts the team's sessions on this desktop, each resuming its own conversation
     refuses to start it is named at once with the reason, as ccy-sessions verify-restore
     names it, and one still not seated is named with the question it waits at, if any.
 LXC members are left out: restart them inside their container. Without --yes it asks first.
+
+A v2 (teamchat) team is restarted as a person would: each of its ccy sessions on this desktop
+that holds a seat of the team is closed as ccy-teams shutdown closes it (/compact, then /exit),
+then started again from its record, resuming its conversation by id with its seats, and is done
+once its seat lock is held (up to 180 s). A session that does not close is left running and
+named. An LXC seat, a member on another machine and a seat with no session are named and left
+out.
 
 Exit codes:
   0   every session restarted, started or left as it is on purpose
@@ -151,8 +170,7 @@ func (r *Restart) forTeam(ctx context.Context, team string, yes bool) term.ExitC
 		return term.ExitFailure
 	}
 	if snap.IsV2(team) {
-		r.Term.PrintError(board.V2Refusal(team))
-		return term.ExitFailure
+		return r.forV2(ctx, snap, team, yes)
 	}
 	if !slices.Contains(snap.Teams, team) {
 		r.Term.PrintError("there is no team " + team + " on this machine; ccy-teams --list shows the teams.")

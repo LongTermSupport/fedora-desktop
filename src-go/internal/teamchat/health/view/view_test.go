@@ -21,6 +21,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix/fakehs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reissue"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 )
@@ -228,6 +229,13 @@ func whats(ps []status.Problem) []string {
 	return out
 }
 
+// reissue is the fix text for handle: the admin command with the team and the roster's credential kind.
+func (w *world) reissue(t *testing.T, handle string) string {
+	t.Helper()
+	in := w.input(t)
+	return reissue.Command(in.Team.ID, handle, in.Roster.Members[handle].Cred)
+}
+
 func wantProblems(t *testing.T, v health.View, want ...string) {
 	t.Helper()
 	if got := whats(v.Problems); !slices.Equal(got, want) {
@@ -297,7 +305,10 @@ func TestAForeignDeviceIsAProblem(t *testing.T) {
 	if _, err := w.srv.MintToken(user(worker)); err != nil {
 		t.Fatal(err)
 	}
-	wantProblems(t, w.read(t), worker+" has a device that is not its seat's | ccy-teams reissue "+worker)
+	wantProblems(t, w.read(t), worker+" has a device that is not its seat's | "+w.reissue(t, worker))
+	if got := w.reissue(t, worker); !strings.Contains(got, " member reissue --team alpha --handle "+worker+" --credential ") {
+		t.Fatalf("the fix is not the admin verb for team alpha: %q", got)
+	}
 }
 
 // VW3: a deactivated account, the coordinator's fix naming another coordinator first.
@@ -323,7 +334,7 @@ func TestAMissingAccountIsAProblem(t *testing.T) {
 		f.Members[retired] = apply.Member{State: apply.MemberRetired, Kind: "podman", HumanText: true, Cred: "password"}
 	})
 	v := w.read(t)
-	if !slices.Contains(whats(v.Problems), gone+" has no account | ccy-teams reissue "+gone) {
+	if !slices.Contains(whats(v.Problems), gone+" has no account | "+w.reissue(t, gone)) {
 		t.Fatalf("problems %v", whats(v.Problems))
 	}
 	for _, p := range v.Problems {

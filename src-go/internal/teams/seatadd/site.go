@@ -1,14 +1,10 @@
 package seatadd
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
-
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare/hostvars"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2decl"
 )
 
 // HostVarsSite is the Site seam over the host_vars file at path: its teamchat_site, "" when it
@@ -16,7 +12,7 @@ import (
 // so a malformed v2 declaration refuses the run rather than issue under a guessed site.
 func HostVarsSite(path string) func() (string, error) {
 	return func() (string, error) {
-		d, err := readHostVars(path)
+		d, err := v2decl.Load(path)
 		return d.Site, err
 	}
 }
@@ -27,7 +23,7 @@ func HostVarsSite(path string) func() (string, error) {
 // refuses rather than reads as no entry. A served team declared absent was removed.
 func HostVarsTeams(path string) func(paths.TeamID) (system.Entry, error) {
 	return func(team paths.TeamID) (system.Entry, error) {
-		d, err := readHostVars(path)
+		d, err := v2decl.Load(path)
 		if err != nil {
 			return system.Entry{}, err
 		}
@@ -51,17 +47,4 @@ func HostVarsTeams(path string) func(paths.TeamID) (system.Entry, error) {
 		}
 		return system.Entry{}, nil
 	}
-}
-
-// readHostVars is the v2 declarations of the host_vars file at path.
-func readHostVars(path string) (declare.Declaration, error) {
-	data, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		return declare.Declaration{}, fmt.Errorf("read the host_vars: %w", err)
-	}
-	d, err := hostvars.Read(data)
-	if err != nil {
-		return declare.Declaration{}, fmt.Errorf("the host_vars %s: %w", path, err)
-	}
-	return d, nil
 }

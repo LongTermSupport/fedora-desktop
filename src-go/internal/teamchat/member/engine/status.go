@@ -16,6 +16,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reissue"
 )
 
 // The trust a team record shows: main verified (the roster is held), main refused, or not yet
@@ -371,6 +372,7 @@ func teamRecords(v teamView, delivery string) []records.Record {
 			SeenTwice: v.seenTwice, HumanOverLimit: v.counts.HumanOverLimit,
 		},
 	}
+	tr.Problems = teamProblems(v)
 	switch {
 	case v.health.Stopped == exits.CodeUntrusted:
 		tr.Trust = trustUntrusted
@@ -391,6 +393,30 @@ func teamRecords(v teamView, delivery string) []records.Record {
 	n := namer{server: server, roster: roster, verified: verified}
 	out = append(out, outboxRecords(v.id, v.pings, v.answers, n)...)
 	return append(out, queuedRecords(v.id, v.sending, n)...)
+}
+
+// teamProblems are the faults the retired v1 config check named, as status shows them: a bad bundle
+// (seat.json or its token missing, unreadable or malformed, which stops the team) and no gh login
+// for the forge checks. Each carries the next step.
+func teamProblems(v teamView) []records.TeamProblem {
+	var out []records.TeamProblem
+	if v.health.Stopped == exits.CodeBundle {
+		fix := "ccy-teams apply " + v.id.String()
+		if v.handle != "" {
+			fix = reissue.Command(v.id, v.handle, "") + " and place it on the seat"
+		}
+		out = append(out, records.TeamProblem{
+			What: "the seat bundle (seat.json and its token) of team " + v.id.String() + " is missing, unreadable or malformed: the team is stopped",
+			Fix:  fix + ", then restart the member",
+		})
+	}
+	if v.health.ForgeLogin {
+		out = append(out, records.TeamProblem{
+			What: "gh has no login for the forge checks: referenced pings are held unresolved",
+			Fix:  "log gh in as this seat's user (gh auth login --hostname github.com); this clears when the next forge check succeeds",
+		})
+	}
+	return out
 }
 
 // droppedBy is the team's drops by reason as status shows them: a copy, empty for none.
