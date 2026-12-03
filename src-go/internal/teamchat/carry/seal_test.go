@@ -596,7 +596,7 @@ func TestSealRefusals(t *testing.T) {
 			w.putRoster(func(r *apply.RosterFile) {
 				r.Pending = &apply.Pending{Op: apply.OpMemberRetire, Step: "rooms", SinceMS: 1, Handle: "web.1+desk.podman"}
 			})
-		}, ErrRefused, "member retire --team ops --handle web.1+desk.podman"},
+		}, ErrRefused, "pending member.retire: run team apply --team ops first"},
 		// SC1's admission (sc-D20): an entry of a directory the export lists that it would refuse.
 		"a ctl stray": {func(w *sealWorld) { w.put(paths.CtlState(team)+"/notes.txt", "x") }, ErrRefused, "ctl/notes.txt"},
 		"a ctl temp file": {

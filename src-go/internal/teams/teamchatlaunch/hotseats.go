@@ -11,6 +11,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
@@ -305,6 +306,80 @@ func (h *HotSeats) Handle(_ context.Context, team string) (handle string, err er
 		}
 	}
 	return "", fmt.Errorf("the seat store holds no seat of %s for session %s", team, h.session)
+}
+
+// Left is the seat the session last left in team (the last released farewell of desired.json),
+// found in the checkout's pool by its seat part and the session's kind: its member handle, and the
+// session the seat store holds it for now ("" none). found is false when the session left no seat
+// of team, or the pool no longer has it. `session remove --park` reads it, so a park that did not
+// finish is finished by the same command, with no handle typed (Plan 00265 R90).
+func (h *HotSeats) Left(team string) (handle, heldBy string, found bool, err error) {
+	id, err := paths.ParseTeamID(team)
+	if err != nil {
+		return "", "", false, err
+	}
+	var farewell *state.Farewell
+	for _, f := range slices.Backward(h.desired.Farewell) {
+		if f.Team == id && f.Reason == state.FarewellReleased {
+			farewell = &f
+			break
+		}
+	}
+	if farewell == nil {
+		return "", "", false, nil
+	}
+	l := h.parts.Launch
+	pool, err := system.PoolSeats(l.Store, l.Checkout, id)
+	if err != nil {
+		return "", "", false, err
+	}
+	name, inPool := leftInPool(pool, farewell.Seat, l.Kind)
+	if !inPool {
+		return "", "", false, fmt.Errorf("the seat session %s left in %s (seat %s) is no longer in this checkout's pool, so its member cannot be found here", h.session, team, farewell.Seat)
+	}
+	holder, err := h.parts.Holder()
+	if err != nil {
+		return "", "", false, err
+	}
+	defer func() { err = errors.Join(err, holder.Close()) }()
+	holdings, err := holder.Holdings()
+	if err != nil {
+		return "", "", false, fmt.Errorf("the seats of %s: %w", team, err)
+	}
+	for _, held := range holdings {
+		if held.Complete && held.Seat.Team == id && held.Seat.Name == name {
+			heldBy = held.Record.Session.String()
+		}
+	}
+	return name.String(), heldBy, true, nil
+}
+
+// Parked writes the next generation with the last released farewell of team marked parked: its
+// member is parked, so Left no longer names it. The keeper reads a farewell only for a seat it is
+// removing, so marking one it has let go changes nothing it does.
+func (h *HotSeats) Parked(team string) error {
+	id, err := paths.ParseTeamID(team)
+	if err != nil {
+		return err
+	}
+	farewell := slices.Clone(h.desired.Farewell)
+	for i := len(farewell) - 1; i >= 0; i-- {
+		if farewell[i].Team == id && farewell[i].Reason == state.FarewellReleased {
+			farewell[i].Reason = state.FarewellParked
+			return h.write(slices.Clone(h.desired.Seats), farewell)
+		}
+	}
+	return fmt.Errorf("session %s has no released farewell of %s to mark parked", h.session, team)
+}
+
+// leftInPool is the pool seat of kind whose handle's seat part is seatPart; false for none.
+func leftInPool(pool []paths.SeatName, seatPart, kind string) (paths.SeatName, bool) {
+	for _, n := range pool {
+		if h, ok := proto.ParseHandle(n.String()); ok && h.Seat == seatPart && h.Type == kind {
+			return n, true
+		}
+	}
+	return paths.SeatName{}, false
 }
 
 // Release releases the session's seat of team as a leave (no disconnected notice: the session

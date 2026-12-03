@@ -614,6 +614,92 @@ func TestHandleIsTheHandleOfTheSeatTheSessionHolds(t *testing.T) {
 	}
 }
 
+// Left is the seat the session last left in a team, from its released farewell and the
+// checkout's pool: its handle and the session holding it now, so a park needs no handle typed.
+func TestLeftIsTheSeatTheSessionLeftAndWhoHoldsItNow(t *testing.T) {
+	w := newHotWorld(t)
+	name := mustSeat(t, "repo.1+site.podman")
+	if err := os.MkdirAll(filepath.Join(w.launch.Store.PoolTeam(w.launch.Checkout, w.alpha), name.String()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.leftOf(t, "alpha"); got.found {
+		t.Fatal("a seat the session still holds was named as left")
+	}
+	if _, err := w.seats.Leave("alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.leftOf(t, "alpha"); got != (leftSeat{"repo.1+site.podman", "", true}) {
+		t.Fatalf("free: %+v", got)
+	}
+	w.holder.holdings = []seat.Holding{{Seat: seat.Seat{Team: w.alpha, Name: name}, Complete: true, Record: seat.HeldRecord{Session: mustSession(t, "other")}}}
+	if got := w.leftOf(t, "alpha"); got != (leftSeat{"repo.1+site.podman", "other", true}) || !w.holder.closed {
+		t.Fatalf("held: %+v closed %v", got, w.holder.closed)
+	}
+	if got := w.leftOf(t, "beta"); got.found {
+		t.Fatal("a team the session left no seat of was named")
+	}
+	if err := w.seats.Parked("alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if d := w.onDisk(t); d.Generation != 3 || d.Farewell[0].Reason != state.FarewellParked {
+		t.Fatalf("desired %+v", d)
+	}
+	if got := w.leftOf(t, "alpha"); got.found {
+		t.Fatal("a seat whose member is parked was named")
+	}
+	if err := w.seats.Parked("alpha"); err == nil {
+		t.Fatal("a park with no released farewell was recorded")
+	}
+}
+
+// A seat the session left that the pool no longer has is an error, never "nothing to park".
+func TestLeftOfASeatThePoolNoLongerHasFails(t *testing.T) {
+	w := newHotWorld(t)
+	if _, err := w.seats.Leave("alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(w.launch.Store.PoolTeam(w.launch.Checkout, w.alpha)); err != nil {
+		t.Fatal(err)
+	}
+	if handle, heldBy, found, err := w.seats.Left("alpha"); err == nil || !strings.Contains(err.Error(), "no longer in this checkout's pool") {
+		t.Fatalf("got %q %q %v %v", handle, heldBy, found, err)
+	}
+}
+
+// Left fails on a seat store it cannot read and a team name v2 cannot give.
+func TestLeftFailsOnWhatItCannotRead(t *testing.T) {
+	w := newHotWorld(t)
+	if err := os.MkdirAll(filepath.Join(w.launch.Store.PoolTeam(w.launch.Checkout, w.alpha), "repo.1+site.podman"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.seats.Leave("alpha"); err != nil {
+		t.Fatal(err)
+	}
+	w.holder.listErr = errors.New("the store is unreadable")
+	if handle, heldBy, found, err := w.seats.Left("alpha"); err == nil {
+		t.Fatalf("an unreadable store was not refused: %q %q %v", handle, heldBy, found)
+	}
+	if handle, heldBy, found, err := w.seats.Left("Not A Team"); err == nil {
+		t.Fatalf("a team name v2 cannot give was not refused: %q %q %v", handle, heldBy, found)
+	}
+}
+
+// leftSeat is what Left answers.
+type leftSeat struct {
+	handle, heldBy string
+	found          bool
+}
+
+// leftOf is Left of team, failing the test on an error.
+func (w *hotWorld) leftOf(t *testing.T, team string) leftSeat {
+	t.Helper()
+	handle, heldBy, found, err := w.seats.Left(team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return leftSeat{handle, heldBy, found}
+}
+
 // A desired.json that cannot be read or decoded is an error, not "no v2 session".
 func TestOpenHotSeatsFailsOnAnUnreadableDesired(t *testing.T) {
 	w := newLaunchWorld(t)

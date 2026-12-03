@@ -541,10 +541,11 @@ off-host client: nothing on the homeserver host reaches into it. It is not decla
   reads any host's accounts.
 
 The seat is issued on the homeserver host and piped into the container as the agent user, the
-token credential for an LXC seat, with the seat number the key is made from:
+token credential for an LXC seat; the homeserver host chooses the seat (`--seat next`), so no
+number is typed:
 
 ```bash
-ssh <bus> sudo -S -p '' teamchat-admin member add --team <team> --prefix <repo>+<site>.lxc --seat <n> --kind lxc --human-text true --credential token | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>
+ssh <bus> sudo -S -p '' teamchat-admin member add --team <team> --prefix <repo>+<site>.lxc --seat next --kind lxc --human-text true --credential token | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>
 ```
 
 (the sudo password goes on the first ssh's stdin, as in

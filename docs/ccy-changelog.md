@@ -59,6 +59,14 @@ home path.
 - Plan 00266 Phase B's launcher changes (3.124.420 to 3.124.429 below, built on container
   2.84.402) together with F44's 3.124.490 and 3.124.491. The image is F44's 2.84.491.
 
+## 3.124.492 — container 2.84.492
+
+F44's own 3.124.492, made beside Plan 00266 Phase B's entry of the same number above; 3.124.496
+(container 2.84.493) carries both.
+
+- teamchat in the image builds every text of `member reissue` from one home, which a verb's help
+  now names too (Plan 00269 decision 4.1-a); the words a person reads are unchanged.
+
 ## 3.124.491 — container 2.84.491
 
 - `helpers/agent_bus/element.py`, baked into the image, checks a team's `lightning_tripwire`
