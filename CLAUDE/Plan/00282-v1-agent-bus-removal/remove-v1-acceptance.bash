@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# acceptance.bash — Plan 00282 Task 1.3: render the VERDICT on what deploy.bash left behind (R9).
+# remove-v1-acceptance.bash — Plan 00282 Task 1.3: render the VERDICT on what remove-v1.bash left behind (R9).
 # HOST ONLY. Read-only apart from one refusal probe (check 9) that cannot change the host.
 #
 # Checks, each by v1's family name rather than a list of objects, so a stray one is found too:
@@ -13,9 +13,9 @@
 #
 # NOT ESTABLISHABLE by a script: that the host ever held v1 data (a host that never ran v1 passes
 # trivially; read triage.bash's report for that), and a second run changing nothing (run
-# deploy.bash twice and read the second play recap: changed=0).
+# remove-v1.bash twice and read the second play recap: changed=0).
 #
-# Usage: ./acceptance.bash [--expect-purged] [-h|--help]
+# Usage: ./remove-v1-acceptance.bash [--expect-purged] [-h|--help]
 #
 # EXIT CODES: 0 ACCEPTED (every declared check ran and passed); 1 REJECTED; 64 usage error.
 set -euo pipefail
@@ -38,11 +38,11 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
-PLAN_USAGE="usage: acceptance.bash [--expect-purged] [-h|--help]
+PLAN_USAGE="usage: remove-v1-acceptance.bash [--expect-purged] [-h|--help]
 
 Plan 00282 Task 1.3 acceptance: finds none of the objects the v1 removal play removes, and proves
 the play refuses on a host that declares a v1 team. --expect-purged also requires the state roots
-gone (use it after deploy.bash --purge-state).
+gone (use it after remove-v1.bash --purge-state).
 
 EXIT STATUS
   0  ACCEPTED — every declared check ran and passed

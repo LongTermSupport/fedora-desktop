@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deploy.bash — Plan 00282 Task 1.3: run the v1 removal play on THIS host. HOST ONLY.
+# remove-v1.bash — Plan 00282 Task 1.3: run the v1 removal play on THIS host. HOST ONLY.
 #
 # NOT in meta-deploy.list on purpose: a queued run reaches every host at once, and this play
 # is run per host, after that host's triage (triage.bash) reports no v1 team and after Task 1.2's
@@ -11,7 +11,7 @@
 # v1's state roots (the data); that switch is gated on Task 0.3 (the owner's read of the v1
 # history export), so pass it only once that is answered.
 #
-# Usage: ./deploy.bash [--purge-state] [--check] [-h|--help]
+# Usage: ./remove-v1.bash [--purge-state] [--check] [-h|--help]
 #
 # EXIT CODES: 0 done (a second run changes nothing); 1 the play refused or failed; 64 usage error.
 set -euo pipefail
@@ -34,12 +34,12 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
-PLAN_USAGE="usage: deploy.bash [--purge-state] [--check] [-h|--help]
+PLAN_USAGE="usage: remove-v1.bash [--purge-state] [--check] [-h|--help]
 
 Removes v1 (the agent bus) from this host with playbooks/imports/play-agent-bus-v1-removal.yml.
 It refuses while a v1 team is declared, applied or running. --purge-state also deletes v1's state
 roots; use it only after Plan 00282 Task 0.3 (the owner read the v1 history export) is answered.
-Run acceptance.bash afterwards."
+Run remove-v1-acceptance.bash afterwards."
 
 plan_mode deploy
 plan_parse_common_flags "$@"

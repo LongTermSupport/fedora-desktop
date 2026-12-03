@@ -6,7 +6,7 @@
 #
 # NOT imported by playbook-main.yml, and not in meta-deploy.list: queued runs reach every host
 # at once, and this one waits for each host's triage (Plan 00282 Phase 0) and for Task 1.2's
-# v2-named Lightning units. It is run through that plan's deploy.bash.
+# v2-named Lightning units. It is run through that plan's remove-v1.bash.
 #
 # It REFUSES, before changing anything, while v1 has a team declared (agent_bus_teams names
 # any entry, present or absent), applied (a stamp under /var/lib/agent-bus-applied) or running
