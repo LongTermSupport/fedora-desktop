@@ -65,22 +65,32 @@ const usageText = `usage: tool [FILE]
 Refuses the whole list when a name is not a branch on origin or has no archive ref.
 `
 
-// Usage prints the help page beside a parse error: a multi-line text is a page of help, not a
-// claim about the thing that failed.
+type usageError struct{ msg string }
+
+func (e *usageError) Error() string { return e.msg }
+
+// Usage prints the help page only for a usage error: it examines the error first.
 func Usage(args []string, show func(string)) error {
 	if _, err := lookup(args[0]); err != nil {
 		show("ERROR: " + err.Error())
-		show(usageText)
+		if usage, isUsage := errors.AsType[*usageError](err); isUsage {
+			show(usage.msg + usageText)
+		}
 		return err
 	}
 	return nil
 }
 
+// notThere is the callee's own type for an absent record.
+type notThere struct{}
+
+func (*notThere) Error() string { return "record not there" }
+
 // Generic tests the error's type with the generic errors.AsType.
 func Generic(id string) error {
 	if _, err := lookup(id); err != nil {
-		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
-			return fmt.Errorf("%s is not there: %s", id, pathErr.Path)
+		if gone, absent := errors.AsType[*notThere](err); absent {
+			return fmt.Errorf("%s is not there: %s", id, gone.Error())
 		}
 		return err
 	}
@@ -97,9 +107,9 @@ func Failure(id string) error {
 
 // OnPath says "not installed": exec.LookPath's only errors mean the program cannot be run from
 // PATH, so that is the whole truth.
-func OnPath(name string) error {
-	if _, err := exec.LookPath(name); err != nil {
-		return fmt.Errorf("%s is not installed", name)
+func OnPath() error {
+	if _, err := exec.LookPath("sometool"); err != nil {
+		return errors.New("sometool is not installed")
 	}
 	return nil
 }

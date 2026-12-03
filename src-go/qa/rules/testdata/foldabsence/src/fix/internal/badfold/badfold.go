@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 )
 
 // ErrNoTranscript is the sentinel of an absent transcript.
@@ -56,11 +57,54 @@ func Boolean(id string, say func(string)) bool {
 	return true
 }
 
-// Else asserts absence in the else of an equality test.
-func Else(id string) error {
+// Plain asserts absence after the call, in the failure branch of a not-nil test.
+func Plain(id string) error {
 	_, err := lookup(id)
 	if err != nil { // want `error is read as absence`
 		return fmt.Errorf("record %s does not exist", id)
+	}
+	return nil
+}
+
+// ElseBranch asserts absence in the else of a nil test: that is the failure branch.
+func ElseBranch(id string) (string, error) {
+	got, err := lookup(id)
+	if err == nil { // want `error is read as absence`
+		got += "!"
+	} else {
+		return "", fmt.Errorf("record %s was not found", id)
+	}
+	return got, nil
+}
+
+const multiLine = `the record is missing:
+look in the store, then run the command again`
+
+// MultiLine claims absence in a message that runs over several lines.
+func MultiLine(id string) error {
+	if _, err := lookup(id); err != nil { // want `error is read as absence`
+		return errors.New(multiLine)
+	}
+	return nil
+}
+
+// Finder looks a program up through a field, which may be any function.
+type Finder struct {
+	LookPath func(string) (string, error)
+}
+
+// Field says "not installed" for every error of a function it cannot see into.
+func (f Finder) Field(name string) error {
+	if _, err := f.LookPath(name); err != nil { // want `error is read as absence`
+		return fmt.Errorf("%s is not installed", name)
+	}
+	return nil
+}
+
+// Dynamic looks a name up that may hold a slash, so the error may be a stat failure.
+func Dynamic(name string) error {
+	if _, err := exec.LookPath(name); err != nil { // want `error is read as absence`
+		return fmt.Errorf("%s is not installed", name)
 	}
 	return nil
 }
