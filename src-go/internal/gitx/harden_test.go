@@ -134,9 +134,10 @@ func TestCredentialHelpersAreTheHostsOnly(t *testing.T) {
 	reset := slices.Index(keys, "credential.helper")
 	tail := keys[reset:]
 	scoped := "credential.https://github.com/o/r.git.helper"
-	want := []string{"credential.helper", scoped, scoped, scoped}
+	bare := "credential.https://github.com/o/r.helper"
+	want := []string{"credential.helper", scoped, bare}
 	if reset < 0 || !slices.Equal(tail, want) {
-		t.Fatalf("command-scope keys %q, want the reset then the host's three helpers last, for the trusted remote", keys)
+		t.Fatalf("command-scope keys %q, want the reset then the host's helper left after its own reset, for the trusted remote", keys)
 	}
 	pairs := hardenedPairs(t, last(f))
 	if pairs[scoped] != "!gh auth git-credential" {

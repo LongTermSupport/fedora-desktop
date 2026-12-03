@@ -68,4 +68,5 @@ emptiness at post time, the member skill does not list `--digest`'s records.
 
 ## Versions
 
-ccy 3.124.613, container 2.84.613 (F44: 3.124.603 / 2.84.580); changelog entries 610-613 kept.
+ccy 3.124.614, container 2.84.613, merged with F44 251d1d64e (3.124.613 / 2.84.580); this
+branch's 613 entry became the 614 one, above F44's 613, and entries 610-612 are kept.

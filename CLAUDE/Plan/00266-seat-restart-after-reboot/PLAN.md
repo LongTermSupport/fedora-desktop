@@ -149,7 +149,12 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   removed; a bad list trusts only the built-in remote, says so in every refusal and failed
   fetch, and is never read by a verb that reaches no remote; the play derives the default list
   from `github_accounts` (users, organisations they administer, alias hosts) and asserts each
-  `git_trusted_remotes` entry's form. Choices in the journal entry of this review. **The second
+  `git_trusted_remotes` entry is a forge then `org/*`, `org/name*` or `org/name`. The owner
+  answered Q13 "trust by org", then "I'd suggest trust can be org/\* or org/name\* or org/name"
+  (#471): gitx matches the three forms, the name prefix within one path segment and for ssh
+  only; the play refuses an https `org/name*` ("list each https repo, or use org/\*": git's
+  credential match cannot say a name prefix, and a helper wrapper waits for a real need).
+  Choices in the journal entry of this review and in the 3 Dec entries. **The second
   review's fixes** (ccy 3.124.213): https also runs unproxied (`http.proxy` and
   `remote.origin.proxy` pinned), and a checkout's `remote.<name>.proxy` refuses the fetch.
   **The third review's fixes** (ccy 3.124.230): no cookie jar (`http.cookieFile` empty, `http.saveCookies`
@@ -157,10 +162,20 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
   reads after the gate's own command-scope pairs) is removed, and with no list on the host a
   failed fetch names the file and the play; report
   [subagent-reports/261202-qa-review-trusted-remotes-3.md](subagent-reports/261202-qa-review-trusted-remotes-3.md).
-  **Open, for the owner:** that refusal is a read before git's own, so a container rewriting
-  `http.<url>.sslVerify` in between still wins (git ranks a longer URL match above every scope;
-  nothing at command scope outranks it), the same race as the filter residual; the alternative
-  is to give the host's https logins to no checkout a container mounts (ssh keys only).
+  **Decided by the owner (Q14, "1"):** that refusal is a read before git's own, so a container
+  rewriting `http.<url>.sslVerify` in between would still win; so the prompt's background fetch
+  gives no checkout's https remote the host's logins (every checkout may be mounted; nothing
+  detects a mount) and uses ssh keys only, saying so when an https fetch fails (gitx T6,
+  promptfetch F10). **Decided by the lead (3 Dec, engineering, reversible):** (a) the other host
+  fetches (run.bash's checkout gate, `FetchUpstream`; the watch list's `FetchAll`, whose clones
+  sit under `untracked/` in a checkout a container mounts) get the same rule, no https logins,
+  as a follow-up task by Defence Before Fix, not on this branch; (b) automatic trust stays each
+  account's own user and administered organisations, the owner's "trust by org" and the three
+  forms being read as the explicit `git_trusted_remotes` entries. An older `org/` entry is read
+  as `org/*`, so no host_vars edit is needed.
+- [ ] **Task A.8 (follow-up of Q14)**: give `FetchUpstream` and `FetchAll` no https logins either
+  (the lead's decision (a) above), by Defence Before Fix: name the class (a host fetch handing
+  https logins to a checkout a container can rewrite), a detector, then the fix, test first.
 
 ### Phase B: host cc seats and field validation
 
