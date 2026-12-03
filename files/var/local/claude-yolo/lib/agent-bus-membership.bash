@@ -109,7 +109,9 @@ ccy_bus_disconnected() {
         container_cmd stop -t 10 "$container" >/dev/null || _ccy_bus_log "podman stop $container failed (exit $?)" --error
     fi
     # The status ccy-teams is given: the container id while it still ran (a signal: a teamchat
-    # session keeps its seats), else its exit status (75 a relaunch, RS3).
+    # session keeps its seats), else its exit status (75 a relaunch, RS3). It is logged: 143 or 137
+    # is a container stopped from outside, as at a shutdown, which ends the session (R89).
+    _ccy_bus_log "ccy-teams is told the session ended with status ${running:-${container_rc-}}"
     timeout "$CCY_BUS_DISCONNECT_TIMEOUT_S" ccy-teams internal bus-disconnected "${running:-${container_rc-}}" "$CCY_PINGBUS_COMMAND" seat disconnected \
         --root "${CCY_BUS_DISCONNECT[0]}" --session "${CCY_BUS_DISCONNECT[1]}" \
         --since "${CCY_BUS_DISCONNECT[2]}" || rc=$?

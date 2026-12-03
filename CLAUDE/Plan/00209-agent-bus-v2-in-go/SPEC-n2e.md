@@ -137,7 +137,8 @@ Read-only, as the admin, from the roster file and `rooms.json`:
   events backwards.
 - **NT2. Nothing a member wrote is an error.** The answer is `Outcome` for everything the
   member's input or its room can cause: an event that does not decode is skipped; the page
-  bound reached without a goodbye posts; a refused token (`M_UNKNOWN_TOKEN`), a forbidden post,
+  bound reached before `since_ms` posts nothing and is `Outcome{Why}` (a goodbye beyond the bound
+  is not assumed absent; Plan 00265 R94); a refused token (`M_UNKNOWN_TOKEN`), a forbidden post,
   a room that does not verify, or a subject not active in the roster is `Outcome{Posted:false, Why}`. Only a transient failure (unreachable, 5xx, 429 after the client's retries, a cancelled
   context) is an error. The run id is a parsed `paths.RunID`, so its transaction id is always
   valid.

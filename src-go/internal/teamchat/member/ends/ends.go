@@ -119,7 +119,11 @@ func (e *ends) Close(ctx context.Context, t paths.TeamID, n team.Notices, prev s
 			return err
 		}
 		event, found, err := notice.LatestOwn(ctx, n, nt)
-		if err != nil {
+		switch {
+		case errors.Is(err, notice.ErrPageCap):
+			// Re-sending an attempted end by its recorded txn is B 2.11's answer when none is seen.
+			e.logf("ends: %s: run %s's goodbye is re-sent by its txn without looking: %v", t, prev.ID, err)
+		case err != nil:
 			return err
 		}
 		if found && (event == proto.EventLeft || event == proto.EventDisconnected) {
@@ -141,6 +145,10 @@ func (e *ends) Back(ctx context.Context, t paths.TeamID, n team.Notices, run sta
 			return err
 		}
 		event, found, err := notice.LatestOwn(ctx, n, nt)
+		if errors.Is(err, notice.ErrPageCap) {
+			e.logf("ends: %s: no back is posted, the latest own notice was not found: %v", t, err)
+			return nil
+		}
 		if err != nil || !found || event != proto.EventDisconnected {
 			return err
 		}

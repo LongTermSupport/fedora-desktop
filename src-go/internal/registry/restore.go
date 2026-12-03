@@ -173,8 +173,9 @@ func startArgs(compose, prefix, dir string, args []string, fresh bool) ([]string
 
 // withoutSelectors is args with claude's conversation selectors removed. Before `--` a ccy flag
 // that takes a value consumes the next word, as the launcher's parser does, so `--token -c`
-// keeps its token; cc has no flags of its own. A bare --resume or -r (the picker) takes the
-// next word only when it is not a flag.
+// keeps its token; cc has no flags of its own that take a value. The one-shot conversation
+// choices go too: --fresh (ccy's and cc's, issue 444) and ccy's --rebind. A bare --resume or -r
+// (the picker) takes the next word only when it is not a flag.
 func withoutSelectors(prefix string, args []string) []string {
 	out := make([]string, 0, len(args))
 	keepNext, dropNext, resumeValue, afterDD := false, false, false, false
@@ -199,7 +200,7 @@ func withoutSelectors(prefix string, args []string) []string {
 			keepNext = true
 			out = append(out, w)
 			continue
-		case prefix == prefixCCY && !afterDD && (w == FlagFresh || w == FlagRebind):
+		case !afterDD && (w == FlagFresh || prefix == prefixCCY && w == FlagRebind):
 			continue
 		}
 		switch selectorOf(w).kind {

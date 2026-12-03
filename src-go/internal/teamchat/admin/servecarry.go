@@ -192,21 +192,20 @@ func serveCarryTail(ctx context.Context, c carryAdmin, team declare.Team, ids pr
 	return Answer{OK: true, Tail: tail, Epoch: &epoch}
 }
 
-// newestEvent is r's newest event, read backwards one event from the end.
+// newestPages bounds the read of a room's newest event, one event a page.
+const newestPages = 10
+
+// newestEvent is r's newest event, read backwards one event from the end; an empty page with an
+// end token is read past, at most newestPages pages.
 func newestEvent(ctx context.Context, c messagesReader, r room) (carry.TailEntry, *Answer) {
-	p, err := c.Messages(ctx, r.id, matrix.MessagesRequest{Dir: matrix.Backward, Limit: 1})
-	if err != nil {
-		a := failure(homeserverClass(err), "reading room "+r.purpose+": "+err.Error())
-		return carry.TailEntry{}, &a
+	raw, a := newestRaw(ctx, c, r)
+	if a != nil {
+		return carry.TailEntry{}, a
 	}
-	if len(p.Chunk) == 0 {
-		a := failure(ClassFailed, "room "+r.purpose+" has no event")
-		return carry.TailEntry{}, &a
-	}
-	e, err := eventLine(p.Chunk[0])
+	e, err := eventLine(raw)
 	var id proto.Value
 	if err == nil {
-		v, perr := proto.Parse(p.Chunk[0])
+		v, perr := proto.Parse(raw)
 		var found bool
 		if id, found = v.Get("event_id"); perr != nil || !found || id.Kind() != proto.KindString || id.Str() == "" {
 			err = errors.New("an event has no event_id")
@@ -217,6 +216,30 @@ func newestEvent(ctx context.Context, c messagesReader, r room) (carry.TailEntry
 		return carry.TailEntry{}, &a
 	}
 	return carry.TailEntry{Room: r.purpose, EventID: id.Str(), TsMS: e.ts}, nil
+}
+
+// newestRaw is r's newest event as the server sent it: the first event of the first page that
+// holds one, read on from each empty page's end token; a page with no end token, or one that
+// does not move, is a room with no event.
+func newestRaw(ctx context.Context, c messagesReader, r room) (json.RawMessage, *Answer) {
+	from := ""
+	for range newestPages {
+		p, err := c.Messages(ctx, r.id, matrix.MessagesRequest{From: from, Dir: matrix.Backward, Limit: 1})
+		if err != nil {
+			a := failure(homeserverClass(err), "reading room "+r.purpose+": "+err.Error())
+			return nil, &a
+		}
+		if len(p.Chunk) > 0 {
+			return p.Chunk[0], nil
+		}
+		if p.End == "" || p.End == from {
+			a := failure(ClassFailed, "room "+r.purpose+" has no event")
+			return nil, &a
+		}
+		from = p.End
+	}
+	a := failure(ClassFailed, fmt.Sprintf("room %s: no event in its newest %d pages", r.purpose, newestPages))
+	return nil, &a
 }
 
 // serveCarryCheck is SC-C3: each tail event looked up in its room, found or not, then the

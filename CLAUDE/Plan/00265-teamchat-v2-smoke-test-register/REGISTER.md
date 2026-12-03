@@ -1692,8 +1692,17 @@ before the move to v2. Filled in as causes are found.
     their Q17.
 - **Severity:** medium. **Issue:** #386 (related). **State:** open. R92 (ccy 3.124.87) since
   leaves out a team whose bus does not answer, so a dead team is no longer offered; a retired
-  team whose bus still answers is. No `seats forget` exists. Next: (a) and (b) above; which
-  teams to retire is the owner's Q17. Plan 00269 links to (b) and does not build it.
+  team whose bus still answers is. Which teams to retire is the owner's Q17 (no answer is
+  recorded in this plan). Plan 00269 links to (b) and does not build it.
+- **(b) built, generically (ci/265-medium, 3 Dec):** `ccy-teams seats forget <team> [--allow-known-team <team>]` moves every free pool seat of the team in the working
+  directory's checkout to the pool quarantine, its credential unlinked (`seat.Store.Forget`,
+  under the allocation lock; no server contacted), so `PoolTeams` no longer lists the team. A
+  held seat is kept and named (75); a team with a status record here, or one a session's
+  `desired.json` lists, is refused (78) unless the override repeats it, as `seats abandon`
+  judges it; no seat here is 78. Tests: `seat/forget_test.go`, `seatsweep/forget_test.go`.
+  Which teams it is run for stays the owner's (Q17); the verb names none.
+- **(a) not built:** telling a pool seat issued by this machine's own homeserver needs the
+  seat's issuing server compared with this machine's; open, with the owner's Q17.
 
 ## R76: "teamchat is starting or restarting" from a link that is running
 
@@ -1936,10 +1945,38 @@ before the move to v2. Filled in as causes are found.
   - Workers keep their own-traffic view.
   - Tests: a window across a page boundary; an empty window; `--shape` printing no body; a
     worker refused the room-wide read, with a message naming the cause.
+- **Correction (read in code, 3 Dec):** `history` already read the whole room, not only the
+  member's own traffic: `Team.history` reads one backward `/messages` page of the room, and each
+  record names its addressees and `for_me` (issue #422). What was missing was the window, the
+  paging and the body-free mode.
 - **Severity:** medium (incident evidence is out of reach of the team's own tools).
-  **Issue:** TBF. **State:** open. `history` still takes only `--room` and `--limit`
-  (`member/cli/verbs.go:280-282`). Plan 00268 Task 1.3, a read-only traffic probe of a team's
-  event counts by room and type, covers the incident half for an admin seat, not this verb.
+  **Issue:** TBF. **State:** built (ccy 3.124.454, container 2.84.454; review fixes 3.124.455); live
+  check owed (a coordinator's window read of a day-old quarter hour). Plan 00268 Task 1.3's
+  admin traffic probe stays the route past the read's bound.
+- **Built:**
+  - `teamchat history --since TIME [--until TIME]`, TIME RFC 3339 with its offset or Unix
+    milliseconds, `--until` defaulting to now. The coordinator's only: a worker is exit 11
+    (`role`), told it reads the latest with `--limit`. Workers keep the latest read, which is
+    already the room's.
+  - The room is read backwards in pages of 100 until an event older than `--since`, at most 200
+    pages (20,000 events back); a window whose start lies past that is exit 64 naming the bound
+    and the admin read, never given as if whole.
+  - The oldest `--limit` items (100, at most 1000) are given, then a `window` record: the
+    window, the count, `left_out` (events in it that do not read as their sender's), `more`, and
+    `next_since_ms`, the time of the first item not given, which is the next page's `--since`.
+    A page never ends inside a millisecond (a run of one time that starts a page is given whole),
+    so paging gives each item once. An empty page with an end token is read past.
+  - Taught by one line in the member skill (which must name every record kind and is at 8,190
+    of 8,192 bytes) and in full by `teamchat help history`; the coordinator skill, where it
+    belongs, is capped too (8 bytes to spare), so moving it needs a cut or a raised cap.
+  - `--shape`, with or without a window: a `shape` record per event of any type, state events
+    included, with its Matrix type, the teamchat item it reads as, time, sender and role,
+    relation and target, and content size; never a body.
+  - Tests (`teamsync/history_window_test.go`): a window across page boundaries; paging by
+    `next_since_ms`; an empty window; a window past the bound refused; a worker refused by role;
+    `--shape` printing no body (the encoded records searched for the text); a shape window
+    holding a state event. Engine, client and CLI tests hold the argument rules (`--until` needs
+    `--since` and ends at or after it; `--limit` 1 to 1000 in a window).
 
 ## R82: the team launch's deny on the Lightning app id blocks reading its version
 
@@ -2177,9 +2214,93 @@ before the move to v2. Filled in as causes are found.
 - **Hazard:** the lossless rule. An operator signal that cannot reach a session must reach it
   another way. Today it reaches only the operator's terminal.
 - **Fix:** when a session cannot be shown the signal and it is a team seat, the signal also goes
-  to that seat as a teamchat notice (or the cc launch gains the supervisor's signal path). To
-  design.
-- **Severity:** medium. **Issue:** TBF. **State:** open.
+  to that seat as a teamchat notice (or the cc launch gains the supervisor's signal path).
+- **What reaches a cc session today (read in code, 3 Dec):** `ccy-sessions notify` signals each
+  project once through its hooks daemon (`sessions/routes.go` `deliverSignal`); a project with
+  only cc sessions is signalled when one of its sessions has written a context sidecar
+  (`sidecarProjects`), and the daemon's `operator_signal_notice` then adds the warning to the
+  next tool result of a session in a turn. Nothing types it into an idle cc session: only the ccy
+  supervisor does that, and cc has none. `checkProjects` names every `cc-*` session "not shown"
+  (the lines `ccSessions` builds).
+- **Design (3 Dec):** the owner-to-session route a host seat already has. Its teamchat link
+  delivers owner-side facts to the session through Claude Code's inbox socket, which reaches an
+  idle session too: MEMBERSHIP, a change in the session's held teams, which follow the owner's
+  desired membership (`member/link/membership.go` `announce` to `engine.SendMembership`; a
+  notice the socket does not take is owed to the next prompt). The operator signal takes the same
+  route as a local kind beside it:
+  - Writer: `ccy-sessions notify`, for each live `cc-*` session that is a team seat, also
+    writes the signal (kind, minutes, its time, an id) where that seat's link watches; such a
+    session is then named as reached by teamchat, not "not shown". A cc session that is no seat
+    stays named.
+  - Reader: the link delivers one entry per signal id, at once, as a local fact from the owner
+    on the host (never over the homeserver, so no team member can forge or see it); a
+    `reboot-cancelled` is its own entry. Like the supervisor's line it authorises nothing beyond
+    acting on the minutes it states.
+  - Kit: the kind and its handling in the member skill, which is at 8,190 of its 8,192 bytes, so
+    a line elsewhere must go first.
+  - Tests (no host needed): the link's harness delivering the entry to an idle fake socket, once
+    per id and again for a cancel; `notify` writing it for a seat and still naming a non-seat cc
+    session; the hooktext and proto kind tables.
+- **The first question, answered from the code (3 Dec, no host needed):** `notify` can tell a
+  `cc-*` session is a team seat from the seat store, which is host-wide under the state home
+  (`paths.SeatStore(paths.StateHome(HOME, XDG_STATE_HOME))`). A host `cc --teams` session's
+  tmux name is its `paths.SessionName` (`internal cc-run` refuses a launch without one), and
+  its desired membership is `store.DesiredFile(name)`, in `store.Control(name)`: a session whose
+  desired file names seats is a team seat. `conversation.sessionSeats` (unexported; it falls
+  back to the v1 membership report) already reads this for a session name (the issue 444 sync
+  uses it), so the writer can share it once it is exported. Where that
+  seat's link watches: cc-run starts `teamchat run --kind host --desired store.Control(name)`,
+  and the session's keeper already watches that directory with inotify (`keeper/seats.go`
+  `onWatch`, which re-reads on an event naming `desired.json`). So the writer's file goes in the
+  same control directory beside `desired.json`, `onWatch` gains its name, the keeper reads it
+  (bounded, `trustedRead`) and hands it to the link as a new wire kind beside `KindDesired`
+  (`wire/control.go`, `link.go` `dispatch`), and the engine sends it in the delivery loop's turn
+  as it sends MEMBERSHIP (`memberReq` carrying a renderer instead of a `proto.Membership`).
+- **Built (3 Dec, ccy 3.124.511, container 2.84.511), tests red first:**
+  - `operator-signal.json` beside `desired.json` (`state.OperatorSignal`, strict: kind, minutes
+    1 to a week for a warning and 0 for a withdrawal, `at_ms`, a 16-hex id;
+    `paths.Store.OperatorSignalFile`, `Layout.OperatorSignalFile`).
+  - Writer: `sessions/seatsignal.go`. `checkProjectsTelling` names a cc session whose desired
+    file names seats "told by teamchat" and carries it as an entry (`projectInfo.SeatSignal`);
+    `deliverSignal` writes the signal atomically with a fresh id (a dry run only says so). A cc
+    session that is no seat stays "not shown"; one whose desired file cannot be read is named
+    not shown with why.
+  - Keeper: `onWatch` reads the file on its name or an overflow, at launch and on a rewatch
+    (`trustedRead`, `MaxOperatorSignal`), and tells a ready link once per id (`KindSignal`); a
+    warning past its minutes, or a withdrawal over 10 minutes old, is logged and not told.
+  - Link and engine: `link.signal` sends it through `engine.SendSignal`, which shares
+    MEMBERSHIP's turn (`memberReq` now carries any notice); one the socket did not take is the
+    next prompt's (the latest only).
+  - Text: `proto.OperatorSignal.Render`, kind OPERATOR SIGNAL, its authority bounded to the
+    minutes it states; the member skill names it (two lines shortened to fit 8,192 bytes).
+- **Review (ccy 3.124.512; reports `261203-r87-correctness-review.md`, `261203-r87-qa-review.md`):**
+  fixed: the link tells signals one at a time in the keeper's order, so a withdrawal never
+  overtakes its warning, and the prompt's owed signal is the latest; the session is told the
+  minutes left, and a signal past its time is not told, at the socket or the prompt; a
+  withdrawal reaches the host seats when a project's check refuses; the count includes the
+  seats; `docs/ccy.md` and PLAN item 21.
+- **Known limits, for the owner (not decided here):** "told by teamchat" rests on the seat's
+  desired file, not on its link being up; a session never warned can be told a recent
+  withdrawal. The keeper holds a signal only in memory, so a keeper restart (the session's own
+  end) re-reads `operator-signal.json` and tells a still-current signal again.
+- **The first limit, fixed (ccy 3.124.515, lossless as Plan 00267's rule):** the keeper holds the
+  signal until the link says the session has taken it (wire kind `taken`: delivered at the
+  inbox socket, rendered into a prompt, or never tellable: past its time or not renderable), and
+  tells it to each link that becomes ready until then, so a link that ends with it owed loses
+  nothing. `operator-signal.json` is left in place, as before. Test red first:
+  `TestOperatorSignalIsHeldUntilTaken` (a restarted link was not told the untaken signal).
+  Delivery is now at least once: a link that exits before the keeper reads its `taken` has the
+  next link tell the signal again (review `261203-r87-444-correctness-review.md` F1, left as
+  is: a duplicate warning over a lost one). A signal past its time or unrenderable now also
+  clears an older owed one (F2).
+- **CI (ccy 3.124.514):** `project_duration_overflow` found the signal's minutes made into a
+  Duration with the bound only in state's decoder; `state.OperatorSignal.UntilMS` now works the
+  time out in one place, refusing a signal that breaks the file's rules.
+- **Left:** the host step below.
+- **Host step that proves it, once built:** a host cc seat idle at its prompt, then
+  `ccy-sessions notify reboot-warning --minutes 5` on that host: the warning arrives as a turn
+  in that session, and `ccy-sessions notify reboot-cancelled` follows as a second.
+- **Severity:** medium. **Issue:** TBF. **State:** built on ci/265-medium; the host step is open.
 
 ## R88: the shutdown warning prints the same blocks twice
 
@@ -2238,6 +2359,25 @@ before the move to v2. Filled in as causes are found.
   none). **Issue:** TBF. **State:** the one command is built (PLAN Task 4.2):
   `ccy-sessions restore` starts every seat no record covers, and its dry run speaks in words.
   Why the session records were missing is still open, outside Task 4.2.
+- **Why the records were missing (investigated 3 Dec, ci/265-medium; read in code, the laptop
+  not checked):** besides the cases above, one fits a shutdown exactly. The container runs in
+  podman's own scope, not the tmux server's, so at a shutdown systemd can stop the container
+  before it signals the pane. The launcher is then still alive, sees its container gone with
+  status 143 (or 137), and takes that as a session that ended: `ccy_bus_disconnected` gives
+  ccy-teams the number, `internal bus-disconnected` removes the session's record and releases
+  its seats (`teamchatlaunch.Verbs.end`, `over`), and the pane's trampoline removes the record
+  too (any returned launcher). Only a launcher that is itself signalled first keeps them.
+  - Since Task 4.2 this case is recovered: the session's end still carries its conversation into
+    the seat records (`SyncSeats`), the seats are free, and `ccy-sessions restore`'s seat pass
+    starts every seat no record covers. Keeping the record instead would need the trampoline
+    (bash, at its ratchet) and the end to agree that a shutdown is not an ended session, and a
+    kept-but-held seat is skipped by the seat pass, so it is not done here.
+  - Built: the checkout's `disconnect.log` now names the status ccy-teams was given
+    (`ccy-teams is told the session ended with status N`), so the next shutdown shows which case
+    it was. Test first in `scripts/test-ccy-teams.bash` (red, then green).
+  - Owed (host): read `.claude/ccy/pingbus/disconnect.log` of a laptop seat's checkout around the
+    26 Nov shutdown; a line "pingbus seat disconnected exited 0" with no "still ran at the
+    launcher's exit" before it is this case.
 
 ## R90: owner standing rule — a human never needs a seat number
 
@@ -2266,9 +2406,57 @@ before the move to v2. Filled in as causes are found.
     and its conversation's first prompt.
 - **Severity:** high (an owner rule; today's restore asks for exactly what it forbids).
   **Issue:** TBF. **State:** fixed (PLAN Task 4.2 ✅). Asking for a seat's own model in words
-  is not built (`seats model` takes a seat, for scripts). A host seat's conversation always
-  reads as never run, because `conversation.SeatRan` looks only in ccy's transcript directory:
-  #444, not fixed here.
+  is not built (`seats model` takes a seat, for scripts).
+- **#444, a host seat's conversation (built on ci/265-medium, 3 Dec):** checked in code, a host
+  seat had no seat record at all: only a ccy launch and a ccy session's end wrote one, so a host
+  seat read as never run on the rows, the pick and the restore's seat pass skipped it silently
+  (not `Recorded`). And `SeatRan` looked only in ccy's transcript directory.
+  - A host `cc --teams` session's end (`internal cc-run`, whatever ended it) now carries the
+    conversation it ended in into its seats' records (`conversation.SyncHostSession`), each
+    marked `"kind":"cc"` with the directory claude ran in. `SeatRan` reads a cc record's
+    transcript from the host's Claude home for that directory. A ccy record is written as
+    before (no kind), so an older reader still reads it; a planted record with another kind, or
+    a relative or unclean directory, is refused.
+  - Tests: `TestAHostSeatsConversationIsFoundInTheHostsClaudeHome` (red first with the kind
+    ignored: `Recorded:true MS:0`, the issue's symptom), the ccy and refusal rows, and
+    `TestCCRunOnTeamchatRecordsTheHostSeatsConversationFirst`.
+  - Sweep of the class (a transcript path from a fixed kind, not the seat's): the other
+    `transcript.Dir(membership.KindCcy, ...)` call, `TranscriptOf`, serves `ccy` launches and
+    `seats conversation --set` only, so stays ccy by design. No detector: a rule could only flag
+    a constant kind, and every remaining constant is correct by design.
+  - The open half, built (ccy 3.124.515): plain `cc --teams` resumes the seats' recorded
+    conversation by itself, as ccy's `seat-resume` does (`conversation.ForHostSeats`, cc-run's
+    `hostConversation`). Only the seats' own records answer: every recorded seat must name one
+    host conversation run in cc's own directory (Claude Code resumes a transcript only from its
+    directory) whose transcript is in the host's Claude home. `--fresh` starts a new one and
+    never reaches claude; a selector of the person's own (`--resume <id>`, `-c`, the picker, or a
+    restore's) is left alone, and the session's end records whatever it ran. A ccy record, a host
+    record of another directory, records that disagree and a transcript gone are refused, exit
+    64, before any seat is taken, naming `cc --teams <teams> --resume <id>` and `--fresh`.
+    Tests red first: `TestCCRunOnTeamchatResumesTheHostSeatsConversation` (a plain launch got
+    no `--resume`), `TestForHostSeatsIsTheHostConversationTheSeatsRecorded`.
+  - **Owner question (not decided here):** seats with no record start a new conversation
+    silently, as before. ccy refuses that case unless the seats were picked in the list
+    (`--fresh` asked for). Should `cc --teams` refuse it the same way? `--continue` is likewise
+    left to claude in cc, where ccy refuses it.
+  - Review (`261203-r87-444-correctness-review.md`, `261203-r87-444-qa-review.md`): fixed: a
+    restore of a `cc --teams ... --fresh` session was refused (the replay check knew `--fresh`
+    only as ccy's; it is now dropped for cc too, `withoutSelectors`); the "resuming" line is said
+    only after the seats are taken; tests for disagreeing records, `--fresh` with a selector and
+    an unreadable record; `internal cc-run`'s help. Left as known: an empty selector
+    (`--resume=`) reads as none, and a `--fresh` that is another flag's value is taken out.
+  - Plan 00269 decision 4.1-a (the coordinator, under this rule): the rule and its gate shape "a
+    member verb given a handle to type" now judge teamchat-admin's trees too (`admin`, `reissue`,
+    `cmd/teamchat-admin`). `session remove --park` needs no handle: run again on a session out
+    of the team, it parks the member of the seat it left. A placed seat is given a new
+    credential with no handle typed: `ccy-teams seats renew <team> [--host]`, run on the seat's
+    machine in its checkout, finds its pool seats (asking in words at a terminal, never renewing
+    one a running session holds); an LXC seat on another host is renewed by a pipe whose
+    `--handle` the container's `teamchat seat handle` supplies. Every fix text (rotate-ca, the
+    health view, a member's status) names these, and both allowances (`reissue.command`, the LXC
+    doc's gate row) are gone; a handle in quotes is a finding too. The trees also cover
+    teamchat's backup and restore engines, whose pending-operation refusals now name `team apply`,
+    and a `--seat` given a number to type is a finding (the LXC add pipe now says `--seat next`).
 
 ## R91: an update leaves a host cc seat unstartable, with no migration
 
@@ -2371,3 +2559,63 @@ before the move to v2. Filled in as causes are found.
 - **Severity:** medium (a human post can go unanswered across a handover). **Issue:** TBF.
   **State:** all three fixed on v2-smoke; live checks owed. Plan 00209's n3f-e is complete for
   section 6.1 with this.
+
+## R94: a room's history read stops at an empty page, short and silent
+
+- **Seen:** R81's correctness review (3 Dec): the history window's backward read stopped on a
+  page with no events, though the page carried an end token.
+- **Hazard:** the Matrix API ends a `/messages` read only with a page that has no `end` token.
+  A page with no events and an `end` is one whose events the server dropped (a type filter
+  applied after the page was taken, events the caller may not see), with more beyond it. A
+  reader that stops there reads short and says nothing: a receipt, a recovery anchor or a
+  lifecycle notice older than the page is never seen, a sync gap is not called a gap, and the
+  questions build refuses its room as having no event.
+- **Defence Before Fix:** rule `project_empty_page_end` (`src-go/qa/rules/emptypageend.go`,
+  catalogue in `CLAUDE/GoProjectRules.md`): an empty-chunk test in one condition with the
+  page's end token, or an empty chunk alone breaking a loop. Red on its fixture (5) and on the
+  tree (8): `teamsync` `heard.go` (receipts), `session.go` `fill` (sync gap and questions
+  gap), `builder.go` `buildBack` (questions build), `engine/sender.go` `newerThan` (recovery),
+  `notice/notice.go` `LatestOwn`, `traffic/traffic.go` `readRoom`, `admin/serverestore.go`
+  `roomEvents`, `migrate/v1/client.go` `history`. No instance outside `internal/teamchat`. The
+  rule runs in the analyzers stage of the Go gate, which blocks.
+- **Fix:** each ends on the end token alone, a test red first per reader (an empty page with
+  an end token answered first; names in the catalogue). The restore's read, which has no page
+  bound, also refuses a page whose end token is the one it was read from; the v1 migration
+  already ended there.
+- **Not checked:** whether Tuwunel ever sends such a page. fakehs models it as omitting `end`
+  on an empty page, as Tuwunel's paging appears to; Synapse can send one with a type filter.
+- **Review (3 Dec):** reports `261203-r94-correctness-review.md` and `261203-r94-qa-review.md`;
+  disposition `261203-r94-review-disposition.md`. The rule was widened to an `if` that breaks
+  or returns on an empty chunk among `||` terms (forward readers exempt), which found the
+  carry's `newestEvent`, now fixed; the questions build refuses a page that does not move; the
+  history window has its own empty-page test. Owner call still open: whether an empty-page stop
+  carried through a variable stays with review (the rule's known limit).
+- **Page caps (the coordinator's decision under fail-fast, 3 Dec):** a read that reaches its page
+  cap with every event still inside the bound it was asked for refuses, naming the cap and what
+  it read, never answering a part as the whole. The receipts read (`teamsync` `ReadReceipts`,
+  `errHeardPageCap`) and `notice.LatestOwn` (`ErrPageCap`) now do; `notice.Disconnected` turns
+  the cap into the outcome "main holds more events since the seat held than the read's page cap"
+  and posts nothing (SPEC-n2e NT2 amended: it used to post as if no goodbye were there). Tests
+  `TestReadReceiptsRefusesAtItsPageCap`, `TestLatestOwnRefusesAtItsPageCap` and
+  `TestThePageBound`, each red first (a quiet empty answer; a post). The receipts loop logs the
+  refusal once and reads again every 20 s, as for any failed read; its refusal is a usage
+  record naming the team, the events read and the next step, so `sent <id>` and `--all-open`
+  show it rather than an internal error. Cost: while a busy reports room holds more than 1000
+  events since the oldest open send, no receipt of any open send is read.
+  - The callers of `LatestOwn` (review, 3 Dec): the previous run's close (EN3) at the cap
+    re-sends an attempted end by its recorded txn and says so in `link.log`, rather than
+    failing the take for ever (SPEC-n3 EN3 and n3c-D19 amended); `back` at the cap posts none
+    and says so (it reads from 0, so a main room past 1000 events reaches it at every start).
+    Test `TestCloseAnAttemptedEndPastThePageCap`, red first (the take failed). The health tick
+    (`health/online.go`) still drops every `Outcome.Why` of the disconnected notice, the new
+    page-cap one among them, with no trace; left open, an owner call (it predates R94).
+  - Sweep of the class (seven capped `/messages` loops in `internal/teamchat`): the history
+    window (`windowRead`), the carry's `newestRaw` and `traffic.readRoom` already refuse; `fill` reports the cap as a
+    gap; `engine/sender.go` `newerThan` ends at `recoveryPages` with what it read, by design
+    (n3d-D4: a tried send not found in the window is put again under a new token, a duplicate
+    rather than a loss). That one is left as it is and is the owner's call.
+  - No detector: whether a loop's end at its cap reaches the caller depends on what the return
+    after the loop means (`fill`'s gap flag, `newerThan`'s designed window), not on a shape a
+    rule can tell from a quiet return.
+- **Severity:** medium (silent loss of history reads). **Issue:** TBF. **State:** fixed on
+  ci/265-medium.

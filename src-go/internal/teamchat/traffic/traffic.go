@@ -186,7 +186,7 @@ func readRoom(ctx context.Context, r Reader, room Room, w Window, page, most int
 				read.Events++
 			}
 		}
-		if older || p.End == "" || len(p.Chunk) == 0 {
+		if older || p.End == "" {
 			return read, nil
 		}
 		from = p.End

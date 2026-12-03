@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
@@ -23,6 +24,11 @@ const (
 	MaxPages = 10
 	PageSize = 100
 )
+
+// ErrPageCap is a read backwards through main that reached MaxPages with every event still at or
+// after the since time: the subject's notice may lie beyond the cap, so the read is refused
+// rather than answered "none".
+var ErrPageCap = errors.New("the read of main's lifecycle notices reached its page cap")
 
 // Client is the part of the subject's member client the notice uses.
 type Client interface {
@@ -56,6 +62,7 @@ const (
 	whyUnverified = "the main room does not verify"
 	whyInactive   = "the subject is not an active agent member of the roster"
 	whyComposer   = "the notice does not compose"
+	whyPageCap    = "main holds more events since the seat held than the read's page cap"
 )
 
 // TxnID is the notice's transaction id for the ended run.
@@ -76,7 +83,10 @@ func Disconnected(ctx context.Context, c Client, n Notice) (Outcome, error) {
 		return Outcome{Why: why}, nil
 	}
 	found, err := goodbye(ctx, c, n)
-	if err != nil {
+	switch {
+	case errors.Is(err, ErrPageCap):
+		return Outcome{Why: whyPageCap}, nil
+	case err != nil:
 		return judged(ctx, err)
 	}
 	if found {
@@ -138,15 +148,18 @@ func goodbye(ctx context.Context, c Client, n Notice) (bool, error) {
 }
 
 // LatestOwn reads main backwards, at most MaxPages of PageSize, for the subject's latest own
-// lifecycle notice since n.SinceMS: its event, and whether there is one.
+// lifecycle notice since n.SinceMS: its event, and whether there is one. A read that reaches the
+// cap before an event older than n.SinceMS is ErrPageCap (Plan 00265 R94), never "none".
 func LatestOwn(ctx context.Context, c Client, n Notice) (string, bool, error) {
 	self := proto.UserID(n.Handle, n.Server)
 	req := matrix.MessagesRequest{Dir: matrix.Backward, Limit: PageSize}
+	read := 0
 	for range MaxPages {
 		page, err := c.Messages(ctx, n.MainRoom, req)
 		if err != nil {
 			return "", false, err
 		}
+		read += len(page.Chunk)
 		for _, raw := range page.Chunk {
 			ev, ok := lifecycle(raw)
 			switch {
@@ -157,12 +170,12 @@ func LatestOwn(ctx context.Context, c Client, n Notice) (string, bool, error) {
 				return ev.event, true, nil
 			}
 		}
-		if page.End == "" || len(page.Chunk) == 0 {
+		if page.End == "" {
 			return "", false, nil
 		}
 		req.From = page.End
 	}
-	return "", false, nil
+	return "", false, fmt.Errorf("%w of %d pages of %d events: %d events read, every one at or after %d ms", ErrPageCap, MaxPages, PageSize, read, n.SinceMS)
 }
 
 // event is a room event as the scan reads it; event and subject are set only for a lifecycle

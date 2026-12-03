@@ -229,11 +229,14 @@ func whats(ps []status.Problem) []string {
 	return out
 }
 
-// reissue is the fix text for handle: the admin command with the team and the roster's credential kind.
+// reissue is the fix text for handle: the seat renewed by its kind, its handle never named.
 func (w *world) reissue(t *testing.T, handle string) string {
 	t.Helper()
-	in := w.input(t)
-	return reissue.Command(in.Team.ID, handle, in.Roster.Members[handle].Cred)
+	fix := reissue.Fix(w.input(t).Team.ID, handle)
+	if strings.Contains(fix, handle) {
+		t.Fatalf("the fix for %s names its handle: %s", handle, fix)
+	}
+	return fix
 }
 
 func wantProblems(t *testing.T, v health.View, want ...string) {
@@ -306,8 +309,8 @@ func TestAForeignDeviceIsAProblem(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantProblems(t, w.read(t), worker+" has a device that is not its seat's | "+w.reissue(t, worker))
-	if got := w.reissue(t, worker); !strings.Contains(got, " member reissue --team alpha --handle "+worker+" --credential ") {
-		t.Fatalf("the fix is not the admin verb for team alpha: %q", got)
+	if got := w.reissue(t, worker); !strings.Contains(got, "ccy-teams seats renew alpha") {
+		t.Fatalf("the fix is not the seat's renewal in team alpha: %q", got)
 	}
 }
 

@@ -32,7 +32,7 @@ var bVerbs = []string{
 	"recv", "wait", "inbox", "reply", "say", "ping", "report", "ask-human", "thread", "close", "retitle", "bump", "questions",
 	"history", "verify", "permalink", "status", "dropped", "version", "help",
 	"run", "link", "hook", "status-line", "whoami", "reach", "tls", "seat disconnected", "seat set-aside", "seat place-issued",
-	"seat place-lxc", "kit assemble", "guest check", "guest find-claude", "guest place-bundle", "guest membership", "guest remove",
+	"seat place-lxc", "seat handle", "kit assemble", "guest check", "guest find-claude", "guest place-bundle", "guest membership", "guest remove",
 }
 
 func TestTheTableIsBsVerbs(t *testing.T) {
@@ -146,7 +146,7 @@ func TestUsageSpellsBsForms(t *testing.T) {
 		"retitle":           "teamchat retitle Q<n> [--team T]",
 		"bump":              "teamchat bump [Q<n>...] [--waiting] [--note TEXT] [--min-age S] [--team T]",
 		"questions":         "teamchat questions [--all] [--waiting] [--for SEAT] [--digest] [--team T]",
-		"history":           "teamchat history [--room main|questions] [--limit N] [--team T]",
+		"history":           "teamchat history [--room main|questions] [--limit N] [--since TIME] [--until TIME] [--shape] [--team T]",
 		"status":            "teamchat status [<event-id>] [--all-open] [--team T]",
 		"permalink":         "teamchat permalink <event-id> [--team T]",
 		"dropped":           "teamchat dropped [--since S] [--redeliver ID] [--team T]",

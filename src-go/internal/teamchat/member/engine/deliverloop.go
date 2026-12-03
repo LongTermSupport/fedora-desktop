@@ -590,7 +590,7 @@ func (e *Engine) unawait(j *job, d dial) {
 	e.wake()
 }
 
-// sendMember is a membership notice's turn: rendered with a fresh nonce, dialled and written.
+// sendMember is a session-level notice's turn: rendered with a fresh nonce, dialled and written.
 func (e *Engine) sendMember(ctx context.Context, req memberReq) pace {
 	var (
 		live   bool
@@ -628,7 +628,7 @@ func (e *Engine) sendMember(ctx context.Context, req memberReq) pace {
 			return
 		}
 		e.failed()
-		e.logf("delivery: the membership notice was not written, retry in %s: %v", retryWait, err)
+		e.logf("delivery: the %s was not written, retry in %s: %v", req.what, retryWait, err)
 	}); doErr != nil {
 		req.answer(false, doErr)
 		return paceRetry
@@ -638,7 +638,7 @@ func (e *Engine) sendMember(ctx context.Context, req memberReq) pace {
 		return paceRetry
 	}
 	if ferr := conn.Finish(); ferr != nil {
-		e.logf("delivery: the membership notice was written, its connection did not finish: %v", ferr)
+		e.logf("delivery: the %s was written, its connection did not finish: %v", req.what, ferr)
 	}
 	req.answer(true, nil)
 	return paceSlot

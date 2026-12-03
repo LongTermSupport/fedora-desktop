@@ -2,12 +2,17 @@ package teamsync
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix/fakehs"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
@@ -49,6 +54,60 @@ func TestReadReceiptsFindsTheReceiptsToThisMember(t *testing.T) {
 	}
 	if got, err := tm.ReadReceipts(t.Context(), w.clk.WallMS()+1); err != nil || len(got) != 0 {
 		t.Errorf("ReadReceipts after every receipt = %+v, %v; want none", got, err)
+	}
+	if n := len(waits); n != 0 {
+		t.Errorf("the receipt senders, owing nothing, waited %d backoffs", n)
+	}
+}
+
+// emptyPageFirst makes the next read of room's /messages an empty page with an end token from
+// which a backward read holds every event (project_empty_page_end): the events the server
+// dropped from a page, with more beyond them.
+func (w *world) emptyPageFirst(room string) {
+	body := []byte(`{"chunk":[],"start":"999999","end":"999999"}`)
+	path := strings.TrimPrefix(room, "!") + "/messages"
+	w.srv.Inject(fakehs.Fault{Method: http.MethodGet, Path: path, Status: http.StatusOK, Body: body})
+}
+
+// An empty page with an end token is read past: the receipt beyond it is found.
+func TestReadReceiptsReadsPastAnEmptyPage(t *testing.T) {
+	w := newWorld(t)
+	tm, waits := w.owedTeam(newFakeReceipts())
+	waitReportsJoined(t, tm)
+	of := w.agentText(me, "hello", user(peer))
+	w.clk.Advance(time.Second)
+	mine := proto.Receipt{Of: of, To: []string{user(me)}, State: proto.ReceiptHeld, Reason: proto.ReasonAbsent, At: w.clk.WallMS()}
+	w.postReceipt(peer, mine)
+	w.emptyPageFirst(w.ids.Reports)
+	got, err := tm.ReadReceipts(t.Context(), 0)
+	check(t, err)
+	want := []state.Heard{{Of: of, From: user(peer), State: proto.ReceiptHeld, Reason: proto.ReasonAbsent, AtMS: mine.At}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("ReadReceipts past an empty page = %+v, want %+v", got, want)
+	}
+	if n := len(waits); n != 0 {
+		t.Errorf("the receipt senders, owing nothing, waited %d backoffs", n)
+	}
+}
+
+// R94: a read of the reports room that reaches its page cap with every event still newer than
+// the bound asked for refuses, naming the cap and what it read, rather than answering a part.
+func TestReadReceiptsRefusesAtItsPageCap(t *testing.T) {
+	w := newWorld(t)
+	tm, waits := w.owedTeam(newFakeReceipts())
+	waitReportsJoined(t, tm)
+	body := []byte(`{"chunk":[{"type":"m.room.message","sender":"@x:y","event_id":"$e","origin_server_ts":9999999999999,"content":{}}],"start":"s","end":"more"}`)
+	path := strings.TrimPrefix(w.ids.Reports, "!") + "/messages"
+	w.srv.Inject(fakehs.Fault{Method: http.MethodGet, Path: path, Status: http.StatusOK, Body: body, Times: maxHeardPages})
+	got, err := tm.ReadReceipts(t.Context(), 0)
+	refusal, ok := errors.AsType[*exits.Error](err)
+	if !ok || refusal.Code != exits.CodeUsage {
+		t.Fatalf("ReadReceipts at its page cap = %+v, %v; want a usage refusal", got, err)
+	}
+	for _, part := range []string{"more than 10 events", "ask a human for an admin read"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("the refusal %q does not say %q", err, part)
+		}
 	}
 	if n := len(waits); n != 0 {
 		t.Errorf("the receipt senders, owing nothing, waited %d backoffs", n)

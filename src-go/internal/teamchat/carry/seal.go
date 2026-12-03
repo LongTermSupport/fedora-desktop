@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/apply"
@@ -213,13 +212,11 @@ func (s *sealing) settled(ctx context.Context) ([]byte, apply.RosterFile, error)
 	return applied.TeamFile, roster, nil
 }
 
-// pendingRefusal is RV5's wording: the pending operation and the verb that completes it.
+// pendingRefusal is RV5's wording: the pending operation and the verb that completes it, named by
+// the team alone: team apply finishes any pending operation first, a member verb's included, so no
+// handle is typed (Plan 00265 R90).
 func pendingRefusal(team paths.TeamID, p *apply.Pending) error {
-	verb := "team apply --team " + team.String()
-	if word, member := strings.CutPrefix(p.Op, "member."); member {
-		verb = "member " + word + " --team " + team.String() + " --handle " + p.Handle
-	}
-	return refusedf("team %s's roster holds a pending %s: run %s first", team, p.Op, verb)
+	return refusedf("team %s's roster holds a pending %s: run team apply --team %s first, which finishes it", team, p.Op, team)
 }
 
 // live is SC1's last rule (SD1's serving clause): the homeserver active and answering

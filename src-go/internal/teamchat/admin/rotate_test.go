@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcstate"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/pki"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reissue"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -100,7 +101,7 @@ func TestX33TheVerbRotatesAndListsOnlyTheSeatsTheHostDoesNotPlace(t *testing.T) 
 	}
 	for _, want := range []string{
 		"old CA sha256:" + oldFP, "new CA sha256:" + newFP,
-		"member reissue --team alpha --handle <handle>", "seat place-issued",
+		"on each seat's machine, in its checkout, run ccy-teams seats renew alpha (--host for a cc seat)",
 		lxcSeat, "lxc apply", "run the Element play again (" + paths.ElementPlayFile + ")", "rotate-ca again",
 	} {
 		if !strings.Contains(out.stderr, want) {
@@ -109,6 +110,9 @@ func TestX33TheVerbRotatesAndListsOnlyTheSeatsTheHostDoesNotPlace(t *testing.T) 
 	}
 	if oldFP == newFP || strings.Contains(out.stdout+out.stderr, "PRIVATE KEY") {
 		t.Fatal("the CA was kept, or a key was printed")
+	}
+	if strings.Contains(out.stderr, "--handle <handle>") || strings.Contains(out.stderr, "seat place-issued") {
+		t.Errorf("stderr has a handle to type, or the hand pipe, where seats renew is the way:\n%s", out.stderr)
 	}
 	rec, found, err := lxcstate.ReadRecord(w.root, alpha(t))
 	if err != nil || !found {
@@ -140,8 +144,8 @@ func TestX33TheVerbListsAnOffHostLXCSeat(t *testing.T) {
 		t.Fatalf("stdout %q, want %s and %s", out.stdout, placed, offHost)
 	}
 	for _, want := range []string{
-		"seat place-issued",
-		"member reissue --team alpha --handle <handle> --credential token | [ssh <alias>] teamchat seat place-lxc --user <user> --checkout <dir>",
+		"ccy-teams seats renew alpha",
+		reissue.LXCPipe("alpha"),
 	} {
 		if !strings.Contains(out.stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, out.stderr)

@@ -69,6 +69,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/picker"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/restart"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatadd"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seats"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatsweep"
@@ -135,6 +136,8 @@ type App struct {
 	SeatConversation *SeatConversation
 	// SeatAdd is `ccy-teams seats add`, one teamchat seat issued and placed for this checkout.
 	SeatAdd *seatadd.Cmd
+	// SeatRenew is `ccy-teams seats renew`, this checkout's placed seats given a new credential.
+	SeatRenew *seatadd.RenewCmd
 	// SeatModel is `ccy-teams seats model`, the model a team's seats, or one seat, start on.
 	SeatModel *seatmodel.Cmd
 	// SeatResume is `ccy-teams internal seat-resume`, the conversation a seated launch runs.
@@ -220,12 +223,13 @@ func Wire(h *host.Host) *App {
 		Getenv: h.Getenv, Where: teamWhere(h), HostVars: h.HostVars, SSH: h.Runner, Origin: h.Git.RemoteURL, Site: seatadd.HostVarsSite(h.HostVars),
 		Issuer: seatadd.SudoIssuer{Sudo: h.Sudo}, Place: placeissued.Place,
 		Interactive: func() bool { return h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) }, Pick: kit.Choose,
+		Seats: renewSeats(sys), NowMS: nowMS,
 	}
 	chosen.Teamchat = &chooser.Teamchat{
 		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams, Answers: sys.Answers,
 		Pool: sys.PoolState, Reattach: chooser.TmuxReattach(h.Tmux, h.Getenv),
 		LastRan: func(checkout, team, seat string) (int64, string, error) {
-			ran, err := conversation.SeatRan(checkout, membership.Seat{Team: team, Seat: seat})
+			ran, err := conversation.SeatRan(checkout, membership.Seat{Team: team, Seat: seat}, conversation.Here(h.Getenv))
 			return ran.MS, ran.Prompt, err
 		},
 		NewSeat: adder.NewSeat(sys.Getwd, func(msg string) { h.Print(h.Stderr, msg+"\n") }),
@@ -262,10 +266,33 @@ func Wire(h *host.Host) *App {
 		SeatAdd: &seatadd.Cmd{
 			Stdout: h.Payload, Stderr: h.Stderr, Getwd: os.Getwd, Adder: adder,
 		},
+		SeatRenew: &seatadd.RenewCmd{Stderr: h.Stderr, Getwd: os.Getwd, Adder: adder},
 		SeatModel: newSeatModel(h),
 		Interrupted: func(ctx context.Context) (context.Context, context.CancelFunc) {
 			return signal.NotifyContext(ctx, os.Interrupt)
 		},
+	}
+}
+
+// renewSeats is `seats renew`'s seats: checkout's pool seats of kind of team as a launch is
+// offered them (sys.PoolState, for checkout rather than the working directory), each with when
+// its conversation last ran there and its first prompt.
+func renewSeats(sys *system.Cmd) func(context.Context, string, paths.TeamID, string) ([]seatchoice.Seat, error) {
+	return func(_ context.Context, checkout string, team paths.TeamID, kind string) ([]seatchoice.Seat, error) {
+		in := *sys
+		in.Getwd = func() (string, error) { return checkout, nil }
+		seats, err := in.PoolState(team.String(), kind)
+		if err != nil {
+			return nil, err
+		}
+		for i := range seats {
+			ran, err := conversation.SeatRan(checkout, membership.Seat{Team: team.String(), Seat: seats[i].Name}, conversation.Here(sys.Getenv))
+			if err != nil {
+				return nil, err
+			}
+			seats[i].LastRanMS, seats[i].Prompt = ran.MS, ran.Prompt
+		}
+		return seats, nil
 	}
 }
 
@@ -359,6 +386,9 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 		}
 		if len(args) > 1 && args[1] == seatadd.Verb {
 			return a.SeatAdd.Run(ctx, args[2:])
+		}
+		if len(args) > 1 && args[1] == seatadd.RenewVerb {
+			return a.SeatRenew.Run(ctx, args[2:])
 		}
 		if len(args) > 1 && args[1] == seatmodel.Verb {
 			return a.SeatModel.Run(args[2:])
@@ -638,6 +668,12 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 		},
 		SyncSeats: func(checkout, session string) (conversation.Synced, error) {
 			return conversation.SyncSession(checkout, session, conversation.Here(h.Getenv), nowMS())
+		},
+		SyncHostSeats: func(checkout, dir, session string) (conversation.Synced, error) {
+			return conversation.SyncHostSession(checkout, dir, session, conversation.Here(h.Getenv), nowMS())
+		},
+		HostSeats: func(checkout, dir, list string) (conversation.Seated, error) {
+			return conversation.ForHostSeats(checkout, dir, list, conversation.Here(h.Getenv))
 		},
 		CC: teamchatlaunch.HostCC, Foreground: execx.OS{},
 	}

@@ -45,6 +45,9 @@ const (
 	historyDefault = 20
 	historyMax     = 100
 	historyRoom    = "main"
+	// windowDefault and windowMax are history's --limit with --since (Plan 00265 R81).
+	windowDefault = 100
+	windowMax     = 1000
 	// grace is how long past its deadline the client waits for a done before it takes the
 	// link for gone: the link answers within the deadline, so only a hung link meets it.
 	grace = 5 * time.Second
@@ -56,11 +59,13 @@ const (
 )
 
 const (
-	msgNoSession exits.Template = "this is not a teamchat session: TEAMCHAT_RUNTIME is not set; tell a human"
-	msgTimeout   exits.Template = "wait --timeout is 1 to 3600 seconds"
-	msgLimit     exits.Template = "history --limit is 1 to 100"
-	msgLink      exits.Template = "the link answered with a line that is not a record or a done; tell a human"
-	msgInternal  exits.Template = "the client could not {}; tell a human"
+	msgNoSession   exits.Template = "this is not a teamchat session: TEAMCHAT_RUNTIME is not set; tell a human"
+	msgTimeout     exits.Template = "wait --timeout is 1 to 3600 seconds"
+	msgLimit       exits.Template = "history --limit is 1 to 100"
+	msgWindow      exits.Template = "history --since and --until are a window: --until needs --since, and ends at or after it"
+	msgWindowLimit exits.Template = "history --limit is 1 to 1000 with --since"
+	msgLink        exits.Template = "the link answered with a line that is not a record or a done; tell a human"
+	msgInternal    exits.Template = "the client could not {}; tell a human"
 	// msgWaitTimedOut is the engine's wording for the same end, reached with no link up.
 	msgWaitTimedOut exits.Template = "nothing arrived before wait's deadline"
 	msgStatusBoth   exits.Template = "status takes a send's <event-id> or --all-open, not both; teamchat help status shows its forms"
@@ -126,15 +131,10 @@ func request(e cli.Env, inv cli.Invocation, op string, clk clock.Clock) (wire.Re
 	case wire.OpPermalink:
 		args = wire.PermalinkArgs{Team: inv.Team, ID: inv.Args[0]}
 	case wire.OpHistory:
-		limit, ok := count(inv, "limit", historyDefault)
-		if !ok || limit > historyMax {
-			return wire.Request{}, 0, exits.New(exits.CodeUsage, inv.Team, msgLimit)
+		var err error
+		if args, err = historyArgs(inv, clk); err != nil {
+			return wire.Request{}, 0, err
 		}
-		room, given := inv.Flag("room")
-		if !given {
-			room = historyRoom
-		}
-		args = wire.HistoryArgs{Team: inv.Team, Room: room, Limit: int(limit)}
 	case wire.OpQuestions:
 		args = wire.QuestionsArgs{Team: inv.Team, All: inv.Has("all"), Waiting: inv.Has("waiting"), For: optionalFlag(inv, "for"), Digest: inv.Has("digest")}
 	case wire.OpDropped:
@@ -158,6 +158,49 @@ func request(e cli.Env, inv cli.Invocation, op string, clk clock.Clock) (wire.Re
 		return wire.Request{}, 0, exits.New(exits.CodeInternal, inv.Team, msgInternal, exits.Words("frame its request"))
 	}
 	return req, timeout, nil
+}
+
+// historyArgs are history's: the latest --limit (20, at most 100), or with --since the window
+// to --until (now when not given), --limit 100 and at most 1000 (Plan 00265 R81).
+func historyArgs(inv cli.Invocation, clk clock.Clock) (wire.HistoryArgs, error) {
+	room, given := inv.Flag("room")
+	if !given {
+		room = historyRoom
+	}
+	a := wire.HistoryArgs{Team: inv.Team, Room: room, Shape: inv.Has("shape")}
+	since, windowed, sinceOK := timeFlag(inv, "since")
+	until, untilGiven, untilOK := timeFlag(inv, "until")
+	if !sinceOK || !untilOK || untilGiven && !windowed {
+		return wire.HistoryArgs{}, exits.New(exits.CodeUsage, inv.Team, msgWindow)
+	}
+	def, most, msg := int64(historyDefault), int64(historyMax), msgLimit
+	if windowed {
+		def, most, msg = windowDefault, windowMax, msgWindowLimit
+		a.SinceMS, a.UntilMS = since, clk.WallMS()
+		if untilGiven {
+			a.UntilMS = until
+		}
+		if a.UntilMS < a.SinceMS {
+			return wire.HistoryArgs{}, exits.New(exits.CodeUsage, inv.Team, msgWindow)
+		}
+	}
+	limit, ok := count(inv, "limit", def)
+	if !ok || limit > most {
+		return wire.HistoryArgs{}, exits.New(exits.CodeUsage, inv.Team, msg)
+	}
+	a.Limit = int(limit)
+	return a, nil
+}
+
+// timeFlag is a time flag in Unix milliseconds, whether it was given, and whether it reads as a
+// time (true when it was not given).
+func timeFlag(inv cli.Invocation, flag string) (int64, bool, bool) {
+	s, given := inv.Flag(flag)
+	if !given {
+		return 0, false, true
+	}
+	ms, ok := cli.ParseTime(s)
+	return ms, true, ok
 }
 
 // count is a whole-number flag of 1 or more, def when it is not given; false when it is given

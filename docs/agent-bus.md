@@ -907,8 +907,10 @@ a restart: a v2 keeper is the session's own process, so repair says whether the 
 every seat (or that there are no seats to check) and, for one it does not, names it and says to
 end the session and relaunch it from ccy. `remove --park` removes the seat, then parks its
 member (`sudo teamchat-admin member park`: the token revoked, the account kept; the handle is read
-from the seat store first, and a park that fails says the seat is out and the command that
-finishes it). A v2 team's coordinator is declared, not set per session: it is the team's
+from the seat store first, and a park that fails says the seat is out). The same command again
+finishes it: for a session already out of the team, `remove --park` parks the member of the seat
+it last left there (found by the session and the team, never a handle to type), releasing that
+seat first if the session still holds it, and refusing one another session now holds. A v2 team's coordinator is declared, not set per session: it is the team's
 `coordinator` in `teamchat_teams`, applied by the team's play (`team approve`, `team apply`, then
 `role apply` pushes the roles). So `session role` says "nothing to do" for the role the seat's
 recorded duty already is, and refuses any other, as it does `add --role=coordinator`,
@@ -960,6 +962,19 @@ nothing:
 The running check is per team: a session's live seat of another team does not stop it, and is
 left alone. The token itself stays valid on the server if the server still exists, so abandon
 only a team you know is gone.
+
+Abandon ends holdings; the free seats a retired team leaves in a checkout's pool are what keep
+it in the team pickers (Plan 00265 R75). To take those out, from that checkout:
+
+```bash
+ccy-teams seats forget <team> [--allow-known-team <team>]
+```
+
+Each free pool seat of the team goes to quarantine whole, its credential file unlinked, under
+the allocation lock and with no server contacted; one line per seat forgotten. A held seat is
+kept and named (exit 75): abandon or release it first. No seat of the team here, or a team this
+machine still knows (judged as for abandon), is refused (exit 78), the second unless
+`--allow-known-team` repeats the team.
 
 It runs as you, with no dedicated agent user, so it can reach what you can, including the
 Matrix session you are signed in to in Element, Nheko or Lightning (the Matrix clients this

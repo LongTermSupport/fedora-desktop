@@ -162,12 +162,24 @@ func TestAV2RemoveWithParkParksTheMemberAfterTheSeatIsReleased(t *testing.T) {
 	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitOK {
 		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
 	}
-	if !slices.Equal(v2.calls, []string{"handle alpha", "leave alpha"}) ||
+	if !slices.Equal(v2.calls, []string{"handle alpha", "leave alpha", "parked alpha"}) ||
 		!slices.Equal(membersOf(t, r).calls, []string{"ready", "park alpha proj.1+local.podman"}) {
 		t.Fatalf("calls %v, member calls %v", v2.calls, membersOf(t, r).calls)
 	}
 	if !strings.Contains(r.ErrOut.String(), "parked") {
 		t.Fatalf("stderr:\n%s", r.ErrOut.String())
+	}
+}
+
+// parkAgainLine is the way on of a park that did not finish: the same command, naming the session
+// and the team, never a handle to type (Plan 00265 R90).
+const parkAgainLine = "run ccy-teams session remove " + session + " alpha --park again"
+
+// noHandleToType fails when out tells a person to type a member's handle.
+func noHandleToType(t *testing.T, out string) {
+	t.Helper()
+	if strings.Contains(out, "--handle") || strings.Contains(out, "member park") {
+		t.Fatalf("a handle to type:\n%s", out)
 	}
 }
 
@@ -179,8 +191,141 @@ func TestAV2ParkThatFailsSaysTheSeatIsRemovedAndTheCommandToFinish(t *testing.T)
 	}
 	out := r.ErrOut.String()
 	if !slices.Contains(v2.calls, "leave alpha") || !strings.Contains(out, "removed from alpha but not parked") ||
-		!strings.Contains(out, "teamchat-admin member park --team alpha --handle proj.1+local.podman") {
+		!strings.Contains(out, parkAgainLine) {
 		t.Fatalf("calls %v:\n%s", v2.calls, out)
+	}
+	noHandleToType(t, out)
+}
+
+// The same command again, once the session is out of the team, parks the member of the seat it
+// left: the handle is read from the seat it left, never typed.
+func TestAV2ParkAgainAfterTheSessionLeftParksTheSeatItLeft(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	membersOf(t, r).parkErr = errors.New("sudo is not ready")
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	membersOf(t, r).parkErr = nil
+	r.ErrOut.Reset()
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if got := membersOf(t, r).calls; got[len(got)-1] != "park alpha proj.1+local.podman" || !slices.Contains(v2.calls, "left alpha") {
+		t.Fatalf("member calls %v, calls %v", got, v2.calls)
+	}
+	if !strings.Contains(r.ErrOut.String(), "Parked.") {
+		t.Fatalf("stderr:\n%s", r.ErrOut.String())
+	}
+}
+
+// A session out of the team after a plain remove: --park parks the member of the seat it left.
+func TestAV2ParkAfterAPlainRemoveParksTheSeatItLeft(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	if code := r.run(t, "remove", session, "alpha", "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	v2.released = nil
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if !slices.Equal(membersOf(t, r).calls, []string{"ready", "park alpha proj.1+local.podman"}) {
+		t.Fatalf("member calls %v", membersOf(t, r).calls)
+	}
+}
+
+// The seat the session left is now another session's: its member is not parked, nothing changes.
+func TestAV2ParkOfASeatAnotherSessionNowHoldsChangesNothing(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	if code := r.run(t, "remove", session, "alpha", "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	v2.leftHeldBy, v2.released = "ccy-other", nil
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if len(membersOf(t, r).calls) != 0 || len(v2.released) != 0 || !strings.Contains(r.ErrOut.String(), "ccy-other") {
+		t.Fatalf("member calls %v, released %v:\n%s", membersOf(t, r).calls, v2.released, r.ErrOut.String())
+	}
+}
+
+// The seat the session left is still its own (its release did not finish): it is released first,
+// then its member parked.
+func TestAV2ParkAgainReleasesTheSeatStillHeldThenParks(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	v2.relErr = errors.New("store busy")
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code == term.ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	v2.relErr, v2.leftHeldBy = nil, session
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if !slices.Equal(v2.released, []string{"alpha"}) || !slices.Contains(membersOf(t, r).calls, "park alpha proj.1+local.podman") {
+		t.Fatalf("released %v, member calls %v", v2.released, membersOf(t, r).calls)
+	}
+}
+
+// A park that finished is recorded on the seat's farewell, so the same command again finds nothing
+// left to park instead of asking teamchat-admin to park a parked member.
+func TestAV2ParkAgainAfterAParkThatFinishedParksNothing(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if !slices.Contains(v2.calls, "parked alpha") {
+		t.Fatalf("calls %v", v2.calls)
+	}
+	r.ErrOut.Reset()
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	if got := membersOf(t, r).calls; len(got) != 2 || !strings.Contains(r.ErrOut.String(), "Nothing to park") {
+		t.Fatalf("member calls %v:\n%s", got, r.ErrOut.String())
+	}
+}
+
+// A park whose record cannot be written says the member is parked and what is not recorded.
+func TestAV2ParkWhoseRecordCannotBeWrittenSaysTheMemberIsParked(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	v2.parkedErr = errors.New("disk full")
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if out := r.ErrOut.String(); !strings.Contains(out, "is parked") || !strings.Contains(out, "disk full") {
+		t.Fatalf("stderr:\n%s", out)
+	}
+}
+
+// Run again on a session out of the team: sudo not ready parks nothing, and a seat still held
+// whose release fails parks nothing and says to run the same command again.
+func TestAV2ParkAgainThatCannotProceedParksNothing(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	if code := r.run(t, "remove", session, "alpha", "--yes"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.ErrOut.String())
+	}
+	membersOf(t, r).readyErr = errors.New("no terminal")
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	membersOf(t, r).readyErr, v2.leftHeldBy, v2.relErr = nil, session, errors.New("store busy")
+	r.ErrOut.Reset()
+	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code == term.ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	if slices.Contains(membersOf(t, r).calls, "park alpha proj.1+local.podman") || !strings.Contains(r.ErrOut.String(), parkAgainLine) {
+		t.Fatalf("member calls %v:\n%s", membersOf(t, r).calls, r.ErrOut.String())
+	}
+}
+
+// A seat that cannot be read changes nothing and parks nothing.
+func TestAV2ParkOfASessionOutWhoseLeftSeatCannotBeReadChangesNothing(t *testing.T) {
+	r, v2 := withDuty(t, duty.Worker)
+	v2.leftErr = errors.New("pool unreadable")
+	if code := r.run(t, "remove", session, "beta", "--park", "--yes"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if len(membersOf(t, r).calls) != 0 || !strings.Contains(r.ErrOut.String(), "pool unreadable") {
+		t.Fatalf("member calls %v:\n%s", membersOf(t, r).calls, r.ErrOut.String())
 	}
 }
 
@@ -200,9 +345,10 @@ func TestAV2ParkWithNoMemberVerbsWiredChangesNothing(t *testing.T) {
 	if code := r.run(t, "remove", session, "alpha", "--park", "--yes"); code != exitConfig {
 		t.Fatalf("exit %d", code)
 	}
-	if len(v2.calls) != 0 || !strings.Contains(r.ErrOut.String(), "teamchat-admin") {
+	if len(v2.calls) != 0 || !strings.Contains(r.ErrOut.String(), "teamchat-admin") || !strings.Contains(r.ErrOut.String(), "nothing was changed") {
 		t.Fatalf("calls %v:\n%s", v2.calls, r.ErrOut.String())
 	}
+	noHandleToType(t, r.ErrOut.String())
 }
 
 // The question of a remove with --park says the member is parked and its token revoked, not that
@@ -257,21 +403,21 @@ func TestAV2ParkAfterAFailedReleaseSaysItWasSkippedAndHowToFinish(t *testing.T) 
 	}
 	out := r.ErrOut.String()
 	if slices.Contains(membersOf(t, r).calls, "park alpha proj.1+local.podman") || !strings.Contains(out, "not parked") ||
-		!strings.Contains(out, "teamchat-admin member park --team alpha --handle proj.1+local.podman") {
+		!strings.Contains(out, parkAgainLine) {
 		t.Fatalf("member calls %v:\n%s", membersOf(t, r).calls, out)
 	}
+	noHandleToType(t, out)
 }
 
-// A session already out of the team has nothing to remove; the member may still be unparked, so
-// the park command is named.
-func TestAV2ParkOfASessionAlreadyOutNamesTheParkCommand(t *testing.T) {
+// A session that never left a seat of the team has nothing to remove and nothing to park.
+func TestAV2ParkOfASessionThatLeftNoSeatOfTheTeamDoesNothing(t *testing.T) {
 	r, v2 := withDuty(t, duty.Worker)
 	if code := r.run(t, "remove", session, "beta", "--park", "--yes"); code != term.ExitOK {
 		t.Fatalf("exit %d", code)
 	}
 	out := r.ErrOut.String()
-	if !strings.Contains(out, "Nothing to do") || !strings.Contains(out, "member park --team beta --handle <handle>") ||
-		slices.Contains(v2.calls, "leave beta") || len(membersOf(t, r).calls) != 0 {
+	if !strings.Contains(out, "Nothing to park") || slices.Contains(v2.calls, "leave beta") || len(membersOf(t, r).calls) != 0 {
 		t.Fatalf("calls %v:\n%s", v2.calls, out)
 	}
+	noHandleToType(t, out)
 }

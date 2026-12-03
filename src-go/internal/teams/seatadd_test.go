@@ -54,6 +54,81 @@ func TestDispatchSeatsAdd(t *testing.T) {
 	}
 }
 
+// Plan 00269 decision 4.1-a (c), through the App: `ccy-teams seats renew <team>` reads the
+// working directory checkout's pool seats through the launch's own reader (role from the status
+// record), gives each free one a new credential through the wired adder's issuer and places it,
+// naming the seat in words only.
+func TestSeatsRenewThroughTheRealSeats(t *testing.T) {
+	const team = "lts-v2"
+	h := newHarness(t)
+	if c := h.app.SeatRenew; c == nil || c.Getwd == nil || c.Adder != h.app.SeatAdd.Adder || c.Adder.Seats == nil || c.Adder.NowMS == nil {
+		t.Fatalf("seats renew is not wired: %+v", c)
+	}
+	if err := os.MkdirAll(h.Checkout(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(h.Checkout())
+	store, key, _, err := system.Here(h.Host.Getenv, os.Getwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := paths.ParseTeamID(team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, handle := range []string{"proj.2+local.podman", "proj.4+local.host"} {
+		name, nameErr := paths.ParseSeatName(handle)
+		if nameErr != nil {
+			t.Fatal(nameErr)
+		}
+		if err := os.MkdirAll(store.PoolSeat(key, id, name).Dir(), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.app.System.Status = func(paths.TeamID) (status.Record, bool, error) {
+		return status.Record{Origin: status.OriginV2, Members: []status.Member{{Handle: "proj.2+local.podman", Role: "coordinator"}}}, true, nil
+	}
+	h.app.System.Life = func(paths.TeamID) error { return nil }
+	adder := h.app.SeatRenew.Adder
+	issuer := &lostIssuer{}
+	var placed []string
+	adder.Where = func(paths.TeamID) (system.Where, error) { return system.Where{Here: true}, nil }
+	adder.Issuer = issuer
+	adder.Place = placesInto(&placed)
+	if code := h.app.Run([]string{"seats", "renew", team}); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, h.ErrOut.String())
+	}
+	if !slices.Equal(issuer.reissued, []string{"proj.2+local.podman"}) || !slices.Equal(placed, issuer.reissued) || len(issuer.issued) != 0 {
+		t.Fatalf("reissued %v, placed %v, issued %v", issuer.reissued, placed, issuer.issued)
+	}
+	if !strings.Contains(h.ErrOut.String(), "The coordinator of "+team+" has a new credential.") || strings.Contains(h.ErrOut.String(), "proj.2") {
+		t.Errorf("stderr: %s", h.ErrOut.String())
+	}
+	if h.Out.Len() != 0 {
+		t.Errorf("stdout %q", h.Out.String())
+	}
+	if code := h.app.Run([]string{"seats", "renew"}); code != term.ExitUsage || !strings.Contains(h.ErrOut.String(), "ccy-teams seats renew <team> [--host]") {
+		t.Errorf("usage: exit %d: %s", code, h.ErrOut.String())
+	}
+}
+
+// placesInto is a placement that records the handle each document names and answers that seat.
+func placesInto(placed *[]string) func(context.Context, placeissued.Deps, io.Reader) (placeissued.Placed, error) {
+	return func(_ context.Context, _ placeissued.Deps, doc io.Reader) (placeissued.Placed, error) {
+		data, readErr := io.ReadAll(doc)
+		if readErr != nil {
+			return placeissued.Placed{}, readErr
+		}
+		var answer struct{ Handle string }
+		if err := json.Unmarshal(data, &answer); err != nil {
+			return placeissued.Placed{}, err
+		}
+		*placed = append(*placed, answer.Handle)
+		name, parseErr := paths.ParseSeatName(answer.Handle)
+		return placeissued.Placed{Seat: name}, parseErr
+	}
+}
+
 // fakeIssuer records the seat it is asked to issue and answers a document naming seat 1 of the
 // prefix asked, which the fake placement reads back.
 type fakeIssuer struct{ asked []seatadd.Issue }

@@ -541,10 +541,11 @@ off-host client: nothing on the homeserver host reaches into it. It is not decla
   reads any host's accounts.
 
 The seat is issued on the homeserver host and piped into the container as the agent user, the
-token credential for an LXC seat, with the seat number the key is made from:
+token credential for an LXC seat; the homeserver host chooses the seat (`--seat next`), so no
+number is typed:
 
 ```bash
-ssh <bus> sudo -S -p '' teamchat-admin member add --team <team> --prefix <repo>+<site>.lxc --seat <n> --kind lxc --human-text true --credential token | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>
+ssh <bus> sudo -S -p '' teamchat-admin member add --team <team> --prefix <repo>+<site>.lxc --seat next --kind lxc --human-text true --credential token | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>
 ```
 
 (the sudo password goes on the first ssh's stdin, as in
@@ -552,5 +553,13 @@ ssh <bus> sudo -S -p '' teamchat-admin member add --team <team> --prefix <repo>+
 person issues carries the team's `url`, never the bridge address the homeserver host's own LXC
 seats are given. `seat place-lxc` places the seat as the play would place it and prints its
 seat key on stdout; start the session with the line above and that key. A lost or exposed
-token, or a team CA rotation, is fixed with the same pipe with `member reissue --team <team> --handle <handle> --credential token` in place of `member add`; the key stays the same. `team rotate-ca` lists such a seat's handle
-among those to place again by hand, and names this pipe for it.
+token, or a team CA rotation, is fixed with the same pipe with `member reissue` in place of
+`member add`, its handle supplied by the container itself (`teamchat seat handle` prints the
+handle of the seat placed there for the checkout), so none is typed; the key stays the same:
+
+```bash
+ssh <bus> sudo -S -p '' teamchat-admin member reissue --team <team> --handle "$(ssh <agent-user>@<container> teamchat seat handle --user <agent-user> --team <team> --checkout <checkout>)" --credential token | ssh <agent-user>@<container> teamchat seat place-lxc --user <agent-user> --checkout <checkout>
+```
+
+`team rotate-ca` lists such a seat's handle among those placed again by hand, and names this
+pipe for it.
