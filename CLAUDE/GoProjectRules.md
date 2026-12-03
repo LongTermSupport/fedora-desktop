@@ -4320,25 +4320,41 @@ rows with the lowest free seat as the default, and the ways on said `ccy --teams
 the owner had to know which seat number this checkout last worked in.
 
 **What it flags**, in `internal/teams`, `internal/sessions`, `internal/conversation`,
-`internal/ccylaunch`, `internal/registry`, `cmd/ccy-teams` and `cmd/ccy-sessions` and below,
+`internal/ccylaunch`, `internal/registry`, `cmd/ccy-teams` and `cmd/ccy-sessions`, and
+teamchat-admin's `internal/teamchat/admin`, `internal/teamchat/reissue`, `cmd/teamchat-admin`
+and its backup and restore engines `internal/teamchat/carry` and `internal/teamchat/restore`
+(Plan 00269 decision 4.1-a), and below,
 outside `_test.go`: a string (a literal, a constant, a concatenation, or a `fmt` format with its
 arguments) holding a launch with the seat spelt out (`--teams <seat>@`, `SEAT@`, `2@`, a value
 filled in before the `@`), a seat placeholder (`<seat>`, `SEAT@`, `S@T`), a hand-over told as
 `hand-to=<...>` or a seat repair with a seat before an `@`, a member verb given a handle to type
-(`--handle` then a value or a placeholder: a handle carries the seat; Plan 00269 Task 4.1), a
+(`--handle` then a value or a placeholder: a handle carries the seat; Plan 00269 Task 4.1) or a
+seat number to type (`--seat` then a number, a value or a placeholder; `--seat next`, which the
+serving host chooses, is clean), a
 launch or a seat repair whose list
 is filled by a value spelt as a seat, a ref, a list, a handle or a member; and, in a function
 whose name ends in `row`, `rows`, `choices`, `options` or `label`, a row labelled `seat <value>`
 or showing a `.Handle`. The decided scope is what a human must know or is shown: an info,
 progress or error line naming a seat for diagnosis is not flagged, nor are keeper logs and
-agent-facing text (teamchat). The allowance table has two rows: `shutdown`'s `v2Label`, the
-not-reached line's name for an LXC seat with no handle yet, and `hot`'s `parkCommand`, the root
-`member park` a removed seat still needs, held pending the owner (Plan 00269 decision 4.1-a).
+agent-facing text (teamchat outside teamchat-admin's trees). The allowance table has two rows:
+`shutdown`'s `v2Label`, the not-reached line's name for an LXC seat with no handle yet, and
+`reissue`'s `command`, member reissue's one text (`rotate-ca`'s help and next steps, `health/view`
+and the engine's status print it): teamchat-admin keys a seat by its handle alone, and those
+seats are placed by a person's pipe, often on another machine, which no ccy-teams verb reaches to
+give a placed seat a new credential (Plan 00269 decision 4.1-a). `hot`'s park text names no
+handle: `session remove --park` run again parks the member of the seat the session left.
+
+- Red, widened (Plan 00269 decision 4.1-a): the fixtures `fix/internal/teamchat/admin/adminseattext`
+  and `fix/internal/teamchat/reissue/reissuetext` (3 findings) were missed with the old trees; the
+  real tree gave 4 (`reissue.Command`, `rotate.go`'s help and its two next steps), now one
+  allowance; green over every tree, untagged and `ccyteamstest`.
+- Red, widened again: `fix/internal/teamchat/carry/carrytext` (1 finding) and the real tree's
+  pending-operation refusals in `carry/seal.go` and `restore/merge.go` (2), now named by
+  `team apply --team <team>`, which finishes any pending operation; the `--seat` shape was red on
+  the LXC add pipe in `docs/agent-bus-lxc-members.md`, now `--seat next`.
 
 **Not caught:** a seat list joined into an argv and printed whole (restore's replayed command);
-a row built outside a row builder; teamchat's own operator text, outside the rule's trees, which
-still gives `member reissue --handle <handle>` pipes (`admin/rotate.go`, `reissue.Command` as
-`health/view` and the engine's status print it; raised with Plan 00269 decision 4.1-a). Help text and docs outside Go (embedded `usage.txt` and
+a row built outside a row builder. Help text and docs outside Go (embedded `usage.txt` and
 `help.txt`, markdown, the launchers' messages) are held by the gate `seat-number-text`
 (`scripts/qa-seat-text.bash`, [QA.md](QA.md)), which judges them by the same shapes
 (`src-go/qa/seattext.Finding`; a seat name such as `dev1@` counts as a seat spelt out).

@@ -9,7 +9,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -29,6 +28,13 @@ type TeamchatSeats interface {
 	// Handle is the member handle of the seat the session holds in team, which teamchat-admin's
 	// member verbs take; read before the seat is released.
 	Handle(ctx context.Context, team string) (string, error)
+	// Left is the seat the session last left in team (its released farewell), read from the
+	// checkout's pool: its member handle and the session that holds it now ("" free); found is
+	// false when the session left no seat of team that the pool still has.
+	Left(team string) (handle, heldBy string, found bool, err error)
+	// Parked records that the member of the seat the session last left in team is parked, so
+	// Left no longer names it.
+	Parked(team string) error
 }
 
 // MemberAdmin is teamchat-admin's member verbs on this machine (memberadmin.Admin); nil while
@@ -50,7 +56,7 @@ const (
 		"teamchat_teams (host_vars), then run the team's play: it approves and applies the declaration, and `teamchat-admin role apply` " +
 		"pushes the roles to the team's rooms. ccy-teams does not edit the declaration"
 	v2NoDuty      = "teamchat (v2) session %s records no duty for its seat of %s, so whether it is the coordinator is not known: relaunch the session, which records it"
-	v2ParkNoAdmin = "--park needs teamchat-admin's member verbs, which this build has not wired: remove the seat without --park, then run "
+	v2ParkNoAdmin = "--park needs teamchat-admin's member verbs, which this build has not wired: nothing was changed"
 )
 
 // ccOnTeamchat is the tmux pane pid of a session with no container and no cc membership that is a
@@ -166,9 +172,10 @@ func (x *Hot) roleV2(t *target, r request) term.ExitCode {
 	return x.refuseV2(t, fmt.Sprintf(v2RoleDeclared, "role "+r.role+" for "+t.session+" in "+r.team+" (its duty is "+string(d)+")"))
 }
 
-// parkCommand is the root command that parks a member, as a person would run it.
-func parkCommand(team, handle string) string {
-	return "sudo " + paths.AdminBinaryPath + " member park --team " + team + " --handle " + handle
+// parkAgain is the way on of a park that did not finish: the same command, which, with the session
+// out of the team, parks the member of the seat it left (parkLeftV2). No handle is typed (R90).
+func parkAgain(t *target, r request) string {
+	return "run ccy-teams session remove " + t.session + " " + r.team + " --park again"
 }
 
 // inTeamV2 is whether the session has a seat of team.
@@ -179,15 +186,13 @@ func inTeamV2(t *target, team string) bool {
 // removeParkV2 is a v2 remove, then the member parked (teamchat-admin member park: its token
 // revoked, its account kept). The handle is read from the seat store first, before the release
 // takes the holding; nothing changes when it cannot be read or the verbs are not wired. A park
-// that fails after the seat is out of the team says so and what finishes it.
+// that fails after the seat is out of the team says so, and the same command finishes it.
 func (x *Hot) removeParkV2(ctx context.Context, t *target, r request) term.ExitCode {
 	if x.Members == nil {
-		return x.refuseV2(t, v2ParkNoAdmin+parkCommand(r.team, "<handle>"))
+		return x.refuseV2(t, v2ParkNoAdmin)
 	}
 	if !inTeamV2(t, r.team) {
-		code := x.removeV2(ctx, t, r)
-		x.say("If its member may still be unparked, park it with: " + parkCommand(r.team, "<handle>"))
-		return code
+		return x.parkLeftV2(ctx, t, r)
 	}
 	handle, err := t.v2.Handle(ctx, r.team)
 	if err != nil {
@@ -201,20 +206,73 @@ func (x *Hot) removeParkV2(ctx context.Context, t *target, r request) term.ExitC
 	removed := x.removeSeatV2(ctx, t, r)
 	switch {
 	case removed.code != term.ExitOK && removed.left:
-		x.say(t.session + " is out of " + r.team + " but its seat is not released (above), so its member is not parked: park it with: " +
-			parkCommand(r.team, handle))
+		x.say(t.session + " is out of " + r.team + " but its seat is not released (above), so its member is not parked: " +
+			parkAgain(t, r) + " to release the seat and park its member.")
 		return removed.code
 	case removed.code != term.ExitOK || !removed.left:
 		return removed.code
 	}
-	if err = x.Members.Park(ctx, r.team, handle); err != nil {
+	return x.parkV2(ctx, t, r, handle)
+}
+
+// parkV2 parks handle, the member of the seat the session left in r.team; a park that fails says
+// what finishes it.
+func (x *Hot) parkV2(ctx context.Context, t *target, r request, handle string) term.ExitCode {
+	if err := x.Members.Park(ctx, r.team, handle); err != nil {
 		x.mark(markFailed, "member "+handle+": "+lastLine(err))
-		x.say(t.session + " is removed from " + r.team + " but not parked: park it with: " + parkCommand(r.team, handle))
+		x.say(t.session + " is removed from " + r.team + " but not parked: " + parkAgain(t, r) + " to park it.")
 		return term.ExitFailure
 	}
 	x.step(markDone, stepSession, handle+" parked: its token is revoked and its account kept (teamchat-admin member return brings it back)")
+	if err := t.v2.Parked(r.team); err != nil {
+		x.mark(markFailed, "membership: the park is not recorded: "+err.Error())
+		x.say(handle + " is parked, but the session's record of it is not written: the same command again would ask to park it again, and teamchat-admin refuses a parked member.")
+		return term.ExitFailure
+	}
 	x.say("Parked. " + handle + " is no longer in " + r.team + " and cannot sign in until it is returned.")
 	return term.ExitOK
+}
+
+// parkLeftV2 is --park for a session already out of r.team: the member of the seat it last left
+// there (its released farewell) is parked, so the same command finishes a park that did not, and
+// parks after a plain remove. The seat is found by the session and the team, never a typed handle.
+// A seat it left that another session now holds is not parked; one it still holds (its release did
+// not finish) is released first. A park that finishes is recorded on the seat's farewell, so the
+// same command again has nothing to park; so has a session that left no seat of the team since its
+// launch (a launch writes no farewells). A seat another session took and released meanwhile is
+// still parked: it is the same member, free in the pool.
+func (x *Hot) parkLeftV2(ctx context.Context, t *target, r request) term.ExitCode {
+	handle, heldBy, found, err := t.v2.Left(r.team)
+	switch {
+	case err != nil:
+		x.mark(markFailed, "seat: "+err.Error()+"; nothing was changed")
+		return term.ExitFailure
+	case !found:
+		x.mark(markSkip, "team "+r.team+": "+t.session+" is not in it")
+		x.say("Nothing to park: " + t.session + " is not in " + r.team + ", and no seat it left there since it was launched is waiting to be parked.")
+		return term.ExitOK
+	case heldBy != "" && heldBy != t.session:
+		x.mark(markFailed, "seat: the seat "+t.session+" left in "+r.team+" is now held by "+heldBy+", so its member is not parked; nothing was changed")
+		return term.ExitFailure
+	}
+	question := fmt.Sprintf("%s is no longer in %s. Park the member of the seat it left? Parking revokes the member's token (its account is kept; "+
+		"teamchat-admin member return brings it back).", t.session, r.team)
+	if code, proceed := x.confirm(ctx, question, r.yes); !proceed {
+		return code
+	}
+	if err = x.Members.Ready(ctx); err != nil {
+		x.mark(markFailed, "member "+handle+": "+lastLine(err)+"; nothing was changed")
+		return term.ExitFailure
+	}
+	if heldBy == t.session {
+		if _, err = t.v2.Release(ctx, r.team); err != nil {
+			x.mark(markFailed, "session: the seat it left is not released: "+err.Error())
+			x.say("Its member is not parked: " + parkAgain(t, r) + " once the session's keeper has let the seat go.")
+			return seatCode(err)
+		}
+		x.step(markDone, stepSession, "the seat it left is released")
+	}
+	return x.parkV2(ctx, t, r, handle)
 }
 
 // moveV2 is H24 for a v2 session: the add to the new team, then the remove from the old one. A

@@ -12,6 +12,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcstate"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reissue"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/teamlock"
@@ -20,8 +21,17 @@ import (
 
 const verbRotateCA = "team rotate-ca"
 
-// rotateHelp is `team rotate-ca --help`, its payload.
-const rotateHelp = `usage: ` + paths.AdminBinary + ` team rotate-ca --team <team>
+// The pipes that place a seat again with a new credential, after member reissue's text.
+const (
+	placeIssuedPipe = " | [ssh <alias>] teamchat seat place-issued --checkout <dir>"
+	placeLXCPipe    = " | [ssh <alias>] teamchat seat place-lxc --user <user> --checkout <dir>"
+)
+
+// rotateHelp is `team rotate-ca --help`, its payload. The seats it names are placed by a person's
+// pipe, so they are placed again by member reissue, which keys a seat by its handle alone
+// (reissue.Usage).
+func rotateHelp() string {
+	return `usage: ` + paths.AdminBinary + ` team rotate-ca --team <team>
 
 Makes a new CA for the team and a new leaf signed by it, for a CA key that is lost or exposed,
 and restarts the TLS terminator with the new leaf. A member trusts only the CA its bundle
@@ -29,15 +39,16 @@ carries, so the cut is hard: every seat is cut off until its bundle carries the 
 
 stdout is the handles of the seats this host does not place itself (placed by the owner's
 ` + "`seat place-issued`" + ` pipe, here or over ssh), one per line: place each again with
-  sudo ` + paths.AdminBinary + ` member reissue --team <team> --handle <handle> --credential password | [ssh <alias>] teamchat seat place-issued --checkout <dir>
+  ` + reissue.Usage("password") + placeIssuedPipe + `
 An LXC handle among them is a container on another host, placed again with a token:
-  sudo ` + paths.AdminBinary + ` member reissue --team <team> --handle <handle> --credential token | [ssh <alias>] teamchat seat place-lxc --user <user> --checkout <dir>
+  ` + reissue.Usage("token") + placeLXCPipe + `
 The LXC seats this host's record holds are reissued with the new CA by the next lxc apply (` + paths.PlayFile + `).
 Run the Element play (` + paths.ElementPlayFile + `) again afterwards: the CA it placed is the old one.
 
 The team's backups hold its CA. A backup taken before a rotation holds the old CA and leaf, and
 restoring it undoes the rotation: run team rotate-ca again after restoring one.
 `
+}
 
 // rotation is what the verb did: the fingerprints, and the seats placed again by others.
 type rotation struct {
@@ -60,7 +71,7 @@ func teamRotateCA(ctx context.Context, e Env, args []string) term.ExitCode {
 		if len(flags) > 1 {
 			return fail(e.Stderr, term.ExitUsage, "--help takes no other flag")
 		}
-		return answer(e, rotateHelp)
+		return answer(e, rotateHelp())
 	}
 	sys, code := e.system()
 	if code != term.ExitOK {
@@ -174,13 +185,11 @@ func rotatedText(team paths.TeamID, r rotation) string {
 	say("team " + team.String() + "'s CA is rotated: old CA sha256:" + r.ca.Old + ", new CA sha256:" + r.ca.New)
 	if len(r.byOwner) > 0 {
 		say("each handle on stdout holds a bundle with the old CA: place it again with the pipe it was placed by: " +
-			"sudo " + paths.AdminBinary + " member reissue --team " + team.String() + " --handle <handle> --credential password" +
-			" | [ssh <alias>] teamchat seat place-issued --checkout <dir>")
+			reissue.Command(team, "<handle>", "password") + placeIssuedPipe)
 	}
 	if r.offHostLXC {
 		say("an LXC handle on stdout (a container on another host) is placed again with a token: " +
-			"sudo " + paths.AdminBinary + " member reissue --team " + team.String() + " --handle <handle> --credential token" +
-			" | [ssh <alias>] teamchat seat place-lxc --user <user> --checkout <dir>")
+			reissue.Command(team, "<handle>", "token") + placeLXCPipe)
 	}
 	if len(r.lxcReissue) > 0 {
 		say("the LXC seats " + strings.Join(r.lxcReissue, ", ") + " are reissued with the new CA by the next lxc apply (" + paths.PlayFile + ")")

@@ -2414,6 +2414,16 @@ before the move to v2. Filled in as causes are found.
   - Not built: plain `cc --teams` resuming the seat's recorded conversation by itself (ccy's
     `seat-resume`), which R90's rule asks of `cc` too. Its restore record still resumes it after
     a reboot.
+  - Plan 00269 decision 4.1-a (the coordinator, under this rule): the rule and its gate shape "a
+    member verb given a handle to type" now judge teamchat-admin's trees too (`admin`, `reissue`,
+    `cmd/teamchat-admin`). `session remove --park` needs no handle: run again on a session out
+    of the team, it parks the member of the seat it left. Kept as allowances with their reason:
+    member reissue's one text (`reissue.command`) and the off-host LXC pipe in
+    `docs/agent-bus-lxc-members.md`, since member reissue keys a seat by its handle alone and no
+    ccy-teams verb reaches a seat a person's pipe placed on another machine (a seat-side renew
+    verb would retire both: designed in Plan 00269's handoff, not built). The trees also cover
+    teamchat's backup and restore engines, whose pending-operation refusals now name `team apply`,
+    and a `--seat` given a number to type is a finding (the LXC add pipe now says `--seat next`).
 
 ## R91: an update leaves a host cc seat unstartable, with no migration
 

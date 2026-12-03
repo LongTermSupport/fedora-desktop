@@ -32,6 +32,10 @@ type fakeV2 struct {
 	appErr   error
 	// handleErr is the seat store's refusal to name the session's seat of a team.
 	handleErr error
+	// leftErr is the refusal to name the seat the session left; leftHeldBy the session holding it.
+	leftErr    error
+	leftHeldBy string
+	parkedErr  error
 	// kind is the seat kind the opener was asked for (hot.MemberType of the session's kind); when
 	// set, Choose offers only the pool seats of that kind, as the real pool does.
 	kind     string
@@ -113,6 +117,36 @@ func (f *fakeV2) Handle(_ context.Context, team string) (string, error) {
 		return "", f.handleErr
 	}
 	return "proj.1+local.podman", nil
+}
+
+// Left is the seat the session last left in team, from its farewells: proj.<seat>+local.podman,
+// held by leftHeldBy.
+func (f *fakeV2) Left(team string) (string, string, bool, error) {
+	f.calls = append(f.calls, "left "+team)
+	if f.leftErr != nil {
+		return "", "", false, f.leftErr
+	}
+	for i := len(f.desired.Farewell) - 1; i >= 0; i-- {
+		if fw := f.desired.Farewell[i]; fw.Team.String() == team && fw.Reason == state.FarewellReleased {
+			return "proj." + fw.Seat + "+local.podman", f.leftHeldBy, true, nil
+		}
+	}
+	return "", "", false, nil
+}
+
+// Parked marks the last released farewell of team parked, as the real one writes it.
+func (f *fakeV2) Parked(team string) error {
+	f.calls = append(f.calls, "parked "+team)
+	if f.parkedErr != nil {
+		return f.parkedErr
+	}
+	for i := len(f.desired.Farewell) - 1; i >= 0; i-- {
+		if fw := &f.desired.Farewell[i]; fw.Team.String() == team && fw.Reason == state.FarewellReleased {
+			fw.Reason = state.FarewellParked
+			return nil
+		}
+	}
+	return errors.New("no released farewell")
 }
 
 func (f *fakeV2) Release(_ context.Context, team string) (bool, error) {

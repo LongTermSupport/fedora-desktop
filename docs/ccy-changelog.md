@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.513 — container 2.84.513
+
+- The Plan 00265 line (3.124.510 to 3.124.512 below) and F44's 3.124.492 in one image:
+  everything both carried, nothing else changed.
+
 ## 3.124.512 — container 2.84.512
 
 - The review of 3.124.511: a host seat's link tells operator signals in the order given, so a
@@ -36,6 +41,11 @@ Two version numbers move independently — see
 
 - The Plan 00265 line (3.124.450 to 3.124.459 below) and F44's 3.124.490 and 3.124.491 in one
   image: everything both carried, nothing else changed.
+
+## 3.124.492 — container 2.84.492
+
+- teamchat in the image builds every text of `member reissue` from one home, which a verb's help
+  now names too (Plan 00269 decision 4.1-a); the words a person reads are unchanged.
 
 ## 3.124.491 — container 2.84.491
 

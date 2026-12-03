@@ -185,7 +185,7 @@ func TestValidatePending(t *testing.T) {
 	w.current.Pending = &apply.Pending{Op: apply.OpMemberRetire, Step: "x", Handle: h1}
 	w.put(paths.RosterFile(w.team), string(w.current.Encode()))
 	_, err := validate(w, w.request())
-	refusedWith(t, err, "member retire --team ops --handle "+h1)
+	refusedWith(t, err, "pending member.retire: run team apply --team ops first")
 	w.answers = -1
 	w.unit(paths.ServerUnit(w.team)).st.Active = "failed"
 	v, err := validate(w, Request{Team: w.team, Backup: backupN, Offline: true})
