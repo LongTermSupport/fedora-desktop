@@ -25,7 +25,7 @@ import tempfile
 import textwrap
 import unittest
 
-from helpers.github_scopes.scopes import load_required
+from helpers.github_scopes.scopes import ORG_MEMBERSHIPS_READ, load_required, missing
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 PLAY = os.path.join(
@@ -231,10 +231,11 @@ class TestTrustedOrganisations(unittest.TestCase):
         )
 
     def test_the_memberships_call_needs_a_scope_gh_account_setup_grants(self) -> None:
-        # GET /user/memberships/orgs needs read:org; scripts/gh-account-setup.bash grants each
-        # login the scopes vars/github-required-scopes.yml names.
+        # GET /user/memberships/orgs needs ORG_MEMBERSHIPS_READ; scripts/gh-account-setup.bash
+        # grants each login the scopes vars/github-required-scopes.yml names.
         with open(SCOPES, encoding="utf-8") as handle:
-            self.assertIn("read:org", load_required(handle.read()))
+            required = load_required(handle.read())
+        self.assertEqual(missing([ORG_MEMBERSHIPS_READ], set(required)), [])
 
 
 class TestTrustedRemoteEntries(unittest.TestCase):

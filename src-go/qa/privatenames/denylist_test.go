@@ -190,7 +190,7 @@ func TestDenylistPatternEscapesEveryMetacharacter(t *testing.T) {
 // Each written ERE matches what the gate's own matcher matches: case-insensitive, a hyphen, dot
 // or slash a boundary, a letter, digit or underscore not.
 func TestDenylistPatternMatchesAsTheGateDoes(t *testing.T) {
-	for _, term := range []string{"zebra-billing", "shop-front.1", "shop-front.1+local.podman"} {
+	for _, term := range []string{"tilm", "zebra-billing", "shop-front.1", "shop-front.1+local.podman"} {
 		p := DenylistPattern(term)
 		m := mustMatcher(t, term)
 		upper := strings.ToUpper(term)
@@ -199,6 +199,7 @@ func TestDenylistPatternMatchesAsTheGateDoes(t *testing.T) {
 			"a-" + term + "-b": true, "a." + term + ".b": true, "(" + term + ")": true,
 			"my" + term: false, term + "s": false, term + "9": false, "9" + term: false,
 			"_" + term: false, term + "_": false, "": false,
+			"un" + term + "MS": false, "un" + upper + "Ms": false, "a_" + term + "_b": false,
 		} {
 			if got := ereMatch(t, p, line); got != want {
 				t.Errorf("ERE %q on %q = %t, want %t", p, line, got, want)

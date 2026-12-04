@@ -17,6 +17,10 @@ import re
 
 LIST_KEY = "github_required_scopes"
 
+# The scope an API call this project makes needs, named here so a caller asks for the fact
+# rather than spelling a scope. GET /user/memberships/orgs lists the user's organisations.
+ORG_MEMBERSHIPS_READ = "read:org"
+
 # GitHub's hierarchy: a granted scope on the left satisfies every scope on its right.
 # admin:X > write:X > read:X for these families; `user` and `project` cover their children.
 _ADMIN_WRITE_READ = ("org", "public_key", "repo_hook", "gpg_key", "ssh_signing_key")

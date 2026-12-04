@@ -304,7 +304,7 @@
         fail_msg: >-
           Could not list the organisations GitHub account {{ item.item.value }} (alias
           {{ item.item.key }}) administers, which the host's trusted git remotes are derived
-          from: {{ item.stderr | default('') }}. Log the account in, with the read:org scope, with
+          from: {{ item.stderr | default('') }}. Log the account in, with every scope in vars/github-required-scopes.yml, with
           scripts/gh-account-setup.bash --add={{ item.item.key }}:{{ item.item.value }} and run
           this play again.
         quiet: true
