@@ -36,8 +36,9 @@
 //	   that is not a directory (a link included) is refused, never followed.
 //	L7 The settings file config/MatrixClient/matrix-client.conf, "[homeserver]" and
 //	   "url=<base_url>", "[composer]" and "enterInsertsNewline=true" (Enter inserts a newline),
-//	   then "[shell]" and "spacesRailVisible=false" (the spaces rail hidden, Plan 00265 R20); a
-//	   look source's own values win (L18). It is written only when absent, mode 0600: Lightning
+//	   then "[shell]", "spacesRailVisible=false" (the spaces rail hidden) and "closeToTray=true"
+//	   (closing the window keeps it running in the system tray), Plan 00265 R20; a look
+//	   source's own values win for its look keys (L18), and closeToTray is not one. It is written only when absent, mode 0600: Lightning
 //	   rewrites and owns it afterwards. Anything there that is not a regular file is refused.
 //	L8 The launcher ~/.local/share/applications/agent-bus-<team>-lightning.desktop is rewritten
 //	   when its content or mode (0644) differs; a non-regular file there is refused.

@@ -81,7 +81,9 @@ launch does not start.
    instance starts with the spaces rail hidden, so one sidebar instead of two (a portrait
    window); tick *Show spaces rail* in Lightning's settings (Ctrl+, opens them in every layout)
    to bring it back, and that choice is kept. An instance made before this preset keeps its
-   rail until you untick it there. A lightning team's entry may also set `lightning_diagnostics: true`: its instance
+   rail until you untick it there. A new instance also keeps running in the system tray when its
+   window is closed (Quit from the tray icon ends it); an instance made before this preset keeps
+   its own setting, changed in Lightning's settings. A lightning team's entry may also set `lightning_diagnostics: true`: its instance
    then logs its memory and its slow events to `<team>/cache/lightning-diagnostic.log`, and the
    user service `agent-bus-lightning-watch` records the instance's threads once if that log
    falls silent while memory climbs (Plan 00268; the key is in `localhost.yml.dist`). Such a
