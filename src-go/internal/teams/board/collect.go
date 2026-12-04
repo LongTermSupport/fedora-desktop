@@ -23,6 +23,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/lxcrecord"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatcheckouts"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamsystemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 )
@@ -35,7 +36,7 @@ var errReported = errors.New("already reported on stderr")
 type Collector struct {
 	config.Config
 
-	Systemd *systemd.Systemd
+	Systemd *teamsystemd.Systemd
 	Declare *declare.Client
 	Tmux    *tmuxccy.Tmux
 	// Checkouts says whether the folder the command runs in is the host's checkout (its seats
@@ -142,7 +143,7 @@ func (c *Collector) ForgetDevices(team string) {
 // teamsRead is one read of the teams: the homeserver units, the declaration and the APPLIED
 // verdict.
 type teamsRead struct {
-	units    []systemd.Unit
+	units    []teamsystemd.Unit
 	declared []declare.Team
 	states   []declare.Status
 	clients  declare.Clients

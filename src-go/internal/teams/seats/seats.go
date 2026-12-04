@@ -24,6 +24,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/roles"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamsystemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
@@ -37,7 +38,7 @@ type Seats struct {
 	// Checkouts says whether the folder ccy-teams runs in is a checkout a session may start in.
 	Checkouts *hostcheckout.Finder
 	Bus       *agentbus.Client
-	Systemd   *systemd.Systemd
+	Systemd   *teamsystemd.Systemd
 	// Registry finds the session registry, which depends on the environment.
 	Registry func() (*registry.Store, error)
 	// Here is the folder the command was run in.

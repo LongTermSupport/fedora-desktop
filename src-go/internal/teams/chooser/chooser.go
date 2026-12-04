@@ -25,6 +25,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamsystemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
@@ -63,7 +64,7 @@ type LockFunc func(ctx context.Context, purpose string, fn func(context.Context)
 type Chooser struct {
 	Host    *host.Host
 	Declare *declare.Client
-	Systemd *systemd.Systemd
+	Systemd *teamsystemd.Systemd
 	Gum     *ui.Gum
 	Picker  *ui.Picker
 	// Payload receives the one value the launcher captures.

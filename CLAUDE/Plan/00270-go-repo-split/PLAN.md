@@ -132,6 +132,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   `sudo` is the generic wrapper alone: the two root paths of the v1 bus (`AgentBus`,
   `InstallTool`) are `internal/agentbus`'s `wrapperPath` and `installerPath`, the one package that
   names them, and `sudo`'s tests use paths of their own.
+  `systemd` is the generic view alone (`systemctl` and `busctl`, plus `ListServices` for any
+  glob); the agent-bus homeserver units and the Element and Lightning scope launch are ccy's
+  `internal/teams/teamsystemd`, built over it.
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.

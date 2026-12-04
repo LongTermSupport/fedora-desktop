@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.668 — container 2.84.668
+
+- The image's Go source moves, with no behaviour change: `internal/systemd` keeps the generic `systemctl` and `busctl` view, and the agent-bus homeserver units and the chat client scope launch move to ccy's `internal/teams/teamsystemd` (Plan 00270 Task 1.2). The image is rebuilt.
+
 ## 3.124.667 — container 2.84.667
 
 - The image's Go source moves, with no behaviour change: the re-exec test helper to `internal/reexec`, transcript reading to `internal/teamchat/transcript`, the seat choice to `internal/teamchat/seatchoice` and the v1 bus's two root paths from `internal/sudo` to `internal/agentbus` (Plan 00270 Task 1.2). The image is rebuilt.

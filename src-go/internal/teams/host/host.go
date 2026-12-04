@@ -23,8 +23,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostcheckout"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamsystemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ttyecho"
@@ -63,7 +63,7 @@ type Host struct {
 
 	Term    *term.Term
 	Sudo    *sudo.Sudo
-	Systemd *systemd.Systemd
+	Systemd *teamsystemd.Systemd
 	Tmux    *tmuxccy.Tmux
 	Git     *gitx.Git
 	// Checkouts says which checkout a folder is in, and whether a host or podman session may run
@@ -217,7 +217,7 @@ func (h *Host) wireTools() {
 		}
 	}
 	if h.Systemd == nil {
-		h.Systemd = &systemd.Systemd{Runner: h.Runner}
+		h.Systemd = teamsystemd.New(h.Runner)
 	}
 	if h.Tmux == nil {
 		h.Tmux = &tmuxccy.Tmux{Runner: h.Runner, Term: h.Term, Stdin: h.Stdin, Stdout: h.Stdout, Stderr: h.Stderr}

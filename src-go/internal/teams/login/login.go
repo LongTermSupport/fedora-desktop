@@ -21,11 +21,11 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/playlock"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamsystemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
@@ -37,7 +37,7 @@ type Login struct {
 	Board   *board.Collector
 	Ops     *ops.Ops
 	Bus     *agentbus.Client
-	Systemd *systemd.Systemd
+	Systemd *teamsystemd.Systemd
 	Declare *declare.Client
 	Runner  execx.Runner // wl-copy, wl-paste
 	Getenv  func(string) string
@@ -190,10 +190,10 @@ func (l *Login) LaunchTeam(ctx context.Context, team string, c ops.Client) error
 // launch is LaunchTeam for the launcher desktop names.
 func (l *Login) launch(ctx context.Context, team string, c ops.Client, desktop string) error {
 	log := filepath.Join(l.StateDir, c.Key+"-"+team+".log")
-	err := l.Systemd.LaunchClient(ctx, systemd.Launch{
+	err := l.Systemd.LaunchClient(ctx, teamsystemd.Launch{
 		Team: team, Client: c.Name, Desktop: desktop, PID: os.Getpid(), Log: log,
 	})
-	if launchErr, ok := errors.AsType[*systemd.LaunchError](err); ok {
+	if launchErr, ok := errors.AsType[*teamsystemd.LaunchError](err); ok {
 		l.Kit.Term.PrintError(c.Name + " did not start; its messages are in " + l.Kit.Abbrev(launchErr.Log) + ":")
 		if launchErr.Tail != "" {
 			l.Kit.Tell(launchErr.Tail)
