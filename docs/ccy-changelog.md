@@ -19,7 +19,7 @@ Two version numbers move independently — see
 
 ## 3.124.666 — container 2.84.666
 
-- F44 3.124.664 (container 2.84.664, below) merged with the stat sweep of Plan 00266 (3.124.659
+- F44 3.124.665 (container 2.84.665, below) merged with the stat sweep of Plan 00266 (3.124.659
   below), so one image carries both. A test of an error's type no longer drops the typed value
   it finds (teamchat's passwd lookup, two QA commands), and meta-deploy's list says a path that
   is not there with a found flag, never a nil file and a nil error.
@@ -38,6 +38,15 @@ Two version numbers move independently — see
   unreadable one; the camera tool's prune no longer takes a directory it could not look at for
   one with no pictures; ccy-teams' play lock, the session registry and gh-account-setup's vault
   file say a failed look as a failure.
+
+## 3.124.665 — container 2.84.665
+
+- teamchat's declaration reader accepts a Lightning team's `lightning_tripwire` in
+  `teamchat_element_teams` (Plan 00268 Task 1.8, issue 541): `false`, or an object of exactly
+  `trip` and `max` held to `agent-bus-lightning`'s rules (through `internal/lightning/watch`,
+  now an image build input). The key, `false` included, is refused on a team whose client is
+  not Lightning, as `teamchat-lightning` refuses it there. The image is rebuilt because the package is one of its build
+  inputs; nothing the container runs arms a tripwire.
 
 ## 3.124.664 (F44) — container 2.84.664
 

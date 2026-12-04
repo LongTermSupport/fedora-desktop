@@ -276,11 +276,12 @@ passwordless_sudo_for_unattended_deploys: false
 # <team>/cache/lightning-diagnostic.log in its instance (from Lightning 0.10.7, rolled once at
 # 32 MiB to a .1 file, so 64 MiB at most; 0.10.6 has no cap),
 # and runs the user service agent-bus-lightning-watch, which records the instance's threads once
-# if that log falls silent while its memory climbs. Off by default; true only with client: lightning.
+# if that log falls silent while its memory climbs. On by default for a lightning team (the
+# play's default, issue 541); false turns it, and the tripwire below, off for that team.
 #   - team: <team>
 #     base_url: http://<bus_ip>:<port>
 #     client: lightning
-#     lightning_diagnostics: true
+#     lightning_diagnostics: false
 #
 # A memory tripwire on a traced team's instance (Plan 00268 Task 1.8): the watch above sets
 # the instance scope's MemoryHigh to trip and MemoryMax to max; when the instance reaches trip
@@ -289,10 +290,10 @@ passwordless_sudo_for_unattended_deploys: false
 # systemd-coredump keeps a core; SIGKILL if that does not end it) and raises a desktop
 # notification. Whole numbers of M or G; max at least 1G above trip and at most
 # agent_bus_lightning_memory_max. 3G and 4G suit the evidence (normal instances 0.4-0.65 GB,
-# busy days up to 2.2 GB); only with lightning_diagnostics: true.
-#     lightning_diagnostics: true
+# busy days up to 2.2 GB), and are the play's default for every traced team; an entry's own
+# values win, and lightning_tripwire: false leaves that team unarmed but traced.
 #     lightning_tripwire:
-#       trip: 3G
+#       trip: 2G
 #       max: 4G
 #
 # A lightning team's look from another lightning team (Plan 00276): a new team's Lightning
