@@ -5,6 +5,7 @@ import contextlib
 import io
 import os
 import pathlib
+import shlex
 import shutil
 import sys
 import typing
@@ -406,3 +407,38 @@ def grade(letter):
     # A Z that is not a process state, in a function that reads no stat file.
     # ok: proc-zombie-taken-as-exit
     return letter == "Z"
+
+
+class ShortTokenAbsent:
+    # The original (Plan 00279): "-y" looked for in the whole record, scratch path included.
+    def test_never_yes(self):
+        events = pathlib.Path("events").read_text()
+        # ruleid: test-short-token-absent-from-text
+        self.assertNotIn("-y", events)
+
+    def test_never_force_with_message(self):
+        text = pathlib.Path("out").read_text()
+        # ruleid: test-short-token-absent-from-text
+        assert "-f" not in text, text
+
+    def test_never_minus_one(self, text):
+        # ruleid: test-short-token-absent-from-text
+        self.assertNotIn("-1", text)
+
+    def test_args_line_split(self):
+        events = pathlib.Path("events").read_text()
+        line = next(line for line in events.splitlines() if line.startswith("args="))
+        # ok: test-short-token-absent-from-text
+        self.assertNotIn("-y", line.removeprefix("args=").split())
+
+    def test_argv_list(self, argv, build_args):
+        # ok: test-short-token-absent-from-text
+        self.assertNotIn("-f", argv)
+        # ok: test-short-token-absent-from-text
+        self.assertNotIn("-f", build_args)
+        # ok: test-short-token-absent-from-text
+        assert "-f" not in shlex.split("stop --time 10 id")
+
+    def test_a_phrase(self, text):
+        # ok: test-short-token-absent-from-text
+        self.assertNotIn("-1 day", text)
