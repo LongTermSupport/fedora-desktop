@@ -57,19 +57,38 @@ func nextReports(t *testing.T, ch <-chan team.ReportsRoom) team.ReportsRoom {
 	return team.ReportsRoom{}
 }
 
-// reportsSettled waits for the reports room's next state and then for the try that put it there
-// to have ended. A try bounds its join by reportsJoinLimit on the fake clock, the same 30 s as
-// longPoll, so a test that moves the clock or waits on the long-poll's due while the try is under
-// way cancels the join or meets two waiters due together. The try's slot is released after its
-// bound is stopped, so taking the slot proves no bound is armed.
-func reportsSettled(t *testing.T, tm *Team, rooms <-chan team.ReportsRoom) {
+// watchSideRooms is the streams of states the team put the reports room and the meta room in.
+func watchSideRooms(tm *Team) (reports, meta chan team.ReportsRoom) {
+	reports, meta = make(chan team.ReportsRoom, 32), make(chan team.ReportsRoom, 32)
+	tm.onSideRoom = func(purpose string, rr team.ReportsRoom) {
+		switch purpose {
+		case proto.PurposeReports:
+			reports <- rr
+		case proto.PurposeMeta:
+			meta <- rr
+		}
+	}
+	return reports, meta
+}
+
+// sideRoomsSettled waits, for each side room in turn, for its next state and then for the try
+// that put it there to have ended. A try bounds its join by reportsJoinLimit on the fake clock,
+// the same 30 s as longPoll, so a test that moves the clock or waits on the long-poll's due while
+// either room's try is under way cancels the join or meets two waiters due together. A try's
+// slot is released after its bound is stopped, so taking the slot proves no bound is armed.
+func sideRoomsSettled(t *testing.T, tm *Team, reports, meta <-chan team.ReportsRoom) {
 	t.Helper()
-	nextReports(t, rooms)
-	select {
-	case tm.reports.try <- struct{}{}:
-		<-tm.reports.try
-	case <-t.Context().Done():
-		t.Fatal("the reports try did not end")
+	for _, side := range []struct {
+		sr     *sideRoom
+		states <-chan team.ReportsRoom
+	}{{tm.reports, reports}, {tm.meta, meta}} {
+		nextReports(t, side.states)
+		select {
+		case side.sr.try <- struct{}{}:
+			<-side.sr.try
+		case <-t.Context().Done():
+			t.Fatalf("the %s try did not end", side.sr.purpose)
+		}
 	}
 }
 
