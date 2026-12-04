@@ -282,6 +282,14 @@ func (k *keeper) logf(format string, args ...any) {
 	}
 }
 
+// notef is one line for the person on stderr, allowed only before CMD starts (B47); a line
+// stderr cannot take is logged, since the launch it reports goes on.
+func (k *keeper) notef(format string, args ...any) {
+	if _, err := io.WriteString(k.stderr, fmt.Sprintf(format, args...)+"\n"); err != nil {
+		k.logf("write a notice to stderr: %v", err)
+	}
+}
+
 // openRunRoot is step 1: the root of the runtime directories, the user's own, mode 0700.
 func (k *keeper) openRunRoot() error {
 	rr := k.cfg.Layout.RunRoot()

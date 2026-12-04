@@ -184,10 +184,31 @@ func TestResume(t *testing.T) {
 			if tc.why != "" && !contains(w.log(), tc.why) {
 				t.Fatalf("keeper.log %q", w.log())
 			}
+			checkFreshNotice(t, w.stderr.String(), tc.why)
 			w.sessionStarted(l)
 			c.code(0)
 			ended(t, l, res, wire.EndExit, 0, 0)
 		})
+	}
+}
+
+// checkFreshNotice holds issue 533's terminal half: a --resume-recorded launch that resumes
+// nothing still starts, and stderr carries exactly one line saying so and why (why ""
+// meaning it resumed, and stderr stays empty).
+func checkFreshNotice(t *testing.T, stderr, why string) {
+	t.Helper()
+	if why == "" {
+		if stderr != "" {
+			t.Fatalf("a resumed launch wrote to stderr: %q", stderr)
+		}
+		return
+	}
+	const head = "teamchat run: --resume-recorded found no conversation to resume, so this session starts fresh: "
+	if strings.Count(stderr, "\n") != 1 || !strings.HasPrefix(stderr, head) || !strings.HasSuffix(stderr, "\n") {
+		t.Fatalf("stderr %q, want one line starting %q", stderr, head)
+	}
+	if reason := strings.TrimPrefix(strings.TrimSuffix(stderr, "\n"), head); !contains(reason, strings.TrimPrefix(why, "no resume: ")) {
+		t.Fatalf("stderr %q does not give the reason %q", stderr, why)
 	}
 }
 

@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.659 (F44) — container 2.84.659
+
+- The F44 landing of 3.124.651 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
 ## 3.124.651 — container 2.84.651
 
 - F44 3.124.632 (container 2.84.613, below) merged with the stat sweep of Plan 00266 (3.124.581
@@ -27,6 +31,32 @@ Two version numbers move independently — see
   unreadable one; the camera tool's prune no longer takes a directory it could not look at for
   one with no pictures; ccy-teams' play lock, the session registry and gh-account-setup's vault
   file say a failed look as a failure.
+
+## 3.124.649 — container 2.84.649
+
+- The image carries no agent team bus v1 kit (Plan 00282 Task 1.4; the owner, 4 Dec: "V1 should
+  be FULLY REMOVED"). The builder stage no longer builds the pingbus zipapp or
+  `pingbus-status-line` (nor installs Python for it); the play stages no v1 plugin or settings
+  and removes `/opt/claude-yolo/optional/agent-bus` from the build context, and the build fails
+  if that directory is still there.
+- `ccy-start-claude` refuses a launch on a v1 team (`PINGBUS_MEMBERSHIP` naming the v1
+  membership mount), saying v1 is removed and naming `ccy --teams` over the team's v2
+  (teamchat) successor. A launch on no team (`PINGBUS_MEMBERSHIP=off`, which ccy still passes)
+  and a v2 launch are unchanged.
+- The entrypoint's project-env guard covers `TEAMCHAT_*` only: a `PINGBUS_*` line in
+  `ccy.env` no longer stops the entrypoint, and `ccy-start-claude` refuses any v1 launch it
+  would make.
+- Not changed in this release: the host launcher's `--teams` plumbing
+  (`lib/agent-bus-membership.bash`, `lib/agent-bus-seats.bash`), host `cc` and `cc-teams.bash`,
+  which still serve v1 teams on the host until Plan 00282's Phase 3.
+
+## 3.124.647 — container 2.84.647
+
+- `teamchat run` resumes the seat's recorded conversation only with `--resume-recorded`, as
+  before; `teamchat help run` and the LXC members guide now say so, and that a launcher wanting
+  the session unit's behaviour must pass it (issue 533).
+- With `--resume-recorded` and nothing usable to resume, the session still starts fresh, and
+  stderr now gets one line saying so and why, besides the keeper.log line.
 
 ## 3.124.632 — container 2.84.613
 
@@ -53,6 +83,7 @@ Two version numbers move independently — see
   post in its thread is unanswered, and that an answer posted outside the thread is answered with
   `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
   `sent` records.
+
 ## 3.124.630 — container 2.84.592
 
 - F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's
