@@ -169,16 +169,22 @@ func (h *HotSeats) Join(ctx context.Context, team, seatPart string) error {
 	c := chosen[0]
 	seats := append(slices.Clone(h.desired.Seats), state.DesiredSeat{Team: c.Team, Seat: c.Seat, Duty: c.Duty})
 	if err = h.write(seats, h.without(c.Team, c.Seat)); err != nil {
-		released, relErr := h.Release(ctx, team)
-		if relErr != nil {
-			return errors.Join(err, fmt.Errorf("the seat taken is still held: %w", relErr))
-		}
-		if !released {
-			return errors.Join(err, errors.New("the seat taken was not found in the seat store to release"))
-		}
-		return fmt.Errorf("%w; the seat taken is released", err)
+		return h.releaseAfter(ctx, team, err)
 	}
 	return nil
+}
+
+// releaseAfter releases the seat a join took after writeErr kept its generation from being
+// written, and returns writeErr with what the release found.
+func (h *HotSeats) releaseAfter(ctx context.Context, team string, writeErr error) error {
+	released, relErr := h.Release(ctx, team)
+	if relErr != nil {
+		return errors.Join(writeErr, fmt.Errorf("the seat taken is still held: %w", relErr))
+	}
+	if !released {
+		return errors.Join(writeErr, errors.New("the seat taken was not found in the seat store to release"))
+	}
+	return fmt.Errorf("%w; the seat taken is released", writeErr)
 }
 
 // modelNote says on stderr that the joined seat's model (register R39: its own, else its team's)

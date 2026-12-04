@@ -3,6 +3,7 @@ package board
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostcheckout"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lxcfreeze"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
@@ -344,7 +346,16 @@ func (c *Collector) addSeatCheckouts(s *Snapshot, list *seatcheckouts.List) {
 		return
 	}
 	for _, dir := range s.Checkouts {
-		if slices.Contains(listed, dir) || !hasSeatDir(dir) {
+		if slices.Contains(listed, dir) {
+			continue
+		}
+		has, err := hasSeatDir(dir)
+		if err != nil {
+			c.Term.PrintError(err.Error() + "; its seats are left out once its session ends.")
+			s.Incomplete = wordSeatListUnread
+			continue
+		}
+		if !has {
 			continue
 		}
 		if err := list.Add(dir); err != nil {
@@ -357,10 +368,17 @@ func (c *Collector) addSeatCheckouts(s *Snapshot, list *seatcheckouts.List) {
 	}
 }
 
-// hasSeatDir reports whether dir has a seat directory (what agent-bus seat list reads).
-func hasSeatDir(dir string) bool {
+// hasSeatDir reports whether dir has a seat directory (what agent-bus seat list reads). One
+// that cannot be looked at is an error, not a directory with none.
+func hasSeatDir(dir string) (bool, error) {
 	info, err := os.Stat(seatDir(dir))
-	return err == nil && info.IsDir()
+	if err != nil {
+		if fsx.Absent(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("looking at the seat directory of %s: %w", dir, err)
+	}
+	return info.IsDir(), nil
 }
 
 func seatDir(dir string) string { return filepath.Join(dir, ".claude", "ccy", "pingbus", "seats") }

@@ -2,6 +2,7 @@ package host
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -149,6 +150,24 @@ func TestNeedCheckout(t *testing.T) {
 	}
 	if !strings.Contains(said(h).String(), "has gone; re-run playbooks/imports/play-claude-yolo.yml") {
 		t.Fatalf("stderr %q", said(h).String())
+	}
+}
+
+// A checkout that cannot be looked at (a loop above it) is not a checkout that has gone: the
+// refusal says it could not look, and does not tell the person to re-run the play.
+func TestNeedCheckoutSaysACheckoutItCannotLookAt(t *testing.T) {
+	h := newHost(t)
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	h.RootDir = filepath.Join(loop, "checkout")
+	err := h.NeedCheckout()
+	if err == nil || errors.Is(err, ErrCheckoutGone) {
+		t.Fatalf("err = %v, want a refusal that is not the checkout having gone", err)
+	}
+	if got := said(h).String(); !strings.Contains(got, "could not be looked at") || strings.Contains(got, "has gone") {
+		t.Fatalf("stderr %q", got)
 	}
 }
 

@@ -149,10 +149,18 @@ func finish(p *term.Printer) term.ExitCode {
 func findRepoRoot(planRoot string) (string, error) {
 	dir := planRoot
 	for {
-		if _, err := os.Stat(filepath.Join(dir, "ansible.cfg")); err == nil {
+		cfg, err := present(filepath.Join(dir, "ansible.cfg"))
+		if err != nil {
+			return "", err
+		}
+		if cfg {
 			return dir, nil
 		}
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+		git, err := present(filepath.Join(dir, ".git"))
+		if err != nil {
+			return "", err
+		}
+		if git {
 			return "", fmt.Errorf("no ansible.cfg between %s and the repo root %s", planRoot, dir)
 		}
 		parent := filepath.Dir(dir)

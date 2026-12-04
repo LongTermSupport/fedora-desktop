@@ -140,6 +140,42 @@ func TestNoStatusFileIs69NoLink(t *testing.T) {
 	}
 }
 
+// A run directory that is not there is a session with no status yet (69 no-link); one that is
+// there but cannot be opened as the member's own (mode 0755) is a failure (78 runtime), never "no
+// status".
+func TestARunDirectoryThatCannotBeOpenedIsNotAnAbsentOne(t *testing.T) {
+	w := newWorld(t)
+	if err := os.Remove(w.run.Dir()); err != nil {
+		t.Fatal(err)
+	}
+	if code := w.whoami(); code != exits.ExitNoRuntime || !strings.Contains(w.stderr.String(), `"code":"no-link"`) {
+		t.Fatalf("absent: exit %d, stderr %s", code, w.stderr.String())
+	}
+	w = newWorld(t)
+	if err := os.Chmod(w.run.Dir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code := w.whoami(); code != exits.ExitConfig || strings.Contains(w.stderr.String(), `"code":"no-link"`) {
+		t.Fatalf("unopenable: exit %d, stderr %s", code, w.stderr.String())
+	}
+}
+
+// A run directory below a file cannot be there: no status yet (69 no-link), the same as one that is
+// simply not there.
+func TestARunDirectoryBelowAFileIsAnAbsentOne(t *testing.T) {
+	w := newWorld(t)
+	parent := filepath.Dir(w.run.Dir())
+	if err := os.RemoveAll(parent); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(parent, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := w.whoami(); code != exits.ExitNoRuntime || !strings.Contains(w.stderr.String(), `"code":"no-link"`) {
+		t.Fatalf("exit %d, stderr %s", code, w.stderr.String())
+	}
+}
+
 func TestAnotherRunsOrABrokenFileIs78(t *testing.T) {
 	w := newWorld(t)
 	w.status("0011223344556677")

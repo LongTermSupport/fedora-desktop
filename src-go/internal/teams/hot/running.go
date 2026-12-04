@@ -2,8 +2,10 @@ package hot
 
 import (
 	"errors"
+	"fmt"
 	"os"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/discover"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
@@ -55,7 +57,12 @@ func (l Lookup) Running(runtime, kind string, rec registry.Record) (Running, err
 	if !discover.LaunchedWithBus(rec) {
 		return run, nil
 	}
-	if info, err := os.Lstat(run.Dir); err == nil && info.IsDir() {
+	info, statErr := os.Lstat(run.Dir)
+	if statErr != nil && !fsx.Absent(statErr) {
+		run.Bus = BusV1
+		return run, fmt.Errorf("looking at the membership directory %s: %w", run.Dir, statErr)
+	}
+	if statErr == nil && info.IsDir() {
 		d, readErr := membership.Read(run.Dir)
 		switch {
 		case errors.Is(readErr, os.ErrNotExist):

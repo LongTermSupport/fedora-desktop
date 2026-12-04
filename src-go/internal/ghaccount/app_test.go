@@ -67,6 +67,19 @@ func TestTheCheckoutMustBeGiven(t *testing.T) {
 	}
 }
 
+// A lookup that failed for another reason is not a missing gh.
+func TestGhLookupFailureIsNotSaidAsNotInstalled(t *testing.T) {
+	w := newWorld(t)
+	w.env["TEST_NO_GH"] = "denied"
+	if code := w.run("--check"); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	w.mustContain("stderr", "could not look for gh: permission denied")
+	if strings.Contains(w.stderr.String(), "is not installed") {
+		t.Errorf("a failed lookup was said as not installed:\n%s", w.stderr.String())
+	}
+}
+
 // E5.
 func TestGhMustBeInstalledAndNewEnough(t *testing.T) {
 	w := newWorld(t)

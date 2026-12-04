@@ -2,8 +2,10 @@ package toolchain
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"go/version"
+	"os/exec"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
@@ -114,6 +116,10 @@ func (a *assertion) pinned(t pinnedTool, expected string) {
 	a.checked++
 	path, err := a.env.LookPath(t.name)
 	if err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			a.fail(fmt.Sprintf("✗ toolchain: could not look for %s: %v", t.name, err))
+			return
+		}
 		a.fail(fmt.Sprintf("✗ toolchain: %s is not installed (expected %s)", t.name, expected))
 		return
 	}
@@ -142,6 +148,10 @@ func (a *assertion) goFloor(want goFloor) {
 	floor := want.version
 	path, err := a.env.LookPath("go")
 	if err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			a.fail(fmt.Sprintf("✗ toolchain: could not look for go: %v", err))
+			return
+		}
 		a.fail(fmt.Sprintf("✗ toolchain: go is not installed (need >= %s, %s)", floor, want.file))
 		return
 	}

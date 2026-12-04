@@ -213,16 +213,18 @@ func wzNoColour(k string) string {
 }
 
 type wzHarness struct {
-	run      *wzScript
-	fake     *execx.Fake
-	c        *Wizard
-	stdout   *bytes.Buffer
-	stderr   *bytes.Buffer
-	declErr  *bytes.Buffer
-	tty      bool
-	missing  map[string]bool
-	applied  [][]string
-	applyErr error
+	run     *wzScript
+	fake    *execx.Fake
+	c       *Wizard
+	stdout  *bytes.Buffer
+	stderr  *bytes.Buffer
+	declErr *bytes.Buffer
+	tty     bool
+	missing map[string]bool
+	// unlookable names tools whose PATH lookup fails for a reason other than absence.
+	unlookable map[string]bool
+	applied    [][]string
+	applyErr   error
 	// locks is each hold of the play lock asked for, with whether the team was declared before
 	// and after it; lockErr, when set, is a lock not taken (and fn is not run).
 	locks   []string
@@ -353,6 +355,9 @@ func newWzHarness(t *testing.T) *wzHarness {
 		Runner: h.run, Stdin: strings.NewReader(""), Stdout: h.stdout,
 		Cwd: wzHome + "/proj/sub", HostVars: wzHostVars, Home: wzHome, Launcher: "/opt/ccy/launcher",
 		LookPath: func(name string) (string, error) {
+			if h.unlookable[name] {
+				return "", fs.ErrPermission
+			}
 			if h.missing[name] {
 				return "", exec.ErrNotFound
 			}
@@ -1219,6 +1224,14 @@ func TestWithoutGumTheWizardNamesThePlayThatInstallsIt(t *testing.T) {
 	if h.err() != want {
 		t.Errorf("%q", h.err())
 	}
+}
+
+func TestAFailedLookupOfGumIsNotSaidToBeAMissingTool(t *testing.T) {
+	h := newWzHarness(t)
+	h.unlookable = map[string]bool{"gum": true}
+	wzCode(t, h.invoke(), 1, h)
+	wzContain(t, "stderr", h.err(), "could not look for gum", "permission denied")
+	wzLack(t, "stderr", h.err(), "is not installed")
 }
 
 func TestWithoutGhTheWizardNamesThePlayThatInstallsIt(t *testing.T) {

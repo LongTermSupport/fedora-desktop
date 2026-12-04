@@ -335,9 +335,31 @@ func (c *cli) rootWrite(ctx context.Context, path, text string, appendTo bool) e
 	return nil
 }
 
-func (c *cli) onPath(name string) bool {
+// onPath says whether a program is installed. Only exec.ErrNotFound means it is not; a lookup
+// that failed any other way (a PATH entry that cannot be looked at) is an error saying so, and
+// no caller may take it for an absent program.
+func (c *cli) onPath(name string) (bool, error) {
 	_, err := c.env.LookPath(name)
-	return err == nil
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, exec.ErrNotFound):
+		return false, nil
+	}
+	return false, fmt.Errorf("could not look for %s: %w", name, err)
+}
+
+// needOnPath is nil when the program is installed; absent is the error for one that is not
+// installed, and a failed lookup is its own error.
+func (c *cli) needOnPath(name, absent string) error {
+	found, err := c.onPath(name)
+	if err != nil {
+		return c.failErr("%v", err)
+	}
+	if !found {
+		return c.failErr("%s", absent)
+	}
+	return nil
 }
 
 // getentNotFound is getent's exit status for a key the database does not hold.
@@ -365,7 +387,14 @@ func (o options) inhibitFree() bool { return o.pass || o.sort || o.prune || o.pr
 // inhibit replaces the process with itself under systemd-inhibit (E9). replaced is true when
 // the run ends here: the exec failed (code 1), or a test's exec returned.
 func (c *cli) inhibit(args []string) (term.ExitCode, bool) {
-	if c.opts.inhibitFree() || c.env.Getenv("_FTP_CAMERA_INHIBITED") != "" || !c.onPath("systemd-inhibit") {
+	if c.opts.inhibitFree() || c.env.Getenv("_FTP_CAMERA_INHIBITED") != "" {
+		return term.ExitOK, false
+	}
+	found, lookErr := c.onPath("systemd-inhibit")
+	if lookErr != nil {
+		return c.fail("%v", lookErr), true
+	}
+	if !found {
 		return term.ExitOK, false
 	}
 	err := c.env.Execer.Exec(execx.Cmd{
@@ -434,7 +463,12 @@ func (c *cli) pass() term.ExitCode {
 		return c.fail("REPO_PATH not set in %s", c.env.ConfigPath)
 	}
 	vault := repo + "/vault.bash"
-	if info, err := os.Stat(vault); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+	info, err := os.Stat(vault)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		c.err.f("ERROR: %s cannot be looked at: %v\n", vault, err)
+		return term.ExitFailure
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 		c.err.f("ERROR: %s not found or not executable\n", vault)
 		c.err.f("  Repo may have moved — re-run play-ftp-camera.yml from current location\n")
 		return term.ExitFailure

@@ -75,13 +75,14 @@ const (
 	keyBaseURL = "base_url"
 	keyTLSCA   = "tls_ca"
 
-	msgStdin     exits.Template = "guest check reads one object on stdin: v 2, team, base_url and tls_ca, nothing else"
-	msgOtherTeam exits.Template = "guest check's stdin names a team that is not --team {}"
-	msgProgram   exits.Template = "{} is not an executable file on the session's PATH (~/.local/bin, /usr/local/bin, /usr/bin, /bin) for guest user {}"
-	msgGh        exits.Template = "gh auth status --hostname github.com {} as guest user {}: log gh in, and check the guest reaches GitHub"
-	msgKernel    exits.Template = "the guest's kernel gives guest user {} no usable {}; a member session needs pidfd and inotify"
-	msgURL       exits.Template = "team {}'s base_url is not a member URL its tls_ca allows"
-	msgReach     exits.Template = "the homeserver of team {} did not answer /_matrix/client/versions within 3 s from the guest"
+	msgStdin         exits.Template = "guest check reads one object on stdin: v 2, team, base_url and tls_ca, nothing else"
+	msgOtherTeam     exits.Template = "guest check's stdin names a team that is not --team {}"
+	msgProgramUnseen exits.Template = "{} on the session's PATH for guest user {} could not be looked at ({}), which is a failure to read that path and not the program's absence"
+	msgProgram       exits.Template = "{} is not an executable file on the session's PATH (~/.local/bin, /usr/local/bin, /usr/bin, /bin) for guest user {}"
+	msgGh            exits.Template = "gh auth status --hostname github.com {} as guest user {}: log gh in, and check the guest reaches GitHub"
+	msgKernel        exits.Template = "the guest's kernel gives guest user {} no usable {}; a member session needs pidfd and inotify"
+	msgURL           exits.Template = "team {}'s base_url is not a member URL its tls_ca allows"
+	msgReach         exits.Template = "the homeserver of team {} did not answer /_matrix/client/versions within 3 s from the guest"
 )
 
 // The causes msgGh gives, none quoting gh's output (it names the account).
@@ -122,7 +123,10 @@ func (c Checker) check(ctx context.Context, id *Identity, team paths.TeamID, in 
 	unitPath := UnitPath(id.Root.Path(), c.SystemDirs)
 	found := map[string]string{}
 	for _, p := range []struct{ name, code string }{{"gh", exits.CodeGh}, {"tmux", exits.CodeTmux}} {
-		path, ok := lookPath(unitPath, p.name)
+		path, ok, err := lookPath(unitPath, p.name)
+		if err != nil {
+			return exits.New(p.code, &team, msgProgramUnseen, exits.Name(p.name), name, exits.Name(unseenPath(err)))
+		}
 		if !ok {
 			return exits.New(p.code, &team, msgProgram, exits.Name(p.name), name)
 		}
@@ -148,16 +152,20 @@ func (c Checker) check(ctx context.Context, id *Identity, team paths.TeamID, in 
 
 // lookPath is the first executable regular file called name on unitPath, as exec would find
 // it: a link is followed (Claude Code's installer links ~/.local/bin/claude), and a match that
-// is not executable by the caller is passed over.
-func lookPath(unitPath, name string) (string, bool) {
+// is not executable by the caller is passed over. A directory where nothing can be told, as
+// opposed to nothing being there, is an error: it may hold the program.
+func lookPath(unitPath, name string) (string, bool, error) {
 	for dir := range strings.SplitSeq(unitPath, ":") {
 		path := filepath.Join(dir, name)
-		info, err := os.Stat(path)
-		if err == nil && info.Mode().IsRegular() && unix.Access(path, unix.X_OK) == nil {
-			return path, true
+		ok, err := executableFile(path)
+		if err != nil {
+			return "", false, err
+		}
+		if ok {
+			return path, true, nil
 		}
 	}
-	return "", false
+	return "", false, nil
 }
 
 // errGhBound is the cause of a gh auth status that ghTimeout ended.

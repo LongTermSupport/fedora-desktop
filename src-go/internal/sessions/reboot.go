@@ -100,7 +100,11 @@ func (a *App) reboot(ctx context.Context, args []string) term.ExitCode {
 	if problem != "" {
 		return a.usageError(problem)
 	}
-	run := &rebootRun{rebootParams: params, kind: a.goingDownKind(), stop: func() {}, told: map[string]bool{}}
+	kind, err := a.goingDownKind()
+	if err != nil {
+		return a.failed(err)
+	}
+	run := &rebootRun{rebootParams: params, kind: kind, stop: func() {}, told: map[string]bool{}}
 	// Everything that would stop the reboot is found before anyone is warned, and all of it
 	// at once: whether this account may reboot unattended, and every session that cannot be
 	// warned. A dry run checks the same, so it never says it would reboot when it would not.

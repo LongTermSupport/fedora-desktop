@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -265,6 +266,15 @@ func (r *run) failf(format string, args ...any) error {
 
 // --- preflight: who, where, which Fedora ---
 
+// lookFailure is ": <reason>" for a stat that failed for a reason other than the path being
+// absent, else nothing, so a refusal says when a path could not be looked at.
+func lookFailure(err error) string {
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	return ": " + err.Error()
+}
+
 func (r *run) preflight(ctx context.Context) error {
 	if r.env.UID() == 0 {
 		return r.failf("Run this as your normal user, not as root")
@@ -274,7 +284,7 @@ func (r *run) preflight(ctx context.Context) error {
 	}
 	root := r.env.Getenv(rootEnv)
 	if fi, err := os.Stat(root); root == "" || !filepath.IsAbs(root) || err != nil || !fi.IsDir() {
-		r.bad(fmt.Sprintf("%s is not this checkout's directory ('%s')", rootEnv, root))
+		r.bad(fmt.Sprintf("%s is not this checkout's directory ('%s')%s", rootEnv, root, lookFailure(err)))
 		r.plain("   Run ./run.bash --consumer, which sets it")
 		return errReported
 	}
@@ -463,7 +473,7 @@ func injectedPackages(out []byte) (map[string]json.RawMessage, error) {
 	for _, key := range []string{"venvs", ansibleVenv, "metadata", "injected_packages"} {
 		var level map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &level); err != nil {
-			return nil, fmt.Errorf("no %s object in its JSON: %w", key, err)
+			return nil, fmt.Errorf("its JSON is not readable as an object above %s: %w", key, err)
 		}
 		next, ok := level[key]
 		if !ok {
@@ -551,10 +561,17 @@ func (r *run) vaultExists(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := vaultPresent(file); err != nil {
+	err = vaultPresent(file)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, errVaultEmpty):
+		return r.failf("The vault password %s is empty: run ./run.bash --consumer first", file)
+	case fsx.Absent(err):
 		return r.failf("The vault password %s is missing (%v): run ./run.bash --consumer first", file, err)
+	default:
+		return r.failf("Cannot check the vault password %s: %v", file, err)
 	}
-	return nil
 }
 
 // --- plays ---

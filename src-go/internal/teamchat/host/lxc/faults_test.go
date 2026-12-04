@@ -71,6 +71,19 @@ func TestValidateFaultsFailThePhase(t *testing.T) {
 	}
 }
 
+func TestUnreadableStampIsNotSaidToBeAbsent(t *testing.T) {
+	w := newWorld(t)
+	w.addBox("c1")
+	w.declare([]string{"t1"}, w.member("t1", "c1"))
+	d := w.deps()
+	d.Origin = func(context.Context, paths.TeamID) (string, error) { return "", errFault }
+	_, err := Apply(context.Background(), d, Request{Phase: PhasePresent, Decl: w.decl})
+	failedAt(t, err, stepValidate)
+	if strings.Contains(err.Error(), "no install stamp") || !errors.Is(err, errFault) {
+		t.Fatalf("a stamp that could not be read was said to be absent, or its cause was lost: %v", err)
+	}
+}
+
 func TestContainerListFailingFailsThePresentPhase(t *testing.T) {
 	w := newWorld(t)
 	w.addBox("c1")
