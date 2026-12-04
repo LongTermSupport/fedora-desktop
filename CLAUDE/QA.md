@@ -4005,7 +4005,11 @@ the string). A built path whose next segment is not known (`ROOT / "docs" / name
 directory. The repository root alone, and the test's own directory alone, reach nothing. The
 plan says `note: <module> reads <file>`. The reader is `pyReaches` in `src-go/qa/changed/pyreach.go`.
 A test that builds its path at run time from data (a walk, a listing, `git ls-files`) is not seen.
-It takes an explicit `unit-tests:<module>` row. A plain basename (`README.md`) is no mention, so a
+It takes an explicit `unit-tests:<module>` row (or a `plan-tests` row for a plan checker's
+product files): the rows under the issue 334 comment of `scripts/qa-routing.tsv` were found by
+running every helper and plan test under a Python audit hook and keeping each file a test's own
+code opened that the scan does not route. The whole-tree rule sweeps keep their kind rows only:
+what else they read is left to `qa-all.bash`. A plain basename (`README.md`) is no mention, so a
 docs change selects only the few tests that read that doc.
 
 **A named test module.** A checks entry `unit-tests:<module>` (a dotted `tests.<pkg>.test_<name>`)
