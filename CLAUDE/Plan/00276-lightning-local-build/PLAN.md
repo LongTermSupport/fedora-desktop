@@ -219,7 +219,12 @@ although the installed `//lts-local` was already the commit it built.
   The smoke start runs the new build from the build dir (`flatpak-builder --run`) for 20 s,
   offscreen, with its own XDG data, config and cache in a throwaway folder under the app's data.
   That is how each team's instance is kept apart; Lightning has no profile option. An exit
-  before 20 s stops the run, closing nothing. Only the data copy, the install and its check
+  before 20 s stops the run, closing nothing. Still up at 20 s is timeout's 124, or its 137
+  when the build did not quit within 10 s of the TERM and was killed; a 137 before 20 s (the
+  OOM killer) is a failure. Any process left with the throwaway profile's `XDG_DATA_HOME`
+  (one the signal did not reach) is sent TERM, then KILL, and one still there fails the run by
+  pid, before any window closes: it is offscreen, so the owner could not quit it, and `close`
+  would refuse every later run over a Lightning that is no team's. Only the data copy, the install and its check
   fall between the close and the reopen; the tag and the prune come after the reopen. The
   smoke start runs only when Lightning is open.
 - **When Lightning cannot be closed** (an instance that does not quit in 30 s, one not started
@@ -336,7 +341,9 @@ made for the test, and a flatpak stub that plays the repository by its object an
   (the old pass), then green.
 - [x] ✅ **Task 3.10**: Issue #543 review: a reopen counts only once each team runs again on
   the installed repository commit (`reopen --commit`, L26, Go tests first and seen red; the
-  build-cycle test pins the `--commit` the include passes).
+  build-cycle test pins the `--commit` the include passes). The start check takes timeout's
+  137 after its 20 s as still up, and leaves no start-check Lightning running (TERM, KILL, then
+  a failure by pid); `test_install_deferred.py` changed first and seen red, then green.
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 

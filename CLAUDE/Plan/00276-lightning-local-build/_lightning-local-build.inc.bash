@@ -60,6 +60,11 @@ readonly llbSmokeSeconds=20
 readonly llbSmokeLogName="smoke-start.log"
 readonly llbSmokeErrors='QQmlApplicationEngine failed|qrc:/[^ ]*: (ReferenceError|TypeError)|module ".*" is not installed'
 llbSmokeLog=""
+# A start-check Lightning still running after it (out of the signal's reach) is sent TERM, then
+# KILL, each followed by up to llbSmokeReapSteps looks 0.2 s apart. llbProc is where processes
+# are read.
+llbSmokeReapSteps=25
+llbProc="/proc"
 readonly llbKeepBuilds=3
 readonly llbChecker="${PLAN_SCRIPT_DIR}/_lightning-local-build-manifest-check.py"
 readonly llbBackupRoot="${HOME}/lightning-data-backups"
@@ -605,17 +610,22 @@ llb_teamchat_lightning() {
 # install would run it, before it is installed) with its own XDG data, config and cache in a
 # throwaway folder under the app's data (so its single-instance lock and settings are its own;
 # the live profile and every team's instance are never touched), offscreen, for
-# llbSmokeSeconds. Still running at the end (timeout's 124) with no QML error in its log is a
-# pass; an exit before it, or a QML error, is a failure, and the run stops with every open
-# Lightning untouched. Lightning has no profile flag: its profile, and its single-instance lock,
+# llbSmokeSeconds. Still running at the end with no QML error in its log is a pass: timeout's 124,
+# or its 137 when the build did not quit within --kill-after of the TERM and was killed (a 137
+# before llbSmokeSeconds is a kill from elsewhere, the OOM killer). An exit before it, or a QML
+# error, is a failure, and the run stops with every open Lightning untouched. A start-check
+# Lightning the signal did not reach is stopped after it (llb_smoke_reap): it is offscreen, so
+# nobody could quit it, and teamchat-lightning close would refuse every later run over it. Lightning has no profile flag: its profile, and its single-instance lock,
 # are keyed on $XDG_DATA_HOME, so a start on the live root would hand off to the open window and
 # prove nothing, and a fresh root is a separate instance. The team launchers set the same
 # variables the same way (env inside the sandbox, which overrides flatpak's own).
 llb_smoke_start() {
-    local profile="${llbDataDir}/${llbSmokeName}" rc=0 lines=()
+    local profile="${llbDataDir}/${llbSmokeName}" rc=0 lines=() started ended up=0
     llbSmokeLog="${llbWorkDir}/smoke-start-$(date '+%Y%m%d-%H%M%S').log"
+    llb_smoke_reap "${profile}" || return 1
     rm -rf -- "${profile}" || return 1
     mkdir -p -- "${profile}/data" "${profile}/config" "${profile}/cache" || return 1
+    started="$(llb_clock)" || return 1
     timeout --signal=TERM --kill-after=10 "${llbSmokeSeconds}" \
         flatpak run --user "${llbBuilderId}" --run --state-dir="${llbStateDir}" \
         "${llbBuildDir}" "${llbManifestDir}/${llbManifestName}" \
@@ -623,19 +633,80 @@ llb_smoke_start() {
         "XDG_CACHE_HOME=${profile}/cache" QT_QPA_PLATFORM=offscreen \
         lightning-matrix --log-file "${profile}/cache/${llbSmokeLogName}" \
         >"${llbSmokeLog}" 2>&1 || rc=$?
+    ended="$(llb_clock)" || return 1
+    llb_smoke_reap "${profile}" || return 1
     if [[ -e "${profile}/cache/${llbSmokeLogName}" ]]; then
         cat -- "${profile}/cache/${llbSmokeLogName}" >>"${llbSmokeLog}" || return 1
     fi
     rm -rf -- "${profile}" || return 1
     mapfile -t lines <"${llbSmokeLog}"
-    if [[ "${rc}" -ne 124 ]] || grep -Eq -- "${llbSmokeErrors}" "${llbSmokeLog}"; then
-        llb_fail "[FAIL] the new build ${llbSha:0:12} did not stay up ${llbSmokeSeconds} s cleanly (exit ${rc}, 124 is" \
-            "       still up; or a QML error in its log); no window was closed and nothing was installed." \
+    if [[ "${rc}" -eq 124 ]] || { [[ "${rc}" -eq 137 ]] && ((ended - started >= llbSmokeSeconds * 1000000)); }; then
+        up=1
+    fi
+    if [[ "${up}" != "1" ]] || grep -Eq -- "${llbSmokeErrors}" "${llbSmokeLog}"; then
+        llb_fail "[FAIL] the new build ${llbSha:0:12} did not stay up ${llbSmokeSeconds} s cleanly (exit ${rc}, 124 or" \
+            "       a 137 after ${llbSmokeSeconds} s is still up; or a QML error in its log); no window was closed and nothing was installed." \
             "       The last lines of ${llbSmokeLog}:"
         llb_last_lines 40 "${lines[@]}"
         return 1
     fi
     llb_say "    the new build stayed up ${llbSmokeSeconds} s on a throwaway profile"
+}
+
+# llb_clock: microseconds since the epoch (EPOCHREALTIME without its locale's decimal mark).
+llb_clock() {
+    printf '%s\n' "${EPOCHREALTIME//[!0-9]/}"
+}
+
+# llb_kill <signal> <pid>
+llb_kill() {
+    kill -s "$1" -- "$2"
+}
+
+# llb_smoke_left <profile>: the pid of each process of this user still running with the start
+# check's XDG_DATA_HOME, one per line. Another user's process (environ unreadable) is not one.
+llb_smoke_left() {
+    local dir var vars=()
+    for dir in "${llbProc}"/[0-9]*; do
+        if [[ ! "${dir##*/}" =~ ^[0-9]+$ || ! -r "${dir}/environ" ]]; then
+            continue
+        fi
+        mapfile -d '' -t vars <"${dir}/environ" || continue # it ended since the listing
+        for var in "${vars[@]}"; do
+            if [[ "${var}" == "XDG_DATA_HOME=$1/data" ]]; then
+                printf '%s\n' "${dir##*/}"
+                break
+            fi
+        done
+    done
+}
+
+# llb_smoke_reap <profile>: no process of the start check left running: each is sent TERM, then
+# KILL (it holds only the throwaway profile), and one still there after both fails the run by
+# pid, before any window is closed.
+llb_smoke_reap() {
+    local left sig pid step
+    left="$(llb_smoke_left "$1")" || return 1
+    for sig in TERM KILL; do
+        if [[ -z "${left}" ]]; then
+            return 0
+        fi
+        llb_fail "[WARN] a Lightning of the start check outlived it (pid ${left//$'\n'/, pid }): sending ${sig}"
+        while IFS= read -r pid; do
+            llb_kill "${sig}" "${pid}" || llb_fail "[WARN] pid ${pid} took no ${sig}; it may have just ended"
+        done <<<"${left}"
+        for ((step = 0; step < llbSmokeReapSteps; step++)); do
+            left="$(llb_smoke_left "$1")" || return 1
+            if [[ -z "${left}" ]]; then
+                return 0
+            fi
+            sleep 0.2
+        done
+    done
+    llb_fail "[FAIL] a Lightning of the start check (pid ${left//$'\n'/, pid }, offscreen, on $1) is still" \
+        "       running after TERM and KILL; no window was closed and nothing was installed. It is not a" \
+        "       team's Lightning, so teamchat-lightning close would refuse every run while it runs."
+    return 1
 }
 
 # llb_close_instances: every running team instance quit, the teams recorded first, and opened
