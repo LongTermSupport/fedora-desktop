@@ -48,7 +48,7 @@ Use these Unicode icons in plan documents:
 
 - [00278-v1-teams-full-removal](00278-v1-teams-full-removal/) - In Progress (after #478; the second export cancelled by the owner). The owner's full removal of v1 (pingbus / agent-bus) teams everywhere: v2 stops needing v1 first, then the laptop's v1 teams, the v1 software and plays, and the retired v2 teams; proof is the five surveys finding nothing. Takes over Plan 00209 Task 6.5.
 
-- [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (queued in meta-deploy; the host run is next). Builds upstream Lightning main at a commit with the thread-freeze fix and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build, until a Flathub release carries the fix.
+- [00276-lightning-local-build](00276-lightning-local-build/) - In Progress (the build cycle is queued in meta-deploy; the host run is next). Builds our Lightning (`lts` of the private lightning-lts: upstream main plus our commits) and installs it at user level as `org.lightning_matrix.Lightning//lts-local` beside the Flathub build; each install is tagged, and the last three are kept for `rollback.bash`.
 
 - [00275-ccy-container-oom-containment](00275-ccy-container-oom-containment/) - Not Started (design revised after review 1; Q1, Q2, Q4, Q5 open). A runaway in one ccy container is killed on its own: a per-container cap with no swap, `oom_score_adj` 1000 on all but the Claude CLI, `OOMPolicy=continue`, oomd told to omit agent containers, memory in the status line, and one typed warning per rise past 80%.
 
