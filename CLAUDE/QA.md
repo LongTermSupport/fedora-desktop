@@ -3708,16 +3708,16 @@ clients this repository installs: each client's Flatpak app id (its data under
 `~/.var/app/<app id>`), any native install's folders, and whether it keeps its session in the
 keyring. Every guard that keeps an agent away from a human's Matrix session reads it or is
 tested against it. The rule is `TestEveryMatrixClientInstalledIsListed` in
-`src-go/internal/matrixclients`, run by the Go gate. It reads every YAML file under `playbooks/`
+`src-go/internal/matrixclientguards`, run by the Go gate. It reads every YAML file under `playbooks/`
 and `tasks/`. A Flatpak installed by `play-matrix-clients.yml`, or by any task file it imports at
 any depth, is a Matrix client whatever its name. Anything else installed in any play (a
 `flatpak_app_id`, a flatpak or package module's `name`, an app id in a `loop`) is a Matrix client
 when its name carries a known Matrix client's word (riot, element, nheko, matrix, fractal and the
 others in `matrixWords`). `TestTheUnlistedRuleFindsItsFixture` proves it against
-`src-go/internal/matrixclients/testdata/unlisted/`. A change to the Matrix clients play, the list
+`src-go/internal/matrixclientguards/testdata/unlisted/`. A change to the Matrix clients play, the list
 or a guard runs the Go gate (`scripts/qa-routing.tsv`). A Matrix client added to another play
 is caught by the full gate (`qa-all.bash`), not by `qa-changed.bash` for that play alone. Run it
-alone with `go -C src-go test ./internal/matrixclients -run Listed`.
+alone with `go -C src-go test ./internal/matrixclientguards -run Listed`.
 
 **Why it exists.** The guards named only Element Desktop. `play-matrix-clients.yml` also
 installed Nheko and Lightning, and a sign-in to either keeps a Matrix session that no refusal
@@ -3743,7 +3743,7 @@ every native folder (and each `-<profile>` folder), plus `Bash(*<app id>*)` and
 `Bash(*<parent>/<name>*)`. While any client keeps its session in the keyring they must also
 hold the Secret Service denies. The launcher's `MATRIX_PROFILE_PATHS` and
 `MATRIX_PROFILE_PREFIXES` arrays, each on one line, must be the list's paths and prefixes in
-order. Run it alone with `go -C src-go test ./internal/matrixclients -run Cover`.
+order. Run it alone with `go -C src-go test ./internal/matrixclientguards -run Cover`.
 `src-go/internal/chatclientinfo`'s `hole_test.go` holds the one hole in those deny rules
 (`chat-client-info`, Plan 00265 R82): the app-id and data-path denies are still there, a
 `flatpak run --command`, `flatpak enter`, `flatpak info` or data-path read naming a client is
@@ -3760,11 +3760,11 @@ its Go copy. Never drop a client from the list to clear a finding.
 **What it is.** Code that spells out a listed client's app id or a native folder
 (`.config/Element`) when it is not the list, its Go copy, a guard covered by
 `matrix-client-guard-uncovered`, or a file declared in
-`src-go/internal/matrixclients/testdata/client-specific.tsv`. Those declared files configure a
+`src-go/internal/matrixclientguards/testdata/client-specific.tsv`. Those declared files configure a
 client itself (Element's profiles, launchers and team CA, the installs), so they are not guards.
 The test is `TestNoGuardNamesAClientByHand`. It reads `helpers/`, `src-go/`, `files/`,
 `scripts/`, `tasks/`, `playbooks/` and `run.bash`, leaving out tests, fixtures, `testdata/` and
-`vendor/`. Run it alone with `go -C src-go test ./internal/matrixclients -run ByHand`.
+`vendor/`. Run it alone with `go -C src-go test ./internal/matrixclientguards -run ByHand`.
 
 **Why it exists.** A guard that names one client by hand covers that client alone. That is how
 pingbus's refusal, the status line's twin of it and the kit launcher came to cover Element and

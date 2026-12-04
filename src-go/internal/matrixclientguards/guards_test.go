@@ -1,4 +1,4 @@
-package matrixclients
+package matrixclientguards
 
 // The rules that keep every guard against a human's Matrix session on the one list (Defence
 // Before Fix, issue #251). Each failure names its rule, documented in CLAUDE/QA.md:
@@ -28,6 +28,8 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/matrixclients"
 )
 
 const (
@@ -37,7 +39,7 @@ const (
 	matrixPlay      = "playbooks/imports/optional/common/play-matrix-clients.yml"
 	denySettings    = "files/var/local/claude-code/cc-teams-settings.json"
 	kitLauncher     = "files/opt/claude-yolo/optional/agent-bus/agent-bus-claude"
-	clientSpecific  = "src-go/internal/matrixclients/testdata/client-specific.tsv"
+	clientSpecific  = "src-go/internal/matrixclientguards/testdata/client-specific.tsv"
 	ruleUnlisted    = "matrix-client-unlisted"
 	ruleUncovered   = "matrix-client-guard-uncovered"
 	ruleNamedByHand = "matrix-client-named-by-hand"
@@ -49,6 +51,9 @@ const (
 
 // keyringDenyRules are cc's denies on the Secret Service, required while any listed client keeps
 // its session there.
+// appIDPattern is what a Flatpak app id looks like in a play: three or more dotted segments.
+var appIDPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_-]*){2,}$`)
+
 var keyringDenyRules = []string{
 	"Read(~/.local/share/keyrings" + below + ")", "Edit(~/.local/share/keyrings" + below + ")",
 	"Bash(*secret-tool*)", "Bash(*keyring*)", "Bash(*freedesktop.Secret*)", "Bash(*freedesktop" + dot + "secrets*)",
@@ -67,9 +72,9 @@ func readRepo(t *testing.T, rel string) []byte {
 	return data
 }
 
-func repoList(t *testing.T) List {
+func repoList(t *testing.T) matrixclients.List {
 	t.Helper()
-	list, err := Parse(listJSON)
+	list, err := matrixclients.Load()
 	if err != nil {
 		t.Fatalf("%s: %s: %v; see CLAUDE/QA.md %q", ruleUncovered, listCopy, err, ruleUncovered)
 	}
@@ -227,10 +232,10 @@ func matrixInstalls(root fs.FS) ([]install, error) {
 }
 
 // unlisted are the installs whose id is no listed client's app id, each id once per file.
-func unlisted(list List, installs []install) []install {
+func unlisted(list matrixclients.List, installs []install) []install {
 	var out []install
 	for _, in := range installs {
-		listed := slices.ContainsFunc(list.Clients, func(c Client) bool { return c.AppID == in.id })
+		listed := slices.ContainsFunc(list.Clients, func(c matrixclients.Client) bool { return c.AppID == in.id })
 		seen := slices.ContainsFunc(out, func(o install) bool { return o.file == in.file && o.id == in.id })
 		if !listed && !seen {
 			out = append(out, in)
@@ -262,7 +267,7 @@ func TestTheUnlistedRuleFindsItsFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := unlisted(List{Clients: []Client{{AppID: "im.riot.Riot"}}}, installs)
+	found := unlisted(matrixclients.List{Clients: []matrixclients.Client{{AppID: "im.riot.Riot"}}}, installs)
 	got := make([]string, 0, len(found))
 	for _, in := range found {
 		got = append(got, in.file+" "+in.id)
@@ -280,7 +285,7 @@ func TestTheUnlistedRuleFindsItsFixture(t *testing.T) {
 }
 
 // denyRules are the cc deny rules the list requires.
-func denyRules(list List) []string {
+func denyRules(list matrixclients.List) []string {
 	var rules []string
 	keyring := false
 	for _, c := range list.Clients {

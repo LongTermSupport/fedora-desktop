@@ -632,6 +632,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/lightning", group: groupCcy},
 	{unit: "internal/lxcfreeze", group: groupCcy},
 	{unit: "internal/marker", group: groupStaysV1},
+	{unit: "internal/matrixclientguards", group: groupStays},
 	{unit: "internal/matrixclients", group: groupCcy},
 	{unit: "internal/metadeploy", group: groupStays},
 	{unit: "internal/netpolicy", group: groupCcy},

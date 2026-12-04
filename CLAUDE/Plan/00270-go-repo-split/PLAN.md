@@ -135,6 +135,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   `systemd` is the generic view alone (`systemctl` and `busctl`, plus `ListServices` for any
   glob); the agent-bus homeserver units and the Element and Lightning scope launch are ccy's
   `internal/teams/teamsystemd`, built over it.
+  `matrixclients` already embeds its list (`clients.json`), so ccy owns the data; the tests that
+  scan this repository's plays, settings and launcher against it are `internal/matrixclientguards`
+  (this repository's, test only), and `matrixclients` itself reads no checkout path.
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.
