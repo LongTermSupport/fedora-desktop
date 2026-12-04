@@ -2,16 +2,12 @@
 :(glob)src-go/go.sum
 :(glob)src-go/vendor/modules.txt
 :(glob)src-go/cmd/ccy-start-claude/*
-:(glob)src-go/cmd/pingbus-status-line/*
 :(glob)src-go/cmd/teamchat/*
 :(glob)src-go/internal/ccystart/*
 :(glob)src-go/internal/clock/*
 :(glob)src-go/internal/duration/*
 :(glob)src-go/internal/execx/*
 :(glob)src-go/internal/fsx/*
-:(glob)src-go/internal/matrixclients/*
-:(glob)src-go/internal/pingbus/pyjson/*
-:(glob)src-go/internal/pingbus/statusline/*
 :(glob)src-go/internal/registry/*
 :(glob)src-go/internal/screen/*
 :(glob)src-go/internal/screen/testdata/idle-cc-2.1.331.txt
@@ -88,6 +84,3 @@
 :(glob)src-go/vendor/golang.org/x/text/transform/*
 :(glob)src-go/vendor/golang.org/x/text/unicode/norm/*
 :(exclude,glob)src-go/**/*_test.go
-helpers/pingbus
-helpers/agent_bus
-helpers/stdin_text

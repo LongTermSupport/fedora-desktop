@@ -44,8 +44,12 @@
 - import_playbook: imports/play-tmux-sessions.yml
 - import_playbook: imports/play-vscode.yml
 - import_playbook: imports/play-vpn.yml
-# After play-vpn.yml: a team may listen on a WireGuard address.
-- import_playbook: imports/play-agent-bus.yml
+# After play-vpn.yml: a team may listen on a WireGuard address. The agent team bus (teamchat)
+# runs only on a host that declares it (teamchat_teams or teamchat_owner_group): the play
+# requires teamchat_owner_group and builds from a clean src-go, so a host with neither is
+# skipped whole, and a host that declares teams without the group is refused by the play.
+- import_playbook: imports/play-teamchat.yml
+  when: teamchat_teams is defined or teamchat_owner_group is defined
 - import_playbook: imports/play-gsettings.yml
 - import_playbook: imports/play-ZZ-repo-cleanup.yml
 # Last, so revoking passwordless sudo strands no later become task (see the play).
