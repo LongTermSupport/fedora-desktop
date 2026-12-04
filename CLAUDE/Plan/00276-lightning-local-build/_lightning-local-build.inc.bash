@@ -627,7 +627,7 @@ llb_record_previous() {
 # setup and pushed. Its message names the upstream main it includes, the repository commit and
 # the host.
 llb_tag_installed() {
-    local day tags line suffix n=0 message
+    local day tags line suffix n=0 message arch host
     if ! git -C "${llbSrcGit}" fetch --quiet origin; then
         llb_fail "[FAIL] could not fetch the tags of ${llbLtsUrl}; ${llbSha:0:12} is installed but not tagged, and the next run tags it"
         return 1
@@ -641,11 +641,13 @@ llb_tag_installed() {
         fi
     done <<<"${tags}"
     llbTag="installed/${day}-$((n + 1))"
+    arch="$(uname -m)" || return 1
+    host="$(uname -n)" || return 1
     message="Lightning ${llbSha} built and installed (fedora-desktop Plan 00276)
 
 Upstream main included: ${llbUpstreamSha}
-Flatpak repository commit: ${llbRepoCommit} (app/${llbAppId}/$(uname -m)/${llbBranch})
-Host: $(uname -n)"
+Flatpak repository commit: ${llbRepoCommit} (app/${llbAppId}/${arch}/${llbBranch})
+Host: ${host}"
     if ! git -C "${llbSrcGit}" tag -s -m "${message}" "${llbTag}" "${llbSha}"; then
         llb_fail "[FAIL] could not make the signed tag ${llbTag} (git signs with this user's user.signingkey and gpg.format);" \
             "       ${llbSha:0:12} is installed but not tagged, and the next run tags it"
