@@ -17,9 +17,9 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.666 — container 2.84.666
+## 3.124.667 — container 2.84.667
 
-- The image's Go source moves, with no behaviour change: the re-exec test helper to `internal/reexec`, transcript reading to `internal/teamchat/transcript` and the seat choice to `internal/teamchat/seatchoice` (Plan 00270 Task 1.2). The image is rebuilt.
+- The image's Go source moves, with no behaviour change: the re-exec test helper to `internal/reexec`, transcript reading to `internal/teamchat/transcript`, the seat choice to `internal/teamchat/seatchoice` and the v1 bus's two root paths from `internal/sudo` to `internal/agentbus` (Plan 00270 Task 1.2). The image is rebuilt.
 
 ## 3.124.664 (F44) — container 2.84.664
 

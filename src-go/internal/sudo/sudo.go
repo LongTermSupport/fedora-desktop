@@ -16,12 +16,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
-// The two root-owned programs the sudoers rule covers; the rule matches the exact argv.
-const (
-	AgentBus    = "/usr/local/bin/agent-bus"
-	InstallTool = "/usr/local/sbin/agent-bus-install"
-)
-
 const cmd = "sudo"
 
 var (

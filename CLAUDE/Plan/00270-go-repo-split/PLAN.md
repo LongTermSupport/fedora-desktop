@@ -127,8 +127,11 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   The reader of `member add`'s state refusal is `internal/teamchat/staterefusal` (it imports only
   `proto`), which ccy's `seatadd` reads through and `teamchat/admin`'s contract test pins, so that
   test no longer imports ccy (one row gone). `hostvars` is a generic `host_vars` editor that
-  imports only `fsx`, so its group is kit rather than stays: ccy's `teams/declwrite` and the
+  imports only `fsx` of this module's packages (and the YAML library), so its group is kit rather than stays: ccy's `teams/declwrite` and the
   desktop's `setuprclone` and `vaultlist` all use it from there (the last non-v1 import row gone).
+  `sudo` is the generic wrapper alone: the two root paths of the v1 bus (`AgentBus`,
+  `InstallTool`) are `internal/agentbus`'s `wrapperPath` and `installerPath`, the one package that
+  names them, and `sudo`'s tests use paths of their own.
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.

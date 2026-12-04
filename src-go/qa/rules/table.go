@@ -300,12 +300,12 @@ var dynamicNames = []allowance{
 	{
 		pkg:    agentbusPkg,
 		fn:     "Client.rootRun",
-		reason: "runs the root tool its caller names; the callers pass the sudo.AgentBus and sudo.InstallTool paths",
+		reason: "runs the root tool its caller names; the callers pass the wrapperPath and installerPath paths",
 	},
 	{
 		pkg:    agentbusPkg,
 		fn:     "Client.rootShow",
-		reason: "streams the root tool its caller names; the callers pass the sudo.AgentBus and sudo.InstallTool paths",
+		reason: "streams the root tool its caller names; the callers pass the wrapperPath and installerPath paths",
 	},
 	{
 		pkg:    ftpcameraPkg,
