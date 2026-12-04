@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: Not Started (design; Q2, Q4 and Q7 decided, Q1, Q3, Q5, Q6, Q8 and Q9 open, repository creation waits on the owner)
+**Status**: In Progress (Phase 1; Q1, Q2, Q4 and Q7 decided, Q3, Q5, Q6, Q8 and Q9 open; the three repositories exist, empty)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -19,14 +19,21 @@ carries the design GitHub issue #441 asks for: ccy as a standalone repository, p
 "already contained" mode in which an LXC container is the sandbox, so LXC seats run real ccy
 with every verb ([DESIGN-contained-mode.md](DESIGN-contained-mode.md)).
 
-This plan is design and tasks. Nothing is built until the owner answers the questions below.
-The per-package inventory, the dependency graph and every edge to cut are in
+The owner, on restarting this work: "we can bug fix on fedora-desktop whilst its still hosting
+code - but new features must be post extraction or we're never going to do it. Is anything
+being done regards the extraction?" So a fix to code still here lands here, and a new feature
+for code that moves waits for its repository. New ccy and teamchat issues are already tracked
+in the new repositories, not here (`CLAUDE/Coordinator.md`, commit 55a3cf49d).
+
+Phase 1 needs no open question and is under way. Later phases wait on the questions named in
+them. The per-package inventory, the dependency graph and every edge to cut are in
 [INVENTORY.md](INVENTORY.md). The CI each repository gets is in [CI.md](CI.md). The owner
 questions and answers are in [OWNER-QUESTIONS.md](OWNER-QUESTIONS.md).
 
 ## Goals
 
-- Three repositories (names are placeholders until Q1), extracted leaves first. Each starts
+- Three repositories (Q1: `lts-agentic-go-kit`, `lts-agentic-teamchat`, `lts-agentic-ccy`),
+  extracted leaves first. Each starts
   from one clean initial commit of the code as it stands (no history carried, Q2), with its
   own module path, tagged releases, the CI in [CI.md](CI.md) and the full hooks-daemon and
   planning setup from its first commits. Its first plan carries a `HANDOVER.md` that says
@@ -47,15 +54,18 @@ questions and answers are in [OWNER-QUESTIONS.md](OWNER-QUESTIONS.md).
   later, under its own plan ("extract, then refactor").
 - Any deploy to the laptop this weekend.
 
-## The proposed repositories
+## The repositories
 
-| Placeholder            | What it is                                                                                                                                                                                                                                           | Kind                                                                                                                                               |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **kit**                | the shared leaves: `execx`, `term`, `ui`, `stdinread`, `fsx`, `gitx`, `shellword`, `ttyecho`, `duration`, `ghlogin`, the generic halves of `sudo` and `systemd`, the clock seam, test helpers                                                        | library module only                                                                                                                                |
-| **teamchat**           | the v2 agent-team bus: `internal/teamchat/**` (proto, member, admin, host), `cmd/teamchat`, `cmd/teamchat-admin`, the plugin and skill under `files/opt/claude-yolo/optional/teamchat/`, the v2 bus docs                                             | both: binaries (static, amd64 and arm64) and a library for ccy-teams (the public packages in INVENTORY.md)                                         |
-| **ccy**                | the launcher (`claude-yolo` bash and Go front, `files/var/local/claude-yolo/`, the image, supervisor plugins, `files/opt/claude-yolo/`), sessions, registry, restore, conversation, transcript, ccy-teams, ccc, cc, the freeze tools, `docs/ccy*.md` | both: binaries and a release payload (the image sources and bash), plus a library for the few desktop tools that read `ccyenv` and `matrixclients` |
-| go-qa-ci (exists)      | already a standalone repository, required by `src-go/qa/go.mod`                                                                                                                                                                                      | gains the generic project rules and repository gates (Q3)                                                                                          |
-| fedora-desktop (stays) | every play, `tasks/`, `vars/`, `environment/`, `helpers/`, the host-specific tools, `src-go/qa`'s gates for this repository's own trees, the tests of the plays against the pinned releases                                                          | the host build                                                                                                                                     |
+All under `LongTermSupport`, public, created empty (Q1). The groups `kit`, `teamchat` and `ccy`
+in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
+
+| Repository (group)                  | What it is                                                                                                                                                                                                                                           | Kind                                                                                                                                                        |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **lts-agentic-go-kit** (kit)        | the shared leaves: `execx`, `term`, `ui`, `stdinread`, `fsx`, `gitx`, `shellword`, `ttyecho`, `duration`, `ghlogin`, the generic halves of `sudo` and `systemd`, the clock seam, test helpers                                                        | library module only                                                                                                                                         |
+| **lts-agentic-teamchat** (teamchat) | the v2 agent-team bus: `internal/teamchat/**` (proto, member, admin, host), `cmd/teamchat`, `cmd/teamchat-admin`, the plugin and skill under `files/opt/claude-yolo/optional/teamchat/`, the v2 bus docs                                             | both: binaries (static, amd64 and arm64) and a library for ccy-teams (the public packages in INVENTORY.md)                                                  |
+| **lts-agentic-ccy** (ccy)           | the launcher (`claude-yolo` bash and Go front, `files/var/local/claude-yolo/`, the image, supervisor plugins, `files/opt/claude-yolo/`), sessions, registry, restore, conversation, transcript, ccy-teams, ccc, cc, the freeze tools, `docs/ccy*.md` | both: binaries and a release payload (the image sources and bash), plus a library for the few desktop tools that read `ccyenv` and `matrixclients`          |
+| go-qa-ci (exists)                   | already a standalone repository, required by `src-go/qa/go.mod`; the QA and CI library every new repository installs and uses (Q1). The owner: "it is NOT somewhere to put random helpers"                                                           | a QA and CI library only. Whether the generic project rules and repository gates go into it is Q3, still open; Q1's ruling bears on it (OWNER-QUESTIONS.md) |
+| fedora-desktop (stays)              | every play, `tasks/`, `vars/`, `environment/`, `helpers/`, the host-specific tools, `src-go/qa`'s gates for this repository's own trees, the tests of the plays against the pinned releases                                                          | the host build                                                                                                                                              |
 
 ## How work proceeds
 
@@ -64,8 +74,12 @@ questions and answers are in [OWNER-QUESTIONS.md](OWNER-QUESTIONS.md).
   to F44 once CI is green.
 - Work in a new repository is done in its clone under `untracked/split/<repo>/`, on that
   repository's own `ci/<topic>` flow.
-- Creating the GitHub repositories waits on the owner (the team's open question 31). Phase 1 needs
-  none of them.
+- The three GitHub repositories exist, public and empty (Q1). Until an extraction fills one, it
+  is used only to track that code's issues. Phase 1 needs none of them.
+- **Fixes here, features after extraction.** The owner: "we can bug fix on fedora-desktop
+  whilst its still hosting code - but new features must be post extraction or we're never
+  going to do it." A new ccy or teamchat issue is filed in its new repository, not here
+  (`CLAUDE/Coordinator.md`).
 - Every host run is queued in `CLAUDE/Plan/meta-deploy.list`. None is queued for this
   weekend.
 
@@ -74,15 +88,16 @@ questions and answers are in [OWNER-QUESTIONS.md](OWNER-QUESTIONS.md).
 ### Phase 0: owner decisions
 
 - [ ] 🔄 **Task 0.1**: The owner answers Q1 to Q9 and creates the repositories (the
-  team's open question 31). The answers are recorded in this plan's Technical Decisions.
-  Q2, Q4 and Q7 are answered; the others are open.
+  team's open question 31). The answers are recorded in OWNER-QUESTIONS.md. Q1, Q2, Q4 and Q7
+  are answered and the three repositories are created; Q3, Q5, Q6, Q8 and Q9 are open.
 
 ### Phase 1: cut the boundaries inside fedora-desktop (no repository needed, no behaviour change)
 
 - [ ] ⬜ **Task 1.1**: Defence Before Fix for the class "an import across a planned repository
   boundary". A project rule (`project_repo_boundary`, `src-go/qa/rules`) reads the group of
-  each package from one table and fails an import that runs against the order kit ←
-  teamchat ← ccy ← stays. Prove it red on today's edges (`stdinread` → `teamchat/clock`), then
+  each package from one table (INVENTORY.md's groups: kit, teamchat, ccy, stays, stays-v1) and
+  fails an import that runs against the order kit ← teamchat ← ccy ← stays, or from a moving
+  package into stays-v1. Prove it red on today's edges (`stdinread` → `teamchat/clock`), then
   record the known edges as the ratchet.
 - [ ] ⬜ **Task 1.2**: Cut each edge in INVENTORY.md's "Cross-boundary edges" table, one
   commit per edge with its tests. The clock moves to kit. `systemd` and `sudo` are split.
@@ -92,8 +107,12 @@ questions and answers are in [OWNER-QUESTIONS.md](OWNER-QUESTIONS.md).
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.
-- [ ] ⬜ **Task 1.4**: Sort the 67 project rules (`qa/rules/rules_test.go` asserts the count) by scope (INVENTORY.md's qa table): generic,
-  teamchat, ccy or this repository. Upstream the generic rules and gates into go-qa-ci (Q3).
+- [ ] ⬜ **Task 1.4**: Sort the project rules (`qa/rules/rules_test.go` asserts the count) by
+  scope (INVENTORY.md's qa table): generic, teamchat, ccy or this repository. Where the generic
+  rules and gates go is Q3, open. Its recommendation (upstream them into go-qa-ci) collides
+  with the owner's Q1 ruling that go-qa-ci is a QA and CI library only, "NOT somewhere to put
+  random helpers": a rule or gate is QA, its plumbing may not be. The owner decides; the sort
+  here needs no answer.
 - [ ] ⬜ **Task 1.5**: Keep the v1 bus out of ccy's tree (Q4). The v1 packages (`agentbus`,
   `bus`, `declare`, `marker`, `pingbus`, `cmd/pingbus-status-line`) are the group `stays-v1`
   in INVENTORY.md and stay in fedora-desktop. ccy-teams' edges to them (`teams` →
@@ -113,12 +132,12 @@ questions and answers are in [OWNER-QUESTIONS.md](OWNER-QUESTIONS.md).
   and the row is added before the extraction.
 - [ ] ⬜ **Task 2.2**: Clean import, no history (Q2). A plan-folder script `extract.bash kit`
   copies the repository's paths, as they stand at one named fedora-desktop commit, into a new
-  empty repository under `untracked/split/kit/`, never this checkout. It runs the
+  clone of `lts-agentic-go-kit` under `untracked/split/lts-agentic-go-kit/`, never this checkout. It runs the
   private-names scan and gitleaks over that tree, and fails before any commit if either
   finds something. The tree is then committed as one initial commit whose message names the
   source sha. No `git filter-repo`, no `git subtree`, and no step for a human to run.
 - [ ] ⬜ **Task 2.3**: In the new repository, from its first commits: the module path
-  (`github.com/LongTermSupport/<kit>`), imports rewritten by a Go tool over `go/ast` (never
+  (`github.com/LongTermSupport/lts-agentic-go-kit`), imports rewritten by a Go tool over `go/ast` (never
   `sed`), and the CI in [CI.md](CI.md). The full hooks-daemon setup: the daemon installed, its
   config and handlers, and the planning workflow (`CLAUDE/Plan/`, `mkplan.bash`, plan QA), with
   a `CLAUDE.md` pointing at the shared rules. Then tag `v0.1.0`.
@@ -217,11 +236,16 @@ questions and answers are in [OWNER-QUESTIONS.md](OWNER-QUESTIONS.md).
 Each question, its recommendation and the owner's verbatim answer are in
 [OWNER-QUESTIONS.md](OWNER-QUESTIONS.md). State:
 
+- **Decided** (owner, 2026-12-02): **Q1** names: the `lts-agentic-` prefix, so
+  `lts-agentic-go-kit`, `lts-agentic-teamchat` and `lts-agentic-ccy`, created public and empty;
+  every new repository installs and uses go-qa-ci for its QA and CI, and go-qa-ci is "NOT
+  somewhere to put random helpers".
 - **Decided** (owner, 2026-11-26): **Q2** history: no history split; one clean initial commit
   per repository, a `HANDOVER.md`, and a plain deletion commit here (Tasks 2.2 to 2.6). **Q4**
   v1 bus: the new repositories carry v2 only; v1 stays here, its removal not approved (Tasks
   1.5, 4.1, Phase 7). **Q7** network policy: approved as proposed (Task 5.3).
-- **Open:** Q1 names, Q3 shared gates, Q5 how a host installs the Go commands, Q6 ccy's
+- **Open:** Q3 shared gates (its recommendation now collides with Q1's ruling on go-qa-ci,
+  Task 1.4), Q5 how a host installs the Go commands, Q6 ccy's
   non-Go payload, Q8 teamchat apart from ccy, Q9 order of ccy and contained mode.
 
 ## Success Criteria

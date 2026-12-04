@@ -3,7 +3,8 @@
 Each question carries the recommendation it was asked with. A decided one quotes the owner
 and names the tasks that apply it. [PLAN.md](PLAN.md) keeps the one-line state of each.
 
-- **Q1. Names.** Recommendation: `ccy`, `teamchat` and `lts-go-kit`, all public, MIT like this
+- **Q1. Names.** Recommendation (superseded by the decision below): `ccy`, `teamchat` and
+  `lts-go-kit`, all public, MIT like this
   repository. Not `go-kit`: that is the name of a well-known Go project. **DECIDED** (owner,
   2026-12-02, in the team's questions room): "lts-agentic as prefix so its consistently lts
   prefixed. use go-qa-ci", then, correcting the coordinator's first reading: "when i said use
@@ -22,7 +23,10 @@ and names the tasks that apply it. [PLAN.md](PLAN.md) keeps the one-line state o
   nor `git subtree`). Applied in PLAN.md Tasks 2.2 to 2.6.
 - **Q3. Shared gates** (bash limits, private names, push gate, branch hygiene, go-deps,
   toolchain). Recommendation: upstream them into go-qa-ci, which every repository already
-  pins, rather than a fourth repository or a copy per repository.
+  pins, rather than a fourth repository or a copy per repository. **Open.** This
+  recommendation was written before Q1, and collides with the owner's ruling there that
+  go-qa-ci is a QA and CI library, "NOT somewhere to put random helpers": the gates are QA,
+  but the plumbing they share (INVENTORY.md's qa table, last row) is not. Not decided here.
 - **Q4. The v1 bus** (`agentbus`, `bus`, `declare`, `marker`, `pingbus`, and `lightning`'s v1
   reads). **DECIDED** (owner, 2026-11-26): "The new repo is defintely only for v2 the new repo
   is absolutely clean". No v1 code, v1 parity test or v1 compatibility shim leaves this
