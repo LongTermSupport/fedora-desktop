@@ -21,7 +21,11 @@ Two version numbers move independently — see
 
 - A `/proc/meminfo` whose `MemTotal` cannot be read no longer refuses a start (issue #524): the
   memory cap is set as usual and only its check against the RAM is skipped, with a warning on
-  stderr.
+  stderr. The Go launcher front, `ccc` and `lib/container-limits.bash` agree.
+- [Container limits](ccy.md#container-limits) and the pin levels'
+  [approval sections](ccy.md#per-project-the-tracked-claudeccymounts-file) are rewritten for
+  issue #524: what each level does, the reach `balanced` compares, who is told, and that
+  `CCY_PIN_LEVEL` is the host's setting, which the restore must see too.
 
 ## 3.124.642 — container 2.84.613
 
@@ -41,7 +45,14 @@ Two version numbers move independently — see
   or `CCY_MEMORY_MAX` over the machine's RAM is used as it is, and one under the 2048 MiB floor
   is raised to it, each with a warning on stderr naming the setting and the play. A VM whose
   RAM moves (ballooning) no longer refuses its restores. A slice with no `MemoryMax` line, and
-  an override not in the form, are still refused: those would leave a container uncapped.
+  an override not in the form, are still refused: those would leave a container uncapped. The
+  Go and `lib/container-limits.bash` agree.
+- A checkout pin's note reaches the team's coordinator (issue #524): `ccy-teams` sends each
+  refusal, and each change a level applies without an approval, over teamchat to the
+  coordinator of every team holding a seat in the checkout, as that seat with its host-held
+  token, naming the `ccy-teams approve` line. The same text is posted once per seat; a note
+  that cannot be sent is one stderr line and never blocks a start. `ccy-teams --help` describes
+  the levels.
 
 ## 3.124.640 — container 2.84.613
 
@@ -53,8 +64,8 @@ Two version numbers move independently — see
   value stops with a message naming the three (issue #524).
 - An approval now records the content's reach beside its digest, and the content last admitted
   is recorded so a change is told once. `ccy-teams internal checkout-pin tell` is new.
-- Work in progress: the teamchat route behind the coordinator note, and the front's
-  saved-choices read by level, land in the next parts of #524.
+- The teamchat route behind the coordinator note is in 3.124.641, and the front's
+  saved-choices read by level in 3.124.642.
 
 ## 3.124.632 — container 2.84.613
 
