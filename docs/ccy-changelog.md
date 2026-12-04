@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.650 — container 2.84.613
+
+- The MemTotal read in `lib/container-limits.bash` checks awk's status (issue #524): it was fed
+  by a process substitution, so an awk that failed read as no MemTotal. A failure now stops the
+  launch with an error naming the file.
+
 ## 3.124.643 — container 2.84.613
 
 - A `/proc/meminfo` whose `MemTotal` cannot be read no longer refuses a start (issue #524): the

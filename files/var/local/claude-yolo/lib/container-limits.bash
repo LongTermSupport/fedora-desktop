@@ -50,10 +50,11 @@ ccy_memory_limit() {
     # An unreadable MemTotal is warned of, never refused (issue #524): only the RAM check is skipped.
     # total is MemTotal in KiB (0 for not known) and ram the words for it; awk reads the file in
     # BEGIN, so a file that cannot be opened is no MemTotal rather than a fatal error.
-    IFS=$'\t' read -r total ram < <(awk -v f="$1" 'BEGIN {
+    line="$(awk -v f="$1" 'BEGIN {
         while ((getline l < f) > 0) { split(l, a); if (a[1] == "MemTotal:" && a[2] ~ /^[1-9][0-9]*$/) t = a[2] }
         if (!t) { print "WARNING: could not read MemTotal from " f ", so a container\047s memory cap is not checked against this machine\047s RAM; the agents slice still caps every container together." > "/dev/stderr" }
-        print t + 0 "\t" (t ? "this machine\047s " int(t / 1024) " MiB of RAM" : "this machine\047s RAM (not known)") }')
+        print t + 0 "\t" (t ? "this machine\047s " int(t / 1024) " MiB of RAM" : "this machine\047s RAM (not known)") }')" || { print_error "could not run awk on $1, so no memory cap can be set for a ccy container."; return 1; }
+    IFS=$'\t' read -r total ram <<<"$line"
     if [ -z "${CCY_MEMORY_MAX:-}" ]; then
         exec {fd}<"$2" || { print_error "could not read $2, so no memory cap can be set for a ccy container."; return 1; }
         while IFS= read -r -u "$fd" line || [ -n "$line" ]; do
@@ -63,8 +64,7 @@ ccy_memory_limit() {
         [ -n "$kib" ] || { print_error "$CCY_AGENTS_SLICE has no MemoryMax=<MiB>M line, so it caps nothing and a container's default memory cap has no value. Deploy it with playbooks/imports/play-claude-yolo.yml, then launch again (or set CCY_MEMORY_MAX on this host)."; return 1; }
         what="$CCY_AGENTS_SLICE's MemoryMax" fix="Set $CCY_AGENTS_SLICE_SETTING in this host's host_vars to the MiB all ccy containers together may use and run playbooks/imports/play-claude-yolo.yml"
     elif [[ "$CCY_MEMORY_MAX" =~ ^([1-9][0-9]{0,11})([bkmgBKMG]?)$ ]]; then
-        what="CCY_MEMORY_MAX=$CCY_MEMORY_MAX" fix="Set CCY_MEMORY_MAX within them, or unset it"
-        number="${BASH_REMATCH[1]}"
+        what="CCY_MEMORY_MAX=$CCY_MEMORY_MAX" fix="Set CCY_MEMORY_MAX within them, or unset it" number="${BASH_REMATCH[1]}"
         case "${BASH_REMATCH[2]}" in
         '' | b | B) kib=$((number / 1024)) ;;
         k | K) kib=$number ;;
