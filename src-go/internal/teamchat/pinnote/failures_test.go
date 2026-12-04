@@ -63,11 +63,12 @@ func TestTellWhenTheMainRoomCannotBeRead(t *testing.T) {
 	}
 }
 
-// A main room that does not verify is a why, and nothing is sent.
+// A main room that does not verify is a why, and nothing is sent: its coordinator is not
+// known, so the why never claims the team has none.
 func TestTellWhenTheMainRoomDoesNotVerify(t *testing.T) {
 	c := &fakeClient{state: []json.RawMessage{json.RawMessage(`{"type":"m.room.create","state_key":"","content":{}}`)}}
 	why, err := Tell(t.Context(), c, testSeat(), note)
-	if err != nil || !strings.Contains(why, "does not verify") || c.sent != 0 {
+	if err != nil || !strings.Contains(why, "does not verify") || strings.Contains(why, "coordinator") || c.sent != 0 {
 		t.Fatalf("Tell = %q, %v, %d sent", why, err, c.sent)
 	}
 }

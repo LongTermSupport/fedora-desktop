@@ -10,8 +10,10 @@
 //     transaction id is the text's ("tc-pinnote-" and the first 32 hex of its SHA-256), so a
 //     note repeated at every start is posted once per seat token.
 //   - N2. A text past proto.MaxText is cut in its middle, keeping its end (the approve line).
-//   - N3. No unparked coordinator, or a seat that is the coordinator itself, is a why and
-//     nothing is sent; so is a room that does not verify or a text the composer refuses (one
+//   - N3. What the seat is told of its coordinator is proto.ClaimCoordinator's: a room that
+//     does not verify is not known (its why names the failed check, never an absence); no
+//     unparked coordinator in a verified room, or a seat that is the coordinator itself, is a
+//     why and nothing is sent; so is a text the composer refuses (one
 //     holding what looks like a secret). A transient failure (the homeserver unreachable, rate
 //     limited, a cancelled context) is an error.
 //   - H1. Coordinators is the host's side: the seat store under the state home, the checkout's
@@ -68,14 +70,15 @@ func Tell(ctx context.Context, c Client, s Seat, text string) (string, error) {
 		return judged(ctx, "the homeserver refused seat "+s.Handle+"'s read of team "+s.Team+"'s main room", err)
 	}
 	r, verifyErr := proto.VerifyMain(proto.StateEvents(raw), proto.Anchors{Server: s.Server, Team: s.Team, MainRoom: s.MainRoom, Self: s.self()})
-	if why := failedBecause("team "+s.Team+"'s main room does not verify as seat "+s.Handle+" reads it", verifyErr); why != "" {
-		return why, nil
-	}
-	coordinator, open := r.Coordinator()
-	switch {
-	case !open:
+	coordinator := unparkedCoordinator(r)
+	switch proto.ClaimCoordinator(verifyErr == nil, coordinator) {
+	case proto.CoordinatorNotKnown:
+		return failedBecause("team "+s.Team+"'s main room does not verify as seat "+s.Handle+" reads it", verifyErr), nil
+	case proto.CoordinatorAbsent:
 		return "team " + s.Team + " has no coordinator that is not parked", nil
-	case coordinator == s.self():
+	case proto.CoordinatorNamed:
+	}
+	if coordinator == s.self() {
 		return "seat " + s.Handle + " is its team's coordinator, so there is nobody else to tell", nil
 	}
 	text = bounded(text)
@@ -88,6 +91,15 @@ func Tell(ctx context.Context, c Client, s Seat, text string) (string, error) {
 		return judged(ctx, "the homeserver refused the note", err)
 	}
 	return "", nil
+}
+
+// unparkedCoordinator is the roster's unparked coordinator, "" for none: the form
+// proto.ClaimCoordinator decides on.
+func unparkedCoordinator(r proto.Roster) string {
+	if id, ok := r.Coordinator(); ok {
+		return id
+	}
+	return ""
 }
 
 // bounded is N2: text cut to proto.MaxText bytes in its middle, at rune boundaries.
@@ -149,7 +161,7 @@ func Coordinators(ctx context.Context, getenv func(string) string, checkout, tex
 		lines = append(lines, "team "+h.Seat.Team.String()+": "+tellTeam(ctx, store.PoolSeat(key, h.Seat.Team, h.Seat.Name).Held(), text))
 	}
 	if len(lines) == 0 {
-		return []string{"no team holds a seat in " + checkout + ", so no coordinator was told"}
+		return []string{"no team holds a seat in " + checkout + ", so the note was sent to nobody"}
 	}
 	return lines
 }
