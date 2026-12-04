@@ -8,7 +8,8 @@
 # teamchat_hosts (default: desktop), the programs are built on the CONTROLLER for the target's
 # architecture and copied over, and nothing here reads the login user, the checkout or a home
 # directory on the target. A deploy route that manages a remote bus server host runs this file
-# with its own inventory group in teamchat_hosts.
+# with its own inventory group in teamchat_hosts. playbook-main.yml imports it only for a host
+# that declares teamchat_teams or teamchat_owner_group; run by path, it always runs.
 #
 #   1. Controller: the commands are built from the committed src-go, static, for each distinct
 #      architecture among the hosts (tasks/teamchat-build-go-commands.yml). The source digest baked

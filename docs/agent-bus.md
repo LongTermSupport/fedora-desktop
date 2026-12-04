@@ -171,8 +171,8 @@ launch does not start.
    the play entry to queue in `CLAUDE/Plan/meta-deploy.list` and the host agent to ask to run
    `./CLAUDE/Plan/meta-deploy.bash` (which runs the whole queue), and, for people, networks, trust,
    a new team or LXC members, the separate approval. None writes `teamchat_approve_teams` or
-   changes a coordinator (an open owner decision). A full run of `play-agent-bus.yml` (the main playbook)
-   does apply an `absent` entry, as declared.
+   changes a coordinator (an open owner decision). A full run of `play-agent-bus.yml` does
+   apply an `absent` entry, as declared.
    Every v1 ccy-teams change that runs a play (apply, Save and apply, a description, create,
    lxc-add, remove) first takes the host's play lock, the one every play run shares. If another
    play run holds it (a `meta-deploy.bash` unit, say), ccy-teams names it and how long it has
@@ -515,8 +515,8 @@ WireGuard.
 
 ## Installing a homeserver host
 
-On a desktop built from this repository, `play-agent-bus.yml` (part of the main playbook)
-does it all: it installs the software on every run, puts the bus address on `agentbus0`
+On a desktop built from this repository, `play-agent-bus.yml` (no longer part of the main
+playbook, which runs the v2 `play-teamchat.yml` in its place: Plan 00282) does it all: it installs the software on every run, puts the bus address on `agentbus0`
 when `agent_bus_address` is set (`ccy-teams create` asks for it the first time and
 declares it with the team), and installs or removes each team in `agent_bus_teams`
 (see [playbooks.md](playbooks.md)).

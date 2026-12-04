@@ -63,6 +63,22 @@
 # "==> LIGHTNING" line and any [FAIL] line.
 00276-lightning-local-build
 
+# Plan 00282 Task 1.1, the host acceptance (no prompt on a host already set up: the prompt colour
+# question asks only where none is configured): the whole main playbook, every default play in
+# its order, the dnf upgrade included. What is new: it runs the v2 play-teamchat.yml where it ran
+# the v1 play-agent-bus.yml. On a host that declares teamchat_teams or teamchat_owner_group the
+# v2 play runs in full: it builds teamchat and teamchat-admin from the committed src-go on this
+# machine (it refuses, before any change, if src-go has uncommitted changes, and if
+# teamchat_teams is declared without teamchat_owner_group) and applies the declared v2 teams.
+# On a host that declares neither it is skipped whole. v1 is NOT touched: the v1 play does not
+# run, so the v1 teams' homeserver services, their backup and health timers, the agent-bus
+# units, sudoers file, user, agentbus0 connection and every v1 state root stay exactly as they
+# are, and the v1 services keep running the v1 software last installed. Nothing stops, removes
+# or purges any of it (that is Task 1.3's removal play, not queued). Report the PLAY RECAP, any
+# FAILED task, and whether a play named "Agent team bus homeserver (agent-bus-install)" ran
+# (it must not); the triage entry below then shows the v1 units as they were.
+playbooks/playbook-main.yml
+
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
 # anything of v1 (the agent bus) is still here or was used: its units and unit files, their
 # journal entries since 2026-11-20 counted per day and unit, the teams ccy-teams lists, the
