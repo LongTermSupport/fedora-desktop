@@ -668,8 +668,7 @@ func elementSettings(ef fields, id paths.TeamID) (ElementTeam, error) {
 	return e, nil
 }
 
-// elementTripwire reads an entry's lightning_tripwire, as agent-bus-lightning's checkTripwire
-// does: false, or an object of exactly trip and max making a watch.Tripwire, on a Lightning team
+// elementTripwire reads an entry's lightning_tripwire, as the v1 path's checkTripwire does: false, or an object of exactly trip and max making a watch.Tripwire, on a Lightning team
 // whose lightning_diagnostics is not false (the play turns diagnostics on by default, and the
 // tripwire's watch runs only then). The entry names the key.
 func elementTripwire(ef fields, client string) (ElementTripwire, error) {
