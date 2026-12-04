@@ -37,8 +37,9 @@
 //	   that is not a directory (a link included) is refused, never followed.
 //	L7 The settings file config/MatrixClient/matrix-client.conf, "[homeserver]" and
 //	   "url=<base_url>", "[composer]" and "enterInsertsNewline=true" (Enter inserts a newline),
-//	   then "[shell]" and "spacesRailVisible=false" (the spaces rail hidden, Plan 00265 R20); a
-//	   look source's own values win (L18). It is written only when absent, mode 0600: Lightning
+//	   then "[shell]", "spacesRailVisible=false" (the spaces rail hidden) and "closeToTray=true"
+//	   (closing the window keeps it running in the system tray), Plan 00265 R20; a look
+//	   source's own values win for its look keys (L18), and closeToTray is not one. It is written only when absent, mode 0600: Lightning
 //	   rewrites and owns it afterwards. Anything there that is not a regular file is refused.
 //	L8 The launcher ~/.local/share/applications/agent-bus-<team>-lightning.desktop is rewritten
 //	   when its content or mode (0644) differs; a non-regular file there is refused.
@@ -69,7 +70,10 @@
 //	   and ends with 1 on a look that fails, for systemd to restart it. It watches only this
 //	   user's processes, and reads only /proc and the diagnostic logs' modification times, but
 //	   for a team with a tripwire (L20), whose instance's scope it limits, captures and stops
-//	   (watch W14-W21) through /sys/fs/cgroup, systemctl --user and a pidfd.
+//	   (watch W14-W21) through /sys/fs/cgroup, systemctl --user and a pidfd. It acts only on the
+//	   teams whose launcher of its own path's family is in place, a regular file (watch W22):
+//	   the v1 and v2 paths share the teams folder, and each instance has one watch. A team whose
+//	   v2 launcher is in place is the v2 path's alone: the v1 watch steps aside from it.
 //	L18 A team's look is the appearance keys of its settings file (lookKeys: theme, fonts, scale,
 //	   layout, pane widths, timeline style), never an account's, session's, homeserver's,
 //	   secret's, window place's, folder's or file path's. A team with lightning_look_from whose
@@ -89,9 +93,13 @@
 //	   is refused (78).
 //	L20 A team with lightning_tripwire {trip, max} (Plan 00268 Task 1.8) has its tripwire file,
 //	   watch.TripwireName in its instance's folder, mode 0600, written from the key in bytes
-//	   (watch.Tripwire.Text) and rewritten when it differs; every other team instance under the
-//	   teams folder, declared or not, has it removed. A link or anything else there is refused,
-//	   never followed or removed. The watch reads it (watch W14).
+//	   (tripwire.Tripwire.Text) and rewritten when it differs; every other team the path owns has it
+//	   removed: one whose launcher of this path is in place (a dropped team whose launcher prune
+//	   left), or one the list names whose other path's launcher is not. The v1 and v2 paths share
+//	   the teams folder, so neither disarms a team only the other has; a team whose v2 launcher is
+//	   in place is the v2 path's alone, and the v1 path neither writes nor removes its file. A
+//	   link or anything else there is refused, never followed or removed. The watch reads it
+//	   (watch W14).
 //	L21 close --record <file> (v2 only, restart.go; issue #543) finds every Lightning process of
 //	   this user, adds each one's team and launcher to the record (a record left by an earlier
 //	   run is kept), says on stderr that a draft in an encrypted room is lost, sends each one
@@ -351,9 +359,10 @@ func (a App) watch(list matrixclients.List, home string) term.ExitCode {
 	if err := writeAll(a.Stderr, a.prefix()+"watching the instances in "+instances+"\n"); err != nil {
 		return term.ExitFailure
 	}
+	t := tree{home: home, root: filepath.Join(home, client.FlatpakDir()), appID: client.AppID, family: a.family()}
 	w := &watch.Watcher{
 		Proc: env.Proc, Run: env.Run, Err: a.Stderr, UID: a.Euid,
-		Instances: instances, LogName: diagnosticLogName,
+		Instances: instances, LogName: diagnosticLogName, Owns: t.owns,
 		Cgroup: env.Cgroup, AppID: client.AppID, Units: &systemd.Systemd{Runner: env.Run},
 		Signal: env.Signal, Pause: env.Pause,
 	}
@@ -458,6 +467,58 @@ func (t tree) launcher(team string) string {
 		return Launcher(t.home, team)
 	}
 	return launcherIn(t.home, t.family, team)
+}
+
+// owns is whether the watch of this path acts on team (L17): apply writes the team's launcher of
+// this path's family while the list names the team for Lightning, and removes it after (L9), so
+// the launcher in place, a regular file, is the list's say; a team the v2 path also has is the
+// v2 path's alone (stepsAside).
+func (t tree) owns(team string) (bool, error) {
+	aside, err := t.stepsAside(team)
+	if err != nil || aside {
+		return false, err
+	}
+	return launcherInPlace(launcherIn(t.home, t.ownFamily(), team))
+}
+
+// ownFamily is the launcher family of this path; otherFamily (v2.go) is the other path's.
+func (t tree) ownFamily() string { return cmp.Or(t.family, v1Family) }
+
+// stepsAside is whether the v1 path leaves team alone (L17, L20): its v2 launcher is in place,
+// so the v2 path, which stays while the v1 path is removed, has it; the v2 path never steps aside.
+func (t tree) stepsAside(team string) (bool, error) {
+	if t.ownFamily() != v1Family {
+		return false, nil
+	}
+	return launcherInPlace(launcherIn(t.home, t.otherFamily(), team))
+}
+
+// launcherInPlace is whether a regular file is at path.
+func launcherInPlace(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return info.Mode().IsRegular(), nil
+}
+
+// disarms is whether apply removes team's tripwire file when its list does not arm it (L20): a
+// team whose launcher of this path is in place, or one the list names whose other path's
+// launcher is not, and never one this path steps aside from.
+func (t tree) disarms(team string, named bool) (bool, error) {
+	aside, err := t.stepsAside(team)
+	if err != nil || aside {
+		return false, err
+	}
+	own, err := launcherInPlace(launcherIn(t.home, t.ownFamily(), team))
+	if err != nil || own || !named {
+		return own, err
+	}
+	other, err := launcherInPlace(launcherIn(t.home, t.otherFamily(), team))
+	return !other, err
 }
 
 // Launcher is a team's Lightning launcher under a home (L8): ccy-teams opens the team by it.
@@ -602,6 +663,10 @@ func (t tree) write(w *writer, e entry) error {
 	)
 	if e.tripwire != nil {
 		steps = append(steps, func() error {
+			aside, err := t.stepsAside(e.team)
+			if err != nil || aside {
+				return err
+			}
 			return w.file(filepath.Join(dir, watch.TripwireName), e.tripwire.Text(), tripwireMode)
 		})
 	}
@@ -613,8 +678,9 @@ func (t tree) write(w *writer, e entry) error {
 	return nil
 }
 
-// disarm removes the tripwire file of every team instance whose team is not a lightning team
-// with a tripwire, declared or not (L20); anything there that is not a regular file is refused.
+// disarm removes the tripwire file of each team instance this path disarms (disarms) that the
+// list does not arm (L20): the v1 and v2 paths share the teams folder, so a team only the other
+// path has is left alone. Anything there that is not a regular file is refused.
 func (t tree) disarm(w *writer, entries []entry) error {
 	dir := filepath.Join(t.root, teamsDir)
 	found, err := os.ReadDir(dir)
@@ -625,13 +691,22 @@ func (t tree) disarm(w *writer, entries []entry) error {
 		return fmt.Errorf("listing %s: %w", dir, err)
 	}
 	for _, d := range found {
-		armed := slices.ContainsFunc(entries, func(e entry) bool {
-			return e.team == d.Name() && e.client == clientLightning && e.tripwire != nil
-		})
-		if !d.IsDir() || !teamName.MatchString(d.Name()) || armed {
+		name := d.Name()
+		if !d.IsDir() || !teamName.MatchString(name) {
 			continue
 		}
-		if err := w.remove(filepath.Join(dir, d.Name(), watch.TripwireName)); err != nil {
+		at := slices.IndexFunc(entries, func(e entry) bool { return e.team == name })
+		if at >= 0 && entries[at].client == clientLightning && entries[at].tripwire != nil {
+			continue
+		}
+		mine, err := t.disarms(name, at >= 0)
+		if err != nil {
+			return err
+		}
+		if !mine {
+			continue
+		}
+		if err := w.remove(filepath.Join(dir, name, watch.TripwireName)); err != nil {
 			return err
 		}
 	}

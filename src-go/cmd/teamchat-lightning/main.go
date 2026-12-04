@@ -34,11 +34,17 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) term.ExitCode {
+	return app(ctx, args, stdin, stdout, stderr).Run()
+}
+
+// app is the command on the real system; its watch has the tripwire's world as v1's does.
+func app(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) lightning.App {
 	return lightning.App{
 		Args: args, Stdin: stdin, Stdout: stdout, Stderr: stderr,
 		Euid: os.Geteuid(), UID: os.Getuid(), Home: passwdHome,
 		Watch: &lightning.WatchEnv{
 			Ctx: ctx, Proc: os.DirFS("/proc"), Run: execx.OS{}, Now: time.Now, Wait: lightning.IntervalWait,
+			Cgroup: os.DirFS("/sys/fs/cgroup"), Signal: watch.Pidfd{}, Pause: watch.PauseWait,
 		},
 		V2: &lightning.V2Env{
 			ApprovedURL: lightning.FileApprovedURL(paths.ApprovedFile),
@@ -48,7 +54,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			Ctx: ctx, Proc: os.DirFS("/proc"), Signal: watch.Pidfd{}, Run: execx.OS{},
 			Getenv: os.Getenv, Step: lightning.RestartStepWait,
 		},
-	}.Run()
+	}
 }
 
 // passwdHome is a uid's home in the passwd database.

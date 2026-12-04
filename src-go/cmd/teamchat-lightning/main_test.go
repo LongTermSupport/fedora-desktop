@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -36,6 +37,18 @@ func TestRunWatchesTheRealProcUntilStopped(t *testing.T) {
 	}
 	if code := run(ctx, []string{"watch"}, strings.NewReader(""), &out, &errOut); code != want || out.Len() != 0 {
 		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errOut.String())
+	}
+}
+
+// The watch is given the tripwire's world as v1's is (Plan 00268 Task 1.8, issue 541): without
+// it a v2 team's tripwire file ends every look with an error.
+func TestTheWatchHasTheTripwiresWorld(t *testing.T) {
+	env := app(t.Context(), []string{"watch"}, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}).Watch
+	if env == nil || env.Cgroup == nil || env.Pause == nil {
+		t.Fatalf("the watch environment lacks the tripwire's world: %+v", env)
+	}
+	if _, ok := env.Signal.(watch.Pidfd); !ok {
+		t.Fatalf("the signaller is %T, not watch.Pidfd", env.Signal)
 	}
 }
 
