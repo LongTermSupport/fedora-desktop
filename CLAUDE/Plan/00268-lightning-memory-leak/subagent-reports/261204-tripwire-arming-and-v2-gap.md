@@ -178,8 +178,31 @@ a different shape.
 - An opt-in `QJSEngine::setInterrupted` stage, so a JS loop throws and its stack is logged.
 - A caveat that this does nothing for a loop that is in C++ only.
 
-**One fact not verified here:** that `58b90b7e` contains `4189a7b3`. I took it from the posted
-#541 analysis and did not check it against an upstream clone.
+**Checked upstream later:** `58b90b7e` contains `4189a7b3` (ahead 11, behind 0).
+
+## A2b. Why nothing was armed on 4 Dec
+
+The play enables the watch unit only while some team has diagnostics on, and the launcher adds
+`--log-file` only for such a team. No team had it, so no watch ran and no launch had a log
+file. A diagnostics default turns both on.
+
+## A6. Restart onto one build, and the skew check (fedora-desktop#542): design
+
+The author sent this section by message, because a worktree guard blocked the file write; the
+lead wrote it down. It is not yet checked against the code.
+
+- **Where:** `builds` and `restart` verbs on the shared `internal/lightning` App, so v1 has them
+  now and v2 inherits them.
+- **What runs where:** the running build comes from `flatpak ps`. The team comes from the child
+  process's `XDG_CONFIG_HOME`. The installed build comes from `flatpak info`.
+- **Restart:** one SIGTERM through a pidfd. Upstream turns the first SIGTERM into an orderly quit
+  that flushes settings, and a second signal exits at once. The verb waits 30 s and never sends
+  SIGKILL. It then starts the team's launcher with `gio launch`, and refuses when there is no
+  desktop session.
+- **Drafts:** a typed-but-unsent message survives in an unencrypted room. Team rooms are
+  unencrypted. Drafts in encrypted rooms are lost; the verb says so before it acts.
+- **Skew:** the plays report each instance whose build differs from the installed one. The
+  restart runs as its own meta-deploy entry after the play.
 
 ## Dogfooding faults met
 
