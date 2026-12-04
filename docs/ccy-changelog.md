@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.662 (F44) — container 2.84.655
+
+- The F44 landing of 3.124.661 and 3.124.660 together; no change of its own.
+
 ## 3.124.661 (F44) — container 2.84.655
 
 - The F44 landing of 3.124.655 and 3.124.654 together; no change of its own.
@@ -93,6 +97,20 @@ Two version numbers move independently — see
 - The teamchat route behind the coordinator note, and the front's saved-choices read by level,
   are in 3.124.642.
 
+## 3.124.660 — container 2.84.649
+
+- `ccy --help` shows `--no-restore` on one line, so the launcher stays within its bash-limits
+  allowlist record with the second line of `--stop` (fedora-desktop#525).
+
+## 3.124.658 (F44) — container 2.84.649
+
+- The F44 landing of 3.124.653 and 3.124.649 together; no change of its own.
+
+## 3.124.653 — container 2.84.647
+
+- `ccy --help` from the Go front shows the second line of `--stop` (its record is kept for
+  `ccy-sessions restore`; `--retire` removes it), as the bash launcher does (fedora-desktop#525).
+
 ## 3.124.649 — container 2.84.649
 
 - The image carries no agent team bus v1 kit (Plan 00282 Task 1.4; the owner, 4 Dec: "V1 should
@@ -118,6 +136,25 @@ Two version numbers move independently — see
   the session unit's behaviour must pass it (issue 533).
 - With `--resume-recorded` and nothing usable to resume, the session still starts fresh, and
   stderr now gets one line saying so and why, besides the keeper.log line.
+
+## 3.124.644 — container 2.84.613
+
+- A close keeps the session's record on every route (fedora-desktop#525). `ccy --stop`,
+  `ccy-sessions`' Close, `ccy-teams restart` and `ccy-teams shutdown` used End's own stop when a session was not ready
+  at its bound, or still ran 60 s after `/exit`: it killed the tmux session and removed the
+  record, so `ccy-sessions restore <name>` found nothing. A clean `/exit` lost it too, to the
+  pane's trampoline. Now the record is read before anything is typed and written back once the
+  session has ended, and the close's line says "record kept". `ccy-sessions restore` resumes it
+  by its recorded conversation. A kept record is also started by the next boot restore, unless
+  it is kept out of the restore.
+- Only End (Ctrl-X) removes a record, or a close asked to: `--retire` on `ccy --stop` and on
+  `ccy-teams shutdown` removes each session's record once it has ended, as End does, and says
+  "record removed (retired)". A shutdown still waits for each seat to be free either way: a seat
+  is released by its session's end, not by its record.
+- A close that cannot read the session records types nothing and fails, since it could not keep
+  the record.
+- New Go rule `project_record_removed_off_end`: a session record is removed only by End,
+  `ccy-sessions forget`, the bus's end of a returned launcher, or a close asked to retire.
 
 ## 3.124.632 — container 2.84.613
 

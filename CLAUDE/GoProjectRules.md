@@ -95,6 +95,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_tmux_gone_text`           | tmux's "not there" answer read by a loose match on a fragment, which another program in front of tmux (lxc-attach, runuser, env) also prints                                                                                                                                                                              | `ccy-teams shutdown`: a guest server lxc-attach never reached read as empty, "no session running", exit 0 (Plan 00257 B.13 review)                                                                                                                                           |
 | `project_conversation_record`      | a host reader naming a session's conversation record's path outside `conversation.Locate`, so it knows one system's record only                                                                                                                                                                                           | `conversation.read`: joined v1's `SessionDir` and `File`, so no host reader found a v2 session's conversation (Plan 00209 Task 5.1)                                                                                                                                          |
 | `project_record_file_by_name`      | a session record's file found by the record's name (`Store.Remove`, or `<registry dir>/<name>` built) rather than by the reading that found it, so a record whose file is named otherwise is left behind or named wrongly                                                                                                 | `ccy-sessions` picker: End removed `<registry>/<name>`, and the restore's refusals named it (fedora-desktop#398, after #396)                                                                                                                                                 |
+| `project_record_removed_off_end`   | a session record removed (`registry.Store.RemoveSession`/`RemoveFile`) outside the seams that end a session for good, so a close, stop or restart meant to keep a session resumable retires it                                                                                                                            | `sessclose`: a close's fallback kill was End's stop and removed the record, so `ccy-sessions restore` found nothing (fedora-desktop#525)                                                                                                                                     |
 | `project_foreign_strict_parse`     | input from outside teamchat's protocol (stdin, an environment variable) decoded whole by the wire's strict parser `proto.Parse`, so a field the program never reads refuses the fields it reads                                                                                                                           | teamchat `hook`: every Claude Code SessionStart payload unusable, no `started`, every `/exit` ending 78 (fedora-desktop#394)                                                                                                                                                 |
 | `project_selector_parse`           | claude's conversation selectors (`--resume`, `-r`, `--continue`, `-c`, `--session-id`) read from a recorded launch outside registry's `selectorOf`, so two readers of one grammar disagree on what a bare `--resume` takes                                                                                                | `ccy-sessions` restore: `ResumeID` named `--teams` the conversation of a session launched `ccy --resume --teams <seats>` (fedora-desktop#411)                                                                                                                                |
 | `project_refusal_reason_text`      | a teamchat refusal's reason code put into its message, so the agent is told only the code the object already carries and not the cause or the next step                                                                                                                                                                   | teamchat `engine` `refusal`: "the send was refused (ref); fix the message" for `done` with no `--ref` (fedora-desktop#421)                                                                                                                                                   |
@@ -3976,6 +3977,48 @@ remove with `Store.RemoveFile`, or `Store.RemoveSession` for every record of an 
   `TestARestoredSessionIsHandedTheFileItsRecordWasReadFrom` and
   `TestADeclareRefusalNamesOnlyARecordThatIsThere` (each a record whose file is named otherwise
   than its `name=`), red at the test commit, green after.
+
+### project_record_removed_off_end
+
+**What it is about.** A session record is what `ccy-sessions restore`, the boot restore and a
+seat's holding read to bring a session back. Only a few places end a session for good: End
+(Ctrl-X), `ccy-sessions forget`, the bus's end of a launcher that returned (the trampoline's
+twin), and a close asked to retire it (`sessclose.Target.Retire`, which `--retire` on `ccy --stop`
+and `ccy-teams shutdown` sets). Everything else that ends a session (a close, a stop, a restart) must leave the record.
+
+**Why it exists.** fedora-desktop#525: `ccy --stop` on a session still running 60 s after
+`/exit` fell back to `hardStop`, which was End: it killed the tmux session and removed the record,
+so a seat closed for a restart could not be restored ("no session record named ...").
+
+**What it flags**, in the non-test files of every package but `internal/registry`: a use (a call,
+a method value, a method expression) of `registry.Store.RemoveSession` or `Store.RemoveFile` in a
+declaration the `recordRemovers` table (`src-go/qa/rules/recordremoval.go`) does not name; a
+closure is judged by the declaration it is in.
+
+**Not caught:** a record file removed by `os.Remove` or `fsx` (`project_record_file_by_name`
+keeps registry paths inside the registry); a removal reached through an interface or a function
+value handed in from an allowed seam (`teams.newLaunch`'s `Forget`).
+
+**How to fix:** keep the record. Where a session really is ended for good on a person's word, do
+it in one of the table's seams, or add a row with its reason.
+
+- Red, fixture: `testdata/recordfile/src/fix` (its registry stand-in gains `RemoveSession`):
+  `internal/sessclose` (`hardStop` removing: 1 finding; `Closer.retire`: clean),
+  `internal/sessions` (`confirmClose` removing: 1; `App.confirmEnd`, `App.forget`: clean),
+  `internal/teams` (a closure in `shutdown`: 1; the closure in `newLaunch`: clean),
+  `internal/badrecordremoval` (End's name in an unnamed package, `RemoveFile`, a method value, a
+  method expression: 4; another store's removal, the test file: clean). With the analyzer
+  reporting nothing the test missed all 7 diagnostics.
+- Red, real tree (the driver as `go vet -vettool`, before the fix): 1 finding,
+  `internal/sessclose/sessclose.go:920` (`hardStop`'s `RemoveSession`). The other removals are
+  the table's seams: `sessions/picker.go` (`confirmEnd`), `sessions/forget.go` (`forget`),
+  `teams/app.go` (`newLaunch`'s `Forget`).
+- Green, the fix: 0 findings. `hardStop` kills only; every end of a host close goes through
+  `settle`, which writes back the record read before the close (`keep`) or, with `Retire`,
+  removes it (`retire`). The original: `sessclose`
+  `TestASessionKilledAfterTheBoundKeepsItsRecordAndIsRestorable`, `TestACleanExitKeepsTheRecord`,
+  `TestEveryRouteOfACloseKeepsTheRecord` and `TestARetiringCloseRemovesTheRecord`, red before the
+  fix, green after.
 
 ### project_walk_entry_type
 
