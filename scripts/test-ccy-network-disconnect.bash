@@ -549,15 +549,15 @@ run_disconnect "" ""
 check "no container, no name, no saved default: the refusal names the Quick Launch network" "yes" "$(says "ccy --disconnect wrong-network" "$ERR")"
 check "and changes nothing" "wrong-network" "$(quick_launch_network)"
 
-# A config no approval covers (a container can write it) is never pinned again by a forget,
-# which would approve its other choices: it is removed, and the output says so.
+# A forget touches only LAST_NETWORK: a config whose other lines were changed after ccy wrote
+# it is kept, and those lines are left as they are.
 reset
 save_network_preference wrong-network
 write_quick_launch wrong-network
-awk '/^LAST_SSH_KEYS=/ { print "LAST_SSH_KEYS=\"planted\""; next } { print }' "$QL" >"$QL.next" && mv "$QL.next" "$QL"
+awk '/^LAST_SSH_KEYS=/ { print "LAST_SSH_KEYS=\"edited\""; next } { print }' "$QL" >"$QL.next" && mv "$QL.next" "$QL"
 run_disconnect "" wrong-network
-check "an unapproved Quick Launch config naming the network is removed" "0 no" "$RC $([ -e "$QL" ] && echo yes || echo no)"
-check "and the output says which file and why" "yes" "$(says "Removed the Quick Launch configuration ($PWD/$QL)" "$OUT")"
+check "a Quick Launch config with other edited lines is kept, LAST_NETWORK cleared" "0 " "$RC $(quick_launch_network)"
+check "and its edited lines are left alone" "yes" "$(says 'LAST_SSH_KEYS="edited"' "$(cat "$QL")")"
 
 # A hand-edited LAST_NETWORK line (trailing space, a CR from another editor, a comment) is not
 # a line ccy writes. The command must then fail and name the file and the line, never report

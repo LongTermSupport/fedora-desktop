@@ -25,9 +25,7 @@ import (
 //     not open says nothing, so it keeps the seat);
 //  3. a restore would refuse its record for good (Refusal; ccy-teams gives it RestoreRefusal).
 //
-// The checks run in that order, so the restore is asked only of a seat the first two leave. A
-// record refused only for unapproved claude configuration (Plan 00266 Task A.7) keeps its seat:
-// approving it makes the session restorable again.
+// The checks run in that order, so the restore is asked only of a seat the first two leave.
 type Judge struct {
 	Store paths.Store
 	// Boot is when this boot began, Unix seconds (boottime.Read).
