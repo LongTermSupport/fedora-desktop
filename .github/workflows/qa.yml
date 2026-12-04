@@ -7,15 +7,18 @@ name: QA
 # docs-only push runs nothing (the paths filter below); the push gate judges
 # such a range with a local qa-changed run instead.
 #
-# Diff gate, full after (issue #245): work reaches a protected branch through
-# ci/<topic>. A push of a ci/<topic> branch runs ./scripts/qa-changed.bash in
-# diff mode against the tip of the protected line it is built on, and that pass
-# lets the same commit be pushed to the line. Any other work branch push runs
-# nothing. A push to a protected branch, a
-# release-<version> branch or a release tag runs the full ./scripts/qa-all.bash,
-# after the move; a red run there is fixed forward. A pull request runs diff
-# mode against its base. The base job decides which (scripts/qa-ci-scope.bash).
-# A gitleaks scan of the tree runs on every event.
+# Diff gate, diff after (issues #245, #552): work reaches a protected branch
+# through ci/<topic>. A push of a ci/<topic> branch runs ./scripts/qa-changed.bash
+# in diff mode against the tip of the protected line it is built on, and that
+# pass lets the same commit be pushed to the line. Any other work branch push
+# runs nothing. A push to a protected branch runs diff mode again, against the
+# head before the push; it runs the full ./scripts/qa-all.bash only when that
+# head cannot be had or the push changes what judges everything
+# (scripts/qa-ci-full-paths.txt). A red run there is fixed forward. A
+# release-<version> branch, a release tag and a manual run (workflow_dispatch)
+# run the full suite. A pull request runs diff mode against its base. The base
+# job decides which (scripts/qa-ci-scope.bash). A gitleaks scan of the tree runs
+# on every event.
 #
 # See CLAUDE/QA.md for what each stage checks.
 
@@ -46,21 +49,25 @@ on:
       - "CHANGELOG.md"
       - "src-go/vendor/**"
   pull_request:
+  # The full suite on demand, on any branch (src-go/qa/ciscope C13).
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push cancels the older run of a branch, but never a run on the default branch: the
-# bash-limits ratchet compares a default-branch push with the commit before it, and a cancelled
-# run would leave a raised record (or a new allowlist entry) in history that no run ever judged,
-# for the next push to inherit as its base.
+# A newer push cancels the older run of a branch, but never a run on a protected line (F44, F43,
+# F44-arm: every branch the F[0-9]* filter above starts): such a push is judged against the
+# commit before it, in diff mode and by the bash-limits ratchet, and a cancelled run would leave
+# a range in history that no run ever judged, for the next push to inherit as its base.
 concurrency:
   group: qa-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/heads/F') }}
 
 jobs:
-  # Decides the QA this run does (src-go/qa/ciscope, C1-C12): mode full or diff, the protected
-  # line, and that line's tip on origin as the diff base. A work branch must contain the tip of
+  # Decides the QA this run does (src-go/qa/ciscope, C1-C13): mode full or diff, the protected
+  # line, and the diff base. A protected line's push is judged against the head before the push
+  # (github.event.before), in full when that head cannot be had (a new branch, a force-push) or
+  # the push changes a file scripts/qa-ci-full-paths.txt names. A work branch must contain the tip of
   # one protected line (the default branch first, else the one other line it is built on, such as
   # F43 or F44-arm): one that contains none is failed here in seconds, because a diff against a
   # stale base would judge changes the line already has. A release-<version> branch of the release
@@ -95,11 +102,15 @@ jobs:
           REF: ${{ github.ref }}
           DEFAULT: ${{ github.event.repository.default_branch }}
           PR_BASE: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           args=(--event "$EVENT" --ref "$REF" --default "$DEFAULT")
           if [ "$EVENT" = pull_request ]; then
             args+=(--pr-base "$PR_BASE")
+          fi
+          if [ "$EVENT" = push ] && [ -n "$PUSH_BEFORE" ]; then
+            args+=(--before "$PUSH_BEFORE")
           fi
           ./scripts/qa-ci-scope.bash "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
@@ -292,18 +303,19 @@ jobs:
       # The bash-limits gate and the shellcheck-suppression ratchet (qa-bash) fail on an allowlist
       # entry added or a record raised relative to a base commit (QA_BASH_LIMITS_BASE, read by
       # scripts/qa-bash-limits.bash and the qa-bash tool). The base is a point the
-      # change has not reached, whatever the push granularity: in diff mode the base job's line
-      # tip, the same commit qa-changed diffs against; otherwise the merge-base of HEAD and the
-      # default branch, for a push to any other branch alike. A push to
-      # the default branch has nothing to branch from, so its base is the head before the push
-      # (the whole push, however many commits it carries); that is sound because a run on the
-      # default branch is never cancelled (see concurrency above), so the head before it was
-      # judged. A default-branch push whose previous head cannot be had (a force-push, a new
-      # branch) fails the step: nothing can be compared, and a gate that cannot compare must
-      # not pass.
+      # change has not reached, whatever the push granularity: in diff mode the base job's base,
+      # the same commit qa-changed diffs against (for a protected line's push, the head before
+      # the push); otherwise the merge-base of HEAD and the default branch, for a push to any
+      # other branch or a manual run alike. A full-mode push to the default branch has nothing to
+      # branch from, so its base is the head before the push (the whole push, however many
+      # commits it carries); that is sound because a run on a protected line is never cancelled
+      # (see concurrency above), so the head before it was judged. A default-branch push whose
+      # previous head cannot be had (a force-push, a new branch) fails the step: nothing can be
+      # compared, and a gate that cannot compare must not pass.
       - name: Fetch the allowlist base for the bash-limits gate
         env:
           REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           MODE: ${{ needs.base.outputs.mode }}
@@ -317,7 +329,7 @@ jobs:
           if [ "$MODE" = diff ]; then
             git cat-file -e "${SCOPE_BASE}^{commit}"
             base="$SCOPE_BASE"
-          elif [ "$REF" = "refs/heads/${DEFAULT_BRANCH}" ]; then
+          elif [ "$EVENT" = push ] && [ "$REF" = "refs/heads/${DEFAULT_BRANCH}" ]; then
             git cat-file -e "${PUSH_BEFORE}^{commit}"
             base="$PUSH_BEFORE"
           else
@@ -329,9 +341,10 @@ jobs:
       # (issue #311): a local hook can be skipped, this step cannot. HEAD, when it is a merge, is
       # rebuilt and judged with the line's tip as the protected line's
       # (scripts/qa-ccy-merge-commits.bash); merges buried under it are not (owner, issue #472).
-      # The tip is: in diff mode the scope's base, a pull request's own merge commit being HEAD;
-      # on a push of a protected line (F43 and F44-arm as well as F44), the tip before the push;
-      # else, a new ref with no tip before it, the base found above. The rest part judges it; the
+      # The tip is: in diff mode the scope's base (a protected line's head before the push; a
+      # pull request's own merge commit being HEAD); on a full-mode push of a protected line (F43
+      # and F44-arm as well as F44), the tip before the push; else, a new ref with no tip before
+      # it or a manual run, the base found above. The rest part judges it; the
       # run's verdict needs that part. A full run (no qa-changed, whose
       # ccy-version-bump check judges a diff-mode range) also judges the whole range from that tip
       # as one change by the same gates (scripts/qa-ccy-version-bump.bash, issue #428), so a push
@@ -382,7 +395,7 @@ jobs:
           NAMES: ${{ matrix.full }}
         run: ./scripts/qa-all.bash "$SELECT" "$NAMES"
 
-      - name: Run diff-mode QA against the protected line's tip (this part)
+      - name: Run diff-mode QA against the scope's base (this part)
         if: needs.base.outputs.mode == 'diff'
         env:
           QA_HOOK_HANDLERS_EXEMPT: "CI has no hooks daemon (gitignored); the handler tests run in every local qa-all and qa-changed"

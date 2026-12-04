@@ -6,34 +6,48 @@
 
 ```bash
 ./scripts/qa-changed.bash   # while iterating: before each commit — only the checks the diff needs
-./scripts/qa-all.bash       # all gates, all suites — GitHub CI runs it after a protected branch moves
+./scripts/qa-all.bash       # all gates, all suites — GitHub CI runs it on a release, a tag or a manual run
 ```
 
 **GitHub CI's verdict is the gate for a protected branch** (F44, F43, F44-arm: the `exempt`
-list of `scripts/branch-policy.toml`). **Diff gate, full after** (issue #245): work is pushed
-to a `ci/<topic>` branch, CI runs `qa-changed.bash` in diff mode there against the tip of the
-protected line the branch is built on, and when it is green that exact commit is pushed to the
-protected branch; the pre-push hook refuses any other move
-([push-without-qa-verdict](#push-without-qa-verdict)). The push to the protected branch then
-runs the full `qa-all.bash` in CI; a red run there is fixed forward, by the same route. No local
-`qa-all.bash` is required before a push:
+list of `scripts/branch-policy.toml`). **QA proves that the changes are safe** (the owner's
+rule, issues #245 and #552): what a push did not change is not tested again, and the full suite
+runs only where it matters. Work is pushed to a `ci/<topic>` branch, CI runs `qa-changed.bash`
+in diff mode there against the tip of the protected line the branch is built on, and when it is
+green that exact commit is pushed to the protected branch; the pre-push hook refuses any other
+move ([push-without-qa-verdict](#push-without-qa-verdict)). The push to the protected branch
+then runs `qa-changed.bash` in CI again, in diff mode against the head before the push; a red
+run there is fixed forward, by the same route. No local `qa-all.bash` is required before a push:
 
 ```bash
 git push origin origin/F44:refs/heads/ci/<topic>   # 1a. start the branch at the line's tip
 git push origin HEAD:refs/heads/ci/<topic>   # 1b. CI runs qa-changed.bash (diff mode) on this commit
 gh run watch --interval 60                   # 2. or: gh run list --workflow qa.yml
-git push origin <sha>:F44                    # 3. the same commit, once CI is green; qa-all runs on F44
+git push origin <sha>:F44                    # 3. the same commit, once CI is green; diff mode on F44
 git push origin --delete ci/<topic>          # 4. the branch is merged now, so it may go
 ```
 
-What CI runs is decided per run by `scripts/qa-ci-scope.bash` (Go: `src-go/qa/ciscope`, C1-C12),
-the workflow's first job: the full `qa-all.bash` on a push to a protected branch, a
-`release-<version>` branch or a release tag; `qa-changed.bash --base <tip>` on a push to any
-other branch, against the tip of the protected line it contains (the default branch when it
-contains it, otherwise the one other line, so F43 and F44-arm work is judged against its own
-line); and diff mode against the base branch for a pull request. Every branch other than a
-protected one is judged in diff mode, not only `ci/`: one rule is simpler than a list, and the
-full suite judges whatever lands anyway.
+What CI runs is decided per run by `scripts/qa-ci-scope.bash` (Go: `src-go/qa/ciscope`, C1-C13),
+the workflow's first job:
+
+- **the full `qa-all.bash`** on a `release-<version>` branch, a release tag and a manual run
+  (`workflow_dispatch`); and on a push to a protected branch whose head before the push cannot be
+  had (a new branch, a force-push) or that changes **what judges everything**: a file
+  `scripts/qa-ci-full-paths.txt` names (the workflows, the QA scripts and their data,
+  `src-go/qa/`, the linter configurations and the toolchain and dependency pins). A change
+  there can alter the verdict on files the diff never touches, so only the whole suite proves
+  it. That list is the one place this is decided; the reason line of the base job names the
+  file that sent a push to the full suite;
+- **`qa-changed.bash --base <head before the push>`** on any other push to a protected branch;
+- **`qa-changed.bash --base <tip>`** on a push to any other branch, against the tip of the
+  protected line it contains (the default branch when it contains it, otherwise the one other
+  line, so F43 and F44-arm work is judged against its own line);
+- diff mode against the base branch for a pull request.
+
+Every branch other than a protected one is judged in diff mode, not only `ci/`: one rule is
+simpler than a list. A run on a protected line is never cancelled by a newer push (qa.yml's
+`concurrency`), because the next push is judged from the head this one moved the line to. A
+full run on demand is `gh workflow run qa.yml --ref F44`.
 
 **CI runs the QA in three parallel parts**, so a run takes as long as its slowest part (the Go
 gate) instead of the sum. qa.yml's `qa-part` job is a matrix: the `go` part runs
@@ -60,7 +74,8 @@ pre-push gates silently. Its fix is `play-git-hooks-security.yml` through `meta-
 never a hand `git config`. The project's session-start handler
 (`.claude/hooks/handlers/session_start/hooks_path.py`) gives the same warning when a session opens. `qa-changed.bash` is a diff-scoped check, not a substitute
 for the full suite: it cannot see a gate that no changed file names, and a file it does not cover
-is checked only by the full run after the move. See
+is checked only by a full run (a release, a tag, a manual run, or a push that changes what judges
+everything). See
 [qa-changed.bash](#qa-changedbash--diff-scoped-qa-while-iterating).
 
 **NEVER use the individual gate scripts directly** (`qa-bash.bash`, `qa-python.bash`, `qa-patterns.bash`) — use `qa-changed.bash` or `qa-all.bash`.
@@ -3438,7 +3453,8 @@ and keeps the push runs of the new tip; it stops at the first page holding a pas
 is never asked to filter: it answers a filtered listing from an index that can lag by hours
 (rule [github-runs-filtered-lookup](#github-runs-filtered-lookup)). That run is the diff
 gate when the commit was pushed to a work branch (`qa-changed.bash` against the line's tip) and
-the full suite when it was a protected branch's own push; either counts. The commit passes when
+the protected branch's own push run (diff mode against the head before it, or the full suite
+when it changed what judges everything); either counts. The commit passes when
 any of those runs completed with success; otherwise the push is refused (exit 1) with the newest
 run's state (queued, in progress, failed, cancelled) and its URL, or "no QA run" when there is
 none. Only push runs count: a pull request's run judges a merge of the commit, not the commit.
@@ -3467,7 +3483,11 @@ file the local qa-all wrote; the owner then made GitHub CI's verdict the gate fo
 branch: a local verdict and a CI verdict do not both count. The full suite took about an hour
 on every push, so the owner then chose "diff gate, full after" (issue #245): CI's verdict on a
 `ci/<topic>` branch is `qa-changed.bash` in diff mode on a clean checkout, and the full `qa-all.bash`
-runs on the protected branch after the move, where a red run is fixed forward. The hooks-daemon
+runs on the protected branch after the move, where a red run is fixed forward. Running the
+whole suite again on a commit CI had just judged was busywork, so the owner then ruled that QA
+proves the changes safe and nothing more (issue #552): the protected branch's push runs diff
+mode against the head before it, and the full suite runs on a release, a tag, a manual run, or a
+push that changes what judges everything (`scripts/qa-ci-full-paths.txt`). The hooks-daemon
 handler tests (which CI exempts with `QA_HOOK_HANDLERS_EXEMPT`) and `qa-deployed-drift` (which
 reads the host) are covered by `qa-changed.bash` before each commit.
 
@@ -3484,7 +3504,7 @@ git push origin --delete ci/<topic>
 ```
 
 A failed run is fixed on the branch and pushed again; the protected branch takes only a commit
-CI passed. A red full run on the protected branch after the move is fixed forward the same way. `QA_PUSH_GATE_EXEMPT=<reason>` passes the gate with the reason printed. It is set only
+CI passed. A red run on the protected branch after the move is fixed forward the same way. `QA_PUSH_GATE_EXEMPT=<reason>` passes the gate with the reason printed. It is set only
 by the owner's tools (`scripts/release.bash`, whose release pull request CI judges, and
 `scripts/mark-branches-superseded.bash`, which stamps retired branches), and it is an exception
 awaiting the owner's decision (issue #187). An agent never sets it, and never pushes with
@@ -4379,7 +4399,7 @@ as `qa-changed.bash` passes before the commit and CI passes the commit before F4
 ## Rules Summary
 
 1. **Run `./scripts/qa-changed.bash` before EVERY commit** that touches Bash, Python, Ansible or extension JavaScript
-2. **A protected branch takes only a commit CI passed**: push to a `ci/<topic>` branch, wait for CI's diff-mode `qa-changed.bash`, then push that same commit (CI's full `qa-all.bash` runs on the protected branch after the move) ([push-without-qa-verdict](#push-without-qa-verdict))
+2. **A protected branch takes only a commit CI passed**: push to a `ci/<topic>` branch, wait for CI's diff-mode `qa-changed.bash`, then push that same commit (CI judges the protected branch's push again, in diff mode against the head before it) ([push-without-qa-verdict](#push-without-qa-verdict))
 3. **Fix all errors** before committing — QA failures indicate broken code
 4. **Do not skip QA** — even for "small" changes
 5. **Never add a suppression directive** (`# shellcheck disable`, `# noqa`, `# type: ignore`) — fix the code, or exempt in config with a stated reason
