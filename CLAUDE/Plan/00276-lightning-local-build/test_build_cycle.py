@@ -463,20 +463,27 @@ class BuildCycleTest(unittest.TestCase):
         self.assertEqual(len(self.events_matching("teamchat-lightning reopen")), 1)
         self.assertEqual(self.remote_tags(), [])
 
-    def test_a_failed_reopen_is_not_run_again_on_the_way_out(self) -> None:
-        # The reopen leg launched every team and waited; the teams it names are running on
-        # another commit or not at all. The exit cleanup launches nothing a second time and
-        # says what is true, never that the run stopped with the teams closed.
+    def assert_reopen_tried_again(self, fails: str) -> None:
+        # Whether the reopen failed launching a team or before launching anything, the exit
+        # cleanup runs it once more: a team it never launched is retried (one already running is
+        # only checked, never launched again: internal/lightning L26). It claims nothing per team.
         self.installed(OLDER)
-        res = self.run_step("install", STUB_RUNNING="1", STUB_REOPEN_RC="1")
+        res = self.run_step("install", STUB_RUNNING="1", STUB_REOPEN_FAILS=fails)
         out = res.stdout + res.stderr
         self.assertNotEqual(res.returncode, 0, out)
-        self.assertEqual(len(self.events_matching("teamchat-lightning reopen")), 1, out)
-        self.assertNotIn("stopped with Lightning teams closed", out)
-        self.assertIn("not back on the installed build after the reopen: team-a", out)
-        self.assertIn("not launched a second time", out)
-        self.assertTrue((self.work / "closed-lightning-teams.tsv").exists())
+        self.assertEqual(len(self.events_matching("teamchat-lightning reopen")), 2, out)
+        self.assertIn("running the reopen again", out)
+        self.assertNotIn("a second time", out)
+        self.assertFalse((self.work / "closed-lightning-teams.tsv").exists())
         self.assertEqual(self.remote_tags(), [])
+
+    def test_a_reopen_whose_launch_failed_is_tried_again_on_the_way_out(self) -> None:
+        self.assert_reopen_tried_again("launch")
+
+    def test_a_reopen_that_launched_nothing_is_tried_again_on_the_way_out(
+        self,
+    ) -> None:
+        self.assert_reopen_tried_again("build")
 
     def test_a_failed_install_tags_and_prunes_nothing(self) -> None:
         self.installed(OLDER)

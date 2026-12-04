@@ -754,27 +754,21 @@ llb_reopen_instances() {
     llb_teamchat_lightning "${args[@]}"
 }
 
-# llb_reopen_on_exit: the cleanup of a run that closed Lightning and stopped before its reopen
-# leg; once that leg has passed there is no record and nothing is done. After a reopen that
-# failed, the record names the teams not back (not running, or on another commit, as its line
-# said); they are not launched a second time (Lightning hands a launch to a window already
-# open, so it would change nothing), only named.
+# llb_reopen_on_exit: the cleanup of a run that closed Lightning and stopped with the record of
+# closed teams still there: before its reopen leg, or after a reopen that failed (its own line
+# says why). It runs the reopen once more, which launches only a recorded team not running (a
+# team already running is checked, never launched again: internal/lightning L26), so a team no
+# reopen launched is retried. Once the reopen has passed there is no record and nothing is done.
 llb_reopen_on_exit() {
-    local team rest teams=()
     if [[ ! -e "${llbClosedRecord}" ]]; then
         return 0
     fi
     if [[ "${llbReopenRan}" == "1" ]]; then
-        while IFS=$'\t' read -r team rest; do
-            teams+=("${team}")
-        done <"${llbClosedRecord}"
-        llb_fail "[FAIL] Lightning teams not back on the installed build after the reopen: ${teams[*]}" \
-            "       (its line above says, per team, whether it is not running or runs another commit);" \
-            "       not launched a second time. Open each from its launcher, quitting first one that runs another" \
-            "       commit; ${llbClosedRecord} names them."
-        return 0
+        llb_fail "[WARN] the reopen failed (the line above says why) and ${llbClosedRecord} still names teams;" \
+            "       running the reopen again: a recorded team not running is launched, one running is only checked"
+    else
+        llb_fail "[WARN] the run stopped with Lightning teams closed; opening them again on the installed build"
     fi
-    llb_fail "[WARN] the run stopped with Lightning teams closed; opening them again on the installed build"
     llb_reopen_instances
 }
 

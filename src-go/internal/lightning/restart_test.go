@@ -572,3 +572,32 @@ func TestL21L24ARecordThatIsNotARecordIsRefused(t *testing.T) {
 		t.Fatalf("%+v launches %q", res, r.launches())
 	}
 }
+
+// L26 reopen launches only a recorded team with no running instance: one already running (the
+// teams an earlier reopen launched, or one the owner opened) is never launched again, only
+// checked once, with no wait, on the commit; on another commit it fails by name and stays in the
+// record. A team not running is launched, however often it was before.
+func TestL26ATeamAlreadyRunningIsCheckedNeverLaunched(t *testing.T) {
+	r := newRestartWorld(t)
+	r.closeTwo()
+	r.instance("6000", "team-a", strings.Repeat("2", 64))
+	r.steps = 0
+	res := r.verb("reopen", "--commit", installed)
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "team team-a (already running, not launched again: running repository commit 2222") {
+		t.Fatalf("%+v", res)
+	}
+	if res.out != "REOPENED\tteam-b\n" {
+		t.Errorf("stdout %q", res.out)
+	}
+	if want := []string{"gio launch " + launcherIn(r.home, v1Family, "team-b")}; strings.Join(r.launches(), ",") != strings.Join(want, ",") {
+		t.Errorf("launches %q, want %q", r.launches(), want)
+	}
+	if rec := r.read(r.record()); !strings.Contains(rec, "team-a\t") || strings.Contains(rec, "team-b") {
+		t.Errorf("record %q", rec)
+	}
+	r.instance("6000", "team-a", installed)
+	res = r.verb("reopen", "--commit", installed)
+	if res.code != term.ExitOK || res.out != "REOPENED\tteam-a\n" || len(r.launches()) != 1 || r.steps != 0 {
+		t.Fatalf("on the commit: %+v launches %q steps %d", res, r.launches(), r.steps)
+	}
+}

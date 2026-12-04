@@ -70,8 +70,9 @@ esac
 
 # teamchat-lightning's close and reopen (internal/lightning L21-L24): close exits
 # STUB_CLOSE_RC; on 0 it records a team and, unless STUB_CLOSE_LEAVES=1, Lightning stops
-# running. reopen removes the record, unless STUB_REOPEN_RC is not 0: then it fails as L26 does
-# for a team back on another commit, the record kept.
+# running. reopen removes the record, except that the first reopen fails, the record kept, when
+# STUB_REOPEN_FAILS is "launch" (gio launch failed for a team) or "build" (the command was never
+# built, so nothing was launched).
 TEAMCHAT_LIGHTNING_STUB = r"""#!/usr/bin/env bash
 set -euo pipefail
 printf 'teamchat-lightning %s\n' "$*" >>"${STUB_EVENTS}"
@@ -84,10 +85,16 @@ case "$1" in
         if [[ "${STUB_RUNNING:-0}" == "1" ]]; then printf 'team-a\t/launcher\n' >>"$3"; fi
         if [[ "${STUB_CLOSE_LEAVES:-0}" != "1" ]]; then : >"${STUB_EVENTS}.closed"; fi ;;
     reopen)
-        if [[ "${STUB_REOPEN_RC:-0}" != "0" ]]; then
-            printf 'teamchat-lightning: could not open again: team team-a (running repository commit %s, not %s); open each from its launcher\n' \
-                "$(printf 2%.0s {1..64})" "${5:-}" >&2
-            exit "${STUB_REOPEN_RC}"
+        if [[ ! -e "${STUB_EVENTS}.reopened" ]]; then
+            : >"${STUB_EVENTS}.reopened"
+            case "${STUB_REOPEN_FAILS:-}" in
+                launch)
+                    printf 'teamchat-lightning: could not open again: team team-a (gio launch: exit 1); open each from its launcher\n' >&2
+                    exit 1 ;;
+                build)
+                    printf 'go: build failed\n' >&2
+                    exit 1 ;;
+            esac
         fi
         rm -f "$3" ;;
 esac

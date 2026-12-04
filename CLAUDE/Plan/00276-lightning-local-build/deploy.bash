@@ -27,9 +27,9 @@
 #     installs lts-local from it;
 #   - once installed and verified: opens each closed team again from its launcher (gio launch),
 #     on whichever workspace GNOME gives it, and fails naming any team not running again on the
-#     installed commit within 90 s (a run that ends before this reopen opens the teams it
-#     closed again on the way out; one whose reopen failed names them, never relaunching);
-#     then tags the lightning commit installed/<YYYYMMDD>-<n> (signed) in
+#     installed commit within 90 s; a team already running is checked, never launched again
+#     (a run that ends with teams still recorded, before this reopen or after it failed, runs
+#     the reopen once more on the way out); then tags the lightning commit installed/<YYYYMMDD>-<n> (signed) in
 #     lightning-lts and pushes the tag, then prunes the repository to the last 3 installs.
 #     Lightning is closed only for the data copy, the install and its check.
 # rollback.bash beside it lists the kept builds and installs one; remove.bash uninstalls the

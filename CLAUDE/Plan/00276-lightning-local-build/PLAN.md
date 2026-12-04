@@ -211,11 +211,14 @@ although the installed `//lts-local` was already the commit it built.
   and waits up to 90 s until each runs again, on the repository commit just installed (its
   sandbox's `.flatpak-info` `app-commit`, L26); `gio launch` exiting 0 is not taken as the team
   being back, and a team that is not back fails the run by name and stays in the record.
-  However the run ends after closing and before the reopen, a cleanup opens the recorded teams
-  again. After a reopen that failed the cleanup launches nothing a second time (Lightning hands
-  a launch to a window already open, so it would change nothing, and a team on another commit
-  is running): it names the teams not back, which the record still holds, and says to open each
-  from its launcher, quitting first one that runs another commit. A cancelled reopen wait fails
+  reopen launches only a recorded team with no running instance; one already running (an
+  earlier reopen launched it, or the owner opened it) is never launched again, only checked
+  once against the commit, and on another commit it fails by name. However the run ends with the
+  record still there (it stopped before the reopen, or the reopen failed: a launch failed, the
+  command could not be built, the desktop or the record was refused, the wait was cancelled, or
+  a team is not back), a cleanup runs the reopen once more. So a team no reopen launched is
+  retried, a team running on another commit is named again and not relaunched, and a team
+  launched but not running is launched and waited for once more. A cancelled reopen wait fails
   with the cancel, blaming no team (L26). A message typed
   and not sent survives in an unencrypted room (team rooms are) and is lost in an encrypted
   one; close says so before it acts.
@@ -352,9 +355,11 @@ made for the test, and a flatpak stub that plays the repository by its object an
   a failure by pid); `test_install_deferred.py` changed first and seen red, then green.
 - [x] ✅ **Task 3.11**: Issue #543 review round 3: a cancelled reopen wait fails with the
   cancel, not "not running" (Go test first, seen red); the close and reopen error paths are
-  tested (internal/lightning back over the 90% floor). A failed reopen is not run again by the
-  exit cleanup, which names the teams not back instead
-  (`test_a_failed_reopen_is_not_run_again_on_the_way_out`, seen red: two reopens). The start
+  tested (internal/lightning back over the 90% floor). reopen never launches a team already
+  running, only checks it (L26, `TestL26ATeamAlreadyRunningIsCheckedNeverLaunched`, seen red),
+  so the exit cleanup can run the reopen once more after any failure and retry what no reopen
+  launched (`test_a_reopen_whose_launch_failed_…` and `test_a_reopen_that_launched_nothing_…`,
+  seen red: no retry). The start
   check reads each pid's environment again just before TERM and KILL
   (`test_a_start_check_pid_given_to_another_process_is_never_killed`, seen red: a KILL sent).
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the

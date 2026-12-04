@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -317,25 +318,21 @@ func (a App) reopen(teams, record, commit string) term.ExitCode {
 	if err := a.desktop(); err != nil {
 		return a.report(err)
 	}
-	var failed, launched [][2]string
-	var names []string
-	for _, row := range rows {
-		cmd := execx.Cmd{Name: "gio", Args: []string{"launch", row[1]}}
-		if _, err := a.Restart.Run.Run(a.Restart.Ctx, cmd); err != nil {
-			failed = append(failed, row)
-			names = append(names, fmt.Sprintf("team %s (%v)", row[0], err))
-			continue
-		}
-		launched = append(launched, row)
+	why, launched, err := a.launchAbsent(teams, rows, commit)
+	if err != nil {
+		return a.report(err)
 	}
 	notBack, err := a.waitBack(teams, launched, commit)
 	if err != nil {
 		return a.report(err)
 	}
-	for _, row := range launched {
-		if why, ok := notBack[row[0]]; ok {
+	maps.Copy(why, notBack)
+	var failed [][2]string
+	var names []string
+	for _, row := range rows {
+		if why[row[0]] != "" {
 			failed = append(failed, row)
-			names = append(names, fmt.Sprintf("team %s (%s)", row[0], why))
+			names = append(names, fmt.Sprintf("team %s (%s)", row[0], why[row[0]]))
 			continue
 		}
 		if err := writeAll(a.Stdout, "REOPENED\t"+row[0]+"\n"); err != nil {
@@ -352,6 +349,33 @@ func (a App) reopen(teams, record, commit string) term.ExitCode {
 		return a.fail(term.ExitFailure, err.Error())
 	}
 	return term.ExitOK
+}
+
+// launchAbsent launches each recorded team with no running instance (L26) and returns the teams
+// launched, and why each team already known not to be back is not: its launch failed, or it was
+// already running and not on commit (it is never launched again; "" when it is on commit).
+func (a App) launchAbsent(teams string, rows [][2]string, commit string) (map[string]string, [][2]string, error) {
+	before, err := a.teamsRunning(teams)
+	if err != nil {
+		return nil, nil, err
+	}
+	why := map[string]string{}
+	var launched [][2]string
+	for _, row := range rows {
+		if pids := before[row[0]]; len(pids) > 0 {
+			if w := a.notBackWhy(pids, commit); w != "" {
+				why[row[0]] = "already running, not launched again: " + w
+			}
+			continue
+		}
+		cmd := execx.Cmd{Name: "gio", Args: []string{"launch", row[1]}}
+		if _, err := a.Restart.Run.Run(a.Restart.Ctx, cmd); err != nil {
+			why[row[0]] = err.Error()
+			continue
+		}
+		launched = append(launched, row)
+	}
+	return why, launched, nil
 }
 
 // waitBack waits up to ReopenBound for each launched team to have a running instance, on the
