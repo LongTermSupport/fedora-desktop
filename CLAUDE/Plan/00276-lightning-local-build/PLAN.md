@@ -1,6 +1,6 @@
 # Plan 00276: Lightning's fixed build, built and installed locally
 
-**Status**: In Progress (the 2 Dec run built and the morning's install is at the built commit, but the run failed because Lightning was open; Task 1.6 makes such a run pass, and the re-run is queued in meta-deploy)
+**Status**: In Progress (the build cycle of Phase 3 is built and queued in meta-deploy: it builds lightning-lts's lts, tags each install and keeps three; its first host run is next)
 **Created**: 2026-12-01
 **Owner**: dev
 **Priority**: Urgent
@@ -19,6 +19,11 @@ stays installed at system level. It is a port of a local-build installer written
 repository, with every install-specific detail removed and one defect fixed: that installer
 stopped at "flathub remote at user level" on a machine where flathub was configured only at
 system level (the usual Fedora setup, and what `play-matrix-clients.yml` makes).
+
+Since 3 Dec the source is the private repository `LongTermSupport/lightning-lts`, whose
+branch `lts` is upstream `main` plus our commits; the owner wants to update Lightning
+regularly, with a trail of tags and three builds kept to roll back to ("The build cycle",
+below).
 
 ## Decision: a plan-folder `deploy.bash`, not a play
 
@@ -57,37 +62,42 @@ its own tests.
 
 `deploy.bash`, all at user level, as the desktop user:
 
-1. Checks the tools (`flatpak`, `git`, `python3`, ...), refusing root.
-2. Adds the `flathub` remote to the user installation (`flatpak remote-add --user --if-not-exists`), enables it, and checks the user installation lists it.
-3. Installs `org.flatpak.Builder` from it into the user installation, and checks it is there.
-4. Makes a blobless clone of upstream under `untracked/lightning-local-build/` and refuses a
-   commit that is not on `main` or predates the fix.
-5. Takes the commit's own manifest and crate list, points the lightning module's git source at
-   the commit, and checks the rewrite twice (awk replaced one source; `--show-manifest` shows
-   exactly that source), then runs the commit's own crate-list check.
-6. Reads `agent_bus_lightning_build_memory_max` from host_vars (16G by default), places the
-   build's runtime drop-in with that `MemoryMax` (see "The build's memory limit" below), then
-   builds with `flatpak-builder --user --install-deps-from=flathub`, so the KDE SDK and its
-   extensions go into the user installation from the user remote. The drop-in is removed when
-   the build ends, and by a cleanup on every other way out of the run.
-7. Reads the commit of the installed `//lts-local` from its `files/manifest.json`. When it is
-   already the commit just built, the run passes with nothing installed and no data copy,
-   whether Lightning is open or not. Otherwise, when any Lightning runs, the run passes and
-   prints "built <commit>; installs on the next run with Lightning closed": no data copy, no
-   install, the plan stays in `meta-deploy.list`, and the next run with Lightning closed
-   installs from the cached build (see "Lightning open during a run" below). Otherwise it copies
-   `~/.var/app/org.lightning_matrix.Lightning` (without `cache/`) to
-   `~/lightning-data-backups/<stamp>-before-<commit>/`.
-8. Copies a system override of the app to a user override when there is none (system
-   overrides do not reach a user-installed app).
-9. Adds the local user remote `lightning-local` and installs `//lts-local` from it, then checks
-   the installed deploy's `files/manifest.json` names the commit.
+01. Checks the tools (`flatpak`, `git`, `python3`, ...), refusing root.
+02. Adds the `flathub` remote to the user installation (`flatpak remote-add --user --if-not-exists`), enables it, and checks the user installation lists it.
+03. Installs `org.flatpak.Builder` from it into the user installation, and checks it is there.
+04. Mirrors `lightning-lts` (all branches and tags) and upstream `main` under
+    `untracked/lightning-local-build/lightning-lts.git`, resolves the ref (`lts` by default,
+    `--ref` otherwise), and refuses it unless it contains the latest upstream `main` and the fix.
+05. Takes the commit's own manifest and crate list, points the lightning module's git source at
+    the commit in that mirror (`file://`), and checks the rewrite twice (awk replaced one source;
+    `--show-manifest` shows exactly that source), then runs the commit's own crate-list check.
+06. Reads `agent_bus_lightning_build_memory_max` from host_vars (32G by default), stops unless
+    `MemAvailable` covers it plus 4G, places the build's runtime drop-in with that `MemoryMax`
+    (see "The build's memory limit" below), then builds with `flatpak-builder --user --install-deps-from=flathub` and no `--repo`, so the KDE SDK and its extensions go into the
+    user installation from the user remote and the build is finished but exported nowhere. The
+    drop-in is removed when the build ends, and by a cleanup on every other way out of the run.
+07. Reads the commit of the installed `//lts-local` from its `files/manifest.json`. When it is
+    already the commit just built, the run passes with nothing installed and no data copy,
+    whether Lightning is open or not. Otherwise, when any Lightning runs, the run passes and
+    prints "built <commit>; installs on the next run with Lightning closed": no data copy, no
+    install, the plan stays in `meta-deploy.list`, and the next run with Lightning closed
+    installs from the cached build (see "Lightning open during a run" below). Otherwise it
+    exports the build to the local repository (`flatpak-builder --export-only --repo=`) and
+    copies `~/.var/app/org.lightning_matrix.Lightning` (without `cache/`) to
+    `~/lightning-data-backups/<stamp>-before-<commit>/`. With the commit already installed, it
+    tags it if no `installed/` tag points at it yet, and prunes.
+08. Copies a system override of the app to a user override when there is none (system
+    overrides do not reach a user-installed app).
+09. Adds the local user remote `lightning-local` and installs `//lts-local` from it, then checks
+    the installed deploy's `files/manifest.json` names the commit.
+10. Tags the commit and keeps the last three installs ("The build cycle", below).
 
 A bare `flatpak run org.lightning_matrix.Lightning`, which the team launchers use, then starts
 `lts-local`: flatpak puts the user installation first. The Flathub build stays reachable with
 `flatpak run --system org.lightning_matrix.Lightning//stable`. Both share the app data, so one
 is quit before the other starts.
 
+`rollback.bash`, run by hand, lists the kept builds and installs the one named.
 `remove.bash` uninstalls `//lts-local` and the `lightning-local` remote from the user
 installation. App data, the data copies, the user flathub remote, the builder, the SDK and the
 build cache stay.
@@ -155,7 +165,7 @@ systemd `9518b757`.
 
 - `deploy.bash` reads `agent_bus_lightning_build_memory_max` from host_vars with an ad-hoc
   `ansible.builtin.copy` of the templated value into the work dir (Ansible owns host_vars and
-  the vault; no output is parsed). Default 16G, the one default in `_lightning-local-build.inc.bash`;
+  the vault; no output is parsed). Default 32G (16G before Phase 3), the one default in `_lightning-local-build.inc.bash`;
   `infinity` lifts the limit. Any other value stops the run before anything is placed. Same form
   as the cap's `agent_bus_lightning_memory_max` (whole number and K, M or G), documented beside
   it in `localhost.yml.dist`.
@@ -194,6 +204,46 @@ although the installed `//lts-local` was already the commit it built.
   an install the owner did not see. Leaving it to the next run keeps the data copy before every
   install in one place, is idempotent, and costs one queued run.
 
+## The build cycle
+
+The owner (3 Dec): tag each build that builds and installs, keep three to revert to, build
+from our repository with the latest upstream, and give the build plenty of memory after
+checking it is free.
+
+- **Source.** `LongTermSupport/lightning-lts`, branch `lts` by default, any ref with `--ref`.
+  Its URL is this checkout's `origin` with the repository name swapped, so the fetch goes
+  through the same ssh host alias, and so the same GitHub account and key, as this checkout
+  (`llb_lts_url_from`); a different origin, or a fetch that fails, stops the run naming what is
+  missing. The run stops when the ref does not contain the latest upstream `main`: the
+  Lightning seat merges upstream in lightning-lts; nothing is merged on the host.
+- **Memory.** The build's limit defaults to 32G. Before the drop-in is placed, `MemAvailable`
+  from `/proc/meminfo` must cover the limit plus a 4G margin, or the run stops with both numbers
+  in kB and the host_vars name. `infinity` checks nothing against.
+- **One repository commit per install.** The build runs without `--repo`. Only when it is
+  about to be installed (Lightning closed, a different commit installed) does
+  `flatpak-builder --export-only --repo=untracked/lightning-local-build/repo` add it as one
+  commit on `lts-local`; a deferred run exports nothing. The install comes from that
+  repository through the `lightning-local` remote, as before.
+- **Tag only on success.** After the install verifies, the lightning commit gets the next
+  free `installed/<YYYYMMDD>-<n>` tag, signed (`git tag -s`, the user's own signing setup) and
+  pushed to lightning-lts. Its message names the upstream `main` included, the repository commit
+  and the host. A run that finds the commit already installed tags it if no `installed/` tag
+  points at it, so a tag that failed is made by the next run. (`installed/` because
+  `build/20261203-1` exists and was never verified, and agents cannot delete tags.)
+- **Keep three.** Then `flatpak build-update-repo --prune --prune-depth=2` keeps the head of
+  `lts-local` and its two parents, the last three installs. The ledger
+  `untracked/lightning-local-build/installed-builds.tsv` (date, lightning commit, repository
+  commit, tag) is cut to the commits still in the repository; more than three left fails the
+  run. The build installed before the cycle existed (`58b90b7e`, `running/20261203`) is added to
+  the ledger before it is replaced, so the first new install can be rolled back.
+- **Rollback.** `rollback.bash` lists the kept builds; `rollback.bash <tag or repository commit>` refuses while Lightning runs, copies the data aside, runs `flatpak update --user --commit=<repository commit>` and checks the installed commit. It is run by hand, never
+  queued: the choice is the owner's. A later deploy run installs the tip of `lts` again.
+- **Failure leaves the installed and kept builds alone.** A failed build exports nothing. A
+  failed install happens after its export, so its commit sits in the repository unused, tags
+  nothing and prunes nothing; the next successful prune counts it, so one cycle keeps two
+  tagged builds instead of three. Undoing the export would need the `ostree` CLI or editing the
+  repository's ref by hand, both rejected.
+
 ## Tasks
 
 ### Phase 1: Port
@@ -228,6 +278,28 @@ although the installed `//lts-local` was already the commit it built.
   it through the play's tag `agent-bus-lightning-look`, queued after the element play. The
   allow-list and its sources: `subagent-reports/261202-seed-look.md`. Tests written first.
 
+### Phase 3: The build cycle
+
+Tests written first and seen red (`test_build_cycle.py` and additions to the memory and checker
+tests: 23 failures before the change), against real git repositories on disk, an ssh signing key
+made for the test, and a flatpak stub that plays the repository by its object and ref files.
+
+- [x] ✅ **Task 3.1**: The source is a lightning-lts ref (`lts` by default, `--ref`), fetched
+  through this checkout's origin host; an unreadable repository, an unknown ref, or a ref
+  without the latest upstream `main` stops the run, naming why.
+- [x] ✅ **Task 3.2**: The build's limit defaults to 32G and the run stops unless `MemAvailable`
+  covers it plus 4G (both numbers and the variable in the message).
+- [x] ✅ **Task 3.3**: The build exports nothing; an install first exports one repository
+  commit; a deferred run exports, installs and tags nothing.
+- [x] ✅ **Task 3.4**: A signed `installed/<YYYYMMDD>-<n>` tag on the installed commit, pushed,
+  only after the install verifies; a commit already installed and untagged is tagged once.
+- [x] ✅ **Task 3.5**: The repository is pruned to the last three installs and the ledger cut
+  to match; the build installed before the cycle is kept.
+- [x] ✅ **Task 3.6**: `rollback.bash` lists the kept builds and installs the one named.
+- [x] ✅ **Task 3.7**: Docs (this plan, `localhost.yml.dist`) and the meta-deploy entry.
+- [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
+  kept builds; `rollback.bash` then lists them on the host.
+
 ### Phase 2: Host
 
 - [ ] ⬜ **Task 2.1**: The host run through `meta-deploy.bash`: the build installs and its
@@ -247,8 +319,9 @@ although the installed `//lts-local` was already the commit it built.
 ## Success Criteria
 
 - [ ] The meta-deploy run passes, and `flatpak info --user org.lightning_matrix.Lightning//lts-local`
-  shows the build of `58b90b7e`.
+  shows the build of the tip of `lts`, tagged `installed/<YYYYMMDD>-<n>` in lightning-lts.
 - [ ] Threads open without a freeze.
+- [ ] `rollback.bash` lists up to three kept builds and installs one.
 
 ## Tested here, and not
 
@@ -263,6 +336,14 @@ For the build's memory limit: `test_build_memory_limit.py` drives the real leg f
 stubs. Not tested here, only on the desktop: that systemd applies the runtime drop-in to the
 build's scope over the cap, the journal's OOM record for a user scope, the ad-hoc read of
 host_vars, and what a reload does to a Lightning already running.
+
+For the build cycle: `test_build_cycle.py` runs the real legs against real git and a flatpak
+stub. Not tested here, only on the desktop: fetching the private repository over the host's
+ssh alias; signing with the owner's key (a key that needs a passphrase not held by an agent
+would prompt, which meta-deploy must not do); `flatpak-builder --export-only` on the build dir
+a run without `--repo` left; flatpak-builder cloning the `file://` mirror inside its sandbox;
+the commit-object layout `objects/xx/<rest>.commit` the ledger checks; `--prune-depth=2` keeping
+exactly three commits; and `flatpak update --commit=` for the rollback.
 
 ## Delivery & Milestones
 

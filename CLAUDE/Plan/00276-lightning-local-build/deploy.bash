@@ -1,32 +1,42 @@
 #!/usr/bin/env bash
-# deploy.bash — build Lightning from upstream main (a pinned commit holding the
-# lightning-matrix/lightning#111 thread-freeze fix) as a Flatpak on this machine, and install it
-# into the USER installation as org.lightning_matrix.Lightning//lts-local, beside the Flathub
-# build, which stays installed. STATE-CHANGING, no root. What a run changes, all at user level:
+# deploy.bash — build Lightning from a ref of LongTermSupport/lightning-lts (by default the tip
+# of its branch lts: upstream main plus our commits, holding the lightning-matrix/lightning#111
+# thread-freeze fix) as a Flatpak on this machine, and install it into the USER installation as
+# org.lightning_matrix.Lightning//lts-local, beside the Flathub build, which stays installed.
+# STATE-CHANGING, no root. What a run changes, all at user level:
 #   - adds the flathub remote to the user installation if it has none (or enables it);
 #   - installs org.flatpak.Builder, and through it the KDE SDK and its extensions, from it;
-#   - clones upstream and builds into untracked/lightning-local-build/ in this checkout;
-#   - for the build only, raises the memory limit on Lightning's Flatpak scopes (the build runs
-#     under their name) with a runtime systemd drop-in, agent_bus_lightning_build_memory_max
-#     from host_vars (16G by default), and removes it however the run ends (issue #463);
-#   - only when lts-local is not already the commit built AND Lightning is closed: copies
-#     ~/.var/app/org.lightning_matrix.Lightning (without cache/) to
+#   - mirrors lightning-lts (over this checkout's own git/ssh setup for that account) and
+#     upstream main into untracked/lightning-local-build/; stops unless the ref contains the
+#     latest upstream main (nothing is merged here);
+#   - stops unless MemAvailable covers the build's limit plus a 4G margin; for the build only,
+#     raises the memory limit on Lightning's Flatpak scopes (the build runs under their name)
+#     with a runtime systemd drop-in, agent_bus_lightning_build_memory_max from host_vars (32G
+#     by default), and removes it however the run ends (issue #463);
+#   - only when lts-local is not already the commit built AND Lightning is closed: exports the
+#     build to the local Flatpak repository untracked/lightning-local-build/repo (one commit on
+#     lts-local), copies ~/.var/app/org.lightning_matrix.Lightning (without cache/) to
 #     ~/lightning-data-backups/<stamp>-before-<commit>/, copies a system override of the app to a
 #     user override if there is no user one, adds the local user remote lightning-local and
-#     installs the lts-local branch from it.
-# remove.bash beside it uninstalls the build and its remote; app data is never deleted.
+#     installs lts-local from it;
+#   - once installed: tags the lightning commit installed/<YYYYMMDD>-<n> (signed) in
+#     lightning-lts and pushes the tag, then prunes the repository to the last 3 installs.
+# rollback.bash beside it lists the kept builds and installs one; remove.bash uninstalls the
+# build and its remote; app data is never deleted.
 #
 # WHERE TO RUN: on the HOST, as the desktop user (never sudo), through meta-deploy.bash. It needs
-# flatpak, git and Python 3, network, several GB of disk under untracked/, and a long while for
-# the first build. A run never fails or prompts because Lightning is open: with the built commit
-# already installed it has nothing to do; otherwise it builds and prints "built <commit>; installs
-# on the next run with Lightning closed", and that next run installs from the cached build. A
-# Lightning STARTED during the build runs under the build's limit, not its cap, until it is quit.
+# flatpak, git and Python 3, network, read and tag-push access to lightning-lts, several GB of
+# disk under untracked/, and a long while for the first build. A run never fails or prompts
+# because Lightning is open: with the built commit already installed it has nothing to do;
+# otherwise it builds and prints "built <commit>; installs on the next run with Lightning
+# closed", and that next run installs from the cached build. A Lightning STARTED during the
+# build runs under the build's limit, not its cap, until it is quit.
 #
 # Usage: ./CLAUDE/Plan/00276-lightning-local-build/deploy.bash
-#            [--commit SHA | --latest] [--check] [-y|--yes] [-h|--help]
+#            [--ref REF] [--check] [-y|--yes] [-h|--help]
 # Idempotent: yes. A re-run reuses the cached build; with the commit installed it copies and
-# installs nothing. Each run that installs takes a new data copy first.
+# installs nothing (and tags it, if an earlier run could not). Each install takes a data copy
+# first.
 set -euo pipefail
 scriptDir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repoRoot="${scriptDir}"
@@ -43,10 +53,9 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
-PLAN_USAGE="usage: deploy.bash [--commit SHA | --latest] [--check] [-y|--yes] [-h|--help]
-  --commit SHA  build this full 40-character upstream main commit instead of the pinned one;
-                it must contain the #111 fix
-  --latest      build the current tip of upstream main
+PLAN_USAGE="usage: deploy.bash [--ref REF] [--check] [-y|--yes] [-h|--help]
+  --ref REF     build this branch, tag or commit of LongTermSupport/lightning-lts instead of
+                the tip of lts; it must contain the latest upstream main and the #111 fix
   --check       run the read-only probes and print the steps; changes nothing
   -y|--yes      accepted for meta-deploy; this script asks nothing"
 plan_mode deploy
@@ -56,22 +65,16 @@ plan_parse_common_flags "$@"
 # shellcheck source=_lightning-local-build.inc.bash
 source "${PLAN_SCRIPT_DIR}/_lightning-local-build.inc.bash"
 
-llbCommitGiven=0
 set -- ${PLAN_REMAINING_ARGS[@]+"${PLAN_REMAINING_ARGS[@]}"}
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
-        --commit)
-            if [[ "$#" -lt 2 ]] || [[ ! "$2" =~ ^[0-9a-f]{40}$ ]]; then
-                printf '[FATAL] --commit needs a full 40-character lower-case commit id\n%s\n' "${PLAN_USAGE}" >&2
+        --ref)
+            if [[ "$#" -lt 2 ]] || [[ ! "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
+                printf '[FATAL] --ref needs a branch, tag or commit name\n%s\n' "${PLAN_USAGE}" >&2
                 exit 2
             fi
-            llbSha="$2"
-            llbCommitGiven=1
+            llbRef="$2"
             shift 2
-            ;;
-        --latest)
-            llbLatest=1
-            shift
             ;;
         *)
             printf '[FATAL] unknown argument: %s\n%s\n' "$1" "${PLAN_USAGE}" >&2
@@ -79,10 +82,6 @@ while [[ "$#" -gt 0 ]]; do
             ;;
     esac
 done
-if [[ "${llbCommitGiven}" == "1" ]] && [[ "${llbLatest}" == "1" ]]; then
-    printf '[FATAL] --commit and --latest are exclusive\n%s\n' "${PLAN_USAGE}" >&2
-    exit 2
-fi
 
 plan_require_host "it builds and installs a Flatpak into the desktop user's own installation"
 plan_start_log auto
@@ -90,7 +89,7 @@ plan_start_log auto
 # --check runs the read-only probes as plain calls, never as deploy legs, and stops before any
 # change: no remote added, no install, no fetch, no build.
 if [[ "${PLAN_CHECK}" == "1" ]]; then
-    for llbProbe in llb_check_tools llb_report_flathub_user llb_report_builder llb_report_upstream_tip llb_report_installed; do
+    for llbProbe in llb_check_tools llb_report_flathub_user llb_report_builder llb_report_source llb_report_installed; do
         if ! "${llbProbe}"; then
             printf '[FAIL] %s failed under --check; nothing was changed\n' "${llbProbe}" >&2
             exit 1
@@ -99,24 +98,26 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
     llb_say "" "==> [--check] the steps a real run takes; none of them ran:" \
         "    1. add the ${llbFlathubName} remote to the user installation if missing, enable it, check it" \
         "    2. install ${llbBuilderId} from ${llbFlathubName} (user) if missing" \
-        "    3. blobless clone of upstream into ${llbSrcGit}; check the commit is on main and has the #111 fix" \
-        "    4. write the manifest of the commit with the lightning source set to it; check it and the crate list" \
-        "    5. read ${llbBuildMemoryVar} from host_vars (${llbBuildMemoryDefault} by default); place ${llbBuildDropIn}" \
-        "       with that MemoryMax; flatpak-builder --user: SDK and extensions from ${llbFlathubName} (user), build," \
-        "       export to ${llbRepoDir}; remove the drop-in (also on failure or a signal)" \
-        "    6. if ${llbBranch} is already that commit: stop, passing, with nothing installed or copied;" \
+        "    3. mirror ${llbLtsSlug} into ${llbSrcGit} and fetch upstream main; stop unless ${llbRef}" \
+        "       contains upstream main and the #111 fix" \
+        "    4. write the manifest of the commit with the lightning source set to the mirror; check it and the crate list" \
+        "    5. read ${llbBuildMemoryVar} from host_vars (${llbBuildMemoryDefault} by default); stop unless MemAvailable" \
+        "       covers it plus 4G; place ${llbBuildDropIn} with that MemoryMax;" \
+        "       flatpak-builder --user: SDK and extensions from ${llbFlathubName} (user), build; remove the drop-in" \
+        "    6. if ${llbBranch} is already that commit: tag it if untagged, prune, stop, passing;" \
         "       if Lightning runs: stop, passing: built, installs on the next run with Lightning closed;" \
-        "       otherwise copy ${llbDataDir} (without cache/) to ${llbBackupRoot}/" \
+        "       otherwise export to ${llbRepoDir}, copy ${llbDataDir} (without cache/) to ${llbBackupRoot}/" \
         "    7. copy the system override to a user override if there is no user one" \
-        "    8. add the local user remote ${llbRemote}; install ${llbAppId}//${llbBranch} (user); check its commit"
+        "    8. add the local user remote ${llbRemote}; install ${llbAppId}//${llbBranch} (user); check its commit" \
+        "    9. tag the commit installed/<YYYYMMDD>-<n> (signed) in ${llbLtsSlug}, push it; keep the last ${llbKeepBuilds} builds"
     plan_finish
 fi
 
 plan_deploy_leg "tools present" llb_check_tools
 plan_deploy_leg "${llbFlathubName} remote at user level" llb_ensure_flathub_user
 plan_deploy_leg "${llbBuilderId} installed (user)" llb_install_builder
-plan_deploy_leg "fetch upstream main" llb_fetch_upstream
-plan_deploy_leg "the commit is on main and has the #111 fix" llb_verify_commit
+plan_deploy_leg "fetch ${llbLtsSlug} and upstream main" llb_fetch_source
+plan_deploy_leg "${llbRef} contains upstream main and the #111 fix" llb_verify_commit
 plan_deploy_leg "write the build manifest" llb_write_manifest
 plan_deploy_leg "flatpak-builder reads the manifest as intended" llb_check_manifest
 plan_deploy_leg "the crate list matches Cargo.lock" llb_check_crates

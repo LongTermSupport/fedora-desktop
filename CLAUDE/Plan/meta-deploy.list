@@ -50,14 +50,17 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# Plan 00276, kept until a run is known to have installed: the 3 Dec run passed, but a pass is
-# also what a run that only built prints ("built <commit>; installs on the next run with
-# Lightning closed"), and that summary does not say which. It reuses the cached build and needs
-# no sudo; with 58b90b7e already installed it installs nothing. Otherwise it installs the fixed
-# Lightning build as org.lightning_matrix.Lightning//lts-local in YOUR user flatpak
-# installation, beside the Flathub build, after copying ~/.var/app/org.lightning_matrix.Lightning
-# (without cache/) to ~/lightning-data-backups/; close Lightning first for the install to happen.
-# Report its "==> LIGHTNING" line: INSTALLED, "is the installed", or "installs on the next run".
+# Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
+# LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
+# first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
+# MemAvailable is below the build's limit (32G by default) plus 4G. A rebuild of a new commit
+# takes a long while. With Lightning closed it then installs the build as
+# org.lightning_matrix.Lightning//lts-local in YOUR user flatpak installation, after copying
+# ~/.var/app/org.lightning_matrix.Lightning (without cache/) to ~/lightning-data-backups/; then
+# it tags the commit installed/<YYYYMMDD>-<n> in lightning-lts (signed with your git signing key,
+# and pushed) and keeps the last 3 installed builds for rollback.bash. With Lightning open it
+# only builds and passes ("installs on the next run with Lightning closed"). Report its
+# "==> LIGHTNING" line and any [FAIL] line.
 00276-lightning-local-build
 
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
@@ -70,26 +73,5 @@
 # and record the host's verdict, anonymised, in the plan's JOURNAL. Run it on every host that
 # ran v1; the entry leaves the list once each host has reported. The laptop's first run failed
 # on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
-# report), since fixed; a clean run there replaces it.
+# report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
-
-# Plan 00266, #471 and Q14 (ccy 3.124.613), the owner's "org/* or org/name* or org/name" and
-# "1": play-git-configure-and-tools.yml now asserts each git_trusted_remotes entry is a forge
-# (https://host/, ssh://[user@]host[:port]/ or [user@]host:) then org/*, org/name* (ssh only)
-# or org/name (an older entry ending in / is read as org/*, no edit needed), and fails naming
-# any other entry, or an https org/name* (list each https repository, or use org/*); it rewrites /etc/git-trusted-remotes with each account's user and
-# administered organisations as owner/*, and rebuilds git-prompt-fetch, which from then on
-# gives no checkout's https remote a login (the prompt keeps a private repository fresh only
-# over ssh; a failed https fetch says so). Expected: changed for the file and git-prompt-fetch.
-playbooks/imports/play-git-configure-and-tools.yml
-
-# Plan 00266 Task A.7 extended and #471 (ccy 3.124.613; no image input changed, the image is
-# F44's 2.84.580): changed-plays is expected to pick up play-claude-yolo.yml, which rebuilds the
-# launcher's front with the trusted-remote forms above, and cc-claude, ccy-teams and ccy-sessions so host
-# claude's approval also covers the hook programs, .claude/hooks|rules|agents|commands|skills/
-# and sub-folder CLAUDE.md files, and a refusal lists what changed; and, where speech-to-text is
-# installed, play-speech-to-text.yml, whose wsi-claude-process now starts claude through
-# cc-claude; and play-claude-code-consumer.yml where ccc is installed (gitx). Nothing prompts.
-# Afterwards each checkout's next host `cc` (a restore too) is refused once until
-# `ccy-teams approve claude-config <checkout>` is run at a terminal.
-changed-plays

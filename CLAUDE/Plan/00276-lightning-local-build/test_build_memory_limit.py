@@ -22,6 +22,7 @@ REPO = PLAN_DIR.parents[2]
 APP_ID = "org.lightning_matrix.Lightning"
 CAP_PLAY = REPO / "playbooks/imports/optional/common/play-agent-bus-element.yml"
 OOM_MESSAGE_ID = "fe6faa94e7774663a0da52717891d8ef"
+GIB_IN_KIB = 1024 * 1024
 
 STUBS = {
     # The builder records whether the build's drop-in is in place while it "builds".
@@ -31,6 +32,7 @@ if [[ " $* " == *" org.flatpak.Builder "* ]]; then
     dropin="${XDG_RUNTIME_DIR}/systemd/user/app-flatpak-org.lightning_matrix.Lightning-.scope.d"
     found="$(cat "${dropin}"/*.conf 2>/dev/null | tr '\n' ' ' || true)"
     printf 'build dropin=[%s]\n' "${found}" >>"${STUB_EVENTS}"
+    printf 'builder %s\n' "$*" >>"${STUB_EVENTS}"
     printf 'Building module lightning\n'
     if [[ -n "${STUB_KILL_MAIN:-}" ]]; then
         kill -TERM "${STUB_MAIN_PID}"
@@ -65,6 +67,7 @@ source "${PLAN_SCRIPT_DIR}/_lightning-local-build.inc.bash"
 plan_start_log "${RUN_LOG}"
 export STUB_MAIN_PID=$$
 llbManifestDir="${FAKE_REPO}/manifest"
+llbMeminfo="${STUB_MEMINFO}"
 mkdir -p "${llbManifestDir}"
 llb_build_legs
 llb_say "AFTER THE BUILD LEGS"
@@ -104,6 +107,14 @@ class BuildMemoryLimitTest(unittest.TestCase):
         self.harness = self.tmp / "harness.bash"
         self.harness.write_text(HARNESS)
         self.dropin_dir = self.runtime / f"systemd/user/app-flatpak-{APP_ID}-.scope.d"
+        self.meminfo = self.tmp / "meminfo"
+        self.free_kib(66 * GIB_IN_KIB)
+
+    def free_kib(self, kib: int) -> None:
+        self.meminfo.write_text(
+            f"MemTotal:       {96 * GIB_IN_KIB} kB\nMemFree:        1024 kB\n"
+            f"MemAvailable:   {kib} kB\nBuffers:        0 kB\n"
+        )
 
     def tearDown(self) -> None:
         self._dir.cleanup()
@@ -116,7 +127,8 @@ class BuildMemoryLimitTest(unittest.TestCase):
             "FAKE_REPO": str(self.repo),
             "RUN_LOG": str(self.tmp / "run/run.log"),
             "STUB_EVENTS": str(self.events),
-            "STUB_BUILD_MEM": "16G",
+            "STUB_BUILD_MEM": "32G",
+            "STUB_MEMINFO": str(self.meminfo),
             **stub_env,
         }
         return subprocess.run(
@@ -166,7 +178,7 @@ class BuildMemoryLimitTest(unittest.TestCase):
     ) -> None:
         res = self.run_legs()
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assert_placed_then_removed("16G")
+        self.assert_placed_then_removed("32G")
         self.assertIn("AFTER THE BUILD LEGS", res.stdout)
 
     def test_the_limit_comes_from_host_vars(self) -> None:
@@ -176,7 +188,7 @@ class BuildMemoryLimitTest(unittest.TestCase):
         adhoc = [line for line in self.event_lines() if line.startswith("ansible ")]
         self.assertEqual(len(adhoc), 1)
         self.assertIn("agent_bus_lightning_build_memory_max", adhoc[0])
-        self.assertIn('default("16G")', adhoc[0])
+        self.assertIn('default("32G")', adhoc[0])
 
     def test_a_failed_build_removes_the_drop_in_and_stops_the_run(self) -> None:
         res = self.run_legs(
@@ -184,7 +196,7 @@ class BuildMemoryLimitTest(unittest.TestCase):
         )
         self.assertNotEqual(res.returncode, 0)
         self.assertNotIn("AFTER THE BUILD LEGS", res.stdout)
-        self.assert_placed_then_removed("16G")
+        self.assert_placed_then_removed("32G")
         self.assertIn("flatpak-builder exited 1", res.stdout)
         self.assertNotIn("killed for memory", res.stdout)
 
@@ -195,7 +207,7 @@ class BuildMemoryLimitTest(unittest.TestCase):
         )
         res = self.run_legs(STUB_BUILD_RC="1", STUB_JOURNAL=journal)
         self.assertNotEqual(res.returncode, 0)
-        self.assert_placed_then_removed("16G")
+        self.assert_placed_then_removed("32G")
         self.assertIn("killed for memory", res.stdout)
         self.assertIn("agent_bus_lightning_build_memory_max", res.stdout)
         self.assertIn("agent_bus_lightning_memory_max", res.stdout)
@@ -219,7 +231,7 @@ class BuildMemoryLimitTest(unittest.TestCase):
         self.assertNotIn("AFTER THE BUILD LEGS", res.stdout)
         lines = self.event_lines()
         self.assertIn(
-            "MemoryMax=16G",
+            "MemoryMax=32G",
             next(line for line in lines if line.startswith("build dropin=")),
         )
         self.assertEqual(lines.count("systemctl --user daemon-reload"), 2, lines)
@@ -241,6 +253,51 @@ class BuildMemoryLimitTest(unittest.TestCase):
         res = self.run_legs(STUB_BUILD_MEM="infinity")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assert_placed_then_removed("infinity")
+
+    def test_the_default_limit_is_32g(self) -> None:
+        inc = (PLAN_DIR / "_lightning-local-build.inc.bash").read_text()
+        self.assertIn('llbBuildMemoryDefault="32G"', inc)
+
+    def test_the_build_exports_nothing(self) -> None:
+        res = self.run_legs()
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        builds = [line for line in self.event_lines() if line.startswith("builder ")]
+        self.assertEqual(len(builds), 1)
+        self.assertNotIn("--repo", builds[0])
+
+    def test_too_little_free_memory_stops_before_anything_is_placed(self) -> None:
+        self.free_kib(36 * GIB_IN_KIB - 1)
+        res = self.run_legs(STUB_BUILD_MEM="32G")
+        self.assertNotEqual(res.returncode, 0)
+        out = res.stdout + res.stderr
+        self.assertIn("agent_bus_lightning_build_memory_max", out)
+        self.assertIn(f"MemAvailable {36 * GIB_IN_KIB - 1} kB", out)
+        self.assertIn(f"MemoryMax=32G ({32 * GIB_IN_KIB} kB)", out)
+        self.assertNotIn("AFTER THE BUILD LEGS", res.stdout)
+        lines = self.event_lines()
+        self.assertFalse([line for line in lines if line.startswith("build")], lines)
+        self.assertNotIn("systemctl --user daemon-reload", lines)
+
+    def test_the_limit_plus_the_4g_margin_free_is_enough(self) -> None:
+        self.free_kib(36 * GIB_IN_KIB)
+        res = self.run_legs(STUB_BUILD_MEM="32G")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assert_placed_then_removed("32G")
+
+    def test_megabytes_are_compared_in_kib(self) -> None:
+        self.free_kib(4 * GIB_IN_KIB + 2048 * 1024 - 1)
+        res = self.run_legs(STUB_BUILD_MEM="2048M")
+        self.assertNotEqual(res.returncode, 0)
+        self.free_kib(4 * GIB_IN_KIB + 2048 * 1024)
+        res = self.run_legs(STUB_BUILD_MEM="2048M")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_no_mem_available_line_stops_the_run(self) -> None:
+        self.meminfo.write_text("MemTotal: 1 kB\n")
+        res = self.run_legs()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("MemAvailable", res.stdout + res.stderr)
+        self.assertNotIn("systemctl --user daemon-reload", self.event_lines())
 
 
 if __name__ == "__main__":
