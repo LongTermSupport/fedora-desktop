@@ -24,6 +24,34 @@ func TestAdmitRelaxedNeverRefuses(t *testing.T) {
 	}
 }
 
+// Admitted is the re-check before each `up -d` (V4): it passes the approved content at every
+// level, and below max the content Admit last admitted, never other content, and never at max.
+func TestAdmittedPassesOnlyWhatAdmitLetIn(t *testing.T) {
+	s, dir := store(t), checkout(t)
+	if err := s.Admitted(LevelRelaxed, dir, KindCompose, digestA); err == nil {
+		t.Fatal("content nothing admitted passed")
+	}
+	if err := s.Record(dir, KindCompose, digestA, nil, testAt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Admit(LevelRelaxed, dir, KindCompose, digestB, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, level := range levels {
+		if err := s.Admitted(level, dir, KindCompose, digestA); err != nil {
+			t.Errorf("%s, the approved content: %v", level, err)
+		}
+	}
+	for level, pass := range map[Level]bool{LevelRelaxed: true, LevelBalanced: true, LevelMax: false} {
+		if err := s.Admitted(level, dir, KindCompose, digestB); (err == nil) != pass {
+			t.Errorf("%s, the content admitted: %v", level, err)
+		}
+	}
+	if err := s.Admitted(LevelRelaxed, dir, KindCompose, digestC); err == nil {
+		t.Error("content changed after the admission passed")
+	}
+}
+
 // A2: the approved content is admitted at every level and nothing is told.
 func TestAdmitApprovedContent(t *testing.T) {
 	s, dir := store(t), checkout(t)

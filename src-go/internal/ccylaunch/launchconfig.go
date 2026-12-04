@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/stdinread"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
@@ -21,12 +22,16 @@ import (
 //     source, no eval); no file is exit 0 and nothing. The file is read strictly
 //     (checkoutpin.ParseLastLaunch): a file that cannot be read or is malformed is exit 1, one
 //     stderr line naming the path and the cause, nothing on stdout, and the file is never
-//     changed. unattended (a restore, a restart, a headless launch, no terminal) takes only
-//     content whose digest is the one recorded: the launcher's own last write, or a person's
-//     approval (ccy-teams approve last-launch); anything else is exit 1 naming the file and that
-//     verb, since a container session can write it and its keys choose the SSH keys forwarded
-//     and the network joined. attended hands the recorded content back unasked. Other content
-//     is shown at a terminal (stdin and stderr), every value through checkoutpin.Shown, and
+//     changed. Content whose digest is the one recorded (the launcher's own last write, or an
+//     approval: ccy-teams approve last-launch) is handed back unasked. Other content is judged
+//     at the pin level (checkoutpin.LevelEnv, issue #524) by checkoutpin.Store.Admit, which
+//     only this read calls: content the level admits is handed back, and when Admit says to
+//     tell, a warning goes to stderr and the note to the checkout's coordinators through
+//     `ccy-teams internal checkout-pin tell CHECKOUT TEXT` (a failed tell is one stderr line,
+//     never a refusal). Content the level refuses is told the same way; then unattended (a
+//     restore, a restart, a headless launch, no terminal) is exit 1 naming the file and the
+//     approve verb, since a container session can write it and its keys choose the SSH keys
+//     forwarded and the network joined; attended shows it at a terminal (stdin and stderr), every value through checkoutpin.Shown, and
 //     asked about with a default of no (Plan 00266 review finding 8): a typed yes hands it back
 //     and records its digest as a person's approval; Enter or no hands nothing back (exit 0, so
 //     the launcher asks each choice) and records nothing; with no terminal it is refused as an
@@ -61,19 +66,73 @@ func (f Front) launchConfig(ctx context.Context) term.ExitCode {
 	if err != nil {
 		return f.fail("ccy: cannot read the saved launch configuration " + err.Error())
 	}
-	settings, verified := saved.settings, saved.refused
 	if saved.content == nil {
 		return term.ExitOK
 	}
-	if verified != nil {
-		if f.Args[2] == "unattended" || !f.atTerminal() {
-			return f.fail("ccy: " + verified.Error())
-		}
-		approved, code := f.approveChoices(ctx, saved)
-		if !approved {
+	if saved.refused != nil {
+		if code, ok := f.admitChoices(ctx, saved); !ok {
 			return code
 		}
 	}
+	return f.handBack(saved.settings)
+}
+
+// admitChoices is the pin level's judgement of saved choices other than the approved ones
+// (issue #524, checkoutpin.Store.Admit, which only this read calls: it records the content
+// admitted). A refusal is told to the team's coordinator, then refused as before, or asked
+// about at a terminal when the launch is attended; content admitted with a note is warned of
+// on stderr and told. ok is whether the choices are handed back, with code to exit with when not.
+func (f Front) admitChoices(ctx context.Context, s saved) (code term.ExitCode, ok bool) {
+	level, err := checkoutpin.LevelFrom(f.getenv)
+	if err != nil {
+		return f.fail("ccy: " + checkoutpin.LastLaunchPath(s.checkout) + " is not read: " + err.Error()), false
+	}
+	store, err := checkoutpin.Locate(f.getenv)
+	var a checkoutpin.Admission
+	if err == nil {
+		a, err = store.Admit(level, s.checkout, checkoutpin.KindLastLaunch, s.digest, checkoutpin.LastLaunchReach(s.settings))
+	}
+	if err != nil {
+		return f.fail("ccy: cannot judge " + checkoutpin.LastLaunchPath(s.checkout) + ": " + err.Error()), false
+	}
+	if a.Refused == nil {
+		if a.Told == "" {
+			return term.ExitOK, true
+		}
+		var p term.Printer
+		p.Print(f.Stderr, "ccy: ⚠  "+a.Told+"\n")
+		if err := p.Err(); err != nil {
+			return term.ExitFailure, false
+		}
+		f.tell(ctx, s.checkout, a.Told)
+		return term.ExitOK, true
+	}
+	f.tell(ctx, s.checkout, "ccy did not take the Quick Launch choices in "+s.checkout+": "+a.Refused.Error())
+	if f.Args[2] == "unattended" || !f.atTerminal() {
+		return f.fail("ccy: " + a.Refused.Error()), false
+	}
+	s.refused = a.Refused
+	approved, code := f.approveChoices(ctx, s)
+	return code, approved
+}
+
+// tell sends text to the checkout's coordinators through ccy-teams; its account of what it did
+// goes to stderr (stdout is the launcher's capture), and a failure is one stderr line, never a
+// refusal of the launch.
+func (f Front) tell(ctx context.Context, checkout, text string) {
+	_, err := f.Runner.Run(ctx, execx.Cmd{
+		Name: "ccy-teams", Args: []string{"internal", "checkout-pin", "tell", checkout, text},
+		Stdout: f.Stderr, Stderr: f.Stderr,
+	})
+	if err != nil {
+		// A stderr that cannot be written has nowhere else to say so; the launch goes on.
+		var p term.Printer
+		p.Print(f.Stderr, "ccy: could not tell the team's coordinator about "+checkoutpin.LastLaunchPath(checkout)+": "+err.Error()+"\n")
+	}
+}
+
+// handBack prints settings one KEY<TAB>value line each, for the bash to read.
+func (f Front) handBack(settings []checkoutpin.Setting) term.ExitCode {
 	var out strings.Builder
 	for _, s := range settings {
 		out.WriteString(s.Key + "\t" + s.Value + "\n")

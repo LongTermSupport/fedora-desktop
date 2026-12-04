@@ -78,6 +78,26 @@ func (s Store) Admit(level Level, checkout string, kind Kind, digest string, rea
 	return a, nil
 }
 
+// Admitted is the re-check of content Admit has judged already (V4, before each `up -d`): the
+// approved content passes at every level, and below max so does the content Admit last
+// admitted (<record>.seen); anything else is Verify's refusal, so a change made after the
+// judgement is refused. It writes and tells nothing.
+func (s Store) Admitted(level Level, checkout string, kind Kind, digest string) error {
+	err := s.Verify(checkout, kind, digest)
+	var refusal *RefusalError
+	if !errors.As(err, &refusal) || level == LevelMax {
+		return err
+	}
+	seen, found, seenErr := s.seen(checkout, kind)
+	switch {
+	case seenErr != nil:
+		return seenErr
+	case found && seen == digest:
+		return nil
+	}
+	return err
+}
+
 // refusal is the refusal of content other than the approved (or with no approval at all).
 func (s Store) refusal(checkout string, kind Kind, found bool, at string) *RefusalError {
 	switch {

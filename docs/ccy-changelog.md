@@ -17,6 +17,18 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.642 — container 2.84.613
+
+- The saved Quick Launch choices are read at the pin level too (issue #524): at `relaxed` a
+  restore or headless launch starts with changed choices, warning on stderr and telling the
+  team's coordinator once per content; at `balanced` only choices reaching past the approved
+  ones (a new SSH key, network, team seat or role) are refused; `max` refuses as before. Each
+  refusal is told to the coordinator too, and an attended launch still asks. A failed tell is
+  one stderr line and never blocks the launch.
+- A compose file changed since its approval now starts at `relaxed` and `balanced` when the
+  level admits it: the check before each `up -d` passed only the approved content, so it
+  refused what the first check had admitted.
+
 ## 3.124.641 — container 2.84.613
 
 - A memory cap out of bounds never blocks a launch (issue #524): the agents slice's `MemoryMax`
