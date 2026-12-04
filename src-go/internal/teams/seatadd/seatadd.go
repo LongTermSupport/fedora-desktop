@@ -48,6 +48,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/staterefusal"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
@@ -161,18 +162,17 @@ func (s SudoIssuer) root(ctx context.Context, of seatsOf, why string, o op, argv
 // failed is the error of a teamchat-admin run o that failed for cause, its stdout cleared. A
 // stdout holding a bundle was issued (an issue whose status refresh failed after it), so it is
 // S28's issued-but-not-placed, never "nothing was issued"; else a state refusal is read from its
-// error object (Refused).
+// error object (staterefusal.Refused).
 func failed(of seatsOf, stdout []byte, o op, cause string) error {
 	issued := bytes.Contains(stdout, []byte(`"bundle"`))
-	refusal := RefusalOf(stdout)
+	refusal := staterefusal.Of(stdout)
 	clear(stdout)
 	if issued {
 		return notPlaced(of.team, of.kind, errors.New(cause))
 	}
 	err := errors.New(string(o) + ": " + cause)
 	if refusal != nil {
-		refusal.err = err
-		return refusal
+		return refusal.Wrap(err)
 	}
 	return err
 }
@@ -190,55 +190,6 @@ func notPlaced(team paths.TeamID, kind string, cause error) error {
 
 // kindHost is a host cc seat's handle type.
 const kindHost = "host"
-
-// Refused is member add's refusal by the roster state of the handle it was asked for, read from
-// the error object of teamchat-admin's document (class state, SPEC-seat-add S24), never from its
-// words; State is "" for a handle that is no member. Its message is the failure's.
-type Refused struct {
-	Handle, State string
-	err           error
-}
-
-func (r *Refused) Error() string { return r.err.Error() }
-func (r *Refused) Unwrap() error { return r.err }
-
-// RefusalOf is the state refusal teamchat-admin's failed document names, nil for any other
-// document or none. The document holds no credential on a failure; it is read only for its error
-// object.
-func RefusalOf(stdout []byte) *Refused {
-	e, found := errorObject(stdout)
-	if !found {
-		return nil
-	}
-	class, okClass := e.Get("class")
-	handle, okHandle := e.Get("handle")
-	state, okState := e.Get("state")
-	if !okClass || !okHandle || !okState || class.Kind() != proto.KindString || class.Str() != stateClass ||
-		handle.Kind() != proto.KindString || state.Kind() != proto.KindString {
-		return nil
-	}
-	return &Refused{Handle: handle.Str(), State: state.Str()}
-}
-
-// errorObject is the error object of a document on stdout; false when stdout is no JSON object or
-// the object has none (a document that does not parse is no refusal, so the failure is reported
-// as it is). A document holding a bundle (an issue whose status refresh failed after it) is never
-// parsed, so its credential is copied into no string that clear cannot reach.
-func errorObject(stdout []byte) (proto.Value, bool) {
-	if bytes.Contains(stdout, []byte(`"bundle"`)) {
-		return proto.Value{}, false
-	}
-	doc, err := proto.Parse(bytes.TrimRight(stdout, "\n"))
-	if err != nil || doc.Kind() != proto.KindObject {
-		return proto.Value{}, false
-	}
-	e, found := doc.Get("error")
-	return e, found && e.Kind() == proto.KindObject
-}
-
-// stateClass is teamchat-admin's error class of a refusal by the handle's state (admin.ClassState;
-// the contract test in package admin reads a real refusal with RefusalOf).
-const stateClass = "state"
 
 // Adder adds a seat over its seams.
 type Adder struct {

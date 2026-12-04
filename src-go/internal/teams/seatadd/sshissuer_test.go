@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/staterefusal"
 )
 
 const route = "serve-host"
@@ -210,7 +211,7 @@ func TestSSHIssuerReadsTheStateRefusal(t *testing.T) {
 		return a.res, nil
 	}
 	_, err := w.issue(t)
-	refused, ok := errors.AsType[*Refused](err)
+	refused, ok := errors.AsType[*staterefusal.Refused](err)
 	if !ok || refused.State != "enrolled" {
 		t.Fatalf("err = %v", err)
 	}

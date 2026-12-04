@@ -124,6 +124,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   no longer imports ccy for it (one row gone). The seat choice is `internal/teamchat/seatchoice`
   (the rows, the order and the kinds), and `WaysOn`, the one part that names tmux's attach line,
   is ccy's `internal/teams/seatways`, so the guest no longer imports ccy for it (one row gone).
+  The reader of `member add`'s state refusal is `internal/teamchat/staterefusal` (it imports only
+  `proto`), which ccy's `seatadd` reads through and `teamchat/admin`'s contract test pins, so that
+  test no longer imports ccy (one row gone).
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.
