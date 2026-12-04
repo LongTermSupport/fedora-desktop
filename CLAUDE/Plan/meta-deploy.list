@@ -50,14 +50,17 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# Plan 00276, kept until a run is known to have installed: the 3 Dec run passed, but a pass is
-# also what a run that only built prints ("built <commit>; installs on the next run with
-# Lightning closed"), and that summary does not say which. It reuses the cached build and needs
-# no sudo; with 58b90b7e already installed it installs nothing. Otherwise it installs the fixed
-# Lightning build as org.lightning_matrix.Lightning//lts-local in YOUR user flatpak
-# installation, beside the Flathub build, after copying ~/.var/app/org.lightning_matrix.Lightning
-# (without cache/) to ~/lightning-data-backups/; close Lightning first for the install to happen.
-# Report its "==> LIGHTNING" line: INSTALLED, "is the installed", or "installs on the next run".
+# Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
+# LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
+# first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
+# MemAvailable is below the build's limit (32G by default) plus 4G. A rebuild of a new commit
+# takes a long while. With Lightning closed it then installs the build as
+# org.lightning_matrix.Lightning//lts-local in YOUR user flatpak installation, after copying
+# ~/.var/app/org.lightning_matrix.Lightning (without cache/) to ~/lightning-data-backups/; then
+# it tags the commit installed/<YYYYMMDD>-<n> in lightning-lts (signed with your git signing key,
+# and pushed) and keeps the last 3 installed builds for rollback.bash. With Lightning open it
+# only builds and passes ("installs on the next run with Lightning closed"). Report its
+# "==> LIGHTNING" line and any [FAIL] line.
 00276-lightning-local-build
 
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
