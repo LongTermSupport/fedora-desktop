@@ -126,7 +126,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   is ccy's `internal/teams/seatways`, so the guest no longer imports ccy for it (one row gone).
   The reader of `member add`'s state refusal is `internal/teamchat/staterefusal` (it imports only
   `proto`), which ccy's `seatadd` reads through and `teamchat/admin`'s contract test pins, so that
-  test no longer imports ccy (one row gone).
+  test no longer imports ccy (one row gone). `hostvars` is a generic `host_vars` editor that
+  imports only `fsx`, so its group is kit rather than stays: ccy's `teams/declwrite` and the
+  desktop's `setuprclone` and `vaultlist` all use it from there (the last non-v1 import row gone).
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.

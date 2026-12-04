@@ -626,7 +626,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/helpcheck", group: groupStays},
 	{unit: "internal/histclean", group: groupStays},
 	{unit: "internal/hostcheckout", group: groupCcy},
-	{unit: "internal/hostvars", group: groupStays},
+	{unit: "internal/hostvars", group: groupKit},
 	{unit: "internal/keyrelay", group: groupCcy},
 	{unit: "internal/leakcheck", group: groupKit},
 	{unit: "internal/lightning", group: groupCcy},
@@ -688,9 +688,7 @@ var repoGroups = []repoUnit{
 
 // The tasks of Plan 00270 that cut the known edges below.
 const (
-	taskTeamchatOnCcy = "Plan 00270 Task 1.2: teamchat reads ccy-teams' seat choice, seat add and transcript code; the shared part moves down"
-	taskDeclWrite     = "Plan 00270 Task 1.2: ccy-teams' declaration writer edits host_vars through the desktop's hostvars"
-	taskV1            = "Plan 00270 Task 1.5: ccy-teams' and lightning's v1 reads are cut"
+	taskV1 = "Plan 00270 Task 1.5: ccy-teams' and lightning's v1 reads are cut"
 )
 
 // repoBoundaryEdges is project_repo_boundary's ratchet: the imports against the repository order
@@ -708,7 +706,6 @@ var repoBoundaryEdges = []repoEdge{
 	{from: "internal/teams/chooser", to: "internal/declare", task: taskV1},
 	{from: "internal/teams/coordinator", to: "internal/agentbus", task: taskV1},
 	{from: "internal/teams/create", to: "internal/declare", task: taskV1},
-	{from: "internal/teams/declwrite", to: "internal/hostvars", task: taskDeclWrite},
 	{from: "internal/teams/find", to: "internal/declare", task: taskV1},
 	{from: "internal/teams/flow", to: "internal/agentbus", task: taskV1},
 	{from: "internal/teams/host", to: "internal/agentbus", task: taskV1},
