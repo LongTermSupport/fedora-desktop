@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.648 — container 2.84.648
+
+- Plan 00270 (the repository split): teamchat's clock package moves to `src-go/internal/clock`,
+  a shared leaf, so the shared leaves no longer import teamchat. The image's builder stage
+  builds from the new path (`image-source-paths`). No behaviour change; the rebuild only takes
+  the moved source.
+
 ## 3.124.632 — container 2.84.613
 
 - The owner's directive: no approval may block a session start. The custom Dockerfile pin and
@@ -42,6 +49,7 @@ Two version numbers move independently — see
   post in its thread is unanswered, and that an answer posted outside the thread is answered with
   `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
   `sent` records.
+
 ## 3.124.630 — container 2.84.592
 
 - F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's

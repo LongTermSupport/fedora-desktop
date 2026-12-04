@@ -440,10 +440,10 @@ type clockAllowance = allowance
 // No test reads the wall clock: a real sleep is shown by a timer that fires first.
 var clockAllowances = []clockAllowance{}
 
-// teamchatClockPkg is teamchat's clock, the one home of teamchat's real timers: every other
-// teamchat package's real Sleep, AfterFunc and Hold is its System's (the repository owner's
-// decision on pull request 124).
-const teamchatClockPkg = "internal/teamchat/clock"
+// teamchatClockPkg is the clock (kit, Plan 00270), the one home of teamchat's real timers: every
+// other teamchat package's real Sleep, AfterFunc and Hold is its System's (the repository
+// owner's decision on pull request 124).
+const teamchatClockPkg = "internal/clock"
 
 // connReadAllowances are the functions project_test_conn_read does not judge, each with its
 // reason; the owner decided each row (fedora-desktop#307, Q26: this one row and no other).
@@ -602,6 +602,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/ccylaunch", group: groupCcy},
 	{unit: "internal/ccylimits", group: groupCcy},
 	{unit: "internal/ccystart", group: groupCcy},
+	{unit: "internal/clock", group: groupKit},
 	{unit: "internal/chatclientinfo", group: groupStays},
 	{unit: "internal/checkoutgate", group: groupStays},
 	{unit: "internal/checkoutpin", group: groupCcy},
@@ -687,7 +688,6 @@ var repoGroups = []repoUnit{
 
 // The tasks of Plan 00270 that cut the known edges below.
 const (
-	taskClock         = "Plan 00270 Task 1.2: the clock moves to kit"
 	taskKitTestHelper = "Plan 00270 Task 1.2: procend's test re-runs a process through teamchat's reexec; the re-exec helper moves to kit"
 	taskTeamchatOnCcy = "Plan 00270 Task 1.2: teamchat reads ccy-teams' seat choice, seat add and transcript code; the shared part moves down"
 	taskDeclWrite     = "Plan 00270 Task 1.2: ccy-teams' declaration writer edits host_vars through the desktop's hostvars"
@@ -698,11 +698,9 @@ const (
 // found when the rule was written, each until the task named cuts it. A row is removed with its
 // edge (the rule's test fails a row whose edge is gone) and never added.
 var repoBoundaryEdges = []repoEdge{
-	{from: "internal/leakcheck", to: "internal/teamchat/clock", task: taskClock},
 	{from: "internal/lightning", to: "internal/bus/pycompat", task: taskV1},
 	{from: "internal/lightning", to: "internal/bus/seat", task: taskV1},
 	{from: "internal/procend", to: "internal/teamchat/reexec", task: taskKitTestHelper},
-	{from: "internal/stdinread", to: "internal/teamchat/clock", task: taskClock},
 	{from: "internal/teamchat/admin", to: "internal/teams/seatadd", task: taskTeamchatOnCcy},
 	{from: "internal/teamchat/member/guest", to: "internal/teams/seatchoice", task: taskTeamchatOnCcy},
 	{from: "internal/teamchat/member/guest", to: "internal/transcript", task: taskTeamchatOnCcy},
@@ -742,7 +740,6 @@ var repoBoundaryEdges = []repoEdge{
 	{from: "internal/teams/teamtest", to: "internal/agentbus", task: taskV1},
 	{from: "internal/teams/teamtest", to: "internal/declare", task: taskV1},
 	{from: "internal/teams/winddown", to: "internal/agentbus", task: taskV1},
-	{from: "internal/ui", to: "internal/teamchat/clock", task: taskClock},
 }
 
 // methodRead is io.Reader's one method, which several rules look for by name.

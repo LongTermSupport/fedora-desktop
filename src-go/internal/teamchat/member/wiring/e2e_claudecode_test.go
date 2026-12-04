@@ -14,8 +14,8 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/fakeinbox"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/faketranscript"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/hook"

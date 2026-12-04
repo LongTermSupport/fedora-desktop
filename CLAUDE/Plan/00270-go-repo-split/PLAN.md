@@ -108,7 +108,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   edges" that are not imports), one commit per edge with its tests, each removing its rows. The clock moves to kit. `systemd` and `sudo` are split.
   ccy-teams gets the provisioner hook in place of `main.RootDir`. `matrixclients`,
   `compactfloor` and `hostcheckout` take their values from config. Checkout-reading tests
-  move to `testdata/`. Done when the ratchet is empty.
+  move to `testdata/`. Done when the ratchet is empty. Cut: the clock is `internal/clock` (kit),
+  so `stdinread`, `leakcheck` and `ui` no longer import teamchat (three rows gone).
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.

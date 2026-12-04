@@ -51,7 +51,7 @@ one is a task in PLAN.md Phase 1.
 
 `proto`, `paths`, `seat`, `status`, `state`, `matrix`, `declare`, `declare/hostvars`, `sweep`,
 `duty`, `member/state`, `member/cli`, `member/client`, `member/placeissued`, `host/lxc/lxcstate`,
-`host/lxc/guestfacts`, and `clock` (which moves to kit). Everything else under `teamchat`
+`host/lxc/guestfacts`. (`clock` is kit's `internal/clock` now, Task 1.2.) Everything else under `teamchat`
 stays `internal/`.
 
 ## src-go (module `github.com/LongTermSupport/fedora-desktop/src-go`)

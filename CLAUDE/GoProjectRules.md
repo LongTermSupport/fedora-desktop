@@ -806,7 +806,8 @@ process or real I/O that no test shortens so that it races a step (their tests f
 and report the timeout, leave the production constant, or shorten it only where its passing is
 the outcome asserted).
 
-**teamchat's real timers have one home** (Plan 00209 Task 8.1): `internal/teamchat/clock`,
+**teamchat's real timers have one home** (Plan 00209 Task 8.1): `internal/clock` (a kit
+package since Plan 00270 Task 1.2),
 whose `System` is the real side of the `clock.Clock` seam that teamchat's tests replace whole
 with `clock.Fake`. Any other teamchat package hands its real wait to `clock.System()` (as
 `lock`, `teamlock`, `admin/wire`, `matrix` and `fakehs` do). `system.Sleep`,
