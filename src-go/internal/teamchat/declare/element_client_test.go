@@ -95,3 +95,73 @@ func TestElementEntryRefusesBadClientKeys(t *testing.T) {
 		})
 	}
 }
+
+// A Lightning team's lightning_tripwire (Plan 00268 Task 1.8, issue 541) is read as v1's: an
+// object of exactly trip and max, or false for a team the play's default must leave unarmed.
+func TestElementEntryReadsTheTripwire(t *testing.T) {
+	d := validDecl()
+	elementEntries(
+		map[string]any{"team": "alpha", "client": "lightning", "lightning_tripwire": map[string]any{"trip": "2G", "max": "4G"}},
+		map[string]any{"team": "beta", "client": "lightning", "lightning_tripwire": false},
+	)(d)
+	got, err := Decode(encode(t, d))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	a, b := got.Element[0].LightningTripwire, got.Element[1].LightningTripwire
+	if a == nil || a.Off || a.Trip != "2G" || a.Max != "4G" {
+		t.Fatalf("alpha %+v", a)
+	}
+	if b == nil || !b.Off {
+		t.Fatalf("beta %+v", b)
+	}
+	none, err := Decode(encode(t, validDecl()))
+	if err != nil || none.Element[0].LightningTripwire != nil {
+		t.Fatalf("an entry naming none: %+v, %v", none.Element, err)
+	}
+}
+
+func TestElementEntryRefusesABadTripwire(t *testing.T) {
+	light := func(extra map[string]any) map[string]any {
+		e := map[string]any{"team": "alpha", "client": "lightning"}
+		for k, v := range extra {
+			e[k] = v
+		}
+		return e
+	}
+	field := "teamchat_element_teams[0].lightning_tripwire"
+	armed := func(trip, maxSize string) map[string]any { return map[string]any{"trip": trip, "max": maxSize} }
+	for _, c := range []refusal{
+		{"true", field, "", func(d map[string]any) {
+			elementEntries(light(map[string]any{"lightning_tripwire": true}))(d)
+		}},
+		{"not an object", field, "", func(d map[string]any) {
+			elementEntries(light(map[string]any{"lightning_tripwire": "3G"}))(d)
+		}},
+		{"a key too many", field + ".grace", "", func(d map[string]any) {
+			elementEntries(light(map[string]any{"lightning_tripwire": map[string]any{"trip": "3G", "max": "4G", "grace": "1"}}))(d)
+		}},
+		{"no max", field + ".max", "", func(d map[string]any) {
+			elementEntries(light(map[string]any{"lightning_tripwire": map[string]any{"trip": "3G"}}))(d)
+		}},
+		{"not a size", field, "", func(d map[string]any) {
+			elementEntries(light(map[string]any{"lightning_tripwire": armed("3 GB", "4G")}))(d)
+		}},
+		{"too little margin", field, "", func(d map[string]any) {
+			elementEntries(light(map[string]any{"lightning_tripwire": armed("3G", "3500M")}))(d)
+		}},
+		{"on an Element team", field, "", func(d map[string]any) {
+			elementEntries(map[string]any{"team": "alpha", "lightning_tripwire": armed("3G", "4G")})(d)
+		}},
+		{"with diagnostics off", field, "", func(d map[string]any) {
+			elementEntries(light(map[string]any{"lightning_diagnostics": false, "lightning_tripwire": armed("3G", "4G")}))(d)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := validDecl()
+			c.edit(d)
+			_, err := Decode(encode(t, d))
+			wantField(t, err, c.field, c.value)
+		})
+	}
+}

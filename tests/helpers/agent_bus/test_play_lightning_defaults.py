@@ -32,6 +32,13 @@ V1 = {
     "watch_on": "agent_bus_lightning_diagnostics_on",
     "lightning": "agent_bus_element_lightning_teams",
 }
+V2 = {
+    "play": os.path.join(PLAYS, "play-teamchat-element.yml"),
+    "list": "teamchat_element_teams",
+    "profiles": "teamchat_element_profiles",
+    "watch_on": "teamchat_lightning_diagnostics_on",
+    "lightning": "teamchat_element_lightning_teams",
+}
 
 #: Runs inside the ansible venv: reads {play, host_vars, names} on stdin, prints the templated results.
 PROBE = textwrap.dedent(
@@ -171,6 +178,17 @@ class TestV1Defaults(LightningDefaultsCases):
         entry = self.by_team(probed)["kestrel"]
         self.assertEqual(entry["client"], "lightning")
         self.assertEqual(entry["lightning_tripwire"], DEFAULT_TRIPWIRE)
+
+
+class TestV2Defaults(LightningDefaultsCases):
+    names = V2
+
+    def test_a_team_taken_down_gets_nothing(self) -> None:
+        probed = self.resolved(
+            "teamchat_teams:\n  - team: kestrel\n    state: absent\n" + self.entries("kestrel|client: lightning")
+        )
+        self.assertEqual(probed["profiles"], [])
+        self.assertIs(probed["watch_on"], False)
 
 
 del LightningDefaultsCases

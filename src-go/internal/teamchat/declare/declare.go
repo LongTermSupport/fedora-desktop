@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
@@ -54,6 +55,7 @@ const (
 	keyClient                                  = "client"
 	keyLightningDiagnostics                    = "lightning_diagnostics"
 	keyLightningLookFrom                       = "lightning_look_from"
+	keyLightningTripwire                       = "lightning_tripwire"
 	keyConnectionsPerSource                    = "connections_per_source"
 	keyServedBy                                = "served_by"
 )
@@ -157,6 +159,17 @@ type ElementTeam struct {
 	Client               string // ClientElement or ClientLightning
 	LightningDiagnostics bool
 	LightningLookFrom    string // another team listed for Lightning; "" when none
+	// LightningTripwire is the entry's lightning_tripwire (Plan 00268 Task 1.8); nil when it
+	// names none, which leaves the play's default.
+	LightningTripwire *ElementTripwire
+}
+
+// ElementTripwire is a Lightning team's memory tripwire as declared: Off for false (no tripwire,
+// whatever the play's default), else its trip line and limit, each a whole number of M or G,
+// the limit at least watch.MinMargin above the line.
+type ElementTripwire struct {
+	Off       bool
+	Trip, Max string
 }
 
 // Decode reads a declaration strictly (DR1-DR6).
@@ -590,7 +603,7 @@ func readElement(f fields, present map[string]bool) ([]ElementTeam, error) {
 	out := make([]ElementTeam, 0, len(items))
 	seen := map[string]bool{}
 	for _, item := range items {
-		ef, err := item.object([]string{keyTeam}, keyClient, keyLightningDiagnostics, keyLightningLookFrom)
+		ef, err := item.object([]string{keyTeam}, keyClient, keyLightningDiagnostics, keyLightningLookFrom, keyLightningTripwire)
 		if err != nil {
 			return nil, err
 		}
@@ -632,6 +645,13 @@ func elementSettings(ef fields, id paths.TeamID) (ElementTeam, error) {
 	if e.LightningDiagnostics && client != ClientLightning {
 		return e, ef.at(keyLightningDiagnostics).fail("is only for a team whose client is " + ClientLightning)
 	}
+	if ef.has(keyLightningTripwire) {
+		tw, err := elementTripwire(ef, client)
+		if err != nil {
+			return e, err
+		}
+		e.LightningTripwire = &tw
+	}
 	if !ef.has(keyLightningLookFrom) {
 		return e, nil
 	}
@@ -646,6 +666,42 @@ func elementSettings(ef fields, id paths.TeamID) (ElementTeam, error) {
 	}
 	e.LightningLookFrom = from.String()
 	return e, nil
+}
+
+// elementTripwire reads an entry's lightning_tripwire, as agent-bus-lightning's checkTripwire
+// does: false, or an object of exactly trip and max making a watch.Tripwire, on a Lightning team
+// whose lightning_diagnostics is not false (the play turns diagnostics on by default, and the
+// tripwire's watch runs only then). The entry names the key.
+func elementTripwire(ef fields, client string) (ElementTripwire, error) {
+	n := ef.at(keyLightningTripwire)
+	if n.v.Kind() == proto.KindBool && !n.v.Bool() {
+		return ElementTripwire{Off: true}, nil
+	}
+	if client != ClientLightning {
+		return ElementTripwire{}, n.fail("is only for a team whose client is " + ClientLightning)
+	}
+	if ef.has(keyLightningDiagnostics) && !ef.at(keyLightningDiagnostics).v.Bool() {
+		return ElementTripwire{}, n.fail("is only for a team whose " + keyLightningDiagnostics + " is not false")
+	}
+	if n.v.Kind() != proto.KindObject {
+		return ElementTripwire{}, n.fail("must be false or an object of exactly trip and max")
+	}
+	tf, err := n.object([]string{"trip", "max"})
+	if err != nil {
+		return ElementTripwire{}, err
+	}
+	trip, err := tf.at("trip").str()
+	if err != nil {
+		return ElementTripwire{}, err
+	}
+	maxSize, err := tf.at("max").str()
+	if err != nil {
+		return ElementTripwire{}, err
+	}
+	if _, err := watch.NewTripwire(trip, maxSize); err != nil {
+		return ElementTripwire{}, n.fail(err.Error())
+	}
+	return ElementTripwire{Trip: trip, Max: maxSize}, nil
 }
 
 // checkLookSources holds that each look source is itself listed for Lightning.
