@@ -57,6 +57,8 @@ also	files/var/local/claude-yolo/claude-yolo,files/var/local/claude-yolo/lib/*.b
 # VM-test manifest gate's real validator, which imports stdin_text.
 # The paths are built from pieces, so the readers are named here.
 also	helpers/pingbus/*.py,helpers/agent_bus/*.py,helpers/agent_bus_lxc/*.py,helpers/stdin_text/*.py	go	-	internal/bus/declare,internal/bus/seat,internal/declare,internal/teams/lxcadd,internal/pingbus/statusline/...,internal/teams/membership,qa/cmd/qa-vmtest-manifest
+# The play lock's parity test (internal/checkoutguards) runs lock.py as a module, so it is named here.
+also	helpers/play_lock/*.py	go	-	internal/checkoutguards
 # The fake homeserver replays the recorded real-Tuwunel captures.
 also	tests/helpers/pingbus/fixtures/tuwunel/*	go	covered	internal/teamchat/matrix/fakehs
 # The Matrix client rules (internal/matrixclientguards, CLAUDE/QA.md matrix-client-*) read the list,
