@@ -129,7 +129,7 @@ func (f Front) approveChoices(ctx context.Context, s saved) (approved bool, code
 	}
 	store, err := checkoutpin.Locate(f.getenv)
 	if err == nil {
-		err = store.Record(s.checkout, checkoutpin.KindLastLaunch, s.digest, f.clock().Now())
+		err = store.Record(s.checkout, checkoutpin.KindLastLaunch, s.digest, checkoutpin.LastLaunchReach(s.settings), f.clock().Now())
 	}
 	if err != nil {
 		return false, f.fail("ccy: could not record the approval of " + path + ": " + err.Error())

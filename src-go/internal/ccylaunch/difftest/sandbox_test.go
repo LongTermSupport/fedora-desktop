@@ -423,7 +423,7 @@ func (s sandbox) pin(t *testing.T, rel string) {
 		t.Fatalf("%s cannot be pinned: %v", rel, err)
 	}
 	// A fixed time: a scenario's machine clock is not always pinned, and the record is golden.
-	if err := store.Record(checkout, checkoutpin.KindLastLaunch, digest, pinnedAt); err != nil {
+	if err := store.Record(checkout, checkoutpin.KindLastLaunch, digest, nil, pinnedAt); err != nil {
 		t.Fatal(err)
 	}
 }
