@@ -17,6 +17,19 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.632 — container 2.84.613
+
+- The owner's directive: no approval may block a session start. The custom Dockerfile pin and
+  the host `cc` claude-config pin are removed, not relaxed. ccy builds `.claude/ccy/Dockerfile`
+  as it did before 3.124.126: no `ccy-teams internal checkout-pin dockerfile`, no private copy,
+  and no `dockerfile-unapproved` stop. `cc-claude` starts claude with no check, and
+  `ccy-sessions restore` no longer refuses a cc record as `claude-config-unapproved`.
+- `ccy-teams approve dockerfile` and `ccy-teams approve claude-config` are gone. Approvals
+  already recorded for those two kinds are ignored. The mounts, compose and last-launch
+  approvals are unchanged in this release.
+- The QA rules `project_claude_start_unpinned` (Go) and `host-claude-unpinned` (semgrep) are
+  removed with the pin they guarded.
+
 ## 3.124.631 — container 2.84.613
 
 - Merged with F44 3.124.630 (container 2.84.592, below), so one image carries both.
