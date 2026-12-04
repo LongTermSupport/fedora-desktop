@@ -15,6 +15,12 @@ the index, not the record.
 
 ---
 
+## 1.41.0 — the v1 agent bus's sudoers input is gone (Plan 00282 Task 1.1)
+
+`RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS` is no longer read: the main playbook runs the v2 team
+bus (`play-teamchat.yml`) in place of the v1 `play-agent-bus.yml`, which was the only reader of
+the `agent_bus_read_only_sudoers` key it declared. Setting it now declares nothing.
+
 ## 1.40.0 — every play run meets the checkout gate (Plan 00265 R78)
 
 A single play (`./run.bash <play>.yml`, or the play file through its shebang),

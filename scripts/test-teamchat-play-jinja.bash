@@ -15,6 +15,11 @@
 #      container or a signed-out gh does not) and the held-back task's msg over both phases' lines;
 #   4. teamchat_lxc_seat_restore_starts_containers (Plan 00266 C.2): its input check, the argv that prints
 #      the boot unit with or without its container start, and when the two restart units are enabled.
+#   5. playbook-main.yml's import of the play (Plan 00282 Task 1.1): it imports this play and not
+#      the v1 play-agent-bus.yml, its `when` is rendered over the four ways a host can declare
+#      teamchat, and the real play is run under that `when` (become off): a host that declares
+#      nothing skips every task, its input checks too; a host that declares teams but no owner
+#      group is refused by the play's input check before anything else runs.
 #
 # Nothing here contacts a host or changes one: ansible runs against localhost with a throwaway
 # config and inventory, and every write lands in a temp directory. The repo's ansible.cfg is NOT
@@ -28,6 +33,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 PLAY_FILE="${TEAMCHAT_PLAY:-$REPO_ROOT/playbooks/imports/play-teamchat.yml}"
+MAIN_FILE="${TEAMCHAT_MAIN:-$REPO_ROOT/playbooks/playbook-main.yml}"
 
 for tool in ansible-playbook python3; do
     if ! command -v "$tool" >/dev/null; then
@@ -66,6 +72,11 @@ cat > "$work/dump.yml" <<EOF
       ansible.builtin.copy:
         dest: "$work/play.json"
         content: "{{ lookup('ansible.builtin.file', '$PLAY_FILE') | from_yaml | to_json }}"
+        mode: "0600"
+    - name: Dump the Main Playbook as JSON
+      ansible.builtin.copy:
+        dest: "$work/main.json"
+        content: "{{ lookup('ansible.builtin.file', '$MAIN_FILE') | from_yaml | to_json }}"
         mode: "0600"
 EOF
 if ! dump_out=$(run_ansible ansible-playbook -i "$work/inventory.yml" "$work/dump.yml"); then
@@ -363,6 +374,73 @@ for name in starts-no-member starts-absent-member; do
     check "$name: the record unit is disabled and stopped" '[false, "stopped"]' "$(field "$name" 'r["record"]')"
     check "$name: the boot unit is disabled" "false" "$(field "$name" 'r["boot"]')"
 done
+
+echo "=== playbook-main.yml's import of the play (Plan 00282 Task 1.1) ==="
+# Builds, from the parsed main playbook: guard.yml, which renders the import's `when` over the
+# four cases, and wrapper.yml, which imports the real play under that same `when`. Prints the
+# number of imports of the play and of the v1 play, and whether the play's import has a `when`.
+if ! main_out=$(python3 - "$work/main.json" "$PLAY_FILE" "$work" <<'PY'
+import json
+import os
+import sys
+
+main_path, play_file, work = sys.argv[1:]
+entries = [e for e in json.load(open(main_path)) if isinstance(e, dict) and "import_playbook" in e]
+mine = [e for e in entries if os.path.basename(e["import_playbook"]) == "play-teamchat.yml"]
+v1 = [e for e in entries if os.path.basename(e["import_playbook"]) == "play-agent-bus.yml"]
+guarded = len(mine) == 1 and isinstance(mine[0].get("when"), str)
+print(len(mine), len(v1), "guarded" if guarded else "unguarded")
+if not guarded:
+    sys.exit(0)
+guard = mine[0]["when"]
+cases = {
+    "none": {},
+    "teams": {"teamchat_teams": []},
+    "group": {"teamchat_owner_group": "owners"},
+    "both": {"teamchat_teams": [], "teamchat_owner_group": "owners"},
+}
+blocks = [{"name": f"Guard {name}", "vars": v, "block": [{
+    "name": "Write the guard's value",
+    "ansible.builtin.copy": {"dest": f"{work}/out/guard-{name}.json", "content": "{{ (" + guard + ") | to_json }}", "mode": "0600"},
+}]} for name, v in cases.items()]
+json.dump([{"hosts": "localhost", "gather_facts": False, "tasks": blocks}], open(f"{work}/guard.yml", "w"))
+json.dump([{"import_playbook": play_file, "when": guard}], open(f"{work}/wrapper.yml", "w"))
+PY
+); then
+    echo "FAIL: the main playbook's import could not be read:" >&2
+    printf '%s\n' "$main_out" >&2
+    exit 1
+fi
+check "the main playbook imports play-teamchat.yml once under a when, and play-agent-bus.yml never" "1 0 guarded" "$main_out"
+if [ -f "$work/guard.yml" ]; then
+    if ! guard_out=$(run_ansible ansible-playbook -i "$work/inventory.yml" "$work/guard.yml"); then
+        echo "FAIL: ansible could not render the import's when:" >&2
+        printf '%s\n' "$guard_out" >&2
+        exit 1
+    fi
+    check "a host declaring neither teams nor the owner group skips the play" "false" "$(cat "$work/out/guard-none.json")"
+    for name in teams group both; do
+        check "a host declaring $name runs the play" "true" "$(cat "$work/out/guard-$name.json")"
+    done
+    # The real play under the import's when, on localhost with become off. root_dir is the repo
+    # (the sealed config lives elsewhere) and the play's hosts are localhost.
+    play_run() {
+        run_ansible ansible-playbook -i "$work/inventory.yml" "$work/wrapper.yml" \
+            -e "root_dir=$REPO_ROOT" -e teamchat_hosts=localhost -e ansible_become=false "$@"
+    }
+    skip_out=$(play_run)
+    skip_rc=$?
+    check "declaring nothing: the run succeeds" "0" "$skip_rc"
+    check "declaring nothing: no task ran, the input check included" "0" \
+        "$(printf '%s\n' "$skip_out" | grep -cE '^(ok|changed|fatal): ')"
+    check "declaring nothing: the input check was reached and skipped" "1" \
+        "$(printf '%s\n' "$skip_out" | grep -A1 -F "TASK [Check the Play's Inputs]" | grep -c '^skipping: ')"
+    refuse_out=$(play_run -e '{"teamchat_teams": []}')
+    refuse_rc=$?
+    check "teams without the owner group: the run fails" "true" "$([ "$refuse_rc" -ne 0 ] && echo true || echo false)"
+    check "teams without the owner group: refused by the input check, naming the group" "1" \
+        "$(printf '%s\n' "$refuse_out" | grep -c '"assertion": "teamchat_owner_group is defined"')"
+fi
 
 echo
 echo "passed: $passed  failed: $failed"
