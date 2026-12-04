@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire; its live trip is owed on the laptop) are built; the laptop's Phase 1 evidence is in, less what its session refused. Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -151,9 +151,17 @@ another batch; this plan decides at the end whether it stays.
     RESEARCH.md 7.1, so none is captured), `end.txt` and `coredump.txt` (coredumpctl's entry
     and whether `<id>.Debug` is installed). The signals go through a pidfd checked against the
     start time; the grace is 15 s, the core-dump wait 600 s. Defaults recorded, not
-    hard-coded: **3G trip, 4G max** in `localhost.yml.dist` (normal 0.41-0.65 GB, busy-day peak
-    2.2 GB, 1 GB of margin under the 5G cap). Deployed by the queued
-    `play-agent-bus-element.yml --tags agent-bus-lightning` entry once the key is set.
+    hard-coded: **3G trip, 4G max**, the plays' defaults (normal 0.41-0.65 GB, busy-day peak
+    2.2 GB, 1 GB of margin under the 5G cap).
+  - **Armed by default** (issue 541; the owner ruled out a host_vars edit): the v1 and v2
+    plays give every Lightning team diagnostics and a 3G/4G tripwire unless its entry says
+    otherwise (`lightning_diagnostics: false` turns both off, `lightning_tripwire: false` the
+    tripwire alone, the team's own values win), so the watch unit is enabled wherever a
+    Lightning team is declared. Each path disarms only the teams its own list names, and each
+    path's watch acts only on its own list's teams (watch W22), so v1 and v2 never disarm or
+    watch each other's instances. The v2 path carries the tripwire (Plan 00282 Task 1.2). Queued:
+    `play-agent-bus-element.yml --tags agent-bus-lightning` in `meta-deploy.list`; then each
+    instance is reopened from its launcher (issue 542 covers restarting the running ones).
   - **Owed on the laptop** (not proven here): a live trip on a stand-in or a real instance,
     showing the folder and `coredumpctl` entry; that `set-property --runtime` overrides the
     Task 1.9 prefix drop-in on a running scope; that systemd-coredump keeps a Flatpak
@@ -161,7 +169,7 @@ another batch; this plan decides at the end whether it stays.
   - **Known limit:** removing the key (or turning diagnostics off) leaves a running instance's
     MemoryHigh and MemoryMax in place until that instance is closed; reopen it after the change.
     A process that survives SIGKILL makes the watch exit and, restarted, trip it again.
-  - **Owner questions:** the trip and max for each team (3G and 4G suggested); the teamchat
+  - **Owner questions:** the trip and max are the play's default, 3G and 4G, per team overridable; the teamchat
     notice is still not built, for Task 1.9's reason (the desktop user holds no bus identity),
     so the notice is the desktop notification only, and a teamchat one needs the owner's
     choice of identity.

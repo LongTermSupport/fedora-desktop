@@ -107,3 +107,15 @@ playbooks/playbook-main.yml
 # (531). No prompt beyond sudo's priming. Expected afterwards: claude-yolo --version prints
 # 3.124.655, and `teamchat help run` names --resume-recorded. Report its summary.
 changed-plays
+
+# Plan 00268 Task 1.8, issue 541 (no prompt beyond sudo's priming; nothing in host_vars to edit):
+# arms the memory tripwire on every Lightning team of the v1 list. The play now gives each
+# Lightning team diagnostics and a tripwire (trip 3G, max 4G, under the 5G cap) unless its entry
+# says otherwise. It rebuilds agent-bus-lightning, rewrites each Lightning team's launcher with
+# the traces and --log-file, writes lightning-tripwire.conf (mode 0600) in each instance folder,
+# installs gdb and elfutils, and enables and starts the user service agent-bus-lightning-watch
+# (disabled today, because no team had diagnostics on). Running instances are not restarted:
+# each is traced and armed only once it is closed and reopened from its launcher. Expected
+# afterwards: the PLAY RECAP has no failed task, `systemctl --user is-active
+# agent-bus-lightning-watch` says active. Report the PLAY RECAP and any FAILED task.
+playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-lightning
