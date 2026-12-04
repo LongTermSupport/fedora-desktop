@@ -60,7 +60,7 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
 - Last dated v1 use: 2026-11-24 (the v1 play left the deploy queue; the v1 history export ran).
   The first `teamchat` command in the reviewed transcripts is 2026-11-25 (review section 1).
 - Four findings change the removal itself (sweep top section): the main playbook imports only the
-  v1 play (`playbooks/playbook-main.yml:48`); v2's Element and Lightning CA tasks are imported
+  v1 play (`playbooks/playbook-main.yml:48` at `dfa402d2d`; since Task 1.1 the v2 play, line 51); v2's Element and Lightning CA tasks are imported
   only by the v1-named `play-agent-bus-element.yml:215,229`; no removal play exists
   (`agent-bus-install remove` is per team); the ccy image ships the v1 kit and
   `ccy-start-claude` requires it when the v1 mount is passed (`ccystart.go:179-199`).
@@ -91,7 +91,8 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
     that reports v1 live stops Phase 1's host run until the owner says otherwise.
   - Laptop (3 Dec): v1 installed and running, 4 v1 teams (services, backup and health timers
     active) and one v2 team; no v1 commands in shell history. Acceptance NOT met there. The run
-    failed on three triage defects, fixed with `test-probe-state.bash`; the entry stays queued
+    failed on three triage defects (JOURNAL 2026-12-03 11:41 action, items 1-3; the 11:41
+    finding names two of their symptoms, and that action sweeps a fourth fix of the same class), fixed with `test-probe-state.bash`; the entry stays queued
     for a clean run.
   - Noted, not fixed: that run's `changed-plays` entry ran 16 plays where its description named
     about 4.
@@ -105,8 +106,9 @@ These are the only steps whose absence takes something away from a v2 human toda
 and run before anything is deleted (review section 6, item 3).
 
 - [ ] 🔄 **Task 1.1** (built; host run queued): The main playbook imports `play-teamchat.yml` where it
-  imported `play-agent-bus.yml` (`playbook-main.yml:48`), and stops importing the v1 play. Drop
-  `RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS` from `run.bash` (`:680,1118`).
+  imported `play-agent-bus.yml` (now `playbook-main.yml:51`, its `when` at 52), and stops importing
+  the v1 play. `RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS` is dropped from `run.bash` (done by
+  `ecd13e292`, run.bash 1.41.0).
   - Acceptance: `ansible-playbook --syntax-check` of the main playbook passes; a host run of the
     main playbook applies the declared v2 teams and touches no v1 object.
   - Owner, 4 Dec (questions room, JOURNAL 2026-12-04 decision): "I ahve already said v1 shoudl be
@@ -208,7 +210,7 @@ and run before anything is deleted (review section 6, item 3).
     failed. The switch is passed as JSON (`-e '{"agent_bus_removal_purge_state":true}'`) so the
     strict boolean assert holds. The v1 system user is deleted only with the purge, so its UID
     cannot be reused over the secrets in the state roots. **Task 1.1 must land first**:
-    `playbook-main.yml:48` still imports `play-agent-bus.yml`, so a main run after the removal
+    `playbook-main.yml` imported `play-agent-bus.yml` until Task 1.1 (`ecd13e292`), so a main run after the removal
     reinstalls v1. It finds every object by
     v1's family name (the firewall rules are judged from the state-root records). Not queued: a
     queued run reaches every host at once. The owner or coordinator queues it after Task 1.2 and
