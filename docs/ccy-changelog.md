@@ -17,10 +17,18 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.653 — container 2.84.613
+## 3.124.653 — container 2.84.647
 
 - `ccy --help` from the Go front shows the second line of `--stop` (its record is kept for
   `ccy-sessions restore`; `--retire` removes it), as the bash launcher does (fedora-desktop#525).
+
+## 3.124.647 — container 2.84.647
+
+- `teamchat run` resumes the seat's recorded conversation only with `--resume-recorded`, as
+  before; `teamchat help run` and the LXC members guide now say so, and that a launcher wanting
+  the session unit's behaviour must pass it (issue 533).
+- With `--resume-recorded` and nothing usable to resume, the session still starts fresh, and
+  stderr now gets one line saying so and why, besides the keeper.log line.
 
 ## 3.124.644 — container 2.84.613
 
