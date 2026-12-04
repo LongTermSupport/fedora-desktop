@@ -121,9 +121,16 @@ const (
 	// pause: 256 MiB.
 	GrowthKiB = 256 * 1024
 
-	// command is Lightning's program; comm is the kernel's 15-byte cut of it.
+	// command is Lightning's program; comm is the kernel's 15-byte cut of it (Comm).
 	command = "lightning-matrix"
-	comm    = "lightning-matri"
+	comm    = Comm
+)
+
+// Comm is the name a Lightning process has in /proc/<pid>/comm: the kernel's 15-byte cut of
+// lightning-matrix.
+const Comm = "lightning-matri"
+
+const (
 	// backtraceBound is the longest a backtrace tool may take; gdb loading symbols for a large
 	// process is slow, and the instance is already lost when it runs.
 	backtraceBound = 120 * time.Second

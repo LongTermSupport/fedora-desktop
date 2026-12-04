@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -58,5 +59,19 @@ func TestPasswdHomeIsTheUsersHome(t *testing.T) {
 	}
 	if _, err := passwdHome(-2); err == nil {
 		t.Fatal("a uid with no passwd entry has a home")
+	}
+}
+
+// reopen is given its world: with no record it opens nothing and passes (as root it is refused).
+// close is not run here: on a desktop it would quit the tester's own Lightning.
+func TestRunReopenHasItsWorld(t *testing.T) {
+	var out, errOut bytes.Buffer
+	want := term.ExitOK
+	if os.Geteuid() == 0 {
+		want = term.ExitConfig
+	}
+	record := filepath.Join(t.TempDir(), "none")
+	if code := run(t.Context(), []string{"reopen", "--record", record}, strings.NewReader(""), &out, &errOut); code != want || out.Len() != 0 {
+		t.Fatalf("exit %d stdout %q stderr %q", code, out.String(), errOut.String())
 	}
 }
