@@ -117,6 +117,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_empty_page_end`           | a Matrix `/messages` read ended on a page with no events (an empty-chunk test in one condition with the page's end token, or an `if` that breaks or returns on an empty chunk in a backward read), so a page the server filtered empty ends the read short with no word                                                   | teamchat `history --since`'s window read, then nine more readers: the reports room's receipts, the sync gap's fill, the questions build, the engine's recovery, the notice scan, the traffic probe, the restore, the carry's newest event, the v1 migration (Plan 00265 R94) |
 | `project_messages_loop`            | a Matrix `/messages` read in a loop of its own outside `matrix.ReadPages`, so each reader decides alone what its page cap means and one ends there quietly, a short read taken as whole                                                                                                                                   | teamchat's send recovery: 500 events read, then a tried send older than that was put again as a duplicate; seven more readers had their own loops (Plan 00267 Task 8.1)                                                                                                      |
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                                                                          |
+| `project_repo_boundary`            | an import that crosses a planned repository boundary (Plan 00270): against the order kit ← teamchat ← ccy ← stays, or from a package bound for a new repository into the v1 bus, so the group cannot be extracted on its own                                                                                              | `stdinread`, `leakcheck` and `ui` (kit) importing `teamchat/clock`, and 42 more edges (Plan 00270 Task 1.1)                                                                                                                                                                  |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                                                                                  |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
@@ -5125,3 +5126,66 @@ comment why its cap is not a loss.
   send was put again), `TestLatestOwnFindsTheNoticePastAThousandEvents` (`ErrPageCap`),
   `TestReadReceiptsReadsOnPastOneTicksPages` (refused past 1,000 events), and
   `TestRecoveryRefusesAtItsPageCap` for the loud cap; `matrix`'s `TestReadPages*` hold the loop.
+
+### project_repo_boundary
+
+**What it is about.** Plan 00270 splits src-go into `lts-agentic-go-kit` (group kit),
+`lts-agentic-teamchat` (teamchat) and `lts-agentic-ccy` (ccy), leaves first, with the desktop
+tools (stays) and the v1 bus (stays-v1) left in fedora-desktop. A group can leave only if it
+imports nothing of a group that leaves after it. The class is "an import across a planned
+repository boundary": a package importing a group to its right in the order
+kit ← teamchat ← ccy ← stays, or a package that moves importing the v1 bus, which the new
+repositories never carry (Plan 00270 Q4). Every such import is a cut to make before the
+extraction, and a new one makes the split harder each time.
+
+**Why it exists.** Plan 00270 Task 1.1: `internal/stdinread` and `internal/leakcheck` (kit
+leaves) import `internal/teamchat/clock`, so kit could not be extracted first; the inventory
+named more edges, and nothing stopped a new one.
+
+**What it flags**, in every file of every package of the src-go module (test files and
+external test packages included; the nested `qa` module and the test binaries' generated mains
+not judged). Each package's group is the longest row of `repoGroups` in
+`src-go/qa/rules/table.go` that is its path or a directory above it (so
+`internal/teamchat/installplay`, a test of a play, stays while the rest of `internal/teamchat`
+is teamchat).
+
+- An import of a group to the importer's right in the order: kit importing teamchat, ccy or
+  stays; teamchat importing ccy or stays; ccy importing stays. Any import spelling (a name, `_`,
+  `.`).
+- An import of a stays-v1 package from kit, teamchat or ccy. stays and stays-v1 may import any
+  group.
+- A package with no row, reported at its package clause, so a new package is placed before it
+  can couple.
+
+A known edge is excused only by its row in `repoBoundaryEdges` (same file), naming the Plan 00270
+task that cuts it. `TestRepoBoundaryRatchetIsLive` fails a row whose edge is gone (no file of the
+package, of any build tag, imports it) or that the rule would not report, so the ratchet only
+shrinks; `TestRepoGroupRowsExist` fails a row naming no directory.
+
+**Not caught.** A coupling that is not an import: a path into this repository's tree, a play run
+from the checkout, a value a play owns, a `-X main.RootDir` build flag (INVENTORY.md lists
+them); and the visibility problem of another module's `internal/` packages (Task 1.3).
+
+**How to fix.** Invert the edge: move the shared part down into the lower group (the clock moves
+to kit), or hand it in through a seam the lower package defines; or move the package to the
+group it belongs to (its row). For a v1 import, read the v2 equivalent, or keep the code that
+needs v1 in a package that stays.
+
+- Red, fixture: `testdata/repoboundary/src/fix`: the defect (`internal/kitleaf` importing
+  `teamchat/clock`), a kit external test importing stays, teamchat importing ccy by an alias,
+  stays blank and a stays sub-unit inside its own tree, a ccy external test importing stays, ccy
+  importing the v1 bus, a ratcheted edge beside an unratcheted one of the same package, and a
+  package with no row: 9 findings. Clean: imports down the order and inside a group, stays and
+  stays-v1 importing anything, the standard library, a `cmd/` main, the nested `qa` module.
+- Red, real tree (the driver as `go vet -vettool -project_repo_boundary`, untagged and with
+  `busfailpoints`, `ccyteamstest`, `difftest` and `tuwunel`, with the ratchet emptied): 105
+  findings in 88 files, 45 edges. The defect: `internal/stdinread/stdinread.go:24`,
+  `internal/leakcheck/leakcheck.go:28` and `internal/ui/lines_pipe_test.go:14` importing
+  `teamchat/clock` (kit on teamchat). Beside it: `procend`'s test on `teamchat/reexec` (kit on
+  teamchat); `teamchat/admin`'s test on `teams/seatadd`, `teamchat/member/guest` on
+  `teams/seatchoice` and `transcript` (teamchat on ccy); `teams/declwrite` on `hostvars` (ccy on
+  stays); and 92 imports of the v1 bus from ccy (`teams` and 22 of its subpackages on
+  `agentbus`, `declare`, `bus/seat`, `pingbus/pyjson`; `lightning` on `bus/seat`,
+  `bus/pycompat`). No package lacked a row.
+- Green: the ratchet holds the 45 edges found, each with its task; the driver over the real tree
+  with every tag reports nothing. The first edges are cut by Task 1.2, each removing its rows.

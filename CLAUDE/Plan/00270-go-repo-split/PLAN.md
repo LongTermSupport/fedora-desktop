@@ -93,17 +93,22 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 
 ### Phase 1: cut the boundaries inside fedora-desktop (no repository needed, no behaviour change)
 
-- [ ] ⬜ **Task 1.1**: Defence Before Fix for the class "an import across a planned repository
+- [x] ✅ **Task 1.1**: Defence Before Fix for the class "an import across a planned repository
   boundary". A project rule (`project_repo_boundary`, `src-go/qa/rules`) reads the group of
   each package from one table (INVENTORY.md's groups: kit, teamchat, ccy, stays, stays-v1) and
   fails an import that runs against the order kit ← teamchat ← ccy ← stays, or from a moving
   package into stays-v1. Prove it red on today's edges (`stdinread` → `teamchat/clock`), then
-  record the known edges as the ratchet.
-- [ ] ⬜ **Task 1.2**: Cut each edge in INVENTORY.md's "Cross-boundary edges" table, one
-  commit per edge with its tests. The clock moves to kit. `systemd` and `sudo` are split.
+  record the known edges as the ratchet. Done: red on 45 edges (105 imports), the ratchet
+  `repoBoundaryEdges` in `qa/rules/table.go` names each edge's task, and the rule blocks every
+  other one from now on (CLAUDE/GoProjectRules.md). The sweep found edges INVENTORY.md did not
+  list: `ui` → `teamchat/clock`, `procend`'s test → `teamchat/reexec`, `teamchat/admin`'s test
+  → `teams/seatadd`, `teamchat/member/guest` → `teams/seatchoice` and `transcript`, and
+  `teams/declwrite` → `hostvars`.
+- [ ] 🔄 **Task 1.2**: Cut each edge of the ratchet (and INVENTORY.md's "Cross-boundary
+  edges" that are not imports), one commit per edge with its tests, each removing its rows. The clock moves to kit. `systemd` and `sudo` are split.
   ccy-teams gets the provisioner hook in place of `main.RootDir`. `matrixclients`,
   `compactfloor` and `hostcheckout` take their values from config. Checkout-reading tests
-  move to `testdata/`. When the ratchet is empty, the rule blocks.
+  move to `testdata/`. Done when the ratchet is empty.
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.
