@@ -420,6 +420,10 @@ judges a tagged build sets the tag itself.
 - `ccyteamstest` (`internal/teams/host`, `internal/teams/ops`) and `difftest` (`cmd/claude-yolo`):
   the `project-rules-tagged` stage runs the project rules over those builds too (its pairs
   of tag and packages are one array in `qa/go-qa.toml`).
+- `lxchost` (`internal/teamchat/host/lxc/seatsoak`): the host test that an LXC seat's hooks
+  daemon stays up (issue #531), against root's real LXC; run by hand on the host (its command is
+  in `host_lxchost_test.go`), never by a gate. The `project-rules-tagged` stage judges its build;
+  a change to it is also checked with `golangci-lint run --build-tags lxchost` over the package.
 
 ## QA
 

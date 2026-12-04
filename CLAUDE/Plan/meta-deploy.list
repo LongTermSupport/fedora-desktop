@@ -75,3 +75,10 @@
 # on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
+
+# The plays that changed and have run here before: expected are play-claude-yolo.yml, for ccy
+# 3.124.646 (container 2.84.646: issue #531 changed internal/sudo, an image build input, so ccy
+# rebuilds its image once at its next start), and play-teamchat.yml where it has run, for the
+# teamchat-admin whose lxc start and restart refuse a seat's stale .claude/hooks-daemon.env
+# (issue #531). No prompt beyond sudo's priming. Report its summary.
+changed-plays

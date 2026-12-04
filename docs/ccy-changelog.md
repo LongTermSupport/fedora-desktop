@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.646 — container 2.84.646
+
+- `internal/sudo` gains `CaptureIn`, a root command run through `sudo -n` with a stdin of the
+  caller's (issue #531). The image is rebuilt because the package is one of its build inputs;
+  nothing the container runs calls the new function. Its first caller is the host test that an
+  LXC seat's hooks daemon stays up (`src-go/internal/teamchat/host/lxc/seatsoak`), which hands
+  every `lxc-attach` a pipe of its own.
+
 ## 3.124.632 — container 2.84.613
 
 - The owner's directive: no approval may block a session start. The custom Dockerfile pin and
