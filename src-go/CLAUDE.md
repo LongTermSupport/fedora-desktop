@@ -99,7 +99,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   (exit codes, error printing), `ui` (gum and fzf prompts), `sudo`, `systemd`, `tmuxccy`,
   `gitx`, `registry`, `agentbus`, `declare`, `marker`, `screen`, `transcript`, `restore`,
   `sessprobe`, `sessclose` (a session closed as a person would: `/compact`, its end waited
-  for, then `/exit`; ccy-teams shutdown, `ccy --stop` and ccy-sessions' Close; C1-C10; and the
+  for, then `/exit`; ccy-teams shutdown, `ccy --stop` and ccy-sessions' Close; C1-C11, a close keeping the session's record unless asked to retire it; and the
   same compaction without the `/exit` before a planned reboot, `Compact`/`CompactAll`, which
   `ccy-sessions wind-down` calls; W1-W6), `fsx` (atomic file writes), `ccyenv` (is CCY installed, is this a container),
   `ghlogin` (gh's github.com logins, and each one's own token as GH_TOKEN, so a call acts as one
@@ -420,6 +420,10 @@ judges a tagged build sets the tag itself.
 - `ccyteamstest` (`internal/teams/host`, `internal/teams/ops`) and `difftest` (`cmd/claude-yolo`):
   the `project-rules-tagged` stage runs the project rules over those builds too (its pairs
   of tag and packages are one array in `qa/go-qa.toml`).
+- `lxchost` (`internal/teamchat/host/lxc/seatsoak`): the host test that an LXC seat's hooks
+  daemon stays up (issue #531), against root's real LXC; run by hand on the host (its command is
+  in `host_lxchost_test.go`), never by a gate. The `project-rules-tagged` stage judges its build;
+  a change to it is also checked with `golangci-lint run --build-tags lxchost` over the package.
 
 ## QA
 

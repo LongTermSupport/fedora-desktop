@@ -47,6 +47,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/pinnote"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/sweep"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
@@ -557,7 +558,7 @@ func (a *App) internal(ctx context.Context, rest []string) term.ExitCode {
 func (a *App) internalUsage() term.ExitCode {
 	return a.usageError("'internal' takes a command: internal membership-init [--kind=cc] <session> <checkout> <seats>, " +
 		"internal restart-args <session>, internal claim-container-name <project> <suffix> <owner-pid>, " +
-		"internal go-cache <project> [z], internal project-mounts, internal checkout-pin compose true|false, internal checkout-pin compose-files <command> <private-dir>, internal session-name <ccy|cc> <project> <seats> <checkout>, " +
+		"internal go-cache <project> [z], internal project-mounts, internal checkout-pin compose true|false, internal checkout-pin compose-files <command> <private-dir>, internal checkout-pin tell <checkout> <text>, internal session-name <ccy|cc> <project> <seats> <checkout>, " +
 		"internal launch-args <session> <checkout> <seats> <Z or empty> -- <mounts...>, " +
 		"internal seat-check <list> [--resolved], internal seat-take <list> [--no-prompt], " +
 		seatResumeUsage + ", " +
@@ -579,9 +580,13 @@ func (a *App) usageError(msg string) term.ExitCode {
 }
 
 // newPin is the approval verbs over h: the question is asked only when stdin and stderr are a
-// terminal, so a session or a pipe cannot approve.
+// terminal, so a session or a pipe cannot approve; a refusal or a told change goes to the
+// coordinator of each team holding a seat in the checkout, over teamchat (pinnote).
 func newPin(h *host.Host) checkoutpin.Command {
 	pin := checkoutpin.Command{Getenv: h.Getenv, Getwd: os.Getwd, Stdout: h.Payload, Stderr: h.Stderr, Now: time.Now}
+	pin.Tell = func(ctx context.Context, checkout, text string) []string {
+		return pinnote.Coordinators(ctx, h.Getenv, checkout, text)
+	}
 	if h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) {
 		pin.Confirm = func(ctx context.Context, question string) (bool, error) {
 			lines := &ui.Lines{In: h.Stdin, Out: h.Stderr, Prog: "ccy-teams"}

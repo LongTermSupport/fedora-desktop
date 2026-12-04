@@ -27,9 +27,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 )
 
 const (
@@ -346,7 +346,7 @@ type Clock struct{}
 // Now is the wall clock's time.
 func (Clock) Now() time.Time { return time.Now() }
 
-// Sleep waits d, or until ctx ends, on the real clock teamchat/clock owns.
+// Sleep waits d, or until ctx ends, on the real clock internal/clock owns.
 func (Clock) Sleep(ctx context.Context, d time.Duration) error {
 	return clock.System().Sleep(ctx, d)
 }

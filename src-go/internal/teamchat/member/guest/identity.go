@@ -177,10 +177,9 @@ var ErrNoAccount = errors.New("no such passwd entry")
 
 // lookupFailed is a failed passwd lookup, marked ErrNoAccount when the database has no such entry.
 func lookupFailed(err error) error {
-	if _, absent := errors.AsType[user.UnknownUserError](err); absent {
-		return fmt.Errorf("passwd: %w: %w", ErrNoAccount, err)
-	}
-	if _, absent := errors.AsType[user.UnknownUserIdError](err); absent {
+	var unknownName user.UnknownUserError
+	var unknownID user.UnknownUserIdError
+	if errors.As(err, &unknownName) || errors.As(err, &unknownID) {
 		return fmt.Errorf("passwd: %w: %w", ErrNoAccount, err)
 	}
 	return fmt.Errorf("passwd: %w", err)

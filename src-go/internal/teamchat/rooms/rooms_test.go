@@ -109,13 +109,8 @@ func (r *recorder) Record(purpose, roomID string) error {
 	if r.fail == "record "+purpose {
 		return errors.New("disk full")
 	}
-	switch purpose {
-	case proto.PurposeMain:
-		r.ids.Main = roomID
-	case proto.PurposeReports:
-		r.ids.Reports = roomID
-	case proto.PurposeQuestions:
-		r.ids.Questions = roomID
+	if slot := r.ids.Slot(purpose); slot != nil {
+		*slot = roomID
 	}
 	return nil
 }
@@ -165,6 +160,7 @@ func (w *world) mark() int { return len(w.srv.Requests()) }
 func newTeamChanges(ids proto.RoomIDs) []string {
 	return []string{
 		"room main created " + ids.Main, "room reports created " + ids.Reports, "room questions created " + ids.Questions,
+		"room meta created " + ids.Meta,
 		"room main state teamchat.roster",
 		"room main invited " + alice, "room main invited " + bob, "room main invited " + coord, "room main invited " + worker,
 		"room reports invited " + alice, "room reports invited " + bob,
@@ -186,11 +182,14 @@ func TestConvergeNewTeam(t *testing.T) {
 	if res.RosterRev != 1 || rec.ids != res.Rooms {
 		t.Errorf("roster rev %d (want 1), recorded %+v", res.RosterRev, rec.ids)
 	}
-	wantLog := []string{"intent main", "record main", "intent reports", "record reports", "intent questions", "record questions"}
+	wantLog := []string{
+		"intent main", "record main", "intent reports", "record reports", "intent questions", "record questions",
+		"intent meta", "record meta",
+	}
 	if !slices.Equal(rec.log, wantLog) {
 		t.Errorf("recorder log %v", rec.log)
 	}
-	wantKinds := append([]string{"create", "create", "create", "state"}, slices.Repeat([]string{"invite"}, 10)...)
+	wantKinds := append([]string{"create", "create", "create", "create", "state"}, slices.Repeat([]string{"invite"}, 10)...)
 	if got := w.kinds(0); !slices.Equal(got, wantKinds) {
 		t.Errorf("write order %v", got)
 	}
@@ -226,11 +225,11 @@ func (w *world) trusted(t *testing.T, ids proto.RoomIDs) {
 		t.Fatalf("VerifyMain: %v", err)
 	}
 	want := roster()
-	want.Rev, want.Rooms = 1, proto.SideRooms{Reports: ids.Reports, Questions: ids.Questions}
+	want.Rev, want.Rooms = 1, proto.SideRooms{Reports: ids.Reports, Questions: ids.Questions, Meta: ids.Meta}
 	if !got.Encode().Equal(want.Encode()) {
 		t.Fatalf("roster read back %s, want %s", got.Encode().Compact(), want.Encode().Compact())
 	}
-	for purpose, id := range map[string]string{proto.PurposeReports: ids.Reports, proto.PurposeQuestions: ids.Questions} {
+	for purpose, id := range map[string]string{proto.PurposeReports: ids.Reports, proto.PurposeQuestions: ids.Questions, proto.PurposeMeta: ids.Meta} {
 		if err := proto.VerifySide(purpose, id, w.state(t, id), got, anchors); err != nil {
 			t.Errorf("VerifySide(%s): %v", purpose, err)
 		}
@@ -251,7 +250,7 @@ func (w *world) state(t *testing.T, roomID string) []proto.StateEvent {
 }
 
 func TestConvergeAdoptsAfterACrash(t *testing.T) {
-	for _, purpose := range []string{proto.PurposeMain, proto.PurposeReports, proto.PurposeQuestions} {
+	for _, purpose := range proto.Purposes() {
 		w := newWorld(t)
 		crashed := &recorder{fail: "record " + purpose}
 		_, err := Converge(t.Context(), w.admin, crashed, w.team, proto.RoomIDs{})
@@ -259,7 +258,7 @@ func TestConvergeAdoptsAfterACrash(t *testing.T) {
 			t.Fatalf("%s: crash = %v", purpose, err)
 		}
 		lost := slices.DeleteFunc(w.adminCreated(t), func(id string) bool {
-			return id == crashed.ids.Main || id == crashed.ids.Reports || id == crashed.ids.Questions
+			return slices.ContainsFunc(crashed.ids.Known(), func(r proto.PurposeRoom) bool { return r.ID == id })
 		})
 		if len(lost) != 1 {
 			t.Fatalf("%s: unrecorded rooms %v", purpose, lost)
@@ -271,8 +270,8 @@ func TestConvergeAdoptsAfterACrash(t *testing.T) {
 		if !slices.Contains(res.Changed, "room "+purpose+" adopted "+lost[0]) {
 			t.Errorf("%s: no adoption of %s in %v", purpose, lost[0], res.Changed)
 		}
-		if after := w.adminCreated(t); len(after) != 3 {
-			t.Errorf("%s: %d rooms after adoption, want 3", purpose, len(after))
+		if after := w.adminCreated(t); len(after) != 4 {
+			t.Errorf("%s: %d rooms after adoption, want 4", purpose, len(after))
 		}
 	}
 }
@@ -336,7 +335,7 @@ func TestConvergeIgnoresOtherPurposes(t *testing.T) {
 	w := newWorld(t)
 	ids := w.built(t)
 	w.createLinked(t, team, proto.PurposeQuestions, ids.Main)
-	res := w.converge(t, proto.RoomIDs{Main: ids.Main, Questions: ids.Questions})
+	res := w.converge(t, proto.RoomIDs{Main: ids.Main, Questions: ids.Questions, Meta: ids.Meta})
 	if !slices.Equal(res.Changed, []string{"room reports adopted " + ids.Reports}) {
 		t.Fatalf("changed %v", res.Changed)
 	}
@@ -392,7 +391,7 @@ func TestConvergeAdoptsOnlyTheTeamsSideRoom(t *testing.T) {
 		if c.edit != nil {
 			client = editing{Client: w.admin, roomID: extra, edit: c.edit}
 		}
-		res, err := Converge(t.Context(), client, &recorder{}, w.team, proto.RoomIDs{Main: ids.Main, Questions: ids.Questions})
+		res, err := Converge(t.Context(), client, &recorder{}, w.team, proto.RoomIDs{Main: ids.Main, Questions: ids.Questions, Meta: ids.Meta})
 		if c.edit == nil {
 			if e, ok := errors.AsType[*Error](err); !ok || !e.Drift || e.Step != StepAdopt {
 				t.Errorf("%s: two real candidates = %v", name, err)
@@ -447,6 +446,39 @@ func TestConvergeReportsWhatChangedBeforeAFailure(t *testing.T) {
 	if res.Rooms.Main == "" || res.Rooms.Reports != "" || res.Rooms.Questions != "" || res.RosterRev != 0 ||
 		!slices.Equal(res.Changed, []string{"room main created " + res.Rooms.Main}) {
 		t.Fatalf("partial result after main was created: %+v", res)
+	}
+}
+
+// Issue 528: a team made before the meta room has the three human rooms and a roster naming no
+// meta. Running apply again creates meta, the agents' room, invites no human to it, and writes
+// the roster again naming it.
+func TestConvergeCreatesMetaForATeamWithoutIt(t *testing.T) {
+	w := newWorld(t)
+	rec := &recorder{fail: "intent meta"}
+	if _, err := Converge(t.Context(), w.admin, rec, w.team, proto.RoomIDs{}); err == nil {
+		t.Fatal("the stopped run went on to meta")
+	}
+	old := rec.ids
+	if old.Main == "" || old.Questions == "" || old.Meta != "" {
+		t.Fatalf("the team before meta: %+v", old)
+	}
+	before := roster()
+	before.Rev, before.Rooms = 1, proto.SideRooms{Reports: old.Reports, Questions: old.Questions}
+	if _, err := w.admin.PutState(t.Context(), old.Main, proto.RosterType, "", before.Encode().Compact()); err != nil {
+		t.Fatal(err)
+	}
+	w.team.Roster.Rev = 1
+	res := w.converge(t, old)
+	if res.Rooms.Meta == "" || res.Rooms.Main != old.Main || res.Rooms.Questions != old.Questions || res.RosterRev != 2 {
+		t.Fatalf("after apply %+v", res)
+	}
+	if !slices.Contains(res.Changed, "room meta created "+res.Rooms.Meta) || !slices.Contains(res.Changed, "room main state teamchat.roster") ||
+		slices.ContainsFunc(res.Changed, func(c string) bool { return strings.HasPrefix(c, "room meta invited") }) {
+		t.Fatalf("changed:\n%s", strings.Join(res.Changed, "\n"))
+	}
+	w.team.Roster.Rev = 2
+	if again := w.converge(t, res.Rooms); len(again.Changed) != 0 {
+		t.Fatalf("a second apply changed %v", again.Changed)
 	}
 }
 

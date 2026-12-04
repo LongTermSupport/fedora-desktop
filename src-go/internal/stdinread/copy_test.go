@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 )
 
 // sink is a destination that hands each write to the test as it is made.

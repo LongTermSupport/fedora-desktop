@@ -406,17 +406,11 @@ func (rec recorder) Intent(purpose string) error {
 }
 
 func (rec recorder) Record(purpose, roomID string) error {
-	ids := &rec.r.files.rooms
-	switch purpose {
-	case proto.PurposeMain:
-		ids.Main = roomID
-	case proto.PurposeReports:
-		ids.Reports = roomID
-	case proto.PurposeQuestions:
-		ids.Questions = roomID
-	default:
+	slot := rec.r.files.rooms.Slot(purpose)
+	if slot == nil {
 		return fmt.Errorf("the rooms record has no %q room", purpose)
 	}
+	*slot = roomID
 	if err := rec.r.files.saveRooms(); err != nil {
 		return err
 	}
@@ -456,7 +450,7 @@ func DeriveRoster(f RosterFile, team declare.Team) (proto.Roster, error) {
 	}
 	check := r
 	check.Rev = max(r.Rev, 1)
-	check.Rooms = proto.SideRooms{Reports: placeholderRoom("r"), Questions: placeholderRoom("q")}
+	check.Rooms = proto.SideRooms{Reports: placeholderRoom("r"), Questions: placeholderRoom("q"), Meta: placeholderRoom("a")}
 	if err := check.Validate(server, r.Team, placeholderRoom("m")); err != nil {
 		return proto.Roster{}, err
 	}

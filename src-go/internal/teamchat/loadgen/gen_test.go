@@ -26,11 +26,12 @@ func shapes(t *testing.T, team Team, c *stepClock) map[string]int64 {
 	return out
 }
 
-// probe is the traffic probe's read of the team's rooms over w, as the human.
+// probe is the traffic probe's read of the team's rooms over w, as an agent: the human is not in
+// the agents' meta room.
 func probe(t *testing.T, team Team, w traffic.Window) traffic.Counts {
 	t.Helper()
-	rooms := []traffic.Room{{Purpose: proto.PurposeMain, ID: team.Rooms.Main}, {Purpose: proto.PurposeReports, ID: team.Rooms.Reports}, {Purpose: proto.PurposeQuestions, ID: team.Rooms.Questions}}
-	counts, err := traffic.Read(t.Context(), member(t, team, team.Human.Token), rooms, w, traffic.Options{})
+	rooms := []traffic.Room{{Purpose: proto.PurposeMain, ID: team.Rooms.Main}, {Purpose: proto.PurposeReports, ID: team.Rooms.Reports}, {Purpose: proto.PurposeQuestions, ID: team.Rooms.Questions}, {Purpose: proto.PurposeMeta, ID: team.Rooms.Meta}}
+	counts, err := traffic.Read(t.Context(), member(t, team, team.Agents[0].Token), rooms, w, traffic.Options{})
 	if err != nil {
 		t.Fatalf("traffic.Read: %v", err)
 	}
@@ -77,7 +78,7 @@ func TestEachPatternUnitIsTeamchatsShape(t *testing.T) {
 		}, map[string]int64{KindQuestion: 1, KindHumanThread: 1, KindThread: 1, KindClose: 1, KindRetitle: 1}, map[string]int64{}},
 		{PatternNotices, map[string]int64{"main teamchat.notice -": 1}, map[string]int64{KindNotice: 1}, map[string]int64{}},
 		{PatternReports, map[string]int64{"reports teamchat.report -": 1}, map[string]int64{KindReport: 1}, map[string]int64{}},
-		{PatternReceiptEvents, map[string]int64{"main teamchat.ping -": 1, "reports teamchat.receipt -": 1}, map[string]int64{KindReceiptEvent: 1}, map[string]int64{KindPing: 1}},
+		{PatternReceiptEvents, map[string]int64{"main teamchat.ping -": 1, "meta teamchat.receipt -": 1}, map[string]int64{KindReceiptEvent: 1}, map[string]int64{KindPing: 1}},
 		{PatternReceipts, map[string]int64{"main - -": 1}, map[string]int64{KindHumanMain: 1, KindRead: 3}, map[string]int64{}},
 		{PatternPresence, map[string]int64{}, map[string]int64{KindPresence: 1}, map[string]int64{}},
 		{PatternBig, map[string]int64{"main teamchat.text -": 1}, map[string]int64{KindBig: 1}, map[string]int64{}},
@@ -113,7 +114,7 @@ func TestPatternsRepeat(t *testing.T) {
 		}
 	}
 	got := shapes(t, team, c)
-	if got["questions teamchat.question -"] != 3 || got["main teamchat.ping thread"] != 3 || got["reports teamchat.receipt -"] != 3 {
+	if got["questions teamchat.question -"] != 3 || got["main teamchat.ping thread"] != 3 || got["meta teamchat.receipt -"] != 3 {
 		t.Fatalf("three rounds of every pattern: %v", got)
 	}
 }

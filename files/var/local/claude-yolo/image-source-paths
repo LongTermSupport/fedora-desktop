@@ -4,6 +4,7 @@
 :(glob)src-go/cmd/ccy-start-claude/*
 :(glob)src-go/cmd/teamchat/*
 :(glob)src-go/internal/ccystart/*
+:(glob)src-go/internal/clock/*
 :(glob)src-go/internal/duration/*
 :(glob)src-go/internal/execx/*
 :(glob)src-go/internal/fsx/*
@@ -15,7 +16,6 @@
 :(glob)src-go/internal/stdinread/*
 :(glob)src-go/internal/sudo/*
 :(glob)src-go/internal/systemd/*
-:(glob)src-go/internal/teamchat/clock/*
 :(glob)src-go/internal/teamchat/colour/*
 :(glob)src-go/internal/teamchat/duty/*
 :(glob)src-go/internal/teamchat/failpoint/*

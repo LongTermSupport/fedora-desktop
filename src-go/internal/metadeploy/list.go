@@ -109,38 +109,39 @@ func parseEntry(line, planRoot, repoRoot string) (Entry, error) {
 		e.Path = filepath.Join(repoRoot, "run.bash")
 		e.Words = []string{"--changed", "--yes"}
 	}
-	info, err := lookAt(e.Path)
+	info, found, err := lookAt(e.Path)
 	if err != nil {
 		return Entry{}, err
 	}
-	e.dir = info != nil && info.IsDir()
+	e.dir = found && info.IsDir()
 	return e, nil
 }
 
-// lookAt is the file at path, nil when nothing is there (or a name above it is a file); a path
-// that cannot be looked at (a loop, no permission above it) is an error, never absence.
-func lookAt(path string) (os.FileInfo, error) {
+// lookAt is the file at path and true, or false when nothing is there (or a name above it is a
+// file); a path that cannot be looked at (a loop, no permission above it) is an error, never
+// absence.
+func lookAt(path string) (os.FileInfo, bool, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		if fsx.Absent(err) {
-			return nil, nil
+			return nil, false, nil
 		}
-		return nil, fmt.Errorf("cannot look at %s: %w", path, err)
+		return nil, false, fmt.Errorf("cannot look at %s: %w", path, err)
 	}
-	return info, nil
+	return info, true, nil
 }
 
 // present is whether anything is at path; see lookAt for a path that cannot be looked at.
 func present(path string) (bool, error) {
-	info, err := lookAt(path)
-	return info != nil, err
+	_, found, err := lookAt(path)
+	return found, err
 }
 
 // executable is whether path is a file with an execute bit; see lookAt for a path that cannot be
 // looked at.
 func executable(path string) (bool, error) {
-	info, err := lookAt(path)
-	if info == nil {
+	info, found, err := lookAt(path)
+	if err != nil || !found {
 		return false, err
 	}
 	return info.Mode()&0o111 != 0, nil

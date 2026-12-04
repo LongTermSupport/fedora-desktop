@@ -83,7 +83,8 @@ func Main(args []string, env Env) ExitCode {
 	opts, err := parseArgs(args, env.Cwd)
 	if err != nil {
 		text := "ERROR: " + err.Error() + "\n"
-		if _, unknown := errors.AsType[*rootargs.UnknownArgError](err); unknown {
+		var unknown *rootargs.UnknownArgError
+		if errors.As(err, &unknown) {
 			text += usageText
 		}
 		return emit(env, outcome{errOut: text, code: ExitCannotRun})

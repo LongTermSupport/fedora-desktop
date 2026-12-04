@@ -79,9 +79,9 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	}
 	if err != nil {
 		errOut.Line("ERROR: " + err.Error())
-		_, ownUsage := errors.AsType[*usageError](err)
-		_, unknownArg := errors.AsType[*rootargs.UnknownArgError](err)
-		if ownUsage || unknownArg {
+		var usage *usageError
+		var unknown *rootargs.UnknownArgError
+		if errors.As(err, &usage) || errors.As(err, &unknown) {
 			errOut.Block(usageText)
 		}
 		return ExitCannotRun
