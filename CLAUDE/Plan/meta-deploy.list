@@ -74,7 +74,11 @@
 # run, so the v1 teams' homeserver services, their backup and health timers, the agent-bus
 # units, sudoers file, user, agentbus0 connection and every v1 state root stay exactly as they
 # are, and the v1 services keep running the v1 software last installed. Nothing stops, removes
-# or purges any of it (that is Task 1.3's removal play, not queued). Report the PLAY RECAP, any
+# or purges any of it (that is Task 1.3's removal play, not queued). The same run's
+# play-claude-yolo.yml deploys ccy 3.124.649 and rebuilds the ccy image (container 2.84.649,
+# Task 1.4) without the v1 kit: from then on a ccy session launched or restored onto a v1 team
+# is refused at start (running sessions keep running; v2 and no-team sessions are unchanged).
+# Report the PLAY RECAP, any
 # FAILED task, and whether a play named "Agent team bus homeserver (agent-bus-install)" ran
 # (it must not); the triage entry below then shows the v1 units as they were.
 playbooks/playbook-main.yml

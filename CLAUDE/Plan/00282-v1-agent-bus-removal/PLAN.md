@@ -1,6 +1,6 @@
 # Plan 00282: v1 agent bus removal
 
-**Status**: In Progress (Task 0.1 and Port 1 built; Task 1.1 built, its host run queued; owner
+**Status**: In Progress (Task 0.1 and Port 1 built; Task 1.1 built, its host run queued; Task 1.4's image half built; owner
 decisions D1-D3 open, D4 decided 3 Dec; 4 Dec: v1 is to be fully removed, Phase 1 proceeds)
 **Created**: 2026-12-02
 **Owner**: dev
@@ -216,13 +216,33 @@ and run before anything is deleted (review section 6, item 3).
     acceptance) on a host that held v1.
   - Acceptance: run twice on a host that held v1, it removes every listed object and then changes
     nothing; `remove-v1-acceptance.bash` finds none of them; it refuses on a host with a v1 team.
-- [ ] ⬜ **Task 1.4**: The ccy image drops the v1 kit: `Dockerfile` (`:27-28,86-91,566-576,586-588`),
+- [ ] 🔄 **Task 1.4** (image half built; host libs wait on Phase 3): The ccy image drops the v1 kit: `Dockerfile` (`:27-28,86-91,566-576,586-588`),
   `tasks/claude-yolo-image.yml` (`:11,284-336,435-436,460`), `image-source-paths`, the git-hook
   image libs, `entrypoint.sh`'s `PINGBUS_*` guard, `internal/ccystart`'s v1 branch and its parity
   test, `claude-yolo`'s two v1 libs and v1 lines, `cc` and `cc-teams.bash` (rewritten to the v2
   path, not deleted). CCY version bump and changelog entry.
   - Acceptance: the image builds; a ccy seat and a host `cc` seat join a v2 team; a launch
     passing the old v1 variables is refused with a clear message.
+  - Built, the image half (ccy 3.124.649, container 2.84.649): the builder stage builds no
+    zipapp and no `pingbus-status-line` (and installs no Python); the play stages no v1 plugin
+    or settings and removes `/opt/claude-yolo/optional/agent-bus` from the context, and the
+    build fails if it is still there; `image-source-paths` regenerated, and the two git-hook
+    image libs lose the zipapp (`bundle.py`) branch and skip the whole v1 kit tree;
+    `ccy-start-claude` refuses a launch on the v1 membership mount, saying v1 is removed and
+    naming `ccy --teams` over the v2 successor (`TestAV1LaunchIsRefusedNamingTheWayOn`); its
+    parity oracle keeps only the no-team launches (`PINGBUS_MEMBERSHIP=off`, which the host
+    still passes), the one proof of the supervisor wrap against the bash it replaced; the
+    entrypoint's project-env guard covers `TEAMCHAT_*` only; `test-ccy-agent-bus.bash` holds
+    the image and play to carrying no v1 kit.
+  - Not done here, and why: `claude-yolo`'s two libs (`agent-bus-membership.bash`,
+    `agent-bus-seats.bash`) are the shared `--teams` plumbing over `ccy-teams internal`
+    (seat-check, launch-args, seat-take, bus-disconnected), which serves v2 teams too, so
+    they go with Phase 3's `ccy-teams` rewrite; host `cc` and `cc-teams.bash` likewise. Until
+    then the host still passes `PINGBUS_MEMBERSHIP` and a v1 `--teams` launch reaches the
+    image's refusal.
+  - Host effect (in the queued main run, which runs `play-claude-yolo.yml`): the rebuilt
+    image refuses a ccy session launched or restored onto a v1 team; running sessions are
+    untouched.
 
 ### Phase 2: Ports (not tied to the deletion)
 

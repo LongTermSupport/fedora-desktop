@@ -5,10 +5,11 @@
 //
 // Each launch is on one agent team bus system at most (DESIGN-v2-D-migration.md OD-D2):
 //
-//   - S1. v1, the launcher's PINGBUS_MEMBERSHIP: `off`, or the membership mount, which puts
-//     `pingbus seat exec --` in front of the command and the v1 plugin and settings after
-//     claude. Every v1 launch gets the command line, refusals and messages the bash gave, byte
-//     for byte: parity_test.go runs the bash as it was against this package.
+//   - S1. No team: the launcher's PINGBUS_MEMBERSHIP=off (the host still passes it). Every such
+//     launch gets the command line, refusals and messages the bash gave, byte for byte:
+//     parity_test.go runs the bash as it was against this package. The image carries no v1 kit
+//     (Plan 00282 Task 1.4), so a launch on the v1 membership mount is refused, saying v1 is
+//     removed and naming ccy --teams over a v2 (teamchat) team.
 //   - S2. v2, the launcher's TEAMCHAT_MEMBERSHIP, the read-only mount of the session's
 //     desired.json, beside PINGBUS_MEMBERSHIP=off: /usr/local/bin/teamchat is linked to the
 //     image's kit and the session runs
@@ -42,10 +43,7 @@ import (
 
 // Paths are the fixed places in the image and the container the start reads and links.
 type Paths struct {
-	AgentBus          string // the v1 kit
-	PingbusLink       string
-	Membership        string // the v1 membership mount, PINGBUS_MEMBERSHIP's one seated value
-	SessionHome       string // where `pingbus seat exec` builds the session home
+	Membership        string // the v1 membership mount, which a launch is refused on
 	DefaultSupervisor string
 	SupervisorPlugins string
 	Teamchat          string // the v2 kit
@@ -56,10 +54,7 @@ type Paths struct {
 // ImagePaths are the ccy image's.
 func ImagePaths() Paths {
 	return Paths{
-		AgentBus:          "/opt/claude-yolo/optional/agent-bus",
-		PingbusLink:       "/usr/local/bin/pingbus",
 		Membership:        "/run/ccy/membership",
-		SessionHome:       "/tmp/pingbus-home",
 		DefaultSupervisor: "/workspace/.claude/ccy/claude-supervise.py",
 		SupervisorPlugins: "/opt/claude-yolo/supervisor-plugins",
 		Teamchat:          "/opt/claude-yolo/optional/teamchat",
@@ -162,7 +157,9 @@ func (s *start) bus() error {
 	case old == "" && set && membership == membershipOff:
 		return nil
 	case old == "" && set && membership == s.Paths.Membership:
-		return s.pingbus()
+		s.sayf("✗ CCY: this session was launched on an agent team bus v1 team (PINGBUS_MEMBERSHIP is %s), and v1 is removed: this image has no v1 kit.\n"+
+			"  Join the team's v2 successor (teamchat) with ccy --teams, or launch on no team.\n", membership)
+		return errRefused
 	}
 	why := old
 	if why == "" {
@@ -174,31 +171,6 @@ func (s *start) bus() error {
 	}
 	s.sayf("✗ CCY: %s: ccy on the host is older than this image.\n  Update ccy (play-claude-yolo.yml), then launch again.\n", why)
 	return errRefused
-}
-
-func (s *start) pingbus() error {
-	kit := s.Paths.AgentBus
-	for _, need := range []string{
-		kit + "/pingbus", kit + "/pingbus-status-line", kit + "/plugin/pingbus/.claude-plugin/plugin.json",
-		kit + "/plugin/pingbus/hooks/hooks.json", s.Paths.Membership + "/membership.json",
-	} {
-		if !isFile(need) {
-			s.sayf("✗ CCY: this session was launched with the agent team bus kit, but %s is missing.\n  An image older than the kit (rebuild it: ccy --rebuild), or a launch that did not mount the membership (update ccy).\n", need)
-			return errRefused
-		}
-	}
-	if s.arg0() != claudeCmd {
-		s.sayf("✗ CCY: this session was launched with the agent team bus kit, but the command is '%s', not claude, so the bus plugin cannot be added.\n", s.arg0())
-		return errRefused
-	}
-	if err := link(kit+"/pingbus", s.Paths.PingbusLink); err != nil {
-		s.sayf("ln: %v\n", err)
-		return errRefused
-	}
-	s.cmd.Args = slices.Concat([]string{claudeCmd, "--plugin-dir", kit + "/plugin/pingbus", "--settings", s.Paths.SessionHome + "/settings.json"}, s.Args[1:])
-	s.prefix = []string{kit + "/pingbus", "seat", "exec", "--"}
-	s.onBus = true
-	return nil
 }
 
 // teamchat is the v2 launch (S2, S3).
