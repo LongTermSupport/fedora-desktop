@@ -3412,7 +3412,8 @@ bash they replaced and in the Go during review; each instance is in the audit re
   `internal/teamchat/v1names` (D 4.2's six paths, an allow paired with its deny) judge the texts
   Go makes, and `TestEveryUnitTextSourceIsJudged` finds every Go file that makes one; a unit
   written as a static file or a Jinja template is not Go, so no analyzer sees it. What holds it:
-  `TestNoTeamchatUnitIsAStaticFile` fails on any tracked file named as a teamchat unit or drop-in
+  `TestNoTeamchatUnitIsAStaticFile` (in `internal/checkoutguards`, which reads this repository's
+  checkout) fails on any tracked file named as a teamchat unit or drop-in
   (also as a `.j2`), red on a tracked fixture and on a fixture checkout; the play installs what
   `teamchat-admin units print` writes (package `unitfiles`). Not caught: a unit text inlined in a
   YAML `content:` or a script.

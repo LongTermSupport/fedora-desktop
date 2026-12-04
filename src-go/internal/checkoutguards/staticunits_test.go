@@ -1,4 +1,4 @@
-package v1names_test
+package checkoutguards
 
 import (
 	"os"
@@ -11,8 +11,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 )
 
-// repoRoot is the checkout this package's tests run in, from src-go/internal/teamchat/v1names.
-const repoRoot = "../../../.."
+// repoRoot is the checkout this package's tests run in, from src-go/internal/checkoutguards.
+const repoRoot = "../../.."
 
 // unitTypes are systemd's unit file suffixes (systemd.unit(5)).
 var unitTypes = []string{".service", ".socket", ".timer", ".path", ".mount", ".automount", ".swap", ".target", ".slice", ".scope", ".device"}
