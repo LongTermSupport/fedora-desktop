@@ -604,3 +604,48 @@ rules:
     severity: ERROR
     metadata:
       dbf-class: a process judged ended by its leader's zombie state while its threads still hold its files
+
+  # Rule: a flag is asserted absent from the arguments, never from free text (Defence Before
+  # Fix; CLAUDE/QA.md "test-short-token-absent-from-text"; issue #560).
+  #
+  # A short token is found inside longer words by chance. Recorded text that holds a random
+  # or environment-dependent part (a temporary path, a PID, a host name) holds the token
+  # whenever that part happens to: Plan 00279's test asserted "-y" absent from a stub's
+  # record, which named its scratch directory test-lhs-<random>, and F44's full QA failed
+  # the run whose random part began with y. The arguments were right.
+  #
+  # WRONG: self.assertNotIn("-y", events)
+  # RIGHT: args = next(l for l in events.splitlines() if l.startswith("args=")).split()
+  #        self.assertNotIn("-y", args)       (or assert the whole argument list equal)
+  #
+  # The rule reports assertNotIn, or `assert ... not in`, of a string literal of three
+  # characters or fewer that starts with "-", unless what it is looked for in is a parsed
+  # argument list: a `.split(...)` or `shlex.split(...)` result, a list literal, or a
+  # variable named for one (argv, args, tokens, words, or ending in _argv or _args). A
+  # string held in a variable so named is not seen.
+  - id: test-short-token-absent-from-text
+    languages: [python]
+    patterns:
+      - pattern-either:
+          - pattern: $T.assertNotIn("$TOKEN", $HAY, ...)
+          - pattern: assert "$TOKEN" not in $HAY
+          - pattern: assert "$TOKEN" not in $HAY, $MESSAGE
+      - metavariable-regex:
+          metavariable: $TOKEN
+          regex: '^-.{0,2}$'
+      - metavariable-pattern:
+          metavariable: $HAY
+          patterns:
+            - pattern-not: $S.split(...)
+            - pattern-not: shlex.split(...)
+            - pattern-not: '[...]'
+            - pattern-not-regex: '^(\w+_)?(argv|args|tokens|words)$'
+    message: >
+      test-short-token-absent-from-text: a short token asserted absent from text is found by
+      chance inside a temporary path, a PID or a host name the text also holds, so the test
+      fails at random. Assert it absent from the parsed argument list (split the line that
+      carries the arguments), or assert the whole list. See CLAUDE/QA.md
+      "test-short-token-absent-from-text".
+    severity: ERROR
+    metadata:
+      dbf-class: a short token asserted absent from text that holds random parts

@@ -523,6 +523,20 @@ func TestSetGoingRunningCannotOpenTheLock(t *testing.T) {
 	}
 }
 
+// A manifest that cannot be looked at (a symbolic-link loop above it) is an error, not "this boot
+// holds none": a merge over it would replace what it could not see.
+func TestHeldThisBootRefusesAManifestItCannotLookAt(t *testing.T) {
+	s := newStore(t)
+	dir := t.TempDir()
+	if err := os.Symlink("loop", filepath.Join(dir, "loop")); err != nil {
+		t.Fatal(err)
+	}
+	s.Path = filepath.Join(dir, "loop", "last-restore")
+	if _, err := s.heldThisBoot(nil); err == nil || !strings.Contains(err.Error(), "symbolic links") {
+		t.Fatalf("heldThisBoot error = %v; want the failure to look", err)
+	}
+}
+
 func TestSetGoingLockCreatesTheStateDirectoryAThisBootWithNoRestoreLacks(t *testing.T) {
 	s := &Store{Path: filepath.Join(t.TempDir(), "state", "last-restore")}
 	release, err := s.LockSetGoing(0)

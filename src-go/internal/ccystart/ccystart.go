@@ -38,6 +38,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -186,7 +187,11 @@ func (s *start) teamchat() error {
 	}
 	bin := s.Paths.Teamchat + "/bin/teamchat"
 	for _, need := range []string{bin, desired + "/desired.json"} {
-		if !isFile(need) {
+		ok, err := isFile(need)
+		if err != nil {
+			return s.cannotLook(err)
+		}
+		if !ok {
 			s.sayf("✗ CCY: this session was launched as a teamchat member, but %s is missing.\n  An image older than the teamchat kit (rebuild it: ccy --rebuild), or a launch that did not mount the membership (update ccy).\n", need)
 			return errRefused
 		}
@@ -216,9 +221,23 @@ func link(target, name string) error {
 	return nil
 }
 
-func isFile(path string) bool {
+// isFile is whether path is a regular file. A path that is not there is false; one that cannot
+// be looked at (a loop, no permission above it) is an error, never "not there".
+func isFile(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+	return info.Mode().IsRegular(), nil
+}
+
+// cannotLook is the refusal for a file the launch could not look at.
+func (s *start) cannotLook(err error) error {
+	s.sayf("✗ CCY: %v\n", err)
+	return errRefused
 }
 
 // wrap is the supervisor wrap and its plugins (S4).
@@ -228,6 +247,13 @@ func (s *start) wrap(ctx context.Context) error {
 	if supervisor == "" {
 		supervisor = s.Paths.DefaultSupervisor
 	}
+	supervisorThere := false
+	if wrapper == "" && s.get("CCY_NO_SUPERVISOR") != "1" {
+		var err error
+		if supervisorThere, err = isFile(supervisor); err != nil {
+			return s.cannotLook(err)
+		}
+	}
 	switch {
 	case s.get("CCY_NO_SUPERVISOR") == "1":
 		if wrapper != "" {
@@ -235,7 +261,7 @@ func (s *start) wrap(ctx context.Context) error {
 		}
 		wrapper = ""
 		s.cmd.Unset = append(s.cmd.Unset, envWrapperVar)
-	case wrapper == "" && isFile(supervisor):
+	case wrapper == "" && supervisorThere:
 		out, err := execx.Combined(ctx, s.Runner, execx.Cmd{
 			Name: "python3",
 			Args: []string{"-c", "import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])", supervisor},
@@ -270,11 +296,19 @@ func (s *start) plugins(wrapper string) error {
 	// read -ra read the first line only.
 	firstLine, _, _ := strings.Cut(wrapper, "\n")
 	words := strings.FieldsFunc(firstLine, func(r rune) bool { return r == ' ' || r == '\t' })
-	if pythonOnShell(words) {
+	onShell, err := pythonOnShell(words)
+	if err != nil {
+		return s.cannotLook(err)
+	}
+	if onShell {
 		s.sayf("✗ CCY: CCY_CLAUDE_WRAPPER runs a shell script through Python: %s\n  Point CCY_CLAUDE_WRAPPER at claude-supervise (no python3) or claude-supervise.py, in .claude/ccy/ccy.env (or ccy.env.local).\n", wrapper)
 		return errRefused
 	}
-	if missing := missingSupervisor(words); missing != "" && !lifecycle {
+	missing, err := missingSupervisor(words)
+	if err != nil {
+		return s.cannotLook(err)
+	}
+	if missing != "" && !lifecycle {
 		s.sayf("✗ CCY: --supervise runs the project's supervisor, and this checkout has none: %s is not there.\n"+
 			"  (the wrapper is: %s)\n  The supervisor comes with the hooks daemon: install the hooks daemon in this project, or launch without --supervise.\n",
 			missing, wrapper)
@@ -282,14 +316,20 @@ func (s *start) plugins(wrapper string) error {
 	}
 	switch {
 	case lifecycle:
-		extended, why := s.lifecyclePlugin(words, wrapper)
+		extended, why, err := s.lifecyclePlugin(words, wrapper)
+		if err != nil {
+			return s.cannotLook(err)
+		}
 		if why != "" {
 			s.sayf("%s", why)
 			return errRefused
 		}
 		words = extended
 	case s.onBus:
-		extended, why := s.lifecyclePlugin(words, wrapper)
+		extended, why, err := s.lifecyclePlugin(words, wrapper)
+		if err != nil {
+			return s.cannotLook(err)
+		}
 		if why != "" {
 			s.sayf("⚠ CCY: a first team join cannot relaunch this session by itself, so it will need a relaunch by hand: %s\n", strings.ReplaceAll(why, "\n", " "))
 		} else {
@@ -303,31 +343,42 @@ func (s *start) plugins(wrapper string) error {
 // missingSupervisor is the supervisor the wrapper's words run (claude-supervise.py, or the
 // daemon's claude-supervise launcher) when that file is not there; empty when it is, or when
 // the wrapper runs no supervisor. The lifecycle plugin refuses the same case with its own words.
-func missingSupervisor(words []string) string {
+func missingSupervisor(words []string) (string, error) {
 	for _, word := range words {
-		if (strings.HasSuffix(word, "claude-supervise.py") || strings.HasSuffix(word, "/claude-supervise")) && !isFile(word) {
-			return word
+		if !strings.HasSuffix(word, "claude-supervise.py") && !strings.HasSuffix(word, "/claude-supervise") {
+			continue
+		}
+		there, err := isFile(word)
+		if err != nil {
+			return "", err
+		}
+		if !there {
+			return word, nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 var shellShebang = regexp.MustCompile(`^#!.*[/ ](ba|da)?sh( |$)`)
 
 // pythonOnShell is a python interpreter handed a sh or bash script.
-func pythonOnShell(words []string) bool {
-	if len(words) < 2 || !strings.HasPrefix(filepath.Base(words[0]), "python") || !isFile(words[1]) {
-		return false
+func pythonOnShell(words []string) (bool, error) {
+	if len(words) < 2 || !strings.HasPrefix(filepath.Base(words[0]), "python") {
+		return false, nil
+	}
+	there, err := isFile(words[1])
+	if err != nil || !there {
+		return false, err
 	}
 	f, err := os.Open(words[1])
 	if err != nil {
-		return false
+		return false, fmt.Errorf("cannot read %s: %w", words[1], err)
 	}
 	line, err := bufio.NewReader(f).ReadString('\n')
 	if cerr := f.Close(); cerr != nil || (err != nil && !errors.Is(err, io.EOF)) {
-		return false
+		return false, fmt.Errorf("cannot read %s: %w", words[1], errors.Join(cerr, err))
 	}
-	return shellShebang.MatchString(strings.TrimSuffix(line, "\n"))
+	return shellShebang.MatchString(strings.TrimSuffix(line, "\n")), nil
 }
 
 var (
@@ -337,7 +388,7 @@ var (
 
 // lifecyclePlugin is the wrapper with the lifecycle plugin named before its final --, or the
 // refusal saying why it cannot be (the text ends in a newline).
-func (s *start) lifecyclePlugin(words []string, wrapper string) ([]string, string) {
+func (s *start) lifecyclePlugin(words []string, wrapper string) ([]string, string, error) {
 	plugin := s.Paths.SupervisorPlugins + "/ccy_lifecycle.py"
 	supervisor := ""
 	for _, word := range words {
@@ -353,30 +404,41 @@ func (s *start) lifecyclePlugin(words []string, wrapper string) ([]string, strin
 	last := len(words) - 1
 	if supervisor == "" || last < 1 || words[last] != "--" {
 		return nil, "✗ CCY: --max-age/--run-for/--until need the hooks-daemon supervisor as the claude wrapper, but the wrapper is:\n    " +
-			wrapper + "\n  It must run the supervisor (claude-supervise.py, or the daemon's claude-supervise launcher) and end in --.\n  Fix CCY_CLAUDE_WRAPPER, or drop the option.\n"
+			wrapper + "\n  It must run the supervisor (claude-supervise.py, or the daemon's claude-supervise launcher) and end in --.\n  Fix CCY_CLAUDE_WRAPPER, or drop the option.\n", nil
 	}
-	if !isFile(plugin) {
-		return nil, "✗ CCY: the lifecycle plugin is missing from this image (" + plugin + ").\n  Rebuild the image: ccy --rebuild\n"
+	there, err := isFile(plugin)
+	if err != nil {
+		return nil, "", err
 	}
-	if !isFile(supervisor) {
-		return nil, "✗ CCY: the supervisor the wrapper runs is not there: " + supervisor + "\n    (the wrapper is: " + wrapper + ")\n"
+	if !there {
+		return nil, "✗ CCY: the lifecycle plugin is missing from this image (" + plugin + ").\n  Rebuild the image: ccy --rebuild\n", nil
+	}
+	there, err = isFile(supervisor)
+	if err != nil {
+		return nil, "", err
+	}
+	if !there {
+		return nil, "✗ CCY: the supervisor the wrapper runs is not there: " + supervisor + "\n    (the wrapper is: " + wrapper + ")\n", nil
 	}
 	want, err := apiOf(plugin, pluginAPI)
-	if err != nil || want == "" {
-		return nil, "✗ CCY: the lifecycle plugin in this image declares no PLUGIN_API (" + plugin + "). Rebuild: ccy --rebuild\n"
+	if err != nil {
+		return nil, "", err
+	}
+	if want == "" {
+		return nil, "✗ CCY: the lifecycle plugin in this image declares no PLUGIN_API (" + plugin + "). Rebuild: ccy --rebuild\n", nil
 	}
 	have, err := apiOf(supervisor, supervisorAPI)
 	if err != nil {
-		return nil, "✗ CCY: could not read the supervisor at " + supervisor + ".\n"
+		return nil, "", err
 	}
 	if have == "" {
-		return nil, "✗ CCY: this project's supervisor predates the plugin API that --max-age/--run-for/--until need.\n  upgrade the hooks daemon in this project to a release with the supervisor plugin API, or drop the option.\n"
+		return nil, "✗ CCY: this project's supervisor predates the plugin API that --max-age/--run-for/--until need.\n  upgrade the hooks daemon in this project to a release with the supervisor plugin API, or drop the option.\n", nil
 	}
 	if have != want {
 		return nil, "✗ CCY: this project's supervisor speaks plugin API " + have + ", and the lifecycle plugin speaks plugin API " + want +
-			".\n  Update ccy, or upgrade the hooks daemon in this project, so the two agree; or drop the option.\n"
+			".\n  Update ccy, or upgrade the hooks daemon in this project, so the two agree; or drop the option.\n", nil
 	}
-	return slices.Concat(words[:last], []string{"--plugin", "ccy-lifecycle=" + plugin, "--"}), ""
+	return slices.Concat(words[:last], []string{"--plugin", "ccy-lifecycle=" + plugin, "--"}), "", nil
 }
 
 // apiOf is the third field of the first line of path matching line, as awk printed it.

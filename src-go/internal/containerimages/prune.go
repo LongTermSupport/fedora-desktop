@@ -181,7 +181,7 @@ const (
                  While a ccy image build lock other than --lock's is held, it removes
                  nothing. The engine is --engine's, else CCY_CONTAINER_ENGINE's, else podman.
   stale          name the claude-yolo images an older ccy built (label ccy-version older
-                 than <ccy-version>, the installed CCY_VERSION, or no such label) and the
+                 than <ccy-version>, the installed CCY_VERSION, or without the label) and the
                  containers keeping them; with --yes remove the project tags of those no
                  container uses (never :base or :latest; ccy's build lock runs it after a
                  build), and log each stopped container keeping one. Never a container.
@@ -809,7 +809,7 @@ func appendRemoval(log *os.File, now time.Time, act action) error {
 		fields[i] = strings.NewReplacer("\t", " ", "\n", " ").Replace(f)
 	}
 	if _, err := io.WriteString(log, strings.Join(fields, "\t")+"\n"); err != nil {
-		return fmt.Errorf("could not write %s: %w; the removal of %s %s is not recorded", log.Name(), err, act.kind, act.name)
+		return fmt.Errorf("could not record the removal of %s %s in %s: %w", act.kind, act.name, log.Name(), err)
 	}
 	return nil
 }

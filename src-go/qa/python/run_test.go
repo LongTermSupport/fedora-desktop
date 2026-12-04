@@ -167,6 +167,23 @@ func TestRuffMustRun(t *testing.T) {
 	}
 }
 
+// Y4: a program on PATH that cannot start is not "not installed", and the cause is kept.
+func TestARuffOrPython3ThatCannotStartIsNotSaidToBeNotInstalled(t *testing.T) {
+	for name, set := range map[string]func(*fakeRun){
+		"ruff":    func(f *fakeRun) { f.ruffBroken = true },
+		"python3": func(f *fakeRun) { f.pythonBroken = true },
+	} {
+		w := newWorld(t, nil)
+		set(w.run)
+		got := w.main()
+		wantStderr(t, got, "could not run "+name, "permission denied")
+		if strings.Contains(got.stderr, "not installed") {
+			t.Fatalf("%s: a program that cannot start was said to be not installed: %q", name, got.stderr)
+		}
+		w.noReport()
+	}
+}
+
 // Y4
 func TestPython3MustRun(t *testing.T) {
 	for name, set := range map[string]func(*fakeRun){

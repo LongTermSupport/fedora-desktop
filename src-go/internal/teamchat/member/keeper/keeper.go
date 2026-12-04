@@ -132,7 +132,10 @@ const (
 
 // The keeper's messages; each names only grammar-checked values.
 const (
-	msgRuntimeParent exits.Template = "the runtime directory {} is missing or not this user's own, mode 0700"
+	msgRuntimeParent exits.Template = "the runtime directory {} cannot be opened as this user's own, mode 0700"
+	msgRuntimeUnset  exits.Template = "the runtime directory is not given: {} is unset or empty"
+	msgHomePath      exits.Template = "the home directory or the runtime directory {} is not an absolute, clean path"
+	msgDesiredPath   exits.Template = "the desired directory {} is not an absolute, clean path"
 	msgRunRoot       exits.Template = "the runtime root {} cannot be made or opened as this user's own, mode 0700"
 	msgRunDir        exits.Template = "the session's runtime directory {} cannot be made"
 	msgKit           exits.Template = "the kit {} cannot be resolved"
@@ -140,7 +143,8 @@ const (
 	msgKitMismatch   exits.Template = "the kit {} is not this binary's version, and --kit names it"
 	msgReexec        exits.Template = "the kit's teamchat {} cannot be run"
 	msgNoDesired     exits.Template = "a {} launch needs --desired"
-	msgDesired       exits.Template = "the desired membership {} is missing or cannot be read"
+	msgDesired       exits.Template = "the desired membership {} cannot be read or is not valid"
+	msgDesiredAbsent exits.Template = "the desired membership {} is missing or cannot be read"
 	msgWatch         exits.Template = "the desired directory {} cannot be watched"
 	msgSeatHeld      exits.Template = "the seat of team {} is held by another session"
 	msgLinkDown      exits.Template = "the link did not come up; see {}"
@@ -197,18 +201,18 @@ func production(e cli.Env, inv cli.Invocation) (Config, error) {
 	if l.Kind != cli.KindCCY {
 		parent = e.Getenv(envXDG)
 		if parent == "" {
-			return Config{}, fault(exits.CodeRuntime, msgRuntimeParent, exits.Name(envXDG))
+			return Config{}, fault(exits.CodeRuntime, msgRuntimeUnset, exits.Name(envXDG))
 		}
 		var err error
 		if layout, err = paths.HomeLayout(e.Getenv(envHome), parent); err != nil {
-			return Config{}, fault(exits.CodeRuntime, msgRuntimeParent, exits.Name(parent))
+			return Config{}, fault(exits.CodeRuntime, msgHomePath, exits.Name(parent))
 		}
 	}
 	if l.Kind == cli.KindLXC {
 		// --key is the seat's roots (cli.Launch): the same as --state and --desired of its layout.
 		keyed, err := paths.LXCLayout(e.Getenv(envHome), parent, l.Key)
 		if err != nil {
-			return Config{}, fault(exits.CodeRuntime, msgRuntimeParent, exits.Name(parent))
+			return Config{}, fault(exits.CodeRuntime, msgHomePath, exits.Name(parent))
 		}
 		l.State, l.Desired = keyed.State(), keyed.Desired()
 	}
@@ -242,7 +246,7 @@ func applyDirs(layout paths.Layout, l cli.Launch) (paths.Layout, error) {
 	}
 	if l.Desired != "" {
 		if layout, err = layout.WithDesired(l.Desired); err != nil {
-			return layout, fault(exits.CodeMembership, msgDesired, exits.Name(l.Desired))
+			return layout, fault(exits.CodeMembership, msgDesiredPath, exits.Name(l.Desired))
 		}
 	}
 	return layout, nil

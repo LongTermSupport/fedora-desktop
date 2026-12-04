@@ -85,6 +85,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_identity_fold`            | a GitHub owner or OWNER/REPO a person, a flag or a play gave handed to teamchat's lower-case grammar without the ASCII fold, so a name typed as GitHub shows it is refused                                                                                                                                                | teamchat-admin `team approve`: a team's trust org in mixed case refused (Plan 00209)                                                                                                                                                                                         |
 | `project_semgrep_test_runner`      | a semgrep rule proven with semgrep's own test runner, whose 5 s limit per rule no flag raises, so a loaded host fails a sound rule as a Timeout or a "rule id mismatch"                                                                                                                                                   | the real-semgrep tests of `qa-walk-open` and six more gates, red only under a loaded `qa-all` (fedora-desktop#206)                                                                                                                                                           |
 | `project_unit_no_install`          | a systemd unit kept running (`Restart=always`) with no `[Install]`, so it is static: enable does nothing and no boot starts it                                                                                                                                                                                            | teamchat `unitfiles`: `teamchat-server@.service` and `teamchat-tls@.service`, down after a reboot, and `team apply` reporting `CHANGED unit enabled` every run (fedora-desktop#247)                                                                                          |
+| `project_secret_scrollback`        | a secret written to a terminal other than through `term.SecretScreen`, so it stays in the scrollback (and tmux's pane history) after the program has moved on                                                                                                                                                             | ccy-teams' new Element password, "shown this once", still in the scrollback after going back to the list (issue 255)                                                                                                                                                         |
 | `project_inbox_socket_dir`         | a resolver of Claude Code's inbox socket (cc-socks) directory that does not apply Claude Code's own order of places, so it and Claude Code disagree on the socket path                                                                                                                                                    | teamchat `link`: every hook refused in a ccy session with no `XDG_RUNTIME_DIR` (fedora-desktop#266)                                                                                                                                                                          |
 | `project_self_child_stderr`        | a child of the test binary required to say nothing on stderr, which a `-cover` build with no instrumented package (qa-changed's diff mode) makes it say                                                                                                                                                                   | teamchat `kit` and `wiring` tests, red only in `qa-changed` (fedora-desktop#155)                                                                                                                                                                                             |
 | `project_submit_unchecked`         | text typed into a TUI pane and submitted with one Enter nothing checks, which a TUI not yet ready loses; a lone Enter pressed past the pane's tmux mode check, which copy mode takes unseen                                                                                                                               | `ccy-sessions` restore: `/compact` left unsubmitted in two sessions after a reboot (fedora-desktop#264); a dialog answer copy mode would take (Plan 00257)                                                                                                                   |
@@ -117,6 +118,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_transcript_launcher`      | a `transcript.Dir` call naming its launcher by a constant, or a constant launcher passed inside `internal/conversation`, so a seat or session another launcher ran is looked for or started in the wrong place                                                                                                            | `conversation` `SeatRan` and `TranscriptOf`: a host cc seat's record never restored (issue #448, Plan 00266 Task B.4)                                                                                                                                                        |
 | `project_empty_page_end`           | a Matrix `/messages` read ended on a page with no events (an empty-chunk test in one condition with the page's end token, or an `if` that breaks or returns on an empty chunk in a backward read), so a page the server filtered empty ends the read short with no word                                                   | teamchat `history --since`'s window read, then nine more readers: the reports room's receipts, the sync gap's fill, the questions build, the engine's recovery, the notice scan, the traffic probe, the restore, the carry's newest event, the v1 migration (Plan 00265 R94) |
 | `project_messages_loop`            | a Matrix `/messages` read in a loop of its own outside `matrix.ReadPages`, so each reader decides alone what its page cap means and one ends there quietly, a short read taken as whole                                                                                                                                   | teamchat's send recovery: 500 events read, then a tried send older than that was put again as a duplicate; seven more readers had their own loops (Plan 00267 Task 8.1)                                                                                                      |
+| `project_stat_error_dropped`       | an `os.Stat` or `os.Lstat` whose error is only compared with nil (`err != nil` or `err == nil`) and never read, so a path that could not be looked at is taken for one that is not there                                                                                                                                  | `transcript.For` took an unreadable transcript for an absent one, so `RepairLauncher` could take the other launcher's; 49 more places in both modules, then 61 of the `err == nil` form (Plan 00266)                                                                         |
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                                                                          |
 | `project_repo_boundary`            | an import that crosses a planned repository boundary (Plan 00270): against the order kit ← teamchat ← ccy ← stays, or from a package bound for a new repository into the v1 bus, so the group cannot be extracted on its own                                                                                              | `stdinread`, `leakcheck` and `ui` (kit) importing `teamchat/clock`, and 42 more edges (Plan 00270 Task 1.1)                                                                                                                                                                  |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                                                                                  |
@@ -5181,6 +5183,117 @@ comment why its cap is not a loss.
   send was put again), `TestLatestOwnFindsTheNoticePastAThousandEvents` (`ErrPageCap`),
   `TestReadReceiptsReadsOnPastOneTicksPages` (refused past 1,000 events), and
   `TestRecoveryRefusesAtItsPageCap` for the loud cap; `matrix`'s `TestReadPages*` hold the loop.
+
+### project_stat_error_dropped
+
+**What it is about.** A stat fails for two kinds of reason: the path is not there, or it could not
+be looked at (no permission on a directory above it, a symbolic-link loop, an I/O error). Code that
+tests `err != nil` and never reads the error says "not there" for both, so a decision taken on
+absence (start fresh, take the other launcher, free a seat, skip a scrub) is taken on a failure to
+look.
+
+**Why it exists.** Plan 00266: `transcript.For` read any stat error as "not there", so
+`RepairLauncher` could take an unreadable transcript for an absent one and pick the other
+launcher's. The rule found 49 places in both Go modules (`src-go` and `src-go/qa`).
+
+**What it flags**, in non-test files: a stat (`os.Stat`, `os.Lstat`, `fs.Stat`, a `Stat` or `Lstat`
+of an `os.Root` or an `fs.StatFS`, a `DirEntry`'s `Info`) whose error is only ever compared with
+nil, in either direction (`err != nil`, `err == nil`, alone or in an `&&` or `||` with other
+terms), and never otherwise read: not wrapped, printed, returned, stored, given to `errors.Is`,
+`os.IsNotExist` or any call. The uses are those in the `if` or `switch` the stat starts, or in the
+statements after it up to the next assignment of the same variable. A helper that returns
+`err == nil && info.IsDir()` is the same decision handed to every caller as a bool.
+
+**Not flagged**: a stat of an open file (`(*os.File).Stat`, `fs.File`'s `Stat`: it names no path); a
+stat through a function value or a struct field (the analyzer cannot see what the value is: a
+toolchain gap; `qa/docs/links.go`'s `g.env.Lstat` and `nvidiastatus`' `env.Stat` were the two in
+the tree, and both now read their error, `261203-stat2-group-G.md`); the error assigned to a variable another function reads.
+
+**How to fix a violation.** Say the error (wrap it, or print it with the refusal), or tell absence
+from a failure with `fsx.Absent(err)` (nothing there, or a name above it is a file) and treat the
+failure as one. `vmtest`'s `readable` is a yes-or-no with about 20 callers that each refuse on
+false either way: it is satisfied only in form (its stat error is read in `readableErr`, but the
+callers still take the boolean), and Plan 00266 lists it for the owner as a possible false alarm.
+
+- Red, fixture: `testdata/staterror` (the `||` with a type check, Lstat, the stat on the line
+  before the `if`, an `else` that drops it too; `badnil`: the `err == nil` forms, in a helper, an
+  `if`, an `else`, a switch, an `fs.FS`, an `os.Root`, a `DirEntry`'s `Info`: red; the error
+  wrapped, `errors.Is`, `os.IsNotExist`, returned, stored, passed, an open file, a test file:
+  clean).
+- Red, real tree (the rule alone as a `go vet -vettool` over both modules): 49 findings for the
+  `err != nil` form (42 in `src-go` and 7 in `src-go/qa`), then 61 more for the `err == nil` form
+  (56 and 5), and one under the `tuwunel` build tag that the untagged sweep cannot see.
+- Green: 0 findings in both modules. Each behaviour class has a test that was red first, made with
+  a symbolic link that points at itself (the stat fails with a loop, not absence, and works as
+  root); the reports are `subagent-reports/261203-stat-sweep-A.md` to `-E.md` and
+  `261203-stat2-group-A.md` to `-E.md` in Plan 00266. Two sites have no test because only a race
+  reaches them (`registry.SetRestore`, `exporttoken`'s second stat) and one is fixed by reading the
+  file info the entry's own `Lstat` already gave.
+
+### project_error_folded_to_absence
+
+**Defined and tested, not yet in the catalogue table or `All()`**: one site, `keeper/seats.go:234`,
+needs an owner decision on a report-code contract (Plan 00266). Registering it is one entry in
+`All()` and a count of 86.
+
+**What it is about.** A call can fail in more than one way: the thing is not there, it could not
+be looked at, it could not be read, the answer is malformed, the program could not start. A caller
+that has one failure branch and says "not there" in it says it for every error, whether or not the
+cause is printed beside the claim. Plan 00266: `conversation` took any error of `transcript.For`
+for "the conversation has no transcript on this host", so an unreadable transcript let
+`RepairLauncher` take the other launcher's. The callee had returned the distinct error; the caller
+folded it back into one.
+
+**What it flags**, in non-test files: an `if` whose condition is exactly `err != nil` (its body is
+judged) or `err == nil` (its `else` block is judged) and whose failure branch says a thing is absent,
+by a string constant (a literal, or a named constant: `msgNoSession`)
+with words such as "not there", "is missing", "does not exist", "no longer exists", "not found",
+"no such", "gone", "has no", "no transcript", "not installed", or by an error value named for
+absence (`ErrNoTranscript`, `ErrCheckoutGone`), while the body never examines `err`: no
+`errors.Is`, `errors.As`, `errors.AsType`, `os.IsNotExist`, function named `Absent` or starting
+`Is`, type assertion or type switch, or comparison with a value.
+
+**Not flagged**: `os/exec.LookPath` called with a constant name that holds no `/`, whose only
+errors mean the program cannot be run from `PATH`, so "not installed" is the whole truth
+(`execx`'s `IsNotInstalled` is the precedent). A name that is a variable or a field, or holds a `/`,
+is a path that can fail to be looked at, and is judged like any other call. A usage or help page
+is not excluded: a branch that prints one for every error is flagged until it examines the error
+(`branchdelete` and `deployeddrift` now print the usage page only for a usage error).
+**Known limits** (a toolchain gap: a syntactic rule cannot express them): a branch whose message
+holds no absence word (a silent `return false` or `nil`); a message built by a function from the
+error; a claim made after the `if`; an error examined to pick one type while the rest still folds
+(`keeper`'s `reread`, which sends the other errors on as `missing`).
+
+**How to fix a violation.** Tell absence from a failure where the claim is made
+(`errors.Is(err, fs.ErrNotExist)`, `fsx.Absent(err)`, the callee's sentinel such as
+`transcript.ErrAbsent`, `execx.IsNotInstalled`), keep today's message for absence, and say the
+failure as a failure wrapped with its cause. A message whose absence words are incidental ("has no
+record" for an encode failure) is reworded to say what failed.
+
+**Next wider rule considered, not built**: any call whose error is tested and never read, whatever
+the branch says (the silent folds above). It would flag most of the tree's `if err != nil { return false }` and needs the callee's kinds of error to judge, which no syntactic rule has.
+
+- Red, fixture: `testdata/foldabsence` (the originating shape, the sentinel wrapped beside the
+  cause, a claim printed beside the cause, a named constant, a say function, an `os.Stat` message:
+  red; `errors.Is`, `errors.As`, `errors.AsType`, `os.IsNotExist`, a failure that claims no
+  absence, `exec.LookPath` of a constant bare name, a validation message, a usage page shown only
+  after the error is examined: clean; a `LookPath` field, an `else` branch and a usage page for
+  every error: red).
+- Red, history: the rule over `internal/conversation` at `5f561ee8c^` (the tree before
+  `transcript.For`'s fix): four findings, `conversation.go:267` and `seatrecord.go:236`, `:659`,
+  `:711`, the sites the plan named.
+- Red, real tree (the rule alone as a `go vet -vettool` over both modules): 54 findings, 40 in
+  `src-go` and 14 in `src-go/qa`.
+- Green: 1 finding left, `keeper/seats.go:234` (the refusal code `missing` for any failure to
+  watch the desired directory, pinned by `membership_test.go` as B 2.10's contract; the owner's
+  decision), and the pair `:234`, `:254` is the whole of what is open. Of the 54: 46 fixed in the
+  code, test first in four groups (`subagent-reports/261203-fold-F1.md`,
+  `-F2.md`, `-f3.md`, `-group-F4.md`); the rule's own gaps the groups found (a generic
+  `errors.AsType[T](err)` not seen as examining, a multi-line usage text counted as a claim) were
+  fixed in the rule with a fixture each. Tightening the rule (the `LookPath` exclusion cut to a
+  constant bare name, the help-page exclusion removed, the `else` branch judged) found 14 more sites
+  in `LookPath` fields (`subagent-reports/261203-fold-H1.md`) and 12 in `teams` and the qa module
+  (`261203-fold-H2.md`), all fixed test first.
 
 ### project_writer_seam_in_place
 

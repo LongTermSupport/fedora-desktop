@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -183,7 +183,7 @@ func replay(t *testing.T, world map[string]string, sc goldenScenario) goldenReco
 		Runner: runner,
 		LookPath: func(tool string) error {
 			if slices.Contains(sc.Missing, tool) {
-				return errors.New("missing")
+				return &exec.Error{Name: tool, Err: exec.ErrNotFound}
 			}
 			return nil
 		},

@@ -76,7 +76,11 @@ var redirectFiles = []string{"commondir", "objects/info/alternates", "objects/in
 // (linkFreeGitDir), unless walked names common as it is now (walkedAlready). A common directory
 // that does not exist is left for git to refuse.
 func pinned(dir, gitDir, common, workTree, walked string) (repo, error) {
-	if !walkedAlready(common, walked) {
+	already, err := walkedAlready(common, walked)
+	if err != nil {
+		return repo{}, err
+	}
+	if !already {
 		if err := linkFreeGitDir(common); err != nil {
 			return repo{}, err
 		}
@@ -93,22 +97,32 @@ func pinned(dir, gitDir, common, workTree, walked string) (repo, error) {
 // in its place is another inode, and is walked.
 
 // dirIdentity names the directory at path as it is now: device, inode and path; "" when path is
-// not a directory or cannot be read.
-func dirIdentity(path string) string {
+// not there or not a directory; a path that cannot be looked at is an error.
+func dirIdentity(path string) (string, error) {
 	info, err := os.Lstat(path)
-	if err != nil || !info.IsDir() {
-		return ""
+	if fsx.Absent(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("looking at the git directory %s: %w", path, err)
+	}
+	if !info.IsDir() {
+		return "", nil
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
-		return ""
+		return "", nil
 	}
-	return fmt.Sprintf("%d:%d:%s", st.Dev, st.Ino, path)
+	return fmt.Sprintf("%d:%d:%s", st.Dev, st.Ino, path), nil
 }
 
 // walkedAlready is whether walked names the directory common as it is now.
-func walkedAlready(common, walked string) bool {
-	return walked != "" && walked == dirIdentity(common)
+func walkedAlready(common, walked string) (bool, error) {
+	if walked == "" {
+		return false, nil
+	}
+	now, err := dirIdentity(common)
+	return err == nil && walked == now, err
 }
 
 // linkFreeGitDir walks the git directory dir, bounded, and refuses any entry that is not a
@@ -295,37 +309,64 @@ func linkedGitDir(top string) (gitDir, common string, err error) {
 	if filepath.Base(filepath.Dir(gitDir)) != "worktrees" {
 		return refuse("its gitdir %s is not in a repository's worktrees directory", gitDir)
 	}
-	if info, err := os.Lstat(common); err != nil || !info.IsDir() {
+	info, err := os.Lstat(common)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return refuse("its repository %s could not be looked at: %v", common, err)
+	}
+	if err != nil || !info.IsDir() {
 		return refuse("its repository %s is not a directory", common)
 	}
 	back, err := readSmall(gitDir, "gitdir")
 	if err != nil {
 		return refuse("%v", err)
 	}
-	if !samePath(strings.TrimRight(back, "\n"), filepath.Join(top, gitEntry), gitDir) {
+	same, err := samePath(strings.TrimRight(back, "\n"), filepath.Join(top, gitEntry), gitDir)
+	if err != nil {
+		return refuse("%s/gitdir: %v", gitDir, err)
+	}
+	if !same {
 		return refuse("%s/gitdir names %q, not this worktree", gitDir, strings.TrimSpace(back))
 	}
 	commonText, err := readSmall(gitDir, "commondir")
 	if err != nil {
 		return refuse("%v", err)
 	}
-	if !samePath(strings.TrimRight(commonText, "\n"), common, gitDir) {
+	same, err = samePath(strings.TrimRight(commonText, "\n"), common, gitDir)
+	if err != nil {
+		return refuse("%s/commondir: %v", gitDir, err)
+	}
+	if !same {
 		return refuse("%s/commondir names %q, not %s", gitDir, strings.TrimSpace(commonText), common)
 	}
 	return gitDir, common, nil
 }
 
 // samePath is whether named (relative to base when not absolute) resolves to the same file as want.
-func samePath(named, want, base string) bool {
+// A path nothing is at is not the same file; one that cannot be looked at is an error.
+func samePath(named, want, base string) (bool, error) {
 	if named == "" || strings.ContainsAny(named, "\n\x00") {
-		return false
+		return false, nil
 	}
 	if !filepath.IsAbs(named) {
 		named = filepath.Join(base, named)
 	}
-	a, errA := os.Stat(named)
-	b, errB := os.Stat(want)
-	return errA == nil && errB == nil && os.SameFile(a, b)
+	a, err := os.Stat(named)
+	if err != nil {
+		return false, absentOrError(err, named)
+	}
+	b, err := os.Stat(want)
+	if err != nil {
+		return false, absentOrError(err, want)
+	}
+	return os.SameFile(a, b), nil
+}
+
+// absentOrError is nil for a path that is not there and the failure to look otherwise.
+func absentOrError(err error, path string) error {
+	if fsx.Absent(err) {
+		return nil
+	}
+	return fmt.Errorf("%s could not be looked at: %w", path, err)
 }
 
 // readSmall is the text of name, a regular file in dir of at most gitfileMax bytes, opened

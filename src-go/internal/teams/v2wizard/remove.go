@@ -93,7 +93,7 @@ func (w *Wizard) membersGone(id paths.TeamID) error {
 	}
 	rec, found, err := w.Status(id)
 	if err != nil {
-		return fmt.Errorf("the status record of team %s could not be read, so it is not known that its LXC members are gone: %w", id, err)
+		return fmt.Errorf("the status record of team %s could not be read, so it is not known whether its LXC members have left: %w", id, err)
 	}
 	if !found {
 		return nil

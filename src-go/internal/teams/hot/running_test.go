@@ -479,3 +479,17 @@ func guardV2Readers(t *testing.T) {
 		t.Fatalf("a v1 membership was written: %v", statErr)
 	}
 }
+
+// A membership directory that cannot be looked at (a loop above it) is an error naming the v1
+// membership, not a session with no membership.
+func TestTheLookupSaysAMembershipDirectoryItCannotLookAt(t *testing.T) {
+	r := newRig(t, membership.Seat{Team: "alpha", Seat: "3"})
+	rec, err := r.store.Get(session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := r.x.Lookup().Running(loopRuntime(t), membership.KindCcy, rec)
+	if err == nil || run.Bus != BusV1 || !strings.Contains(err.Error(), "too many levels of symbolic links") {
+		t.Fatalf("Running = %+v, %v", run, err)
+	}
+}

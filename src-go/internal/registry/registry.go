@@ -81,12 +81,14 @@ type Listing struct {
 
 // Store is a registry directory.
 type Store struct {
-	dir string
+	// stat is os.Stat; SetRestore's second look at a record is a seam so a test can make it fail.
+	stat func(string) (os.FileInfo, error)
+	dir  string
 }
 
 // New returns the registry stored in dir.
 func New(dir string) *Store {
-	return &Store{dir: dir}
+	return &Store{dir: dir, stat: os.Stat}
 }
 
 // Locate resolves the registry directory from the environment and returns its Store.
@@ -223,7 +225,10 @@ func (s *Store) SetRestore(name string, restore bool) error {
 	if err != nil {
 		return err
 	}
-	if _, statErr := os.Stat(filepath.Join(s.dir, name)); statErr != nil {
+	if _, statErr := s.stat(filepath.Join(s.dir, name)); statErr != nil {
+		if !errors.Is(statErr, os.ErrNotExist) {
+			return fmt.Errorf("could not look at session %s's record while changing it; nothing was written: %w", name, statErr)
+		}
 		return fmt.Errorf("session %s ended while its record was being changed; nothing was written: %w", name, ErrNoRecord)
 	}
 	rec.Restore = restore

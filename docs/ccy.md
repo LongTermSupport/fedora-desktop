@@ -567,7 +567,8 @@ Check with `ccy-sessions verify-restore [--wait SECONDS]`. It reads the manifest
 restore wrote (`~/.local/state/ccy/last-restore`) and prints one line per session: `OK`,
 `STARTING`, `SETTING-GOING`, `NOT-SET-GOING <reason>`, `WAITING-AT-PROMPT <prompt>`,
 `DEAD <reason>` or `NOT-STARTED <reason>` (a record the restore could not start:
-`no-conversation`, `directory-gone`, `record-unreadable`, `arguments-unworkable`,
+`no-conversation`, `directory-gone`, `directory-unreadable` (its directory could not be looked at,
+which is not the same as gone), `record-unreadable`, `arguments-unworkable`,
 `launcher-unknown`, `arguments-refused`, `checkout-refused` (its directory is a symbolic link,
 the home directory or above it, or in no git work tree), `token-not-a-name` (its `--token` is not
 a token's name in the pool), `seat-not-declared` (a teamchat seat of its `--teams` this checkout's

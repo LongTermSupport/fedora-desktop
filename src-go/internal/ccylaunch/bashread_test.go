@@ -4,8 +4,23 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
+
+// A token file that cannot be looked at (a symlink loop) is told from one that is not a
+// regular file: the reason carries the failure.
+func TestTokenGlobNamesAStatFailure(t *testing.T) {
+	dir := t.TempDir()
+	loop := filepath.Join(dir, "loop.token")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	_, exists, why := tokenGlob(dir, isTokenFile)
+	if !exists || !strings.Contains(why, "cannot be looked at") || !strings.Contains(why, "loop.token") {
+		t.Fatalf("exists %v, why %q", exists, why)
+	}
+}
 
 // bashName is ${fn%.*.token}: the shortest suffix of the form .<anything>.token removed.
 func TestBashNameStripsTheShortestDottedSuffix(t *testing.T) {

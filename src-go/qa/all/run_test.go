@@ -164,6 +164,22 @@ func TestARunThatCannotStartSaysWhyAndRunsNothing(t *testing.T) {
 	}
 }
 
+// A root that cannot be looked at (a symlink loop) is refused with its cause, not as a root that
+// is not a directory.
+func TestARootThatCannotBeLookedAtIsExitTwoWithItsCause(t *testing.T) {
+	w := newWorld(t, smallTable)
+	passing(w)
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	code := w.main(context.Background(), "--root", loop)
+	got := w.errOut.String()
+	if code != ExitCannotRun || !strings.Contains(got, "cannot be looked at") || !strings.Contains(got, "too many levels of symbolic links") || strings.Contains(got, "is not a directory") {
+		t.Fatalf("exit %d, stderr %q", code, got)
+	}
+}
+
 func TestAReportThatCannotBeClearedOrWrittenIsExitTwo(t *testing.T) {
 	w := newWorld(t, smallTable)
 	passing(w)

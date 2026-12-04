@@ -17,6 +17,28 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.666 — container 2.84.666
+
+- F44 3.124.665 (container 2.84.665, below) merged with the stat sweep of Plan 00266 (3.124.659
+  below), so one image carries both. A test of an error's type no longer drops the typed value
+  it finds (teamchat's passwd lookup, two QA commands), and meta-deploy's list says a path that
+  is not there with a found flag, never a nil file and a nil error.
+
+## 3.124.659 (F44) — container 2.84.659
+
+- The F44 landing of 3.124.651 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.651 — container 2.84.651
+
+- F44 3.124.632 (container 2.84.613, below) merged with the stat sweep of Plan 00266 (3.124.581
+  below and its second round), so one image carries both.
+- The second round of the sweep: a program a helper could not look for is said so, never "not
+  installed" (the LookPath helpers of ccy's token usage, wsi, open, reclaim, nvidia-status,
+  ccy-teams and setup-rclone); the VM lab no longer takes a file it could not look at for an
+  unreadable one; the camera tool's prune no longer takes a directory it could not look at for
+  one with no pictures; ccy-teams' play lock, the session registry and gh-account-setup's vault
+  file say a failed look as a failure.
+
 ## 3.124.665 — container 2.84.665
 
 - teamchat's declaration reader accepts a Lightning team's `lightning_tripwire` in
@@ -329,6 +351,20 @@ Two version numbers move independently — see
   the approval lists them, shows the changed lines when asked, then asks `[y/N]`.
 - Speech-to-text post-processing starts claude through `cc-claude`, in its own folder.
 - The image is unchanged.
+
+## 3.124.581 — container 2.84.581
+
+- A stat's error is read before a path is taken for absent, in 49 places of the Go tools (Plan 00266
+  decision (b); the rule `project_stat_error_dropped` is now blocking). A path that could not be
+  looked at is no longer "not there": `transcript.For` no longer lets `RepairLauncher` take an
+  unreadable transcript for an absent one, a restore of a session whose directory could not be
+  looked at is refused as `directory-unreadable` (not `directory-gone`), and a failure to look
+  at a file is said where it used to be read as a missing one or skipped.
+- Its review fixes: a transcript that could not be read is not taken for an absent one by the
+  callers of `transcript.For` either (a record marked fresh-if-no-conversation is not started
+  fresh, its seat is not freed, and `RepairLauncher` does not take the other launcher's); a kit
+  whose `bin` became a file is rebuilt as before; a usage cache entry that could not be looked at
+  is said so.
 
 ## 3.124.580 — container 2.84.580
 

@@ -29,6 +29,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // The bounds, held to the library's by TestTheLibrarysValues.
@@ -73,10 +75,16 @@ type Limits struct {
 	Warning string
 }
 
-// Refused is a limit the library refuses, with its reason.
-type Refused struct{ Why string }
+// Refused is a limit the library refuses, with its reason and, when a call failed, its cause.
+type Refused struct {
+	Why   string
+	Cause error
+}
 
 func (r *Refused) Error() string { return r.Why }
+
+// Unwrap is the failed call behind the refusal, if any.
+func (r *Refused) Unwrap() error { return r.Cause }
 
 // Run is `run --rm` with the whole limit set, then flags: the argv of every container ccy runs.
 func (l Limits) Run(flags ...string) []string {
@@ -230,6 +238,9 @@ func Settle(getenv func(string) string, meminfo []byte) (Limits, error) {
 	unit := SliceUnit(getenv)
 	slice, err := readRegular(unit)
 	if err != nil {
+		if !fsx.Absent(err) {
+			return Limits{}, &Refused{Why: fmt.Sprintf("could not read %s (%s): %v. It is where every ccy container's memory cap is read from; fix the cause, then launch again", Slice, unit, err), Cause: err}
+		}
 		return Limits{}, &Refused{Why: fmt.Sprintf("%s is not installed (%s is missing): every ccy container runs in it, so that all of them together cannot take the host's memory. Deploy it with %s, then launch again", Slice, unit, Play)}
 	}
 	memory, warning, err := MemoryMiB(getenv(MemoryEnv), meminfo, slice)
