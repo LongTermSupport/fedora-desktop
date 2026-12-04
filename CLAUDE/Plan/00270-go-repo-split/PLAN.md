@@ -163,7 +163,7 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   rules and gates go is Q3, settled by agents: each new repository gets a copy of the gates
   first, and the generic ones go upstream into go-qa-ci after (Q1's ruling, go-qa-ci a QA and
   CI library and "NOT somewhere to put random helpers", holds for the plumbing). Done:
-  `ruleScopes` in `qa/rules/scope.go` gives each of the 87 rules its scope (38 generic, 26
+  `ruleScopes` in `qa/rules/scope.go` gives each of the 88 rules its scope (39 generic, 26
   teamchat, 22 ccy, 1 stays), a test fails a rule without one, and each row's reason is in
   [rule-scopes.tsv](rule-scopes.tsv). Six generic rules carry allowance rows of several groups;
   each repository takes only its own rows.

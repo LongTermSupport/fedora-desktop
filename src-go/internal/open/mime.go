@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // urlScheme is E4: the scheme of a URL, lower-cased, by RFC 3986's grammar (a letter, then
@@ -63,7 +65,11 @@ const playHint = "Deploy them with: ansible-playbook playbooks/imports/optional/
 
 // typeOf is E6: inode/directory, else the first detector that answers.
 func (r *run) typeOf(ctx context.Context, path string) (string, error) {
-	if info, err := os.Stat(path); err == nil && info.IsDir() {
+	info, err := os.Stat(path)
+	if err != nil && !fsx.Absent(err) {
+		return "", fail("cannot read '%s': %v", path, err)
+	}
+	if err == nil && info.IsDir() {
 		return "inode/directory", nil
 	}
 	detectors := []execx.Cmd{
@@ -74,7 +80,11 @@ func (r *run) typeOf(ctx context.Context, path string) (string, error) {
 	var reasons []string
 	for _, d := range detectors {
 		if _, err := r.env.LookPath(d.Name); err != nil {
-			reasons = append(reasons, d.Name+": not installed")
+			if errors.Is(err, exec.ErrNotFound) {
+				reasons = append(reasons, d.Name+": not installed")
+			} else {
+				reasons = append(reasons, fmt.Sprintf("%s: could not look for it: %v", d.Name, err))
+			}
 			continue
 		}
 		mime, err := r.detect(ctx, d)

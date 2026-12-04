@@ -121,4 +121,5 @@ var ruleScopes = map[string]ruleScope{
 	"project_messages_loop":            scopeTeamchat,
 	"project_record_removed_off_end":   scopeCcy,
 	"project_repo_boundary":            scopeStays,
+	"project_stat_error_dropped":       scopeGeneric,
 }

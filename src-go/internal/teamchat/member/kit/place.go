@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 )
 
@@ -46,15 +47,19 @@ func Dirs(kit paths.Kit) []string {
 
 // Missing is the parts not at kit's directory as the kind they must be (a directory, or a
 // regular file, never a link); every part when the directory itself is not there.
-func Missing(kit paths.Kit) []string {
+// A part that could not be looked at is an error, not a missing part.
+func Missing(kit paths.Kit) ([]string, error) {
 	var missing []string
 	for _, e := range names(kit) {
 		info, err := os.Lstat(filepath.Join(kit.String(), e.path))
+		if err != nil && !fsx.Absent(err) {
+			return nil, fmt.Errorf("looking at the kit's %s: %w", e.path, err)
+		}
 		if err != nil || !kindIs(info, e.content == nil) {
 			missing = append(missing, e.path)
 		}
 	}
-	return missing
+	return missing, nil
 }
 
 // names is the kit's entries where only their names and kinds are read, never their content.
@@ -97,8 +102,18 @@ func Place(kit paths.Kit, binary io.Reader) (placed bool, err error) {
 	if err != nil {
 		return false, fmt.Errorf("reading the binary for the kit: %w", err)
 	}
-	if _, err := os.Lstat(final); err == nil && len(Missing(kit)) == 0 && same(kit, own) {
-		return false, nil
+	_, err = os.Lstat(final)
+	if err != nil && !fsx.Absent(err) {
+		return false, fmt.Errorf("looking at the kit %s: %w", final, err)
+	}
+	if err == nil {
+		missing, err := Missing(kit)
+		if err != nil {
+			return false, err
+		}
+		if len(missing) == 0 && same(kit, own) {
+			return false, nil
+		}
 	}
 	binary = bytes.NewReader(own)
 	staging := Staging(kit)

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
 
@@ -28,7 +29,14 @@ func orphans(photos string) ([]string, error) {
 			return err
 		}
 		for _, e := range entries {
-			if e.Type().IsRegular() && strings.EqualFold(extOf(e.Name()), extARW) && !hasJPG(filepath.Dir(path), e.Name()) {
+			if !e.Type().IsRegular() || !strings.EqualFold(extOf(e.Name()), extARW) {
+				continue
+			}
+			has, err := hasJPG(filepath.Dir(path), e.Name())
+			if err != nil {
+				return err
+			}
+			if !has {
 				found = append(found, filepath.Join(path, e.Name()))
 			}
 		}
@@ -37,31 +45,40 @@ func orphans(photos string) ([]string, error) {
 	return found, err
 }
 
-// hasJPG is whether dateDir/JPG or dateDir/JPEG holds <stem>.jpg or <stem>.jpeg, any case.
-func hasJPG(dateDir, raw string) bool {
+// hasJPG is whether dateDir/JPG or dateDir/JPEG holds <stem>.jpg or <stem>.jpeg, any case. A
+// sibling folder that is not there holds none; one that cannot be looked in is an error, never
+// "no JPG": the RAW beside it would be offered for removal as root.
+func hasJPG(dateDir, raw string) (bool, error) {
 	stem := strings.TrimSuffix(raw, filepath.Ext(raw))
 	for _, sibling := range []string{"JPG", "JPEG"} {
 		entries, err := os.ReadDir(filepath.Join(dateDir, sibling))
-		if err != nil {
+		if fsx.Absent(err) {
 			continue
+		}
+		if err != nil {
+			return false, fmt.Errorf("cannot look in %s: %w", filepath.Join(dateDir, sibling), err)
 		}
 		for _, e := range entries {
 			if e.Type().IsRegular() && (strings.EqualFold(e.Name(), stem+".jpg") || strings.EqualFold(e.Name(), stem+".jpeg")) {
-				return true
+				return true, nil
 			}
 		}
 	}
-	return false
+	return false, nil
 }
 
 // prune lists the orphan RAWs, asks, and removes them as root (E36-E40).
 func (c *cli) prune(ctx context.Context) error {
-	if !isDir(c.upload) {
-		return c.failErr("Upload directory not found: %s", c.upload)
+	if err := c.needUpload(); err != nil {
+		return err
 	}
 	o := c.out
 	photos := filepath.Join(c.upload, photoDir)
-	if !isDir(photos) {
+	hasPhotos, err := isDir(photos)
+	if err != nil {
+		return c.failErr("%v", err)
+	}
+	if !hasPhotos {
 		o.f("%sNo %s/ subtree — nothing to prune.%s\n", o.g, photoDir, o.n)
 		return nil
 	}

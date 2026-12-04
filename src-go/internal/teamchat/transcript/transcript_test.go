@@ -1,9 +1,11 @@
 package transcript
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -106,6 +108,47 @@ func TestNewestDirectoryUnreadable(t *testing.T) {
 	write(t, file, "x", fixedMtime)
 	if _, err := Newest(file); err == nil || !strings.Contains(err.Error(), "there is no transcript directory") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// selfLink makes path a symlink pointing at itself: Stat on it fails with ELOOP, which is not
+// "not exist", for root as for anyone.
+func selfLink(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Base(path), path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestForTakesAnUnreadableTranscriptForAFailureNotForAbsent(t *testing.T) {
+	td := t.TempDir()
+	selfLink(t, filepath.Join(td, "looped.jsonl"))
+	_, err := For(td, "looped")
+	if err == nil || strings.Contains(err.Error(), "is not there") || !errors.Is(err, syscall.ELOOP) {
+		t.Fatalf("an unreadable transcript must be a failure that is not 'not there', got %v", err)
+	}
+}
+
+func TestNewestTakesAnUnreadableDirectoryForAFailureNotForAbsent(t *testing.T) {
+	td := t.TempDir()
+	loop := filepath.Join(td, "dir")
+	selfLink(t, loop)
+	_, err := Newest(loop)
+	if err == nil || strings.Contains(err.Error(), "there is no transcript directory") || !errors.Is(err, syscall.ELOOP) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestNewestTakesAnUnreadableEntryForAFailureNotForAbsent(t *testing.T) {
+	td := t.TempDir()
+	write(t, filepath.Join(td, "ok.jsonl"), "{}\n", fixedMtime)
+	selfLink(t, filepath.Join(td, "looped.jsonl"))
+	got, err := Newest(td)
+	if err == nil || !errors.Is(err, syscall.ELOOP) {
+		t.Fatalf("got %q, %v", got, err)
 	}
 }
 

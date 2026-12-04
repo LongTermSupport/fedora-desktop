@@ -19,6 +19,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostcheckout"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
@@ -198,10 +199,17 @@ func (h *Host) CcyInstalled() bool {
 	return msg == ""
 }
 
-// NeedCheckout refuses when the checkout ccy-teams was built from has moved or gone.
+// NeedCheckout refuses when the checkout ccy-teams was built from has moved or gone, and when
+// it cannot be looked at, which is not the same.
 func (h *Host) NeedCheckout() error {
-	if _, err := os.Stat(filepath.Join(h.RootDir, "helpers", "agent_bus", "declare.py")); err == nil {
+	declarePy := filepath.Join(h.RootDir, "helpers", "agent_bus", "declare.py")
+	_, err := os.Stat(declarePy)
+	if err == nil {
 		return nil
+	}
+	if !fsx.Absent(err) {
+		h.Print(h.Stderr, "ERROR: "+declarePy+" could not be looked at: "+err.Error()+"\n")
+		return fmt.Errorf("looking at the fedora-desktop checkout: %w", err)
 	}
 	h.Print(h.Stderr, "ERROR: the fedora-desktop checkout ccy-teams was deployed from ("+h.RootDir+
 		") has gone; re-run playbooks/imports/play-claude-yolo.yml from where it is now.\n")

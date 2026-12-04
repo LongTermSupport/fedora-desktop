@@ -100,7 +100,12 @@ func (c *Chooser) Summary(ctx context.Context, args []string) term.ExitCode {
 	if code, refused := c.refuseContainerCheckout(ctx); refused {
 		return code
 	}
-	if _, err := c.Host.LookPath("gum"); err != nil {
+	haveGum, err := c.hasTool("gum")
+	if err != nil {
+		c.say("ccy-teams: " + err.Error())
+		return term.ExitFailure
+	}
+	if !haveGum {
 		c.say("ccy-teams: the launch summary needs gum, and it is not installed; playbooks/imports/play-claude-yolo.yml installs it.")
 		return term.ExitFailure
 	}

@@ -86,3 +86,4 @@ project_empty_page_end	EmptyPageEnd	generic	Judges any Matrix /messages page str
 project_messages_loop	MessagesLoop	teamchat	Judges loops over the teamchat matrix package's MessagesPage outside matrix.ReadPages.
 project_record_removed_off_end	RecordRemovedOffEnd	ccy	Judges internal/registry's RemoveSession/RemoveFile, with rows in internal/sessclose, internal/sessions and internal/teams.
 project_repo_boundary	RepoBoundary	stays	Judges this module's own split (repoGroups, teamchatAPI and repoBoundaryEdges over every group); it is fedora-desktop's migration ratchet.
+project_stat_error_dropped	StatErrorDropped	generic	Judges any stat of a path (os, fs, os.Root, fs.FS, DirEntry.Info) whose error is only compared with nil; names no module package. Added on F44 (Plan 00266's stat sweep) after the scope sort.

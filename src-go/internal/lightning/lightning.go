@@ -436,7 +436,11 @@ func checkUser(list matrixclients.List, home string, uid int) error {
 		}
 	}
 	if slices.Equal(names, []string{matrixclients.AcceptedFile}) {
-		if list.Accepted(home, uid) != nil {
+		accepted, err := list.Accepted(home, uid)
+		if err != nil {
+			return refuse("%s cannot be checked for pingbus bundles (%s)", dir, cause(err))
+		}
+		if accepted != nil {
 			return nil
 		}
 		return refuse("%s holds only the Matrix consent record, and the acceptance record is not valid "+

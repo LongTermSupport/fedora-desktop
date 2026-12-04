@@ -114,3 +114,25 @@ func TestRemoveIfPresent(t *testing.T) {
 		t.Fatal("a directory that cannot be removed is an error")
 	}
 }
+
+// Absent is a path that cannot be there: not found, or below a name that is a file.
+func TestAbsentIsNotThereOrBelowAFile(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loop := filepath.Join(dir, "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	_, notThere := os.Lstat(filepath.Join(dir, "none"))
+	_, belowFile := os.Lstat(filepath.Join(file, "child"))
+	_, looped := os.Lstat(filepath.Join(loop, "child"))
+	if !Absent(notThere) || !Absent(belowFile) {
+		t.Fatalf("not found %v and below a file %v are absence", notThere, belowFile)
+	}
+	if Absent(looped) || Absent(nil) {
+		t.Fatalf("a loop %v and no error are not absence", looped)
+	}
+}

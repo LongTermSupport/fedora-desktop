@@ -161,6 +161,38 @@ func TestMissingConfigIsExitTwo(t *testing.T) {
 	}
 }
 
+// S5, S6: a config or password file that cannot be looked at (a symlink loop) is reported with
+// its cause, not as one that is missing.
+func TestAFileThatCannotBeLookedAtIsReportedWithItsCause(t *testing.T) {
+	t.Run("config", func(t *testing.T) {
+		w := newWorld(t, map[string]string{"ansible.cfg": ""})
+		w.addPlaybook("p.yml")
+		loop := filepath.Join(w.root, "ansible.cfg")
+		if err := os.Symlink(loop, loop); err != nil {
+			t.Fatal(err)
+		}
+		got := w.main()
+		wantStderr(t, got, "ansible.cfg", "cannot be looked at", "too many levels of symbolic links")
+		if strings.Contains(got.stderr, "is missing") {
+			t.Fatalf("taken for a missing file:\n%s", got.stderr)
+		}
+	})
+	t.Run("password file", func(t *testing.T) {
+		w := newWorld(t, nil)
+		w.addPlaybook("p.yml")
+		loop := filepath.Join(w.root, "loop")
+		if err := os.Symlink(loop, loop); err != nil {
+			t.Fatal(err)
+		}
+		w.setting(passwordSetting, loop)
+		got := w.main()
+		wantStderr(t, got, passwordSetting, "cannot be looked at", "too many levels of symbolic links")
+		if strings.Contains(got.stderr, "does not exist") {
+			t.Fatalf("taken for a missing file:\n%s", got.stderr)
+		}
+	})
+}
+
 // S5, S10
 func TestEveryCheckPinsTheConfigAndTheWorkingDirectory(t *testing.T) {
 	w := newWorld(t, nil)

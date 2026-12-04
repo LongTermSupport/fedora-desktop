@@ -216,8 +216,10 @@ import (
 	"bytes"
 	"context"
 	_ "embed" // the help text
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -492,7 +494,11 @@ func (f Front) plan(bash string) (engine.Kind, launcher, flagKind, string) {
 		return "", launcher{}, flag, why
 	}
 	for _, d := range hostDirs {
-		if !hostDirOK(f.getenv(d.env), d.def, d.absentOK) {
+		ok, err := hostDirOK(f.getenv(d.env), d.def, d.absentOK)
+		if err != nil {
+			return "", launcher{}, flag, d.env + " could not be checked: " + err.Error()
+		}
+		if !ok {
 			return "", launcher{}, flag, d.env + " is refused by the library"
 		}
 	}
@@ -570,7 +576,11 @@ func readLauncher(bash string) (launcher, string) {
 	}
 	libDir := filepath.Join(filepath.Dir(bash), "lib")
 	for _, lib := range slices.Concat(strings.Fields(string(libs[1])), extraLibs) {
-		if info, statErr := os.Stat(filepath.Join(libDir, lib+".bash")); statErr != nil || !info.Mode().IsRegular() {
+		info, statErr := os.Stat(filepath.Join(libDir, lib+".bash"))
+		if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+			return launcher{}, "library " + lib + " cannot be looked at: " + statErr.Error()
+		}
+		if statErr != nil || !info.Mode().IsRegular() {
 			return launcher{}, "library " + lib + " is missing"
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -103,7 +104,11 @@ func (v *Verbs) ccRun(ctx context.Context, args []string) (term.ExitCode, error)
 // needFiles refuses the launch unless each file is a regular file, naming the plays.
 func needFiles(plays string, files ...string) error {
 	for _, f := range files {
-		if info, err := os.Stat(f); err != nil || !info.Mode().IsRegular() {
+		info, err := os.Stat(f)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w: --teams and --bus need %s, and it could not be looked at (%w): run %s", ErrHostKit, f, err, plays)
+		}
+		if err != nil || !info.Mode().IsRegular() {
 			return fmt.Errorf("%w: --teams and --bus need %s, and it is missing: run %s", ErrHostKit, f, plays)
 		}
 	}

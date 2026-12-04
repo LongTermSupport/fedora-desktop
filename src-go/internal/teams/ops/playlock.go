@@ -3,6 +3,8 @@ package ops
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os/exec"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/playlock"
@@ -86,7 +88,16 @@ func (o *Ops) takePlayLock(ctx context.Context, purpose string) (*playlock.Lock,
 	}
 	w := lockWait{purpose: purpose, what: what, began: o.PlayLock.Now()}
 	w.deadline = w.began.Add(o.PlayLockWait)
-	if o.interactive() && o.hasTool("fzf") {
+	onScreen := false
+	if o.interactive() {
+		have, lookErr := o.hasTool("fzf")
+		if lookErr != nil {
+			o.Term.PrintError(lookErr.Error() + ", so the wait for the play lock cannot be shown; nothing was changed.")
+			return nil, &lockNotTakenError{cause: lookErr}
+		}
+		onScreen = have
+	}
+	if onScreen {
 		lock, err = o.waitOnScreen(ctx, w, busy.Holder)
 	} else {
 		lock, err = o.waitSaying(ctx, w, busy.Holder)
@@ -245,8 +256,15 @@ func (o *Ops) lockScreen(w lockWait, s seenHolder) (ui.Heading, ui.PickSpec) {
 	}
 }
 
-// hasTool is whether name is on PATH.
-func (o *Ops) hasTool(name string) bool {
+// hasTool is whether name is on PATH; a lookup that failed for another reason than the tool
+// being absent is an error, not "no".
+func (o *Ops) hasTool(name string) (bool, error) {
 	_, err := o.LookPath(name)
-	return err == nil
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, exec.ErrNotFound):
+		return false, nil
+	}
+	return false, fmt.Errorf("could not look for %s: %w", name, err)
 }

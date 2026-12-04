@@ -7,6 +7,7 @@
 :(glob)src-go/internal/clock/*
 :(glob)src-go/internal/duration/*
 :(glob)src-go/internal/execx/*
+:(glob)src-go/internal/fsx/*
 :(glob)src-go/internal/shellword/*
 :(glob)src-go/internal/stdinread/*
 :(glob)src-go/internal/sudo/*

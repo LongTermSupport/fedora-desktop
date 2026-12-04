@@ -117,3 +117,14 @@ func TestE73MemberSSHAsUsage(t *testing.T) {
 	k.wantCode(k.run("member-ssh", "--as"), term.ExitUsage)
 	k.wantErr("usage: vmtest member-ssh [--as <user>] <name> <command>")
 }
+
+// E72: a port file that cannot be looked at is a failure to read, not a member that is not up.
+func TestE72MemberAddressUnreadablePortFileIsNotAMemberDown(t *testing.T) {
+	k := newKit(t)
+	loopUnder(t, k.path("members"), "m6")
+	k.wantCode(k.run("member-address", "m6"), term.ExitFailure)
+	k.wantErr("cannot read " + k.path("members/m6/ssh-port"))
+	if strings.Contains(k.err.String(), "is up") {
+		t.Fatalf("an unreadable port file was said to be a member that is not up: %s", k.err.String())
+	}
+}

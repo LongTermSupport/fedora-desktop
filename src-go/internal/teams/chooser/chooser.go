@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -218,6 +219,19 @@ func (c *Chooser) usage(msg string) {
 
 func (c *Chooser) say(msg string) { c.Host.Print(c.Host.Stderr, msg+"\n") }
 
+// hasTool is whether tool is on PATH; a lookup that failed for another reason than the tool
+// being absent is an error, never a "not installed".
+func (c *Chooser) hasTool(tool string) (bool, error) {
+	_, err := c.Host.LookPath(tool)
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return false, nil
+	}
+	return false, fmt.Errorf("could not look for %s: %w", tool, err)
+}
+
 // printList writes the payload; finish (consent.go) is the way to it.
 func (c *Chooser) printList(refs []string) term.ExitCode {
 	c.Host.Print(c.Payload, strings.Join(refs, ",")+"\n")
@@ -298,7 +312,12 @@ type entry struct {
 
 // bare is no list: show the teams and settle the one chosen.
 func (c *Chooser) bare(ctx context.Context, memberType string) term.ExitCode {
-	if _, err := c.Host.LookPath("fzf"); err != nil {
+	haveFzf, err := c.hasTool("fzf")
+	if err != nil {
+		c.say("ccy-teams: " + err.Error())
+		return term.ExitFailure
+	}
+	if !haveFzf {
 		c.say("ccy-teams: choosing a team needs fzf, and it is not installed; playbooks/imports/play-claude-yolo.yml installs it.")
 		return term.ExitFailure
 	}

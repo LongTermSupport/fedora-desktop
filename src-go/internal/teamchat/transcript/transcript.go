@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -66,12 +67,15 @@ func isAlnum(c byte) bool {
 // by name wins.
 func Newest(dir string) (string, error) {
 	info, err := os.Stat(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("could not look at the transcript directory %s: %w", dir, err)
+	}
 	if err != nil || !info.IsDir() {
-		return "", fmt.Errorf("there is no transcript directory %s", dir)
+		return "", absent("there is no transcript directory " + dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return "", fmt.Errorf("there is no transcript directory %s", dir)
+		return "", fmt.Errorf("could not read the transcript directory %s: %w", dir, err)
 	}
 	newest := ""
 	var newestTime time.Time
@@ -81,7 +85,13 @@ func Newest(dir string) (string, error) {
 			continue
 		}
 		fi, statErr := os.Stat(filepath.Join(dir, name))
-		if statErr != nil || !fi.Mode().IsRegular() {
+		if statErr != nil {
+			if errors.Is(statErr, fs.ErrNotExist) {
+				continue // removed since the directory was listed
+			}
+			return "", fmt.Errorf("could not look at the transcript %s: %w", filepath.Join(dir, name), statErr)
+		}
+		if !fi.Mode().IsRegular() {
 			continue
 		}
 		if newest == "" || fi.ModTime().After(newestTime) {
@@ -89,7 +99,7 @@ func Newest(dir string) (string, error) {
 		}
 	}
 	if newest == "" {
-		return "", fmt.Errorf("there is no transcript in %s", dir)
+		return "", absent("there is no transcript in " + dir)
 	}
 	return newest, nil
 }
@@ -105,11 +115,27 @@ func For(dir, id string) (string, error) {
 		return "", fmt.Errorf("the resumed conversation id '%s' is not a conversation id", id)
 	}
 	path := dir + "/" + id + ".jsonl"
-	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() {
-		return "", fmt.Errorf("the resumed conversation %s is not there", path)
+	fi, err := os.Stat(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("could not look at the resumed conversation %s: %w", path, err)
+	}
+	if err != nil || !fi.Mode().IsRegular() {
+		return "", absent("the resumed conversation " + path + " is not there")
 	}
 	return path, nil
 }
+
+// ErrAbsent is what For's error wraps when the transcript is definitely not there. An error
+// without it is a transcript that could not be looked at, which is not an absence.
+var ErrAbsent = errors.New("the transcript is not there")
+
+// absentError is an absence told in its own words, which still is ErrAbsent.
+type absentError string
+
+func (e absentError) Error() string        { return string(e) }
+func (e absentError) Is(target error) bool { return target == ErrAbsent }
+
+func absent(msg string) error { return absentError(msg) }
 
 // field is one transcript field read as T. It is tolerant as jq is: a field of any other type
 // is not an error that costs the entry its other fields, it is Err and not Present, and

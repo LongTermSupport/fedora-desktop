@@ -148,7 +148,11 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	}
 	r.opts = opts
 	if _, err := env.LookPath("rclone"); err != nil {
-		r.diagf("rclone is not installed; it is installed by play-rclone.yml.")
+		if errors.Is(err, exec.ErrNotFound) {
+			r.diagf("rclone is not installed; it is installed by play-rclone.yml.")
+		} else {
+			r.diagf("could not look for rclone: %v", err)
+		}
 		return term.ExitFailure
 	}
 	// The first stop ends the ticks (stopCtx); a second ends the run, snapshots too (ctx, E15).
