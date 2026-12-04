@@ -157,11 +157,15 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   both). Seven ccy imports INVENTORY.md had not listed joined the API; fedora-desktop's own
   tests that read teamchat's internals (`helpcheck`, `checkoutguards`, `installplay`) are
   ratchet rows, each naming its task.
-- [ ] ⬜ **Task 1.4**: Sort the project rules (`qa/rules/rules_test.go` asserts the count) by
+- [x] ✅ **Task 1.4**: Sort the project rules (`qa/rules/rules_test.go` asserts the count) by
   scope (INVENTORY.md's qa table): generic, teamchat, ccy or this repository. Where the generic
   rules and gates go is Q3, settled by agents: each new repository gets a copy of the gates
   first, and the generic ones go upstream into go-qa-ci after (Q1's ruling, go-qa-ci a QA and
-  CI library and "NOT somewhere to put random helpers", holds for the plumbing).
+  CI library and "NOT somewhere to put random helpers", holds for the plumbing). Done:
+  `ruleScopes` in `qa/rules/scope.go` gives each of the 86 rules its scope (37 generic, 26
+  teamchat, 22 ccy, 1 stays), a test fails a rule without one, and each row's reason is in
+  [rule-scopes.tsv](rule-scopes.tsv). Six generic rules carry allowance rows of several groups;
+  each repository takes only its own rows.
 - [ ] ⬜ **Task 1.5**: No v1 in ccy's tree, and no v1 anywhere: the owner on the fedora-desktop team's
   questions-room question Q44 (4 Dec, 11:37Z): "I ahve already said v1 shoudl be fully removed, V1 should be FULLY REMOVED".
   The v1 packages (`agentbus`, `bus`, `declare`, `marker`, `pingbus`,
