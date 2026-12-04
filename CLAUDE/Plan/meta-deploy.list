@@ -127,6 +127,10 @@ playbooks/playbook-main.yml
 # ran. No prompt beyond sudo's priming; nothing in host_vars to edit. Expected afterwards:
 # claude-yolo --version prints 3.124.665, `teamchat help run` names --resume-recorded, the
 # reports room gets no new receipt lines, and where the v1 element play ran,
-# `systemctl --user is-active agent-bus-lightning-watch` says active. Report its summary and any
+# `systemctl --user is-active agent-bus-lightning-watch` says active.
+# Issue 555: play-toolbox-install.yml runs again (in the main playbook entry above, or here if
+# that one has already left the list). On a host where JetBrains Toolbox is set up (its desktop
+# entry exists) it no longer starts Toolbox: expect "Launch JetBrains Toolbox to write its
+# desktop entry" skipped, and nothing opening on the desktop. Report its summary and any
 # FAILED task.
 changed-plays
