@@ -26,6 +26,8 @@
 #   vars logic, which computes the playbook set and so stays code. unit-tests on a Python file
 #   adds the mirrored unit test module, not the file. unit-tests:<module> (tests.<pkg>.test_<name>)
 #   adds that module for any file the row matches, whatever the file is: a sweep over a file kind.
+#   A test whose code names or builds the path of a changed file is selected without a row
+#   (src-go/qa/changed readers.go, issue 334); a row is for a path the test finds at run time.
 # flags
 #   - for none, or comma-separated:
 #     covered       a file the row handles counts as covered
@@ -350,6 +352,21 @@ also	helpers/pingbus/*,helpers/agent_bus*	plan-tests	-
 # value is then caught on the branch that adds it, not first on the protected line (issue 406).
 # An extensionless checker with a shell shebang is not matched here; qa-all runs the sweeps whole.
 also	CLAUDE/Plan/*.py,CLAUDE/Plan/*.bash,CLAUDE/Plan/*.sh,tests/*.py,tests/*.bash,tests/*.sh,scripts/*.py,scripts/*.bash,scripts/*.sh	unit-tests:tests.helpers.plan_acceptance.test_cited_constant_copy_rule,unit-tests:tests.helpers.plan_acceptance.test_plain_member_bundle_rule	-
+# Tests that read a named file at run time through a path a helper or a fixture list hands them,
+# which no text scan sees (issue 334; found by running each test under an audit hook). A test
+# whose code names or builds a path needs no row. The whole-tree rule sweeps (the plan_acceptance,
+# self_update and offline-member rules) read most of the tree to judge one kind of file; they keep
+# their kind rows above, and the rest of what they read is left to qa-all.
+also	files/usr/local/sbin/agent-bus-install,files/usr/local/share/agent-bus/tuwunel.pin	unit-tests:tests.helpers.agent_bus.test_declare	-
+also	extensions/fedora-desktop@fedora-desktop/containerReport.js	unit-tests:tests.helpers.gnome.test_check_panel_contract	-
+also	docs/agent-bus-protocol.md	unit-tests:tests.helpers.pingbus.test_limits	-
+also	tests/helpers/pingbus/fixtures/tuwunel/*	unit-tests:tests.helpers.pingbus.test_matrix,unit-tests:tests.helpers.pingbus.test_seat_retire	-
+also	playbooks/playbook-main.yml	unit-tests:tests.helpers.play_ledger.test_changed_plays	-
+also	vars/fedora-version.yml	unit-tests:tests.helpers.self_update.test_update	-
+also	files/etc/systemd/system/fedora-desktop-self-update-verify.service.j2,src-go/internal/sessions/app.go	unit-tests:tests.helpers.self_update.test_cycle	-
+also	vars/fzf-pin.yml	unit-tests:tests.helpers.version_pins.test_check_pins	-
+# The plan checkers beside the plan tests read these product files at run time.
+also	files/usr/local/sbin/agent-bus-install,files/usr/local/share/agent-bus/tuwunel.pin,files/var/local/claude-yolo/lib/token-management.bash,files/opt/claude-yolo/optional/agent-bus/settings.json,src-go/internal/teams/chooser/consent.go,src-go/internal/lightning/lightning.go,src-go/internal/pingbus/statusline/statusline.go,src-go/internal/pingbus/statusline/golden/testdata/golden/*,src-go/internal/teams/board/table.go,src-go/internal/teams/choose/choose.go,src-go/internal/teams/hot/*.go,src-go/internal/teams/membership/*.go	plan-tests	-
 also	scripts/qa-plan-tests.bash,src-go/qa/plantests/*,src-go/qa/cmd/qa-plan-tests/*,src-go/qa/discovery/*,helpers/qa_environment/unittest_counts.py,helpers/qa_environment/session_env.py,scripts/lib/go-tool.bash,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	plan-tests	-
 also	src-go/qa/ansible/*,src-go/qa/cmd/qa-ansible/*,src-go/qa/internal/cmdmain/*,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*	ansible-patterns	-
 # The regex-backref-escape fixtures of qa-ansible are read only by the Go tests of the rule.
