@@ -82,4 +82,24 @@ the purge: Task 0.3 still gates it. Quoted in PLAN.md under Task 1.1.
 
 ## QA
 
-See the final reply for the qa-changed verdict.
+Targeted runs, all green:
+
+- `test-teamchat-play-jinja.bash`: 66 passed, and red on both old variants.
+- `test-run-bash-headless-localhost-yml.bash`: 44 passed.
+- `test-ccy-agent-bus.bash`: 20 passed.
+- `test-ccy-image-build-lock.bash`: 259 passed.
+- `go test ./internal/ccystart ./cmd/ccy-start-claude`: ok.
+- `qa-teamchat-separate`: ok.
+- Syntax checks of the main playbook and `play-claude-yolo.yml`: ok, with a scratch vault file.
+
+`test-ccy-container-version-hook.bash` hit my own 500 s timeout when run alone, at 178 passed
+and 0 failed. qa-changed runs it as well.
+
+`qa-changed.bash --base 8248c7a29` found three failures:
+
+- docs: `architecture.md` still listed the v1 play as a core playbook. Fixed in the third
+  commit.
+- go-qa: ast-grep is pinned for amd64 only. This is the known arm64 failure, #426.
+- ansible-syntax: exit 2, because a worktree has no vault password file (#215, #332).
+
+The final reply gives the rest of the run.
