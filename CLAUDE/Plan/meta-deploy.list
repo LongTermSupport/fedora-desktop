@@ -75,3 +75,11 @@
 # on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
+
+# changed-plays (no prompt): expected to pick up play-teamchat.yml and play-claude-yolo.yml.
+# play-teamchat.yml builds the host's teamchat and member kit, and its per-team apply creates
+# each team's agents-only meta room, where receipts now go instead of the reports room.
+# play-claude-yolo.yml's launcher requires container 2.84.645, so the next ccy start rebuilds
+# the image with the same teamchat. Expected afterwards: claude-yolo --version prints 3.124.645,
+# and the reports room gets no new receipt lines.
+changed-plays
