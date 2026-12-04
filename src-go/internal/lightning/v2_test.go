@@ -84,6 +84,24 @@ func TestV2DiagnosticsAndElementTeams(t *testing.T) {
 	}
 }
 
+// A traced v2 team's lightning_tripwire is written for the watch as v1's is (L20), and dropped
+// with the key.
+func TestV2ATripwireIsWrittenForTheWatch(t *testing.T) {
+	w := newWorld(t)
+	urls := map[string]string{"team-a": approvedURL}
+	file := filepath.Join(w.team("team-a"), "lightning-tripwire.conf")
+	armed := v2Team("team-a", `, "lightning_diagnostics": true, "lightning_tripwire": {"trip": "3G", "max": "4G"}`)
+	if r := w.v2Apply(list(armed), urls, nil); r.code != term.ExitOK || !strings.Contains(r.out, "CHANGED\t"+file+"\n") {
+		t.Fatalf("%+v", r)
+	}
+	if got := w.read(file); got != "trip=3221225472\nmax=4294967296\n" || w.mode(file) != 0o600 {
+		t.Fatalf("%q mode %o", got, w.mode(file))
+	}
+	if r := w.v2Apply(list(v2Team("team-a", `, "lightning_diagnostics": true`)), urls, nil); r.code != term.ExitOK || exists(file) {
+		t.Fatalf("key dropped: %+v", r)
+	}
+}
+
 // A Lightning team with no approved record is refused by name, before anything is written.
 func TestV2ATeamWithNoApprovedRecordIsRefused(t *testing.T) {
 	w := newWorld(t)
@@ -124,7 +142,7 @@ func TestV2RefusesWhatTheDeclarationNeverHolds(t *testing.T) {
 	for key, value := range map[string]string{"base_url": `"` + approvedURL + `"`, "server_name": `"a.internal"`, "ca_file": `"/etc/a.pem"`, "port": "1"} {
 		w := newWorld(t)
 		r := w.v2Apply(list(v2Team("team-a", `, "`+key+`": `+value)), map[string]string{"team-a": approvedURL}, nil)
-		if r.code != term.ExitConfig || !strings.Contains(r.errOut, "entry 1: the only keys are client, lightning_diagnostics, lightning_look_from, team") {
+		if r.code != term.ExitConfig || !strings.Contains(r.errOut, "entry 1: the only keys are client, lightning_diagnostics, lightning_look_from, lightning_tripwire, team") {
 			t.Errorf("%s: %+v", key, r)
 		}
 	}
@@ -137,6 +155,14 @@ func TestV2EntriesAreHeldToTheDeclarationsRules(t *testing.T) {
 		"look from itself":    {list(v2Team("team-a", `, "lightning_look_from": "team-a"`)), "team team-a: lightning_look_from must name another team"},
 		"look from unlisted":  {list(v2Team("team-a", `, "lightning_look_from": "team-b"`)), "team team-a: lightning_look_from must name a team listed for lightning"},
 		"twice":               {list(v2Team("team-a", ""), v2Team("team-a", "")), "a team is listed more than once"},
+		"tripwire untraced": {
+			list(v2Team("team-a", `, "lightning_tripwire": {"trip": "3G", "max": "4G"}`)),
+			"team team-a: lightning_tripwire is only for a team whose lightning_diagnostics is true",
+		},
+		"tripwire margin": {
+			list(v2Team("team-a", `, "lightning_diagnostics": true, "lightning_tripwire": {"trip": "3G", "max": "3G"}`)),
+			"team team-a: lightning_tripwire max must be at least 1G above trip",
+		},
 	}
 	for name, c := range cases {
 		w := newWorld(t)
