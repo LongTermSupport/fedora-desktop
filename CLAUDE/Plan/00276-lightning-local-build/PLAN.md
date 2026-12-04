@@ -62,34 +62,39 @@ its own tests.
 
 `deploy.bash`, all at user level, as the desktop user:
 
-01. Checks the tools (`flatpak`, `git`, `python3`, ...), refusing root.
-02. Adds the `flathub` remote to the user installation (`flatpak remote-add --user --if-not-exists`), enables it, and checks the user installation lists it.
-03. Installs `org.flatpak.Builder` from it into the user installation, and checks it is there.
-04. Mirrors `lightning-lts` (all branches and tags) and upstream `main` under
-    `untracked/lightning-local-build/lightning-lts.git`, resolves the ref (`lts` by default,
-    `--ref` otherwise), and refuses it unless it contains the latest upstream `main` and the fix.
-05. Takes the commit's own manifest and crate list, points the lightning module's git source at
-    the commit in that mirror (`file://`), and checks the rewrite twice (awk replaced one source;
-    `--show-manifest` shows exactly that source), then runs the commit's own crate-list check.
-06. Reads `agent_bus_lightning_build_memory_max` from host_vars (32G by default), stops unless
-    `MemAvailable` covers it plus 4G, places the build's runtime drop-in with that `MemoryMax`
-    (see "The build's memory limit" below), then builds with `flatpak-builder --user --install-deps-from=flathub` and no `--repo`, so the KDE SDK and its extensions go into the
-    user installation from the user remote and the build is finished but exported nowhere. The
-    drop-in is removed when the build ends, and by a cleanup on every other way out of the run.
-07. Reads the commit of the installed `//lts-local` from its `files/manifest.json`. When it is
-    already the commit just built, the run passes with nothing installed and no data copy,
-    whether Lightning is open or not. Otherwise, when any Lightning runs, the run closes each
-    team's instance and records the teams; when one cannot be closed the run FAILS, "IS BUILT
-    BUT NOT INSTALLED", naming the step (see "Lightning open during a run" below). Then it
-    exports the build to the local repository (`flatpak-builder --export-only --repo=`) and
-    copies `~/.var/app/org.lightning_matrix.Lightning` (without `cache/`) to
-    `~/lightning-data-backups/<stamp>-before-<commit>/`. With the commit already installed, it
-    tags it if no `installed/` tag points at it yet, and prunes.
-08. Copies a system override of the app to a user override when there is none (system
-    overrides do not reach a user-installed app).
-09. Adds the local user remote `lightning-local` and installs `//lts-local` from it, then checks
-    the installed deploy's `files/manifest.json` names the commit.
-10. Tags the commit and keeps the last three installs ("The build cycle", below).
+1. Checks the tools (`flatpak`, `git`, `python3`, ...), refusing root.
+2. Adds the `flathub` remote to the user installation (`flatpak remote-add --user --if-not-exists`), enables it, and checks the user installation lists it.
+3. Installs `org.flatpak.Builder` from it into the user installation, and checks it is there.
+4. Mirrors `lightning-lts` (all branches and tags) and upstream `main` under
+   `untracked/lightning-local-build/lightning-lts.git`, resolves the ref (`lts` by default,
+   `--ref` otherwise), and refuses it unless it contains the latest upstream `main` and the fix.
+5. Takes the commit's own manifest and crate list, points the lightning module's git source at
+   the commit in that mirror (`file://`), and checks the rewrite twice (awk replaced one source;
+   `--show-manifest` shows exactly that source), then runs the commit's own crate-list check.
+6. Reads `agent_bus_lightning_build_memory_max` from host_vars (32G by default), stops unless
+   `MemAvailable` covers it plus 4G, places the build's runtime drop-in with that `MemoryMax`
+   (see "The build's memory limit" below), then builds with `flatpak-builder --user --install-deps-from=flathub` and no `--repo`, so the KDE SDK and its extensions go into the
+   user installation from the user remote and the build is finished but exported nowhere. The
+   drop-in is removed when the build ends, and by a cleanup on every other way out of the run.
+7. Reads the commit of the installed `//lts-local` from its `files/manifest.json`. When it is
+   already the commit just built, the run passes with nothing installed and no data copy,
+   whether Lightning is open or not: it tags the commit if no `installed/` tag points at it
+   yet, prunes, and opens again any teams an earlier run closed. Otherwise, in this order
+   (see "Lightning open during a run" below):
+   1. **export**: the build goes to the local repository (`flatpak-builder --export-only --repo=`) as one commit;
+   2. **start check**, only when Lightning runs: the new build is started for 20 s, offscreen,
+      on a throwaway profile; a build that does not stay up stops the run with no window closed;
+   3. **close**, only when Lightning runs: each team's instance is closed and the teams
+      recorded; when one cannot be closed the run FAILS, "IS BUILT BUT NOT INSTALLED", naming
+      the step;
+   4. **copy**: `~/.var/app/org.lightning_matrix.Lightning` (without `cache/`) to
+      `~/lightning-data-backups/<stamp>-before-<commit>/`, and a system override of the app to
+      a user override when there is none (system overrides do not reach a user-installed app);
+   5. **install**: adds the local user remote `lightning-local` and installs `//lts-local` from it;
+   6. **verify**: the installed deploy's `files/manifest.json` names the commit;
+   7. **reopen**: each closed team opened again from its launcher;
+   8. **tag**: the commit gets its signed `installed/` tag ("The build cycle", below);
+   9. **prune**: the last three installs are kept.
 
 A bare `flatpak run org.lightning_matrix.Lightning`, which the team launchers use, then starts
 `lts-local`: flatpak puts the user installation first. The Flathub build stays reachable with
@@ -238,9 +243,11 @@ checking it is free.
   from `/proc/meminfo` must cover the limit plus a 4G margin, or the run stops with both numbers
   in kB and the host_vars name. `infinity` checks nothing against.
 - **One repository commit per install.** The build runs without `--repo`. Only when it is
-  about to be installed (Lightning closed, a different commit installed) does
+  to be installed (a different commit installed, or none) does
   `flatpak-builder --export-only --repo=untracked/lightning-local-build/repo` add it as one
-  commit on `lts-local`; a run that cannot close Lightning exports nothing. The install comes from that
+  commit on `lts-local`. The export comes before the start check and the close, so a run that
+  cannot close Lightning leaves one exported, uninstalled commit; the next prune bounds it
+  (see "Failure leaves the installed and kept builds alone"). The install comes from that
   repository through the `lightning-local` remote, as before.
 - **Tag only on success.** After the install verifies, the lightning commit gets the next
   free `installed/<YYYYMMDD>-<n>` tag, signed (`git tag -s`, the user's own signing setup) and
@@ -308,7 +315,8 @@ made for the test, and a flatpak stub that plays the repository by its object an
 - [x] ✅ **Task 3.2**: The build's limit defaults to 32G and the run stops unless `MemAvailable`
   covers it plus 4G (both numbers and the variable in the message).
 - [x] ✅ **Task 3.3**: The build exports nothing; an install first exports one repository
-  commit; a run that cannot close Lightning exports, installs and tags nothing.
+  commit; a run that cannot close Lightning installs and tags nothing, and leaves one exported,
+  uninstalled commit that the next prune bounds.
 - [x] ✅ **Task 3.4**: A signed `installed/<YYYYMMDD>-<n>` tag on the installed commit, pushed,
   only after the install verifies; a commit already installed and untagged is tagged once.
 - [x] ✅ **Task 3.5**: The repository is pruned to the last three installs and the ledger cut
