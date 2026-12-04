@@ -354,7 +354,8 @@ func TestDispatchInternalGoCacheIsTheCacheCommand(t *testing.T) {
 }
 
 // The approval verbs reach the pin command: the launcher's two read the working directory (this
-// package's, which holds neither file), and approve refuses with no terminal to ask at.
+// package's, which holds neither file), and approve refuses with no terminal to ask at only at
+// pin level max (issue #524).
 func TestDispatchPinVerbs(t *testing.T) {
 	h := newHarness(t)
 	h.Env["CCY_STATE_DIR"] = t.TempDir()
@@ -372,8 +373,14 @@ func TestDispatchPinVerbs(t *testing.T) {
 			t.Errorf("%q: exit %d, want %d: %s", run.args, code, run.code, h.ErrOut.String())
 		}
 	}
-	if !strings.Contains(h.ErrOut.String(), "a person at a terminal") {
-		t.Fatalf("approve without a terminal said %q", h.ErrOut.String())
+	// At the default level running approve is the approval: no terminal is needed, and here it
+	// fails only for want of a mounts file. At max it refuses with no terminal to ask at.
+	if !strings.Contains(h.ErrOut.String(), "no .claude/ccy/mounts to approve") {
+		t.Fatalf("approve at the default level said %q", h.ErrOut.String())
+	}
+	h.Env["CCY_PIN_LEVEL"] = "max"
+	if code := h.app.Run([]string{"approve", "mounts"}); code != term.ExitFailure || !strings.Contains(h.ErrOut.String(), "a person at a terminal") {
+		t.Fatalf("approve at max without a terminal: exit %d, said %q", code, h.ErrOut.String())
 	}
 }
 
