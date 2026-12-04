@@ -826,7 +826,7 @@ stopped or failed.
   sets again on each run: give the entry `role: coordinator` for an LXC member to stay one.
 - `sudo agent-bus park-member <team> <handle>` revokes a member's token and keeps its
   account, role and room membership; `add-member --seat=<seat>` with the same handle
-  parts brings it back with a new token. `agent-bus seat remove` (above) parks a ccy seat this way.
+  parts brings it back with a new token. The `seat remove` command above parks a ccy seat this way.
 - `sudo agent-bus remove-member <team> <handle>` removes a member for good; its handle is
   never reused.
 - `sudo agent-bus rotate-token <team> <handle> --out=<bundle-dir>` logs the member out and
