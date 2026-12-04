@@ -203,7 +203,7 @@ table with a heading on stdout and exits, opening nothing and needing no termina
 Arrow keys choose, and Enter on a session lists what can be done to it: attach it here,
 take it over (Ctrl-T), close it (`/compact`, then `/exit`, as you would type them: it ends
 cleanly and its next resume starts from the summary; or without compacting, `/exit` only), or
-end it (Ctrl-X, which kills it and everything in it). Each asks first. `ccy --stop SESSION... [--no-compact]` is the same close from the command line, and `ccy-teams shutdown` closes a
+end it (Ctrl-X, which kills it and everything in it). Each asks first. `ccy --stop SESSION... [--no-compact] [--retire]` is the same close from the command line, and `ccy-teams shutdown` closes a
 team's sessions the same way. A compaction not complete within 600 s fails the close and
 leaves the session running, named. Before `/compact` and before `/exit` the close waits for
 the prompt and never interrupts a turn: a session seen in a turn is given up to 300 s, counted
@@ -212,7 +212,8 @@ from the start of that wait, to finish it; one never seen busy whose prompt is n
 ready at its bound is stopped (its tmux session killed), and so is one still running 60 s after
 `/exit`. **A close keeps the session's record** whichever way it ended (exited cleanly, or
 stopped after the bound), and says "record kept", so `ccy-sessions restore <name>` resumes it
-by its recorded conversation; only End removes the record. A row of its own starts a new
+by its recorded conversation. Only End (Ctrl-X) removes the record, and `--retire` on `ccy --stop`
+or `ccy-teams shutdown`, which says "record removed (retired)". A row of its own starts a new
 `ccy` session in the current directory (Ctrl-N), and the last row is always Exit (Esc or
 `q` do the same). Each key is a shortcut, printed beside the line it chooses. Every yes/no
 question is the same picker, starting on Exit so Enter alone is the safe answer. A session
@@ -308,9 +309,10 @@ the moment the launcher returns — a session that ended, however it ended — a
 behind when the session is killed: a reboot, a power cut, Ctrl-X in `ccy-sessions` (which
 removes it itself). So a record still present at boot means "this was running when the machine
 went down", with no shutdown hook and no timing to get wrong, or that it was closed to be
-resumed: a close (`ccy --stop`, `ccy-sessions` Close, `ccy-teams restart`) writes back the
-record its end removed, so the closed session is restored too unless it is kept out of the
-restore. `ccy-teams shutdown` removes it, as End does.
+resumed: a close (`ccy --stop`, `ccy-sessions` Close, `ccy-teams restart`, `ccy-teams
+shutdown`) writes back the record its end removed, so the closed session is restored too unless
+it is kept out of the restore. `--retire` on `ccy --stop` or `ccy-teams shutdown` removes it, as
+End does.
 
 Beside the records, `~/.local/state/ccy/seat-checkouts` lists the checkouts that hold agent
 team seats, one path a line. A record names its checkout only while the session runs, so this

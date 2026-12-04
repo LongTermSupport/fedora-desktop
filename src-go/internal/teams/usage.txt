@@ -181,7 +181,7 @@ Usage:
   ccy-teams restore <team> [<n>] [--yes]
                                    restore backup <n> after a yes/no (--yes: none);
                                    without <n>, choose one from the list
-  ccy-teams shutdown <team> [--yes] [--no-compact]
+  ccy-teams shutdown <team> [--yes] [--no-compact] [--retire]
                                    end every session of the team on this host, v1 or v2
                                    (teamchat), its LXC seats' sessions in their running
                                    containers too: it lists them, and the members it
@@ -195,7 +195,9 @@ Usage:
                                    only); a compaction not done within 600 s fails it and
                                    leaves it running. It is stopped only if it has not
                                    ended within 60 s of /exit; then each of its seats must
-                                   be free. One line per member: exited cleanly, stopped,
+                                   be free. Each session's record is kept, so ccy-sessions
+                                   restore resumes it; --retire removes it, as End does.
+                                   One line per member: exited cleanly, stopped,
                                    failed or not shut down; a seat with no session is
                                    named, nothing to shut down; exit 1 unless all ended. The
                                    homeserver keeps running. Nothing goes on the bus

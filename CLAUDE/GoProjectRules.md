@@ -3983,8 +3983,8 @@ remove with `Store.RemoveFile`, or `Store.RemoveSession` for every record of an 
 **What it is about.** A session record is what `ccy-sessions restore`, the boot restore and a
 seat's holding read to bring a session back. Only a few places end a session for good: End
 (Ctrl-X), `ccy-sessions forget`, the bus's end of a launcher that returned (the trampoline's
-twin), and a close asked to retire it (`sessclose.Target.Retire`, which `ccy-teams shutdown`
-sets). Everything else that ends a session (a close, a stop, a restart) must leave the record.
+twin), and a close asked to retire it (`sessclose.Target.Retire`, which `--retire` on `ccy --stop`
+and `ccy-teams shutdown` sets). Everything else that ends a session (a close, a stop, a restart) must leave the record.
 
 **Why it exists.** fedora-desktop#525: `ccy --stop` on a session still running 60 s after
 `/exit` fell back to `hardStop`, which was End: it killed the tmux session and removed the record,

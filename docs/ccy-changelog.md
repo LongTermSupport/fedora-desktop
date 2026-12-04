@@ -17,18 +17,20 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.641 — container 2.84.613
+## 3.124.644 — container 2.84.613
 
 - A close keeps the session's record on every route (fedora-desktop#525). `ccy --stop`,
-  `ccy-sessions`' Close and `ccy-teams restart` used End's own stop when a session was not ready
+  `ccy-sessions`' Close, `ccy-teams restart` and `ccy-teams shutdown` used End's own stop when a session was not ready
   at its bound, or still ran 60 s after `/exit`: it killed the tmux session and removed the
   record, so `ccy-sessions restore <name>` found nothing. A clean `/exit` lost it too, to the
   pane's trampoline. Now the record is read before anything is typed and written back once the
   session has ended, and the close's line says "record kept". `ccy-sessions restore` resumes it
   by its recorded conversation. A kept record is also started by the next boot restore, unless
   it is kept out of the restore.
-- `ccy-teams shutdown` takes a team down, so it removes each session's record whichever way it
-  ended, as End does, and says "record removed (retired)".
+- Only End (Ctrl-X) removes a record, or a close asked to: `--retire` on `ccy --stop` and on
+  `ccy-teams shutdown` removes each session's record once it has ended, as End does, and says
+  "record removed (retired)". A shutdown still waits for each seat to be free either way: a seat
+  is released by its session's end, not by its record.
 - A close that cannot read the session records types nothing and fails, since it could not keep
   the record.
 - New Go rule `project_record_removed_off_end`: a session record is removed only by End,

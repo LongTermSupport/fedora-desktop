@@ -27,12 +27,12 @@ type job struct {
 func (j *job) done(result sessclose.Outcome, note string) { j.result, j.note = result, note }
 
 // stopAll closes every session through sessclose: compacted then sent /exit, or /exit alone
-// with --no-compact (SD10 to SD13). A shutdown takes the team down, so each session is retired:
-// its record goes, as End removes it (SD12), and its seats are free for SD14's check.
-func (s *Shutdown) stopAll(ctx context.Context, jobs []*job, noCompact bool) {
+// with --no-compact (SD10 to SD13). Each session's record is kept for the restore, or with
+// --retire removed, as End removes it (SD12); its seats are freed by its end either way (SD14).
+func (s *Shutdown) stopAll(ctx context.Context, jobs []*job, how closing) {
 	targets := make([]sessclose.Target, len(jobs))
 	for i, j := range jobs {
-		targets[i] = sessclose.Target{Name: j.name, NoCompact: noCompact, Retire: true, Guest: j.guest}
+		targets[i] = sessclose.Target{Name: j.name, NoCompact: how.noCompact, Retire: how.retire, Guest: j.guest}
 	}
 	results := s.Closer.Close(ctx, targets)
 	for i, j := range jobs {
