@@ -72,7 +72,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_defer_assign_lost`        | a deferred function literal that assigns a variable of its enclosing function that is not a named result, so the value (a joined Close error) is lost at the return                                                                                                                                                       | teamchat `migrate/v1` `verifyDir`: the record directory's Close error was joined into an unnamed `err` and dropped (Plan 00178)                                                                                                                                              |
 | `project_seat_hold_unrecorded`     | a teamchat seat holding made outside `seat.Store.Take`, or in it before the session record is asked, so a session the sweep judges over (no ccy record) is given a seat the sweep takes back a minute later                                                                                                               | teamchat `seat.Store.Take` took a seat for a `ccy --teams` launch from a pane on ccy's tmux, which has no record, and the sweep released it under the running session (fedora-desktop#393)                                                                                   |
 | `project_fake_restart`             | a test that stops or restarts a fake server in a function literal or a go statement, off the goroutine that then uses it                                                                                                                                                                                                  | `teamsync` `TestARestartedServerBetweenPolls`: the persist hook restarted fakehs while the test posted, `no answer` in CI (fedora-desktop#149)                                                                                                                               |
-| `project_shared_due`               | a test that names a fake-clock due (`AwaitDue`, `Armed`) two Duration limits of the package under test share, so the other limit's timer can answer (in teamsync, `reportsJoinLimit` before `reportsSettled`)                                                                                                             | `teamsync` `TestARestoreUnderALongPoll`: hung to the 30-minute timeout in CI (the failpoints test stage), passing locally; `tlsterm` `TestT10ASilentClientIsClosedAtRequestLimit` under `qa-changed`'s loaded go-qa run                                                      |
+| `project_shared_due`               | a test that names a fake-clock due (`AwaitDue`, `Armed`) two Duration limits of the package under test share, so the other limit's timer can answer (in teamsync, `reportsJoinLimit` before `sideRoomsSettled`)                                                                                                           | `teamsync` `TestARestoreUnderALongPoll`: hung to the 30-minute timeout in CI (the failpoints test stage), passing locally; `tlsterm` `TestT10ASilentClientIsClosedAtRequestLimit` under `qa-changed`'s loaded go-qa run                                                      |
 | `project_walk_open`                | an entry a directory walk found opened with no regular-file check guarding the open, so a named pipe among the entries blocks the open for ever                                                                                                                                                                           | `stt`, `vmtest`, `registry` and 17 more of fedora-desktop#195: the Go side of #191, where `run.bash --changed` hung on a pipe under `untracked/`                                                                                                                             |
 | `project_walk_entry_type`          | a path beneath an entry a directory listing found (a file inside it, or a listing of it) used in a loop that never asks the entry's type, so a regular file, socket or broken link among the entries is read as a directory                                                                                               | `seatsweep` `seats abandon`: the launcher's `disconnect.log` under the seat store's `control/` read as a session folder, refusing every run (fedora-desktop#404)                                                                                                             |
 | `project_zombie_exit`              | a process judged ended by its leader's zombie state in /proc stat, while its other threads still hold its files                                                                                                                                                                                                           | teamchat `wiring` `TestClaudeStatusLine`: the status line read once the killed link showed Z found link.lock held (fedora-desktop#182)                                                                                                                                       |
@@ -2418,20 +2418,22 @@ timeout: `TestARestoreUnderALongPoll` (PR 166, run 42172755928) and `TestQS2...`
 42173802166), after `go-qa`'s lint stage had been fixed and the test runners started. Locally the
 join had ended before either test asked. `TestABackTeamIsShownUpAtItsFirstLongPoll` had the same
 form and was fixed first, with the helper `reportsSettled` (the reports room's next state, then
-the try's slot taken and given back, which proves no bound is armed).
+the try's slot taken and given back, which proves no bound is armed). With the meta room (issue
+528), which has a join loop and a bound of its own, the helper is `sideRoomsSettled`: it does the
+same for each side room in turn.
 
 **What it flags**, in a `_test.go` file of a package that declares the constant
 `reportsJoinLimit` (teamchat's `teamsync`): a call of a fake clock's `AwaitDue` or `Armed` (a type
 whose method set has `Advance(time.Duration)`) with a constant `time.Duration` argument equal to
 that constant's value, however it is spelt (`longPoll`, `reportsJoinLimit`, `30*time.Second`,
-`60*time.Second/2`), unless the same function declaration calls `reportsSettled` earlier in its
+`60*time.Second/2`), unless the same function declaration calls `sideRoomsSettled` earlier in its
 text. A function literal belongs to the declaration holding it; a helper that names the due is
 judged on its own.
 
 **Not flagged**: a due the bound does not share, a call that moves the clock without naming a
 due (`Advance`), a due that is not a constant, and a package that does not declare the constant.
 
-**How to fix a violation.** Call `reportsSettled` before the `AwaitDue`, or wait on a due the join
+**How to fix a violation.** Call `sideRoomsSettled` before the `AwaitDue`, or wait on a due the join
 does not share.
 
 - Red, fixture: `testdata/src/fix/internal/teamchat/member/teamsync` (`teamsync.go` the
@@ -2459,7 +2461,7 @@ waiters share at once, so a sequence is not seen. The rule now flags, in any pac
 `_test.go` file, an `AwaitDue` or `Armed` whose constant due equals the value of two or more
 package-level `time.Duration` constants the package under test declares in non-test files (an
 external test package: the package it tests); teamsync's `reportsJoinLimit` stays a shared due
-on its own, excused by `reportsSettled` as before. The fix is `clock.(*Fake).AwaitDueFrom(ctx, d, fn)`, which names the timer by its due and the function that armed it (the first caller outside
+on its own, excused by `sideRoomsSettled` as before. The fix is `clock.(*Fake).AwaitDueFrom(ctx, d, fn)`, which names the timer by its due and the function that armed it (the first caller outside
 the clock package; `TestAwaitDueFromNamesTheTimerByWhereItIsArmed`).
 
 - Red, fixture: `testdata/src/fix/internal/sharedlimits` (the originating form, the 10 s spelt as

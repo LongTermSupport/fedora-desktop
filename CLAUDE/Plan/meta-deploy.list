@@ -97,13 +97,16 @@ playbooks/playbook-main.yml
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
 
-# Issues 533 and 531 (ccy 3.124.655, container 2.84.655): changed-plays is expected to pick up
-# play-teamchat.yml, which builds the host's teamchat and a new member kit (LXC seats take the
-# kit through the play's own lxc apply), and play-claude-yolo.yml, whose launcher now requires
-# container 2.84.655, so the next ccy start rebuilds the image once (issue 531 changed
-# internal/sudo, an image build input). The changes: `teamchat help run` explains
-# --resume-recorded, and a run with it and nothing to resume says on stderr that it starts fresh
-# (533); teamchat-admin's lxc start and restart refuse a seat's stale .claude/hooks-daemon.env
-# (531). No prompt beyond sudo's priming. Expected afterwards: claude-yolo --version prints
-# 3.124.655, and `teamchat help run` names --resume-recorded. Report its summary.
+# Issues 533, 531, 528, 525 and 524 (ccy 3.124.663, container 2.84.663): changed-plays is
+# expected to pick up play-teamchat.yml, which builds the host's teamchat and a new member kit
+# (LXC seats take the kit through the play's own lxc apply) and whose per-team apply creates each
+# team's agents-only meta room, where receipts now go instead of the reports room (528); and
+# play-claude-yolo.yml, whose launcher now requires container 2.84.663, so the next ccy start
+# rebuilds the image once. The other changes: `teamchat help run` explains --resume-recorded, and
+# a run with it and nothing to resume says on stderr that it starts fresh (533); teamchat-admin's
+# lxc start and restart refuse a seat's stale .claude/hooks-daemon.env (531); a shutdown keeps
+# the session record for ccy-sessions restore (525); the launcher's MemTotal read checks awk's
+# status (524). No prompt beyond sudo's priming. Expected afterwards: claude-yolo --version
+# prints 3.124.663, `teamchat help run` names --resume-recorded, and the reports room gets no
+# new receipt lines. Report its summary.
 changed-plays

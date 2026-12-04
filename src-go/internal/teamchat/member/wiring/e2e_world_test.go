@@ -118,13 +118,8 @@ type recorder struct{ ids proto.RoomIDs }
 func (*recorder) Intent(string) error { return nil }
 
 func (r *recorder) Record(purpose, id string) error {
-	switch purpose {
-	case proto.PurposeMain:
-		r.ids.Main = id
-	case proto.PurposeReports:
-		r.ids.Reports = id
-	case proto.PurposeQuestions:
-		r.ids.Questions = id
+	if slot := r.ids.Slot(purpose); slot != nil {
+		*slot = id
 	}
 	return nil
 }
@@ -138,6 +133,7 @@ type world struct {
 	hs      homeserver
 	main    string
 	reports string
+	meta    string
 	tokens  map[string]string
 	dir     string
 	home    string
@@ -176,7 +172,7 @@ func newWorld(t *testing.T, hs homeserver) *world {
 func (w *world) join(tm teamOf, hs homeserver) *world {
 	w.t.Helper()
 	other := *w
-	other.team, other.hs, other.main, other.reports, other.tokens = tm, hs, "", "", map[string]string{}
+	other.team, other.hs, other.main, other.reports, other.meta, other.tokens = tm, hs, "", "", "", map[string]string{}
 	other.populate()
 	return &other
 }
@@ -244,9 +240,9 @@ func (w *world) populate() {
 	if _, err := rooms.Converge(t.Context(), w.hs.admin, rec, rooms.Team{Server: w.team.server, Team: w.team.name, Roster: roster}, proto.RoomIDs{}); err != nil {
 		t.Fatalf("Converge: %v", err)
 	}
-	w.main, w.reports = rec.ids.Main, rec.ids.Reports
-	if w.main == "" || w.reports == "" {
-		t.Fatalf("Converge made rooms %+v, want main and reports", rec.ids)
+	w.main, w.reports, w.meta = rec.ids.Main, rec.ids.Reports, rec.ids.Meta
+	if w.main == "" || w.reports == "" || w.meta == "" {
+		t.Fatalf("Converge made rooms %+v, want main, reports and meta", rec.ids)
 	}
 	for _, local := range accounts {
 		token, err := w.hs.mint(w.user(local))

@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.663 (F44) — container 2.84.663
+
+- The F44 landing of 3.124.662 and 3.124.656 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
 ## 3.124.662 (F44) — container 2.84.655
 
 - The F44 landing of 3.124.661 and 3.124.660 together; no change of its own.
@@ -110,6 +114,25 @@ Two version numbers move independently — see
 
 - `ccy --help` from the Go front shows the second line of `--stop` (its record is kept for
   `ccy-sessions restore`; `--retire` removes it), as the bash launcher does (fedora-desktop#525).
+
+## 3.124.656 (F44) — container 2.84.656
+
+- The F44 landing of 3.124.645 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.645 — container 2.84.645
+
+- teamchat (issue 528): a team has a fourth room, `meta`, named `<team> · agents · meta`, which
+  only the team's agents are in (joined through main, like reports; no human is invited, and a
+  human who joins is removed by the team's next apply). Every delivery receipt (delivered, held, bounced, recorded) is
+  posted there, and `teamchat status '<id>'` and the background receipt reader read them there.
+  The reports room is the humans' to read and takes reports only.
+- Room purposes are two closed sets by audience: human rooms (main, reports, questions) and
+  agent rooms (meta, named `<team> · agents · <purpose>`). The judge decodes a receipt only in
+  meta; in reports it is a fault no member acts on.
+- An existing team gets its meta room when its apply is run again; the roster then names it.
+  Until then a member keeps its receipts owed rather than posting them to reports, and
+  `teamchat status` shows the meta room `absent`. Receipts an older kit posted to reports stay
+  there and are no longer read back.
 
 ## 3.124.649 — container 2.84.649
 

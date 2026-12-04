@@ -51,7 +51,7 @@ func TestTuwunelEveryPattern(t *testing.T) {
 	}
 	want := map[string]int64{
 		"main teamchat.ping -": 1, "main teamchat.ping thread": 1, "main teamchat.notice -": 1, "main - -": 1, "main teamchat.text -": 1,
-		"reports teamchat.report -": 1, "reports teamchat.receipt -": 1,
+		"reports teamchat.report -": 1, "meta teamchat.receipt -": 1,
 		"questions teamchat.question -": 1, "questions - thread": 1, "questions teamchat.thread thread": 2, "questions - edit": 1,
 	}
 	for k, n := range want {

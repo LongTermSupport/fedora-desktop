@@ -271,7 +271,7 @@ func securedRoster(team declare.Team, a restoreArgs) (proto.Value, error) {
 	if err != nil {
 		return proto.Value{}, err
 	}
-	r.Rooms = proto.SideRooms{Reports: a.rooms.Reports, Questions: a.rooms.Questions}
+	r.Rooms = proto.SideRooms{Reports: a.rooms.Reports, Questions: a.rooms.Questions, Meta: a.rooms.Meta}
 	v := r.Encode()
 	if _, err := proto.DecodeRoster(v, team.ServerName, team.ID.String(), a.rooms.Main); err != nil {
 		return proto.Value{}, err
@@ -323,10 +323,9 @@ func (s *securing) checkRev(ctx context.Context, main string, rev int64) error {
 // retire kicks each retired handle from every room it is joined or invited to, then
 // deactivates it.
 func (s *securing) retire(ctx context.Context, a restoreArgs) error {
-	rooms := []struct{ purpose, id string }{{proto.PurposeMain, a.rooms.Main}, {proto.PurposeReports, a.rooms.Reports}, {proto.PurposeQuestions, a.rooms.Questions}}
 	for _, h := range a.retire {
-		for _, room := range rooms {
-			if err := s.kick(ctx, h, room.purpose, room.id); err != nil {
+		for _, room := range a.rooms.List() {
+			if err := s.kick(ctx, h, room.Purpose, room.ID); err != nil {
 				return err
 			}
 		}
@@ -482,11 +481,8 @@ type timed struct {
 func exportEvents(ctx context.Context, c messagesReader, ids proto.RoomIDs, since int64, limit, page int) (restore.Export, []byte, error) {
 	var all []timed
 	var ex restore.Export
-	for _, room := range []string{ids.Main, ids.Reports, ids.Questions} {
-		if room == "" {
-			continue
-		}
-		got, cut, err := roomEvents(ctx, c, room, since, limit, page)
+	for _, known := range ids.Known() {
+		got, cut, err := roomEvents(ctx, c, known.ID, since, limit, page)
 		if err != nil {
 			return restore.Export{}, nil, err
 		}

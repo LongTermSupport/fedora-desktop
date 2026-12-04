@@ -33,13 +33,8 @@ type recorder struct{ ids proto.RoomIDs }
 func (*recorder) Intent(string) error { return nil }
 
 func (r *recorder) Record(purpose, id string) error {
-	switch purpose {
-	case proto.PurposeMain:
-		r.ids.Main = id
-	case proto.PurposeReports:
-		r.ids.Reports = id
-	case proto.PurposeQuestions:
-		r.ids.Questions = id
+	if slot := r.ids.Slot(purpose); slot != nil {
+		*slot = id
 	}
 	return nil
 }
