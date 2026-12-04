@@ -67,8 +67,10 @@ func walkTests(fsys fs.FS, top string) ([]testReader, error) {
 			return err
 		case d.IsDir() && (d.Name() == "__pycache__" || strings.HasPrefix(d.Name(), ".")):
 			return fs.SkipDir
+		case !d.Type().IsRegular():
+			return nil
 		}
-		module, ok := testModuleOf(top, rel, d)
+		module, ok := testModuleOf(top, rel)
 		if !ok {
 			return nil
 		}
@@ -84,10 +86,8 @@ func walkTests(fsys fs.FS, top string) ([]testReader, error) {
 
 // testModuleOf is whether the file is a test module a gate runs, and its dotted name when it is
 // a helper test (a plan folder's test has none: the plan-tests gate runs it).
-func testModuleOf(top, rel string, d fs.DirEntry) (string, bool) {
+func testModuleOf(top, rel string) (string, bool) {
 	switch {
-	case !d.Type().IsRegular():
-		return "", false
 	case top == planTree:
 		return "", discovery.IsPlanTest(rel)
 	case strings.HasPrefix(path.Base(rel), "test_") && path.Ext(rel) == ".py":
