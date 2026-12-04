@@ -30,9 +30,10 @@ git push origin --delete ci/<topic>          # 4. the branch is merged now, so i
 What CI runs is decided per run by `scripts/qa-ci-scope.bash` (Go: `src-go/qa/ciscope`, C1-C13),
 the workflow's first job:
 
-- **the full `qa-all.bash`** on a `release-<version>` branch, a release tag and a manual run
-  (`workflow_dispatch`); and on a push to a protected branch whose head before the push cannot be
-  had (a new branch, a force-push) or that changes **what judges everything**: a file
+- **the full `qa-all.bash`** on the release flow (a `release-<version>` branch, the release pull
+  request from it, a release tag) and a manual run (`workflow_dispatch`); and on a push to a
+  protected branch that changes **what judges everything**, or, as a fallback, whose head before
+  the push cannot be had (a new branch, a force-push). What judges everything is a file
   `scripts/qa-ci-full-paths.txt` names (the workflows, the QA scripts and their data,
   `src-go/qa/`, the linter configurations and the toolchain and dependency pins). A change
   there can alter the verdict on files the diff never touches, so only the whole suite proves
@@ -42,7 +43,7 @@ the workflow's first job:
 - **`qa-changed.bash --base <tip>`** on a push to any other branch, against the tip of the
   protected line it contains (the default branch when it contains it, otherwise the one other
   line, so F43 and F44-arm work is judged against its own line);
-- diff mode against the base branch for a pull request.
+- diff mode against the base branch for any other pull request.
 
 Every branch other than a protected one is judged in diff mode, not only `ci/`: one rule is
 simpler than a list. A run on a protected line is never cancelled by a newer push (qa.yml's

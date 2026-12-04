@@ -14,9 +14,10 @@ name: QA
 # runs nothing. A push to a protected branch runs diff mode again, against the
 # head before the push; it runs the full ./scripts/qa-all.bash only when that
 # head cannot be had or the push changes what judges everything
-# (scripts/qa-ci-full-paths.txt). A red run there is fixed forward. A
-# release-<version> branch, a release tag and a manual run (workflow_dispatch)
-# run the full suite. A pull request runs diff mode against its base. The base
+# (scripts/qa-ci-full-paths.txt). A red run there is fixed forward. The release
+# flow (a release-<version> branch, its pull request, a release tag) and a manual
+# run (workflow_dispatch) run the full suite. Any other pull request runs diff
+# mode against its base. The base
 # job decides which (scripts/qa-ci-scope.bash). A gitleaks scan of the tree runs
 # on every event.
 #
@@ -102,12 +103,13 @@ jobs:
           REF: ${{ github.ref }}
           DEFAULT: ${{ github.event.repository.default_branch }}
           PR_BASE: ${{ github.base_ref }}
+          PR_HEAD: ${{ github.head_ref }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           args=(--event "$EVENT" --ref "$REF" --default "$DEFAULT")
           if [ "$EVENT" = pull_request ]; then
-            args+=(--pr-base "$PR_BASE")
+            args+=(--pr-base "$PR_BASE" --pr-head "$PR_HEAD")
           fi
           if [ "$EVENT" = push ] && [ -n "$PUSH_BEFORE" ]; then
             args+=(--before "$PUSH_BEFORE")

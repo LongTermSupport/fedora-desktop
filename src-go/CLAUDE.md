@@ -711,9 +711,9 @@ specification, proven by unit tests over in-memory trees.
 
 `qa/ciscope` + `qa/cmd/qa-ci-scope` (same nested module) are `scripts/qa-ci-scope.bash`, the
 first job of `.github/workflows/qa.yml`: it decides a CI run's QA (issues #245 and #552, C1-C13
-in its package doc): the full `qa-all` for a release, tag or manual run, and for a protected
-push with no usable head before it or one that changes a file `scripts/qa-ci-full-paths.txt`
-names; else `qa-changed` in diff mode, a protected push against the head before it, any other
+in its package doc): the full `qa-all` for the release flow (a release branch, its pull
+request, a tag) or a manual run, and for a protected push that changes a file
+`scripts/qa-ci-full-paths.txt` names (or, as a fallback, has no usable head before it); else `qa-changed` in diff mode, a protected push against the head before it, any other
 branch against the tip of the protected line it contains (a pull request: its base). The
 policy is `scripts/branch-policy.toml`; git goes through `qa/internal/proc`, faked in the unit
 tests. Not a gate.

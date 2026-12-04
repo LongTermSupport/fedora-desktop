@@ -29,6 +29,8 @@
 //   - C7 a branch that contains two or more lines' tips, none the default, is refused: no one
 //     line is the base.
 //   - C8 a pull request is mode diff against its base branch's tip on origin;
+//   - C8a the release pull request (--pr-head a release-<version> branch) is mode full; git is
+//     not asked.
 //   - C9 one whose base is not on origin cannot be judged (exit 2).
 //   - C10 git failing, and C11 an unreadable policy, cannot be judged (exit 2); nothing is
 //     printed on stdout, so no scope reaches the workflow.
@@ -85,12 +87,13 @@ const (
 var commitID = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
 const usageText = `usage: qa-ci-scope --event push|pull_request|workflow_dispatch --ref REF --default BRANCH
-                   [--pr-base BRANCH] [--before SHA]
+                   [--pr-base BRANCH [--pr-head BRANCH]] [--before SHA]
 
 How much QA a CI run of .github/workflows/qa.yml does (CLAUDE/QA.md#push-without-qa-verdict).
 Prints mode=full|diff, line=<protected line> and base=<the diff base> for $GITHUB_OUTPUT.
 
-  a tag, a release-<version> branch or a manual run (workflow_dispatch): mode=full (qa-all.bash)
+  a tag, a release-<version> branch, the release pull request (--pr-head release-<version>) or a
+      manual run (workflow_dispatch): mode=full (qa-all.bash)
   a protected branch (exempt in scripts/branch-policy.toml), pushed from --before: mode=diff
       against --before; mode=full when --before cannot be had (a new branch, a force-push) or
       the push changes a file ` + FullPathsFile + ` names
@@ -110,8 +113,8 @@ type Env struct {
 }
 
 type options struct {
-	event, ref, defaultBranch, prBase, before string
-	help                                      bool
+	event, ref, defaultBranch, prBase, prHead, before string
+	help                                              bool
 }
 
 // scope is the decision.
@@ -163,7 +166,7 @@ func parseArgs(args []string) (options, error) {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
 		return options{help: true}, nil
 	}
-	values := map[string]*string{"--event": &o.event, "--ref": &o.ref, "--default": &o.defaultBranch, "--pr-base": &o.prBase, "--before": &o.before}
+	values := map[string]*string{"--event": &o.event, "--ref": &o.ref, "--default": &o.defaultBranch, "--pr-base": &o.prBase, "--pr-head": &o.prHead, "--before": &o.before}
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i += 2 {
 		target, ok := values[args[i]]
@@ -187,8 +190,8 @@ func (o options) validate() error {
 		return errors.New("--event, --ref and --default are required")
 	case o.event == eventPullRequest && o.prBase == "":
 		return errors.New("a pull_request needs --pr-base")
-	case o.event != eventPullRequest && o.prBase != "":
-		return errors.New("--pr-base is for a pull_request only")
+	case o.event != eventPullRequest && (o.prBase != "" || o.prHead != ""):
+		return errors.New("--pr-base and --pr-head are for a pull_request only")
 	case o.event != eventPush && o.before != "":
 		return errors.New("--before is for a push only")
 	case o.before != "" && !commitID.MatchString(o.before):
@@ -203,6 +206,9 @@ func (o options) validate() error {
 
 func decide(ctx context.Context, o options, env Env) (scope, error) {
 	if o.event == eventPullRequest {
+		if strings.HasPrefix(o.prHead, ReleasePrefix) {
+			return scope{mode: modeFull, reason: "the release pull request from " + o.prHead + ": the full suite"}, nil
+		}
 		tip, found, err := lineTip(ctx, env, o.prBase)
 		switch {
 		case err != nil:

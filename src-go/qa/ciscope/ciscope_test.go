@@ -320,6 +320,20 @@ func TestAPullRequestRunsDiffModeAgainstItsBase(t *testing.T) {
 	r.wantScope(t, code, "diff", "F43", f43Tip)
 }
 
+// C8a: the release pull request (its head a release-<version> branch) runs the full suite; any
+// other head is judged in diff mode.
+func TestAReleasePullRequestRunsTheFullSuite(t *testing.T) {
+	r := newRig(t)
+	code := r.run("--event", "pull_request", "--ref", "refs/pull/7/merge", "--default", "F44", "--pr-base", "F44", "--pr-head", "release-44.2.0")
+	r.wantScope(t, code, "full", "", "")
+	if len(r.git.ran) != 0 {
+		t.Errorf("git asked %v", r.git.ran)
+	}
+	r = newRig(t)
+	code = r.run("--event", "pull_request", "--ref", "refs/pull/7/merge", "--default", "F44", "--pr-base", "F44", "--pr-head", "feature")
+	r.wantScope(t, code, "diff", "F44", f44Tip)
+}
+
 // C9: a pull request whose base is not on origin cannot be judged.
 func TestAPullRequestWithAnUnknownBaseCannotBeJudged(t *testing.T) {
 	r := newRig(t)
@@ -365,6 +379,7 @@ func TestUsage(t *testing.T) {
 		{"--event", "pull_request", "--ref", "refs/pull/1/merge", "--default", "F44", "--pr-base", "F44", "--before", before},
 		{"--event", "workflow_dispatch", "--ref", "refs/heads/F44", "--default", "F44", "--before", before},
 		{"--event", "workflow_dispatch", "--ref", "refs/heads/F44", "--default", "F44", "--pr-base", "F44"},
+		{"--event", "push", "--ref", "refs/heads/F44", "--default", "F44", "--pr-head", "release-44.2.0"},
 		{"--event", "push", "--ref", "refs/heads/F44", "--default", "F44", "--before", "not-a-sha"},
 	}
 	for _, args := range bad {
