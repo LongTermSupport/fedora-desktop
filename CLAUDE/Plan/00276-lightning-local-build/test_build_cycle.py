@@ -425,7 +425,15 @@ class BuildCycleTest(unittest.TestCase):
             )
         ]
         self.assertEqual(order, sorted(order), events)
-        self.assertEqual(len(self.events_matching("teamchat-lightning reopen")), 1)
+        # The reopen waits for each team to run again on the repository commit just installed.
+        installed_commit = (self.deploy / "commit").read_text().strip()
+        self.assertEqual(
+            self.events_matching("teamchat-lightning reopen"),
+            [
+                "teamchat-lightning reopen --record "
+                f"{self.work / 'closed-lightning-teams.tsv'} --commit {installed_commit}"
+            ],
+        )
         self.assertEqual(len(self.remote_tags()), 1)
 
     def test_an_open_lightning_that_cannot_close_installs_nothing_and_fails(

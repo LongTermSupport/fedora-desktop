@@ -26,7 +26,8 @@
 #     user override if there is no user one, adds the local user remote lightning-local and
 #     installs lts-local from it;
 #   - once installed and verified: opens each closed team again from its launcher (gio launch),
-#     on whichever workspace GNOME gives it (however the run ends, the teams it closed are
+#     on whichever workspace GNOME gives it, and fails naming any team not running again on the
+#     installed commit within 90 s (however the run ends, the teams it closed are
 #     opened again); then tags the lightning commit installed/<YYYYMMDD>-<n> (signed) in
 #     lightning-lts and pushes the tag, then prunes the repository to the last 3 installs.
 #     Lightning is closed only for the data copy, the install and its check.
@@ -122,7 +123,7 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
         "       copy ${llbDataDir} (without cache/) to ${llbBackupRoot}/" \
         "    7. copy the system override to a user override if there is no user one" \
         "    8. add the local user remote ${llbRemote}; install ${llbAppId}//${llbBranch} (user); check its commit" \
-        "    9. open each closed team again from its launcher" \
+        "    9. open each closed team again from its launcher; fail naming any not running the installed commit within 90 s" \
         "   10. tag the commit installed/<YYYYMMDD>-<n> (signed) in ${llbLtsSlug}, push it; keep the last ${llbKeepBuilds} builds"
     plan_finish
 fi

@@ -92,7 +92,9 @@ its own tests.
       a user override when there is none (system overrides do not reach a user-installed app);
    5. **install**: adds the local user remote `lightning-local` and installs `//lts-local` from it;
    6. **verify**: the installed deploy's `files/manifest.json` names the commit;
-   7. **reopen**: each closed team opened again from its launcher;
+   7. **reopen**: each closed team opened again from its launcher, then waited for (up to 90 s)
+      until it runs again on the repository commit just installed; a team that does not come
+      back fails the run, naming it;
    8. **tag**: the commit gets its signed `installed/` tag ("The build cycle", below);
    9. **prune**: the last three installs are kept.
 
@@ -202,10 +204,13 @@ although the installed `//lts-local` was already the commit it built.
   (the same read the verify leg uses). A match means nothing to install or copy: pass.
 - **Different commit, Lightning open** (issue #543; owner: "we should just close and repoen
   running lighting sessions"): `teamchat-lightning close --record <file>` (built from the
-  checkout; internal/lightning L21-L25) records each running team instance's team and launcher,
+  checkout; internal/lightning L21-L26) records each running team instance's team and launcher,
   sends each one SIGTERM once through a pidfd (Lightning's first SIGTERM is an orderly quit that
   writes its settings) and waits up to 30 s, never killing. The data copy, install, verify, tag
-  and prune follow; then `reopen` opens each recorded team from its launcher with `gio launch`.
+  and prune follow; then `reopen` opens each recorded team from its launcher with `gio launch`
+  and waits up to 90 s until each runs again, on the repository commit just installed (its
+  sandbox's `.flatpak-info` `app-commit`, L26); `gio launch` exiting 0 is not taken as the team
+  being back, and a team that is not back fails the run by name and stays in the record.
   However the run ends after closing, a cleanup opens the recorded teams again. A message typed
   and not sent survives in an unencrypted room (team rooms are) and is lost in an encrypted
   one; close says so before it acts.
@@ -329,6 +334,9 @@ made for the test, and a flatpak stub that plays the repository by its object an
   red); one it cannot close fails the run, naming the step, on its output and in meta-deploy's
   owner steps. `test_install_deferred.py` and `test_build_cycle.py` changed first and seen red
   (the old pass), then green.
+- [x] ✅ **Task 3.10**: Issue #543 review: a reopen counts only once each team runs again on
+  the installed repository commit (`reopen --commit`, L26, Go tests first and seen red; the
+  build-cycle test pins the `--commit` the include passes).
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 

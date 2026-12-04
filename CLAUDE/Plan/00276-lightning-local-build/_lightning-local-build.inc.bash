@@ -591,7 +591,7 @@ llb_install_legs() {
 }
 
 # llb_teamchat_lightning <verb> [args...]: teamchat-lightning built from this checkout, whose
-# close and reopen verbs (internal/lightning L21-L25) no play need have installed yet.
+# close and reopen verbs (internal/lightning L21-L26) no play need have installed yet.
 # run_go_command execs the command, so it runs in a subshell.
 llb_teamchat_lightning() {
     (
@@ -655,10 +655,16 @@ llb_close_instances() {
     fi
 }
 
-# llb_reopen_instances: the teams llbClosedRecord names opened again from their launchers; with
-# no record, nothing.
+# llb_reopen_instances: the teams llbClosedRecord names opened again from their launchers, and
+# each one waited for until it runs again (internal/lightning L26), on the repository commit
+# installed once llbRepoCommit has been read; a team that does not come back fails it. With no
+# record, nothing.
 llb_reopen_instances() {
-    llb_teamchat_lightning reopen --record "${llbClosedRecord}"
+    local args=(reopen --record "${llbClosedRecord}")
+    if [[ -n "${llbRepoCommit}" ]]; then
+        args+=(--commit "${llbRepoCommit}")
+    fi
+    llb_teamchat_lightning "${args[@]}"
 }
 
 # llb_reopen_on_exit: the cleanup of a run that closed Lightning and stopped before its reopen

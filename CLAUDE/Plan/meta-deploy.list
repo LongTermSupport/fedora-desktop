@@ -63,7 +63,8 @@
 # open; a build that does not start stops the run with nothing closed. Only then does it close
 # each team's Lightning (one orderly quit, up to 30 s; a typed, unsent message in an encrypted
 # room is lost), copy the data, install, and open the same teams again from their launchers, on
-# whichever workspace GNOME gives them. Run it from the desktop session. If it cannot close one
+# whichever workspace GNOME gives them; it waits up to 90 s for each to run again on the new
+# build and fails naming any that does not. Run it from the desktop session. If it cannot close one
 # (it does not quit, it was not started from a team launcher, no desktop session) the entry
 # FAILS, NOT INSTALLED, naming the step: quit every Lightning window, then run
 # ./CLAUDE/Plan/meta-deploy.bash again; it never passes while the fork is uninstalled. Report its

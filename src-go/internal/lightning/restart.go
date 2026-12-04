@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -19,7 +20,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
-// The close and reopen verbs (L21-L25, issue #543): Plan 00276's deploy closes every running
+// The close and reopen verbs (L21-L26, issue #543): Plan 00276's deploy closes every running
 // team instance before it installs a new Lightning build, and opens the same teams again after,
 // so a run never leaves the owner on the old build.
 const (
@@ -31,9 +32,22 @@ const (
 	// exits at once, so none is sent). CloseStep is one look within it.
 	CloseBound = 30 * time.Second
 	CloseStep  = 250 * time.Millisecond
+	// ReopenBound is how long reopen waits, in CloseSteps, for every launched team to run
+	// again (L26): a large store takes a while to open.
+	ReopenBound = 90 * time.Second
+
+	flagRecord = "--record"
+	flagCommit = "--commit"
+	// flatpakInfo is the file flatpak writes at the root of every sandbox; its [Instance]
+	// app-commit is the repository commit the instance runs.
+	flatpakInfo  = "root/.flatpak-info"
+	appCommitKey = "app-commit="
 
 	recordMode fs.FileMode = 0o600
 )
+
+// repoCommit is a Flatpak repository (ostree) commit.
+var repoCommit = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // RestartEnv is the close and reopen verbs' world.
 type RestartEnv struct {
@@ -54,18 +68,25 @@ type running struct {
 	pid, start, team, launcher string
 }
 
-// recordArg is the --record file of a close or reopen run, "" when the arguments are wrong.
-func recordArg(args []string) string {
-	if len(args) != 3 || args[1] != "--record" || !filepath.IsAbs(args[2]) || filepath.Clean(args[2]) != args[2] {
-		return ""
+// restartArgs is the --record file of a close or reopen run and reopen's --commit (L25, L26);
+// ok is false when the arguments are wrong.
+func restartArgs(args []string) (record, commit string, ok bool) {
+	if len(args) < 3 || args[1] != flagRecord || !filepath.IsAbs(args[2]) || filepath.Clean(args[2]) != args[2] {
+		return "", "", false
 	}
-	return args[2]
+	switch {
+	case len(args) == 3:
+		return args[2], "", true
+	case len(args) == 5 && args[0] == verbReopen && args[3] == flagCommit && repoCommit.MatchString(args[4]):
+		return args[2], args[4], true
+	}
+	return "", "", false
 }
 
 // restart is the close or reopen verb on the v2 path.
 func (a App) restart(verb string) term.ExitCode {
-	record := recordArg(a.Args)
-	if record == "" || a.Restart == nil {
+	record, commit, ok := restartArgs(a.Args)
+	if !ok || a.Restart == nil {
 		return a.fail(term.ExitUsage, a.usage())
 	}
 	if a.Euid == 0 {
@@ -75,9 +96,6 @@ func (a App) restart(verb string) term.ExitCode {
 	if err != nil {
 		return a.fail(term.ExitFailure, "the desktop user's home: "+err.Error())
 	}
-	if verb == verbReopen {
-		return a.reopen(record)
-	}
 	list, err := matrixclients.Load()
 	if err != nil {
 		return a.fail(term.ExitFailure, err.Error())
@@ -86,7 +104,11 @@ func (a App) restart(verb string) term.ExitCode {
 	if err != nil {
 		return a.fail(term.ExitFailure, err.Error())
 	}
-	return a.closeAll(home, filepath.Join(home, client.FlatpakDir(), teamsDir), record)
+	teams := filepath.Join(home, client.FlatpakDir(), teamsDir)
+	if verb == verbReopen {
+		return a.reopen(teams, record, commit)
+	}
+	return a.closeAll(home, teams, record)
 }
 
 // desktop refuses a run with no desktop session to open a window in (L23).
@@ -196,24 +218,21 @@ func (a App) findRunning(home, teams string) ([]running, error) {
 	return found, nil
 }
 
-// instanceOf is pid when it is this user's Lightning; ok is false for any other process.
-func (a App) instanceOf(home, teams, pid string) (running, bool, error) {
+// lightningTeam is pid's team when it is this user's Lightning (isLightning), "" when that
+// Lightning is not a team's instance under teams; isLightning is false for any other process.
+func (a App) lightningTeam(teams, pid string) (team string, isLightning bool, err error) {
 	proc := a.Restart.Proc
 	comm, err := fs.ReadFile(proc, pid+"/comm")
 	if err != nil || strings.TrimSpace(string(comm)) != watch.Comm {
-		return running{}, false, err
+		return "", false, err
 	}
 	uid, err := procUID(proc, pid)
 	if err != nil || uid != a.Euid {
-		return running{}, false, err
-	}
-	start, err := procStart(proc, pid)
-	if err != nil {
-		return running{}, false, err
+		return "", false, err
 	}
 	environ, err := fs.ReadFile(proc, pid+"/environ")
 	if err != nil {
-		return running{}, false, err
+		return "", false, err
 	}
 	config := ""
 	for kv := range strings.SplitSeq(string(environ), "\x00") {
@@ -221,9 +240,25 @@ func (a App) instanceOf(home, teams, pid string) (running, bool, error) {
 			config = v
 		}
 	}
-	team := filepath.Base(filepath.Dir(config))
+	team = filepath.Base(filepath.Dir(config))
 	if config == "" || filepath.Base(config) != "config" || filepath.Dir(filepath.Dir(config)) != teams || !teamName.MatchString(team) {
+		return "", true, nil
+	}
+	return team, true, nil
+}
+
+// instanceOf is pid when it is this user's Lightning; ok is false for any other process.
+func (a App) instanceOf(home, teams, pid string) (running, bool, error) {
+	team, isLightning, err := a.lightningTeam(teams, pid)
+	if err != nil || !isLightning {
+		return running{}, false, err
+	}
+	if team == "" {
 		return running{}, false, refuse("Lightning pid %s is not a team's instance under %s, so it could not be opened again: quit it and run again", pid, teams)
+	}
+	start, err := procStart(a.Restart.Proc, pid)
+	if err != nil {
+		return running{}, false, err
 	}
 	for _, launcher := range []string{LauncherV2(home, team), Launcher(home, team)} {
 		info, err := os.Lstat(launcher)
@@ -270,8 +305,8 @@ func procStart(proc fs.FS, pid string) (string, error) {
 	return fields[startField], nil
 }
 
-// reopen is the reopen verb (L24).
-func (a App) reopen(record string) term.ExitCode {
+// reopen is the reopen verb (L24, L26).
+func (a App) reopen(teams, record, commit string) term.ExitCode {
 	rows, err := readRecord(record)
 	if err != nil {
 		return a.report(err)
@@ -282,13 +317,25 @@ func (a App) reopen(record string) term.ExitCode {
 	if err := a.desktop(); err != nil {
 		return a.report(err)
 	}
-	var failed [][2]string
+	var failed, launched [][2]string
 	var names []string
 	for _, row := range rows {
 		cmd := execx.Cmd{Name: "gio", Args: []string{"launch", row[1]}}
 		if _, err := a.Restart.Run.Run(a.Restart.Ctx, cmd); err != nil {
 			failed = append(failed, row)
 			names = append(names, fmt.Sprintf("team %s (%v)", row[0], err))
+			continue
+		}
+		launched = append(launched, row)
+	}
+	notBack, err := a.waitBack(teams, launched, commit)
+	if err != nil {
+		return a.report(err)
+	}
+	for _, row := range launched {
+		if why, ok := notBack[row[0]]; ok {
+			failed = append(failed, row)
+			names = append(names, fmt.Sprintf("team %s (%s)", row[0], why))
 			continue
 		}
 		if err := writeAll(a.Stdout, "REOPENED\t"+row[0]+"\n"); err != nil {
@@ -305,6 +352,103 @@ func (a App) reopen(record string) term.ExitCode {
 		return a.fail(term.ExitFailure, err.Error())
 	}
 	return term.ExitOK
+}
+
+// waitBack waits up to ReopenBound for each launched team to have a running instance, on the
+// repository commit commit when one is given (L26), and returns why each team that is still not
+// back is not.
+func (a App) waitBack(teams string, launched [][2]string, commit string) (map[string]string, error) {
+	notBack := map[string]string{}
+	for step := 0; ; step++ {
+		clear(notBack)
+		running, err := a.teamsRunning(teams)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range launched {
+			if why := a.notBackWhy(running[row[0]], commit); why != "" {
+				notBack[row[0]] = why
+			}
+		}
+		if len(notBack) == 0 || step >= int(ReopenBound/CloseStep) {
+			return notBack, nil
+		}
+		select {
+		case <-a.Restart.Ctx.Done():
+			return notBack, nil
+		case <-a.Restart.Step():
+		}
+	}
+}
+
+// notBackWhy is "" when one of a team's processes runs commit (any, when commit is ""), else why not.
+func (a App) notBackWhy(pids []string, commit string) string {
+	if len(pids) == 0 {
+		return fmt.Sprintf("not running %s after its launch", ReopenBound)
+	}
+	if commit == "" {
+		return ""
+	}
+	var seen []string
+	for _, pid := range pids {
+		got, err := sandboxCommit(a.Restart.Proc, pid)
+		if err != nil {
+			seen = append(seen, err.Error())
+			continue
+		}
+		if got == commit {
+			return ""
+		}
+		seen = append(seen, "running repository commit "+got+", not "+commit)
+	}
+	return strings.Join(seen, "; ")
+}
+
+// teamsRunning is the pids of each team's running instance under teams; a Lightning that is not
+// a team's is no team's (close refuses it, reopen only waits for teams).
+func (a App) teamsRunning(teams string) (map[string][]string, error) {
+	entries, err := fs.ReadDir(a.Restart.Proc, ".")
+	if err != nil {
+		return nil, fmt.Errorf("listing /proc: %w", err)
+	}
+	found := map[string][]string{}
+	for _, e := range entries {
+		pid := e.Name()
+		if !e.IsDir() || strings.Trim(pid, "0123456789") != "" {
+			continue
+		}
+		team, _, err := a.lightningTeam(teams, pid)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			return nil, err
+		case team != "":
+			found[team] = append(found[team], pid)
+		}
+	}
+	return found, nil
+}
+
+// sandboxCommit is the repository commit pid's Flatpak sandbox runs: app-commit in the
+// [Instance] group of its .flatpak-info.
+func sandboxCommit(proc fs.FS, pid string) (string, error) {
+	data, err := fs.ReadFile(proc, pid+"/"+flatpakInfo)
+	if err != nil {
+		return "", fmt.Errorf("pid %s's %s: %w", pid, flatpakInfo, err)
+	}
+	group := ""
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			group = line
+			continue
+		}
+		if v, ok := strings.CutPrefix(line, appCommitKey); ok && group == "[Instance]" && repoCommit.MatchString(v) {
+			return v, nil
+		}
+	}
+	return "", fmt.Errorf("pid %s's %s has no [Instance] %s<commit>", pid, flatpakInfo, appCommitKey)
 }
 
 // readRecord is the record's rows (team, launcher); none when there is no record.

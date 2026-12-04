@@ -197,9 +197,10 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   instance never; a team's `lightning_diagnostics` adds traces and a log file to its launcher,
   and its `lightning_look_from` seeds a new instance's settings with another team's look (the
   appearance keys only; `copy-look` copies them into a closed existing instance, Plan 00276).
-  The v2 command's `close` and `reopen` verbs (`restart.go`, L21-L25, issue #543) quit every
+  The v2 command's `close` and `reopen` verbs (`restart.go`, L21-L26, issue #543) quit every
   running team instance with one SIGTERM through a pidfd, recording each team's launcher, and
-  open the same teams again with `gio launch`; Plan 00276's deploy runs them around an install.
+  open the same teams again with `gio launch`, waiting until each runs again on the installed
+  repository commit; Plan 00276's deploy runs them around an install.
   Its `watch` verb (`internal/lightning/watch`, W1-W21, Plan 00268) is the diagnostics watchdog
   the `agent-bus-lightning-watch` user service runs: it reads `/proc` and the logs'
   modification times, and records a stalled instance's threads once beside its log; for a team

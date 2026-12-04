@@ -29,16 +29,41 @@ type restartWorld struct {
 	run     *execx.Fake
 	env     map[string]string
 	steps   int
+	// gio launch of a team's launcher starts that team's instance as the next pid, on the
+	// repository commit launchCommit, unless the team is in stayDown.
+	teamOf       map[string]string // launcher -> team
+	stayDown     map[string]bool
+	launchCommit string
+	nextPid      int
 }
+
+// installed is the repository commit the fake gio launch starts a team's instance on.
+const installed = "1111111111111111111111111111111111111111111111111111111111111111"
 
 func newRestartWorld(t *testing.T) *restartWorld {
 	t.Helper()
 	r := &restartWorld{
 		world: newWorld(t), proc: fstest.MapFS{}, hangs: map[string]bool{}, run: &execx.Fake{},
-		env: map[string]string{"WAYLAND_DISPLAY": "wayland-0", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"},
+		env:    map[string]string{"WAYLAND_DISPLAY": "wayland-0", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"},
+		teamOf: map[string]string{}, stayDown: map[string]bool{}, launchCommit: installed, nextPid: 5000,
 	}
-	r.run.On([]string{"gio", "launch"}, execx.Result{})
+	r.run.OnFunc([]string{"gio", "launch"}, func(c execx.Cmd) (execx.Result, error) {
+		team := r.teamOf[c.Args[1]]
+		if team != "" && !r.stayDown[team] {
+			pid := itoa(r.nextPid)
+			r.nextPid++
+			r.instance(pid, team, r.launchCommit)
+		}
+		return execx.Result{}, nil
+	})
 	return r
+}
+
+// instance is team's Lightning running as pid in a sandbox of the repository commit commit.
+func (r *restartWorld) instance(pid, team, commit string) {
+	r.lightning(pid, euid, "HOME="+r.home, "XDG_CONFIG_HOME="+filepath.Join(r.team(team), "config"))
+	r.proc[pid+"/root/.flatpak-info"] = &fstest.MapFile{Data: []byte("[Application]\nname=org.lightning_matrix.Lightning\n\n" +
+		"[Instance]\ninstance-id=123\nbranch=lts-local\napp-commit=" + commit + "\nruntime-commit=abc\n")}
 }
 
 // Signal is the fake pidfd: SIGTERM ends the process (its /proc entry goes) unless it hangs.
@@ -70,16 +95,17 @@ func (r *restartWorld) lightning(pid string, uid int, env ...string) {
 func (r *restartWorld) teamProcess(pid, team, family string) {
 	r.lightning(pid, euid, "HOME="+r.home, "XDG_CONFIG_HOME="+filepath.Join(r.team(team), "config"))
 	r.write(launcherIn(r.home, family, team), "[Desktop Entry]\n")
+	r.teamOf[launcherIn(r.home, family, team)] = team
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
 func (r *restartWorld) record() string { return filepath.Join(r.home, "restart-record") }
 
-func (r *restartWorld) verb(verb string) result {
+func (r *restartWorld) verb(verb string, extra ...string) result {
 	r.t.Helper()
 	var out, errOut bytes.Buffer
-	app := r.app([]string{verb, "--record", r.record()}, "", &out, &errOut)
+	app := r.app(append([]string{verb, "--record", r.record()}, extra...), "", &out, &errOut)
 	app.V2 = &V2Env{}
 	app.Restart = &RestartEnv{
 		Ctx: context.Background(), Proc: r.proc, Signal: r, Run: r.run,
@@ -242,6 +268,87 @@ func TestL24ReopenWithoutRecordAndOnFailure(t *testing.T) {
 	}
 	if rec := r.read(r.record()); !strings.Contains(rec, "team-a\t") || strings.Contains(rec, "team-b") {
 		t.Errorf("record after a failed reopen %q", rec)
+	}
+}
+
+// closeTwo is team-a and team-b running and then closed.
+func (r *restartWorld) closeTwo() {
+	r.t.Helper()
+	r.teamProcess("4100", "team-a", "teamchat")
+	r.teamProcess("4200", "team-b", v1Family)
+	if res := r.verb("close"); res.code != term.ExitOK {
+		r.t.Fatalf("close: %+v", res)
+	}
+}
+
+// L26 reopen --commit passes only once every recorded team has a running instance again on
+// that repository commit (its sandbox's .flatpak-info app-commit).
+func TestL26ReopenPassesOnceEveryTeamRunsTheCommit(t *testing.T) {
+	r := newRestartWorld(t)
+	r.closeTwo()
+	res := r.verb("reopen", "--commit", installed)
+	if res.code != term.ExitOK || res.out != "REOPENED\tteam-a\nREOPENED\tteam-b\n" {
+		t.Fatalf("%+v", res)
+	}
+	if exists(r.record()) {
+		t.Error("the record is still there")
+	}
+}
+
+// L26 A team whose launch exits 0 and whose instance is not running ReopenBound later fails
+// the run (1) by name, and stays in the record; the teams that came back do not.
+func TestL26ATeamThatDoesNotComeBackFailsByName(t *testing.T) {
+	r := newRestartWorld(t)
+	r.closeTwo()
+	r.stayDown["team-a"] = true
+	r.steps = 0
+	res := r.verb("reopen", "--commit", installed)
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "team-a (not running") || res.out != "REOPENED\tteam-b\n" {
+		t.Fatalf("%+v", res)
+	}
+	if r.steps != int(ReopenBound/CloseStep) {
+		t.Errorf("waited %d steps, want %d", r.steps, int(ReopenBound/CloseStep))
+	}
+	if rec := r.read(r.record()); !strings.Contains(rec, "team-a\t") || strings.Contains(rec, "team-b") {
+		t.Errorf("record %q", rec)
+	}
+}
+
+// L26 A team back on another repository commit (the install did not take) fails the run by
+// name and both commits.
+func TestL26ATeamBackOnAnotherCommitFailsByName(t *testing.T) {
+	r := newRestartWorld(t)
+	r.closeTwo()
+	r.launchCommit = strings.Repeat("2", 64)
+	res := r.verb("reopen", "--commit", installed)
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "team-a (running repository commit "+r.launchCommit+", not "+installed+")") {
+		t.Fatalf("%+v", res)
+	}
+	if res.out != "" {
+		t.Errorf("stdout %q", res.out)
+	}
+}
+
+// L26 A sandbox whose .flatpak-info is missing or names no [Instance] app-commit is not on the
+// commit, and the reason says which.
+func TestL26SandboxCommitNeedsTheInstanceAppCommit(t *testing.T) {
+	proc := fstest.MapFS{
+		"7/root/.flatpak-info": &fstest.MapFile{Data: []byte("[Application]\napp-commit=" + installed + "\n")},
+	}
+	for _, pid := range []string{"7", "8"} {
+		if got, err := sandboxCommit(proc, pid); err == nil || !strings.Contains(err.Error(), ".flatpak-info") {
+			t.Errorf("pid %s: %q %v", pid, got, err)
+		}
+	}
+}
+
+// L26 --commit is reopen's only, and must be a 64-hex repository commit.
+func TestL26CommitIsAReopenArgumentOfSixtyFourHex(t *testing.T) {
+	r := newRestartWorld(t)
+	for _, args := range [][]string{{"reopen", "--commit", "abc"}, {"close", "--commit", installed}, {"reopen", "--commit"}} {
+		if res := r.verb(args[0], args[1:]...); res.code != term.ExitUsage {
+			t.Errorf("%q: %+v", args, res)
+		}
 	}
 }
 

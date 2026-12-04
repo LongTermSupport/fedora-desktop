@@ -100,7 +100,8 @@ func V2HelpVerbs() [][]string {
 func (a App) usage() string {
 	if a.V2 != nil {
 		return strings.ReplaceAll(usage, v1Family+"-lightning", CommandName) + "; or " + CommandName + " " + verbUnit + " <name>" +
-			"; or " + CommandName + " " + verbClose + "|" + verbReopen + " --record <absolute file>"
+			"; or " + CommandName + " " + verbClose + "|" + verbReopen + " --record <absolute file>" +
+			"; " + verbReopen + " also takes " + flagCommit + " <repository commit>"
 	}
 	return usage
 }

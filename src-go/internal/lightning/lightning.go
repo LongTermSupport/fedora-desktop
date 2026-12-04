@@ -109,6 +109,12 @@
 //	   failed; with no desktop session it is refused (78) and the record kept.
 //	L25 close and reopen are a usage error (64) on the v1 path and without an absolute, clean
 //	   record path.
+//	L26 After its launches reopen waits up to ReopenBound for each launched team to have a
+//	   running instance and, given --commit <repository commit> (64 hex, reopen only), one whose
+//	   sandbox's .flatpak-info [Instance] app-commit is that commit. "REOPENED<TAB><team>" is
+//	   printed only for a team that is back; one that is not fails the run (1), naming the team
+//	   and why (not running, or the commit it runs), and stays in the record. A launch that
+//	   exits 0 is not a team opened again.
 package lightning
 
 import (
@@ -217,7 +223,7 @@ type App struct {
 	// V2 is the v2 path (v2.go): the command is teamchat-lightning, a team's url is its approved
 	// record's and the user check is v2's recorded consent. Nil is the v1 path.
 	V2 *V2Env
-	// Restart is what the v2 close and reopen verbs run on (L21-L25); without it they are a
+	// Restart is what the v2 close and reopen verbs run on (L21-L26); without it they are a
 	// usage error.
 	Restart *RestartEnv
 }
