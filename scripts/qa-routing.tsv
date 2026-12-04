@@ -26,6 +26,8 @@
 #   vars logic, which computes the playbook set and so stays code. unit-tests on a Python file
 #   adds the mirrored unit test module, not the file. unit-tests:<module> (tests.<pkg>.test_<name>)
 #   adds that module for any file the row matches, whatever the file is: a sweep over a file kind.
+#   A test whose code names or builds the path of a changed file is selected without a row
+#   (src-go/qa/changed readers.go, issue 334); a row is for a path the test finds at run time.
 # flags
 #   - for none, or comma-separated:
 #     covered       a file the row handles counts as covered
