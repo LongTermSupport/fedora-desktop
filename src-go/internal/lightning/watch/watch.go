@@ -82,6 +82,10 @@
 //	W20 A line on Err names the folder, and a critical desktop notification (notify-send) names
 //	   the team, how it ended and the folder.
 //	W21 A process trips once: after its trip it is not looked at again.
+//	W22 With Owns set, an instance whose team (its folder under Instances) Owns says is not this
+//	   watch's is not looked at past its argv: no record, no limit, no trip. The v1 and v2 paths
+//	   share Instances, so each watch acts only on its own list's teams and no instance has two
+//	   watches (issue 541). An Owns that cannot answer is the look's error.
 package watch
 
 import (
@@ -140,6 +144,8 @@ type Watcher struct {
 	Instances string
 	// LogName is the diagnostic log's file name in an instance's cache folder.
 	LogName string
+	// Owns is whether a team's instance is this watch's to act on (W22); nil owns every team.
+	Owns func(team string) (bool, error)
 
 	// The tripwire's world (W14-W21). Cgroup is /sys/fs/cgroup.
 	Cgroup fs.FS
@@ -204,6 +210,13 @@ func (w *Watcher) look(ctx context.Context, pid string, now time.Time) (process,
 	logPath, err := w.diagnosticLog(pid)
 	if err != nil || logPath == "" {
 		return process{}, err
+	}
+	if w.Owns != nil {
+		team := filepath.Base(filepath.Dir(filepath.Dir(logPath)))
+		owned, err := w.Owns(team)
+		if err != nil || !owned {
+			return process{}, err
+		}
 	}
 	owner, rss, err := w.status(pid)
 	if err != nil || owner != w.UID {

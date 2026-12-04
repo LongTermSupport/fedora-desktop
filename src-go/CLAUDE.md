@@ -197,8 +197,9 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   instance never; a team's `lightning_diagnostics` adds traces and a log file to its launcher,
   and its `lightning_look_from` seeds a new instance's settings with another team's look (the
   appearance keys only; `copy-look` copies them into a closed existing instance, Plan 00276).
-  Its `watch` verb (`internal/lightning/watch`, W1-W21, Plan 00268) is the diagnostics watchdog
-  the `agent-bus-lightning-watch` user service runs: it reads `/proc` and the logs'
+  Its `watch` verb (`internal/lightning/watch`, W1-W22, Plan 00268) is the diagnostics watchdog
+  the `agent-bus-lightning-watch` user service runs, over only the teams whose launcher of its
+  own path is in place (v1 and v2 share the teams folder): it reads `/proc` and the logs'
   modification times, and records a stalled instance's threads once beside its log; for a team
   with `lightning_tripwire` it sets the instance scope's MemoryHigh and MemoryMax (through
   `internal/systemd`), and at the trip line captures the instance beside its log, then stops

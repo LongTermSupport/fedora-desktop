@@ -68,7 +68,9 @@
 //	   and ends with 1 on a look that fails, for systemd to restart it. It watches only this
 //	   user's processes, and reads only /proc and the diagnostic logs' modification times, but
 //	   for a team with a tripwire (L20), whose instance's scope it limits, captures and stops
-//	   (watch W14-W21) through /sys/fs/cgroup, systemctl --user and a pidfd.
+//	   (watch W14-W21) through /sys/fs/cgroup, systemctl --user and a pidfd. It acts only on the
+//	   teams whose launcher of its own path's family is in place, a regular file (watch W22):
+//	   the v1 and v2 paths share the teams folder, and each instance has one watch.
 //	L18 A team's look is the appearance keys of its settings file (lookKeys: theme, fonts, scale,
 //	   layout, pane widths, timeline style), never an account's, session's, homeserver's,
 //	   secret's, window place's, folder's or file path's. A team with lightning_look_from whose
@@ -319,9 +321,10 @@ func (a App) watch(list matrixclients.List, home string) term.ExitCode {
 	if err := writeAll(a.Stderr, a.prefix()+"watching the instances in "+instances+"\n"); err != nil {
 		return term.ExitFailure
 	}
+	t := tree{home: home, root: filepath.Join(home, client.FlatpakDir()), appID: client.AppID, family: a.family()}
 	w := &watch.Watcher{
 		Proc: env.Proc, Run: env.Run, Err: a.Stderr, UID: a.Euid,
-		Instances: instances, LogName: diagnosticLogName,
+		Instances: instances, LogName: diagnosticLogName, Owns: t.owns,
 		Cgroup: env.Cgroup, AppID: client.AppID, Units: &systemd.Systemd{Runner: env.Run},
 		Signal: env.Signal, Pause: env.Pause,
 	}
@@ -426,6 +429,20 @@ func (t tree) launcher(team string) string {
 		return Launcher(t.home, team)
 	}
 	return launcherIn(t.home, t.family, team)
+}
+
+// owns is whether team is this path's Lightning team (L17): apply writes the team's launcher of
+// this path's family while the list names the team for Lightning, and removes it after (L9),
+// so the launcher in place, a regular file, is the list's say.
+func (t tree) owns(team string) (bool, error) {
+	info, err := os.Lstat(t.launcher(team))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return info.Mode().IsRegular(), nil
 }
 
 // Launcher is a team's Lightning launcher under a home (L8): ccy-teams opens the team by it.

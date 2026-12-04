@@ -932,20 +932,29 @@ func (brokenProc) Open(string) (fs.File, error) { return nil, syscall.EACCES }
 
 // lightningProcess puts a Lightning process of uid's into proc, with RSS rssKiB, logging to log.
 func lightningProcess(proc fstest.MapFS, uid int, log string, rssKiB int) {
-	proc["4242/comm"] = &fstest.MapFile{Data: []byte("lightning-matri\n")}
-	proc["4242/cmdline"] = &fstest.MapFile{Data: []byte("lightning-matrix\x00--log-file\x00" + log + "\x00")}
+	lightningProcessAt(proc, "4242", uid, log, rssKiB)
+}
+
+// lightningProcessAt is lightningProcess with its own pid.
+func lightningProcessAt(proc fstest.MapFS, pid string, uid int, log string, rssKiB int) {
+	proc[pid+"/comm"] = &fstest.MapFile{Data: []byte("lightning-matri\n")}
+	proc[pid+"/cmdline"] = &fstest.MapFile{Data: []byte("lightning-matrix\x00--log-file\x00" + log + "\x00")}
 	// Fields 3 to 22 after the name: the state, then utime (14), stime (15) and starttime (22).
-	stat := "4242 (lightning-matri) R 0 0 0 0 0 0 0 0 0 0 7 3 0 0 0 0 0 0 555\n"
-	proc["4242/stat"] = &fstest.MapFile{Data: []byte(stat)}
-	proc["4242/task/4242/stat"] = &fstest.MapFile{Data: []byte(stat)}
-	proc["4242/task/4242/wchan"] = &fstest.MapFile{Data: []byte("0")}
-	proc["4242/status"] = &fstest.MapFile{Data: []byte(fmt.Sprintf(
+	stat := pid + " (lightning-matri) R 0 0 0 0 0 0 0 0 0 0 7 3 0 0 0 0 0 0 555\n"
+	proc[pid+"/stat"] = &fstest.MapFile{Data: []byte(stat)}
+	proc[pid+"/task/"+pid+"/stat"] = &fstest.MapFile{Data: []byte(stat)}
+	proc[pid+"/task/"+pid+"/wchan"] = &fstest.MapFile{Data: []byte("0")}
+	proc[pid+"/status"] = &fstest.MapFile{Data: []byte(fmt.Sprintf(
 		"Name:\tlightning-matri\nUid:\t%d\t%d\t%d\t%d\nVmRSS:\t%d kB\n", uid, uid, uid, uid, rssKiB))}
 }
 
-// silentLog is team-a's diagnostic log, last written at watchStart.
+// silentLog is team-a's diagnostic log, last written at watchStart, team-a applied as a traced
+// Lightning team (so its launcher makes it the v1 watch's).
 func (w *world) silentLog() string {
 	w.t.Helper()
+	if r := w.apply(list(diagnosticTeam("team-a"))); r.code != term.ExitOK {
+		w.t.Fatalf("apply: %+v", r)
+	}
 	log := filepath.Join(w.team("team-a"), "cache", "lightning-diagnostic.log")
 	w.write(log, "scroll-memory rssKiB=1\n")
 	if err := os.Chtimes(log, watchStart, watchStart); err != nil {
@@ -1053,6 +1062,72 @@ func TestL17WatchArmsATeamsTripwire(t *testing.T) {
 	}
 	if !run.Called("systemctl --user set-property --runtime app-flatpak-" + appID + "-9.scope MemoryHigh=3758096384 MemoryMax=4294967296") {
 		t.Fatalf("ran %v", run.Calls())
+	}
+}
+
+// armedInstance is team's instance armed and running as pid in scope app-flatpak-<id>-<n>.scope,
+// at 1G, its cgroup in cgroup.
+func (w *world) armedInstance(proc, cgroup fstest.MapFS, team, pid, n string) {
+	w.t.Helper()
+	log := filepath.Join(w.team(team), "cache", "lightning-diagnostic.log")
+	w.write(log, "scroll-memory rssKiB=1\n")
+	w.write(filepath.Join(w.team(team), watch.TripwireName), "trip=3221225472\nmax=4294967296\n")
+	unit := "app-flatpak-" + appID + "-" + n + ".scope"
+	scopeDir := "user.slice/app.slice/" + unit
+	lightningProcessAt(proc, pid, euid, log, 100_000)
+	proc[pid+"/cgroup"] = &fstest.MapFile{Data: []byte("0::/" + scopeDir + "\n")}
+	cgroup[scopeDir+"/memory.current"] = &fstest.MapFile{Data: []byte("1073741824\n")}
+	cgroup[scopeDir+"/memory.events"] = &fstest.MapFile{Data: []byte("high 0\n")}
+	cgroup[scopeDir+"/memory.stat"] = &fstest.MapFile{Data: []byte("anon 1073741824\nshmem 0\n")}
+	cgroup[scopeDir+"/memory.high"] = &fstest.MapFile{Data: []byte("3758096384\n")}
+	cgroup[scopeDir+"/memory.max"] = &fstest.MapFile{Data: []byte("5368709120\n")}
+}
+
+// TestL17EachPathWatchesOnlyItsOwnTeams holds that the v1 and v2 watches, over the one teams
+// folder the two paths share, each act only on the instances of the teams its own list put
+// there (a launcher of its own family in place), so no instance has two watches.
+func TestL17EachPathWatchesOnlyItsOwnTeams(t *testing.T) {
+	w := newWorld(t)
+	if r := w.apply(list(diagnosticTeam("team-a"))); r.code != term.ExitOK {
+		t.Fatalf("v1 apply: %+v", r)
+	}
+	urls := map[string]string{"team-b": approvedURL}
+	if r := w.v2Apply(list(v2Team("team-b", `, "lightning_diagnostics": true`)), urls, nil); r.code != term.ExitOK {
+		t.Fatalf("v2 apply: %+v", r)
+	}
+	unitA := "app-flatpak-" + appID + "-9.scope"
+	unitB := "app-flatpak-" + appID + "-10.scope"
+	for _, path := range []struct {
+		name       string
+		v2         bool
+		own, other string
+	}{{"v1", false, unitA, unitB}, {"v2", true, unitB, unitA}} {
+		proc, cgroup := fstest.MapFS{}, fstest.MapFS{}
+		w.armedInstance(proc, cgroup, "team-a", "4242", "9")
+		w.armedInstance(proc, cgroup, "team-b", "4343", "10")
+		f := newFakeWatch(t, proc, []func(){func() {}})
+		f.env.Cgroup = cgroup
+		run := &execx.Fake{}
+		for _, unit := range []string{unitA, unitB} {
+			run.OnFunc([]string{"systemctl", "--user", "set-property", "--runtime", unit}, func(execx.Cmd) (execx.Result, error) {
+				cgroup["user.slice/app.slice/"+unit+"/memory.max"] = &fstest.MapFile{Data: []byte("4294967296\n")}
+				return execx.Result{}, nil
+			})
+		}
+		f.env.Run = run
+		var out, errOut bytes.Buffer
+		app := w.watchApp(&out, &errOut, f.env)
+		if path.v2 {
+			app.V2 = &V2Env{}
+		}
+		app.Run()
+		calls := fmt.Sprint(run.Calls())
+		if !strings.Contains(calls, path.own) {
+			t.Errorf("%s: its own team's scope was not limited: %s %q", path.name, calls, errOut.String())
+		}
+		if strings.Contains(calls, path.other) {
+			t.Errorf("%s: the other path's team's scope was limited: %s", path.name, calls)
+		}
 	}
 }
 
