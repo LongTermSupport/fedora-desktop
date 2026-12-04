@@ -152,9 +152,10 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - [x] ✅ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported. Done: `project_repo_boundary` fails an import of a teamchat package from another
-  group unless the package is in `teamchatAPI` (`qa/rules/table.go`), and each of the 23
+  group unless the package is in `teamchatAPI` (`qa/rules/table.go`), and each of the 24
   listed packages says in its package doc that it is teamchat's published API (a test holds
-  both). Seven ccy imports INVENTORY.md had not listed joined the API; fedora-desktop's own
+  both). Seven ccy imports INVENTORY.md had not listed joined the API, and `teamchat/tripwire`
+  (new on F44, imported by `internal/lightning`) joined at the F44 merge; fedora-desktop's own
   tests that read teamchat's internals (`helpcheck`, `checkoutguards`, `installplay`) are
   ratchet rows, each naming its task.
 - [x] ✅ **Task 1.4**: Sort the project rules (`qa/rules/rules_test.go` asserts the count) by

@@ -59,7 +59,15 @@
 # ~/.var/app/org.lightning_matrix.Lightning (without cache/) to ~/lightning-data-backups/; then
 # it tags the commit installed/<YYYYMMDD>-<n> in lightning-lts (signed with your git signing key,
 # and pushed) and keeps the last 3 installed builds for rollback.bash. With Lightning open it
-# only builds and passes ("installs on the next run with Lightning closed"). Report its
+# builds and checks the new build starts (20 s, on a throwaway profile) while your windows stay
+# open; a build that does not start stops the run with nothing closed. Only then does it close
+# each team's Lightning (one orderly quit, up to 30 s; a typed, unsent message in an encrypted
+# room is lost), copy the data, install, and open the same teams again from their launchers, on
+# whichever workspace GNOME gives them; it waits up to 90 s for each to run again on the new
+# build and fails naming any that does not. Run it from the desktop session. If it cannot close one
+# (it does not quit, it was not started from a team launcher, no desktop session) the entry
+# FAILS, NOT INSTALLED, naming the step: quit every Lightning window, then run
+# ./CLAUDE/Plan/meta-deploy.bash again; it never passes while the fork is uninstalled. Report its
 # "==> LIGHTNING" line and any [FAIL] line.
 00276-lightning-local-build
 
@@ -97,18 +105,30 @@ playbooks/playbook-main.yml
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
 
-# Issues 533, 531, 528, 525 and 524 (ccy 3.124.663, container 2.84.663): changed-plays is
-# expected to pick up play-teamchat.yml, which builds the host's teamchat and a new member kit
-# (LXC seats take the kit through the play's own lxc apply) and whose per-team apply creates each
-# team's agents-only meta room, where receipts now go instead of the reports room (528); and
-# play-claude-yolo.yml, whose launcher now requires container 2.84.663, so the next ccy start
-# rebuilds the image once. The other changes: `teamchat help run` explains --resume-recorded, and
-# a run with it and nothing to resume says on stderr that it starts fresh (533); teamchat-admin's
-# lxc start and restart refuse a seat's stale .claude/hooks-daemon.env (531); a shutdown keeps
-# the session record for ccy-sessions restore (525); the launcher's MemTotal read checks awk's
-# status (524). No prompt beyond sudo's priming. Expected afterwards: claude-yolo --version
-# prints 3.124.663, `teamchat help run` names --resume-recorded, and the reports room gets no
-# new receipt lines. Report its summary.
+# Issues 533, 531, 528, 525, 524, and Plan 00268 Task 1.8 / issue 541 (ccy 3.124.665, container
+# 2.84.665): changed-plays is expected to pick up play-teamchat.yml, which builds the host's
+# teamchat and a new member kit (LXC seats take the kit through the play's own lxc apply) and
+# whose per-team apply creates each team's agents-only meta room, where receipts now go instead
+# of the reports room (528); and play-claude-yolo.yml, whose launcher now requires container
+# 2.84.673 (Plan 00270's line carries these changes), so the next ccy start rebuilds the image once. The other changes: `teamchat help run`
+# explains --resume-recorded, and a run with it and nothing to resume says on stderr that it
+# starts fresh (533); teamchat-admin's lxc start and restart refuse a seat's stale
+# .claude/hooks-daemon.env (531); a shutdown keeps the session record for ccy-sessions restore
+# (525); the launcher's MemTotal read checks awk's status (524).
+# It also picks up play-agent-bus-element.yml in full where it ran before (a ledger record, or
+# files it deploys show it ran; on a host where it never ran, nothing is armed), which ARMS THE
+# LIGHTNING MEMORY TRIPWIRE on every Lightning team of the v1 list: each gets diagnostics and a
+# tripwire (trip 3G, max 4G, under the 5G cap) unless its entry says otherwise. It rebuilds
+# agent-bus-lightning, rewrites each Lightning team's launcher with the traces and --log-file,
+# writes lightning-tripwire.conf (mode 0600) in each instance folder, installs gdb and elfutils,
+# and enables and starts the user service agent-bus-lightning-watch. Running instances are not
+# restarted: each is traced and armed only once it is closed and reopened from its launcher. The
+# v2 play-teamchat-element.yml runs too only if it has a record here, or files it deploys show it
+# ran. No prompt beyond sudo's priming; nothing in host_vars to edit. Expected afterwards:
+# claude-yolo --version prints 3.124.673, `teamchat help run` names --resume-recorded, the
+# reports room gets no new receipt lines, and where the v1 element play ran,
+# `systemctl --user is-active agent-bus-lightning-watch` says active. Report its summary and any
+# FAILED task.
 #
 # Plan 00270 Task 1.2 (ccy 3.124.671): play-claude-yolo.yml now writes the checkout to
 # /var/local/claude-yolo/checkout (root-owned, 0644) before it builds ccy-teams and

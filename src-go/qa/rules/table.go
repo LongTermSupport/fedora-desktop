@@ -716,6 +716,7 @@ var teamchatAPI = []string{
 	"internal/teamchat/status",
 	"internal/teamchat/sweep",
 	"internal/teamchat/transcript",
+	"internal/teamchat/tripwire",
 	"internal/teamchat/unitfiles",
 }
 

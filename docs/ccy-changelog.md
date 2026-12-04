@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.673 — container 2.84.673
+
+- The landing of F44's 3.124.665 on the Plan 00270 line, which was at 3.124.672; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
 ## 3.124.672 — container 2.84.672
 
 - The image's Go source moves, with no behaviour change: the 23 teamchat packages ccy may import say in their package doc that they are teamchat's published API, and `seatchoice.Starting` writes its not-after-now cut as `nowMS >= s.HeldSinceMS`, the same comparison (Plan 00270 Task 1.3). The image is rebuilt.
@@ -40,6 +44,15 @@ Two version numbers move independently — see
 ## 3.124.667 — container 2.84.667
 
 - The image's Go source moves, with no behaviour change: the re-exec test helper to `internal/reexec`, transcript reading to `internal/teamchat/transcript`, the seat choice to `internal/teamchat/seatchoice` and the v1 bus's two root paths from `internal/sudo` to `internal/agentbus` (Plan 00270 Task 1.2). The image is rebuilt.
+
+## 3.124.665 (F44) — container 2.84.665
+
+- teamchat's declaration reader accepts a Lightning team's `lightning_tripwire` in
+  `teamchat_element_teams` (Plan 00268 Task 1.8, issue 541): `false`, or an object of exactly
+  `trip` and `max` held to `agent-bus-lightning`'s rules (through `internal/lightning/watch`,
+  now an image build input). The key, `false` included, is refused on a team whose client is
+  not Lightning, as `teamchat-lightning` refuses it there. The image is rebuilt because the package is one of its build
+  inputs; nothing the container runs arms a tripwire.
 
 ## 3.124.664 (F44) — container 2.84.664
 

@@ -53,7 +53,7 @@ one is a task in PLAN.md Phase 1.
 `duty`, `member/state`, `member/cli`, `member/client`, `member/placeissued`, `host/lxc/lxcstate`,
 `host/lxc/guestfacts`; and, found by Task 1.3's check, `transcript`, `seatchoice` and
 `staterefusal` (made for ccy by Task 1.2), `element`, `pinnote`, `host/lxc/lxcset` and
-`unitfiles`. (`clock` is kit's `internal/clock` now, Task 1.2.) Everything else under `teamchat`
+`unitfiles`; and `tripwire` (new on F44, imported by `internal/lightning`). (`clock` is kit's `internal/clock` now, Task 1.2.) Everything else under `teamchat`
 stays `internal/`. The list is `teamchatAPI` in `src-go/qa/rules/table.go`, which
 `project_repo_boundary` holds every other group's imports to; each package's doc says it is
 teamchat's published API.

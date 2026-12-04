@@ -192,14 +192,21 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   TLS handshake to one https url verified against exactly the roots `SSL_CERT_FILE` and
   `SSL_CERT_DIR` name, as Lightning's rustls reads them, with no Common Name fallback. Built
   static by `tasks/lightning-team-ca.yml` and run inside Lightning's Flatpak sandbox.
-- `internal/lightning/` — `agent-bus-lightning` (Plan 00254 Task 5.2, L1-L19 in its package
+- `internal/lightning/` — `agent-bus-lightning` (Plan 00254 Task 5.2, L1-L25 in its package
   doc): one Lightning instance (its own XDG data, config and cache), a homeserver settings file
   and a launcher per team the human watches in Lightning; a stale launcher of its own removed, an
   instance never; a team's `lightning_diagnostics` adds traces and a log file to its launcher,
   and its `lightning_look_from` seeds a new instance's settings with another team's look (the
   appearance keys only; `copy-look` copies them into a closed existing instance, Plan 00276).
-  Its `watch` verb (`internal/lightning/watch`, W1-W21, Plan 00268) is the diagnostics watchdog
-  the `agent-bus-lightning-watch` user service runs: it reads `/proc` and the logs'
+  The v2 command's `close` and `reopen` verbs (`restart.go`, L21-L26, issue #543) quit every
+  running team instance with one SIGTERM through a pidfd, recording each team's launcher, and
+  open the same teams again with `gio launch`, waiting until each runs again on the installed
+  repository commit; Plan 00276's deploy runs them around an install.
+  Its `watch` verb (`internal/lightning/watch`, W1-W22, Plan 00268) is the diagnostics watchdog
+  the `agent-bus-lightning-watch` user service runs, over only the teams whose launcher of its
+  own path is in place (v1 and v2 share the teams folder; a team with its v2 launcher in place
+  is the v2 path's alone, and the v1 path neither watches it nor writes or removes its
+  tripwire file): it reads `/proc` and the logs'
   modification times, and records a stalled instance's threads once beside its log; for a team
   with `lightning_tripwire` it sets the instance scope's MemoryHigh and MemoryMax (through
   `internal/systemd`), and at the trip line captures the instance beside its log, then stops
@@ -207,7 +214,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   run by `play-agent-bus-element.yml`. Its v2 path (`v2.go`, Plan 00282 Task 1.2) is the command
   `teamchat-lightning`, built and run by `play-teamchat-element.yml`: its list is a
   `teamchat_element_teams` entry's own keys (`team`, `client`, `lightning_diagnostics`,
-  `lightning_look_from`), a team's url is its approved record's, the user check is v2's recorded
+  `lightning_look_from`, `lightning_tripwire`), a team's url is its approved record's, the user check is v2's recorded
   consent, every name starts with `teamchat`, and an existing instance recording another
   homeserver is refused, never reused or rewritten.
 - `internal/metadeploy/` — `meta-deploy` (issue 488), which `CLAUDE/Plan/meta-deploy.bash`
