@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.652 — container 2.84.652
+
+- teamchat's link no longer takes an interrupted poll of its keeper's pidfd for the keeper's
+  end. Under load the runtime's preemption signal ended the poll with `EINTR`. The link then
+  quit with "the keeper went before the launch", and the launch failed with "the link did not
+  come up" (lts-agentic-teamchat#55). The keeper's wait on its link had the same defect. Both
+  now poll again on `EINTR`.
+- New Go QA rule `project_interrupted_wait`: a call of `poll`, `ppoll`, `select`, `pselect` or
+  `epoll_wait` whose function never tests `EINTR`.
+
 ## 3.124.632 — container 2.84.613
 
 - The owner's directive: no approval may block a session start. The custom Dockerfile pin and
@@ -42,6 +52,7 @@ Two version numbers move independently — see
   post in its thread is unanswered, and that an answer posted outside the thread is answered with
   `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
   `sent` records.
+
 ## 3.124.630 — container 2.84.592
 
 - F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's

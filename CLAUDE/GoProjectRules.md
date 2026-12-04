@@ -118,6 +118,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_messages_loop`            | a Matrix `/messages` read in a loop of its own outside `matrix.ReadPages`, so each reader decides alone what its page cap means and one ends there quietly, a short read taken as whole                                                                                                                                   | teamchat's send recovery: 500 events read, then a tried send older than that was put again as a duplicate; seven more readers had their own loops (Plan 00267 Task 8.1)                                                                                                      |
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                                                                          |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                                                                                  |
+| `project_interrupted_wait`         | a kernel wait (`poll`, `ppoll`, `select`, `pselect`, `epoll_wait`) whose function never tests `EINTR`, so a signal (the runtime's preemption among them) is read as the wait's answer                                                                                                                                     | `link`: an interrupted poll of a live keeper's pidfd read as its end, the link gone before the launch (lts-agentic-teamchat#55)                                                                                                                                              |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -492,8 +493,8 @@ seen). Test files are judged too. `RawConn.Read` resets the readiness the runtim
 already seen before it first calls the callback, and parks until the next edge whenever the
 callback answers false; a callback that answers without testing the descriptor waits for an
 edge that may have passed. The fix is to test the descriptor on every call:
-`unix.Poll(fds, 0)` as the keeper's pidfd wait does, or a read that answers false only on
-`EAGAIN`.
+`unix.Poll(fds, 0)` asked again on `EINTR` (`project_interrupted_wait`) as the keeper's pidfd
+wait does, or a read that answers false only on `EAGAIN`.
 
 - Red, fixture: `testdata/src/fix/internal/badraw` (the originating "first call arms" callback,
   a blank descriptor, a named and unread one on `Write`, a function value, a same-package
@@ -5125,3 +5126,42 @@ comment why its cap is not a loss.
   send was put again), `TestLatestOwnFindsTheNoticePastAThousandEvents` (`ErrPageCap`),
   `TestReadReceiptsReadsOnPastOneTicksPages` (refused past 1,000 events), and
   `TestRecoveryRefusesAtItsPageCap` for the loud cap; `matrix`'s `TestReadPages*` hold the loop.
+
+### project_interrupted_wait
+
+**What it is about.** The kernel ends `poll`, `ppoll`, `select`, `pselect` and `epoll_wait` with
+`EINTR` when a signal handler runs, a zero timeout included, and a Go process takes signals all
+the time: the runtime preempts a running goroutine with `SIGURG`. A caller that reads that error
+as its answer answers wrongly at random, more often on a loaded host.
+
+**Why it exists.** lts-agentic-teamchat#55: the link's pidfd watch answered "the keeper has
+exited" on any poll error, so an interrupted poll of a live keeper ended the link before the
+launch ("link: the keeper went before the launch", exit 0, and the launch's "the link did not
+come up", 78), in `TestE2ESayAndReply` and `TestE2EItems` under CI load. A probe of a live
+process's pidfd under CPU load saw 34 "readable" answers in 3 million polls, every one an
+`EINTR`.
+
+**What it flags**: a call of `Poll`, `Ppoll`, `Select`, `Pselect` or `EpollWait` of
+`golang.org/x/sys/unix` or `syscall` whose innermost enclosing function (declaration or literal,
+a nested literal judged alone) uses neither package's `EINTR`. Test files are judged too.
+
+**Not caught**: a function that names `EINTR` without retrying the wait (a log of it), and a
+wait reached through a function value or another function (the link's and keeper's
+`pollReadable` take `unix.Poll` as a value so a test can interrupt it; their tests hold them).
+
+**How to fix a violation.** Ask again while the wait answers `EINTR`:
+`for { n, err := unix.Poll(fds, 0); if errors.Is(err, unix.EINTR) { continue }; ... }`.
+
+- Red, fixture: `testdata/interruptedwait/src/fix/internal/badwait` (the link's poll read as
+  "ready", a blocking select, epoll_wait, ppoll, the syscall package's select, a literal inside a
+  function that retries: 6 findings; a retry by `errors.Is`, by `==`, by `syscall.EINTR`, and a
+  method named `Poll`: clean).
+- Red, real tree (the driver as `go vet -vettool -project_interrupted_wait` over both modules,
+  untagged and with each build tag): 3 findings, `internal/teamchat/member/keeper/osproc.go`
+  (the keeper's pidfd wait on its link) and `internal/ttyecho/ttyecho_test.go` twice (a
+  blocking select failing the test); none in the nested `qa` module. The originating instance,
+  `internal/teamchat/member/link/parent.go` `pidfdReadable`, is the fixture's `Readable`
+  verbatim (the sweep ran after its refactor began).
+- Green: each retries `EINTR`; 0 findings. `TestAnInterruptedPollIsNotTheKeepersEnd` (link)
+  was red over the old logic (an interrupted poll answered "readable"); it and the keeper's
+  `TestAnInterruptedPollIsNotTheProcessEnd` give a fake poll that answers `EINTR` first.
