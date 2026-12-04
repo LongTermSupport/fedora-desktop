@@ -69,7 +69,7 @@ func TestASuperviseWrapperWithNoSupervisorIsRefusedNamingTheFix(t *testing.T) {
 		{"the daemon's launcher", "{d}/nowhere/claude-supervise --arm --"},
 	}
 	for _, c := range cases {
-		for _, env := range []map[string]string{with(envWrapper, c.wrapper), seated(envWrapper, c.wrapper), v2(envWrapper, c.wrapper)} {
+		for _, env := range []map[string]string{with(envWrapper, c.wrapper), v2(envWrapper, c.wrapper)} {
 			f := newFixture(t)
 			got := f.goRun(t, env, []string{"claude"})
 			if got.code != int(term.ExitFailure) || got.argv != nil {
@@ -114,6 +114,41 @@ func TestV2Refusals(t *testing.T) {
 			}
 			if readLink(f.paths.TeamchatLink) != "none" {
 				t.Error("a refused launch linked teamchat")
+			}
+		})
+	}
+}
+
+// Plan 00282 Task 1.4: the image carries no v1 kit, so a launch on the v1 membership mount (a
+// host ccy that still seats a session on a v1 team) is refused before anything is linked or
+// run, saying v1 is removed and naming the way on; so is the v1 mount beside a v2 one.
+func TestAV1LaunchIsRefusedNamingTheWayOn(t *testing.T) {
+	cases := []struct {
+		name string
+		env  map[string]string
+		args []string
+		says []string
+	}{
+		{"seated, no supervisor", seated(envNoSup, "1"), []string{"claude"}, []string{"v1", "removed", "ccy --teams", "teamchat"}},
+		{"seated, a wrapper", seated(envWrapper, sup), []string{"claude", "--x"}, []string{"v1", "removed"}},
+		{"seated, a lifecycle limit", seated(envWrapper, sup, envAge, "7200"), []string{"claude"}, []string{"v1", "removed"}},
+		{"seated, not claude", seated(envNoSup, "1"), []string{"bash"}, []string{"v1", "removed"}},
+		{"beside a v2 membership", v2("PINGBUS_MEMBERSHIP", "{d}/run-ccy-membership", envNoSup, "1"), []string{"claude"}, []string{"both"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			got := f.goRun(t, c.env, c.args)
+			if got.code != int(term.ExitFailure) || got.argv != nil {
+				t.Fatalf("not refused: %+v", got)
+			}
+			for _, says := range c.says {
+				if !strings.Contains(got.stderr, says) {
+					t.Errorf("stderr %q does not say %q", got.stderr, says)
+				}
+			}
+			if got.link != "none" || readLink(f.paths.TeamchatLink) != "none" {
+				t.Errorf("a refused launch linked pingbus %q or teamchat %q", got.link, readLink(f.paths.TeamchatLink))
 			}
 		})
 	}

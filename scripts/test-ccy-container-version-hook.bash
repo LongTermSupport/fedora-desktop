@@ -55,8 +55,8 @@ write_launcher() {
 }
 # write_dockerfile <container-version> — the image copies the entrypoint, the plugin directory
 # and one more file with a flag; a --from copy names a build-stage path, not a repo file. A
-# builder stage comes first and bundles the pingbus zipapp; with builder_stage set it builds Go
-# commands too (issue 237), its second build continued. The image's source list beside it is
+# builder stage comes first; with builder_stage set it builds Go commands (issue 237), its
+# second build continued. The image's source list beside it is
 # written by the real generator (issue 285), as a developer regenerates it.
 builder_stage=""
 write_dockerfile() {
@@ -67,8 +67,7 @@ write_dockerfile() {
             "    go build -ldflags \"-X main.D=x\" \\" \
             '        -o /out/chat ./cmd/chat' >>"$ccy/Dockerfile"
     fi
-    printf '%s\n' 'RUN cd /src && python3 -B -s -m helpers.pingbus.bundle --source /src --out /out/pingbus pingbus' \
-        'FROM scratch' "LABEL claude-yolo-version=\"$1\"" \
+    printf '%s\n' 'FROM scratch' "LABEL claude-yolo-version=\"$1\"" \
         'COPY entrypoint.sh /usr/local/bin/entrypoint.sh' \
         'COPY supervisor-plugins/ /opt/claude-yolo/supervisor-plugins/' \
         'COPY --chown=root:root guard-tool /opt/claude-yolo/guard-tool' \
@@ -76,16 +75,12 @@ write_dockerfile() {
         'COPY optional/ /opt/claude-yolo/optional/' \
         'COPY --from=builder /build/not-in-repo /usr/local/bin/not-in-repo' >>"$ccy/Dockerfile"
 }
-# The build context is filled from a second repo root, files/opt/claude-yolo, and the pingbus
-# zipapp in optional/ is built from helpers/pingbus and helpers/agent_bus.
+# The build context is filled from a second repo root, files/opt/claude-yolo.
 opt="$repo/files/opt/claude-yolo"
 write_second_root() {
-    mkdir -p "$opt/docs" "$repo/helpers/pingbus" "$repo/helpers/agent_bus"
+    mkdir -p "$opt/docs"
     printf 'the guide\n' >"$opt/docs/GUIDE.txt"
     printf 'host only\n' >"$opt/not-copied.txt"
-    printf 'SEATS = 1\n' >"$repo/helpers/pingbus/cli.py"
-    printf 'SEATS = 1\n' >"$repo/helpers/agent_bus/cli.py"
-    printf 'PACKAGES = ("helpers/pingbus", "helpers/agent_bus")\n' >"$repo/helpers/pingbus/bundle.py"
 }
 # write_sources — the image's source list, by the real generator, as a developer regenerates it.
 write_sources() {
@@ -165,7 +160,7 @@ check "a file in the ccy directory the image does not copy needs no container bu
 check "…and prints no container check" "no" "$(has 'container version bump requirement')"
 baseline
 
-echo "=== the second context root and the pingbus zipapp sources (Plan 00202) ==="
+echo "=== the second context root (Plan 00202) ==="
 
 printf 'the new guide\n' >"$opt/docs/GUIDE.txt"
 check "a change under files/opt/claude-yolo the image copies, without a bump, is rejected" "1" "$(hook_status)"
@@ -182,39 +177,18 @@ printf 'host only, changed\n' >"$opt/not-copied.txt"
 check "a file under files/opt/claude-yolo the image does not copy needs no container bump" "0" "$(hook_status)"
 baseline
 
-for pkg in pingbus agent_bus; do
-    printf 'SEATS = 2\n' >"$repo/helpers/$pkg/cli.py"
-    check "a helpers/$pkg change without a container bump is rejected" "1" "$(hook_status)"
-    baseline
-    printf 'SEATS = 2\n' >"$repo/helpers/$pkg/cli.py"
-    write_dockerfile 2.1
-    write_launcher 1.0.1 2.1
-    check "…and passes with both versions bumped together" "0" "$(hook_status)"
-    baseline
-    # The image's build key moves on any change to its source, so every change to a file the source
-    # list matches needs the bump, a comment or a blank line included (issue 285).
-    printf '# why the seats\nSEATS = 1\n' >"$repo/helpers/$pkg/cli.py"
-    check "a comment-only helpers/$pkg change without a container bump is rejected" \
-        "1 yes" "$(hook_status) $(has 'container version bump required')"
-    baseline
-    printf 'SEATS = 1\n\n' >"$repo/helpers/$pkg/cli.py"
-    check "a blank-line-only helpers/$pkg change without a container bump is rejected" \
-        "1 yes" "$(hook_status) $(has 'container version bump required')"
-    baseline
-done
-
 echo "=== deletions, headings and shebangs are changes too ==="
 
-rm "$repo/helpers/pingbus/cli.py"
-check "deleting a helpers/pingbus file without a container bump is rejected" "1" "$(hook_status)"
-check "…and names the deleted file" "yes" "$(has 'helpers/pingbus/cli.py')"
+rm "$opt/docs/GUIDE.txt"
+check "deleting a file the image copies without a container bump is rejected" "1" "$(hook_status)"
+check "…and names the deleted file" "yes" "$(has 'files/opt/claude-yolo/docs/GUIDE.txt')"
 baseline
 
 rm "$ccy/supervisor-plugins/ccy_lifecycle.py"
 check "deleting a supervisor plugin without a container bump is rejected" "1" "$(hook_status)"
 baseline
 
-rm "$repo/helpers/pingbus/cli.py"
+rm "$opt/docs/GUIDE.txt"
 write_dockerfile 2.1
 write_launcher 1.0.1 2.1
 check "…and the deletion passes with both versions bumped together" "0" "$(hook_status)"
@@ -465,15 +439,15 @@ echo "=== a diff larger than a pipe buffer is still judged ==="
 # git dies of SIGPIPE; under `set -o pipefail` the check then read false and the change passed.
 # big_py <file> <value> — 20000 code lines, so rewriting every one is a diff of about a megabyte.
 big_py() { awk -v v="$2" 'BEGIN { for (i = 0; i < 20000; i++) printf "VALUE_%05d = \"%s\"\n", i, v }' >"$1"; }
-for big in helpers/pingbus/big.py helpers/ssh_agent_filter/big.py; do
+for big in files/opt/claude-yolo/docs/big.py helpers/ssh_agent_filter/big.py; do
     big_py "$repo/$big" old
 done
 git -C "$repo" add -A
 git -C "$repo" commit -q --no-verify -m 'add large image files'
-big_py "$repo/helpers/pingbus/big.py" new
-check "a large helpers/pingbus change without a container bump is rejected" "1" "$(hook_status)"
+big_py "$repo/files/opt/claude-yolo/docs/big.py" new
+check "a large change to a file the image copies without a container bump is rejected" "1" "$(hook_status)"
 check "…and says to bump the container version" "yes" "$(has 'container version bump required')"
-git -C "$repo" show HEAD:helpers/pingbus/big.py >"$repo/helpers/pingbus/big.py"
+git -C "$repo" show HEAD:files/opt/claude-yolo/docs/big.py >"$repo/files/opt/claude-yolo/docs/big.py"
 big_py "$repo/helpers/ssh_agent_filter/big.py" new
 check "a large one-key agent change without a CCY_VERSION bump is rejected" "1" "$(hook_status)"
 check "…and says to bump CCY_VERSION" "yes" "$(has 'CCY version bump required')"
@@ -490,8 +464,7 @@ echo "=== the gate covers exactly the repo files the real play puts into the ima
 # tasks (and the task files it imports, with the import's vars filled in) that write into the
 # build context. Keep the repo files landing under a real Dockerfile COPY source, and run the real
 # hook against a change to each one; every other tracked file under files/opt/claude-yolo/ must
-# not be judged. The pingbus zipapp the Dockerfile's builder stage makes is judged by its sources,
-# helpers/pingbus and helpers/agent_bus. Any other task naming the build context must be one of
+# not be judged. Any other task naming the build context must be one of
 # the known readers below, or the test fails: a new way of writing into the image is then taught
 # here deliberately, never missed.
 #
@@ -510,8 +483,6 @@ import sys
 import yaml
 
 root = pathlib.Path(sys.argv[1])
-sys.path.insert(0, str(root))
-from helpers.pingbus import bundle
 
 CONTEXT = "/opt/claude-yolo/"
 READERS = {"Calculate Dockerfile Hash for Build", "Build Claude YOLO Container Image with Hash"}
@@ -597,9 +568,6 @@ for task in walk([t for p in play for t in (p.get("pre_tasks") or []) + (p.get("
             teach(task, "makes something other than a directory or a removal in the build context")
     elif task.get("name") not in READERS and "ansible.builtin.debug" not in task:
         generated.append(f"task '{task.get('name')}' writes into the build context")
-# The builder stage builds the pingbus zipapp from the commit's helpers, so their changes are judged.
-if "helpers.pingbus.bundle" in dockerfile:
-    found += [f for package in bundle.PACKAGES for f in tracked_under(package + "/")]
 pathlib.Path(sys.argv[2]).write_text("".join(f"{g}\n" for g in generated))
 print("\n".join(dict.fromkeys(found)))
 PY
@@ -610,8 +578,8 @@ check "the build context holds only copies of tracked repository files (issue 23
     "$(cat "$work/generated-files")"
 check "the play copies files from files/opt/claude-yolo into the image" "yes" \
     "$(if grep -q '^files/opt/claude-yolo/' "$work/image-files"; then echo yes; else echo no; fi)"
-check "the pingbus zipapp's sources are found (helpers/pingbus and helpers/agent_bus)" "2" \
-    "$(grep -o -E '^helpers/(pingbus|agent_bus)/' "$work/image-files" | sort -u | wc -l)"
+check "no helpers/ file is an image file: the image builds no zipapp (Plan 00282)" "0" \
+    "$(grep -c '^helpers/' "$work/image-files")"
 
 # Every tracked file under files/opt/claude-yolo/ the play does NOT put into the image.
 (cd "$REPO_ROOT" && git ls-files files/opt/claude-yolo) | grep -v -x -F -f "$work/image-files" >"$work/host-files"
@@ -652,19 +620,6 @@ while IFS= read -r path; do
     fi
     probe "$path" "1 yes" "a change to $path without a container bump is rejected"
 done <"$work/image-files"
-# The real source list: a comment-only change to each Python file of the zipapp's packages moves
-# the image's build key, so it needs the bump too (issue 285).
-while IFS= read -r path; do
-    case "$path" in
-    helpers/*.py)
-        printf '# drift probe\n' >>"$repo/$path"
-        check "a comment-only change to $path without a container bump is rejected" \
-            "1 yes" "$(hook_status) $(has 'container version bump required')"
-        git -C "$repo" show "HEAD:$path" >"$repo/$path"
-        git -C "$repo" add -A
-        ;;
-    esac
-done <"$work/image-files"
 check "the real image source list is among the image files" yes \
     "$(grep -q -x -F files/var/local/claude-yolo/image-source-paths "$work/image-files" && echo yes || echo no)"
 while IFS= read -r path; do
@@ -695,7 +650,7 @@ for line in open(sys.argv[1]).read().replace("\\\n", " ").splitlines():
                 print("\n".join(a for a in args[2:] if a.startswith("./")))
 PY
 )
-check "the builder stage's Go commands are found (ccy-start-claude, pingbus-status-line, teamchat)" "3" \
+check "the builder stage's Go commands are found (ccy-start-claude, teamchat)" "2" \
     "${#builder_pkgs[@]}"
 go_listed=0
 go_files=$(cd "$REPO_ROOT/src-go" && GOFLAGS=-mod=vendor GOTOOLCHAIN=local go list -deps -f \
