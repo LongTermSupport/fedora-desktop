@@ -68,10 +68,25 @@ func TestMemoryFromSlice(t *testing.T) {
 			t.Errorf("MemoryMiB(slice %q): %v; want a refusal naming MemoryMax and %s", slice, err, Play)
 		}
 	}
+}
+
+// An unreadable MemTotal is warned of, never refused (issue #524): the slice still caps every
+// container together, and only the check against the RAM is skipped; the floor still holds.
+func TestAnUnreadableMemTotalIsWarnedOf(t *testing.T) {
 	for _, meminfo := range []string{"", "MemFree: 1 kB\n", "MemTotal: lots kB\n", "MemTotal: 0 kB\n"} {
-		if _, _, err := MemoryMiB("", []byte(meminfo), []byte(slice64)); err == nil || !strings.Contains(err.Error(), "MemTotal") {
-			t.Errorf("MemoryMiB(%q): %v; want a refusal naming MemTotal", meminfo, err)
+		for _, c := range []struct {
+			override string
+			want     int
+			also     string
+		}{{"", 49152, ""}, {"8g", 8192, ""}, {"1g", FloorMiB, "floor"}} {
+			got, warning, err := MemoryMiB(c.override, []byte(meminfo), []byte(slice64))
+			if err != nil || got != c.want || !strings.Contains(warning, "MemTotal") || !strings.Contains(warning, c.also) {
+				t.Errorf("MemoryMiB(%q, %q) = %d, %q, %v; want %d with a warning naming MemTotal", c.override, meminfo, got, warning, err, c.want)
+			}
 		}
+	}
+	if _, _, err := MemoryMiB("lots", nil, []byte(slice64)); err == nil || !strings.Contains(err.Error(), "this machine's RAM") {
+		t.Errorf("an override not in the form, with no MemTotal: %v", err)
 	}
 }
 

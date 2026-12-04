@@ -129,11 +129,26 @@ check "a slice unit that cannot be read is refused, naming it" "1|1" "$(
     printf '%s|%s' "$?" "$(grep -c "could not read $work/no-such-unit" "$work/err")"
 )"
 printf 'MemFree: 1 kB\n' >"$work/nototal"
-check "a meminfo with no MemTotal is refused" "1" "$(
+printf '[Slice]\nMemoryMax=49152M\n' >"$work/slice"
+# An unreadable MemTotal is warned of, never refused (issue #524): the slice still caps every
+# container together; only the check against the RAM is skipped, and the floor still holds.
+for meminfo in "$work/nototal" "$work/no-such-meminfo"; do
+    check "a meminfo with no MemTotal ($(basename "$meminfo")): the slice's cap, warned of" "0 49152 1" "$(
+        # shellcheck source-path=SCRIPTDIR source=../files/var/local/claude-yolo/lib/container-limits.bash
+        source "$LIB"
+        unset CCY_MEMORY_MAX
+        rc=0
+        out=$(ccy_memory_limit "$meminfo" "$work/slice" 2>"$work/err") || rc=$?
+        printf '%s %s %s' "$rc" "$out" "$(grep -c "WARNING: could not read MemTotal from $meminfo" "$work/err")"
+    )"
+done
+check "  an override under the floor is still raised to it" "0 2048" "$(
     # shellcheck source-path=SCRIPTDIR source=../files/var/local/claude-yolo/lib/container-limits.bash
     source "$LIB"
-    ccy_memory_limit "$work/nototal" 2>/dev/null
-    echo "$?"
+    CCY_MEMORY_MAX=1g
+    rc=0
+    out=$(ccy_memory_limit "$work/nototal" "$work/slice" 2>/dev/null) || rc=$?
+    printf '%s %s' "$rc" "$out"
 )"
 
 echo "=== the memory cap: an override ==="

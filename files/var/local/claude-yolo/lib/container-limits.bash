@@ -46,11 +46,14 @@ ccy_container_limits() {
 # it is, each with a warning on stderr: the slice still caps every container together, and a
 # ballooning VM's RAM moves under a fixed cap (issue #524).
 ccy_memory_limit() {
-    local total kib="" number line fd what fix
-    if ! total=$(awk '$1 == "MemTotal:" { print $2; exit }' "$1") || ! [[ "$total" =~ ^[1-9][0-9]*$ ]]; then
-        print_error "could not read MemTotal from $1, so no memory cap can be set for a ccy container."
-        return 1
-    fi
+    local total kib="" number line fd what fix ram
+    # An unreadable MemTotal is warned of, never refused (issue #524): only the RAM check is skipped.
+    # total is MemTotal in KiB (0 for not known) and ram the words for it; awk reads the file in
+    # BEGIN, so a file that cannot be opened is no MemTotal rather than a fatal error.
+    IFS=$'\t' read -r total ram < <(awk -v f="$1" 'BEGIN {
+        while ((getline l < f) > 0) { split(l, a); if (a[1] == "MemTotal:" && a[2] ~ /^[1-9][0-9]*$/) t = a[2] }
+        if (!t) { print "WARNING: could not read MemTotal from " f ", so a container\047s memory cap is not checked against this machine\047s RAM; the agents slice still caps every container together." > "/dev/stderr" }
+        print t + 0 "\t" (t ? "this machine\047s " int(t / 1024) " MiB of RAM" : "this machine\047s RAM (not known)") }')
     if [ -z "${CCY_MEMORY_MAX:-}" ]; then
         exec {fd}<"$2" || { print_error "could not read $2, so no memory cap can be set for a ccy container."; return 1; }
         while IFS= read -r -u "$fd" line || [ -n "$line" ]; do
@@ -69,10 +72,10 @@ ccy_memory_limit() {
         *) kib=$((number * 1048576)) ;;
         esac
     fi
-    [ -n "$kib" ] || { print_error "CCY_MEMORY_MAX=$CCY_MEMORY_MAX is not a memory cap: bytes, or a number with k, m or g, from ${CCY_MEMORY_FLOOR_MIB}m to this machine's $((total / 1024)) MiB of RAM; it cannot be turned off (docs/ccy.md, \"Container limits\")."; return 1; }
+    [ -n "$kib" ] || { print_error "CCY_MEMORY_MAX=$CCY_MEMORY_MAX is not a memory cap: bytes, or a number with k, m or g, from ${CCY_MEMORY_FLOOR_MIB}m to $ram; it cannot be turned off (docs/ccy.md, \"Container limits\")."; return 1; }
     kib=$((kib / 1024))
-    if [ "$kib" -lt "$CCY_MEMORY_FLOOR_MIB" ] || [ "$((kib * 1024))" -gt "$total" ]; then
-        echo "WARNING: $what is $kib MiB, outside a container's memory cap's bounds: from the $CCY_MEMORY_FLOOR_MIB MiB floor to this machine's $((total / 1024)) MiB of RAM. One under the floor is raised to it; one over the RAM is used as it is, and caps nothing until the RAM grows (a VM's RAM can move). $fix (docs/ccy.md, \"Container limits\")." >&2
+    if ((kib < CCY_MEMORY_FLOOR_MIB || (total > 0 && kib * 1024 > total))); then
+        echo "WARNING: $what is $kib MiB, outside a container's memory cap's bounds: from the $CCY_MEMORY_FLOOR_MIB MiB floor to $ram. One under the floor is raised to it; one over the RAM is used as it is, and caps nothing until the RAM grows (a VM's RAM can move). $fix (docs/ccy.md, \"Container limits\")." >&2
         kib=$((kib < CCY_MEMORY_FLOOR_MIB ? CCY_MEMORY_FLOOR_MIB : kib))
     fi
     printf '%s\n' "$kib"

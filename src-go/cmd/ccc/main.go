@@ -52,11 +52,12 @@ func run(ctx context.Context, args []string) term.ExitCode {
 }
 
 // limits is ccy's limit set on this machine (internal/ccylimits), whose /proc/meminfo is at
-// meminfo; a refusal is an error, and ccc runs no container without the caps.
+// meminfo; a refusal is an error, and ccc runs no container without the caps. A meminfo that
+// cannot be read is one with no MemTotal: the caps are set and its warning says so (issue #524).
 func limits(getenv func(string) string, meminfo string) (ccylimits.Limits, error) {
 	data, err := os.ReadFile(meminfo)
 	if err != nil {
-		return ccylimits.Limits{}, fmt.Errorf("read the machine's memory: %w", err)
+		data = nil
 	}
 	return ccylimits.Settle(getenv, data)
 }

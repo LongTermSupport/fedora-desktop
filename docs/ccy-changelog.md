@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.643 — container 2.84.613
+
+- A `/proc/meminfo` whose `MemTotal` cannot be read no longer refuses a start (issue #524): the
+  memory cap is set as usual and only its check against the RAM is skipped, with a warning on
+  stderr.
+
 ## 3.124.642 — container 2.84.613
 
 - The saved Quick Launch choices are read at the pin level too (issue #524): at `relaxed` a

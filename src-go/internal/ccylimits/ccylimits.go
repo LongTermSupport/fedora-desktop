@@ -11,7 +11,8 @@
 //     slice would cap nothing). A cap under the 2 GiB floor is raised to it and one over the
 //     machine's RAM used as it is, each with a warning naming its setting (Limits.Warning):
 //     the slice still caps every container together, so neither is unsafe to launch, and a
-//     ballooning VM's RAM moves under a fixed cap (issue #524). It cannot be turned off. --memory-reservation is 2 GiB below, or half the cap
+//     ballooning VM's RAM moves under a fixed cap (issue #524); a MemTotal that cannot be read
+//     skips only the check against the RAM, with its warning. It cannot be turned off. --memory-reservation is 2 GiB below, or half the cap
 //     where that is less: on cgroup v2 crun writes it to memory.low, a reclaim protection and
 //     not a throttle, which inside agents.slice (no MemoryLow of its own) protects nothing; the
 //     throttle is the slice's MemoryHigh.
@@ -27,6 +28,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // The bounds, held to the library's by TestTheLibrarysValues.
@@ -107,16 +109,26 @@ func Pids(value string) (string, bool) {
 // refused, since the slice still caps every container together (issue #524).
 func MemoryMiB(override string, meminfo, slice []byte) (int, string, error) {
 	total, ok := memTotalKiB(meminfo)
-	if !ok {
-		return 0, "", &Refused{Why: "could not read MemTotal from /proc/meminfo, so no memory cap can be set for a ccy container"}
+	mib, warning, err := memoryMiB(override, total, slice)
+	if ok || err != nil {
+		return mib, warning, err
 	}
+	return mib, strings.TrimSpace(noMemTotal + " " + warning), nil
+}
+
+// noMemTotal is the warning for a machine whose RAM is not known: the cap is still set (issue
+// #524), only its check against the RAM is skipped.
+const noMemTotal = "could not read MemTotal from /proc/meminfo, so a container's memory cap is not checked against this machine's RAM; the agents slice still caps every container together."
+
+// memoryMiB is MemoryMiB for a machine of totalKiB of RAM, 0 for not known.
+func memoryMiB(override string, total int, slice []byte) (int, string, error) {
 	if override == "" {
 		return sliceMaxMiB(slice, total)
 	}
 	m := memoryForm.FindStringSubmatch(override)
 	if m == nil {
-		return 0, "", &Refused{Why: fmt.Sprintf("%s=%s is not a memory cap: bytes, or a number with k, m or g, from %dm to this machine's %d MiB of RAM; it cannot be turned off (docs/ccy.md, \"Container limits\")",
-			MemoryEnv, override, FloorMiB, total/kibPerMiB)}
+		return 0, "", &Refused{Why: fmt.Sprintf("%s=%s is not a memory cap: bytes, or a number with k, m or g, from %dm to %s; it cannot be turned off (docs/ccy.md, \"Container limits\")",
+			MemoryEnv, override, FloorMiB, ramText(total))}
 	}
 	n, err := strconv.Atoi(m[1])
 	if err != nil {
@@ -138,13 +150,14 @@ func MemoryMiB(override string, meminfo, slice []byte) (int, string, error) {
 }
 
 // bounded is mib held to the floor, and the warning when it is under the floor or over the
-// machine's totalKiB of RAM; what names the value and fix how to set it within the bounds.
+// machine's totalKiB of RAM (0 for not known: then only the floor is checked); what names the
+// value and fix how to set it within the bounds.
 func bounded(mib, totalKiB int, what, fix string) (int, string) {
-	if mib >= FloorMiB && mib*kibPerMiB <= totalKiB {
+	if mib >= FloorMiB && (totalKiB == 0 || mib*kibPerMiB <= totalKiB) {
 		return mib, ""
 	}
-	warning := fmt.Sprintf("%s is %d MiB, outside a container's memory cap's bounds: from the %d MiB floor to this machine's %d MiB of RAM. ",
-		what, mib, FloorMiB, totalKiB/kibPerMiB)
+	warning := fmt.Sprintf("%s is %d MiB, outside a container's memory cap's bounds: from the %d MiB floor to %s. ",
+		what, mib, FloorMiB, ramText(totalKiB))
 	if mib < FloorMiB {
 		warning += fmt.Sprintf("Each container is capped at the %d MiB floor instead", FloorMiB)
 		mib = FloorMiB
@@ -175,6 +188,14 @@ func sliceMaxMiB(slice []byte, totalKiB int) (int, string, error) {
 	mib, warning := bounded(mib, totalKiB, Slice+"'s MemoryMax",
 		"Set "+SliceSetting+" in this host's host_vars to the MiB all ccy containers together may use and run "+Play)
 	return mib, warning, nil
+}
+
+// ramText names the machine's RAM in a message: its size, or that it is not known.
+func ramText(totalKiB int) string {
+	if totalKiB == 0 {
+		return "this machine's RAM (not known)"
+	}
+	return fmt.Sprintf("this machine's %d MiB of RAM", totalKiB/kibPerMiB)
 }
 
 // memTotalKiB is MemTotal from /proc/meminfo, in KiB.
