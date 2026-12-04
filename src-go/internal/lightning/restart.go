@@ -356,7 +356,7 @@ func (a App) reopen(teams, record, commit string) term.ExitCode {
 
 // waitBack waits up to ReopenBound for each launched team to have a running instance, on the
 // repository commit commit when one is given (L26), and returns why each team that is still not
-// back is not.
+// back is not; a cancelled wait is the context's error, which blames no team.
 func (a App) waitBack(teams string, launched [][2]string, commit string) (map[string]string, error) {
 	notBack := map[string]string{}
 	for step := 0; ; step++ {
@@ -375,7 +375,7 @@ func (a App) waitBack(teams string, launched [][2]string, commit string) (map[st
 		}
 		select {
 		case <-a.Restart.Ctx.Done():
-			return notBack, nil
+			return nil, fmt.Errorf("the wait for the launched teams to run again was cancelled: %w", a.Restart.Ctx.Err())
 		case <-a.Restart.Step():
 		}
 	}

@@ -114,7 +114,8 @@
 //	   sandbox's .flatpak-info [Instance] app-commit is that commit. "REOPENED<TAB><team>" is
 //	   printed only for a team that is back; one that is not fails the run (1), naming the team
 //	   and why (not running, or the commit it runs), and stays in the record. A launch that
-//	   exits 0 is not a team opened again.
+//	   exits 0 is not a team opened again. A wait that is cancelled fails the run (1) with the
+//	   context's error, blaming no team, and leaves the record as it was.
 //	L27 close and reopen read a /proc file only when it is a regular file (a named pipe would
 //	   block the read for ever); anything else fails the run (1), naming the file.
 package lightning

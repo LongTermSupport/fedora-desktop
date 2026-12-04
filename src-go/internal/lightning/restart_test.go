@@ -35,6 +35,33 @@ type restartWorld struct {
 	stayDown     map[string]bool
 	launchCommit string
 	nextPid      int
+	// ctx is the run's context (Background when nil); step, when set, is the run's Step.
+	ctx  context.Context
+	step func() <-chan time.Time
+	// procFS, when set, is the /proc the run sees instead of proc.
+	procFS fs.FS
+}
+
+// faultyProc is a /proc whose listing fails when listing is set, and whose files named in
+// unreadable stat as regular files but fail to read.
+type faultyProc struct {
+	fstest.MapFS
+	listing    error
+	unreadable map[string]bool
+}
+
+func (b faultyProc) ReadDir(name string) ([]fs.DirEntry, error) {
+	if b.listing != nil {
+		return nil, b.listing
+	}
+	return b.MapFS.ReadDir(name)
+}
+
+func (b faultyProc) ReadFile(name string) ([]byte, error) {
+	if b.unreadable[name] {
+		return nil, syscall.EIO
+	}
+	return b.MapFS.ReadFile(name)
 }
 
 // installed is the repository commit the fake gio launch starts a team's instance on.
@@ -116,6 +143,15 @@ func (r *restartWorld) verb(verb string, extra ...string) result {
 			c <- time.Time{}
 			return c
 		},
+	}
+	if r.ctx != nil {
+		app.Restart.Ctx = r.ctx
+	}
+	if r.step != nil {
+		app.Restart.Step = r.step
+	}
+	if r.procFS != nil {
+		app.Restart.Proc = r.procFS
 	}
 	code := app.Run()
 	return result{code, out.String(), errOut.String()}
@@ -412,5 +448,127 @@ func TestL25CloseAndReopenAreV2VerbsWithAnAbsoluteRecord(t *testing.T) {
 	}
 	if _, err := os.Stat(w.root()); err == nil {
 		t.Error("a refused run wrote the instance tree")
+	}
+}
+
+// L26 A reopen whose wait is cancelled fails saying it was cancelled, with the context's error,
+// never that a team is not running ReopenBound after its launch; the record is kept whole.
+func TestL26ACancelledWaitSaysItWasCancelled(t *testing.T) {
+	r := newRestartWorld(t)
+	r.closeTwo()
+	r.stayDown["team-a"] = true
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.ctx = ctx
+	r.step = func() <-chan time.Time {
+		cancel()
+		return nil // never fires: only the cancel can end the wait
+	}
+	res := r.verb("reopen", "--commit", installed)
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "cancelled") || !strings.Contains(res.errOut, context.Canceled.Error()) {
+		t.Fatalf("%+v", res)
+	}
+	if strings.Contains(res.errOut, "not running") {
+		t.Errorf("a cancelled wait blamed the team: %q", res.errOut)
+	}
+	if rec := r.read(r.record()); !strings.Contains(rec, "team-a\t") || !strings.Contains(rec, "team-b\t") {
+		t.Errorf("record %q", rec)
+	}
+}
+
+// L21 L26 A /proc that cannot be listed fails close before anything is signalled, and fails
+// reopen's wait, naming the listing.
+func TestL21L26AProcThatCannotBeListedFailsTheRun(t *testing.T) {
+	r := newRestartWorld(t)
+	r.teamProcess("4100", "team-a", "teamchat")
+	r.procFS = faultyProc{MapFS: r.proc, listing: syscall.EACCES}
+	if res := r.verb("close"); res.code != term.ExitFailure || !strings.Contains(res.errOut, "listing /proc") || len(r.signals) != 0 {
+		t.Fatalf("close: %+v signals %q", res, r.signals)
+	}
+	r.procFS = nil
+	if res := r.verb("close"); res.code != term.ExitOK {
+		t.Fatalf("close: %+v", res)
+	}
+	r.procFS = faultyProc{MapFS: r.proc, listing: syscall.EACCES}
+	res := r.verb("reopen")
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "listing /proc") || !exists(r.record()) {
+		t.Fatalf("reopen: %+v", res)
+	}
+}
+
+// L26 L27 A Lightning reopen's wait cannot read fails the run naming the file, and keeps the
+// record.
+func TestL26AnUnreadableProcessDuringTheWaitFailsTheRun(t *testing.T) {
+	r := newRestartWorld(t)
+	r.closeTwo()
+	r.run.OnFunc([]string{"gio", "launch"}, func(c execx.Cmd) (execx.Result, error) {
+		pid := itoa(r.nextPid)
+		r.nextPid++
+		r.instance(pid, r.teamOf[c.Args[1]], installed)
+		r.proc[pid+"/comm"] = &fstest.MapFile{Mode: fs.ModeNamedPipe}
+		return execx.Result{}, nil
+	})
+	res := r.verb("reopen", "--commit", installed)
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "/comm: not a regular file") || !exists(r.record()) {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// L27 A /proc file that is regular but cannot be read fails the run naming it.
+func TestL27AProcFileThatCannotBeReadFailsByName(t *testing.T) {
+	r := newRestartWorld(t)
+	r.teamProcess("4100", "team-a", "teamchat")
+	r.procFS = faultyProc{MapFS: r.proc, unreadable: map[string]bool{"4100/environ": true}}
+	res := r.verb("close")
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "/proc/4100/environ: "+syscall.EIO.Error()) || len(r.signals) != 0 {
+		t.Fatalf("%+v signals %q", res, r.signals)
+	}
+}
+
+// L21 A Lightning whose status or stat close cannot make sense of fails the run naming it.
+func TestL21AProcessCloseCannotParseFailsByName(t *testing.T) {
+	for name, tc := range map[string]struct{ file, data, says string }{
+		"no Uid line": {"status", "Name:\tlightning-matri\n", "has no Uid line"},
+		"bad Uid":     {"status", "Uid:\tx\n", "the Uid line of /proc/4100/status"},
+		"short stat":  {"stat", "4100 (lightning-matri) S 1\n", "/proc/4100/stat is short"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRestartWorld(t)
+			r.teamProcess("4100", "team-a", "teamchat")
+			r.proc["4100/"+tc.file] = &fstest.MapFile{Data: []byte(tc.data)}
+			res := r.verb("close")
+			if res.code != term.ExitFailure || !strings.Contains(res.errOut, tc.says) || len(r.signals) != 0 {
+				t.Fatalf("%+v signals %q", res, r.signals)
+			}
+		})
+	}
+}
+
+// L21 L24 A record that is not a regular file, or holds a line that is not a team and its
+// launcher, is refused by close and reopen alike; a team listed twice is launched once.
+func TestL21L24ARecordThatIsNotARecordIsRefused(t *testing.T) {
+	for name, set := range map[string]func(*restartWorld){
+		"a directory":         func(r *restartWorld) { r.write(filepath.Join(r.record(), "x"), "") },
+		"a bad line":          func(r *restartWorld) { r.write(r.record(), "team-a no-tab\n") },
+		"a relative launcher": func(r *restartWorld) { r.write(r.record(), "team-a\trelative\n") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRestartWorld(t)
+			set(r)
+			if res := r.verb("reopen"); res.code != term.ExitConfig || len(r.launches()) != 0 {
+				t.Fatalf("reopen: %+v", res)
+			}
+			r.teamProcess("4100", "team-a", "teamchat")
+			if res := r.verb("close"); res.code != term.ExitConfig || len(r.signals) != 0 {
+				t.Fatalf("close: %+v", res)
+			}
+		})
+	}
+	r := newRestartWorld(t)
+	launcher := launcherIn(r.home, "teamchat", "team-a")
+	r.teamOf[launcher] = "team-a"
+	r.write(r.record(), "team-a\t"+launcher+"\n\nteam-a\t"+launcher+"\n")
+	if res := r.verb("reopen"); res.code != term.ExitOK || len(r.launches()) != 1 {
+		t.Fatalf("%+v launches %q", res, r.launches())
 	}
 }
