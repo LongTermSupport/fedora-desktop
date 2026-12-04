@@ -132,4 +132,15 @@ func TestLimitsSettleFromTheMachine(t *testing.T) {
 	if err != nil || got != (ccylimits.Limits{Pids: "16384", MemoryMiB: 49152}) {
 		t.Fatalf("limits = %+v, %v", got, err)
 	}
+	// A slice over the RAM (a VM's RAM moves) is used, with its warning on stderr (issue #524).
+	if err := os.WriteFile(meminfo, []byte("MemTotal:       16777216 kB\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	if got, err = limits(env, meminfo); err != nil || got.MemoryMiB != 49152 || got.Warning == "" {
+		t.Fatalf("limits over the RAM = %+v, %v", got, err)
+	}
+	if warn(&stderr, got); !strings.HasPrefix(stderr.String(), "ccc: warning: ") || !strings.Contains(stderr.String(), ccylimits.SliceSetting) {
+		t.Fatalf("the warning on stderr: %q", stderr.String())
+	}
 }

@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.641 — container 2.84.613
+
+- A memory cap out of bounds never blocks a launch (issue #524): the agents slice's `MemoryMax`
+  or `CCY_MEMORY_MAX` over the machine's RAM is used as it is, and one under the 2048 MiB floor
+  is raised to it, each with a warning on stderr naming the setting and the play. A VM whose
+  RAM moves (ballooning) no longer refuses its restores. A slice with no `MemoryMax` line, and
+  an override not in the form, are still refused: those would leave a container uncapped.
+
 ## 3.124.640 — container 2.84.613
 
 - The checkout pins (`.claude/ccy/mounts`, the compose files, the saved Quick Launch choices)

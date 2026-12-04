@@ -32,8 +32,11 @@ const slice64 = "# comment\n[Unit]\nDescription=x\n\n[Slice]\nMemoryMax=49152M\n
 
 // The default is the slice's MemoryMax, which the play sets (host_vars, else from the RAM): a
 // lone container may fill the slice. The last MemoryMax line wins, as systemd reads it. A unit
-// with none in the play's form is refused naming the play; one under the floor or over the RAM
-// is refused naming the host_vars setting, and never given a value picked for it.
+// with none in the play's form is refused naming the play (the slice would cap nothing). One
+// over the RAM (a ballooning VM's RAM moves under it) is used as it is, and one under the floor
+// is raised to the floor (the slice still caps them all): each with a warning naming the
+// host_vars setting and the play, never a refusal (issue #524: no limit blocks a start where the
+// launch is safe).
 func TestMemoryFromSlice(t *testing.T) {
 	for slice, want := range map[string]int{
 		slice64: 49152,
@@ -42,28 +45,31 @@ func TestMemoryFromSlice(t *testing.T) {
 		"[Slice]\nMemoryMax=65536M\n":                    65536,
 		"[Slice]\r\nMemoryMax=4096M\nMemoryHigh=3072M\n": 4096,
 	} {
-		got, err := MemoryMiB("", []byte(meminfo64), []byte(slice))
-		if err != nil || got != want {
-			t.Errorf("MemoryMiB(slice %q) = %d, %v; want %d", slice, got, err, want)
+		got, warning, err := MemoryMiB("", []byte(meminfo64), []byte(slice))
+		if err != nil || got != want || warning != "" {
+			t.Errorf("MemoryMiB(slice %q) = %d, %q, %v; want %d", slice, got, warning, err, want)
+		}
+	}
+	for slice, want := range map[string]int{
+		"[Slice]\nMemoryMax=2047M\n": FloorMiB, "[Slice]\nMemoryMax=1M\n": FloorMiB,
+		"[Slice]\nMemoryMax=65537M\n": 65537, "[Slice]\nMemoryMax=99999M\n": 99999,
+	} {
+		got, warning, err := MemoryMiB("", []byte(meminfo64), []byte(slice))
+		if err != nil || got != want || !strings.Contains(warning, SliceSetting) || !strings.Contains(warning, Play) || !strings.Contains(warning, "65536") {
+			t.Errorf("MemoryMiB(slice %q) = %d, %q, %v; want %d with a warning naming %s, the play and the RAM", slice, got, warning, err, want, SliceSetting)
 		}
 	}
 	for _, slice := range []string{
 		"", "[Slice]\n", "[Slice]\nMemoryMax=infinity\n", "[Slice]\nMemoryMax=8G\n", "[Slice]\nMemoryMax=0M\n",
 		"[Slice]\nMemoryMax= 4096M\n", "[Slice]\nMemoryMax=04096M\n", "[Slice]\n#MemoryMax=4096M\n",
 	} {
-		_, err := MemoryMiB("", []byte(meminfo64), []byte(slice))
+		_, _, err := MemoryMiB("", []byte(meminfo64), []byte(slice))
 		if err == nil || !strings.Contains(err.Error(), "MemoryMax") || !strings.Contains(err.Error(), Play) {
 			t.Errorf("MemoryMiB(slice %q): %v; want a refusal naming MemoryMax and %s", slice, err, Play)
 		}
 	}
-	for _, slice := range []string{"[Slice]\nMemoryMax=2047M\n", "[Slice]\nMemoryMax=65537M\n", "[Slice]\nMemoryMax=1M\n"} {
-		_, err := MemoryMiB("", []byte(meminfo64), []byte(slice))
-		if err == nil || !strings.Contains(err.Error(), SliceSetting) || !strings.Contains(err.Error(), "2048") {
-			t.Errorf("MemoryMiB(slice %q): %v; want a refusal naming %s and the floor", slice, err, SliceSetting)
-		}
-	}
 	for _, meminfo := range []string{"", "MemFree: 1 kB\n", "MemTotal: lots kB\n", "MemTotal: 0 kB\n"} {
-		if _, err := MemoryMiB("", []byte(meminfo), []byte(slice64)); err == nil || !strings.Contains(err.Error(), "MemTotal") {
+		if _, _, err := MemoryMiB("", []byte(meminfo), []byte(slice64)); err == nil || !strings.Contains(err.Error(), "MemTotal") {
 			t.Errorf("MemoryMiB(%q): %v; want a refusal naming MemTotal", meminfo, err)
 		}
 	}
@@ -77,16 +83,24 @@ func TestMemoryOverride(t *testing.T) {
 		"8388608k": 8192, "8589934592": 8192, "8589934592b": 8192, "8589935000": 8192, "40000m": 40000,
 	} {
 		// The override needs no MemoryMax in the slice: it is the cap.
-		got, err := MemoryMiB(value, []byte(meminfo64), []byte("[Slice]\n"))
+		got, _, err := MemoryMiB(value, []byte(meminfo64), []byte("[Slice]\n"))
 		if err != nil || got != want {
 			t.Errorf("MemoryMiB(%q) = %d, %v; want %d", value, got, err, want)
 		}
 	}
+	// Out of bounds is a warning naming the variable: under the floor is raised to it, over the
+	// RAM used as it is.
+	for value, want := range map[string]int{"1g": FloorMiB, "2047m": FloorMiB, "65g": 66560, "65537m": 65537} {
+		got, warning, err := MemoryMiB(value, []byte(meminfo64), []byte(slice64))
+		if err != nil || got != want || !strings.Contains(warning, MemoryEnv+"="+value+" ") || !strings.Contains(warning, "65536") {
+			t.Errorf("MemoryMiB(%q) = %d, %q, %v; want %d with a warning naming the value and the RAM", value, got, warning, err, want)
+		}
+	}
 	for _, value := range []string{
-		"0", "-1", "max", "00", "1g", "2047m", "65g", "65537m", "1t", "8 g", " 8g", "8g ", "8gb", "8.5g",
+		"0", "-1", "max", "00", "1t", "8 g", " 8g", "8g ", "8gb", "8.5g",
 		"08g", "+8g", "1e10", "9999999999999g", "8gi",
 	} {
-		_, err := MemoryMiB(value, []byte(meminfo64), []byte(slice64))
+		_, _, err := MemoryMiB(value, []byte(meminfo64), []byte(slice64))
 		if err == nil || !strings.Contains(err.Error(), MemoryEnv+"="+value+" ") {
 			t.Errorf("MemoryMiB(%q): %v; want a refusal naming the value", value, err)
 		}
@@ -137,6 +151,9 @@ func TestSettle(t *testing.T) {
 	got, err := Settle(env(base), []byte(meminfo64))
 	if err != nil || got != (Limits{Pids: "16384", MemoryMiB: 49152}) {
 		t.Fatalf("Settle = %+v, %v", got, err)
+	}
+	if got, err = Settle(env(base), []byte("MemTotal: 16777216 kB\n")); err != nil || got.MemoryMiB != 49152 || !strings.Contains(got.Warning, SliceSetting) {
+		t.Fatalf("Settle with the slice over the RAM = %+v, %v; want its MemoryMax and a warning", got, err)
 	}
 	over := map[string]string{"XDG_CONFIG_HOME": config, PidsEnv: "8192", MemoryEnv: "8g"}
 	if got, err = Settle(env(over), []byte(meminfo64)); err != nil || got != (Limits{Pids: "8192", MemoryMiB: 8192}) {

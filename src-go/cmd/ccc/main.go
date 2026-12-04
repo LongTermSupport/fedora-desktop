@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/user"
 	"strings"
@@ -28,6 +29,7 @@ func run(ctx context.Context, args []string) term.ExitCode {
 	who, userErr := identityOf(user.Current())
 	runner := execx.OS{}
 	lim, limErr := limits(os.Getenv, "/proc/meminfo")
+	warn(os.Stderr, lim)
 	app := &ccc.App{
 		Runner:          runner,
 		Foreground:      runner,
@@ -57,6 +59,16 @@ func limits(getenv func(string) string, meminfo string) (ccylimits.Limits, error
 		return ccylimits.Limits{}, fmt.Errorf("read the machine's memory: %w", err)
 	}
 	return ccylimits.Settle(getenv, data)
+}
+
+// warn prints the limit set's warning, if any, to stderr: a cap used though out of its bounds.
+func warn(stderr io.Writer, lim ccylimits.Limits) {
+	if lim.Warning == "" {
+		return
+	}
+	if _, err := fmt.Fprintln(stderr, "ccc: warning: "+lim.Warning); err != nil {
+		return
+	}
 }
 
 // identityOf is the account the folder's snapshots are committed as.

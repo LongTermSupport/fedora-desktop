@@ -1277,10 +1277,10 @@ Go front runs them. `ccc` runs its containers with the same set.
 | `--memory`                     | `CCY_MEMORY_MAX`, default the slice's `MemoryMax` | one runaway session cannot take the desktop's memory    |
 | `--memory-reservation`         | 2 GiB below `--memory`, or half where less        | on cgroup v2 it is `memory.low` (below), not a throttle |
 
-| Variable         | CCY default             | Takes                                                                      |
-| ---------------- | ----------------------- | -------------------------------------------------------------------------- |
-| `CCY_PIDS_LIMIT` | `16384`                 | a whole number from 256 to 32768                                           |
-| `CCY_MEMORY_MAX` | the slice's `MemoryMax` | bytes, or a number with `k`, `m` or `g`, from `2048m` to the machine's RAM |
+| Variable         | CCY default             | Takes                                                                                      |
+| ---------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
+| `CCY_PIDS_LIMIT` | `16384`                 | a whole number from 256 to 32768                                                           |
+| `CCY_MEMORY_MAX` | the slice's `MemoryMax` | bytes, or a number with `k`, `m` or `g`; from `2048m` to the machine's RAM, else warned of |
 
 **The slice.** `play-claude-yolo.yml` installs `~/.config/systemd/user/agents.slice`. Its
 `MemoryMax` caps all containers together and is also each container's default cap: the
@@ -1306,8 +1306,12 @@ desktop's reserve would leave 9.4 GiB. `MemoryHigh` is 1 GiB below, or a quarter
 slice under 4 GiB. Past `MemoryHigh` the kernel throttles the
 slice; at `MemoryMax` it kills inside the slice only, so the desktop keeps its share. The play refuses a max under 2048 MiB or over the RAM as its
 first task, before it installs anything. A launch is refused on a host without the unit or with
-no `MemoryMax=<n>M` line in it, naming the play, and with one out of bounds, naming the
-setting. Docker (rootless) gets the same flags; the slice is the user manager's.
+no `MemoryMax=<n>M` line in it, naming the play: the slice would cap nothing. A cap out of
+bounds (the slice's `MemoryMax` or `CCY_MEMORY_MAX`) never blocks a launch, at any pin level:
+one under the 2048 MiB floor is raised to it, and one over the RAM is used as it is (it caps
+nothing until the RAM grows, as a ballooning VM's RAM moves under a fixed cap). Each prints a
+warning on stderr naming the setting and the play; the slice still caps every container
+together. Docker (rootless) gets the same flags; the slice is the user manager's.
 
 **systemd-oomd.** Fedora's default has systemd-oomd kill on memory pressure anywhere in
 `user@UID.service` (50% for 20 s), choosing the leaf cgroup with the highest reclaim rate: a

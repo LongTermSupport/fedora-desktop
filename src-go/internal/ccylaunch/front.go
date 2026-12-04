@@ -31,8 +31,9 @@
 //     holds a NUL or is not UTF-8, or it has no CCY_VERSION or CCY_LIBS line; lib/ holds no
 //     .bash file; an override of lib/host-paths.bash is one ccy_host_dir refuses; or
 //     lib/container-limits.bash refuses the limits (limits.go: CCY_PIDS_LIMIT or CCY_MEMORY_MAX
-//     refused, a machine too small for the default memory cap, the agents slice not installed),
-//     which the bash refuses before it answers any flag.
+//     refused, a slice with no MemoryMax, the agents slice not installed), which the bash
+//     refuses before it answers any flag, or warns of (a memory cap under the floor or over the
+//     RAM, Limits.Warning), which the bash prints before it answers.
 //   - F5. Where the bash would answer, the front does: either engine, an empty variable, an
 //     override the library accepts.
 //   - F6. A front whose version is not the bash launcher's CCY_VERSION is half of two
@@ -498,6 +499,9 @@ func (f Front) plan(bash string) (engine.Kind, launcher, flagKind, string) {
 	limits, why := f.limits()
 	if why != "" {
 		return "", launcher{}, flag, "the library refuses the limits: " + why
+	}
+	if limits.Warning != "" {
+		return "", launcher{}, flag, "the library warns of the limits, which the bash prints: " + limits.Warning
 	}
 	l, why := readLauncher(bash)
 	l.limits = limits
