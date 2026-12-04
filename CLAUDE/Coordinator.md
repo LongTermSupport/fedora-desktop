@@ -72,6 +72,12 @@ Described by role and kind; `teamchat status` shows who holds each now.
   issue in this repository, its body scrubbed first
   ([AgentNotes](AgentNotes.md#scrub-identifiers-before-posting-to-any-publicexternal-surface)).
   A fault in this repository's own tooling is logged the moment it is met (Dogfood, `CLAUDE.md`).
+- **ccy and teams work is being extracted, so it is never tracked here.** A new issue or feature
+  for ccy goes to LongTermSupport/lts-agentic-ccy; one for teamchat, its seats (LXC seats
+  included) or its kit goes to LongTermSupport/lts-agentic-teamchat. Only a fix to code that
+  still lives in this repository lands here, and the extraction carries it over. The owner, on
+  the team's questions room: "no more tickets for ccy / teams etc - WE ARE SUPPOSED TO BE
+  EXTRACTING".
 - **Host runs** go into `CLAUDE/Plan/meta-deploy.list` in the same commit, and the host seat is
   asked to run `./CLAUDE/Plan/meta-deploy.bash`, naming what it will do and asking for the
   summary's PASS and FAIL lines. Never a list of commands, never an interactive step, and the
