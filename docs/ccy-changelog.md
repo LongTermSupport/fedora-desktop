@@ -17,6 +17,22 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.664 (F44) — container 2.84.664
+
+- The F44 landing of 3.124.663 and 3.124.657 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.663 (F44) — container 2.84.663
+
+- The F44 landing of 3.124.662 and 3.124.656 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.662 (F44) — container 2.84.655
+
+- The F44 landing of 3.124.661 and 3.124.660 together; no change of its own.
+
+## 3.124.661 (F44) — container 2.84.655
+
+- The F44 landing of 3.124.655 and 3.124.654 together; no change of its own.
+
 ## 3.124.655 (F44) — container 2.84.655
 
 - The F44 landing of 3.124.646 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
@@ -28,6 +44,110 @@ Two version numbers move independently — see
   nothing the container runs calls the new function. Its first caller is the host test that an
   LXC seat's hooks daemon stays up (`src-go/internal/teamchat/host/lxc/seatsoak`), which hands
   every `lxc-attach` a pipe of its own.
+
+## 3.124.654 (F44) — container 2.84.649
+
+- The F44 landing of 3.124.650 and 3.124.649 together; no change of its own.
+
+## 3.124.650 — container 2.84.613
+
+- The MemTotal read in `lib/container-limits.bash` checks awk's status (issue #524): it was fed
+  by a process substitution, so an awk that failed read as no MemTotal. A failure now stops the
+  launch with an error naming the file.
+
+## 3.124.643 — container 2.84.613
+
+- A `/proc/meminfo` whose `MemTotal` cannot be read no longer refuses a start (issue #524): the
+  memory cap is set as usual and only its check against the RAM is skipped, with a warning on
+  stderr. The Go launcher front, `ccc` and `lib/container-limits.bash` agree.
+- [Container limits](ccy.md#container-limits) and the pin levels'
+  [approval sections](ccy.md#per-project-the-tracked-claudeccymounts-file) are rewritten for
+  issue #524: what each level does, the reach `balanced` compares, who is told, and that
+  `CCY_PIN_LEVEL` is the host's setting, which the restore must see too.
+
+## 3.124.642 — container 2.84.613
+
+- A checkout pin's note reaches the team's coordinator (issue #524): `ccy-teams` sends each
+  refusal, and each change a level applies without an approval, over teamchat to the
+  coordinator of every team holding a seat in the checkout, as that seat with its host-held
+  token, naming the `ccy-teams approve` line. The same text is posted once per seat; a note
+  that cannot be sent is one stderr line and never blocks a start. `ccy-teams --help` describes
+  the levels.
+- The saved Quick Launch choices are read at the pin level too (issue #524): at `relaxed` a
+  launch takes changed choices, warning on stderr and telling the team's coordinator once per
+  content; at `balanced` only choices reaching past the approved ones (a new SSH key, network,
+  team seat or role) are refused; `max` refuses as before. Each refusal is told to the
+  coordinator too; a refused launch at a terminal still shows the choices and asks `[y/N]`. A
+  failed tell is one stderr line and never blocks the launch.
+- A compose file changed since its approval now starts at `relaxed` and `balanced` when the
+  level admits it: the check before each `up -d` passed only the approved content, so it
+  refused what the first check had admitted.
+
+## 3.124.641 — container 2.84.613
+
+- A memory cap out of bounds never blocks a launch (issue #524): the agents slice's `MemoryMax`
+  or `CCY_MEMORY_MAX` over the machine's RAM is used as it is, and one under the 2048 MiB floor
+  is raised to it, each with a warning on stderr naming the setting and the play. A VM whose
+  RAM moves (ballooning) no longer refuses its restores. A slice with no `MemoryMax` line, and
+  an override not in the form, are still refused: those would leave a container uncapped. The
+  Go and `lib/container-limits.bash` agree.
+
+## 3.124.640 — container 2.84.613
+
+- The checkout pins (`.claude/ccy/mounts`, the compose files, the saved Quick Launch choices)
+  have a strictness level, `CCY_PIN_LEVEL`: `relaxed` (the default) never refuses a start and
+  tells the team's coordinator once per changed content; `balanced` refuses only a change that
+  reaches past the approved content, and running `ccy-teams approve <kind>` is the approval,
+  with no question and no terminal; `max` is the behaviour as Plan 00266 built it. Any other
+  value stops with a message naming the three (issue #524).
+- An approval now records the content's reach beside its digest, and the content last admitted
+  is recorded so a change is told once. `ccy-teams internal checkout-pin tell` is new.
+- The teamchat route behind the coordinator note, and the front's saved-choices read by level,
+  are in 3.124.642.
+
+## 3.124.660 — container 2.84.649
+
+- `ccy --help` shows `--no-restore` on one line, so the launcher stays within its bash-limits
+  allowlist record with the second line of `--stop` (fedora-desktop#525).
+
+## 3.124.658 (F44) — container 2.84.649
+
+- The F44 landing of 3.124.653 and 3.124.649 together; no change of its own.
+
+## 3.124.653 — container 2.84.647
+
+- `ccy --help` from the Go front shows the second line of `--stop` (its record is kept for
+  `ccy-sessions restore`; `--retire` removes it), as the bash launcher does (fedora-desktop#525).
+
+## 3.124.656 (F44) — container 2.84.656
+
+- The F44 landing of 3.124.645 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.645 — container 2.84.645
+
+- teamchat (issue 528): a team has a fourth room, `meta`, named `<team> · agents · meta`, which
+  only the team's agents are in (joined through main, like reports; no human is invited, and a
+  human who joins is removed by the team's next apply). Every delivery receipt (delivered, held, bounced, recorded) is
+  posted there, and `teamchat status '<id>'` and the background receipt reader read them there.
+  The reports room is the humans' to read and takes reports only.
+- Room purposes are two closed sets by audience: human rooms (main, reports, questions) and
+  agent rooms (meta, named `<team> · agents · <purpose>`). The judge decodes a receipt only in
+  meta; in reports it is a fault no member acts on.
+- An existing team gets its meta room when its apply is run again; the roster then names it.
+  Until then a member keeps its receipts owed rather than posting them to reports, and
+  `teamchat status` shows the meta room `absent`. Receipts an older kit posted to reports stay
+  there and are no longer read back.
+
+## 3.124.657 (F44) — container 2.84.657
+
+- The F44 landing of 3.124.648 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
+
+## 3.124.648 — container 2.84.648
+
+- Plan 00270 (the repository split): teamchat's clock package moves to `src-go/internal/clock`,
+  a shared leaf, so the shared leaves no longer import teamchat. The image's builder stage
+  builds from the new path (`image-source-paths`). No behaviour change; the rebuild only takes
+  the moved source.
 
 ## 3.124.649 — container 2.84.649
 
@@ -54,6 +174,25 @@ Two version numbers move independently — see
   the session unit's behaviour must pass it (issue 533).
 - With `--resume-recorded` and nothing usable to resume, the session still starts fresh, and
   stderr now gets one line saying so and why, besides the keeper.log line.
+
+## 3.124.644 — container 2.84.613
+
+- A close keeps the session's record on every route (fedora-desktop#525). `ccy --stop`,
+  `ccy-sessions`' Close, `ccy-teams restart` and `ccy-teams shutdown` used End's own stop when a session was not ready
+  at its bound, or still ran 60 s after `/exit`: it killed the tmux session and removed the
+  record, so `ccy-sessions restore <name>` found nothing. A clean `/exit` lost it too, to the
+  pane's trampoline. Now the record is read before anything is typed and written back once the
+  session has ended, and the close's line says "record kept". `ccy-sessions restore` resumes it
+  by its recorded conversation. A kept record is also started by the next boot restore, unless
+  it is kept out of the restore.
+- Only End (Ctrl-X) removes a record, or a close asked to: `--retire` on `ccy --stop` and on
+  `ccy-teams shutdown` removes each session's record once it has ended, as End does, and says
+  "record removed (retired)". A shutdown still waits for each seat to be free either way: a seat
+  is released by its session's end, not by its record.
+- A close that cannot read the session records types nothing and fails, since it could not keep
+  the record.
+- New Go rule `project_record_removed_off_end`: a session record is removed only by End,
+  `ccy-sessions forget`, the bus's end of a returned launcher, or a close asked to retire.
 
 ## 3.124.632 — container 2.84.613
 

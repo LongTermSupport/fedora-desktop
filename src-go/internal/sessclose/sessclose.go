@@ -32,14 +32,21 @@
 //     "Background work is running" question answered "Exit and stop tasks" once when the cursor
 //     is on it; a launcher that has exited has its window closed; a session at a launcher
 //     question, whose prompt never readies within its bound (C4) or that has not ended within
-//     Waits.Exit of /exit, is stopped: its tmux session killed and its record removed. The note
-//     says which: a turn still running after Waits.Turn, or a prompt not ready within the bound.
+//     Waits.Exit of /exit, is stopped: its tmux session killed. The note says which: a turn still
+//     running after Waits.Turn, or a prompt not ready within the bound.
 //   - C8a. Every lone Enter (the question's answer, a /compact or /exit entered again) is
 //     tmuxccy.PressEnter: a pane in copy or view mode is taken out of it first; under any other
 //     mode no Enter is pressed and the session fails, saying what was not entered or answered
 //     and that it is still running. The question counts as answered only by an Enter delivered.
 //   - C9. Live is the sessions on ccy's tmux server; Limits the bounds the Closer works to.
 //   - C10. Seconds is a bound as a sentence reads it ("60 s").
+//   - C11. A close keeps a host session's record whatever route ends it (fedora-desktop#525): the
+//     record is read before anything is typed (one that cannot be read fails the close untouched),
+//     and once the session has ended, by a clean /exit, by itself or killed at its bound, a record
+//     its trampoline or the bus removed is written back as it was, so ccy-sessions restore resumes
+//     the session by its recorded conversation. The note ends "record kept". With Target.Retire
+//     the record is removed instead, as End removes it, and the note ends "record removed
+//     (retired)". A session in a container has no record here (G1).
 //
 // A session in an LXC container (a Target with a Guest; Plan 00257 SPEC-team-close.md TC2, TC9)
 // is closed the same way on the tmux server it is on there:
@@ -123,6 +130,9 @@ const (
 	noteEndedAfter   = "claude ended and its launcher reported an error, so the window was closed"
 	noteEndedBefore  = "it had already ended (its launcher reported an error), so the window was closed"
 	noteKilledSuffix = ", so its tmux session was killed"
+	noteKept         = "record kept"
+	noteNoRecord     = "it had no session record to keep"
+	noteRetired      = "record removed (retired)"
 	noteCompacted    = "compacted first"
 	noteUncompacted  = "; nothing was typed and it is still running; close it with --no-compact to end it without compacting"
 	noteUntouched    = "; nothing was typed and it is still running"
@@ -180,10 +190,12 @@ type WindingDown interface {
 }
 
 // Target is one session to close: on ccy's tmux server by its session name, or, with Guest, in
-// an LXC container.
+// an LXC container. Retire removes a host session's record once it has ended, as End does
+// (C11); without it the record is kept for the restore.
 type Target struct {
 	Name      string
 	NoCompact bool
+	Retire    bool
 	Guest     *Guest
 }
 
@@ -348,6 +360,8 @@ type job struct {
 	note        string
 	compactNote string
 	compacted   bool
+	// record is the session's record as read before the close, nil when it had none (C11).
+	record *registry.Record
 
 	// stay is a wind-down (W1): compacted and left running, its deadline the wind-down's. busy
 	// is a turn seen running before the /compact; last the box as last seen before it.
@@ -394,7 +408,7 @@ func (c *Closer) newJob(t Target, by time.Time) *job {
 
 // untouched ends a note on a session nothing was typed into.
 func (j *job) untouched() string {
-	if j.stay {
+	if j.stay || j.NoCompact {
 		return noteUntouched
 	}
 	return noteUncompacted
@@ -453,41 +467,47 @@ func join(a, b string) string {
 // prepare finds, before anything is typed, where each compaction's end will be read (C2, C3,
 // C5, C7).
 func (c *Closer) prepare(jobs []*job) {
-	var compacting []*job
+	var host []*job
 	for _, j := range jobs {
-		switch {
-		case j.NoCompact:
+		if j.NoCompact {
 			j.phase = phaseExit
-			continue
-		case j.Guest != nil:
+		}
+		if j.Guest != nil {
 			j.paneWhy = "it runs in " + j.Guest.Where + ", whose conversation this host does not read"
 			continue
 		}
-		compacting = append(compacting, j)
+		host = append(host, j)
 	}
-	if len(compacting) == 0 {
+	if len(host) == 0 {
 		return
 	}
 	store, err := c.Registry()
 	if err != nil {
-		for _, j := range compacting {
+		for _, j := range host {
 			j.done(Failed, "the session records could not be read: "+err.Error()+j.untouched())
 		}
 		return
 	}
-	for _, j := range compacting {
+	for _, j := range host {
 		c.prepareOne(store, j)
 	}
 }
 
+// prepareOne reads the session's record, kept to be written back once it has ended (C11), and,
+// unless it is closed without a compaction, where its compaction's end will be read.
 func (c *Closer) prepareOne(store *registry.Store, j *job) {
-	rec, err := store.Get(j.Name)
+	rec, _, err := store.Find(j.Name)
 	switch {
 	case errors.Is(err, registry.ErrNoRecord):
 		j.paneWhy = "it has no session record, so its conversation is not known"
 		return
 	case err != nil:
 		j.done(Failed, "its session record could not be read: "+err.Error()+j.untouched())
+		return
+	}
+	j.record = &rec
+	switch {
+	case j.NoCompact:
 		return
 	case !discover.LaunchedWithBus(rec):
 		j.paneWhy = "it was launched without the agent team bus, so its conversation is not recorded"
@@ -878,10 +898,10 @@ func (c *Closer) ended(j *job) {
 		return
 	}
 	if j.typed {
-		j.done(Exited, "")
+		c.settle(j, Exited, "")
 		return
 	}
-	j.done(Exited, noteByItself)
+	c.settle(j, Exited, noteByItself)
 }
 
 // closeWindow closes a pane whose launcher has exited, as its Enter would. A launcher that
@@ -897,14 +917,14 @@ func (c *Closer) closeWindow(ctx context.Context, j *job, verdict restore.Verdic
 		return
 	}
 	if j.typed {
-		j.done(Exited, noteEndedAfter)
+		c.settle(j, Exited, noteEndedAfter)
 		return
 	}
-	j.done(Exited, noteEndedBefore)
+	c.settle(j, Exited, noteEndedBefore)
 }
 
-// hardStop is ccy-sessions' End: the tmux session killed, then its record removed, since a
-// killed pane never reaches the trampoline that would remove it.
+// hardStop kills the session's tmux session where a close cannot end it as a person would (C8).
+// It is not End: the record is settled as for every other end of a close (C11).
 func (c *Closer) hardStop(ctx context.Context, j *job, note string) {
 	err := j.tmux.KillSession(ctx, j.pane)
 	if errors.Is(err, tmuxccy.ErrSessionGone) {
@@ -915,15 +935,58 @@ func (c *Closer) hardStop(ctx context.Context, j *job, note string) {
 		j.done(Failed, err.Error())
 		return
 	}
-	store, err := c.Registry()
-	if err == nil {
-		err = store.RemoveSession(j.Name)
-	}
-	if err != nil {
-		j.done(Failed, "its tmux session was killed, but its session record could not be removed: "+err.Error())
+	c.settle(j, Stopped, note)
+}
+
+// settle ends a closed host session's job once the session has ended: its record kept, or with
+// Retire removed, and the note saying which (C11). A record that cannot be settled fails the job,
+// saying the session has ended.
+func (c *Closer) settle(j *job, result Outcome, note string) {
+	if j.stay || j.Guest != nil {
+		j.done(result, note)
 		return
 	}
-	j.done(Stopped, note)
+	said, verb, err := noteKept, "kept", error(nil)
+	switch {
+	case j.Retire:
+		said, verb, err = noteRetired, "removed", c.retire(j)
+	case j.record == nil:
+		said = noteNoRecord
+	default:
+		err = c.keep(*j.record)
+	}
+	if err != nil {
+		j.done(Failed, join(note, "it has ended, but its session record could not be "+verb+": "+err.Error()))
+		return
+	}
+	j.done(result, join(note, said))
+}
+
+// keep writes the record read before the close back when the session's end removed it (its
+// trampoline, or the bus's end of its run): once its tmux session is gone nothing of it is left
+// to remove it again.
+func (c *Closer) keep(rec registry.Record) error {
+	store, err := c.Registry()
+	if err != nil {
+		return err
+	}
+	_, _, err = store.Find(rec.Name)
+	switch {
+	case err == nil:
+		return nil
+	case !errors.Is(err, registry.ErrNoRecord):
+		return err
+	}
+	return store.Write(rec)
+}
+
+// retire removes the session's record, as End does: the close was asked to end it for good.
+func (c *Closer) retire(j *job) error {
+	store, err := c.Registry()
+	if err != nil {
+		return err
+	}
+	return store.RemoveSession(j.Name)
 }
 
 // Quiet is the pane's word that a typed line has been dealt with: idle again after a busy look,

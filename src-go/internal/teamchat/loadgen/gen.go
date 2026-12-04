@@ -291,6 +291,8 @@ func (g *Generator) roomOf(purpose string) (string, error) {
 		return g.team.Rooms.Reports, nil
 	case proto.PurposeQuestions:
 		return g.team.Rooms.Questions, nil
+	case proto.PurposeMeta:
+		return g.team.Rooms.Meta, nil
 	}
 	return "", fmt.Errorf("the composer gave the room %q, which the team does not have", purpose)
 }
@@ -452,7 +454,7 @@ func (g *Generator) receiptEvent(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("the receipt does not compose: %w", err)
 	}
-	_, err = g.send(ctx, from, KindReceiptEvent, g.team.Rooms.Reports, content.Compact())
+	_, err = g.send(ctx, from, KindReceiptEvent, g.team.Rooms.Meta, content.Compact())
 	return err
 }
 

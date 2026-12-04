@@ -36,7 +36,7 @@ func TestStatusShowsEachTeamItsMembersRoomsAndTheRuntime(t *testing.T) {
 	if d != (wire.Done{}) || out.flushes != 1 {
 		t.Fatalf("status = %+v", d)
 	}
-	if out.kinds() != "team,member,member,room,room,room,team,runtime" {
+	if out.kinds() != "team,member,member,room,room,room,room,team,runtime" {
 		t.Fatalf("status = %s", out.kinds())
 	}
 	checkOpsStatus(t, out)
@@ -64,13 +64,13 @@ func checkOpsStatus(t *testing.T, out *recorder) {
 	if m, ok := out.recs[2].(records.Member); !ok || m.Present || m.Presence != "unavailable" {
 		t.Fatalf("the other agent = %+v", out.recs[2])
 	}
-	for i, st := range []string{roomJoined, roomNotCoordinator, roomAbsent} {
+	for i, st := range []string{roomJoined, roomNotCoordinator, roomAbsent, roomAbsent} {
 		if r, ok := out.recs[3+i].(records.Room); !ok || r.State != st {
 			t.Fatalf("room %d = %+v, want %s", i, out.recs[3+i], st)
 		}
 	}
-	if r, ok := out.recs[6].(records.Team); !ok || r.Team.String() != "dev" || !r.Down || r.Delivery != state.DeliveryNone {
-		t.Fatalf("the refused add = %+v", out.recs[6])
+	if r, ok := out.recs[7].(records.Team); !ok || r.Team.String() != "dev" || !r.Down || r.Delivery != state.DeliveryNone {
+		t.Fatalf("the refused add = %+v", out.recs[7])
 	}
 }
 
@@ -133,15 +133,16 @@ func checkPresence(t *testing.T, w *world, want map[string]string) {
 // roster does not name has a null id.
 func TestStatusNamesEachRoomsIDAndTheServer(t *testing.T) {
 	const rRoom = "!rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+	const aRoom = "!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	w := newWorld(t, state.DeliveryWait)
 	ops := tid(t, "ops")
 	f := w.held(ops)
 	members := map[string]proto.RosterMember{agent(ops, 1): {Role: "coordinator"}, alice(ops): {}}
-	f.notices.set(proto.Roster{Members: members, Rooms: proto.SideRooms{Questions: qRoom, Reports: rRoom}})
+	f.notices.set(proto.Roster{Members: members, Rooms: proto.SideRooms{Questions: qRoom, Reports: rRoom, Meta: aRoom}})
 	server := paths.ServerName(ops)
-	checkRoomIDs(t, w, map[string]string{proto.PurposeMain: mainRoom, proto.PurposeQuestions: qRoom, proto.PurposeReports: rRoom}, server)
+	checkRoomIDs(t, w, map[string]string{proto.PurposeMain: mainRoom, proto.PurposeQuestions: qRoom, proto.PurposeReports: rRoom, proto.PurposeMeta: aRoom}, server)
 	f.notices.set(proto.Roster{Members: members})
-	checkRoomIDs(t, w, map[string]string{proto.PurposeMain: mainRoom, proto.PurposeQuestions: "", proto.PurposeReports: ""}, server)
+	checkRoomIDs(t, w, map[string]string{proto.PurposeMain: mainRoom, proto.PurposeQuestions: "", proto.PurposeReports: "", proto.PurposeMeta: ""}, server)
 }
 
 // checkRoomIDs serves status and checks each room record's id ("" for null) and server.

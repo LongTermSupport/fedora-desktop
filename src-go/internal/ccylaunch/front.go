@@ -31,8 +31,9 @@
 //     holds a NUL or is not UTF-8, or it has no CCY_VERSION or CCY_LIBS line; lib/ holds no
 //     .bash file; an override of lib/host-paths.bash is one ccy_host_dir refuses; or
 //     lib/container-limits.bash refuses the limits (limits.go: CCY_PIDS_LIMIT or CCY_MEMORY_MAX
-//     refused, a machine too small for the default memory cap, the agents slice not installed),
-//     which the bash refuses before it answers any flag.
+//     refused, a slice with no MemoryMax, the agents slice not installed), which the bash
+//     refuses before it answers any flag, or warns of (a memory cap under the floor or over the
+//     RAM, Limits.Warning), which the bash prints before it answers.
 //   - F5. Where the bash would answer, the front does: either engine, an empty variable, an
 //     override the library accepts.
 //   - F6. A front whose version is not the bash launcher's CCY_VERSION is half of two
@@ -149,7 +150,7 @@
 //     exit 1 with its cause, never "no containers"; a stop or removal that failed is "already
 //     gone" (F22: exit 5) only when the engine's store no longer has the object, else exit 1
 //     with the engine's words. Answered under CCY_LEGACY too: the bash asks them.
-//   - F23. `--stop SESSION... [--no-compact]` (stop.go, Plan 00191 Task 4.12) closes each named
+//   - F23. `--stop SESSION... [--no-compact] [--retire]` (stop.go, Plan 00191 Task 4.12) closes each named
 //     session on ccy's tmux server as a person would, through sessclose: /compact, its
 //     completion waited for, then /exit (only /exit with --no-compact). A turn is never
 //     interrupted: one seen running is given up to sessclose's turn bound (300 s) from the start
@@ -498,6 +499,9 @@ func (f Front) plan(bash string) (engine.Kind, launcher, flagKind, string) {
 	limits, why := f.limits()
 	if why != "" {
 		return "", launcher{}, flag, "the library refuses the limits: " + why
+	}
+	if limits.Warning != "" {
+		return "", launcher{}, flag, "the library warns of the limits, which the bash prints: " + limits.Warning
 	}
 	l, why := readLauncher(bash)
 	l.limits = limits
