@@ -1,5 +1,5 @@
 // Package seatchoice is what a launch with a teamchat team and no seat named offers of this
-// checkout's pool seats of the team (issue 423). v1's `agent-bus seat choose` is the floor: every
+// checkout's pool seats of the team (issue 423). the earlier bus's seat chooser is the floor: every
 // seat is listed with whether a running session holds it, the default is the lowest free seat,
 // and a held seat is offered as a re-attach to the session holding it, never as a launch, since
 // its take is refused. Where no seat can be taken, the refusal names the seats, which are held,

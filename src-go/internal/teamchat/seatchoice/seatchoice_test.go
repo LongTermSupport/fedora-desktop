@@ -17,8 +17,7 @@ func seats() []Seat {
 	}
 }
 
-// S1: numbered seats first, by number, then named ones by name: v1's seat order
-// (helpers/agent_bus/checkout.py _seat_order).
+// S1: numbered seats first, by number, then named ones by name: the earlier bus's seat order.
 func TestOrderIsNumberedSeatsByNumberThenNamedOnes(t *testing.T) {
 	var got []string
 	for _, s := range Order(seats()) {
