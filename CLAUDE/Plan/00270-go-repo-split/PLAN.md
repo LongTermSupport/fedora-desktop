@@ -141,6 +141,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   `compactfloor` owns the default (`DefaultTokens`); the play writes
   `ccy_restore_compact_floor_tokens` into the set-going unit only when host_vars gives it, and a
   unit with none means the default.
+  `hostcheckout` needs no change: its LXC path is root's `/etc/lxc/lxc.conf` read through an
+  injected reader, else LXC's own default, which is ccy's knowledge of LXC and no path of this
+  repository, so no config value is added.
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.
