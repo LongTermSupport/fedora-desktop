@@ -96,7 +96,7 @@ printf '#!/usr/bin/env bash\nexit 2\n' >"${SCRATCH}/CLAUDE/Plan/00001-demo/accep
 printf '00001-demo/acceptance.bash\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
 out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
 check "an acceptance script's exit 2 is COULD NOT ESTABLISH" 1 "UNSET 00001-demo-acceptance.bash (exit 2 — COULD NOT ESTABLISH" "$?" "${out}"
-check "the closing line counts it" 1 "0 of 1 unit(s) passed: 1 failed, were skipped or could not establish; 0 non-gating triage run(s) failed." 1 "${out}"
+check "the closing line counts it" 1 $'\n0 of 1 unit passed; 1 could not establish.' 1 "${out}"
 printf '#!/usr/bin/env bash\nexit 2\n' >"${SCRATCH}/CLAUDE/Plan/00001-demo/deploy-stage-2.bash"
 chmod +x "${SCRATCH}/CLAUDE/Plan/00001-demo/deploy-stage-2.bash"
 printf '00001-demo/deploy-stage-2.bash\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
@@ -123,11 +123,20 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"${SCRATCH}/CLAUDE/Plan/00003-triage/tri
 chmod +x "${SCRATCH}/CLAUDE/Plan/00003-triage/triage.bash"
 printf '00003-triage\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
 out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
-check "a triage-only plan passes with no verdict of its own" 0 "all 1 unit(s) passed." "$?" "${out}"
+check "a triage-only plan passes with no verdict of its own" 0 "all 1 unit passed." "$?" "${out}"
+
+# The closing line counts each outcome on its own and names only those that occurred (#532).
+printf '#!/usr/bin/env bash\nexit 1\n' >"${SCRATCH}/CLAUDE/Plan/00003-triage/deploy.bash"
+printf '#!/usr/bin/env bash\nexit 0\n' >"${SCRATCH}/CLAUDE/Plan/00003-triage/acceptance.bash"
+chmod +x "${SCRATCH}/CLAUDE/Plan/00003-triage/deploy.bash" "${SCRATCH}/CLAUDE/Plan/00003-triage/acceptance.bash"
+printf '00003-triage\n' >"${SCRATCH}/CLAUDE/Plan/meta-deploy.list"
+out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" 2>&1)"
+check "a failed deploy and its skipped acceptance are counted apart" 1 $'\n1 of 3 units passed; 1 failed, 1 skipped.' "$?" "${out}"
+rm "${SCRATCH}/CLAUDE/Plan/00003-triage/deploy.bash" "${SCRATCH}/CLAUDE/Plan/00003-triage/acceptance.bash"
 
 # summary-counts-nongating-failure-as-pass (#203): a triage that fails does not gate the deploy
 # and leaves the exit code 0, but the summary must still name it as failed and count it, never
-# close with "all N unit(s) passed".
+# close with "all N units passed".
 mkdir -p "${SCRATCH}/CLAUDE/Plan/00005-noisy"
 printf '#!/usr/bin/env bash\nexit 1\n' >"${SCRATCH}/CLAUDE/Plan/00005-noisy/triage.bash"
 printf '#!/usr/bin/env bash\nexit 0\n' >"${SCRATCH}/CLAUDE/Plan/00005-noisy/deploy.bash"
@@ -140,9 +149,9 @@ NG_ID="[summary-counts-nongating-failure-as-pass: CLAUDE/QA.md#summary-counts-no
 check "a failed non-gating triage keeps the exit code 0 ${NG_ID}" 0 "PASS  00005-noisy/deploy.bash" "${status}" "${out}"
 check "a failed non-gating triage is named as failed ${NG_ID}" 0 "FAIL  00005-noisy/triage.bash (before) (exit 1, non-gating" "${status}" "${out}"
 check "the closing line counts a non-gating failure ${NG_ID}" 0 \
-    "1 of 3 unit(s) passed: 0 failed, were skipped or could not establish; 2 non-gating triage run(s) failed." "${status}" "${out}"
+    $'\n1 of 3 units passed; 2 non-gating triage runs failed.' "${status}" "${out}"
 nonGatingClaim="no false all-passed"
-[[ "${out}" == *"all 3 unit(s) passed."* ]] && nonGatingClaim="claims all passed"
+[[ "${out}" == *"all 3 units passed."* ]] && nonGatingClaim="claims all passed"
 check "the closing line never says all passed over a failed triage ${NG_ID}" "0 no false all-passed" "" "${status} ${nonGatingClaim}" "${out}"
 
 # A meta-deploy entry never prompts the owner (#466; CLAUDE/AgentNotes.md): every unit runs with
@@ -216,7 +225,7 @@ printf '00007-steps\n00008-steps\n00003-triage\n' >"${SCRATCH}/CLAUDE/Plan/meta-
 out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" --only 00008-steps 2>&1)"
 status=$?
 only="ran only the named entry"
-[[ "${out}" == *"RAN eight"* && "${out}" != *"RAN seven"* && "${out}" == *"all 1 unit(s) passed."* ]] || only="ran something else"
+[[ "${out}" == *"RAN eight"* && "${out}" != *"RAN seven"* && "${out}" == *"all 1 unit passed."* ]] || only="ran something else"
 check "--only runs just the named entry" "0 ran only the named entry" "" "${status} ${only}" "${out}"
 out="$("${SCRATCH}/CLAUDE/Plan/meta-deploy.bash" --only 00099-gone 2>&1)"
 status=$?
