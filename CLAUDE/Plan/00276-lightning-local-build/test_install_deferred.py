@@ -1,10 +1,14 @@
-"""Tests for the install legs while Lightning may be open: a run must neither fail nor prompt.
+"""Tests for the install legs while Lightning is open and cannot be closed: a run never prompts.
 
-A different (or no) installed commit while Lightning runs: no export, no install and no data
-copy; the run passes and says the build installs on the next run with Lightning closed.
+A different (or no) installed commit while Lightning runs, and teamchat-lightning close refuses
+or Lightning is still running after it: no export, no install and no data copy, and the run
+FAILS (issue #543): a build it could not install is not a pass. It names the one step, quit
+every Lightning window and run meta-deploy again, on its output and in meta-deploy's owner
+steps; teams it did close are opened again on the way out.
 
-The built commit already installed, and a different commit with Lightning closed (the export,
-the data copy, the install, the tag), reach lightning-lts with git: test_build_cycle.py.
+The built commit already installed, and a different commit installed with Lightning closed or
+closed by the run and opened again (the export, the data copy, the install, the tag), reach
+lightning-lts with git: test_build_cycle.py.
 
 llb_install_legs runs for real, in a throwaway copy of the repository layout, with flatpak as
 a recording stub on PATH that keeps a fake installed deploy. Nothing here touches flatpak.
@@ -24,6 +28,7 @@ REPO = PLAN_DIR.parents[2]
 APP_ID = "org.lightning_matrix.Lightning"
 BUILT = "58b90b7e7b0aaa343a7066c9ee8059d20932c279"
 OLDER = "4189a7b32ba35e99047eaa9784f30001f1f92381"
+STEP = "quit every Lightning window, then run ./CLAUDE/Plan/meta-deploy.bash again"
 
 # STUB_DEPLOY is the fake installed deploy: files/manifest.json names its commit. An install
 # writes the built commit there and records whether a data copy already existed.
@@ -32,7 +37,9 @@ set -euo pipefail
 printf 'flatpak %s\n' "$*" >>"${STUB_EVENTS}"
 case "$*" in
     "ps --columns=application")
-        if [[ "${STUB_RUNNING}" == "1" ]]; then printf '%s\n' org.lightning_matrix.Lightning; fi ;;
+        if [[ "${STUB_RUNNING}" == "1" && ! -e "${STUB_EVENTS}.closed" ]]; then
+            printf '%s\n' org.lightning_matrix.Lightning
+        fi ;;
     "list --user --app --columns=ref")
         if [[ -e "${STUB_DEPLOY}/files/manifest.json" ]]; then
             printf 'org.lightning_matrix.Lightning/%s/lts-local\n' "$(uname -m)"
@@ -41,6 +48,12 @@ case "$*" in
     "info --user --show-location org.lightning_matrix.Lightning//lts-local")
         printf '%s\n' "${STUB_DEPLOY}" ;;
     "info --user org.lightning_matrix.Lightning//lts-local") printf 'Ref: lts-local\n' ;;
+    "run --user org.flatpak.Builder --run "*)
+        # The smoke start: 124 is timeout's status for a build still up at the end; it writes
+        # STUB_SMOKE_LOG into Lightning's --log-file.
+        [[ "$*" =~ --log-file\ ([^[:space:]]+) ]]
+        printf '%s\n' "${STUB_SMOKE_LOG:-started}" >"${BASH_REMATCH[1]}"
+        exit "${STUB_SMOKE_RC:-124}" ;;
     install*)
         backups="$(find "${HOME}/lightning-data-backups" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)"
         printf 'install backups=%s\n' "${backups}" >>"${STUB_EVENTS}"
@@ -49,13 +62,33 @@ case "$*" in
 esac
 """
 
+# teamchat-lightning's close and reopen (internal/lightning L21-L24): close exits
+# STUB_CLOSE_RC; on 0 it records a team and, unless STUB_CLOSE_LEAVES=1, Lightning stops
+# running. reopen removes the record.
+TEAMCHAT_LIGHTNING_STUB = r"""#!/usr/bin/env bash
+set -euo pipefail
+printf 'teamchat-lightning %s\n' "$*" >>"${STUB_EVENTS}"
+case "$1" in
+    close)
+        if [[ "${STUB_CLOSE_RC:-0}" != "0" ]]; then
+            printf 'teamchat-lightning: refused\n' >&2
+            exit "${STUB_CLOSE_RC}"
+        fi
+        if [[ "${STUB_RUNNING:-0}" == "1" ]]; then printf 'team-a\t/launcher\n' >>"$3"; fi
+        if [[ "${STUB_CLOSE_LEAVES:-0}" != "1" ]]; then : >"${STUB_EVENTS}.closed"; fi ;;
+    reopen) rm -f "$3" ;;
+esac
+"""
+
 HARNESS = r"""set -euo pipefail
 source "${FAKE_REPO}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${FAKE_REPO}/CLAUDE/Plan/00276-lightning-local-build/deploy.bash"
 plan_mode deploy
 source "${PLAN_SCRIPT_DIR}/_lightning-local-build.inc.bash"
+llb_teamchat_lightning() { teamchat-lightning "$@"; }
 plan_start_log "${RUN_LOG}"
 llbSha="${STUB_BUILT}"
+mkdir -p "${llbWorkDir}"
 llb_install_legs
 llb_say "AFTER THE INSTALL LEGS"
 plan_finish
@@ -78,6 +111,9 @@ class InstallDeferredTest(unittest.TestCase):
         stub = self.bin / "flatpak"
         stub.write_text(FLATPAK_STUB)
         stub.chmod(0o755)
+        tcl = self.bin / "teamchat-lightning"
+        tcl.write_text(TEAMCHAT_LIGHTNING_STUB)
+        tcl.chmod(0o755)
         self.home = self.tmp / "home"
         data = self.home / f".var/app/{APP_ID}"
         (data / "data").mkdir(parents=True)
@@ -89,6 +125,8 @@ class InstallDeferredTest(unittest.TestCase):
         self.events.touch()
         self.harness = self.tmp / "harness.bash"
         self.harness.write_text(HARNESS)
+        self.steps_dir = self.tmp / "owner-steps"
+        self.steps_dir.mkdir()
 
     def tearDown(self) -> None:
         self._dir.cleanup()
@@ -97,8 +135,14 @@ class InstallDeferredTest(unittest.TestCase):
         (self.deploy / "files").mkdir(parents=True)
         (self.deploy / "files/manifest.json").write_text(f'{{"commit": "{sha}"}}\n')
 
-    def run_legs(self, running: bool) -> subprocess.CompletedProcess[str]:
+    def owner_steps(self) -> Path:
+        return self.steps_dir / "00276-lightning-not-installed.txt"
+
+    def run_legs(
+        self, running: bool, meta_deploy: bool = True, **stub: str
+    ) -> subprocess.CompletedProcess[str]:
         env = {
+            **stub,
             "PATH": f"{self.bin}:{os.environ['PATH']}",
             "HOME": str(self.home),
             "XDG_DATA_HOME": str(self.home / ".local/share"),
@@ -109,6 +153,8 @@ class InstallDeferredTest(unittest.TestCase):
             "STUB_BUILT": BUILT,
             "STUB_RUNNING": "1" if running else "0",
         }
+        if meta_deploy:
+            env["META_DEPLOY_OWNER_STEPS"] = str(self.steps_dir)
         return subprocess.run(
             ["bash", str(self.harness)],
             stdin=subprocess.DEVNULL,
@@ -120,37 +166,95 @@ class InstallDeferredTest(unittest.TestCase):
         )
 
     def installs(self) -> list[str]:
+        return self.events_starting("flatpak install")
+
+    def events_starting(self, prefix: str) -> list[str]:
         return [
             line
             for line in self.events.read_text().splitlines()
-            if line.startswith("flatpak install")
+            if line.startswith(prefix)
         ]
 
-    def assert_nothing_changed(self, res: subprocess.CompletedProcess[str]) -> None:
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertIn("AFTER THE INSTALL LEGS", res.stdout)
+    def record(self) -> Path:
+        return self.repo / "untracked/lightning-local-build/closed-lightning-teams.tsv"
+
+    def assert_not_installed_and_failed(
+        self, res: subprocess.CompletedProcess[str]
+    ) -> None:
+        out = res.stdout + res.stderr
+        self.assertNotEqual(res.returncode, 0, out)
+        self.assertNotIn("AFTER THE INSTALL LEGS", res.stdout)
+        self.assertNotIn("all legs OK", res.stdout)
         self.assertEqual(self.installs(), [])
         self.assertFalse(self.backups.exists(), "a data copy was taken")
+        self.assertIn(f"{BUILT[:12]} IS BUILT BUT NOT INSTALLED", out)
+        self.assertIn(STEP, out)
+        self.assertEqual(
+            self.owner_steps().read_text().count(STEP), 1, "the owner step"
+        )
 
-    def test_other_commit_installed_and_lightning_open_defers_the_install(
+    def test_other_commit_installed_and_close_refused_fails_not_installed(
         self,
     ) -> None:
         self.installed(OLDER)
-        res = self.run_legs(running=True)
-        self.assert_nothing_changed(res)
-        self.assertIn(
-            f"built {BUILT[:12]}; installs on the next run with Lightning closed",
-            res.stdout,
-        )
+        res = self.run_legs(running=True, STUB_CLOSE_RC="78")
+        self.assert_not_installed_and_failed(res)
+        self.assertIn("could not be closed", res.stdout + res.stderr)
         self.assertIn(OLDER, (self.deploy / "files/manifest.json").read_text())
-
-    def test_nothing_installed_and_lightning_open_defers_the_install(self) -> None:
-        res = self.run_legs(running=True)
-        self.assert_nothing_changed(res)
-        self.assertIn(
-            f"built {BUILT[:12]}; installs on the next run with Lightning closed",
-            res.stdout,
+        self.assertEqual(
+            self.events_starting("teamchat-lightning close"),
+            [f"teamchat-lightning close --record {self.record()}"],
         )
+        self.assertEqual(self.events_starting("teamchat-lightning reopen"), [])
+
+    def test_nothing_installed_and_close_refused_fails_not_installed(self) -> None:
+        res = self.run_legs(running=True, STUB_CLOSE_RC="1")
+        self.assert_not_installed_and_failed(res)
+
+    def test_lightning_still_running_after_close_fails_and_reopens(self) -> None:
+        self.installed(OLDER)
+        res = self.run_legs(running=True, STUB_CLOSE_LEAVES="1")
+        self.assert_not_installed_and_failed(res)
+        self.assertIn("still running", res.stdout + res.stderr)
+        self.assertEqual(
+            self.events_starting("teamchat-lightning reopen"),
+            [f"teamchat-lightning reopen --record {self.record()}"],
+        )
+        self.assertFalse(self.record().exists())
+
+    def test_a_new_build_that_does_not_start_closes_nothing(self) -> None:
+        self.installed(OLDER)
+        res = self.run_legs(running=True, STUB_SMOKE_RC="1")
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("did not stay up", res.stdout + res.stderr)
+        self.assertIn("no window was closed", res.stdout + res.stderr)
+        self.assertEqual(self.events_starting("teamchat-lightning"), [])
+        self.assertEqual(self.installs(), [])
+        self.assertFalse(self.backups.exists(), "a data copy was taken")
+        self.assertIn(OLDER, (self.deploy / "files/manifest.json").read_text())
+        smoke = self.events_starting("flatpak run --user org.flatpak.Builder --run ")
+        self.assertEqual(len(smoke), 1)
+        profile = f"{self.home}/.var/app/{APP_ID}/smoke-start-profile"
+        self.assertIn(f"XDG_CONFIG_HOME={profile}/config", smoke[0])
+        self.assertIn("QT_QPA_PLATFORM=offscreen", smoke[0])
+        self.assertFalse(Path(profile).exists(), "the throwaway profile was left")
+
+    def test_a_new_build_with_a_qml_error_closes_nothing(self) -> None:
+        self.installed(OLDER)
+        res = self.run_legs(
+            running=True,
+            STUB_SMOKE_LOG="QQmlApplicationEngine failed to load component",
+        )
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("QQmlApplicationEngine failed", res.stdout + res.stderr)
+        self.assertEqual(self.events_starting("teamchat-lightning"), [])
+        self.assertEqual(self.installs(), [])
+
+    def test_not_under_meta_deploy_still_fails_and_names_the_step(self) -> None:
+        res = self.run_legs(running=True, meta_deploy=False, STUB_CLOSE_RC="78")
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn(STEP, res.stdout + res.stderr)
+        self.assertEqual(list(self.steps_dir.iterdir()), [])
 
 
 if __name__ == "__main__":

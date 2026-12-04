@@ -191,12 +191,15 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   TLS handshake to one https url verified against exactly the roots `SSL_CERT_FILE` and
   `SSL_CERT_DIR` name, as Lightning's rustls reads them, with no Common Name fallback. Built
   static by `tasks/lightning-team-ca.yml` and run inside Lightning's Flatpak sandbox.
-- `internal/lightning/` — `agent-bus-lightning` (Plan 00254 Task 5.2, L1-L19 in its package
+- `internal/lightning/` — `agent-bus-lightning` (Plan 00254 Task 5.2, L1-L25 in its package
   doc): one Lightning instance (its own XDG data, config and cache), a homeserver settings file
   and a launcher per team the human watches in Lightning; a stale launcher of its own removed, an
   instance never; a team's `lightning_diagnostics` adds traces and a log file to its launcher,
   and its `lightning_look_from` seeds a new instance's settings with another team's look (the
   appearance keys only; `copy-look` copies them into a closed existing instance, Plan 00276).
+  The v2 command's `close` and `reopen` verbs (`restart.go`, L21-L25, issue #543) quit every
+  running team instance with one SIGTERM through a pidfd, recording each team's launcher, and
+  open the same teams again with `gio launch`; Plan 00276's deploy runs them around an install.
   Its `watch` verb (`internal/lightning/watch`, W1-W21, Plan 00268) is the diagnostics watchdog
   the `agent-bus-lightning-watch` user service runs: it reads `/proc` and the logs'
   modification times, and records a stalled instance's threads once beside its log; for a team

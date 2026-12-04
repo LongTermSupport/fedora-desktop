@@ -48,6 +48,18 @@ readonly llbRepoDir="${llbWorkDir}/repo"
 # The installed builds kept in llbRepoDir, oldest first: date, lightning commit, repository
 # commit, tag. Rewritten after each prune to the ones still in the repository.
 readonly llbLedger="${llbWorkDir}/installed-builds.tsv"
+# The teams whose Lightning a run closed for an install, each with its launcher, until they are
+# opened again (teamchat-lightning close and reopen).
+readonly llbClosedRecord="${llbWorkDir}/closed-lightning-teams.tsv"
+# The smoke start's throwaway profile, a folder under the app's data (the sandbox sees it at
+# the same path), and how long the new build must stay up there before any window is closed.
+readonly llbSmokeName="smoke-start-profile"
+readonly llbSmokeSeconds=20
+# Lightning's own log of the smoke start (--log-file), and the lines in it that fail the check:
+# a QML file that did not load or threw.
+readonly llbSmokeLogName="smoke-start.log"
+readonly llbSmokeErrors='QQmlApplicationEngine failed|qrc:/[^ ]*: (ReferenceError|TypeError)|module ".*" is not installed'
+llbSmokeLog=""
 readonly llbKeepBuilds=3
 readonly llbChecker="${PLAN_SCRIPT_DIR}/_lightning-local-build-manifest-check.py"
 readonly llbBackupRoot="${HOME}/lightning-data-backups"
@@ -96,6 +108,19 @@ llb_say() {
 
 llb_fail() {
     printf '%s\n' "$@" >&2
+}
+
+# llb_last_lines <n> <line>...: the last n lines given, or all of them when there are fewer, on
+# stderr. ("${a[@]: -n}" expands to nothing when the array is shorter than n.)
+llb_last_lines() {
+    local n="$1"
+    shift
+    if [[ "$#" -gt "${n}" ]]; then
+        shift "$(($# - n))"
+    fi
+    if [[ "$#" -gt 0 ]]; then
+        printf '%s\n' "$@" >&2
+    fi
 }
 
 # llb_has_line <text> <line>: is <line> one whole line of <text>?
@@ -464,7 +489,7 @@ llb_build() {
     if [[ "${rc}" -ne 0 ]]; then
         mapfile -t lines <"${llbBuildLog}"
         llb_fail "[FAIL] flatpak-builder exited ${rc}; the last lines of ${llbBuildLog}:"
-        printf '%s\n' "${lines[@]: -60}" >&2
+        llb_last_lines 60 "${lines[@]}"
         if llb_build_oom_seen "${since}"; then
             llb_fail "[FAIL] the build was killed for memory. It runs in Lightning's own Flatpak scope name, and had" \
                 "       MemoryMax=${llbBuildMemoryMax} from ${llbBuildMemoryVar} (host_vars, ${llbBuildMemoryDefault} by default)," \
@@ -492,8 +517,9 @@ llb_read_installed() {
     fi
 }
 
-# Sets llbInstallState: current (the built commit is installed), deferred (Lightning runs, so
-# nothing is copied or installed this run) or install. flatpak ps lists both installations.
+# Sets llbInstallState: current (the built commit is installed), restart (Lightning runs: its
+# instances are closed for the install and opened again after) or install. flatpak ps lists
+# both installations.
 llb_decide_install() {
     local running
     llb_read_installed || return 1
@@ -504,20 +530,24 @@ llb_decide_install() {
     fi
     running="$(flatpak ps --columns=application)" || return 1
     if llb_has_line "${running}" "${llbAppId}"; then
-        llbInstallState="deferred"
-        llb_say "    Lightning is running; the install of ${llbSha:0:12} waits for a run with it closed." \
-            "    One started during the build runs under the build's memory limit, not ${llbCapMemoryVar}," \
-            "    until it is quit; started again, it has the cap."
+        llbInstallState="restart"
+        llb_say "    Lightning is running: each team's instance is closed for the install of ${llbSha:0:12}," \
+            "    then opened again from its launcher (and so with ${llbCapMemoryVar}, not the build's limit)"
         return 0
     fi
     llbInstallState="install"
     llb_say "    ${llbSha:0:12} is not installed and Lightning is closed: copying the data, then installing"
 }
 
-# A run never fails or waits for an open Lightning: the owner talks to the team in it. With the
-# built commit already installed there is nothing to do; with Lightning open the install (and
-# the data copy before it) waits for the next run with Lightning closed, which reuses the cached
-# build. Called by deploy.bash as one top-level statement, and by test_install_deferred.py.
+# A run never waits or prompts for an open Lightning: the owner talks to the team in it. With
+# the built commit already installed there is nothing to do, and the run passes. With Lightning
+# open, each team's instance is closed (one SIGTERM, an orderly quit), the data copied and the
+# build installed, and the same teams opened again (issue #543). Closing that cannot be done (an
+# instance that does not quit, one no launcher opens, no desktop session) FAILS the run: a build
+# left uninstalled is never a pass, or the owner keeps running the old build believing the fork
+# is in. The teams closed are recorded in llbClosedRecord before the first is signalled, and
+# opened again however the run ends. Called by deploy.bash as one top-level statement, and by
+# test_install_deferred.py and test_build_cycle.py.
 #
 # A build is tagged and kept only once it has installed. One installed by an earlier run whose
 # tag failed is tagged by the next run, which finds it current.
@@ -528,23 +558,26 @@ llb_install_legs() {
             plan_deploy_leg "the installed build's repository commit" llb_read_repo_commit
             plan_deploy_leg "the installed build is tagged in ${llbLtsSlug}" llb_tag_if_untagged
             plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
+            plan_deploy_leg "open again the Lightning teams an earlier run closed" llb_reopen_instances
             llb_say "" "==> LIGHTNING: ${llbSha:0:12} is the installed ${llbBranch} (user installation); nothing to install, no data copy taken"
             return 0
             ;;
-        deferred)
-            llb_say "" "==> LIGHTNING: built ${llbSha:0:12}; installs on the next run with Lightning closed" \
-                "    Lightning is running (either build), so the data copy and the install did not run." \
-                "    Keep this plan in meta-deploy.list; the next run with Lightning closed copies the data and" \
-                "    installs from the cached build. The installed ${llbBranch}, if any, is unchanged."
-            return 0
-            ;;
     esac
+    # Everything slow runs while Lightning is still open: the build (before these legs), the
+    # export and, with Lightning running, a start of the new build on a throwaway profile. Only
+    # the data copy, the install and its check fall between the close and the reopen; the tag
+    # (network) and the prune come after the reopen.
     plan_deploy_leg "export the build to ${llbRepoDir}" llb_export
+    if [[ "${llbInstallState}" == "restart" ]]; then
+        plan_deploy_leg "the new build starts, on a throwaway profile, before any window closes" llb_smoke_start
+        plan_deploy_leg "close the running Lightning instances for the install" llb_close_instances
+    fi
     plan_deploy_leg "copy the app data aside" llb_backup_data
     plan_deploy_leg "the overrides of the app reach ${llbBranch}" llb_sync_overrides
     plan_deploy_leg "the build installed now is kept to roll back to" llb_record_previous
     plan_deploy_leg "install ${llbAppId}//${llbBranch} (user)" llb_install
     plan_deploy_leg "verify the installed commit" llb_verify
+    plan_deploy_leg "open again the Lightning teams closed for the install" llb_reopen_instances
     plan_deploy_leg "tag ${llbSha:0:12} installed in ${llbLtsSlug}" llb_tag_installed
     plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
     llb_say "" "==> LIGHTNING ${llbSha:0:12} INSTALLED AS ${llbBranch} (user installation), tagged ${llbTag}" \
@@ -555,6 +588,104 @@ llb_install_legs() {
         "    data copy taken before this install: ${llbBackupDir:-none, there was no data yet}" \
         "    roll back to a kept build: CLAUDE/Plan/00276-lightning-local-build/rollback.bash" \
         "    remove it: CLAUDE/Plan/00276-lightning-local-build/remove.bash (through meta-deploy)"
+}
+
+# llb_teamchat_lightning <verb> [args...]: teamchat-lightning built from this checkout, whose
+# close and reopen verbs (internal/lightning L21-L25) no play need have installed yet.
+# run_go_command execs the command, so it runs in a subshell.
+llb_teamchat_lightning() {
+    (
+        # shellcheck source-path=SCRIPTDIR source=../../../scripts/lib/go-tool.bash
+        source "${PLAN_REPO_ROOT}/scripts/lib/go-tool.bash"
+        run_go_command teamchat-lightning "$@"
+    )
+}
+
+# llb_smoke_start: the finished build started from the build dir (flatpak-builder --run, as an
+# install would run it, before it is installed) with its own XDG data, config and cache in a
+# throwaway folder under the app's data (so its single-instance lock and settings are its own;
+# the live profile and every team's instance are never touched), offscreen, for
+# llbSmokeSeconds. Still running at the end (timeout's 124) with no QML error in its log is a
+# pass; an exit before it, or a QML error, is a failure, and the run stops with every open
+# Lightning untouched. Lightning has no profile flag: its profile, and its single-instance lock,
+# are keyed on $XDG_DATA_HOME, so a start on the live root would hand off to the open window and
+# prove nothing, and a fresh root is a separate instance. The team launchers set the same
+# variables the same way (env inside the sandbox, which overrides flatpak's own).
+llb_smoke_start() {
+    local profile="${llbDataDir}/${llbSmokeName}" rc=0 lines=()
+    llbSmokeLog="${llbWorkDir}/smoke-start-$(date '+%Y%m%d-%H%M%S').log"
+    rm -rf -- "${profile}" || return 1
+    mkdir -p -- "${profile}/data" "${profile}/config" "${profile}/cache" || return 1
+    timeout --signal=TERM --kill-after=10 "${llbSmokeSeconds}" \
+        flatpak run --user "${llbBuilderId}" --run --state-dir="${llbStateDir}" \
+        "${llbBuildDir}" "${llbManifestDir}/${llbManifestName}" \
+        env "XDG_DATA_HOME=${profile}/data" "XDG_CONFIG_HOME=${profile}/config" \
+        "XDG_CACHE_HOME=${profile}/cache" QT_QPA_PLATFORM=offscreen \
+        lightning-matrix --log-file "${profile}/cache/${llbSmokeLogName}" \
+        >"${llbSmokeLog}" 2>&1 || rc=$?
+    if [[ -e "${profile}/cache/${llbSmokeLogName}" ]]; then
+        cat -- "${profile}/cache/${llbSmokeLogName}" >>"${llbSmokeLog}" || return 1
+    fi
+    rm -rf -- "${profile}" || return 1
+    mapfile -t lines <"${llbSmokeLog}"
+    if [[ "${rc}" -ne 124 ]] || grep -Eq -- "${llbSmokeErrors}" "${llbSmokeLog}"; then
+        llb_fail "[FAIL] the new build ${llbSha:0:12} did not stay up ${llbSmokeSeconds} s cleanly (exit ${rc}, 124 is" \
+            "       still up; or a QML error in its log); no window was closed and nothing was installed." \
+            "       The last lines of ${llbSmokeLog}:"
+        llb_last_lines 40 "${lines[@]}"
+        return 1
+    fi
+    llb_say "    the new build stayed up ${llbSmokeSeconds} s on a throwaway profile"
+}
+
+# llb_close_instances: every running team instance quit, the teams recorded first, and opened
+# again however the run ends (the reopen leg does it on a pass). Anything that leaves Lightning
+# running is the not-installed failure.
+llb_close_instances() {
+    plan_on_cleanup llb_reopen_on_exit || return 1
+    if ! llb_teamchat_lightning close --record "${llbClosedRecord}"; then
+        llb_not_installed "Lightning could not be closed for the install (the line above says why)"
+        return 1
+    fi
+    local running
+    running="$(flatpak ps --columns=application)" || return 1
+    if llb_has_line "${running}" "${llbAppId}"; then
+        llb_not_installed "a Lightning is still running after the team instances were closed"
+        return 1
+    fi
+}
+
+# llb_reopen_instances: the teams llbClosedRecord names opened again from their launchers; with
+# no record, nothing.
+llb_reopen_instances() {
+    llb_teamchat_lightning reopen --record "${llbClosedRecord}"
+}
+
+# llb_reopen_on_exit: the cleanup of a run that closed Lightning and stopped before its reopen
+# leg; once that leg has run there is no record and nothing is done.
+llb_reopen_on_exit() {
+    if [[ ! -e "${llbClosedRecord}" ]]; then
+        return 0
+    fi
+    llb_fail "[WARN] the run stopped with Lightning teams closed; opening them again on the installed build"
+    llb_reopen_instances
+}
+
+# llb_not_installed <why>: a run that built a commit it could not install, because Lightning
+# could not be closed. It always fails, naming the one step; under meta-deploy the step also
+# goes to its owner steps, which its summary prints last.
+llb_not_installed() {
+    local step="quit every Lightning window, then run ./CLAUDE/Plan/meta-deploy.bash again"
+    llb_fail "" "==> LIGHTNING ${llbSha:0:12} IS BUILT BUT NOT INSTALLED: $1" \
+        "    The data copy and the install did not run; the installed ${llbBranch}, if any, is unchanged," \
+        "    so a bare 'flatpak run ${llbAppId}' still starts the old build." \
+        "    NEXT: ${step}." \
+        "    That run installs from the cached build, after a data copy."
+    if [[ -n "${META_DEPLOY_OWNER_STEPS:-}" ]]; then
+        printf 'Plan 00276: Lightning %s is built but NOT installed: %s.\n    NEXT: %s.\n' \
+            "${llbSha:0:12}" "$1" "${step}" >"${META_DEPLOY_OWNER_STEPS}/00276-lightning-not-installed.txt" || return 1
+    fi
+    return 1
 }
 
 # The finished build in the build dir goes into the repository as one new commit on

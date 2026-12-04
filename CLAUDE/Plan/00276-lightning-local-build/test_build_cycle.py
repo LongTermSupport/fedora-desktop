@@ -20,6 +20,8 @@ import time
 import unittest
 from pathlib import Path
 
+from test_install_deferred import TEAMCHAT_LIGHTNING_STUB
+
 PLAN_DIR = Path(__file__).resolve().parent
 REPO = PLAN_DIR.parents[2]
 APP_ID = "org.lightning_matrix.Lightning"
@@ -40,7 +42,9 @@ deploy_manifest() {
 }
 case "$*" in
     "ps --columns=application")
-        if [[ "${STUB_RUNNING:-0}" == "1" ]]; then printf '%s\n' org.lightning_matrix.Lightning; fi ;;
+        if [[ "${STUB_RUNNING:-0}" == "1" && ! -e "${STUB_EVENTS}.closed" ]]; then
+            printf '%s\n' org.lightning_matrix.Lightning
+        fi ;;
     "list --user --app --columns=ref")
         if [[ -e "${STUB_DEPLOY}/files/manifest.json" ]]; then
             printf 'org.lightning_matrix.Lightning/%s/lts-local\n' "$(uname -m)"
@@ -49,6 +53,9 @@ case "$*" in
     "info --user --show-location org.lightning_matrix.Lightning//lts-local") printf '%s\n' "${STUB_DEPLOY}" ;;
     "info --user --show-commit org.lightning_matrix.Lightning//lts-local") cat "${STUB_DEPLOY}/commit" ;;
     "info --user org.lightning_matrix.Lightning//lts-local") printf 'Ref: lts-local\n' ;;
+    "run --user org.flatpak.Builder --run "*)
+        # The smoke start: 124 is timeout's status for a build still up at the end.
+        exit "${STUB_SMOKE_RC:-124}" ;;
     "run --user org.flatpak.Builder"*"--export-only"*)
         [[ "$*" =~ --repo=([^[:space:]]+) ]]
         repo="${BASH_REMATCH[1]}"
@@ -92,6 +99,7 @@ source "${FAKE_REPO}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${FAKE_REPO}/CLAUDE/Plan/00276-lightning-local-build/deploy.bash"
 plan_mode deploy
 source "${PLAN_SCRIPT_DIR}/_lightning-local-build.inc.bash"
+llb_teamchat_lightning() { teamchat-lightning "$@"; }
 plan_start_log "${RUN_LOG}"
 llbLtsUrl="${STUB_LTS_URL:-}"
 llbUpstreamUrl="${STUB_UPSTREAM_URL}"
@@ -143,6 +151,9 @@ class BuildCycleTest(unittest.TestCase):
         stub = self.bin / "flatpak"
         stub.write_text(FLATPAK_STUB)
         stub.chmod(0o755)
+        tcl = self.bin / "teamchat-lightning"
+        tcl.write_text(TEAMCHAT_LIGHTNING_STUB)
+        tcl.chmod(0o755)
         self.home = self.tmp / "home"
         (self.home / f".var/app/{APP_ID}/data").mkdir(parents=True)
         self.work = self.repo / "untracked/lightning-local-build"
@@ -394,18 +405,55 @@ class BuildCycleTest(unittest.TestCase):
             [self.lts_tip, repo_commit, f"installed/{day}-1"],
         )
 
-    def test_an_open_lightning_exports_installs_and_tags_nothing(self) -> None:
+    def test_an_open_lightning_is_closed_installed_tagged_and_reopened(self) -> None:
         self.installed(OLDER)
         res = self.run_step("install", STUB_RUNNING="1")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertIn("installs on the next run with Lightning closed", res.stdout)
+        self.assertIn(f"LIGHTNING {self.lts_tip[:12]} INSTALLED", res.stdout)
+        events = self.events.read_text().splitlines()
+        # Everything slow comes before the close; the tag (network) comes after the reopen.
+        order = [
+            next(i for i, e in enumerate(events) if e.startswith(p))
+            for p in (
+                "flatpak run --user org.flatpak.Builder --user --disable-rofiles-fuse "
+                "--export-only",
+                "flatpak run --user org.flatpak.Builder --run ",
+                "teamchat-lightning close --record ",
+                "install backups=1",
+                "teamchat-lightning reopen --record ",
+                "flatpak build-update-repo",
+            )
+        ]
+        self.assertEqual(order, sorted(order), events)
+        self.assertEqual(len(self.events_matching("teamchat-lightning reopen")), 1)
+        self.assertEqual(len(self.remote_tags()), 1)
+
+    def test_an_open_lightning_that_cannot_close_installs_nothing_and_fails(
+        self,
+    ) -> None:
+        self.installed(OLDER)
+        res = self.run_step("install", STUB_RUNNING="1", STUB_CLOSE_RC="78")
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertNotIn("AFTER THE LEGS", res.stdout)
+        self.assertIn(
+            "quit every Lightning window, then run ./CLAUDE/Plan/meta-deploy.bash again",
+            res.stdout + res.stderr,
+        )
+        # The export and the smoke start run while Lightning is open; nothing after the close.
         self.assertEqual(
-            self.events_matching("flatpak run --user org.flatpak.Builder"), []
+            len(self.events_matching("flatpak run --user org.flatpak.Builder")), 2
         )
         self.assertEqual(self.events_matching("flatpak install"), [])
         self.assertEqual(self.events_matching("flatpak build-update-repo"), [])
         self.assertEqual(self.remote_tags(), [])
         self.assertEqual(self.ledger_lines(), [])
+
+    def test_a_failed_install_after_closing_reopens_the_teams(self) -> None:
+        self.installed(OLDER)
+        res = self.run_step("install", STUB_RUNNING="1", STUB_INSTALL_RC="1")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertEqual(len(self.events_matching("teamchat-lightning reopen")), 1)
+        self.assertEqual(self.remote_tags(), [])
 
     def test_a_failed_install_tags_and_prunes_nothing(self) -> None:
         self.installed(OLDER)

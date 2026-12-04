@@ -78,10 +78,9 @@ its own tests.
     drop-in is removed when the build ends, and by a cleanup on every other way out of the run.
 07. Reads the commit of the installed `//lts-local` from its `files/manifest.json`. When it is
     already the commit just built, the run passes with nothing installed and no data copy,
-    whether Lightning is open or not. Otherwise, when any Lightning runs, the run passes and
-    prints "built <commit>; installs on the next run with Lightning closed": no data copy, no
-    install, the plan stays in `meta-deploy.list`, and the next run with Lightning closed
-    installs from the cached build (see "Lightning open during a run" below). Otherwise it
+    whether Lightning is open or not. Otherwise, when any Lightning runs, the run closes each
+    team's instance and records the teams; when one cannot be closed the run FAILS, "IS BUILT
+    BUT NOT INSTALLED", naming the step (see "Lightning open during a run" below). Then it
     exports the build to the local repository (`flatpak-builder --export-only --repo=`) and
     copies `~/.var/app/org.lightning_matrix.Lightning` (without `cache/`) to
     `~/lightning-data-backups/<stamp>-before-<commit>/`. With the commit already installed, it
@@ -196,13 +195,32 @@ although the installed `//lts-local` was already the commit it built.
 
 - **Already installed**: the commit is read from the installed deploy's `files/manifest.json`
   (the same read the verify leg uses). A match means nothing to install or copy: pass.
-- **Different commit, Lightning open**: pass, print "built <commit>; installs on the next run
-  with Lightning closed". The next run reuses the cached build (cache hits) and installs.
-- **Why not a deferred systemd unit** that installs when Lightning's scope exits: there is no
-  systemd trigger on a transient scope's exit, so it would need a long-lived waiter service, a
-  second copy of the backup and install legs outside the run's log and its fail-fast legs, and
-  an install the owner did not see. Leaving it to the next run keeps the data copy before every
-  install in one place, is idempotent, and costs one queued run.
+- **Different commit, Lightning open** (issue #543; owner: "we should just close and repoen
+  running lighting sessions"): `teamchat-lightning close --record <file>` (built from the
+  checkout; internal/lightning L21-L25) records each running team instance's team and launcher,
+  sends each one SIGTERM once through a pidfd (Lightning's first SIGTERM is an orderly quit that
+  writes its settings) and waits up to 30 s, never killing. The data copy, install, verify, tag
+  and prune follow; then `reopen` opens each recorded team from its launcher with `gio launch`.
+  However the run ends after closing, a cleanup opens the recorded teams again. A message typed
+  and not sent survives in an unencrypted room (team rooms are) and is lost in an encrypted
+  one; close says so before it acts.
+- **Lightning stays open through everything slow** (owner, 4 Dec: "I cannot tolerate 30 mins
+  of no lightning"). The build, the export and a smoke start all run before any window closes.
+  The smoke start runs the new build from the build dir (`flatpak-builder --run`) for 20 s,
+  offscreen, with its own XDG data, config and cache in a throwaway folder under the app's data.
+  That is how each team's instance is kept apart; Lightning has no profile option. An exit
+  before 20 s stops the run, closing nothing. Only the data copy, the install and its check
+  fall between the close and the reopen; the tag and the prune come after the reopen. The
+  smoke start runs only when Lightning is open.
+- **When Lightning cannot be closed** (an instance that does not quit in 30 s, one not started
+  from a team launcher, no desktop session, or a Lightning still running after the close): the
+  run FAILS, never passes: "<commit> IS BUILT BUT NOT INSTALLED", and the step "quit every
+  Lightning window, then run ./CLAUDE/Plan/meta-deploy.bash again", also written to
+  meta-deploy's owner steps. Until issue #543 a run with Lightning open passed after building
+  only; on 4 Dec a build stayed uninstalled all day while every run passed.
+- **Workspaces.** A reopened window goes to whichever workspace GNOME gives it. This repository
+  has no supported way to place a window on a given workspace (the one workspace extension,
+  `workspace-names-overview`, only labels the overview), so none was built.
 
 ## The build cycle
 
@@ -222,7 +240,7 @@ checking it is free.
 - **One repository commit per install.** The build runs without `--repo`. Only when it is
   about to be installed (Lightning closed, a different commit installed) does
   `flatpak-builder --export-only --repo=untracked/lightning-local-build/repo` add it as one
-  commit on `lts-local`; a deferred run exports nothing. The install comes from that
+  commit on `lts-local`; a run that cannot close Lightning exports nothing. The install comes from that
   repository through the `lightning-local` remote, as before.
 - **Tag only on success.** After the install verifies, the lightning commit gets the next
   free `installed/<YYYYMMDD>-<n>` tag, signed (`git tag -s`, the user's own signing setup) and
@@ -264,8 +282,8 @@ checking it is free.
   16G; that a bad value stops before anything is placed; that an OOM kill (journal or SIGKILL in
   the log) names the cap and the variable; and that the drop-in's name sorts after the cap's
   name as the play writes it.
-- [x] ✅ **Task 1.6**: A run with Lightning open neither fails nor prompts ("Lightning open
-  during a run", above). Tests written first (`test_install_deferred.py`), red before the
+- [x] ✅ **Task 1.6**: A run with Lightning open never prompts ("Lightning open during a run",
+  above; its pass with the install deferred was replaced by Task 3.9). Tests written first (`test_install_deferred.py`), red before the
   change: `llb_install_legs` runs for real against a flatpak stub holding a fake installed
   deploy. Built commit installed, Lightning open or closed: pass, no install, no data copy.
   Other or no commit installed, Lightning open: pass, the deferral line, nothing changed. Other
@@ -290,13 +308,19 @@ made for the test, and a flatpak stub that plays the repository by its object an
 - [x] ✅ **Task 3.2**: The build's limit defaults to 32G and the run stops unless `MemAvailable`
   covers it plus 4G (both numbers and the variable in the message).
 - [x] ✅ **Task 3.3**: The build exports nothing; an install first exports one repository
-  commit; a deferred run exports, installs and tags nothing.
+  commit; a run that cannot close Lightning exports, installs and tags nothing.
 - [x] ✅ **Task 3.4**: A signed `installed/<YYYYMMDD>-<n>` tag on the installed commit, pushed,
   only after the install verifies; a commit already installed and untagged is tagged once.
 - [x] ✅ **Task 3.5**: The repository is pruned to the last three installs and the ledger cut
   to match; the build installed before the cycle is kept.
 - [x] ✅ **Task 3.6**: `rollback.bash` lists the kept builds and installs the one named.
 - [x] ✅ **Task 3.7**: Docs (this plan, `localhost.yml.dist`) and the meta-deploy entry.
+- [x] ✅ **Task 3.9**: Issue #543: a run never passes with the fork built and not installed.
+  With Lightning open it closes each team's instance, installs, and opens the same teams again
+  (`teamchat-lightning close` and `reopen`, internal/lightning L21-L25, Go tests first and seen
+  red); one it cannot close fails the run, naming the step, on its output and in meta-deploy's
+  owner steps. `test_install_deferred.py` and `test_build_cycle.py` changed first and seen red
+  (the old pass), then green.
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 
@@ -307,8 +331,9 @@ made for the test, and a flatpak stub that plays the repository by its object an
   #463); re-run with Task 1.5. Afterwards the cap still reads back on a running Lightning scope
   (`systemctl --user show -p MemoryMax,MemorySwapMax 'app-flatpak-org.lightning_matrix.Lightning-*.scope' | cat`),
   and no `zz-lightning-local-build-memory.conf` is left under `$XDG_RUNTIME_DIR/systemd/user`.
-  The 3 Dec run PASSED, but a pass does not say whether it installed or deferred the install
-  (JOURNAL 2026-12-03), so the entry stays queued until a run's "==> LIGHTNING" line says so.
+  The 3 Dec run PASSED, but a pass did not say whether it installed or deferred the install
+  (JOURNAL 2026-12-03); since issue #543 a pass means installed (or already installed), so the
+  entry stays queued until a run passes.
 - [ ] ⬜ **Task 2.2**: The owner opens thread A, then thread B, in `//lts-local`: no freeze.
 - [ ] ⬜ **Task 2.4**: The owner sets `lightning_look_from` on each other lightning team in
   host_vars; the meta-deploy run of `look.bash` copies the look into each team closed at the

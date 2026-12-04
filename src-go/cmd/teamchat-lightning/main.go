@@ -1,7 +1,9 @@
 // Command teamchat-lightning writes one Lightning instance and launcher per team the desktop's
 // human watches in Lightning, and removes the launchers of teams that are not (Plan 00282 Task
 // 1.2); its watch verb is the diagnostics watchdog the teamchat-lightning-watch user service
-// runs. It is internal/lightning's v2 path: the list on stdin is teamchat_element_teams' own
+// runs; its close and reopen verbs quit the running team instances around an install of a new
+// Lightning build and open the same teams again (Plan 00276's deploy). It is internal/lightning's
+// v2 path: the list on stdin is teamchat_element_teams' own
 // keys, a team's url is its approved record's, and the user check is v2's recorded consent.
 // play-teamchat-element.yml runs it.
 package main
@@ -18,6 +20,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/element"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -40,6 +43,10 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		V2: &lightning.V2Env{
 			ApprovedURL: lightning.FileApprovedURL(paths.ApprovedFile),
 			Consented:   element.Consented,
+		},
+		Restart: &lightning.RestartEnv{
+			Ctx: ctx, Proc: os.DirFS("/proc"), Signal: watch.Pidfd{}, Run: execx.OS{},
+			Getenv: os.Getenv, Step: lightning.RestartStepWait,
 		},
 	}.Run()
 }

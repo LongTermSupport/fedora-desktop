@@ -1,0 +1,279 @@
+package lightning
+
+import (
+	"bytes"
+	"context"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+)
+
+// restartWorld is a home, a fake /proc of Lightning processes, a signaller that ends a process
+// it signals (unless told it hangs), a gio that launches or fails, and a desktop session.
+type restartWorld struct {
+	*world
+	proc    fstest.MapFS
+	mu      sync.Mutex
+	signals []string // "pid start signal"
+	hangs   map[string]bool
+	run     *execx.Fake
+	env     map[string]string
+	steps   int
+}
+
+func newRestartWorld(t *testing.T) *restartWorld {
+	t.Helper()
+	r := &restartWorld{
+		world: newWorld(t), proc: fstest.MapFS{}, hangs: map[string]bool{}, run: &execx.Fake{},
+		env: map[string]string{"WAYLAND_DISPLAY": "wayland-0", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"},
+	}
+	r.run.On([]string{"gio", "launch"}, execx.Result{})
+	return r
+}
+
+// Signal is the fake pidfd: SIGTERM ends the process (its /proc entry goes) unless it hangs.
+func (r *restartWorld) Signal(pid, start string, sig syscall.Signal) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.signals = append(r.signals, pid+" "+start+" "+sig.String())
+	if !r.hangs[pid] {
+		for name := range r.proc {
+			if strings.HasPrefix(name, pid+"/") {
+				delete(r.proc, name)
+			}
+		}
+	}
+	return nil
+}
+
+// lightning adds a Lightning process of uid with the environment env.
+func (r *restartWorld) lightning(pid string, uid int, env ...string) {
+	r.proc[pid+"/comm"] = &fstest.MapFile{Data: []byte("lightning-matri\n")}
+	r.proc[pid+"/cmdline"] = &fstest.MapFile{Data: []byte("lightning-matrix\x00")}
+	r.proc[pid+"/status"] = &fstest.MapFile{Data: []byte("Name:\tlightning-matri\nUid:\t" + itoa(uid) + "\t" + itoa(uid) + "\t" + itoa(uid) + "\t" + itoa(uid) + "\n")}
+	r.proc[pid+"/stat"] = &fstest.MapFile{Data: []byte(pid + " (lightning-matri) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 77" + pid + " 0 0\n")}
+	r.proc[pid+"/environ"] = &fstest.MapFile{Data: []byte(strings.Join(env, "\x00") + "\x00")}
+	r.proc[pid] = &fstest.MapFile{Mode: fs.ModeDir | 0o555}
+}
+
+// teamProcess is team's instance, running as pid, with a launcher of the given family.
+func (r *restartWorld) teamProcess(pid, team, family string) {
+	r.lightning(pid, euid, "HOME="+r.home, "XDG_CONFIG_HOME="+filepath.Join(r.team(team), "config"))
+	r.write(launcherIn(r.home, family, team), "[Desktop Entry]\n")
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
+
+func (r *restartWorld) record() string { return filepath.Join(r.home, "restart-record") }
+
+func (r *restartWorld) verb(verb string) result {
+	r.t.Helper()
+	var out, errOut bytes.Buffer
+	app := r.app([]string{verb, "--record", r.record()}, "", &out, &errOut)
+	app.V2 = &V2Env{}
+	app.Restart = &RestartEnv{
+		Ctx: context.Background(), Proc: r.proc, Signal: r, Run: r.run,
+		Getenv: func(k string) string { return r.env[k] },
+		Step: func() <-chan time.Time {
+			r.steps++
+			c := make(chan time.Time, 1)
+			c <- time.Time{}
+			return c
+		},
+	}
+	code := app.Run()
+	return result{code, out.String(), errOut.String()}
+}
+
+func (r *restartWorld) launches() []string {
+	var out []string
+	for _, c := range r.run.Calls() {
+		out = append(out, c.Line())
+	}
+	return out
+}
+
+// L21 close quits each team instance with one SIGTERM through its pidfd, records each team's
+// launcher first, and prints a CLOSED line per team.
+func TestL21CloseQuitsEachTeamInstanceOnceAndRecordsIt(t *testing.T) {
+	r := newRestartWorld(t)
+	r.teamProcess("4100", "team-a", "teamchat")
+	r.teamProcess("4200", "team-b", v1Family)
+	res := r.verb("close")
+	if res.code != term.ExitOK {
+		t.Fatalf("%+v", res)
+	}
+	if want := "CLOSED\tteam-a\nCLOSED\tteam-b\n"; res.out != want {
+		t.Errorf("stdout %q, want %q", res.out, want)
+	}
+	if want := []string{"4100 774100 terminated", "4200 774200 terminated"}; strings.Join(r.signals, ",") != strings.Join(want, ",") {
+		t.Errorf("signals %q, want %q", r.signals, want)
+	}
+	rec := r.read(r.record())
+	for _, line := range []string{
+		"team-a\t" + launcherIn(r.home, "teamchat", "team-a") + "\n",
+		"team-b\t" + launcherIn(r.home, v1Family, "team-b") + "\n",
+	} {
+		if !strings.Contains(rec, line) {
+			t.Errorf("record %q lacks %q", rec, line)
+		}
+	}
+	if !strings.Contains(res.errOut, "encrypted") {
+		t.Errorf("no word on drafts before closing: %q", res.errOut)
+	}
+	if len(r.launches()) != 0 {
+		t.Errorf("close launched %q", r.launches())
+	}
+}
+
+// L21 With no Lightning running close changes nothing, needs no desktop, and passes.
+func TestL21CloseWithNothingRunningIsANoOp(t *testing.T) {
+	r := newRestartWorld(t)
+	r.env = map[string]string{}
+	r.lightning("4300", euid+1, "XDG_CONFIG_HOME=/elsewhere") // another user's
+	res := r.verb("close")
+	if res.code != term.ExitOK || res.out != "" || len(r.signals) != 0 || exists(r.record()) {
+		t.Fatalf("%+v signals %q", res, r.signals)
+	}
+}
+
+// L22 An instance still running after CloseBound fails the run by name; it is never sent a
+// second signal or SIGKILL, and its team stays in the record.
+func TestL22AnInstanceThatDoesNotQuitFailsByName(t *testing.T) {
+	r := newRestartWorld(t)
+	r.teamProcess("4100", "team-a", "teamchat")
+	r.hangs["4100"] = true
+	res := r.verb("close")
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "team-a (pid 4100) did not quit") {
+		t.Fatalf("%+v", res)
+	}
+	if len(r.signals) != 1 {
+		t.Errorf("signals %q, want one SIGTERM", r.signals)
+	}
+	if r.steps != int(CloseBound/CloseStep) {
+		t.Errorf("waited %d steps, want %d", r.steps, int(CloseBound/CloseStep))
+	}
+	if !strings.Contains(r.read(r.record()), "team-a\t") {
+		t.Error("the team that did not quit left the record")
+	}
+}
+
+// L23 A Lightning not started from a team's instance, or a team with no launcher, is refused
+// (78) by pid or team before anything is signalled or recorded.
+func TestL23ARunningLightningCloseCannotReopenIsRefusedFirst(t *testing.T) {
+	for name, set := range map[string]func(*restartWorld){
+		"not a team instance": func(r *restartWorld) { r.lightning("4900", euid, "XDG_CONFIG_HOME="+filepath.Join(r.home, ".config")) },
+		"no launcher": func(r *restartWorld) {
+			r.lightning("4900", euid, "XDG_CONFIG_HOME="+filepath.Join(r.team("team-z"), "config"))
+		},
+		"no desktop session": func(r *restartWorld) { r.env = map[string]string{} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRestartWorld(t)
+			r.teamProcess("4100", "team-a", "teamchat")
+			set(r)
+			res := r.verb("close")
+			if res.code != term.ExitConfig || len(r.signals) != 0 || exists(r.record()) {
+				t.Fatalf("%+v signals %q", res, r.signals)
+			}
+			if name != "no desktop session" && !strings.Contains(res.errOut, "4900") {
+				t.Errorf("the refusal does not name the process: %q", res.errOut)
+			}
+		})
+	}
+}
+
+// L24 reopen launches each recorded team's launcher with gio launch, prints a REOPENED line
+// per team, and removes the record.
+func TestL24ReopenLaunchesEachRecordedTeam(t *testing.T) {
+	r := newRestartWorld(t)
+	r.teamProcess("4100", "team-a", "teamchat")
+	r.teamProcess("4200", "team-b", v1Family)
+	if res := r.verb("close"); res.code != term.ExitOK {
+		t.Fatalf("close: %+v", res)
+	}
+	res := r.verb("reopen")
+	if res.code != term.ExitOK || res.out != "REOPENED\tteam-a\nREOPENED\tteam-b\n" {
+		t.Fatalf("%+v", res)
+	}
+	want := []string{
+		"gio launch " + launcherIn(r.home, "teamchat", "team-a"),
+		"gio launch " + launcherIn(r.home, v1Family, "team-b"),
+	}
+	if strings.Join(r.launches(), ",") != strings.Join(want, ",") {
+		t.Errorf("launches %q, want %q", r.launches(), want)
+	}
+	if exists(r.record()) {
+		t.Error("the record is still there")
+	}
+}
+
+// L24 With no record reopen does nothing and passes; a failed launch fails by team and keeps
+// only that team in the record; with no desktop session it is refused and the record kept.
+func TestL24ReopenWithoutRecordAndOnFailure(t *testing.T) {
+	r := newRestartWorld(t)
+	if res := r.verb("reopen"); res.code != term.ExitOK || res.out != "" || len(r.launches()) != 0 {
+		t.Fatalf("no record: %+v", res)
+	}
+	r.teamProcess("4100", "team-a", "teamchat")
+	r.teamProcess("4200", "team-b", "teamchat")
+	if res := r.verb("close"); res.code != term.ExitOK {
+		t.Fatalf("close: %+v", res)
+	}
+	r.env = map[string]string{}
+	if res := r.verb("reopen"); res.code != term.ExitConfig || len(r.launches()) != 0 || !exists(r.record()) {
+		t.Fatalf("no desktop: %+v", res)
+	}
+	r.env = map[string]string{"DISPLAY": ":0", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/x"}
+	r.run.On([]string{"gio", "launch", launcherIn(r.home, "teamchat", "team-a")}, execx.Result{ExitCode: 1, Stderr: []byte("no")})
+	res := r.verb("reopen")
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "team-a") || res.out != "REOPENED\tteam-b\n" {
+		t.Fatalf("%+v", res)
+	}
+	if rec := r.read(r.record()); !strings.Contains(rec, "team-a\t") || strings.Contains(rec, "team-b") {
+		t.Errorf("record after a failed reopen %q", rec)
+	}
+}
+
+// L21 A record left by a run whose reopen did not finish is kept and added to, never lost.
+func TestL21CloseAddsToARecordLeftBehind(t *testing.T) {
+	r := newRestartWorld(t)
+	left := "team-old\t" + launcherIn(r.home, "teamchat", "team-old") + "\n"
+	r.write(r.record(), left)
+	r.teamProcess("4100", "team-a", "teamchat")
+	if res := r.verb("close"); res.code != term.ExitOK {
+		t.Fatalf("%+v", res)
+	}
+	if rec := r.read(r.record()); !strings.Contains(rec, left) || !strings.Contains(rec, "team-a\t") {
+		t.Errorf("record %q", rec)
+	}
+}
+
+// L25 close and reopen are the v2 command's only; on the v1 path they are a usage error, and
+// the record must be named by an absolute path.
+func TestL25CloseAndReopenAreV2VerbsWithAnAbsoluteRecord(t *testing.T) {
+	w := newWorld(t)
+	if r := w.run([]string{"close", "--record", "/x"}, ""); r.code != term.ExitUsage {
+		t.Errorf("v1 close: %+v", r)
+	}
+	var out, errOut bytes.Buffer
+	app := w.app([]string{"reopen", "--record", "relative"}, "", &out, &errOut)
+	app.V2 = &V2Env{}
+	app.Restart = &RestartEnv{}
+	if code := app.Run(); code != term.ExitUsage {
+		t.Errorf("a relative record: exit %d %q", code, errOut.String())
+	}
+	if _, err := os.Stat(w.root()); err == nil {
+		t.Error("a refused run wrote the instance tree")
+	}
+}

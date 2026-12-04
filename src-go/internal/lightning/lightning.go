@@ -13,7 +13,8 @@
 // Expectations (each has a test whose name starts with its number):
 //
 //	L1 The arguments are exactly check, apply, watch, or copy-look with --from <team> and --to
-//	   <team> each once, in either order; anything else is a usage error (64).
+//	   <team> each once, in either order (and on the v2 path unit, close and reopen); anything
+//	   else is a usage error (64).
 //	L2 Run as root, it refuses (78) before reading anything.
 //	L3 Stdin is a JSON array of objects, a repeated key refused, each entry checked as
 //	   helpers/agent_bus/element.py checks it: the keys team, base_url, server_name, ca_file,
@@ -91,6 +92,23 @@
 //	   (watch.Tripwire.Text) and rewritten when it differs; every other team instance under the
 //	   teams folder, declared or not, has it removed. A link or anything else there is refused,
 //	   never followed or removed. The watch reads it (watch W14).
+//	L21 close --record <file> (v2 only, restart.go; issue #543) finds every Lightning process of
+//	   this user, adds each one's team and launcher to the record (a record left by an earlier
+//	   run is kept), says on stderr that a draft in an encrypted room is lost, sends each one
+//	   SIGTERM once through a pidfd, and prints "CLOSED<TAB><team>" per team once all have quit.
+//	   With none running it does nothing, and passes.
+//	L22 An instance still running CloseBound after its SIGTERM fails the run (1) by team and pid;
+//	   it is never signalled again or killed, and stays in the record.
+//	L23 Before anything is signalled or recorded, the run is refused (78) for a Lightning whose
+//	   XDG_CONFIG_HOME is not <teams>/<team>/config, a team with neither a v2 nor a v1 launcher
+//	   (a regular file), or no desktop session (WAYLAND_DISPLAY or DISPLAY, and
+//	   DBUS_SESSION_BUS_ADDRESS): what it closes it must be able to open again.
+//	L24 reopen --record <file> runs `gio launch <launcher>` for each recorded team, prints
+//	   "REOPENED<TAB><team>" for each, and removes the record; with no record it does nothing. A
+//	   launch that fails is a failure (1) naming the team, the record keeping only the teams that
+//	   failed; with no desktop session it is refused (78) and the record kept.
+//	L25 close and reopen are a usage error (64) on the v1 path and without an absolute, clean
+//	   record path.
 package lightning
 
 import (
@@ -199,6 +217,9 @@ type App struct {
 	// V2 is the v2 path (v2.go): the command is teamchat-lightning, a team's url is its approved
 	// record's and the user check is v2's recorded consent. Nil is the v1 path.
 	V2 *V2Env
+	// Restart is what the v2 close and reopen verbs run on (L21-L25); without it they are a
+	// usage error.
+	Restart *RestartEnv
 }
 
 // WatchEnv is the watch verb's world.
@@ -245,8 +266,8 @@ func (a App) run() term.ExitCode {
 	if len(a.Args) > 0 {
 		verb = a.Args[0]
 	}
-	if a.V2 != nil && verb == verbUnit {
-		return a.unit()
+	if code, ok := a.v2Verb(verb); ok {
+		return code
 	}
 	from, to, lookArgs := copyLookArgs(a.Args[min(1, len(a.Args)):])
 	plain := len(a.Args) == 1 && slices.Contains(plainVerbs, verb)
