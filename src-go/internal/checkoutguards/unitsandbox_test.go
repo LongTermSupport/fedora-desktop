@@ -1,4 +1,4 @@
-package unitsandbox
+package checkoutguards
 
 import (
 	"os"
@@ -7,11 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/unitsandbox"
 )
-
-// repo is the repository root, from this package's directory.
-const repo = "../../.."
 
 // tmpfsKey is the directive whose presence makes a file one this rule reads.
 const tmpfsKey = "TemporaryFileSystem="
@@ -34,18 +31,18 @@ var goRenderers = []string{"internal/teamchat/host/sandbox.go", "internal/teamch
 
 // kindInRepo is what a bind's source is: the file or directory files/ ships at that path, or a
 // known directory.
-func kindInRepo(src string) SourceKind {
+func kindInRepo(src string) unitsandbox.SourceKind {
 	if _, ok := knownDirectories[src]; ok {
-		return Directory
+		return unitsandbox.Directory
 	}
-	info, err := os.Stat(filepath.Join(repo, "files", filepath.FromSlash(src)))
+	info, err := os.Stat(filepath.Join(repoRoot, "files", filepath.FromSlash(src)))
 	switch {
 	case err != nil:
-		return Unknown
+		return unitsandbox.Unknown
 	case info.IsDir():
-		return Directory
+		return unitsandbox.Directory
 	default:
-		return File
+		return unitsandbox.File
 	}
 }
 
@@ -64,27 +61,6 @@ func openRoot(t *testing.T, dir string) *os.Root {
 	return root
 }
 
-// trackedFiles is every file git tracks in the repository, slash-separated from its root: the
-// sweeps judge what the repository publishes, never what a run left on disk (an ignored cache
-// another uid wrote is unreadable here and ships nowhere). The checkout may belong to another uid
-// than the test's, which git refuses unless told the directory is safe.
-func trackedFiles(t *testing.T) []string {
-	t.Helper()
-	abs, err := filepath.Abs(repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := (execx.OS{}).Run(t.Context(), execx.Cmd{Name: "git", Args: []string{"-c", "safe.directory=" + abs, "-C", abs, "ls-files", "-z"}})
-	if err != nil {
-		t.Fatalf("git ls-files in %s: %v", abs, err)
-	}
-	out := strings.Split(strings.TrimSuffix(string(res.Stdout), "\x00"), "\x00")
-	if len(out) == 0 || out[0] == "" {
-		t.Fatalf("git tracks no file in %s", abs)
-	}
-	return out
-}
-
 // regularFile is whether rel is a regular file in root; a tracked symlink is not read through.
 func regularFile(t *testing.T, root *os.Root, rel string) bool {
 	t.Helper()
@@ -96,11 +72,12 @@ func regularFile(t *testing.T, root *os.Root, rel string) bool {
 }
 
 // The sweep: every unit text the repository ships outside src-go (files/, playbooks/, tasks/ and
-// the rest), wherever it sets a TemporaryFileSystem=.
+// the rest), wherever it sets a TemporaryFileSystem=. What git tracks is judged, never what a run
+// left on disk (an ignored cache another uid wrote is unreadable here and ships nowhere).
 func TestNoShippedUnitBindsAFileInsideATmpfs(t *testing.T) {
-	root := openRoot(t, repo)
+	root := openRoot(t, repoRoot)
 	judged := 0
-	for _, rel := range trackedFiles(t) {
+	for _, rel := range trackedFiles(t, repoRoot) {
 		inTree := func(tree string) bool { return strings.HasPrefix(rel, tree+"/") }
 		if slices.ContainsFunc(notUnits, inTree) || strings.HasSuffix(rel, ".md") || !regularFile(t, root, rel) {
 			continue
@@ -113,7 +90,7 @@ func TestNoShippedUnitBindsAFileInsideATmpfs(t *testing.T) {
 			continue
 		}
 		judged++
-		for _, f := range Check(string(data), kindInRepo) {
+		for _, f := range unitsandbox.Check(string(data), kindInRepo) {
 			t.Errorf("%s: %s", rel, f)
 		}
 	}
@@ -128,9 +105,9 @@ const pidsKey = "PrivatePIDs="
 // The sweep for pidns-idmapped-state: every unit text the repository ships outside src-go that
 // sets PrivatePIDs=.
 func TestNoShippedUnitSetsPrivatePIDsWithAnIdmappedState(t *testing.T) {
-	root := openRoot(t, repo)
+	root := openRoot(t, repoRoot)
 	judged := 0
-	for _, rel := range trackedFiles(t) {
+	for _, rel := range trackedFiles(t, repoRoot) {
 		inTree := func(tree string) bool { return strings.HasPrefix(rel, tree+"/") }
 		if slices.ContainsFunc(notUnits, inTree) || strings.HasSuffix(rel, ".md") || !regularFile(t, root, rel) {
 			continue
@@ -143,7 +120,7 @@ func TestNoShippedUnitSetsPrivatePIDsWithAnIdmappedState(t *testing.T) {
 			continue
 		}
 		judged++
-		for _, f := range CheckPIDNamespace(string(data)) {
+		for _, f := range unitsandbox.CheckPIDNamespace(string(data)) {
 			t.Errorf("%s: %s", rel, f)
 		}
 	}
@@ -155,8 +132,8 @@ func TestNoShippedUnitSetsPrivatePIDsWithAnIdmappedState(t *testing.T) {
 // Every Go file that writes TemporaryFileSystem= or PrivatePIDs= is one whose rendered units a
 // test judges.
 func TestEveryGoRendererIsJudged(t *testing.T) {
-	root := openRoot(t, repo)
-	for _, path := range trackedFiles(t) {
+	root := openRoot(t, repoRoot)
+	for _, path := range trackedFiles(t, repoRoot) {
 		rel, ok := strings.CutPrefix(path, "src-go/")
 		if !ok || !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/unitsandbox/") ||
 			strings.HasPrefix(rel, "vendor/") || strings.Contains(rel, "/testdata/") || !regularFile(t, root, path) {

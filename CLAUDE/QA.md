@@ -3620,7 +3620,7 @@ the token the exemptions see.
 nobody can say is a directory there. The rule is `internal/unitsandbox` (`unitsandbox.Check`,
 over unit text: a unit file, a drop-in, a YAML block, and a transient unit's properties written
 as string literals in code or as `systemd-run --property=` arguments), run by the Go gate's
-tests: `TestNoShippedUnitBindsAFileInsideATmpfs` sweeps every file but Markdown outside
+tests: `TestNoShippedUnitBindsAFileInsideATmpfs` (in `internal/checkoutguards`) sweeps every file but Markdown outside
 `src-go/` and the trees git does not publish (`untracked/`, `.claude/`, `node_modules/`) that
 sets `TemporaryFileSystem=`, plan folders included, since a plan's probe starts transient units
 (a source is a file or a directory as `files/` ships it, or a directory listed with its maker
@@ -3629,7 +3629,7 @@ units and a team's transient sandbox are judged on their rendered text by `unitf
 `TestNoUnitBindsAFileInsideATmpfs`; and `TestEveryGoRendererIsJudged` refuses a Go file that
 writes `TemporaryFileSystem=` with no such test. A change to a shipped unit runs the Go gate
 (`scripts/qa-routing.tsv`). Run it alone with
-`go -C src-go test ./internal/unitsandbox ./internal/teamchat/unitfiles -run 'Tmpfs|GoRenderer'`.
+`go -C src-go test ./internal/checkoutguards ./internal/teamchat/unitfiles -run 'Tmpfs|GoRenderer'`.
 
 **Why it exists.** systemd must create the bind's mount point inside the tmpfs it has made, and
 on systemd 259 it cannot create a file there when the tmpfs is read only: the first real run of
@@ -3655,7 +3655,7 @@ same gate: `TestNoShippedUnitSetsPrivatePIDsWithAnIdmappedState` sweeps every sh
 sets `PrivatePIDs=`, `unitfiles`' `TestNoUnitSetsPrivatePIDsWithAnIdmappedState` judges
 teamchat's rendered units and a team's transient sandbox, and `TestEveryGoRendererIsJudged`
 refuses a Go file that writes `PrivatePIDs=` with no such test. Run it alone with
-`go -C src-go test ./internal/unitsandbox ./internal/teamchat/unitfiles -run 'PrivatePIDs|GoRenderer'`.
+`go -C src-go test ./internal/checkoutguards ./internal/teamchat/unitfiles -run 'PrivatePIDs|GoRenderer'`.
 
 **Why it exists.** Since systemd 257 a dynamic user's state directory is an idmapped mount. With
 `PrivatePIDs=`, systemd forks into the new PID namespace first and then writes the idmap's
