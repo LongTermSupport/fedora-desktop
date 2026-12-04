@@ -50,27 +50,6 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
-# LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
-# first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
-# MemAvailable is below the build's limit (32G by default) plus 4G. A rebuild of a new commit
-# takes a long while. With Lightning closed it then installs the build as
-# org.lightning_matrix.Lightning//lts-local in YOUR user flatpak installation, after copying
-# ~/.var/app/org.lightning_matrix.Lightning (without cache/) to ~/lightning-data-backups/; then
-# it tags the commit installed/<YYYYMMDD>-<n> in lightning-lts (signed with your git signing key,
-# and pushed) and keeps the last 3 installed builds for rollback.bash. With Lightning open it
-# builds and checks the new build starts (20 s, on a throwaway profile) while your windows stay
-# open; a build that does not start stops the run with nothing closed. Only then does it close
-# each team's Lightning (one orderly quit, up to 30 s; a typed, unsent message in an encrypted
-# room is lost), copy the data, install, and open the same teams again from their launchers, on
-# whichever workspace GNOME gives them; it waits up to 90 s for each to run again on the new
-# build and fails naming any that does not. Run it from the desktop session. If it cannot close one
-# (it does not quit, it was not started from a team launcher, no desktop session) the entry
-# FAILS, NOT INSTALLED, naming the step: quit every Lightning window, then run
-# ./CLAUDE/Plan/meta-deploy.bash again; it never passes while the fork is uninstalled. Report its
-# "==> LIGHTNING" line and any [FAIL] line.
-00276-lightning-local-build
-
 # Plan 00282 Task 1.1, the host acceptance (no prompt on a host already set up: the prompt colour
 # question asks only where none is configured): the whole main playbook, every default play in
 # its order, the dnf upgrade included. What is new: it runs the v2 play-teamchat.yml where it ran
@@ -127,7 +106,11 @@ playbooks/playbook-main.yml
 # ran. No prompt beyond sudo's priming; nothing in host_vars to edit. Expected afterwards:
 # claude-yolo --version prints 3.124.673, `teamchat help run` names --resume-recorded, the
 # reports room gets no new receipt lines, and where the v1 element play ran,
-# `systemctl --user is-active agent-bus-lightning-watch` says active. Report its summary and any
+# `systemctl --user is-active agent-bus-lightning-watch` says active.
+# Issue 555: play-toolbox-install.yml runs again (in the main playbook entry above, or here if
+# that one has already left the list). On a host where JetBrains Toolbox is set up (its desktop
+# entry exists) it no longer starts Toolbox: expect "Launch JetBrains Toolbox to write its
+# desktop entry" skipped, and nothing opening on the desktop. Report its summary and any
 # FAILED task.
 #
 # Plan 00270 Task 1.2 (ccy 3.124.671): play-claude-yolo.yml now writes the checkout to

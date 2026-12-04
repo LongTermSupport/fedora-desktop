@@ -120,6 +120,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                                                                          |
 | `project_repo_boundary`            | an import that crosses a planned repository boundary (Plan 00270): against the order kit ← teamchat ← ccy ← stays, or from a package bound for a new repository into the v1 bus, so the group cannot be extracted on its own                                                                                              | `stdinread`, `leakcheck` and `ui` (kit) importing `teamchat/clock`, and 42 more edges (Plan 00270 Task 1.1)                                                                                                                                                                  |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                                                                                  |
+| `project_writer_seam_in_place`     | a function handed on as a value (a seam) that writes the file it is given in place (truncate, then write), so a concurrent reader or second writer of that file meets a part of it                                                                                                                                        | `qa-private-names`: its `Env.WriteFile` was `os.WriteFile`, and the term list in the shared git directory, rewritten by every work tree's pre-commit, was torn and refused every commit (fedora-desktop#554)                                                                 |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -5181,6 +5182,51 @@ comment why its cap is not a loss.
   send was put again), `TestLatestOwnFindsTheNoticePastAThousandEvents` (`ErrPageCap`),
   `TestReadReceiptsReadsOnPastOneTicksPages` (refused past 1,000 events), and
   `TestRecoveryRefusesAtItsPageCap` for the loud cap; `matrix`'s `TestReadPages*` hold the loop.
+
+### project_writer_seam_in_place
+
+**What it is about.** A function handed on as a file writer (wired into an `Env` field, passed
+as an argument, assigned) is a seam: the code that calls it chooses the path, and cannot know
+whether another process reads or writes that file at the same time. A writer that truncates and
+then writes leaves the file empty, then partial, for a while; two such writers at once leave the
+shorter content followed by the tail of the longer, starting mid-line.
+
+**Why it exists.** fedora-desktop#554: `qa-private-names` wired its `Env.WriteFile` to
+`os.WriteFile`, and the learned term list in the git common directory, which every work tree's
+pre-commit reads and rewrites, was torn by agents committing in parallel. `Parse` refused the
+torn line, every commit in every work tree was refused, and no command could rebuild the list.
+
+**What it flags**, in non-test files: a function used as a value (not in call position) that
+writes a parameter's path in place: `os.WriteFile`, `os.Create`, `os.Root`'s `WriteFile` and
+`Create`, or `os.OpenFile`, `os.Root.OpenFile`, `unix.Open`, `unix.Openat`, `syscall.Open` with
+`O_TRUNC` in their flags (a constant, or a local the body assigns one), at a path that is the
+parameter (a `filepath.Clean` around it taken off); or a call of a function that does so with
+the parameter (a fact, so a helper of any package counts). A function literal not called where
+it stands is judged the same way.
+
+**Not caught:** an in-place writer called by name at a shared path (the caller knows the path,
+and the rule cannot know who else reads it); a writer behind an interface method; flags the
+function does not spell (a parameter). **Scope, examined.** Wider rule considered: every write in
+place to a file another process reads. Not built: which files are read concurrently is not in the
+code; the seam is where that knowledge is lost.
+
+**How to fix:** hand on a writer that writes a sibling made by `os.CreateTemp` in the target's
+directory and renames it over the target (`cmdmain.ReplaceFile` in the QA module, `fsx` in the
+main one), or one that creates exclusively where the file must not exist yet.
+
+- Red, fixture: `testdata/writerseam/src/fix`: `internal/badseam` (the defect wired into a
+  struct field; `os.Create`, `OpenFile` with `O_TRUNC`, an `os.Root`'s `WriteFile` as a method
+  value, a helper of the package and of another package, two function literals: 7 findings),
+  `internal/goodseam` (a sibling renamed over the target, an exclusive create, an append, an
+  in-place writer only called, a literal called at once, a test: clean), and the facts of
+  `seamio`, `badseam` and `goodseam`.
+- Red, real tree (the driver as `go vet -vettool` over both modules): 8 findings, all in the QA
+  module: `cmd/qa-private-names` (`writePrivate`, the defect) and the seven commands that wire
+  `cmdmain.WriteReport` or `WriteReportPrivate` (`qa-ansible`, `qa-ansible-syntax`, `qa-bash`,
+  `qa-docs`, `qa-js`, `qa-patterns`, `qa-python`). None in the main module.
+- Green: both report writers replace the file through `cmdmain.ReplaceFile`
+  (`TestTheReportIsReplacedWhole` was red first), and qa-private-names writes every list through
+  `Env.ReplaceFile`, its in-place `WriteFile` removed: 0 findings.
 
 ### project_repo_boundary
 

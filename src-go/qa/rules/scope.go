@@ -96,6 +96,7 @@ var ruleScopes = map[string]ruleScope{
 	"project_seat_hold_unrecorded":     scopeTeamchat,
 	"project_record_file_by_name":      scopeCcy,
 	"project_walk_entry_type":          scopeGeneric,
+	"project_writer_seam_in_place":     scopeGeneric,
 	"project_foreign_strict_parse":     scopeTeamchat,
 	"project_selector_parse":           scopeCcy,
 	"project_refusal_reason_text":      scopeTeamchat,

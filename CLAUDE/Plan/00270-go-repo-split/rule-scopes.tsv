@@ -61,6 +61,7 @@ project_defer_assign_lost	DeferAssignLost	generic	Judges any deferred closure as
 project_seat_hold_unrecorded	SeatHoldUnrecorded	teamchat	Names internal/teamchat/seat.
 project_record_file_by_name	RecordFileByName	ccy	Judges uses of internal/registry's Store.Remove outside internal/registry.
 project_walk_entry_type	WalkEntryType	generic	Judges any directory-listing loop (os, io/fs, path/filepath); names no module package.
+project_writer_seam_in_place	WriterSeamInPlace	generic	Judges any function handed on as a value that truncates and writes its path parameter (os, os.Root, unix, syscall); names no module package. Added on F44 (issue 554) after the scope sort.
 project_foreign_strict_parse	ForeignStrictParse	teamchat	Judges input handed to internal/teamchat/proto's Parse; every caller is under internal/teamchat.
 project_selector_parse	SelectorParse	ccy	Judges internal/registry and its importers outside registry's selectorOf.
 project_refusal_reason_text	RefusalReasonText	teamchat	Names internal/teamchat/proto and internal/teamchat/member/exits.
