@@ -110,7 +110,7 @@ playbooks/playbook-main.yml
 # prints 3.124.663, `teamchat help run` names --resume-recorded, and the reports room gets no
 # new receipt lines. Report its summary.
 #
-# Plan 00270 Task 1.2 (ccy 3.124.670): play-claude-yolo.yml now writes the checkout to
+# Plan 00270 Task 1.2 (ccy 3.124.671): play-claude-yolo.yml now writes the checkout to
 # /var/local/claude-yolo/checkout (root-owned, 0644) before it builds ccy-teams and
 # cc-project-dir, which read it instead of a build flag; and it writes the set-going unit's compact
 # floor only when host_vars sets ccy_restore_compact_floor_tokens. Expected afterwards: that file

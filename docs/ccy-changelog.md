@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.671 — container 2.84.671
+
+- The image's Go source moves, with no behaviour change: `internal/teams/seatadd` exports its serve argv builder as `ServeArgv` (Plan 00270 Task 1.2). The image is rebuilt.
+
 ## 3.124.670 — container 2.84.670
 
 - The image's Go source moves, with no behaviour change: two comments in `internal/teamchat/seatchoice` no longer name the earlier bus (Plan 00270 Task 1.2). The image is rebuilt.
