@@ -49,12 +49,6 @@
       {{ provisioning_profile == 'server'
          and (ccy_restore_sessions | default(false) | bool)
          and (github_accounts | default({}) | length > 0) }}
-    # The compact floor: ccy-teams wind-down types /compact into a team session whose context
-    # is at least this many tokens (Plan 00203). 150k is the supervisor's red line on a
-    # 200k-window model. Written into ccy-sessions-set-going.service's environment, where
-    # wind-down reads it; set-going itself never compacts (fedora-desktop#290). Set
-    # ccy_restore_compact_floor_tokens in host_vars to change it.
-    ccy_restore_compact_floor: "{{ ccy_restore_compact_floor_tokens | default(150000) | int }}"
     # agents.slice, the user slice every ccy and ccc container runs in, caps all of them
     # together, and its MemoryMax is also each container's default cap (the launcher reads it,
     # lib/container-limits.bash). helpers/agents_slice/core.py works out its MemoryMax and
@@ -174,6 +168,18 @@
           Podman should work without a daemon. Check: podman info
           {% endif %}
       when: container_service_check.rc != 0
+
+    # The default floor is ccy's (internal/compactfloor); host_vars gives an override only.
+    - name: Assert The Restore Compact Floor Override Is A Positive Number Of Tokens
+      ansible.builtin.assert:
+        that:
+          - ccy_restore_compact_floor_tokens is not defined or ccy_restore_compact_floor_tokens | int > 0
+        fail_msg: >-
+          ccy_restore_compact_floor_tokens is '{{ ccy_restore_compact_floor_tokens | default('') }}',
+          which is not a whole number of tokens above zero. It is the context size at or above
+          which ccy-teams wind-down compacts a team session (docs/agent-bus.md). Fix or remove
+          it in host_vars.
+        quiet: true
 
     # Before anything changes: a server restoring sessions unattended unlocks their SSH key
     # with this passphrase.
@@ -765,17 +771,6 @@
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: "0644"
-
-    - name: Assert The Restore Compact Floor Is A Positive Number Of Tokens
-      ansible.builtin.assert:
-        that:
-          - ccy_restore_compact_floor | int > 0
-        fail_msg: >-
-          ccy_restore_compact_floor_tokens is '{{ ccy_restore_compact_floor_tokens | default('') }}',
-          which is not a whole number of tokens above zero. It is the context size at or above
-          which ccy-teams wind-down compacts a team session (docs/agent-bus.md). Fix or remove
-          it in host_vars.
-        quiet: true
 
     # Wanted by the restore unit, so it is deployed wherever that is, and runs only where the
     # restore does. It carries the floor, which is why it is a template.

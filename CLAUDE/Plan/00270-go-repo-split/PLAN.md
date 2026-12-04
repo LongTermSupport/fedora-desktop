@@ -138,6 +138,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   `matrixclients` already embeds its list (`clients.json`), so ccy owns the data; the tests that
   scan this repository's plays, settings and launcher against it are `internal/matrixclientguards`
   (this repository's, test only), and `matrixclients` itself reads no checkout path.
+  `compactfloor` owns the default (`DefaultTokens`); the play writes
+  `ccy_restore_compact_floor_tokens` into the set-going unit only when host_vars gives it, and a
+  unit with none means the default.
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.
