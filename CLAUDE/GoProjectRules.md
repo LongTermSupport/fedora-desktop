@@ -108,7 +108,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_teamchat_root_read`       | a teamchat machine record (paths' status-root names) handed to a call in ccy-teams with no `TeamchatRoot` in front, so a test world reads the machine's own teams                                                                                                                                                         | `teams` wiring: the session-name role lookup and four more read the status record through `system.StatusRecord`, past `teamtest`'s root (Plan 00265 batch 26 review)                                                                                                         |
 | `project_checkout_config_pin`      | a constant naming a checkout file the host launcher applies (`.claude/ccy/mounts`, `.claude/ccy/.last-launch.conf`, a compose file or override) outside `internal/checkoutpin`, so a container session's write to its checkout reaches the host unapproved                                                                | `sessions` restore's own compose file list (Plan 00266 Task A.1; its bash half is the semgrep rule `ccy-host-applies-checkout-config`)                                                                                                                                       |
 | `project_record_launcher_exec`     | a read of a session record's `Launcher` field (its `launcher=` path) outside `internal/registry`, other than in a comparison, so a planted record line is a program the next boot or a team restart runs                                                                                                                  | `sessions` restore's start of a recorded session and `teams/restart`'s start of a stopped one (Plan 00266 Task A.4)                                                                                                                                                          |
-| `project_pin_record_unconfirmed`   | a `checkoutpin.Store.Record` with no `Confirm` or `YesNo` asked before it in the same function, so a container's write to its checkout is recorded as a person's approval                                                                                                                                                 | the attended compose check's record of whatever the files held (Plan 00266 security review, finding 3)                                                                                                                                                                       |
+| `project_pin_record_unconfirmed`   | a `checkoutpin.Store.Record` with no `Confirm` or `YesNo` call written before it in the same function (source order only: whether the call runs, at which pin level, is not judged), so a container's write to its checkout is recorded as a person's approval                                                            | the attended compose check's record of whatever the files held (Plan 00266 security review, finding 3)                                                                                                                                                                       |
 | `project_checkout_path_seam`       | a call that opens, reads, writes, makes, removes or walks a path under a checkout's `.claude/ccy` by its name (`os.ReadFile`/`WriteFile`/`Open`/`MkdirAll`/`ReadDir`/..., `filepath.Walk`, `fsx.WriteAtomic`) outside an `os.Root` of the checkout and `internal/checkoutpin`, so it follows a link a container put there | the launcher's `.gitignore` write through a planted link, and ccy-teams' twin of it (Plan 00266 security review, findings 6 and 10; its bash half is the semgrep rule `ccy-host-checkout-path-by-name`)                                                                      |
 | `project_root_read_blocks`         | an open through an `os.Root` that waits for a FIFO's other end (`ReadFile`, `Open` but `Open(".")`, `OpenFile` read-only or write-only without `O_NONBLOCK`), so a FIFO a container puts at a checkout name between the type check and the read hangs the host for ever                                                   | `checkoutpin`'s `readPinned` (`Lstat` then `ReadFile`), which an unattended restore runs (Plan 00266 security review 2, N1)                                                                                                                                                  |
 | `project_git_unhardened`           | an `execx.Cmd` literal whose `Name` is `git` built anywhere but `gitx`'s `command`, so a git the host runs in a checkout a container mounts reads that checkout's own `.git/config` unhardened (its fsmonitor, hooks, ssh command)                                                                                        | `gitx`'s own `run` and `ProjectHere`, the prompt fetch and the checkout gate's fetch (Plan 00266 Phase A; its bash half is the semgrep rule `ccy-host-git-unhardened`)                                                                                                       |
@@ -4643,8 +4643,15 @@ review, finding 3, class "an approval does not cover what is actually run or mou
 
 **What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, not test
 files), every call of `checkoutpin.Store.Record` in a function body with no call of a method or
-function field named `Confirm` or `YesNo` before it (a closure is judged as its own body).
+function field named `Confirm` or `YesNo` written before it (a closure is judged as its own body).
 `checkoutpin.WriteLastLaunch` is exempt: it records the digest of the bytes it has just written.
+
+**What it does not check.** It reads source order only, not whether the question runs on the path
+that records, nor its answer. The approve verb (`Command.Approve`) passes because its `Confirm` is
+written before its `Record`, though it runs only at pin level max (issue #524): at relaxed and
+balanced the verb records with nobody asked, by design, since running it is the approval there. So
+the rule cannot express "record only after the approval the pin level accepts"; the level is known
+only at run time, and the levels' own tests (`command_level_test.go`) hold that instead.
 
 **Red.** `go vet -vettool=<driver> -project_pin_record_unconfirmed ./internal/... ./cmd/...` on the
 tree before the fix flagged exactly `internal/checkoutpin/command.go:161` (`Compose`, the attended
@@ -4654,8 +4661,9 @@ a record in another package, and the clean forms (the approve verb, a `YesNo` fi
 `WriteLastLaunch`, a test file). Green: `Compose` shows every file and asks `Confirm` (default no)
 before it records.
 
-**Not caught.** A question whose answer is not consulted, a question asked in another function
-before this one is called, and a digest written to the store by other means.
+**Not caught.** A question that does not run on the path that records, a question whose answer is
+not consulted, a question asked in another function before this one is called, and a digest
+written to the store by other means.
 
 **How to fix.** Show the content (`Shown`, `showFiles`), ask with `Confirm` or `YesNo` defaulting
 to no, and record only on a yes.
