@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -70,7 +71,7 @@ func TestQuestionIndexIsIdempotentByEventID(t *testing.T) {
 	steps := []Verdict{
 		r.judged(q1, coordID, 9000, questionPost(1, goodQuestion, "")),
 		r.judged(qid('h'), aliceID, 8000, humanPost("MIT", threadRel(q1))),
-		r.judged(qid('t'), coordID, 7000, threadPost(1, q1, q1, false)),
+		r.judged(qid('t'), coordID, 7000, threadPost(1, q1, qid('h'), false)),
 		r.judged(qid('i'), aliceID, 6000, humanPost("and", threadRel(q1))),
 	}
 	for _, v := range steps {
@@ -285,8 +286,34 @@ func TestQuestionIndexUnansweredIDs(t *testing.T) {
 		t.Errorf("counts = %d unanswered, %d attached", q.UnansweredCount(), q.Attached)
 	}
 	ix.Feed(threadVerdict(eid(200), coordID, eid(1), 1, false))
-	if q = mustQ(t, ix, 1); len(q.Unanswered) != 0 || q.UnansweredMore != 0 || q.Attached != 20 || q.Latest != eid(200) {
-		t.Errorf("after the agent's thread post: %+v", q)
+	if q = mustQ(t, ix, 1); q.UnansweredCount() != 20 || q.Attached != 20 || q.Latest != eid(200) {
+		t.Errorf("a thread post replying to the question answered a human post: %+v", q)
+	}
+	steps := []struct {
+		reply string
+		want  []string
+		more  int64
+	}{
+		{eid(117), []string{eid(118), eid(119)}, 0},                      // one the more count held
+		{"", append([]string{eid(118), eid(119)}, eids(300, 14)...), 11}, // 25 more posts attached
+		{eid(305), eids(306, 16), 3},                                     // a listed one, with more
+		{eid(118), eids(306, 16), 3},                                     // one answered already
+		{eid(200), eids(306, 16), 3},                                     // an agent post
+		{eid(324), []string{}, 0},                                        // the newest
+	}
+	for i, s := range steps {
+		if s.reply == "" {
+			for j := range 25 {
+				ix.Attach(humanEvent(eid(300+j), aliceID, 1), Human{Body: "Q1 more"})
+			}
+		} else {
+			ev := Event{ID: eid(210 + i), Type: MessageType, Sender: coordID, OriginTs: 1}
+			c := Content{Key: KeyThread, Thread: Thread{N: 1}, Relation: InThread(eid(1), s.reply, false)}
+			ix.Feed(Verdict{Outcome: Index, Event: ev, Content: c})
+		}
+		if q = mustQ(t, ix, 1); !slices.Equal(q.Unanswered, s.want) || q.UnansweredMore != s.more {
+			t.Errorf("step %d (a reply to %s): unanswered %v more %d, want %v more %d", i, s.reply, q.Unanswered, q.UnansweredMore, s.want, s.more)
+		}
 	}
 	ix.Attach(humanEvent(eid(201), aliceID, 1), Human{Body: "Q1 again"})
 	if q = mustQ(t, ix, 1); len(q.Unanswered) != 1 || q.Unanswered[0] != eid(201) {

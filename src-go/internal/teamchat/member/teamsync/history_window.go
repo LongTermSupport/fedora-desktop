@@ -3,6 +3,7 @@ package teamsync
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -92,30 +93,30 @@ func pageEnd(items []item, limit int) int {
 // more.
 func (t *Team) windowRead(ctx context.Context, c *matrix.Client, roomID string, q team.HistoryQuery, types []string) ([]json.RawMessage, error) {
 	var in []json.RawMessage
-	from := ""
-	for range t.windowPages {
-		page, err := c.Messages(ctx, roomID, matrix.MessagesRequest{From: from, Dir: matrix.Backward, Limit: t.pages.size, Types: types})
-		if err != nil {
-			return nil, err
-		}
+	req := matrix.MessagesRequest{Dir: matrix.Backward, Limit: t.pages.size, Types: types}
+	_, err := matrix.ReadPages(ctx, c, roomID, req, t.windowPages, func(page matrix.MessagesPage) (bool, error) {
 		for _, raw := range page.Chunk {
 			ev, err := eventOf(raw)
 			if err != nil {
-				return nil, err
+				return false, err
 			}
 			if ev.TS < q.SinceMS {
-				return oldestFirst(in), nil
+				return true, nil
 			}
 			if ev.TS <= q.UntilMS {
 				in = append(in, raw)
 			}
 		}
-		if page.End == "" {
-			return oldestFirst(in), nil
-		}
-		from = page.End
+		return false, nil
+	})
+	var capped *matrix.PageCapError
+	if errors.As(err, &capped) {
+		return nil, exits.New(exits.CodeUsage, &t.cfg.Team, msgWindowFar, exits.Count(int64(t.windowPages)*int64(t.pages.size)), exits.Team(t.cfg.Team))
 	}
-	return nil, exits.New(exits.CodeUsage, &t.cfg.Team, msgWindowFar, exits.Count(int64(t.windowPages)*int64(t.pages.size)), exits.Team(t.cfg.Team))
+	if err != nil {
+		return nil, err
+	}
+	return oldestFirst(in), nil
 }
 
 // itemsOf is each event as q reads it: a shape, or a history record of an event that reads as

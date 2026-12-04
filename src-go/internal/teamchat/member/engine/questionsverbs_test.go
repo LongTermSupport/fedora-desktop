@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
@@ -147,13 +149,14 @@ func (w *world) q(op string, args any, stdin *string) answer {
 }
 
 // ask-human (2.1): posted to questions as m.text mentioning the humans, with why and the --for
-// seats; the records are sent, then the question with its why, for and waiting time.
+// seats; the records are the question's sent, its thread opener's sent, then the question with
+// its why, for and waiting time.
 func TestAskHumanPostsANotifyingQuestion(t *testing.T) {
 	w := newWorld(t, state.DeliverySocket)
 	ops := tid(t, "ops")
 	f := w.coordinating(ops)
 	a := w.q(wire.OpAskHuman, wire.AskArgs{For: []string{"repo.3"}}, new(askBody))
-	if a.d.Error != nil || a.out.kinds() != "sent,question" {
+	if a.d.Error != nil || a.out.kinds() != "sent,sent,question" {
 		t.Fatalf("ask-human = %+v %v, records %s", a.d, a.d.Error, a.out.kinds())
 	}
 	c := sentContent(t, f, 0)
@@ -163,6 +166,164 @@ func TestAskHumanPostsANotifyingQuestion(t *testing.T) {
 	q := recordsOf[records.Question](a)[0]
 	if q.N == nil || *q.N != 1 || q.Why == nil || *q.Why != "decision" || !slices.Equal(q.For, []string{"repo.3"}) || q.WaitingSinceMS == nil {
 		t.Errorf("the question record = %+v", q)
+	}
+}
+
+// ask-human opens the question's thread (issue #506): on the homeserver, the question, then one
+// quiet post in its thread, so the thread exists from the start and the digest can link to a
+// post inside it. The records are the question's sent, the opener's sent, then the question.
+func TestAskHumanOpensTheQuestionsThread(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	r := coordinatorRoster(ops)
+	h := w.onHSUnder(ops, r)
+	r.Rooms = proto.SideRooms{Reports: h.reports, Questions: h.questions}
+	f := w.coordinatingUnder(ops, w.newStore(ops), r)
+	a := w.q(wire.OpAskHuman, wire.AskArgs{}, new(askBody))
+	if a.d.Error != nil || a.out.kinds() != "sent,sent,question" {
+		t.Fatalf("ask-human = %v, records %s", a.d.Error, a.out.kinds())
+	}
+	got := h.ownIn(t, h.questions, agent(ops, 1))
+	if len(got) != 2 {
+		t.Fatalf("questions holds %d own events, want the question and its thread's opener", len(got))
+	}
+	root, opener := eventID(t, got[0]), eventID(t, got[1])
+	sent := recordsOf[records.Sent](a)
+	if sent[0].ID == nil || *sent[0].ID != root || sent[1].ID == nil || *sent[1].ID != opener {
+		t.Errorf("the sent records = %+v, want %s then %s", sent, root, opener)
+	}
+	content, ok := got[1].Get("content")
+	if !ok {
+		t.Fatal("the opener has no content")
+	}
+	var c sentEv
+	check(t, json.Unmarshal(content.Compact(), &c))
+	if c.Rel.RelType != "m.thread" || c.Rel.EventID != root || c.MsgType != proto.MsgNotice || len(c.mentioned()) != 0 || c.Thread.Wait {
+		t.Errorf("the opener = %+v, want a quiet post in %s's thread", c, root)
+	}
+	if !strings.Contains(c.Body, "Q1") || !strings.Contains(c.Body, "this thread") {
+		t.Errorf("the opener's body = %q", c.Body)
+	}
+	if q := recordsOf[records.Question](a)[0]; q.ID == nil || *q.ID != root || q.WaitingSinceMS == nil {
+		t.Errorf("the question record = %+v, want the question's id and waiting", q)
+	}
+	// The homeserver's echoes, folded in stream order, make the opener the thread's latest, and
+	// the digest links into the thread through it.
+	for _, ev := range got {
+		foldEcho(t, f, ev, agent(ops, 1), w.clk.WallMS())
+	}
+	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
+	if d.d.Error != nil {
+		t.Fatalf("--digest = %v", d.d.Error)
+	}
+	link := "https://matrix.to/#/" + h.questions + "/" + opener + "?via=" + paths.ServerName(ops)
+	if reports := h.ownIn(t, h.reports, agent(ops, 1)); len(reports) != 1 || !strings.Contains(string(reports[0].Compact()), link) {
+		t.Errorf("the digest does not link into the thread through the opener %s", link)
+	}
+}
+
+// The opener is a convenience, the question is not: once the question is posted, a refused
+// opener leaves ask-human exit 0 with the question's records alone (no second sent), so the
+// coordinator never sends the question again and posts in its thread instead.
+func TestAskHumanWhoseOpenerIsRefusedStillSucceeds(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	f := w.coordinating(ops)
+	f.notices.mu.Lock()
+	f.notices.sendErrs = []error{nil, matrix.StatusError("PUT", "/send", 403, "M_FORBIDDEN")}
+	f.notices.mu.Unlock()
+	a := w.q(wire.OpAskHuman, wire.AskArgs{}, new(askBody))
+	if a.d.Error != nil || a.out.kinds() != "sent,question" {
+		t.Fatalf("ask-human with its opener refused = %v, records %s", a.d.Error, a.out.kinds())
+	}
+	if q := recordsOf[records.Question](a)[0]; q.N == nil || *q.N != 1 || q.ID == nil {
+		t.Errorf("the question record = %+v", q)
+	}
+}
+
+// A human's answer is never hidden by an agent post that could not have read it (issue #506):
+// the opener is queued (its send failed for a moment), the human answers in the thread, and only
+// then is the opener posted. Folded in the homeserver's order, the opener lands after the answer,
+// and the answer is still unanswered: the opener replies to the question, not to the answer.
+func TestALateOpenerLeavesTheHumansAnswerUnanswered(t *testing.T) {
+	w := newWorld(t, state.DeliverySocket)
+	ops := tid(t, "ops")
+	r := coordinatorRoster(ops)
+	h := w.onHSUnder(ops, r)
+	r.Rooms = proto.SideRooms{Reports: h.reports, Questions: h.questions}
+	f := w.coordinatingUnder(ops, w.newStore(ops), r)
+	f.notices.mu.Lock()
+	f.notices.sendErrs = []error{nil, matrix.StatusError("PUT", "/send", 502, "")}
+	f.notices.mu.Unlock()
+	// The opener's send fails for a moment and is held for a retry; ask-human's caller stops
+	// waiting for it, so the opener is queued.
+	ctx, cancel := context.WithCancel(t.Context())
+	asked := make(chan answer, 1)
+	go func() { asked <- w.request(ctx, wire.OpAskHuman, wire.AskArgs{}, new(askBody)) }()
+	w.awaitDue(retryHold)
+	cancel()
+	a := <-asked
+	if a.d.Error != nil || a.out.kinds() != "sent,sent,question" {
+		t.Fatalf("ask-human = %v, records %s", a.d.Error, a.out.kinds())
+	}
+	if sent := recordsOf[records.Sent](a); sent[1].ID != nil || !sent[1].Queued {
+		t.Fatalf("the opener's sent = %+v, want it queued", sent[1])
+	}
+	root := *recordsOf[records.Sent](a)[0].ID
+	human := humanClient(t, h, alice(ops))
+	answer, err := human.Send(t.Context(), h.questions, proto.MessageType, "human-answer-1",
+		[]byte(`{"msgtype":"m.text","body":"MIT","m.relates_to":{"rel_type":"m.thread","event_id":"`+root+`","is_falling_back":true,"m.in_reply_to":{"event_id":"`+root+`"}}}`))
+	check(t, err)
+	w.clk.Advance(retryHold)
+	w.until(w.sendsLeft(ops))
+	got := h.ownIn(t, h.questions, agent(ops, 1))
+	if len(got) != 2 {
+		t.Fatalf("questions holds %d own events, want the question and its late opener", len(got))
+	}
+	foldEcho(t, f, got[0], agent(ops, 1), w.clk.WallMS())
+	humanPost(t, f, ops, answer, "MIT", root, w.clk.WallMS())
+	foldEcho(t, f, got[1], agent(ops, 1), w.clk.WallMS())
+	l := w.q(wire.OpQuestions, wire.QuestionsArgs{}, nil)
+	if l.d.Error != nil {
+		t.Fatalf("questions = %v", l.d.Error)
+	}
+	qs := recordsOf[records.Question](l)
+	if len(qs) != 1 || !slices.Equal(qs[0].Unanswered, records.List[string]{answer}) {
+		t.Errorf("questions = %+v, want Q1 with the human's answer %s unanswered", qs, answer)
+	}
+}
+
+// humanClient is a homeserver client of the human user, joined to the questions room.
+func humanClient(t *testing.T, h hsTeam, user string) *matrix.Client {
+	t.Helper()
+	token, err := h.srv.MintToken(user)
+	check(t, err)
+	c, err := matrix.NewMember(matrix.Config{BaseURL: h.srv.URL(), Token: token, Clock: noSleep{}})
+	check(t, err)
+	t.Cleanup(c.Close)
+	if _, err := c.Join(t.Context(), h.questions); err != nil {
+		t.Fatalf("join %s: %v", h.questions, err)
+	}
+	return c
+}
+
+// foldEcho folds the homeserver's event ev, sent by sender at ts, into the fake's index, as the
+// team's sync would.
+func foldEcho(t *testing.T, f *fakeTeam, ev proto.Value, sender string, ts int64) {
+	t.Helper()
+	content, ok := ev.Get("content")
+	if !ok {
+		t.Fatal("an echo with no content")
+	}
+	dc, reason := proto.DecodeContent(content, proto.QuestionKeys)
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	f.q.mu.Lock()
+	defer f.q.mu.Unlock()
+	e := proto.Event{ID: eventID(t, ev), Type: proto.MessageType, Sender: sender, OriginTs: ts}
+	if !f.q.idx.Feed(proto.Verdict{Outcome: proto.Index, Event: e, Content: dc}) {
+		t.Fatalf("the echo of %s was not folded", e.ID)
 	}
 }
 
@@ -521,12 +682,13 @@ func TestQuestionsWaitingForAndDigest(t *testing.T) {
 	if got := recordsOf[records.Question](w.q(wire.OpQuestions, wire.QuestionsArgs{For: new("repo.3")}, nil)); len(got) != 0 {
 		t.Errorf("--for a seat no question names = %+v", got)
 	}
+	// The two waiting questions' threads are empty, so the digest opens each first (issue #506).
 	d := w.q(wire.OpQuestions, wire.QuestionsArgs{Digest: true}, nil)
-	if d.d.Error != nil || d.out.kinds() != "sent" {
+	if d.d.Error != nil || d.out.kinds() != "sent,sent,sent" {
 		t.Fatalf("--digest = %v, records %s", d.d.Error, d.out.kinds())
 	}
-	body := sentContent(t, f, 0).Body
-	if !strings.HasPrefix(body, "**Waiting on you: 2 questions**\n") || !strings.Contains(body, "Q2 (2h") || f.notices.sentRooms()[0] == qRoom {
+	body := sentContent(t, f, 2).Body
+	if !strings.HasPrefix(body, "**Waiting on you: 2 questions**\n") || !strings.Contains(body, "Q2 (2h") || f.notices.sentRooms()[2] == qRoom {
 		t.Errorf("the digest = %q to %v", body, f.notices.sentRooms())
 	}
 }

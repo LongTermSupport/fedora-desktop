@@ -2610,7 +2610,9 @@ before the move to v2. Filled in as causes are found.
   refusal once and reads again every 20 s, as for any failed read; its refusal is a usage
   record naming the team, the events read and the next step, so `sent <id>` and `--all-open`
   show it rather than an internal error. Cost: while a busy reports room holds more than 1000
-  events since the oldest open send, no receipt of any open send is read.
+  events since the oldest open send, no receipt of any open send is read. Superseded by Plan
+  00267 Task 8.1: the loop's ticks now read on from a kept position and are never refused; only
+  `sent`'s one-off read still refuses at the cap.
   - The callers of `LatestOwn` (review, 3 Dec): the previous run's close (EN3) at the cap
     re-sends an attempted end by its recorded txn and says so in `link.log`, rather than
     failing the take for ever (SPEC-n3 EN3 and n3c-D19 amended); `back` at the cap posts none
@@ -2622,7 +2624,11 @@ before the move to v2. Filled in as causes are found.
     window (`windowRead`), the carry's `newestRaw` and `traffic.readRoom` already refuse; `fill` reports the cap as a
     gap; `engine/sender.go` `newerThan` ends at `recoveryPages` with what it read, by design
     (n3d-D4: a tried send not found in the window is put again under a new token, a duplicate
-    rather than a loss). That one is left as it is and is the owner's call.
+    rather than a loss). That one is left as it is and is the owner's call. Superseded by Plan
+    00267 Task 8.1: every loop now reads through `matrix.ReadPages` (rule
+    `project_messages_loop`); the recovery reads this member's own events back to the oldest
+    tried charge and fails at its cap, so no duplicate is posted; `back` reads the member's own
+    messages and is found behind any traffic.
   - No detector: whether a loop's end at its cap reaches the caller depends on what the return
     after the loop means (`fill`'s gap flag, `newerThan`'s designed window), not on a shape a
     rule can tell from a quiet return.

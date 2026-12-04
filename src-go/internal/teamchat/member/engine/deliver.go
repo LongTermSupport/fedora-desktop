@@ -48,12 +48,15 @@ type stall struct {
 // gap, the stop told), when a delivery of facts alone last went, and until when its restored
 // items wait for a re-fetch that failed.
 type deliveryState struct {
-	answered     []proto.Answered
-	heldBack     map[string]int64
-	stopTold     string
-	trailingAt   time.Duration
-	fetchAfter   time.Duration
-	gap          bool
+	answered   []proto.Answered
+	heldBack   map[string]int64
+	stopTold   string
+	trailingAt time.Duration
+	fetchAfter time.Duration
+	gap        bool
+	// gapSpan is the times the held gaps' messages lie between; unknown once any gap held came
+	// without its times.
+	gapSpan      gapSpan
 	trailingSent bool
 	// seen is when the link first saw each deliverable item pending (coalesce.go).
 	seen map[string]time.Duration
@@ -68,7 +71,28 @@ func (d *deliveryState) hold(b team.Batch, answered []proto.Answered) {
 		}
 		d.heldBack[from] += n
 	}
+	if b.Gap {
+		d.gapSpan = d.gapSpan.with(d.gap, b.GapSinceMS, b.GapUntilMS)
+	}
 	d.gap = d.gap || b.Gap
+}
+
+// gapSpan is the times between which held gaps lost messages: known only while every gap held
+// came with its times (Plan 00267 Task 8.1).
+type gapSpan struct {
+	sinceMS, untilMS int64
+	unknown          bool
+}
+
+// with is the span widened by one more gap's times; held is whether a gap was held before it.
+func (g gapSpan) with(held bool, sinceMS, untilMS int64) gapSpan {
+	switch {
+	case g.unknown || sinceMS == 0 && untilMS == 0:
+		return gapSpan{unknown: true}
+	case !held:
+		return gapSpan{sinceMS: sinceMS, untilMS: untilMS}
+	}
+	return gapSpan{sinceMS: min(g.sinceMS, sinceMS), untilMS: max(g.untilMS, untilMS)}
 }
 
 // stopDue is whether a stopped line is owed: the team is stopped and that stop was not told.
@@ -99,6 +123,9 @@ type told struct {
 func (d *deliveryState) take(stopped string, n namer) told {
 	t := told{answered: len(d.answered), heldBack: maps.Clone(d.heldBack)}
 	t.facts = deliver.Facts{Gap: d.gap}
+	if d.gap && !d.gapSpan.unknown {
+		t.facts.GapSinceMS, t.facts.GapUntilMS = d.gapSpan.sinceMS, d.gapSpan.untilMS
+	}
 	for _, a := range d.answered {
 		a.From = n.from(a.From)
 		t.facts.Answered = append(t.facts.Answered, a)
@@ -121,7 +148,7 @@ func (d *deliveryState) sent(t told, factsOnly bool, now time.Duration) {
 		}
 	}
 	if t.facts.Gap {
-		d.gap = false
+		d.gap, d.gapSpan = false, gapSpan{}
 	}
 	if t.stopped != "" {
 		d.stopTold = t.stopped
@@ -133,7 +160,7 @@ func (d *deliveryState) sent(t told, factsOnly bool, now time.Duration) {
 
 // drop forgets facts that do not render, so they never hold the team's deliveries.
 func (d *deliveryState) drop(stopped string) {
-	d.answered, d.heldBack, d.gap = nil, nil, false
+	d.answered, d.heldBack, d.gap, d.gapSpan = nil, nil, false, gapSpan{}
 	if stopped != "" {
 		d.stopTold = stopped
 	}

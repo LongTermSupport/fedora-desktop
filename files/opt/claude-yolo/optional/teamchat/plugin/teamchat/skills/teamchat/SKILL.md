@@ -81,7 +81,8 @@ Every verb prints JSON Lines on stdout, a record a line, kind first. In several 
 - `teamchat inbox`: `pending`, without bodies.
 - `teamchat reply '<id>'`, `teamchat say --to <name>`, `teamchat ping <verb> <ref> --to <name>`
   and `teamchat report`: `sent`; its to names the recipients.
-- `teamchat ask-human`, `teamchat thread Q<n>`, `teamchat close Q<n>` and `teamchat retitle Q<n>`: `sent`, then `question`.
+- `teamchat ask-human`, `teamchat thread Q<n>`, `teamchat close Q<n>`, `teamchat retitle Q<n>`: `sent`
+  (ask-human: 2 if its opener went), then `question`.
 - `teamchat questions`: `question`, and `unattached` for a human post no question holds and
   no agent answered.
 - `teamchat bump Q<n>`: `sent` and `question` per question bumped, `bump` per one skipped.
@@ -109,12 +110,12 @@ A failing verb's last stderr line is an error object: exit, code and the next st
 - **read** (exit 5): read the records it printed (team-failed) and carry on.
 - **tell a human** (exits 1, 21, 22, 69, 78): stop using teamchat for this and tell a human; start nothing.
 
-`teamchat help exit-codes` prints the table.
+`teamchat help exit-codes`: the table.
 
 ## 6. Reports, and the coordinator's questions
 
-Any member: `teamchat report` posts quietly to the team's reports room, headline then body on
-stdin. Post one at each checkpoint (milestone, merge, phase done, block): FYI, never a
+Any member: `teamchat report` posts quietly to the reports room, headline then body on
+stdin. Post at each checkpoint (milestone, merge, phase, block): FYI, never a
 question. For a human: a headline under ten words, a fact per bullet, its subject in bold, 15
 lines at most.
 
@@ -124,9 +125,9 @@ then Context:, Question:, Why a human: (its first word decision, physical, crede
 preference) and Options:. --for names the seats waiting on the answer, --re their messages;
 --check only judges the text.
 
-`teamchat thread Q<n>` posts in the question's thread and notifies the humans (--note: quietly);
-`teamchat close Q<n>` closes a question, `teamchat retitle Q<n>` retitles it from stdin,
-`teamchat bump --waiting` reminds humans. `teamchat questions` lists the open questions and
+`teamchat thread Q<n>` posts in the question's thread, notifying the humans (--note: quietly);
+`teamchat close Q<n>` closes it, `teamchat retitle Q<n>` retitles it from stdin,
+`teamchat bump --waiting` reminds humans. `teamchat questions` lists open questions and
 unanswered human replies (--digest: the waiting, linked).
 
 A hook line saying your question or post was not counted: run `teamchat questions`, ask again.

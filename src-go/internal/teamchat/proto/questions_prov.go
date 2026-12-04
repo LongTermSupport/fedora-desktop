@@ -11,8 +11,8 @@ import (
 var ErrNotPlaced = errors.New("proto: the own post cannot be placed in the question index")
 
 // PlacedThread is an own thread post of the coordinator, placed provisionally: a post in
-// question N's thread (Close when it closes it), or, with N 0, a plain reply to the human post
-// ReplyTo (A 10.3).
+// question N's thread (Close when it closes it) replying to ReplyTo, or, with N 0, a plain reply
+// to the human post ReplyTo (A 10.3).
 type PlacedThread struct {
 	N       int64
 	Close   bool
@@ -68,8 +68,9 @@ func (x *QuestionIndex) PlaceQuestion(txn, sender string, q Question, body strin
 }
 
 // PlaceThread places the coordinator's own thread post provisionally (QX3): in a question's
-// thread it is applied to that question (a closing post closes it, any post leaves no human post
-// unanswered), and a reply to a human post takes that post out of Unattached.
+// thread it is applied to that question (a closing post closes it, and a post answers the human
+// posts up to the one it replies to, as its echo will), and a reply to a human post takes that
+// post out of Unattached.
 func (x *QuestionIndex) PlaceThread(txn, sender string, t PlacedThread) error {
 	if t.N > 0 {
 		if q, held := x.Question(t.N); !held || q.Redacted() {
@@ -128,9 +129,16 @@ func (x *QuestionIndex) overlay(q IndexedQuestion) IndexedQuestion {
 			continue
 		}
 		q.Closed = q.Closed || p.thread.Close
-		q.Unanswered, q.UnansweredMore = []string{}, 0
+		x.answerThrough(&q, p.thread.ReplyTo)
 	}
 	return q
+}
+
+// ThreadPlaced is whether an own post in question n's thread (an opener or any other) is placed
+// and its echo not folded yet: queued or in flight, it will put a post in the thread, so a fresh
+// opener would only repeat it.
+func (x *QuestionIndex) ThreadPlaced(n int64) bool {
+	return slices.ContainsFunc(x.prov, func(p provisional) bool { return !p.isQuestion && p.thread.N == n })
 }
 
 func (x *QuestionIndex) repliedProvisionally(post string) bool {

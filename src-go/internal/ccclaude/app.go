@@ -22,12 +22,6 @@
 //     first `--` followed by anything else is not the wrapper form and goes to claude
 //     unchanged (C1), so `cc -- <prompt>` reaches claude as `claude -- <prompt>`; only a
 //     prompt that is the one word `claude` cannot be given that way.
-//   - C8. Before claude starts, the files it loads from the working directory (its hook
-//     settings, MCP list and CLAUDE.md files, with their imports) must be as a person approved
-//     them (checkoutpin's A4; Plan 00266 Task A.7, issue #445): otherwise nothing is exec'd, what
-//     changed is printed, and the refusal names `ccy-teams approve claude-config <checkout>`,
-//     exit 1. Every checkout is held so, since any may be mounted in a ccy container that writes
-//     it. A checkout with none of those files starts as before.
 //
 // stdout is claude's; cc-claude writes only errors, to stderr.
 package ccclaude
@@ -37,7 +31,6 @@ import (
 	"io"
 	"os"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -69,28 +62,19 @@ type App struct {
 	Execer execx.Execer
 	Stderr io.Writer
 	Getenv func(string) string
-	Getwd  func() (string, error)
 
 	out term.Printer
 }
 
 // NewApp is a run of the real process.
 func NewApp() *App {
-	return &App{Execer: execx.OS{}, Stderr: os.Stderr, Getenv: os.Getenv, Getwd: os.Getwd}
+	return &App{Execer: execx.OS{}, Stderr: os.Stderr, Getenv: os.Getenv}
 }
 
 // Run execs claude; it returns only when that failed, or under a fake.
 func (a *App) Run(args []string) term.ExitCode {
 	if len(args) > 1 && args[0] == wrapperSeparator && args[1] == "claude" {
 		args = args[2:]
-	}
-	dir, err := a.Getwd()
-	if err == nil {
-		err = checkoutpin.CheckClaudeConfig(a.Getenv, dir, a.Stderr)
-	}
-	if err != nil {
-		a.out.Print(a.Stderr, fmt.Sprintf("%s: claude not started: %v\n", tool, err))
-		return term.ExitFailure
 	}
 	cmd := execx.Cmd{Name: "claude", Args: args}
 	for _, d := range Defaults {

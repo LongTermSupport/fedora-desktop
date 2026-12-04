@@ -34,6 +34,7 @@ func run(args []string) int {
 		Resolve: filepath.EvalSymlinks,
 		Getenv:  os.Getenv,
 		IsDir:   isDir,
+		Open:    os.DirFS,
 		Runner:  proc.OS{},
 	}))
 }

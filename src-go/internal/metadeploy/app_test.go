@@ -148,7 +148,7 @@ func TestFailingUnitFailsTheBatchAndIsNamed(t *testing.T) {
 	if r.code != term.ExitFailure {
 		t.Errorf("exit %d", r.code)
 	}
-	mustContain(t, "stdout", r.out, "FAIL  00001-demo-acceptance.bash (exit 3)", "0 of 1 unit(s) passed: 1 failed")
+	mustContain(t, "stdout", r.out, "FAIL  00001-demo-acceptance.bash (exit 3)", "\n0 of 1 unit passed; 1 failed.\n")
 }
 
 func TestExitTwoIsCouldNotEstablishOnlyForAcceptance(t *testing.T) {
@@ -166,7 +166,7 @@ func TestExitTwoIsCouldNotEstablishOnlyForAcceptance(t *testing.T) {
 		"UNSET 00001-demo-acceptance.bash (exit 2 — COULD NOT ESTABLISH",
 		"FAIL  00001-demo-deploy-stage-2.bash (exit 2)",
 		"FAIL  demo.yml (exit 2)",
-		"0 of 3 unit(s) passed: 3 failed, were skipped or could not establish; 0 non-gating triage run(s) failed.")
+		"\n0 of 3 units passed; 2 failed, 1 could not establish.\n")
 	if r.code != term.ExitFailure {
 		t.Errorf("exit %d", r.code)
 	}
@@ -187,8 +187,8 @@ func TestPlanFolderBracketsTheDeployWithTriage(t *testing.T) {
 	mustContain(t, "stdout", r.out,
 		"PASS  00005-noisy/deploy.bash",
 		"FAIL  00005-noisy/triage.bash (before) (exit 1, non-gating",
-		"1 of 3 unit(s) passed: 0 failed, were skipped or could not establish; 2 non-gating triage run(s) failed.")
-	if strings.Contains(r.out, "all 3 unit(s) passed.") {
+		"\n1 of 3 units passed; 2 non-gating triage runs failed.\n")
+	if strings.Contains(r.out, "all 3 units passed.") {
 		t.Error("the closing line claims all passed over a failed triage")
 	}
 	var lines []string
@@ -230,10 +230,41 @@ func TestAcceptanceIsSkippedWhenDeployFailed(t *testing.T) {
 	fake := &execx.Fake{}
 	fake.On([]string{dep}, execx.Result{ExitCode: 5})
 	r := tr.exec(fake)
-	mustContain(t, "stdout", r.out, "FAIL  00001-demo/deploy.bash (exit 5)", "SKIP  00001-demo/acceptance.bash")
+	mustContain(t, "stdout", r.out, "FAIL  00001-demo/deploy.bash (exit 5)", "SKIP  00001-demo/acceptance.bash",
+		"\n0 of 2 units passed; 1 failed, 1 skipped.\n")
 	if r.code != term.ExitFailure || fake.Called(acc) {
 		t.Errorf("exit %d, acceptance ran: %v", r.code, fake.Called(acc))
 	}
+}
+
+// Each outcome is counted on its own and only those that occurred are named (issue #532).
+func TestClosingLineCountsEachOutcome(t *testing.T) {
+	tr := newTree(t)
+	tri := tr.script("CLAUDE/Plan/00001-demo/triage.bash")
+	dep := tr.script("CLAUDE/Plan/00001-demo/deploy.bash")
+	tr.script("CLAUDE/Plan/00001-demo/acceptance.bash")
+	other := tr.script("CLAUDE/Plan/00002-other/acceptance.bash")
+	tr.list("00001-demo\n00002-other/acceptance.bash\n")
+	fake := &execx.Fake{}
+	fake.On([]string{tri}, execx.Result{ExitCode: 1})
+	fake.On([]string{dep}, execx.Result{ExitCode: 1})
+	fake.On([]string{other}, execx.Result{ExitCode: 2})
+	r := tr.exec(fake)
+	mustContain(t, "stdout", r.out,
+		"\n0 of 4 units passed; 1 failed, 1 skipped, 1 could not establish, 1 non-gating triage run failed.\n")
+	if r.code != term.ExitFailure {
+		t.Errorf("exit %d", r.code)
+	}
+}
+
+func TestClosingLineUsesTheSingularForOne(t *testing.T) {
+	tr := newTree(t)
+	play := tr.script("playbooks/demo.yml")
+	tr.list("playbooks/demo.yml\n")
+	fake := &execx.Fake{}
+	fake.On([]string{play}, execx.Result{})
+	r := tr.exec(fake)
+	mustContain(t, "stdout", r.out, "\nall 1 unit passed.\n")
 }
 
 func TestPlaybookWordsAndUnitEnvironment(t *testing.T) {
@@ -334,7 +365,7 @@ func TestOnlyRunsJustTheNamedEntriesAndRefusesUnknownOnes(t *testing.T) {
 	if strings.Join(lines, "|") != a+"|"+c {
 		t.Errorf("ran %v, want only the named two in list order", lines)
 	}
-	mustContain(t, "stdout", r.out, "2 plan(s):", "all 2 unit(s) passed.")
+	mustContain(t, "stdout", r.out, "2 plan(s):", "all 2 units passed.")
 
 	fake = &execx.Fake{}
 	r = tr.exec(fake, "--only", "00099-gone")

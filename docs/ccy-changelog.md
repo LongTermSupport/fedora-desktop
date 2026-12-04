@@ -17,6 +17,143 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.651 — container 2.84.651
+
+- F44 3.124.632 (container 2.84.613, below) merged with the stat sweep of Plan 00266 (3.124.581
+  below and its second round), so one image carries both.
+- The second round of the sweep: a program a helper could not look for is said so, never "not
+  installed" (the LookPath helpers of ccy's token usage, wsi, open, reclaim, nvidia-status,
+  ccy-teams and setup-rclone); the VM lab no longer takes a file it could not look at for an
+  unreadable one; the camera tool's prune no longer takes a directory it could not look at for
+  one with no pictures; ccy-teams' play lock, the session registry and gh-account-setup's vault
+  file say a failed look as a failure.
+
+## 3.124.632 — container 2.84.613
+
+- The owner's directive: no approval may block a session start. The custom Dockerfile pin and
+  the host `cc` claude-config pin are removed, not relaxed. ccy builds `.claude/ccy/Dockerfile`
+  as it did before 3.124.126: no `ccy-teams internal checkout-pin dockerfile`, no private copy,
+  and no `dockerfile-unapproved` stop. `cc-claude` starts claude with no check, and
+  `ccy-sessions restore` no longer refuses a cc record as `claude-config-unapproved`.
+- `ccy-teams approve dockerfile` and `ccy-teams approve claude-config` are gone. Approvals
+  already recorded for those two kinds are ignored. The mounts, compose and last-launch
+  approvals are unchanged in this release.
+- The QA rules `project_claude_start_unpinned` (Go) and `host-claude-unpinned` (semgrep) are
+  removed with the pin they guarded.
+
+## 3.124.631 — container 2.84.613
+
+- Merged with F44 3.124.630 (container 2.84.592, below), so one image carries both.
+- Review fixes to 3.124.612 below. `teamchat questions --digest` checks its thread openers and
+  its parts against the team's limits together before it posts anything: a refused digest posts
+  no opener, and an opener the send budget has no room for beside the digest is left for the
+  next run (its line says the thread opens shortly) instead of failing the digest. A question
+  whose opener `ask-human` queued is not given a second one; one whose opener was dropped is.
+- The coordinator skill says `teamchat thread Q<n>` marks a question waiting only once no human
+  post in its thread is unanswered, and that an answer posted outside the thread is answered with
+  `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
+  `sent` records.
+## 3.124.630 — container 2.84.592
+
+- F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's
+  3.124.592 below: everything both carried; the image stays 2.84.592, nothing else changed.
+
+## 3.124.592 — container 2.84.592
+
+- Plan 00267 Task 8.1 (3.124.590 and 3.124.591 below) and F44's 3.124.580 (image 2.84.580) in
+  one image: everything both carried, nothing else changed.
+
+## 3.124.591 — container 2.84.591
+
+- Review fixes to 3.124.590: the receipts read keeps its place only once the receipts were
+  taken, so a failed hand-over reads them again; `sent` reads once and refuses past its cap; the
+  `gap:` line's command parses, and names no window when the gap's start is unknown.
+
+## 3.124.590 — container 2.84.590
+
+- teamchat reads every `/messages` page through one loop, whose page cap is a typed error that
+  each reader maps to its own refusal, outcome or gap (Plan 00267 Task 8.1).
+- A send left tried at a restart is looked for among this member's own events (a `senders`
+  filter), back to its charge: one older than 500 events is no longer posted twice, and a read
+  that reaches its cap fails the recovery instead.
+- `back` is posted after a disconnect however busy main has been since the member's last notice.
+- The receipts of an open send are read on from where the last read stopped, never refused for
+  the reports room's size.
+- The `gap:` line names the coordinator's window read over the gap's times; a worker is told to
+  ask the coordinator.
+
+## 3.124.613 — container 2.84.580
+
+- The host's trusted git remotes (gitx, which the launcher's front is built with) read the
+  owner's three forms, org/\*, org/name\* and org/name (#471): org/name with or without .git and
+  never org/name-other, org/name\* within one path segment and only for ssh remotes. An https
+  trusted remote is org/\* or org/name, scoped by git's own URL match; an https org/name\* line
+  is refused (list each https repository, or use org/\*). An older entry ending in / is read as
+  org/\*.
+- gitx applies the host's own credential-helper resets itself, so one entry never empties the
+  logins of another entry of its organisation.
+- Built on F44's 3.124.603 (image 2.84.580); the image is unchanged.
+
+## 3.124.612 — container 2.84.612
+
+- Merged with F44 3.124.603 (container 2.84.580, below), so one image carries both.
+- A human's answer to a question is never hidden from `teamchat questions`' unanswered posts by
+  an agent post that could not have read it. An agent post in a question's thread now answers
+  only the post it replies to and those before it: a thread opener queued while the human
+  answered, or any post sent late, leaves the answer unanswered and does not mark the question
+  waiting. The coordinator's own posts not yet echoed follow the same rule.
+- `teamchat questions --digest` never links a question's root: a waiting question whose thread
+  holds no post yet (asked before 3.124.610, or whose opener was refused) gets its quiet opener
+  first, with its own `sent` record, and its line links to that opener.
+
+## 3.124.611 — container 2.84.611
+
+- Review fixes to 3.124.610 below: a refused thread opener no longer fails `ask-human`, whose
+  question is already posted (a retry would ask it twice); it exits 0 with one `sent`. The
+  opener's text no longer assumes the question has options.
+
+## 3.124.610 — container 2.84.610
+
+- teamchat's `ask-human` posts a first, quiet post in each question's thread as soon as the
+  question is posted, so the thread exists from the start, and `teamchat questions --digest`
+  links each question to the newest post in its thread (its root only while the thread is
+  empty). Lightning opens the thread view only for a link to a post inside a thread; a link to
+  the question itself scrolls to the message (issue 506). The coordinator and member skills say
+  so: `ask-human` now prints a second `sent` record, its thread's opener.
+
+## 3.124.603 — container 2.84.580
+
+- F44 3.124.580 (container 2.84.580, below) merged with Plan 00266 Task A.7's 3.124.600-602, so
+  one image carries both; nothing else changed.
+
+## 3.124.602 — container 2.84.572
+
+- Host `cc`'s approval digest no longer changes between reads of unchanged files when the
+  settings name programs under two or more keys, which would have refused an approved checkout.
+- The image is unchanged.
+
+## 3.124.601 — container 2.84.572
+
+- `run.bash`'s issue reporter starts claude through `cc-claude` when it cleans a log.
+- A program a setting names by a bare word (`bash stop.sh`, an MCP server's `server.js`) is
+  covered too; a checkout whose path holds a space is read right; one import beside many skills
+  no longer makes a checkout unapprovable; a refusal that lists no file says why.
+- Not covered, by measurement and design: the hooks daemon the hooks run (issue #508), and a
+  file changed while claude runs (issue #507).
+- The image is unchanged.
+
+## 3.124.600 — container 2.84.572
+
+- Host `cc`'s approval of a checkout (`ccy-teams approve claude-config`, Plan 00266 Task A.7)
+  now also covers the programs its settings run from inside the checkout (hooks, the status
+  line, MCP servers), everything under `.claude/hooks/`, `rules/`, `agents/`, `commands/` and
+  `skills/`, and every CLAUDE.md in a sub-folder (the owner's decision of 3 Dec). Every checkout
+  is asked about once more after the deploy.
+- A refusal lists the changed files in words (each with what it is) and the one command;
+  the approval lists them, shows the changed lines when asked, then asks `[y/N]`.
+- Speech-to-text post-processing starts claude through `cc-claude`, in its own folder.
+- The image is unchanged.
+
 ## 3.124.581 — container 2.84.581
 
 - A stat's error is read before a path is taken for absent, in 49 places of the Go tools (Plan 00266

@@ -34,11 +34,11 @@ func (r *roomRecorder) Record(purpose, id string) error {
 }
 
 // hsTeam is team id's rooms on fakehs, its clock the world's wall clock, with this member
-// (agent 1) joined to main and the reports room through client.
+// (agent 1) joined to main, the reports room and the questions room through client.
 type hsTeam struct {
-	srv           *fakehs.Server
-	client        *matrix.Client
-	main, reports string
+	srv                      *fakehs.Server
+	client                   *matrix.Client
+	main, reports, questions string
 }
 
 // roster is sendRoster naming the reports room this server made.
@@ -49,6 +49,12 @@ func (h hsTeam) roster(id paths.TeamID) proto.Roster {
 }
 
 func (w *world) onHS(id paths.TeamID) hsTeam {
+	w.t.Helper()
+	return w.onHSUnder(id, sendRoster(id))
+}
+
+// onHSUnder is onHS with the rooms converged for roster r.
+func (w *world) onHSUnder(id paths.TeamID, r proto.Roster) hsTeam {
 	w.t.Helper()
 	server := paths.ServerName(id)
 	srv := fakehs.New(fakehs.Options{
@@ -62,7 +68,6 @@ func (w *world) onHS(id paths.TeamID) hsTeam {
 		check(w.t, srv.Close())
 	})
 	srv.AddUser(proto.AdminLocalpart, "pw", true)
-	r := sendRoster(id)
 	for _, user := range append(slices.Collect(maps.Keys(r.Members)), alice(id)) {
 		local, ok := proto.Localpart(user, server)
 		if !ok {
@@ -80,16 +85,16 @@ func (w *world) onHS(id paths.TeamID) hsTeam {
 	if _, convErr := rooms.Converge(w.t.Context(), admin, rec, rooms.Team{Server: server, Team: id.String(), Roster: r}, proto.RoomIDs{}); convErr != nil {
 		w.t.Fatalf("Converge: %v", convErr)
 	}
-	main, reports := rec.ids[proto.PurposeMain], rec.ids[proto.PurposeReports]
-	if main == "" || reports == "" {
-		w.t.Fatalf("Converge made rooms %v, want main and reports", rec.ids)
+	main, reports, questions := rec.ids[proto.PurposeMain], rec.ids[proto.PurposeReports], rec.ids[proto.PurposeQuestions]
+	if main == "" || reports == "" || questions == "" {
+		w.t.Fatalf("Converge made rooms %v, want main, reports and questions", rec.ids)
 	}
 	token, err := srv.MintToken(agent(id, 1))
 	check(w.t, err)
 	c, err := matrix.NewMember(matrix.Config{BaseURL: srv.URL(), Token: token, Clock: noSleep{}})
 	check(w.t, err)
 	w.t.Cleanup(c.Close)
-	for _, room := range []string{main, reports} {
+	for _, room := range []string{main, reports, questions} {
 		if _, err := c.Join(w.t.Context(), room); err != nil {
 			w.t.Fatalf("join %s: %v", room, err)
 		}
@@ -101,7 +106,7 @@ func (w *world) onHS(id paths.TeamID) hsTeam {
 	f.notices.mu.Lock()
 	f.notices.hs = c
 	f.notices.mu.Unlock()
-	return hsTeam{srv: srv, client: c, main: main, reports: reports}
+	return hsTeam{srv: srv, client: c, main: main, reports: reports, questions: questions}
 }
 
 // own are this member's message events in main, oldest first: each event's id and content.
@@ -541,6 +546,75 @@ func TestN3dD4TheRecoveryReadsBackToTheAnchor(t *testing.T) {
 	}
 	if last := w.lastSent(ops); last != found {
 		t.Errorf("last_sent = %q, want the found %s", last, found)
+	}
+}
+
+// busy posts n texts from agent 2 of team id into room: another member's traffic, newer than
+// anything this member posted before.
+func busy(t *testing.T, h hsTeam, id paths.TeamID, room string, n int) {
+	t.Helper()
+	token, err := h.srv.MintToken(agent(id, 2))
+	check(t, err)
+	c, err := matrix.NewMember(matrix.Config{BaseURL: h.srv.URL(), Token: token, Clock: noSleep{}})
+	check(t, err)
+	t.Cleanup(c.Close)
+	adminToken, err := h.srv.MintToken(proto.AdminID(paths.ServerName(id)))
+	check(t, err)
+	admin, err := matrix.NewMember(matrix.Config{BaseURL: h.srv.URL(), Token: adminToken, Clock: noSleep{}})
+	check(t, err)
+	t.Cleanup(admin.Close)
+	if membership, err := admin.Membership(t.Context(), room, agent(id, 2)); err != nil || membership != "join" {
+		check(t, admin.Invite(t.Context(), room, agent(id, 2)))
+		_, err = c.Join(t.Context(), room)
+		check(t, err)
+	}
+	comp := proto.Composer{Server: paths.ServerName(id), Self: agent(id, 2), Roster: sendRoster(id)}
+	for i := range n {
+		out, err := comp.Text(proto.Text{To: []string{agent(id, 1)}, Text: fmt.Sprintf("busy %d", i)}, "", "busy")
+		check(t, err)
+		_, err = c.Send(t.Context(), room, proto.MessageType, fmt.Sprintf("tc%032x", 0x1000+i), out.Content.Compact())
+		check(t, err)
+	}
+}
+
+// Plan 00267 Task 8.1 (the page-cap review, cap 2): a tried send with 600 of another member's
+// events after it, past the old 500-event window, is found through a read of this member's own
+// events and recorded posted, never put again as a duplicate; in main behind its anchor, and in
+// the reports room, which has none.
+func TestTheRecoveryFindsATriedSendPastFiveHundredEvents(t *testing.T) {
+	for _, room := range []string{proto.PurposeMain, proto.PurposeReports} {
+		t.Run(room, func(t *testing.T) {
+			w := newWorld(t, state.DeliverySocket)
+			ops := tid(t, "ops")
+			h := w.onHS(ops)
+			r := h.roster(ops)
+			s := w.newStore(ops)
+			tried := queuedText(w, ops, 1)
+			target := h.main
+			if room == proto.PurposeReports {
+				tried = triedReport(t, ops, r, reportText, "tc"+strings.Repeat("b", 32), w.clk.WallMS())
+				target = h.reports
+			} else {
+				anchor, err := h.client.Send(t.Context(), h.main, proto.MessageType, "tc"+strings.Repeat("8", 32), queuedText(w, ops, 9).Content)
+				check(t, err)
+				s.Outbox.LastSent = &anchor
+			}
+			tried.Tried = true
+			found := postedElsewhere(t, h, ops, target, tried.Content)
+			busy(t, h, ops, target, 600)
+			s.Outbox.Sending = []state.Sending{tried}
+			f := w.sendingUnder(ops, s, r)
+			w.until(w.sendsLeft(ops))
+			if got := f.notices.sent(); len(got) != 0 {
+				t.Errorf("the tried send 600 events back was put again: %v", got)
+			}
+			if n := len(h.ownIn(t, target, agent(ops, 1))); n != map[string]int{proto.PurposeMain: 2, proto.PurposeReports: 1}[room] {
+				t.Errorf("the %s room holds %d own events: the tried send was posted twice", room, n)
+			}
+			if room == proto.PurposeMain && w.lastSent(ops) != found {
+				t.Errorf("last_sent = %q, want the found %s", w.lastSent(ops), found)
+			}
+		})
 	}
 }
 

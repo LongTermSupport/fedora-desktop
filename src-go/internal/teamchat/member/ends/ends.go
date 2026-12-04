@@ -140,6 +140,9 @@ func (e *ends) Back(ctx context.Context, t paths.TeamID, n team.Notices, run sta
 		if e.hasEnded(t) {
 			return nil
 		}
+		// No start time: EN4 asks for the member's latest own notice whenever it was posted, so
+		// the read is bounded by the subject's own messages (LatestOwn's senders filter), not
+		// by a time.
 		nt, err := noticeOf(n, state.StoreRun{ID: run.ID})
 		if err != nil {
 			return err

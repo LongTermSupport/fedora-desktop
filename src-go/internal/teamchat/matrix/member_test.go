@@ -469,6 +469,26 @@ func TestMessagesPages(t *testing.T) {
 	}
 }
 
+// A senders filter asks the server for one member's events only: the query carries it beside
+// the types, and fakehs answers with that member's events alone.
+func TestMessagesSendersFilter(t *testing.T) {
+	srv := newServer(t)
+	f := room(t, srv)
+	for _, m := range []member{f.alice, f.bob, f.alice} {
+		if _, err := m.Send(t.Context(), f.id, msgType, "", hello); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := f.bob.Messages(t.Context(), f.id, MessagesRequest{Dir: Backward, Limit: 10, Types: []string{msgType}, Senders: []string{f.alice.uid}})
+	if err != nil || len(page.Chunk) != 2 {
+		t.Fatalf("alice's messages = %d events, %v; want 2", len(page.Chunk), err)
+	}
+	q := lastRequest(t, srv).Query
+	if got, want := q.Get("filter"), `{"senders":["`+f.alice.uid+`"],"types":["m.room.message"]}`; got != want {
+		t.Errorf("filter %s, want %s", got, want)
+	}
+}
+
 func TestMessagesRefused(t *testing.T) {
 	srv := newServer(t)
 	f := room(t, srv)

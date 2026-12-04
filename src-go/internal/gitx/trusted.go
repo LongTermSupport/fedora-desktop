@@ -26,8 +26,9 @@ import (
 //
 //   - https: the credential helpers are reset in the command scope and the host's own named
 //     again only under credential.<trusted URL>.helper, which git matches against the URL of
-//     the request (scheme, host and whole path segments); any other https remote is fetched
-//     with no credentials.
+//     the request (scheme, host and whole path segments), so an https entry is org/* or org/name
+//     only (a name prefix, org/name*, cannot be said that way and is refused); any other https
+//     remote is fetched with no credentials.
 //   - ssh: core.sshCommand is a shell gate (sshGate) that reads the host, port and remote
 //     command git passes ssh and runs the real ssh only for git-upload-pack of a trusted path;
 //     anything else is refused before ssh starts. GIT_SSH_COMMAND and GIT_SSH are removed from
@@ -35,17 +36,70 @@ import (
 //     form the gate reads.
 
 // TrustedRemotesFile is the host's list of remotes its logins may reach, one URL per line:
-// https://host/path, ssh://[user@]host[:port]/path or [user@]host:path; a URL ending in / is a
-// prefix (every repository under it); blank lines and lines starting with # are ignored. A
-// missing file is an empty list.
+// https://host/path, ssh://[user@]host[:port]/path or [user@]host:path, the path in one of the
+// forms listedPath reads (org/*, org/name*, org/name; org/, which a list the play wrote before
+// it wrote org/* holds, is org/*, so a host keeps its logins until the play runs); blank lines and lines
+// starting with # are ignored. A missing file is an empty list.
 const TrustedRemotesFile = "/etc/git-trusted-remotes"
+
+// A listed path is one of the owner's three forms (#471, "org/* or org/name* or org/name"):
+//
+//   - dirPath: org/* (or the older org/), every repository under org/, at any depth;
+//   - namePath: org/name*, every repository in org/ whose name starts with name, at that depth
+//     only (org/name/sub is not one);
+//   - exactPath: org/name, that repository, with or without .git (org/name-other is not it).
+const (
+	exactPath = iota
+	dirPath
+	namePath
+)
+
+var errTrustedStar = errors.New("has a * that is not org/* or org/name* (one *, at the end, after a name or a /)")
+
+// listedPath is path's form and base: for dirPath the path up to and with its last /, for
+// namePath the path without the *, for exactPath the path itself.
+func listedPath(path string) (string, int, error) {
+	star := strings.Count(path, "*")
+	switch {
+	case star == 0 && strings.HasSuffix(path, "/"):
+		return path, dirPath, nil
+	case star == 0:
+		return path, exactPath, nil
+	case star > 1 || !strings.HasSuffix(path, "*"):
+		return "", 0, errTrustedStar
+	}
+	base := strings.TrimSuffix(path, "*")
+	dir := strings.TrimLeft(base, "/")
+	if !strings.Contains(strings.TrimSuffix(dir, "/"), "/") && !strings.HasSuffix(dir, "/") || strings.Trim(dir, "/") == "" {
+		return "", 0, errTrustedStar
+	}
+	if strings.HasSuffix(base, "/") {
+		return base, dirPath, nil
+	}
+	return base, namePath, nil
+}
+
+// exactVariants are an exact path with and without .git: git names a repository either way.
+func exactVariants(path string) []string {
+	if trimmed, ok := strings.CutSuffix(path, ".git"); ok {
+		return []string{path, trimmed}
+	}
+	return []string{path, path + ".git"}
+}
 
 // sshRemote is one trusted ssh remote as git passes it to ssh: the port (only when the URL names
 // one), the [user@]host argument and the path git-upload-pack is given; prefix admits every path
-// that starts with path, and hostPrefix every host that starts with host (builtinSSH only).
+// that starts with path, name every path in path's directory whose name starts with path's last
+// segment, and hostPrefix every host that starts with host (builtinSSH only).
 type sshRemote struct {
-	port, host, path   string
-	prefix, hostPrefix bool
+	port, host, path         string
+	prefix, name, hostPrefix bool
+}
+
+// httpsRemote is one trusted https entry: the URLs its logins are scoped to
+// (credential.<url>.helper).
+type httpsRemote struct {
+	scopes []string
 }
 
 // builtinSSH is this repository's own remote over ssh, trusted with no list: run.bash's checkout
@@ -69,7 +123,7 @@ var builtinSSH = func() []sshRemote {
 // nil when it is; missing is the list's path when there is none (the play has not written it), a
 // state the gate keeps quiet about and a failed fetch names.
 type trustedRemotes struct {
-	https   []string
+	https   []httpsRemote
 	ssh     []sshRemote
 	problem error
 	missing string
@@ -151,19 +205,77 @@ func (s *trustedRemotes) add(url string) error {
 		if dotSegment(path) {
 			return errTrustedDots
 		}
-		s.https = append(s.https, url)
+		r, err := parseHTTPSRemote(host, path)
+		if err != nil {
+			return err
+		}
+		s.https = append(s.https, r)
 		return nil
 	}
-	r, err := parseSSHRemote(url)
+	rs, err := parseSSHRemote(url)
 	if err != nil {
 		return err
 	}
-	s.ssh = append(s.ssh, r)
+	s.ssh = append(s.ssh, rs...)
 	return nil
 }
 
-// parseSSHRemote is an ssh:// or scp-like URL as git hands it to ssh.
-func parseSSHRemote(url string) (sshRemote, error) {
+// errHTTPSNamePrefix is an https org/name*: git matches a credential.<url>.helper by whole path
+// segments, so a login cannot be scoped to a name prefix.
+var errHTTPSNamePrefix = errors.New("is org/name* over https, which is matched only for ssh remotes; list each https repository, or use org/*")
+
+// parseHTTPSRemote is https://host/path as org/* (one URL scope) or org/name (with and without
+// .git); org/name* is refused (errHTTPSNamePrefix).
+func parseHTTPSRemote(host, path string) (httpsRemote, error) {
+	base, kind, err := listedPath(path)
+	if err != nil {
+		return httpsRemote{}, err
+	}
+	root := "https://" + host + "/"
+	switch kind {
+	case exactPath:
+		var r httpsRemote
+		for _, v := range exactVariants(base) {
+			r.scopes = append(r.scopes, root+v)
+		}
+		return r, nil
+	case dirPath:
+		return httpsRemote{scopes: []string{root + base}}, nil
+	}
+	return httpsRemote{}, errHTTPSNamePrefix
+}
+
+// parseSSHRemote is an ssh:// or scp-like URL as git hands it to ssh: one remote, or for an
+// exact path two (with and without .git).
+func parseSSHRemote(url string) ([]sshRemote, error) {
+	r, err := parseSSHURL(url)
+	if err != nil {
+		return nil, err
+	}
+	base, kind, err := listedPath(r.path)
+	if err != nil {
+		return nil, err
+	}
+	r.path = base
+	switch kind {
+	case dirPath:
+		r.prefix = true
+	case namePath:
+		r.name = true
+	default:
+		out := []sshRemote{}
+		for _, p := range exactVariants(base) {
+			v := r
+			v.path = p
+			out = append(out, v)
+		}
+		return out, nil
+	}
+	return []sshRemote{r}, nil
+}
+
+// parseSSHURL is an ssh:// or scp-like URL's port, [user@]host and path.
+func parseSSHURL(url string) (sshRemote, error) {
 	var r sshRemote
 	if rest, ok := strings.CutPrefix(url, "ssh://"); ok {
 		authority, path, ok := strings.Cut(rest, "/")
@@ -197,7 +309,6 @@ func parseSSHRemote(url string) (sshRemote, error) {
 	if dotSegment(r.path) {
 		return r, errTrustedDots
 	}
-	r.prefix = strings.HasSuffix(r.path, "/")
 	r.host, r.port = canonicalSSH(r.host, r.port)
 	return r, nil
 }
@@ -332,11 +443,16 @@ func sshGate(realSSH string, set trustedRemotes) string {
 		if r.hostPrefix {
 			host += "*"
 		}
-		cmd := shellword.Quote(uploadPackWord(r.path, r.prefix))
-		if r.prefix {
-			cmd += "*"
+		open := r.prefix || r.name
+		cmd := shellword.Quote(uploadPackWord(r.path, open))
+		cases := cmd + `) return 0;; `
+		switch {
+		case r.name:
+			cases = cmd + `*/*) ;; ` + cmd + `*) return 0;; `
+		case r.prefix:
+			cases = cmd + `*) return 0;; `
 		}
-		checks.WriteString(`[ "$p" = ` + shellword.Quote(r.port) + ` ] && case "$h" in ` + host + `) case "$c" in ` + cmd + `) return 0;; esac;; esac; `)
+		checks.WriteString(`[ "$p" = ` + shellword.Quote(r.port) + ` ] && case "$h" in ` + host + `) case "$c" in ` + cases + `esac;; esac; `)
 	}
 	why := "not a trusted remote of this host (" + TrustedRemotesFile + ", written from git_trusted_remotes by play-git-configure-and-tools.yml)"
 	if set.problem != nil {
@@ -348,19 +464,34 @@ func sshGate(realSSH string, set trustedRemotes) string {
 }
 
 // scopedHelpers are the host's credential helpers (hostHelpers, in order) named again for each
-// trusted https URL: a helper of no URL under that URL's key, one scoped to a URL under the more
-// specific of the two when one contains the other, and none otherwise.
+// trusted https entry's URLs: a helper of no URL under that URL's key, one scoped to a URL under
+// the more specific of the two when one contains the other, and none otherwise. The host's resets
+// (an empty helper) are applied here, to the helpers before them for that URL, and never named
+// again: named under an entry's URL, one would empty the helpers of every other entry that URL
+// covers.
 func scopedHelpers(host [][2]string, set trustedRemotes) [][2]string {
 	var out [][2]string
-	for _, u := range set.https {
-		for _, h := range host {
-			scope := helperScope(h[0])
-			switch {
-			case scope == "" || urlWithin(u, scope):
-				out = append(out, [2]string{"credential." + u + ".helper", h[1]})
-			case urlWithin(scope, u):
-				out = append(out, h)
+	for _, r := range set.https {
+		for _, u := range r.scopes {
+			var named [][2]string
+			for _, h := range host {
+				scope := helperScope(h[0])
+				key := ""
+				switch {
+				case scope == "" || urlWithin(u, scope):
+					key = "credential." + u + ".helper"
+				case urlWithin(scope, u):
+					key = h[0]
+				default:
+					continue
+				}
+				if h[1] == "" {
+					named = nil
+					continue
+				}
+				named = append(named, [2]string{key, h[1]})
 			}
+			out = append(out, named...)
 		}
 	}
 	return out

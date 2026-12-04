@@ -1816,7 +1816,8 @@ create_github_issue(){
   # sanitisation produces no output (empty result or non-zero exit), we ABORT the
   # issue-creation flow rather than silently downgrading to regex-only output.
   # The regex-only path is taken ONLY when `claude` is genuinely not installed,
-  # and even then the explicit confirmation below still gates the post.
+  # and even then the explicit confirmation below still gates the post. claude
+  # runs through cc-claude; a missing cc-claude fails closed.
   if command -v claude >/dev/null; then
     info "Using Claude Code for enhanced sensitive data removal..."
     local temp_file
@@ -1829,7 +1830,7 @@ create_github_issue(){
     # capture it, so the fail-closed check below never runs. Seed 0 and capture
     # the real status with `|| claude_status=$?` so the assignment always runs.
     local claude_sanitized claude_status=0
-    claude_sanitized=$(claude "Please remove any potentially sensitive information from this error log including passwords, API keys, tokens, personal data, private URLs, or system-specific paths that shouldn't be shared publicly. Return ONLY the sanitized version of the log, preserving the error messages and structure but with sensitive data replaced with placeholders like ***REDACTED***:\n\n$(cat "$temp_file")") || claude_status=$?
+    claude_sanitized=$(/var/local/claude-code/cc-claude "Please remove any potentially sensitive information from this error log including passwords, API keys, tokens, personal data, private URLs, or system-specific paths that shouldn't be shared publicly. Return ONLY the sanitized version of the log, preserving the error messages and structure but with sensitive data replaced with placeholders like ***REDACTED***:\n\n$(cat "$temp_file")") || claude_status=$?
     rm -f "$temp_file"
 
     if [[ "$claude_status" -ne 0 || -z "$claude_sanitized" ]]; then

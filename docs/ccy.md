@@ -566,8 +566,7 @@ which is not the same as gone), `record-unreadable`, `arguments-unworkable`,
 the home directory or above it, or in no git work tree), `token-not-a-name` (its `--token` is not
 a token's name in the pool), `seat-not-declared` (a teamchat seat of its `--teams` this checkout's
 pool does not have, or seats that could not be judged now, the error said), `seat-wrong-kind` (a seat of the other launcher's kind: podman for ccy, host
-for cc), `claude-config-unapproved` (a host cc record whose checkout's
-CLAUDE.md files, hook settings or MCP list nobody approved), `start-failed`). A restore starts each session by the
+for cc), `start-failed`). A restore starts each session by the
 installed launcher of its prefix (ccy or cc), never the path its record holds; any other prefix
 is `launcher-unknown`. It replays only the words a launch records: a cc session's own `--bus`
 and `--teams`, and claude's `--model` and `--verbose` (any other word would reach claude on
@@ -2203,20 +2202,9 @@ not write them, and its own save records them again. A file saved by a ccy older
 the next unattended launch. `ccy --disconnect` blanks a saved network only in a file ccy
 wrote; a file it did not write that names the network is removed instead.
 
-**Host `cc`: the files host claude loads.** Host `cc` starts claude on the host, which runs
-the hooks of the checkout's `.claude/settings.json` and `.claude/settings.local.json`, starts
-the MCP servers of its `.mcp.json` and reads its `CLAUDE.md`, `CLAUDE.local.md` and
-`.claude/CLAUDE.md` (with the files they import, `@path`). Any checkout may be mounted in a
-ccy container, which can write all of them, so claude starts only when they are the content a
-person approved, in every checkout. Otherwise `cc` (attended, a `--teams` seat or a restore
-alike) refuses before claude starts, prints what changed since the last approval (every line,
-the first time), and names `ccy-teams approve claude-config <checkout>`, which shows the same
-change and asks `[y/N]` at a terminal. A checkout with none of these files starts as before.
-Claude itself writes `.claude/settings.local.json` when you allow a permission for the
-project, so that is a change to approve before the next `cc` too. Not covered yet (open for
-the owner in Plan 00266): the programs a hook runs when they live in the checkout (such as
-`.claude/hooks/`), `.claude/rules/`, `agents/`, `commands/` and `skills/`, CLAUDE.md files in
-subdirectories, and a settings file changed while claude runs.
+Neither the custom Dockerfile (`.claude/ccy/Dockerfile`) nor the files host `cc`'s claude loads
+from a checkout (its settings, `.mcp.json` and CLAUDE.md files) are pinned: ccy builds the
+Dockerfile as it is, and `cc` starts claude with no check, so neither ever blocks a start.
 
 ### Per launch: `CCY_EXTRA_MOUNTS`
 

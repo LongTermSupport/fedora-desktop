@@ -130,6 +130,26 @@ func TestMatcherIsCaseInsensitiveAndWordBounded(t *testing.T) {
 	}
 }
 
+// TestATermMatchesOnlyAsAWholeWord is issue #519: a term found inside a longer word or identifier
+// is a false leak. Letters, digits and `_` are word characters, so a term inside a camelCase or
+// snake_case identifier is no match; any other character (space, punctuation, hyphen, dot,
+// slash) is a boundary, and a term with a space or punctuation in it matches as a whole phrase.
+func TestATermMatchesOnlyAsAWholeWord(t *testing.T) {
+	m := mustMatcher(t, "tilm", "kel pa", "ro.vex")
+	for line, want := range map[string]bool{
+		"tilm": true, "tilm at the start": true, "at the end tilm": true, "a TILM here": true,
+		"(tilm)": true, "tilm.": true, "'tilm'": true, "x/tilm/y": true, "tilm-seat": true,
+		"untilMS": false, "untilm": false, "tilms": false, "tilmFoo": false, "fooTilm": false,
+		"un_tilm_ms": false, "a_tilm": false, "tilm_b": false, "tilm2": false, "2tilm": false,
+		"kel pa": true, "the KEL PA team": true, "kel pad": false, "kelpa": false,
+		"ro.vex": true, "x ro.vex y": true, "roxvex": false, "ro.vexes": false,
+	} {
+		if _, got := m.Find(line); got != want {
+			t.Errorf("Find(%q) = %t, want %t", line, got, want)
+		}
+	}
+}
+
 const diff = `diff --git a/docs/a.md b/docs/a.md
 --- a/docs/a.md
 +++ b/docs/a.md

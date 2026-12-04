@@ -387,8 +387,7 @@ SHA-blind cherry-picks) on a prior plan branch.
 
 **How to apply:**
 
-- In the `gh pr` merge UI, choose **Create a merge commit** or **Rebase and
-  merge**, never **Squash and merge**.
+- A PR into a protected branch is never merged in GitHub at all (next section).
 
 - Merging locally: `git merge --no-ff <branch>` so the branch structure stays
   visible (fast-forward is fine for a branch only a few commits ahead).
@@ -403,6 +402,15 @@ SHA-blind cherry-picks) on a prior plan branch.
 
 - If you catch yourself about to "manually squash" by re-committing everything as
   one commit, stop — that recreates the exact failure mode.
+
+### A protected branch moves only to a commit signed by a trusted key
+
+F44, F43 and F44-arm move only to a commit signed by a trusted SSH key: a fast-forward to
+the PR's signed head, or a local signed `git merge --no-ff` pushed to the branch. Never
+GitHub's merge button, `gh pr merge` or a merge queue. **Why:** a merge made on GitHub is
+signed by GitHub's own key, and the signature gate of the machines that pin this repository
+accepts SSH signatures only, so such a commit can never be pinned; the pin has to fall back
+to a commit below it. GitHub marks the PR merged when its head reaches the base.
 
 ### Worker PRs are merged from the owner's desktop session, never by the worker
 

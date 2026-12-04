@@ -20,4 +20,4 @@ receipt: '$sssssssssssssssssssssssssssssssssssssssssss' to myrepo.1+desk.podman:
 receipt: '$ttttttttttttttttttttttttttttttttttttttttttt' to myrepo.2+desk.podman: bounced (stale)
 receipt: '$uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu' to myrepo.1+desk.podman: recorded
 == 3f9c2a71 facts: teamchat's facts about this delivery, never messages ==
-gap: some messages could not be fetched; read them with teamchat history --team myteam
+gap: some messages could not be fetched; the coordinator reads them by a time window (--since) of teamchat history --team myteam; a worker asks the coordinator for them

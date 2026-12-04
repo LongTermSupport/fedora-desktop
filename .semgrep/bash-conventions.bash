@@ -950,7 +950,7 @@ fixture_checkout_path_by_name() {
     # ok: ccy-host-checkout-path-by-name
     mounts+=(-v "$copy:/workspace/.claude/ccy/ccy.env.local:ro")
     # ok: ccy-host-checkout-path-by-name
-    approve="ccy-teams approve dockerfile $PWD"
+    approve="ccy-teams approve mounts $PWD"
     # ruleid: ccy-host-checkout-path-by-name
     echo "${dir}/.claude/ccy"
     # ruleid: ccy-host-checkout-path-by-name

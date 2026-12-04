@@ -56,10 +56,10 @@ func (e *Engine) InClosure(ctx context.Context, parts []part) (err error) {
 	return err
 }
 
-// CheckedAfter checks every part only once the loop has sent them.
+// CheckedAfter checks every part only once the loop has sent them: both findings hold.
 func (e *Engine) CheckedAfter(ctx context.Context, parts []part) error {
 	for _, p := range parts {
-		if err := e.send(ctx, p); err != nil { // want `a send in a loop with no whole check before it \(project_multipart_send_unchecked\)`
+		if err := e.send(ctx, p); err != nil { // want `a send in a loop with no whole check before it \(project_multipart_send_unchecked\)` `spent before the whole check`
 			return err
 		}
 	}
@@ -110,3 +110,66 @@ func (e *Engine) Serve(ctx context.Context, reqs []part) error {
 }
 
 func (e *Engine) dispatch(ctx context.Context, r part) error { return e.one(ctx, r) }
+
+// qpost posts one questions-room post: it spends the same budgets a send does.
+func (e *Engine) qpost(_ context.Context, _ part) error { return nil }
+
+// openAll posts one opener per thread, a one-level wrapper of qpost (a loop of posts each
+// complete in itself, which the loop rule leaves alone).
+func (e *Engine) openAll(ctx context.Context, threads []part) error {
+	for _, p := range threads {
+		if err := e.qpost(ctx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// OpenedBeforeCheck is issue #506's review finding: the digest's thread openers were posted
+// before its whole check, so they spent the budget the check then refused the parts for.
+func (e *Engine) OpenedBeforeCheck(ctx context.Context, threads, parts []part) error {
+	if err := e.openAll(ctx, threads); err != nil { // want `spent before the whole check \(project_multipart_send_unchecked\)`
+		return err
+	}
+	if err := e.fits(ctx, parts); err != nil {
+		return err
+	}
+	for _, p := range parts {
+		if err := e.send(ctx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PostedBeforeCheck posts directly before the check.
+func (e *Engine) PostedBeforeCheck(ctx context.Context, opener part, parts []part) error {
+	if err := e.qpost(ctx, opener); err != nil { // want `spent before the whole check \(project_multipart_send_unchecked\)`
+		return err
+	}
+	return e.admitsAll(ctx, parts)
+}
+
+// SentBeforeCheck sends one part, in no loop, before the check of the rest.
+func (e *Engine) SentBeforeCheck(ctx context.Context, first part, parts []part) error {
+	if err := e.send(ctx, first); err != nil { // want `spent before the whole check \(project_multipart_send_unchecked\)`
+		return err
+	}
+	return e.admitsAll(ctx, parts)
+}
+
+// OpenedAfterCheck checks first, then opens and sends: clean.
+func (e *Engine) OpenedAfterCheck(ctx context.Context, threads, parts []part) error {
+	if err := e.fits(ctx, parts); err != nil {
+		return err
+	}
+	if err := e.openAll(ctx, threads); err != nil {
+		return err
+	}
+	for _, p := range parts {
+		if err := e.send(ctx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -167,11 +167,8 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   (Plan 00167, P1-P7 in its package doc): the top of the git work tree, or outside one the
   fedora-desktop checkout baked in with `-X main.RootDir`, offered `[Y/n]` at a terminal.
 - `internal/ccclaude/` — `cc-claude`, the claude host `cc` starts on both its launch paths
-  (C1-C8 in its package doc): ccy's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
-  `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` defaults, then an exec of claude, only once the checkout's
-  hook settings, MCP list and CLAUDE.md files are as a person approved them
-  (`ccy-teams approve claude-config`, `checkoutpin` A1-A5; rule `project_claude_start_unpinned`);
-  a test pins each default to the one the ccy launcher passes its container.
+  (C1-C7 in its package doc): ccy's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
+  `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` defaults, then an exec of claude; a test pins each default to the one the ccy launcher passes its container.
 - `internal/fetchage/` — `git-fetch-age`, the shell prompt's stale-fetch mark (Plan 00183,
   A1-A15 in its package doc): the age of the newest `FETCH_HEAD` of the checkout's repository
   with a record in it (an empty one is a fetch that failed or is running), read from files
@@ -179,8 +176,8 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - `internal/promptfetch/` — `git-prompt-fetch`, bash-git-prompt's background fetch made unable
   to prompt (Plan 00183, F1-F9 in its package doc): `git fetch` with ssh in BatchMode (added to
   the ssh command git would use), no terminal prompt, no askpass, stdin from `/dev/null`,
-  bounded by `FetchBound`; the host's logins reach only the remotes in `/etc/git-trusted-remotes`
-  (gitx's `trusted.go`, Plan 00266 review 5).
+  bounded by `FetchBound`; the host's ssh keys reach only the remotes in `/etc/git-trusted-remotes`
+  (gitx's `trusted.go`, Plan 00266 review 5), and an https remote gets no login (Q14, F10).
 - `internal/promptgit/` — `git-prompt-git`, the shell prompt's own git (Plan 00266 review 4,
   P1-P6 in its package doc): installed as `/usr/local/libexec/git-prompt/git`, which the prompt
   hook puts first on PATH for bash-git-prompt's calls only; each call runs through
@@ -267,7 +264,8 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   its error, stdin read only through `internal/stdinread` or a `ui` prompt (an open pipe never ends), tmux's "not there"
   answer read only by tmuxccy's one classifier (lxc-attach and runuser print the same words), a teamchat
   refusal's message naming its cause and next step, never only its reason code, a Matrix
-  `/messages` read ended only by a page with no end token, never by an empty page, no action reachable only by a key (a key reaches fzf only as a `ui.Action`, and a Bubble Tea key only `internal/ui`, through a
+  `/messages` read ended only by a page with no end token, never by an empty page, and paged only
+  through `matrix.ReadPages`, whose page cap is a typed error and never a quiet end, no action reachable only by a key (a key reaches fzf only as a `ui.Action`, and a Bubble Tea key only `internal/ui`, through a
   `key.Binding` with help; Tab completing a text input is navigation).
   [GoProjectRules.md](../CLAUDE/GoProjectRules.md) is the catalogue.
   A new defect class found here gets a rule there before its fix.
@@ -733,6 +731,13 @@ the unit tests. `qa/branchdelete` + `qa/cmd/branch-delete-list` are `scripts/bra
 the one way to build a bulk delete list (issue #150): it reads the policy through
 `branchhygiene.ReadPolicy` and origin's refs through one `git ls-remote --symref origin`, and
 refuses the whole list, naming each offender, rather than filtering it. Not a gate either.
+
+`qa/plandrift` + `qa/cmd/plan-drift` are `scripts/plan-drift.bash` (Plan 00284, D1-D5 in its
+package doc): each plan folder in the work tree compared with the same plan on other origin lines
+since each split from HEAD, by git plumbing only (`ls-tree`, `cat-file --batch`, `merge-base`,
+`hash-object`) through `qa/internal/proc`. Advice, never a gate: a coordinator runs it before a
+dispatch and the session-start handler `plan_drift.py` runs the wrapper. Its tests build real
+fixture repositories ([QA.md](../CLAUDE/QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
 
 `qa/internal/rootpath` is the one place a gate turns `--root`/`--scripts` into its root: absolute,
 clean, symlink-free, an unresolvable root being exit 2. No gate resolves a root on its own; each

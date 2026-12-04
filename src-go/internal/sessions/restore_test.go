@@ -191,11 +191,10 @@ func TestRestoreResumesATeamchatSessionFromItsSeatStoreRecord(t *testing.T) {
 	lacks(t, "cc-v2", strings.Join(calls[0].Args, " "), conversationOf("cc-v2"))
 }
 
-// Plan 00266 Tasks A.7 and B.4: a host cc record whose checkout's CLAUDE.md, hook settings or MCP
-// list changed since a person approved them is not started, since cc would refuse to start claude
-// in its pane; the check and the restore say so in plain words, with the one command that approves
-// it. A ccy record in the same checkout is not judged by it (its claude runs in its container).
-func TestRestoreRefusesAHostCCRecordWhoseClaudeConfigIsUnapproved(t *testing.T) {
+// A restore never waits on an approval: a host cc record whose checkout's CLAUDE.md, hook
+// settings or MCP list no person approved is restorable and started, as a ccy record in the same
+// checkout is (cc-claude warns about the files in the pane and starts claude).
+func TestRestoreStartsAHostCCRecordWhoseClaudeConfigIsUnapproved(t *testing.T) {
 	h := newHarness(t)
 	restoreHost(h)
 	restoreOn(h, true)
@@ -203,21 +202,18 @@ func TestRestoreRefusesAHostCCRecordWhoseClaudeConfigIsUnapproved(t *testing.T) 
 	h.write("a/CLAUDE.md", "# changed by a container\n")
 	record(t, h, registry.Record{Name: "cc-a", Dir: a, Launcher: "/launch/cc", Prefix: "cc", Restore: true, Args: []string{"--bus"}})
 	record(t, h, registry.Record{Name: "ccy-a", Dir: a, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Compose: "declined"})
-	exitCodeIs(t, h.run("restore", "--check"), 1, h)
-	if want := "cc-a UNRESTORABLE claude-config-unapproved\nccy-a RESTORABLE\n"; h.stdout() != want {
+	exitCodeIs(t, h.run("restore", "--check"), 0, h)
+	if want := "cc-a RESTORABLE\nccy-a RESTORABLE\n"; h.stdout() != want {
 		t.Fatalf("stdout %q, want %q", h.stdout(), want)
 	}
-	contains(t, "why", h.stderr(), "ERROR: cc-a cannot be restored: host cc starts claude in "+a+
-		" only on the CLAUDE.md files, hook settings and MCP list a person approved",
-		"ccy-teams approve claude-config "+a)
 	h.errOut.Reset()
 	h.out.Reset()
-	exitCodeIs(t, h.run("restore"), 1, h)
+	exitCodeIs(t, h.run("restore"), 0, h)
 	calls := startedSessions(h)
-	if len(calls) != 1 || !strings.Contains(strings.Join(calls[0].Args, " "), "-s ccy-a ") {
-		t.Fatalf("started %v; want ccy-a alone", calls)
+	if len(calls) != 2 {
+		t.Fatalf("started %v; want cc-a and ccy-a", calls)
 	}
-	contains(t, "restore", h.stderr(), "ccy-teams approve claude-config "+a)
+	lacks(t, "restore", h.stderr(), "ccy-teams approve claude-config")
 }
 
 func TestRestoreDryRunSaysWhatItWouldStartAndWritesNothing(t *testing.T) {

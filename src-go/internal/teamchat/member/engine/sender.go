@@ -22,11 +22,16 @@ import (
 // a newer sync comes first (n3d-D1).
 const retryHold = 30 * time.Second
 
-// A recovery reads main back in pages of recoveryPage events, until the last send recorded as
-// posted or at most recoveryPages pages; the read serves every tried entry (n3d-D4).
+// A recovery reads a room's events by this member back in pages of recoveryPage, through a
+// filter naming this member and the message type, until the last send recorded as posted (main's
+// anchor), or an own event older than the oldest tried send's charge by more than recoverySkewMS
+// (the server's clock may be behind the member's); the read serves every tried entry (n3d-D4).
+// Past recoveryPages pages it is a *matrix.PageCapError, and the recovery fails: a send not found
+// in a read that stopped short is never put again under a new token (Plan 00267 Task 8.1).
 const (
-	recoveryPage  = 100
-	recoveryPages = 5
+	recoveryPage   = 100
+	recoveryPages  = 20
+	recoverySkewMS = int64(time.Hour / time.Millisecond)
 )
 
 const (
@@ -594,7 +599,7 @@ func (e *Engine) recoverTried(ctx context.Context, t paths.TeamID, n team.Notice
 		}
 	}
 	if len(mains) > 0 {
-		events, err := newerThan(ctx, n, rc.main, rc.anchor)
+		events, err := ownSince(ctx, n, rc.main, ownRead{self: rc.self, anchor: rc.anchor, fromMS: chargedFrom(mains)})
 		if err != nil {
 			return fmt.Errorf("engine: team %s: read main for the tried sends: %w", t, err)
 		}
@@ -624,10 +629,8 @@ func (e *Engine) recoverTried(ctx context.Context, t paths.TeamID, n team.Notice
 	return nil
 }
 
-// recoverReports are the tried reports found in the reports room: its newest events read back
-// with no anchor (a report sets none), so at most recoveryPages pages of recoveryPage events. A
-// report with more than that many events newer than it in the reports room is not found and is
-// put again under a new token: that is the window the bound leaves. A read the homeserver forbids
+// recoverReports are the tried reports found in a side room: this member's events there read
+// back with no anchor (a report sets none), to the oldest tried report's charge. A read the homeserver forbids
 // finds nothing (this member is not in the room, so it cannot have posted there since), and the
 // sender's verification of the room then refuses the report; a roster naming no reports room
 // leaves nothing to read, and the sender holds the report until one is named.
@@ -635,7 +638,7 @@ func recoverReports(ctx context.Context, n team.Notices, room string, tried []st
 	if room == "" {
 		return nil, nil
 	}
-	events, err := newerThan(ctx, n, room, "")
+	events, err := ownSince(ctx, n, room, ownRead{self: self, fromMS: chargedFrom(tried)})
 	if errors.Is(err, matrix.ErrForbidden) {
 		return nil, nil
 	}
@@ -662,27 +665,44 @@ func (e *Engine) recordFound(ctx context.Context, n team.Notices, p nextPost, r 
 	return nil
 }
 
-// newerThan are main's events newer than the anchor, oldest first: read back a page at a time
-// until the anchor, or at most recoveryPages pages when it is not found (or there is none).
-func newerThan(ctx context.Context, n team.Notices, main, anchor string) ([]json.RawMessage, error) {
+// ownRead is what a recovery read looks for: self's events newer than the anchor ("" for none)
+// and sent no earlier than fromMS less recoverySkewMS.
+type ownRead struct {
+	self, anchor string
+	fromMS       int64
+}
+
+// chargedFrom is the earliest charge of the tried sends: none was put before it.
+func chargedFrom(tried []state.Sending) int64 {
+	from := tried[0].SinceMS
+	for _, s := range tried[1:] {
+		from = min(from, s.SinceMS)
+	}
+	return from
+}
+
+// ownSince are room's events newer than r's anchor and its time bound, oldest first: read back
+// through a filter naming self and the message type, so the read is of this member's own sends
+// (a server that ignores the filter gives more, which matchTried passes over). A read that
+// reaches recoveryPages first is the *matrix.PageCapError, never a short read taken as whole.
+func ownSince(ctx context.Context, n team.Notices, room string, r ownRead) ([]json.RawMessage, error) {
 	var newer []json.RawMessage
-	from := ""
-	for range recoveryPages {
-		page, err := n.Messages(ctx, main, matrix.MessagesRequest{From: from, Dir: matrix.Backward, Limit: recoveryPage})
-		if err != nil {
-			return nil, err
-		}
+	req := matrix.MessagesRequest{Dir: matrix.Backward, Limit: recoveryPage, Types: []string{proto.MessageType}, Senders: []string{r.self}}
+	_, err := matrix.ReadPages(ctx, n, room, req, recoveryPages, func(page matrix.MessagesPage) (bool, error) {
 		for _, raw := range page.Chunk {
-			if ev, err := proto.Parse(raw); err == nil && anchor != "" && field(ev, "event_id").Str() == anchor {
-				slices.Reverse(newer)
-				return newer, nil
+			ev, err := proto.Parse(raw)
+			if err == nil && r.anchor != "" && field(ev, "event_id").Str() == r.anchor {
+				return true, nil
+			}
+			if err == nil && field(ev, "sender").Str() == r.self && field(ev, "origin_server_ts").Int() < r.fromMS-recoverySkewMS {
+				return true, nil
 			}
 			newer = append(newer, raw)
 		}
-		if page.End == "" {
-			break
-		}
-		from = page.End
+		return false, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	slices.Reverse(newer)
 	return newer, nil

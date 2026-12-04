@@ -24,11 +24,11 @@ type batch struct {
 	captureDir string
 	stepsDir   string
 	results    []string
-	// bad counts units that failed, were skipped or could not establish; nongating counts
-	// failed triage runs, which do not fail the batch but are never reported as a pass. Each
-	// result row is exactly one of a pass, a bad or a nongating, and counting cannot alias the
-	// way a sum of exit codes wraps at 256.
-	bad, nongating int
+	// failed, skipped and unset (could not establish) count the units that fail the batch;
+	// nongating counts failed triage runs, which do not fail the batch but are never reported
+	// as a pass. Each result row is exactly one of a pass or one of these, and counting cannot
+	// alias the way a sum of exit codes wraps at 256.
+	failed, skipped, unset, nongating int
 	// fault is the first error that is not a unit's verdict (a log that cannot be written).
 	fault error
 }
@@ -120,10 +120,10 @@ func (b *batch) verdict(unit string, status int) {
 		b.results = append(b.results, "PASS  "+unit)
 	case status == 2 && strings.Contains(unit, "acceptance") && strings.HasSuffix(unit, ".bash"):
 		b.results = append(b.results, fmt.Sprintf("UNSET %s (exit 2 — COULD NOT ESTABLISH: nothing failed, but some check had no evidence)", unit))
-		b.bad++
+		b.unset++
 	default:
 		b.results = append(b.results, fmt.Sprintf("FAIL  %s (exit %d)", unit, status))
-		b.bad++
+		b.failed++
 	}
 }
 
@@ -173,7 +173,7 @@ func (b *batch) planFolder(ctx context.Context, e Entry) {
 		} else {
 			b.results = append(b.results, fmt.Sprintf("FAIL  %s/deploy.bash (exit %d)", name, status))
 			deployOK = false
-			b.bad++
+			b.failed++
 		}
 	}
 	// Before acceptance: the gates that want a pair read it from triage's own run logs.
@@ -186,7 +186,7 @@ func (b *batch) planFolder(ctx context.Context, e Entry) {
 	if !deployOK {
 		b.say(fmt.Sprintf("\n===> %s / acceptance.bash SKIPPED — its deploy failed\n", name))
 		b.results = append(b.results, fmt.Sprintf("SKIP  %s/acceptance.bash (deploy failed; a verdict here would judge the previous deploy)", name))
-		b.bad++
+		b.skipped++
 		return
 	}
 	b.say(fmt.Sprintf("\n===> %s / acceptance.bash\n", name))
@@ -218,11 +218,7 @@ func (b *batch) triage(ctx context.Context, name, script string, words []string,
 // ran after them, and writes the same text to summary.txt: the agent that asked for the run
 // reads the verdict itself, and the file appearing marks the whole batch as finished.
 func (b *batch) summary() term.ExitCode {
-	closing := fmt.Sprintf("all %d unit(s) passed.", len(b.results))
-	if b.bad+b.nongating != 0 {
-		closing = fmt.Sprintf("%d of %d unit(s) passed: %d failed, were skipped or could not establish; %d non-gating triage run(s) failed.",
-			len(b.results)-b.bad-b.nongating, len(b.results), b.bad, b.nongating)
-	}
+	closing := b.closing()
 	var sb strings.Builder
 	sb.WriteString("\n==============================================================\nSummary\n==============================================================\n")
 	for _, r := range b.results {
@@ -255,8 +251,44 @@ func (b *batch) summary() term.ExitCode {
 	if b.fault != nil {
 		return b.fatal(b.fault)
 	}
-	if b.bad > 0 {
+	if b.bad() > 0 {
 		return term.ExitFailure
 	}
 	return finish(&b.out)
+}
+
+// bad is the number of units that fail the batch.
+func (b *batch) bad() int { return b.failed + b.skipped + b.unset }
+
+// closing is the summary's last line: "all N units passed." when nothing failed, otherwise the
+// passes and each outcome that occurred by its own count, e.g. "0 of 3 units passed; 1 failed,
+// 2 skipped." An outcome with a count of zero is not named.
+func (b *batch) closing() string {
+	total := len(b.results)
+	if b.bad()+b.nongating == 0 {
+		return fmt.Sprintf("all %s passed.", plural(total, "unit", "units"))
+	}
+	var outcomes []string
+	for _, o := range []struct {
+		n         int
+		one, many string
+	}{
+		{b.failed, "failed", "failed"},
+		{b.skipped, "skipped", "skipped"},
+		{b.unset, "could not establish", "could not establish"},
+		{b.nongating, "non-gating triage run failed", "non-gating triage runs failed"},
+	} {
+		if o.n > 0 {
+			outcomes = append(outcomes, plural(o.n, o.one, o.many))
+		}
+	}
+	return fmt.Sprintf("%d of %s passed; %s.", total-b.bad()-b.nongating, plural(total, "unit", "units"), strings.Join(outcomes, ", "))
+}
+
+// plural is n with the singular or plural noun after it: "1 unit", "2 units", "0 units".
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }

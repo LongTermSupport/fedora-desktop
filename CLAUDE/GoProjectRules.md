@@ -85,6 +85,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_identity_fold`            | a GitHub owner or OWNER/REPO a person, a flag or a play gave handed to teamchat's lower-case grammar without the ASCII fold, so a name typed as GitHub shows it is refused                                                                                                                                                | teamchat-admin `team approve`: a team's trust org in mixed case refused (Plan 00209)                                                                                                                                                                                         |
 | `project_semgrep_test_runner`      | a semgrep rule proven with semgrep's own test runner, whose 5 s limit per rule no flag raises, so a loaded host fails a sound rule as a Timeout or a "rule id mismatch"                                                                                                                                                   | the real-semgrep tests of `qa-walk-open` and six more gates, red only under a loaded `qa-all` (fedora-desktop#206)                                                                                                                                                           |
 | `project_unit_no_install`          | a systemd unit kept running (`Restart=always`) with no `[Install]`, so it is static: enable does nothing and no boot starts it                                                                                                                                                                                            | teamchat `unitfiles`: `teamchat-server@.service` and `teamchat-tls@.service`, down after a reboot, and `team apply` reporting `CHANGED unit enabled` every run (fedora-desktop#247)                                                                                          |
+| `project_secret_scrollback`        | a secret written to a terminal other than through `term.SecretScreen`, so it stays in the scrollback (and tmux's pane history) after the program has moved on                                                                                                                                                             | ccy-teams' new Element password, "shown this once", still in the scrollback after going back to the list (issue 255)                                                                                                                                                         |
 | `project_inbox_socket_dir`         | a resolver of Claude Code's inbox socket (cc-socks) directory that does not apply Claude Code's own order of places, so it and Claude Code disagree on the socket path                                                                                                                                                    | teamchat `link`: every hook refused in a ccy session with no `XDG_RUNTIME_DIR` (fedora-desktop#266)                                                                                                                                                                          |
 | `project_self_child_stderr`        | a child of the test binary required to say nothing on stderr, which a `-cover` build with no instrumented package (qa-changed's diff mode) makes it say                                                                                                                                                                   | teamchat `kit` and `wiring` tests, red only in `qa-changed` (fedora-desktop#155)                                                                                                                                                                                             |
 | `project_submit_unchecked`         | text typed into a TUI pane and submitted with one Enter nothing checks, which a TUI not yet ready loses; a lone Enter pressed past the pane's tmux mode check, which copy mode takes unseen                                                                                                                               | `ccy-sessions` restore: `/compact` left unsubmitted in two sessions after a reboot (fedora-desktop#264); a dialog answer copy mode would take (Plan 00257)                                                                                                                   |
@@ -109,13 +110,13 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_checkout_config_pin`      | a constant naming a checkout file the host launcher applies (`.claude/ccy/mounts`, `.claude/ccy/.last-launch.conf`, a compose file or override) outside `internal/checkoutpin`, so a container session's write to its checkout reaches the host unapproved                                                                | `sessions` restore's own compose file list (Plan 00266 Task A.1; its bash half is the semgrep rule `ccy-host-applies-checkout-config`)                                                                                                                                       |
 | `project_record_launcher_exec`     | a read of a session record's `Launcher` field (its `launcher=` path) outside `internal/registry`, other than in a comparison, so a planted record line is a program the next boot or a team restart runs                                                                                                                  | `sessions` restore's start of a recorded session and `teams/restart`'s start of a stopped one (Plan 00266 Task A.4)                                                                                                                                                          |
 | `project_pin_record_unconfirmed`   | a `checkoutpin.Store.Record` with no `Confirm` or `YesNo` asked before it in the same function, so a container's write to its checkout is recorded as a person's approval                                                                                                                                                 | the attended compose check's record of whatever the files held (Plan 00266 security review, finding 3)                                                                                                                                                                       |
-| `project_claude_start_unpinned`    | an `execx.Cmd` whose `Name` is `claude` with no `checkoutpin.CheckClaudeConfig` called before it in the same function, so host claude loads hook settings, an MCP list or CLAUDE.md files a ccy container wrote, unapproved                                                                                               | cc-claude's exec of claude, on both of cc's launch paths (Plan 00266 Task A.7, issue #445)                                                                                                                                                                                   |
 | `project_checkout_path_seam`       | a call that opens, reads, writes, makes, removes or walks a path under a checkout's `.claude/ccy` by its name (`os.ReadFile`/`WriteFile`/`Open`/`MkdirAll`/`ReadDir`/..., `filepath.Walk`, `fsx.WriteAtomic`) outside an `os.Root` of the checkout and `internal/checkoutpin`, so it follows a link a container put there | the launcher's `.gitignore` write through a planted link, and ccy-teams' twin of it (Plan 00266 security review, findings 6 and 10; its bash half is the semgrep rule `ccy-host-checkout-path-by-name`)                                                                      |
 | `project_root_read_blocks`         | an open through an `os.Root` that waits for a FIFO's other end (`ReadFile`, `Open` but `Open(".")`, `OpenFile` read-only or write-only without `O_NONBLOCK`), so a FIFO a container puts at a checkout name between the type check and the read hangs the host for ever                                                   | `checkoutpin`'s `readPinned` (`Lstat` then `ReadFile`), which an unattended restore runs (Plan 00266 security review 2, N1)                                                                                                                                                  |
 | `project_git_unhardened`           | an `execx.Cmd` literal whose `Name` is `git` built anywhere but `gitx`'s `command`, so a git the host runs in a checkout a container mounts reads that checkout's own `.git/config` unhardened (its fsmonitor, hooks, ssh command)                                                                                        | `gitx`'s own `run` and `ProjectHere`, the prompt fetch and the checkout gate's fetch (Plan 00266 Phase A; its bash half is the semgrep rule `ccy-host-git-unhardened`)                                                                                                       |
-| `project_multipart_send_unchecked` | a teamchat send of several parts made in a loop with no whole check of every part's limits first, so a later part can be refused after earlier ones posted                                                                                                                                                                | teamchat `engine`: `questions --digest` checked the report window alone, so the send bucket could post part 1 and refuse part 2 (Plan 00271 review)                                                                                                                          |
+| `project_multipart_send_unchecked` | a teamchat send of several parts made in a loop with no whole check of every part's limits first, so a later part can be refused after earlier ones posted; or a send or questions post made before a function's whole check, spending what the check judges                                                              | teamchat `engine`: `questions --digest` checked the report window alone, so the send bucket could post part 1 and refuse part 2 (Plan 00271 review)                                                                                                                          |
 | `project_transcript_launcher`      | a `transcript.Dir` call naming its launcher by a constant, or a constant launcher passed inside `internal/conversation`, so a seat or session another launcher ran is looked for or started in the wrong place                                                                                                            | `conversation` `SeatRan` and `TranscriptOf`: a host cc seat's record never restored (issue #448, Plan 00266 Task B.4)                                                                                                                                                        |
 | `project_empty_page_end`           | a Matrix `/messages` read ended on a page with no events (an empty-chunk test in one condition with the page's end token, or an `if` that breaks or returns on an empty chunk in a backward read), so a page the server filtered empty ends the read short with no word                                                   | teamchat `history --since`'s window read, then nine more readers: the reports room's receipts, the sync gap's fill, the questions build, the engine's recovery, the notice scan, the traffic probe, the restore, the carry's newest event, the v1 migration (Plan 00265 R94) |
+| `project_messages_loop`            | a Matrix `/messages` read in a loop of its own outside `matrix.ReadPages`, so each reader decides alone what its page cap means and one ends there quietly, a short read taken as whole                                                                                                                                   | teamchat's send recovery: 500 events read, then a tried send older than that was put again as a duplicate; seven more readers had their own loops (Plan 00267 Task 8.1)                                                                                                      |
 | `project_stat_error_dropped`       | an `os.Stat` or `os.Lstat` whose error is only compared with nil (`err != nil` or `err == nil`) and never read, so a path that could not be looked at is taken for one that is not there                                                                                                                                  | `transcript.For` took an unreadable transcript for an absent one, so `RepairLauncher` could take the other launcher's; 49 more places in both modules, then 61 of the `err == nil` form (Plan 00266)                                                                         |
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                                                                          |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                                                                                  |
@@ -4594,12 +4595,6 @@ named them, so the red is the fixture (`ContainerCompose` in `testdata/checkoutp
 two `want` lines) and `checkoutpin`'s `TestComposeDigest` (both files changed and the digest did
 not). Green: both lists hold the four names.
 
-**Extended (Plan 00266 review finding 7, the custom Dockerfile).** `.claude/ccy/Dockerfile`
-chooses the session image, so it is a name of the class too: `checkoutpin` pins it
-(`KindDockerfile`, `ccy-teams internal checkout-pin dockerfile`). Red on the tree: one site,
-`internal/ccylaunch/inrepo.go:64`, the prelude's presence list spelling it; the fixture's
-`customDockerfile` `want` line failed until the name joined the list.
-
 **Review 2: the owner's constants are reported at each use.** Treating every other package's
 constant as reported where it is written let `checkoutpin.ReadFile(dir, checkoutpin.Mounts)`
 read a pinned file with no digest check, unflagged, since `internal/checkoutpin` is not judged.
@@ -4666,36 +4661,6 @@ before this one is called, and a digest written to the store by other means.
 
 **How to fix.** Show the content (`Shown`, `showFiles`), ask with `Confirm` or `YesNo` defaulting
 to no, and record only on a yes.
-
-### project_claude_start_unpinned
-
-**What it is about.** Host claude loads a checkout's `.claude/settings.json` and
-`.claude/settings.local.json` (whose hooks it runs on the host), `.mcp.json` (whose servers it
-starts) and its CLAUDE.md files, and any checkout may be mounted read-write in a ccy container (the
-owner, 1 Dec, issue #445: the pin, for every checkout). Started unchecked, a container's write to
-them is code the host runs at the next `cc` (Plan 00266 Task A.7, class "host launcher applies
-container-writable checkout config"). `checkoutpin.CheckClaudeConfig` passes only content a person
-approved with `ccy-teams approve claude-config`.
-
-**What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, not test
-files), every composite literal of `execx.Cmd` whose `Name` is the constant `claude` with no call of
-`checkoutpin.CheckClaudeConfig` before it in the same function body (a closure is judged as its own
-body).
-
-**Red.** `go vet -vettool=<driver> -project_claude_start_unpinned` on the tree before the fix
-(f08302e80) flagged exactly `internal/ccclaude/app.go:79` (cc-claude's exec of claude, on both of
-cc's launch paths); the fixture `qa/rules/testdata/claudestart` holds it, the name through a
-constant, a check made after the command is built, and the clean forms (a check first, another
-program, a test file). The sweep of `./internal/... ./cmd/...` found no other site. Green: cc-claude
-calls the check first and execs nothing on a refusal.
-
-**Not caught.** claude started under another name (a path, a shell, a wrapper's argv such as
-`teamchat run`'s `-- claude`, which reaches claude through cc-claude), a check whose answer is
-ignored, a check in another function. Open instances of the class outside this rule's shape are
-in Plan 00266 PLAN.md, Task A.7.
-
-**How to fix.** `err := checkoutpin.CheckClaudeConfig(getenv, dir, stderr)` first, and exec claude
-only when it is nil.
 
 ### project_git_unhardened
 
@@ -4978,8 +4943,15 @@ package that calls it itself. `admitsAll` runs every part's `Admit`, the one eac
 order over a copy of the store that is never written, so whatever limit `Admit` applies, now or
 later, is checked for the whole before anything is spent or posted.
 
+**Also flagged**, in a function that makes a whole check: a send or questions post (a call of
+`(*Engine).send` or `(*Engine).qpost`, or of a one-level wrapper of either) made before the
+first check. It spends the budget the check then judges the parts against, so a refusal that says
+nothing was posted is false (issue #506 review: `questions --digest` posted its thread openers,
+through `openEmptyThreads`, before `digestFits`).
+
 **Not flagged**: a send in no loop; a loop a whole check precedes; a call two levels above
-`send` (the request loop dispatches one verb per turn, each its own send). **Known limit**: a
+`send` (the request loop dispatches one verb per turn, each its own send); a loop of questions
+posts each complete in itself (`bump`, `close`), which no whole check governs. **Known limit**: a
 send wrapper two levels deep in a loop is not seen, and the rule asks that a check precede the
 loop, not that it was given the same parts; review holds the rest. Multi-part sends built
 outside the engine (a coordinator splitting a report by hand on exit 10) are not code here.
@@ -4997,6 +4969,14 @@ refusal for the whole (the digest's `digestFits` and `digestRefusal`), then send
   findings. The engine tests `TestDigestPastTheSendBurstIsRefusedBeforeAnyPart` and
   `TestDigestTheSendRateCannotTakeIsRefusedBeforeAnyPart` were red before the fix (part 1
   posted, part 2 refused `rate`).
+- Spent before the check (issue #506 review): red, fixture: the openers posted through a wrapper
+  before the check, a questions post and a send before it, and the loop that sends before a later
+  check (both findings): 4 findings; the openers posted after the check: clean. Red, real tree:
+  `engine/digest.go:49` of 506103202 (`openEmptyThreads` before `digestFits`), through
+  `go vet -overlay`; the sweep of `./internal/teamchat/...` found no other instance. Green: the
+  digest checks openers and parts whole in `digestFits` first, then posts: 0 findings; the engine
+  tests `TestDigestRefusedPostsNoOpener` and `TestDigestLeavesOutAnOpenerTheSendRateCannotTake`
+  were red before the fix.
 
 ### project_transcript_launcher
 
@@ -5097,6 +5077,56 @@ there, as it did).
   `TestLatestOwnReadsPastAnEmptyPage`, `TestReadCountsPastAnEmptyPage`,
   `TestRoomEventsReadsPastAnEmptyPage` and `TestRoomEventsRefusesAPageThatDoesNotMove`,
   `TestE10EmptyPageIsReadPast`.
+
+### project_messages_loop
+
+**What it is about.** The class is a paging read that ends at its page cap without saying so.
+Teamchat's `/messages` readers each wrote their own loop, and each decided alone what reaching
+its cap meant: a refusal, a refusal turned into a logged skip, a flagged partial result, or a
+quiet partial result. A quiet one takes a short read as whole.
+
+**Why it exists.** Plan 00267 Task 8.1, from the review of every page cap. The engine's send
+recovery read at most 500 events and then returned what it had. A tried send older than that
+was not found, so it was put again under a new token: a duplicate post. That broke Fail Fast.
+
+**What it flags**, in non-test files outside the `matrix` package: a call of a method named
+`Messages` that returns the `matrix` package's `MessagesPage`, inside a `for` or `range`
+statement of the same function (not inside a function literal written there).
+`matrix.ReadPages` is the one loop. It reads past an empty page, ends only on a missing end
+token (or a forward head, or the caller's stop), refuses a page that does not move
+(`matrix.ErrPageStuck`), and at its cap returns a `*matrix.PageCapError`. So a reader that goes
+on past its cap must say so with an `errors.As` of its own.
+
+**Not flagged**: `matrix.ReadPages` itself; the visit closure handed to it; one page read
+outside a loop (`history`'s newest page); a page read in a closure that a loop calls (one page
+per room); a call in a `for` statement's init, which runs once; a `Messages` method that
+returns no `MessagesPage`. **Known limits** (the review of Task 8.1): a page loop made by
+recursion or a `goto`, a page read in a named helper a loop calls, a closure written outside the
+loop that a loop calls, and a `Messages` method value called in a loop, are not followed; review
+holds them. A reader whose own functions each read one page
+and are driven by a loop elsewhere (the questions builder, which persists each page and resumes)
+is not flagged; it has no cap to end at.
+
+**How to fix a violation.** Read through `matrix.ReadPages` with the reader's own cap constant
+(each bounds something different, so the numbers are not shared) and a visit function. Map a
+`*matrix.PageCapError` to the reader's own surface: an exits refusal, an `Outcome`, an error, a
+gap. A reader that resumes (a position kept between ticks) takes the error's `Next` and says in a
+comment why its cap is not a loss.
+
+- Red, fixture: `testdata/src/messagesloop` (the recovery's capped loop, a three-clause loop
+  through an interface, an unbounded loop: 3 findings; the loop inside `matrix`, a visit
+  closure, one page outside a loop, a closure called per room, a `Messages` that reads no page:
+  clean).
+- Red, real tree (the driver as `go vet -vettool -project_messages_loop` over both modules, on
+  the tree before the fix): 8 findings, `admin/servecarry.go:227`, `admin/serverestore.go:522`,
+  `member/engine/sender.go:671`, `member/teamsync/heard.go:53`,
+  `member/teamsync/history_window.go:97`, `member/teamsync/session.go:409`,
+  `notice/notice.go:158`, `traffic/traffic.go:170`. None outside `internal/teamchat`.
+- Green: each reader reads through `matrix.ReadPages`: 0 findings. The tests that were red
+  first: `TestTheRecoveryFindsATriedSendPastFiveHundredEvents` (main and the reports room: the
+  send was put again), `TestLatestOwnFindsTheNoticePastAThousandEvents` (`ErrPageCap`),
+  `TestReadReceiptsReadsOnPastOneTicksPages` (refused past 1,000 events), and
+  `TestRecoveryRefusesAtItsPageCap` for the loud cap; `matrix`'s `TestReadPages*` hold the loop.
 
 ### project_stat_error_dropped
 

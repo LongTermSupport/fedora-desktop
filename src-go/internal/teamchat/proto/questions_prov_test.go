@@ -73,7 +73,7 @@ func TestQuestionIndexProvisionalThreadPosts(t *testing.T) {
 	r.post(qid('a'), coordID, 9000, questionPost(1, goodQuestion, ""))
 	r.post(qid('u'), aliceID, 8000, humanPost("what about lunch", ""))
 	r.post(qid('h'), aliceID, 7000, humanPost("Q1 MIT", ""))
-	if err := r.index.PlaceThread("txn-c", coordID, PlacedThread{N: 1, Close: true}); err != nil {
+	if err := r.index.PlaceThread("txn-c", coordID, PlacedThread{N: 1, Close: true, ReplyTo: qid('h')}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.index.PlaceThread("txn-r", coordID, PlacedThread{ReplyTo: qid('u')}); err != nil {
@@ -89,10 +89,16 @@ func TestQuestionIndexProvisionalThreadPosts(t *testing.T) {
 	if st := r.index.State(); st.Questions[0].Closed || len(st.Questions[0].Unanswered) != 1 || len(st.Unattached) != 1 {
 		t.Errorf("a provisional post reached the persisted state: %+v", st)
 	}
-	r.post(qid('c'), coordID, 6000, threadPost(1, qid('a'), qid('a'), true))
+	if !r.index.ThreadPlaced(1) || r.index.ThreadPlaced(2) {
+		t.Errorf("ThreadPlaced(1) = %v, ThreadPlaced(2) = %v, want Q1's own post placed alone", r.index.ThreadPlaced(1), r.index.ThreadPlaced(2))
+	}
+	r.post(qid('c'), coordID, 6000, threadPost(1, qid('a'), qid('h'), true))
 	r.post(qid('r'), coordID, 5000, plainReply(qid('u')))
 	if st := r.index.State(); !st.Questions[0].Closed || len(st.Unattached) != 0 {
 		t.Errorf("after the echoes: %+v", st)
+	}
+	if r.index.ThreadPlaced(1) {
+		t.Error("ThreadPlaced(1) after its echo was folded")
 	}
 	if got := r.index.TakeDropped(); len(got) != 0 {
 		t.Errorf("dropped = %v", got)
@@ -150,7 +156,7 @@ func TestQuestionIndexAnEchoFoldedAgainRemovesNoOtherEntry(t *testing.T) {
 	r := newQuestionRoom(t, 0)
 	r.post(qid('a'), coordID, 9000, questionPost(1, goodQuestion, ""))
 	for _, txn := range []string{"txn-1", "txn-2"} {
-		if err := r.index.PlaceThread(txn, coordID, PlacedThread{N: 1}); err != nil {
+		if err := r.index.PlaceThread(txn, coordID, PlacedThread{N: 1, ReplyTo: qid('h')}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -164,7 +170,7 @@ func TestQuestionIndexAnEchoFoldedAgainRemovesNoOtherEntry(t *testing.T) {
 	if q := r.question(1); q.UnansweredCount() != 0 {
 		t.Errorf("the second own post is no longer placed: %+v", q)
 	}
-	r.post(qid('d'), coordID, 6000, threadPost(1, qid('a'), qid('a'), false))
+	r.post(qid('d'), coordID, 6000, threadPost(1, qid('a'), qid('h'), false))
 	if q := r.question(1); q.UnansweredCount() != 0 || q.Latest != qid('d') {
 		t.Errorf("after the second echo: %+v", q)
 	}

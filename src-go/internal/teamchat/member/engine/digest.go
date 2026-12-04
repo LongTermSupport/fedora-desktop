@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
@@ -32,10 +34,13 @@ const (
 
 // digest is 2.6's --digest (Plan 00271): what waits on the humans, posted to the reports room as
 // one report, or as numbered parts when one cannot hold it; nothing waiting posts nothing. Each
-// part is its own report and answers its own sent record. A digest some part of which a limit
-// would refuse is refused before any part is posted (admitsAll); a part refused after others were
-// posted (a send between the check and it) ends the verb with its refusal, after the sent
-// records of those posted.
+// part is its own report and answers its own sent record. Before any part, the opener of each
+// waiting question whose thread is empty is posted, so every line links to a post inside its
+// thread (issue #506). Openers and parts are checked whole first (digestFits): a digest some
+// part of which a limit would refuse is refused before anything is posted, and an opener the
+// limits leave no room for beside the parts is not posted (its line says its thread opens
+// shortly). A part refused after others were posted (a send between the check and it) ends the
+// verb with its refusal, after the sent records of those posted.
 func (e *Engine) digest(ctx context.Context, flag *paths.TeamID, out RecordWriter) wire.Done {
 	st, err := e.questionsTeam(ctx, flag)
 	if err != nil {
@@ -45,61 +50,153 @@ func (e *Engine) digest(ctx context.Context, flag *paths.TeamID, out RecordWrite
 	if err != nil {
 		return doneOf(err)
 	}
-	lines := digestLines(st, view.Index, e.cfg.Clock.WallMS())
-	if len(lines) == 0 {
-		return writeRecords(out)
-	}
-	parts, err := digestParts(st.id, lines)
+	store, err := e.Load(st.id, st.self)
 	if err != nil {
 		return doneOf(err)
+	}
+	x, now := view.Index, e.cfg.Clock.WallMS()
+	empty := emptyThreads(st, x, store)
+	partsFor := digestPartsFor(st, x, empty, now)
+	parts, err := partsFor(len(empty))
+	switch {
+	case err != nil:
+		return doneOf(err)
+	case len(parts) == 0:
+		return writeRecords(out)
 	}
 	compose := func(text string) composeFunc {
 		return func(c proto.Composer) (proto.Outgoing, error) { return c.Report(text) }
 	}
-	if len(parts) > 1 {
-		if d := e.digestFits(ctx, st, parts, compose); d.Error != nil {
+	opened := 0
+	if len(empty) > 0 || len(parts) > 1 {
+		var d wire.Done
+		if opened, d = e.digestFits(ctx, st, x, empty, partsFor, compose); d.Error != nil {
 			return d
 		}
 	}
-	for _, text := range parts {
-		d := e.send(ctx, st, state.SendReport, compose(text), out)
-		if d.Error != nil {
+	links, d := e.openThreads(ctx, st, empty[:opened], out)
+	if d.Error != nil {
+		return d
+	}
+	posted, d := e.digestPosted(ctx, st, x, links, partsFor, opened, now, compose)
+	if d.Error != nil {
+		return d
+	}
+	for _, text := range posted {
+		if d := e.send(ctx, st, state.SendReport, compose(text), out); d.Error != nil {
 			return d
 		}
 	}
 	return wire.Done{}
 }
 
-// digestFits refuses, before any part is posted, a digest of parts that a limit would refuse in
-// part: 10 body for more parts than a team allows reports in an hour or sends at once at all;
-// else each part composed and every part's admission checked whole (admitsAll), a refusal
-// answered for the whole digest: 14 report-rate or 14 rate naming when enough budget is back,
-// any other (a part posted within the duplicate window) as the send's own refusal.
-func (e *Engine) digestFits(ctx context.Context, st sendTeam, parts []string, compose func(string) composeFunc) wire.Done {
+// digestPosted are the parts to post once the first opened of the empty threads are opened
+// (links, their opener ids), with the lines aged at now, as checked. An opener's id longer than its root's stand-in (a room before
+// version 4) could add a part the check never saw; such parts are checked again whole.
+func (e *Engine) digestPosted(ctx context.Context, st sendTeam, x *proto.QuestionIndex, links map[int64]string, partsFor func(int) ([]string, error), opened int, now int64, compose func(string) composeFunc) ([]string, wire.Done) {
+	checked, err := partsFor(opened)
+	if err != nil {
+		return nil, doneOf(err)
+	}
+	posted, err := digestParts(st.id, digestLines(st, x, links, now))
+	if err != nil {
+		return nil, doneOf(err)
+	}
+	if len(posted) > len(checked) && len(posted) > 1 {
+		if _, d := e.digestFits(ctx, st, x, nil, func(int) ([]string, error) { return posted, nil }, compose); d.Error != nil {
+			return nil, d
+		}
+	}
+	return posted, wire.Done{}
+}
+
+// digestPartsFor gives the digest with the first k of empty opened: each such line sized linked
+// to its root, an id as long as its opener's will be; the rest without a link, as posted.
+func digestPartsFor(st sendTeam, x *proto.QuestionIndex, empty []int64, now int64) func(int) ([]string, error) {
+	return func(k int) ([]string, error) {
+		standIns := map[int64]string{}
+		for _, n := range empty[:k] {
+			if q, ok := x.Question(n); ok {
+				standIns[n] = q.EventID
+			}
+		}
+		lines := digestLines(st, x, standIns, now)
+		if len(lines) == 0 {
+			return nil, nil
+		}
+		return digestParts(st.id, lines)
+	}
+}
+
+// digestFits is the digest's whole check, before anything is posted. For k from every empty
+// thread (empty, the longest waiting first) down to none, the digest with the first k opened
+// (partsFor(k), the texts as they will be posted bar the opener ids) is judged: 10 body for
+// more parts than a team allows reports in an hour or sends at once at all; else the k openers
+// and every part composed and their admission checked whole (admitsAll). It gives the first k
+// the limits admit. Parts refused with no opener are answered for the whole digest: 14
+// report-rate or 14 rate naming when enough budget is back, any other (a part posted within the
+// duplicate window) as the send's own refusal; a lone part is left to its own send.
+func (e *Engine) digestFits(ctx context.Context, st sendTeam, x *proto.QuestionIndex, empty []int64, partsFor func(int) ([]string, error), compose func(string) composeFunc) (int, wire.Done) {
+	ending := func() wire.Done { return doneOf(exits.New(exits.CodeTimedOut, &st.id, msgTimedOut, exits.Team(st.id))) }
+	openers := make([]composedSend, 0, len(empty))
+	for _, q := range empty {
+		cs, d, ok := e.composeSend(ctx, st, state.SendThread, func(c proto.Composer) (proto.Outgoing, error) {
+			c.Questions = x
+			return c.Thread(proto.ThreadPost{N: q, Text: openerText(q), Note: true})
+		}, ending)
+		if !ok {
+			return 0, d
+		}
+		openers = append(openers, cs)
+	}
+	for k := len(empty); ; k-- {
+		parts, err := partsFor(k)
+		if err != nil {
+			return 0, doneOf(err)
+		}
+		sends, d, refused := e.digestSends(ctx, st, openers[:k], parts, compose, ending)
+		if d.Error != nil {
+			return 0, d
+		}
+		if refused == nil {
+			check, err := e.admitsAll(ctx, st, sends)
+			if err != nil {
+				return 0, doneOf(err)
+			}
+			if check.part < 0 {
+				return k, wire.Done{}
+			}
+			refused = digestRefusal(st, int64(len(parts)), check, e.cfg.Clock.WallMS())
+		}
+		switch {
+		case k == 0 && len(parts) == 1:
+			return 0, wire.Done{}
+		case k == 0:
+			return 0, doneOf(refused)
+		}
+	}
+}
+
+// digestSends are one candidate digest's sends, its openers then its parts composed; or the
+// answer of a compose that could not run; or its refusal for more parts than a team allows
+// reports in an hour or sends at once at all (10 body).
+func (e *Engine) digestSends(ctx context.Context, st sendTeam, openers []composedSend, parts []string, compose func(string) composeFunc, ending func() wire.Done) ([]composedSend, wire.Done, error) {
 	n, l := int64(len(parts)), st.roster.Limits
 	switch {
 	case n > l.ReportPerHour:
-		return doneOf(exits.New(exits.CodeBody, &st.id, msgDigestParts, exits.Team(st.id), exits.Count(n), exits.Count(l.ReportPerHour)))
+		return nil, wire.Done{}, exits.New(exits.CodeBody, &st.id, msgDigestParts, exits.Team(st.id), exits.Count(n), exits.Count(l.ReportPerHour))
 	case n > l.SendBurst:
-		return doneOf(digestPastBurst(st, n))
+		return nil, wire.Done{}, digestPastBurst(st, n)
 	}
-	ending := func() wire.Done { return doneOf(exits.New(exits.CodeTimedOut, &st.id, msgTimedOut, exits.Team(st.id))) }
-	sends := make([]composedSend, 0, len(parts))
+	sends := slices.Clone(openers)
 	for _, text := range parts {
 		cs, d, ok := e.composeSend(ctx, st, state.SendReport, compose(text), ending)
 		if !ok {
-			return d
+			return nil, d, nil
 		}
 		sends = append(sends, cs)
 	}
-	check, err := e.admitsAll(ctx, st, sends)
-	if err != nil {
-		return doneOf(err)
-	}
-	if check.part < 0 {
-		return wire.Done{}
-	}
-	return doneOf(digestRefusal(st, n, check, e.cfg.Clock.WallMS()))
+	return sends, wire.Done{}, nil
 }
 
 // digestPastBurst is the refusal of a digest of more parts than the team's send_burst: its
@@ -135,6 +232,63 @@ func digestRefusal(st sendTeam, n int64, check wholeCheck, now int64) error {
 		exits.Team(st.id), exits.Count(n), exits.Count(b.Held(l, now)), exits.Count((wait+999)/1000))
 }
 
+// emptyThreads are the waiting questions, the longest waiting first, whose thread holds no post
+// and has none on its way (threadPostOnItsWay): one asked before ask-human posted openers, one
+// queued when asked (no root to open it under then), or one whose opener was refused or
+// dropped; with no questions room, none.
+func emptyThreads(st sendTeam, x *proto.QuestionIndex, s state.Store) []int64 {
+	if st.roster.Rooms.Questions == "" {
+		return nil
+	}
+	var ns []int64
+	for _, n := range waitingNumbers(x) {
+		if q, ok := x.Question(n); ok && q.EventID != "" && threadTarget(q) == q.EventID && !threadPostOnItsWay(x, s, n) {
+			ns = append(ns, n)
+		}
+	}
+	return ns
+}
+
+// threadPostOnItsWay is whether an own post in question n's thread is queued (in `sending`), or
+// placed while an own questions post awaits its echo (it may be that one). A placement whose
+// send the sender dropped stays placed until a restart, so placement alone is not enough: such
+// a thread is opened again.
+func threadPostOnItsWay(x *proto.QuestionIndex, s state.Store, n int64) bool {
+	for _, e := range s.Outbox.Sending {
+		switch e.Room {
+		case proto.PurposeQuestions:
+			if p, ok := team.PlacementOf(e.Txn, e.Content); ok && p.Thread != nil && p.Thread.N == n {
+				return true
+			}
+		case proto.PurposeMain, proto.PurposeReports:
+			// The other rooms' sends are never a post in a question's thread.
+		}
+	}
+	return x.ThreadPlaced(n) && s.Outbox.QuestionsUnechoed != nil
+}
+
+// openThreads posts the opener of each question in ns, each answering its own sent record, and
+// gives each posted opener's id, which its question's line links to; a queued opener has none,
+// and its line says the thread opens shortly.
+func (e *Engine) openThreads(ctx context.Context, st sendTeam, ns []int64, out RecordWriter) (map[int64]string, wire.Done) {
+	links := map[int64]string{}
+	for _, n := range ns {
+		s, _, err := e.qpost(ctx, st, state.SendThread, false, func(c proto.Composer, _ team.QuestionsView) (proto.Outgoing, error) {
+			return c.Thread(proto.ThreadPost{N: n, Text: openerText(n), Note: true})
+		})
+		if err != nil {
+			return nil, doneOf(err)
+		}
+		if err := out.Record(sentRecord(st.id, s)); err != nil {
+			return nil, internal(err)
+		}
+		if s.id != nil {
+			links[n] = *s.id
+		}
+	}
+	return links, wire.Done{}
+}
+
 // digestLine is one waiting question's line of the digest, without its newline.
 type digestLine struct {
 	n    int64
@@ -142,9 +296,12 @@ type digestLine struct {
 }
 
 // digestLines are the digest's lines, one per question waiting on the humans, the longest
-// waiting first: its name, its age, the seats it is for, its headline and the permalink to its
-// thread. Nothing of the question beyond its headline is written.
-func digestLines(st sendTeam, x *proto.QuestionIndex, now int64) []digestLine {
+// waiting first: its name, its age, the seats it is for, its headline and the permalink to a
+// post inside its thread: the one links names (an opener just posted), else the thread's latest
+// post. A question whose thread holds no post (its opener on its way, or left for the next
+// digest) has no link: a link to its root would show the message, not open the thread. Nothing
+// of the question beyond its headline is written.
+func digestLines(st sendTeam, x *proto.QuestionIndex, links map[int64]string, now int64) []digestLine {
 	server := paths.ServerName(st.id)
 	var out []digestLine
 	for _, n := range waitingNumbers(x) {
@@ -157,14 +314,31 @@ func digestLines(st sendTeam, x *proto.QuestionIndex, now int64) []digestLine {
 			line += ", for " + strings.Join(names(st.namer(), q.AskedBy, nil), ", ")
 		}
 		line += "): " + q.Headline
-		if st.roster.Rooms.Questions != "" && q.EventID != "" {
-			line += " [" + digestLinkText + "](<" + matrixLink(st.roster.Rooms.Questions, q.EventID, server) + ">)"
-		} else {
+		target, linked := links[n]
+		if !linked {
+			target = threadTarget(q)
+		}
+		switch {
+		case st.roster.Rooms.Questions == "" || q.EventID == "":
 			line += " (not posted yet)"
+		case !linked && target == q.EventID:
+			line += " (its thread opens shortly; run the digest again)"
+		default:
+			line += " [" + digestLinkText + "](<" + matrixLink(st.roster.Rooms.Questions, target, server) + ">)"
 		}
 		out = append(out, digestLine{n: n, text: line})
 	}
 	return out
+}
+
+// threadTarget is the latest post in q's thread, else (an empty thread) its root. Lightning
+// opens the thread view only for a link to a post inside a thread; a link to the root scrolls to
+// the message (issue #506), so the digest never links a root (emptyThreads, digestLines).
+func threadTarget(q proto.IndexedQuestion) string {
+	if q.Latest != "" {
+		return q.Latest
+	}
+	return q.EventID
 }
 
 // digestHead is the digest's headline over k waiting questions, bold, with part (a part's

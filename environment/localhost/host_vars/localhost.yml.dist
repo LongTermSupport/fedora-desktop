@@ -33,14 +33,18 @@ passwordless_sudo_for_unattended_deploys: false
 # other tooling fetches) run in a checkout, added to the default list; play-git-configure-and-tools.yml
 # writes both to /etc/git-trusted-remotes. The default needs no entry here: every repository of
 # each github_accounts user and of each organisation it administers, over https, ssh to
-# github.com and ssh to its github.com-<alias> host. List here what that misses (an organisation
-# you are only a member of, another forge). Any other https remote is fetched with no login, any
-# other ssh remote is not fetched. A URL ending in / covers every repository under it. This
+# github.com and ssh to its github.com-<alias> host. List here what that misses: a forge
+# (https://host/, ssh://[user@]host[:port]/ or [user@]host:) then org/* (every repository of
+# the organisation), org/name* (those whose name starts with name; ssh remotes only) or
+# org/name (that one, with or without .git); the play refuses any other entry, and org/name*
+# over https (list each https repository, or use org/*). Any other https remote is fetched with no
+# login, any other ssh remote is not fetched. The prompt's own fetch uses ssh keys only. This
 # repository's own ssh remote is trusted without being listed.
 # git_trusted_remotes:
-#   - https://github.com/some-org-you-belong-to/
-#   - git@github.com:some-org-you-belong-to/
-#   - ssh://git@git.example.com:2222/team/
+#   - https://github.com/some-org-you-belong-to/*
+#   - git@github.com:some-org-you-belong-to/*
+#   - git@github.com:another-org/project-*
+#   - ssh://git@git.example.com:2222/team/app
 
 # Optional Last.fm scrobbling (rescrobbled) credentials
 # lastfm_api_key: !vault |
@@ -312,8 +316,10 @@ passwordless_sudo_for_unattended_deploys: false
 # Plan 00276's local build of Lightning runs its build commands under the same Flatpak scope
 # name, so the cap above would cap the compiler too. For the build only, the plan's deploy.bash
 # raises the limit on those scopes to this value (swap allowed), and takes it away when the build
-# ends. A whole number and K, M or G, or infinity for no limit; 16G by default.
-# agent_bus_lightning_build_memory_max: 16G
+# ends. A whole number and K, M or G, or infinity for no limit; 32G by default. Before the build
+# it checks that MemAvailable covers this value plus a 4G margin, and stops if it does not:
+# free memory, or lower this value.
+# agent_bus_lightning_build_memory_max: 32G
 #
 # Plan 00277 runs shellscripts/owner-lightning.bash from the team-admin checkout (another
 # repository on this machine) to give the owner a Lightning account for the fedora-desktop team.

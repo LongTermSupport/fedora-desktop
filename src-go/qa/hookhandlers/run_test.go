@@ -3,9 +3,11 @@ package hookhandlers
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
@@ -28,6 +30,7 @@ type world struct {
 	vars    map[string]string
 	answers map[string]proc.Result
 	fails   map[string]error
+	tree    fstest.MapFS
 	ran     []proc.Cmd
 	bounded bool
 	out     strings.Builder
@@ -41,6 +44,7 @@ func goodWorld() *world {
 		vars:    map[string]string{},
 		answers: map[string]proc.Result{},
 		fails:   map[string]error{},
+		tree:    registeredTree(),
 	}
 }
 
@@ -90,6 +94,7 @@ func (w *world) env() Env {
 		Resolve: func(p string) (string, error) { return p, nil },
 		Getenv:  func(k string) string { return w.vars[k] },
 		IsDir:   func(p string) (bool, error) { return w.dirs[p], w.unseen[p] },
+		Open:    func(string) fs.FS { return w.tree },
 		Runner:  w,
 	}
 }
@@ -379,6 +384,27 @@ func TestTheCIExemption(t *testing.T) {
 	w.vars["GITHUB_ACTIONS"] = "true"
 	w.run(t, ExitOK)
 	mustContain(t, w.out.String(), "HOOK-HANDLERS-OK")
+}
+
+// K9: an unregistered handler module fails the gate before anything runs, CI's exempt run too.
+func TestAnUnregisteredHandlerFailsEvenWhereExempt(t *testing.T) {
+	for _, exempt := range []bool{false, true} {
+		w := goodWorld()
+		if exempt {
+			w.vars["QA_HOOK_HANDLERS_EXEMPT"] = "no daemon in CI"
+			w.vars["GITHUB_ACTIONS"] = "true"
+		}
+		w.tree[".claude/hooks/handlers/session_start/plan_drift.py"] = &fstest.MapFile{Data: []byte("x")}
+		w.run(t, ExitFailed)
+		mustContain(t, w.err.String(), "1 handler module(s)", "session_start/plan_drift.py has no entry")
+		if len(w.ran) != 0 || w.out.String() != "" {
+			t.Fatalf("exempt=%v: ran %v, stdout %q", exempt, w.ran, w.out.String())
+		}
+	}
+	w := goodWorld()
+	delete(w.tree, configFile)
+	w.run(t, ExitCannotRun)
+	mustContain(t, w.err.String(), "cannot read "+configFile)
 }
 
 // K1: the shared root flags, help, and an unknown argument.

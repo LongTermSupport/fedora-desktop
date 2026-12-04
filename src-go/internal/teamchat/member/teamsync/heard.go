@@ -2,6 +2,7 @@ package teamsync
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -17,65 +18,210 @@ import (
 // room, which no sync filter names (Plan 00267 C5): a held item's next state is seen within it.
 const heardEvery = 20 * time.Second
 
-// maxHeardPages bounds one read of the reports room: 10 pages of 100 events, newest first.
+// maxHeardPages bounds each direction of one tick's read of the reports room: 10 pages of
+// heardPage. A read that reaches it goes on from where it stopped at the next tick.
 const maxHeardPages = 10
 
 // heardPage is one page of a read of the reports room.
 const heardPage = 100
 
-// msgHeardFar is a read of the reports room that reached maxHeardPages with every event still at
-// or after the bound asked for: the rest of the receipts lie beyond the cap, so the read is
-// refused rather than answered in part.
+// heardRead is where the receipts read of the reports room stands between ticks (Plan 00267
+// Task 8.1), for the link's run: fwd is the forward token past the newest event read; back is
+// where the backward catch-up goes on, down to an event older than backSince, done once there or
+// at the room's start. It is begun again for another reports room or an older bound.
+type heardRead struct {
+	room      string
+	begun     bool
+	fwd       string
+	back      string
+	backDone  bool
+	backSince int64
+}
+
+// msgHeardFar is a one-off read of the reports room (the `sent` verb's) that reached
+// maxHeardPages with every event still at or after the bound asked for: the rest of the receipts
+// lie beyond the cap, so the read is refused rather than answered in part (R94).
 const msgHeardFar exits.Template = "team {}'s reports room holds more than {} events since the oldest send asked about, past what one receipts read takes, so no receipt is read; ask about newer sends only, or ask a human for an admin read of the homeserver"
 
-// ReadReceipts is the receipts to this member posted in the reports room at or after sinceMS, by
-// the room's events' times, oldest first (Plan 00267 C5): each a member's teamchat.receipt that
-// decodes and names this member in its `to`; an empty page with an end token is read past. Each receipt's kit is noted for Kits. A reports
-// room not joined yet, or none in the verified roster, is an error, and so is a read that reaches
-// maxHeardPages before an event older than sinceMS (msgHeardFar, Plan 00265 R94).
+// ReadReceipts is one read of the receipts to this member posted in the reports room at or after
+// sinceMS, by the room's events' times, oldest first (Plan 00267 C5): each a member's
+// teamchat.receipt that decodes and names this member in its `to`; each receipt's kit is noted
+// for Kits. It is the `sent` verb's read, which keeps no position: one that reaches
+// maxHeardPages before an event older than sinceMS is refused (msgHeardFar, R94). The loop's
+// ticks read on from a kept position instead (readReceiptsOn). A reports room not joined yet,
+// or none in the verified roster, is an error.
 func (t *Team) ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, error) {
-	s, err := t.reportsSession()
+	s, r, err := t.heardReaderNow()
 	if err != nil {
 		return nil, err
 	}
+	at := heardRead{room: s.roster.Rooms.Reports, begun: true, backSince: sinceMS}
+	out, err := r.back(ctx, s.c, &at)
+	switch {
+	case err != nil:
+		return nil, t.verbErr(err)
+	case !at.backDone:
+		return nil, exits.New(exits.CodeUsage, &t.cfg.Team, msgHeardFar, exits.Team(t.cfg.Team), exits.Count(int64(maxHeardPages*heardPage)))
+	}
+	return out, nil
+}
+
+// readReceiptsOn is one tick's read of the receipts at or after sinceMS, oldest first, and the
+// position it reached, which the caller keeps (keepHeard) only once the engine took the
+// receipts, so a hand-over that fails reads them again at the next tick (Plan 00267 Task 8.1).
+// The first tick notes the room's head and reads back from it to sinceMS; each later one reads
+// forward from the kept position, and goes on with the read back if it is not done. Each
+// direction reads at most maxHeardPages pages a tick and goes on from there at the next, so no
+// tick is refused for the room's size.
+func (t *Team) readReceiptsOn(ctx context.Context, sinceMS int64) ([]state.Heard, heardRead, error) {
+	s, r, err := t.heardReaderNow()
+	if err != nil {
+		return nil, heardRead{}, err
+	}
+	room := s.roster.Rooms.Reports
+	t.heardMu.Lock()
+	at := t.heardAt
+	t.heardMu.Unlock()
+	if !at.begun || at.room != room || sinceMS < at.backSince {
+		head, err := readHead(ctx, s.c, room)
+		if err != nil {
+			return nil, heardRead{}, t.verbErr(err)
+		}
+		at = heardRead{room: room, begun: true, fwd: head, backSince: sinceMS}
+	}
+	at.backSince = sinceMS
+	older, err := r.back(ctx, s.c, &at)
+	if err != nil {
+		return nil, heardRead{}, t.verbErr(err)
+	}
+	newer, err := r.forward(ctx, s.c, &at)
+	if err != nil {
+		return nil, heardRead{}, t.verbErr(err)
+	}
+	return append(older, newer...), at, nil
+}
+
+// keepHeard keeps the position a tick reached, once its receipts were taken.
+func (t *Team) keepHeard(at heardRead) {
+	t.heardMu.Lock()
+	defer t.heardMu.Unlock()
+	t.heardAt = at
+}
+
+// heardReaderNow is the reports session and a reader judging its events now, or why there is
+// none: no reports room in the verified roster, or one not joined yet.
+func (t *Team) heardReaderNow() (reportsSess, heardReader, error) {
+	s, err := t.reportsSession()
+	if err != nil {
+		return reportsSess{}, heardReader{}, err
+	}
 	room := s.roster.Rooms.Reports
 	if t.ReportsRoom().State != team.ReportsJoined {
-		return nil, errReportsNotJoined
+		return reportsSess{}, heardReader{}, errReportsNotJoined
 	}
 	judge := proto.Judge{
 		Server: s.a.Server, Self: s.a.Self, RoomID: room, Purpose: proto.PurposeReports,
 		Roster: s.roster, NowMs: t.cfg.Clock.WallMS(), Lookup: &memLookup{judged: map[string]bool{}}, Flood: &proto.Window{},
 	}
+	return s, heardReader{t: t, judge: judge, seen: map[string]bool{}}, nil
+}
+
+// readHead is the token from which a forward read gives the events after room's newest: the end
+// of a backward page of one event, which names it; "" (the room's start) for a room with none.
+func readHead(ctx context.Context, c matrix.Pager, room string) (string, error) {
+	head := ""
+	req := matrix.MessagesRequest{Dir: matrix.Backward, Limit: 1}
+	_, err := matrix.ReadPages(ctx, c, room, req, maxHeardPages, func(page matrix.MessagesPage) (bool, error) {
+		head = page.End
+		return len(page.Chunk) > 0, nil
+	})
+	return head, err
+}
+
+// errNoForwardEnd is a forward page with events and no end token: the read could not go on from
+// it, and a position of "" would read the room again from its start.
+var errNoForwardEnd = errors.New("teamsync: a forward page of the reports room's events has no end")
+
+// heardReader is one call's reads: the receipts judged, each event taken once.
+type heardReader struct {
+	t     *Team
+	judge proto.Judge
+	seen  map[string]bool
+}
+
+// take is raw as a receipt to this member, once per event.
+func (r heardReader) take(v proto.Value) (state.Heard, bool) {
+	id := str(v, "event_id")
+	if id != "" && r.seen[id] {
+		return state.Heard{}, false
+	}
+	r.seen[id] = true
+	return r.t.heardOf(r.judge, v)
+}
+
+// back goes on with the read back to at.backSince, oldest first; at its page bound it keeps its
+// place for the next call, a resumed read and so no loss.
+func (r heardReader) back(ctx context.Context, c matrix.Pager, at *heardRead) ([]state.Heard, error) {
+	if at.backDone {
+		return nil, nil
+	}
 	var out []state.Heard
-	from := ""
-	read := 0
-	for range maxHeardPages {
-		page, err := s.c.Messages(ctx, room, matrix.MessagesRequest{From: from, Dir: matrix.Backward, Limit: heardPage, Types: []string{proto.MessageType}})
-		if err != nil {
-			return nil, t.verbErr(err)
-		}
-		read += len(page.Chunk)
-		older := false
+	req := matrix.MessagesRequest{From: at.back, Dir: matrix.Backward, Limit: heardPage, Types: []string{proto.MessageType}}
+	next, err := matrix.ReadPages(ctx, c, at.room, req, maxHeardPages, func(page matrix.MessagesPage) (bool, error) {
 		for _, raw := range page.Chunk {
 			v, err := proto.Parse(raw)
 			if err != nil {
 				continue
 			}
-			if originTs(v) < sinceMS {
-				older = true
-				break
+			if originTs(v) < at.backSince {
+				return true, nil
 			}
-			if h, ok := t.heardOf(judge, v); ok {
+			if h, ok := r.take(v); ok {
 				out = append(out, h)
 			}
 		}
-		if older || page.End == "" {
-			slices.Reverse(out)
-			return out, nil
-		}
-		from = page.End
+		return false, nil
+	})
+	capped, resumed := errors.AsType[*matrix.PageCapError](err)
+	switch {
+	case resumed:
+		at.back = capped.Next
+	case err != nil:
+		return nil, err
+	default:
+		at.back, at.backDone = next, true
 	}
-	return nil, exits.New(exits.CodeUsage, &t.cfg.Team, msgHeardFar, exits.Team(t.cfg.Team), exits.Count(int64(read)))
+	slices.Reverse(out)
+	return out, nil
+}
+
+// forward reads from at.fwd to the head, oldest first, and keeps the position; at its page bound
+// it keeps its place for the next call, a resumed read and so no loss.
+func (r heardReader) forward(ctx context.Context, c matrix.Pager, at *heardRead) ([]state.Heard, error) {
+	var out []state.Heard
+	req := matrix.MessagesRequest{From: at.fwd, Dir: matrix.Forward, Limit: heardPage, Types: []string{proto.MessageType}}
+	next, err := matrix.ReadPages(ctx, c, at.room, req, maxHeardPages, func(page matrix.MessagesPage) (bool, error) {
+		if held := len(page.Chunk); page.End == "" && held > 0 {
+			return false, errNoForwardEnd
+		}
+		for _, raw := range page.Chunk {
+			if v, err := proto.Parse(raw); err == nil {
+				if h, ok := r.take(v); ok {
+					out = append(out, h)
+				}
+			}
+		}
+		return false, nil
+	})
+	capped, resumed := errors.AsType[*matrix.PageCapError](err)
+	switch {
+	case resumed:
+		next = capped.Next
+	case err != nil:
+		return nil, err
+	}
+	at.fwd = next
+	return out, nil
 }
 
 // heardOf is event v of the reports room as a receipt to this member: a member's receipt that
@@ -152,12 +298,13 @@ func (s *sess) heard(ctx context.Context) {
 // last said, and the result the one said now ("" once a read works).
 func (s *sess) readHeard(ctx context.Context, sinceMS int64, said string) string {
 	t := s.t
-	hs, err := t.ReadReceipts(ctx, sinceMS)
+	hs, at, err := t.readReceiptsOn(ctx, sinceMS)
 	if err == nil && len(hs) > 0 {
 		err = t.cfg.Receipts.Heard(ctx, t.cfg.Team, hs)
 	}
 	switch {
 	case err == nil:
+		t.keepHeard(at)
 		return ""
 	case ctx.Err() != nil || err.Error() == said:
 		return said
