@@ -506,10 +506,6 @@ Usage:
                                    them written into <private-dir> with the -f and --env-file
                                    arguments (NUL separated) the launcher puts before up -d.
                                    <command> is docker, docker-compose or podman-compose
-  ccy-teams internal checkout-pin dockerfile true|false <dir>
-                                   before a build of the checkout's .claude/ccy/Dockerfile: true
-                                   (nobody attends) refuses a Dockerfile whose content is not the
-                                   recorded one; false records it. Its checked copy goes into <dir>
   ccy-teams internal launch-args <session> <checkout> <seats> <Z or empty> -- <mounts...>
                                    print, one per line, the root ccy's exit is given and the
                                    run arguments for the bus. On agent-bus: membership-init's

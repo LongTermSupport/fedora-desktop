@@ -1817,8 +1817,7 @@ create_github_issue(){
   # issue-creation flow rather than silently downgrading to regex-only output.
   # The regex-only path is taken ONLY when `claude` is genuinely not installed,
   # and even then the explicit confirmation below still gates the post. claude
-  # runs through cc-claude, which refuses a checkout whose hooks and CLAUDE.md
-  # files nobody approved (Plan 00266 Task A.7); a missing cc-claude fails closed.
+  # runs through cc-claude; a missing cc-claude fails closed.
   if command -v claude >/dev/null; then
     info "Using Claude Code for enhanced sensitive data removal..."
     local temp_file

@@ -16,10 +16,10 @@ const checkoutPinPkg = "internal/checkoutpin"
 
 // checkoutPinNames are the checkout files the host launcher applies, which a container session
 // can write: the project mounts (binds of the session's next launch), the saved launch choices
-// (the SSH keys and network a launch nobody attends takes), the custom Dockerfile (the session
-// image) and the compose files and their overrides (`up -d`, run on the host).
+// (the SSH keys and network a launch nobody attends takes) and the compose files and their
+// overrides (`up -d`, run on the host).
 var checkoutPinNames = []string{
-	".claude/ccy/mounts", ".claude/ccy/.last-launch.conf", ".last-launch.conf", ".claude/ccy/Dockerfile",
+	".claude/ccy/mounts", ".claude/ccy/.last-launch.conf", ".last-launch.conf",
 	"docker-compose.yml", "docker-compose.yaml", "podman-compose.yml", "podman-compose.yaml", "compose.yml", "compose.yaml",
 	"docker-compose.override.yml", "docker-compose.override.yaml", "podman-compose.override.yml",
 	"podman-compose.override.yaml", "compose.override.yml", "compose.override.yaml",
@@ -39,8 +39,6 @@ internal/checkoutpin:
   container;
 - .claude/ccy/.last-launch.conf (or its own name, .last-launch.conf), the saved launch choices,
   whose token, SSH keys and network a restore or a headless launch takes unasked;
-- .claude/ccy/Dockerfile, the custom Dockerfile, which the launcher builds into the session's
-  image (Plan 00266 review finding 7);
 - the compose files (docker-compose, podman-compose, container-compose and compose, .yml and
   .yaml) and their .override files, which the launcher runs ` + "`up -d`" + ` on, as the host user.
 
@@ -56,7 +54,7 @@ reported where it is written, not at each use of a constant that holds it (a loc
 judged package's). internal/checkoutpin's own constants are reported at each use outside it:
 a name of the owner's reaches checkoutpin.ReadFile with no digest check as easily as a spelt
 one (Plan 00266 review 2), so outside the owner a pinned file is asked about by a question
-that names nothing (checkoutpin.DockerfilePresent, or a verifying reader). Test files are not
+that names nothing (a verifying reader). Test files are not
 judged: a test plants these files to prove the refusal. The nested qa module is not judged: its
 gates scan these files and never apply them.
 
@@ -103,7 +101,7 @@ func runCheckoutConfigPin(pass *analysis.Pass) {
 // that constant holds, reported where the constant is written. A constant of internal/checkoutpin
 // is not one: that package is not judged, so its name is reported at each use outside it, where it
 // can reach a read with no digest check (checkoutpin.ReadFile(dir, checkoutpin.Mounts)); the
-// owner's question with no name in it (DockerfilePresent) is the fix.
+// owner's verifying reader is the fix.
 func isConstSelector(pass *analysis.Pass, e ast.Expr) bool {
 	sel, ok := e.(*ast.SelectorExpr)
 	if !ok {

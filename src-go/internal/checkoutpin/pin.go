@@ -110,10 +110,6 @@ func (k Kind) File() string {
 		return Mounts
 	case KindLastLaunch:
 		return LastLaunch
-	case KindDockerfile:
-		return Dockerfile
-	case KindClaude:
-		return "files host claude runs and loads"
 	case KindCompose:
 	}
 	return "compose files"
@@ -181,10 +177,7 @@ func (e *RefusalError) Error() string {
 	switch e.Kind {
 	case KindCompose:
 		file = "the compose files in " + e.Checkout
-	case KindClaude:
-		return fmt.Sprintf("the %s from %s are not as you approved them: %s. To see what changed and approve it after a look, run at a terminal: %s",
-			e.Kind.File(), e.Checkout, e.Why, ApproveVerb(e.Kind, e.Checkout))
-	case KindMounts, KindLastLaunch, KindDockerfile:
+	case KindMounts, KindLastLaunch:
 	}
 	return fmt.Sprintf("%s: %s, so it is not applied (a container session can write it). If the change is yours, approve it at a terminal: %s",
 		file, e.Why, ApproveVerb(e.Kind, e.Checkout))
@@ -326,10 +319,6 @@ type composeWalk struct {
 	text     bytes.Buffer
 	// left is what the walk may still read (maxComposeBytes at the start).
 	left int64
-	// folderFiles counts the files A8 read from ClaudeFolders.
-	folderFiles int
-	// importFiles counts the files present that A2 read as imports.
-	importFiles int
 }
 
 // add puts one file into the digest, present or not. A compose file a compose file includes
