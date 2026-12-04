@@ -36,7 +36,7 @@ func TestComposeIncludeForms(t *testing.T) {
 // What cannot be a record or a checkout is an error, never a pass.
 func TestStoreEdges(t *testing.T) {
 	s, dir := store(t), checkout(t)
-	if err := s.Record(dir, KindMounts, "not-a-digest", testAt); err == nil {
+	if err := s.Record(dir, KindMounts, "not-a-digest", nil, testAt); err == nil {
 		t.Error("a malformed digest was recorded")
 	}
 	write(t, dir, "file", "x")
@@ -69,10 +69,10 @@ func TestCommandEdges(t *testing.T) {
 	}
 	write(t, r.dir, Mounts, "/srv:/x\n")
 	r.env["HOME"] = "relative"
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || !strings.Contains(r.err.String(), "HOME") {
+	if code := r.cmd().ProjectMounts(t.Context(), nil); code != term.ExitFailure || !strings.Contains(r.err.String(), "HOME") {
 		t.Errorf("relative HOME: %v %q", code, r.err.String())
 	}
-	if code := r.cmd().ProjectMounts([]string{"x"}); code != term.ExitUsage {
+	if code := r.cmd().ProjectMounts(t.Context(), []string{"x"}); code != term.ExitUsage {
 		t.Errorf("an argument: %v", code)
 	}
 	write(t, r.dir, "compose.yml", "include:\n  - ../x.yml\n")

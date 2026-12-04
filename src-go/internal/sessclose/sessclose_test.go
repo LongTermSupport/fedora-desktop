@@ -249,6 +249,10 @@ func (w *world) press(s *fakeSession, last []string) {
 		s.typed = ""
 		switch {
 		case typed == "/exit" && !s.ignoreExit:
+			// The launcher returns: its trampoline removes the record, then the pane ends.
+			if err := w.store.RemoveSession(s.name); err != nil {
+				w.t.Fatal(err)
+			}
 			w.end(s)
 		case strings.HasPrefix(typed, "/compact "):
 			s.pane, s.busyLeft = paneBusy, s.compactLooks
@@ -290,7 +294,7 @@ func TestASessionIsCompactedThenExited(t *testing.T) {
 	if got := w.typedInto("ccy-proj"); !slices.Equal(got, []string{CompactText, "/exit"}) {
 		t.Fatalf("typed %q", got)
 	}
-	if r.Note != "compacted first" {
+	if r.Note != "record kept; compacted first" {
 		t.Fatalf("note %q", r.Note)
 	}
 	if w.killed("ccy-proj") {
@@ -306,7 +310,7 @@ func TestAConversationCompactedLastGoesStraightToExit(t *testing.T) {
 	if r.Outcome != Exited || r.Compacted || !slices.Equal(w.typedInto("ccy-proj"), []string{"/exit"}) {
 		t.Fatalf("result %+v typed %q", r, w.typedInto("ccy-proj"))
 	}
-	if r.Note != "" {
+	if r.Note != "record kept" {
 		t.Fatalf("note %q", r.Note)
 	}
 }
@@ -316,7 +320,7 @@ func TestNoCompactOnlyExits(t *testing.T) {
 	w := newWorld(t, "ccy-proj")
 	w.readErr = errors.New("must not be read")
 	r := one(t, w.close(Target{Name: "ccy-proj", NoCompact: true}))
-	if r.Outcome != Exited || !slices.Equal(w.typedInto("ccy-proj"), []string{"/exit"}) || r.Note != "" {
+	if r.Outcome != Exited || !slices.Equal(w.typedInto("ccy-proj"), []string{"/exit"}) || r.Note != "record kept" {
 		t.Fatalf("result %+v typed %q", r, w.typedInto("ccy-proj"))
 	}
 }
@@ -369,7 +373,7 @@ func TestASessionWithoutTheBusIsWatchedOnItsPane(t *testing.T) {
 	if r.Outcome != Exited || !r.Compacted || !slices.Equal(w.typedInto("ccy-proj"), []string{CompactText, "/exit"}) {
 		t.Fatalf("result %+v typed %q", r, w.typedInto("ccy-proj"))
 	}
-	if !strings.HasPrefix(r.Note, "compacted first (its end read from its pane: it was launched without the agent team bus") {
+	if !strings.HasPrefix(r.Note, "record kept; compacted first (its end read from its pane: it was launched without the agent team bus") {
 		t.Fatalf("note %q", r.Note)
 	}
 }
@@ -442,7 +446,7 @@ func TestAPaneWithNoPromptIsStoppedAtThePromptBound(t *testing.T) {
 	if r.Outcome != Stopped || len(w.typedInto("ccy-proj")) != 0 || !w.killed("ccy-proj") {
 		t.Fatalf("result %+v typed %q", r, w.typedInto("ccy-proj"))
 	}
-	if r.Note != "its prompt was not ready within 30 s, so its tmux session was killed" {
+	if r.Note != "its prompt was not ready within 30 s, so its tmux session was killed; record kept" {
 		t.Fatalf("note %q", r.Note)
 	}
 	if took := w.now.Sub(start); took < DefaultWaits.Prompt || took > DefaultWaits.Prompt+DefaultWaits.Poll {
@@ -461,7 +465,7 @@ func TestATurnThatLeavesNoPromptKeepsTheTurnBound(t *testing.T) {
 	if r.Outcome != Stopped || len(w.typedInto("ccy-proj")) != 0 {
 		t.Fatalf("result %+v typed %q", r, w.typedInto("ccy-proj"))
 	}
-	if r.Note != "its prompt was not ready within 300 s, so its tmux session was killed" {
+	if r.Note != "its prompt was not ready within 300 s, so its tmux session was killed; record kept" {
 		t.Fatalf("note %q", r.Note)
 	}
 	if took := w.now.Sub(start); took < DefaultWaits.Turn || took > DefaultWaits.Turn+DefaultWaits.Poll {
@@ -480,7 +484,7 @@ func TestABusySessionPastTheBoundIsStoppedNeverInterrupted(t *testing.T) {
 	if r.Outcome != Stopped || s.escapes != 0 || len(w.typedInto("ccy-proj")) != 0 || !w.killed("ccy-proj") {
 		t.Fatalf("result %+v escapes %d typed %q", r, s.escapes, w.typedInto("ccy-proj"))
 	}
-	if r.Note != "a turn was still running after 300 s, so its tmux session was killed" {
+	if r.Note != "a turn was still running after 300 s, so its tmux session was killed; record kept" {
 		t.Fatalf("note %q", r.Note)
 	}
 	if took := w.now.Sub(start); took < DefaultWaits.Turn || took > DefaultWaits.Turn+DefaultWaits.Poll {
@@ -512,7 +516,7 @@ func TestATurnFirstSeenLateIsBoundFromTheStartOfTheWait(t *testing.T) {
 	if r.Outcome != Stopped || w.find("ccy-proj") != nil || len(w.typedInto("ccy-proj")) != 0 {
 		t.Fatalf("result %+v typed %q", r, w.typedInto("ccy-proj"))
 	}
-	if r.Note != "a turn was still running after 300 s, so its tmux session was killed" {
+	if r.Note != "a turn was still running after 300 s, so its tmux session was killed; record kept" {
 		t.Fatalf("note %q", r.Note)
 	}
 	if took := w.now.Sub(start); took < DefaultWaits.Turn || took > DefaultWaits.Turn+DefaultWaits.Poll {
@@ -567,7 +571,7 @@ func TestANewTurnAfterTheCompactionGetsItsOwnTurnBound(t *testing.T) {
 			}
 			continue
 		}
-		if r.Outcome != Stopped || r.Note != "a turn was still running after 300 s, so its tmux session was killed; compacted first" {
+		if r.Outcome != Stopped || r.Note != "a turn was still running after 300 s, so its tmux session was killed; record kept; compacted first" {
 			t.Fatalf("stuck: result %+v", r)
 		}
 		if took := w.now.Sub(compactedAt); took < DefaultWaits.Turn || took > DefaultWaits.Turn+DefaultWaits.Poll {
@@ -1076,5 +1080,149 @@ func TestAReEnterLeavesCopyModeAndFailsUnderAModeItCannotLeave(t *testing.T) {
 				t.Fatalf("%s: note %q lacks %q", r.name, err, want)
 			}
 		}
+	}
+}
+
+// recorded is the session's record as the registry holds it now, and whether there is one.
+func (w *world) recorded(name string) (registry.Record, bool) {
+	w.t.Helper()
+	rec, _, err := w.store.Find(name)
+	if errors.Is(err, registry.ErrNoRecord) {
+		return registry.Record{}, false
+	}
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return rec, true
+}
+
+// C11 (fedora-desktop#525): a clean /exit keeps the record its trampoline removed when the
+// launcher returned, as it was before the close, and the note says the route and that it is kept.
+func TestACleanExitKeepsTheRecord(t *testing.T) {
+	w := newWorld(t, "ccy-proj")
+	w.record("ccy-proj", "--teams", "1@beta")
+	before, _ := w.recorded("ccy-proj")
+	r := one(t, w.close(Target{Name: "ccy-proj"}))
+	if r.Outcome != Exited || w.killed("ccy-proj") {
+		t.Fatalf("result %+v", r)
+	}
+	if r.Note != "record kept; compacted first" {
+		t.Fatalf("note %q", r.Note)
+	}
+	if after, kept := w.recorded("ccy-proj"); !kept || !slices.Equal(after.Args, before.Args) || after.Dir != before.Dir || !after.Restore {
+		t.Fatalf("record after the close: %+v kept %v; before %+v", after, kept, before)
+	}
+}
+
+// C11 (fedora-desktop#525): a session still running 60 s after /exit is killed and keeps its
+// record, which still names its conversation: the restore resumes it by that id.
+func TestASessionKilledAfterTheBoundKeepsItsRecordAndIsRestorable(t *testing.T) {
+	home, checkout := t.TempDir(), t.TempDir()
+	getenv := func(k string) string {
+		if k == "HOME" {
+			return home
+		}
+		return ""
+	}
+	const sid = "11111111-2222-4333-8444-555555555555"
+	w := newWorld(t, "ccy-v2")
+	rec := registry.Record{Name: "ccy-v2", Dir: checkout, Launcher: "/x/ccy", Prefix: "ccy", Restore: true, Args: []string{"--teams", "1@beta"}}
+	if err := w.store.Write(rec); err != nil {
+		t.Fatal(err)
+	}
+	convtest.TeamchatSession(t, rec, getenv, sid)
+	dir, err := transcript.Dir("ccy", checkout, conversation.ClaudeHome(getenv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, sid+".jsonl"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.find("ccy-v2").ignoreExit = true
+	r := one(t, w.close(Target{Name: "ccy-v2", NoCompact: true}))
+	if r.Outcome != Stopped || !w.killed("ccy-v2") {
+		t.Fatalf("result %+v killed %v", r, w.killed("ccy-v2"))
+	}
+	want := "it did not end within 60 s of /exit, so its tmux session was killed; record kept"
+	if r.Note != want {
+		t.Fatalf("note %q", r.Note)
+	}
+	kept, found := w.recorded("ccy-v2")
+	if !found {
+		t.Fatal("the record of a stopped session was removed")
+	}
+	start, err := conversation.StartPlan(kept, conversation.Here(getenv))
+	if err != nil || start.ID != sid || start.Fresh || !slices.Contains(start.Args, sid) {
+		t.Fatalf("restore of the kept record: %+v, %v", start, err)
+	}
+}
+
+// C11: every other route that ends a host session keeps its record too: the prompt bound, a
+// launcher question, a window closed after its launcher failed, an end by itself.
+func TestEveryRouteOfACloseKeepsTheRecord(t *testing.T) {
+	ended := strings.Join([]string{"", "ccy exited with status 1. " + screen.EndedText}, "\n")
+	for _, tc := range []struct {
+		name, pane, note string
+		outcome          Outcome
+	}{
+		{"prompt bound", paneStarting, "its prompt was not ready within 30 s, so its tmux session was killed; record kept", Stopped},
+		{"launcher question", strings.Join([]string{"", screen.KnownPrompts()[0].Text}, "\n"), "", Stopped},
+		{"launcher failed", ended, noteEndedBefore + "; record kept", Exited},
+	} {
+		w := newWorld(t, "ccy-proj")
+		w.find("ccy-proj").pane = tc.pane
+		r := one(t, w.close(Target{Name: "ccy-proj"}))
+		if r.Outcome != tc.outcome || (tc.note != "" && r.Note != tc.note) || !strings.HasSuffix(r.Note, "record kept") {
+			t.Fatalf("%s: result %+v", tc.name, r)
+		}
+		if _, kept := w.recorded("ccy-proj"); !kept {
+			t.Fatalf("%s: the record was removed", tc.name)
+		}
+	}
+	// It ends by itself, its trampoline removing its record, once the record has been read.
+	w := newWorld(t, "ccy-proj")
+	w.c.Transcript = func(registry.Record) (string, error) {
+		if err := w.store.RemoveSession("ccy-proj"); err != nil {
+			t.Fatal(err)
+		}
+		w.end(w.find("ccy-proj"))
+		return "/t/ccy-proj.jsonl", nil
+	}
+	r := one(t, w.close(Target{Name: "ccy-proj"}))
+	if r.Outcome != Exited || r.Note != noteByItself+"; record kept" {
+		t.Fatalf("by itself: result %+v", r)
+	}
+	if _, kept := w.recorded("ccy-proj"); !kept {
+		t.Fatal("by itself: the record was removed")
+	}
+}
+
+// C11: a close asked to retire the session removes its record on either route, as End does, and
+// says so.
+func TestARetiringCloseRemovesTheRecord(t *testing.T) {
+	for _, ignoreExit := range []bool{false, true} {
+		w := newWorld(t, "ccy-proj")
+		w.find("ccy-proj").ignoreExit = ignoreExit
+		r := one(t, w.close(Target{Name: "ccy-proj", NoCompact: true, Retire: true}))
+		if !strings.HasSuffix(r.Note, "record removed (retired)") || (r.Outcome != Exited && r.Outcome != Stopped) {
+			t.Fatalf("ignoreExit %v: result %+v", ignoreExit, r)
+		}
+		if _, kept := w.recorded("ccy-proj"); kept {
+			t.Fatalf("ignoreExit %v: a retired session's record was kept", ignoreExit)
+		}
+	}
+}
+
+// C11: a close that cannot read the session records types nothing, since it could not keep the
+// record it promises to keep.
+func TestACloseThatCannotReadTheRecordsTypesNothing(t *testing.T) {
+	w := newWorld(t, "ccy-proj")
+	w.c.Registry = func() (*registry.Store, error) { return nil, errors.New("permission denied") }
+	r := one(t, w.close(Target{Name: "ccy-proj", NoCompact: true}))
+	if r.Outcome != Failed || len(w.typedInto("ccy-proj")) != 0 || !strings.Contains(r.Note, "permission denied") {
+		t.Fatalf("result %+v typed %q", r, w.typedInto("ccy-proj"))
 	}
 }

@@ -113,7 +113,7 @@ var replayed = map[shape]string{
 	{proto.PurposeMain, proto.KeyNotice, ""}:                     KindNotice,
 	{proto.PurposeMain, "", ""}:                                  KindHumanMain,
 	{proto.PurposeReports, proto.KeyReport, ""}:                  KindReport,
-	{proto.PurposeReports, proto.KeyReceipt, ""}:                 KindReceiptEvent,
+	{proto.PurposeMeta, proto.KeyReceipt, ""}:                    KindReceiptEvent,
 	{proto.PurposeQuestions, proto.KeyQuestion, ""}:              KindQuestion,
 	{proto.PurposeQuestions, "", traffic.RelEdit}:                KindRetitle,
 	{proto.PurposeQuestions, proto.KeyThread, traffic.RelThread}: KindThread,
