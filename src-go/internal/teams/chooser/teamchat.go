@@ -10,7 +10,8 @@ import (
 	"sync"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatways"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
@@ -238,7 +239,7 @@ func (c *Chooser) waysOn(ctx context.Context, team, memberType string, seats []s
 	if err != nil {
 		return c.failed(err)
 	}
-	for _, line := range seatchoice.WaysOn(memberType, team, term.AbbrevHome(here.Top, c.Host.Home), seats, c.nowMS(), bootMS) {
+	for _, line := range seatways.WaysOn(memberType, team, term.AbbrevHome(here.Top, c.Host.Home), seats, c.nowMS(), bootMS) {
 		c.say(line)
 	}
 	return term.ExitOK

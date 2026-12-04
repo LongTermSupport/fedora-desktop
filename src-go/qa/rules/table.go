@@ -700,7 +700,6 @@ var repoBoundaryEdges = []repoEdge{
 	{from: "internal/lightning", to: "internal/bus/pycompat", task: taskV1},
 	{from: "internal/lightning", to: "internal/bus/seat", task: taskV1},
 	{from: "internal/teamchat/admin", to: "internal/teams/seatadd", task: taskTeamchatOnCcy},
-	{from: "internal/teamchat/member/guest", to: "internal/teams/seatchoice", task: taskTeamchatOnCcy},
 	{from: "internal/teams", to: "internal/declare", task: taskV1},
 	{from: "internal/teams/board", to: "internal/agentbus", task: taskV1},
 	{from: "internal/teams/board", to: "internal/bus/seat", task: taskV1},

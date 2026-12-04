@@ -11,14 +11,14 @@
 //	S3  Row: the seat in words (Plan 00265 R90), never its name or handle: its role in the team
 //	    (Describe), when it last ran here and its conversation's first prompt (Q5), free with
 //	    nothing to resume, or the session holding it with the re-attach.
-//	S4  WaysOn: every seat in words, then the plain launch by team (which finds or asks for the
-//	    seat), a held seat's re-attach, and a new seat (AddCommand, `ccy-teams seats add <team>`).
-//	    A held seat names its session in words, the tmux session it runs in with the attach a
-//	    person types (tmuxccy.AttachLine), and the checkout to run ccy-sessions from (Plan 00266
-//	    Task B.6).
+//	S4  The ways on (`internal/teams/seatways`, ccy's half, since it names tmux's attach line):
+//	    every seat in words, then the plain launch by team (which finds or asks for the seat), a
+//	    held seat's re-attach, and a new seat (AddCommand, `ccy-teams seats add <team>`). A held
+//	    seat names its session in words, the tmux session it runs in with the attach a person
+//	    types, and the checkout to run ccy-sessions from (Plan 00266 Task B.6).
 //	S9  Pick: the seat a launch takes without asking: the one free seat with a conversation
 //	    here, or a free one when none ever ran and none is held; anything else is asked.
-//	S5  WaysOn with no seat names the way to have one.
+//	S5  The ways on with no seat name the way to have one.
 //	S7  A seat's kind is its handle's type (podman for ccy, host for cc); a launch is offered,
 //	    and its ways on name, only the seats of its own kind (OfKind; register R55).
 //	S8  WrongKind refuses a seat of another kind named for a launch: its kind, its launcher
@@ -30,10 +30,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 )
 
 // Seat is one pool seat of the checkout in a team.
@@ -279,49 +276,6 @@ func WrongKind(seat, team, handle, kind string) string {
 	return ref + " is a " + other + " seat (" + handle + "), and this is a " + Launcher(kind) + " (" + kind +
 		") launch: " + way + "add a " + kind + " seat with " + AddCommand(team, kind) + ", then " +
 		Launcher(kind) + " --teams " + team
-}
-
-// WaysOn are the lines a refusal prints for team in checkout (as shown to a person): the seats
-// of kind in words (Row, at nowMS), then the command for each way on, through the launcher of
-// kind and by team: the launch finds the seat, and asks when there is a choice. A seat held by a
-// session not running (Stopped, by bootMS) is restored, with no tmux session to attach.
-func WaysOn(kind, team, checkout string, seats []Seat, nowMS, bootMS int64) []string {
-	launcher := Launcher(kind)
-	ordered := Order(seats)
-	var lines []string
-	if len(ordered) == 0 {
-		lines = append(lines, "  This checkout ("+checkout+") has no "+kind+" seat of "+team+".")
-	} else {
-		lines = append(lines, "  Seats of "+team+" in this checkout ("+checkout+"):")
-		for _, s := range ordered {
-			lines = append(lines, "    "+Row(s, team, nowMS, bootMS))
-		}
-	}
-	lines = append(lines, "  Ways on:")
-	anyFree := false
-	for _, s := range ordered {
-		if !s.Held() {
-			anyFree = true
-			continue
-		}
-		if s.Stopped(nowMS, bootMS) {
-			lines = append(lines, "    restore session "+s.HeldBy+", which holds a seat and is not running: cd "+term.HomeWord(checkout)+
-				" && ccy-sessions restore "+shellword.Quote(s.HeldBy))
-			continue
-		}
-		wait := ""
-		if s.Starting(nowMS, bootMS) {
-			wait = "session " + s.HeldBy + " is starting up: do not start another copy of its seat; once it is up, "
-		}
-		lines = append(lines, "    "+wait+"re-attach session "+s.HeldBy+", which holds a seat: it runs in tmux session "+s.HeldBy+
-			"; attach it with: "+tmuxccy.AttachLine(s.HeldBy)+", or from the checkout (cd "+term.HomeWord(checkout)+") run ccy-sessions and choose "+
-			s.HeldBy+" (attach it, or take it over from another terminal); not running: cd "+term.HomeWord(checkout)+" && ccy-sessions restore "+
-			shellword.Quote(s.HeldBy))
-	}
-	if anyFree {
-		lines = append(lines, "    take a free seat: run "+launcher+" --teams "+team+" at a terminal, which asks which when there is a choice")
-	}
-	return append(lines, "    a new seat: "+AddCommand(team, kind)+", then "+launcher+" --teams "+team)
 }
 
 // AddCommand is the command that adds a new seat of kind of team to this checkout (`ccy-teams
