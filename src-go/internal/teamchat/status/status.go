@@ -2,6 +2,10 @@
 // (Plan 00209 SPEC-n2e.md SR1-SR5, DESIGN-v2-C-host.md 3.11.3, DC4): its strict schema, its
 // atomic write through teamchat/state, the seq rule every writer follows, and the bounded read
 // ccy-teams' board uses, which never shows an expired record as current.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package status
 
 import (

@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -69,7 +70,7 @@ type repoEdge struct {
 const srcGoModule = "github.com/LongTermSupport/fedora-desktop/src-go"
 
 // RepoBoundary holds src-go's imports to the order its repositories will have.
-var RepoBoundary = newRepoBoundary(srcGoModule, repoGroups, repoBoundaryEdges)
+var RepoBoundary = newRepoBoundary(srcGoModule, repoGroups, teamchatAPI, repoBoundaryEdges)
 
 const repoBoundaryDoc = `project_repo_boundary flags an import that crosses a planned repository boundary
 (Plan 00270): src-go is to be split into lts-agentic-go-kit (group kit), lts-agentic-teamchat
@@ -86,6 +87,9 @@ packages included, the nested qa module not judged):
   cannot be extracted first;
 - an import of a stays-v1 package from a package that moves: the new repositories carry the v2
   bus only (Plan 00270 Q4);
+- an import of a teamchat package from outside teamchat when the package is not teamchat's
+  published API (teamchatAPI in qa/rules/table.go, Plan 00270 Task 1.3): after the split the
+  rest of teamchat is internal to its repository, which Go refuses to import;
 - a package with no group row, so a new package is placed before it can couple.
 
 A known edge is excused only by its row in repoBoundaryEdges, naming the task that cuts it; the
@@ -97,21 +101,58 @@ build flag.
 
 How to fix: invert the edge (move the shared part down into the lower group, or hand it in
 through a seam the lower package defines), move the package to the group it belongs to (its
-row), or keep the code that needs v1 in a package that stays.`
+row), keep the code that needs v1 in a package that stays, or read teamchat through a package
+of its published API (adding one to teamchatAPI is a decision about teamchat's API, recorded
+in its package doc).`
 
-// newRepoBoundary is the rule over module, with the groups and the known edges given.
-func newRepoBoundary(module string, groups []repoUnit, known []repoEdge) *analysis.Analyzer {
+// newRepoBoundary is the rule over module, with the groups, teamchat's published packages and
+// the known edges given.
+func newRepoBoundary(module string, groups []repoUnit, api []string, known []repoEdge) *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "project_repo_boundary",
 		Doc:  repoBoundaryDoc,
 		Run: perPass(func(pass *analysis.Pass) {
-			runRepoBoundary(pass, module, groups, known)
+			runRepoBoundary(pass, module, repoRules{groups: groups, api: api, known: known})
 		}),
 		ResultType: noResultType,
 	}
 }
 
-func runRepoBoundary(pass *analysis.Pass, module string, groups []repoUnit, known []repoEdge) {
+// repoRules is what the rule judges an import by.
+type repoRules struct {
+	groups []repoUnit
+	api    []string
+	known  []repoEdge
+}
+
+// importVerdict is why from importing to is flagged: crossesOrder, intoV1, notAPI, or none.
+type importVerdict int
+
+const (
+	importClean importVerdict = iota
+	importCrossesOrder
+	importIntoV1
+	importNotAPI
+)
+
+// verdict judges from (of group fromGroup) importing to, the ratchet aside, with to's group.
+func (r repoRules) verdict(fromGroup repoGroup, to string) (importVerdict, repoGroup) {
+	toGroup, grouped := groupOf(r.groups, to)
+	switch {
+	case !grouped:
+		return importClean, toGroup
+	case !repoImportAllowed(fromGroup, toGroup) && toGroup == groupStaysV1:
+		return importIntoV1, toGroup
+	case !repoImportAllowed(fromGroup, toGroup):
+		return importCrossesOrder, toGroup
+	case toGroup == groupTeamchat && fromGroup != groupTeamchat && !slices.Contains(r.api, to):
+		return importNotAPI, toGroup
+	}
+	return importClean, toGroup
+}
+
+func runRepoBoundary(pass *analysis.Pass, module string, r repoRules) {
+	groups, known := r.groups, r.known
 	from, ok := repoRel(module, pass.Pkg.Path())
 	if !ok || len(pass.Files) == 0 {
 		return
@@ -131,15 +172,19 @@ func runRepoBoundary(pass *analysis.Pass, module string, groups []repoUnit, know
 			if !inModule || to == from {
 				continue
 			}
-			toGroup, grouped := groupOf(groups, to)
-			if !grouped || repoImportAllowed(fromGroup, toGroup) || knownEdge(known, from, to) {
+			v, toGroup := r.verdict(fromGroup, to)
+			if knownEdge(known, from, to) {
 				continue
 			}
-			if toGroup == groupStaysV1 {
+			switch v {
+			case importClean:
+			case importIntoV1:
 				pass.Reportf(spec.Pos(), "%s (%s) imports %s, a v1 bus package (stays-v1), which never leaves fedora-desktop (project_repo_boundary): a package bound for a new repository carries the v2 bus only (Plan 00270 Q4); read the v2 equivalent, or keep the code that needs v1 in a package that stays", from, fromGroup, to)
-				continue
+			case importNotAPI:
+				pass.Reportf(spec.Pos(), "%s (%s) imports %s, which is not teamchat's published API (project_repo_boundary): once split (Plan 00270) the rest of teamchat is internal to its repository; read teamchat through a package of teamchatAPI in qa/rules/table.go, or make this one part of the API (Task 1.3: its package doc says so)", from, fromGroup, to)
+			case importCrossesOrder:
+				pass.Reportf(spec.Pos(), "%s (%s) imports %s (%s), against the repository order kit <- teamchat <- ccy <- stays (project_repo_boundary): once split (Plan 00270) %s cannot reach %s; move the shared part down into %s, hand it in through a seam %s defines, or move the package to its right group", from, fromGroup, to, toGroup, fromGroup, toGroup, fromGroup, from)
 			}
-			pass.Reportf(spec.Pos(), "%s (%s) imports %s (%s), against the repository order kit <- teamchat <- ccy <- stays (project_repo_boundary): once split (Plan 00270) %s cannot reach %s; move the shared part down into %s, hand it in through a seam %s defines, or move the package to its right group", from, fromGroup, to, toGroup, fromGroup, toGroup, fromGroup, from)
 		}
 	}
 }

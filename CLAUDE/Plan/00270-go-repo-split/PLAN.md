@@ -149,9 +149,14 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   `internal/ccycheckout` reads it for `ccy-teams` and `cc-project-dir`. That file is the one
   install-time link to the checkout, so the ccy repo can drop it later. The parity suites build
   with the `ccyteamstest` tag, which reads a stand-in named by `CCY_TEST_CHECKOUT_FILE`.
-- [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
+- [x] ✅ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
-  unexported.
+  unexported. Done: `project_repo_boundary` fails an import of a teamchat package from another
+  group unless the package is in `teamchatAPI` (`qa/rules/table.go`), and each of the 23
+  listed packages says in its package doc that it is teamchat's published API (a test holds
+  both). Seven ccy imports INVENTORY.md had not listed joined the API; fedora-desktop's own
+  tests that read teamchat's internals (`helpcheck`, `checkoutguards`, `installplay`) are
+  ratchet rows, each naming its task.
 - [ ] ⬜ **Task 1.4**: Sort the project rules (`qa/rules/rules_test.go` asserts the count) by
   scope (INVENTORY.md's qa table): generic, teamchat, ccy or this repository. Where the generic
   rules and gates go is Q3, settled by agents: each new repository gets a copy of the gates

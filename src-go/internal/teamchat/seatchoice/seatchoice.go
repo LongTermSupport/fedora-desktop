@@ -23,6 +23,10 @@
 //	    and its ways on name, only the seats of its own kind (OfKind; register R55).
 //	S8  WrongKind refuses a seat of another kind named for a launch: its kind, its launcher
 //	    (or that neither launcher takes it), and the add of a seat of the launch's kind.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package seatchoice
 
 import (
@@ -66,7 +70,7 @@ const StartingWindowMS = 10 * 60_000
 // running yet, and its take within StartingWindowMS, in this boot (bootMS is when it began, Unix
 // milliseconds) and not after now (S11): a hold from before a reboot is a session to restore.
 func (s Seat) Starting(nowMS, bootMS int64) bool {
-	return s.Held() && !s.Live && s.HeldSinceMS > 0 && s.HeldSinceMS >= bootMS && s.HeldSinceMS <= nowMS &&
+	return s.Held() && !s.Live && s.HeldSinceMS > 0 && s.HeldSinceMS >= bootMS && nowMS >= s.HeldSinceMS &&
 		nowMS-s.HeldSinceMS < StartingWindowMS
 }
 

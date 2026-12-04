@@ -21,6 +21,10 @@
 //     whose held bundle reads, through which Tell runs under its own bound (Bound). It returns
 //     one line per team, told or why not; a checkout no team holds a seat in is one line saying
 //     so.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package pinnote
 
 import (

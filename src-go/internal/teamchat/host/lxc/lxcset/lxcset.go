@@ -3,6 +3,10 @@
 // and reconcile were done, and each running container that record does not name. Root writes it
 // 0640 to the owner group, so ccy-sessions verify-restore reads it as the user, with no sudo; the
 // boot id it carries tells a reader whether it was written in this boot.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package lxcset
 
 import (

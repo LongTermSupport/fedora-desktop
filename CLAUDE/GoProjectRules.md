@@ -5209,6 +5209,10 @@ is teamchat).
   `.`).
 - An import of a stays-v1 package from kit, teamchat or ccy. stays and stays-v1 may import any
   group.
+- An import of a teamchat package from outside teamchat (ccy or stays) when the package is not
+  teamchat's published API, the list `teamchatAPI` (same file; Task 1.3): once split, the rest
+  of teamchat is `internal/` to its repository, which Go refuses to import. Each listed package
+  says "teamchat's published API" in its package doc (`TestTeamchatAPIRowsArePublishedTeamchatPackages`).
 - A package with no row, reported at its package clause, so a new package is placed before it
   can couple.
 
@@ -5219,7 +5223,7 @@ shrinks; `TestRepoGroupRowsExist` fails a row naming no directory.
 
 **Not caught.** A coupling that is not an import: a path into this repository's tree, a play run
 from the checkout, a value a play owns, a build flag (INVENTORY.md lists
-them); and the visibility problem of another module's `internal/` packages (Task 1.3).
+them).
 
 **How to fix.** Invert the edge: move the shared part down into the lower group (the clock moves
 to kit), or hand it in through a seam the lower package defines; or move the package to the
@@ -5244,3 +5248,12 @@ needs v1 in a package that stays.
   `bus/pycompat`). No package lacked a row.
 - Green: the ratchet holds the 45 edges found, each with its task; the driver over the real tree
   with every tag reports nothing. The first edges are cut by Task 1.2, each removing its rows.
+- The published-API check (Task 1.3). Red, fixture: `cmd/tool` (ccy) importing
+  `teamchat/member`, which the fixture's API list leaves out. Red, real tree (`go list` of every
+  package's imports, test imports included): 30 teamchat packages imported from outside
+  teamchat, 14 of them outside INVENTORY.md's 16. The 7 ccy imports (`transcript`,
+  `seatchoice`, `staterefusal`, made for ccy by Task 1.2, and `element`, `pinnote`,
+  `host/lxc/lxcset`, `unitfiles`) joined the API; the 7 edges from fedora-desktop's own tests
+  (`helpcheck` on `admin` and `loadgen`, `checkoutguards` on `host/lxc/unit` and `v1names`,
+  `installplay` on `host`, `host/lxc` and `member/kit`) are ratchet rows. Green: the driver over
+  the real tree reports nothing.

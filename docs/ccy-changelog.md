@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.672 — container 2.84.672
+
+- The image's Go source moves, with no behaviour change: the 23 teamchat packages ccy may import say in their package doc that they are teamchat's published API, and `seatchoice.Starting` writes its not-after-now cut as `nowMS >= s.HeldSinceMS`, the same comparison (Plan 00270 Task 1.3). The image is rebuilt.
+
 ## 3.124.671 — container 2.84.671
 
 - The image's Go source moves, with no behaviour change: `internal/teams/seatadd` exports its serve argv builder as `ServeArgv` (Plan 00270 Task 1.2). The image is rebuilt.

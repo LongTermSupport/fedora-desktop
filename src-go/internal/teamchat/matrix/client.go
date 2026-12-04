@@ -20,6 +20,10 @@
 // answer byte; a dropped held sync is then held again rather than reported. That resend is
 // safe: a sync with a since token is idempotent, so the resent request is answered from the same
 // point in the timeline and nothing is skipped or delivered twice.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package matrix
 
 import (

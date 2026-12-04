@@ -15,6 +15,10 @@
 // A handle that already embeds a hostname is a permanent identity (X28): nothing here renames
 // it, and CheckSites judges a site declared from now on. The owner retires and reissues such a
 // handle if it is wanted gone.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package declare
 
 import (

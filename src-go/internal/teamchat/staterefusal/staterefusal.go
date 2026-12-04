@@ -3,6 +3,10 @@
 // state, read for its handle and state and never for its words. ccy's seat add (`internal/teams/
 // seatadd`) reads a refusal through it, and teamchat-admin's own contract test pins that what the
 // verb prints is what this package reads, so the reader lives with the document's producer.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package staterefusal
 
 import (

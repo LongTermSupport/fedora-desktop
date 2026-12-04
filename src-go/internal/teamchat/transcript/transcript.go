@@ -2,6 +2,10 @@
 // live, which one a restored session resumes, how big its context is, and whether it took
 // input or finished a compaction after a given moment. lib/session-registry.bash keeps the
 // context, input and compaction readings, uncalled, as the reference the tests compare with.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package transcript
 
 import (

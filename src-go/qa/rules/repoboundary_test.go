@@ -38,8 +38,11 @@ func TestRepoBoundary(t *testing.T) {
 	known := []repoEdge{
 		{from: "internal/known", to: "internal/teamchat/clock", task: "the fixture's known edge"},
 	}
+	// teamchat publishes its clock alone: ccytool, desktop and installplay import it (clean), and
+	// cmd/tool's import of teamchat/member is flagged; inside teamchat every package is open.
+	api := []string{"internal/teamchat/clock"}
 	root := filepath.Join(analysistest.TestData(), "repoboundary")
-	analysistest.Run(t, root, newRepoBoundary("fix", groups, known),
+	analysistest.Run(t, root, newRepoBoundary("fix", groups, api, known),
 		"fix/internal/kitleaf",
 		"fix/internal/kitok",
 		"fix/internal/known",
@@ -105,6 +108,52 @@ func TestRepoGroupRowsExist(t *testing.T) {
 	}
 }
 
+// Every teamchatAPI row is a teamchat package directory, once, and says in its package doc that
+// it is teamchat's published API.
+func TestTeamchatAPIRowsArePublishedTeamchatPackages(t *testing.T) {
+	root := srcGoRoot(t)
+	seen := map[string]bool{}
+	for _, p := range teamchatAPI {
+		if seen[p] {
+			t.Errorf("%s is listed twice", p)
+		}
+		seen[p] = true
+		if g, ok := groupOf(repoGroups, p); !ok || g != groupTeamchat {
+			t.Errorf("%s is not a teamchat package (group %v)", p, g)
+		}
+		if !packageDocSays(t, filepath.Join(root, p), teamchatAPIDocMark) {
+			t.Errorf("%s: its package doc does not say %q", p, teamchatAPIDocMark)
+		}
+	}
+}
+
+// teamchatAPIDocMark is what a published package's doc says.
+const teamchatAPIDocMark = "teamchat's published API"
+
+// packageDocSays is whether a package comment of a regular non-test .go file in dir holds mark,
+// its lines joined.
+func packageDocSays(t *testing.T, dir, mark string) bool {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, entry.Name()), nil, parser.PackageClauseOnly|parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Doc != nil && strings.Contains(strings.Join(strings.Fields(f.Doc.Text()), " "), mark) {
+			return true
+		}
+	}
+	return false
+}
+
 // Every ratchet row is an edge the rule would report, and is still in the tree: an edge cut
 // takes its row with it, so the ratchet only shrinks. Build tags are not applied, so an
 // import in a tagged file counts.
@@ -115,8 +164,8 @@ func TestRepoBoundaryRatchetIsLive(t *testing.T) {
 			t.Errorf("edge %s -> %s needs the task that cuts it", e.from, e.to)
 		}
 		from, fromOK := groupOf(repoGroups, e.from)
-		to, toOK := groupOf(repoGroups, e.to)
-		if !fromOK || !toOK || repoImportAllowed(from, to) {
+		v, _ := repoRules{groups: repoGroups, api: teamchatAPI}.verdict(from, e.to)
+		if !fromOK || v == importClean {
 			t.Errorf("edge %s -> %s is not one the rule reports, so its row excuses nothing", e.from, e.to)
 			continue
 		}

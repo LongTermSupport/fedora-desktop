@@ -14,6 +14,10 @@
 // report reads its text by n3f-D1's rule with the cap 1500 (at most 1502 bytes; one trailing
 // newline removed unless 1502 were read), a terminal 64, not UTF-8 10 schema; it refuses no size
 // and no empty text, as the link's role check comes first (SPEC-n3f RP3).
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package client
 
 import (
