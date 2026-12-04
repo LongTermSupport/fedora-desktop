@@ -73,23 +73,5 @@
 # and record the host's verdict, anonymised, in the plan's JOURNAL. Run it on every host that
 # ran v1; the entry leaves the list once each host has reported. The laptop's first run failed
 # on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
-# report), since fixed; a clean run there replaces it.
+# report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
-
-# Plan 00266, #471 and Q14 (ccy 3.124.613), the owner's "org/* or org/name* or org/name" and
-# "1": play-git-configure-and-tools.yml now asserts each git_trusted_remotes entry is a forge
-# (https://host/, ssh://[user@]host[:port]/ or [user@]host:) then org/*, org/name* (ssh only)
-# or org/name (an older entry ending in / is read as org/*, no edit needed), and fails naming
-# any other entry, or an https org/name* (list each https repository, or use org/*); it rewrites /etc/git-trusted-remotes with each account's user and
-# administered organisations as owner/*, and rebuilds git-prompt-fetch, which from then on
-# gives no checkout's https remote a login (the prompt keeps a private repository fresh only
-# over ssh; a failed https fetch says so). Expected: changed for the file and git-prompt-fetch.
-playbooks/imports/play-git-configure-and-tools.yml
-
-# Plan 00266, #471 and #521 (ccy 3.124.632): changed-plays is expected to pick up
-# play-claude-yolo.yml, which rebuilds the launcher's front, cc-claude, ccy-teams and
-# ccy-sessions (#521 removed the custom Dockerfile pin and the host cc claude-config pin, so no
-# approval follows); and, where installed, play-speech-to-text.yml and
-# play-claude-code-consumer.yml. Nothing prompts. Expected afterwards: claude-yolo --version
-# prints 3.124.632.
-changed-plays
