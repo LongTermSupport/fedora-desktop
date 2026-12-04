@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.661 (F44) — container 2.84.655
+
+- The F44 landing of 3.124.655 and 3.124.654 together; no change of its own.
+
 ## 3.124.655 (F44) — container 2.84.655
 
 - The F44 landing of 3.124.646 and 3.124.649 together; no change of its own. The image carries both sides' changes, so it is rebuilt.
@@ -28,6 +32,66 @@ Two version numbers move independently — see
   nothing the container runs calls the new function. Its first caller is the host test that an
   LXC seat's hooks daemon stays up (`src-go/internal/teamchat/host/lxc/seatsoak`), which hands
   every `lxc-attach` a pipe of its own.
+
+## 3.124.654 (F44) — container 2.84.649
+
+- The F44 landing of 3.124.650 and 3.124.649 together; no change of its own.
+
+## 3.124.650 — container 2.84.613
+
+- The MemTotal read in `lib/container-limits.bash` checks awk's status (issue #524): it was fed
+  by a process substitution, so an awk that failed read as no MemTotal. A failure now stops the
+  launch with an error naming the file.
+
+## 3.124.643 — container 2.84.613
+
+- A `/proc/meminfo` whose `MemTotal` cannot be read no longer refuses a start (issue #524): the
+  memory cap is set as usual and only its check against the RAM is skipped, with a warning on
+  stderr. The Go launcher front, `ccc` and `lib/container-limits.bash` agree.
+- [Container limits](ccy.md#container-limits) and the pin levels'
+  [approval sections](ccy.md#per-project-the-tracked-claudeccymounts-file) are rewritten for
+  issue #524: what each level does, the reach `balanced` compares, who is told, and that
+  `CCY_PIN_LEVEL` is the host's setting, which the restore must see too.
+
+## 3.124.642 — container 2.84.613
+
+- A checkout pin's note reaches the team's coordinator (issue #524): `ccy-teams` sends each
+  refusal, and each change a level applies without an approval, over teamchat to the
+  coordinator of every team holding a seat in the checkout, as that seat with its host-held
+  token, naming the `ccy-teams approve` line. The same text is posted once per seat; a note
+  that cannot be sent is one stderr line and never blocks a start. `ccy-teams --help` describes
+  the levels.
+- The saved Quick Launch choices are read at the pin level too (issue #524): at `relaxed` a
+  launch takes changed choices, warning on stderr and telling the team's coordinator once per
+  content; at `balanced` only choices reaching past the approved ones (a new SSH key, network,
+  team seat or role) are refused; `max` refuses as before. Each refusal is told to the
+  coordinator too; a refused launch at a terminal still shows the choices and asks `[y/N]`. A
+  failed tell is one stderr line and never blocks the launch.
+- A compose file changed since its approval now starts at `relaxed` and `balanced` when the
+  level admits it: the check before each `up -d` passed only the approved content, so it
+  refused what the first check had admitted.
+
+## 3.124.641 — container 2.84.613
+
+- A memory cap out of bounds never blocks a launch (issue #524): the agents slice's `MemoryMax`
+  or `CCY_MEMORY_MAX` over the machine's RAM is used as it is, and one under the 2048 MiB floor
+  is raised to it, each with a warning on stderr naming the setting and the play. A VM whose
+  RAM moves (ballooning) no longer refuses its restores. A slice with no `MemoryMax` line, and
+  an override not in the form, are still refused: those would leave a container uncapped. The
+  Go and `lib/container-limits.bash` agree.
+
+## 3.124.640 — container 2.84.613
+
+- The checkout pins (`.claude/ccy/mounts`, the compose files, the saved Quick Launch choices)
+  have a strictness level, `CCY_PIN_LEVEL`: `relaxed` (the default) never refuses a start and
+  tells the team's coordinator once per changed content; `balanced` refuses only a change that
+  reaches past the approved content, and running `ccy-teams approve <kind>` is the approval,
+  with no question and no terminal; `max` is the behaviour as Plan 00266 built it. Any other
+  value stops with a message naming the three (issue #524).
+- An approval now records the content's reach beside its digest, and the content last admitted
+  is recorded so a change is told once. `ccy-teams internal checkout-pin tell` is new.
+- The teamchat route behind the coordinator note, and the front's saved-choices read by level,
+  are in 3.124.642.
 
 ## 3.124.649 — container 2.84.649
 

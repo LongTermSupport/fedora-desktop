@@ -30,7 +30,8 @@ func newRig(t *testing.T) *rig {
 	if err := os.MkdirAll(r.dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	r.env = map[string]string{"HOME": home}
+	// The tests below this file's own level tests pin max, the level as Plan 00266 built it.
+	r.env = map[string]string{"HOME": home, LevelEnv: string(LevelMax)}
 	return r
 }
 
@@ -63,13 +64,13 @@ func no() *bool  { b := false; return &b }
 // C1: no mounts file is no mounts; CCY_NO_PROJECT_MOUNTS=1 ignores one, saying so.
 func TestProjectMountsWithoutAFile(t *testing.T) {
 	r := newRig(t)
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitOK || r.out.Len() != 0 {
+	if code := r.cmd().ProjectMounts(context.Background(), nil); code != term.ExitOK || r.out.Len() != 0 {
 		t.Fatalf("no file: %v %q", code, r.out.String())
 	}
 	write(t, r.dir, Mounts, "/srv:/x\n")
 	r.env["CCY_NO_PROJECT_MOUNTS"] = "1"
 	c := r.cmd()
-	if code := c.ProjectMounts(nil); code != term.ExitOK || r.out.Len() != 0 || !strings.Contains(r.err.String(), "CCY_NO_PROJECT_MOUNTS=1") {
+	if code := c.ProjectMounts(context.Background(), nil); code != term.ExitOK || r.out.Len() != 0 || !strings.Contains(r.err.String(), "CCY_NO_PROJECT_MOUNTS=1") {
 		t.Fatalf("opted out: %v %q %q", code, r.out.String(), r.err.String())
 	}
 }
@@ -84,7 +85,7 @@ func TestProjectMountsNeedsApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, r.dir, Mounts, "~/data:/data:ro\n")
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || r.out.Len() != 0 {
+	if code := r.cmd().ProjectMounts(context.Background(), nil); code != term.ExitFailure || r.out.Len() != 0 {
 		t.Fatalf("unapproved: %v %q", code, r.out.String())
 	}
 	for _, want := range []string{r.dir + "/" + Mounts, "ccy-teams approve mounts " + r.dir} {
@@ -99,11 +100,11 @@ func TestProjectMountsNeedsApproval(t *testing.T) {
 	if len(r.asked) != 1 || !strings.Contains(r.err.String(), data+" → /data (ro)") {
 		t.Fatalf("approve showed %q, asked %v", r.err.String(), r.asked)
 	}
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitOK || r.out.String() != "-v\n"+data+":/data:ro\n" {
+	if code := r.cmd().ProjectMounts(context.Background(), nil); code != term.ExitOK || r.out.String() != "-v\n"+data+":/data:ro\n" {
 		t.Fatalf("approved: %v %q %s", code, r.out.String(), r.err.String())
 	}
 	write(t, r.dir, Mounts, "~/data:/data:rw\n")
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || !strings.Contains(r.err.String(), "changed since") {
+	if code := r.cmd().ProjectMounts(context.Background(), nil); code != term.ExitFailure || !strings.Contains(r.err.String(), "changed since") {
 		t.Fatalf("changed: %v %q", code, r.err.String())
 	}
 }
@@ -163,7 +164,7 @@ func TestProjectMountsChecksTheDisk(t *testing.T) {
 		if code := r.cmd().Approve(context.Background(), []string{"mounts", r.dir}); content != "~/innocent:/x:ro\n" && content != "~/absent:/x\n" && code != term.ExitFailure {
 			t.Errorf("%q approved", content)
 		}
-		if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || !strings.Contains(r.err.String(), want) {
+		if code := r.cmd().ProjectMounts(context.Background(), nil); code != term.ExitFailure || !strings.Contains(r.err.String(), want) {
 			t.Errorf("%q: %v %q, want %q", content, code, r.err.String(), want)
 		}
 	}

@@ -1277,10 +1277,10 @@ Go front runs them. `ccc` runs its containers with the same set.
 | `--memory`                     | `CCY_MEMORY_MAX`, default the slice's `MemoryMax` | one runaway session cannot take the desktop's memory    |
 | `--memory-reservation`         | 2 GiB below `--memory`, or half where less        | on cgroup v2 it is `memory.low` (below), not a throttle |
 
-| Variable         | CCY default             | Takes                                                                      |
-| ---------------- | ----------------------- | -------------------------------------------------------------------------- |
-| `CCY_PIDS_LIMIT` | `16384`                 | a whole number from 256 to 32768                                           |
-| `CCY_MEMORY_MAX` | the slice's `MemoryMax` | bytes, or a number with `k`, `m` or `g`, from `2048m` to the machine's RAM |
+| Variable         | CCY default             | Takes                                                                                      |
+| ---------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
+| `CCY_PIDS_LIMIT` | `16384`                 | a whole number from 256 to 32768                                                           |
+| `CCY_MEMORY_MAX` | the slice's `MemoryMax` | bytes, or a number with `k`, `m` or `g`; from `2048m` to the machine's RAM, else warned of |
 
 **The slice.** `play-claude-yolo.yml` installs `~/.config/systemd/user/agents.slice`. Its
 `MemoryMax` caps all containers together and is also each container's default cap: the
@@ -1306,8 +1306,15 @@ desktop's reserve would leave 9.4 GiB. `MemoryHigh` is 1 GiB below, or a quarter
 slice under 4 GiB. Past `MemoryHigh` the kernel throttles the
 slice; at `MemoryMax` it kills inside the slice only, so the desktop keeps its share. The play refuses a max under 2048 MiB or over the RAM as its
 first task, before it installs anything. A launch is refused on a host without the unit or with
-no `MemoryMax=<n>M` line in it, naming the play, and with one out of bounds, naming the
-setting. Docker (rootless) gets the same flags; the slice is the user manager's.
+no `MemoryMax=<n>M` line in it, naming the play: the slice would cap nothing. So is a
+`CCY_MEMORY_MAX` that is not a size (`0`, `max`, `8gb`): it cannot turn the cap off. A cap out
+of bounds (the slice's `MemoryMax` or `CCY_MEMORY_MAX`) never blocks a launch: one under the
+2048 MiB floor is raised to it, and one over the RAM is used as it is (it caps nothing until the
+RAM grows, as a ballooning VM's RAM moves under a fixed cap). Each prints a warning on stderr
+naming the setting and the play; the slice still caps every container together. Where
+`MemTotal` cannot be read from `/proc/meminfo`, the cap is set as usual and only its check
+against the RAM is skipped, with a warning. Docker (rootless) gets the same flags; the slice is
+the user manager's.
 
 **systemd-oomd.** Fedora's default has systemd-oomd kill on memory pressure anywhere in
 `user@UID.service` (50% for 20 s), choosing the leaf cgroup with the highest reclaim rate: a
@@ -2111,27 +2118,65 @@ the link is carried into the container, its target is not.
 
 Because the file is tracked, a clone declares binds of the cloner's host paths, and a
 session writes its own checkout, so a container could widen the binds of its next launch.
-So the file is applied only as **you approved it**, and every line is validated on the
-host (`ccy-teams internal project-mounts`); **any problem refuses the launch** with every
-finding listed, before a container exists.
+So every line is validated on the host (`ccy-teams internal project-mounts`), and **a line
+that breaks a rule below refuses the launch** with every finding listed, before a container
+exists, at every level. Whether a valid file you have not approved is applied is the pin
+level's call.
 
-**Approving.** The first launch with a mounts file, and the first after any change to it,
-refuses and names the file and the verb. Read the file, then run, at a terminal on the
-host:
+**Pin levels.** Three files a session can write are pinned: this mounts file, the compose files
+and the saved Quick Launch choices (both below). How strictly each is held to the content
+approved is `CCY_PIN_LEVEL`:
+
+| Level               | Content not approved                                                                                                                                               | Approving (`ccy-teams approve …`)                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `relaxed` (default) | applied, never refused; the team's coordinator is told once per new content                                                                                        | running the verb records it: no question, no terminal       |
+| `balanced`          | refused only when it reaches past the approved content; a change within it is as `relaxed`                                                                         | as `relaxed`, so a coordinator seat on the host can approve |
+| `max`               | refused; for compose files and saved choices a launch at a terminal shows them and asks `[y/N]`, an unattended one stops; a mounts file is refused attended or not | a person at a terminal answers `[y/N]`; no session, no pipe |
+
+What `balanced` compares is the content's **reach**, recorded with each approval: for the mounts
+file, each bind's option and resolved host path (an approved directory covers what is under it,
+and `rw` covers `ro`); for the saved choices, each SSH key forwarded, the network and each team
+seat and role (the token is not reach: it picks the account, not what the container reaches);
+for the compose files, each service, and each item of its settings that reach the host (volumes,
+ports, devices, networks and `network_mode`, privileges and capabilities, namespaces, and the
+build's context, secrets, SSH and network) and each top-level volume and network. Content with no
+approval reaches past nothing approved, so `balanced` refuses it, and a compose file that cannot
+be read is never covered. An approval made before 3.124.640 has no reach recorded, so at
+`balanced` every change to its content is refused, even one that narrows it, until it is
+approved again. The first content `relaxed` or `balanced` sees in a checkout with no approval is
+its baseline and is not told.
+
+**Who is told.** Each change applied without an approval, and each refusal (but a compose
+refusal at a terminal, which asks the person there instead), is sent over teamchat to the
+coordinator of every team that holds a seat in the checkout, as that seat, with the
+`ccy-teams approve` line to run. A change is told once per content, with a warning on stderr
+that time only: a note that could not be sent is not sent again for the same content. The same
+refusal text is posted once per seat, however often it is said. A checkout with no team seat, a
+seat that is itself the coordinator, or a homeserver that cannot be reached tells nobody: what
+happened is one line on stderr, and it never stops a start.
+
+**Setting the level.** `CCY_PIN_LEVEL` is read only from the host's environment, by the
+launcher, `ccy-teams` and the restore, never from `ccy.env` or any checkout file, which a
+container could write. The restore after a reboot runs under the systemd user manager, not your
+shell, so it must see the same value: a level exported only in a shell leaves the restore at
+`relaxed`. No play sets it yet. Any value but the three names stops ccy, naming them, before
+anything is judged.
+
+**Approving.** Read the file, then run, on the host:
 
 ```bash
 ccy-teams approve mounts <checkout>     # <checkout> defaults to this directory
 ```
 
-It shows each host path resolved and the container path it binds to, and asks `[y/N]`. A
-yes records the SHA-256 of the file and of where each host path resolves under
-`~/.local/state/ccy/approved/` (beside the session registry, outside every checkout and out
-of reach of any mounts line); from then on that exact content, resolving to those same
-paths, applies at every launch and restore. A link on the way retargeted after the approval
-is refused like an edit of the file. An approval made by a ccy older than 3.124.122 covers
-the text only and is refused: approve the file again. It needs a terminal, so neither a
-session nor a pipe can approve, and a restore after a reboot never asks: it stops, names
-the file, and `ccy-sessions verify-restore` reports it. The rules each line meets:
+It shows each host path resolved and the container path it binds to; at `max` it then asks
+`[y/N]` at a terminal. The approval records the SHA-256 of the file and of where each host path
+resolves, with its reach, under `~/.local/state/ccy/approved/` (beside the session registry,
+outside every checkout and out of reach of any mounts line); that exact content, resolving to
+those same paths, then applies at every launch and restore and is never told. A link on the way
+retargeted after the approval counts as an edit of the file. An approval made by a ccy older than
+3.124.122 covers the text only: approve the file again. Where a level refuses, a restore after a
+reboot never asks: it stops, names the file, and `ccy-sessions verify-restore` reports it. The
+rules each line meets:
 
 - Both paths must be absolute, with no `..` segments.
 - The host path may not be `/`, your home directory itself, the project directory or any
@@ -2176,15 +2221,17 @@ Or comment the line out. To reject a cloned project's mounts permanently, delete
 edit the file; the launcher never re-creates it.
 
 **Compose files.** A restore (and a restart's relaunch, or any launch nobody attends)
-replays `--compose start` as `up -d` on the host, so it starts only compose content a
-person approved. The approval covers the SHA-256 of everything compose reads from the
-checkout: the compose files, their overrides, `.env`, every file they `include` or
-`extend`, each build's Dockerfile, each `env_file` and `label_file`, and each config's and
-secret's file. A launch at a terminal whose compose files are not the approved content
-says so, shows every line of every file, and asks `[y/N]`; only a yes starts them and
-records them. A launch nobody attends refuses them, naming
-`ccy-teams approve compose <checkout>`, which shows every line and asks the same way. Refused
-outright, since no approval could cover what they read: a file read from outside the
+replays `--compose start` as `up -d` on the host, so it starts only compose content the
+pin level admits ([Pin levels](#per-project-the-tracked-claudeccymounts-file)). The approval
+covers the SHA-256 of everything compose reads from the checkout: the compose files, their
+overrides, `.env`, every file they `include` or `extend`, each build's Dockerfile, each
+`env_file` and `label_file`, and each config's and secret's file. The check is made again before
+each `up -d`, which passes only the approved content or the content the level last admitted, so a
+change made in between is refused. Where the level refuses, a launch at a terminal says so, shows
+every line of every file, and asks `[y/N]`; only a yes starts them and records them. A launch
+nobody attends stops, naming `ccy-teams approve compose <checkout>`, which shows every line and
+approves as the level says. Refused outright at every level, since no approval could cover what
+they read: a file read from outside the
 checkout, a link in a compose file's place or anywhere in a bind source, build context,
 config or secret path in the checkout, a `.env` setting `COMPOSE_FILE`, a path interpolated
 from a variable other than `${PWD}`, and a compose key ccy does not know (`x-` extensions
@@ -2193,11 +2240,14 @@ pass). A build context's other files are not covered: they are the project's sou
 **Saved Quick Launch choices.** `.claude/ccy/.last-launch.conf` names the token, the SSH
 keys forwarded and the network joined, and a launch nobody attends (a restore, a restart's
 relaunch, `--headless`, no terminal) takes them unasked. A session can write that file too,
-so ccy records the SHA-256 of each one it saves, beside the approvals above, and a launch
-nobody attends refuses a file ccy did not write, naming it and
-`ccy-teams approve last-launch <checkout>`, which shows every saved choice and asks as
-above. A launch at a terminal shows the choices and asks as before, warning when ccy did
-not write them, and its own save records them again. A file saved by a ccy older than
+so ccy records the SHA-256 of each one it saves, beside the approvals above, and judges a file
+ccy did not write at the pin level: `relaxed` takes it, `balanced` takes it unless it reaches
+past the approved choices (a new SSH key, network, team seat or role), and `max` refuses it; a
+file taken warns on stderr the first time its content is seen. A refusal stops a launch nobody
+attends, naming the file and `ccy-teams approve last-launch <checkout>`, which shows every saved
+choice and approves as the level says; at a terminal it shows the choices and asks `[y/N]`,
+default no, and a no leaves the launcher to ask each choice. A launch's own save records its
+choices again. A file saved by a ccy older than
 3.124.107 has no record: launch the checkout once at a terminal, or approve it, before
 the next unattended launch. `ccy --disconnect` blanks a saved network only in a file ccy
 wrote; a file it did not write that names the network is removed instead.

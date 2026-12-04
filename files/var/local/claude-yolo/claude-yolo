@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.655"  # Container 2.84.655: the image carries no agent team bus v1 kit; internal/sudo gains CaptureIn (a root command with its own stdin); see docs/ccy-changelog.md
+CCY_VERSION="3.124.661"  # Container 2.84.655: the MemTotal read checks awk's status; the image carries no agent team bus v1 kit; internal/sudo gains CaptureIn (a root command with its own stdin); see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the

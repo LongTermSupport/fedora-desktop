@@ -7,20 +7,28 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-const pinRecordFix = " (project_pin_record_unconfirmed): a recorded digest lets every later launch nobody attends apply that content, so record only after a person was shown it and answered yes (Confirm, or a ui prompt's YesNo defaulting to no)"
+const pinRecordFix = " (project_pin_record_unconfirmed): a recorded digest lets every later launch nobody attends apply that content, so write a call of Confirm or YesNo (defaulting to no) before the Record in the same function and record only on its yes; the rule sees only that the call is written first, not that it runs"
 
 // pinRecordSelf is the one recorder that asks nobody: it records the digest of the bytes it has
 // just written itself, so no checkout content reaches the store through it.
 const pinRecordSelf = "WriteLastLaunch"
 
-// PinRecordUnconfirmed holds that an approval is recorded only where a person was asked.
+// PinRecordUnconfirmed holds that every Store.Record is written after a call of Confirm or YesNo in
+// its function. It reads source order, so it cannot tell whether that call runs before the record.
 var PinRecordUnconfirmed = &analysis.Analyzer{
 	Name: "project_pin_record_unconfirmed",
 	Doc: `project_pin_record_unconfirmed flags, in src-go's internal/ and cmd/ trees, every call of
-internal/checkoutpin's Store.Record in a function that asks no person first: no call of a method
-or function field named Confirm or YesNo comes before it in the same function (a closure is a
-function of its own). checkoutpin.WriteLastLaunch is the one exception: it records the digest of
-the bytes it has just written, which are the launcher's own.
+internal/checkoutpin's Store.Record in a function whose source has no call of a method or function
+field named Confirm or YesNo written before it (a closure is a function of its own).
+checkoutpin.WriteLastLaunch is the one exception: it records the digest of the bytes it has just
+written, which are the launcher's own.
+
+It checks source order only. A Confirm written before the Record passes the rule whether or not it
+runs on the path that records, and whatever its answer. So the approve verb passes: it calls
+Confirm only at pin level max (fedora-desktop issue #524), and at relaxed and balanced it records
+with nobody asked, by design, since running the verb is the approval there. The rule cannot
+express "record only after the approval the pin level accepts": the level is known only at run
+time.
 
 A recorded digest is an approval: every later launch nobody attends (a restore after a reboot, a
 team restart) applies the content it covers unasked. A ccy container writes its checkout, so a
@@ -32,8 +40,9 @@ question whose Enter meant yes.
 
 Test files are not judged: they plant approvals. The nested qa module is not judged.
 
-Not caught: a question whose answer is not consulted, a question asked in another function before
-this one is called, and a digest written to the store's files by other means.
+Not caught: a question that does not run on the path that records, a question whose answer is not
+consulted, a question asked in another function before this one is called, and a digest written
+to the store's files by other means.
 
 How to fix: show the content (Shown), ask with Confirm or YesNo defaulting to no, and record only
 on a yes.`,
