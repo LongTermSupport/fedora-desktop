@@ -211,7 +211,12 @@ although the installed `//lts-local` was already the commit it built.
   and waits up to 90 s until each runs again, on the repository commit just installed (its
   sandbox's `.flatpak-info` `app-commit`, L26); `gio launch` exiting 0 is not taken as the team
   being back, and a team that is not back fails the run by name and stays in the record.
-  However the run ends after closing, a cleanup opens the recorded teams again. A message typed
+  However the run ends after closing and before the reopen, a cleanup opens the recorded teams
+  again. After a reopen that failed the cleanup launches nothing a second time (Lightning hands
+  a launch to a window already open, so it would change nothing, and a team on another commit
+  is running): it names the teams not back, which the record still holds, and says to open each
+  from its launcher, quitting first one that runs another commit. A cancelled reopen wait fails
+  with the cancel, blaming no team (L26). A message typed
   and not sent survives in an unencrypted room (team rooms are) and is lost in an encrypted
   one; close says so before it acts.
 - **Lightning stays open through everything slow** (owner, 4 Dec: "I cannot tolerate 30 mins
@@ -222,8 +227,9 @@ although the installed `//lts-local` was already the commit it built.
   before 20 s stops the run, closing nothing. Still up at 20 s is timeout's 124, or its 137
   when the build did not quit within 10 s of the TERM and was killed; a 137 before 20 s (the
   OOM killer) is a failure. Any process left with the throwaway profile's `XDG_DATA_HOME`
-  (one the signal did not reach) is sent TERM, then KILL, and one still there fails the run by
-  pid, before any window closes: it is offscreen, so the owner could not quit it, and `close`
+  (one the signal did not reach) is sent TERM, then KILL, each only once its environment is read
+  again just before the signal (a pid the kernel gave a team's window since is skipped), and one
+  still there fails the run by pid, before any window closes: it is offscreen, so the owner could not quit it, and `close`
   would refuse every later run over a Lightning that is no team's. Only the data copy, the install and its check
   fall between the close and the reopen; the tag and the prune come after the reopen. The
   smoke start runs only when Lightning is open.
@@ -344,6 +350,13 @@ made for the test, and a flatpak stub that plays the repository by its object an
   build-cycle test pins the `--commit` the include passes). The start check takes timeout's
   137 after its 20 s as still up, and leaves no start-check Lightning running (TERM, KILL, then
   a failure by pid); `test_install_deferred.py` changed first and seen red, then green.
+- [x] ✅ **Task 3.11**: Issue #543 review round 3: a cancelled reopen wait fails with the
+  cancel, not "not running" (Go test first, seen red); the close and reopen error paths are
+  tested (internal/lightning back over the 90% floor). A failed reopen is not run again by the
+  exit cleanup, which names the teams not back instead
+  (`test_a_failed_reopen_is_not_run_again_on_the_way_out`, seen red: two reopens). The start
+  check reads each pid's environment again just before TERM and KILL
+  (`test_a_start_check_pid_given_to_another_process_is_never_killed`, seen red: a KILL sent).
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 

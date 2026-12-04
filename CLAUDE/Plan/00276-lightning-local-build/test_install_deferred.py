@@ -70,7 +70,8 @@ esac
 
 # teamchat-lightning's close and reopen (internal/lightning L21-L24): close exits
 # STUB_CLOSE_RC; on 0 it records a team and, unless STUB_CLOSE_LEAVES=1, Lightning stops
-# running. reopen removes the record.
+# running. reopen removes the record, unless STUB_REOPEN_RC is not 0: then it fails as L26 does
+# for a team back on another commit, the record kept.
 TEAMCHAT_LIGHTNING_STUB = r"""#!/usr/bin/env bash
 set -euo pipefail
 printf 'teamchat-lightning %s\n' "$*" >>"${STUB_EVENTS}"
@@ -82,7 +83,13 @@ case "$1" in
         fi
         if [[ "${STUB_RUNNING:-0}" == "1" ]]; then printf 'team-a\t/launcher\n' >>"$3"; fi
         if [[ "${STUB_CLOSE_LEAVES:-0}" != "1" ]]; then : >"${STUB_EVENTS}.closed"; fi ;;
-    reopen) rm -f "$3" ;;
+    reopen)
+        if [[ "${STUB_REOPEN_RC:-0}" != "0" ]]; then
+            printf 'teamchat-lightning: could not open again: team team-a (running repository commit %s, not %s); open each from its launcher\n' \
+                "$(printf 2%.0s {1..64})" "${5:-}" >&2
+            exit "${STUB_REOPEN_RC}"
+        fi
+        rm -f "$3" ;;
 esac
 """
 
@@ -99,6 +106,16 @@ llbSmokeReapSteps=2
 llb_kill() {
     printf 'kill %s %s\n' "$1" "$2" >>"${STUB_EVENTS}"
     if [[ "${STUB_SMOKE_HANGS:-0}" != "1" ]]; then rm -rf -- "${STUB_PROC:?}/$2"; fi
+}
+# With STUB_SMOKE_REUSED=1 the second wait after a signal ends with pid 4242 another process's:
+# a team's window.
+sleep() {
+    local waits="${STUB_EVENTS}.waits" n=0
+    if [[ -e "${waits}" ]]; then n="$(<"${waits}")"; fi
+    printf '%s\n' "$((n + 1))" >"${waits}"
+    if [[ "${STUB_SMOKE_REUSED:-0}" == "1" && "${n}" == "1" ]]; then
+        printf '%s\0' HOME=/h XDG_DATA_HOME=/h/teams/team-b/data >"${STUB_PROC}/4242/environ"
+    fi
 }
 llb_clock() {
     local clock="${STUB_EVENTS}.clock" now=0
@@ -322,6 +339,21 @@ class InstallDeferredTest(unittest.TestCase):
         )
         self.assertEqual(self.events_starting("teamchat-lightning"), [])
         self.assertEqual(self.installs(), [])
+
+    def test_a_start_check_pid_given_to_another_process_is_never_killed(
+        self,
+    ) -> None:
+        # 4242 outlives TERM; by the KILL its pid is a team's window: it is read again first.
+        self.installed(OLDER)
+        res = self.run_legs(
+            running=True,
+            STUB_SMOKE_LEAVES="1",
+            STUB_SMOKE_HANGS="1",
+            STUB_SMOKE_REUSED="1",
+        )
+        self.assertEqual(self.events_starting("kill "), ["kill TERM 4242"])
+        self.assertTrue((self.proc / "4242").exists())
+        self.assertIn("stayed up 20 s", res.stdout + res.stderr)
 
     def test_not_under_meta_deploy_still_fails_and_names_the_step(self) -> None:
         res = self.run_legs(running=True, meta_deploy=False, STUB_CLOSE_RC="78")

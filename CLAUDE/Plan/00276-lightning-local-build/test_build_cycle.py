@@ -463,6 +463,21 @@ class BuildCycleTest(unittest.TestCase):
         self.assertEqual(len(self.events_matching("teamchat-lightning reopen")), 1)
         self.assertEqual(self.remote_tags(), [])
 
+    def test_a_failed_reopen_is_not_run_again_on_the_way_out(self) -> None:
+        # The reopen leg launched every team and waited; the teams it names are running on
+        # another commit or not at all. The exit cleanup launches nothing a second time and
+        # says what is true, never that the run stopped with the teams closed.
+        self.installed(OLDER)
+        res = self.run_step("install", STUB_RUNNING="1", STUB_REOPEN_RC="1")
+        out = res.stdout + res.stderr
+        self.assertNotEqual(res.returncode, 0, out)
+        self.assertEqual(len(self.events_matching("teamchat-lightning reopen")), 1, out)
+        self.assertNotIn("stopped with Lightning teams closed", out)
+        self.assertIn("not back on the installed build after the reopen: team-a", out)
+        self.assertIn("not launched a second time", out)
+        self.assertTrue((self.work / "closed-lightning-teams.tsv").exists())
+        self.assertEqual(self.remote_tags(), [])
+
     def test_a_failed_install_tags_and_prunes_nothing(self) -> None:
         self.installed(OLDER)
         res = self.run_step("install", STUB_INSTALL_RC="1")

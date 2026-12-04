@@ -104,6 +104,7 @@ llbBuildLog=""
 llbBackupDir=""
 llbBuildMemoryMax=""
 llbInstalledIsBuilt=0
+llbReopenRan=0
 llbInstallState=""
 
 # The run report is the payload of a plan script (R13): progress to stdout, failures to stderr.
@@ -615,7 +616,8 @@ llb_teamchat_lightning() {
 # before llbSmokeSeconds is a kill from elsewhere, the OOM killer). An exit before it, or a QML
 # error, is a failure, and the run stops with every open Lightning untouched. A start-check
 # Lightning the signal did not reach is stopped after it (llb_smoke_reap): it is offscreen, so
-# nobody could quit it, and teamchat-lightning close would refuse every later run over it. Lightning has no profile flag: its profile, and its single-instance lock,
+# nobody could quit it, and teamchat-lightning close would refuse every later run over it.
+# Lightning has no profile flag: its profile, and its single-instance lock,
 # are keyed on $XDG_DATA_HOME, so a start on the live root would hand off to the open window and
 # prove nothing, and a fresh root is a separate instance. The team launchers set the same
 # variables the same way (env inside the sandbox, which overrides flatpak's own).
@@ -666,24 +668,34 @@ llb_kill() {
 # llb_smoke_left <profile>: the pid of each process of this user still running with the start
 # check's XDG_DATA_HOME, one per line. Another user's process (environ unreadable) is not one.
 llb_smoke_left() {
-    local dir var vars=()
+    local dir
     for dir in "${llbProc}"/[0-9]*; do
-        if [[ ! "${dir##*/}" =~ ^[0-9]+$ || ! -r "${dir}/environ" ]]; then
-            continue
+        if [[ "${dir##*/}" =~ ^[0-9]+$ ]] && llb_smoke_holds "${dir##*/}" "$1"; then
+            printf '%s\n' "${dir##*/}"
         fi
-        mapfile -d '' -t vars <"${dir}/environ" || continue # it ended since the listing
-        for var in "${vars[@]}"; do
-            if [[ "${var}" == "XDG_DATA_HOME=$1/data" ]]; then
-                printf '%s\n' "${dir##*/}"
-                break
-            fi
-        done
     done
+}
+
+# llb_smoke_holds <pid> <profile>: whether pid is a process of this user running with the start
+# check's XDG_DATA_HOME now.
+llb_smoke_holds() {
+    local var vars=() environ="${llbProc}/$1/environ"
+    if [[ ! -r "${environ}" ]]; then
+        return 1
+    fi
+    mapfile -d '' -t vars <"${environ}" || return 1 # it ended since the listing
+    for var in "${vars[@]}"; do
+        if [[ "${var}" == "XDG_DATA_HOME=$2/data" ]]; then
+            return 0
+        fi
+    done
+    return 1
 }
 
 # llb_smoke_reap <profile>: no process of the start check left running: each is sent TERM, then
 # KILL (it holds only the throwaway profile), and one still there after both fails the run by
-# pid, before any window is closed.
+# pid, before any window is closed. Each pid's environment is read again just before its signal,
+# so a pid the kernel gave to another process since the last look (a team's window) is skipped.
 llb_smoke_reap() {
     local left sig pid step
     left="$(llb_smoke_left "$1")" || return 1
@@ -693,6 +705,9 @@ llb_smoke_reap() {
         fi
         llb_fail "[WARN] a Lightning of the start check outlived it (pid ${left//$'\n'/, pid }): sending ${sig}"
         while IFS= read -r pid; do
+            if ! llb_smoke_holds "${pid}" "$1"; then
+                continue # it ended, and its pid may be another process's now
+            fi
             llb_kill "${sig}" "${pid}" || llb_fail "[WARN] pid ${pid} took no ${sig}; it may have just ended"
         done <<<"${left}"
         for ((step = 0; step < llbSmokeReapSteps; step++)); do
@@ -735,13 +750,28 @@ llb_reopen_instances() {
     if [[ -n "${llbRepoCommit}" ]]; then
         args+=(--commit "${llbRepoCommit}")
     fi
+    llbReopenRan=1
     llb_teamchat_lightning "${args[@]}"
 }
 
 # llb_reopen_on_exit: the cleanup of a run that closed Lightning and stopped before its reopen
-# leg; once that leg has run there is no record and nothing is done.
+# leg; once that leg has passed there is no record and nothing is done. After a reopen that
+# failed, the record names the teams not back (not running, or on another commit, as its line
+# said); they are not launched a second time (Lightning hands a launch to a window already
+# open, so it would change nothing), only named.
 llb_reopen_on_exit() {
+    local team rest teams=()
     if [[ ! -e "${llbClosedRecord}" ]]; then
+        return 0
+    fi
+    if [[ "${llbReopenRan}" == "1" ]]; then
+        while IFS=$'\t' read -r team rest; do
+            teams+=("${team}")
+        done <"${llbClosedRecord}"
+        llb_fail "[FAIL] Lightning teams not back on the installed build after the reopen: ${teams[*]}" \
+            "       (its line above says, per team, whether it is not running or runs another commit);" \
+            "       not launched a second time. Open each from its launcher, quitting first one that runs another" \
+            "       commit; ${llbClosedRecord} names them."
         return 0
     fi
     llb_fail "[WARN] the run stopped with Lightning teams closed; opening them again on the installed build"
