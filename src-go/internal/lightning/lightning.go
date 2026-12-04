@@ -91,7 +91,7 @@
 //	   is refused (78).
 //	L20 A team with lightning_tripwire {trip, max} (Plan 00268 Task 1.8) has its tripwire file,
 //	   watch.TripwireName in its instance's folder, mode 0600, written from the key in bytes
-//	   (watch.Tripwire.Text) and rewritten when it differs; every other team the path owns has it
+//	   (tripwire.Tripwire.Text) and rewritten when it differs; every other team the path owns has it
 //	   removed: one whose launcher of this path is in place (a dropped team whose launcher prune
 //	   left), or one the list names whose other path's launcher is not. The v1 and v2 paths share
 //	   the teams folder, so neither disarms a team only the other has; a team whose v2 launcher is

@@ -642,37 +642,6 @@ func TestW21AnInstanceIsTrippedOnce(t *testing.T) {
 	w.capture()
 }
 
-// TestW14SizesAndTheFileText holds the sizes a team's key takes (a whole number of M or G) and
-// the file apply writes from them, which the watch reads back.
-func TestW14SizesAndTheFileText(t *testing.T) {
-	for in, want := range map[string]int64{"3G": 3 << 30, "512M": 512 << 20, "10G": 10 << 30} {
-		if got, err := ParseSize(in); err != nil || got != want {
-			t.Errorf("ParseSize(%q) = %d %v, want %d", in, got, err, want)
-		}
-	}
-	for _, in := range []string{"", "3", "G", "0G", "03G", "3g", "3K", "3T", "-3G", "3 G", "99999999999999G"} {
-		if _, err := ParseSize(in); err == nil {
-			t.Errorf("ParseSize(%q) passed", in)
-		}
-	}
-	tw, err := NewTripwire("3G", "4G")
-	if err != nil || tw != (Tripwire{Trip: 3 << 30, Max: 4 << 30}) {
-		t.Fatalf("%v %v", tw, err)
-	}
-	if tw.Text() != "trip=3221225472\nmax=4294967296\n" {
-		t.Fatalf("%q", tw.Text())
-	}
-	back, err := ParseTripwire(tw.Text())
-	if err != nil || back != tw {
-		t.Fatalf("%v %v", back, err)
-	}
-	for _, pair := range [][2]string{{"3G", "3584M"}, {"4G", "3G"}, {"3G", "x"}, {"x", "4G"}} {
-		if _, err := NewTripwire(pair[0], pair[1]); err == nil {
-			t.Errorf("NewTripwire(%q, %q) passed", pair[0], pair[1])
-		}
-	}
-}
-
 // TestW18PauseWaitIsOnePauseStep holds the real pause, on synctest's clock.
 func TestW18PauseWaitIsOnePauseStep(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

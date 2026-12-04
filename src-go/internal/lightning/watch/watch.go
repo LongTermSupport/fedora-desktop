@@ -49,9 +49,9 @@
 //	   a directory is no process or thread, and is skipped. The same holds for /sys/fs/cgroup.
 //	W14 A team's tripwire is TripwireName in its instance's folder (<Instances>/<team>/), which
 //	   agent-bus-lightning apply writes from the team's lightning_tripwire key: exactly a trip=
-//	   and a max= line in bytes, max MinMargin or more above trip. A malformed file, or a link or
-//	   anything else there, is an error. With no file the instance has no tripwire, and nothing
-//	   of W15-W21 happens.
+//	   and a max= line in bytes, max tripwire.MinMargin or more above trip (the one rule of
+//	   internal/teamchat/tripwire). A malformed file, or a link or anything else there, is an
+//	   error. With no file the instance has no tripwire, and nothing of W15-W21 happens.
 //	W15 An instance with a tripwire must be in its own scope, app-flatpak-<AppID>-<n>.scope by
 //	   its /proc cgroup line; any other is an error and nothing is set. Each look, when the
 //	   scope's memory.max is not the limit or memory.high not Tripwire.High (halfway from the

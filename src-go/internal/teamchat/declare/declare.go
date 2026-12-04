@@ -24,10 +24,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/tripwire"
 )
 
 // maxInput is the largest declaration read (DR2).
@@ -166,7 +166,7 @@ type ElementTeam struct {
 
 // ElementTripwire is a Lightning team's memory tripwire as declared: Off for false (no tripwire,
 // whatever the play's default), else its trip line and limit, each a whole number of M or G,
-// the limit at least watch.MinMargin above the line.
+// the limit at least tripwire.MinMargin above the line.
 type ElementTripwire struct {
 	Off       bool
 	Trip, Max string
@@ -670,9 +670,9 @@ func elementSettings(ef fields, id paths.TeamID) (ElementTeam, error) {
 
 // elementTripwire reads an entry's lightning_tripwire, as the v1 path's checkTripwire does, on a
 // Lightning team only (the play strips a false only there): false, or, on a team whose
-// lightning_diagnostics is not false, an object of exactly trip and max making a watch.Tripwire
-// (the play turns diagnostics on by default, and the tripwire's watch runs only then). The entry
-// names the key.
+// lightning_diagnostics is not false, an object of exactly trip and max making a
+// tripwire.Tripwire (the play turns diagnostics on by default, and the tripwire's watch runs only
+// then). The entry names the key.
 func elementTripwire(ef fields, client string) (ElementTripwire, error) {
 	n := ef.at(keyLightningTripwire)
 	if client != ClientLightning {
@@ -699,7 +699,7 @@ func elementTripwire(ef fields, client string) (ElementTripwire, error) {
 	if err != nil {
 		return ElementTripwire{}, err
 	}
-	if _, err := watch.NewTripwire(trip, maxSize); err != nil {
+	if _, err := tripwire.New(trip, maxSize); err != nil {
 		return ElementTripwire{}, n.fail(err.Error())
 	}
 	return ElementTripwire{Trip: trip, Max: maxSize}, nil
