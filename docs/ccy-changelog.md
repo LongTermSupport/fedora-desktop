@@ -17,6 +17,21 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.645 — container 2.84.645
+
+- teamchat (issue 528): a team has a fourth room, `meta`, named `<team> · agents · meta`, which
+  only the team's agents are in (joined through main, like reports; no human is invited, and a
+  human who joins is removed by the team's next apply). Every delivery receipt (delivered, held, bounced, recorded) is
+  posted there, and `teamchat status '<id>'` and the background receipt reader read them there.
+  The reports room is the humans' to read and takes reports only.
+- Room purposes are two closed sets by audience: human rooms (main, reports, questions) and
+  agent rooms (meta, named `<team> · agents · <purpose>`). The judge decodes a receipt only in
+  meta; in reports it is a fault no member acts on.
+- An existing team gets its meta room when its apply is run again; the roster then names it.
+  Until then a member keeps its receipts owed rather than posting them to reports, and
+  `teamchat status` shows the meta room `absent`. Receipts an older kit posted to reports stay
+  there and are no longer read back.
+
 ## 3.124.632 — container 2.84.613
 
 - The owner's directive: no approval may block a session start. The custom Dockerfile pin and
@@ -42,6 +57,7 @@ Two version numbers move independently — see
   post in its thread is unanswered, and that an answer posted outside the thread is answered with
   `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
   `sent` records.
+
 ## 3.124.630 — container 2.84.592
 
 - F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's

@@ -61,7 +61,7 @@ var (
 	typedKeys   = []string{proto.KeyPing, proto.KeyText, proto.KeyNotice, proto.KeyReport, proto.KeyQuestion, proto.KeyThread, proto.KeyCarried, proto.KeyReceipt}
 	rels        = []string{"", RelThread, RelReply, RelEdit, Other}
 	memberships = []string{"join", "leave", "invite", "ban", "knock", Other}
-	purposes    = []string{proto.PurposeMain, proto.PurposeReports, proto.PurposeQuestions}
+	purposes    = proto.Purposes()
 )
 
 // Window is the time read, [SinceMS, UntilMS) in milliseconds.

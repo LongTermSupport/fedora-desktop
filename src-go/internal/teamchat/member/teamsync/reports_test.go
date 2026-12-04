@@ -37,7 +37,11 @@ func (w *world) joinsExceptReports() int { return w.requests("/join") - w.report
 // watchReports is the stream of states the team put the reports room in.
 func watchReports(tm *Team) chan team.ReportsRoom {
 	ch := make(chan team.ReportsRoom, 32)
-	tm.onReports = func(rr team.ReportsRoom) { ch <- rr }
+	tm.onSideRoom = func(purpose string, rr team.ReportsRoom) {
+		if purpose == proto.PurposeReports {
+			ch <- rr
+		}
+	}
 	return ch
 }
 
@@ -62,17 +66,20 @@ func reportsSettled(t *testing.T, tm *Team, rooms <-chan team.ReportsRoom) {
 	t.Helper()
 	nextReports(t, rooms)
 	select {
-	case tm.reportsTry <- struct{}{}:
-		<-tm.reportsTry
+	case tm.reports.try <- struct{}{}:
+		<-tm.reports.try
 	case <-t.Context().Done():
 		t.Fatal("the reports try did not end")
 	}
 }
 
-// forbid answers the next join of the reports room 403, times times.
-func (w *world) forbidJoin(times int) {
+// forbidJoin answers the next join of the reports room 403, times times.
+func (w *world) forbidJoin(times int) { w.forbidJoinOf(w.ids.Reports, times) }
+
+// forbidJoinOf answers the next join of room 403, times times.
+func (w *world) forbidJoinOf(room string, times int) {
 	w.srv.Inject(fakehs.Fault{
-		Method: http.MethodPost, Path: w.joinOf(), Status: http.StatusForbidden,
+		Method: http.MethodPost, Path: url.PathEscape(room) + "/join", Status: http.StatusForbidden,
 		Body: []byte(`{"errcode":"M_FORBIDDEN","error":"x"}`), Times: times,
 	})
 }

@@ -126,7 +126,7 @@ func (s *sess) receipt(ctx context.Context, r state.Receipt) receiptOutcome {
 	}
 }
 
-// owed posts each receipt the engine owes as A 7.8's `teamchat.receipt` in the reports room
+// owed posts each receipt the engine owes as A 7.8's `teamchat.receipt` in the meta room
 // (Plan 00267 C2, decision D1), then reports it posted. Nothing is ever dropped: any failure
 // keeps it and waits the team's backoff, and a refused token waits for the next session.
 func (s *sess) owed(ctx context.Context) {
@@ -186,18 +186,20 @@ func (s *sess) postOwed(ctx context.Context, o state.Owed) receiptOutcome {
 	}
 }
 
-// errReportsNotJoined is an owed receipt whose reports room this member has not joined yet.
-var errReportsNotJoined = errors.New("teamsync: the reports room is not joined yet")
+// errMetaNotJoined is an owed receipt, or a receipts read, whose meta room this member has not
+// joined yet.
+var errMetaNotJoined = errors.New("teamsync: the meta room is not joined yet")
 
-// errNoReportsRoom is an owed receipt with no reports room in the verified roster to go to.
-var errNoReportsRoom = errors.New("teamsync: the verified roster names no reports room")
+// errNoMetaRoom is an owed receipt with no meta room in the verified roster to go to: a team
+// made before meta, until its apply is run again. It is kept, never posted in reports instead.
+var errNoMetaRoom = errors.New("teamsync: the verified roster names no meta room")
 
-// sendOwed is one post of o in the reports room.
+// sendOwed is one post of o in the meta room.
 func (s *sess) sendOwed(ctx context.Context, o state.Owed) error {
 	return s.t.sendOwed(ctx, s.c, o)
 }
 
-// FlushOwed posts each receipt of owed once in the reports room, at a removal before the store
+// FlushOwed posts each receipt of owed once in the meta room, at a removal before the store
 // goes (Plan 00267 C2), under the owed sender's transaction IDs, so one it posted already lands
 // once; each is tried, and the failures are the error.
 func (t *Team) FlushOwed(ctx context.Context, owed []state.Owed) error {
@@ -214,19 +216,20 @@ func (t *Team) FlushOwed(ctx context.Context, owed []state.Owed) error {
 	return errors.Join(errs...)
 }
 
-// sendOwed is one post of o in the reports room, on the client c.
+// sendOwed is one post of o in the meta room, on the client c. A receipt is agents' traffic, so
+// it goes to the agents' room alone, never to a human room.
 func (t *Team) sendOwed(ctx context.Context, c *matrix.Client, o state.Owed) error {
 	roster, verified := t.Roster()
 	switch {
-	case !verified || roster.Rooms.Reports == "":
-		return errNoReportsRoom
-	case t.ReportsRoom().State != team.ReportsJoined:
-		return errReportsNotJoined
+	case !verified || roster.Rooms.Meta == "":
+		return errNoMetaRoom
+	case t.MetaRoom().State != team.ReportsJoined:
+		return errMetaNotJoined
 	}
 	content, err := proto.ReceiptContent(proto.Receipt{Of: o.Of, To: []string{o.To}, State: o.State, Reason: o.Reason, At: o.AtMS})
 	if err != nil {
 		return err
 	}
-	_, err = c.Send(ctx, roster.Rooms.Reports, proto.MessageType, proto.ReceiptTxn(o.Of, o.To, o.State, o.Reason), content.Compact())
+	_, err = c.Send(ctx, roster.Rooms.Meta, proto.MessageType, proto.ReceiptTxn(o.Of, o.To, o.State, o.Reason), content.Compact())
 	return err
 }
