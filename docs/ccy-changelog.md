@@ -22,7 +22,8 @@ Two version numbers move independently — see
 - teamchat's declaration reader accepts a Lightning team's `lightning_tripwire` in
   `teamchat_element_teams` (Plan 00268 Task 1.8, issue 541): `false`, or an object of exactly
   `trip` and `max` held to `agent-bus-lightning`'s rules (through `internal/lightning/watch`,
-  now an image build input). The image is rebuilt because the package is one of its build
+  now an image build input). The key, `false` included, is refused on a team whose client is
+  not Lightning, as `teamchat-lightning` refuses it there. The image is rebuilt because the package is one of its build
   inputs; nothing the container runs arms a tripwire.
 
 ## 3.124.655 (F44) — container 2.84.655

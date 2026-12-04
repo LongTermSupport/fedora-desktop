@@ -157,11 +157,13 @@ another batch; this plan decides at the end whether it stays.
     plays give every Lightning team diagnostics and a 3G/4G tripwire unless its entry says
     otherwise (`lightning_diagnostics: false` turns both off, `lightning_tripwire: false` the
     tripwire alone, the team's own values win), so the watch unit is enabled wherever a
-    Lightning team is declared. Each path disarms only the teams its own list names, and each
-    path's watch acts only on its own list's teams (watch W22), so v1 and v2 never disarm or
-    watch each other's instances. The v2 path carries the tripwire (Plan 00282 Task 1.2). Queued:
-    `play-agent-bus-element.yml --tags agent-bus-lightning` in `meta-deploy.list`; then each
-    instance is reopened from its launcher (issue 542 covers restarting the running ones).
+    Lightning team is declared. Each path disarms and watches only the teams it owns (its own
+    launcher in place, or named by its list with no launcher of the other path), so v1 and v2
+    never disarm or watch each other's instances, and a dropped team whose launcher stays is
+    disarmed; a team on both lists is the v2 path's alone (watch W22, L17, L20). The v2 path
+    carries the tripwire (Plan 00282 Task 1.2). Queued: the `changed-plays` entry of
+    `meta-deploy.list`, which runs `play-agent-bus-element.yml` in full; then each instance is
+    reopened from its launcher (issue 542 covers restarting the running ones).
   - **Owed on the laptop** (not proven here): a live trip on a stand-in or a real instance,
     showing the folder and `coredumpctl` entry; that `set-property --runtime` overrides the
     Task 1.9 prefix drop-in on a running scope; that systemd-coredump keeps a Flatpak
