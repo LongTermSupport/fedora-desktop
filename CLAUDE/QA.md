@@ -3539,7 +3539,7 @@ check, an upload that finished with errors) is reported as passed. Run by
 `scripts/test-meta-deploy.bash` (gate `meta-deploy-queue`, and `qa-changed` when
 `CLAUDE/Plan/meta-deploy.bash` changes): a plan whose triage exits 1 around a passing deploy
 must keep exit 0, name the triage `FAIL ... non-gating`, count both triage runs in the closing
-line and never close with "all N unit(s) passed". Its failing cases carry this identifier.
+line and never close with "all N units passed". Its failing cases carry this identifier.
 
 **Why it exists.** meta-deploy recorded a failed triage as a `note` row and closed `all 3 unit(s) passed.` over it (issue #203); a reader who stopped at the last line missed the failure. The
 sweep found the same shape in `ftp-camera --copy` (a green "all uploads complete" over errored
@@ -3559,7 +3559,9 @@ not building that per-language data-flow rule, are the owner's decisions (issue 
 
 **How to fix a finding.** Count every outcome the run records, gating or not, and derive the
 closing line from all the counts: "all N passed" only when nothing failed, otherwise the passes
-and each kind of failure by number (meta-deploy: `P of N unit(s) passed: B failed, were skipped or could not establish; T non-gating triage run(s) failed.`). Keep the exit code as it is; a
+and each kind of failure by its own number, naming only those that occurred (meta-deploy:
+`0 of 4 units passed; 1 failed, 1 skipped, 1 could not establish, 1 non-gating triage run failed.`,
+issue #532). Keep the exit code as it is; a
 non-gating failure is still a failure in the words.
 
 ### unit-name-with-suffix-read-as-email
@@ -4261,6 +4263,20 @@ open branch: remove it when the branch is merged or deleted.
 Exit 0 clean (warnings allowed), 1 findings, 2 when it cannot judge (no `origin/F44`, git
 fails, unreadable policy). With `GITHUB_ACTIONS` set it also prints `::error::` and
 `::warning::` annotations.
+
+**Plan drift across lines (Plan 00284) is advice, never a gate.** `scripts/plan-drift.bash`
+(command `src-go/qa/cmd/plan-drift` over `src-go/qa/plandrift`, rules D1-D5 in its package doc)
+compares each plan folder in the work tree with the same plan on origin's default branch and
+every origin branch not merged into it (except `ci/*`; `--line REF` names others), and reports a
+plan where a line, since it and this tree's HEAD split, added or changed a `JOURNAL/` file or
+ticked a task that is open here. Exit 0 says on stderr how many plans it compared with how many
+lines, 1 is a report on stdout (with each side's newest journal entry time), 2 is git failing or
+nothing to compare. It fetches origin first; a failed fetch is exit 2, "drift unknown", never a
+pass (`--no-fetch` compares the refs as they are). The session-start handler
+`.claude/hooks/handlers/session_start/plan_drift.py` runs it with `--no-fetch`, so no session
+start waits on the network; `qa-hook-handlers` fails a
+handler module with no `plugins.plugins` entry in `.claude/hooks-daemon.yaml` (its K9), because
+the daemon would never load it. How a coordinator uses it: [Coordinator.md](Coordinator.md).
 
 ---
 

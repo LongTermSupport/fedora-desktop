@@ -72,6 +72,12 @@ Described by role and kind; `teamchat status` shows who holds each now.
   issue in this repository, its body scrubbed first
   ([AgentNotes](AgentNotes.md#scrub-identifiers-before-posting-to-any-publicexternal-surface)).
   A fault in this repository's own tooling is logged the moment it is met (Dogfood, `CLAUDE.md`).
+- **ccy and teams work is being extracted, so it is never tracked here.** A new issue or feature
+  for ccy goes to LongTermSupport/lts-agentic-ccy; one for teamchat, its seats (LXC seats
+  included) or its kit goes to LongTermSupport/lts-agentic-teamchat. Only a fix to code that
+  still lives in this repository lands here, and the extraction carries it over. The owner, on
+  the team's questions room: "no more tickets for ccy / teams etc - WE ARE SUPPOSED TO BE
+  EXTRACTING".
 - **Host runs** go into `CLAUDE/Plan/meta-deploy.list` in the same commit, and the host seat is
   asked to run `./CLAUDE/Plan/meta-deploy.bash`, naming what it will do and asking for the
   summary's PASS and FAIL lines. Never a list of commands, never an interactive step, and the
@@ -90,6 +96,17 @@ Described by role and kind; `teamchat status` shows who holds each now.
   `branch-sweep`, `worktree-reap --reap --reap-branches`, then `branch-sweep --clean`. A bulk
   delete of remote branches is built only by `scripts/branch-delete-list.bash`
   ([QA.md, Branch hygiene](QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
+- **Plan drift before a dispatch**: every branch carries its own copy of every plan, so this
+  tree's copy can show open a phase another line has built (Plan 00284). Run
+  `./scripts/plan-drift.bash` before dispatching from a plan. It fetches origin, compares with
+  origin's default branch and every origin branch not merged into it (work and `wip/` branches
+  too, not `ci/*`), and names each plan where a line, since it split from this tree, added or
+  changed a journal file or ticked a task that is open here, with each side's newest journal
+  entry time and the `git show` line to read that copy. Exit 0 prints `PLAN-DRIFT-OK` on
+  stderr, 1 is drift, 2 means it could not look (a failed fetch is "drift unknown"). The
+  session-start handler `plan_drift.py` shows the same report against origin as last fetched
+  (it does not fetch, so no start waits on the network). Not caught: unpushed work, work built without a tick or a journal entry, a plan only one line has, and a
+  task whose label was reworded or is repeated in its plan.
 
 ## Brief rules
 

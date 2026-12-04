@@ -84,9 +84,37 @@ class ManifestCheckTest(unittest.TestCase):
         self.assertEqual(run(["crates", str(ok), "lock", "list"]).returncode, 0)
         self.assertEqual(run(["crates", str(bad), "lock", "list"]).returncode, 4)
 
+    def installed(self, sources: list[object]) -> subprocess.CompletedProcess[str]:
+        built = self.tmp / "manifest.json"
+        built.write_text(
+            json.dumps(
+                {
+                    "modules": [
+                        {
+                            "name": "dep",
+                            "sources": [{"type": "git", "commit": "1" * 40}],
+                        },
+                        {"name": "lightning", "sources": sources},
+                    ]
+                }
+            )
+        )
+        return run(["lightning-commit", str(built)])
+
+    def test_lightning_commit_prints_the_lightning_modules_commit(self) -> None:
+        res = self.installed([{"type": "git", "url": URL, "commit": SHA}])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.stdout, f"{SHA}\n")
+
+    def test_lightning_commit_refuses_a_source_without_one_commit(self) -> None:
+        res = self.installed([{"type": "git", "url": URL, "tag": "v0.10.7"}])
+        self.assertEqual(res.returncode, 1)
+        self.assertEqual(res.stdout, "")
+
     def test_bad_usage_exits_2(self) -> None:
         self.assertEqual(run(["nonsense"]).returncode, 2)
         self.assertEqual(run(["manifest", URL, SHA]).returncode, 2)
+        self.assertEqual(run(["lightning-commit"]).returncode, 2)
 
 
 if __name__ == "__main__":
