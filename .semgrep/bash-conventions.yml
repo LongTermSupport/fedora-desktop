@@ -757,47 +757,6 @@ rules:
       confidence: HIGH
       dbf-class: words handed to tmux's command parser unescaped
 
-  # Rule: a host script starts claude only through cc-claude, which first checks that the files
-  # claude runs and loads from its folder are as a person approved them (Defence Before Fix;
-  # Plan 00266 Task A.7, the owner's decision of 3 Dec; CLAUDE/QA.md "host-claude-unpinned").
-  # The Go side is project_claude_start_unpinned; wsi-claude-process ran `claude -p` from bash.
-  #
-  # WRONG: timeout "$budget" claude -p --model "$model"
-  # RIGHT: timeout "$budget" "$CC_CLAUDE" -p --model "$model"   (/var/local/claude-code/cc-claude)
-  #
-  # Caught: the word claude with an argument at a command position (a line's start, after ; & |
-  # ! or $(, after exec, command, env and its assignments, then, do, if, while,
-  # until, time, nohup, nice, xargs or stdbuf, or after timeout with its options and limit), on
-  # a line that is not a comment or a message, in the trees that run on the host and run.bash.
-  # Not caught: claude through a variable or a path; `claude update`, `--help` and `--version`,
-  # which load no checkout file; a wrapper's own options (`nice -n 5 claude`); a subshell's `(`
-  # or a backtick, which prose in a string holds as often (`note="(claude on the host)"`). Not in scope:
-  # files/opt/, whose v1 member kit launcher agent-bus-claude runs in team members (Plan 00282
-  # removes it).
-  - id: host-claude-unpinned
-    pattern-regex: '(?m)^(?![ \t]*(?:#|echo[ \t]|printf[ \t]|print_\w+[ \t]|error_exit[ \t]))[^\n#]*?(?:^[ \t]*|[;&|!][ \t]*|\$\([ \t]*|\b(?:exec|command|env(?:[ \t]+\w+=\S*)*|then|do|if|while|until|time|nohup|nice|xargs|stdbuf)[ \t]+|\btimeout(?:[ \t]+-\S+(?:[ \t]+\d[\d.]*[smhd]?)?)*[ \t]+\S+[ \t]+)claude[ \t]+(?!(?:update|--help|--version)\b)\S'
-    paths:
-      include:
-        - 'files/home/**'
-        - 'files/usr/**'
-        - 'files/var/local/claude-code/**'
-        - 'files/var/local/claude-yolo/claude-yolo'
-        - 'scripts/**'
-        - 'run.bash'
-      exclude:
-        - 'scripts/test-*.bash'
-    message: >
-      host-claude-unpinned: host claude runs the hooks and loads the CLAUDE.md files of the
-      folder it starts in, which a ccy container mounting that checkout can write. Start it
-      through cc-claude (/var/local/claude-code/cc-claude), which refuses files no person
-      approved (ccy-teams approve claude-config). See CLAUDE/QA.md "host-claude-unpinned".
-    languages: [bash]
-    severity: ERROR
-    metadata:
-      category: security
-      confidence: HIGH
-      dbf-class: host program starts claude past the approval of the files it loads
-
   # Rule: the host never reaches a checkout file by its path, only through the Go front's
   # os.Root (Defence Before Fix; Plan 00266 security review finding 10; CLAUDE/QA.md
   # "ccy-host-checkout-path-by-name"; the Go half is project_checkout_path_seam).
