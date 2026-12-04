@@ -109,7 +109,6 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_checkout_config_pin`      | a constant naming a checkout file the host launcher applies (`.claude/ccy/mounts`, `.claude/ccy/.last-launch.conf`, a compose file or override) outside `internal/checkoutpin`, so a container session's write to its checkout reaches the host unapproved                                                                | `sessions` restore's own compose file list (Plan 00266 Task A.1; its bash half is the semgrep rule `ccy-host-applies-checkout-config`)                                                                                                                                       |
 | `project_record_launcher_exec`     | a read of a session record's `Launcher` field (its `launcher=` path) outside `internal/registry`, other than in a comparison, so a planted record line is a program the next boot or a team restart runs                                                                                                                  | `sessions` restore's start of a recorded session and `teams/restart`'s start of a stopped one (Plan 00266 Task A.4)                                                                                                                                                          |
 | `project_pin_record_unconfirmed`   | a `checkoutpin.Store.Record` with no `Confirm` or `YesNo` asked before it in the same function, so a container's write to its checkout is recorded as a person's approval                                                                                                                                                 | the attended compose check's record of whatever the files held (Plan 00266 security review, finding 3)                                                                                                                                                                       |
-| `project_claude_start_unpinned`    | an `execx.Cmd` whose `Name` is `claude` with no `checkoutpin.CheckClaudeConfig` called before it in the same function, so host claude loads hook settings, an MCP list or CLAUDE.md files a ccy container wrote, unapproved                                                                                               | cc-claude's exec of claude, on both of cc's launch paths (Plan 00266 Task A.7, issue #445)                                                                                                                                                                                   |
 | `project_checkout_path_seam`       | a call that opens, reads, writes, makes, removes or walks a path under a checkout's `.claude/ccy` by its name (`os.ReadFile`/`WriteFile`/`Open`/`MkdirAll`/`ReadDir`/..., `filepath.Walk`, `fsx.WriteAtomic`) outside an `os.Root` of the checkout and `internal/checkoutpin`, so it follows a link a container put there | the launcher's `.gitignore` write through a planted link, and ccy-teams' twin of it (Plan 00266 security review, findings 6 and 10; its bash half is the semgrep rule `ccy-host-checkout-path-by-name`)                                                                      |
 | `project_root_read_blocks`         | an open through an `os.Root` that waits for a FIFO's other end (`ReadFile`, `Open` but `Open(".")`, `OpenFile` read-only or write-only without `O_NONBLOCK`), so a FIFO a container puts at a checkout name between the type check and the read hangs the host for ever                                                   | `checkoutpin`'s `readPinned` (`Lstat` then `ReadFile`), which an unattended restore runs (Plan 00266 security review 2, N1)                                                                                                                                                  |
 | `project_git_unhardened`           | an `execx.Cmd` literal whose `Name` is `git` built anywhere but `gitx`'s `command`, so a git the host runs in a checkout a container mounts reads that checkout's own `.git/config` unhardened (its fsmonitor, hooks, ssh command)                                                                                        | `gitx`'s own `run` and `ProjectHere`, the prompt fetch and the checkout gate's fetch (Plan 00266 Phase A; its bash half is the semgrep rule `ccy-host-git-unhardened`)                                                                                                       |
@@ -4594,12 +4593,6 @@ named them, so the red is the fixture (`ContainerCompose` in `testdata/checkoutp
 two `want` lines) and `checkoutpin`'s `TestComposeDigest` (both files changed and the digest did
 not). Green: both lists hold the four names.
 
-**Extended (Plan 00266 review finding 7, the custom Dockerfile).** `.claude/ccy/Dockerfile`
-chooses the session image, so it is a name of the class too: `checkoutpin` pins it
-(`KindDockerfile`, `ccy-teams internal checkout-pin dockerfile`). Red on the tree: one site,
-`internal/ccylaunch/inrepo.go:64`, the prelude's presence list spelling it; the fixture's
-`customDockerfile` `want` line failed until the name joined the list.
-
 **Review 2: the owner's constants are reported at each use.** Treating every other package's
 constant as reported where it is written let `checkoutpin.ReadFile(dir, checkoutpin.Mounts)`
 read a pinned file with no digest check, unflagged, since `internal/checkoutpin` is not judged.
@@ -4666,37 +4659,6 @@ before this one is called, and a digest written to the store by other means.
 
 **How to fix.** Show the content (`Shown`, `showFiles`), ask with `Confirm` or `YesNo` defaulting
 to no, and record only on a yes.
-
-### project_claude_start_unpinned
-
-**What it is about.** Host claude loads a checkout's `.claude/settings.json` and
-`.claude/settings.local.json` (whose hooks it runs on the host), `.mcp.json` (whose servers it
-starts) and its CLAUDE.md files, and any checkout may be mounted read-write in a ccy container (the
-owner, 1 Dec, issue #445: the pin, for every checkout). Started unchecked, a container's write to
-them is code the host runs at the next `cc` (Plan 00266 Task A.7, class "host launcher applies
-container-writable checkout config"). `checkoutpin.CheckClaudeConfig` passes only content a person
-approved with `ccy-teams approve claude-config`.
-
-**What it flags**, in src-go's `internal/` and `cmd/` trees (not the nested `qa` module, not test
-files), every composite literal of `execx.Cmd` whose `Name` is the constant `claude` with no call of
-`checkoutpin.CheckClaudeConfig` before it in the same function body (a closure is judged as its own
-body).
-
-**Red.** `go vet -vettool=<driver> -project_claude_start_unpinned` on the tree before the fix
-(f08302e80) flagged exactly `internal/ccclaude/app.go:79` (cc-claude's exec of claude, on both of
-cc's launch paths); the fixture `qa/rules/testdata/claudestart` holds it, the name through a
-constant, a check made after the command is built, and the clean forms (a check first, another
-program, a test file). The sweep of `./internal/... ./cmd/...` found no other site. Green: cc-claude
-calls the check first and execs nothing on a refusal.
-
-**Not caught.** claude started under another name (a path, a shell, a wrapper's argv such as
-`teamchat run`'s `-- claude`, which reaches claude through cc-claude), a check whose answer is
-ignored, a check in another function. A bash script that starts claude is the semgrep rule
-`host-claude-unpinned`'s ([QA.md](QA.md#host-claude-unpinned)); open instances of the class
-outside both rules' shapes are in Plan 00266 PLAN.md, Task A.7.
-
-**How to fix.** `err := checkoutpin.CheckClaudeConfig(getenv, dir, stderr)` first, and exec claude
-only when it is nil.
 
 ### project_git_unhardened
 

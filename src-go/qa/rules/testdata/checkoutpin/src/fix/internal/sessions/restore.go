@@ -33,8 +33,8 @@ func Override(dir string) string {
 var ContainerCompose = []string{"container-compose.yml", // want `"container-compose.yml", a checkout file the host applies, named outside internal/checkoutpin`
 	"container-compose.override.yaml"} // want `"container-compose.override.yaml", a checkout file the host applies, named outside internal/checkoutpin`
 
-// customDockerfile is the custom Dockerfile, which chooses the session image.
-const customDockerfile = ".claude/ccy/Dockerfile" // want `".claude/ccy/Dockerfile", a checkout file the host applies, named outside internal/checkoutpin`
+// customDockerfile is the custom Dockerfile, which the host does not pin.
+const customDockerfile = ".claude/ccy/Dockerfile"
 
 // Mounts reads it.
 func Mounts(dir string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, mountsFile)) }

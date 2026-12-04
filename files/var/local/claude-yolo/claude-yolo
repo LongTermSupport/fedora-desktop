@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.631"  # Container 2.84.613: the digest checks its thread openers with its parts before posting any (issue 506), with F44 3.124.630; see docs/ccy-changelog.md
+CCY_VERSION="3.124.632"  # Container 2.84.613: the custom Dockerfile and host cc's claude files are no longer pinned; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -2012,16 +2012,12 @@ ccy_image_build_locked "$IMAGE_NAME" ccy_base_image_current "$REQUIRED_CONTAINER
 
 # Check for project-specific Dockerfile extension
 # (PROJECT_NAME already set earlier after git repo check)
-# It is built only as a person approved it (Plan 00266 review finding 7): the front reads
-# .claude/ccy/Dockerfile through an os.Root, checks its digest (asking, default no, at a terminal)
-# and writes those bytes into a private directory; that copy is what is hashed and built.
+# The front reads it through an os.Root of the checkout (a link at its name is refused), into a
+# private copy that is hashed and built; nothing is asked or approved.
 PROJECT_DOCKERFILE=""
 if [ "$DISABLE_CUSTOM_DOCKER" = false ] && { [ -e .claude/ccy/Dockerfile ] || [ -L .claude/ccy/Dockerfile ]; }; then
-    if ccy_launch_unattended; then dockerfile_unattended=true; else dockerfile_unattended=false; fi
-    PROJECT_DOCKERFILE=$(ccy-teams internal checkout-pin dockerfile "$dockerfile_unattended" "$(mktemp -d "${TMPDIR:-/tmp}/ccy-dockerfile-XXXXXX")") || {
-        [ "$dockerfile_unattended" = false ] || ccy_unattended_stop dockerfile-unapproved "the custom Dockerfile was refused (see above): approve it with ccy-teams approve dockerfile $PWD"
-        exit 1
-    }
+    PROJECT_DOCKERFILE="$(mktemp -d "${TMPDIR:-/tmp}/ccy-dockerfile-XXXXXX")/Dockerfile"
+    "$SCRIPT_DIR/claude-yolo" --checkout-file "$PWD" read .claude/ccy/Dockerfile >"$PROJECT_DOCKERFILE" || exit 1
 fi
 PROJECT_IMAGE_NAME="claude-yolo:${PROJECT_NAME}"
 PROJECT_DOCKERFILE_HASH_FILE="$HOME/.cache/claude-yolo-${PROJECT_NAME}-dockerfile-hash"
