@@ -94,9 +94,9 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/restore"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/screen"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/transcript"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/discover"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
 )
 
 // CompactText is what a session is compacted with before it exits: /compact's own argument, one

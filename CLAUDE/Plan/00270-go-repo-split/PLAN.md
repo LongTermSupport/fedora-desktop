@@ -119,7 +119,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   The v1 rows of the ratchet (35 from `teams` and its subpackages, 2 from `lightning`) are not
   cut here; they go when v1 is deleted. Done when the ratchet is empty, which is after Plan 00282 has removed v1. Cut: the clock is `internal/clock` (kit), so `stdinread`,
   `leakcheck` and `ui` no longer import teamchat (three rows gone). The re-exec test helper is
-  `internal/reexec` (kit), so `procend`'s test no longer imports teamchat (one row gone).
+  `internal/reexec` (kit), so `procend`'s test no longer imports teamchat (one row gone). Transcript
+  reading is `internal/teamchat/transcript` (it imports only `execx`), so `teamchat/member/guest`
+  no longer imports ccy for it (one row gone).
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.

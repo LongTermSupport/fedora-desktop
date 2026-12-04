@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/transcript"
 )
 
 const (

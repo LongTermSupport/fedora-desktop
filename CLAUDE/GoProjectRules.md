@@ -5040,7 +5040,7 @@ so a host `cc` seat's conversation was never found and its record could never re
 #448 defect 1, Plan 00266 Task B.4; class "a transcript looked for under one launcher's
 directory whatever launcher ran it").
 
-**What it flags**, outside `internal/transcript` (the table), test files and the nested `qa`
+**What it flags**, outside `internal/teamchat/transcript` (the table), test files and the nested `qa`
 module, a call of `transcript.Dir` whose launcher argument (the first) is a constant: a literal,
 a named constant, or either in parentheses. **Not caught**: `Dir` handed on as a function value
 and called with a constant, and a variable that only ever holds one launcher.

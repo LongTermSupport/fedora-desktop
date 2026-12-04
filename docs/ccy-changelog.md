@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.665 — container 2.84.665
+
+- The image's Go source moves, with no behaviour change: the re-exec test helper to `internal/reexec` and transcript reading to `internal/teamchat/transcript` (Plan 00270 Task 1.2). The image is rebuilt.
+
 ## 3.124.664 (F44) — container 2.84.664
 
 - The F44 landing of 3.124.663 and 3.124.657 together; no change of its own. The image carries both sides' changes, so it is rebuilt.

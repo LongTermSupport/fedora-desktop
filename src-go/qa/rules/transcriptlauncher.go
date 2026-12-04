@@ -9,7 +9,7 @@ import (
 
 // transcriptPkg owns the transcript directories: its Dir is the table of where each launcher
 // (ccy, cc) keeps a session's transcripts.
-const transcriptPkg = "internal/transcript"
+const transcriptPkg = "internal/teamchat/transcript"
 
 // launcherParam is the parameter name a function taking a launcher (ccy or cc) gives it.
 const launcherParam = "launcher"
@@ -17,8 +17,8 @@ const launcherParam = "launcher"
 // TranscriptLauncher forbids naming a transcript directory for one launcher by a constant.
 var TranscriptLauncher = &analysis.Analyzer{
 	Name: "project_transcript_launcher",
-	Doc: `project_transcript_launcher flags, outside internal/transcript and test files, a call of
-internal/transcript's Dir whose launcher argument (the first) is a constant: a literal, a named
+	Doc: `project_transcript_launcher flags, outside internal/teamchat/transcript and test files, a call of
+internal/teamchat/transcript's Dir whose launcher argument (the first) is a constant: a literal, a named
 constant, or one in parentheses.
 
 A ccy session keeps its transcripts in its checkout and a host cc session under Claude's own
@@ -68,7 +68,7 @@ func runTranscriptLauncher(pass *analysis.Pass) {
 	}
 }
 
-// isTranscriptDir is whether fun names internal/transcript's Dir.
+// isTranscriptDir is whether fun names internal/teamchat/transcript's Dir.
 func isTranscriptDir(pass *analysis.Pass, fun ast.Expr) bool {
 	var id *ast.Ident
 	switch e := ast.Unparen(fun).(type) {

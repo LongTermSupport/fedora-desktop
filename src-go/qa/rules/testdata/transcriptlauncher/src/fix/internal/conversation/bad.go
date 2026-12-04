@@ -2,7 +2,7 @@
 // whatever launcher ran the seat, so a host cc seat's conversation was never found (issue #448).
 package conversation
 
-import "fix/internal/transcript"
+import "fix/internal/teamchat/transcript"
 
 const kindCcy = "ccy"
 
