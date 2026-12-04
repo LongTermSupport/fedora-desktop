@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1; Q1, Q2, Q4 and Q7 decided, Q3, Q5, Q6, Q8 and Q9 open; the three repositories exist, empty)
+**Status**: In Progress (Phase 1; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 open; the three repositories exist, empty)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -89,7 +89,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 
 - [ ] 🔄 **Task 0.1**: The owner answers Q1 to Q9 and creates the repositories (the
   team's open question 31). The answers are recorded in OWNER-QUESTIONS.md. Q1, Q2, Q4 and Q7
-  are answered and the three repositories are created; Q3, Q5, Q6, Q8 and Q9 are open.
+  are answered and the three repositories are created; Q3, Q5 and Q6 are settled by agents;
+  Q8 and Q9 are open.
 
 ### Phase 1: cut the boundaries inside fedora-desktop (no repository needed, no behaviour change)
 
@@ -109,11 +110,14 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   clock moves to kit. `systemd` and `sudo` are split. `matrixclients`, `compactfloor` and
   `hostcheckout` take their values from config. Checkout-reading tests move to `testdata/`.
   There is no provisioner hook: `main.RootDir`'s v1 use (the v1 seat install through
-  `declare.py` and `play-agent-bus.yml`) goes with v1 (Task 1.5). Its other users, `cc-project-dir`
-  (`internal/ccproject`) and `teams/ops`'s check that a play lies under the checkout, take the
-  checkout path from ccy's own config, like `hostcheckout` (INVENTORY.md's cross-boundary
-  table). The ccy-teams → v1 rows of the ratchet (37) are not cut here; they go when v1 is
-  deleted. Done when the ratchet is empty, which is after Plan 00282 has removed v1. Cut: the clock is `internal/clock` (kit), so `stdinread`,
+  `declare.py` and `play-agent-bus.yml`, read in `teams/host` and `teams/board`) goes with v1
+  (Task 1.5). `RootDir` is a build flag today (`-X main.RootDir`, set by
+  `play-claude-yolo.yml` for `cc-project-dir` and `ccy-teams`); its v2 users,
+  `cc-project-dir` (`internal/ccproject`), `ccy-teams` itself, `teams/config` (the root of its
+  derived paths) and `teams/ops`'s check that a play lies under the checkout, take the checkout
+  path from a ccy config value set by the play instead (INVENTORY.md's cross-boundary table).
+  The v1 rows of the ratchet (35 from `teams` and its subpackages, 2 from `lightning`) are not
+  cut here; they go when v1 is deleted. Done when the ratchet is empty, which is after Plan 00282 has removed v1. Cut: the clock is `internal/clock` (kit), so `stdinread`,
   `leakcheck` and `ui` no longer import teamchat (three rows gone).
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
@@ -129,7 +133,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   `cmd/pingbus-status-line`, the group `stays-v1` in INVENTORY.md) are deleted under Plan 00282
   (v1 agent bus removal), and ccy-teams' edges to them (`teams` and its subpackages →
   `agentbus`, `declare`, `bus/seat`; `teams/membership` → `pingbus/pyjson`; `lightning` →
-  `bus/seat`, `bus/pycompat`; 37 ratchet rows) go with them. No provisioner hook and no v1-only
+  `bus/seat`, `bus/pycompat`; 37 ratchet rows, 35 of them `teams*` and 2 `lightning`) go with
+  them. No provisioner hook and no v1-only
   path is kept. This task depends on Plan 00282, not on an owner question. Until then the
   boundary rule (Task 1.1) fails any new import from a moving package into `stays-v1`.
   - Acceptance for Phase 1: `go build ./...`, `./scripts/qa-changed.bash` on each commit,
@@ -174,7 +179,7 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   tagged stages. The repository requires kit.
 - [ ] ⬜ **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
   signed ([CI.md](CI.md)).
-- [ ] ⬜ **Task 3.3**: fedora-desktop consumes it (Q5, settled as D5 below): `play-teamchat.yml`
+- [ ] ⬜ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
   and the member kit install the signed release binaries, with the version and sha256 pinned in
   a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play
   against the pinned release.
@@ -252,11 +257,16 @@ Each question, its recommendation and the owner's verbatim answer are in
   somewhere to put random helpers".
 - **Decided** (owner, 2026-11-26): **Q2** history: no history split; one clean initial commit
   per repository, a `HANDOVER.md`, and a plain deletion commit here (Tasks 2.2 to 2.6). **Q4**
-  v1 bus: the new repositories carry v2 only; v1 stays here, its removal not approved (Tasks
+  v1 bus: the new repositories carry v2 only; v1 stays here (superseded by Q44, below) (Tasks
   1.5, 4.1, Phase 7). **Q7** network policy: approved as proposed (Task 5.3).
-- **Open:** Q3 shared gates (its recommendation now collides with Q1's ruling on go-qa-ci,
-  Task 1.4), Q5 how a host installs the Go commands, Q6 ccy's
-  non-Go payload, Q8 teamchat apart from ccy, Q9 order of ccy and contained mode.
+- **Settled by agents** (engineering trade-offs, 2026-12-04; the owner may reverse any):
+  **Q3** shared gates: each new repository copies the gates first, the generic ones go upstream
+  into go-qa-ci after (Task 1.4). **Q5** a host installs the signed release binaries, version
+  and sha256 pinned in a reviewed fedora-desktop commit (Task 3.3). **Q6** ccy's non-Go payload
+  is a release tarball pinned by version and sha256 (Task 4.2).
+- **Superseded** (owner, Q44, 2026-12-04): Q4's "v1 stays here": v1 is fully removed by Plan
+  00282 (Task 1.5, Phase 7).
+- **Open:** Q8 teamchat apart from ccy, Q9 order of ccy and contained mode.
 
 ## Success Criteria
 
