@@ -95,6 +95,14 @@ func (a App) prefix() string {
 	return prefix
 }
 
+// otherFamily is the launcher family of the path this tree is not: v2's for v1, v1's for v2.
+func (t tree) otherFamily() string {
+	if t.ownFamily() == v1Family {
+		return paths.Product
+	}
+	return v1Family
+}
+
 func (a App) family() string {
 	if a.V2 != nil {
 		return paths.Product

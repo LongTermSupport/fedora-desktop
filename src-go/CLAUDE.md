@@ -199,7 +199,9 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   appearance keys only; `copy-look` copies them into a closed existing instance, Plan 00276).
   Its `watch` verb (`internal/lightning/watch`, W1-W22, Plan 00268) is the diagnostics watchdog
   the `agent-bus-lightning-watch` user service runs, over only the teams whose launcher of its
-  own path is in place (v1 and v2 share the teams folder): it reads `/proc` and the logs'
+  own path is in place (v1 and v2 share the teams folder; a team with its v2 launcher in place
+  is the v2 path's alone, and the v1 path neither watches it nor writes or removes its
+  tripwire file): it reads `/proc` and the logs'
   modification times, and records a stalled instance's threads once beside its log; for a team
   with `lightning_tripwire` it sets the instance scope's MemoryHigh and MemoryMax (through
   `internal/systemd`), and at the trip line captures the instance beside its log, then stops

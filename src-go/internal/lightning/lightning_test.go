@@ -519,8 +519,8 @@ func TestL20ATripwireIsWrittenForTheWatch(t *testing.T) {
 		t.Fatalf("moved to Element: %+v", r)
 	}
 	w.apply(list(trippedTeam("team-a", "3G", "4G")))
-	if r := w.apply(list(lightningTeam("team-b"))); strings.Contains(r.out, file) || !exists(file) {
-		t.Fatalf("no longer declared, so not this list's to disarm: %+v", r)
+	if r := w.apply(list(lightningTeam("team-b"))); !strings.Contains(r.out, "CHANGED\t"+file+"\n") || exists(file) {
+		t.Fatalf("no longer declared, its launcher still this path's: %+v", r)
 	}
 
 	linked := newWorld(t)
@@ -557,6 +557,67 @@ func TestL20EachPathDisarmsOnlyTheTeamsItsListNames(t *testing.T) {
 	}
 	if r := w.apply(list(diagnosticTeam("team-a"))); !strings.Contains(r.out, "CHANGED\t"+v1File+"\n") || exists(v1File) {
 		t.Fatalf("v1 still disarms its own team: %+v", r)
+	}
+}
+
+// TestL20ADroppedTeamWhoseLauncherStaysIsDisarmed holds that a team dropped from the path's
+// list, whose launcher prune leaves in place (its Exec line edited), loses its tripwire file:
+// the path still owns it by that launcher, so no watch goes on applying a stale tripwire.
+func TestL20ADroppedTeamWhoseLauncherStaysIsDisarmed(t *testing.T) {
+	w := newWorld(t)
+	file := filepath.Join(w.team("team-a"), watch.TripwireName)
+	w.apply(list(trippedTeam("team-a", "3G", "4G")))
+	w.write(w.launcher("team-a"), "[Desktop Entry]\nExec=edited by hand\n")
+	r := w.apply(list(lightningTeam("team-b")))
+	if r.code != term.ExitOK || !strings.Contains(r.out, "CHANGED\t"+file+"\n") || exists(file) {
+		t.Fatalf("a dropped team kept its tripwire: %+v", r)
+	}
+	if !exists(w.launcher("team-a")) {
+		t.Fatal("an edited launcher was removed")
+	}
+
+	v2 := newWorld(t)
+	v2File := filepath.Join(v2.team("team-a"), watch.TripwireName)
+	urls := map[string]string{"team-a": approvedURL, "team-b": approvedURL}
+	v2.v2Apply(list(v2Team("team-a", `, "lightning_diagnostics": true, "lightning_tripwire": {"trip": "3G", "max": "4G"}`)), urls, nil)
+	v2.write(v2.v2Launcher("team-a"), "[Desktop Entry]\nExec=edited by hand\n")
+	if r := v2.v2Apply(list(v2Team("team-b", "")), urls, nil); r.code != term.ExitOK || exists(v2File) {
+		t.Fatalf("v2: a dropped team kept its tripwire: %+v", r)
+	}
+}
+
+// bothListsTeam is team-a as the v1 list gives it, on the v2 path's homeserver, with extra keys.
+func bothListsTeam(extra string) string {
+	return `{"team": "team-a", "base_url": "` + approvedURL + `", "client": "lightning"` + extra + `}`
+}
+
+// TestL20OneTeamOnBothListsIsTheV2Paths holds that a team on the v1 and the v2 list is the v2
+// path's alone: while its v2 launcher is in place, the v1 path never writes or removes its
+// tripwire file, so the two plays do not fight over it.
+func TestL20OneTeamOnBothListsIsTheV2Paths(t *testing.T) {
+	w := newWorld(t)
+	file := filepath.Join(w.team("team-a"), watch.TripwireName)
+	urls := map[string]string{"team-a": approvedURL}
+	tripped := `, "lightning_diagnostics": true, "lightning_tripwire": {"trip": "3G", "max": "4G"}`
+	if r := w.v2Apply(list(v2Team("team-a", tripped)), urls, nil); r.code != term.ExitOK || !exists(file) {
+		t.Fatalf("v2 arms: %+v", r)
+	}
+	const v2Text = "trip=3221225472\nmax=4294967296\n"
+	for _, extra := range []string{
+		`, "lightning_diagnostics": true, "lightning_tripwire": {"trip": "2G", "max": "5G"}`,
+		`, "lightning_diagnostics": true`,
+		``,
+	} {
+		r := w.apply(list(bothListsTeam(extra)))
+		if r.code != term.ExitOK || strings.Contains(r.out, file) || w.read(file) != v2Text {
+			t.Fatalf("v1 with %q touched the v2 path's tripwire: %+v", extra, r)
+		}
+	}
+	if r := w.apply(list(elementTeam("team-a"))); r.code != term.ExitOK || strings.Contains(r.out, file) || !exists(file) {
+		t.Fatalf("v1 moving it to Element disarmed the v2 path's team: %+v", r)
+	}
+	if r := w.v2Apply(list(v2Team("team-a", `, "lightning_diagnostics": true`)), urls, nil); !strings.Contains(r.out, "CHANGED\t"+file+"\n") || exists(file) {
+		t.Fatalf("v2 still disarms its own team: %+v", r)
 	}
 }
 
@@ -1127,6 +1188,44 @@ func TestL17EachPathWatchesOnlyItsOwnTeams(t *testing.T) {
 		}
 		if strings.Contains(calls, path.other) {
 			t.Errorf("%s: the other path's team's scope was limited: %s", path.name, calls)
+		}
+	}
+}
+
+// TestL17OneTeamOnBothListsHasOnlyTheV2Watch holds that a team on the v1 and the v2 list, both
+// launchers in place, is watched by the v2 path alone: the v1 watch steps aside.
+func TestL17OneTeamOnBothListsHasOnlyTheV2Watch(t *testing.T) {
+	w := newWorld(t)
+	urls := map[string]string{"team-a": approvedURL}
+	if r := w.v2Apply(list(v2Team("team-a", `, "lightning_diagnostics": true`)), urls, nil); r.code != term.ExitOK {
+		t.Fatalf("v2 apply: %+v", r)
+	}
+	if r := w.apply(list(bothListsTeam(`, "lightning_diagnostics": true`))); r.code != term.ExitOK || !exists(w.launcher("team-a")) {
+		t.Fatalf("v1 apply: %+v", r)
+	}
+	unit := "app-flatpak-" + appID + "-9.scope"
+	for _, path := range []struct {
+		name    string
+		v2, act bool
+	}{{"v1", false, false}, {"v2", true, true}} {
+		proc, cgroup := fstest.MapFS{}, fstest.MapFS{}
+		w.armedInstance(proc, cgroup, "team-a", "4242", "9")
+		f := newFakeWatch(t, proc, []func(){func() {}})
+		f.env.Cgroup = cgroup
+		run := &execx.Fake{}
+		run.OnFunc([]string{"systemctl", "--user", "set-property", "--runtime", unit}, func(execx.Cmd) (execx.Result, error) {
+			cgroup["user.slice/app.slice/"+unit+"/memory.max"] = &fstest.MapFile{Data: []byte("4294967296\n")}
+			return execx.Result{}, nil
+		})
+		f.env.Run = run
+		var out, errOut bytes.Buffer
+		app := w.watchApp(&out, &errOut, f.env)
+		if path.v2 {
+			app.V2 = &V2Env{}
+		}
+		app.Run()
+		if acted := strings.Contains(fmt.Sprint(run.Calls()), unit); acted != path.act {
+			t.Errorf("%s watch acted %v, want %v: %v %q", path.name, acted, path.act, run.Calls(), errOut.String())
 		}
 	}
 }
