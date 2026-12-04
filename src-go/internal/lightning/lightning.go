@@ -88,8 +88,9 @@
 //	   is refused (78).
 //	L20 A team with lightning_tripwire {trip, max} (Plan 00268 Task 1.8) has its tripwire file,
 //	   watch.TripwireName in its instance's folder, mode 0600, written from the key in bytes
-//	   (watch.Tripwire.Text) and rewritten when it differs; every other team instance under the
-//	   teams folder, declared or not, has it removed. A link or anything else there is refused,
+//	   (watch.Tripwire.Text) and rewritten when it differs; every other team the list names has it
+//	   removed. A team the list does not name keeps it: the v1 and v2 paths share the teams
+//	   folder, so neither disarms the other's teams. A link or anything else there is refused,
 //	   never followed or removed. The watch reads it (watch W14).
 package lightning
 
@@ -580,25 +581,27 @@ func (t tree) write(w *writer, e entry) error {
 	return nil
 }
 
-// disarm removes the tripwire file of every team instance whose team is not a lightning team
-// with a tripwire, declared or not (L20); anything there that is not a regular file is refused.
+// disarm removes the tripwire file of each team the list names that is not a lightning team
+// with a tripwire (L20). A team the list does not name is left alone: the v1 and v2 paths share
+// the teams folder, so it may be the other path's. Anything there that is not a regular file is
+// refused.
 func (t tree) disarm(w *writer, entries []entry) error {
-	dir := filepath.Join(t.root, teamsDir)
-	found, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("listing %s: %w", dir, err)
-	}
-	for _, d := range found {
-		armed := slices.ContainsFunc(entries, func(e entry) bool {
-			return e.team == d.Name() && e.client == clientLightning && e.tripwire != nil
-		})
-		if !d.IsDir() || !teamName.MatchString(d.Name()) || armed {
+	for _, e := range entries {
+		if e.client == clientLightning && e.tripwire != nil {
 			continue
 		}
-		if err := w.remove(filepath.Join(dir, d.Name(), watch.TripwireName)); err != nil {
+		dir := t.team(e.team)
+		info, err := os.Lstat(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			continue
+		}
+		if err := w.remove(filepath.Join(dir, watch.TripwireName)); err != nil {
 			return err
 		}
 	}

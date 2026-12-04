@@ -519,8 +519,8 @@ func TestL20ATripwireIsWrittenForTheWatch(t *testing.T) {
 		t.Fatalf("moved to Element: %+v", r)
 	}
 	w.apply(list(trippedTeam("team-a", "3G", "4G")))
-	if r := w.apply(list(lightningTeam("team-b"))); !strings.Contains(r.out, "CHANGED\t"+file+"\n") || exists(file) {
-		t.Fatalf("no longer declared: %+v", r)
+	if r := w.apply(list(lightningTeam("team-b"))); strings.Contains(r.out, file) || !exists(file) {
+		t.Fatalf("no longer declared, so not this list's to disarm: %+v", r)
 	}
 
 	linked := newWorld(t)
@@ -537,6 +537,26 @@ func TestL20ATripwireIsWrittenForTheWatch(t *testing.T) {
 	}
 	if got := linked.read(target); got != "x" {
 		t.Fatalf("the link's target changed: %q", got)
+	}
+}
+
+// TestL20EachPathDisarmsOnlyTheTeamsItsListNames holds that the v1 and v2 paths, which share the
+// teams folder, never disarm each other's teams: a team neither list names keeps its file.
+func TestL20EachPathDisarmsOnlyTheTeamsItsListNames(t *testing.T) {
+	w := newWorld(t)
+	v1File := filepath.Join(w.team("team-a"), watch.TripwireName)
+	if r := w.apply(list(trippedTeam("team-a", "3G", "4G"))); r.code != term.ExitOK || !exists(v1File) {
+		t.Fatalf("v1 arms: %+v", r)
+	}
+	urls := map[string]string{"team-b": approvedURL}
+	if r := w.v2Apply(list(v2Team("team-b", `, "lightning_diagnostics": true`)), urls, nil); r.code != term.ExitOK {
+		t.Fatalf("v2 apply: %+v", r)
+	}
+	if !exists(v1File) {
+		t.Fatal("a v2 apply disarmed a team only the v1 list names")
+	}
+	if r := w.apply(list(diagnosticTeam("team-a"))); !strings.Contains(r.out, "CHANGED\t"+v1File+"\n") || exists(v1File) {
+		t.Fatalf("v1 still disarms its own team: %+v", r)
 	}
 }
 
