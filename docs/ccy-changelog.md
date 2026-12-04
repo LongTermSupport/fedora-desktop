@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.653 — container 2.84.613
+
+- `ccy --help` from the Go front shows the second line of `--stop` (its record is kept for
+  `ccy-sessions restore`; `--retire` removes it), as the bash launcher does (fedora-desktop#525).
+
 ## 3.124.644 — container 2.84.613
 
 - A close keeps the session's record on every route (fedora-desktop#525). `ccy --stop`,
