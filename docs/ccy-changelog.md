@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.660 — container 2.84.649
+
+- `ccy --help` shows `--no-restore` on one line, so the launcher stays within its bash-limits
+  allowlist record with the second line of `--stop` (fedora-desktop#525).
+
 ## 3.124.658 (F44) — container 2.84.649
 
 - The F44 landing of 3.124.653 and 3.124.649 together; no change of its own.
