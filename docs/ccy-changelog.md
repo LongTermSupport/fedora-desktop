@@ -17,6 +17,23 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.641 — container 2.84.613
+
+- A close keeps the session's record on every route (fedora-desktop#525). `ccy --stop`,
+  `ccy-sessions`' Close and `ccy-teams restart` used End's own stop when a session was not ready
+  at its bound, or still ran 60 s after `/exit`: it killed the tmux session and removed the
+  record, so `ccy-sessions restore <name>` found nothing. A clean `/exit` lost it too, to the
+  pane's trampoline. Now the record is read before anything is typed and written back once the
+  session has ended, and the close's line says "record kept". `ccy-sessions restore` resumes it
+  by its recorded conversation. A kept record is also started by the next boot restore, unless
+  it is kept out of the restore.
+- `ccy-teams shutdown` takes a team down, so it removes each session's record whichever way it
+  ended, as End does, and says "record removed (retired)".
+- A close that cannot read the session records types nothing and fails, since it could not keep
+  the record.
+- New Go rule `project_record_removed_off_end`: a session record is removed only by End,
+  `ccy-sessions forget`, the bus's end of a returned launcher, or a close asked to retire.
+
 ## 3.124.632 — container 2.84.613
 
 - The owner's directive: no approval may block a session start. The custom Dockerfile pin and
@@ -42,6 +59,7 @@ Two version numbers move independently — see
   post in its thread is unanswered, and that an answer posted outside the thread is answered with
   `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
   `sent` records.
+
 ## 3.124.630 — container 2.84.592
 
 - F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's

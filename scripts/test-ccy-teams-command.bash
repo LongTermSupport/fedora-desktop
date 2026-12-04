@@ -1147,7 +1147,7 @@ check "shutdown --yes --no-compact fails while a member is out of reach (the LXC
 check "  having typed /exit into the session's pane" "yes" "$(logged 'tmux send-keys -t =ccy-proj: -l /exit')"
 check "  then Enter" "yes" "$(logged 'tmux send-keys -t =ccy-proj: Enter')"
 check "  and not killed it, since it ended" "no" "$(logged 'kill-session')"
-check_has "  saying it exited and its seat is free" "ccy-proj: exited cleanly; seat 1@alpha released" "$(cat "$SCRATCH/err")"
+check_has "  saying it exited, its record retired and its seat free" "ccy-proj: exited cleanly; record removed (retired); seat 1@alpha released" "$(cat "$SCRATCH/err")"
 check_has "  and that the LXC agent no member record of this host names was not shut down" \
     "proj.box+role.lxc: not shut down: no LXC member record of this host names it" "$(cat "$SCRATCH/err")"
 check "  sending nothing on the bus" "no no" "$(logged 'agent-bus send') $(logged_command 'pingbus')"

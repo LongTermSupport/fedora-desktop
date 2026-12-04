@@ -83,7 +83,7 @@ func TestEverySessionIsSentExitAndItsSeatReleased(t *testing.T) {
 			"interrupted while it runs; one never seen busy whose prompt is not ready within 30 s is not waited on longer. "+
 			"A session still not ready at its bound is stopped (its tmux session killed). "+
 			"One that has not ended within 60 s of /exit is stopped (its tmux session killed). The homeserver keeps running.",
-		"ccy-proj: exited cleanly; seat 1@alpha released",
+		"ccy-proj: exited cleanly; record removed (retired); seat 1@alpha released",
 		"proj.box+role.lxc: not shut down: no LXC member record of this host names it",
 		"alpha: 1 exited cleanly, 0 stopped, 0 failed; 1 member not reachable from here.",
 	)
@@ -126,7 +126,7 @@ func TestASessionOnOtherTeamsIsNamedWithThem(t *testing.T) {
 	m.record("ccy-proj", "ccy", m.Checkout(), "1@alpha,2@beta")
 	m.run("alpha", "--yes")
 	m.errHas(t, "  ccy-proj   seat 1 (proj.1+local.podman) in ~/proj, also on beta (seat 2)",
-		"ccy-proj: exited cleanly; seats 1@alpha, 2@beta released")
+		"ccy-proj: exited cleanly; record removed (retired); seats 1@alpha, 2@beta released")
 }
 
 // SD4: a cc session whose record names its seat is shut down the same way.
@@ -181,7 +181,7 @@ func TestASeatWhoseSessionHasEndedIsNothingToShutDown(t *testing.T) {
 	m.errHas(t,
 		"No session running, nothing to shut down:",
 		"  1@alpha (other.1+local.host)   no session running",
-		"ccy-proj: exited cleanly; seat 1@alpha released",
+		"ccy-proj: exited cleanly; record removed (retired); seat 1@alpha released",
 		"1@alpha (other.1+local.host): no session running, nothing to shut down",
 		"alpha: 1 exited cleanly, 0 stopped, 0 failed.",
 	)
@@ -279,7 +279,7 @@ func TestAStoppedSessionLosesItsRecord(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(m.Root, "home/.local/state/ccy/sessions/ccy-proj")); !os.IsNotExist(err) {
 		t.Fatalf("record still there: %v", err)
 	}
-	m.errHas(t, "ccy-proj: stopped: it did not end within 60 s of /exit, so its tmux session was killed; seat 1@alpha released",
+	m.errHas(t, "ccy-proj: stopped: it did not end within 60 s of /exit, so its tmux session was killed; record removed (retired); seat 1@alpha released",
 		"alpha: 0 exited cleanly, 1 stopped, 0 failed.")
 	if got != term.ExitOK {
 		t.Fatalf("exit %d: a stopped session with its seat released is shut down", got)

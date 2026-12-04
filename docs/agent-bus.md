@@ -230,9 +230,12 @@ nothing to compact since its last compaction gets `/exit` alone, and so does eve
 with `--no-compact`. A compaction not complete within 600 s fails that session, which is left
 running and named (attach it with `ccy-sessions`); it is never killed. When Claude Code
 answers "Background work is running", it chooses **Exit and stop tasks**. A session still
-running 60 s after `/exit` is stopped as ccy-sessions' End stops it; each seat must then be
-free. The same close is `ccy --stop SESSION...` and a session's **Close it** in
-`ccy-sessions`: one package, `src-go/internal/sessclose`. An LXC member whose container runs is
+running 60 s after `/exit` is stopped, its tmux session killed. A shutdown takes the team
+down, so each session's record is removed however it ended, as End removes it ("record removed
+(retired)"), and each seat must then be free. The same close is `ccy --stop SESSION...` and a
+session's **Close it** in `ccy-sessions`: one package, `src-go/internal/sessclose`. Those two,
+and `ccy-teams restart`, keep the record instead (see
+[ccy.md](ccy.md#sessions-survive-a-reboot)). An LXC member whose container runs is
 closed the same way in its session there, through `sudo lxc-attach` as its user: its
 compaction's end is read from its pane, and it is never stopped, nor its container or unit (one
 that does not end after `/exit` is left running and fails as "exit refused"; one still in a turn

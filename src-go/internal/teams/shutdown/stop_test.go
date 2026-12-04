@@ -49,7 +49,7 @@ func TestShutdownClosesThroughSessclose(t *testing.T) {
 		if got := m.run(tc.args...); got != term.ExitFailure {
 			t.Fatalf("%q: exit %d", tc.args, got)
 		}
-		if want := []sessclose.Target{{Name: "ccy-proj", NoCompact: tc.noCompact}}; !slices.Equal(fake.asked, want) {
+		if want := []sessclose.Target{{Name: "ccy-proj", NoCompact: tc.noCompact, Retire: true}}; !slices.Equal(fake.asked, want) {
 			t.Fatalf("%q: asked %+v", tc.args, fake.asked)
 		}
 		if len(m.typedInto("ccy-proj")) != 0 {
@@ -70,7 +70,7 @@ func TestASessionIsCompactedBeforeItsExit(t *testing.T) {
 	if typed := m.typedInto("ccy-proj"); len(typed) != 2 || !strings.HasPrefix(typed[0], "/compact ") || typed[1] != "/exit" {
 		t.Fatalf("typed %q", typed)
 	}
-	m.errHas(t, "ccy-proj: exited cleanly; compacted first; seat 1@alpha released")
+	m.errHas(t, "ccy-proj: exited cleanly; record removed (retired); compacted first; seat 1@alpha released")
 }
 
 // SD10 (Plan 00257 Q52): a busy session is never interrupted: its turn is waited for, past the
@@ -151,7 +151,7 @@ func TestTheBackgroundWorkQuestionIsAnsweredExitAndStopTasks(t *testing.T) {
 	if m.killed() || s.enters != 2 || !slices.Equal(m.typedInto("ccy-proj"), []string{"/exit"}) {
 		t.Fatalf("killed %v enters %d typed %q", m.killed(), s.enters, m.typedInto("ccy-proj"))
 	}
-	m.errHas(t, "ccy-proj: exited cleanly; seat 1@alpha released", "alpha: 1 exited cleanly, 0 stopped, 0 failed.")
+	m.errHas(t, "ccy-proj: exited cleanly; record removed (retired); seat 1@alpha released", "alpha: 1 exited cleanly, 0 stopped, 0 failed.")
 }
 
 // SD10a: with the cursor on another option nothing is pressed; once the wait is over the
