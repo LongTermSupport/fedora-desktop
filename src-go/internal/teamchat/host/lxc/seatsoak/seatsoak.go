@@ -25,8 +25,6 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/guestfacts"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/unit"
@@ -100,14 +98,11 @@ type Root interface {
 	CaptureIn(ctx context.Context, stdin io.Reader, argv ...string) (execx.Result, error)
 }
 
-// Deps are the run's adapters.
+// Deps are the run's adapters; the lxchost-tagged test builds the real ones.
 type Deps struct {
 	Root  Root
 	Sleep func(context.Context, time.Duration) error
 }
-
-// Host is the run's real adapters.
-func Host() Deps { return Deps{Root: &sudo.Sudo{Runner: execx.OS{}}, Sleep: clock.System().Sleep} }
 
 // sessionText is the soak session: provision the daemon as a fresh checkout's person does,
 // then start it every ten seconds as a hook would, and keep the session's view of its status.
@@ -182,8 +177,8 @@ func asAgent(dir string, argv ...string) []string {
 	return asRoot(append([]string{"runuser", "-u", Agent, "--", "env", "-i", "-C", dir, "PATH=" + guestPath, "HOME=" + Home}, argv...)...)
 }
 
-// maintenance is the seat document's command (docs/agent-bus-lxc-members.md, "Running a
-// hooks-daemon command for a seat by hand"), word for word, with the seat's values.
+// maintenance is the LXC seat document's command ("Running a hooks-daemon command for a seat
+// by hand"), word for word, with the seat's values.
 func maintenance(key paths.SeatKey, args ...string) []string {
 	return append(lxcArgv("lxc-attach", "--clear-env", "--", "runuser", "-u", Agent, "--",
 		"env", "-i", "-C", Checkout, "HOME="+Home, "XDG_RUNTIME_DIR="+paths.GuestRuntimeDir(key),

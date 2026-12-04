@@ -6,10 +6,11 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/v1names"
 )
 
 // seatDoc is the LXC seat document, from src-go/internal/teamchat/host/lxc/unit.
-const seatDoc = "../../../../../../docs/agent-bus-lxc-members.md"
+const seatDoc = "../../../../../../" + v1names.LXCSeatDoc
 
 // keyWord is the shell variable the documented maintenance command holds the seat key in.
 const keyWord = "$k"
