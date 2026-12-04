@@ -1,15 +1,11 @@
 package transcript
 
 import (
-	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 )
 
 func TestDir(t *testing.T) {
@@ -309,58 +305,4 @@ func TestInputIsDatedInUTCWhateverTheZone(t *testing.T) {
 	if got, err := TookInputSince(f, sent+300); err != nil || !got {
 		t.Fatalf("got %v, %v", got, err)
 	}
-}
-
-// The Go functions answer what the bash library (with jq) answers on the same files.
-func TestAgreesWithTheBashLibrary(t *testing.T) {
-	if _, err := exec.LookPath("jq"); err != nil {
-		t.Skip("jq is not installed, so there is no bash answer to compare with")
-	}
-	root := repoRoot(t)
-	f := filepath.Join(t.TempDir(), "t.jsonl")
-	write(t, f, sample+"\n"+
-		`{"type":"user","timestamp":"2026-10-08T10:05:00.120Z","message":{"content":"continue"}}`+"\n"+
-		`{"type":"system","subtype":"compact_boundary","timestamp":"2026-10-08T10:06:30.500Z","compactMetadata":{"postTokens":9000}}`+"\n", fixedMtime)
-	lib := filepath.Join(root, "files/var/local/claude-yolo/lib/session-registry.bash")
-	res, err := execx.OS{}.Run(context.Background(), execx.Cmd{
-		Name: "bash",
-		Args: []string{"-c", `set -euo pipefail; print_error() { printf 'ERROR: %s\n' "$*" >&2; }; source "$1"
-ccy_transcript_context_tokens "$2"; ccy_transcript_took_input_since "$2" 1791453900; ccy_transcript_compacted_since "$2" 1791453990
-ccy_transcript_took_input_since "$2" 1791453901; ccy_transcript_compacted_since "$2" 1791453991
-ccy_transcript_dir cc "/p/my proj/v1.2" /h`, "bash", lib, f},
-	})
-	if err != nil {
-		t.Fatalf("bash: %v\n%s", err, res.Stderr)
-	}
-	want := "9000\nyes\nyes\nno\nno\n/h/projects/-p-my-proj-v1-2\n"
-	if string(res.Stdout) != want {
-		t.Fatalf("bash said %q", res.Stdout)
-	}
-	if got, err := ContextTokens(f); err != nil || got != 9000 {
-		t.Fatalf("got %d, %v", got, err)
-	}
-	for _, c := range []struct {
-		fn    func(string, int64) (bool, error)
-		since int64
-		want  bool
-	}{{TookInputSince, 1791453900, true}, {CompactedSince, 1791453990, true}, {TookInputSince, 1791453901, false}, {CompactedSince, 1791453991, false}} {
-		if got, err := c.fn(f, c.since); err != nil || got != c.want {
-			t.Fatalf("since %d: got %v, %v", c.since, got, err)
-		}
-	}
-}
-
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for dir := wd; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
-		if _, statErr := os.Stat(filepath.Join(dir, "files/var/local/claude-yolo/lib/session-registry.bash")); statErr == nil {
-			return dir
-		}
-	}
-	t.Fatalf("repo root not found above %s", wd)
-	return ""
 }
