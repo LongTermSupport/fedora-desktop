@@ -2126,11 +2126,11 @@ level's call.
 and the saved Quick Launch choices (both below). How strictly each is held to the content
 approved is `CCY_PIN_LEVEL`:
 
-| Level               | Content not approved                                                                       | Approving (`ccy-teams approve …`)                           |
-| ------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| `relaxed` (default) | applied, never refused; the team's coordinator is told once per new content                | running the verb records it: no question, no terminal       |
-| `balanced`          | refused only when it reaches past the approved content; a change within it is as `relaxed` | as `relaxed`, so the team's coordinator seat can approve    |
-| `max`               | refused; a launch at a terminal shows it and asks `[y/N]`, an unattended one stops         | a person at a terminal answers `[y/N]`; no session, no pipe |
+| Level               | Content not approved                                                                                                                                               | Approving (`ccy-teams approve …`)                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `relaxed` (default) | applied, never refused; the team's coordinator is told once per new content                                                                                        | running the verb records it: no question, no terminal       |
+| `balanced`          | refused only when it reaches past the approved content; a change within it is as `relaxed`                                                                         | as `relaxed`, so a coordinator seat on the host can approve |
+| `max`               | refused; for compose files and saved choices a launch at a terminal shows them and asks `[y/N]`, an unattended one stops; a mounts file is refused attended or not | a person at a terminal answers `[y/N]`; no session, no pipe |
 
 What `balanced` compares is the content's **reach**, recorded with each approval: for the mounts
 file, each bind's option and resolved host path (an approved directory covers what is under it,
@@ -2140,14 +2140,19 @@ for the compose files, each service, and each item of its settings that reach th
 ports, devices, networks and `network_mode`, privileges and capabilities, namespaces, and the
 build's context, secrets, SSH and network) and each top-level volume and network. Content with no
 approval reaches past nothing approved, so `balanced` refuses it, and a compose file that cannot
-be read is never covered. The first content `relaxed` sees in a checkout is its baseline and is
-not told.
+be read is never covered. An approval made before 3.124.640 has no reach recorded, so at
+`balanced` every change to its content is refused, even one that narrows it, until it is
+approved again. The first content `relaxed` or `balanced` sees in a checkout with no approval is
+its baseline and is not told.
 
-**Who is told.** Each refusal, and each change applied without an approval, is sent over teamchat
-to the coordinator of every team that holds a seat in the checkout, as that seat, with the
-`ccy-teams approve` line to run. The same text is posted once per seat, however often it is
-said. A checkout with no team seat, a seat that is itself the coordinator, or a homeserver that
-cannot be reached tells nobody: what happened is one line on stderr, and it never stops a start.
+**Who is told.** Each change applied without an approval, and each refusal (but a compose
+refusal at a terminal, which asks the person there instead), is sent over teamchat to the
+coordinator of every team that holds a seat in the checkout, as that seat, with the
+`ccy-teams approve` line to run. A change is told once per content, with a warning on stderr
+that time only: a note that could not be sent is not sent again for the same content. The same
+refusal text is posted once per seat, however often it is said. A checkout with no team seat, a
+seat that is itself the coordinator, or a homeserver that cannot be reached tells nobody: what
+happened is one line on stderr, and it never stops a start.
 
 **Setting the level.** `CCY_PIN_LEVEL` is read only from the host's environment, by the
 launcher, `ccy-teams` and the restore, never from `ccy.env` or any checkout file, which a
@@ -2234,13 +2239,14 @@ pass). A build context's other files are not covered: they are the project's sou
 **Saved Quick Launch choices.** `.claude/ccy/.last-launch.conf` names the token, the SSH
 keys forwarded and the network joined, and a launch nobody attends (a restore, a restart's
 relaunch, `--headless`, no terminal) takes them unasked. A session can write that file too,
-so ccy records the SHA-256 of each one it saves, beside the approvals above, and a launch
-nobody attends judges a file ccy did not write at the pin level: `relaxed` takes it with a
-warning on stderr, `balanced` takes it unless it reaches past the approved choices (a new SSH
-key, network, team seat or role), and `max` refuses it; a refusal names the file and
-`ccy-teams approve last-launch <checkout>`, which shows every saved choice and approves as the
-level says. A launch at a terminal shows the choices and asks as before, warning when ccy did
-not write them, and its own save records them again. A file saved by a ccy older than
+so ccy records the SHA-256 of each one it saves, beside the approvals above, and judges a file
+ccy did not write at the pin level: `relaxed` takes it, `balanced` takes it unless it reaches
+past the approved choices (a new SSH key, network, team seat or role), and `max` refuses it; a
+file taken warns on stderr the first time its content is seen. A refusal stops a launch nobody
+attends, naming the file and `ccy-teams approve last-launch <checkout>`, which shows every saved
+choice and approves as the level says; at a terminal it shows the choices and asks `[y/N]`,
+default no, and a no leaves the launcher to ask each choice. A launch's own save records its
+choices again. A file saved by a ccy older than
 3.124.107 has no record: launch the checkout once at a terminal, or approve it, before
 the next unattended launch. `ccy --disconnect` blanks a saved network only in a file ccy
 wrote; a file it did not write that names the network is removed instead.
