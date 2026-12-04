@@ -1,10 +1,10 @@
 """Tests for the install legs while Lightning may be open: a run must neither fail nor prompt.
 
-- The installed lts-local branch already at the commit just built: nothing to install and no
-  data copy, whether Lightning runs or not; the run passes and says so.
-- A different (or no) installed commit while Lightning runs: no install and no data copy; the
-  run passes and says the build installs on the next run with Lightning closed.
-- A different commit with Lightning closed: the data copy, then the install, then the verify.
+A different (or no) installed commit while Lightning runs: no export, no install and no data
+copy; the run passes and says the build installs on the next run with Lightning closed.
+
+The built commit already installed, and a different commit with Lightning closed (the export,
+the data copy, the install, the tag), reach lightning-lts with git: test_build_cycle.py.
 
 llb_install_legs runs for real, in a throwaway copy of the repository layout, with flatpak as
 a recording stub on PATH that keeps a fake installed deploy. Nothing here touches flatpak.
@@ -132,22 +132,6 @@ class InstallDeferredTest(unittest.TestCase):
         self.assertEqual(self.installs(), [])
         self.assertFalse(self.backups.exists(), "a data copy was taken")
 
-    def test_built_commit_installed_and_lightning_open_passes_with_nothing_to_do(
-        self,
-    ) -> None:
-        self.installed(BUILT)
-        res = self.run_legs(running=True)
-        self.assert_nothing_changed(res)
-        self.assertIn(f"{BUILT[:12]} is the installed lts-local", res.stdout)
-
-    def test_built_commit_installed_and_lightning_closed_passes_with_nothing_to_do(
-        self,
-    ) -> None:
-        self.installed(BUILT)
-        res = self.run_legs(running=False)
-        self.assert_nothing_changed(res)
-        self.assertIn(f"{BUILT[:12]} is the installed lts-local", res.stdout)
-
     def test_other_commit_installed_and_lightning_open_defers_the_install(
         self,
     ) -> None:
@@ -167,22 +151,6 @@ class InstallDeferredTest(unittest.TestCase):
             f"built {BUILT[:12]}; installs on the next run with Lightning closed",
             res.stdout,
         )
-
-    def test_other_commit_and_lightning_closed_copies_the_data_then_installs(
-        self,
-    ) -> None:
-        self.installed(OLDER)
-        res = self.run_legs(running=False)
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        self.assertEqual(len(self.installs()), 1)
-        self.assertIn("install backups=1", self.events.read_text().splitlines())
-        copies = list(self.backups.iterdir())
-        self.assertEqual(len(copies), 1)
-        self.assertTrue(copies[0].name.endswith(f"-before-{BUILT[:12]}"))
-        self.assertTrue((copies[0] / "data/store").is_file())
-        self.assertFalse((copies[0] / "cache").exists())
-        self.assertIn(f"LIGHTNING {BUILT[:12]} INSTALLED", res.stdout)
-        self.assertIn(BUILT, (self.deploy / "files/manifest.json").read_text())
 
 
 if __name__ == "__main__":

@@ -3,11 +3,18 @@
 # _lightning-local-build.inc.bash — the leg logic of deploy.bash and remove.bash (Plan 00276).
 # Sourced after _planlib.inc.bash and plan_init; sets no shell options and never exits.
 #
-# The build is Flathub's: the upstream commit's own root org.lightning_matrix.Lightning.yaml and
-# crate list, with the lightning module's git source pointed at that commit instead of the
-# release tag. It is installed into the USER installation on its own branch, so the system
-# Flathub install is left as it is. Every flatpak call names --user: the Flathub install, its
-# remote and its runtimes may exist only at system level, and nothing here relies on them.
+# The source is a ref of lightning-lts (by default the tip of its branch lts: upstream main
+# plus our commits), which must contain the latest upstream main. The build is Flathub's: that
+# commit's own root org.lightning_matrix.Lightning.yaml and crate list, with the lightning
+# module's git source pointed at the commit in the local lightning-lts mirror. It is installed
+# into the USER installation on its own branch, so the system Flathub install is left as it is.
+# Every flatpak call names --user: the Flathub install, its remote and its runtimes may exist
+# only at system level, and nothing here relies on them.
+#
+# The build cycle: a build is exported to the local Flatpak repository (one commit per install
+# on branch lts-local) only when it is about to be installed. Once it has installed, the
+# lightning commit is tagged installed/<YYYYMMDD>-<n> (signed, pushed to lightning-lts), and
+# the repository is pruned to the last three installs, which rollback.bash lists and installs.
 
 readonly llbAppId="org.lightning_matrix.Lightning"
 readonly llbBranch="lts-local"
@@ -16,23 +23,32 @@ readonly llbBuilderId="org.flatpak.Builder"
 readonly llbFlathubName="flathub"
 # The same .flatpakrepo the Matrix clients play adds at system level.
 readonly llbFlathubRepoUrl="https://flathub.org/repo/flathub.flatpakrepo"
-readonly llbUpstreamUrl="https://github.com/lightning-matrix/lightning.git"
+# Not readonly: test_build_cycle.py points these at repositories on disk.
+llbUpstreamUrl="https://github.com/lightning-matrix/lightning.git"
+# lightning-matrix/lightning#111 (opening a thread pins the GUI thread): the upstream fix
+# "Follow a thread's newest reply without rebuilding its rows". Every build must contain it.
+llbFixSha="4189a7b32ba35e99047eaa9784f30001f1f92381"
+# The private repository of our Lightning code. It is reached the way this checkout's origin
+# is (llb_lts_url_from), so the ssh host alias there picks the GitHub account and key.
+readonly llbLtsSlug="LongTermSupport/lightning-lts"
+readonly llbCheckoutSlug="LongTermSupport/fedora-desktop"
+readonly llbDefaultRef="lts"
 readonly llbManifestName="org.lightning_matrix.Lightning.yaml"
 # The manifest names its crate list by this file name, beside the manifest.
 readonly llbCrateListName="cargo-sources.json"
-# lightning-matrix/lightning#111 (opening a thread pins the GUI thread): the upstream fix
-# "Follow a thread's newest reply without rebuilding its rows". Every build must contain it.
-readonly llbFixSha="4189a7b32ba35e99047eaa9784f30001f1f92381"
-# The default build: upstream main of 27 Nov 2026. It contains the fix and its crate list
-# matches its Cargo.lock. --commit or --latest overrides it.
-readonly llbDefaultSha="58b90b7e7b0aaa343a7066c9ee8059d20932c279"
 # The build cache: gigabytes, under untracked/ so it is never committed, kept between runs so a
 # rebuild reuses the downloads, the git mirror and ccache.
 readonly llbWorkDir="${PLAN_REPO_ROOT}/untracked/lightning-local-build"
-readonly llbSrcGit="${llbWorkDir}/upstream.git"
+# A full (not blobless) mirror: flatpak-builder clones the lightning source from it.
+readonly llbSrcGit="${llbWorkDir}/lightning-lts.git"
+readonly llbSourceUrl="file://${llbSrcGit}"
 readonly llbStateDir="${llbWorkDir}/flatpak-builder-state"
 readonly llbBuildDir="${llbWorkDir}/build-dir"
 readonly llbRepoDir="${llbWorkDir}/repo"
+# The installed builds kept in llbRepoDir, oldest first: date, lightning commit, repository
+# commit, tag. Rewritten after each prune to the ones still in the repository.
+readonly llbLedger="${llbWorkDir}/installed-builds.tsv"
+readonly llbKeepBuilds=3
 readonly llbChecker="${PLAN_SCRIPT_DIR}/_lightning-local-build-manifest-check.py"
 readonly llbBackupRoot="${HOME}/lightning-data-backups"
 readonly llbDataDir="${HOME}/.var/app/${llbAppId}"
@@ -46,7 +62,10 @@ readonly llbUserOverride="${XDG_DATA_HOME:-${HOME}/.local/share}/flatpak/overrid
 # differently named drop-ins in lexicographic order whatever their directory, so this name must
 # sort after the cap's. Under $XDG_RUNTIME_DIR it cannot outlive a reboot.
 readonly llbBuildMemoryVar="agent_bus_lightning_build_memory_max"
-readonly llbBuildMemoryDefault="16G"
+readonly llbBuildMemoryDefault="32G"
+# The build needs its limit free in MemAvailable, plus this margin for the desktop.
+readonly llbMemoryMarginKib=$((4 * 1024 * 1024))
+llbMeminfo="/proc/meminfo"
 readonly llbCapMemoryVar="agent_bus_lightning_memory_max"
 readonly llbBuildDropInName="zz-lightning-local-build-memory.conf"
 readonly llbBuildDropInDir="${XDG_RUNTIME_DIR:-}/systemd/user/app-flatpak-${llbAppId}-.scope.d"
@@ -56,9 +75,13 @@ readonly llbBuildMemoryFile="${llbWorkDir}/build-memory-max"
 readonly llbOomMessageId="fe6faa94e7774663a0da52717891d8ef"
 
 # Set by the orchestrator's argument parse.
-llbSha="${llbDefaultSha}"
-llbLatest=0
+llbRef="${llbDefaultRef}"
 # Set by the legs.
+llbLtsUrl=""
+llbSha=""
+llbUpstreamSha=""
+llbRepoCommit=""
+llbTag=""
 llbManifestDir=""
 llbBuildLog=""
 llbBackupDir=""
@@ -141,19 +164,21 @@ llb_report_builder() {
     fi
 }
 
-# Read-only: where upstream main is, for --check. --check does not fetch, so it cannot test the
-# ancestry of the commit; a real run does that before building.
-llb_report_upstream_tip() {
-    local tip target="${llbSha}"
-    if ! tip="$(git ls-remote "${llbUpstreamUrl}" refs/heads/main)"; then
+# Read-only, for --check: where lightning-lts's ref and upstream main are. --check does not
+# fetch, so it cannot test whether the ref contains upstream main; a real run does.
+llb_report_source() {
+    local tip upstream
+    llb_resolve_lts_url || return 1
+    if ! tip="$(git ls-remote "${llbLtsUrl}" "${llbRef}")"; then
+        llb_fail "[FAIL] could not read ${llbLtsUrl}; $(llb_lts_access_hint)"
+        return 1
+    fi
+    if ! upstream="$(git ls-remote "${llbUpstreamUrl}" refs/heads/main)"; then
         llb_fail "[FAIL] could not read upstream main from ${llbUpstreamUrl}"
         return 1
     fi
-    tip="${tip%%[[:space:]]*}"
-    if [[ "${llbLatest}" == "1" ]]; then
-        target="${tip} (--latest)"
-    fi
-    llb_say "    upstream main is at ${tip}; a real run builds ${target}"
+    llb_say "    ${llbLtsSlug} ${llbRef}: ${tip:-not a branch or tag name there (a commit id is checked by a real run)}" \
+        "    upstream main: ${upstream%%[[:space:]]*}; a real run builds ${llbRef} only if it contains it"
 }
 
 llb_report_installed() {
@@ -179,39 +204,79 @@ llb_install_builder() {
     fi
 }
 
-# A blobless clone: the full history for the ancestry checks, file contents fetched on demand.
-llb_fetch_upstream() {
-    mkdir -p "${llbWorkDir}"
-    if [[ ! -d "${llbSrcGit}" ]]; then
-        git clone --bare --filter=blob:none "${llbUpstreamUrl}" "${llbSrcGit}"
-    fi
-    git -C "${llbSrcGit}" fetch --prune origin '+refs/heads/main:refs/heads/main'
-    if [[ "${llbLatest}" == "1" ]]; then
-        llbSha="$(git -C "${llbSrcGit}" rev-parse --verify 'refs/heads/main^{commit}')"
-    fi
-    llb_say "    building upstream ${llbSha}"
-}
-
-llb_verify_commit() {
-    local subject
-    if ! git -C "${llbSrcGit}" cat-file -e "${llbSha}^{commit}"; then
-        llb_fail "[FAIL] ${llbSha} is not a commit in ${llbUpstreamUrl}"
+# llb_lts_url_from <origin url>: prints lightning-lts's URL in the form of this checkout's
+# origin, so the fetch uses the same ssh host alias, and so the same GitHub account and key.
+llb_lts_url_from() {
+    local base="${1%.git}"
+    if [[ "${base}" != *[:/]"${llbCheckoutSlug}" ]]; then
+        llb_fail "[FAIL] this checkout's origin is '$1', not ${llbCheckoutSlug}: ${llbLtsSlug} is fetched the way" \
+            "       that origin is (its ssh host picks the GitHub account), so it cannot be found from here"
         return 1
     fi
-    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbSha}" refs/heads/main; then
-        llb_fail "[FAIL] ${llbSha} is not on upstream main; only main commits are built"
+    printf '%s\n' "${base%"${llbCheckoutSlug}"}${llbLtsSlug}.git"
+}
+
+llb_resolve_lts_url() {
+    local origin
+    if [[ -n "${llbLtsUrl}" ]]; then
+        return 0
+    fi
+    if ! origin="$(git -C "${PLAN_REPO_ROOT}" remote get-url origin)"; then
+        llb_fail "[FAIL] this checkout has no origin remote, so the URL of ${llbLtsSlug} cannot be derived"
+        return 1
+    fi
+    llbLtsUrl="$(llb_lts_url_from "${origin}")" || return 1
+}
+
+llb_lts_access_hint() {
+    printf '%s' "${llbLtsSlug} is private: this user needs the ssh key of a GitHub account that can read it, through the host in ${llbLtsUrl} (the one this checkout's origin uses)"
+}
+
+# A full fetch mirror of lightning-lts (every branch and tag, pruned to the remote's, so a tag
+# made locally by a run whose push failed is dropped), then upstream main as refs/upstream/main.
+llb_fetch_source() {
+    mkdir -p "${llbWorkDir}" || return 1
+    llb_resolve_lts_url || return 1
+    if [[ ! -d "${llbSrcGit}" ]]; then
+        git init --quiet --bare "${llbSrcGit}" || return 1
+        git -C "${llbSrcGit}" remote add --mirror=fetch origin "${llbLtsUrl}" || return 1
+    fi
+    git -C "${llbSrcGit}" remote set-url origin "${llbLtsUrl}" || return 1
+    if ! git -C "${llbSrcGit}" fetch --quiet --prune origin; then
+        llb_fail "[FAIL] could not fetch ${llbLtsUrl}. $(llb_lts_access_hint)."
+        return 1
+    fi
+    if ! git -C "${llbSrcGit}" fetch --quiet "${llbUpstreamUrl}" "+refs/heads/main:refs/upstream/main"; then
+        llb_fail "[FAIL] could not fetch upstream main from ${llbUpstreamUrl}"
+        return 1
+    fi
+    llbUpstreamSha="$(git -C "${llbSrcGit}" rev-parse --verify "refs/upstream/main^{commit}")" || return 1
+    if ! llbSha="$(git -C "${llbSrcGit}" rev-parse --verify --quiet "${llbRef}^{commit}")"; then
+        llb_fail "[FAIL] '${llbRef}' is not a branch, tag or commit of ${llbLtsSlug}"
+        return 1
+    fi
+    llb_say "    building ${llbLtsSlug} ${llbRef} at ${llbSha}; upstream main is at ${llbUpstreamSha}"
+}
+
+# Nothing is merged here: the ref must already hold upstream main, and the #111 fix.
+llb_verify_commit() {
+    local subject
+    if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbUpstreamSha}" "${llbSha}"; then
+        llb_fail "[FAIL] ${llbLtsSlug} ${llbRef} (${llbSha}) does not contain the latest upstream main ${llbUpstreamSha}." \
+            "       Nothing is built: the Lightning seat merges upstream main into lts in ${llbLtsSlug}, then this runs again."
         return 1
     fi
     if ! git -C "${llbSrcGit}" merge-base --is-ancestor "${llbFixSha}" "${llbSha}"; then
-        llb_fail "[FAIL] ${llbSha} predates the #111 fix ${llbFixSha}; it would freeze the same way"
+        llb_fail "[FAIL] ${llbSha} lacks the #111 fix ${llbFixSha}; it would freeze the same way"
         return 1
     fi
-    subject="$(git -C "${llbSrcGit}" log -1 --format='%cI %s' "${llbSha}")"
-    llb_say "    ${llbSha} is on main and contains the #111 fix: ${subject}"
+    subject="$(git -C "${llbSrcGit}" log -1 --format='%cI %s' "${llbSha}")" || return 1
+    llb_say "    ${llbSha} contains upstream main and the #111 fix: ${subject}"
 }
 
-# The commit's own manifest, with the lightning module's single git source rewritten to
-# url + commit (the tag and the release checker dropped). The edit is checked twice: awk must
+# The commit's own manifest, with the lightning module's single git source rewritten to the
+# local lightning-lts mirror + commit (the tag and the release checker dropped): the private
+# repository is fetched once, by the run, and flatpak-builder clones the mirror on disk. The edit is checked twice: awk must
 # replace exactly one source, and flatpak-builder's own parse must show exactly that source.
 llb_write_manifest() {
     local tmp count
@@ -220,7 +285,7 @@ llb_write_manifest() {
     git -C "${llbSrcGit}" show "${llbSha}:${llbCrateListName}" >"${llbManifestDir}/${llbCrateListName}"
     git -C "${llbSrcGit}" show "${llbSha}:${llbManifestName}" >"${llbManifestDir}/upstream.yaml"
     tmp="$(mktemp "${llbManifestDir}/.${llbManifestName}.XXXXXX")"
-    awk -v url="${llbUpstreamUrl}" -v sha="${llbSha}" '
+    awk -v url="${llbSourceUrl}" -v sha="${llbSha}" '
         /^  - name: / { inMod = ($0 == "  - name: lightning"); skipping = 0 }
         skipping && /^        / { next }
         skipping { skipping = 0 }
@@ -251,7 +316,7 @@ llb_builder() {
 llb_check_manifest() {
     local parsed="${llbManifestDir}/show-manifest.json"
     llb_builder --show-manifest "${llbManifestDir}/${llbManifestName}" >"${parsed}"
-    "${llbChecker}" manifest "${llbUpstreamUrl}" "${llbSha}" "${parsed}"
+    "${llbChecker}" manifest "${llbSourceUrl}" "${llbSha}" "${parsed}"
 }
 
 # The crate list must match Cargo.lock, or the offline cargo build fails an hour in. The
@@ -270,7 +335,43 @@ llb_check_crates() {
 llb_build_legs() {
     plan_on_cleanup llb_build_limit_remove
     plan_deploy_leg "the build's memory limit (${llbBuildMemoryVar})" llb_read_build_memory_max
+    plan_deploy_leg "that much memory is free" llb_check_free_memory
     plan_deploy_leg "build ${llbSha:0:12} (long the first time)" llb_build
+}
+
+# The build's limit must be free now, plus a margin for the desktop, or the build would push the
+# machine into swap or the OOM killer. Read from MemAvailable, in kB (KiB); systemd's K, M and G
+# are powers of 1024 too.
+llb_check_free_memory() {
+    local key value rest availKib="" number factor limitKib
+    while read -r key value rest; do
+        if [[ "${key}" == "MemAvailable:" ]]; then
+            availKib="${value}"
+        fi
+    done <"${llbMeminfo}" || return 1
+    if [[ ! "${availKib}" =~ ^[0-9]+$ ]]; then
+        llb_fail "[FAIL] no MemAvailable line in ${llbMeminfo}, so the free memory cannot be checked before the build"
+        return 1
+    fi
+    if [[ "${llbBuildMemoryMax}" == "infinity" ]]; then
+        llb_say "    MemAvailable ${availKib} kB; the build has no limit (infinity), so none is checked against it"
+        return 0
+    fi
+    number="${llbBuildMemoryMax%[KMG]}"
+    case "${llbBuildMemoryMax: -1}" in
+        K) factor=1 ;;
+        M) factor=1024 ;;
+        G) factor=$((1024 * 1024)) ;;
+        *) llb_fail "[FAIL] unexpected unit in MemoryMax=${llbBuildMemoryMax}"; return 1 ;;
+    esac
+    limitKib=$((10#${number} * factor))
+    if ((availKib - llbMemoryMarginKib < limitKib)); then
+        llb_fail "[FAIL] not enough free memory for the build: MemAvailable ${availKib} kB, less the 4G margin, is below" \
+            "       the build's MemoryMax=${llbBuildMemoryMax} (${limitKib} kB). Close programs and run again, or lower" \
+            "       ${llbBuildMemoryVar} in host_vars (environment/localhost/host_vars/localhost.yml)."
+        return 1
+    fi
+    llb_say "    MemAvailable ${availKib} kB covers MemoryMax=${llbBuildMemoryMax} (${limitKib} kB) and the 4G margin"
 }
 
 # The value comes from host_vars through Ansible, which owns them (and their vault): an ad-hoc
@@ -339,7 +440,9 @@ llb_build_oom_seen() {
 }
 
 # --user with --install-deps-from: the SDK and its extensions (KDE SDK, rust-stable) are
-# installed into the USER installation from the user flathub remote added above. The full
+# installed into the USER installation from the user flathub remote added above. With no
+# --repo the build is finished in the build dir and exported nowhere: llb_export puts it in the
+# repository only when it is about to be installed. The full
 # compiler stream goes to a log in the work dir; the console gets the progress lines only.
 # pipefail carries the builder's status. The build's drop-in is removed before either outcome
 # is reported.
@@ -353,7 +456,6 @@ llb_build() {
         --force-clean --disable-rofiles-fuse --ccache \
         --state-dir="${llbStateDir}" \
         --default-branch="${llbBranch}" \
-        --repo="${llbRepoDir}" \
         "${llbBuildDir}" "${llbManifestDir}/${llbManifestName}" 2>&1 \
         | tee "${llbBuildLog}" \
         | awk '/^(Downloading|Fetching|Installing|Updating|Building module|Starting build|Running|Committing|Exporting|Pruning|Cleaning up|Finishing|Cache hit|Error|error:)/ { print; fflush() }' \
@@ -416,10 +518,16 @@ llb_decide_install() {
 # built commit already installed there is nothing to do; with Lightning open the install (and
 # the data copy before it) waits for the next run with Lightning closed, which reuses the cached
 # build. Called by deploy.bash as one top-level statement, and by test_install_deferred.py.
+#
+# A build is tagged and kept only once it has installed. One installed by an earlier run whose
+# tag failed is tagged by the next run, which finds it current.
 llb_install_legs() {
     plan_deploy_leg "is ${llbSha:0:12} installed, and is Lightning running" llb_decide_install
     case "${llbInstallState}" in
         current)
+            plan_deploy_leg "the installed build's repository commit" llb_read_repo_commit
+            plan_deploy_leg "the installed build is tagged in ${llbLtsSlug}" llb_tag_if_untagged
+            plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
             llb_say "" "==> LIGHTNING: ${llbSha:0:12} is the installed ${llbBranch} (user installation); nothing to install, no data copy taken"
             return 0
             ;;
@@ -431,17 +539,243 @@ llb_install_legs() {
             return 0
             ;;
     esac
+    plan_deploy_leg "export the build to ${llbRepoDir}" llb_export
     plan_deploy_leg "copy the app data aside" llb_backup_data
     plan_deploy_leg "the overrides of the app reach ${llbBranch}" llb_sync_overrides
+    plan_deploy_leg "the build installed now is kept to roll back to" llb_record_previous
     plan_deploy_leg "install ${llbAppId}//${llbBranch} (user)" llb_install
     plan_deploy_leg "verify the installed commit" llb_verify
-    llb_say "" "==> LIGHTNING ${llbSha:0:12} INSTALLED AS ${llbBranch} (user installation)" \
+    plan_deploy_leg "tag ${llbSha:0:12} installed in ${llbLtsSlug}" llb_tag_installed
+    plan_deploy_leg "keep the last ${llbKeepBuilds} installed builds" llb_keep_builds
+    llb_say "" "==> LIGHTNING ${llbSha:0:12} INSTALLED AS ${llbBranch} (user installation), tagged ${llbTag}" \
         "    run it:          flatpak run ${llbAppId}//${llbBranch}" \
         "    the Flathub one: flatpak run --system ${llbAppId}//stable" \
         "    a bare 'flatpak run ${llbAppId}' (the team launchers; the menu entry too, unchecked) now starts ${llbBranch}: the user installation wins" \
         "    both builds share ${llbDataDir}; quit one before starting the other" \
         "    data copy taken before this install: ${llbBackupDir:-none, there was no data yet}" \
+        "    roll back to a kept build: CLAUDE/Plan/00276-lightning-local-build/rollback.bash" \
         "    remove it: CLAUDE/Plan/00276-lightning-local-build/remove.bash (through meta-deploy)"
+}
+
+# The finished build in the build dir goes into the repository as one new commit on
+# lts-local. --export-only reuses the build dir and state dir llb_build left; no --force-clean,
+# which would empty the build dir it exports.
+llb_export() {
+    llb_builder --user --disable-rofiles-fuse --export-only \
+        --state-dir="${llbStateDir}" \
+        --default-branch="${llbBranch}" \
+        --repo="${llbRepoDir}" \
+        --subject="Lightning ${llbSha} (${llbLtsSlug} ${llbRef})" \
+        "${llbBuildDir}" "${llbManifestDir}/${llbManifestName}"
+}
+
+# llb_repo_has <commit>: is the commit still in the repository? An ostree archive repository
+# keeps each commit object as objects/<first 2 hex>/<other 62>.commit.
+llb_repo_has() {
+    [[ "$1" =~ ^[0-9a-f]{64}$ ]] && [[ -e "${llbRepoDir}/objects/${1:0:2}/${1:2}.commit" ]]
+}
+
+# llb_ledger_has <repository commit>
+llb_ledger_has() {
+    local date sha commit tag
+    if [[ ! -e "${llbLedger}" ]]; then
+        return 1
+    fi
+    while IFS=$'\t' read -r date sha commit tag; do
+        if [[ "${commit}" == "$1" ]]; then
+            return 0
+        fi
+    done <"${llbLedger}"
+    return 1
+}
+
+# llb_ledger_add <lightning commit> <repository commit> <tag>
+llb_ledger_add() {
+    printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "$3" >>"${llbLedger}"
+}
+
+llb_read_repo_commit() {
+    llbRepoCommit="$(flatpak info --user --show-commit "${llbAppId}//${llbBranch}")" || return 1
+    if [[ ! "${llbRepoCommit}" =~ ^[0-9a-f]{64}$ ]]; then
+        llb_fail "[FAIL] flatpak gave '${llbRepoCommit}' as the commit of the installed ${llbBranch}"
+        return 1
+    fi
+}
+
+# The build installed before this cycle existed (or one installed by hand) is in the repository
+# but not in the ledger: record it before it is replaced, so it can be rolled back to.
+llb_record_previous() {
+    local location prevCommit prevSha prevTag=""
+    if ! llb_has_line "$(llb_user_app_refs)" "${llbAppId}/$(uname -m)/${llbBranch}"; then
+        return 0
+    fi
+    prevCommit="$(flatpak info --user --show-commit "${llbAppId}//${llbBranch}")" || return 1
+    if ! llb_repo_has "${prevCommit}" || llb_ledger_has "${prevCommit}"; then
+        return 0
+    fi
+    location="$(flatpak info --user --show-location "${llbAppId}//${llbBranch}")" || return 1
+    prevSha="$("${llbChecker}" lightning-commit "${location}/files/manifest.json")" || return 1
+    if git -C "${llbSrcGit}" cat-file -e "${prevSha}^{commit}"; then
+        prevTag="$(git -C "${llbSrcGit}" tag --points-at "${prevSha}" --list 'installed/*' 'running/*')" || return 1
+    fi
+    prevTag="${prevTag%%$'\n'*}"
+    llb_ledger_add "${prevSha}" "${prevCommit}" "${prevTag:--}" || return 1
+    llb_say "    the installed build of ${prevSha:0:12} (${prevTag:-untagged}) is kept to roll back to"
+}
+
+# The next free installed/<YYYYMMDD>-<n> in lightning-lts, signed with this user's git signing
+# setup and pushed. Its message names the upstream main it includes, the repository commit and
+# the host.
+llb_tag_installed() {
+    local day tags line suffix n=0 message
+    if ! git -C "${llbSrcGit}" fetch --quiet origin; then
+        llb_fail "[FAIL] could not fetch the tags of ${llbLtsUrl}; ${llbSha:0:12} is installed but not tagged, and the next run tags it"
+        return 1
+    fi
+    day="$(date '+%Y%m%d')" || return 1
+    tags="$(git -C "${llbSrcGit}" tag --list "installed/${day}-*")" || return 1
+    while IFS= read -r line; do
+        suffix="${line##*-}"
+        if [[ "${suffix}" =~ ^[0-9]+$ ]] && ((10#${suffix} > n)); then
+            n=$((10#${suffix}))
+        fi
+    done <<<"${tags}"
+    llbTag="installed/${day}-$((n + 1))"
+    message="Lightning ${llbSha} built and installed (fedora-desktop Plan 00276)
+
+Upstream main included: ${llbUpstreamSha}
+Flatpak repository commit: ${llbRepoCommit} (app/${llbAppId}/$(uname -m)/${llbBranch})
+Host: $(uname -n)"
+    if ! git -C "${llbSrcGit}" tag -s -m "${message}" "${llbTag}" "${llbSha}"; then
+        llb_fail "[FAIL] could not make the signed tag ${llbTag} (git signs with this user's user.signingkey and gpg.format);" \
+            "       ${llbSha:0:12} is installed but not tagged, and the next run tags it"
+        return 1
+    fi
+    if ! git -C "${llbSrcGit}" push --quiet origin "refs/tags/${llbTag}"; then
+        llb_fail "[FAIL] could not push ${llbTag} to ${llbLtsUrl}; ${llbSha:0:12} is installed but not tagged, and the next run tags it"
+        return 1
+    fi
+    llb_say "    tagged ${llbSha:0:12} ${llbTag} in ${llbLtsSlug}"
+}
+
+llb_tag_if_untagged() {
+    local tags
+    tags="$(git -C "${llbSrcGit}" tag --points-at "${llbSha}" --list 'installed/*')" || return 1
+    if [[ -n "${tags}" ]]; then
+        llbTag="${tags%%$'\n'*}"
+        llb_say "    ${llbSha:0:12} is already tagged ${llbTag}"
+    else
+        llb_tag_installed || return 1
+    fi
+}
+
+# flatpak's own prune keeps the head of lts-local and its llbKeepBuilds-1 parents: one commit
+# per install, so the last llbKeepBuilds installs. The ledger is cut to those still there.
+llb_keep_builds() {
+    local date sha commit tag kept=() tmp
+    if ! llb_ledger_has "${llbRepoCommit}"; then
+        llb_ledger_add "${llbSha}" "${llbRepoCommit}" "${llbTag}" || return 1
+    fi
+    flatpak build-update-repo --prune --prune-depth="$((llbKeepBuilds - 1))" "${llbRepoDir}" || return 1
+    while IFS=$'\t' read -r date sha commit tag; do
+        if llb_repo_has "${commit}"; then
+            kept+=("${date}"$'\t'"${sha}"$'\t'"${commit}"$'\t'"${tag}")
+        fi
+    done <"${llbLedger}"
+    if [[ "${#kept[@]}" -gt "${llbKeepBuilds}" ]]; then
+        llb_fail "[FAIL] ${#kept[@]} installed builds are still in ${llbRepoDir} after pruning it to ${llbKeepBuilds}"
+        return 1
+    fi
+    tmp="$(mktemp "${llbLedger}.XXXXXX")" || return 1
+    if [[ "${#kept[@]}" -gt 0 ]]; then
+        printf '%s\n' "${kept[@]}" >"${tmp}" || return 1
+    fi
+    mv "${tmp}" "${llbLedger}" || return 1
+    llb_say "    the kept builds, oldest first (rollback.bash installs one):"
+    llb_list_kept
+}
+
+# The kept builds, oldest first, the installed one marked. Read-only.
+llb_list_kept() {
+    local date sha commit tag installed="" mark
+    if [[ ! -s "${llbLedger}" ]]; then
+        llb_say "    no kept builds yet: a deploy.bash run that installs a build keeps it"
+        return 0
+    fi
+    if llb_has_line "$(llb_user_app_refs)" "${llbAppId}/$(uname -m)/${llbBranch}"; then
+        installed="$(flatpak info --user --show-commit "${llbAppId}//${llbBranch}")" || return 1
+    fi
+    while IFS=$'\t' read -r date sha commit tag; do
+        if ! llb_repo_has "${commit}"; then
+            continue
+        fi
+        mark=""
+        if [[ "${commit}" == "${installed}" ]]; then
+            mark="  <- installed now"
+        fi
+        llb_say "    ${date}  lightning ${sha:0:12}  ${tag}  repository commit ${commit:0:12}${mark}"
+    done <"${llbLedger}"
+}
+
+# llb_find_kept <tag | repository commit prefix>: sets llbSha, llbRepoCommit and llbTag from
+# the one kept build it names.
+llb_find_kept() {
+    local date sha commit tag found=0
+    if [[ -e "${llbLedger}" ]]; then
+        while IFS=$'\t' read -r date sha commit tag; do
+            if ! llb_repo_has "${commit}"; then
+                continue
+            fi
+            if [[ "$1" == "${tag}" ]] || { [[ "${#1}" -ge 7 ]] && [[ "${commit}" == "$1"* ]]; }; then
+                found=$((found + 1))
+                llbSha="${sha}"
+                llbRepoCommit="${commit}"
+                llbTag="${tag}"
+            fi
+        done <"${llbLedger}"
+    fi
+    if [[ "${found}" -ne 1 ]]; then
+        llb_fail "[FAIL] '$1' names ${found} of the kept builds, not one; give a tag or a repository commit from this list:"
+        llb_list_kept >&2
+        return 1
+    fi
+    llb_say "    ${llbTag}: lightning ${llbSha}, repository commit ${llbRepoCommit}"
+}
+
+llb_require_closed() {
+    local running
+    running="$(flatpak ps --columns=application)" || return 1
+    if llb_has_line "${running}" "${llbAppId}"; then
+        llb_fail "[FAIL] Lightning is running: quit Lightning (every team's window) and run this again"
+        return 1
+    fi
+}
+
+llb_rollback_install() {
+    flatpak update --user --noninteractive --commit="${llbRepoCommit}" "${llbAppId}//${llbBranch}"
+}
+
+llb_rollback_verify() {
+    local wanted="${llbRepoCommit}"
+    llb_verify || return 1
+    if [[ "${llbRepoCommit}" != "${wanted}" ]]; then
+        llb_fail "[FAIL] the installed ${llbBranch} is repository commit ${llbRepoCommit}, not ${wanted}"
+        return 1
+    fi
+}
+
+# llb_rollback_legs <tag | repository commit>: installs a kept build over the installed one,
+# after a data copy, with Lightning closed. Called by rollback.bash and test_build_cycle.py.
+llb_rollback_legs() {
+    plan_deploy_leg "find $1 among the kept builds" llb_find_kept "$1"
+    plan_deploy_leg "Lightning is closed" llb_require_closed
+    plan_deploy_leg "copy the app data aside" llb_backup_data
+    plan_deploy_leg "install ${llbTag} (user)" llb_rollback_install
+    plan_deploy_leg "verify the installed commit" llb_rollback_verify
+    llb_say "" "==> LIGHTNING ROLLED BACK to ${llbTag} (lightning ${llbSha:0:12}) as ${llbBranch}" \
+        "    data copy taken before it: ${llbBackupDir:-none, there was no data yet}" \
+        "    a deploy.bash run installs the tip of lts again if it is a newer commit: keep the plan out of" \
+        "    meta-deploy.list until lts is fixed"
 }
 
 # Both builds read and write the same ~/.var/app/<app id>. A newer build may migrate the stores
@@ -509,7 +843,8 @@ llb_verify() {
         llb_fail "[FAIL] the manifest of the installed ${llbBranch} build does not name ${llbSha}"
         return 1
     fi
-    llb_say "    the installed ${llbAppId}//${llbBranch} was built from ${llbSha}"
+    llb_read_repo_commit || return 1
+    llb_say "    the installed ${llbAppId}//${llbBranch} was built from ${llbSha} (repository commit ${llbRepoCommit})"
     flatpak info --user "${llbAppId}//${llbBranch}"
 }
 
