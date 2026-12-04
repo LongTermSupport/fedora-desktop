@@ -105,28 +105,33 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   → `teams/seatadd`, `teamchat/member/guest` → `teams/seatchoice` and `transcript`, and
   `teams/declwrite` → `hostvars`.
 - [ ] 🔄 **Task 1.2**: Cut each edge of the ratchet (and INVENTORY.md's "Cross-boundary
-  edges" that are not imports), one commit per edge with its tests, each removing its rows. The clock moves to kit. `systemd` and `sudo` are split.
-  ccy-teams gets the provisioner hook in place of `main.RootDir`. `matrixclients`,
-  `compactfloor` and `hostcheckout` take their values from config. Checkout-reading tests
-  move to `testdata/`. Done when the ratchet is empty. Cut: the clock is `internal/clock` (kit),
-  so `stdinread`, `leakcheck` and `ui` no longer import teamchat (three rows gone).
+  edges" that are not imports), one commit per edge with its tests, each removing its rows. The
+  clock moves to kit. `systemd` and `sudo` are split. `matrixclients`, `compactfloor` and
+  `hostcheckout` take their values from config. Checkout-reading tests move to `testdata/`.
+  There is no provisioner hook: `main.RootDir`'s v1 use (the v1 seat install through
+  `declare.py` and `play-agent-bus.yml`) goes with v1 (Task 1.5). Its other users, `cc-project-dir`
+  (`internal/ccproject`) and `teams/ops`'s check that a play lies under the checkout, take the
+  checkout path from ccy's own config, like `hostcheckout` (INVENTORY.md's cross-boundary
+  table). The ccy-teams → v1 rows of the ratchet (37) are not cut here; they go when v1 is
+  deleted. Done when the ratchet is empty, which is after Plan 00282 has removed v1. Cut: the clock is `internal/clock` (kit), so `stdinread`,
+  `leakcheck` and `ui` no longer import teamchat (three rows gone).
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.
 - [ ] ⬜ **Task 1.4**: Sort the project rules (`qa/rules/rules_test.go` asserts the count) by
   scope (INVENTORY.md's qa table): generic, teamchat, ccy or this repository. Where the generic
-  rules and gates go is Q3, open. Its recommendation (upstream them into go-qa-ci) collides
-  with the owner's Q1 ruling that go-qa-ci is a QA and CI library only, "NOT somewhere to put
-  random helpers": a rule or gate is QA, its plumbing may not be. The owner decides; the sort
-  here needs no answer.
-- [ ] ⬜ **Task 1.5**: Keep the v1 bus out of ccy's tree (Q4). The v1 packages (`agentbus`,
-  `bus`, `declare`, `marker`, `pingbus`, `cmd/pingbus-status-line`) are the group `stays-v1`
-  in INVENTORY.md and stay in fedora-desktop. ccy-teams' edges to them (`teams` →
-  `agentbus`, `declare`, `pingbus`; `teams/membership` → `pingbus/pyjson`; `lightning` →
-  `bus/seat`, `bus/pycompat`) are cut: the seat install goes
-  through the provisioner hook (Task 1.2), and the v1 reads are removed from the packages that
-  move, or the code that needs them stays here. The boundary rule (Task 1.1) fails any import
-  from a moving package into `stays-v1`. Removing v1 itself is not part of this task.
+  rules and gates go is Q3, settled by agents: each new repository gets a copy of the gates
+  first, and the generic ones go upstream into go-qa-ci after (Q1's ruling, go-qa-ci a QA and
+  CI library and "NOT somewhere to put random helpers", holds for the plumbing).
+- [ ] ⬜ **Task 1.5**: No v1 in ccy's tree, and no v1 anywhere: the owner on Q44 (4 Dec,
+  11:37Z): "I ahve already said v1 shoudl be fully removed, V1 should be FULLY REMOVED".
+  The v1 packages (`agentbus`, `bus`, `declare`, `marker`, `pingbus`,
+  `cmd/pingbus-status-line`, the group `stays-v1` in INVENTORY.md) are deleted under Plan 00282
+  (v1 agent bus removal), and ccy-teams' edges to them (`teams` and its subpackages →
+  `agentbus`, `declare`, `bus/seat`; `teams/membership` → `pingbus/pyjson`; `lightning` →
+  `bus/seat`, `bus/pycompat`; 37 ratchet rows) go with them. No provisioner hook and no v1-only
+  path is kept. This task depends on Plan 00282, not on an owner question. Until then the
+  boundary rule (Task 1.1) fails any new import from a moving package into `stays-v1`.
   - Acceptance for Phase 1: `go build ./...`, `./scripts/qa-changed.bash` on each commit,
     full `qa-all.bash` green on F44, the boundary rule blocking with an empty ratchet, and
     every command in `scripts/go-binary-suites.tsv` passing its suite unchanged.
@@ -169,11 +174,10 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   tagged stages. The repository requires kit.
 - [ ] ⬜ **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
   signed ([CI.md](CI.md)).
-- [ ] ⬜ **Task 3.3**: fedora-desktop consumes it (Q5). `play-teamchat.yml` and the member kit
-  build the commands from the pinned module through `tasks/build-go-command.yml`, as that task
-  builds an external pinned module today (from the module proxy, `-mod=readonly`, checked by
-  `go.sum`; `src-go/go.mod` has no `tool` directive). `teamchat/installplay`'s tests stay here and test the play against the
-  pinned module.
+- [ ] ⬜ **Task 3.3**: fedora-desktop consumes it (Q5, settled as D5 below): `play-teamchat.yml`
+  and the member kit install the signed release binaries, with the version and sha256 pinned in
+  a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play
+  against the pinned release.
   - Acceptance: the play's tests pass, `teamchat-cross-build` passes for both architectures,
     and a `meta-deploy.list` entry is queued (not this weekend). After deploy, the running
     team's seats answer `teamchat` verbs at the new version.
@@ -186,12 +190,12 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   (`ccyversionbase`, `lxcattach`, `nokill`). The repository requires kit and teamchat.
   Before the initial commit, `extract.bash` fails if the tree holds a v1 package, a v1 parity
   test (`bus/pycompat`, `pingbus/pyjson`) or a v1 name.
-- [ ] ⬜ **Task 4.2**: Release payload (Q6): the binaries for both architectures plus a
+- [ ] ⬜ **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
+  sha256): the binaries for both architectures plus a
   `ccy-<version>.tar.gz` of the image sources, bash launcher and plugins, signed and
   checksummed. `CCY_VERSION` becomes the release tag, and the version-bump rule moves with it.
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
-  (the version and the checksum both pinned) in place of the checkout copy. ccy-teams'
-  provisioner hook is set to this repository's agent-bus play.
+  (the version and the checksum both pinned) in place of the checkout copy.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
     the network policy pass the same checks as before the move, on both lines (F44 and
     F44-arm). The old checkout path is removed only after that, by Task 2.6's plain deletion
@@ -214,13 +218,12 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - [ ] ⬜ **Task 6.1**: A throwaway seat, then the five declared seats, then the running one,
   each with its rollback (section 3). Each step is queued in `meta-deploy.list`.
 
-### Phase 7: v1 retirement in fedora-desktop (gated, NOT approved)
+### Phase 7: v1 removal (Plan 00282)
 
-- [ ] ⬜ **Task 7.1**: Prove nothing still uses the v1 bus here: no play, seat, command,
-  test or doc reaches the `stays-v1` packages, `helpers/pingbus/` or the v1 plays. The proof is
-  a plan-folder triage script, not a reading. Then tell the coordinator, and stop.
-- [ ] ⬜ **Task 7.2**: Remove v1 from fedora-desktop, only if the owner approves it after
-  Task 7.1's report. The owner has not approved it.
+- [ ] ⬜ **Task 7.1**: v1 is removed from fedora-desktop by Plan 00282 (v1 agent bus removal),
+  on the owner's ruling (Task 1.5: "V1 should be FULLY REMOVED"). This plan only tracks it: when
+  00282 lands, the `stays-v1` group and its 37 ratchet rows are gone, and the boundary rule
+  drops the group.
 
 ### Phase 8: close
 
@@ -231,9 +234,10 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 
 - Builds on GitHub issue #441 (its design is DESIGN-contained-mode.md) and #431.
 - Overlaps Plan 00262: this plan owns the split (00262's Phases 2 to 4), with no history (Q2)
-  and no wait for v1 removal (Q4). 00262 keeps its Phase 1, interim CI wins not covered here.
-- Meets Plan 00266 C.2 (`lxc@<name>.service`) in Task 5.4. Plan 00209's v1 retirement is not
-  a dependency: the v1 bus stays in fedora-desktop (Q4), and Phase 7 is gated.
+  (Q2). 00262 keeps its Phase 1, interim CI wins not covered here.
+- Meets Plan 00266 C.2 (`lxc@<name>.service`) in Task 5.4.
+- Task 1.5 and Phase 7 depend on Plan 00282 (v1 agent bus removal): v1 is deleted there, and
+  ccy-teams' v1 edges go with it.
 - In-flight teamchat plans (00266, 00267, 00269) keep landing in `src-go/internal/teamchat/`
   until Task 3.1's freeze. The freeze waits until they are quiet or finished.
 
