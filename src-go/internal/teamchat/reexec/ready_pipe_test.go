@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/stdinread"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 )
 
 // lockedBuffer is a stderr the helper and the test both touch, which says on noticed when it

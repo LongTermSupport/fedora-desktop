@@ -41,6 +41,7 @@ func TestBounceSelection(t *testing.T) {
 		"an agent post in questions":             {coordID, PurposeQuestions, event(workerID, 0, textContent([]string{coordID}, "")), ReasonSender, true},
 		"a receipt in main is never receipted":   {workerID, PurposeMain, event(coordID, 0, sprintf(receiptIn, workerID)), "", false},
 		"a bad receipt in reports":               {coordID, PurposeReports, event(workerID, 0, `{"msgtype":"m.notice","body":"x","teamchat.receipt":{"v":2}}`), "", false},
+		"a bad receipt in meta":                  {coordID, PurposeMeta, event(workerID, 0, `{"msgtype":"m.notice","body":"x","teamchat.receipt":{"v":2}}`), "", false},
 		"the admin's malformed notice":           {workerID, PurposeMain, event(adminID, 0, `{"msgtype":"m.notice","body":"x","teamchat.notice":{"v":2,"to":["`+workerID+`"]}}`), "", false},
 		"an own event":                           {coordID, PurposeMain, event(coordID, 0, pingContent("poke", []string{coordID}, "", "")), "", false},
 	} {

@@ -67,6 +67,8 @@ if ! build_out="$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false -
     echo "FAIL: ccy-teams did not build: $build_out" >&2
     exit 1
 fi
+# The approval cases below are Plan 00266's, held at pin level max; the level cases set their own.
+export CCY_PIN_LEVEL=max
 
 # run_case <terminal|none> <answer> <settings> <call> — run <call> in a fresh shell with the
 # libraries sourced, the engine and podman-compose stubbed, and <settings> (assignments) in
@@ -256,6 +258,20 @@ check "  and printing the verb that approves it" "yes" "$(has "$out" "ccy-teams 
 approve_compose
 out="$(run_case none "" "COMPOSE_MODE=start SESSION_RESTORE=true" '_do_compose_start project-a_default project-a')"
 check "approved again, the same restore starts it" "0|1|started" "$(field ret "$out")|$(ups)|$(field outcome "$out")"
+
+echo ""
+echo "=== pin levels (issue #524): relaxed starts a changed file, balanced approves with no terminal ==="
+fresh 0 compose.yml
+printf 'services: {}\n' >"$PROJECT/compose.yml"
+out="$(run_case none "" "export CCY_PIN_LEVEL=relaxed; COMPOSE_MODE=start SESSION_RESTORE=true" '_do_compose_start project-a_default project-a')"
+check "relaxed: a restore with the file changed starts it cleanly" "0|1|started" "$(field ret "$out")|$(ups)|$(field outcome "$out")"
+check "  warning of the change at its level" "yes" "$(has "$out" "pin level relaxed")"
+printf 'services:\n  web:\n    image: example\n    ports: ["8080:80"]\n' >"$PROJECT/compose.yml"
+said="$(CCY_STATE_DIR="$WORK/state" CCY_LIB="$LIB_DIR" CCY_PIN_LEVEL=balanced "$BIN/ccy-teams" approve compose "$PROJECT" </dev/null 2>&1)" && rc=0 || rc=$?
+check "balanced: ccy-teams approve with no terminal approves" "0|yes" "$rc|$(has "$said" "Approved")"
+rm -f "$UP_LOG"
+out="$(run_case none "" "COMPOSE_MODE=start SESSION_RESTORE=true" '_do_compose_start project-a_default project-a')"
+check "  and a restore at max then starts it" "0|1|started" "$(field ret "$out")|$(ups)|$(field outcome "$out")"
 
 echo ""
 echo "=== --compose skip: a restore whose stack was declined ==="

@@ -181,7 +181,7 @@ Usage:
   ccy-teams restore <team> [<n>] [--yes]
                                    restore backup <n> after a yes/no (--yes: none);
                                    without <n>, choose one from the list
-  ccy-teams shutdown <team> [--yes] [--no-compact]
+  ccy-teams shutdown <team> [--yes] [--no-compact] [--retire]
                                    end every session of the team on this host, v1 or v2
                                    (teamchat), its LXC seats' sessions in their running
                                    containers too: it lists them, and the members it
@@ -195,7 +195,9 @@ Usage:
                                    only); a compaction not done within 600 s fails it and
                                    leaves it running. It is stopped only if it has not
                                    ended within 60 s of /exit; then each of its seats must
-                                   be free. One line per member: exited cleanly, stopped,
+                                   be free. Each session's record is kept, so ccy-sessions
+                                   restore resumes it; --retire removes it, as End does.
+                                   One line per member: exited cleanly, stopped,
                                    failed or not shut down; a seat with no session is
                                    named, nothing to shut down; exit 1 unless all ended. The
                                    homeserver keeps running. Nothing goes on the bus
@@ -242,18 +244,21 @@ Usage:
                                    15-minute window; a compaction that failed or could not
                                    be judged is exit 1. Nothing is ended; shutdown does that
   ccy-teams approve mounts|compose|last-launch [<checkout>]
-                                   approve, as a person at a terminal, the content of a
-                                   checkout's .claude/ccy/mounts (the host paths its sessions
-                                   bind), of its compose files (which a restore starts with
-                                   up -d) or of its .claude/ccy/.last-launch.conf (the token,
-                                   SSH keys and network a launch nobody attends takes): it
-                                   shows what it approves and asks [y/N]; a yes records the
-                                   content's SHA-256 under ~/.local/state/ccy, outside every
-                                   checkout. A launch binds only approved mounts, and a launch
-                                   nobody attends starts only approved compose files and takes
-                                   only saved choices ccy wrote or a person approved, since a
-                                   container session can write all three. No terminal is
-                                   exit 1. <checkout> defaults to this directory
+                                   approve the content of a checkout's .claude/ccy/mounts (the
+                                   host paths its sessions bind), of its compose files (which
+                                   a restore starts with up -d) or of its
+                                   .claude/ccy/.last-launch.conf (the token, SSH keys and
+                                   network a launch nobody attends takes): it shows what it
+                                   approves and records the content's SHA-256 and reach under
+                                   ~/.local/state/ccy, outside every checkout. How strictly a
+                                   start holds these files is CCY_PIN_LEVEL: relaxed (the
+                                   default) applies a change and tells the team's
+                                   coordinator; balanced refuses only a change that reaches
+                                   past the approved content; max refuses any content not
+                                   approved. At relaxed and balanced running approve is the
+                                   approval, so a coordinator seat can run it; at max it asks
+                                   [y/N] at a terminal, and no terminal is exit 1. <checkout>
+                                   defaults to this directory
   ccy-teams for-checkout        print the team(s) that work on this checkout's GitHub
                                    OWNER/REPO (an organisation team by its owner, unless
                                    it excludes the repository), one per line on stdout, the
@@ -493,13 +498,19 @@ Usage:
   ccy-teams internal project-mounts
                                    print the run arguments (-v and <src>:<dst>:<opt>, one per
                                    line) of this checkout's .claude/ccy/mounts: every line
-                                   valid, every source there, and its content the approved
-                                   content (approve mounts), else exit 1 naming the file and
-                                   the verb. CCY_NO_PROJECT_MOUNTS=1 ignores the file
+                                   valid, every source there, and its content admitted at
+                                   CCY_PIN_LEVEL (approve mounts), else exit 1 naming the
+                                   file and the verb. CCY_NO_PROJECT_MOUNTS=1 ignores the file
   ccy-teams internal checkout-pin compose true|false
-                                   before a compose up: true (nobody attends) refuses compose
-                                   files whose content is not the recorded one, naming the
-                                   verb; false (a person started them) records it
+                                   before a compose up: the compose files' content admitted at
+                                   CCY_PIN_LEVEL; a refusal with true (nobody attends) is
+                                   exit 1 naming the verb; with false (a person started them)
+                                   it is shown and asked [y/N], and a yes records it
+  ccy-teams internal checkout-pin tell <checkout> <text>
+                                   send <text> to the coordinator of each team holding a seat
+                                   in <checkout>, as that seat over teamchat, and say on
+                                   stderr what was told; exit 0 whether or not anyone could be
+                                   told. The launcher's front sends its notes through it
   ccy-teams internal checkout-pin compose-files <command> <private-dir>
                                    before each try of up -d: the compose files and .env checked
                                    against the record again, unasked; passed, private copies of

@@ -133,7 +133,13 @@ func (s *Sudo) Forget(ctx context.Context) error {
 // non-zero exit the Result still carries the streams and the error is the *execx.ExitError;
 // sudo wanting a password is additionally ErrNeedsPassword.
 func (s *Sudo) Capture(ctx context.Context, argv ...string) (execx.Result, error) {
-	res, err := s.Runner.Run(ctx, execx.Cmd{Name: cmd, Args: append([]string{"-n"}, argv...)})
+	return s.CaptureIn(ctx, nil, argv...)
+}
+
+// CaptureIn is Capture with the command's stdin, for a command that must not inherit one
+// (lxc-attach takes ownership of every stdio it is handed).
+func (s *Sudo) CaptureIn(ctx context.Context, stdin io.Reader, argv ...string) (execx.Result, error) {
+	res, err := s.Runner.Run(ctx, execx.Cmd{Name: cmd, Args: append([]string{"-n"}, argv...), Stdin: stdin})
 	if err != nil && strings.HasPrefix(string(res.Stderr), "sudo: a password is required") {
 		return res, fmt.Errorf("%w: %w", ErrNeedsPassword, err)
 	}

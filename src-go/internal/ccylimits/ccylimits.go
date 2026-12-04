@@ -4,12 +4,15 @@
 // docs/ccy.md, "Container limits".
 //
 //   - L1. The pids limit: CCY_PIDS_LIMIT, a whole number from 256 to 32768, else 16384.
-//   - L2. The memory limit: CCY_MEMORY_MAX (bytes, or a number with k, m or g), from 2 GiB to
-//     the machine's RAM; else the slice's MemoryMax, so a lone container may fill the slice and
-//     the one host_vars setting the play writes it from (SliceSetting) sets both, for every
-//     launch path, the restore unit's included. A slice unit with no MemoryMax=<n>M is refused
-//     naming the play, and one under the floor or over the RAM naming the setting: no value
-//     is picked. It cannot be turned off. --memory-reservation is 2 GiB below, or half the cap
+//   - L2. The memory limit: CCY_MEMORY_MAX (bytes, or a number with k, m or g); else the
+//     slice's MemoryMax, so a lone container may fill the slice and the one host_vars setting
+//     the play writes it from (SliceSetting) sets both, for every launch path, the restore
+//     unit's included. A slice unit with no MemoryMax=<n>M is refused naming the play (the
+//     slice would cap nothing). A cap under the 2 GiB floor is raised to it and one over the
+//     machine's RAM used as it is, each with a warning naming its setting (Limits.Warning):
+//     the slice still caps every container together, so neither is unsafe to launch, and a
+//     ballooning VM's RAM moves under a fixed cap (issue #524); a MemTotal that cannot be read
+//     skips only the check against the RAM, with its warning. It cannot be turned off. --memory-reservation is 2 GiB below, or half the cap
 //     where that is less: on cgroup v2 crun writes it to memory.low, a reclaim protection and
 //     not a throttle, which inside agents.slice (no MemoryLow of its own) protects nothing; the
 //     throttle is the slice's MemoryHigh.
@@ -25,6 +28,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // The bounds, held to the library's by TestTheLibrarysValues.
@@ -65,6 +69,8 @@ var (
 type Limits struct {
 	Pids      string
 	MemoryMiB int
+	// Warning is a limit used though it is out of its bounds, for stderr; "" for none.
+	Warning string
 }
 
 // Refused is a limit the library refuses, with its reason.
@@ -97,24 +103,36 @@ func Pids(value string) (string, bool) {
 }
 
 // MemoryMiB is L2: the cap in MiB for the override (empty for none) on a machine whose
-// /proc/meminfo is meminfo and whose agents.slice unit is slice.
-func MemoryMiB(override string, meminfo, slice []byte) (int, error) {
+// /proc/meminfo is meminfo and whose agents.slice unit is slice, and a warning for stderr ("" for
+// none). A cap over the RAM is used as it is (it caps nothing until the RAM grows, as a
+// ballooning VM's does), and one under the floor is raised to it; each is warned of, never
+// refused, since the slice still caps every container together (issue #524).
+func MemoryMiB(override string, meminfo, slice []byte) (int, string, error) {
 	total, ok := memTotalKiB(meminfo)
-	if !ok {
-		return 0, &Refused{Why: "could not read MemTotal from /proc/meminfo, so no memory cap can be set for a ccy container"}
+	mib, warning, err := memoryMiB(override, total, slice)
+	if ok || err != nil {
+		return mib, warning, err
 	}
+	return mib, strings.TrimSpace(noMemTotal + " " + warning), nil
+}
+
+// noMemTotal is the warning for a machine whose RAM is not known: the cap is still set (issue
+// #524), only its check against the RAM is skipped.
+const noMemTotal = "could not read MemTotal from /proc/meminfo, so a container's memory cap is not checked against this machine's RAM; the agents slice still caps every container together."
+
+// memoryMiB is MemoryMiB for a machine of totalKiB of RAM, 0 for not known.
+func memoryMiB(override string, total int, slice []byte) (int, string, error) {
 	if override == "" {
 		return sliceMaxMiB(slice, total)
 	}
-	refused := &Refused{Why: fmt.Sprintf("%s=%s is not a memory cap: bytes, or a number with k, m or g, from %dm to this machine's %d MiB of RAM; it cannot be turned off (docs/ccy.md, \"Container limits\")",
-		MemoryEnv, override, FloorMiB, total/kibPerMiB)}
 	m := memoryForm.FindStringSubmatch(override)
 	if m == nil {
-		return 0, refused
+		return 0, "", &Refused{Why: fmt.Sprintf("%s=%s is not a memory cap: bytes, or a number with k, m or g, from %dm to %s; it cannot be turned off (docs/ccy.md, \"Container limits\")",
+			MemoryEnv, override, FloorMiB, ramText(total))}
 	}
 	n, err := strconv.Atoi(m[1])
 	if err != nil {
-		return 0, refused
+		return 0, "", &Refused{Why: fmt.Sprintf("%s=%s is not a number: %v", MemoryEnv, override, err)}
 	}
 	var kib int
 	switch m[2] {
@@ -127,34 +145,57 @@ func MemoryMiB(override string, meminfo, slice []byte) (int, error) {
 	default:
 		kib = n * kibPerGiB
 	}
-	if kib < FloorMiB*kibPerMiB || kib > total {
-		return 0, refused
+	mib, warning := bounded(kib/kibPerMiB, total, MemoryEnv+"="+override, "Set "+MemoryEnv+" within them, or unset it")
+	return mib, warning, nil
+}
+
+// bounded is mib held to the floor, and the warning when it is under the floor or over the
+// machine's totalKiB of RAM (0 for not known: then only the floor is checked); what names the
+// value and fix how to set it within the bounds.
+func bounded(mib, totalKiB int, what, fix string) (int, string) {
+	if mib >= FloorMiB && (totalKiB == 0 || mib*kibPerMiB <= totalKiB) {
+		return mib, ""
 	}
-	return kib / kibPerMiB, nil
+	warning := fmt.Sprintf("%s is %d MiB, outside a container's memory cap's bounds: from the %d MiB floor to %s. ",
+		what, mib, FloorMiB, ramText(totalKiB))
+	if mib < FloorMiB {
+		warning += fmt.Sprintf("Each container is capped at the %d MiB floor instead", FloorMiB)
+		mib = FloorMiB
+	} else {
+		warning += "It is used as it is: a cap over the RAM caps nothing until the RAM grows (a VM's RAM can move)"
+	}
+	return mib, warning + ". " + fix + " (docs/ccy.md, \"Container limits\")"
 }
 
 // sliceMaxMiB is the slice unit's MemoryMax in MiB, the last line in the play's form (systemd
-// reads the last), held between the floor and the machine's totalKiB of RAM.
-func sliceMaxMiB(slice []byte, totalKiB int) (int, error) {
+// reads the last), held to the floor, and a warning where it is under the floor or over the
+// machine's totalKiB of RAM.
+func sliceMaxMiB(slice []byte, totalKiB int) (int, string, error) {
 	mib := 0
 	s := bufio.NewScanner(bytes.NewReader(slice))
 	for s.Scan() {
 		if m := sliceMaxForm.FindStringSubmatch(s.Text()); m != nil {
 			n, err := strconv.Atoi(m[1])
 			if err != nil {
-				return 0, &Refused{Why: fmt.Sprintf("%s's MemoryMax=%sM is not a number: %v", Slice, m[1], err)}
+				return 0, "", &Refused{Why: fmt.Sprintf("%s's MemoryMax=%sM is not a number: %v", Slice, m[1], err)}
 			}
 			mib = n
 		}
 	}
 	if mib == 0 {
-		return 0, &Refused{Why: fmt.Sprintf("%s has no MemoryMax=<MiB>M line, which a container's default memory cap is read from. Deploy it with %s, then launch again (or set %s on this host)", Slice, Play, MemoryEnv)}
+		return 0, "", &Refused{Why: fmt.Sprintf("%s has no MemoryMax=<MiB>M line, so it caps nothing and a container's default memory cap has no value. Deploy it with %s, then launch again (or set %s on this host)", Slice, Play, MemoryEnv)}
 	}
-	if mib < FloorMiB || mib*kibPerMiB > totalKiB {
-		return 0, &Refused{Why: fmt.Sprintf("%s's MemoryMax is %d MiB, a container's default memory cap, which must be from the %d MiB floor to this machine's %d MiB of RAM. Set %s in this host's host_vars to the MiB all ccy containers together may use and run %s (docs/ccy.md, \"Container limits\")",
-			Slice, mib, FloorMiB, totalKiB/kibPerMiB, SliceSetting, Play)}
+	mib, warning := bounded(mib, totalKiB, Slice+"'s MemoryMax",
+		"Set "+SliceSetting+" in this host's host_vars to the MiB all ccy containers together may use and run "+Play)
+	return mib, warning, nil
+}
+
+// ramText names the machine's RAM in a message: its size, or that it is not known.
+func ramText(totalKiB int) string {
+	if totalKiB == 0 {
+		return "this machine's RAM (not known)"
 	}
-	return mib, nil
+	return fmt.Sprintf("this machine's %d MiB of RAM", totalKiB/kibPerMiB)
 }
 
 // memTotalKiB is MemTotal from /proc/meminfo, in KiB.
@@ -191,11 +232,11 @@ func Settle(getenv func(string) string, meminfo []byte) (Limits, error) {
 	if err != nil {
 		return Limits{}, &Refused{Why: fmt.Sprintf("%s is not installed (%s is missing): every ccy container runs in it, so that all of them together cannot take the host's memory. Deploy it with %s, then launch again", Slice, unit, Play)}
 	}
-	memory, err := MemoryMiB(getenv(MemoryEnv), meminfo, slice)
+	memory, warning, err := MemoryMiB(getenv(MemoryEnv), meminfo, slice)
 	if err != nil {
 		return Limits{}, err
 	}
-	return Limits{Pids: pids, MemoryMiB: memory}, nil
+	return Limits{Pids: pids, MemoryMiB: memory, Warning: warning}, nil
 }
 
 // readRegular is the content of path, which must be a regular file.

@@ -1,6 +1,7 @@
 # Plan 00282: v1 agent bus removal
 
-**Status**: In Progress (Task 0.1 and Port 1 built; owner decisions D1-D3 open, D4 decided 3 Dec)
+**Status**: In Progress (Task 0.1 and Port 1 built; Task 1.1 built, its host run queued; Task 1.4's image half built; owner
+decisions D1-D3 open, D4 decided 3 Dec; 4 Dec: v1 is to be fully removed, Phase 1 proceeds)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -59,7 +60,7 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
 - Last dated v1 use: 2026-11-24 (the v1 play left the deploy queue; the v1 history export ran).
   The first `teamchat` command in the reviewed transcripts is 2026-11-25 (review section 1).
 - Four findings change the removal itself (sweep top section): the main playbook imports only the
-  v1 play (`playbooks/playbook-main.yml:48`); v2's Element and Lightning CA tasks are imported
+  v1 play (`playbooks/playbook-main.yml:48` at `dfa402d2d`; since Task 1.1 the v2 play, line 51); v2's Element and Lightning CA tasks are imported
   only by the v1-named `play-agent-bus-element.yml:215,229`; no removal play exists
   (`agent-bus-install remove` is per team); the ccy image ships the v1 kit and
   `ccy-start-claude` requires it when the v1 mount is passed (`ccystart.go:179-199`).
@@ -90,7 +91,8 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
     that reports v1 live stops Phase 1's host run until the owner says otherwise.
   - Laptop (3 Dec): v1 installed and running, 4 v1 teams (services, backup and health timers
     active) and one v2 team; no v1 commands in shell history. Acceptance NOT met there. The run
-    failed on three triage defects, fixed with `test-probe-state.bash`; the entry stays queued
+    failed on three triage defects (JOURNAL 2026-12-03 11:41 action, items 1-3; the 11:41
+    finding names two of their symptoms, and that action sweeps a fourth fix of the same class), fixed with `test-probe-state.bash`; the entry stays queued
     for a clean run.
   - Noted, not fixed: that run's `changed-plays` entry ran 16 plays where its description named
     about 4.
@@ -103,14 +105,29 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
 These are the only steps whose absence takes something away from a v2 human today, so they land
 and run before anything is deleted (review section 6, item 3).
 
-- [ ] ⬜ **Task 1.1** (not built unattended: `play-teamchat.yml` requires `teamchat_owner_group` and
-  builds from a clean `src-go` on the controller, so importing it unconditionally can fail the
-  main run on a host that declares no team; the guard to put on the import, and its host run, are
-  to be settled with a host in hand): The main playbook imports `play-teamchat.yml` where it imports
-  `play-agent-bus.yml` today (`playbook-main.yml:48`), and stops importing the v1 play. Drop
-  `RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS` from `run.bash` (`:680,1118`).
+- [ ] 🔄 **Task 1.1** (built; host run queued): The main playbook imports `play-teamchat.yml` where it
+  imported `play-agent-bus.yml` (now `playbook-main.yml:51`, its `when` at 52), and stops importing
+  the v1 play. `RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS` is dropped from `run.bash` (done by
+  `ecd13e292`, run.bash 1.41.0).
   - Acceptance: `ansible-playbook --syntax-check` of the main playbook passes; a host run of the
     main playbook applies the declared v2 teams and touches no v1 object.
+  - Owner, 4 Dec (questions room, JOURNAL 2026-12-04 decision): "I ahve already said v1 shoudl be
+    fully removed, V1 should be FULLY REMOVED"; and "we can bug fix on fedora-desktop whilst its
+    still hosting code - but new features must be post extraction" (Plan 00270 waits on v1 being
+    gone). That is the owner saying otherwise to Task 0.2's stop for the code and the removal
+    play; it does not authorise the purge, which Task 0.3 still gates.
+  - Built: the import carries `when: teamchat_teams is defined or teamchat_owner_group is defined`. A host that declares neither skips the play whole (its input checks too); one that
+    declares teams without the group is refused by the play's own input check, naming the group.
+    `scripts/test-teamchat-play-jinja.bash` (gate `teamchat-play-jinja`) reads the main playbook:
+    one guarded import of the v2 play, none of the v1 play, the `when` rendered over four
+    declarations, and the real play run under it (become off) for the skip and the refusal; red
+    on the old main playbook and on an unguarded import. Syntax check passes (with a scratch
+    vault password file: a worktree has none, issues #215 and #332). `run.bash` 1.41.0 drops the
+    input (its headless test checks the old name declares nothing); the docs follow.
+  - Queued: `playbooks/playbook-main.yml` in `meta-deploy.list`. The v1 services are not stopped
+    and nothing of v1 is deleted: the v1 play simply no longer runs from the main playbook. It is
+    still in the tree, so `changed-plays` can still run it by path on a host whose ledger records
+    it, until Task 4.3 deletes it.
 - [ ] ⬜ **Task 1.2**: Element and Lightning move to v2 names and variables (sweep Port 8 and 14,
   Part C H8-H14). A teamchat Element/Lightning play on `teamchat_*` variables imports
   `tasks/element-team-ca.yml`, `tasks/lightning-team-ca.yml` and `tasks/https-team-ca.yml`
@@ -161,6 +178,12 @@ and run before anything is deleted (review section 6, item 3).
     text. The two `files/home/.config/systemd/user/teamchat-lightning-*` files are deleted.
     `qa/teamchatseparate` is named on the routing row of the files it reads
     (`scripts/qa-routing.tsv`).
+  - The memory tripwire (Plan 00268 Task 1.8) is carried across (issue 541): the v2 list and
+    the declaration take `lightning_tripwire` (`false`, or `{trip, max}` held to v1's rules),
+    the play arms every Lightning team by default (diagnostics on, 3G trip, 4G max, the team's
+    own keys win) and refuses a max above `teamchat_lightning_memory_max`, the v2 watch has the
+    cgroup, pidfd and pause v1's has, and each path's watch acts only on its own list's teams
+    (watch W22), so v1 and v2 never watch one instance twice. Built, not run on a host.
   - Remains, not done: the new play is NOT in `meta-deploy.list`; it is queued, and the v1
     `--tags agent-bus-lightning` entry dropped, when Phase 1 allows a host run. Until v1 goes both
     memory-cap drop-ins apply (a kill at the cap raises both notifications). `ccy-teams` opens a v1
@@ -193,7 +216,7 @@ and run before anything is deleted (review section 6, item 3).
     failed. The switch is passed as JSON (`-e '{"agent_bus_removal_purge_state":true}'`) so the
     strict boolean assert holds. The v1 system user is deleted only with the purge, so its UID
     cannot be reused over the secrets in the state roots. **Task 1.1 must land first**:
-    `playbook-main.yml:48` still imports `play-agent-bus.yml`, so a main run after the removal
+    `playbook-main.yml` imported `play-agent-bus.yml` until Task 1.1 (`ecd13e292`), so a main run after the removal
     reinstalls v1. It finds every object by
     v1's family name (the firewall rules are judged from the state-root records). Not queued: a
     queued run reaches every host at once. The owner or coordinator queues it after Task 1.2 and
@@ -201,13 +224,33 @@ and run before anything is deleted (review section 6, item 3).
     acceptance) on a host that held v1.
   - Acceptance: run twice on a host that held v1, it removes every listed object and then changes
     nothing; `remove-v1-acceptance.bash` finds none of them; it refuses on a host with a v1 team.
-- [ ] ⬜ **Task 1.4**: The ccy image drops the v1 kit: `Dockerfile` (`:27-28,86-91,566-576,586-588`),
+- [ ] 🔄 **Task 1.4** (image half built; host libs wait on Phase 3): The ccy image drops the v1 kit: `Dockerfile` (`:27-28,86-91,566-576,586-588`),
   `tasks/claude-yolo-image.yml` (`:11,284-336,435-436,460`), `image-source-paths`, the git-hook
   image libs, `entrypoint.sh`'s `PINGBUS_*` guard, `internal/ccystart`'s v1 branch and its parity
   test, `claude-yolo`'s two v1 libs and v1 lines, `cc` and `cc-teams.bash` (rewritten to the v2
   path, not deleted). CCY version bump and changelog entry.
   - Acceptance: the image builds; a ccy seat and a host `cc` seat join a v2 team; a launch
     passing the old v1 variables is refused with a clear message.
+  - Built, the image half (ccy 3.124.649, container 2.84.649): the builder stage builds no
+    zipapp and no `pingbus-status-line` (and installs no Python); the play stages no v1 plugin
+    or settings and removes `/opt/claude-yolo/optional/agent-bus` from the context, and the
+    build fails if it is still there; `image-source-paths` regenerated, and the two git-hook
+    image libs lose the zipapp (`bundle.py`) branch and skip the whole v1 kit tree;
+    `ccy-start-claude` refuses a launch on the v1 membership mount, saying v1 is removed and
+    naming `ccy --teams` over the v2 successor (`TestAV1LaunchIsRefusedNamingTheWayOn`); its
+    parity oracle keeps only the no-team launches (`PINGBUS_MEMBERSHIP=off`, which the host
+    still passes), the one proof of the supervisor wrap against the bash it replaced; the
+    entrypoint's project-env guard covers `TEAMCHAT_*` only; `test-ccy-agent-bus.bash` holds
+    the image and play to carrying no v1 kit.
+  - Not done here, and why: `claude-yolo`'s two libs (`agent-bus-membership.bash`,
+    `agent-bus-seats.bash`) are the shared `--teams` plumbing over `ccy-teams internal`
+    (seat-check, launch-args, seat-take, bus-disconnected), which serves v2 teams too, so
+    they go with Phase 3's `ccy-teams` rewrite; host `cc` and `cc-teams.bash` likewise. Until
+    then the host still passes `PINGBUS_MEMBERSHIP` and a v1 `--teams` launch reaches the
+    image's refusal.
+  - Host effect (in the queued main run, which runs `play-claude-yolo.yml`): the rebuilt
+    image refuses a ccy session launched or restored onto a v1 team; running sessions are
+    untouched.
 
 ### Phase 2: Ports (not tied to the deletion)
 

@@ -106,7 +106,7 @@ command = ["go", "test", "-race", "-shuffle=on", "-count=2", "-tags", "busfailpo
 name = "project-rules-tagged"
 phase = "detectors"
 when = "full"
-says = "the project rules (qa/rules) over the busfailpoints, tuwunel, ccyteamstest and difftest builds"
+says = "the project rules (qa/rules) over the busfailpoints, tuwunel, ccyteamstest, difftest and lxchost builds"
 fix = "Fix what the project rules report in the tagged build named above the finding"
 command = ["bash", "-c", '''
 set -uo pipefail
@@ -115,6 +115,7 @@ pairs=(
   "tuwunel ./internal/teamchat/..."
   "ccyteamstest ./internal/teams/..."
   "difftest ./cmd/claude-yolo/..."
+  "lxchost ./internal/teamchat/host/lxc/seatsoak/..."
 )
 d=$(mktemp -d) || exit 1
 trap 'rm -rf "$d"' EXIT

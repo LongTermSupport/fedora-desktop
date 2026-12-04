@@ -25,8 +25,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/cli"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/homefs"
@@ -275,6 +275,14 @@ func (k *keeper) logf(format string, args ...any) {
 	}
 	if _, err := io.WriteString(k.log, line); err != nil {
 		k.logErr = err
+	}
+}
+
+// notef is one line for the person on stderr, allowed only before CMD starts (B47); a line
+// stderr cannot take is logged, since the launch it reports goes on.
+func (k *keeper) notef(format string, args ...any) {
+	if _, err := io.WriteString(k.stderr, fmt.Sprintf(format, args...)+"\n"); err != nil {
+		k.logf("write a notice to stderr: %v", err)
 	}
 }
 
