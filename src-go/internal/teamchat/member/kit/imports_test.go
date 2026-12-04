@@ -65,7 +65,7 @@ func testOnly(all map[string]bool) []string {
 	var bad []string
 	for p := range all {
 		base := p[strings.LastIndex(p, "/")+1:]
-		if strings.HasPrefix(base, "fake") || p == "testing" || p == module+"/internal/teamchat/reexec" {
+		if strings.HasPrefix(base, "fake") || p == "testing" || p == module+"/internal/reexec" {
 			bad = append(bad, p)
 		}
 	}

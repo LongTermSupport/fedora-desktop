@@ -328,7 +328,7 @@ var dynamicNames = []allowance{
 		reason: "the checkout's vault.bash, whose path is REPO_PATH in /etc/ftp-camera/config",
 	},
 	{
-		pkg:    "internal/teamchat/reexec",
+		pkg:    "internal/reexec",
 		fn:     "command",
 		reason: "the test binary itself, re-run as a second process (SPEC-n3 gap 8)",
 	},
@@ -648,6 +648,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/rclonerc", group: groupStays},
 	{unit: "internal/rclonetail", group: groupStays},
 	{unit: "internal/reclaim", group: groupStays},
+	{unit: "internal/reexec", group: groupKit},
 	{unit: "internal/registry", group: groupCcy},
 	{unit: "internal/release", group: groupStays},
 	{unit: "internal/releasever", group: groupStays},
@@ -688,7 +689,6 @@ var repoGroups = []repoUnit{
 
 // The tasks of Plan 00270 that cut the known edges below.
 const (
-	taskKitTestHelper = "Plan 00270 Task 1.2: procend's test re-runs a process through teamchat's reexec; the re-exec helper moves to kit"
 	taskTeamchatOnCcy = "Plan 00270 Task 1.2: teamchat reads ccy-teams' seat choice, seat add and transcript code; the shared part moves down"
 	taskDeclWrite     = "Plan 00270 Task 1.2: ccy-teams' declaration writer edits host_vars through the desktop's hostvars"
 	taskV1            = "Plan 00270 Task 1.5: ccy-teams' and lightning's v1 reads are cut"
@@ -700,7 +700,6 @@ const (
 var repoBoundaryEdges = []repoEdge{
 	{from: "internal/lightning", to: "internal/bus/pycompat", task: taskV1},
 	{from: "internal/lightning", to: "internal/bus/seat", task: taskV1},
-	{from: "internal/procend", to: "internal/teamchat/reexec", task: taskKitTestHelper},
 	{from: "internal/teamchat/admin", to: "internal/teams/seatadd", task: taskTeamchatOnCcy},
 	{from: "internal/teamchat/member/guest", to: "internal/teams/seatchoice", task: taskTeamchatOnCcy},
 	{from: "internal/teamchat/member/guest", to: "internal/transcript", task: taskTeamchatOnCcy},
