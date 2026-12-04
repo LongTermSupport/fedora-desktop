@@ -1,16 +1,17 @@
-package unit
+package checkoutguards
 
 import (
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/unit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/v1names"
 )
 
-// seatDoc is the LXC seat document, from src-go/internal/teamchat/host/lxc/unit.
-const seatDoc = "../../../../../../" + v1names.LXCSeatDoc
+// seatDoc is the LXC seat document, from src-go/internal/checkoutguards.
+const seatDoc = "../../../" + v1names.LXCSeatDoc
 
 // keyWord is the shell variable the documented maintenance command holds the seat key in.
 const keyWord = "$k"
@@ -26,6 +27,20 @@ const daemonCommand = ".claude/hooks-daemon/bin/hooks-daemon"
 // env -i (required below) keep the host's from reaching the guest, so both use the guest's own.
 var daemonPathVars = []string{"CLAUDE_HOOKS_SOCKET_PATH", "CLAUDE_HOOKS_PID_PATH", "CLAUDE_HOOKS_LOG_PATH"}
 
+// lxcSession is the session the document's command is held to.
+func lxcSession(t *testing.T) unit.Session {
+	t.Helper()
+	u, err := paths.ParseGuestUser("agent1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := paths.ParseTeamID("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return unit.Session{User: u, Group: "agents", Home: "/srv/agent1", Checkout: "/srv/agent1/src/repo.1", Team: team, Seat: 2}
+}
+
 // The class (issue #531): a session unit sets runtime environment that the documented
 // maintenance shell lacks, so a daemon command run by hand for the seat computes other
 // runtime paths than the session's daemon, and a `start` from there stops the session's
@@ -35,8 +50,8 @@ var daemonPathVars = []string{"CLAUDE_HOOKS_SOCKET_PATH", "CLAUDE_HOOKS_PID_PATH
 // key as $k), loads the unit's EnvironmentFile, and sets each daemon path variable exactly
 // when the unit does.
 func TestMaintenanceCommandHasTheSessionsEnvironment(t *testing.T) {
-	s := session(t)
-	text, err := Render(s)
+	s := lxcSession(t)
+	text, err := unit.Render(s)
 	if err != nil {
 		t.Fatal(err)
 	}
