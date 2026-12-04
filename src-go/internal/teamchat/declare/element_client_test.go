@@ -135,6 +135,9 @@ func TestElementEntryRefusesABadTripwire(t *testing.T) {
 		{"true", field, "", func(d map[string]any) {
 			elementEntries(light(map[string]any{"lightning_tripwire": true}))(d)
 		}},
+		{"false on an Element team", field, "", func(d map[string]any) {
+			elementEntries(map[string]any{"team": "alpha", "lightning_tripwire": false})(d)
+		}},
 		{"not an object", field, "", func(d map[string]any) {
 			elementEntries(light(map[string]any{"lightning_tripwire": "3G"}))(d)
 		}},

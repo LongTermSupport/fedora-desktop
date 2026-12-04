@@ -668,16 +668,18 @@ func elementSettings(ef fields, id paths.TeamID) (ElementTeam, error) {
 	return e, nil
 }
 
-// elementTripwire reads an entry's lightning_tripwire, as the v1 path's checkTripwire does: false, or an object of exactly trip and max making a watch.Tripwire, on a Lightning team
-// whose lightning_diagnostics is not false (the play turns diagnostics on by default, and the
-// tripwire's watch runs only then). The entry names the key.
+// elementTripwire reads an entry's lightning_tripwire, as the v1 path's checkTripwire does, on a
+// Lightning team only (the play strips a false only there): false, or, on a team whose
+// lightning_diagnostics is not false, an object of exactly trip and max making a watch.Tripwire
+// (the play turns diagnostics on by default, and the tripwire's watch runs only then). The entry
+// names the key.
 func elementTripwire(ef fields, client string) (ElementTripwire, error) {
 	n := ef.at(keyLightningTripwire)
-	if n.v.Kind() == proto.KindBool && !n.v.Bool() {
-		return ElementTripwire{Off: true}, nil
-	}
 	if client != ClientLightning {
 		return ElementTripwire{}, n.fail("is only for a team whose client is " + ClientLightning)
+	}
+	if n.v.Kind() == proto.KindBool && !n.v.Bool() {
+		return ElementTripwire{Off: true}, nil
 	}
 	if ef.has(keyLightningDiagnostics) && !ef.at(keyLightningDiagnostics).v.Bool() {
 		return ElementTripwire{}, n.fail("is only for a team whose " + keyLightningDiagnostics + " is not false")
