@@ -94,7 +94,7 @@ with `ccy --engine docker`. Podman is strongly preferred — see
 | `~/.claude-tokens/ccy/tokens/`         | The named token pool                               |
 
 The playbook then builds the base image, tagged `claude-yolo:latest`. The build context holds
-repository files only; the image's own Go commands and the pingbus zipapp are built inside the
+repository files only; the image's own Go commands are built inside the
 build by a builder stage that clones this repository at the last commit that changed their
 source, so the checkout must be pushed first. A commit that changes none of that source does
 not rebuild the image. The commit is recorded in `/opt/claude-yolo/source-commit`, and `ccy`'s
@@ -1575,8 +1575,9 @@ launcher's forwarded environment is already in place.
 
 A session is in an agent team bus team only when its launch names it, with one seat in
 each team; a plain `ccy` is in none. Nothing in `ccy.env` or `ccy.env.local` chooses a team:
-the container refuses to start when either sets, changes or unsets any `PINGBUS_*`
-variable, naming each one. pingbus checks references at GitHub with the session's own gh
+the container refuses to start when either sets, changes or unsets any `TEAMCHAT_*`
+variable, naming each one. The image carries no v1 kit (Plan 00282): a launch on a v1 team is
+refused, naming `--teams` over the team's v2 (teamchat) successor. pingbus checks references at GitHub with the session's own gh
 login, which the container sets up at start; it reads no credential variable.
 
 ```bash

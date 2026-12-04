@@ -24,15 +24,14 @@ RUN target="$(uname -m)-unknown-linux-musl" \
 # ============================================================================
 # Build stage: the files of this image built from fedora-desktop's own source
 # ============================================================================
-# ccy-start-claude, pingbus-status-line and teamchat (Go, src-go/cmd/) and the pingbus zipapp
-# (helpers.pingbus.bundle) are built here, from the public repository cloned at the commit
-# CCY_SOURCE_COMMIT names, so the build context stays the repository's own files and a pipeline
+# ccy-start-claude and teamchat (Go, src-go/cmd/) are built here, from the public repository
+# cloned at the commit CCY_SOURCE_COMMIT names, so the build context stays the repository's own files and a pipeline
 # that stages them, pinned by checksum, can build this image (issue 235). Only the paths
 # image-source-paths lists are taken from that commit, so a build that reads any other path
 # fails rather than building from a source the key below does not cover. The list is git
-# pathspecs, generated from this stage's own go build lines and bundle.py by
+# pathspecs, generated from this stage's own go build lines by
 # scripts/git-hooks/lib/ccy-image-source-paths.bash (CLAUDE/QA.md#ccy-image-sources): the
-# packages these commands build from, the module files and the zipapp's packages, so `set -f`
+# packages these commands build from and the module files, so `set -f`
 # keeps the shell from globbing them. The play passes the last commit that changed one of those
 # paths (git log -1 HEAD -- <paths>), not its checkout's HEAD, and writes it to source-commit for
 # the launcher's rebuilds; a files-only pipeline passes the commit it pins. The commit must be on
@@ -49,7 +48,7 @@ RUN target="$(uname -m)-unknown-linux-musl" \
 # prints it, is image-source-digest's over these paths at the commit: the script play-teamchat.yml
 # runs for the host's teamchat too, so one teamchat source prints one digest (Plan 00265 R57).
 FROM golang:1.26.11 AS ccy-builder
-RUN apt-get update && apt-get install -y --no-install-recommends python3 git ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY image-source-paths /image-source-paths
 COPY image-source-digest /image-source-digest
@@ -83,12 +82,10 @@ RUN set -eu; \
         echo "src-go/go.mod pins toolchain '${pinned}', this stage has ${have}: move FROM golang: to it" >&2; exit 1; \
     fi; \
     digest="$(bash /image-source-digest /repo FETCH_HEAD /image-source-paths)"; \
-    mkdir -p /out/optional/agent-bus /out/optional/teamchat/bin; \
+    mkdir -p /out/optional/teamchat/bin; \
     go build -trimpath -buildvcs=false -o /out/ccy-start-claude ./cmd/ccy-start-claude; \
-    go build -trimpath -buildvcs=false -o /out/optional/agent-bus/pingbus-status-line ./cmd/pingbus-status-line; \
     go build -trimpath -buildvcs=false -ldflags "-X main.SourceDigest=${digest}" \
-        -o /out/optional/teamchat/bin/teamchat ./cmd/teamchat; \
-    cd /src && python3 -B -s -m helpers.pingbus.bundle --source /src --out /out/optional/agent-bus/pingbus pingbus
+        -o /out/optional/teamchat/bin/teamchat ./cmd/teamchat
 
 # Track the latest Node LTS rather than pinning a major. Claude Code raises its
 # minimum Node engine over time (e.g. 2.1.x requires >=22); a floating LTS tag
@@ -107,7 +104,7 @@ ARG DOCKERFILE_HASH="unknown"
 # ⚠️  THIS VALUE MUST MATCH REQUIRED_CONTAINER_VERSION in claude-yolo script!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: this label AND the script variable.
-LABEL claude-yolo-version="2.84.647"
+LABEL claude-yolo-version="2.84.649"
 LABEL description="Claude Code YOLO Mode - Isolated container for dangerously-skip-permissions"
 # NOTE: the claude-yolo-dockerfile-hash LABEL is set at the END of the final `full` stage
 # (PERF-02) so a Dockerfile edit — which changes DOCKERFILE_HASH — only invalidates that
@@ -563,17 +560,8 @@ COPY skills/browsing/ /opt/claude-yolo/skills/browsing/
 # session skills directory is host-persisted, so without the removal the mode could
 # be switched on but never off.
 #
-# optional/agent-bus/ is the agent team bus member kit (Plan 00161): the pingbus zipapp,
-# which the ccy-builder stage builds from helpers/ with the same reproducible builder as
-# agent-bus-install, pingbus-status-line (the Go status line, Plan 00213, built static by the
-# same stage), the Claude Code plugin and its settings. pingbus-status-line is linked onto PATH
-# here: a seated session's status line guard runs it by name, and nothing else does. The
-# entrypoint links pingbus, loads the plugin and claims the desired seats (none for a session on no team) when the
-# launch passed PINGBUS_MEMBERSHIP=/run/ccy/membership, and does nothing with off (Plan 00203).
-# ccy passes claude the session's own settings, written by the claim into its session home;
-# the kit's settings.json here is agent-bus-claude's (LXC, VM and other members), not ccy's.
-# The image's pingbus starts /usr/bin/python3 (its first line), so the build fails when that is
-# older than pingbus's minimum (helpers/pingbus/config.py MIN_PYTHON).
+# The image carries no agent team bus v1 kit (Plan 00282 Task 1.4): the build fails if the
+# context's optional/ still holds one, and ccy-start-claude refuses a launch on a v1 team.
 #
 # optional/teamchat/ is the agent team bus v2 member kit (Plan 00209 Task 4.1): bin/teamchat
 # (static, built by the ccy-builder stage), its plugin and settings.json. It is not
@@ -583,9 +571,7 @@ COPY skills/browsing/ /opt/claude-yolo/skills/browsing/
 COPY optional/ /opt/claude-yolo/optional/
 COPY --from=ccy-builder /out/optional/ /opt/claude-yolo/optional/
 RUN chmod 755 /opt/claude-yolo/optional/child-claude/bin/ccy-claude \
-    && chmod 755 /opt/claude-yolo/optional/agent-bus/pingbus /opt/claude-yolo/optional/agent-bus/pingbus-status-line \
-    && ln -s /opt/claude-yolo/optional/agent-bus/pingbus-status-line /usr/local/bin/pingbus-status-line \
-    && /usr/bin/python3 -I -c 'import sys; sys.exit(None if sys.version_info >= (3, 11) else "pingbus needs Python 3.11 or later at /usr/bin/python3; this image has " + sys.version.split()[0])' \
+    && if [ -e /opt/claude-yolo/optional/agent-bus ]; then echo "the build context's optional/ holds the removed v1 kit (agent-bus/): run play-claude-yolo.yml, which removes it" >&2; exit 1; fi \
     && chmod 755 /opt/claude-yolo/optional/teamchat/bin/teamchat \
     && /opt/claude-yolo/optional/teamchat/bin/teamchat version >/dev/null
 

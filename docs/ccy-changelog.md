@@ -17,10 +17,32 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.658 (F44) — container 2.84.649
+
+- The F44 landing of 3.124.653 and 3.124.649 together; no change of its own.
+
 ## 3.124.653 — container 2.84.647
 
 - `ccy --help` from the Go front shows the second line of `--stop` (its record is kept for
   `ccy-sessions restore`; `--retire` removes it), as the bash launcher does (fedora-desktop#525).
+
+## 3.124.649 — container 2.84.649
+
+- The image carries no agent team bus v1 kit (Plan 00282 Task 1.4; the owner, 4 Dec: "V1 should
+  be FULLY REMOVED"). The builder stage no longer builds the pingbus zipapp or
+  `pingbus-status-line` (nor installs Python for it); the play stages no v1 plugin or settings
+  and removes `/opt/claude-yolo/optional/agent-bus` from the build context, and the build fails
+  if that directory is still there.
+- `ccy-start-claude` refuses a launch on a v1 team (`PINGBUS_MEMBERSHIP` naming the v1
+  membership mount), saying v1 is removed and naming `ccy --teams` over the team's v2
+  (teamchat) successor. A launch on no team (`PINGBUS_MEMBERSHIP=off`, which ccy still passes)
+  and a v2 launch are unchanged.
+- The entrypoint's project-env guard covers `TEAMCHAT_*` only: a `PINGBUS_*` line in
+  `ccy.env` no longer stops the entrypoint, and `ccy-start-claude` refuses any v1 launch it
+  would make.
+- Not changed in this release: the host launcher's `--teams` plumbing
+  (`lib/agent-bus-membership.bash`, `lib/agent-bus-seats.bash`), host `cc` and `cc-teams.bash`,
+  which still serve v1 teams on the host until Plan 00282's Phase 3.
 
 ## 3.124.647 — container 2.84.647
 
