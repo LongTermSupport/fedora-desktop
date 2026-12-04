@@ -115,6 +115,8 @@
 //	   printed only for a team that is back; one that is not fails the run (1), naming the team
 //	   and why (not running, or the commit it runs), and stays in the record. A launch that
 //	   exits 0 is not a team opened again.
+//	L27 close and reopen read a /proc file only when it is a regular file (a named pipe would
+//	   block the read for ever); anything else fails the run (1), naming the file.
 package lightning
 
 import (

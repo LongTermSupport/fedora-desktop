@@ -352,6 +352,36 @@ func TestL26CommitIsAReopenArgumentOfSixtyFourHex(t *testing.T) {
 	}
 }
 
+// L27 A /proc file close or reopen reads that is not a regular file (a named pipe would block
+// the read for ever) fails the run naming it, and nothing is signalled.
+func TestL27AProcFileThatIsNotRegularFailsByName(t *testing.T) {
+	for _, file := range []string{"comm", "status", "stat", "environ"} {
+		t.Run(file, func(t *testing.T) {
+			r := newRestartWorld(t)
+			r.teamProcess("4100", "team-a", "teamchat")
+			r.proc["4100/"+file] = &fstest.MapFile{Mode: fs.ModeNamedPipe}
+			res := r.verb("close")
+			if res.code != term.ExitFailure || !strings.Contains(res.errOut, "4100/"+file+": not a regular file") || len(r.signals) != 0 {
+				t.Fatalf("%+v signals %q", res, r.signals)
+			}
+		})
+	}
+	r := newRestartWorld(t)
+	r.closeTwo()
+	r.launchCommit = installed
+	r.run.OnFunc([]string{"gio", "launch"}, func(c execx.Cmd) (execx.Result, error) {
+		pid := itoa(r.nextPid)
+		r.nextPid++
+		r.instance(pid, r.teamOf[c.Args[1]], installed)
+		r.proc[pid+"/"+flatpakInfo] = &fstest.MapFile{Mode: fs.ModeNamedPipe}
+		return execx.Result{}, nil
+	})
+	res := r.verb("reopen", "--commit", installed)
+	if res.code != term.ExitFailure || !strings.Contains(res.errOut, flatpakInfo+": not a regular file") {
+		t.Fatalf("reopen: %+v", res)
+	}
+}
+
 // L21 A record left by a run whose reopen did not finish is kept and added to, never lost.
 func TestL21CloseAddsToARecordLeftBehind(t *testing.T) {
 	r := newRestartWorld(t)

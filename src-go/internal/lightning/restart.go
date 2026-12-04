@@ -222,7 +222,7 @@ func (a App) findRunning(home, teams string) ([]running, error) {
 // Lightning is not a team's instance under teams; isLightning is false for any other process.
 func (a App) lightningTeam(teams, pid string) (team string, isLightning bool, err error) {
 	proc := a.Restart.Proc
-	comm, err := fs.ReadFile(proc, pid+"/comm")
+	comm, err := procFile(proc, pid+"/comm")
 	if err != nil || strings.TrimSpace(string(comm)) != watch.Comm {
 		return "", false, err
 	}
@@ -230,7 +230,7 @@ func (a App) lightningTeam(teams, pid string) (team string, isLightning bool, er
 	if err != nil || uid != a.Euid {
 		return "", false, err
 	}
-	environ, err := fs.ReadFile(proc, pid+"/environ")
+	environ, err := procFile(proc, pid+"/environ")
 	if err != nil {
 		return "", false, err
 	}
@@ -274,7 +274,7 @@ func (a App) instanceOf(home, teams, pid string) (running, bool, error) {
 
 // procUID is the process's real uid.
 func procUID(proc fs.FS, pid string) (int, error) {
-	data, err := fs.ReadFile(proc, pid+"/status")
+	data, err := procFile(proc, pid+"/status")
 	if err != nil {
 		return 0, err
 	}
@@ -292,7 +292,7 @@ func procUID(proc fs.FS, pid string) (int, error) {
 
 // procStart is the process's start time, field 22 of its stat line.
 func procStart(proc fs.FS, pid string) (string, error) {
-	data, err := fs.ReadFile(proc, pid+"/stat")
+	data, err := procFile(proc, pid+"/stat")
 	if err != nil {
 		return "", err
 	}
@@ -433,9 +433,9 @@ func (a App) teamsRunning(teams string) (map[string][]string, error) {
 // sandboxCommit is the repository commit pid's Flatpak sandbox runs: app-commit in the
 // [Instance] group of its .flatpak-info.
 func sandboxCommit(proc fs.FS, pid string) (string, error) {
-	data, err := fs.ReadFile(proc, pid+"/"+flatpakInfo)
+	data, err := procFile(proc, pid+"/"+flatpakInfo)
 	if err != nil {
-		return "", fmt.Errorf("pid %s's %s: %w", pid, flatpakInfo, err)
+		return "", err
 	}
 	group := ""
 	for line := range strings.SplitSeq(string(data), "\n") {
@@ -449,6 +449,23 @@ func sandboxCommit(proc fs.FS, pid string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("pid %s's %s has no [Instance] %s<commit>", pid, flatpakInfo, appCommitKey)
+}
+
+// procFile is the file name under /proc, read only when it is a regular file (L27): a named pipe
+// a /proc listing led to would block the read for ever. Its absence stays fs.ErrNotExist.
+func procFile(proc fs.FS, name string) ([]byte, error) {
+	info, err := fs.Stat(proc, name)
+	if err != nil {
+		return nil, fmt.Errorf("/proc/%s: %w", name, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("/proc/%s: not a regular file", name)
+	}
+	data, err := fs.ReadFile(proc, name)
+	if err != nil {
+		return nil, fmt.Errorf("/proc/%s: %w", name, err)
+	}
+	return data, nil
 }
 
 // readRecord is the record's rows (team, launcher); none when there is no record.
