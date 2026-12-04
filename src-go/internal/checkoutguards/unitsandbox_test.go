@@ -129,24 +129,22 @@ func TestNoShippedUnitSetsPrivatePIDsWithAnIdmappedState(t *testing.T) {
 	}
 }
 
-// Every Go file that writes TemporaryFileSystem= or PrivatePIDs= is one whose rendered units a
-// test judges.
+// Every Go file of this module that writes TemporaryFileSystem= or PrivatePIDs= is one whose
+// rendered units a test judges. unitsandbox's own sources define the rule and are judged by its
+// own tests. The guard takes a module's tree, so each repository the module splits into runs it
+// over its own.
 func TestEveryGoRendererIsJudged(t *testing.T) {
-	root := openRoot(t, repoRoot)
+	var files []string
 	for _, path := range trackedFiles(t, repoRoot) {
-		rel, ok := strings.CutPrefix(path, "src-go/")
-		if !ok || !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/unitsandbox/") ||
-			strings.HasPrefix(rel, "vendor/") || strings.Contains(rel, "/testdata/") || !regularFile(t, root, path) {
-			continue
+		if rel, ok := strings.CutPrefix(path, "src-go/"); ok && !strings.HasPrefix(rel, "internal/unitsandbox/") {
+			files = append(files, rel)
 		}
-		data, err := root.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, key := range []string{tmpfsKey, pidsKey} {
-			if strings.Contains(string(data), key) && !slices.Contains(goRenderers, rel) {
-				t.Errorf("%s writes %s but no test judges what it renders: add one that calls Check and CheckPIDNamespace, and list it in goRenderers", rel, key)
-			}
-		}
+	}
+	found, err := unitsandbox.UnjudgedRenderers(openRoot(t, filepath.Join(repoRoot, "src-go")).FS(), files, goRenderers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range found {
+		t.Errorf("%s: add a test that calls Check and CheckPIDNamespace, and list it in goRenderers", f)
 	}
 }

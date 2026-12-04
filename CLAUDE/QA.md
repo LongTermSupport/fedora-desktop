@@ -3627,7 +3627,8 @@ sets `TemporaryFileSystem=`, plan folders included, since a plan's probe starts 
 in `knownDirectories`; anything else, a code placeholder included, fails closed); teamchat's
 units and a team's transient sandbox are judged on their rendered text by `unitfiles`'
 `TestNoUnitBindsAFileInsideATmpfs`; and `TestEveryGoRendererIsJudged` refuses a Go file that
-writes `TemporaryFileSystem=` with no such test. A change to a shipped unit runs the Go gate
+writes `TemporaryFileSystem=` with no such test (its scan is `unitsandbox.UnjudgedRenderers`, which
+takes a module's tree, so each repository the module splits into runs it over its own). A change to a shipped unit runs the Go gate
 (`scripts/qa-routing.tsv`). Run it alone with
 `go -C src-go test ./internal/checkoutguards ./internal/teamchat/unitfiles -run 'Tmpfs|GoRenderer'`.
 
