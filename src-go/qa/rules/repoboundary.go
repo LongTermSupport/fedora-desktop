@@ -93,7 +93,7 @@ rule's test fails a row whose edge is gone, so the ratchet only shrinks.
 
 Not caught: a coupling that is not an import (a path into this repository's tree, a play run
 from the checkout, a value a play owns: INVENTORY.md lists them), and a dependency through a
-build flag (-X main.RootDir).
+build flag.
 
 How to fix: invert the edge (move the shared part down into the lower group, or hand it in
 through a seam the lower package defines), move the package to the group it belongs to (its

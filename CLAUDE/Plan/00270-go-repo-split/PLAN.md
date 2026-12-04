@@ -144,6 +144,11 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   `hostcheckout` needs no change: its LXC path is root's `/etc/lxc/lxc.conf` read through an
   injected reader, else LXC's own default, which is ccy's knowledge of LXC and no path of this
   repository, so no config value is added.
+  `RootDir` is gone as a build flag: `play-claude-yolo.yml` writes the checkout to
+  `/var/local/claude-yolo/checkout` (root-owned, world-readable, in ccy's own install tree) and
+  `internal/ccycheckout` reads it for `ccy-teams` and `cc-project-dir`. That file is the one
+  install-time link to the checkout, so the ccy repo can drop it later. The parity suites build
+  with the `ccyteamstest` tag, which reads a stand-in named by `CCY_TEST_CHECKOUT_FILE`.
 - [ ] ⬜ **Task 1.3**: Make the teamchat packages ccy imports into teamchat's API: the list in
   INVENTORY.md. Each is documented as a stable surface, and the rest of teamchat stays
   unexported.

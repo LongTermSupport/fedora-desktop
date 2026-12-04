@@ -165,7 +165,8 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   it) and builds with the toolchain `go.mod` pins (issue 235).
 - `internal/ccproject/` — `cc-project-dir`, the directory host `cc` starts its session in
   (Plan 00167, P1-P7 in its package doc): the top of the git work tree, or outside one the
-  fedora-desktop checkout baked in with `-X main.RootDir`, offered `[Y/n]` at a terminal.
+  fedora-desktop checkout the play recorded (`internal/ccycheckout`, `/var/local/claude-yolo/checkout`), offered
+  `[Y/n]` at a terminal.
 - `internal/ccclaude/` — `cc-claude`, the claude host `cc` starts on both its launch paths
   (C1-C7 in its package doc): ccy's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
   `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` defaults, then an exec of claude; a test pins each default to the one the ccy launcher passes its container.
@@ -367,8 +368,8 @@ the login user, into `~/.cache/ccy-go-build`) and
 installs it with a checksum-compared `copy`; it takes the command name, install path, mode and
 optional ldflags. `playbooks/imports/play-claude-yolo.yml` imports it for both ccy binaries,
 the launcher's front `claude-yolo` (root-owned at `/var/local/claude-yolo/claude-yolo`, with
-`-X main.Version=<CCY_VERSION>` read from the bash launcher), `cc-project-dir`, `cc-claude` and `chat-client-info` (`ccy-teams` and `cc-project-dir` also get
-`-ldflags "-X main.RootDir=<checkout>"` and refuse to run without it), and `tasks/deploy-freeze.yml` for the freeze tools, which `play-podfreeze.yml` and
+`-X main.Version=<CCY_VERSION>` read from the bash launcher), `cc-project-dir`, `cc-claude` and `chat-client-info` (`ccy-teams` and `cc-project-dir` read the checkout from
+the record the play writes at `/var/local/claude-yolo/checkout` and refuse to run without it), and `tasks/deploy-freeze.yml` for the freeze tools, which `play-podfreeze.yml` and
 `play-lxcfreeze.yml` import (both import `play-golang.yml` first for the toolchain), and
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and

@@ -63,7 +63,10 @@ RUNNING="$WORK/running"
 # A compose up asks ccy-teams first whether the files are the ones a person approved (Plan 00266
 # Task A.3), so the suite runs the real command, from this checkout.
 BIN="$WORK/bin"
-if ! build_out="$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false -ldflags "-X main.RootDir=$REPO_ROOT" -o "$BIN/ccy-teams" ./cmd/ccy-teams 2>&1)"; then
+# The command reads the checkout from the record the play writes; the tagged build reads this one.
+printf '%s\n' "$REPO_ROOT" >"$WORK/checkout"
+export CCY_TEST_CHECKOUT_FILE="$WORK/checkout"
+if ! build_out="$(cd "$REPO_ROOT/src-go" && go build -tags ccyteamstest -trimpath -buildvcs=false -o "$BIN/ccy-teams" ./cmd/ccy-teams 2>&1)"; then
     echo "FAIL: ccy-teams did not build: $build_out" >&2
     exit 1
 fi

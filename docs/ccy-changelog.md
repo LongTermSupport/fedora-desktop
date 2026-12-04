@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.669 — container 2.84.669
+
+- The image's Go source moves: `ccy-teams` and `cc-project-dir` read the checkout from `/var/local/claude-yolo/checkout`, which `play-claude-yolo.yml` now writes (root-owned, 0644), through the new `internal/ccycheckout`, instead of a `-X main.RootDir` build flag (Plan 00270 Task 1.2). Without the record they refuse as before, naming the play. The image is rebuilt.
+
 ## 3.124.668 — container 2.84.668
 
 - The image's Go source moves, with no behaviour change: `internal/systemd` keeps the generic `systemctl` and `busctl` view, and the agent-bus homeserver units and the chat client scope launch move to ccy's `internal/teams/teamsystemd` (Plan 00270 Task 1.2). The image is rebuilt.

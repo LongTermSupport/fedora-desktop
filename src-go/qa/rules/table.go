@@ -598,6 +598,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/ccc", group: groupCcy},
 	{unit: "internal/ccclaude", group: groupCcy},
 	{unit: "internal/ccproject", group: groupCcy},
+	{unit: "internal/ccycheckout", group: groupCcy},
 	{unit: "internal/ccyenv", group: groupCcy},
 	{unit: "internal/ccylaunch", group: groupCcy},
 	{unit: "internal/ccylimits", group: groupCcy},

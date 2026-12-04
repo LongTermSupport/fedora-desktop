@@ -5217,7 +5217,7 @@ package, of any build tag, imports it) or that the rule would not report, so the
 shrinks; `TestRepoGroupRowsExist` fails a row naming no directory.
 
 **Not caught.** A coupling that is not an import: a path into this repository's tree, a play run
-from the checkout, a value a play owns, a `-X main.RootDir` build flag (INVENTORY.md lists
+from the checkout, a value a play owns, a build flag (INVENTORY.md lists
 them); and the visibility problem of another module's `internal/` packages (Task 1.3).
 
 **How to fix.** Invert the edge: move the shared part down into the lower group (the clock moves
