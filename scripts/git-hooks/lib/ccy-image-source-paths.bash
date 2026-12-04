@@ -11,8 +11,8 @@
 #
 # Read from the Dockerfile's ccy-builder stage: the packages of its `go build` lines, which go list
 # -deps resolves as the stage builds (static, linux) for both architectures the image is built for, each package's own files
-# (not its subdirectories) and the files it embeds; the module files; and, when the stage runs
-# helpers.pingbus.bundle, the PACKAGES bundle.py names. Test files are built into nothing. A Go
+# (not its subdirectories) and the files it embeds; and the module files. Test files are built
+# into nothing. A Go
 # command the stage runs in a form not read here ends the run (exit 1), as does a Go that cannot
 # name the packages.
 set -euo pipefail
@@ -64,7 +64,4 @@ if [ ${#packages[@]} -gt 0 ]; then
             END { exit bad }' | LC_ALL=C sort -u
     )
     echo ':(exclude,glob)src-go/**/*_test.go'
-fi
-if [[ "$builder" == *helpers.pingbus.bundle* ]]; then
-    awk -F'"' '/^PACKAGES = / { for (i = 2; i <= NF; i += 2) print $i }' helpers/pingbus/bundle.py
 fi

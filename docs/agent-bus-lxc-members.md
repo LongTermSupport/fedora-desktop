@@ -480,8 +480,18 @@ The session unit's line is the one to run by hand as the agent user in the check
 `service: false` seat), with the seat key from the play's `lxc apply` lines:
 
 ```bash
-teamchat run --claude --kind lxc --key <seat key> -- claude
+teamchat run --claude --kind lxc --key <seat key> --resume-recorded -- claude
 ```
+
+**Resume happens only with `--resume-recorded`.** `teamchat run` never resumes on its own:
+without the flag every start is a fresh conversation. With it, `run` appends
+`--resume <id>` for the conversation the seat recorded last, when that record names a
+transcript Claude Code still holds. The session unit passes it, so a restarted seat carries on
+where it stopped; a launcher of your own that should behave the same must pass it too. When the
+flag finds nothing to resume (no record yet, or its transcript gone), the session still
+starts, fresh, and one line on stderr says so and why
+(`teamchat run: --resume-recorded found no conversation to resume, so this session starts fresh: <reason>`);
+keeper.log has the same reason.
 
 `--key` gives the seat's files (`~/.config/teamchat/lxc/<seat key>/`), placed by the play or by
 `seat place-lxc` (below). `HOME` and `XDG_RUNTIME_DIR` must be set, or `run` refuses: a shell
@@ -490,8 +500,11 @@ owns (the session unit uses `/run/teamchat-session-<seat key>`). A container rep
 `teamchat run` and `claude`, so its own sign-in choice and supervisor keep working:
 
 ```bash
-teamchat run --claude --kind lxc --key <seat key> [--resume-recorded] -- <its wrapper> [its flags] claude [claude's flags]
+teamchat run --claude --kind lxc --key <seat key> --resume-recorded -- <its wrapper> [its flags] claude [claude's flags]
 ```
+
+Leave `--resume-recorded` out only when every start should be a fresh conversation; with it,
+the arguments after `claude` may not hold Claude Code's own `--resume` or `--continue`.
 
 The command after `--` must hold an argument named `claude` (the wrapper may take one bare `--`,
 directly before it), and must not hold `--settings` or `--plugin-dir`: `teamchat run` appends

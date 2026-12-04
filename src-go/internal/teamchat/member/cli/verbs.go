@@ -347,7 +347,7 @@ var table = []Verb{
 		Args: []Arg{{Name: argVerb, Form: "<verb>|" + topicCodes, Optional: true}, {Name: "word", Form: "-", Optional: true}},
 		Does: "the verbs and their flags, one verb's usage, or the exit-code table",
 	},
-	{Name: verbRun, Flags: launchFlags, Does: "the keeper: launches CMD as its child and stays its parent for the session's life"},
+	{Name: verbRun, Flags: launchFlags, Does: "the keeper: launches CMD as its child and stays its parent for the session's life", Notes: runNotes},
 	{
 		Name: "link", Flags: []Flag{{Name: "run", Value: valueDir, Required: true, check: checkDir}, {Name: flagState, Value: valueDir, check: checkDir}},
 		Does: "the link; started by the keeper only, given run's --state",
