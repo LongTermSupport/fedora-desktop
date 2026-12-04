@@ -60,6 +60,15 @@ func questionsNotes() string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
+// runNotes is help run's account of --resume-recorded (issue 533): resume happens only with it.
+func runNotes() string {
+	return "    --resume-recorded: resume the conversation the seat recorded last (claude --resume <id>). " +
+		"Without it every launch starts a fresh conversation: run never resumes on its own. " +
+		"A launcher that should behave as the session unit does (which passes it) must pass it too. " +
+		"When no usable record or transcript is found the session still starts, fresh, " +
+		"and one line on stderr says so and why (keeper.log has the same reason)\n"
+}
+
 // recvNotes is help recv's and help wait's definition of the receipt records they print (Plan
 // 00267 Task 7.2).
 func recvNotes() string {

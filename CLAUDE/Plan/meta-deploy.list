@@ -96,3 +96,12 @@ playbooks/playbook-main.yml
 # on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
+
+# Issue 533 (ccy 3.124.647, container 2.84.647): changed-plays is expected to pick up
+# play-teamchat.yml, which builds the host's teamchat and a new member kit (LXC seats take the
+# kit through the play's own lxc apply), and play-claude-yolo.yml, whose launcher now requires
+# container 2.84.647, so the next ccy start rebuilds the image with the same teamchat. The change:
+# `teamchat help run` explains --resume-recorded, and a run with it and nothing to resume says
+# on stderr that it starts fresh. Nothing prompts. Expected afterwards: claude-yolo --version
+# prints 3.124.647, and `teamchat help run` names --resume-recorded.
+changed-plays
