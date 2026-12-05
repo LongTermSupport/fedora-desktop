@@ -19,7 +19,6 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/duration"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -30,8 +29,11 @@ const (
 	MaxSampleEvery = time.Hour
 	// maxSampleFor is the longest --for, a run's own longest (LG5).
 	maxSampleFor = 168 * time.Hour
-	// lightningProgram is the program a Lightning process runs (argv[0]'s base name).
+	// lightningProgram is the program a Lightning process runs (argv[0]'s base name), and
+	// lightningComm the kernel's 15-byte cut of it in /proc/<pid>/comm. internal/lightning/watch
+	// holds the same two, but teamchat may not import it (project_repo_boundary).
 	lightningProgram = "lightning-matrix"
+	lightningComm    = "lightning-matri"
 	tallyMode        = 0o600
 	csvMode          = 0o600
 )
@@ -291,7 +293,7 @@ func (s *sampler) find() (lightningProc, error) {
 // lightning is pid when it is a Lightning process of env.UID.
 func (s *sampler) lightning(pid string) (lightningProc, bool, error) {
 	comm, err := s.readProc(pid, "comm")
-	if err != nil || strings.TrimSpace(string(comm)) != watch.Comm {
+	if err != nil || strings.TrimSpace(string(comm)) != lightningComm {
 		return lightningProc{}, false, err
 	}
 	argv, err := s.readProc(pid, "cmdline")

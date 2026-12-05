@@ -49,9 +49,10 @@ build_loadgen() {
         -o "${PLAN_RUN_DIR}/teamchat-loadgen" ./cmd/teamchat-loadgen
 }
 
-# copy_in <local file> <name in ~/repro> <mode> — written beside, then renamed into place.
+# copy_in <local file> <name in ~/repro> <mode> — written to a temporary mktemp creates
+# exclusively beside it, then renamed into place.
 copy_in() {
-    guest "mkdir -p repro && cat > repro/$2.part && chmod $3 repro/$2.part && mv -f repro/$2.part repro/$2" < "$1"
+    guest "mkdir -p repro && t=\$(mktemp repro/.$2.XXXXXX) && cat > \"\$t\" && chmod $3 \"\$t\" && mv -f \"\$t\" repro/$2" < "$1"
 }
 
 copy_all() {
