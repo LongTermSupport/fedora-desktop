@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Task 2.2's reproduction setup is built, not run; its run and Task 2.3 need a host for the VM lab (Q60)
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Task 2.2's guest came up on the laptop's VM lab (Q60) on 5 Dec and waits for the owner's Lightning sign-in; it is queued to stop (repro-down) until the owner is back, and Task 2.3 follows that sign-in
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
