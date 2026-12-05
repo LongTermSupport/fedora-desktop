@@ -83,7 +83,9 @@ sign_in_note() {
 }
 
 # fetch — each evidence file the guest names, copied into this run's log folder. A name is
-# only plain path words under evidence/, never one that climbs out of it.
+# only plain path words under evidence/, never one that climbs out of it. Each guest call
+# reads /dev/null: ssh reads its stdin, which here is the list of names, and would take all
+# but the first (rule loop-stdin-swallowed-by-ssh).
 fetch() {
     local name names
     names="$(guest_verb evidence)"
@@ -93,7 +95,7 @@ fetch() {
             printf '[FAIL] the guest named an evidence file this script will not write: %q\n' "${name}" >&2
             return 1
         fi
-        guest "cat repro/evidence/${name}" > "${PLAN_RUN_DIR}/evidence/${name}"
+        guest "cat repro/evidence/${name}" < /dev/null > "${PLAN_RUN_DIR}/evidence/${name}"
     done <<< "${names}"
     printf '==> the evidence is in %s/evidence\n' "${PLAN_RUN_DIR}"
 }

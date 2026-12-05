@@ -2182,6 +2182,33 @@ redirected into the checkout. The second shape was red on exactly `files/home/.l
 and `:98` (a viewer that bound the `.claude/ccy` its functions printed into a third-party
 container); ccdt was removed, not fixed (Plan 00266 `subagent-reports/261201-sec-bash10.md`).
 
+### loop-stdin-swallowed-by-ssh
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
+`.semgrep/bash-conventions.bash`), under `files/`, `scripts/`, `helpers/`, `fedora-install/`,
+`tests/`, `CLAUDE/Plan/` and `run.bash`: a `while`/`until` loop that reads its stdin (`read`
+with no `-u N` and no `<&N`) whose body runs ssh, which reads the same stdin. Three shapes: ssh
+or `member-ssh` (vmtest) on a body line; the same in a one-line loop; and a call, in command
+position, to a function defined earlier in the same file whose own body runs ssh. A call line
+with `</dev/null` or a `-n` option word is cleared, as is ssh named only in a string assigned to
+a variable (`GIT_SSH_COMMAND="ssh ..."`, which git runs on its own pipes).
+
+**Why.** Class "a loop reading stdin runs ssh, which swallows the rest of the loop's input"
+(Plan 00268). Its repro's `fetch` read the guest's evidence names with `done <<<"$names"` and
+copied each with `guest`, a function around `vmtest member-ssh`: ssh took every name after the
+first, so one file was copied and the rest went with the guest. shellcheck's SC2095 flags ssh
+named directly but never through a function, which is the form that bit. The sweep of every
+shell script found that one instance and no other.
+
+**How to fix.** Give the call `</dev/null` (or ssh `-n`), or read the loop on its own
+descriptor: `while IFS= read -r -u 3 x; do ...; done 3<"$file"`.
+
+**Not caught.** A wrapper of a wrapper, a wrapper defined after the loop or in another
+(sourced) file, ssh reached through a variable, a body cut short by an inner loop's `done`,
+other stdin readers (`lxc-attach`, `podman exec -i`, `docker exec -i`), and a second loop calling
+the same wrapper in one file until the first is fixed (the match starts at the definition, and
+semgrep's matches do not overlap). Any `-n` on the call line clears it, `grep -n` included.
+
 ### ready-wait-ignores-child-exit
 
 **What it is.** A loop that waits for a process this code started to become ready,
@@ -4366,6 +4393,7 @@ the daemon would never load it. How a coordinator uses it: [Coordinator.md](Coor
   - [`bash-loop-redirect-unchecked`](#bash-loop-redirect-unchecked) — `done < "$file"`, which runs a loop zero times on a file that cannot be opened (#293)
   - [`bash-loop-procsub-unchecked`](#bash-loop-procsub-unchecked) — `done < <(cmd)` and `mapfile`/`read` from `< <(cmd)`, which never see `cmd` fail (#295)
   - [`plan-ansible-adhoc-stdout-parsed`](#plan-ansible-adhoc-stdout-parsed) — a plan script that reads `plan_ansible_adhoc`'s stdout, which `-v` begins with its config line
+  - [`loop-stdin-swallowed-by-ssh`](#loop-stdin-swallowed-by-ssh) — a `while read` loop whose body runs ssh (directly or through a function), which swallows the rest of the loop's input
 - ✅ Python syntax errors (`python3 -m py_compile`)
 - ✅ Common Python issues (via `ruff` — **required**; `qa-python.bash` exits 2 with an error if ruff is absent; a ruff crash, exit ≥ 2, is also a hard failure)
 - ✅ Error-hiding bash patterns (`|| echo` — Semgrep, `.semgrep/bash-conventions.yml`)
