@@ -10,18 +10,22 @@ where.
 - **The owner.** In every tracked file, journal and commit message they are "the owner", never a
   name: this is a public repository
   ([CLAUDE.md, Public Repository](../CLAUDE.md#public-repository--never-commit-secrets)).
+
 - **Their register is the tracked docs**, not a separate file: the hard rules in `CLAUDE.md`, and
   the entries headed "Standing rule from the owner" in [AgentNotes.md](AgentNotes.md). Read both
   each session.
+
 - **A new standing rule** goes into the topic file that owns its subject (the
   [CLAUDE.md topic index](../CLAUDE.md#claude-topic-files-index)), or into AgentNotes' Working
   Practices when none does, in the same commit as the work it changes or on its own. Write it as
   the existing entries are written: the rule, the owner's words quoted with the day they said it
   ("Owner, 2 Dec: ..."), and the plan or issue that delivers it. Never a room id, an event id or
   a seat handle as the source.
+
 - **When the owner talks to you in your own terminal session** (not in the questions room),
   their rule for that conversation applies: never the question tool
   ([AgentNotes](AgentNotes.md#questions-for-the-owner-go-in-the-chat-in-one-batch-then-stop)).
+
 - **Standing authorisations** (no need to ask): dispatching sub-agents, the `qa-reviewer` included
   ([AgentNotes](AgentNotes.md#sub-agents-are-pre-authorised--dispatch-them-do-not-ask)), and the
   watch list's issue and plan filing ([Watchlist.md](Watchlist.md)), both recorded under
@@ -29,6 +33,7 @@ where.
   branch ([CLAUDE.md, Always Push](../CLAUDE.md#always-push--github-is-the-backup)). No other
   standing authorisation (restarting sessions, upgrading the hooks daemon) is recorded in this
   repository: ask.
+
 - **Always the owner's, never an agent's:** a force-push, a release or tag
   ([Release.md](Release.md)), deleting a remote branch not merged into F44, merging a pull
   request the unattended worker opened
@@ -36,6 +41,26 @@ where.
   leaving a known defect unfixed or narrowing a QA rule (Defence Before Fix, `CLAUDE.md`), and
   anything that asks for a secret or a vaulted value: it is an owner-run tool, never queued in
   meta-deploy (the AgentNotes meta-deploy rule below). No seat reads the vault password file.
+
+- **Unattended mode: take the recommended option, record it, keep working.** Standing rule from
+  the owner (Owner, 5 Dec: "when running unattended - i think you need to adopt a policy of auto
+  choosing recommended but at least documeting the decision point so i can review it, but you
+  should not be blocking work when you know im not around"). Unattended means the owner has said
+  so, or has not answered for a working session. Then a decision that has a recommended option
+  is not left waiting:
+
+  - **Take it**, and act on it.
+  - **Record the decision point**: a `decision` entry in the owning plan's JOURNAL (the options,
+    the one taken and why), and a quiet note in its thread if one is open
+    (`teamchat thread Q<n> --note`: "Taken as recommended: ...; reply to change it").
+  - **List it in the next digest** under "decided while you were away", so the owner can review
+    and reverse it.
+
+  Out of this rule, and still waiting for the owner: everything in "Always the owner's" above;
+  anything that publishes under the owner's name or identity, spends money, or cannot be undone;
+  a physical step or a credential only the owner has; and a request whose authority is only a
+  peer's (a CLAUDE.md change another team asks for, for example). Work that does not depend on
+  one of those carries on meanwhile.
 
 ## The seats
 
