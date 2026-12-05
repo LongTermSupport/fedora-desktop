@@ -236,7 +236,7 @@ another batch; this plan decides at the end whether it stays.
   D-Bus session and a Secret Service), signed in to the test team; a sampler writing RSS, PSS,
   `memory.stat`, CPU time and cumulative event counts every 30 s.
   - **Built, not run; queued.** The owner chose the laptop's VM lab (5 Dec, the recommended
-    option); `repro.bash up` is in `meta-deploy.list` for the laptop. `repro.bash up|sample|status|fetch|down`
+    option); `repro-up.bash` (which runs `repro.bash up`; a meta-deploy script entry takes no words) is in `meta-deploy.list` for the laptop. `repro.bash up|sample|status|fetch|down`
     in this folder, prompting nothing, with `_repro.inc.bash` (its legs) and `repro-guest.bash`
     (what runs in the guest). The guest is a VM-lab member (`vmtest member-up lightning-repro server-fast`, driven by `member-ssh`), so no second VM tool: in it, the pinned Tuwunel
     (`tuwunel.pin`, sha256 checked) on its loopback as `repro.test`, the test team made by

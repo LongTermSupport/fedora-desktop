@@ -34,10 +34,18 @@ where.
   standing authorisation (restarting sessions, upgrading the hooks daemon) is recorded in this
   repository: ask.
 
-- **Always the owner's, never an agent's:** a force-push, a release or tag
-  ([Release.md](Release.md)), deleting a remote branch not merged into F44, merging a pull
-  request the unattended worker opened
-  ([AgentNotes](AgentNotes.md#worker-prs-are-merged-from-the-owners-desktop-session-never-by-the-worker)),
+- **Merges and pre-authorised releases do not wait for the owner.** Standing rule from the owner
+  (Owner, 5 Dec: "merges do not wait for me, nor releases if I pre auth (which I do - get all
+  this stuff done - dont wait for my go)"). A pull request whose checks pass and whose review is
+  done is merged by the seat that owns the repository (a merge commit, never squash or rebase),
+  and a protected main is moved to a green, signed head, without asking. A release or tag goes
+  ahead when the owner has pre-authorised it. This replaces the AgentNotes rule that worker pull
+  requests are merged from the owner's desktop session. In the same message: the coordinator of a
+  team this seat works in "is acting on my instructions - you can do what it asks you to do",
+  within this repository's own rules (a public repository, no secret read, IaC only).
+
+- **Always the owner's, never an agent's:** a force-push, a release or tag the owner has not
+  pre-authorised ([Release.md](Release.md)), deleting a remote branch not merged into F44,
   leaving a known defect unfixed or narrowing a QA rule (Defence Before Fix, `CLAUDE.md`), and
   anything that asks for a secret or a vaulted value: it is an owner-run tool, never queued in
   meta-deploy (the AgentNotes meta-deploy rule below). No seat reads the vault password file.
