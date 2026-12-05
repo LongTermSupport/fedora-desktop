@@ -23,5 +23,8 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) term.ExitCode {
-	return loadgen.Main(ctx, args, loadgen.Env{Stdout: stdout, Stderr: stderr, Clock: clock.System()})
+	return loadgen.Main(ctx, args, loadgen.Env{
+		Stdout: stdout, Stderr: stderr, Clock: clock.System(),
+		Proc: os.DirFS("/proc"), Cgroup: os.DirFS("/sys/fs/cgroup"), UID: os.Getuid(),
+	})
 }

@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Task 2.2's reproduction setup is built, not run; its run and Task 2.3 need a host for the VM lab (Q60)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -232,9 +232,25 @@ another batch; this plan decides at the end whether it stays.
     the generated rooms back with the probe. The `tuwunel`-tagged test is built, linted and
     rule-checked but **not run** (no Tuwunel binary in the container). Report:
     `subagent-reports/261126-task-2-1-loadgen.md`.
-- [ ] ⬜ **Task 2.2**: Lightning from Flathub in the VM lab (or a headless nested compositor with a
+- [ ] 🔄 **Task 2.2**: Lightning from Flathub in the VM lab (or a headless nested compositor with a
   D-Bus session and a Secret Service), signed in to the test team; a sampler writing RSS, PSS,
   `memory.stat`, CPU time and cumulative event counts every 30 s.
+  - **Built, not run** (no host chosen: owner question Q60): `repro.bash up|sample|status|fetch|down`
+    in this folder, prompting nothing, with `_repro.inc.bash` (its legs) and `repro-guest.bash`
+    (what runs in the guest). The guest is a VM-lab member (`vmtest member-up lightning-repro server-fast`, driven by `member-ssh`), so no second VM tool: in it, the pinned Tuwunel
+    (`tuwunel.pin`, sha256 checked) on its loopback as `repro.test`, the test team made by
+    `teamchat-loadgen setup`, Xvfb with openbox, gnome-keyring as the Secret Service, x11vnc on
+    the guest's loopback, and Flathub's Lightning with the diagnostics traces and log of L16.
+    The sampler is the loadgen's `sample` verb (LG10-LG15, test first on fake `/proc` and
+    cgroup trees): one CSV row every 30 s; `run --tally-file` (LG9) gives it the run's
+    cumulative events. Nothing starts on the host that builds it but the guest.
+  - **Not automatic: the sign-in.** Lightning's `LIGHTNING_TEST_*` variables sign in only its
+    smoke harness, so `up` ends with one human login over VNC (an SSH tunnel with the lab key);
+    the account is in `sign-in.txt` (0600) in the run's log folder. `sample` is refused until
+    Lightning holds the account (L15's folder).
+  - **Owed on the host Q60 names:** the first `up` (the package names, the keyring unlocked
+    with an empty password and the Flatpak under Xvfb are unchecked), the sign-in, `sample`.
+    Xvfb is X11, not the laptop's Wayland session, and its window focus is openbox's.
 - [ ] ⬜ **Task 2.3**: First, replay Task 1.3a's window (its event shapes in order and spacing)
   with a thread panel open, then the rest of the busy day. First candidates (RESEARCH.md 8.3):
   the questions-room thread post at 17:06:16Z, its read-state marking, and the 7.6 KB reply just

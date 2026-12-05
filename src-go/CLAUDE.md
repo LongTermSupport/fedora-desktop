@@ -225,8 +225,10 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - `internal/teamchat/loadgen/` — `teamchat-loadgen` (Plan 00268 Task 2.1, LG1-LG8 in its
   package doc): a test team on a lab homeserver (named under `.test`, on a loopback IP; anything
   else is refused) and teamchat's traffic sent into it through `proto.Composer`, by pattern and
-  rate or as a replay of `teamchat-admin team traffic --json`. A test tool, run from the
-  checkout and never deployed.
+  rate or as a replay of `teamchat-admin team traffic --json`; its `sample` verb (LG10-LG15,
+  Task 2.2) appends a CSV row of the one running Lightning's memory, CPU and cgroup and the
+  run's cumulative events every 30 s, reading /proc and /sys/fs/cgroup as `fs.FS`. A test
+  tool, run from the checkout or copied into the reproduction's lab guest, never deployed.
 - `internal/release/` — `release-plan`, the release workflow's one Go command (Plan 00153 Task
   5.3, R1-R7 in its package doc): what a push to `F<major>` calls for (`decide`: nothing, prepare a
   release, or tag a merged release commit), the changelog entry to commit (`prepare`) and the
