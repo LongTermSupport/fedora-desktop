@@ -50,27 +50,6 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# Plan 00282 Task 1.1, the host acceptance (no prompt on a host already set up: the prompt colour
-# question asks only where none is configured): the whole main playbook, every default play in
-# its order, the dnf upgrade included. What is new: it runs the v2 play-teamchat.yml where it ran
-# the v1 play-agent-bus.yml. On a host that declares teamchat_teams or teamchat_owner_group the
-# v2 play runs in full: it builds teamchat and teamchat-admin from the committed src-go on this
-# machine (it refuses, before any change, if src-go has uncommitted changes, and if
-# teamchat_teams is declared without teamchat_owner_group) and applies the declared v2 teams.
-# On a host that declares neither it is skipped whole. v1 is NOT touched: the v1 play does not
-# run, so the v1 teams' homeserver services, their backup and health timers, the agent-bus
-# units, sudoers file, user, agentbus0 connection and every v1 state root stay exactly as they
-# are, and the v1 services keep running the v1 software last installed. Nothing stops, removes
-# or purges any of it (that is Task 1.3's removal play, not queued). The same run's
-# play-claude-yolo.yml deploys ccy 3.124.649 (Task 1.4). The ccy image is rebuilt without the
-# v1 kit (container 2.84.649): afterwards a ccy session launched or restored onto a v1 team is
-# refused with a message naming v1's removal; v1 teams' state is untouched. Running sessions
-# keep running; v2 and no-team sessions are unchanged.
-# Report the PLAY RECAP, any
-# FAILED task, and whether a play named "Agent team bus homeserver (agent-bus-install)" ran
-# (it must not); the triage entry below then shows the v1 units as they were.
-playbooks/playbook-main.yml
-
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
 # anything of v1 (the agent bus) is still here or was used: its units and unit files, their
 # journal entries since 2026-11-20 counted per day and unit, the teams ccy-teams lists, the
@@ -83,45 +62,3 @@ playbooks/playbook-main.yml
 # on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
-
-# Issues 533, 531, 528, 525, 524, Plan 00268 Task 1.8 / issue 541, and Plan 00266's stat-error
-# sweep with Plan 00269 decision 3.1-a (ccy 3.124.666, container 2.84.666): changed-plays is
-# expected to pick up play-teamchat.yml, which builds the host's teamchat and a new member kit
-# (LXC seats take the kit through the play's own lxc apply) and whose per-team apply creates each
-# team's agents-only meta room, where receipts now go instead of the reports room (528); and
-# play-claude-yolo.yml, whose launcher now requires container 2.84.674 (Plan 00270's line
-# carries these changes), so the next ccy start rebuilds the image once. Also the plays the sweep's Go reaches: vmtest (play-vm-test-lab),
-# ftp-camera, watermarking, speech-to-text, the nord and cli tools. The other changes: `teamchat
-# help run` explains --resume-recorded, and a run with it and nothing to resume says on stderr
-# that it starts fresh (533); teamchat-admin's lxc start and restart refuse a seat's stale
-# .claude/hooks-daemon.env (531); a shutdown keeps the session record for ccy-sessions restore
-# (525); the launcher's MemTotal read checks awk's status (524); a path that could not be looked
-# at (a loop, no permission above it, an I/O error) is now said or refused, where it was taken for
-# one that is not there (00266); ccy-teams seats add's lost-seat question says when a seat was
-# last active (00269 3.1-a).
-# It also picks up play-agent-bus-element.yml in full where it ran before (a ledger record, or
-# files it deploys show it ran; on a host where it never ran, nothing is armed), which ARMS THE
-# LIGHTNING MEMORY TRIPWIRE on every Lightning team of the v1 list: each gets diagnostics and a
-# tripwire (trip 3G, max 4G, under the 5G cap) unless its entry says otherwise. It rebuilds
-# agent-bus-lightning, rewrites each Lightning team's launcher with the traces and --log-file,
-# writes lightning-tripwire.conf (mode 0600) in each instance folder, installs gdb and elfutils,
-# and enables and starts the user service agent-bus-lightning-watch. Running instances are not
-# restarted: each is traced and armed only once it is closed and reopened from its launcher. The
-# v2 play-teamchat-element.yml runs too only if it has a record here, or files it deploys show it
-# ran. No prompt beyond sudo's priming; nothing in host_vars to edit. Expected afterwards:
-# claude-yolo --version prints 3.124.674, `teamchat help run` names --resume-recorded, the
-# reports room gets no new receipt lines, and where the v1 element play ran,
-# `systemctl --user is-active agent-bus-lightning-watch` says active.
-# Issue 555: play-toolbox-install.yml runs again (in the main playbook entry above, or here if
-# that one has already left the list). On a host where JetBrains Toolbox is set up (its desktop
-# entry exists) it no longer starts Toolbox: expect "Launch JetBrains Toolbox to write its
-# desktop entry" skipped, and nothing opening on the desktop. Report its summary and any
-# FAILED task.
-#
-# Plan 00270 Task 1.2 (ccy 3.124.671): play-claude-yolo.yml now writes the checkout to
-# /var/local/claude-yolo/checkout (root-owned, 0644) before it builds ccy-teams and
-# cc-project-dir, which read it instead of a build flag; and it writes the set-going unit's compact
-# floor only when host_vars sets ccy_restore_compact_floor_tokens. Expected afterwards: that file
-# holds this checkout's path, `ccy-teams --help` and `cc-project-dir --help` run, and the unit has
-# no Environment line unless the override is set. No prompt beyond sudo's priming.
-changed-plays
