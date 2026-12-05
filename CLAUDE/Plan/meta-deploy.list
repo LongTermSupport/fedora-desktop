@@ -64,19 +64,14 @@
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
 
-# Plan 00268 Task 2.2 (the owner chose the laptop's VM lab, 5 Dec): starts the Lightning memory-leak
-# reproduction's guest, a VM-lab member named lightning-repro (vmtest member-up lightning-repro
-# server-fast). Inside it: a pinned Tuwunel on its own loopback with a test team, Xvfb with
-# openbox, gnome-keyring, x11vnc on the guest's loopback, and Flathub's Lightning with its
-# diagnostics on. Nothing on the host is started but the guest, and nothing on the host is
-# restarted. It uses the laptop's memory and CPU while the guest is up, and the guest stays up
-# for the run that follows. No prompt. It ends by printing the one human step it needs, the
-# owner's Lightning sign-in over VNC through an SSH tunnel with the lab key. The account is in
-# sign-in.txt (0600) in the run's log folder. Expected: `repro.bash status` shows the guest up,
-# Tuwunel answering and Lightning running. Unchecked until this first run: the guest's package
-# names, the keyring unlocked with an empty password, and the Flatpak under Xvfb. Report any
-# step that fails, with its log folder.
-00268-lightning-memory-leak/repro-up.bash
+# Plan 00268 Task 2.2: stops the Lightning memory-leak reproduction's guest (the VM-lab member
+# lightning-repro) until the owner is back to sign in. repro-up passed on the laptop on 5 Dec and
+# the guest is up waiting for that sign-in, but the owner is away until next week, so the guest
+# would hold the laptop's memory and CPU for nothing. It first copies the guest's evidence into
+# this run's log folder, then removes the member (vmtest member-down); nothing else on the host is
+# touched. No prompt. Expected: PASS, and `repro.bash status` afterwards fails to reach the guest.
+# repro-up.bash brings it back when the owner can sign in.
+00268-lightning-memory-leak/repro-down.bash
 
 
 # AFTER THE REBOOT: changed-plays is expected to pick up play-speech-to-text.yml alone. On the

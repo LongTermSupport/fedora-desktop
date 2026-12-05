@@ -61,13 +61,18 @@ start_unit() {
     say "${unit} started"
 }
 
-# wait_for <seconds> <what> <command...> — until the command passes, at most <seconds>.
+# wait_for <seconds> <what> <command...> — until the command passes, at most <seconds>. A
+# try's stderr is kept, not printed: an early miss is expected, and only the last one's is
+# shown, when the wait gives up.
 wait_for() {
-    local limit="$1" what="$2" tries=0
+    local limit="$1" what="$2" tries=0 err="${R}/wait_for.err"
     shift 2
-    until "$@"; do
+    until "$@" 2> "${err}"; do
         tries=$((tries + 1))
-        [[ "${tries}" -lt "${limit}" ]] || die "${what} not within ${limit} s"
+        if [[ "${tries}" -ge "${limit}" ]]; then
+            cat "${err}" >&2
+            die "${what} not within ${limit} s"
+        fi
         sleep 1
     done
 }
