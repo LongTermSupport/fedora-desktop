@@ -14,10 +14,12 @@
 //	M3  --only <entry> (repeatable, also --only=<entry>) runs just the entries carrying that
 //	    name, in list order, and leaves the queue file as it was. The name is the entry's
 //	    first word as written in the list, or its whole line (whitespace collapsed); --list
-//	    shows the first word beside each entry whose file name differs.
+//	    shows the whole line, quoted, beside each entry with words or whose file name differs.
 //	M4  An --only name no entry carries is refused with exit 64, before anything runs, naming it
-//	    and listing the queued entries; so is a path two entries share with different arguments,
-//	    listing their lines; an --only without a name is exit 64 too.
+//	    and listing the queued entries; the path alone is refused when two entries share it,
+//	    unless one entry's whole line is that bare path, which then runs; both refusals are
+//	    reported together. An --only without a name is exit 64 too, and an unknown argument
+//	    after an --only value says to quote an entry's line with arguments.
 //	M5  Every unit runs with stdin from /dev/null, PLAN_ASSUME_YES, RUN_BASH_OFFER_ISSUE=0 and
 //	    RUN_BASH_HEADLESS=0, the owner-steps directory, and without the wrapper's GOFLAGS,
 //	    GOTOOLCHAIN and META_DEPLOY_PLAN_ROOT.
@@ -179,9 +181,10 @@ func (e Entry) nothingRunnable() string {
 }
 
 // Select is the entries named by only, in list order; with no names it is every entry. A name is
-// an entry's path, or its whole line as listed (whitespace collapsed). A name no entry carries is
-// refused, listing the queued entries, so a typo never reads as a run that did less than asked;
-// so is a path two entries share with different arguments, which names neither.
+// an entry's path, or its whole line as listed (whitespace collapsed); a whole line wins. A name
+// no entry carries is refused, listing the queued entries, so a typo never reads as a run that
+// did less than asked; so is a path alone that two entries share, unless one entry's whole line
+// is that bare path, which then runs.
 func Select(entries []Entry, only []string) ([]Entry, error) {
 	if len(only) == 0 {
 		return entries, nil
@@ -211,14 +214,18 @@ func Select(entries []Entry, only []string) ([]Entry, error) {
 			unknown = append(unknown, n)
 		}
 	}
-	if len(unknown) > 0 {
-		if len(lines) == 0 {
-			return nil, fmt.Errorf("--only %s: the queue is empty, so there is no entry to run", strings.Join(unknown, ", "))
-		}
-		return nil, fmt.Errorf("--only names no queued entry: %s. A name is an entry's path, optionally followed by its arguments exactly as listed. The queued entries are:\n  %s", strings.Join(unknown, ", "), strings.Join(lines, "\n  "))
+	if len(unknown) > 0 && len(lines) == 0 {
+		return nil, fmt.Errorf("--only %s: the queue is empty, so there is no entry to run", strings.Join(unknown, ", "))
 	}
-	if len(shared) > 0 {
-		return nil, fmt.Errorf("--only %s", strings.Join(shared, "\n--only "))
+	var refusals []string
+	if len(unknown) > 0 {
+		refusals = append(refusals, fmt.Sprintf("--only names no queued entry: %s. A name is an entry's path, optionally followed by its arguments (a plan folder's triage words) exactly as listed. The queued entries are:\n  %s", strings.Join(unknown, ", "), strings.Join(lines, "\n  ")))
+	}
+	for _, s := range shared {
+		refusals = append(refusals, "--only "+s)
+	}
+	if len(refusals) > 0 {
+		return nil, errors.New(strings.Join(refusals, "\n"))
 	}
 	var picked []Entry
 	for _, e := range entries {

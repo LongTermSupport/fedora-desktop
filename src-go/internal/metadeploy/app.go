@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -40,24 +41,35 @@ type options struct {
 	only []string
 }
 
+const onlyNeedsName = "--only needs an entry name: its path, or its whole line as written in meta-deploy.list, quoted"
+
 func parseArgs(args []string) (options, error) {
 	var o options
+	afterOnly := false
 	for i := 0; i < len(args); i++ {
-		switch a := args[i]; {
+		a := args[i]
+		wasAfterOnly := afterOnly
+		afterOnly = false
+		switch {
 		case a == "--list":
 			o.list = true
 		case a == "--only":
 			if i+1 >= len(args) || args[i+1] == "" {
-				return o, errors.New("--only needs an entry name, as written in meta-deploy.list")
+				return o, errors.New(onlyNeedsName)
 			}
 			i++
 			o.only = append(o.only, args[i])
+			afterOnly = true
 		case strings.HasPrefix(a, "--only="):
 			name := strings.TrimPrefix(a, "--only=")
 			if name == "" {
-				return o, errors.New("--only needs an entry name, as written in meta-deploy.list")
+				return o, errors.New(onlyNeedsName)
 			}
 			o.only = append(o.only, name)
+			afterOnly = true
+		case wasAfterOnly:
+			// The shell split an unquoted entry line into words.
+			return o, fmt.Errorf("unknown argument: %s. An entry's line with arguments goes in quotes after --only: --only %s", a, shellword.Quote(o.only[len(o.only)-1]+" "+a+" ..."))
 		default:
 			return o, fmt.Errorf("unknown argument: %s", a)
 		}
@@ -71,8 +83,10 @@ const usage = `meta-deploy: run the queued entries of CLAUDE/Plan/meta-deploy.li
   meta-deploy.bash --list           show what would run, change nothing
   meta-deploy.bash --only <entry>   run just the named entry (repeatable); the rest stay queued.
                                     The name is the entry's path, or its whole line as listed,
-                                    quoted (--only 'playbooks/x.yml --tags y'); a path two
-                                    entries share needs the whole line.
+                                    quoted (--only 'playbooks/x.yml --tags y'). The path alone is
+                                    refused when two entries share it, unless one entry's whole
+                                    line is that bare path, which then runs. --list shows the
+                                    line to pass.
 
 The list is written by hand and validated whole before anything runs. HOST ONLY: every plan
 script refuses to run in the CCY container.
@@ -123,9 +137,10 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	b.say(fmt.Sprintf("%d plan(s):\n", len(entries)))
 	for _, e := range entries {
 		line := fmt.Sprintf("  %s %s", filepath.Base(e.Path), strings.Join(e.Words, " "))
-		if e.Name != filepath.Base(e.Path) {
-			// The name --only takes is the one written in the list, not the file's own.
-			line += fmt.Sprintf("  (--only %s)", e.Name)
+		if e.Name != filepath.Base(e.Path) || len(e.Words) > 0 {
+			// The whole line as written in the list names this entry alone, even where another
+			// entry shares its path; the file's own name does not.
+			line += fmt.Sprintf("  (--only %s)", shellword.Quote(e.Line))
 		}
 		b.say(line + "\n")
 	}
