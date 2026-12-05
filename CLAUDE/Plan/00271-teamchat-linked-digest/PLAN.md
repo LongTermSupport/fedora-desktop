@@ -114,13 +114,15 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   "your links are to room messages not thread messages". A link to a question's root event shows
   it in the room timeline, not in its thread. A link to a reply inside the thread does open the
   thread (the owner tested one, 5 Dec: "yes that opens the thread properly - this is the style
-  you must enforce for all links"); every question thread starts with a first thread message, so
-  every question has such a target. Task 3.4 builds it.
+  you must enforce for all links"). The owner says question threads are created with a first
+  thread message, so a question normally has such a target; `digestLines` (`digest.go`) still
+  links the root for a question with no thread post, and Task 3.4 must keep a fallback for that
+  case. Task 3.4 builds it.
 - [x] ✅ **Task 3.2 (issue item e, owner decision only)**: The owner's longer-term option is
-  recorded only, not built (owner, 5 Dec, "all recommended"; JOURNAL 5 Dec). Keep Matrix for
+  recorded only, not built (owner, 5 Dec, "all recommended"; JOURNAL 5 Dec, 172236Z). Keep Matrix for
   chat, and carry thread-type comms with a lifecycle (open, waiting, closed) in a lightweight
   tracker such as a self-hosted Forgejo.
-- [x] ✅ **Task 3.3 (owner decision)**: No grouping for now. The digest stays one flat list, newest
+- [x] ✅ **Task 3.3 (owner decision)**: No grouping for now. The digest stays one flat list, longest
   waiting first (owner, 5 Dec, "all recommended"). "Can wait" and "in flight" need facts the
   question index does not keep, so grouping would need that first.
 - [ ] ⬜ **Task 3.4**: Make every link to a question open its thread: link the newest message in
@@ -148,8 +150,9 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   as ccy 3.124.91 / container 2.84.100. Task 2.6 (`e1b561cec`, ccy 3.124.169 / container
   2.84.141 on v2-smoke) reached F44 with the v2-smoke landing, as did
   `TestThePluginSkillCopiesAreTheKits`; the skills on F44 still teach `--digest`'s links and
-  `permalink`. Nothing of this plan's image changes is unbumped or off F44, and both plays are
-  queued in `meta-deploy.list`; the deploy itself is Task 4.2's.
+  `permalink`. Nothing of this plan's image changes is unbumped or off F44, and both plays have
+  since been deployed on the laptop (its run of 5 Dec, ccy 3.124.674) and left the queue; the
+  proof is Task 4.2's.
 - [x] ✅ **Task 4.2**: Proof run: after the deploy, a coordinator posts a real digest to the
   reports room following the skill; its ids are recorded here, and the owner can open each link.
   Posted 5 Dec at about 01:50Z with `teamchat questions --digest`, in two parts:
