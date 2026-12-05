@@ -110,15 +110,21 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   Lightning opens a `matrix.to/#/<room>/<event>` link in the app, jumps to the event, and opens its
   thread when the event is a thread root or reply, on the pinned Lightning version and on 0.10.7
   or later if that differs. Recorded on issue #450 and here. (The owner reported on 1 Dec that the
-  hand-made digest's links worked; the per-version check is still open.)
-- [ ] ⬜ **Task 3.2 (issue item e, owner decision only)**: Record on issue #450 the owner's longer
-  term option: keep Matrix for chat and carry thread-type comms, with a lifecycle (open, waiting,
-  closed), in a lightweight tracker such as a self-hosted Forgejo. Nothing is built.
-- [ ] ⬜ **Task 3.3 (owner decision)**: Whether the digest groups its lines "needs you now", "can
-  wait" and "in flight", as the first version of this plan promised. Dropped by the 19:31Z
-  revision with no recorded reason; "can wait" and "in flight" need facts the question index
-  does not keep (nothing records that a seat is working on a question), so it is the owner's
-  option, not built.
+  hand-made digest's links worked; the per-version check is still open.) **Owner, 5 Dec 17:01Z:**
+  "your links are to room messages not thread messages". A link to a question's root event shows
+  it in the room timeline, not in its thread. Whether a link to a reply inside the thread opens
+  the thread is asked of the owner (one test link, 5 Dec); its answer sets Task 3.4.
+- [x] ✅ **Task 3.2 (issue item e, owner decision only)**: The owner's longer-term option is
+  recorded only, not built (owner, 5 Dec, "all recommended"; JOURNAL 5 Dec). Keep Matrix for
+  chat, and carry thread-type comms with a lifecycle (open, waiting, closed) in a lightweight
+  tracker such as a self-hosted Forgejo.
+- [x] ✅ **Task 3.3 (owner decision)**: No grouping for now. The digest stays one flat list, newest
+  waiting first (owner, 5 Dec, "all recommended"). "Can wait" and "in flight" need facts the
+  question index does not keep, so grouping would need that first.
+- [ ] ⬜ **Task 3.4**: Make each digest link open its thread. If the owner's test shows a link to
+  a reply inside the thread does, `--digest` links each question's newest reply in its thread
+  (its root when it has none); otherwise Lightning needs a change to open a thread from a link.
+  Built in the teamchat repository (and Lightning's, if so) after the split.
 
 ### Phase 4: release and proof
 
@@ -136,8 +142,11 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   `TestThePluginSkillCopiesAreTheKits`; the skills on F44 still teach `--digest`'s links and
   `permalink`. Nothing of this plan's image changes is unbumped or off F44, and both plays are
   queued in `meta-deploy.list`; the deploy itself is Task 4.2's.
-- [ ] ⬜ **Task 4.2**: Proof run: after the deploy, a coordinator posts a real digest to the
+- [x] ✅ **Task 4.2**: Proof run: after the deploy, a coordinator posts a real digest to the
   reports room following the skill; its ids are recorded here, and the owner can open each link.
+  Posted 5 Dec at about 01:50Z with `teamchat questions --digest`, in two parts:
+  `$xqaaF0lnybrYzHA4bId0N4uR_3xJ63493MPTaCvPU5c`, `$ZzsmZ2D7BwSjn9fn4vJtr16IA0xTQp6uGQrhKVdRwlA`.
+  The owner opened the links: each opens its question in the room, not its thread (Task 3.4).
 - [x] ✅ **Task 4.3**: `qa-reviewer` on the plan's diff. No findings for this plan (scope 3 of
   [261203-qa-review.md](subagent-reports/261203-qa-review.md), a review shared with Plan 00269
   Task 4.1): Task 2.6 on F44, the skills teach `permalink` and the linked `--digest`, the
