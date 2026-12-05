@@ -890,6 +890,15 @@ session and writes its session record. A cc started with no terminal, or inside 
 session no record names, has no record, and its take is refused (78), because the seat sweep releases the seat of a session
 with no record. A list on both systems, and `cc --bus`, stay agent-bus only.
 
+**The hooks daemon's name for a teamchat (v2) host seat.** cc-run gives the session
+`HOOKS_DAEMON_HOSTNAME=<short hostname>-host`, made from the machine's hostname when the session
+starts, so a `persistent_crons` job whose `hosts:` names the machine binds the ccy containers on
+it (they report the machine's name as `CCY_HOST_HOSTNAME`) and not the host seat; scope a job to
+the host seat with `<short hostname>-host`. A `HOOKS_DAEMON_HOSTNAME` exported before `cc` is
+kept. A hostname with no DNS label before its first dot stops the launch before any seat is
+taken. It is read when a session starts, so a running session keeps the name it started with. An
+agent-bus (v1) host seat gets none: there the variable is the install's bus role.
+
 **The model a teamchat (v2) seat starts on.** `ccy-teams seats model <team> <model>` sets the
 model a team's seats start on; a script may set one seat's own (in the working directory's
 checkout), which wins over its team's. `--clear` in

@@ -88,6 +88,9 @@ type Verbs struct {
 	// session as a child.
 	CC         CC
 	Foreground execx.Foregrounder
+	// Hostname is the machine's hostname (os.Hostname), from which a host seat's hooks daemon
+	// hostname is made (daemonHostEnv).
+	Hostname func() (string, error)
 }
 
 // errUsage is a call the launcher never makes: the reason is said, exit 64.

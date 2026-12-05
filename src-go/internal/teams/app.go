@@ -691,7 +691,7 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 		HostSeats: func(checkout, dir, list string) (conversation.Seated, error) {
 			return conversation.ForSeatsRecordedIn(membership.KindCC, checkout, dir, list, conversation.Here(h.Getenv))
 		},
-		CC: teamchatlaunch.HostCC, Foreground: execx.OS{},
+		CC: teamchatlaunch.HostCC, Foreground: execx.OS{}, Hostname: os.Hostname,
 	}
 }
 
