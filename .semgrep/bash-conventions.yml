@@ -825,24 +825,21 @@ rules:
   # RIGHT: while IFS= read -r -u 3 name; do ...; done 3<"$file"   (the loop reads fd 3)
   #
   # Caught: ssh or `member-ssh` (vmtest) named on a body line, a one-line loop, and a call in
-  # the body (in command position: line start, after `;|&(!`, then/do/else or VAR=x words)
-  # to a function defined earlier in the same file whose own body names ssh. Not
-  # caught: a wrapper of a wrapper, a wrapper defined after the loop or in another (sourced)
-  # file, a second loop calling the same wrapper in one file (the match starts at the
-  # definition and matches do not overlap, so it shows once the first is fixed), ssh reached
-  # through a variable ("$SSH"), a body cut short by an inner loop's `done`,
-  # and other stdin readers (lxc-attach, `podman exec -i`). Cleared by `</dev/null` or a `-n`
-  # option word on the call's line (any `-n`, so `grep -n` on that line clears it too), by
-  # `read -u N` or `read ... <&N`, and by ssh named only in a string assigned to a variable
-  # (GIT_SSH_COMMAND="ssh ...": git runs it on its own pipes). shellcheck's SC2095 sees direct
-  # ssh only, never a wrapper, which is the form that bit.
+  # the body (in command position: line start, after `;|&(!{`, a keyword such as if, then or
+  # do, or VAR=x words) to a function defined earlier in the same file whose own body names
+  # ssh. Cleared by `</dev/null` on the call's line, by `-n` among ssh's own options (before
+  # its host; a remote `sudo -n` or a `grep -n` does not clear it), by `read -u N` or
+  # `read ... <&N`, and by ssh named only in a string assigned to a variable
+  # (GIT_SSH_COMMAND="ssh ...": git runs it on its own pipes). The fixture's todoruleid and
+  # todook lines pin what it gets wrong; CLAUDE/QA.md "loop-stdin-swallowed-by-ssh" lists
+  # them. shellcheck's SC2095 sees direct ssh only, never a wrapper, which is the form that bit.
   - id: loop-stdin-swallowed-by-ssh
     patterns:
       - pattern-either:
-          - pattern-regex: '(?m)^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n]*\n(?:(?![ \t]*done\b)[^\n]*\n)*?(?![ \t]*done\b)[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?![^\n]*(?:[ \t]-[A-Za-z]*n\b|<[ \t]*/dev/null))[^\n]*$'
-          - pattern-regex: '(?m)^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n#]*\bdo\b[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?![^\n]*(?:[ \t]-[A-Za-z]*n\b|<[ \t]*/dev/null))[^\n]*$'
+          - pattern-regex: '(?m)^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n]*\n(?:(?![ \t]*done\b)[^\n]*\n)*?(?![ \t]*done\b)[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?!(?:[ \t]+(?:-[A-Za-z]*[BbcDEeFIiJLlmOopQRSWw][ \t]+[^\s-]\S*|-[A-Za-z]+))*?[ \t]+-[AaCfGgKkMNqsTtVvXxYy46]*n[A-Za-z]*(?=[ \t]|$))(?![^\n]*<[ \t]*/dev/null)[^\n]*$'
+          - pattern-regex: '(?m)^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n#]*\bdo\b[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?!(?:[ \t]+(?:-[A-Za-z]*[BbcDEeFIiJLlmOopQRSWw][ \t]+[^\s-]\S*|-[A-Za-z]+))*?[ \t]+-[AaCfGgKkMNqsTtVvXxYy46]*n[A-Za-z]*(?=[ \t]|$))(?![^\n]*<[ \t]*/dev/null)[^\n]*$'
           # The wrapper: `\1` is the function's name; \K starts the finding at the loop.
-          - pattern-regex: '(?m)^(?:function[ \t]+)?([A-Za-z_][\w-]*)[ \t]*\(\)[ \t]*\{?[ \t]*\n(?:(?!\}[ \t]*$)[^\n]*\n)*?[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?![^\n]*(?:[ \t]-[A-Za-z]*n\b|<[ \t]*/dev/null))[^\n]*\n[\s\S]*?\K^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n]*\n(?:(?![ \t]*done\b)[^\n]*\n)*?(?![ \t]*done\b)(?:[^\n#]*(?:[;|&(!]|\bthen|\bdo|\belse)[ \t]*|[ \t]*)(?:[A-Za-z_]\w*=[^\s]*[ \t]+)*\1(?![\w.-])(?![^\n]*<[ \t]*/dev/null)[^\n]*$'
+          - pattern-regex: '(?m)^(?:function[ \t]+)?([A-Za-z_][\w-]*)[ \t]*\(\)[ \t]*\{?[ \t]*\n(?:(?!\}[ \t]*$)[^\n]*\n)*?[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?!(?:[ \t]+(?:-[A-Za-z]*[BbcDEeFIiJLlmOopQRSWw][ \t]+[^\s-]\S*|-[A-Za-z]+))*?[ \t]+-[AaCfGgKkMNqsTtVvXxYy46]*n[A-Za-z]*(?=[ \t]|$))(?![^\n]*<[ \t]*/dev/null)[^\n]*\n[\s\S]*?\K^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n]*\n(?:(?![ \t]*done\b)[^\n]*\n)*?(?![ \t]*done\b)(?:[^\n#]*(?:[;|&(!]|(?<!\$)\{|\b(?:then|do|else|if|elif|while|until))[ \t]*|[ \t]*)(?:[A-Za-z_]\w*=[^\s]*[ \t]+)*\1(?![\w.-])(?![^\n]*<[ \t]*/dev/null)[^\n]*$'
       - pattern-not-regex: '(?m)^[^\n]*#[ \t]*FAIL-FAST-OK:[^\n]*$'
     paths:
       include:

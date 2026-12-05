@@ -2189,9 +2189,12 @@ container); ccdt was removed, not fixed (Plan 00266 `subagent-reports/261201-sec
 `tests/`, `CLAUDE/Plan/` and `run.bash`: a `while`/`until` loop that reads its stdin (`read`
 with no `-u N` and no `<&N`) whose body runs ssh, which reads the same stdin. Three shapes: ssh
 or `member-ssh` (vmtest) on a body line; the same in a one-line loop; and a call, in command
-position, to a function defined earlier in the same file whose own body runs ssh. A call line
-with `</dev/null` or a `-n` option word is cleared, as is ssh named only in a string assigned to
-a variable (`GIT_SSH_COMMAND="ssh ..."`, which git runs on its own pipes).
+position (line start, after `;`, `|`, `&`, `(`, `!`, `{`, `if`, `elif`, `while`, `until`,
+`then`, `do`, `else`, or `VAR=x` words), to a function defined earlier in the same file whose
+own body runs ssh. A call line with `</dev/null` is cleared, and so is an `-n` among ssh's own
+options, before its host (`ssh -n h`, `ssh -o X=y -n h`, `ssh -nT h`); a remote `sudo -n` or a
+`grep -n` later on the line does not clear it. ssh named only in a string assigned to a variable
+(`GIT_SSH_COMMAND="ssh ..."`, which git runs on its own pipes) is not judged.
 
 **Why.** Class "a loop reading stdin runs ssh, which swallows the rest of the loop's input"
 (Plan 00268). Its repro's `fetch` read the guest's evidence names with `done <<<"$names"` and
@@ -2203,11 +2206,16 @@ shell script found that one instance and no other.
 **How to fix.** Give the call `</dev/null` (or ssh `-n`), or read the loop on its own
 descriptor: `while IFS= read -r -u 3 x; do ...; done 3<"$file"`.
 
-**Not caught.** A wrapper of a wrapper, a wrapper defined after the loop or in another
-(sourced) file, ssh reached through a variable, a body cut short by an inner loop's `done`,
-other stdin readers (`lxc-attach`, `podman exec -i`, `docker exec -i`), and a second loop calling
-the same wrapper in one file until the first is fixed (the match starts at the definition, and
-semgrep's matches do not overlap). Any `-n` on the call line clears it, `grep -n` included.
+**Not caught** (each pinned as a `todoruleid` line in the fixture where it can be): a wrapper of
+a wrapper; a wrapper from another (sourced) file, or defined after the loop; ssh reached
+through a variable (`"$SSH"`); other stdin readers (`lxc-attach`, `podman exec -i`,
+`docker exec -i`); a body cut short by an inner loop's `done`; and a second loop calling the
+same wrapper in one file, until the first is fixed (the match starts at the definition, and
+semgrep's matches do not overlap).
+
+**False positive** (pinned as a `todook` line): the word ssh inside an `echo`, `printf` or log
+message in the loop's body (`printf 'cannot ssh to %s\n'`). Reword the message or add a same-line
+`# FAIL-FAST-OK: <reason>`.
 
 ### ready-wait-ignores-child-exit
 

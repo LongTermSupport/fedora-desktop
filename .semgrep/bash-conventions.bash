@@ -1066,9 +1066,56 @@ fixture_loop_stdin_wrapper_fd() {
     done 3< "${list}"
 }
 
+# The wrapper as an `if` condition.
+guest_if() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_if() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        if guest_if "test -e ${name}"; then
+            printf '%s\n' "${name}"
+        fi
+    done <<< "${names}"
+}
+
 # A wrapper that is never called in a loop.
 guest_unused() {
     ssh h "$@"
+}
+
+# Known false negative: a wrapper of a wrapper.
+guest_inner() {
+    ssh h "$@"
+}
+guest_outer() {
+    guest_inner "$@"
+}
+fixture_loop_stdin_wrapper_of_wrapper() {
+    local name names
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        guest_outer "cat ${name}"
+    done <<< "${names}"
+}
+
+# Known false negatives: a wrapper from a sourced file (none is defined here), ssh through a
+# variable, and lxc-attach, which reads stdin the same way.
+fixture_loop_stdin_unseen() {
+    local name names
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        sourced_guest "cat ${name}"
+    done <<< "${names}"
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        "${SSH}" h "cat ${name}"
+    done <<< "${names}"
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    printf '%s\n' a b | while IFS= read -r name; do
+        sudo -n lxc-attach -n "${name}" -- true
+    done
 }
 
 fixture_loop_stdin_swallowed() {
@@ -1091,10 +1138,32 @@ fixture_loop_stdin_swallowed() {
     while IFS= read -r name; do
         ssh h "cat repro/evidence/${name}" < /dev/null > "out/${name}"
     done <<< "${names}"
-    # Fixed: ssh -n.
+    # Fixed: ssh -n, alone, after an option with its value, or in a cluster.
     # ok: loop-stdin-swallowed-by-ssh
     while read -r host; do
         ssh -n "${host}" uptime
+    done <<< "${hosts}"
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -o BatchMode=yes -n "${host}" uptime
+    done <<< "${hosts}"
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -nT "${host}" uptime
+    done <<< "${hosts}"
+    # Not fixed: the -n is the remote sudo's, or grep's, never ssh's.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh "${host}" sudo -n systemctl restart x
+    done <<< "${hosts}"
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -o BatchMode=yes "${host}" cat log | grep -n x
+    done <<< "${hosts}"
+    # Known false positive: ssh named in a message.
+    # todook: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        printf 'cannot ssh to %s\n' "${host}" >&2
     done <<< "${hosts}"
     # Fixed: read from fd 3.
     # ok: loop-stdin-swallowed-by-ssh
