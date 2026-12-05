@@ -282,7 +282,7 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 	if err != nil {
 		return 0, err
 	}
-	claude, said, err := v.hostConversation(l)
+	claude, said, daemonHost, err := v.hostSession(l)
 	if err != nil {
 		return 0, err
 	}
@@ -312,7 +312,7 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 		"run", "--claude", "--kind", "host", "--state", store.Session(name), "--desired", store.Control(name),
 		"--extra-settings", extra, "--", v.CC.CCClaude, "--", "claude", "--append-system-prompt", TeamchatPrompt,
 	}, l.claude...)
-	exit, err := v.Foreground.Foreground(execx.Cmd{Name: teamchatProgram, Args: run, Env: env})
+	exit, err := v.Foreground.Foreground(execx.Cmd{Name: teamchatProgram, Args: run, Env: append(env, daemonHost...)})
 	if err != nil {
 		return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
 	}
