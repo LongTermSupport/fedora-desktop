@@ -112,8 +112,10 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
   or later if that differs. Recorded on issue #450 and here. (The owner reported on 1 Dec that the
   hand-made digest's links worked; the per-version check is still open.) **Owner, 5 Dec 17:01Z:**
   "your links are to room messages not thread messages". A link to a question's root event shows
-  it in the room timeline, not in its thread. Whether a link to a reply inside the thread opens
-  the thread is asked of the owner (one test link, 5 Dec); its answer sets Task 3.4.
+  it in the room timeline, not in its thread. A link to a reply inside the thread does open the
+  thread (the owner tested one, 5 Dec: "yes that opens the thread properly - this is the style
+  you must enforce for all links"); every question thread starts with a first thread message, so
+  every question has such a target. Task 3.4 builds it.
 - [x] ✅ **Task 3.2 (issue item e, owner decision only)**: The owner's longer-term option is
   recorded only, not built (owner, 5 Dec, "all recommended"; JOURNAL 5 Dec). Keep Matrix for
   chat, and carry thread-type comms with a lifecycle (open, waiting, closed) in a lightweight
@@ -121,10 +123,16 @@ to build the links, and then makes the linked digest a teamchat verb. It covers 
 - [x] ✅ **Task 3.3 (owner decision)**: No grouping for now. The digest stays one flat list, newest
   waiting first (owner, 5 Dec, "all recommended"). "Can wait" and "in flight" need facts the
   question index does not keep, so grouping would need that first.
-- [ ] ⬜ **Task 3.4**: Make each digest link open its thread. If the owner's test shows a link to
-  a reply inside the thread does, `--digest` links each question's newest reply in its thread
-  (its root when it has none); otherwise Lightning needs a change to open a thread from a link.
-  Built in the teamchat repository (and Lightning's, if so) after the split.
+- [ ] ⬜ **Task 3.4**: Make every link to a question open its thread: link the newest message in
+  the thread, never the root event. The owner widened it (5 Dec): "teamchat itself shoudl do work
+  deterministicly and we need to give agents/coordinator a terse syntax they can use to generate
+  messages which teamchat then formats properly for humans ... come up with some opinionated
+  markdown syntax that agents can use and teamchat validates then converts". So it is an agent
+  markup: terse tokens (a question, a message, a GitHub issue, pull request, commit or run, the
+  status emoji) that teamchat resolves before sending, refusing a message whose token does not
+  resolve or which carries a raw id or a hand-written link; `--digest` uses the same converter.
+  Design and acceptance: lts-agentic-teamchat issue 63. Built in the teamchat repository. Until
+  it ships, a coordinator builds each link by hand to the newest message in the thread.
 
 ### Phase 4: release and proof
 
