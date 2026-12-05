@@ -129,9 +129,10 @@ entry below), is, at every commit, exactly what needs running **now**:
   it on the plan's line.
 - **It has run and is done: remove it,** in the commit that records the result.
 - **A small urgent entry need not wait behind the queue:** `meta-deploy.bash --only <entry>`
-  (repeatable; the entry's first word as written in the list) runs just the named entries, in
-  list order, with the same summary, capture and owner steps, and leaves the rest queued. An
-  unknown name is refused with the queued entries listed. When asking a host agent for such a
+  (repeatable; the entry's path, or its whole line as listed, quoted) runs just the named
+  entries, in list order, with the same summary, capture and owner steps, and leaves the rest
+  queued. An unknown name is refused with the queued entries listed, and so is a path two
+  entries share with different arguments. When asking a host agent for such a
   run, hand over the exact `--only` line; the full run stays the default (#488).
 - **Prune after every run, as the first thing done with its results.** The run's verdict
   is `untracked/plan-runs/_meta-deploy/<newest>/summary.txt`. As soon as the owner says a

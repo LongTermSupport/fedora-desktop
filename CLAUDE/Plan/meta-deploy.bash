@@ -3,7 +3,9 @@
 #
 #   CLAUDE/Plan/meta-deploy.bash                 run everything in meta-deploy.list
 #   CLAUDE/Plan/meta-deploy.bash --list          show what would run, change nothing
-#   CLAUDE/Plan/meta-deploy.bash --only <entry>  run just the named entry (repeatable); the rest stay queued
+#   CLAUDE/Plan/meta-deploy.bash --only <entry>  run just the named entry (repeatable); the rest stay queued.
+#     <entry> is the entry's path, or its whole line as listed, quoted:
+#     --only 'playbooks/imports/play-x.yml --tags y'. A path two entries share needs the whole line.
 #
 # The tool is Go (src-go/internal/metadeploy, command src-go/cmd/meta-deploy); lib/go-tool.bash
 # builds it from this checkout on each run and its exit code is this script's. The list is

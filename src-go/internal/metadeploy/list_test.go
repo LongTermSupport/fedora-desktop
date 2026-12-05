@@ -169,7 +169,7 @@ func TestPlanFolderThatCannotBeLookedAtFailsTheBatch(t *testing.T) {
 }
 
 func TestSelect(t *testing.T) {
-	entries := []Entry{{Name: "a"}, {Name: "playbooks/x.yml", Words: []string{"--tags", "t"}}, {Name: "b"}, {Name: "a"}}
+	entries := []Entry{{Name: "a", Line: "a"}, {Name: "playbooks/x.yml", Words: []string{"--tags", "t"}, Line: "playbooks/x.yml --tags t"}, {Name: "b", Line: "b"}, {Name: "a", Line: "a"}}
 	got, err := Select(entries, []string{"b", "a"})
 	if err != nil {
 		t.Fatal(err)
@@ -197,5 +197,76 @@ func TestSelect(t *testing.T) {
 	_, err = Select(nil, []string{"a"})
 	if err == nil || !strings.Contains(err.Error(), "queue is empty") {
 		t.Errorf("an empty queue with --only: %v", err)
+	}
+}
+
+func selectedLines(t *testing.T, got []Entry) string {
+	t.Helper()
+	var lines []string
+	for _, e := range got {
+		lines = append(lines, e.Line)
+	}
+	return strings.Join(lines, "|")
+}
+
+// An entry's whole line, the path and its arguments as listed, names it as well as its path does:
+// a person copies the line from the list or from --list.
+func TestSelectTakesTheWholeLine(t *testing.T) {
+	tr := newTree(t)
+	tr.script("playbooks/imports/play-x.yml")
+	tr.script("CLAUDE/Plan/00001-demo/triage.bash")
+	tr.list("playbooks/imports/play-x.yml   --tags  launchers\n00001-demo verbose\n")
+	entries, err := ReadList(filepath.Join(tr.planRoot, "meta-deploy.list"), tr.planRoot, tr.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{
+		"playbooks/imports/play-x.yml --tags launchers",
+		" playbooks/imports/play-x.yml\t--tags   launchers ",
+		"playbooks/imports/play-x.yml",
+	} {
+		got, err := Select(entries, []string{name})
+		if err != nil {
+			t.Fatalf("--only %q: %v", name, err)
+		}
+		if s := selectedLines(t, got); s != "playbooks/imports/play-x.yml --tags launchers" {
+			t.Errorf("--only %q selected %q", name, s)
+		}
+	}
+	got, err := Select(entries, []string{"00001-demo verbose"})
+	if err != nil || selectedLines(t, got) != "00001-demo verbose" {
+		t.Errorf("a plan folder's whole line: %v, %v", got, err)
+	}
+	_, err = Select(entries, []string{"playbooks/imports/play-x.yml --tags other"})
+	if err == nil {
+		t.Fatal("a line with arguments the entry does not carry was accepted")
+	}
+	for _, want := range []string{"an entry's path, optionally followed by its arguments exactly as listed", "playbooks/imports/play-x.yml --tags launchers"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+}
+
+// A path two entries share with different arguments names neither: it is refused, listing the
+// whole lines to choose from, and each whole line picks its own entry.
+func TestSelectRefusesASharedPathAlone(t *testing.T) {
+	entries := []Entry{
+		{Name: "playbooks/x.yml", Line: "playbooks/x.yml --tags a"},
+		{Name: "b", Line: "b"},
+		{Name: "playbooks/x.yml", Line: "playbooks/x.yml --tags b"},
+	}
+	_, err := Select(entries, []string{"playbooks/x.yml"})
+	if err == nil {
+		t.Fatal("a path two entries share was accepted alone")
+	}
+	for _, want := range []string{"playbooks/x.yml --tags a", "playbooks/x.yml --tags b", "more than one"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+	got, err := Select(entries, []string{"playbooks/x.yml --tags b"})
+	if err != nil || selectedLines(t, got) != "playbooks/x.yml --tags b" {
+		t.Errorf("the whole line: %q, %v", selectedLines(t, got), err)
 	}
 }

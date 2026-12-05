@@ -70,7 +70,9 @@ const usage = `meta-deploy: run the queued entries of CLAUDE/Plan/meta-deploy.li
   meta-deploy.bash                  run every entry
   meta-deploy.bash --list           show what would run, change nothing
   meta-deploy.bash --only <entry>   run just the named entry (repeatable); the rest stay queued.
-                                    The name is the entry's first word as written in the list.
+                                    The name is the entry's path, or its whole line as listed,
+                                    quoted (--only 'playbooks/x.yml --tags y'); a path two
+                                    entries share needs the whole line.
 
 The list is written by hand and validated whole before anything runs. HOST ONLY: every plan
 script refuses to run in the CCY container.
