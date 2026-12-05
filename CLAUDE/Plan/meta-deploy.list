@@ -64,26 +64,9 @@
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
 
-# Rebuilds and installs ccy-teams (with the other launcher binaries under the launchers tag) so
-# a teamchat host seat started by `cc --teams` gives its session HOOKS_DAEMON_HOSTNAME as the
-# machine's short hostname plus "-host" (unless one is already exported), and a persistent cron
-# scoped to the machine's hostname for its ccy containers no longer binds the host seat. No
-# prompt beyond sudo's priming. Takes effect when a host seat session next starts; running
-# sessions keep their environment. Queued on its own because changed-plays waits for a reboot.
-# Expected: the play passes with failed=0.
-playbooks/imports/play-claude-yolo.yml --tags launchers
-
-# Plan 00268 Task 2.2: stops the Lightning memory-leak reproduction's guest (the VM-lab member
-# lightning-repro) until the owner is back to sign in. repro-up passed on the laptop on 5 Dec and
-# the guest is up waiting for that sign-in, but the owner is away until next week, so the guest
-# would hold the laptop's memory and CPU for nothing. It first copies the guest's evidence into
-# this run's log folder, then removes the member (vmtest member-down); nothing else on the host is
-# touched. No prompt. Expected: PASS, and `repro.bash status` afterwards fails to reach the guest.
-# repro-up.bash brings it back when the owner can sign in.
-00268-lightning-memory-leak/repro-down.bash
-
 # AFTER THE REBOOT: changed-plays is expected to pick up play-speech-to-text.yml, and
-# play-claude-yolo.yml in full (the tagged run above does not settle it; its Go changed). On the
+# play-claude-yolo.yml in full (the laptop's tagged launchers run of 5 Dec does not settle it;
+# its Go changed). On the
 # laptop's run of 5 Dec every other changed play passed (ccy 3.124.674, teamchat with
 # --resume-recorded, the Toolbox fix of issue 555, the Lightning tripwire where the v1 element
 # play ran), and speech-to-text failed only its GPU check: the NVIDIA kernel module still loaded
