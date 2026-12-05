@@ -285,6 +285,8 @@ func TestLG15Refusals(t *testing.T) {
 		{"argument", nil, []string{"--out", fresh(), "extra"}, term.ExitUsage, "extra"},
 		{"existing out", nil, []string{"--out", existing}, term.ExitFailure, "exists"},
 		{"bad tally", nil, []string{"--out", fresh(), "--tally", badTally}, term.ExitFailure, "tally"},
+		{"tally a folder", nil, []string{"--out", fresh(), "--tally", dir}, term.ExitFailure, "tally"},
+		{"out in no folder", nil, []string{"--out", filepath.Join(dir, "gone", "s.csv")}, term.ExitFailure, "samples file"},
 		{"no lightning", func(w *world) { delete(w.proc, lightPID+"/comm") }, []string{"--out", fresh()}, term.ExitFailure, "no Lightning"},
 		{"two lightnings", func(w *world) {
 			w.process("5000", "lightning-matri", "/app/bin/lightning-matrix\x00", sampleUID, "8")
@@ -310,6 +312,74 @@ func TestLG15Refusals(t *testing.T) {
 				t.Fatalf("%+v, want exit %d saying %q", r, tc.code, tc.says)
 			}
 		})
+	}
+}
+
+// LG11, LG15: a /proc or cgroup file the sampler cannot read as it expects is an error naming
+// it, before any row.
+func TestLG15UnreadableFiles(t *testing.T) {
+	cases := []struct {
+		name  string
+		world func(w *world)
+		says  string
+	}{
+		{"no cgroup v2 line", func(w *world) {
+			w.proc[lightPID+"/cgroup"] = &fstest.MapFile{Data: []byte("1:name=x:/\n")}
+		}, "no cgroup v2 line"},
+		{"not a stat line", func(w *world) {
+			w.proc[lightPID+"/stat"] = &fstest.MapFile{Data: []byte("4242 nothing\n")}
+		}, "not a stat line"},
+		{"short stat line", func(w *world) {
+			w.proc[lightPID+"/stat"] = &fstest.MapFile{Data: []byte("4242 (lightning-matri) S 1 2\n")}
+		}, "too few fields"},
+		{"no memory.current", func(w *world) { delete(w.cgroup, scopePath+"/memory.current") }, "memory.current"},
+		{"no cpu.stat", func(w *world) { delete(w.cgroup, scopePath+"/cpu.stat") }, "cpu.stat"},
+		{"no usage_usec", func(w *world) {
+			w.cgroup[scopePath+"/cpu.stat"] = &fstest.MapFile{Data: []byte("user_usec 1\n")}
+		}, "usage_usec"},
+		{"no memory.stat", func(w *world) { delete(w.cgroup, scopePath+"/memory.stat") }, "memory.stat"},
+		{"not a number", func(w *world) {
+			w.proc[lightPID+"/smaps_rollup"] = &fstest.MapFile{Data: []byte("Pss: lots kB\n")}
+		}, "not a number"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld()
+			tc.world(w)
+			out := filepath.Join(t.TempDir(), "s.csv")
+			r := sampleCLI(t.Context(), w, newStepClock(), "--out", out)
+			if r.code != term.ExitFailure || !strings.Contains(r.stderr, tc.says) {
+				t.Fatalf("%+v, want a failure saying %q", r, tc.says)
+			}
+			if _, err := os.Stat(out); err == nil {
+				t.Fatalf("a refused sampling left %s", out)
+			}
+		})
+	}
+}
+
+// LG14: a file of Lightning's gone between rows is its end, after the rows written.
+func TestLG14FileGoneAfterRows(t *testing.T) {
+	w := newWorld()
+	c := newStepClock()
+	sleeps := 0
+	c.onSleep = func() {
+		sleeps++
+		if sleeps == 2 {
+			delete(w.proc, lightPID+"/smaps_rollup")
+		}
+	}
+	out := filepath.Join(t.TempDir(), "s.csv")
+	r := sampleCLI(t.Context(), w, c, "--out", out)
+	if r.code != term.ExitFailure || !strings.Contains(r.stderr, "ended after 2 rows") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// LG9: a tally file whose folder is gone cannot be written.
+func TestWriteTallyFailsWithoutItsFolder(t *testing.T) {
+	if err := WriteTally(filepath.Join(t.TempDir(), "gone", "t.json"), Tally{}); err == nil {
+		t.Fatal("WriteTally wrote into a folder that does not exist")
 	}
 }
 
