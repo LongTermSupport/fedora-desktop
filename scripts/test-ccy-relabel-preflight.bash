@@ -81,19 +81,28 @@ if [ "$(declare -F relabel_foreign_owner_args)" != "relabel_foreign_owner_args" 
     failed=$((failed + 1))
     echo "  FAIL: relabel_foreign_owner_args is not defined after sourcing common-pure.bash"
 else
-    args() { relabel_foreign_owner_args "$1" | paste -sd' '; }
+    # args UID_MAP [GID_MAP]: the gid map is the uid map unless given.
+    args() { relabel_foreign_owner_args "$1" "${2-$1}" | paste -sd' '; }
     DESKTOP_MAP="$(printf '%10s %10s %10s\n' 0 1000 1 1 524288 65536)"
-    check "a desktop's map: you, or your subordinate range" \
-        '! ( -uid 1000 -o ( -uid +524287 -uid -589824 ) )' "$(args "$DESKTOP_MAP")"
+    check "a desktop's map: you, or your subordinate range; a subordinate owner's gid mapped too" \
+        '( ! ( -uid 1000 -o ( -uid +524287 -uid -589824 ) ) -o ! -uid 1000 ! ( -gid 1000 -o ( -gid +524287 -gid -589824 ) ) )' \
+        "$(args "$DESKTOP_MAP")"
+    check "the gid side is read from the gid map (issue #563)" \
+        '( ! ( -uid 1000 -o ( -uid +524287 -uid -589824 ) ) -o ! -uid 1000 ! ( -gid 2000 -o ( -gid +299999 -gid -365536 ) ) )' \
+        "$(args "$DESKTOP_MAP" "$(printf '0 2000 1\n1 300000 65536')")"
     check "a range starting at uid 0 has no lower bound" \
-        '! ( -uid -10 )' "$(args '0 0 10')"
-    check "a one-uid range at 0 is that uid" '! ( -uid 0 )' "$(args '0 0 1')"
-    relabel_foreign_owner_args "" >/dev/null
+        '( ! ( -uid -10 ) -o ! -uid 0 ! ( -gid -10 ) )' "$(args '0 0 10')"
+    check "a one-uid range at 0 is that uid" '( ! ( -uid 0 ) -o ! -uid 0 ! ( -gid 0 ) )' "$(args '0 0 1')"
+    relabel_foreign_owner_args "" "" >/dev/null
     check "an empty map is refused, not read as 'everyone is foreign'" "1" "$?"
-    relabel_foreign_owner_args "Error: cannot connect to podman" >/dev/null
+    relabel_foreign_owner_args "Error: cannot connect to podman" "0 1000 1" >/dev/null
     check "error text where the map should be is refused" "1" "$?"
-    relabel_foreign_owner_args "0 1000" >/dev/null
+    relabel_foreign_owner_args "0 1000" "0 1000 1" >/dev/null
     check "a line short of its count is refused" "1" "$?"
+    relabel_foreign_owner_args "$DESKTOP_MAP" "" >/dev/null
+    check "no gid map is refused" "1" "$?"
+    relabel_foreign_owner_args "1 524288 65536" "1 524288 65536" >/dev/null
+    check "a uid map with no namespace root (inside 0) is refused" "1" "$?"
 fi
 
 # ── the launcher-facing part, against a stub podman and sudo ─────────────────────────────
@@ -102,7 +111,7 @@ MYGROUP="$(id -g)"
 OTHER=$((ME + 7))
 MAP_MINE="$(printf '0 %s 1\n1 200000 100' "$ME")"
 MAP_FOREIGN="$(printf '0 %s 1\n1 200000 100' "$OTHER")"
-FOREIGN_ARGS="\\! \\( -uid $OTHER -o \\( -uid +199999 -uid -200100 \\) \\)"
+FOREIGN_ARGS="\\( \\! \\( -uid $OTHER -o \\( -uid +199999 -uid -200100 \\) \\) -o \\! -uid $OTHER \\! \\( -gid $OTHER -o \\( -gid +199999 -gid -200100 \\) \\) \\)"
 
 STUB_BIN="$WORK/bin"
 mkdir -p "$STUB_BIN"
@@ -156,12 +165,14 @@ printf '#!/usr/bin/env bash\necho "find: stub failure" >&2\nexit 1\n' >"$FAIL_BI
 chmod +x "$STUB_BIN"/* "$FAIL_BIN/find"
 
 export STUB_PODMAN_LOG="$WORK/podman.log" STUB_SUDO_LOG="$WORK/sudo.log"
-export STUB_MAP_FILE="$WORK/uid_map" STUB_FIXED_MARK="$WORK/fixed"
+export STUB_MAP_FILE="$WORK/uid_map" STUB_GMAP_FILE="$WORK/gid_map" STUB_FIXED_MARK="$WORK/fixed"
 # Per-case switches, set before a case and put back after it.
 export STUB_SUDO_RC=0 STUB_STILL_FOREIGN=0 STUB_WALK_AFTER_FIX_RC=0 STUB_MAP_RC=0 STUB_MAP_WARNING=""
 EXTRA_PATH=""
 ENGINE=""
-set_map() { printf '%s\n' "$1" >"$STUB_MAP_FILE"; }
+# set_map gives the uid map and the same gid map; set_gmap then sets the gid map alone.
+set_map() { printf '%s\n' "$1" | tee "$STUB_GMAP_FILE" >"$STUB_MAP_FILE"; }
+set_gmap() { printf '%s\n' "$1" >"$STUB_GMAP_FILE"; }
 reset_logs() {
     : >"$STUB_PODMAN_LOG"
     : >"$STUB_SUDO_LOG"
@@ -260,7 +271,7 @@ else
     out="$(run_preflight "$p" "$(printf 'maybe\ny')")"
     check "a bad answer then y: fixed, and the launch goes on" "rc=0" "$(last_rc "$out")"
     check "  sudo ran the printed fix" \
-        "find $p ! ( -uid $OTHER -o ( -uid +199999 -uid -200100 ) ) -exec chown -h $ME:$MYGROUP {} +" \
+        "find $p ( ! ( -uid $OTHER -o ( -uid +199999 -uid -200100 ) ) -o ! -uid $OTHER ! ( -gid $OTHER -o ( -gid +199999 -gid -200100 ) ) ) -exec chown -h $ME:$MYGROUP {} +" \
         "$(cat "$STUB_SUDO_LOG")"
     contains "  and says so" "now yours" "$out"
 
@@ -289,8 +300,18 @@ else
 
     reset_logs
     set_map "$(printf '0 %s 1\n1 %s 5' "$OTHER" "$ME")"
+    set_gmap "$(printf '0 %s 1' "$MYGROUP")"
     out="$(run_preflight "$p" "")"
     check "entries owned by a subordinate uid are relabelled by podman: no question" "rc=0" "$(last_rc "$out")"
+
+    # Issue #563: CAP_FOWNER in the namespace needs the gid mapped too, so a subordinate
+    # uid's entry whose gid the gid map leaves out cannot be relabelled.
+    reset_logs
+    set_map "$(printf '0 %s 1\n1 %s 5' "$OTHER" "$ME")"
+    set_gmap "$(printf '0 %s 1' "$((MYGROUP + 7))")"
+    out="$(run_preflight "$p" "n")"
+    check "a subordinate uid's entries with an unmapped gid: they block" "rc=1" "$(last_rc "$out")"
+    contains "  and are counted as foreign" "$entries entries belong to someone else" "$out"
 
     reset_logs
     set_map "$MAP_FOREIGN"

@@ -115,3 +115,68 @@ find "$dir" -ignore_readdir_race -links 1 ! -uid 0 -print
 
 # ok: find-race-negated-stat-test
 subprocess.run(["find", root, "-ignore_readdir_race", "-links", "+0", "!", "-uid", str(uid)], check=True)
+
+# --- find-owner-uid-only (issue #563) ---
+
+# The F44 store ownership probe: -uid tests only.
+- name: Find a File in the Store Owned Outside the Range
+  ansible.builtin.command:
+    argv:
+      # ruleid: find-owner-uid-only
+      - find
+      - "{{ store }}/overlay"
+      - -links
+      - "+0"
+      - "!"
+      - -uid
+      - "0"
+      - -print
+      - -quit
+  register: probe
+
+# ruleid: find-owner-uid-only
+find "$dir" ! -uid 0 ! \( -uid +99999 -uid -165536 \) -print -quit
+
+# ruleid: find-owner-uid-only
+find "$dir" -xdev \
+    -nouser -print
+
+# ruleid: find-owner-uid-only
+subprocess.run(["find", root, "!", "-uid", str(uid)], check=True)
+
+# The gid side tested too.
+- name: Find a File Owned Outside the Ranges
+  ansible.builtin.command:
+    argv:
+      # ok: find-owner-uid-only
+      - find
+      - "{{ store }}/overlay"
+      - (
+      - "!"
+      - -uid
+      - "0"
+      - -o
+      - "!"
+      - -gid
+      - "0"
+      - )
+      - -print
+  register: probe
+
+# ok: find-owner-uid-only
+find "$dir" \( ! -uid 0 -o ! -gid 0 \) -print
+
+# ok: find-owner-uid-only
+find "$dir" -nouser -o -nogroup -print
+
+# ok: find-owner-uid-only
+find "$dir" ! -user root -o -perm /022 -print
+
+# Prose naming the test is not a find.
+# ok: find-owner-uid-only
+# find's -uid +N is "greater than N"
+
+# A -uid in a later command is not this find's.
+# ok: find-owner-uid-only
+find "$dir" -name x -print
+stat -c %g "$f" && echo -uid
