@@ -307,8 +307,8 @@ func triageReport(scan Scan, old Range, items []item) string {
 	fmt.Fprintf(&b, "- user: %s (uid %d, gid %d)\n- current subuid range: %s; subgid range: %s\n- old range assumed: %s\n",
 		scan.User, scan.Owners.UID, scan.Owners.GID, scan.Owners.SubUID, scan.Owners.SubGID, old)
 	fmt.Fprintf(&b, "- old-range owners seen: %s\n\n", ownerSpan(scan.Dirs))
-	fmt.Fprintf(&b, "%d items: %d REMOVE, %d RE-OWN, %d ASK, %d HELD\n", len(items),
-		count[proposeRemove], count[proposeReown], count[proposeAsk], count[proposeHeld])
+	fmt.Fprintf(&b, "%d items: %d REMOVE, %d RE-OWN, %d ASK, %d HELD, %d LEAVE\n", len(items),
+		count[proposeRemove], count[proposeReown], count[proposeAsk], count[proposeHeld], count[proposeLeave])
 	for _, it := range items {
 		fmt.Fprintf(&b, "\n## %s %s%s\n\n- proposed %s: %s\n- may be: %s\n", it.kind, it.key, namesOf(it), it.proposal, it.why, strings.Join(it.allowed, ", "))
 		if len(it.users) > 0 {

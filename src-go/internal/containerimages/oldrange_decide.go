@@ -58,14 +58,14 @@ func parseDecisions(text string) (decisions, error) {
 	return d, nil
 }
 
-// proposedAction is the action a proposal writes: ask for ASK, leave for HELD.
+// proposedAction is the action a proposal writes: ask for ASK, leave for HELD and LEAVE.
 func proposedAction(proposal string) string {
 	switch proposal {
 	case proposeRemove:
 		return actRemove
 	case proposeReown:
 		return actReown
-	case proposeHeld:
+	case proposeHeld, proposeLeave:
 		return actLeave
 	default:
 		return actAsk
@@ -78,7 +78,8 @@ func proposedDecisions(items []item, old Range) string {
 	var b strings.Builder
 	b.WriteString("# container-images old-range decisions (Plan 00235 Q6). One ACTION KIND KEY per item:\n" +
 		"# remove (podman removes it, after root re-owns its files), reown (kept, its files re-owned),\n" +
-		"# leave (untouched; the store stays held off). Replace every ask. Keep this file under untracked/.\n")
+		"# leave (untouched; the store stays held off). Each item may be only what its (may: ...) names.\n" +
+		"# Replace every ask. Keep this file under untracked/.\n")
 	fmt.Fprintf(&b, "old-range\t%d\t%d\n", old.Start, old.Count)
 	for _, it := range items {
 		fmt.Fprintf(&b, "\n# %s %s %s%s: %s (may: %s)\n%s\t%s\t%s\n", it.proposal, it.kind, it.key, namesOf(it), it.why,
@@ -117,20 +118,41 @@ type Plan struct {
 	Done       []string   `json:"done"`
 }
 
+// whyOutsideBoth is why an item with owners outside both ranges is left: root shifts only the
+// old range, and rootless podman cannot remove what it cannot map.
+const whyOutsideBoth = "owned outside both the old and the current range: root shifts only the old range, and " +
+	"rootless podman cannot remove a layer it cannot map; re-owning those owners is a separate, deliberate step"
+
+// refusal is the one rule of what an item may not be, whatever else is decided: the triage
+// offers only what it does not refuse, and the planner refuses what it does (issue 562).
+func refusal(it item, action string) error {
+	what := it.kind + " " + it.key
+	switch {
+	case action == actLeave:
+		return nil
+	case it.proposal == proposeHeld:
+		return fmt.Errorf("%s is held (%s); only leave is possible while that lasts", what, it.why)
+	case action == actReown && it.unshiftable, action == actRemove && it.unshiftable && it.kind != kindPath:
+		return fmt.Errorf("%s is %s; only leave is possible", what, whyOutsideBoth)
+	case action == actRemove && it.used:
+		return fmt.Errorf("%s is used by %s, so it cannot be removed", what, strings.Join(it.users, ", "))
+	}
+	return nil
+}
+
 // check is O11 for one item's action: nil when it is safe.
 func check(it item, action string, actions map[itemKey]string) error {
 	what := it.kind + " " + it.key
 	switch {
 	case action == actAsk:
 		return fmt.Errorf("%s is still ask: decide it", what)
-	case action != actLeave && !slices.Contains(it.allowed, action):
+	case action == actLeave:
+		return nil
+	case !slices.Contains(it.allowed, action):
+		if err := refusal(it, action); err != nil {
+			return err
+		}
 		return fmt.Errorf("%s may not be %s; it may be %s", what, action, strings.Join(it.allowed, ", "))
-	case action != actLeave && it.proposal == proposeHeld:
-		return fmt.Errorf("%s is held (%s); only leave is possible while that lasts", what, it.why)
-	case action == actReown && it.unshiftable, action == actRemove && it.unshiftable && it.kind != kindPath:
-		return fmt.Errorf("%s has owners outside the old range, so it cannot be shifted; only leave is possible", what)
-	case action == actRemove && it.used:
-		return fmt.Errorf("%s is used by %s, so it cannot be removed", what, strings.Join(it.users, ", "))
 	case action == actRemove && it.kind == kindImage:
 		return childrenRemoved(it, actions)
 	}

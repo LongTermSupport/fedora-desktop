@@ -135,7 +135,7 @@ func TestTriageReportsEachItemAndWritesTheProposal(t *testing.T) {
 	report := w.out.String()
 	for _, want := range []string{
 		"# Old-range triage", w.store, "old range assumed: 100000-165535", "current subuid range: 524288-589823",
-		"4 items: 2 REMOVE, 2 RE-OWN, 0 ASK, 0 HELD",
+		"4 items: 2 REMOVE, 2 RE-OWN, 0 ASK, 0 HELD, 0 LEAVE",
 		"## image I1 (docker.io/library/x:1)", "REMOVE: no container uses it",
 		"## image I2", "RE-OWN: used by stopped container db",
 		"## volume v", "container db (exited)", "## volume e", "holds no data",
@@ -179,7 +179,7 @@ func TestTriageTakesTheOldRange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(text), "old-range\t100000\t50\n") || !strings.Contains(string(text), "ask\timage\tI1") {
+	if !strings.Contains(string(text), "old-range\t100000\t50\n") || !strings.Contains(string(text), "leave\timage\tI1") {
 		t.Fatalf("proposal:\n%s", text)
 	}
 	if code := w.run("triage", "--scan", w.scanPath); code != term.ExitOK || !strings.Contains(w.out.String(), "## image I1") {

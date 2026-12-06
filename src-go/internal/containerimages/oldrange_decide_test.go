@@ -144,6 +144,84 @@ func TestPlanRefusesAnUnsafeOrIncompleteDecision(t *testing.T) {
 	}
 }
 
+// menuWorld is a store with an item of every kind in every state the planner judges: free,
+// used by a stopped container, held by a running one, owned outside both ranges, built on.
+func menuWorld() *storeWorld {
+	w := newStore().layers("L1").image("USED", "L1").layers("L2").image("FREE", "L2").layers("L3").image("LIVE", "L3").
+		layers("L4", "L5").image("BASE", "L4").image("CHILD", "L5").layers("L9").image("ODD", "L9").
+		layers("L8").image("ODDUSED", "L8").layers("ORPHAN").
+		volume("mounted").volume("data").volume("empty").
+		old("overlay/L1", 100099, true).old("overlay/L2", 100099, true).old("overlay/L3", 100099, true).
+		old("overlay/L4", 100099, true).old("overlay/L9", 65534, true).old("overlay/L8", 65534, true).
+		old("overlay/ORPHAN", 100099, false).old("overlay/ODDORPHAN", 65534, false).
+		old("volumes/mounted", 100099, true).old("volumes/data", 100099, true).old("volumes/empty", 100099, false).
+		old("volumes/odd", 65534, false).old("overlay-containers/x", 100099, false).old("overlay-containers/odd", 65534, false)
+	w.container("C1", "stopped", "USED", "CL1", "exited", "mounted").container("C2", "live", "LIVE", "CL2", "running").
+		container("C3", "box", "FREE", "CL3", "exited").container("C4", "oddbox", "ODDUSED", "CL4", "exited")
+	return w.old("overlay/CL3", 100099, true).old("overlay/CL4", 65534, true)
+}
+
+// Issue 562's class, a menu offering what its executor refuses: for every item the triage
+// lists, each action it offers (its "may be") is one the planner accepts, and each it does not
+// offer is one the planner refuses for that item; the proposal is ask or one it offers.
+func TestTriageOffersExactlyWhatThePlannerAccepts(t *testing.T) {
+	w := menuWorld()
+	items := w.items()
+	for _, it := range items {
+		what := it.kind + " " + it.key
+		if a := proposedAction(it.proposal); a != actAsk && !slices.Contains(it.allowed, a) {
+			t.Errorf("%s: proposed %s, which it may not be (%v)", what, it.proposal, it.allowed)
+		}
+		for _, action := range []string{actRemove, actReown, actLeave} {
+			err := plannerRefuses(t, w, items, it, action)
+			if offered := slices.Contains(it.allowed, action); offered == (err != nil) {
+				t.Errorf("%s: triage offers %s = %v, planner refuses it: %v", what, action, offered, err)
+			}
+		}
+	}
+}
+
+// plannerRefuses is the planner's refusal of it decided action, every other item left (an
+// image's children removed with it): nil when nothing refused is about it.
+func plannerRefuses(t *testing.T, w *storeWorld, items []item, it item, action string) error {
+	t.Helper()
+	var text strings.Builder
+	for _, other := range items {
+		a := actLeave
+		if other.kind == it.kind && other.key == it.key {
+			a = action
+		} else if action == actRemove && slices.Contains(it.children, other.key) {
+			a = actRemove
+		}
+		text.WriteString(a + " " + other.kind + " " + other.key + "\n")
+	}
+	_, err := decide(t, w, text.String())
+	if err == nil {
+		return nil
+	}
+	for line := range strings.Lines(err.Error()) {
+		if strings.HasPrefix(line, it.kind+" "+it.key+" ") {
+			return err
+		}
+	}
+	return nil
+}
+
+// An item owned outside both ranges, which rootless podman cannot remove and root cannot shift,
+// is offered leave only and proposed LEAVE, saying why.
+func TestAnItemOwnedOutsideBothRangesIsLeave(t *testing.T) {
+	items := menuWorld().items()
+	for _, key := range []string{"ODD", "ODDUSED"} {
+		it := find(t, items, kindImage, key)
+		if !slices.Equal(it.allowed, []string{actLeave}) || it.proposal != proposeLeave || !strings.Contains(it.why, "outside both") {
+			t.Errorf("image %s = %+v", key, it)
+		}
+	}
+	if it := find(t, items, kindPath, "volumes/odd"); !slices.Equal(it.allowed, []string{actLeave, actRemove}) || it.proposal != proposeAsk {
+		t.Errorf("a stray directory root removes whole = %+v", it)
+	}
+}
+
 // O6: an image may be removed only with every image built on it.
 func TestPlanRefusesAParentWithoutItsChildren(t *testing.T) {
 	w := newStore().layers("L1", "L2", "L3").image("BASE", "L2").image("CHILD", "L3").old("overlay/L1", 100099, true)

@@ -18,6 +18,7 @@ const (
 	proposeReown  = "RE-OWN"
 	proposeAsk    = "ASK"
 	proposeHeld   = "HELD"
+	proposeLeave  = "LEAVE"
 
 	actRemove = "remove"
 	actReown  = "reown"
@@ -235,11 +236,27 @@ func (t *triager) propose() {
 			}
 			it.proposal, it.why = proposeAsk, "no record of c/storage or podman names this directory"
 		}
-		if it.unshiftable && it.proposal != proposeHeld {
-			it.proposal, it.why = proposeAsk, "owned outside both the old and the current range, so it cannot be shifted; "+it.why
-		}
+		offer(it)
 	}
 	t.settleImages()
+}
+
+// offer narrows an item's actions to those refusal does not refuse, so the triage never offers
+// what the planner refuses (issue 562); an item that may only be left is proposed LEAVE.
+func offer(it *item) {
+	it.allowed = slices.DeleteFunc(it.allowed, func(a string) bool { return refusal(*it, a) != nil })
+	if it.proposal == proposeHeld {
+		return
+	}
+	switch {
+	case slices.Equal(it.allowed, []string{actLeave}):
+		it.proposal = proposeLeave
+		if it.unshiftable {
+			it.why = whyOutsideBoth + "; " + it.why
+		}
+	case it.unshiftable:
+		it.proposal, it.why = proposeAsk, whyOutsideBoth+"; "+it.why
+	}
 }
 
 // rootRemovable is a directory root may remove (O13): one under overlay/ or volumes/ that no
