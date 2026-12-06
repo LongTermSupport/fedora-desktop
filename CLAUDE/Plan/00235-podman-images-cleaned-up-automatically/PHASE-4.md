@@ -60,6 +60,7 @@ summary and status.
     `reown --plan [--yes]` (root: the shift, setuid bits and file capabilities put back, and
     the unattributed paths decided `remove`), `remove --plan [--yes]` (the user: podman's own
     unforced removals, after a fresh look at podman, logged); package coverage 94.7%
+
   - **4.7b**: `old-range.bash` in this folder: the triage (report and proposed decisions in
     the run directory, under `untracked/`), then, when the decisions file exists at its one fixed
     path `untracked/plan-00235/old-range-decisions.tsv` (it names this install's images and
@@ -67,6 +68,7 @@ summary and status.
     Neither takes an argument, so each is a plain meta-deploy.list entry (meta-deploy cannot
     pass one to a script entry). It builds the command from the checkout into the run
     directory; its read-only legs are `old-range-steps.bash`
+
   - **4.7c**: `tasks/podman-store-old-range.yml`, imported by play-podman.yml after the
     command is built and before the Task 4.8 probe, only when `podman_store_old_range_decisions`
     is given: the busy guard (factored out of the repair into `tasks/podman-store-busy-guard.yml`,
@@ -74,6 +76,7 @@ summary and status.
     tempdirs'), then scan, plan, reown and remove (dry runs unless
     `podman_store_old_range_apply`), the repair in `always:`. The probe then finds nothing,
     writes the marker and starts the timer
+
   - **4.7d**: on the host: the host agent runs `old-range.bash` through meta-deploy, reads
     the report, copies the proposal to `untracked/plan-00235/old-range-decisions.tsv` and decides
     each ask, runs `old-range.bash` again for the dry run, then `old-range-apply.bash`. Done on
@@ -84,6 +87,7 @@ summary and status.
     the rest gone, the probe clean: the store-clean marker written and the timer on. Its first
     prune removed 36 images (+14 GiB) and then failed on a tag already gone, with the play's
     start racing the timer (4.7f)
+
   - **4.7e** (FIX, host run of 4.7d at 9bd2a6528): re-own did everything; remove took 28
     images and 8 volumes, but 5 images failed "image not known", untagged parents podman had
     removed with an image earlier in the run, so remove exited 1 and the play stopped before the
@@ -94,6 +98,7 @@ summary and status.
     file, as done, so a rerun of the same decisions plans nothing and passes. A reown podman
     lacks, a leave that is no item, and a remove still present stay refused. Report:
     `subagent-reports/261030-old-range-remove-gone.md`
+
   - **4.7f** (FIX, host run at c832a1b2c): `prune --yes` exited 1 on an image podman
     lists once per tag (two tags): the second round of its tags met an image its last tag had
     taken ("image not known"), so `container-images-prune.service` failed. Now every removal of
@@ -111,6 +116,23 @@ summary and status.
     before ccy labelled its images), each logged with its reason. Nothing in use went, and the
     cost is none beyond the rebuild each would make anyway: a project image is rebuilt when its
     base changes (`claude-yolo`, "Base image updated"), and the base had just been rebuilt.
+
+  - **4.7g** (FIX, issue #562, Defence Before Fix): on a guest store, the triage offered
+    remove for items with owners outside both ranges, and `plan` refused them. Class: a menu
+    offers an action its executor refuses. One rule, `refusal`, now decides both what the
+    triage offers and what `plan` refuses. Detector: `TestTriageOffersExactlyWhatThePlannerAccepts`
+    runs `plan` on each action of each item and holds the offered set equal to the accepted
+    set, a child's refusal refusing its parent's remove. It was red on five instances:
+
+    - unshiftable items offered remove and reown;
+    - used images and volumes offered remove;
+    - held items offered remove and reown;
+    - images whose child is used, or can only be left, offered remove.
+
+    An unshiftable item is now LEAVE, with the reason; a stray directory root removes whole
+    keeps remove. A used item keeps reown. The planner gains no remove for unshiftable items:
+    root's shift has no place for their owners, and rootless podman cannot remove what it
+    cannot map.
 
 - **Task 4.8**: `tasks/podman-store-ownership-probe.yml`, imported by play-podman.yml after
   the repair and before the timer: as root, `find -xdev -ignore_readdir_race -quit` looks in the

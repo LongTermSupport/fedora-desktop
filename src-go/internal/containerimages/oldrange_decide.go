@@ -118,10 +118,11 @@ type Plan struct {
 	Done       []string   `json:"done"`
 }
 
-// whyOutsideBoth is why an item with owners outside both ranges is left: root shifts only the
-// old range, and rootless podman cannot remove what it cannot map.
-const whyOutsideBoth = "owned outside both the old and the current range: root shifts only the old range, and " +
-	"rootless podman cannot remove a layer it cannot map; re-owning those owners is a separate, deliberate step"
+// whyOutsideBoth is why an unshiftable item is left: root's shift has no place in the current
+// range for its owners, and rootless podman cannot remove what it cannot map.
+const whyOutsideBoth = "some owners are outside both the old and the current range, or in the old range but past " +
+	"the end of the current range once shifted: root's shift has no place for them, and rootless podman cannot " +
+	"remove a layer it cannot map; re-owning those owners is a separate, deliberate step"
 
 // refusal is the one rule of what an item may not be, whatever else is decided: the triage
 // offers only what it does not refuse, and the planner refuses what it does (issue 562).
@@ -133,9 +134,11 @@ func refusal(it item, action string) error {
 	case it.proposal == proposeHeld:
 		return fmt.Errorf("%s is held (%s); only leave is possible while that lasts", what, it.why)
 	case action == actReown && it.unshiftable, action == actRemove && it.unshiftable && it.kind != kindPath:
-		return fmt.Errorf("%s is %s; only leave is possible", what, whyOutsideBoth)
+		return fmt.Errorf("%s: %s; only leave is possible", what, whyOutsideBoth)
 	case action == actRemove && it.used:
 		return fmt.Errorf("%s is used by %s, so it cannot be removed", what, strings.Join(it.users, ", "))
+	case action == actRemove && it.keptChild != "":
+		return fmt.Errorf("%s cannot be removed: image %s, built on it, may not be removed", what, it.keptChild)
 	}
 	return nil
 }

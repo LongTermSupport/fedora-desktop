@@ -87,11 +87,13 @@ mounts, `volume ls`) into items, each with its owners and a proposed action:
   ASK when none does and it holds data, HELD while a running container mounts it
 - anything else (an `overlay/` directory no record names, a recorded layer no image or
   container uses): ASK
-- an owner outside both ranges: LEAVE, offered leave only (root shifts only the old range, and
-  rootless podman cannot remove a layer it cannot map; re-owning those owners is a separate,
-  deliberate step); an unattributed directory root may remove whole stays ASK (issue #562)
-- each item is offered only the actions `plan` accepts for it: one rule (`refusal`) decides
-  both, held by `TestTriageOffersExactlyWhatThePlannerAccepts`
+- an owner outside both ranges, or in the old range but past the end of the current range once
+  shifted: LEAVE, offered leave only (root's shift has no place for it, and rootless podman
+  cannot remove a layer it cannot map; re-owning those owners is a separate, deliberate step);
+  an unattributed directory root may remove whole stays ASK (issue #562)
+- each item is offered only the actions `plan` accepts for it, an image's remove included only
+  when every image built on it may be removed too: one rule (`refusal`) decides both, held by
+  `TestTriageOffersExactlyWhatThePlannerAccepts`
 
 The host agent writes a decisions file under `untracked/` (one `remove`, `reown` or `leave`
 per item, and the old range's start and size); `plan` refuses one that misses an item, keeps

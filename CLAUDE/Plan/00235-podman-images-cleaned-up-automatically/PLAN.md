@@ -108,7 +108,8 @@ Detail of every task: [PHASE-4.md](PHASE-4.md).
     the timer starts
   - [x] ✅ **4.7g** (FIX, issue #562, DBF): the triage offers only what `plan` accepts (one rule,
     `refusal`; test `TestTriageOffersExactlyWhatThePlannerAccepts`): an item owned outside both
-    ranges is LEAVE, and used or held items are no longer offered remove or reown
+    ranges is LEAVE; held items are offered leave only; used items, and images with a child
+    that may not be removed, are no longer offered remove (they keep reown)
 - [x] ✅ **Task 4.8**: `tasks/podman-store-ownership-probe.yml` holds the timer off while
   old-range files remain; its regexes fixed
 - [x] ✅ **Task 4.8a** (issue #152, DBF): the probe no longer reports a file deleted mid-walk;

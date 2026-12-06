@@ -58,6 +58,9 @@ type item struct {
 	// external is a container another tool made (buildah's).
 	depth int
 	data  bool
+	// keptChild names an image built on this one that may not be removed, so neither may this
+	// one (O6).
+	keptChild string
 	// unshiftable is an owner outside the old range, or one that does not fit the current one.
 	unshiftable bool
 	used        bool
@@ -238,7 +241,29 @@ func (t *triager) propose() {
 		}
 		offer(it)
 	}
+	t.keepParents()
 	t.settleImages()
+}
+
+// keepParents is O6 for the menu: an image one of whose children may not be removed (or is no
+// item, so cannot be decided) may not be removed either, until nothing changes.
+func (t *triager) keepParents() {
+	for changed := true; changed; {
+		changed = false
+		for _, it := range t.items {
+			if it.kind != kindImage || it.keptChild != "" || !slices.Contains(it.allowed, actRemove) {
+				continue
+			}
+			for _, child := range it.children {
+				if c := t.items[kindImage+"\x00"+child]; c == nil || !slices.Contains(c.allowed, actRemove) {
+					it.keptChild = short(child)
+					offer(it)
+					changed = true
+					break
+				}
+			}
+		}
+	}
 }
 
 // offer narrows an item's actions to those refusal does not refuse, so the triage never offers

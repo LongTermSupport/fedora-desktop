@@ -82,8 +82,11 @@
 //     while running or when podman does not list it.
 //   - O8. A volume: RE-OWN when a container mounts it, HELD while a running one does, REMOVE
 //     when none does and it holds no data, ASK when none does and it holds data.
-//   - O9. Anything else is ASK, and so is any item with an owner outside the old range or past
-//     the current range's size (it cannot be shifted).
+//   - O9. Anything else is ASK. An item with an owner outside the old range, or past the
+//     current range's size once shifted, cannot be shifted: it is LEAVE, offered leave only,
+//     but for a stray directory root may remove whole, which stays ASK. Each item is offered
+//     only the actions `plan` accepts for it (one rule, refusal): never what is held, never
+//     remove for what a container uses or for an image with a child that may not be removed.
 //   - O10. A re-own moves each old-range uid to the same offset in the current range, the gid
 //     too when it is the old range's, and puts back the setuid and setgid bits and the
 //     security.capability the chown cleared.
@@ -103,7 +106,8 @@
 //     A dry run without --yes. The first path it cannot shift or chown stops it, by name.
 //   - O14. `triage`, `plan` and `remove` run as the store's user, never as root, and stop
 //     before any output when a scan, a record or a podman list cannot be read. triage prints
-//     a markdown report and writes the proposed decisions (ask for ASK, leave for HELD).
+//     a markdown report and writes the proposed decisions (ask for ASK, leave for HELD and
+//     LEAVE).
 //   - O15. `remove --plan F [--yes]` (the user, after the re-own) asks podman again first: a
 //     container it removes is still listed and not running, and no container it keeps uses an
 //     image or mounts a volume it removes; else nothing is removed. Then podman's own removals
