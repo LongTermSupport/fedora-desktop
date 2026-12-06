@@ -78,5 +78,7 @@
 # as uids. On a host whose store holds files with old-range gids, play-podman.yml fails on
 # purpose with the Q6 message and the prune timer stays off until the old-range triage and
 # decisions are worked through; ./CLAUDE/Plan/00235-podman-images-cleaned-up-automatically/old-range.bash
-# starts that (read only: the scan, the triage report and the proposed decisions).
+# starts that (read only: the scan, the triage report and the proposed decisions). The same
+# change (issue #563) makes changed-plays pick up play-unifi-controller.yml where it is
+# installed: its orphan check now tests gids too. Expected: no change on a store with no orphan.
 changed-plays
