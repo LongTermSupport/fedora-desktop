@@ -113,7 +113,10 @@ Detail of every task: [PHASE-4.md](PHASE-4.md).
   - [x] ✅ **4.7h** (FIX, issue #563, DBF): a path is old-range when its uid OR its gid is
     unmapped (one judge, `Owners.foreign`, for scan, reown, move and the triage); a shared base
     layer under a running container's image is reported HELD; the ownership probe tests gids
-    too. Detectors `TestEveryOwnerJudgeAgreesOnTheUidAndTheGid` and the probe test's gid case
+    too. Detectors `TestEveryOwnerJudgeAgreesOnTheUidAndTheGid` and the probe test's gid case.
+    Review fixes: the subgid range is read by login or uid, as subgid(5) keys it
+    (`TestScanReadsTheSubgidRangeByLoginOrUid`); a scan of the old format is refused; the UniFi
+    play's orphan check and Plan 00062's triage test the gid side too
   - [ ] ⬜ **4.7i** (issue #563): a host-side check that the scan and `podman system check`
     name the same layers (needs the check's output format from the reporter's evidence)
 - [x] ✅ **Task 4.8**: `tasks/podman-store-ownership-probe.yml` holds the timer off while

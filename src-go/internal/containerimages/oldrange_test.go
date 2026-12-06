@@ -202,6 +202,13 @@ func TestTriageAndPlanRefuseWhatTheyCannotJudge(t *testing.T) {
 		},
 		"volumes":       func(w *userWorld) { w.fake.OnError([]string{"podman", "volume", "ls"}, errors.New("podman broke")) },
 		"no store path": func(w *userWorld) { w.writeScan(Scan{Store: "", User: "user", Owners: owners()}) },
+		// A scan written before issue 563 lists the mapped gids of its paths too, which the
+		// triage would take for unshiftable owners.
+		"old-format scan": func(w *userWorld) {
+			w.writeScan(Scan{Store: w.store, User: "user", Owners: owners(), Dirs: []StoreDir{
+				{Key: "overlay/L1", Paths: 1, UIDs: []int64{100099}, GIDs: []int64{1000}, Samples: []string{"overlay/L1/x"}},
+			}})
+		},
 	}
 	for name, spoil := range cases {
 		for _, sub := range []string{"triage", "plan"} {

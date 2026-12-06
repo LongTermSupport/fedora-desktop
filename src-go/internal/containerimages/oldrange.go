@@ -165,7 +165,22 @@ func readScan(path string) (Scan, error) {
 	if !filepath.IsAbs(s.Store) {
 		return s, fmt.Errorf("the scan %s names no store", path)
 	}
-	return s, nil
+	return s, checkScanIDs(s, path)
+}
+
+// checkScanIDs refuses a scan listing an id the namespace maps: the scan records only unmapped
+// ids, and one written before issue 563 listed every gid of its paths, which would read as
+// owners root cannot shift.
+func checkScanIDs(s Scan, path string) error {
+	for _, d := range s.Dirs {
+		mapped := slices.ContainsFunc(d.UIDs, func(id int64) bool { return !s.Owners.foreignUID(id) }) ||
+			slices.ContainsFunc(d.GIDs, func(id int64) bool { return !s.Owners.foreignGID(id) })
+		if mapped {
+			return fmt.Errorf("the scan %s lists ids the user's namespace maps under %s: it was written by an older "+
+				"container-images; run old-range scan again (old-range.bash does)", path, d.Key)
+		}
+	}
+	return nil
 }
 
 // podmanView is O5's podman half: every container (the external ones too), the named volumes

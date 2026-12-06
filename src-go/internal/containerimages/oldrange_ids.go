@@ -84,12 +84,13 @@ func (o Owners) checkOld(old Range) error {
 	return nil
 }
 
-// parseSubIDs is the one range /etc/subuid or /etc/subgid gives the user, by login or uid.
-func parseSubIDs(text, login string, id int64) (Range, error) {
+// parseSubIDs is the one range /etc/subuid or /etc/subgid gives the user, by login or uid (both
+// files key on the uid, never the gid).
+func parseSubIDs(text, login string, uid int64) (Range, error) {
 	var found []Range
 	for line := range strings.Lines(text) {
 		f := strings.Split(strings.TrimSpace(line), ":")
-		if len(f) != 3 || f[0] != login && f[0] != strconv.FormatInt(id, 10) {
+		if len(f) != 3 || f[0] != login && f[0] != strconv.FormatInt(uid, 10) {
 			continue
 		}
 		start, err1 := strconv.ParseInt(f[1], 10, 64)

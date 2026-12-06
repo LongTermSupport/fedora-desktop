@@ -181,16 +181,16 @@ func (a App) userStore(login string) (Owners, string, error) {
 		return Owners{}, "", fmt.Errorf("cannot read the uid and gid of %s: %w", login, err)
 	}
 	o := Owners{UID: uid, GID: gid}
+	// subuid(5) and subgid(5) both name a range's owner by login or uid, never by gid.
 	for _, f := range []struct {
 		name string
 		into *Range
-		id   int64
-	}{{"subuid", &o.SubUID, uid}, {"subgid", &o.SubGID, gid}} {
+	}{{"subuid", &o.SubUID}, {"subgid", &o.SubGID}} {
 		text, err := os.ReadFile(filepath.Join(a.Env.Etc, f.name))
 		if err != nil {
 			return Owners{}, "", fmt.Errorf("cannot read the %s ranges: %w", f.name, err)
 		}
-		if *f.into, err = parseSubIDs(string(text), login, f.id); err != nil {
+		if *f.into, err = parseSubIDs(string(text), login, uid); err != nil {
 			return Owners{}, "", fmt.Errorf("%s: %w", f.name, err)
 		}
 	}
