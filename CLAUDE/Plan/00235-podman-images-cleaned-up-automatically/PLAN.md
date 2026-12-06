@@ -110,6 +110,12 @@ Detail of every task: [PHASE-4.md](PHASE-4.md).
     `refusal`; test `TestTriageOffersExactlyWhatThePlannerAccepts`): an item owned outside both
     ranges is LEAVE; held items are offered leave only; used items, and images with a child
     that may not be removed, are no longer offered remove (they keep reown)
+  - [x] ✅ **4.7h** (FIX, issue #563, DBF): a path is old-range when its uid OR its gid is
+    unmapped (one judge, `Owners.foreign`, for scan, reown, move and the triage); a shared base
+    layer under a running container's image is reported HELD; the ownership probe tests gids
+    too. Detectors `TestEveryOwnerJudgeAgreesOnTheUidAndTheGid` and the probe test's gid case
+  - [ ] ⬜ **4.7i** (issue #563): a host-side check that the scan and `podman system check`
+    name the same layers (needs the check's output format from the reporter's evidence)
 - [x] ✅ **Task 4.8**: `tasks/podman-store-ownership-probe.yml` holds the timer off while
   old-range files remain; its regexes fixed
 - [x] ✅ **Task 4.8a** (issue #152, DBF): the probe no longer reports a file deleted mid-walk;

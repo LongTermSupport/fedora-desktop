@@ -153,8 +153,7 @@ func TestScanPrintsTheStoreTheOwnersAndTheDirectories(t *testing.T) {
 	if s.Store != store || s.User != "joe" || s.Owners != owners() {
 		t.Fatalf("scan header = %+v", s)
 	}
-	uid := int64(os.Getuid())
-	if !owners().foreignUID(uid) {
+	if !owners().foreign(int64(os.Getuid()), int64(os.Getgid())) {
 		return
 	}
 	var got []string

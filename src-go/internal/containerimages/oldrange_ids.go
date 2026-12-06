@@ -31,8 +31,14 @@ type Owners struct {
 	SubGID Range `json:"subgid"`
 }
 
-// foreignUID is O1: a uid the rootless user's namespace does not map.
+// foreign is O1, the one judge of a path's owner: its uid or its gid is one the rootless
+// user's namespace does not map. The gid counts as much as the uid (issue 563): a capability
+// in a user namespace needs both mapped, and `podman system check` fails on either.
+func (o Owners) foreign(uid, gid int64) bool { return o.foreignUID(uid) || o.foreignGID(gid) }
+
 func (o Owners) foreignUID(uid int64) bool { return uid != 0 && uid != o.UID && !o.SubUID.Has(uid) }
+
+func (o Owners) foreignGID(gid int64) bool { return gid != 0 && gid != o.GID && !o.SubGID.Has(gid) }
 
 // shift is O10's move of one id: the same offset in cur as it had in old.
 func shift(id int64, old, cur Range) (int64, bool) {
@@ -44,19 +50,20 @@ func shift(id int64, old, cur Range) (int64, bool) {
 
 var errUnshiftable = errors.New("owned outside both the old and the current range, or past the current range's size")
 
-// move is the owner a path of uid and gid gets (O10): the uid shifted, the gid shifted when it
-// is the old range's and kept otherwise.
+// move is the owner a path of uid and gid gets (O10): each id the namespace maps is kept, and
+// each it does not is shifted from the old range into the current one.
 func (o Owners) move(uid, gid int64, old Range) (int64, int64, error) {
-	newUID, ok := shift(uid, old, o.SubUID)
-	if !ok {
-		return 0, 0, fmt.Errorf("uid %d: %w", uid, errUnshiftable)
+	newUID, newGID := uid, gid
+	var ok bool
+	if o.foreignUID(uid) {
+		if newUID, ok = shift(uid, old, o.SubUID); !ok {
+			return 0, 0, fmt.Errorf("uid %d: %w", uid, errUnshiftable)
+		}
 	}
-	if !old.Has(gid) {
-		return newUID, gid, nil
-	}
-	newGID, ok := shift(gid, old, o.SubGID)
-	if !ok {
-		return 0, 0, fmt.Errorf("gid %d: %w", gid, errUnshiftable)
+	if o.foreignGID(gid) {
+		if newGID, ok = shift(gid, old, o.SubGID); !ok {
+			return 0, 0, fmt.Errorf("gid %d: %w", gid, errUnshiftable)
+		}
 	}
 	return newUID, newGID, nil
 }

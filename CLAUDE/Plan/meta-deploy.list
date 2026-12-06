@@ -73,5 +73,8 @@
 # predated the upgrade of 4 Dec, so CTranslate2 counted no CUDA device. The reboot loads the new
 # module. Expected afterwards: the play passes with failed=0, its wsi-resolve-model --gpu-count
 # check finding the GPU. No prompt beyond sudo's priming. Do not run it before the reboot: it
-# fails the same way.
+# fails the same way. It also picks up play-podman.yml (Plan 00235 Task 4.7h, issue #563):
+# the store ownership probe now tests gids as well as uids. Expected: no change on a store with
+# no old-range gids; on one that has them the play fails on purpose with the Q6 message and
+# holds the prune timer off, which is right: old-range.bash then reports those layers.
 changed-plays

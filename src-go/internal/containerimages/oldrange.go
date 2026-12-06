@@ -22,7 +22,8 @@ var defaultOld = Range{Start: 100000, Count: 65536}
 const oldRangeUsage = `
   old-range scan --user NAME
                  (root) walk NAME's rootless store once and print, as JSON, each store
-                 directory holding files owned outside root, NAME and NAME's subuid range
+                 directory holding files whose uid or gid is outside root, NAME and NAME's
+                 subuid or subgid range
   old-range triage --scan FILE [--old-start N --old-count N] [--proposed FILE]
                  (the user) each such directory attributed to an image, container, volume
                  or nothing, with a proposed action; a markdown report on stdout, the
@@ -342,12 +343,15 @@ func ownerSpan(dirs []StoreDir) string {
 		uids = append(uids, d.UIDs...)
 		gids = append(gids, d.GIDs...)
 	}
-	if len(uids) == 0 {
+	if len(uids)+len(gids) == 0 {
 		return "none"
 	}
 	return "uids " + span(uids) + ", gids " + span(gids)
 }
 
 func span(ids []int64) string {
+	if len(ids) == 0 {
+		return "none"
+	}
 	return strconv.FormatInt(slices.Min(ids), 10) + "-" + strconv.FormatInt(slices.Max(ids), 10)
 }

@@ -157,7 +157,7 @@ func (t *triager) unshiftable(d StoreDir) bool {
 		}
 	}
 	for _, gid := range d.GIDs {
-		if _, ok := shift(gid, t.old, t.scan.Owners.SubGID); t.old.Has(gid) && !ok {
+		if _, ok := shift(gid, t.old, t.scan.Owners.SubGID); !ok {
 			return true
 		}
 	}

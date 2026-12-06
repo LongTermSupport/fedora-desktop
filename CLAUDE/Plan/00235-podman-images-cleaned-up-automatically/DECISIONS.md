@@ -71,7 +71,9 @@ host agent to decide case by case: junk removed, the rest re-owned.
 **Decision**: the root half only reads and executes; every judgement is the user's half, in
 Go, tested through fakes. `scan` (root) walks the store once (`-xdev`, a file vanishing
 mid-walk is not an error) and sums, per store directory (`overlay/<id>`, `volumes/<name>`,
-anything else), the paths whose uid is not 0, the user's, or the current subuid range: count,
+anything else), the paths whose uid is not 0, the user's, or the current subuid range, or
+whose gid is not 0, the user's, or the current subgid range (either id unmapped, issue #563):
+count,
 owners, a few sample paths, size, and whether a volume holds data. `triage` (the user) joins
 that with c/storage's records and podman's (`ps -a --external`, each container's volume
 mounts, `volume ls`) into items, each with its owners and a proposed action:
@@ -98,7 +100,8 @@ mounts, `volume ls`) into items, each with its owners and a proposed action:
 The host agent writes a decisions file under `untracked/` (one `remove`, `reown` or `leave`
 per item, and the old range's start and size); `plan` refuses one that misses an item, keeps
 an ASK, or would remove what a container uses or touch what a running container holds.
-`reown` shifts each old-range uid to `uid - old_start + new_start` (gids likewise), puts back
+`reown` shifts each unmapped uid to `uid - old_start + new_start` (unmapped gids likewise;
+a mapped id is kept), puts back
 the setuid and setgid bits and the `security.capability` the chown cleared, and removes as
 root only the unattributed directories decided `remove`; `remove` is podman's own unforced
 `image rm`, `rm` and `volume rm`, after the re-own made their files the user's. A removal

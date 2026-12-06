@@ -134,6 +134,37 @@ summary and status.
     root's shift has no place for their owners, and rootless podman cannot remove what it
     cannot map.
 
+  - **4.7h** (FIX, issue #563, Defence Before Fix): after a cleanup, `podman system check`
+    failed (rc 125) on a base layer the images of a running service share; its files held
+    gids of the old subgid range, and the scan reported 0 items. Cause: the owner was judged
+    by its uid alone (`aggregator.add` returned on `!foreignUID(e.uid)`, and `reownDir` did
+    the same), so a path whose uid is mapped (container root, the user's own uid) and whose
+    gid is not was never seen. Not the cause: the walk reads every path (nested ones too),
+    and running containers' layers are attributed and HELD, not skipped. Class: an owner
+    judged by its uid alone. The gid matters as much: a capability in a user namespace needs
+    both ids mapped, so rootless podman cannot override the permissions of such a path, and
+    `podman system check` fails on it.
+    Detector: `TestEveryOwnerJudgeAgreesOnTheUidAndTheGid` holds the scan, root's re-own and
+    the triage's unshiftable mark to one answer over uid and gid cases (gid only, uid only,
+    both, unmapped outside the old range, past the current range's size), on a nested path;
+    `TestASharedInUseBaseLayerWithOldGidsIsHeld` and `TestMoveShiftsOnlyTheUnmappedIDs` with
+    it. Red on the old code (5 owner cases, 3 moves, the shared layer).
+    Sweep: three more of the class. `move` required the uid in the old range (a gid-only path
+    could not be re-owned) and kept an unmapped gid outside the old range; the triage's
+    unshiftable mark passed over such gids; `tasks/podman-store-ownership-probe.yml` tested
+    `-uid` only. Fix: one judge, `Owners.foreign(uid, gid)`; `move` keeps each mapped id and
+    shifts each unmapped one; the scan records only unmapped uids and gids; the probe reads
+    `/etc/subgid` and tests `-gid` too, and `scripts/test-podman-store-probe-race.bash` gains
+    a gid-only case (red on the old probe). The layer is reported, its running image HELD
+    and offered leave only, as issue #562's one rule requires.
+
+  - **4.7i** (issue #563, open): the issue asks for a host-side check that the scan and
+    `podman system check` agree on which layers hold old-range ids. It needs the check's
+    output format (which line names a layer), which this container cannot produce (no real
+    store may be touched here); the reporter holds the run's evidence. Proposed: an
+    `old-range.bash` leg that runs `podman system check` (no `--repair`) and fails when a
+    layer it names is no `overlay/<id>` of the scan.
+
 - **Task 4.8**: `tasks/podman-store-ownership-probe.yml`, imported by play-podman.yml after
   the repair and before the timer: as root, `find -xdev -ignore_readdir_race -quit` looks in the
   store's overlay for a file owned by a uid other than 0, the user's, or the current

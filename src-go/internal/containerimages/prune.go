@@ -63,9 +63,10 @@
 // only reads and carries out; every judgement is the user's half.
 //
 //   - O1. An old-range path is one whose uid is not 0, the user's, or in the user's current
-//     subuid range.
+//     subuid range, or whose gid is not 0, the user's, or in the current subgid range: either
+//     id unmapped is enough (issue 563).
 //   - O2. `scan --user NAME` (root) sums them per store directory (overlay/<id>, volumes/<name>,
-//     else the first two parts of the path): count, distinct uids and gids, a few samples, the
+//     else the first two parts of the path): count, distinct unmapped uids and gids, a few samples, the
 //     size of every regular file under it and whether one holds data. It prints JSON.
 //   - O3. The walk stays on the store's filesystem (a running container's merged root is not
 //     entered), and a path gone mid-walk is not an error.
@@ -87,8 +88,8 @@
 //     but for a stray directory root may remove whole, which stays ASK. Each item is offered
 //     only the actions `plan` accepts for it (one rule, refusal): never what is held, never
 //     remove for what a container uses or for an image with a child that may not be removed.
-//   - O10. A re-own moves each old-range uid to the same offset in the current range, the gid
-//     too when it is the old range's, and puts back the setuid and setgid bits and the
+//   - O10. A re-own moves each unmapped uid and each unmapped gid of a path to the same offset
+//     in the current range, keeps each mapped one, and puts back the setuid and setgid bits and the
 //     security.capability the chown cleared.
 //   - O11. A decisions file is `old-range START COUNT` and one `remove|reown|leave KIND KEY` per
 //     item. `plan` refuses it whole when it misses an item, keeps an ask, names what is not an
