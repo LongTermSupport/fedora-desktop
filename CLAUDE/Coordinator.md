@@ -50,6 +50,15 @@ where.
   anything that asks for a secret or a vaulted value: it is an owner-run tool, never queued in
   meta-deploy (the AgentNotes meta-deploy rule below). No seat reads the vault password file.
 
+- **Housekeeping a tool proves lossless is never human-gated.** Standing rule from the owner
+  (Owner, 6 Dec: "Branch hygiene and housekeeping must never be human gated"). A merged-branch
+  sweep (`hooks-daemon branch-sweep --clean [--remote] --apply`), a merged `ci/` branch or
+  worktree, or any delete whose tool proves nothing is lost goes ahead without asking, and a
+  coordinator tells a seat that waits on it to go ahead. Only a delete that can lose work (the
+  unmerged branch above, a tag, data) is the owner's. The wording that led a seat to wait:
+  [teamchat issue 64](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/64) and
+  [hooks-daemon issue 449](https://github.com/Edmonds-Commerce-Limited/claude-code-hooks-daemon/issues/449).
+
 - **Unattended mode: take the recommended option, record it, keep working.** Standing rule from
   the owner (Owner, 5 Dec: "when running unattended - i think you need to adopt a policy of auto
   choosing recommended but at least documeting the decision point so i can review it, but you
