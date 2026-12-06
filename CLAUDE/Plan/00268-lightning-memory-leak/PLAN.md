@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Task 2.2's guest came up on the laptop's VM lab (Q60) on 5 Dec and waits for the owner's Lightning sign-in; it is queued to stop (repro-down) until the owner is back, and Task 2.3 follows that sign-in
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Tasks 2.2 and 2.3 (a VM guest that needed the owner's sign-in) are dropped at the owner's word of 6 Dec; Task 2.4, a headless runaway test inside the Lightning repo, replaces them (RETHINK-261206.md)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -232,7 +232,17 @@ another batch; this plan decides at the end whether it stays.
     the generated rooms back with the probe. The `tuwunel`-tagged test is built, linted and
     rule-checked but **not run** (no Tuwunel binary in the container). Report:
     `subagent-reports/261126-task-2-1-loadgen.md`.
-- [ ] 🔄 **Task 2.2**: Lightning from Flathub in the VM lab (or a headless nested compositor with a
+- [x] ⏭️ **Tasks 2.2 and 2.3 dropped** (owner, 6 Dec: "lab stuff can't be human gatges or need
+  human sign in. Find another strategy"). Their guest is down (repro-down, 5 Dec). Kept below
+  as the record of what was built. Upstream's fix for the runaway (lightning-matrix/lightning
+  issue 111, commit `4189a7b3`) was built and run on the laptop from 2 Dec, and the runaway
+  came back on it on 4 Dec (issue 541): see [RETHINK-261206.md](RETHINK-261206.md).
+- [ ] ⬜ **Task 2.4**: A headless "thread runaway" stress test in the Lightning fork, built by
+  its repository's seat: MockBackend with teamchat-shaped threads and the 25 Nov and 4 Dec event
+  shapes; an in-flight GUI-stall watchdog and an anon-memory bound; offscreen and under Xvfb in
+  the fork's Fedora 44 CI; proven red on a commit before `4189a7b3`, then run on `58b90b7e` and
+  on current `lts`. No human step. Design: RETHINK-261206.md section 3.
+- [ ] ⏭️ **Task 2.2 (dropped)**: Lightning from Flathub in the VM lab (or a headless nested compositor with a
   D-Bus session and a Secret Service), signed in to the test team; a sampler writing RSS, PSS,
   `memory.stat`, CPU time and cumulative event counts every 30 s.
   - **Up once; waits for the owner's sign-in.** The owner chose the laptop's VM lab (5 Dec, the
@@ -256,7 +266,7 @@ another batch; this plan decides at the end whether it stays.
   - **Owed on the host Q60 names:** the first `up` (the package names, the keyring unlocked
     with an empty password and the Flatpak under Xvfb are unchecked), the sign-in, `sample`.
     Xvfb is X11, not the laptop's Wayland session, and its window focus is openbox's.
-- [ ] ⬜ **Task 2.3**: First, replay Task 1.3a's window (its event shapes in order and spacing)
+- [ ] ⏭️ **Task 2.3 (dropped)**: First, replay Task 1.3a's window (its event shapes in order and spacing)
   with a thread panel open, then the rest of the busy day. First candidates (RESEARCH.md 8.3):
   the questions-room thread post at 17:06:16Z, its read-state marking, and the 7.6 KB reply just
   before it; then the deferred-work arm: replay the window, then (a) an idle trim at once
