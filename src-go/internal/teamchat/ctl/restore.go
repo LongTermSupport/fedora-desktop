@@ -12,10 +12,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	realclock "github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/admin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	realclock "github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 // previousSuffix names the copy a swap keeps of each file it replaces (RC2).

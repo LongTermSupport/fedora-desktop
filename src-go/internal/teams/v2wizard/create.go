@@ -10,7 +10,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/declwrite"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2decl"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // firstPort is where the port offered for a new team starts when the file declares none.

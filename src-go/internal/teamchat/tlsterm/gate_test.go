@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/pki"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/testconn"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/leakcheck"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn"
 )
 
 // lockedLog is a log the terminator's goroutines write while the test reads it.

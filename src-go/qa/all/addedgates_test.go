@@ -35,6 +35,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"ccy-network-version-probes", "Plan 00191 Task 4.10: ccy's network check and Claude Code version probes say what failed, through the real Go front"},
 	{"plan-tests", "the active plan folders' own Python tests, which the helper-tests gate never read, each folder run from itself"},
 	{"lxc-attach-file-stream", "Plan 00211, Defence Before Fix: no command reaching lxc-attach has a standard stream on a file, which lxc-attach hands to root"},
+	{"extracted-trees", "Plan 00270 Task 2.1: the freeze gate, no change to a tree moved to a repository of its own"},
 	{"ccy-agent-choice", "Plan 00215: ccy --opencode runs opencode instead of Claude Code, its provider key handed by name to the container run only, and its own suite proves it"},
 	{"ccy-container-limits", "Defence Before Fix, the ccy pids limit: every container ccy runs is started with a bounded --pids-limit from CCY_PIDS_LIMIT, never the engine's default, and its own suite proves it"},
 	{"git-prompt-hardened", "Plan 00266 review 4: the shell prompt's git runs no program a checkout names, and its own suite proves it"},

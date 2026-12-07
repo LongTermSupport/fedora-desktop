@@ -147,12 +147,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/matrixclients"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/stdinread"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
+	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // plainVerbs are the verbs that take no argument; verbs is every verb Run takes.

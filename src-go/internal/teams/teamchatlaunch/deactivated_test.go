@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // deactivatedWords are what every refusal of a v1 launch says: that v1 is off, the teamchat route

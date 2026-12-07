@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // engine is one container engine's half of E22: how its storage is read and pruned, and

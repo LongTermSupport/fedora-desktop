@@ -87,7 +87,7 @@ func (r *scriptedRunner) argv() []string {
 func TestEveryRegisteredCheckIsKnownAndOrdered(t *testing.T) {
 	want := []string{
 		"toolchain", "bash-syntax", "shellcheck", "shell-directives", "semgrep", "ready-wait-files", "stt-rules-files", "hook-handler-rules-files", "walk-open-files", "stdin-wait-files", "ruff", "unit-tests", "ansible-syntax",
-		"ansible-patterns", "ansible-syntax-gate", "patterns", "bash", "python", "js", "docs", "go", "bash-limits", "nokill-containerwatch", "teamchat-keeps-off-v1", "seat-number-text", "ansible-pause", "gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git", "notice-stack", "ready-wait", "hidden-bindings", "lxc-attach-streams", "plan-script-logging", "stt-rules", "walk-open", "stdin-wait", "hook-handler-rules", "version-pins", "go-deps", "go-vuln", "hook-handlers", "plan-tests", "vmtest-manifest", "gitleaks", "ccy-version-bump", "deployed-drift", "hooks-path", "node-check", "eslint",
+		"ansible-patterns", "ansible-syntax-gate", "patterns", "bash", "python", "js", "docs", "go", "bash-limits", "nokill-containerwatch", "teamchat-keeps-off-v1", "seat-number-text", "ansible-pause", "gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git", "notice-stack", "ready-wait", "hidden-bindings", "lxc-attach-streams", "plan-script-logging", "stt-rules", "walk-open", "stdin-wait", "hook-handler-rules", "version-pins", "go-deps", "go-vuln", "hook-handlers", "plan-tests", "vmtest-manifest", "gitleaks", "ccy-version-bump", "extracted-trees", "deployed-drift", "hooks-path", "node-check", "eslint",
 	}
 	got := make([]string, 0, len(checkDefs))
 	for _, d := range checkDefs {
@@ -138,6 +138,7 @@ func TestSummaries(t *testing.T) {
 		"stdin-wait":            "stdin-read-unbounded rule, whole gate",
 		"gitleaks":              "whole gate (no secret gitleaks finds in what a commit would carry)",
 		"ccy-version-bump":      "the change from the base by the pre-commit ccy version gates",
+		"extracted-trees":       "the change from the base by the freeze gate of src-go/extracted-trees.tsv",
 		"find-race":             "find-race-negated-stat-test rule, whole gate",
 		"arch-pin":              "arch-pinned-artefact rule, whole gate",
 		"argv-leak":             "secret-in-argv rules, whole gate",
@@ -468,6 +469,33 @@ func TestCcyVersionBumpJudgesTheChangeFromTheBase(t *testing.T) {
 	}
 	if !reflect.DeepEqual(runner.argv(), []string{gate}) || !runner.calls[0].Merge {
 		t.Fatalf("one gate run against the base, output merged: %+v", runner.calls)
+	}
+}
+
+// Plan 00270 Task 2.1: the freeze gate judges the change from the same base qa-changed diffed
+// against, or exactly the listed files when qa-changed was given a file list; its verdict is the
+// gate's.
+func TestExtractedTreesJudgesTheChangeFromTheBaseOrTheList(t *testing.T) {
+	runner := &scriptedRunner{replies: map[string]proc.Result{}}
+	s := newTestSession(t, runner)
+	s.opts.base = "origin/F44"
+	gate := "bash " + filepath.Join(s.scripts, "qa-extracted-trees.bash") + " --base origin/F44"
+	runner.replies[gate] = proc.Result{Stdout: "✗ src-go/internal/clock/clock.go: ... github.com/example/kit\n", Code: 1}
+	res, err := lookupCheck("extracted-trees").run(context.Background(), s, &checkPlan{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.code != 1 || !strings.Contains(res.output, "github.com/example/kit") {
+		t.Fatalf("got %+v", res)
+	}
+	s.opts.explicit = true
+	s.plan.existing = []string{"src-go/internal/clock/clock.go", "docs/x.md"}
+	listed := "bash " + filepath.Join(s.scripts, "qa-extracted-trees.bash") + " --files src-go/internal/clock/clock.go docs/x.md"
+	if _, err := lookupCheck("extracted-trees").run(context.Background(), s, &checkPlan{}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(runner.argv(), []string{gate, listed}) {
+		t.Fatalf("runs %v", runner.argv())
 	}
 }
 

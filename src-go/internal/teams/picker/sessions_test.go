@@ -9,7 +9,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/hot"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Plan 00203 SPEC-hot-control.md M5 (sections 5.1 to 5.3): the picker's Running sessions view,

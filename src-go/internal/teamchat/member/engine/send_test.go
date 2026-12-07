@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/records"
@@ -22,10 +21,12 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/leakcheck"
 )
 
-// memberAccess is the member's own access token, which its free text may never hold (R43).
-const memberAccess = "syt_cmVwby4x_abcdefghijklmnopqrst_0a1b2c"
+// memberAccess is the member's own access token, which its free text may never hold (R43): a
+// made-up token in Matrix's syt_ shape, joined from its parts as proto's samples are.
+var memberAccess = strings.Join([]string{"syt", "cmVwby4x", "abcdefghijklmnopqrst", "0a1b2c"}, "_")
 
 // fakeForge is the forge checker: every check answers result and err.
 type fakeForge struct {

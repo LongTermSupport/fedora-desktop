@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The reboot, fixture and session steps (E23, E24, E37, E40, E41; the cases numbered below are

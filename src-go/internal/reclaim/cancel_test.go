@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // blockingTTY is a terminal on which nothing is ever typed: its first read calls onRead (the

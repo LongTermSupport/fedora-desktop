@@ -3,7 +3,7 @@ package reclaim
 import (
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // The terminal styles of E29, used only when colour is on.

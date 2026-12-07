@@ -39,6 +39,10 @@ gate	private-names	scripts/qa-private-names.bash tree HEAD	a tracked file names 
 # CI's gitleaks secret scan, over what a commit of the work tree would carry (issue #329); the
 # pre-push hook runs the same script over each pushed commit.
 gate	gitleaks	scripts/qa-gitleaks.bash	gitleaks found a secret in what a commit would carry, or could not scan (gitleaks missing: see the line above)	detail:GITLEAKS-OK .+
+# The freeze gate for trees moved to a repository of their own (Plan 00270 Task 2.1): no file
+# added or changed under a tree src-go/extracted-trees.tsv lists, from QA_BASH_LIMITS_BASE (or
+# the merge-base with origin's default branch) to the work tree.
+gate	extracted-trees	scripts/qa-extracted-trees.bash	a change adds or modifies a file under a tree moved to its own repository (src-go/extracted-trees.tsv names it), or the gate could not judge	detail:EXTRACTED-TREES-OK: .+
 # The seven report stages. Their reports are merged into the machine report.
 stage	bash	scripts/qa-bash.bash	ERROR: bash gate could not produce a result (a required tool is missing or the tool failed: see the ERROR line above).
 stage	python	scripts/qa-python.bash	ERROR: python gate could not produce a result (a required tool is missing or the tool failed: see the ERROR line above).

@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // flagSeated is plain cc's question (Plan 00265 R90, Q1): which team, if one, this checkout

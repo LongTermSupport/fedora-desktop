@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/duration"
+	"github.com/LongTermSupport/lts-agentic-go-kit/duration"
 )
 
 // inviteStateTypes is the stripped state an invitee sees (Tuwunel's room_invite_state, as H4

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The files a writer writes: membership.json as writeDesired writes it, applied.json as the

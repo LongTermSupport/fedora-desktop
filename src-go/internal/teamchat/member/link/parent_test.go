@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reexec"
+	"github.com/LongTermSupport/lts-agentic-go-kit/reexec"
 )
 
 func TestTheWatchFiresWhenTheProcessEnds(t *testing.T) {

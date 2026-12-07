@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // RecordSeats is `ccy-teams record-seats <session> <seats>`: the seats a launch took from the

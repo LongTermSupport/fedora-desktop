@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.704 — container 2.84.701
+## 3.124.706 — container 2.84.704
 
 - The agent-bus (v1) bus is deactivated (Plan 00282, the owner's decision): its code stays in the
   tree, unreachable, until it is deleted. A launch whose `--teams` list is on agent-bus (a fresh
@@ -37,7 +37,14 @@ Two version numbers move independently — see
   come back to the list.
 - `ccy-teams choose-teams` never offers or takes a v1 team (lts-agentic-ccy#113): a bare
   `cc --teams` in a checkout whose only team is v1 is refused, not joined to it.
-- The image is unchanged from 2.84.701.
+- The image is unchanged from 2.84.704.
+
+## 3.124.705 — container 2.84.704
+
+- The image's Go commands (`ccy-start-claude`, `teamchat`, `pingbus-status-line`) build on the
+  shared leaves from their own module, `github.com/LongTermSupport/lts-agentic-go-kit` at
+  `v0.1.0`, vendored, in place of fedora-desktop's copy (Plan 00270 Task 2.5). The code is the
+  same; the image's source list (`image-source-paths`) now names the vendored kit packages.
 
 ## 3.124.703 — container 2.84.701
 

@@ -313,7 +313,8 @@ jobs:
       # commits it carries); that is sound because a run on a protected line is never cancelled
       # (see concurrency above), so the head before it was judged. A default-branch push whose
       # previous head cannot be had (a force-push, a new branch) fails the step: nothing can be
-      # compared, and a gate that cannot compare must not pass.
+      # compared, and a gate that cannot compare must not pass. The extracted-trees freeze gate
+      # (scripts/qa-extracted-trees.bash) takes its change from the same variable.
       - name: Fetch the allowlist base for the bash-limits gate
         env:
           REF: ${{ github.ref }}
