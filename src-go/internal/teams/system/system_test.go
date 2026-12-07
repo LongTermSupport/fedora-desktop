@@ -3,6 +3,7 @@ package system
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -176,6 +177,51 @@ func TestPoolTeamsAreThisCheckoutsTeamsWithASeat(t *testing.T) {
 	}
 	if want := []string{"alpha", "zeta"}; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// lts-agentic-ccy#114: StoreTeams is every team with a seat in any checkout of the store, sorted,
+// with its seats, the checkouts holding them and its first seat; a claim or an empty team
+// directory is no seat, and a store with no pool holds none.
+func TestStoreTeamsAreTheTeamsOfEveryCheckout(t *testing.T) {
+	store, err := paths.SeatStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none, noneErr := StoreTeams(store); noneErr != nil || none != nil {
+		t.Fatalf("no pool: got %v %v, want none", none, noneErr)
+	}
+	here, err := paths.CheckoutKeyOf("/work/here")
+	if err != nil {
+		t.Fatal(err)
+	}
+	there, err := paths.CheckoutKeyOf("/work/there")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{
+		store.PoolTeam(here, mustTeam(t, "alpha")) + "/repo.1+site.podman",
+		store.PoolTeam(there, mustTeam(t, "alpha")) + "/repo.2+site.host",
+		store.PoolTeam(there, mustTeam(t, "alpha")) + "/repo.3+site.host",
+		store.PoolTeam(there, mustTeam(t, "far")) + "/repo.1+site.host",
+		store.PoolTeam(here, mustTeam(t, "claimed")) + "/repo.1+site.podman.new-0123456789abcdef",
+		store.PoolTeam(here, mustTeam(t, "empty")),
+	} {
+		if mkErr := os.MkdirAll(dir, 0o700); mkErr != nil {
+			t.Fatal(mkErr)
+		}
+	}
+	got, err := StoreTeams(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	for _, st := range got {
+		said = append(said, fmt.Sprintf("%s %d %d %s", st.ID, st.Seats, st.Checkouts, filepath.Base(st.First.Dir())))
+	}
+	if strings.Join(said, ";") != "alpha 3 2 repo.1+site.podman;far 1 1 repo.1+site.host" &&
+		strings.Join(said, ";") != "alpha 3 2 repo.2+site.host;far 1 1 repo.1+site.host" {
+		t.Fatalf("got %q", said)
 	}
 }
 

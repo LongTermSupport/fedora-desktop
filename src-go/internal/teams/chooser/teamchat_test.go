@@ -41,6 +41,10 @@ type teamchatRig struct {
 	// role is each seat part's role in its team, and prompt its conversation's first prompt
 	// (Plan 00265 R90, Q5); absent is none known.
 	role, prompt map[string]string
+	// remote is the words marking each team whose homeserver runs on another machine (Remote);
+	// absent is a team served here. remoteErr fails Remote.
+	remote    map[string]string
+	remoteErr error
 }
 
 // ofKind is team's seats of kind, as system.Cmd answers them: a rig seat "N" is of every kind
@@ -68,9 +72,10 @@ func newTeamchatRig(t *testing.T, entries string, seats map[string][]string) *te
 	t.Helper()
 	r := &teamchatRig{
 		rig: newRig(t, entries), seats: seats, held: map[string]string{}, dead: map[string]string{}, lastRan: map[string]int64{},
-		role: map[string]string{}, prompt: map[string]string{},
+		role: map[string]string{}, prompt: map[string]string{}, remote: map[string]string{},
 	}
 	r.c.Teamchat = &Teamchat{
+		Remote:  func(team string) (string, error) { return r.remote[team], r.remoteErr },
 		LastRan: func(_, _, seat string) (int64, string, error) { return r.lastRan[seat], r.prompt[seat], nil },
 		Answers: func(_ context.Context, team string) (string, error) { return r.dead[team], r.answersErr },
 		Pool:    func(team, kind string) ([]seatchoice.Seat, error) { return r.ofKind(team, kind), r.poolErr },
@@ -441,6 +446,61 @@ func TestTheListShowsThisCheckoutsTeamchatTeams(t *testing.T) {
 	if calls := r.Spawned(); calls["systemctl is-active agent-bus-hs@"+v2Team+".service"] != 0 {
 		t.Fatalf("a teamchat team's homeserver was asked of systemd: %v", calls)
 	}
+}
+
+// remoteTeam is a team whose homeserver runs on another machine, and remoteWords what Remote says
+// of it.
+const (
+	remoteTeam  = "lts-far"
+	remoteWords = "its homeserver is on another machine, at https://192.0.2.7:8448"
+)
+
+// lts-agentic-ccy#114: a teamchat team whose homeserver runs on another machine is offered like
+// any other, its row marked remote with where its homeserver is; one served here is not marked.
+// A team this machine holds seats of only in another checkout is offered too, with no seat here:
+// taking it goes to the new-seat way, as for any team with no seat of the launch's kind here.
+func TestARemoteTeamchatTeamIsOfferedMarkedRemote(t *testing.T) {
+	r := newTeamchatRig(t, alphaCovers, map[string][]string{v2Team: {"2"}, remoteTeam: {"1"}})
+	r.remote[remoteTeam] = remoteWords
+	r.Script.Fzf = []string{"|ABORT"}
+	exit(t, r.run("--type=podman"), term.ExitOK, r.rig)
+	rows := r.Script.Rows[0]
+	far := slices.IndexFunc(rows, func(row string) bool { return strings.HasPrefix(row, remoteTeam) })
+	near := slices.IndexFunc(rows, func(row string) bool { return strings.HasPrefix(row, v2Team) })
+	if far < 0 || near < 0 {
+		t.Fatalf("rows %q", rows)
+	}
+	contains(t, "the remote row", rows[far], "on teamchat, 1 podman seat here", remoteWords)
+	if strings.Contains(rows[near], "another machine") {
+		t.Fatalf("a team served here was marked remote: %q", rows[near])
+	}
+
+	// Seats here in two other teams, so the list is shown (one alone is taken without it).
+	r = newTeamchatRig(t, alphaCovers, map[string][]string{v2Team: {"2"}, "lts-other": {"1"}, remoteTeam: nil})
+	r.remote[remoteTeam] = remoteWords
+	r.c.Teamchat.Teams = func() ([]string, error) { return []string{remoteTeam, "lts-other", v2Team}, nil }
+	r.Script.Fzf = []string{"|" + remoteTeam}
+	exit(t, r.run("--type=podman"), exitConfig, r.rig)
+	if far := slices.IndexFunc(r.Script.Rows[0], func(row string) bool { return strings.HasPrefix(row, remoteTeam) }); far < 0 {
+		t.Fatalf("a team with seats only in another checkout was not offered: %q", r.Script.Rows[0])
+	}
+	contains(t, "stderr", r.stderr(), "Team "+remoteTeam+" is on teamchat, and this checkout has no podman seat of it yet.")
+}
+
+// Whether a team is remote that cannot be read stops the list, and with no reader wired the list
+// refuses: a team is never shown unmarked for want of the answer.
+func TestATeamchatTeamWhoseHomeCannotBeReadStopsTheList(t *testing.T) {
+	r := newTeamchatRig(t, alphaCovers, map[string][]string{v2Team: {"2"}, remoteTeam: {"1"}})
+	r.remoteErr = errors.New("the status record cannot be read")
+	exit(t, r.run("--type=podman"), term.ExitFailure, r.rig)
+	contains(t, "stderr", r.stderr(), "the status record cannot be read")
+	r.lacksOutput(t)
+
+	r = newTeamchatRig(t, alphaCovers, map[string][]string{v2Team: {"2"}, remoteTeam: {"1"}})
+	r.c.Teamchat.Remote = nil
+	exit(t, r.run("--type=podman"), term.ExitFailure, r.rig)
+	contains(t, "stderr", r.stderr(), "whether a team's homeserver runs here cannot be read")
+	r.lacksOutput(t)
 }
 
 // deadTeam is a team with a seat in the rig's checkout whose bus does not answer: retired, its

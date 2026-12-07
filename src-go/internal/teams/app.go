@@ -230,7 +230,7 @@ func Wire(h *host.Host) *App {
 		Seats: renewSeats(sys), NowMS: nowMS,
 	}
 	chosen.Teamchat = &chooser.Teamchat{
-		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams, Answers: sys.Answers,
+		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams, Answers: sys.Answers, Remote: sys.Remote,
 		Pool: sys.PoolState, Reattach: chooser.TmuxReattach(h.Tmux, h.Getenv),
 		LastRan: func(checkout, team, seat string) (int64, string, error) {
 			ran, err := conversation.SeatRan(checkout, membership.Seat{Team: team, Seat: seat}, conversation.Here(h.Getenv))

@@ -878,7 +878,7 @@ your `gh` must be logged in.
 **On a teamchat (v2) team** a cc session joins as a ccy session does: its seat is a pool seat of
 the checkout, added by `ccy-teams seats add <team> --host` in the checkout, which a bare `cc --teams <team>` with no free host seat runs for you. On the homeserver's own machine it issues
 there; for a team declared `served_by` it issues on the serving host over ssh and places the
-seat here, asking no password ([A member on another machine](agent-bus-cross-network.md#a-member-on-another-machine)). The launch offers and takes host seats only (a podman seat is `ccy`'s, and is refused naming it); the chooser lists the checkout's teamchat teams and the consent names the pool seat's
+seat here, asking no password ([A member on another machine](agent-bus-cross-network.md#a-member-on-another-machine)). The launch offers and takes host seats only (a podman seat is `ccy`'s, and is refused naming it); the chooser lists every teamchat team the seat store holds a seat of, in any checkout, marking one whose homeserver runs on another machine (a team with no seat in this checkout takes the new-seat way), and the consent names the pool seat's
 handle. `ccy-teams internal cc-run` runs the session under `teamchat run --kind host` with the
 seat store's directories for that session, so `ccy --stop`, `ccy-sessions` restore and a team
 restart read its conversation from the seat store, and its end releases the seats (a killed

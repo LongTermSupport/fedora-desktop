@@ -21,6 +21,13 @@ Two version numbers move independently — see
 
 - One image carries 3.124.694 (teamchat's keeper EINTR fix) and 3.124.698 (teamchat's work
   ledger), both below.
+- Merged with F44 3.124.699 (`--teams` lists the v2 teams, below), so one launcher carries all
+  three.
+
+## 3.124.699 — container 2.84.680
+
+- `cc --teams` and `ccy --teams` with no team named list every teamchat (v2) team the owner's seat store holds a seat of, in any checkout, wherever its homeserver runs; a team whose homeserver is on another machine is marked so, with the URL its seat names (lts-agentic-ccy#114). `ccy-teams` shows such a team as a row too. The image is unchanged.
+- Merged with F44 3.124.693 (container 2.84.680, below).
 
 ## 3.124.694 — container 2.84.694
 
