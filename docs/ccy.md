@@ -1114,7 +1114,10 @@ known used-up limit is different: that refusal is certain until the reset. A fau
 machine (no curl, a bad `CCY_USAGE_*` setting, an unwritable usage cache) stops the launch
 and names it. The check is the `ccy-token-usable` command (from `play-claude-yolo.yml`); if
 it is missing, ccy stops and names the play. The host `cc` launcher shares the menu but does
-not run the check.
+not run the check. `cc --token NAME` starts on that pool token with no menu, as
+`ccy --token NAME` does; a missing or expired token stops it with the fix. The session's record
+keeps `--token NAME`, so a restore asks nothing, and `ccy-sessions declare --name cc-NAME` writes
+such a record.
 
 ### Reading usage without the menu: `ccy --token-usage`
 

@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.703 — container 2.84.701
+
+- One launcher carries 3.124.702 (below) and 3.124.697 (host `cc --token NAME` starts on that
+  token with no chooser, below). The image is unchanged from 2.84.701.
+
 ## 3.124.702 — container 2.84.701
 
 - One launcher carries 3.124.701 (below) and 3.124.696 (a project's own `autoCompactWindow`
@@ -90,6 +95,10 @@ Two version numbers move independently — see
   `ccy-compact-window-fixed` (semgrep).
 - A restore never replays `--compact-window`: Go's registry drops it, as the launcher's own list
   does.
+
+## 3.124.697 — container 2.84.680
+
+- Host `cc --token NAME` starts on that token of the pool ccy and cc share, with no chooser, as `ccy --token NAME` does; a name with no file, or whose file has expired, stops it with the fix and asks nothing. The new `cc-token` command (from `play-claude-yolo.yml`) takes the flag out of cc's words, names the file and checks it holds a token. A cc record keeps `--token NAME`, so a restore of it needs no chooser, and `restore --check` judges its token as it judges ccy's. `ccy-sessions declare --name cc-NAME` now writes cc records (lts-agentic-ccy#118). The image is unchanged.
 - Merged with F44 3.124.693 (below), so one launcher carries both.
 
 ## 3.124.693 — container 2.84.680

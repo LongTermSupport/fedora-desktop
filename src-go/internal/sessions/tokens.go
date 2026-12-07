@@ -85,13 +85,14 @@ const (
 	whyTokenCheckFailed = "token-check-failed"
 )
 
-// tokenRefusal judges a ccy record's --token as its unattended launch would: a token that is
-// gone, has expired, has no usage left, or whose usage check fails stops the launch before the
-// session starts, and the plan says why. Usage that cannot be read does not stop the launch, so
-// the plan is restorable and note says so. A record with no --token is not judged here.
+// tokenRefusal judges a record's --token as its unattended launch would, ccy's and cc's alike (cc
+// starts on the same pool's file, lts-agentic-ccy#118): a token that is gone, has expired, has
+// no usage left, or whose usage check fails stops the launch, or leaves it nothing to run on,
+// and the plan says why. Usage that cannot be read does not stop the launch, so the plan is
+// restorable and note says so. A record with no --token is not judged here.
 func (a *App) tokenRefusal(ctx context.Context, rec registry.Record, file string) restorePlan {
 	token, found := registry.RecordedToken(rec.Args)
-	if rec.Prefix != prefixCcy || !found {
+	if !found {
 		return restorePlan{}
 	}
 	kept := keptAt(file)
