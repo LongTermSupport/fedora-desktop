@@ -276,8 +276,8 @@ another batch; this plan decides at the end whether it stays.
     JavaScript; a second line says it resumed N ms after the interrupt (JavaScript was running)
     or ended on its own or is still stalled (not JavaScript).
   - **Result (7 Dec):** merged into the fork's `lts` at `95ca377b` (signed; three independent
-    reviews, the last approving). The gui-stall-dump test is 7 of 7 and the stress test green in
-    both tiers on CI. The launcher sets `LIGHTNING_GUI_STALL_TRACE=1000` and
+    reviews, the last approving). On CI before the merge, whose only later change is a comment,
+    the gui-stall-dump test's five cases passed, and the stress test in both tiers. The launcher sets `LIGHTNING_GUI_STALL_TRACE=1000` and
     `LIGHTNING_GUI_STALL_DUMP=6` for diagnostics teams (`src-go/internal/lightning`). The 6 s
     dump threshold is a judgement under the 7 s the window went unresponsive on 4 Dec. Not run
     on the merged `lts`: the full build and test, flatpak, resync. The laptop runs it once a
