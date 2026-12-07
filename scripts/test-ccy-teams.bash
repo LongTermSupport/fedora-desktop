@@ -1027,7 +1027,9 @@ check "  a create cancelled there ends the launch the way the menus do" \
     "create_token /t gh img ccy stale|post_create_token_exit" "$(token_request_run stale "")"
 check "  with nothing recorded nothing is made" "launch with stale" "$(token_request_run "" "")"
 check "the GitHub step is marked done right after it, and the deferred step comes after that" "yes" \
-    "$(awk '/^build_ssh_mounts_and_validate / {b=NR} /^CCY_GITHUB_STEP_DONE=true$/ {d=NR} /^# A token renew or create chosen before the GitHub step/ {r=NR} END {print (b && d == b + 1 && r > d) ? "yes" : "no"}' "$LAUNCHER")"
+    "$(awk '/^build_ssh_mounts_and_validate / {b=NR} /^: "\$\{CCY_GITHUB_STEP_DONE:=true\}"$/ {d=NR} /^# A token renew or create chosen before the GitHub step/ {r=NR} END {print (b && d > b && d <= b + 2 && r > d) ? "yes" : "no"}' "$LAUNCHER")"
+check "  and a value from the caller's environment is dropped first" "yes" \
+    "$(has 'unset CCY_GITHUB_STEP_DONE CCY_TOKEN_REQUEST' "$LAUNCHER")"
 
 echo "=== Quick Launch remembers the team ==="
 

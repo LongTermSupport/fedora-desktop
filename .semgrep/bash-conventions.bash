@@ -1028,6 +1028,7 @@ create_token() {
 # ruleid: ccy-token-made-before-github-step
 create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
 build_ssh_mounts_and_validate "ccy" || exit 1
-CCY_GITHUB_STEP_DONE=true
+# GH_TOKEN is set from here on.
+: "${CCY_GITHUB_STEP_DONE:=true}"
 # ok: ccy-token-made-before-github-step
 create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME"

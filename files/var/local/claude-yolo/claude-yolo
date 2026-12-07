@@ -14,13 +14,15 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.633"  # Container 2.84.613: a token renewed or created at Quick Launch is made after the GitHub step; see docs/ccy-changelog.md
+CCY_VERSION="3.124.634"  # Container 2.84.613: a token renewed or created at Quick Launch is made after the GitHub step; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
 # caller exported stays readable here as a plain variable, and is handed by name only to the
 # command that needs it, in that command's own environment (VAR="$VAR" cmd ... -e VAR).
 export -n GH_TOKEN CLAUDE_CODE_OAUTH_TOKEN CLAUDE_OAUTH_TOKEN
+# Set by this launch alone (the SSH/GitHub step, select_token), never taken from the caller.
+unset CCY_GITHUB_STEP_DONE CCY_TOKEN_REQUEST
 
 # Load shared helpers
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -1372,7 +1374,8 @@ fi
 # Build SSH mounts and validate GitHub access
 # This sets: SSH_MOUNTS, SSH_KEY_PATHS, GITHUB_USERNAME, GH_TOKEN
 build_ssh_mounts_and_validate "ccy" || exit 1
-CCY_GITHUB_STEP_DONE=true
+# GH_TOKEN is set from here on: select_token makes a token at once instead of recording it.
+: "${CCY_GITHUB_STEP_DONE:=true}"
 
 # A forwarded agent runs the container with SELinux labelling disabled, so it is
 # unconfined: nothing it reads needs a relabel, and none is asked for.
@@ -1468,8 +1471,7 @@ post_create_token_exit() {
 }
 
 # Token selection logic
-SELECTED_TOKEN=""
-CLAUDE_OAUTH_TOKEN=""
+SELECTED_TOKEN="" CLAUDE_OAUTH_TOKEN=""
 
 # A token renew or create chosen before the GitHub step (Quick Launch's token menu) was only
 # recorded (select_token): it is made now, and the launch goes on with it.
