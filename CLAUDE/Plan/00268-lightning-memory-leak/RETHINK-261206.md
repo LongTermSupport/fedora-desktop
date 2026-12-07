@@ -11,7 +11,9 @@ hours, then the GUI thread spins at 100% with the event loop stopped and anonymo
 (QML/JS heap, thousands of `memfd:...QtQml` mappings) grows at about 2.7 GB/min until killed.
 
 - 25 Nov: 84.7G, killed by systemd-oomd (PLAN.md:11-13).
-- 26 Nov 11:10Z: 22.5 GB at 100% CPU, log silent after `thread open` (JOURNAL/2026-11-26/115314Z-finding-28f2ed.md).
+- 26 Nov 11:10Z: 22.5 GB with the main thread at 100% of one core; the log went silent after a
+  `thread open`, `thread subscription started` and a recurring TypeError
+  (JOURNAL/2026-11-26/115314Z-finding-28f2ed.md).
 - 26 Nov 11:59Z: reproduced on demand by opening a thread of about 30 or more replies
   (JOURNAL/2026-11-26/120111Z-finding-15451f.md).
 - The slow-growth suspects (untrimmed live room, Rust queue snapshots) are code-read only, never
@@ -33,7 +35,8 @@ https://github.com/LongTermSupport/fedora-desktop/issues/541 (open) records what
 
 - 4 Dec 13:34Z, on that build: the busiest team's instance went from about 0.6 GB to the 5 GiB
   cap in under 4 minutes and was OOM-killed. The window was unresponsive 7 s before the kill.
-  The tripwire was not armed and captured nothing.
+  The tripwire captured nothing; it was very likely never armed on that instance (the issue's
+  inference, not yet confirmed on the host).
 - The lead's analysis on the issue: "the runaway happened with that fix in place".
 - 13:54Z, the same build relaunched: the instance died 8 s after a thread was opened, at a
   1.7 GB peak, with no OOM kill and no core. This is a second failure, of a different shape.
