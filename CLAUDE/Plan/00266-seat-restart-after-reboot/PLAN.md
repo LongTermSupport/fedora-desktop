@@ -352,6 +352,19 @@ Each defect goes by Defence Before Fix.
     deferred by the coordinator's decision; leaving a known instance is the owner's call under
     Defence Before Fix. Raised with the coordinator.
 
+- [ ] ⬜ **Task B.9**: A restored ccy seat on a desktop uses the SSH agent already running in the
+  owner's session, instead of stopping at `ssh-add`'s passphrase prompt. Owner's decision (7 Dec,
+  questions room, verified): "keep the desktop restrictions. SSH agent that is running shoudl be
+  useable for a restarted seat, but beyond that there should be no plain text SSH passwords
+  anwyhere on the laptop". So the restore-only passphrase file of Plan 00135 Task 6.2 stays
+  server-only, and nothing writes a passphrase to disk on a desktop. Background: Plan 00135's
+  DONE-DETAIL.md Phase 6 and Task 6.2 (the server-only restore passphrase); on a desktop the ccy
+  launcher prompts at `ssh-add`, and the container entrypoint prompts too for mounted key files
+  when no agent is forwarded (with a forwarded agent it skips `ssh-add`). Acceptance: after a reboot and login, a restored desktop
+  seat reaches its session with the keys from the running agent and no prompt; with no agent
+  holding the key it still waits at the prompt; a test proves no passphrase file is read or
+  written on a desktop profile.
+
 ### Phase C: LXC containers and member sessions
 
 Owner (26 Nov): log what command starts each LXC seat and replay it; the threat model for LXC
