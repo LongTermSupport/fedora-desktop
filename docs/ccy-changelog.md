@@ -17,13 +17,22 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.689 — container 2.84.689
+## 3.124.698 — container 2.84.689
 
 - `teamchat work add|update|done|list` keeps a seat's work ledger: one row per open item (what,
   owner, what it waits on, next check, links, status) in the seat's own `work.json`, never in the
   conversation (lts-agentic-teamchat issue 74, slice 1). The link puts the open rows into the
   session's context at every SessionStart, the one after a compaction included, so the summary is
   never the only memory of what is open. The coordinator skill keeps every open item there.
+- Merged with F44 3.124.693 (container 2.84.680, below), so one image carries both.
+
+## 3.124.693 — container 2.84.680
+
+- A ccy launched from one of ccy's tmux windows with no teams starts again. It was given an empty
+  agent team bus v1 membership (`PINGBUS_MEMBERSHIP=/run/ccy/membership`), and the image, which
+  has no v1 kit, refused it at start ("this session was launched on an agent team bus v1 team").
+  A launch on no team now passes `PINGBUS_MEMBERSHIP=off`, as one from a plain terminal already
+  did. The image is unchanged.
 
 ## 3.124.688 — container 2.84.680
 
