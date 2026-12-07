@@ -64,8 +64,12 @@ type verbsWorld struct {
 	systems  map[string]string
 	initArgs []string
 	forgot   []string
-	synced   []string
-	syncedBy []string
+	// recorded is each host session's record given its seats ("<session> <seats>"); recordErr
+	// is the fake RecordSeats' failure.
+	recorded  []string
+	recordErr error
+	synced    []string
+	syncedBy  []string
 	// forgotBeforeSync is how many records were forgotten when the seats were last synced.
 	forgotBeforeSync int
 	// runDir is where a host session ran (cc-run's working directory): the checkout unless set.
@@ -148,6 +152,10 @@ func newVerbs(t *testing.T) *verbsWorld {
 			return nil
 		},
 		SyncSeats: w.syncSeats,
+		RecordSeats: func(session, seats string) error {
+			w.recorded = append(w.recorded, session+" "+seats)
+			return w.recordErr
+		},
 	}
 	w.runDir = checkout
 	w.verbs.SyncHostSeats = w.syncHostSeats(t, checkout)

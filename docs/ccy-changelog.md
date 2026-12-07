@@ -17,9 +17,35 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.685 — container 2.84.674
+## 3.124.699 — container 2.84.680
 
 - `cc --teams` and `ccy --teams` with no team named list every teamchat (v2) team the owner's seat store holds a seat of, in any checkout, wherever its homeserver runs; a team whose homeserver is on another machine is marked so, with the URL its seat names (lts-agentic-ccy#114). `ccy-teams` shows such a team as a row too. The image is unchanged.
+- Merged with F44 3.124.693 (container 2.84.680, below).
+
+## 3.124.693 — container 2.84.680
+
+- A ccy launched from one of ccy's tmux windows with no teams starts again. It was given an empty
+  agent team bus v1 membership (`PINGBUS_MEMBERSHIP=/run/ccy/membership`), and the image, which
+  has no v1 kit, refused it at start ("this session was launched on an agent team bus v1 team").
+  A launch on no team now passes `PINGBUS_MEMBERSHIP=off`, as one from a plain terminal already
+  did. The image is unchanged.
+
+## 3.124.688 — container 2.84.680
+
+- A session record that its own restore would refuse is never written
+  ([lts-agentic-ccy issue 117](https://github.com/LongTermSupport/lts-agentic-ccy/issues/117)).
+  The Go record writer judges the arguments as `ccy-sessions restore` will and refuses them by
+  name, so a running session is never lost at the next boot without a word.
+- A host `cc` seat started with a bare `--teams` on a teamchat team now has the seats the chooser
+  picked written into its record (`--teams <seats>`), so `restore --check` calls it restorable.
+  Before, the record kept the bare `--teams` and the restore said `--teams needs a value`.
+- Setting a record's seats no longer takes the word after a bare `--teams` as its value: both
+  launchers read an option there as the list left out (`cc --teams --resume <id>` lost its
+  `--resume`).
+- `ccy --token`, `--ssh-key`, `--network` and `--engine` with no value at the end of the command
+  line are refused, as `--max-age` already was. Before, the session started and its record held the
+  bare flag, which no restore replays. The container is rebuilt once, since the image builds from
+  the record code.
 
 ## 3.124.679 — container 2.84.674
 
