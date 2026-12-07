@@ -52,6 +52,7 @@ var ruleScopes = map[string]ruleScope{
 	"project_liveness_word":            scopeGeneric,
 	"project_lifecycle_turn":           scopeTeamchat,
 	"project_keeper_log_barrier":       scopeTeamchat,
+	"project_request_setter_logged":    scopeTeamchat,
 	"project_fakeclock_count":          scopeTeamchat,
 	"project_goroutine_end":            scopeGeneric,
 	"project_rawconn_probe":            scopeGeneric,
