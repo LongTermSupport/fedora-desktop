@@ -342,7 +342,7 @@ func TestDesiredAtLaunch(t *testing.T) {
 		w.watch.fail(errors.New("no inotify"))
 		w.refused(exits.CodeRuntime)
 	})
-	for kind, extra := range map[string][]string{"ccy": nil, "lxc": {"--key", "0123456789abcdef"}} {
+	for kind, extra := range map[string][]string{"ccy": nil, "lxc": {"--key", "0a0a0a0a0a0a0a0a"}} {
 		t.Run(kind+" without desired", func(t *testing.T) {
 			args := append([]string{"--plain", "--kind", kind}, extra...)
 			w := newWorld(t, append(args, "--", "sleep", "1")...)
