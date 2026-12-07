@@ -7,8 +7,8 @@
 //	B1. No merge in progress: the latest commit HEAD shares with a protected line's tip (B1a,
 //	    issue #570): the tip itself on a branch built on it, the fork point once the line has moved
 //	    on, so one bump above the line serves every later commit of the branch. The later of two
-//	    lines' shared commits; HEAD (the old rule) when HEAD shares none with any line (B1c) or no
-//	    line holds the other's (B1c). A git that fails: exit 2 (B1d).
+//	    lines' shared commits (B1b); HEAD when HEAD shares none with any line or no line holds
+//	    the other's (B1c). A git that fails: exit 2 (B1d).
 //	B2. A merge with one parent on a protected line (a commit an origin/<line> tip of
 //	    scripts/branch-policy.toml's exempt lines contains): that parent's commit, on either side.
 //	B3. Both parents on a protected line, one holding the other: the later.
@@ -58,7 +58,8 @@ const gitTimeout = time.Minute
 
 const usageText = `usage: qa-ccy-version-base [--protected-tip SHA]
 
-The commit a ccy version bump is judged against: HEAD outside a merge; in a merge, the parent on a
+The commit a ccy version bump is judged against: outside a merge, the latest commit HEAD shares with
+a protected line's tip (HEAD when it shares none); in a merge, the parent on a
 protected line (scripts/branch-policy.toml's exempt lines, as origin has them), the later of two;
 an empty line when no parent is on one. A merge whose staged CCY_VERSION or container LABEL is
 below a parent's is refused. --protected-tip SHA judges "on a protected line" as "in SHA" instead.
