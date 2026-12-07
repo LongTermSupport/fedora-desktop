@@ -426,6 +426,7 @@ func (e *Engine) connect(ctx context.Context, t inbox.Target) (inbox.Conn, func(
 			if gone {
 				e.sess.gone = true
 				e.logf("delivery stops: the session's inbox socket is gone, until a hook tells a new one: %v", err)
+				e.publish()
 				return
 			}
 			e.failed()

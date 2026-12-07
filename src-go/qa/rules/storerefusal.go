@@ -61,24 +61,37 @@ func runStoreRefusalLost(pass *analysis.Pass) {
 // judgeStoreAdds reports each store add in body, not in a nested function literal, whose
 // error reaches no return of body.
 func judgeStoreAdds(pass *analysis.Pass, body *ast.BlockStmt) {
-	c := &storeAdds{pass: pass, returned: map[types.Object]bool{}, ok: map[*ast.CallExpr]bool{}}
+	for _, call := range unreturned(pass, body, func(call *ast.CallExpr) bool { return isStoreAdd(pass, call) }) {
+		pass.Reportf(call.Pos(), "%s", storeRefusalMsg)
+	}
+}
+
+// unreturned is each call in body, not in a nested function literal, that match picks and whose
+// error (its last result) reaches no return of body: discarded, held in a variable no return
+// names, or passed anywhere but a return (a log line among them).
+func unreturned(pass *analysis.Pass, body *ast.BlockStmt, match func(*ast.CallExpr) bool) []*ast.CallExpr {
+	c := &storeAdds{pass: pass, match: match, returned: map[types.Object]bool{}, ok: map[*ast.CallExpr]bool{}}
 	inspectOwn(body, c.visit)
 	for _, h := range c.held {
 		if h.obj != nil && c.returned[h.obj] {
 			c.ok[h.call] = true
 		}
 	}
+	var lost []*ast.CallExpr
 	for _, call := range c.adds {
 		if !c.ok[call] {
-			pass.Reportf(call.Pos(), "%s", storeRefusalMsg)
+			lost = append(lost, call)
 		}
 	}
+	return lost
 }
 
-// storeAdds is one function body's store adds, the variables its returns name, and the adds
-// whose result is held in a variable or returned.
+// storeAdds is one function body's calls that match picks (a rule's: store adds, engine
+// setters), the variables its returns name, and the calls whose result is held in a variable
+// or returned.
 type storeAdds struct {
 	pass     *analysis.Pass
+	match    func(*ast.CallExpr) bool
 	returned map[types.Object]bool
 	ok       map[*ast.CallExpr]bool
 	adds     []*ast.CallExpr
@@ -89,16 +102,16 @@ func (c *storeAdds) visit(n ast.Node) {
 	switch x := n.(type) {
 	case *ast.ReturnStmt:
 		for _, r := range x.Results {
-			markReturned(c.pass, r, c.returned, c.ok)
+			c.markReturned(r)
 		}
 	case *ast.AssignStmt:
 		c.assigned(x)
 	case *ast.IfStmt:
 		if refuses(x.Body) {
-			markReturned(c.pass, x.Cond, c.returned, c.ok)
+			c.markReturned(x.Cond)
 		}
 	case *ast.CallExpr:
-		if isStoreAdd(c.pass, x) {
+		if c.match(x) {
 			c.adds = append(c.adds, x)
 		}
 	}
@@ -110,7 +123,7 @@ func (c *storeAdds) visit(n ast.Node) {
 func (c *storeAdds) assigned(x *ast.AssignStmt) {
 	for i, rhs := range x.Rhs {
 		call, isCall := ast.Unparen(rhs).(*ast.CallExpr)
-		if !isCall || !isStoreAdd(c.pass, call) {
+		if !isCall || !c.match(call) {
 			continue
 		}
 		lhs := i
@@ -159,19 +172,19 @@ func inspectOwn(body *ast.BlockStmt, visit func(ast.Node)) {
 	})
 }
 
-// markReturned records the variables a return's result names and the store adds it holds.
-func markReturned(pass *analysis.Pass, result ast.Expr, returned map[types.Object]bool, ok map[*ast.CallExpr]bool) {
+// markReturned records the variables a return's result names and the matched calls it holds.
+func (c *storeAdds) markReturned(result ast.Expr) {
 	ast.Inspect(result, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.FuncLit:
 			return false
 		case *ast.Ident:
-			if obj := pass.TypesInfo.Uses[x]; obj != nil {
-				returned[obj] = true
+			if obj := c.pass.TypesInfo.Uses[x]; obj != nil {
+				c.returned[obj] = true
 			}
 		case *ast.CallExpr:
-			if isStoreAdd(pass, x) {
-				ok[x] = true
+			if c.match(x) {
+				c.ok[x] = true
 			}
 		}
 		return true

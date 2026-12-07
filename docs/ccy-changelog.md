@@ -17,6 +17,21 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.687 — container 2.84.687
+
+- teamchat (lts-agentic-teamchat issue 73): a seat whose engine was busy past SessionStart's
+  300 ms no longer stays undelivered for good. The link owes the session's facts (socket, token,
+  transcript) to a retry on its own run context, which gives them to the engine as soon as it is
+  free; the hook's answer never waits for it.
+- SessionStart still gives the teamchat frame when the engine's view misses the deadline, without
+  the pending counts, which the next prompt gives.
+- A request's deadline ends its context with a cause that names it (`the hook.session-start
+  request's deadline of 300ms passed`), not a bare `context canceled`.
+- `status.json` and the `teamchat status` team record carry `live`: whether the socket delivers
+  now, so a seat online with pending items but no session facts no longer shows healthy.
+- The Go QA rule `project_request_setter_logged` holds the class: an engine setter given a
+  request's context whose failure is only logged.
+
 ## 3.124.632 — container 2.84.613
 
 - The owner's directive: no approval may block a session start. The custom Dockerfile pin and

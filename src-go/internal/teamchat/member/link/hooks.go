@@ -63,7 +63,7 @@ func (l *link) serveHook(ctx context.Context, req wire.Request, peer int) hookRe
 	defer l.hooks.mu.Unlock()
 	usable := a.Payload == wire.PayloadOK
 	if !usable {
-		l.countUnusable(ctx, req.Op, *a.Unusable, *a.UnusableBytes)
+		l.countUnusable(req.Op, *a.Unusable, *a.UnusableBytes)
 	}
 	return hookReply{line: l.answerHook(ctx, req.Op, a, usable, peer).Line, answered: true}
 }
@@ -71,12 +71,12 @@ func (l *link) serveHook(ctx context.Context, req wire.Request, peer int) hookRe
 // countUnusable is B 2.8's count of a payload that was not usable, named by its hook's event,
 // reason and size (issue 394): session.json, one line, and the engine for status and
 // status.json.
-func (l *link) countUnusable(ctx context.Context, op, why string, n int64) {
+func (l *link) countUnusable(op, why string, n int64) {
 	last := state.UnusableHook{Event: hookEvent(op), Reason: why, Bytes: n}
 	u, err := l.session.CountUnusable(last)
 	l.logf("link: a hook's input was unusable at %s (%s, %d bytes); %d so far", last.Event, why, n, u.HookStdin)
 	l.logErr("count an unusable hook input", err)
-	l.logErr("tell the engine the unusable counts", l.eng.SetUnusable(ctx, u))
+	l.oweUnusable(u)
 }
 
 // hookEvent is Claude Code's name for a hook op's event; "" for any other op, which
@@ -106,7 +106,10 @@ func factsOf(op string, a wire.HookArgs, peer int) Facts {
 }
 
 // answerHook is the event's answer: the facts accepted first when the payload is usable (a
-// refused op is {} and records nothing), the session's facts told the engine, then its view.
+// refused op is {} and records nothing), then the engine's view with the session's facts taken
+// in the same turn. The facts are owed to applyOwed first, so a view that misses the hook's
+// deadline loses none of them (issue 73); SessionStart then still gives the frame, without
+// counts.
 func (l *link) answerHook(ctx context.Context, op string, a wire.HookArgs, usable bool, peer int) hooktext.Answer {
 	if op == wire.OpHookSessionEnd {
 		return l.sessionEnd(a, usable, peer)
@@ -117,10 +120,12 @@ func (l *link) answerHook(ctx context.Context, op string, a wire.HookArgs, usabl
 			return hooktext.Empty()
 		}
 	}
-	l.tellSession(ctx, a, usable, op != wire.OpHookPrompt)
-	v, err := l.eng.HookView(ctx)
+	v, err := l.eng.HookViewWith(ctx, l.tellSession(a, usable, op != wire.OpHookPrompt))
 	if err != nil {
-		l.logf("link: %s: the engine's view: %v", op, err)
+		l.logf("link: %s: the engine's view: %v; the session's facts are owed to the engine until it takes them", op, err)
+		if op == wire.OpHookSessionStart {
+			return l.bareFrame()
+		}
 		return hooktext.Empty()
 	}
 	switch op {
@@ -132,10 +137,10 @@ func (l *link) answerHook(ctx context.Context, op string, a wire.HookArgs, usabl
 	return l.stop(v, a.StopHookFalse)
 }
 
-// tellSession gives the engine the accepted socket and transcript, the token (told the keeper
+// tellSession owes the engine the accepted socket and transcript, the token (told the keeper
 // when it is new) and whether the session is now idle (a Stop, or a SessionStart with no
-// prompt since).
-func (l *link) tellSession(ctx context.Context, a wire.HookArgs, usable, idle bool) {
+// prompt since), and is the facts owed, numbered.
+func (l *link) tellSession(a wire.HookArgs, usable, idle bool) engine.SessionFacts {
 	f := engine.SessionFacts{Idle: idle}
 	if usable {
 		f = l.session.Inbox()
@@ -145,7 +150,7 @@ func (l *link) tellSession(ctx context.Context, a wire.HookArgs, usable, idle bo
 			l.takeToken(*a.Token)
 		}
 	}
-	l.logErr("tell the engine the session", l.eng.SetSession(ctx, f))
+	return l.oweSession(f)
 }
 
 // takeToken keeps a hook's inbox token and gives it to the keeper when it is new, so a
@@ -163,13 +168,7 @@ func (l *link) takeToken(token string) {
 // sessionStart is the frame, every team's block and the mode, then any pending, failure and
 // refusal line; told is set to the teams now, and frame_told, before the answer.
 func (l *link) sessionStart(ctx context.Context, v engine.HookView) hooktext.Answer {
-	teams := make([]hooktext.FrameTeam, 0, len(v.Teams))
-	for _, t := range v.Teams {
-		teams = append(teams, hooktext.FrameTeam{
-			Team: t.Team, Handle: t.Handle, Role: t.Role, Coordinator: t.Coordinator, Description: t.Description, Current: framedCurrent(t),
-		})
-	}
-	lines := []string{hooktext.Frame(teams, v.Delivery)}
+	lines := []string{hooktext.Frame(frameTeams(v), v.Delivery)}
 	if p := pendingLine(v); p != "" {
 		lines = append(lines, p)
 	}
@@ -179,6 +178,35 @@ func (l *link) sessionStart(ctx context.Context, v engine.HookView) hooktext.Ans
 	lines = append(lines, l.handover(ctx, v)...)
 	l.logErr("record the frame told", l.tellFrame(v))
 	return hooktext.Context(eventSessionStart, strings.Join(lines, "\n"))
+}
+
+// frameTeams are the frame's team blocks of v.
+func frameTeams(v engine.HookView) []hooktext.FrameTeam {
+	teams := make([]hooktext.FrameTeam, 0, len(v.Teams))
+	for _, t := range v.Teams {
+		teams = append(teams, hooktext.FrameTeam{
+			Team: t.Team, Handle: t.Handle, Role: t.Role, Coordinator: t.Coordinator, Description: t.Description, Current: framedCurrent(t),
+		})
+	}
+	return teams
+}
+
+// bareFrame is SessionStart's frame when the engine's view missed the hook's deadline: the
+// teams the engine last told the link and the delivery mode, without the pending, failure and
+// refusal lines only the view has (the next prompt gives them); frame_told is recorded as for
+// the full frame.
+func (l *link) bareFrame() hooktext.Answer {
+	v := engine.HookView{Delivery: l.delivery}
+	l.mem.mu.Lock()
+	for _, r := range l.mem.teams {
+		v.Teams = append(v.Teams, engine.HookTeam{
+			Team: r.Team, Handle: r.Handle, Role: r.Role, Coordinator: r.Coordinator, Description: r.Description,
+			Current: r.Current, Down: r.Down,
+		})
+	}
+	l.mem.mu.Unlock()
+	l.logErr("record the frame told", l.tellFrame(v))
+	return hooktext.Context(eventSessionStart, hooktext.Frame(frameTeams(v), v.Delivery))
 }
 
 // prompt is UserPromptSubmit's lines: the operator signal and the membership notice the socket

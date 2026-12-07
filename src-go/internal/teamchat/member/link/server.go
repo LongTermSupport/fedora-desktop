@@ -40,6 +40,19 @@ const (
 	msgSize exits.Template = "the request is larger than 64 KiB"
 )
 
+// errClosing ends the requests being served when the link closes.
+var errClosing = errors.New("link: the link is closing")
+
+// deadlinePassed is the cause a request's context ends with at its deadline: the op and its
+// deadline named (a hook's 300 ms), so a failure it causes is never a bare "context canceled"
+// (issue 73). It is a context.DeadlineExceeded, which the engine answers as timed out.
+func deadlinePassed(op string) error {
+	if d := wire.Deadline(op, 0); d > 0 {
+		return fmt.Errorf("%w: the %s request's deadline of %v passed", context.DeadlineExceeded, op, d)
+	}
+	return fmt.Errorf("%w: the %s request's deadline passed", context.DeadlineExceeded, op)
+}
+
 // served is the engine as the socket server uses it.
 type served interface {
 	Serve(ctx context.Context, req wire.Request, out engine.RecordWriter) wire.Done
@@ -86,7 +99,7 @@ type server struct {
 	closeEr error
 	// serving cancels each request being served; close calls them once the connections are
 	// closed, so none outlives it (a wait would otherwise hold the link to its deadline).
-	serving map[int]context.CancelFunc
+	serving map[int]context.CancelCauseFunc
 	nextReq int
 	// hook, when set, answers the four hook ops in place of the engine, given the peer's pid.
 	hook func(ctx context.Context, req wire.Request, peer int) hookReply
@@ -95,7 +108,7 @@ type server struct {
 func newServer(ln *net.UnixListener, eng served, clk clock.Clock, uid int, kit paths.Digest, log io.Writer) *server {
 	return &server{
 		ln: ln, eng: eng, clock: clk, uid: uid, kit: kit, log: log, conns: map[*net.UnixConn]bool{},
-		serving: map[int]context.CancelFunc{},
+		serving: map[int]context.CancelCauseFunc{},
 	}
 }
 
@@ -131,7 +144,7 @@ func (s *server) close() error {
 			s.closeConn(c)
 		}
 		for _, cancel := range s.serving {
-			cancel()
+			cancel(errClosing)
 		}
 		s.mu.Unlock()
 		s.closeEr = s.ln.Close()
@@ -142,11 +155,11 @@ func (s *server) close() error {
 
 // serve holds cancel for close to call, or calls it now if the server is closed; the func it
 // returns lets it go.
-func (s *server) serve(cancel context.CancelFunc) func() {
+func (s *server) serve(cancel context.CancelCauseFunc) func() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		cancel()
+		cancel(errClosing)
 		return func() {}
 	}
 	id := s.nextReq
@@ -230,13 +243,13 @@ func (s *server) handle(base context.Context, c *net.UnixConn) {
 	if left <= 0 {
 		return
 	}
-	ctx, cancel := context.WithCancel(clock.WithBound(base, deadline))
-	stopDeadline := s.clock.AfterFunc(left, cancel)
+	ctx, cancel := context.WithCancelCause(clock.WithBound(base, deadline))
+	stopDeadline := s.clock.AfterFunc(left, func() { cancel(deadlinePassed(req.Op)) })
 	defer s.serve(cancel)()
 	if s.hook != nil && isHookOp(req.Op) {
 		reply := s.hook(ctx, req, int(cred.Pid))
 		stopDeadline()
-		cancel()
+		cancel(nil)
 		if reply.answered {
 			s.answerHook(w, reply)
 		}
@@ -244,7 +257,7 @@ func (s *server) handle(base context.Context, c *net.UnixConn) {
 	}
 	done := s.eng.Serve(ctx, req, recordWriter{w})
 	stopDeadline()
-	cancel()
+	cancel(nil)
 	sent := s.answer(w, done)
 	if done.Ack == "" {
 		return

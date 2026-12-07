@@ -462,9 +462,12 @@ type Team struct {
 	About    string       `json:"about"`
 	Trust    string       `json:"trust"`
 	Delivery string       `json:"delivery"`
-	Pending  int64        `json:"pending"`
-	Down     bool         `json:"down"`
-	Counts   TeamCounts   `json:"counts"`
+	// Live is whether the socket delivers now: socket delivery with the session's socket, token
+	// and transcript all told (issue 73: a seat can show online and pending while not live).
+	Live    bool       `json:"live"`
+	Pending int64      `json:"pending"`
+	Down    bool       `json:"down"`
+	Counts  TeamCounts `json:"counts"`
 	// Problems are what is wrong with this seat's team and what to run, absent for none: a bad
 	// bundle (the team is stopped) and a missing forge login (Plan 00282 Task 2.10).
 	Problems []TeamProblem `json:"problems,omitempty"`
