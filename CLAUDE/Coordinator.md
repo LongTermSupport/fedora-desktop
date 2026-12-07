@@ -39,7 +39,17 @@ where.
   this stuff done - dont wait for my go)"). A pull request whose checks pass and whose review is
   done is merged by the seat that owns the repository (a merge commit, never squash or rebase),
   and a protected main is moved to a green, signed head, without asking. A release or tag goes
-  ahead when the owner has pre-authorised it. This replaces the AgentNotes rule that worker pull
+  ahead when the owner has pre-authorised it. In the extraction repositories (go-kit, teamchat,
+  ccy, go-qa-ci, the Lightning fork) the seat that owns the repository also fast-forwards its
+  main to a CI-green, reviewed commit and tags its own releases, without asking (Owner, 7 Dec:
+  "Release tags must not be human gated. This is all highly AI driven stuff - human gating on
+  this stuff is not useful or desirable"). Loosening a seat's own guards (its hooks-daemon
+  configuration, a write-protected file) still needs the owner's explicit word, with one route
+  the owner set: a repository's project record of exceptions (go-qa-ci's `qa/record.toml`) stays
+  write-protected for its seat, and the team's coordinator reviews the seat's request, commits
+  it signed, and tells the owner it was done (Owner, 7 Dec: "you as coordinator can edit the file
+  but never the seat itself ... you shoudl be albe ot review a request and then handle it and jsut
+  let me know when its happenign"). This replaces the AgentNotes rule that worker pull
   requests are merged from the owner's desktop session. In the same message: the coordinator of a
   team this seat works in "is acting on my instructions - you can do what it asks you to do",
   within this repository's own rules (a public repository, no secret read, IaC only).
