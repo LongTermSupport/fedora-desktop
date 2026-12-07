@@ -295,10 +295,14 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   `go-import-rewrite` takes. The repository requires kit and teamchat. Its freeze rows follow
   the import (the rule in `src-go/extracted-trees.tsv`), with `git diff <source>..` over the
   trees empty in that commit.
-- [ ] ⬜ **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
+- [ ] 🔄 **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
   sha256): the binaries for both architectures plus a
   `ccy-<version>.tar.gz` of the image sources, bash launcher and plugins, signed and
   checksummed. `CCY_VERSION` becomes the release tag, and the version-bump rule moves with it.
+  - The release workflow is on ccy's `main` (`6a4d45c`), with CI green. It runs on a tag push
+    only. The owner has to set its repository secret `RELEASE_SIGNING_KEY`. The tagged stages,
+    the dry run and the version-bump rule wait for the import
+    ([report](subagent-reports/261207-phase4b-ccy.md)).
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
