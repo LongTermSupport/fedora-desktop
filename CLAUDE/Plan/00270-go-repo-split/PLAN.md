@@ -256,8 +256,12 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     ([#426](https://github.com/LongTermSupport/fedora-desktop/issues/426)) and is judged by CI;
     the full `qa-all` and the `go-binary-suites.tsv` suites are CI's on the `ci/` branch. Follow-up:
     the QA module's twins of kit packages
-    ([#577](https://github.com/LongTermSupport/fedora-desktop/issues/577)). It lands once CI is
-    green on F44 and F44-arm.
+    ([#577](https://github.com/LongTermSupport/fedora-desktop/issues/577)). `go.mod` tidied
+    (the Charm modules now indirect), so CCY 3.124.706 and container 2.84.706. CI: green on
+    the branch (run 47924818281) and the full run on F44 `9dd09a206` (47916707771). F44-arm's
+    last QA run (`589acbba6`, 2 November, diverged from F44) failed, so that half of the gate
+    is not met; it lands when the coordinator settles it
+    ([report](subagent-reports/261207-phase2c-kit.md)).
   - Decision, the repo-boundary rule after kit leaves: the 21 `groupKit` rows of `repoGroups`
     go (`TestRepoGroupRowsExist` needs each row to be a directory), and no rule replaces them.
     An import of the kit module is outside src-go, so the rule never judges it, and it needs no

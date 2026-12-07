@@ -97,8 +97,10 @@ A sweep exclusion in `checkoutguards/unitsandbox_test.go` also named a deleted t
 
 ## Gate state
 
-- **F44:** run 47916707771 is the full QA run on `9dd09a206`. Its result is in the coordinator
-  message and the follow-up commit's notes.
+- **F44:** the full QA run on `9dd09a206`, 47916707771, passed in every part.
+- **This branch:** run 47924818281 on `ci/p270-kit-delete` at `bb7cb5131` (diff-mode QA against
+  F44) passed in every part. The earlier run 47921844464 on `674d925e9` failed only in go-qa's
+  `mod` stage, which `bb7cb5131` fixes.
 - **F44-arm:** its tip `589acbba6` is from 2 November and has diverged from F44. Its last QA run,
   41400075124, failed. Its arm64 install run, 41400075079, passed. Task 2.6's gate "CI green on
   F44-arm" is therefore **not met**, and this seat does not move F44-arm.
