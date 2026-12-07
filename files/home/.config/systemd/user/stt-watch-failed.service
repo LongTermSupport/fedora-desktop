@@ -9,7 +9,8 @@ Documentation=https://github.com/LongTermSupport/fedora-desktop
 # notice instead of adding one (CLAUDE/QA.md "repeated-notice-stacks", issue #565). It is
 # critical, so it stays on screen until dismissed. The id is kept with the graphical session's
 # invocation id and used only in that session: notice ids start again with each GNOME Shell,
-# and an id from an earlier login could name another app's notice.
+# and an id from an earlier login could name another app's notice. The file is rewritten in
+# place: a oneshot held to one start an hour has no second writer.
 # Once an hour at most. The journal has every failure.
 StartLimitIntervalSec=1h
 StartLimitBurst=1
@@ -23,5 +24,4 @@ ExecStart=/usr/bin/bash -c 'set -euo pipefail; \
   cause="stt-watch failed."; \
   if [[ $$(journalctl --user --unit=stt-watch.service -I --output=cat) == *"counts 0 CUDA devices"* ]]; then cause="The GPU could not be used: CUDA counts no device. After an NVIDIA driver upgrade, a reboot loads the new driver."; fi; \
   new_id=$$(notify-send --print-id --replace-id="$$id" --urgency=critical --app-name=Speech-to-text "Recordings not transcribed" "$$cause Why: journalctl --user -u stt-watch.service -n 30 --no-pager"); \
-  echo "$$session $$new_id" >"$$1.new"; \
-  mv -f "$$1.new" "$$1"' stt-watch-failed %t/stt-watch-failed.notice
+  echo "$$session $$new_id" | tee -- "$$1" >/dev/null' stt-watch-failed %t/stt-watch-failed.notice
