@@ -999,3 +999,35 @@ fixture_compose_files_pinned_elsewhere() {
         return 0
     fi
 }
+
+# --- ccy-token-made-before-github-step ---
+# Last in this file: the launcher's marked GitHub step clears every call after it.
+
+token_menu_unguarded() {
+    # ruleid: ccy-token-made-before-github-step
+    create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$renew_name"
+}
+token_menu_guarded() {
+    if [ "${CCY_GITHUB_STEP_DONE:-}" != true ]; then
+        CCY_TOKEN_REQUEST="${renew_name:-+new}"
+        return 0
+    fi
+    # ok: ccy-token-made-before-github-step
+    CCY_TOKEN_REQUEST="" && create_token "$token_dir" "${GH_TOKEN:-}" "${IMAGE_NAME:-}" "ccy" "$renew_name"
+}
+token_menu_guard_in_another_function() {
+    # ruleid: ccy-token-made-before-github-step
+    create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
+}
+# ok: ccy-token-made-before-github-step
+create_token() {
+    : "a definition, not a call"
+}
+# ok: ccy-token-made-before-github-step
+# create_token "$TOKEN_DIR" "$GH_TOKEN" (a comment)
+# ruleid: ccy-token-made-before-github-step
+create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
+build_ssh_mounts_and_validate "ccy" || exit 1
+CCY_GITHUB_STEP_DONE=true
+# ok: ccy-token-made-before-github-step
+create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME"

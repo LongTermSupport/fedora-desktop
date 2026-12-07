@@ -969,6 +969,66 @@ check "  the saved defaults are the call's arguments" "yes" \
 check "summary: leaving it (nothing printed) ends the launch quietly" "rc=0" \
     "rc=$(summary_run false '' >/dev/null; echo $?)"
 
+echo "=== Quick Launch summary: a token renewed or created there is made after the GitHub step ==="
+
+# The hazard: making a token runs a container that needs the GitHub token, which the launch sets
+# at its SSH/GitHub step, after Quick Launch. A renew (rN) or create (0) picked in the summary's
+# token menu stopped on create_token's "internal script error". The real select_token and
+# create_token run here before that step; only the screen and the usage check are stubbed.
+tokens="$work/summary-tokens"
+mkdir -p "$tokens"
+: >"$tokens/fresh.$(date -d '12:00 365 days' +%Y-%m-%d).token"
+: >"$tokens/stale.2000-01-01.token"
+# summary_token_pick <menu answer> [GitHub step done]: the choices the summary leaves after that
+# answer in its token menu; with the step done, the create_token call that answer makes.
+summary_token_pick() {
+    rm -rf "$work/summary-replies" && mkdir -p "$work/summary-replies"
+    printf 'ASK\ttoken\n' >"$work/summary-replies/1.txt"
+    printf 'ASK\tnone\n' >"$work/summary-replies/2.txt"
+    printf '%s\n' "$1" | SUMMARY_DIR="$work/summary-replies" TOKENS="$tokens" GH_DONE="${2:-}" bash -c '
+        . "$LIB_DIR/common-pure.bash" && . "$LIB_DIR/token-management.bash" && . "$LIB_DIR/launch-summary.bash"
+        ccy-teams() { set -- "$SUMMARY_DIR"/*.txt; cat "$1"; rm -f "$1"; }
+        ccy_token_usable() { :; }
+        [ -z "$GH_DONE" ] || create_token() { echo "create_token $*" >&2; CREATED_TOKEN_FILE="$2/made.2099-01-01.token"; }
+        CCY_GITHUB_STEP_DONE="$GH_DONE" GH_TOKEN="${GH_DONE:+gh-placeholder}" IMAGE_NAME=img TEAMS_GIVEN=true
+        NO_BUS_MODE=false TOKEN_DIR="$TOKENS" LAST_TOKEN=fresh LAST_SSH_KEYS="" LAST_NETWORK="" quick_team="" quick_roles=""
+        ccy_launch_summary >&2
+        printf "token=%s request=%s" "$LAST_TOKEN" "${CCY_TOKEN_REQUEST:-}"' 2>"$work/summary-token.err"
+}
+check "summary, renew (r1) before the GitHub step: recorded for after it, no internal error" \
+    "token=stale request=stale no" "$(summary_token_pick r1) $(has "internal script error" "$work/summary-token.err")"
+check "summary, create (0) before the GitHub step: recorded for after it, no internal error" \
+    "token=new token request=+new no" "$(summary_token_pick 0) $(has "internal script error" "$work/summary-token.err")"
+check "summary, a valid token picked after a renew: the request is dropped" \
+    "token=fresh request=" "$(summary_token_pick r1 >/dev/null; summary_token_pick 1)"
+check "token menu after the GitHub step: a renew makes the token at once" \
+    "token=made request= yes" \
+    "$(summary_token_pick r1 true) $(has "create_token $tokens gh-placeholder img ccy stale" "$work/summary-token.err")"
+
+# The launcher's half: after the GitHub step it makes the recorded token and launches with it.
+awk '/^# A token renew or create chosen before the GitHub step/ {p=1} p {print} p && /^fi$/ {exit}' \
+    "$LAUNCHER" >"$work/token-request.bash"
+check "the launcher's deferred token step was found" "yes" "$(has 'CCY_TOKEN_REQUEST' "$work/token-request.bash")"
+# token_request_run <request> <file create_token makes, or empty>: the token the launch goes on
+# with, and the create_token call.
+token_request_run() {
+    REQ="$1" MADE="$2" bash -c '
+        create_token() { echo "create_token $*" >&2; CREATED_TOKEN_FILE="$MADE"; }
+        post_create_token_exit() { echo "post_create_token_exit"; exit 1; }
+        CCY_TOKEN_REQUEST="$REQ" TOKEN_DIR=/t GH_TOKEN=gh IMAGE_NAME=img SPECIFIED_TOKEN=stale
+        . "$0"
+        echo "launch with $SPECIFIED_TOKEN"' "$work/token-request.bash" 2>&1 | paste -sd'|'
+}
+check "  a renew recorded at Quick Launch is made, and the launch goes on with the new token" \
+    "create_token /t gh img ccy stale|launch with /t/stale.2099-01-01.token" "$(token_request_run stale /t/stale.2099-01-01.token)"
+check "  a create recorded at Quick Launch asks the new token's name" \
+    "create_token /t gh img ccy |launch with /t/new.2099-01-01.token" "$(token_request_run +new /t/new.2099-01-01.token)"
+check "  a create cancelled there ends the launch the way the menus do" \
+    "create_token /t gh img ccy stale|post_create_token_exit" "$(token_request_run stale "")"
+check "  with nothing recorded nothing is made" "launch with stale" "$(token_request_run "" "")"
+check "the GitHub step is marked done right after it, and the deferred step comes after that" "yes" \
+    "$(awk '/^build_ssh_mounts_and_validate / {b=NR} /^CCY_GITHUB_STEP_DONE=true$/ {d=NR} /^# A token renew or create chosen before the GitHub step/ {r=NR} END {print (b && d == b + 1 && r > d) ? "yes" : "no"}' "$LAUNCHER")"
+
 echo "=== Quick Launch remembers the team ==="
 
 # Plan 00161 M2.9: a plain launch is on no team. Only --teams, or a person answering the

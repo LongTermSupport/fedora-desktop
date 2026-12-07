@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.632"  # Container 2.84.613: the custom Dockerfile and host cc's claude files are no longer pinned; see docs/ccy-changelog.md
+CCY_VERSION="3.124.633"  # Container 2.84.613: a token renewed or created at Quick Launch is made after the GitHub step; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -1372,6 +1372,7 @@ fi
 # Build SSH mounts and validate GitHub access
 # This sets: SSH_MOUNTS, SSH_KEY_PATHS, GITHUB_USERNAME, GH_TOKEN
 build_ssh_mounts_and_validate "ccy" || exit 1
+CCY_GITHUB_STEP_DONE=true
 
 # A forwarded agent runs the container with SELinux labelling disabled, so it is
 # unconfined: nothing it reads needs a relabel, and none is asked for.
@@ -1470,6 +1471,14 @@ post_create_token_exit() {
 SELECTED_TOKEN=""
 CLAUDE_OAUTH_TOKEN=""
 
+# A token renew or create chosen before the GitHub step (Quick Launch's token menu) was only
+# recorded (select_token): it is made now, and the launch goes on with it.
+if [ -n "${CCY_TOKEN_REQUEST:-}" ]; then
+    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "${CCY_TOKEN_REQUEST#+new}"
+    SPECIFIED_TOKEN="$CREATED_TOKEN_FILE"
+    [ -n "$SPECIFIED_TOKEN" ] || post_create_token_exit
+fi
+
 if [ -n "$SPECIFIED_TOKEN" ]; then
     # Token specified via --token flag
     if [[ "$SPECIFIED_TOKEN" =~ / ]]; then
@@ -1507,15 +1516,9 @@ if [ -n "$SPECIFIED_TOKEN" ]; then
             ccy_unattended_stop token-expired \
                 "token $filename has expired or expires today. Renew it with: ccy --update-token=$token_name"
         fi
-        echo ""
-        echo "════════════════════════════════════════════════════════════════════════════════"
-        echo "⚠  TOKEN EXPIRED OR EXPIRING TODAY"
-        echo "════════════════════════════════════════════════════════════════════════════════"
-        echo ""
-        echo "Token: $filename"
-        echo ""
-        echo "This token cannot be used. You must create a new token."
-        echo ""
+        printf '\n%s\n⚠  TOKEN EXPIRED OR EXPIRING TODAY\n%s\n\nToken: %s\n\nThis token cannot be used. You must create a new token.\n\n' \
+            "════════════════════════════════════════════════════════════════════════════════" \
+            "════════════════════════════════════════════════════════════════════════════════" "$filename"
         if ccy_nobody_to_ask; then
             ccy_prompt_refuse token-expired "Renew it where a person can use a browser: ccy --update-token=$token_name"
             ccy_unattended_stop token-expired "token $filename has expired. Renew it with: ccy --update-token=$token_name"
@@ -1647,13 +1650,9 @@ if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
             "token $filename failed validation ($VALIDATION_FAILURE_REASON). Check it with: ccy --list-tokens"
     fi
 
-    echo ""
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo "❌ TOKEN VALIDATION FAILED"
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo ""
-    echo "Token: $filename"
-    echo "File: $SELECTED_TOKEN"
+    printf '\n%s\n❌ TOKEN VALIDATION FAILED\n%s\n\nToken: %s\nFile: %s\n' \
+        "════════════════════════════════════════════════════════════════════════════════" \
+        "════════════════════════════════════════════════════════════════════════════════" "$filename" "$SELECTED_TOKEN"
 
     if [ "$VALIDATION_FAILURE_REASON" = "length" ]; then
         echo "Length: $TOKEN_BYTES bytes (expected: 90-120 bytes)"

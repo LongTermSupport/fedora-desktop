@@ -813,3 +813,39 @@ rules:
       category: security
       confidence: HIGH
       dbf-class: host code names a checkout file by path, so a planted link redirects it
+
+  # Rule: ccy makes a token only after its SSH/GitHub step (Defence Before Fix).
+  #
+  # WRONG: a menu shown before that step (Quick Launch's summary) calling create_token, which
+  #        needs the GitHub token that step sets: it stopped on "create_token() called without
+  #        GH_TOKEN ... internal script error".
+  # RIGHT: in the launcher, after the lines `build_ssh_mounts_and_validate ...` and
+  #        `CCY_GITHUB_STEP_DONE=true`; in a function, after an
+  #        `if [ "${CCY_GITHUB_STEP_DONE:-}" != true ]; then ... fi` that records the request
+  #        (CCY_TOKEN_REQUEST) for the launcher to make after that step, and returns.
+  #
+  # Caught: a create_token call with quoted arguments, on a line that is not a comment, unless
+  # the launcher's marked GitHub step comes before it in the file, or the guard comes before it
+  # in the same function. Not caught: a guard whose body does not return, and a call through a
+  # variable or another function name; those are left to review.
+  - id: ccy-token-made-before-github-step
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*\bcreate_token[ \t]+"[^\n]*'
+      - pattern-not-regex: '(?s)\nbuild_ssh_mounts_and_validate\b[^\n]*\nCCY_GITHUB_STEP_DONE=true\n.*'
+      - pattern-not-regex: '(?s)if \[ "\$\{CCY_GITHUB_STEP_DONE:-\}" != true \]; then\n(?:(?!\n\}).)*?\n[ \t]*fi\n(?:(?!\n\}).)*?\bcreate_token[ \t]+"[^\n]*'
+    message: >
+      ccy-token-made-before-github-step: create_token runs a container that needs the GitHub
+      token, which the launch sets at its SSH/GitHub step. Reached before that step, it stops
+      the launch on an internal error. In the launcher, call it after the line
+      CCY_GITHUB_STEP_DONE=true; in a function, record the request in CCY_TOKEN_REQUEST when
+      CCY_GITHUB_STEP_DONE is not true and return, as select_token does.
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a path that needs the GitHub token is reachable before the launch sets it

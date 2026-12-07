@@ -17,6 +17,17 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.633 — container 2.84.613
+
+- Fix: choosing a renew (`rN`) or a new token (`0`) in Quick Launch's token menu stopped the
+  launch with "create_token() called without GH_TOKEN ... internal script error". That menu
+  comes before the SSH/GitHub step that sets the GitHub token. The choice is now recorded,
+  the token is made right after that step, and the launch goes on with it. The normal token
+  menus, after that step, make it at once as before.
+- New semgrep rule `ccy-token-made-before-github-step` (`.semgrep/bash-conventions.yml`):
+  a `create_token` call is allowed only after the launcher's marked GitHub step, or in a
+  function after a `CCY_GITHUB_STEP_DONE` check that records the request instead.
+
 ## 3.124.632 — container 2.84.613
 
 - The owner's directive: no approval may block a session start. The custom Dockerfile pin and
@@ -42,6 +53,7 @@ Two version numbers move independently — see
   post in its thread is unanswered, and that an answer posted outside the thread is answered with
   `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
   `sent` records.
+
 ## 3.124.630 — container 2.84.592
 
 - F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's
