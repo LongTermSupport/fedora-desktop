@@ -1,7 +1,8 @@
 # Plan 00282: v1 agent bus removal
 
 **Status**: In Progress (Task 0.1 and Port 1 built; Task 1.1 built, its host run queued; Task 1.4's image half built; owner
-decisions D1-D3 open, D4 decided 3 Dec; 4 Dec: v1 is to be fully removed, Phase 1 proceeds)
+decisions D1-D3 open, D4 decided 3 Dec; 4 Dec: v1 is to be fully removed, Phase 1 proceeds; 7 Dec: the owner
+lets the host run go ahead with v1 still live, and plain `create` is to make a v2 team only)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -96,9 +97,14 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
     for a clean run.
   - Noted, not fixed: that run's `changed-plays` entry ran 16 plays where its description named
     about 4.
-- [ ] ⬜ **Task 0.3**: Plan 00178 Task 2.2 (the owner reads one `history.md`) is answered, or the
+  - Owner, 7 Dec, verbatim: "ok v1 stuff should be removed now, the --teamchat flag should not be
+    required and it should only be possible to create a v2 team". This is the owner's word that
+    lets Phase 1's host run go ahead although the laptop reported v1 live.
+- [x] ✅ **Task 0.3**: Plan 00178 Task 2.2 (the owner reads one `history.md`) is answered, or the
   owner waives it in writing. This gates the purge of v1 state (Task 1.3's purge leg) only, not
   the code deletion.
+  - Waived: the owner cancelled Plan 00178 Task 2.2 on 2 Dec ("drop it lets just wrap this up -
+    time to move on"); the exports stay on the host, verified.
 
 ### Phase 1: Removal blockers
 
