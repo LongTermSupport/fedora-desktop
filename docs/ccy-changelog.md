@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.704 — container 2.84.704
+## 3.124.705 — container 2.84.704
 
 - The image's Go commands (`ccy-start-claude`, `teamchat`, `pingbus-status-line`) build on the
   shared leaves from their own module, `github.com/LongTermSupport/lts-agentic-go-kit` at
