@@ -1539,14 +1539,15 @@ func TestALocalRunChecksTheHooksRunAndCIDoesNot(t *testing.T) {
 }
 
 // Plan 00270 Task 2.1: a changed file under a tree src-go/extracted-trees.tsv lists plans the
-// freeze gate; a file beside the tree, or a deletion under it, does not. With the table as
-// shipped (no row) nothing plans it.
+// freeze gate; a file beside the tree, or a deletion under it, does not. A table with no row
+// plans nothing.
 func TestAChangeUnderAnExtractedTreePlansTheFreezeGate(t *testing.T) {
 	w := newWorld(t)
 	w.touch("src-go/internal/clock/clock.go", "package clock")
 	w.touch("src-go/internal/clockwork/x.go", "package clockwork")
+	writeFile(t, w.root, "src-go/extracted-trees.tsv", "# h\n")
 	if p := w.classify([]string{"src-go/internal/clock/clock.go"}); p.has("extracted-trees") {
-		t.Fatalf("the shipped table planned the freeze gate: %v", keys(p))
+		t.Fatalf("a table with no row planned the freeze gate: %v", keys(p))
 	}
 	writeFile(t, w.root, "src-go/extracted-trees.tsv", "# h\nsrc-go/internal/clock\tgithub.com/example/kit\n")
 	p := w.classify([]string{"src-go/internal/clock/clock.go"})
