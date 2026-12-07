@@ -31,9 +31,12 @@ type fake struct {
 	merging bool
 	on      map[string][]string
 	before  map[string]string
-	broken  string
-	blank   string
-	files   map[string]string
+	// forkedFrom is the commit of each line's tip HEAD shares with it (git merge-base HEAD tip);
+	// a tip it lacks shares none with HEAD.
+	forkedFrom map[string]string
+	broken     string
+	blank      string
+	files      map[string]string
 }
 
 func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
@@ -64,6 +67,12 @@ func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 		return proc.Result{Code: 1}, nil
 	case "git rev-parse --verify --quiet " + f44Tip + "^{commit}":
 		return proc.Result{Stdout: f44Tip + "\n"}, nil
+	}
+	if tip, ok := strings.CutPrefix(key, "git merge-base HEAD "); ok {
+		if sha, shares := f.forkedFrom[tip]; shares {
+			return proc.Result{Stdout: sha + "\n"}, nil
+		}
+		return proc.Result{Code: 1}, nil
 	}
 	if pair, ok := strings.CutPrefix(key, "git merge-base --is-ancestor "); ok {
 		commit, other, found := strings.Cut(pair, " ")
@@ -120,7 +129,7 @@ func (r *rig) readFile(path string) ([]byte, error) {
 
 func newRig(t *testing.T, merging bool, on map[string][]string) *rig {
 	t.Helper()
-	return &rig{git: &fake{t: t, merging: merging, on: on, before: map[string]string{}}, policy: policy}
+	return &rig{git: &fake{t: t, merging: merging, on: on, before: map[string]string{}, forkedFrom: map[string]string{}}, policy: policy}
 }
 
 func (r *rig) run(t *testing.T, args ...string) ExitCode {
@@ -135,6 +144,59 @@ func TestOutsideAMergeTheBaseIsHEAD(t *testing.T) {
 	r := newRig(t, false, nil)
 	if code := r.run(t); code != ExitOK || r.out.String() != "HEAD\n" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, r.out.String(), r.err.String())
+	}
+}
+
+// B1a (issue #570): a commit on a branch built on a protected line is judged against the line's
+// tip the branch contains, so a bump made by an earlier commit of the branch counts for the next.
+func TestABranchCommitIsJudgedAgainstTheLineTipItContains(t *testing.T) {
+	r := newRig(t, false, nil)
+	r.git.forkedFrom[f44Tip] = f44Tip
+	if code := r.run(t); code != ExitOK || r.out.String() != f44Tip+"\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, r.out.String(), r.err.String())
+	}
+}
+
+// B1a: the tip the branch contains is the commit it was forked at when the line has moved on.
+func TestABranchBehindTheLineIsJudgedAgainstItsForkPoint(t *testing.T) {
+	const fork = "ffffffffffffffffffffffffffffffffffffffff"
+	r := newRig(t, false, nil)
+	r.git.forkedFrom[f44Tip] = fork
+	if code := r.run(t); code != ExitOK || r.out.String() != fork+"\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, r.out.String(), r.err.String())
+	}
+}
+
+// B1b: a branch built on an older line shares an older commit with the newer line; the later of the
+// commits it shares is the base, whichever line it is on.
+func TestABranchOnTwoLinesIsJudgedAgainstTheLaterSharedCommit(t *testing.T) {
+	const old = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	r := newRig(t, false, nil)
+	r.git.forkedFrom[f44Tip] = old
+	r.git.forkedFrom[f43Tip] = f43Tip
+	r.git.before[old] = f43Tip
+	if code := r.run(t); code != ExitOK || r.out.String() != f43Tip+"\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, r.out.String(), r.err.String())
+	}
+}
+
+// B1c: shared commits that neither holds the other name no one release; the commit is judged as
+// it always was, against HEAD, and is never refused for it.
+func TestSharedCommitsOfNoOrderFallBackToHEAD(t *testing.T) {
+	r := newRig(t, false, nil)
+	r.git.forkedFrom[f44Tip] = f44Tip
+	r.git.forkedFrom[f43Tip] = f43Tip
+	if code := r.run(t); code != ExitOK || r.out.String() != "HEAD\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, r.out.String(), r.err.String())
+	}
+}
+
+// B1d: a git that fails outside a merge cannot judge either.
+func TestABranchCommitCannotJudgeWhenGitFails(t *testing.T) {
+	r := newRig(t, false, nil)
+	r.git.broken = "merge-base HEAD"
+	if code := r.run(t); code != ExitCannotRun || r.out.Len() != 0 {
+		t.Fatalf("exit %d, stdout %q", code, r.out.String())
 	}
 }
 
