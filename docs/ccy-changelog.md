@@ -17,9 +17,18 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.690 — container 2.84.680
+## 3.124.697 — container 2.84.680
 
 - Host `cc --token NAME` starts on that token of the pool ccy and cc share, with no chooser, as `ccy --token NAME` does; a name with no file, or whose file has expired, stops it with the fix and asks nothing. The new `cc-token` command (from `play-claude-yolo.yml`) takes the flag out of cc's words, names the file and checks it holds a token. A cc record keeps `--token NAME`, so a restore of it needs no chooser, and `restore --check` judges its token as it judges ccy's. `ccy-sessions declare --name cc-NAME` now writes cc records (lts-agentic-ccy#118). The image is unchanged.
+- Merged with F44 3.124.693 (below), so one launcher carries both.
+
+## 3.124.693 — container 2.84.680
+
+- A ccy launched from one of ccy's tmux windows with no teams starts again. It was given an empty
+  agent team bus v1 membership (`PINGBUS_MEMBERSHIP=/run/ccy/membership`), and the image, which
+  has no v1 kit, refused it at start ("this session was launched on an agent team bus v1 team").
+  A launch on no team now passes `PINGBUS_MEMBERSHIP=off`, as one from a plain terminal already
+  did. The image is unchanged.
 
 ## 3.124.688 — container 2.84.680
 
