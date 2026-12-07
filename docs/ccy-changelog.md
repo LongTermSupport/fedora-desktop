@@ -34,6 +34,15 @@ Two version numbers move independently — see
   `ccy-compact-window-fixed` (semgrep).
 - A restore never replays `--compact-window`: Go's registry drops it, as the launcher's own list
   does.
+- Merged with F44 3.124.693 (below), so one launcher carries both.
+
+## 3.124.693 — container 2.84.680
+
+- A ccy launched from one of ccy's tmux windows with no teams starts again. It was given an empty
+  agent team bus v1 membership (`PINGBUS_MEMBERSHIP=/run/ccy/membership`), and the image, which
+  has no v1 kit, refused it at start ("this session was launched on an agent team bus v1 team").
+  A launch on no team now passes `PINGBUS_MEMBERSHIP=off`, as one from a plain terminal already
+  did. The image is unchanged.
 
 ## 3.124.688 — container 2.84.680
 
