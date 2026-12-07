@@ -51,6 +51,17 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
+# No plan (sudo, no prompt): the ptrace hardening, moved from the optional self-update play
+# into play-basic-configs.yml so every install gets it. Writes
+# /etc/sysctl.d/60-fedora-desktop-ptrace.conf with kernel.yama.ptrace_scope = 1 (it overrides
+# Fedora's 10-default-yama-scope.conf), applies it live and fails unless the kernel then reads 1.
+# Only the three ptrace-tagged tasks run. After it, `gdb -p` and `strace -p` on a process you
+# did not start need sudo, and the Lightning stall watchdog's records carry no backtraces (its
+# per-thread lines remain). Run it on every install; report its PLAY RECAP line. A tagged entry
+# of its own because changed-plays below waits for a reboot, and this need not: changed-plays
+# still runs play-basic-configs.yml in full afterwards, finding the drop-in already in place.
+playbooks/imports/play-basic-configs.yml --tags ptrace
+
 # lts-agentic-ccy issue 120 (no plan, no sudo prompt beyond Ansible's own): rebuilds and
 # installs cc-claude, so a new interactive cc session runs under its checkout's supervisor,
 # armed, and compacts on the hooks daemon's signal as a ccy session does (it prints
@@ -109,10 +120,13 @@ playbooks/imports/play-claude-yolo.yml --tags launchers
 # the last instead of stacking a new critical notice every hour) and says when the failure was the
 # GPU (CUDA counting no device). The play reloads the user manager.
 # Plan 00282 Task 0.4, the v1 deactivation, also rides on this entry through play-claude-yolo.yml
-# (ccy launcher 3.124.704 and ccy-teams): a launch on an agent-bus (v1) team, cc --bus, and
+# (ccy launcher 3.124.707 and ccy-teams): a launch on an agent-bus (v1) team, cc --bus, and
 # ccy-teams' v1 apply, restore and lxc-add are refused, naming ccy-teams create, which (with or
 # without --teamchat) and every create offer run the teamchat wizard; the chooser never offers or
 # takes a v1 team; a ccy launch on no team carries no v1
 # kit. ccy-teams remove still takes a running v1 team down. The v1 plays are not touched. The
 # deactivation takes effect when this entry has run, which waits for the reboot above.
+# The ptrace move also makes play-basic-configs.yml changed (run in full here; its ptrace tasks
+# find the drop-in the tagged entry above wrote) and, where they run, play-self-update.yml
+# (now only reads ptrace back) and the two element plays (comments only).
 changed-plays

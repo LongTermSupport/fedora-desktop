@@ -75,7 +75,10 @@ launch does not start.
    (`lightning_diagnostics`, which its entry may set false): its instance
    logs its memory and its slow events to `<team>/cache/lightning-diagnostic.log`, and the
    user service `agent-bus-lightning-watch` records the instance's threads once if that log
-   falls silent while memory climbs (Plan 00268; the key is in `localhost.yml.dist`). A
+   falls silent while memory climbs (Plan 00268; the key is in `localhost.yml.dist`). With
+   `kernel.yama.ptrace_scope=1`, which `play-basic-configs.yml` sets on every install, gdb and
+   eu-stack cannot attach to an instance the watchdog did not start, so that record has the
+   per-thread lines and the scope, not backtraces; take a backtrace with sudo. A
    traced team also gets a memory tripwire by default, `lightning_tripwire: {trip: 3G, max: 4G}`,
    which its entry may change or set false: the watch limits its
    instance there and, at the trip line, captures its memory, open files, threads and log tail
