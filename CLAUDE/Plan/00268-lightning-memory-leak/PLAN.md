@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Tasks 2.2 and 2.3 (a VM guest that needed the owner's sign-in) are dropped at the owner's word of 6 Dec; Task 2.4, a headless runaway test inside the Lightning repo, replaces them (RETHINK-261206.md)
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Tasks 2.2 and 2.3 (a VM guest that needed the owner's sign-in) are dropped at the owner's word of 6 Dec; Task 2.4, a headless runaway test inside the Lightning repo, replaces them (RETHINK-261206.md) and is done: it catches the issue-111 runaway but not the 4 Dec one, so Tasks 2.5 (variants toward 4 Dec) and 2.6 (a GUI-thread stall watchdog that logs the JS stack) follow
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -237,11 +237,30 @@ another batch; this plan decides at the end whether it stays.
   as the record of what was built. Upstream's fix for the runaway (lightning-matrix/lightning
   issue 111, commit `4189a7b3`) was built and run on the laptop from 2 Dec, and the runaway
   came back on it on 4 Dec (issue 541): see [RETHINK-261206.md](RETHINK-261206.md).
-- [ ] ⬜ **Task 2.4**: A headless "thread runaway" stress test in the Lightning fork, built by
+- [x] ✅ **Task 2.4**: A headless "thread runaway" stress test in the Lightning fork, built by
   its repository's seat: MockBackend with teamchat-shaped threads and the 25 Nov and 4 Dec event
   shapes; an in-flight GUI-stall watchdog and an anon-memory bound; offscreen and under Xvfb in
   the fork's Fedora 44 CI; proven red on a commit before `4189a7b3`, then run on `58b90b7e` and
   on current `lts`. No human step. Design: RETHINK-261206.md section 3.
+  - **Result (7 Dec):** runs on the home self-hosted runners (private repos may not use hosted
+    ones). Red on `4189a7b3^` in both tiers, but only for a case that feeds upstream's ten-row
+    reproducer verbatim (a followed thread with tall image rows never comes to rest); the
+    teamchat-shaped stress case alone was green there. Green on `58b90b7e` and current `lts`.
+  - **So:** the test guards against the issue-111 runaway, and **does not reproduce the 4 Dec
+    runaway** ([issue 541](https://github.com/LongTermSupport/fedora-desktop/issues/541)), which ran on `58b90b7e`. The fork's run file lists the shapes fed and
+    the candidates not yet fed.
+- [ ] ⬜ **Task 2.5**: Variants toward the 4 Dec runaway, one case each, run on `58b90b7e` first
+  and kept when red: tall images in the last rows while following; images arriving live as the
+  newest rows with dimensions changing after load; edits that change a row's height; reactions
+  and receipts growing a row; a thread opened while replies stream in (the second 4 Dec crash
+  died about 8 s after a thread open); the panel resized or hidden mid-stream. Built by the
+  fork's seat. Acceptance: a case red on `58b90b7e`, or every candidate run and recorded green.
+- [ ] ⬜ **Task 2.6**: A GUI-thread stall watchdog in the fork, off by default and on under the
+  diagnostics environment: a helper thread that notices the event loop stalled for N seconds and
+  logs the QML engine's JS stack and heap size to stderr before memory runs away (the request
+  [issue 541](https://github.com/LongTermSupport/fedora-desktop/issues/541) makes upstream). It turns the next real runaway on the laptop into its trigger,
+  which no test guess can. Acceptance: a unit test drives a deliberate stall and sees the stack
+  logged; the launcher's diagnostics environment turns it on.
 - [ ] ⏭️ **Task 2.2 (dropped)**: Lightning from Flathub in the VM lab (or a headless nested compositor with a
   D-Bus session and a Secret Service), signed in to the test team; a sampler writing RSS, PSS,
   `memory.stat`, CPU time and cumulative event counts every 30 s.
