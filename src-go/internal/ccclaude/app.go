@@ -32,7 +32,8 @@
 //     `<launcher> --arm -- claude <args>` when it is an executable file, else its
 //     SupervisorScript as `python3 <script> --arm -- claude <args>`. Armed, it types /compact
 //     when the daemon's context sidecar goes red, and it guards ctrl+z. stderr says it is on
-//     and names the opt-out.
+//     and names the opt-out. A supervisor file that cannot be looked at (not merely absent)
+//     is exit 1, naming it, and nothing is started.
 //   - C10. NoSupervisorVar=1 (ccy's own opt-out) runs claude unwrapped, and stderr says so.
 //   - C11. A checkout that ships no supervisor runs claude unwrapped, and stderr names the
 //     missing launcher: no automatic compaction, ctrl+z unguarded.
@@ -55,6 +56,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/compactwindow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -128,7 +130,12 @@ func (a *App) Run(args []string) term.ExitCode {
 		}
 	}
 	if a.Interactive() {
-		if wrapper := a.supervisor(); len(wrapper) > 0 {
+		wrapper, err := a.supervisor()
+		if err != nil {
+			a.out.Print(a.Stderr, fmt.Sprintf("%s: cannot tell whether this checkout ships the supervisor: %v (%s=1 runs without it)\n", tool, err, NoSupervisorVar))
+			return term.ExitFailure
+		}
+		if len(wrapper) > 0 {
 			cmd.Name, cmd.Args = wrapper[0], slices.Concat(wrapper[1:], []string{"claude"}, args)
 		}
 	}
@@ -149,35 +156,48 @@ func printRun(args []string) bool {
 }
 
 // supervisor is the wrapper the session runs under, ending in its "--" (C9), or none (C10,
-// C11); each case says itself on stderr.
-func (a *App) supervisor() []string {
+// C11); each case says itself on stderr. A supervisor file that cannot be looked at is an
+// error, never taken for one that is not there.
+func (a *App) supervisor() ([]string, error) {
 	if a.Getenv(NoSupervisorVar) == "1" {
 		a.out.Print(a.Stderr, "Supervisor: off ("+NoSupervisorVar+"=1): nothing compacts this session on the hooks daemon's signal, and ctrl+z is unguarded.\n")
-		return nil
+		return nil, nil
 	}
 	launcher := filepath.Join(a.Dir, SupervisorLauncher)
 	script := filepath.Join(a.Dir, SupervisorScript)
+	launcherMode, launcherThere, err := fileMode(launcher)
+	if err != nil {
+		return nil, err
+	}
+	scriptMode, scriptThere, err := fileMode(script)
+	if err != nil {
+		return nil, err
+	}
 	var wrapper []string
 	switch {
-	case isExecutable(launcher):
+	case launcherThere && launcherMode.IsRegular() && launcherMode.Perm()&0o111 != 0:
 		wrapper = []string{launcher, "--arm", "--"}
-	case isRegular(script):
+	case scriptThere && scriptMode.IsRegular():
 		wrapper = []string{"python3", script, "--arm", "--"}
 	default:
 		a.out.Print(a.Stderr, "Supervisor: not present at "+launcher+": nothing compacts this session on the hooks daemon's signal, and ctrl+z is unguarded.\n"+
 			"  Install the hooks daemon in this checkout to get it.\n")
-		return nil
+		return nil, nil
 	}
 	a.out.Print(a.Stderr, "Supervisor: on, armed (compacts on the hooks daemon's signal; ctrl+z guarded). "+NoSupervisorVar+"=1 runs without it.\n")
-	return wrapper
+	return wrapper, nil
 }
 
-func isRegular(path string) bool {
+// fileMode is path's mode and whether anything is there (a zero mode reads as a regular file,
+// so the second result, not the mode, says a file is absent).
+func fileMode(path string) (os.FileMode, bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
-}
-
-func isExecutable(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
+	switch {
+	case err == nil:
+		return info.Mode(), true, nil
+	case fsx.Absent(err):
+		return 0, false, nil
+	default:
+		return 0, false, fmt.Errorf("look at %s: %w", path, err)
+	}
 }

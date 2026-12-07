@@ -129,6 +129,23 @@ func TestANonExecutableLauncherIsNotRun(t *testing.T) {
 	}
 }
 
+// C9: a launcher that cannot be looked at (here a link to itself) fails, naming it, and starts
+// nothing: it is never taken for one that is not there.
+func TestAnUnreadableLauncherFails(t *testing.T) {
+	dir := checkout(t, false, true)
+	launcher := filepath.Join(dir, SupervisorLauncher)
+	if err := os.Symlink(launcher, launcher); err != nil {
+		t.Fatal(err)
+	}
+	w := interactive(t, dir)
+	if code := w.run(); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if len(w.fake.Execs()) != 0 || !strings.Contains(w.stderr.String(), launcher) || !strings.Contains(w.stderr.String(), NoSupervisorVar+"=1") {
+		t.Errorf("execs %v, stderr %q", w.fake.Execs(), w.stderr.String())
+	}
+}
+
 // C12: a claude whose stdin or stdout is not a terminal (run.bash captures one) is never
 // wrapped: the supervisor's pseudo-terminal would sit between claude and the capture.
 func TestANonInteractiveRunIsNeverWrapped(t *testing.T) {
