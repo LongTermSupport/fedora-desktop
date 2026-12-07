@@ -9,7 +9,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const v2Box = "proj.1+desk.lxc"

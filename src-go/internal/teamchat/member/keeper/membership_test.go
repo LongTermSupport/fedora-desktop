@@ -406,7 +406,7 @@ func TestLinkMessages(t *testing.T) {
 	w.logged("the link sent ready again")
 	l.send(t, wire.Msg{Kind: wire.KindEnd, End: &wire.End{How: wire.EndExit}})
 	w.logged("which the keeper does not take")
-	const secret = "tok-0123456789abcdef"
+	const secret = "tok-SECRET-fake-0000"
 	l.send(t, wire.Msg{Kind: wire.KindToken, Token: &wire.Token{Token: secret}})
 	cc := w.claude(l)
 	l.code(1)

@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The session types the clipboard tools serve, and the programs more than one file names.

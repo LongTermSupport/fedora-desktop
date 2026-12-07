@@ -12,8 +12,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // The lab tree's files, relative to VMTEST_HOME. Every one is deployed by play-vm-test-lab.yml.

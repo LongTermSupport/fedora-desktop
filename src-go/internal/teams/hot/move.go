@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // move is H24: add to the new team (H22), then remove from the old one (H23), under one change

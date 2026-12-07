@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // F15, ccy-token-usable: whether a launch may start on a token, read with --token-usage's own

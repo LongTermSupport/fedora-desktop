@@ -12,9 +12,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // Sudo is the part of internal/sudo the verbs use: the credential made ready on the terminal, then

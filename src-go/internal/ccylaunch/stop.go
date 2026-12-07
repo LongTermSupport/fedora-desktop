@@ -7,8 +7,8 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // stop.go is F23, `ccy --stop SESSION... [--no-compact] [--retire]`: each named session on ccy's

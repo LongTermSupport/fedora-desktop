@@ -16,7 +16,7 @@ import (
 	"unicode"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/pycompat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The parity test runs the real declare.py over every fixture under testdata/parity and the

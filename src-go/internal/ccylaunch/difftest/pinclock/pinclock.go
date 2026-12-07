@@ -18,7 +18,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // SandboxEnv names the scenario's sandbox in every program the harness starts.

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // ---- what the tool declares to the library ----

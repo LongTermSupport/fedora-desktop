@@ -31,7 +31,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // Rel is the rule's file, from the checkout's root.

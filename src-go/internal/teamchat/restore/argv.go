@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/v1names"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // systemdRun is the transient units' runner (RU1, RU2).

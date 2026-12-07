@@ -211,7 +211,7 @@ func (k *keeper) leak() { k.logf("%v", k.token) }`, 0)
 	if len(tokenWrites(bad)) != 1 {
 		t.Fatal("the scan misses a logged token")
 	}
-	const secret = "tok-0123456789abcdef"
+	const secret = "tok-SECRET-fake-0000"
 	m := wire.Msg{Kind: wire.KindToken, Token: &wire.Token{Token: secret}}
 	if strings.Contains(fmt.Sprint(m), secret) || strings.Contains(fmt.Sprintf("%+v", m), secret) {
 		t.Fatal("a token message prints its token")

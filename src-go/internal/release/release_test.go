@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/release"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/releasever"
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 )
 
 const (

@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/seat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // held is a runner over the fake that holds a command, or an in-process seat read, until what

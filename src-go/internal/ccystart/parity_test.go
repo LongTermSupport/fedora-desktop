@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The parity oracle for the port of entrypoint.sh's end (Plan 00209 Task 4.2): every launch on

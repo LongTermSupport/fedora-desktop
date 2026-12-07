@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // S21: limitBounds is limits.BOUNDS, read from this checkout's Python on every run, so a key the

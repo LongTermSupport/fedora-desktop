@@ -33,7 +33,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 //go:embed static/*.json

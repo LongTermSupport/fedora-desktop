@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // prepareDelay lets the audio pipeline start before the panel shows RECORDING, so the first

@@ -17,7 +17,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/testfiles"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/tlsterm"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/v1names"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/unitsandbox"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/unitsandbox"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files from the texts")

@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	busdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The read methods answer from the host_vars file in-process (Plan 00209 SPEC-view.md V10-V23):

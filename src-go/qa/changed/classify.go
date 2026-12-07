@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/gates"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/suitepass"
 )
@@ -89,7 +90,9 @@ type session struct {
 	routing *routing
 	trees   trees
 	listed  map[string]bool
-	probe   fileProbe
+	// extracted is the trees moved out of the repository, whose change the freeze gate refuses.
+	extracted []extractedtrees.Row
+	probe     fileProbe
 
 	plan *plan
 	// kinds counts the files each content predicate classified, for the post rules.
@@ -121,6 +124,13 @@ func (s *session) load() error {
 		return err
 	}
 	if s.trees, err = loadTrees(filepath.Join(s.scripts, "qa-trees.tsv")); err != nil {
+		return err
+	}
+	table, err := os.ReadFile(filepath.Join(s.root, extractedtrees.TablePath))
+	if err != nil {
+		return fmt.Errorf("cannot read %s: %w", extractedtrees.TablePath, err)
+	}
+	if s.extracted, err = extractedtrees.Parse(string(table)); err != nil {
 		return err
 	}
 	s.listed = map[string]bool{}
@@ -185,6 +195,11 @@ func (s *session) classify(ctx context.Context, files collected) error {
 	// 00265 R84), so a local run checks they run, whatever changed. CI makes no commit.
 	if !s.ci {
 		s.plan.add("hooks-path", "", "")
+	}
+	// A file added or changed under a tree moved to its own repository is refused by the freeze
+	// gate (Plan 00270 Task 2.1); a deletion there is how an extraction ends, and is not judged.
+	for _, f := range extractedtrees.Touched(s.extracted, files.existing) {
+		s.plan.add("extracted-trees", f.File, "")
 	}
 	s.kinds[kindFile] = len(files.existing)
 	for _, pr := range s.routing.post {

@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // parallel is how many agent-bus calls a pass runs at once unless Parallel says otherwise. Each

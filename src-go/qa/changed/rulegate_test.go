@@ -12,6 +12,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/extractedtrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/qatrees"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/semgrepreport"
@@ -113,6 +114,12 @@ func seedRuleGates(t *testing.T, root string) {
 		writeFile(t, root, ruleFile, string(body))
 	}
 	writeFile(t, root, "scripts/qa-trees.tsv", readReal(t, "qa-trees.tsv"))
+	// Planning also reads the freeze gate's table of extracted trees from the root.
+	table, err := os.ReadFile(filepath.Join("../../..", extractedtrees.TablePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, root, extractedtrees.TablePath, string(table))
 }
 
 // planOf is the plan lines of a --plan run over the named files, in a run world that holds the

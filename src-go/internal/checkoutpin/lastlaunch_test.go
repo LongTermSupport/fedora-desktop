@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const savedChoices = "# CCY Launch Configuration\nSAVED_CONFIG_VERSION=2\nLAST_TOKEN=\"work\"\n" +
