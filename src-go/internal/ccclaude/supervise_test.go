@@ -2,6 +2,8 @@ package ccclaude
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,12 +36,34 @@ func checkout(t *testing.T, launcher, script bool) string {
 	return dir
 }
 
-// interactive is a world whose stdin and stdout are terminals, in dir.
+// trustFile is a Claude Code config file recording trust in each of dirs, and none in another
+// folder, as Claude Code writes it once its trust prompt is accepted.
+func trustFile(t *testing.T, dirs ...string) string {
+	t.Helper()
+	projects := map[string]any{"/elsewhere": map[string]any{"hasTrustDialogAccepted": false}}
+	for _, d := range dirs {
+		projects[d] = map[string]any{"hasTrustDialogAccepted": true, "allowedTools": []string{}}
+	}
+	raw, err := json.Marshal(map[string]any{"numStartups": 3, "projects": projects})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), ".claude.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// interactive is a world whose stdin and stdout are terminals, in dir, which Claude Code
+// trusts, and whose supervisor script parses.
 func interactive(t *testing.T, dir string) *world {
 	t.Helper()
 	w := newWorld(t)
 	w.tty = true
 	w.dir = dir
+	w.trust = []string{filepath.Join(t.TempDir(), "absent.json"), trustFile(t, dir)}
+	w.fake.On([]string{"python3", "-c"}, execx.Result{})
 	return w
 }
 
@@ -56,10 +80,14 @@ func TestAnInteractiveSessionRunsUnderTheSupervisorLauncher(t *testing.T) {
 	if c.Name != launcher || !slices.Equal(c.Args, []string{"--arm", "--", "claude", "--resume", "abc"}) {
 		t.Errorf("exec'd %q", c.Line())
 	}
-	for _, d := range Defaults {
-		if !slices.Contains(c.Env, d.Name+"="+d.Value) {
-			t.Errorf("env %q, want C2's %s", c.Env, d.Name)
+	for _, want := range []string{Defaults[0].Name + "=" + Defaults[0].Value, ProjectDirVar + "=" + dir} {
+		if !slices.Contains(c.Env, want) {
+			t.Errorf("env %q, want %s", c.Env, want)
 		}
+	}
+	probe := w.fake.Calls()
+	if len(probe) != 1 || !slices.Contains(probe[0].Args, filepath.Join(dir, SupervisorScript)) {
+		t.Errorf("probes %v, want the supervisor script parsed once", probe)
 	}
 	if !strings.Contains(w.stderr.String(), "Supervisor: on") || !strings.Contains(w.stderr.String(), NoSupervisorVar+"=1") {
 		t.Errorf("stderr %q, want the supervisor announced with its opt-out", w.stderr.String())
@@ -146,6 +174,76 @@ func TestAnUnreadableLauncherFails(t *testing.T) {
 	}
 }
 
+// C14: a checkout Claude Code has not been told to trust never runs its supervisor (it is the
+// checkout's own code, run on the host before claude's trust prompt): claude starts unwrapped
+// and stderr says why and what to do.
+func TestAnUntrustedCheckoutRunsNoSupervisor(t *testing.T) {
+	dir := checkout(t, true, true)
+	w := interactive(t, dir)
+	w.trust = []string{trustFile(t, filepath.Join(dir, "sub"))}
+	w.run("-x")
+	if c := w.only(t); c.Name != "claude" || !slices.Equal(c.Args, []string{"-x"}) {
+		t.Errorf("exec'd %q", c.Line())
+	}
+	if !strings.Contains(w.stderr.String(), "Supervisor: not run") || !strings.Contains(w.stderr.String(), dir) {
+		t.Errorf("stderr %q", w.stderr.String())
+	}
+	if len(w.fake.Calls()) != 0 {
+		t.Errorf("probed an untrusted supervisor: %v", w.fake.Calls())
+	}
+}
+
+// C14: trust recorded for a folder above the checkout covers it; no config file at all is no
+// trust.
+func TestTrustInAParentCountsAndNoRecordIsNone(t *testing.T) {
+	dir := checkout(t, true, true)
+	w := interactive(t, dir)
+	w.trust = []string{trustFile(t, filepath.Dir(dir))}
+	w.run()
+	if c := w.only(t); c.Name != filepath.Join(dir, SupervisorLauncher) {
+		t.Errorf("parent trusted: exec'd %q", c.Line())
+	}
+	w = interactive(t, dir)
+	w.trust = []string{filepath.Join(t.TempDir(), "absent.json")}
+	w.run()
+	if c := w.only(t); c.Name != "claude" {
+		t.Errorf("no record: exec'd %q", c.Line())
+	}
+}
+
+// C14: a config file that cannot be read as Claude Code's is exit 1, naming it, and starts
+// nothing.
+func TestAnUnreadableTrustRecordFails(t *testing.T) {
+	dir := checkout(t, true, true)
+	w := interactive(t, dir)
+	bad := filepath.Join(t.TempDir(), ".claude.json")
+	if err := os.WriteFile(bad, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.trust = []string{bad}
+	if code := w.run(); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if len(w.fake.Execs()) != 0 || !strings.Contains(w.stderr.String(), bad) {
+		t.Errorf("execs %v, stderr %q", w.fake.Execs(), w.stderr.String())
+	}
+}
+
+// C15: a supervisor script that does not parse fails the launch, as it does for ccy, naming it
+// and the opt-out; nothing is started.
+func TestASupervisorThatDoesNotParseFails(t *testing.T) {
+	dir := checkout(t, true, true)
+	w := interactive(t, dir)
+	w.fake = &execx.Fake{}
+	w.fake.OnError([]string{"python3", "-c"}, errors.New("SyntaxError: invalid syntax"))
+	if code := w.run(); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	if len(w.fake.Execs()) != 0 || !strings.Contains(w.stderr.String(), "does not parse") || !strings.Contains(w.stderr.String(), NoSupervisorVar+"=1") {
+		t.Errorf("execs %v, stderr %q", w.fake.Execs(), w.stderr.String())
+	}
+}
+
 // C12: a claude whose stdin or stdout is not a terminal (run.bash captures one) is never
 // wrapped: the supervisor's pseudo-terminal would sit between claude and the capture.
 func TestANonInteractiveRunIsNeverWrapped(t *testing.T) {
@@ -162,44 +260,63 @@ func TestANonInteractiveRunIsNeverWrapped(t *testing.T) {
 // hooks daemon deploys). The stand-in writes the daemon's context sidecar for its session as
 // red (the daemon's COMPACT NOW) and records what reaches its terminal: the supervisor must
 // type /compact into it. The stand-in bounds the wait and exits 0 once it has seen /compact.
-func TestTheSupervisorCompactsOnTheDaemonSignal(t *testing.T) {
+// copyFile writes src's bytes at dst, executable.
+func copyFile(t *testing.T, src, dst string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Clean(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, raw, 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// supervisedCheckout is a checkout holding this repository's own supervisor and the daemon's
+// sidecar directory, and a directory holding the stand-in claude.
+func supervisedCheckout(t *testing.T) (dir, sidecars, bin string) {
+	t.Helper()
 	repo, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := checkout(t, false, false)
+	dir = checkout(t, false, false)
 	for _, name := range []string{SupervisorLauncher, SupervisorScript} {
-		raw, err := os.ReadFile(filepath.Join(repo, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o700); err != nil {
-			t.Fatal(err)
-		}
+		copyFile(t, filepath.Join(repo, name), filepath.Join(dir, name))
 	}
-	sidecars := filepath.Join(dir, ".claude", "hooks-daemon", "untracked", "context-sidecar")
+	sidecars = filepath.Join(dir, ".claude", "hooks-daemon", "untracked", "context-sidecar")
 	if err := os.MkdirAll(sidecars, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	bin := t.TempDir()
-	stand, err := os.ReadFile(filepath.Join("testdata", "claude"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bin, "claude"), stand, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	bin = t.TempDir()
+	copyFile(t, filepath.Join("testdata", "claude"), filepath.Join(bin, "claude"))
+	return dir, sidecars, bin
+}
 
+func TestTheSupervisorCompactsOnTheDaemonSignal(t *testing.T) {
+	dir, sidecars, bin := supervisedCheckout(t)
 	w := interactive(t, dir)
 	if code := w.run(); code != term.ExitOK {
 		t.Fatalf("exit %d, stderr %q", code, w.stderr.String())
 	}
+	probes := w.fake.Calls()
+	if len(probes) != 1 {
+		t.Fatalf("probes %v", probes)
+	}
+	if out, err := execx.Combined(t.Context(), execx.OS{}, probes[0]); err != nil {
+		t.Fatalf("the parse probe refuses the real supervisor: %v\n%s", err, out)
+	}
 	c := w.only(t)
 	log := filepath.Join(t.TempDir(), "typed")
 	c.Dir = dir
+	// The session id reaches only a child of the stand-in, as Claude Code gives it to its tool
+	// shells and hooks and not to its own environment: the supervisor must find it there. The
+	// test's own CLAUDE_PROJECT_DIR (or CLAUDE_CODE_SESSION_ID) must not leak in: C9 sets the
+	// one and nothing here sets the other.
+	c.Unset = append(c.Unset, "CLAUDE_CODE_SESSION_ID")
 	c.Env = append(c.Env,
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"CLAUDE_CODE_SESSION_ID=cc-supervise-test",
+		"STAND_IN_SESSION=cc-supervise-test",
 		"STAND_IN_TYPED="+log,
 		"STAND_IN_SIDECAR="+filepath.Join(sidecars, "cc-supervise-test.json"),
 	)

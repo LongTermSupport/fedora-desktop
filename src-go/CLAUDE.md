@@ -168,9 +168,10 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   fedora-desktop checkout the play recorded (`internal/ccycheckout`, `/var/local/claude-yolo/checkout`), offered
   `[Y/n]` at a terminal.
 - `internal/ccclaude/` — `cc-claude`, the claude host `cc` starts on both its launch paths
-  (C1-C13 in its package doc): ccy's `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` default and the
+  (C1-C15 in its package doc): ccy's `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` default and the
   auto-compact window `internal/compactwindow` decides, then an exec of claude, under the
-  checkout's armed supervisor when it is interactive (`CCY_NO_SUPERVISOR=1` opts out); a test
+  checkout's armed supervisor when it is interactive and Claude Code trusts the checkout
+  (`CCY_NO_SUPERVISOR=1` opts out); a test
   pins each default to the one the ccy launcher passes its container, and one runs the real
   supervisor around a stand-in claude and sees `/compact` typed on the daemon's signal.
 - `internal/compactwindow/` — the one decision of a session's auto-compact window (W1-W5 in its

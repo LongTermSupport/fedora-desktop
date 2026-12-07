@@ -1870,10 +1870,14 @@ arms (since CCY 3.86.1), and says so at launch. See [ctrl+z and the supervisor](
 **Host `cc` sessions run it too.** `cc` starts an interactive session under the checkout's
 supervisor, armed: `.claude/ccy/claude-supervise --arm --` (or `python3 .claude/ccy/claude-supervise.py --arm --` where the daemon's launcher is not there), so a
 `cc` session compacts on the hooks daemon's signal and guards ctrl+z as a `ccy` session
-does. The host does not read the project's `ccy.env`, so it is always armed. The same
-`CCY_NO_SUPERVISOR=1 cc` opts out, and a checkout with no supervisor gets the same one-line
-notice. A `claude` that `cc-claude` runs without a terminal (a captured `claude -p`) is
-never wrapped.
+does. It is always armed: the host never reads a project's `ccy.env`, so a project's
+`--dry-run` choice applies to `ccy` only. The supervisor is the checkout's own code running
+on the host before claude's trust prompt, so `cc` runs it only in a folder Claude Code has
+already been told to trust; in a new checkout the first `cc` says so and runs unsupervised,
+and the next one, after the prompt is accepted, is supervised. A supervisor that does not
+parse fails the launch, as it does for `ccy`. The same `CCY_NO_SUPERVISOR=1 cc` opts out,
+and a checkout with no supervisor gets the same one-line notice. A `claude` that `cc-claude`
+runs without a terminal (a captured `claude -p`) is never wrapped.
 
 **If the supervisor is missing or broken.** A project with no
 `.claude/ccy/claude-supervise.py` gets a one-line notice at launch saying ctrl+z is

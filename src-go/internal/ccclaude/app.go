@@ -32,8 +32,14 @@
 //     `<launcher> --arm -- claude <args>` when it is an executable file, else its
 //     SupervisorScript as `python3 <script> --arm -- claude <args>`. Armed, it types /compact
 //     when the daemon's context sidecar goes red, and it guards ctrl+z. stderr says it is on
-//     and names the opt-out. A supervisor file that cannot be looked at (not merely absent)
-//     is exit 1, naming it, and nothing is started.
+//     and names the opt-out. ProjectDirVar is set to Dir for it, so a cc started from inside
+//     another session watches this checkout's sidecars, not that session's. A supervisor file
+//     that cannot be looked at (not merely absent) is exit 1, naming it, and nothing is
+//     started. It is always armed: the host does not read the project's ccy.env (a project
+//     file must not run code on the host), so cc cannot learn a project's --dry-run choice,
+//     and the owner's directive for issue #120 is that compaction works on every session.
+//     The --teams paths reach it with the terminal too: `pingbus seat exec` execs cc-claude in
+//     its own process, and `teamchat run`'s keeper starts it with the terminal's streams.
 //   - C10. NoSupervisorVar=1 (ccy's own opt-out) runs claude unwrapped, and stderr says so.
 //   - C11. A checkout that ships no supervisor runs claude unwrapped, and stderr names the
 //     missing launcher: no automatic compaction, ctrl+z unguarded.
@@ -41,17 +47,29 @@
 //     wrapped, and no supervisor line is written: the supervisor's pseudo-terminal would sit
 //     between claude and the capture.
 //   - C13. C9's command, run for real with the supervisor this repository ships, types
-//     /compact into claude when the daemon's context sidecar for its session goes red.
+//     /compact into claude when the daemon's context sidecar for its session goes red; the
+//     session id is found, as for a real claude, only in a child of claude.
+//   - C14. The supervisor is the checkout's own code, run on the host before claude's trust
+//     prompt, so it runs only in a folder Claude Code has been told to trust: one TrustFiles
+//     records (`projects.<dir>.hasTrustDialogAccepted`) for Dir or a folder above it. An
+//     untrusted checkout runs claude unwrapped, and stderr says why and to start cc again once
+//     the prompt is accepted. A TrustFiles file that is absent records nothing; one that
+//     cannot be read or parsed is exit 1, naming it.
+//   - C15. The supervisor script is parsed (`python3 -c ast.parse`) before it runs, as ccy does;
+//     one that does not parse is exit 1, naming it and the opt-out, and nothing is started.
 //
 // stdout is claude's; cc-claude writes the window and supervisor lines and errors, to stderr.
 package ccclaude
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/compactwindow"
@@ -73,6 +91,10 @@ const (
 	SupervisorScript = ".claude/ccy/claude-supervise.py"
 	// NoSupervisorVar set to 1 runs claude without the supervisor, for cc as for ccy.
 	NoSupervisorVar = "CCY_NO_SUPERVISOR"
+	// ProjectDirVar is the project the supervisor watches the sidecars of.
+	ProjectDirVar = "CLAUDE_PROJECT_DIR"
+	// claudeJSON is Claude Code's own config file, which records the folders it trusts.
+	claudeJSON = ".claude.json"
 )
 
 // Default is one variable cc-claude sets when the environment leaves it unset or empty.
@@ -89,8 +111,10 @@ type App struct {
 	Execer      execx.Execer
 	Stderr      io.Writer
 	Getenv      func(string) string
-	Dir         string      // the project's directory: its Claude settings (C8), its supervisor (C9)
-	Interactive func() bool // stdin and stdout are both terminals
+	Dir         string       // the project's directory: its Claude settings (C8), its supervisor (C9)
+	Interactive func() bool  // stdin and stdout are both terminals
+	Runner      execx.Runner // the supervisor's parse probe (C15)
+	TrustFiles  []string     // Claude Code's config files, where folder trust is recorded (C14)
 
 	out term.Printer
 }
@@ -104,7 +128,20 @@ func NewApp() *App {
 	return &App{
 		Execer: execx.OS{}, Stderr: os.Stderr, Getenv: os.Getenv, Dir: dir,
 		Interactive: func() bool { return term.FileIsTerminal(os.Stdin) && term.FileIsTerminal(os.Stdout) },
+		Runner:      execx.OS{},
+		TrustFiles:  trustFiles(os.Getenv),
 	}
+}
+
+// trustFiles are the places Claude Code keeps its config file: beside the home directory, and
+// in CLAUDE_CONFIG_DIR when that is set. Which one a given Claude Code reads with the variable
+// set is not settled here, so trust recorded in either counts (each is Claude Code's own).
+func trustFiles(getenv func(string) string) []string {
+	files := []string{filepath.Join(getenv("HOME"), claudeJSON)}
+	if dir := getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		files = append(files, filepath.Join(dir, claudeJSON))
+	}
+	return files
 }
 
 // Run execs claude, or the supervisor around it; it returns only when that failed, or under a
@@ -132,11 +169,12 @@ func (a *App) Run(args []string) term.ExitCode {
 	if a.Interactive() {
 		wrapper, err := a.supervisor()
 		if err != nil {
-			a.out.Print(a.Stderr, fmt.Sprintf("%s: cannot tell whether this checkout ships the supervisor: %v (%s=1 runs without it)\n", tool, err, NoSupervisorVar))
+			a.out.Print(a.Stderr, fmt.Sprintf("%s: %v\n  %s=1 runs without the supervisor.\n", tool, err, NoSupervisorVar))
 			return term.ExitFailure
 		}
 		if len(wrapper) > 0 {
 			cmd.Name, cmd.Args = wrapper[0], slices.Concat(wrapper[1:], []string{"claude"}, args)
+			cmd.Env = append(cmd.Env, ProjectDirVar+"="+a.Dir)
 		}
 	}
 	if err := a.Execer.Exec(cmd); err != nil {
@@ -155,12 +193,15 @@ func printRun(args []string) bool {
 	return slices.Contains(args, "-p") || slices.Contains(args, "--print")
 }
 
+// unguarded ends each line that starts a session without the supervisor.
+const unguarded = ": nothing compacts this session on the hooks daemon's signal, and ctrl+z is unguarded.\n"
+
 // supervisor is the wrapper the session runs under, ending in its "--" (C9), or none (C10,
-// C11); each case says itself on stderr. A supervisor file that cannot be looked at is an
+// C11, C14); each case says itself on stderr. A file that cannot be looked at or read is an
 // error, never taken for one that is not there.
 func (a *App) supervisor() ([]string, error) {
 	if a.Getenv(NoSupervisorVar) == "1" {
-		a.out.Print(a.Stderr, "Supervisor: off ("+NoSupervisorVar+"=1): nothing compacts this session on the hooks daemon's signal, and ctrl+z is unguarded.\n")
+		a.out.Print(a.Stderr, "Supervisor: off ("+NoSupervisorVar+"=1)"+unguarded)
 		return nil, nil
 	}
 	launcher := filepath.Join(a.Dir, SupervisorLauncher)
@@ -180,12 +221,72 @@ func (a *App) supervisor() ([]string, error) {
 	case scriptThere && scriptMode.IsRegular():
 		wrapper = []string{"python3", script, "--arm", "--"}
 	default:
-		a.out.Print(a.Stderr, "Supervisor: not present at "+launcher+": nothing compacts this session on the hooks daemon's signal, and ctrl+z is unguarded.\n"+
-			"  Install the hooks daemon in this checkout to get it.\n")
+		a.out.Print(a.Stderr, "Supervisor: not present at "+launcher+unguarded+"  Install the hooks daemon in this checkout to get it.\n")
 		return nil, nil
+	}
+	trusted, err := a.trusted()
+	if err != nil {
+		return nil, err
+	}
+	if !trusted {
+		a.out.Print(a.Stderr, "Supervisor: not run: Claude Code has not been told to trust "+a.Dir+
+			", and the supervisor is that checkout's own code"+unguarded+
+			"  Accept claude's trust prompt for this folder, then start cc again.\n")
+		return nil, nil
+	}
+	if scriptThere {
+		if err := a.parses(script); err != nil {
+			return nil, err
+		}
 	}
 	a.out.Print(a.Stderr, "Supervisor: on, armed (compacts on the hooks daemon's signal; ctrl+z guarded). "+NoSupervisorVar+"=1 runs without it.\n")
 	return wrapper, nil
+}
+
+// parses is C15: the supervisor script parsed, as ccy-start-claude probes it.
+func (a *App) parses(script string) error {
+	out, err := execx.Combined(context.Background(), a.Runner, execx.Cmd{
+		Name: "python3",
+		Args: []string{"-c", "import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])", script},
+	})
+	if err != nil {
+		return fmt.Errorf("the supervisor at %s does not parse: %w\n%s", script, err, strings.TrimRight(out, "\n"))
+	}
+	return nil
+}
+
+// trustRecord is what C14 reads of Claude Code's config file.
+type trustRecord struct {
+	Projects map[string]struct {
+		Trusted bool `json:"hasTrustDialogAccepted"`
+	} `json:"projects"`
+}
+
+// trusted is C14: whether a TrustFiles file records trust in Dir or a folder above it.
+func (a *App) trusted() (bool, error) {
+	dir := filepath.Clean(a.Dir)
+	for _, file := range a.TrustFiles {
+		raw, err := os.ReadFile(filepath.Clean(file))
+		if fsx.Absent(err) {
+			continue
+		}
+		if err != nil {
+			return false, fmt.Errorf("read Claude Code's trust record %s: %w", file, err)
+		}
+		var record trustRecord
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return false, fmt.Errorf("read Claude Code's trust record %s: %w", file, err)
+		}
+		for p := dir; ; p = filepath.Dir(p) {
+			if record.Projects[p].Trusted {
+				return true, nil
+			}
+			if p == filepath.Dir(p) {
+				break
+			}
+		}
+	}
+	return false, nil
 }
 
 // fileMode is path's mode and whether anything is there (a zero mode reads as a regular file,

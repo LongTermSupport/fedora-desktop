@@ -20,8 +20,9 @@ type world struct {
 	fake   *execx.Fake
 	stderr bytes.Buffer
 	env    map[string]string
-	dir    string // the project's directory
-	tty    bool   // stdin and stdout are terminals
+	dir    string   // the project's directory
+	tty    bool     // stdin and stdout are terminals
+	trust  []string // Claude Code's config files, where folder trust is recorded
 }
 
 // newWorld is a run with an empty environment and no terminal, in a project with no Claude
@@ -38,6 +39,8 @@ func (w *world) run(args ...string) term.ExitCode {
 		Getenv:      func(k string) string { return w.env[k] },
 		Dir:         w.dir,
 		Interactive: func() bool { return w.tty },
+		Runner:      w.fake,
+		TrustFiles:  w.trust,
 	}
 	return app.Run(args)
 }
