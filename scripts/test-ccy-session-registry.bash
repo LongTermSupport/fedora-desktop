@@ -806,7 +806,13 @@ for src in "${CCY_SOURCES[@]}"; do
         sites=$((sites + 1))
         text="${site#*-p \"}"
         [[ "$site" == *'-rp "'* ]] && text="${site#*-rp \"}"
+        [[ "$site" =~ ccy_read\ [A-Za-z_][A-Za-z0-9_]*\ +\"(.*)$ ]] && text="${BASH_REMATCH[1]}"
         text="${text%%\"*}"
+        # ccy_read's own read prompts with its caller's text, counted at each caller.
+        if [ "$base" = prompt-read.bash ] && [ "$text" = "\$2" ]; then
+            sites=$((sites - 1))
+            continue
+        fi
         if [[ "$text" =~ ^\$\{?(CCY_PROMPT_[A-Z0-9_]+) ]]; then
             grep -qxF "${BASH_REMATCH[1]}" <<<"$registered_consts" || unregistered+="$base:${BASH_REMATCH[1]} "
             continue
@@ -820,7 +826,7 @@ for src in "${CCY_SOURCES[@]}"; do
             fi
         done
         [ "$allowed" = yes ] || unregistered+="$base:'$text' "
-    done < <(grep -E '(^|[;&|![:space:]])read [^<]*-r?p "' "$src" | grep -vE '^\s*#')
+    done < <(grep -E '(^|[;&|![:space:]])(read [^<]*-r?p +|ccy_read [A-Za-z_][A-Za-z0-9_]* +)"' "$src" | grep -vE '^\s*#')
     while IFS= read -r site; do
         unlabelled+="$base:'$site' "
     done < <(grep -nE '(^\s*|[;&!] *|then +)read( -r)?\s*($|[a-z_]+\s*$)' "$src" | grep -vE '^[0-9]+:\s*#')

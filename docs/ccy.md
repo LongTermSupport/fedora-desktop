@@ -1002,6 +1002,11 @@ ccy --export-token           # interactive: pick token(s) to export
 ccy --export-token work      # export a specific token
 ```
 
+`--create-token` and `--update-token` only make a token and start no session: they skip
+Quick Launch and any team, ask at most for the SSH key the GitHub setup needs, and end by
+naming the token and how to launch with it (`ccy --token NAME`). Neither
+takes `--teams`, and only one of them is given at a time.
+
 Named tokens let you keep separate Claude accounts for separate contexts — a personal
 account and a work account, say — and pick per project or per session.
 

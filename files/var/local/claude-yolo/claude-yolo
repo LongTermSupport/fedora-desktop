@@ -14,13 +14,15 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.705"  # Container 2.84.704: the image's Go commands build on the extracted kit module (lts-agentic-go-kit v0.1.0); see docs/ccy-changelog.md
+CCY_VERSION="3.124.706"  # Container 2.84.704: a prompt ends the launch at the end of input; --update-token names its token once; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
 # caller exported stays readable here as a plain variable, and is handed by name only to the
 # command that needs it, in that command's own environment (VAR="$VAR" cmd ... -e VAR).
 export -n GH_TOKEN CLAUDE_CODE_OAUTH_TOKEN CLAUDE_OAUTH_TOKEN
+# Set by this launch alone (the SSH/GitHub step, select_token), never taken from the caller.
+unset CCY_GITHUB_STEP_DONE CCY_TOKEN_REQUEST
 
 # Load shared helpers
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -849,6 +851,10 @@ done
 # --opencode (-oc): its refusals and provider key, before anything else is checked or asked.
 ccy_agent_options || exit $?
 
+# A token mode makes a token and starts no session, so it never reaches Quick Launch, a team, a
+# bus or a seat; it asks at most for the SSH key the GitHub step needs, then makes the token.
+ccy_token_mode_check "$CREATE_TOKEN_MODE" "$UPDATE_TOKEN_MODE" "$UPDATE_TOKEN_NAME" "$TEAMS_GIVEN"
+
 # --teams <team>|<seat>@<team>[,...] (lib/agent-bus-seats.bash). Checked here, before any
 # prompt, SSH or token work, by `agent-bus seat check`, which holds the seat and team grammar
 # and prints the canonical list; its exit code is the launch's. A team named alone gets its
@@ -1222,10 +1228,10 @@ ccy_restore_passphrase_take "$CCY_UNATTENDED_LAUNCH" || exit 1
 # SSH_KEYS / SPECIFIED_NETWORK below, and declining takes effect by leaving them
 # empty so the interactive prompts run. The flag tracked that state a second
 # time without anything consulting it. A restart never gets here: its arguments
-# always carry --token, and --no-ssh or the keys.
+# always carry --token, and --no-ssh or the keys. Nor does a token mode: it starts no session.
 if [[ "$NO_SSH_MODE" = false ]] && [[ ${#SSH_KEYS[@]} -eq 0 ]] && \
    [[ -z "$SPECIFIED_TOKEN" ]] && [[ -z "$SPECIFIED_NETWORK" ]] && \
-   [[ "$NO_NETWORK_MODE" = false ]]; then
+   [[ "$NO_NETWORK_MODE" = false ]] && [[ "$CREATE_TOKEN_MODE$UPDATE_TOKEN_MODE" != *true* ]]; then
     # No flags provided - try to load config. All of it is status and prompt, so stderr: a
     # headless session's stdout is its output (CLAUDE/StderrHygiene.md).
     {
@@ -1373,6 +1379,8 @@ fi
 # Build SSH mounts and validate GitHub access
 # This sets: SSH_MOUNTS, SSH_KEY_PATHS, GITHUB_USERNAME, GH_TOKEN
 build_ssh_mounts_and_validate "ccy" || exit 1
+# GH_TOKEN is set from here on: select_token makes a token at once instead of recording it.
+: "${CCY_GITHUB_STEP_DONE:=true}"
 
 # A forwarded agent runs the container with SELinux labelling disabled, so it is
 # unconfined: nothing it reads needs a relabel, and none is asked for.
@@ -1438,19 +1446,10 @@ if [ "${SSH_AGENT_FORWARDED:-0}" = "1" ]; then
     echo ""
 fi
 
-# Handle create token mode (requires SSH/GH setup for container functionality)
-if [ "$CREATE_TOKEN_MODE" = true ]; then
-    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
-    exit $?
-fi
-
-# Handle update token mode (renew an existing named token before/after invalidation)
-if [ "$UPDATE_TOKEN_MODE" = true ]; then
-    if [ -z "$UPDATE_TOKEN_NAME" ]; then
-        print_error "--update-token requires a token name (e.g. --update-token=personal)"
-        exit 1
-    fi
-    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME"
+# A token mode (checked after the parsing: one of them, with a name to renew) ends here, after
+# the GitHub step its container needs. An empty name is --create-token's new token.
+if [ "$CREATE_TOKEN_MODE" = true ] || [ "$UPDATE_TOKEN_MODE" = true ]; then
+    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME" && ccy_token_mode_done "$UPDATE_TOKEN_MODE"
     exit $?
 fi
 
@@ -1468,8 +1467,15 @@ post_create_token_exit() {
 }
 
 # Token selection logic
-SELECTED_TOKEN=""
-CLAUDE_OAUTH_TOKEN=""
+SELECTED_TOKEN="" CLAUDE_OAUTH_TOKEN=""
+
+# A token renew or create chosen before the GitHub step (Quick Launch's token menu) was only
+# recorded (select_token): it is made now, and the launch goes on with it.
+if [ -n "${CCY_TOKEN_REQUEST:-}" ]; then
+    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "${CCY_TOKEN_REQUEST#+new}"
+    SPECIFIED_TOKEN="$CREATED_TOKEN_FILE"
+    [ -n "$SPECIFIED_TOKEN" ] || post_create_token_exit
+fi
 
 if [ -n "$SPECIFIED_TOKEN" ]; then
     # Token specified via --token flag
@@ -1508,15 +1514,9 @@ if [ -n "$SPECIFIED_TOKEN" ]; then
             ccy_unattended_stop token-expired \
                 "token $filename has expired or expires today. Renew it with: ccy --update-token=$token_name"
         fi
-        echo ""
-        echo "════════════════════════════════════════════════════════════════════════════════"
-        echo "⚠  TOKEN EXPIRED OR EXPIRING TODAY"
-        echo "════════════════════════════════════════════════════════════════════════════════"
-        echo ""
-        echo "Token: $filename"
-        echo ""
-        echo "This token cannot be used. You must create a new token."
-        echo ""
+        printf '\n%s\n⚠  TOKEN EXPIRED OR EXPIRING TODAY\n%s\n\nToken: %s\n\nThis token cannot be used. You must create a new token.\n\n' \
+            "════════════════════════════════════════════════════════════════════════════════" \
+            "════════════════════════════════════════════════════════════════════════════════" "$filename"
         if ccy_nobody_to_ask; then
             ccy_prompt_refuse token-expired "Renew it where a person can use a browser: ccy --update-token=$token_name"
             ccy_unattended_stop token-expired "token $filename has expired. Renew it with: ccy --update-token=$token_name"
@@ -1639,7 +1639,7 @@ fi
 # Handle token validation failure with unified recovery UI
 if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
     filename=$(basename "$SELECTED_TOKEN")
-    token_name="${filename%.*.token}"
+    token_name="${filename%.*.token}" recovery_choice=""
 
     # Every recovery below is a person's choice, and switching a restarted session to another
     # account unasked would be worse than stopping.
@@ -1648,13 +1648,9 @@ if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
             "token $filename failed validation ($VALIDATION_FAILURE_REASON). Check it with: ccy --list-tokens"
     fi
 
-    echo ""
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo "❌ TOKEN VALIDATION FAILED"
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo ""
-    echo "Token: $filename"
-    echo "File: $SELECTED_TOKEN"
+    printf '\n%s\n❌ TOKEN VALIDATION FAILED\n%s\n\nToken: %s\nFile: %s\n' \
+        "════════════════════════════════════════════════════════════════════════════════" \
+        "════════════════════════════════════════════════════════════════════════════════" "$filename" "$SELECTED_TOKEN"
 
     if [ "$VALIDATION_FAILURE_REASON" = "length" ]; then
         echo "Length: $TOKEN_BYTES bytes (expected: 90-120 bytes)"
@@ -1677,7 +1673,7 @@ if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
         ccy_unattended_stop token-recovery "token $filename failed validation. Check it with: ccy --list-tokens"
     fi
     while true; do
-        read -rp "$CCY_PROMPT_TOKEN_RECOVERY " recovery_choice
+        ccy_read recovery_choice "$CCY_PROMPT_TOKEN_RECOVERY "
         echo ""
 
         case "$recovery_choice" in
@@ -1693,7 +1689,7 @@ if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
                     # As above: only 3 means no unexpired token; any other, no choice made.
                     [ "$?" -eq 3 ] || exit 1
                     printf '\nNo other valid tokens available.\n\n'
-                    read -rp "$CCY_PROMPT_TOKEN_REPLACE " create_now
+                    ccy_read create_now "$CCY_PROMPT_TOKEN_REPLACE "
                     if [ "$create_now" != "n" ] && [ "$create_now" != "N" ]; then
                         create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
                         post_create_token_exit
@@ -2534,7 +2530,7 @@ if [[ -n "$SPECIFIED_NETWORK" ]]; then
                         echo "Nobody to ask (a restore, a restart or no terminal): taking the default."
                         continue_choice=Y
                     else
-                        read -rp "$CCY_PROMPT_NETWORK_CONTINUE " continue_choice
+                        ccy_read continue_choice "$CCY_PROMPT_NETWORK_CONTINUE "
                         continue_choice=${continue_choice:-Y}
                     fi
                     echo ""
@@ -2644,7 +2640,7 @@ else
         done <<<"$NETWORK_LIST"
 
     # Query the OTHER engine to detect mismatches
-    OTHER_ENGINE=""
+    OTHER_ENGINE="" cleanup_choice="" prune_choice="" net_choice=""  # the last three: ccy_read's answers
     if [[ "$CONTAINER_ENGINE" = "podman" ]]; then
         OTHER_ENGINE="docker"
     else
@@ -2711,7 +2707,7 @@ if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
             ccy_unattended_stop network-engine-conflict "the project's networks belong to another container engine (see above)"
         fi
         while true; do
-            read -rp "$CCY_PROMPT_NETWORK_ENGINE_CONFLICT " cleanup_choice
+            ccy_read cleanup_choice "$CCY_PROMPT_NETWORK_ENGINE_CONFLICT "
             echo ""
 
             case "$cleanup_choice" in
@@ -2730,7 +2726,7 @@ if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
                     echo ""
 
                     while true; do
-                        read -rp "$CCY_PROMPT_NETWORK_PRUNE " prune_choice
+                        ccy_read prune_choice "$CCY_PROMPT_NETWORK_PRUNE "
                         echo ""
 
                         case "$prune_choice" in
@@ -2920,7 +2916,7 @@ if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
                 echo "Nobody to ask (a restore, a restart or no terminal): taking the default."
                 mismatch_choice=Y
             else
-                read -rp "$CCY_PROMPT_NETWORK_CONTINUE " mismatch_choice
+                ccy_read mismatch_choice "$CCY_PROMPT_NETWORK_CONTINUE "
                 mismatch_choice=${mismatch_choice:-Y}
             fi
             echo ""
@@ -2964,7 +2960,7 @@ if [ ${#MATCHING_NETWORKS[@]} -gt 0 ] && [ -z "$SPECIFIED_NETWORK" ]; then
             ccy_unattended_stop network-connect "nobody could answer whether to join $AUTO_CONNECT_NETWORK. Declare it with --network or --no-network"
         fi
         while true; do
-            read -rp "$CCY_PROMPT_NETWORK_CONNECT (Y/n): " connect_choice
+            ccy_read connect_choice "$CCY_PROMPT_NETWORK_CONNECT (Y/n): "
             connect_choice=${connect_choice:-Y}  # Default to Yes
             echo ""
 
@@ -3003,7 +2999,7 @@ if [ ${#MATCHING_NETWORKS[@]} -gt 0 ] && [ -z "$SPECIFIED_NETWORK" ]; then
             ccy_unattended_stop network-connect "nobody could choose a network. Declare it with --network or --no-network"
         fi
         while true; do
-            read -rp "$CCY_PROMPT_NETWORK_CONNECT (Y/n/list): " connect_choice
+            ccy_read connect_choice "$CCY_PROMPT_NETWORK_CONNECT (Y/n/list): "
             connect_choice=${connect_choice:-Y}
             echo ""
 
@@ -3036,7 +3032,7 @@ if [ ${#MATCHING_NETWORKS[@]} -gt 0 ] && [ -z "$SPECIFIED_NETWORK" ]; then
                     echo ""
 
                     while true; do
-                        read -rp "${CCY_PROMPT_NETWORK_PICK}${#MATCHING_NETWORKS[@]}]: " net_choice
+                        ccy_read net_choice "${CCY_PROMPT_NETWORK_PICK}${#MATCHING_NETWORKS[@]}]: "
                         echo ""
 
                         if [ "$net_choice" = "0" ]; then
@@ -3853,7 +3849,7 @@ if [[ "${CCY_COMPOSE_WAS_STARTED:-}" = "true" ]]; then
             echo "Nobody to ask (a --headless launch, or no terminal): leaving them running."
             _stop_choice=n
         else
-            read -rp "$CCY_PROMPT_COMPOSE_STOP [Y/n]: " _stop_choice
+            ccy_read _stop_choice "$CCY_PROMPT_COMPOSE_STOP [Y/n]: "
             _stop_choice=${_stop_choice:-Y}
         fi
         echo ""
