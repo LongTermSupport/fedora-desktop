@@ -256,10 +256,13 @@ another batch; this plan decides at the end whether it stays.
   died about 8 s after a thread open); the panel resized or hidden mid-stream. Built by the
   fork's seat. Acceptance: a case red on `58b90b7e`, or every candidate run and recorded green.
   - **Result (7 Dec):** all six green on `58b90b7e` and on `4189a7b3^`, in both tiers; dropped.
-    The ten-row case stays red on `4189a7b3^` and is the one case kept. None reproduces the 4 Dec
-    runaway ([issue 541](https://github.com/LongTermSupport/fedora-desktop/issues/541)). The issue-111 trigger needs the tall rows at the start of a thread
-    loaded at once while following its end, which `4189a7b3` fixed, so 4 Dec has another trigger:
-    Task 2.6 is how it is caught. Record: the fork's `docs/thread-runaway-stress-20261207.md`.
+    On `58b90b7e` the log gives only totals; the record infers all cases ran from the source and
+    the wall time. The ten-row case stays red on `4189a7b3^` and is the only variant kept, beside
+    the first stress scenario. None reproduces the 4 Dec runaway
+    ([issue 541](https://github.com/LongTermSupport/fedora-desktop/issues/541)). The fork's seat reads the issue-111 trigger as tall images at the start of the
+    loaded set while the viewport follows the end, which `4189a7b3` fixed, so 4 Dec has another
+    trigger: Task 2.6 is how it is caught. Record: the fork's
+    `docs/thread-runaway-stress-20261207.md`.
 - [ ] ⬜ **Task 2.6**: A GUI-thread stall watchdog in the fork, off by default and on under the
   diagnostics environment: a helper thread that notices the event loop stalled for N seconds and
   logs the QML engine's JS stack and heap size to stderr before memory runs away (the request
