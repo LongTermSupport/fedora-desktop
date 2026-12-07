@@ -102,6 +102,7 @@ gate	walk-opens-non-regular-file	scripts/qa-walk-open.bash	walk-open rule: Pytho
 gate	stdin-read-unbounded	scripts/qa-stdin-wait.bash	stdin-wait rule: Python reads stdin directly, so an open pipe nothing writes to holds it silently for ever	count
 gate	ready-wait-rules	scripts/qa-ready-wait-rules.bash	a ready-wait that ignores its child's exit (Python and bash)	count
 gate	hidden-bindings	scripts/qa-hidden-bindings.bash	an action reachable only by a key, with no visible choice (shell fzf, Python Textual)	detail:HIDDEN-BINDINGS-OK .+
+gate	nested-scratch	scripts/qa-nested-scratch.bash tree HEAD	a tracked file has an untracked/ segment (tool scratch; only untracked/.gitignore is tracked) or is over 5 MiB	detail:NESTED-SCRATCH-OK .+
 gate	lxc-attach-file-stream	scripts/qa-lxc-attach-streams.bash	a command reaching lxc-attach with stdin, stdout or stderr on a file, which lxc-attach hands to root	detail:LXC-ATTACH-STREAMS-OK: [0-9]+ shell script[(]s[)] examined, no lxc-attach stream on a file
 gate	pause-without-register	scripts/qa-ansible-pause.bash	an ansible pause with no register and no PAUSE-OK reason	count
 gate	ccy-selinux-verdict	scripts/test-ccy-selinux-verdict.bash	ccy selinux-verdict unit tests failed	count
