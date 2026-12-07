@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Tasks 2.2 and 2.3 (a VM guest that needed the owner's sign-in) are dropped at the owner's word of 6 Dec; Task 2.4, a headless runaway test inside the Lightning repo, replaces them (RETHINK-261206.md) and is done: it catches the issue-111 runaway but not the 4 Dec one, so Tasks 2.5 (variants toward 4 Dec) and 2.6 (a GUI-thread stall watchdog that logs the JS stack) follow
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Tasks 2.2 and 2.3 (a VM guest that needed the owner's sign-in) are dropped at the owner's word of 6 Dec; Task 2.4, a headless runaway test inside the Lightning repo, replaces them (RETHINK-261206.md) and is done: it catches the issue-111 runaway but not the 4 Dec one, and Task 2.5's six variants toward 4 Dec were all green, so Task 2.6 (a GUI-thread stall watchdog that logs the JS stack) is next
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -249,12 +249,17 @@ another batch; this plan decides at the end whether it stays.
   - **So:** the test guards against the issue-111 runaway, and **does not reproduce the 4 Dec
     runaway** ([issue 541](https://github.com/LongTermSupport/fedora-desktop/issues/541)), which ran on `58b90b7e`. The fork's run file lists the shapes fed and
     the candidates not yet fed.
-- [ ] ⬜ **Task 2.5**: Variants toward the 4 Dec runaway, one case each, run on `58b90b7e` first
+- [x] ✅ **Task 2.5**: Variants toward the 4 Dec runaway, one case each, run on `58b90b7e` first
   and kept when red: tall images in the last rows while following; images arriving live as the
   newest rows with dimensions changing after load; edits that change a row's height; reactions
   and receipts growing a row; a thread opened while replies stream in (the second 4 Dec crash
   died about 8 s after a thread open); the panel resized or hidden mid-stream. Built by the
   fork's seat. Acceptance: a case red on `58b90b7e`, or every candidate run and recorded green.
+  - **Result (7 Dec):** all six green on `58b90b7e` and on `4189a7b3^`, in both tiers; dropped.
+    The ten-row case stays red on `4189a7b3^` and is the one case kept. None reproduces the 4 Dec
+    runaway ([issue 541](https://github.com/LongTermSupport/fedora-desktop/issues/541)). The issue-111 trigger needs the tall rows at the start of a thread
+    loaded at once while following its end, which `4189a7b3` fixed, so 4 Dec has another trigger:
+    Task 2.6 is how it is caught. Record: the fork's `docs/thread-runaway-stress-20261207.md`.
 - [ ] ⬜ **Task 2.6**: A GUI-thread stall watchdog in the fork, off by default and on under the
   diagnostics environment: a helper thread that notices the event loop stalled for N seconds and
   logs the QML engine's JS stack and heap size to stderr before memory runs away (the request
