@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reexec"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/testconn"
+	"github.com/LongTermSupport/lts-agentic-go-kit/reexec"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn"
 )
 
 // The paths P4's steps read below a guest root (TB1's list).

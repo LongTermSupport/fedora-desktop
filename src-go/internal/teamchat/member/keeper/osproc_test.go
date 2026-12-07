@@ -10,8 +10,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reexec"
+	"github.com/LongTermSupport/lts-agentic-go-kit/reexec"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/leakcheck"
 )
 
 var helpers = reexec.Helpers{

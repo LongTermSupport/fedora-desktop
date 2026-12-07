@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // then is what the run does with a team named alone once known has asked about it.

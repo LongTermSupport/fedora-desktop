@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Plan 00270 — extract.bash (Tasks 2.2 and 4.1): copy one repository group's code, as it stands at
-# one named fedora-desktop commit, into a local clone of the repository it moves to, as ONE
-# initial import commit (no history, owner decision Q2). It never pushes.
+# Plan 00270 — extract.bash (Tasks 2.2, 3.1 and 4.1): copy one repository group's code, as it
+# stands at one named fedora-desktop commit, into a local clone of the repository it moves to, as
+# ONE initial import commit (no history, owner decision Q2). It never pushes.
 #
-# Usage: ./CLAUDE/Plan/00270-go-repo-split/extract.bash kit|ccy <fedora-desktop-commit> [--check]
+# Usage: ./CLAUDE/Plan/00270-go-repo-split/extract.bash kit|teamchat|ccy <fedora-desktop-commit> [--check]
 #
 # Runs anywhere this checkout and the network are (the host or a ccy container): it reads git
 # objects and a GitHub clone, not machine state, so it calls neither host guard (R2). The
@@ -17,19 +17,26 @@
 #      ccy: the units are table.go's groupCcy rows plus its groupStaysV1 rows, the dormant v1
 #      group (PLAN.md, D5 route); refuse a DORMANT_V1 list that differs from the groupStaysV1
 #      rows, and a row of another group nested under a ccy unit. Its freeze rows follow the
-#      import (the rule in src-go/extracted-trees.tsv), so they are not asked for here;
+#      import (the rule in src-go/extracted-trees.tsv), so they are not asked for here.
+#      teamchat: refuse a TEAMCHAT_UNITS list that differs from the groupTeamchat rows; the
+#      units are every Go package under them (installplay stays here), the plugin tree and each
+#      docs/teamchat-*.md. Its dormant v1 packages (migrate/v1, v1names) move as they are (the
+#      owner, PLAN.md Q4 note), and its freeze rows are written to the run folder, to land with
+#      the import;
 #   2. clone the repository into untracked/split/<repository>/, or reuse a clone there, and make
-#      a NEW local `ci/extract` from origin/main. A clone folder that is not its own repository,
-#      clones another URL, is dirty, or already has a local `ci/extract` (an earlier import) is
-#      refused, never reset;
+#      a NEW local import branch (teamchat: `ci/import`, else `ci/extract`) from origin/main. A
+#      clone folder that is not its own repository, clones another URL, is dirty, or already has
+#      that branch (an earlier import) is refused, never reset;
 #   3. build one git tree of the units at the commit, in the repository's layout (kit: its Plan
-#      00001 Task 2.3; ccy: ccy_units in _extract-steps.inc.bash), from git objects only, never
-#      this work tree;
+#      00001 Task 2.3; teamchat: its Plan 00001 LAYOUT.md; ccy: ccy_units in
+#      _extract-steps.inc.bash), from git objects only, never this work tree;
 #   4. refuse an import of a fedora-desktop package the tree does not carry, naming the file
-#      (ccy may import kit units and teamchat's published API, teamchatAPI in table.go);
+#      (ccy may import kit units and teamchat's published API, teamchatAPI in table.go; teamchat
+#      may import kit units);
 #   5. the private-names scan (scripts/qa-private-names.bash tree) over that tree, and
-#      gitleaks over the same tree unpacked; a finding, or a scan that checked nothing, stops
-#      the run before any commit;
+#      gitleaks over the same tree unpacked, with no configuration (the new repositories' own
+#      secret scan refuses one, so a gitleaks configuration in the tree is refused too); a
+#      finding, or a scan that checked nothing, stops the run before any commit;
 #   6. unpack the tree into the clone (refusing a destination path already there) and commit it
 #      once, signed, the message naming the source commit;
 #   7. write the report (what each check covered and what it found) and the import map the
@@ -53,7 +60,7 @@ done
 source "${repoRoot}/CLAUDE/Plan/_planlib.inc.bash"
 plan_init "${BASH_SOURCE[0]}"
 
-PLAN_USAGE="usage: extract.bash kit|ccy <fedora-desktop-commit> [--check] [-h|--help]  (--check: a dry run, nothing cloned or committed; -y is accepted and changes nothing, there is no prompt)"
+PLAN_USAGE="usage: extract.bash kit|teamchat|ccy <fedora-desktop-commit> [--check] [-h|--help]  (--check: a dry run, nothing cloned or committed; -y is accepted and changes nothing, there is no prompt)"
 plan_mode deploy
 plan_parse_common_flags "$@"
 if [[ "${#PLAN_REMAINING_ARGS[@]}" -ne 2 ]]; then
@@ -64,6 +71,7 @@ GROUP="${PLAN_REMAINING_ARGS[0]}"
 SOURCE_REV="${PLAN_REMAINING_ARGS[1]}"
 case "${GROUP}" in
   kit) REPO_NAME="lts-agentic-go-kit" ;;
+  teamchat) REPO_NAME="lts-agentic-teamchat" ;;
   ccy) REPO_NAME="lts-agentic-ccy" ;;
   *)
     printf '[FATAL] unknown group %s: %s\n' "${GROUP}" "${PLAN_USAGE}" >&2
@@ -76,6 +84,9 @@ KIT_MODULE="github.com/LongTermSupport/lts-agentic-go-kit"
 NEW_MODULE="$(printf 'github.com/LongTermSupport/%s' "${REPO_NAME}")"
 REPO_URL="$(printf 'https://github.com/LongTermSupport/%s.git' "${REPO_NAME}")"
 IMPORT_BRANCH="ci/extract"
+if [[ "${GROUP}" == "teamchat" ]]; then
+  IMPORT_BRANCH="ci/import"
+fi
 BASE_REF="origin/F44"
 FREEZE_LIST="src-go/extracted-trees.tsv"
 SPLIT_DIR="${PLAN_REPO_ROOT}/untracked/split"
@@ -107,6 +118,13 @@ KIT_UNITS=(
   "internal/testconn testkit/testconn"
   "internal/unitsandbox testkit/unitsandbox"
 )
+
+# The teamchat group: exactly table.go's groupTeamchat rows at the source commit. Laid out by
+# teamchat_units (its Plan 00001 LAYOUT.md); TEAMCHAT_EXCLUDED stays in fedora-desktop (it tests
+# fedora-desktop's play), and TEAMCHAT_PLUGIN lands at plugin/.
+TEAMCHAT_UNITS=(cmd/teamchat cmd/teamchat-admin cmd/teamchat-loadgen internal/teamchat)
+TEAMCHAT_EXCLUDED=(internal/teamchat/installplay)
+TEAMCHAT_PLUGIN="files/opt/claude-yolo/optional/teamchat"
 
 # The dormant v1 group that moves with ccy (PLAN.md, D5 route): exactly table.go's groupStaysV1
 # rows at the source commit. Deactivated by Plan 00282 Task 0.4, deleted later in the ccy
@@ -146,6 +164,7 @@ CCY_QA_PRESENT=(qa/internal/cmdmain qa/internal/cmdmaintest qa/internal/proc qa/
 plan_start_log auto
 REPORT="${PLAN_RUN_DIR}/extract-report.md"
 IMPORT_MAP="${PLAN_RUN_DIR}/import-map.txt"
+FREEZE_ROWS_FILE="${PLAN_RUN_DIR}/freeze-rows.tsv"
 STAGE="${PLAN_RUN_DIR}/stage"
 SOURCE_SHA=""
 UNITS=()

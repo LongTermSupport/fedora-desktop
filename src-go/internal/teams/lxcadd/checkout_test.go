@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui/pathinput"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui/pathinput"
 )
 
 // The directories the container shows, as the host-side reader lists them. home is the rig's

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/stdinread"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 // The ways a document on stdin is refused before it is judged as a seat; each is what

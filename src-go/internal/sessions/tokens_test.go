@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylaunch"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The production reader finds a launch's token file as the launcher does (claude-yolo, "Token

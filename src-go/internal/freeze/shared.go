@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // GoneError is a group that vanished between the menu being drawn and the row chosen (a network

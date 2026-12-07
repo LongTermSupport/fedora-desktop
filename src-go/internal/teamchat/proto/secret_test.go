@@ -14,7 +14,7 @@ func TestSecretShapes(t *testing.T) {
 		{"github-token", "it is ghp_" + strings.Repeat("a", 30)},
 		{"github-pat", "github_pat_" + strings.Repeat("A_", 10)},
 		{"aws-access-key-id", "key AKIA" + strings.Repeat("Z", 16) + "."},
-		{"slack-token", "xoxb-1234567890"},
+		{"slack-token", "xoxb-" + strings.Repeat("0", 10)},
 		{"sk-api-key", "sk-" + strings.Repeat("x", 20)},
 		{"google-api-key", "AIza" + strings.Repeat("0", 35)},
 		{"jwt", "eyJhbGciOiJI.eyJzdWIiOiIx.SflKxwRJSMeK"},

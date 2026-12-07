@@ -13,8 +13,8 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccc"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylimits"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // RequiredVersion is ccy's REQUIRED_CONTAINER_VERSION, set by the play with -ldflags -X.

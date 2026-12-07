@@ -3,7 +3,7 @@ package nord
 import (
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // E17: disconnect brings down every active nord connection, and only those.

@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers; the three repositories exist, scaffolded, with no extracted code)
+**Status**: In Progress (Phase 1 bar the v1 rows, Phase 2: the kit is extracted and tagged `v0.1.0`, fedora-desktop's switch to it is next; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -184,10 +184,17 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 
 ### Phase 2: extract kit (the leaf)
 
-- [ ] ⬜ **Task 2.1**: A freeze gate here: a commit touching a tree listed in
+- [x] ✅ **Task 2.1**: A freeze gate here: a commit touching a tree listed in
   `src-go/extracted-trees.tsv` fails, naming the repository it now lives in. It is proved red,
-  and the row is added before the extraction.
-- [ ] 🔄 **Task 2.2**: Clean import, no history (Q2). A plan-folder script `extract.bash kit`
+  and the row is added before the extraction. Done: `scripts/qa-extracted-trees.bash` (Go:
+  `src-go/qa/extractedtrees`), in `qa-changed` and `qa-all`; the 21 kit trees have their rows,
+  and `--files src-go/internal/execx/exec.go` is refused naming `lts-agentic-go-kit`. The rows
+  came after the import (Task 2.2), not before it: the import was made while this gate was
+  unlanded, and one kit file changed here after it (`ttyecho_test.go`, `1c7a3d7d6`), carried to
+  the kit by Task 2.4's commit there.
+- [x] ✅ **Task 2.2**: Done in the kit repository: its initial commit `7e8e2e0` is the kit tree
+  of fedora-desktop `a588f2e9e3df5291ad8ced8582810d22b4c08515` (on F44), gitleaks and the
+  denylist scan green in its CI. Clean import, no history (Q2). A plan-folder script `extract.bash kit`
   copies the repository's paths, as they stand at one named fedora-desktop commit, into a
   clone of `lts-agentic-go-kit` under `untracked/split/lts-agentic-go-kit/` (made, or an
   existing clean one reused), on a new local `ci/extract`, never this checkout. It runs the
@@ -205,19 +212,29 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   - Open, for the plan to decide: `internal/gitx/trusted.go` names the fedora-desktop
     repository as a trusted one in a string, which no import check can see; it goes into the
     kit as it stands.
-- [ ] ⬜ **Task 2.3**: In the new repository, from its first commits: the module path
+- [x] ✅ **Task 2.3**: In the new repository, from its first commits: the module path
   (`github.com/LongTermSupport/lts-agentic-go-kit`), imports rewritten by a Go tool over `go/ast` (never
   `sed`), and the CI in [CI.md](CI.md). The full hooks-daemon setup: the daemon installed, its
   config and handlers, and the planning workflow (`CLAUDE/Plan/`, `mkplan.bash`, plan QA), with
-  a `CLAUDE.md` pointing at the shared rules. Then tag `v0.1.0`.
+  a `CLAUDE.md` pointing at the shared rules. Then tag `v0.1.0`. Done there: the rewrite
+  `8a1918f`, go-qa on amd64 and arm64 with the 39 generic rules, the cross build and public
+  safety required on `main`, the daemon and planning workflow, and `v0.1.0` signed on the
+  CI-green `ee63ff3`, resolving through the module proxy. Its GitHub release with checksums
+  waits on the kit's release workflow (its Plan 00001 Task 3.1); a library pin needs only the
+  tag and `go.sum`.
 - [ ] ⬜ **Task 2.4**: The new repository's first plan carries `HANDOVER.md`: the fedora-desktop
   commit sha the code was taken from, the source paths and where each landed, and the exact
   commands to read its history in fedora-desktop (for example
   `git log --follow <sha> -- <path>` and `git blame <sha> -- <path>`, run in a fedora-desktop
   clone).
-- [ ] ⬜ **Task 2.5**: Switch fedora-desktop over: `require` the pinned tag, `go mod vendor`,
+- [ ] 🔄 **Task 2.5**: Switch fedora-desktop over: `require` the pinned tag, `go mod vendor`,
   add a `go-deps.allowlist` row, and rewrite the imports with the same tool, while the old tree
-  still sits beside it unused.
+  still sits beside it unused. Built: kit `v0.1.0` required and vendored with its allowlist
+  row; go-import-rewrite (given `--skip DIR`, so the frozen kit trees keep their imports)
+  moved 1047 files to the kit module; the project rules find a kit owner in the kit module
+  (`kitHomes` in `qa/rules/table.go`, held to this plan's freeze rows by a test), since they
+  matched owners by the `/internal/<pkg>` suffix only; the ccy image's `image-source-paths`
+  regenerated, with the CCY and container versions bumped. Done when CI is green on it.
 - [ ] ⬜ **Task 2.6**: Once the carve-out is proven (fedora-desktop builds from the new
   repository, no capability is lost, CI is green on F44 and F44-arm), one plain deletion commit
   removes the moved tree from fedora-desktop, and the freeze gate's row (Task 2.1) goes in with
@@ -227,11 +244,34 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 
 ### Phase 3: extract teamchat
 
-- [ ] ⬜ **Task 3.1**: The Phase 2 steps for teamchat. The paths are `src-go/internal/teamchat/`,
+- [ ] 🔄 **Task 3.1**: The Phase 2 steps for teamchat. The paths are `src-go/internal/teamchat/`,
   the two commands, the plugin and skill, the v2 bus docs, and the teamchat project rules and
   tagged stages. The repository requires kit.
-- [ ] ⬜ **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
-  signed ([CI.md](CI.md)).
+  - Status: `extract.bash teamchat` is written on Phase 2's shape (UNITS pairs, the import map):
+    every Go package of the four `groupTeamchat` units, the plugin tree, and each
+    `docs/teamchat-TOPIC.md` (none until Plan 00282 Task 4.4), laid out as the teamchat
+    repository's LAYOUT.md says (`teamchatAPI` at the module root, the rest under `internal/`,
+    `installplay` left here); it writes the import map, with the kit units, and the freeze-gate
+    rows to land with the import.
+  - v1, decided: the dormant v1 code moves as it is, the way ccy carries its `stays-v1` group
+    (D5): `migrate/v1`, `v1names` (with its Tuwunel fixtures) and the v1 fakehs test arrive in
+    the teamchat repository and are removed there later. The owner, verbatim: "for now we skip
+    removal and just "deactivate"". So the script has no v1 refusal, and no v1 code is deleted in
+    this phase.
+  - gitleaks: the teamchat repository's required secret scan (go-qa-ci's `secret-scan.sh`)
+    refuses any `.gitleaks.toml` or `.gitleaksignore`, so the 13 fake test values are written
+    here so gitleaks' default rules do not fire on them (low entropy, or joined from parts),
+    fedora-desktop's 5 teamchat allowlists are gone, and the script scans with no configuration
+    and refuses one in the tree.
+  - The import waits on Phase 2 landing on F44: its rewrite of the teamchat trees' kit imports
+    and the freeze gate must be at the source commit, which must be on F44.
+- [ ] 🔄 **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
+  signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
+  (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
+  `release.yml`.
+  - External dependency: the environment `release` and its secret `RELEASE_SIGNING_KEY` on the
+    teamchat repository are made by the team that owns the organisation's release keys, through
+    the coordinator; this plan makes no key and no secret.
 - [ ] ⬜ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
   and the member kit install the signed release binaries, with the version and sha256 pinned in
   a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play

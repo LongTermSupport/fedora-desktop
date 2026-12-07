@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/duration"
+	"github.com/LongTermSupport/lts-agentic-go-kit/duration"
 )
 
 // Run takes s's steps in order, each at its offset from the start on c, and stops at the first
