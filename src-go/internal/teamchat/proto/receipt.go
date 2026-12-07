@@ -122,7 +122,7 @@ func userIDForm(id string) bool {
 }
 
 // ReceiptContent is a receipt's event content: quiet (`m.notice`, no mentions), its `body` a
-// line for a human reading the reports room, the typed object carrying the kit. It is refused
+// line for anyone reading the meta room, the typed object carrying the kit. It is refused
 // `schema` when a receiver would not decode it.
 func ReceiptContent(r Receipt) (Value, error) {
 	obj := []Member{M("v", Int(WireMajor)), M("of", Str(r.Of)), M("to", strArray(sortedStrs(r.To))), M("state", Str(r.State))}
@@ -133,7 +133,7 @@ func ReceiptContent(r Receipt) (Value, error) {
 	}
 	obj = append(obj, M("at", Int(r.At)))
 	content := Obj(M("msgtype", Str(MsgNotice)), M("body", Str(body+" "+r.Of)), M(keyMentions, Obj()), M(KeyReceipt, kitted(obj)))
-	if _, err := decodeSent(content, ReportKeys); err != nil {
+	if _, err := decodeSent(content, MetaKeys); err != nil {
 		return Value{}, err
 	}
 	return content, nil

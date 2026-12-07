@@ -1,6 +1,7 @@
 package toolchain
 
 import (
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -112,6 +113,22 @@ func TestT8EveryToolIsAssertedInOrderAndAllMismatchesAreReported(t *testing.T) {
 	}
 	if w.out.Len() != 0 {
 		t.Errorf("stdout on a failing run: %q", w.out.String())
+	}
+}
+
+func TestT9AToolThatCannotBeLookedForIsNotSaidToBeAbsent(t *testing.T) {
+	w := goodWorld()
+	delete(w.tools, "ruff")
+	delete(w.tools, "go")
+	w.lookFail = map[string]error{"ruff": fs.ErrPermission, "go": fs.ErrPermission}
+	if code := w.run(); code != ExitFailed {
+		t.Fatalf("exit %d", code)
+	}
+	mustContain(t, "stderr", w.err.String(),
+		"✗ toolchain: could not look for ruff: permission denied",
+		"✗ toolchain: could not look for go: permission denied")
+	if strings.Contains(w.err.String(), "ruff is not installed") || strings.Contains(w.err.String(), "go is not installed") {
+		t.Fatalf("a failed lookup was said to be an absent tool: %q", w.err.String())
 	}
 }
 

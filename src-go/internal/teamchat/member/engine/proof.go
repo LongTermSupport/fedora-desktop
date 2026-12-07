@@ -607,7 +607,7 @@ func (e *Engine) setIdle(idle bool) {
 			}
 			return true, nil
 		}); err != nil {
-			e.logf("team %s: the Stop was not recorded on its deliveries, their quiet clock waits for the next: %v", id, err)
+			e.logf("team %s: the Stop could not be recorded on its deliveries, their quiet clock waits for the next: %v", id, err)
 		}
 	}
 }

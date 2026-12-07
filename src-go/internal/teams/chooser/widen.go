@@ -32,7 +32,12 @@ func (c *Chooser) settle(ctx context.Context, repo string, taken []entry) ([]ent
 	if !hasWidening(taken) {
 		return taken, term.ExitOK, false
 	}
-	if _, err := c.Host.LookPath("gum"); err != nil {
+	haveGum, err := c.hasTool("gum")
+	if err != nil {
+		c.say("ccy-teams: " + err.Error())
+		return nil, term.ExitFailure, false
+	}
+	if !haveGum {
 		c.say("ccy-teams: choosing what to do about " + repo + " needs gum, and it is not installed; " +
 			"playbooks/imports/play-claude-yolo.yml installs it.")
 		return nil, term.ExitFailure, false

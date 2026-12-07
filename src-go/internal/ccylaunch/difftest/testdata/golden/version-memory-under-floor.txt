@@ -1,6 +1,8 @@
-=== exit 1
+=== exit 0
 === stdout
+ccy version {ccy_version}
+Hash: {ccy_hash}
 === stderr
-[0;31mERROR:[0m CCY_MEMORY_MAX=1g is not a memory cap: bytes, or a number with k, m or g, from 2048m to this machine's {ram} MiB of RAM; it cannot be turned off (docs/ccy.md, "Container limits").
+WARNING: CCY_MEMORY_MAX=1g is 1024 MiB, outside a container's memory cap's bounds: from the 2048 MiB floor to this machine's {ram} MiB of RAM. One under the floor is raised to it; one over the RAM is used as it is, and caps nothing until the RAM grows (a VM's RAM can move). Set CCY_MEMORY_MAX within them, or unset it (docs/ccy.md, "Container limits").
 === calls
 === files

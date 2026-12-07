@@ -814,6 +814,54 @@ rules:
       confidence: HIGH
       dbf-class: host code names a checkout file by path, so a planted link redirects it
 
+  # loop-stdin-swallowed-by-ssh (Plan 00268): a loop that reads its stdin (`while read`, fed
+  # by `done <<<`, `done <`, a pipe or the caller) whose body runs ssh, which reads that same
+  # stdin. ssh takes every line still unread and sends it to the remote command, so the loop
+  # runs once. Plan 00268's fetch lost all but the first evidence file to it: the body called
+  # `guest`, a function around `vmtest member-ssh`, and seven files went with the guest.
+  #
+  # WRONG: while IFS= read -r name; do guest "cat $name" >"out/$name"; done <<<"$names"
+  # RIGHT: ... guest "cat $name" </dev/null >"out/$name" ...   (or `ssh -n`)
+  # RIGHT: while IFS= read -r -u 3 name; do ...; done 3<"$file"   (the loop reads fd 3)
+  #
+  # Caught: ssh or `member-ssh` (vmtest) named on a body line, a one-line loop, and a call in
+  # the body (in command position: line start, after `;|&(!{`, a keyword such as if, then or
+  # do, or VAR=x words) to a function defined earlier in the same file whose own body names
+  # ssh. Cleared by `</dev/null` on the call's line, by `-n` among ssh's own options (before
+  # its host; a remote `sudo -n` or a `grep -n` does not clear it), by `read -u N` or
+  # `read ... <&N`, and by ssh named only in a string assigned to a variable
+  # (GIT_SSH_COMMAND="ssh ...": git runs it on its own pipes). The fixture's todoruleid and
+  # todook lines pin what it gets wrong; CLAUDE/QA.md "loop-stdin-swallowed-by-ssh" lists
+  # them. shellcheck's SC2095 sees direct ssh only, never a wrapper, which is the form that bit.
+  - id: loop-stdin-swallowed-by-ssh
+    patterns:
+      - pattern-either:
+          - pattern-regex: '(?m)^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n]*\n(?:(?![ \t]*done\b)[^\n]*\n)*?(?![ \t]*done\b)[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?!(?:[ \t]+(?:-[A-Za-z]*[BbcDEeFIiJLlmOopQRSWw][ \t]+[^\s-]\S*|-[A-Za-z]+))*?[ \t]+-[AaCfGgKkMNqsTtVvXxYy46]*n[A-Za-z]*(?=[ \t]|$))(?![^\n]*<[ \t]*/dev/null)[^\n]*$'
+          - pattern-regex: '(?m)^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n#]*\bdo\b[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?!(?:[ \t]+(?:-[A-Za-z]*[BbcDEeFIiJLlmOopQRSWw][ \t]+[^\s-]\S*|-[A-Za-z]+))*?[ \t]+-[AaCfGgKkMNqsTtVvXxYy46]*n[A-Za-z]*(?=[ \t]|$))(?![^\n]*<[ \t]*/dev/null)[^\n]*$'
+          # The wrapper: `\1` is the function's name; \K starts the finding at the loop.
+          - pattern-regex: '(?m)^(?:function[ \t]+)?([A-Za-z_][\w-]*)[ \t]*\(\)[ \t]*\{?[ \t]*\n(?:(?!\}[ \t]*$)[^\n]*\n)*?[^\n#]*(?<![\w.$=-])(?<!=["''])(?:member-)?ssh(?![\w.-])(?!(?:[ \t]+(?:-[A-Za-z]*[BbcDEeFIiJLlmOopQRSWw][ \t]+[^\s-]\S*|-[A-Za-z]+))*?[ \t]+-[AaCfGgKkMNqsTtVvXxYy46]*n[A-Za-z]*(?=[ \t]|$))(?![^\n]*<[ \t]*/dev/null)[^\n]*\n[\s\S]*?\K^[^\n#]*\b(?:while|until)\b[^\n#]*\bread\b(?![^\n]*(?:[ \t]-[A-Za-z]*u|<&))[^\n]*\n(?:(?![ \t]*done\b)[^\n]*\n)*?(?![ \t]*done\b)(?:[^\n#]*(?:[;|&(!]|(?<!\$)\{|\b(?:then|do|else|if|elif|while|until))[ \t]*|[ \t]*)(?:[A-Za-z_]\w*=[^\s]*[ \t]+)*\1(?![\w.-])(?![^\n]*<[ \t]*/dev/null)[^\n]*$'
+      - pattern-not-regex: '(?m)^[^\n]*#[ \t]*FAIL-FAST-OK:[^\n]*$'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'tests/**'
+        - 'CLAUDE/Plan/**'
+        - 'run.bash'
+    message: >
+      loop-stdin-swallowed-by-ssh: this loop reads its stdin, and ssh in its body reads the
+      same stdin, so ssh takes every line not yet read and the loop runs once. Give the call
+      `</dev/null` (or ssh `-n`), or read the loop on its own descriptor: `while read -r -u 3
+      x; do ...; done 3<"$file"`. A function that runs ssh (`vmtest member-ssh`) counts.
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a loop reading stdin runs ssh, which swallows the rest of the loop's input
+
   # Rule: a launcher never sets the auto-compact window from a fixed value, because the
   # variable beats the project's own autoCompactWindow setting (lts-agentic-ccy issue 119).
   #

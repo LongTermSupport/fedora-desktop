@@ -111,7 +111,7 @@ func TestCCRunGivesTheSeatsModelUnlessThePersonSetOne(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, w.err)
 	}
 	cmd := w.fg.cmds[0]
-	if !slices.Equal(cmd.Env, []string{"PINGBUS_MEMBERSHIP=off", "ANTHROPIC_MODEL=opus"}) || cmd.Args[len(cmd.Args)-1] != "haiku" {
+	if !slices.Equal(cmd.Env, []string{"PINGBUS_MEMBERSHIP=off", "ANTHROPIC_MODEL=opus", testSeatHost}) || cmd.Args[len(cmd.Args)-1] != "haiku" {
 		t.Fatalf("env %q args %q", cmd.Env, cmd.Args)
 	}
 	if !strings.Contains(w.err.String(), "Model: opus, the model of seat repo.1+site.host of team alpha") {
@@ -131,7 +131,7 @@ func TestCCRunGivesTheSeatsModelUnlessThePersonSetOne(t *testing.T) {
 	if code := w.ccRun("cc-s1", "1@alpha", "false"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, w.err)
 	}
-	if !slices.Equal(w.fg.cmds[0].Env, []string{"PINGBUS_MEMBERSHIP=off"}) || !strings.Contains(w.err.String(), "ANTHROPIC_MODEL=sonnet") {
+	if !slices.Equal(w.fg.cmds[0].Env, []string{"PINGBUS_MEMBERSHIP=off", testSeatHost}) || !strings.Contains(w.err.String(), "ANTHROPIC_MODEL=sonnet") {
 		t.Fatalf("env %q stderr %q", w.fg.cmds[0].Env, w.err)
 	}
 }

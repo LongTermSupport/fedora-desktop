@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 
@@ -57,10 +58,16 @@ func (t *Tmux) StartDetached(ctx context.Context, spec StartSpec) error {
 		return err
 	}
 	if err := t.requireTool(tmuxBinary); err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			return fmt.Errorf("could not look for tmux, so session '%s' cannot be started: %w", spec.Name, err)
+		}
 		return fmt.Errorf("tmux is not installed, so session '%s' cannot be started. Deploy it with playbooks/imports/play-tmux-sessions.yml (part of playbook-main.yml). (%w)", spec.Name, err)
 	}
 	for _, tool := range []string{"systemd-run", "systemd-escape"} {
 		if err := t.requireTool(tool); err != nil {
+			if !errors.Is(err, exec.ErrNotFound) {
+				return fmt.Errorf("could not look for %s, so session '%s' cannot be started: %w", tool, spec.Name, err)
+			}
 			return fmt.Errorf("%s is not available, so session '%s' cannot be started. It ships with systemd, which this host is expected to run; a user manager is what keeps the session out of the terminal's cgroup: %w", tool, spec.Name, err)
 		}
 	}

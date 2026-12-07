@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -150,10 +151,16 @@ func (a *App) declareSession(ctx context.Context, args []string) term.ExitCode {
 	if err != nil {
 		return a.failed(err)
 	}
-	if !a.restoreEnabled() {
+	enabled, err := a.restoreEnabled()
+	// The record is written by now, so the verdict is printed whatever the look at the restore
+	// unit finds; a failure to look is then reported and fails the run.
+	if err == nil && !enabled {
 		a.sayf("session restore is off for this user (ccy-sessions-restore.service is not enabled), so no boot starts %s until it is on.\n", rec.Name)
 	}
 	a.out(rec.Name + verdict + "\n")
+	if err != nil {
+		return a.failed(err)
+	}
 	return term.ExitOK
 }
 
@@ -220,7 +227,11 @@ func sameRecord(x, y registry.Record) bool {
 // records (registry.ReplayArgs), and the compose answer --compose start or skip gives, as the
 // launcher records it. A launch the restore never starts (--no-restore, opencode) is refused.
 func declaredRecord(req declareRequest) (registry.Record, error) {
-	if info, err := os.Stat(req.dir); err != nil || !info.IsDir() {
+	info, err := os.Stat(req.dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return registry.Record{}, fmt.Errorf("%s could not be looked at, so no session can start in it: %w", req.dir, err)
+	}
+	if err != nil || !info.IsDir() {
 		return registry.Record{}, fmt.Errorf("%s is not a directory, so no session can start in it", req.dir)
 	}
 	own := req.launch

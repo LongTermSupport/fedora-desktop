@@ -13,9 +13,10 @@ import (
 // the agents slice's MemoryMax within this machine's /proc/meminfo, and the slice. The reason is non-empty where the library
 // refuses: then the front hands over and the bash prints its own refusal.
 func (f Front) limits() (ccylimits.Limits, string) {
+	// A meminfo that cannot be read is one with no MemTotal: warned of, never refused (#524).
 	meminfo, err := os.ReadFile(filepath.Join(f.procRoot(), "meminfo"))
 	if err != nil {
-		return ccylimits.Limits{}, "could not read this machine's memory: " + err.Error()
+		meminfo = nil
 	}
 	lim, err := ccylimits.Settle(f.getenv, meminfo)
 	if err != nil {

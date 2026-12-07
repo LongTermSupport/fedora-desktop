@@ -51,8 +51,11 @@ trap cleanup EXIT
 
 BIN="$SCRATCH/bin"
 mkdir -p "$BIN"
+# The command reads the checkout from the record the play writes; the tagged build reads this one.
+printf '%s\n' "$REPO_ROOT" >"$SCRATCH/checkout"
+export CCY_TEST_CHECKOUT_FILE="$SCRATCH/checkout"
 echo "== the Go binary"
-build_out="$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false -ldflags "-X main.RootDir=$REPO_ROOT" -o "$BIN/ccy-teams" ./cmd/ccy-teams 2>&1)"
+build_out="$(cd "$REPO_ROOT/src-go" && go build -tags ccyteamstest -trimpath -buildvcs=false -o "$BIN/ccy-teams" ./cmd/ccy-teams 2>&1)"
 build_rc=$?
 check "ccy-teams builds" "0" "$build_rc"
 if [ "$build_rc" -ne 0 ]; then

@@ -6,6 +6,7 @@ import (
 	_ "embed" // the import script's body
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -64,6 +65,9 @@ func (f Front) readExport(name string) (export, string) {
 	}
 	path := f.tokenDir() + "/" + e.file
 	info, err := os.Lstat(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return e, "the token file cannot be looked at: " + e.file + ": " + err.Error()
+	}
 	if err != nil {
 		return e, "the token file cannot be read: " + e.file
 	}

@@ -174,5 +174,5 @@ func PromptWalked(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return dirIdentity(strings.TrimSuffix(r.commonDir, pinnedDirSuffix)), nil
+	return dirIdentity(strings.TrimSuffix(r.commonDir, pinnedDirSuffix))
 }

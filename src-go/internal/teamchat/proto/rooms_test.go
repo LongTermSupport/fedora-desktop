@@ -7,7 +7,7 @@ import (
 )
 
 func allRooms() RoomIDs {
-	return RoomIDs{Main: mainRoom, Reports: reportsRoom, Questions: questionsRoom}
+	return RoomIDs{Main: mainRoom, Reports: reportsRoom, Questions: questionsRoom, Meta: metaRoom}
 }
 
 func specFor(t *testing.T, specs []RoomSpec, purpose string) RoomSpec {
@@ -68,7 +68,7 @@ func TestDesiredRosterOnceAllRoomsExist(t *testing.T) {
 	main := specFor(t, specs, PurposeMain)
 	roster := stateOf(t, main, RosterType)
 	want := r
-	want.Rooms = SideRooms{Reports: reportsRoom, Questions: questionsRoom}
+	want.Rooms = SideRooms{Reports: reportsRoom, Questions: questionsRoom, Meta: metaRoom}
 	if !roster.Equal(want.Encode()) {
 		t.Fatalf("roster in main = %s", roster.Compact())
 	}

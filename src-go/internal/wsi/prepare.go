@@ -3,8 +3,10 @@ package wsi
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -69,9 +71,27 @@ func errSuffix(err error) string {
 	return "; " + err.Error()
 }
 
-func (r *run) has(name string) bool {
+// onPath says whether name is installed: false with no error only when the lookup found it
+// absent; a lookup that could not be made (a PATH entry that cannot be looked at) is an error,
+// never "not installed".
+func (r *run) onPath(name string) (bool, error) {
 	_, err := r.env.LookPath(name)
-	return err == nil
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, exec.ErrNotFound):
+		return false, nil
+	}
+	return false, fmt.Errorf("could not look for %s: %w", name, err)
+}
+
+// missing is the preflight's one question: is name absent? A failed look fails the step.
+func (r *run) missing(ctx context.Context, name string) (bool, error) {
+	found, err := r.onPath(name)
+	if err != nil {
+		return false, r.fail(ctx, err.Error())
+	}
+	return !found, nil
 }
 
 // dep is one tool the debug check looks for.
@@ -123,11 +143,16 @@ func (r *run) debugChecks(ctx context.Context) error {
 func (r *run) missingDeps(deps []dep) int {
 	missing := 0
 	for _, d := range deps {
-		if path, err := r.env.LookPath(d.cmd); err == nil {
+		path, err := r.env.LookPath(d.cmd)
+		if err == nil {
 			r.log.debug("  " + d.cmd + ": " + path)
 			continue
 		}
-		r.log.errorLine("  " + d.cmd + ": NOT FOUND")
+		if errors.Is(err, exec.ErrNotFound) {
+			r.log.errorLine("  " + d.cmd + ": NOT FOUND")
+		} else {
+			r.log.errorLine("  " + d.cmd + ": could not look: " + err.Error())
+		}
 		r.log.errorLine("    Purpose: " + d.purpose)
 		hint := "sudo dnf install " + d.pkg
 		if d.cmd == transcriber {
@@ -149,7 +174,11 @@ func (r *run) printConfig() {
 	}
 	path, err := r.env.LookPath(transcriber)
 	if err != nil {
-		path = "NOT FOUND"
+		if errors.Is(err, exec.ErrNotFound) {
+			path = "NOT FOUND"
+		} else {
+			path = "could not look: " + err.Error()
+		}
 	}
 	r.log.say("Configuration:\n" +
 		"  Temp directory:     " + r.env.TempDir + "\n" +
@@ -164,12 +193,22 @@ func (r *run) printConfig() {
 func (r *run) preflight(ctx context.Context) error {
 	r.log.debug("Running preflight sanity checks...")
 	for _, c := range [][2]string{{recorderBin, "pipewire"}, {soxBin, soxBin}, {soxiBin, soxBin}} {
-		if !r.has(c[0]) {
+		absent, err := r.missing(ctx, c[0])
+		if err != nil {
+			return err
+		}
+		if absent {
 			return r.failWithHint(ctx, "Required command not found: "+c[0], "Install with: sudo dnf install "+c[1])
 		}
 	}
-	if r.o.server == "" && !r.has(transcriber) {
-		return r.failWithHint(ctx, "Whisper not found: "+transcriber, "Install with: pip install --user faster-whisper")
+	if r.o.server == "" {
+		absent, err := r.missing(ctx, transcriber)
+		if err != nil {
+			return err
+		}
+		if absent {
+			return r.failWithHint(ctx, "Whisper not found: "+transcriber, "Install with: pip install --user faster-whisper")
+		}
 	}
 	if err := r.pasteTools(ctx); err != nil {
 		return err
@@ -199,10 +238,17 @@ func (r *run) failWithHint(ctx context.Context, msg, hint string) error {
 // pasteTools is the half of W12 that depends on how the text is delivered.
 func (r *run) pasteTools(ctx context.Context) error {
 	if r.o.autoPaste {
+		noYdotool, err := r.missing(ctx, ydotoolBin)
+		if err != nil {
+			return err
+		}
+		isSocket, lookErr := r.env.IsSocket(r.socket)
 		switch {
-		case !r.has(ydotoolBin):
+		case noYdotool:
 			return r.failWithHint(ctx, "ydotool not found (required for auto-paste)", "Install with: sudo dnf install ydotool")
-		case !r.env.IsSocket(r.socket):
+		case lookErr != nil:
+			return r.failWithHint(ctx, "ydotool socket cannot be looked at: "+r.socket+": "+lookErr.Error(), "ydotool service not running?")
+		case !isSocket:
 			err := r.failWithHint(ctx, "ydotool socket not found: "+r.socket, "ydotool service not running")
 			r.log.toFile("Fix: sudo systemctl restart ydotool")
 			return err
@@ -211,11 +257,23 @@ func (r *run) pasteTools(ctx context.Context) error {
 		}
 		return nil
 	}
-	switch {
-	case r.session == sessionWayland && !r.has(wlCopyBin):
-		return r.failWithHint(ctx, "wl-copy not found (required for Wayland clipboard)", "Install with: sudo dnf install wl-clipboard")
-	case r.session == sessionX11 && !r.has(xselBin):
-		return r.failWithHint(ctx, "xsel not found (required for X11 clipboard)", "Install with: sudo dnf install xsel")
+	switch r.session {
+	case sessionWayland:
+		absent, err := r.missing(ctx, wlCopyBin)
+		if err != nil {
+			return err
+		}
+		if absent {
+			return r.failWithHint(ctx, "wl-copy not found (required for Wayland clipboard)", "Install with: sudo dnf install wl-clipboard")
+		}
+	case sessionX11:
+		absent, err := r.missing(ctx, xselBin)
+		if err != nil {
+			return err
+		}
+		if absent {
+			return r.failWithHint(ctx, "xsel not found (required for X11 clipboard)", "Install with: sudo dnf install xsel")
+		}
 	}
 	return nil
 }

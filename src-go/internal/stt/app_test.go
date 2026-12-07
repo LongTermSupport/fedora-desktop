@@ -811,6 +811,24 @@ func TestUsage(t *testing.T) {
 	}
 }
 
+// A path that cannot be looked at (a link loop above it) is not "not there": it is said as a
+// failure to look, with the cause.
+func TestAPathThatCannotBeLookedAtIsNotSaidToBeAbsent(t *testing.T) {
+	w := newWorld(t)
+	loop := filepath.Join(w.root, "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, w.run(filepath.Join(loop, "x.ogg")), term.ExitFailure, w)
+	if !strings.Contains(w.stderr.String(), "cannot look at") || strings.Contains(w.stderr.String(), "is not there") ||
+		!strings.Contains(w.stderr.String(), "symbolic links") {
+		t.Fatalf("stderr %q", w.stderr.String())
+	}
+	if len(w.runner.Calls()) != 0 {
+		t.Fatal("ran commands")
+	}
+}
+
 // S17. A recording under --min-seconds (default 3) is short: not sent, no sidecar, counted;
 // --list shows it and --short prints only those paths.
 func TestAShortRecordingIsNotTranscribed(t *testing.T) {

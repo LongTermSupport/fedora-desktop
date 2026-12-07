@@ -121,6 +121,24 @@ func TestAMissingShellcheckIsExitTwoAndNamesThePlay(t *testing.T) {
 	w.noReport()
 }
 
+// S4: a program that is on PATH but cannot start is not "not installed", and the cause is kept.
+func TestAShellcheckOrBashThatCannotStartIsNotSaidToBeNotInstalled(t *testing.T) {
+	for name, set := range map[string]func(*fakeRun){
+		"shellcheck": func(f *fakeRun) { f.shellcheckBroken = true },
+		"bash":       func(f *fakeRun) { f.bashBroken = true },
+	} {
+		w := newWorld(t, nil)
+		set(w.run)
+		got := w.main()
+		expect(t, got, ExitCannotRun)
+		mustContain(t, name+" stderr", got.stderr, "ERROR: could not run "+name, "permission denied")
+		if strings.Contains(got.stderr, "not installed") {
+			t.Fatalf("%s: a program that cannot start was said to be not installed: %q", name, got.stderr)
+		}
+		w.noReport()
+	}
+}
+
 // S4
 func TestShellcheckThatDoesNotAnswerAsShellcheckDoesIsExitTwo(t *testing.T) {
 	w := newWorld(t, nil)

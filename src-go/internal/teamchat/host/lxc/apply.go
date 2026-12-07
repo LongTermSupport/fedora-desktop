@@ -362,8 +362,11 @@ func (r *run) record(team paths.TeamID) (lxcstate.Record, error) {
 func (r *run) team(ctx context.Context, in declare.Input, targets map[Target]bool) error {
 	id := in.ID()
 	origin, err := r.d.Origin(ctx, id)
-	if err != nil {
+	if errors.Is(err, health.ErrNotStamped) {
 		return &host.Error{Verb: verb, Step: stepValidate, Err: fmt.Errorf("team %s has no install stamp: %w", id, err)}
+	}
+	if err != nil {
+		return &host.Error{Verb: verb, Step: stepValidate, Err: fmt.Errorf("team %s's install stamp could not be read: %w", id, err)}
 	}
 	if err = r.bridgeURL(in); err != nil {
 		return err

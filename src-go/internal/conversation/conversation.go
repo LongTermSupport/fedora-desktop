@@ -31,13 +31,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/transcript"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/discover"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
 )
 
 // File is the name of a session's conversation record on both systems.
@@ -265,6 +266,9 @@ func readRecorded(rec registry.Record, where Where) (entry, error) {
 		return entry{}, err
 	}
 	if _, err := transcript.For(dir, r.id); err != nil {
+		if !errors.Is(err, transcript.ErrAbsent) {
+			return entry{}, fmt.Errorf("the recorded conversation %s (%s): %w", r.id, loc.Path, err)
+		}
 		return entry{}, fmt.Errorf("the recorded conversation %s (%s) has no transcript (%w): %w", r.id, loc.Path, errNoTranscript, err)
 	}
 	return r, nil
@@ -287,8 +291,12 @@ func CheckoutOf(rec registry.Record) (string, error) {
 		return rec.Dir, nil
 	}
 	for dir := filepath.Clean(rec.Dir); ; dir = filepath.Dir(dir) {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+		_, err := os.Lstat(filepath.Join(dir, ".git"))
+		if err == nil {
 			return dir, nil
+		}
+		if !fsx.Absent(err) {
+			return "", fmt.Errorf("%s cannot be looked at, where cc records its conversation: %w", dir, err)
 		}
 		if dir == filepath.Dir(dir) {
 			return "", fmt.Errorf("%s is not in a git checkout, where cc records its conversation", rec.Dir)

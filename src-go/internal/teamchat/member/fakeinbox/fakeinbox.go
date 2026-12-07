@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 )
 
 // Options configure the fake; a zero filter value takes U01's measure.

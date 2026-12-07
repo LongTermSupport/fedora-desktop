@@ -7,6 +7,10 @@
 // Every input but the host's own passwd is the guest's, so each is held to a closed grammar
 // (TB2) and every refusal wraps ErrRefused and names the file and the rule, never a guest
 // byte (TB2.4).
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package guestfacts
 
 import (

@@ -2,6 +2,9 @@ package sessions
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +22,8 @@ import (
 type TokenReader interface {
 	// LaunchFile is the token file a launch given --token token starts on, and false when there
 	// is none.
-	LaunchFile(token string) (string, bool)
+	// A token file or pool that could not be looked at is an error, never "none".
+	LaunchFile(token string) (string, bool, error)
 	// Usability is the usage left on the token in file, asked of the API unless the cache holds
 	// a fresh answer, as the launch asks it.
 	Usability(ctx context.Context, file string) ccylaunch.Usability
@@ -33,13 +37,16 @@ type launchTokens struct {
 // LaunchFile is the launcher's choice for a pool name given as --token (claude-yolo, "Token
 // name provided"): the first <pool>/<name>.*.token in byte order, a regular file. A value with
 // a slash is no pool name (restore refuses it as token-not-a-name) and names nothing here.
-func (l launchTokens) LaunchFile(token string) (string, bool) {
+func (l launchTokens) LaunchFile(token string) (string, bool, error) {
 	if strings.Contains(token, "/") {
-		return "", false
+		return "", false, nil
 	}
 	entries, err := os.ReadDir(l.front.TokenDir())
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	}
 	if err != nil {
-		return "", false
+		return "", false, fmt.Errorf("could not read the token pool %s: %w", l.front.TokenDir(), err)
 	}
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
@@ -48,15 +55,21 @@ func (l launchTokens) LaunchFile(token string) (string, bool) {
 		}
 	}
 	if len(names) == 0 {
-		return "", false
+		return "", false, nil
 	}
 	slices.Sort(names)
 	file := filepath.Join(l.front.TokenDir(), names[0])
 	info, err := os.Stat(file)
-	if err != nil || !info.Mode().IsRegular() {
-		return "", false
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
 	}
-	return file, true
+	if err != nil {
+		return "", false, fmt.Errorf("could not look at the token file %s: %w", file, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", false, nil
+	}
+	return file, true, nil
 }
 
 // Usability reads the usage as the launch does: fetched unless the cache holds a fresh answer.
@@ -82,7 +95,11 @@ func (a *App) tokenRefusal(ctx context.Context, rec registry.Record, file string
 		return restorePlan{}
 	}
 	kept := keptAt(file)
-	launch, found := a.Tokens.LaunchFile(token)
+	launch, found, err := a.Tokens.LaunchFile(token)
+	if err != nil {
+		return restorePlan{why: whyTokenCheckFailed, sentence: "its --token " + token + " could not be looked at (" +
+			err.Error() + "), and the launch stops when its token cannot be read" + kept}
+	}
 	if !found {
 		return restorePlan{why: whyTokenMissing, sentence: "its --token " + token +
 			" names no token file in the pool, so its launch would stop at once. Declare it with a token that exists" + kept}

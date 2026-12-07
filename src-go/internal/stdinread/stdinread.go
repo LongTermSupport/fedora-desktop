@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -33,7 +33,7 @@ const NoticeAfter = time.Second
 const PipedGiveUp = time.Minute
 
 // Clock is the one clock call the reader needs: a channel that receives once d has passed, and
-// its stop. internal/teamchat/clock's clocks are one, and System is its real one.
+// its stop. internal/clock's clocks are one, and System is its real one.
 type Clock interface {
 	Hold(d time.Duration) (<-chan time.Time, func() bool)
 }

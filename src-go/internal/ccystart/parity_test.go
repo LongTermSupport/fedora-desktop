@@ -15,30 +15,31 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 )
 
-// The parity oracle for the port of entrypoint.sh's end (Plan 00209 Task 4.2): every v1 launch
-// gets the command line the bash built, byte for byte, with the same refusals and messages.
+// The parity oracle for the port of entrypoint.sh's end (Plan 00209 Task 4.2): every launch on
+// no team (PINGBUS_MEMBERSHIP=off, which the host still passes) gets the command line the bash
+// built, byte for byte, with the same refusals and messages: the supervisor wrap and its plugins.
 // testdata/entrypoint-tail-v1.bash.txt is entrypoint.sh from its AGENT-BUS marker to the end, as
 // it was at the commit before the port. Each scenario runs that bash, its fixed paths pointed
 // into a scratch tree and its exec replaced by a recorder, and then Start over the same tree
-// and environment.
+// and environment. A v1 seated launch is no longer the bash's (the image has no v1 kit, Plan
+// 00282 Task 1.4): start_test.go holds its refusal.
 
 const tailFile = "testdata/entrypoint-tail-v1.bash.txt"
 
 // fixture is one scenario's scratch tree: the image's kits, the membership mounts, the
-// supervisor plugin directory and some projects' .claude/ccy.
+// supervisor plugin directory and some projects' .claude/ccy. pingbusLink is where the frozen
+// bash would link the v1 zipapp; no launch may link it.
 type fixture struct {
-	dir   string
-	paths Paths
+	dir         string
+	paths       Paths
+	pingbusLink string
 }
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	dir := t.TempDir()
-	f := fixture{dir: dir, paths: Paths{
-		AgentBus:          filepath.Join(dir, "image/agent-bus"),
-		PingbusLink:       filepath.Join(dir, "bin/pingbus"),
+	f := fixture{dir: dir, pingbusLink: filepath.Join(dir, "bin/pingbus"), paths: Paths{
 		Membership:        filepath.Join(dir, "run-ccy-membership"),
-		SessionHome:       filepath.Join(dir, "pingbus-home"),
 		DefaultSupervisor: filepath.Join(dir, "ws/claude-supervise.py"),
 		SupervisorPlugins: filepath.Join(dir, "plugins"),
 		Teamchat:          filepath.Join(dir, "image/teamchat"),
@@ -46,24 +47,20 @@ func newFixture(t *testing.T) fixture {
 		TeamchatDesired:   filepath.Join(dir, "run-teamchat-membership"),
 	}}
 	files := map[string]string{
-		"image/agent-bus/pingbus":                                   "#!/bin/sh\n",
-		"image/agent-bus/pingbus-status-line":                       "#!/bin/sh\n",
-		"image/agent-bus/plugin/pingbus/.claude-plugin/plugin.json": "{}\n",
-		"image/agent-bus/plugin/pingbus/hooks/hooks.json":           "{}\n",
-		"run-ccy-membership/membership.json":                        "{}\n",
-		"plugins/ccy_lifecycle.py":                                  "# plugin\nPLUGIN_API = 1\n",
-		"ws/claude-supervise.py":                                    "_PLUGIN_API_MAJOR = 1\n",
-		"ws/claude-supervise":                                       "#!/bin/sh\nexec python3 \"$0.py\" \"$@\"\n",
-		"old/claude-supervise.py":                                   "import argparse\n",
-		"old/claude-supervise":                                      "#!/bin/sh\n",
-		"api2/claude-supervise.py":                                  "_PLUGIN_API_MAJOR = 2\n",
-		"sh/claude-supervise":                                       "#!/bin/sh\nMIN_MAJOR=3\nrun_unsupervised() {\n    :\n}\n",
-		"sh/claude-supervise.py":                                    "_PLUGIN_API_MAJOR = 1\n",
-		"sh/other-script":                                           "#!/usr/bin/env bash\necho hi\n",
-		"py/claude-supervise":                                       "#!/usr/bin/env python3\nMIN_MAJOR = 3\n",
-		"py/claude-supervise.py":                                    "_PLUGIN_API_MAJOR = 1\n",
-		"image/teamchat/bin/teamchat":                               "#!/bin/sh\n",
-		"run-teamchat-membership/desired.json":                      "{}\n",
+		"run-ccy-membership/membership.json":   "{}\n",
+		"plugins/ccy_lifecycle.py":             "# plugin\nPLUGIN_API = 1\n",
+		"ws/claude-supervise.py":               "_PLUGIN_API_MAJOR = 1\n",
+		"ws/claude-supervise":                  "#!/bin/sh\nexec python3 \"$0.py\" \"$@\"\n",
+		"old/claude-supervise.py":              "import argparse\n",
+		"old/claude-supervise":                 "#!/bin/sh\n",
+		"api2/claude-supervise.py":             "_PLUGIN_API_MAJOR = 2\n",
+		"sh/claude-supervise":                  "#!/bin/sh\nMIN_MAJOR=3\nrun_unsupervised() {\n    :\n}\n",
+		"sh/claude-supervise.py":               "_PLUGIN_API_MAJOR = 1\n",
+		"sh/other-script":                      "#!/usr/bin/env bash\necho hi\n",
+		"py/claude-supervise":                  "#!/usr/bin/env python3\nMIN_MAJOR = 3\n",
+		"py/claude-supervise.py":               "_PLUGIN_API_MAJOR = 1\n",
+		"image/teamchat/bin/teamchat":          "#!/bin/sh\n",
+		"run-teamchat-membership/desired.json": "{}\n",
 	}
 	for name, body := range files {
 		writeFile(t, filepath.Join(dir, name), body)
@@ -125,16 +122,16 @@ func (f fixture) runBash(t *testing.T, env map[string]string, args []string) out
 	t.Helper()
 	argvFile := filepath.Join(f.dir, "argv.bin")
 	wrapperFile := filepath.Join(f.dir, "wrapper.txt")
-	removeAll(t, f.paths.PingbusLink, argvFile, wrapperFile)
+	removeAll(t, f.pingbusLink, argvFile, wrapperFile)
 	raw, err := os.ReadFile(tailFile)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tail := strings.NewReplacer(
-		"/opt/claude-yolo/optional/agent-bus", f.paths.AgentBus,
-		"/usr/local/bin/pingbus", f.paths.PingbusLink,
+		"/opt/claude-yolo/optional/agent-bus", filepath.Join(f.dir, "image/agent-bus"),
+		"/usr/local/bin/pingbus", f.pingbusLink,
 		"/run/ccy/membership", f.paths.Membership,
-		"/tmp/pingbus-home", f.paths.SessionHome,
+		"/tmp/pingbus-home", filepath.Join(f.dir, "pingbus-home"),
 		"/workspace/.claude/ccy/claude-supervise.py", f.paths.DefaultSupervisor,
 		"/opt/claude-yolo/supervisor-plugins", f.paths.SupervisorPlugins,
 		"/tmp/ccy-relaunch-plugin.why", filepath.Join(f.dir, "why"),
@@ -155,7 +152,7 @@ func (f fixture) runBash(t *testing.T, env map[string]string, args []string) out
 		}
 		code = exitErr.Code
 	}
-	o := outcome{code: code, stderr: stderr.String(), link: readLink(f.paths.PingbusLink), wrapper: "unset"}
+	o := outcome{code: code, stderr: stderr.String(), link: readLink(f.pingbusLink), wrapper: "unset"}
 	data, err := os.ReadFile(filepath.Clean(argvFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return o
@@ -179,7 +176,7 @@ func (f fixture) runBash(t *testing.T, env map[string]string, args []string) out
 // supervisor's syntax probe and a recorder for the exec.
 func (f fixture) runGo(t *testing.T, env map[string]string, args []string) outcome {
 	t.Helper()
-	removeAll(t, f.paths.PingbusLink, f.paths.TeamchatLink)
+	removeAll(t, f.pingbusLink, f.paths.TeamchatLink)
 	var stderr bytes.Buffer
 	fake := &execx.Fake{}
 	s := Session{
@@ -194,7 +191,7 @@ func (f fixture) runGo(t *testing.T, env map[string]string, args []string) outco
 		Execer: fake,
 	}
 	code := Start(context.Background(), s)
-	o := outcome{code: int(code), stderr: stderr.String(), link: readLink(f.paths.PingbusLink), wrapper: "unset", execs: fake.Execs()}
+	o := outcome{code: int(code), stderr: stderr.String(), link: readLink(f.pingbusLink), wrapper: "unset", execs: fake.Execs()}
 	switch {
 	case len(o.execs) > 1:
 		t.Fatalf("Start ran %d execs", len(o.execs))
@@ -256,7 +253,8 @@ const (
 	supArmed   = "python3 {d}/ws/claude-supervise.py --arm --"
 )
 
-func v1Scenarios() []scenario {
+// offScenarios are the launches on no team, and the refusals of a launch the host never makes.
+func offScenarios() []scenario {
 	claude := []string{"claude", "--dangerously-skip-permissions", "hi"}
 	one := []string{"claude"}
 	return []scenario{
@@ -274,30 +272,15 @@ func v1Scenarios() []scenario {
 		{name: "off, a command other than claude", env: with(envNoSup, "1"), args: []string{"bash", "-l"}},
 		{name: "off, no arguments", env: with(envNoSup, "1"), args: nil},
 		{name: "off, a blank wrapper", env: with(envWrapper, "   "), args: one},
-		{name: "seated, a wrapper", env: seated(envWrapper, sup), args: claude},
-		{name: "seated, an armed wrapper", env: seated(envWrapper, supArmed), args: one},
-		{name: "seated, the daemon's launcher", env: seated(envWrapper, "{d}/ws/claude-supervise --arm --"), args: one},
-		{name: "seated, --no-supervise", env: seated(envNoSup, "1"), args: []string{"claude", "--x"}},
-		{name: "seated, a wrapper that is not the supervisor", env: seated(envWrapper, "env FOO=1 --"), args: one},
-		{name: "seated, a supervisor on another API", env: seated(envWrapper, "python3 {d}/api2/claude-supervise.py --"), args: one},
-		{name: "seated, no plugin in the image", env: seated(envWrapper, sup), args: one, setup: remove("plugins/ccy_lifecycle.py")},
-		{name: "seated, a command other than claude", env: seated(envNoSup, "1"), args: []string{"bash", "-l"}},
-		{name: "seated, no hooks.json", env: seated(envNoSup, "1"), args: one, setup: remove("image/agent-bus/plugin/pingbus/hooks/hooks.json")},
-		{name: "seated, no plugin.json", env: seated(envNoSup, "1"), args: one, setup: remove("image/agent-bus/plugin/pingbus/.claude-plugin/plugin.json")},
-		{name: "seated, no status line", env: seated(envNoSup, "1"), args: one, setup: remove("image/agent-bus/pingbus-status-line")},
-		{name: "seated, no zipapp", env: seated(envNoSup, "1"), args: one, setup: remove("image/agent-bus/pingbus")},
-		{name: "seated, no membership file", env: seated(envNoSup, "1"), args: one, setup: remove("run-ccy-membership/membership.json")},
 		{name: "membership unset", env: map[string]string{envNoSup: "1"}, args: one},
 		{name: "membership elsewhere", env: with("PINGBUS_MEMBERSHIP", "/elsewhere"), args: one},
 		{name: "membership empty", env: with("PINGBUS_MEMBERSHIP", ""), args: one},
-		{name: "leftover PINGBUS_SEATS beside the mount", env: seated("PINGBUS_SEATS", "dev1@team-a"), args: one},
 		{name: "leftover PINGBUS_SEATS beside off", env: with("PINGBUS_SEATS", "dev1@team-a"), args: one},
 		{name: "leftover PINGBUS_TEAMS", env: with("PINGBUS_TEAMS", "team-a"), args: one},
-		{name: "leftover PINGBUS_HOME, empty", env: seated("PINGBUS_HOME", ""), args: one},
+		{name: "leftover PINGBUS_HOME, empty", env: with("PINGBUS_HOME", ""), args: one},
 		{name: "lifecycle, max age", env: with(envWrapper, sup, envAge, "7200"), args: one},
 		{name: "lifecycle, deadline", env: with(envWrapper, sup, "CCY_LIFECYCLE_DEADLINE_EPOCH", "1790007200"), args: one},
 		{name: "lifecycle, armed", env: with(envWrapper, supArmed, envAge, "7200"), args: one},
-		{name: "lifecycle, seated", env: seated(envWrapper, sup, envAge, "7200"), args: one},
 		{name: "daemon launcher, no option", env: with(envWrapper, "{d}/ws/claude-supervise --arm --"), args: one},
 		{name: "daemon launcher, max age", env: with(envWrapper, "{d}/ws/claude-supervise --arm --", envAge, "7200"), args: one},
 		{name: "launcher with no sibling", env: with(envWrapper, "{d}/nowhere/claude-supervise --arm --", envAge, "7200"), args: one},
@@ -326,11 +309,11 @@ func v1Scenarios() []scenario {
 	}
 }
 
-func TestV1CommandIsTheBashCommand(t *testing.T) {
+func TestOffCommandIsTheBashCommand(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Fatal("python3 is needed: the supervisor probe runs it")
 	}
-	for _, sc := range v1Scenarios() {
+	for _, sc := range offScenarios() {
 		t.Run(sc.name, func(t *testing.T) {
 			f := newFixture(t)
 			if sc.setup != nil {

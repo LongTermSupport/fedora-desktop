@@ -134,7 +134,7 @@ func isPublic(text string, public map[string]bool) bool {
 
 func (d *deriver) add(source, text string) {
 	key := strings.ToLower(text)
-	if d.seen[key] || !Specific(text) || isPublic(text, d.public) {
+	if d.seen[key] || !Specific(text) || isPublic(text, d.public) || holdsControl(text) {
 		return
 	}
 	d.seen[key] = true
@@ -187,6 +187,16 @@ func allDigits(s string) bool {
 	return s != ""
 }
 
+// holdsControl is whether text holds a control character (a tab, a newline, a carriage return):
+// no name has one, and a term with one would make Format write a line Parse refuses (#554).
+func holdsControl(text string) bool {
+	return strings.ContainsFunc(text, unicode.IsControl)
+}
+
+// listSources are the sources a list line may carry: the learned ones (a pinned name is never
+// written to the list).
+var listSources = map[string]bool{SourceTeam: true, SourceMember: true, SourceHostname: true}
+
 // Format is the list file's text: one SOURCE TAB TERM line per term.
 func Format(terms []Term) string {
 	var b strings.Builder
@@ -203,20 +213,47 @@ func (e *ParseError) Error() string {
 	return "the private-term list is damaged at line " + strconv.Itoa(e.Line)
 }
 
-// Parse reads the list file. A line without a tab is an error: a list read half is not a list.
+// parseLine is one list line as a term: a known source, a tab, and a term with no control
+// character. A line torn by two writers (a tail starting mid-line) fails one of the three.
+func parseLine(line string) (Term, bool) {
+	source, term, ok := strings.Cut(line, "\t")
+	if !ok || term == "" || !listSources[source] || holdsControl(term) {
+		return Term{}, false
+	}
+	return Term{Source: source, Text: term}, true
+}
+
+// Parse reads the list file. A damaged line is an error: a list read half is not a list.
 func Parse(text string) ([]Term, error) {
 	var out []Term
 	for n, line := range strings.Split(text, "\n") {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		source, term, ok := strings.Cut(line, "\t")
-		if !ok || term == "" {
+		t, ok := parseLine(line)
+		if !ok {
 			return nil, &ParseError{Line: n + 1}
 		}
-		out = append(out, Term{Source: source, Text: term})
+		out = append(out, t)
 	}
 	return out, nil
+}
+
+// Salvage reads a damaged list for refresh: the lines that parse, and how many did not.
+func Salvage(text string) ([]Term, int) {
+	var out []Term
+	dropped := 0
+	for line := range strings.SplitSeq(text, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if t, ok := parseLine(line); ok {
+			out = append(out, t)
+		} else {
+			dropped++
+		}
+	}
+	return out, dropped
 }
 
 // Union merges lists, the first spelling of a term (case-folded) winning.

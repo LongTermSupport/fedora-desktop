@@ -1022,4 +1022,201 @@ fixture_compact_window() {
     # -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}" in a comment
     # ok: ccy-compact-window-fixed
     printf '%s\n' "$CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+# --- loop-stdin-swallowed-by-ssh (Plan 00268) ---
+# The wrapper form matches from the function's definition, and semgrep's matches do not
+# overlap, so each wrapper below is defined just before the one loop that proves it.
+guest() {
+    "${VMTEST}" member-ssh "${MEMBER}" "$@"
+}
+
+# The defect (Plan 00268's fetch): the wrapper swallows every name after the first.
+fixture_loop_stdin_wrapper() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        [[ -n "${name}" ]] || continue
+        guest "cat repro/evidence/${name}" > "out/${name}"
+    done <<< "${names}"
+}
+
+# The wrapper behind an environment word.
+guest_env() {
+    ssh -o BatchMode=yes h "$@"
+}
+fixture_loop_stdin_wrapper_env() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        TIMEOUT=5 guest_env "cat ${name}"
+    done <<< "${names}"
+}
+
+# The wrapper after `&&`.
+guest_cond() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_cond() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        [[ -n "${name}" ]] && guest_cond "test -e ${name}"
+    done <<< "${names}"
+}
+
+# The wrapper's name in a message is not a call; the fixed call after it is cleared.
+guest_msg() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_msg() {
+    local name names
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        printf 'guest_msg named %q\n' "${name}" >&2
+        guest_msg "cat ${name}" < /dev/null
+    done <<< "${names}"
+}
+
+# Fixed: the names read on their own descriptor.
+guest_fd() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_fd() {
+    local name list
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r -u 3 name; do
+        guest_fd "cat ${name}"
+    done 3< "${list}"
+}
+
+# The wrapper as an `if` condition.
+guest_if() {
+    ssh h "$@"
+}
+fixture_loop_stdin_wrapper_if() {
+    local name names
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        if guest_if "test -e ${name}"; then
+            printf '%s\n' "${name}"
+        fi
+    done <<< "${names}"
+}
+
+# A wrapper that is never called in a loop.
+guest_unused() {
+    ssh h "$@"
+}
+
+# Known false negative: a wrapper of a wrapper.
+guest_inner() {
+    ssh h "$@"
+}
+guest_outer() {
+    guest_inner "$@"
+}
+fixture_loop_stdin_wrapper_of_wrapper() {
+    local name names
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        guest_outer "cat ${name}"
+    done <<< "${names}"
+}
+
+# Known false negatives: a wrapper from a sourced file (none is defined here), ssh through a
+# variable, and lxc-attach, which reads stdin the same way.
+fixture_loop_stdin_unseen() {
+    local name names
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        sourced_guest "cat ${name}"
+    done <<< "${names}"
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        "${SSH}" h "cat ${name}"
+    done <<< "${names}"
+    # todoruleid: loop-stdin-swallowed-by-ssh
+    printf '%s\n' a b | while IFS= read -r name; do
+        sudo -n lxc-attach -n "${name}" -- true
+    done
+}
+
+fixture_loop_stdin_swallowed() {
+    local name names list hosts host m h k keys line x url dest
+    # ssh named directly, fed by a pipe.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    printf '%s\n' a b | while read -r host; do
+        ssh "${host}" uptime
+    done
+    # vmtest member-ssh named directly.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while IFS= read -r m; do
+        "${VMTEST}" member-ssh "${m}" true
+    done <<< "${list}"
+    # One line.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r h; do ssh "$h" true; done <<< "${hosts}"
+    # Fixed: stdin from /dev/null.
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name; do
+        ssh h "cat repro/evidence/${name}" < /dev/null > "out/${name}"
+    done <<< "${names}"
+    # Fixed: ssh -n, alone, after an option with its value, or in a cluster.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -n "${host}" uptime
+    done <<< "${hosts}"
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -o BatchMode=yes -n "${host}" uptime
+    done <<< "${hosts}"
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -nT "${host}" uptime
+    done <<< "${hosts}"
+    # Not fixed: the -n is the remote sudo's, or grep's, never ssh's.
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh "${host}" sudo -n systemctl restart x
+    done <<< "${hosts}"
+    # ruleid: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        ssh -o BatchMode=yes "${host}" cat log | grep -n x
+    done <<< "${hosts}"
+    # Known false positive: ssh named in a message.
+    # todook: loop-stdin-swallowed-by-ssh
+    while read -r host; do
+        printf 'cannot ssh to %s\n' "${host}" >&2
+    done <<< "${hosts}"
+    # Fixed: read from fd 3.
+    # ok: loop-stdin-swallowed-by-ssh
+    while IFS= read -r name <&3; do
+        ssh h "cat ${name}"
+    done 3< "${list}"
+    # Not ssh: ssh-keygen, and a path that names ssh.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r k; do
+        ssh-keygen -lf "$k"
+        cat "$HOME/.ssh/$k"
+    done <<< "${keys}"
+    # ssh in the producer is outside the body.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r line; do
+        printf '%s\n' "$line"
+    done <<< "$(ssh h ls)"
+    # ssh after the loop is not in its body.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r line; do
+        printf '%s\n' "$line"
+    done <<< "${x}"
+    ssh h true
+    # ssh only in a command string assigned to a variable: git runs it on its own pipes.
+    # ok: loop-stdin-swallowed-by-ssh
+    while read -r url dest; do
+        GIT_SSH_COMMAND="ssh -i key" run_clone "$url" "$dest"
+    done <<< "${x}"
+    # A for loop does not read stdin.
+    # ok: loop-stdin-swallowed-by-ssh
+    for h in a b; do
+        ssh "$h" true
+    done
 }
