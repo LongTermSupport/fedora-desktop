@@ -72,18 +72,30 @@ func (a *App) launchRefusal(rec registry.Record, file string) restorePlan {
 // prefixCC is a cc session's launcher prefix.
 const prefixCC = "cc"
 
-// restorePassphraseProblem is why the passphrase file the restore would be given cannot be
-// used, or "": the variable when it is set (as under the restore unit), else the file the
-// unit's ssh-unlock drop-in names, %h being HOME. With neither there is no file to check.
+// restorePassphraseProblem is why the passphrase file the restore would be given
+// (restorePassphrase) cannot be used, or "".
 func (a *App) restorePassphraseProblem() string {
+	_, problem := a.restorePassphrase()
+	return problem
+}
+
+// restorePassphrase is the SSH key passphrase file a restore gives its ccy sessions, and why it
+// cannot be used: the variable when it is set (as under the restore unit), else the file the
+// unit's ssh-unlock drop-in names, %h being HOME, so a restore run by hand unlocks as the boot's
+// does (lts-agentic-ccy#116). With neither there is no file. The restore and restore --check
+// both read it here, so they cannot judge different files.
+func (a *App) restorePassphrase() (string, string) {
 	file := a.cfg.PassphraseFile
 	if file == "" {
 		var problem string
 		if file, problem = a.dropInPassphraseFile(); problem != "" || file == "" {
-			return problem
+			return "", problem
 		}
 	}
-	return a.passphraseProblem(file)
+	if problem := a.passphraseProblem(file); problem != "" {
+		return "", problem
+	}
+	return file, ""
 }
 
 // dropInPassphraseFile is the passphrase file the restore unit's drop-in names, "" when there
