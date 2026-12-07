@@ -13,6 +13,7 @@ func TestRunDispatchesThroughTheApp(t *testing.T) {
 	app := ccclaude.NewApp()
 	app.Execer = fake
 	app.Getenv = func(string) string { return "" }
+	app.Interactive = func() bool { return false }
 	if code := run(app, []string{"--resume", "x"}); code != term.ExitOK {
 		t.Fatalf("exit %d", code)
 	}

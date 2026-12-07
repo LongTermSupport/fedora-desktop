@@ -420,7 +420,8 @@
         - launchers
 
     # The claude cc starts on both its paths (src-go/cmd/cc-claude): it gives the session
-    # ccy's auto-compact window, then becomes claude. Installed before cc, for the same reason.
+    # ccy's auto-compact window, then becomes claude, under the checkout's armed supervisor when
+    # interactive, as ccy does. Installed before cc, for the same reason.
     - name: Build and Install the cc-claude Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
       vars:

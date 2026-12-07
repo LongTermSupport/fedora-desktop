@@ -18,8 +18,9 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 )
 
-// Plan 00265 R87: a host `cc --teams` session has no ccy supervisor to show the operator's
-// signal, but it is a team seat, and its teamchat keeper watches its control directory in the
+// Plan 00265 R87: a host `cc --teams` session may have no ccy supervisor to show the operator's
+// signal (cc runs one only where the checkout ships it and it is not opted out), but it is a
+// team seat, and its teamchat keeper watches its control directory in the
 // owner's seat store. notify writes the signal there (operator-signal.json, beside desired.json)
 // and the seat's link delivers it into the session as teamchat's own delivery.
 
@@ -86,9 +87,9 @@ func readBounded(path string, limit int64) ([]byte, error) {
 }
 
 // ccSessions sorts the live cc sessions: one that is a team seat is an entry to tell by
-// teamchat and a line naming it so; every other is named not shown, since cc runs claude on
-// the host with no ccy supervisor and only the supervisor reads the daemon's signal and shows
-// the warning.
+// teamchat and a line naming it so; every other is named not shown, since only the supervisor
+// reads the daemon's signal and shows the warning, and from here a cc session cannot be told
+// to have one (cc-claude runs it where the checkout ships it, unless CCY_NO_SUPERVISOR=1).
 func (a *App) ccSessions(sessions []tmuxccy.Session) (entries []projectInfo, seats, unshown []string) {
 	for _, s := range sessions {
 		if !isCCSession(s) {

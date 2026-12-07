@@ -50,6 +50,13 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
+# lts-agentic-ccy issue 120 (no plan, no sudo prompt beyond Ansible's own): rebuilds and
+# installs cc-claude, so a new interactive cc session runs under its checkout's supervisor,
+# armed, and compacts on the hooks daemon's signal as a ccy session does (it prints
+# "Supervisor: on, armed" at start; CCY_NO_SUPERVISOR=1 cc opts out). Sessions already
+# running keep running unsupervised until they are restarted.
+playbooks/imports/play-claude-yolo.yml --tags launchers
+
 # Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
 # LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
 # first if lts lacks the latest upstream main (the Lightning seat merges it there) or if

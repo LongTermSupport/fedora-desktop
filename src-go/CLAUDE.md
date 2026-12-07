@@ -167,8 +167,11 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   (Plan 00167, P1-P7 in its package doc): the top of the git work tree, or outside one the
   fedora-desktop checkout baked in with `-X main.RootDir`, offered `[Y/n]` at a terminal.
 - `internal/ccclaude/` — `cc-claude`, the claude host `cc` starts on both its launch paths
-  (C1-C7 in its package doc): ccy's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
-  `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` defaults, then an exec of claude; a test pins each default to the one the ccy launcher passes its container.
+  (C1-C12 in its package doc): ccy's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
+  `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` defaults, then an exec of claude, under the checkout's
+  armed supervisor when it is interactive (`CCY_NO_SUPERVISOR=1` opts out); a test pins each
+  default to the one the ccy launcher passes its container, and one runs the real supervisor
+  around a stand-in claude and sees `/compact` typed on the daemon's signal.
 - `internal/fetchage/` — `git-fetch-age`, the shell prompt's stale-fetch mark (Plan 00183,
   A1-A15 in its package doc): the age of the newest `FETCH_HEAD` of the checkout's repository
   with a record in it (an empty one is a fetch that failed or is running), read from files

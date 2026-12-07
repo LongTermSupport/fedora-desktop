@@ -19,9 +19,12 @@ type world struct {
 	fake   *execx.Fake
 	stderr bytes.Buffer
 	env    map[string]string
+	tty    bool   // stdin and stdout are terminals
+	dir    string // the working directory
+	wdErr  error  // the working directory cannot be read
 }
 
-// newWorld is a run with an empty environment.
+// newWorld is a run with an empty environment and no terminal.
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	return &world{fake: &execx.Fake{}, env: map[string]string{}}
@@ -29,9 +32,11 @@ func newWorld(t *testing.T) *world {
 
 func (w *world) run(args ...string) term.ExitCode {
 	app := App{
-		Execer: w.fake,
-		Stderr: &w.stderr,
-		Getenv: func(k string) string { return w.env[k] },
+		Execer:      w.fake,
+		Stderr:      &w.stderr,
+		Getenv:      func(k string) string { return w.env[k] },
+		Interactive: func() bool { return w.tty },
+		Getwd:       func() (string, error) { return w.dir, w.wdErr },
 	}
 	return app.Run(args)
 }
