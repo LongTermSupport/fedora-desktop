@@ -2,6 +2,7 @@ package importrewrite
 
 import (
 	"bytes"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -66,6 +67,9 @@ func copyTree(t *testing.T, from string) string {
 		}
 		if d.IsDir() {
 			return os.MkdirAll(filepath.Join(to, rel), 0o750)
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("fixture %s is not a regular file", rel)
 		}
 		body, err := fs.ReadFile(src, rel)
 		if err != nil {

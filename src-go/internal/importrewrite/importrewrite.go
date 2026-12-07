@@ -156,8 +156,14 @@ func (a App) Run(args []string) term.ExitCode {
 	if o.help {
 		return a.print(a.Stdout, usageText, term.ExitOK)
 	}
-	if info, err := os.Stat(filepath.Join(o.root, "go.mod")); err != nil || !info.Mode().IsRegular() {
+	info, err := os.Stat(filepath.Join(o.root, "go.mod"))
+	switch {
+	case err != nil && fsx.Absent(err):
 		return a.usage(fmt.Errorf("%s is not a module root (no go.mod file there)", o.root))
+	case err != nil:
+		return a.fail(fmt.Errorf("cannot look at %s/go.mod: %w", o.root, err))
+	case !info.Mode().IsRegular():
+		return a.usage(fmt.Errorf("%s is not a module root (its go.mod is not a regular file)", o.root))
 	}
 	files, err := goFiles(o.root)
 	if err != nil {
