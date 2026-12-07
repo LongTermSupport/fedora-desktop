@@ -4411,8 +4411,8 @@ Fedora release pulls from its line, whatever its architecture.
 
 **F44 is the aarch64 line as well as the x86_64 one; there is no separate architecture line.**
 The primary use case is a home server on aarch64. `.github/workflows/arm64-install.yml` runs the
-unattended install on an aarch64 runner on every push to F44 (and every pull request into it),
-held by `TestTheArm64LaneRunsOnEveryPushToTheDefaultBranch` (`src-go/qa/toolchain`). A separate
+unattended install on an aarch64 runner on pushes to F44 (a run in progress is never cancelled;
+of several pushes waiting, the newest is run) and on every pull request into it, held by `TestTheArm64LaneRunsOnEveryPushToTheDefaultBranch` (`src-go/qa/toolchain`). A separate
 `F44-arm` line was retired after it sat a month behind F44: the arm work had been re-ported onto
 F44 (PR #189), and nothing ever moved the old line again.
 

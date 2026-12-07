@@ -42,9 +42,10 @@ on:
 permissions:
   contents: read
 
-# A newer push cancels the older run of a pull request, never a run on the default branch: F44
-# can move more often than this lane takes, and cancelling there would leave every F44 commit
-# untested on aarch64.
+# A newer push cancels the older run of a pull request, never a running run on the default
+# branch: F44 can move more often than this lane takes, and cancelling there could leave F44
+# untested on aarch64 for good. GitHub still keeps only the newest waiting run per group, so
+# in a burst of F44 pushes the lane tests the latest one, which contains the others.
 concurrency:
   group: arm64-install-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}

@@ -23,6 +23,25 @@ against F44 left exactly what was on F44-arm alone:
 
 Nothing aarch64-specific was on F44-arm alone.
 
+**Correction (qa-reviewer).** The diff above only finds what F44-arm added in files that did
+not conflict. Taking F44's side of a conflicted file also dropped F44-arm's additions inside
+it. Plan 00243 PLAN.md (Task 2.3) lists the pins that "stay on F44-arm": yq 4.54.1, hifi-rs
+0.3.8, and pinned shellcheck and golangci-lint digests. Only hifi-rs is ported here. **Still
+on F44-arm alone, NOT ported:**
+
+- yq 4.54.1 with a sha256 per architecture in `files/var/local/claude-yolo/Dockerfile`
+  (F44-arm lines 150-163, commit 17f1d578d). F44 downloads `releases/latest` with no checksum.
+  Porting it needs a CCY version bump.
+- the shellcheck and golangci-lint checksum pins in the ccy image Dockerfiles (dc813761a,
+  22192555e); whether F44 has an equivalent was not checked.
+- the other conflicted files (`.claude/ccy/Dockerfile`, `claude-yolo`, `.qa-versions`, the
+  plays, the update-versions skill) were not checked one by one for F44-arm-only additions.
+
+These are a follow-up: compare each of the 84 conflicted paths' F44-arm side
+(`git diff 589acbba6^1 589acbba6`-style, per file against the merge base) with F44.
+F44-arm must not be deleted until that audit is done, or its commits must first be kept under
+`refs/archive/F44-arm`.
+
 ## Why F44-arm was left behind
 
 It was superseded and never retired, and nothing could notice:
@@ -67,12 +86,24 @@ unattended install, and the toolchain test fails QA if that trigger is ever drop
 narrower than QA, or made cancellable on F44. A red arm run on F44 is fixed forward like a red
 QA run.
 
+## Review verdict and what is left
+
+The qa-reviewer's verdict on the first commit was BLOCK, for two reasons. The first is the
+pins still on F44-arm, above. The second is the ordering, below. Fixed since: the claim that
+"every F44 push" runs the lane is reworded. GitHub keeps only the newest waiting run per
+concurrency group, so a burst of pushes is tested at its newest commit. Not fixed: Plans 00243
+and 00270 and the README row for 00243 still describe F44-arm as a live line; a nit in
+`arm64trigger_test.go` (the red case counts findings, it does not name them).
+
 ## Order for the coordinator
 
 Delete `F44-arm` (and drop its GitHub branch protection) when this lands on F44, not long
 after: once the daemon config without the `-arm` exemption is live, an F44-arm still on origin
 counts as a dormant work branch, and the branch guards (`R-BRANCH-DORMANT`) can then refuse new
-branches for every agent. `arm/sync-f44` holds nothing; it is yours to delete.
+branches for every agent. The reviewer ran `qa-branch-hygiene.bash` on this tree:
+`DORMANT-FAIL: F44-arm: no commit for 35 days`. `branch-delete-list` refuses an F-plus-digit
+name and agents cannot delete an unmerged remote branch, so only the owner can delete it:
+archive it first (`refs/archive/F44-arm`), and finish the pin audit above. `arm/sync-f44` holds nothing; it is yours to delete.
 
 ## Tooling faults met
 
