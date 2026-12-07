@@ -75,3 +75,10 @@
 # on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
+
+# Issue #565 (no sudo prompt beyond the play's own become): deploys the new
+# stt-watch-failed.service, which keeps ONE speech-to-text failure notice current (each failure
+# replaces the last instead of stacking a new critical notice every hour) and says when the
+# failure was the GPU (CUDA counting no device). The play reloads the user manager; nothing else
+# in it changed. Report the play's recap line. Run on every host with speech-to-text.
+playbooks/imports/optional/common/play-speech-to-text.yml

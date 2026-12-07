@@ -430,6 +430,7 @@ var gateCheck = map[string]string{
 	"qa-secret-screen.bash":      "secret-screen",
 	"qa-temp-exclusive.bash":     "temp-exclusive",
 	"qa-prompt-git.bash":         "prompt-git",
+	"qa-notice-stack.bash":       "notice-stack",
 }
 
 // suiteRun is one command of a picked suite and the row that gives it, which judges its output.
