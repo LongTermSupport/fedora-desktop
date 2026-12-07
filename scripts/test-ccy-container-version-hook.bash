@@ -42,9 +42,19 @@ stand_ins() {
         printf '#!/bin/sh\nexit 0\n' >"$1/$gate.bash" && chmod 755 "$1/$gate.bash"
     done
 }
+# base_tool <repo> — the REAL scripts/qa-ccy-version-base.bash (built from this checkout's src-go/qa)
+# where the hook looks for it, over the repository's own scripts/branch-policy.toml and origin/F44:
+# every commit's version gate asks it for its base (issue 570).
+base_tool() {
+    mkdir -p "$1/scripts"
+    printf '#!/bin/sh\nexec "%s/qa-ccy-version-base.bash" "$@"\n' "$SCRIPT_DIR" >"$1/${2:-.}/qa-ccy-version-base.bash"
+    chmod 755 "$1/${2:-.}/qa-ccy-version-base.bash"
+    printf 'cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = ["F44"]\n' >"$1/scripts/branch-policy.toml"
+}
 mkdir -p "$ccy/supervisor-plugins" "$repo/hooks"
 cp -R "$HOOK_DIR/." "$repo/hooks/"
 stand_ins "$repo"
+base_tool "$repo"
 git -C "$repo" init -q
 git -C "$repo" config user.name test
 git -C "$repo" config user.email test@example.com
@@ -590,6 +600,7 @@ repo="$work/real"
 mkdir -p "$repo/hooks"
 cp -R "$HOOK_DIR/." "$repo/hooks/"
 stand_ins "$repo"
+base_tool "$repo"
 for path in files/var/local/claude-yolo/Dockerfile files/var/local/claude-yolo/claude-yolo \
     $(cat "$work/image-files" "$work/host-files"); do
     mkdir -p "$(dirname "$repo/$path")"
@@ -718,6 +729,7 @@ cat "$root/src-go/vendor/example.org/mod/SECURITY.md" >>"$GATE_LOG"
 exit "$(cat "$GATE_RC")"
 GATE
 chmod 755 "$scan/scripts/qa-go-deps.bash"
+base_tool "$scan" scripts
 export GATE_LOG="$work/gate.log" GATE_RC="$work/gate.rc"
 git -C "$scan" init -q
 git -C "$scan" config user.name test
@@ -767,9 +779,7 @@ merge_repo() {
     mkdir -p "$m/files/var/local/claude-yolo/lib" "$m/scripts" "$m/hooks"
     cp -R "$HOOK_DIR/." "$m/hooks/"
     stand_ins "$m"
-    printf '#!/bin/sh\nexec "%s/qa-ccy-version-base.bash" "$@"\n' "$SCRIPT_DIR" >"$m/qa-ccy-version-base.bash"
-    chmod 755 "$m/qa-ccy-version-base.bash"
-    printf 'cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = ["F44"]\n' >"$m/scripts/branch-policy.toml"
+    base_tool "$m"
     git -C "$m" init -q -b F44
     git -C "$m" config user.name test
     git -C "$m" config user.email test@example.com

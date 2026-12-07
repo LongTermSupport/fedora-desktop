@@ -59,7 +59,8 @@ if git cat-file -e ":$dockerfile" 2>/dev/null; then
     done
     if [ -n "$listed" ]; then
         mapfile -t specs <<<"$listed"
-        # Against the pre-commit hook's merge base (issue #298) when it set one, else HEAD.
+        # Against the base the pre-commit hook named (issues #298, #570): the protected line's tip
+        # the commit contains, so the whole branch's image changes are judged, not this commit's alone.
         built+=$(git diff --cached --name-only --diff-filter=ACDMRT ${CCY_BASE:+"$CCY_BASE"} -- "${specs[@]}")$'\n'
     fi
 fi
