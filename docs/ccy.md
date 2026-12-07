@@ -309,8 +309,7 @@ the moment the launcher returns — a session that ended, however it ended — a
 behind when the session is killed: a reboot, a power cut, Ctrl-X in `ccy-sessions` (which
 removes it itself). So a record still present at boot means "this was running when the machine
 went down", with no shutdown hook and no timing to get wrong, or that it was closed to be
-resumed: a close (`ccy --stop`, `ccy-sessions` Close, `ccy-teams restart`, `ccy-teams
-shutdown`) writes back the record its end removed, so the closed session is restored too unless
+resumed: a close (`ccy --stop`, `ccy-sessions` Close, `ccy-teams restart`, `ccy-teams shutdown`) writes back the record its end removed, so the closed session is restored too unless
 it is kept out of the restore. `--retire` on `ccy --stop` or `ccy-teams shutdown` removes it, as
 End does.
 
@@ -525,8 +524,11 @@ key is added: the container's is deleted before Claude starts.
 
 - Only a restore does this. A launch you start yourself prompts as always. A desktop has
   no drop-in, so a restored session there waits for you at the prompt.
-- A missing, empty or other-readable passphrase file starts no session at all, and the
-  unit fails. A passphrase that does not open the key fails that session's launch. A
+- A `ccy-sessions restore` you run by hand unlocks the same way (since CCY 3.124.679): with
+  no `CCY_RESTORE_SSH_PASSPHRASE_FILE` in its environment it takes the file the drop-in
+  names, as `restore --check` does, so the check and the restore judge the same file.
+- A missing, empty or other-readable passphrase file, or a drop-in that cannot be read,
+  starts no session at all (never one left at the prompt), and the unit fails. A passphrase that does not open the key fails that session's launch. A
   missing `github_ssh_passphrase` fails the play.
 - The cost: anyone who can read your home directory can use the key, as with the vault
   password file. Turn it off with `ccy_restore_sessions: false`, which removes the file.

@@ -430,7 +430,8 @@ type restoreRun struct {
 // rest still ask, in the pane, and `verify-restore` names them from the manifest written at the
 // end. This returns as soon as the sessions exist, because a boot's user manager waits for it.
 //
-// On a headless server the unit's drop-in also sets CCY_RESTORE_SSH_PASSPHRASE_FILE. It is
+// On a headless server the unit's drop-in also sets CCY_RESTORE_SSH_PASSPHRASE_FILE; a restore
+// run by hand takes the file the drop-in names (restorePassphrase). It is
 // checked before anything starts, and a bad one starts nothing: every ccy session would only
 // stop at a passphrase prompt. It is then dropped from the environment, so tmux's server, whose
 // environment every later pane inherits, never holds it. Each ccy session is given its path on
@@ -440,17 +441,15 @@ type restoreRun struct {
 // so a record the caller is not restoring cannot fail its restore; a name with no record is a
 // noRecordError, and nothing is started.
 func (a *App) restoreSessions(ctx context.Context, dryRun bool, names []string) error {
-	passphrase := a.cfg.PassphraseFile
+	passphrase, problem := a.restorePassphrase()
 	if err := a.Unsetenv(unlockFileEnv); err != nil {
 		a.failErr(err)
 		return errReported
 	}
-	if passphrase != "" {
-		if problem := a.passphraseProblem(passphrase); problem != "" {
-			a.fail(problem)
-			a.fail("nothing is restored: every ccy session would stop at its SSH key passphrase prompt.")
-			return errReported
-		}
+	if problem != "" {
+		a.fail(problem)
+		a.fail("nothing is restored: every ccy session would stop at its SSH key passphrase prompt.")
+		return errReported
 	}
 	regdir, err := registry.Dir(a.Getenv)
 	if err != nil {
