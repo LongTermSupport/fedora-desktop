@@ -1136,6 +1136,79 @@ func TestThePassphraseFileReachesCcySessionsOnlyAndLeavesTheEnvironment(t *testi
 	}
 }
 
+// handRunHost is passphraseHost as a restore run by hand sees it: no
+// CCY_RESTORE_SSH_PASSPHRASE_FILE, which only the boot unit's drop-in sets.
+func handRunHost(t *testing.T) *harness {
+	t.Helper()
+	h, file := passphraseHost(t)
+	delete(h.env, unlockFileEnv)
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// lts-agentic-ccy#116: a restore run by hand takes the file the unit's drop-in names, as
+// restore --check does, and its ccy session is given that path instead of stopping at
+// ssh-add's prompt.
+func TestAHandRunRestoreTakesTheDropInsPassphraseFile(t *testing.T) {
+	h := handRunHost(t)
+	dropIn(h, "%h/pp")
+	file := h.write("home/pp", "fixture phrase")
+	exitCodeIs(t, h.run("restore"), 0, h)
+	calls := startedSessions(h)
+	if len(calls) != 2 {
+		t.Fatalf("%v", h.ran())
+	}
+	if ccy := strings.Join(calls[1].Args, " "); !strings.Contains(ccy, " "+unlockFileEnv+"="+file+" /launch/ccy ") {
+		t.Fatalf("the ccy session is given the drop-in's path: %s", ccy)
+	}
+}
+
+// lts-agentic-ccy#116: a drop-in naming a file that cannot be used, or a drop-in that cannot
+// itself be read, is a refusal before anything starts, never a session left at a prompt; and
+// restore --check, reading the same file through the same function, says the same.
+func TestAHandRunRestoreRefusesTheDropInsUnusableFileAsTheCheckDoes(t *testing.T) {
+	cases := []struct {
+		name, value, want string
+		setup             func(h *harness)
+	}{
+		{"missing", "%h/pp", "the SSH key passphrase file for session restore is missing: ", func(*harness) {}},
+		{"loose mode", "%h/pp", "it must be readable by you alone (600).", func(h *harness) {
+			chmod(h.t, h.write("home/pp", "fixture phrase"), 0o644)
+		}},
+		{"unreadable specifier", "/pp/%u", "names its passphrase file with a systemd specifier other than %h", func(*harness) {}},
+	}
+	for _, c := range cases {
+		h := handRunHost(t)
+		dropIn(h, c.value)
+		c.setup(h)
+		exitCodeIs(t, h.run("restore"), 1, h)
+		contains(t, c.name, h.stderr(), c.want, "ERROR: nothing is restored: every ccy session would stop at its SSH key passphrase prompt.")
+		if len(startedSessions(h)) != 0 {
+			t.Fatalf("%s: nothing started", c.name)
+		}
+
+		h = passphraseCheck(t)
+		dropIn(h, c.value)
+		c.setup(h)
+		checkSays(t, h, 1, "cc-p UNRESTORABLE passphrase-file-unusable\nccy-p UNRESTORABLE passphrase-file-unusable\n")
+		contains(t, c.name+" check", h.stderr(), c.want)
+	}
+}
+
+// With neither the variable nor a drop-in there is no file: the restore goes ahead (a desktop
+// login's agent holds the key), and its ccy session is given none.
+func TestAHandRunRestoreWithNoDropInGivesNoFile(t *testing.T) {
+	h := handRunHost(t)
+	exitCodeIs(t, h.run("restore"), 0, h)
+	for _, call := range startedSessions(h) {
+		if strings.Contains(strings.Join(call.Args, " "), unlockFileEnv) {
+			t.Fatalf("no file is given: %v", call.Args)
+		}
+	}
+}
+
 func TestABadPassphraseFileStartsNothing(t *testing.T) {
 	cases := []struct {
 		name  string
