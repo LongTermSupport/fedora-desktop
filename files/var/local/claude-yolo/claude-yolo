@@ -924,8 +924,9 @@ GITHUB_443_PRELAUNCH="$GITHUB_SSH_443"
 
 # Session limits (lib/session-lifecycle.bash). Validated here, before any prompt, so a typo
 # costs nothing; the deadline itself is worked out at launch. A value-taking option that ends
-# the command line is a mistake, not a request for the default.
-for _ccy_dangling in max-age:"$NEXT_IS_MAX_AGE" run-for:"$NEXT_IS_RUN_FOR" until:"$NEXT_IS_UNTIL" compose:"$NEXT_IS_COMPOSE"; do
+# the command line is a mistake, not a request for the default; the session's record would also
+# hold it bare, which no restore replays (lts-agentic-ccy#117).
+for _ccy_dangling in max-age:"$NEXT_IS_MAX_AGE" run-for:"$NEXT_IS_RUN_FOR" until:"$NEXT_IS_UNTIL" compose:"$NEXT_IS_COMPOSE" token:"$NEXT_IS_TOKEN" ssh-key:"$NEXT_IS_SSH_KEY" network:"$NEXT_IS_NETWORK" engine:"$NEXT_IS_ENGINE"; do
     if [ "${_ccy_dangling#*:}" = true ]; then
         print_error "--${_ccy_dangling%%:*} needs a value (see ccy --help)"
         exit 1

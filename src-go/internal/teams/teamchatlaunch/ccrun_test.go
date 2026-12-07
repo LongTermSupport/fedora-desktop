@@ -124,6 +124,30 @@ func TestCCRunOnTeamchatRunsTheSessionAsAChild(t *testing.T) {
 	}
 }
 
+// Issue lts-agentic-ccy#117: cc's record was written before its chooser picked, so a bare
+// --teams is still in it; once the seats are taken they go into the record, before claude
+// starts, so a restore replays them and asks nothing. A record that cannot be given them stops
+// the launch, which ends the session, and never runs one that the next boot would lose.
+func TestCCRunOnTeamchatRecordsTheSeatsTaken(t *testing.T) {
+	w := newCC(t)
+	w.pool("repo.1+site.host")
+	if code := w.ccRun("cc-s1", "1@alpha", "false", "--resume", "0f1e2d3c-4b5a-4968-8776-655443322110"); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, w.err)
+	}
+	if !slices.Equal(w.recorded, []string{"cc-s1 1@alpha"}) || len(w.taker.took) != 1 || len(w.fg.cmds) != 1 {
+		t.Fatalf("recorded %q, took %d, started %d", w.recorded, len(w.taker.took), len(w.fg.cmds))
+	}
+
+	w = newCC(t)
+	w.pool("repo.1+site.host")
+	w.recordErr = errors.New("its recorded arguments hold '--model', which needs a value after it")
+	code := w.ccRun("cc-s1", "1@alpha", "false")
+	if code != term.ExitFailure || len(w.fg.cmds) != 0 || !slices.Equal(w.forgot, []string{"cc-s1"}) ||
+		!strings.Contains(w.err.String(), "'--model'") {
+		t.Fatalf("a record not given its seats: exit %d, started %d, forgot %q: %s", code, len(w.fg.cmds), w.forgot, w.err)
+	}
+}
+
 // Issue 444: a host session's end, whatever ended it, first carries the conversation it ended in
 // into its seats' records as a cc one, run in cc's working directory, so a host seat's
 // conversation is found later; nothing to carry is said, and a record that cannot be written is a
