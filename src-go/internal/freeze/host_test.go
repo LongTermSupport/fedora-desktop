@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // hostEnv supplies only the two marker paths and the container variable, so all three signals

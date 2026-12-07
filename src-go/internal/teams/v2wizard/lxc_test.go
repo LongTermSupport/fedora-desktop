@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare/hostvars"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func TestLXCAddWritesAMemberAndTellsTheNextStep(t *testing.T) {

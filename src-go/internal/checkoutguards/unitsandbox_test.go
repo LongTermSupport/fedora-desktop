@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/unitsandbox"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/unitsandbox"
 )
 
 // tmpfsKey is the directive whose presence makes a file one this rule reads.

@@ -16,7 +16,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reissue"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // guestWorld is a guest home the identity seam opens, and the member layout set-aside

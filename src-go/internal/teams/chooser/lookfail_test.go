@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // unlookable makes the PATH lookup of one tool fail for a reason other than the tool being

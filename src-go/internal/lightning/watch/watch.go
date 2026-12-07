@@ -105,7 +105,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 const (

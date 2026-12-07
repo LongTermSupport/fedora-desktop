@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // remoteConfig is the configured rclone remote, after the checks every remote mode makes (E23).

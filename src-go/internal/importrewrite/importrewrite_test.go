@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -197,6 +197,23 @@ func TestTwoImportsMappedToOnePathFail(t *testing.T) {
 	}
 }
 
+// --skip leaves a directory of the module and everything below it alone, as a tree frozen in
+// place must be (Plan 00270 Task 2.5: the old kit trees keep their imports until deleted).
+func TestSkipLeavesADirectoryAlone(t *testing.T) {
+	root := fixture(t)
+	before := read(t, filepath.Join(root, "sub", "pkg", "single_test.go"))
+	r := run("--root", root, "--map", clockMap, "--map", uiMap, "--skip", "sub")
+	if r.code != term.ExitOK {
+		t.Fatalf("exit %d, stderr %s", r.code, r.errOut)
+	}
+	if got := strings.Fields(r.out); !slices.Equal(got, []string{"app.go"}) {
+		t.Errorf("stdout lists %v", got)
+	}
+	if read(t, filepath.Join(root, "sub", "pkg", "single_test.go")) != before {
+		t.Error("a file under a skipped directory was rewritten")
+	}
+}
+
 func TestNothingToRewriteSaysSo(t *testing.T) {
 	root := fixture(t)
 	r := run("--root", root, "--map", "example.com/none=example.com/other")
@@ -217,6 +234,13 @@ func TestUsageErrors(t *testing.T) {
 		"dangling map":    {"--root", root, "--map"},
 		"root not module": {"--root", filepath.Join(root, "sub"), "--map", clockMap},
 		"root missing":    {"--root", filepath.Join(root, "absent"), "--map", clockMap},
+		"dangling skip":   {"--root", root, "--map", clockMap, "--skip"},
+		"skip absolute":   {"--root", root, "--map", clockMap, "--skip", "/sub"},
+		"skip outside":    {"--root", root, "--map", clockMap, "--skip", "../sub"},
+		"skip unclean":    {"--root", root, "--map", clockMap, "--skip", "sub/"},
+		"skip root":       {"--root", root, "--map", clockMap, "--skip", "."},
+		"skip missing":    {"--root", root, "--map", clockMap, "--skip", "absent"},
+		"skip a file":     {"--root", root, "--map", clockMap, "--skip", "app.go"},
 	} {
 		if r := run(args...); r.code != term.ExitUsage || r.errOut == "" {
 			t.Errorf("%s: exit %d, want %d; stderr %q", name, r.code, term.ExitUsage, r.errOut)

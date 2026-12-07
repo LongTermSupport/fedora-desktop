@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // ErrChild is a child that broke the pipe's rules (CS4): a signal, an exit code other than its

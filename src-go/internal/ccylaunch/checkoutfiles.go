@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // F25, the checkout files the bash launcher writes and binds that no person approves (Plan 00266

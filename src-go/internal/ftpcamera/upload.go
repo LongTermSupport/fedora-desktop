@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // asyncTally is the per-session count of what the handler did (E57, E59-E63).

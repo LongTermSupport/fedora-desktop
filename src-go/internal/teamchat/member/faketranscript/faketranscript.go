@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 // ErrSessionID is a session id that is not one plain file name.

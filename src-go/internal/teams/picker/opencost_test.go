@@ -4,7 +4,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // SPEC-view.md V42: an open with nothing to offer starts, for team reads, one systemctl and one

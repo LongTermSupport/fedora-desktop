@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // What a "not there" answer may be about: the server alone (a listing), or also the session

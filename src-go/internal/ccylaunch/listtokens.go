@@ -3,8 +3,8 @@ package ccylaunch
 import (
 	"errors"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tokens"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // tokenTool is the launcher the token listing names.

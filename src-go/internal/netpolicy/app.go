@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const usage = `usage: ccy-network-policy launch --name NAME --image IMAGE -- ENGINE run [OPTION...] IMAGE [COMMAND...]

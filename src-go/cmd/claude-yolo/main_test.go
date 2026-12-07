@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // The test binary has no bash launcher beside it, so every run is a hand-over that cannot

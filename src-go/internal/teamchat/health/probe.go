@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
 )
 
 // The probe's bounds (C 3.11.2 step 2).

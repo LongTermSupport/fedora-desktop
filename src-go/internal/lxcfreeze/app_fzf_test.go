@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // fzfAnswer is one fzf run: the zero-based rows chosen, or a non-zero exit (1 is no match, 130

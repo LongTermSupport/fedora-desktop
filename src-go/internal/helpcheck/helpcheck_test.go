@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/containerimages"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	freezecli "github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze/cli"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/netpolicy"
@@ -27,6 +26,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/vaultlist"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/vmtest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/watchlist"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // command is how one cmd/ command is held to the help rule: every verb path in verbs (the

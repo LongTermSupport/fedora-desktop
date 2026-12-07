@@ -228,9 +228,14 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   commands to read its history in fedora-desktop (for example
   `git log --follow <sha> -- <path>` and `git blame <sha> -- <path>`, run in a fedora-desktop
   clone).
-- [ ] ⬜ **Task 2.5**: Switch fedora-desktop over: `require` the pinned tag, `go mod vendor`,
+- [ ] 🔄 **Task 2.5**: Switch fedora-desktop over: `require` the pinned tag, `go mod vendor`,
   add a `go-deps.allowlist` row, and rewrite the imports with the same tool, while the old tree
-  still sits beside it unused.
+  still sits beside it unused. Built: kit `v0.1.0` required and vendored with its allowlist
+  row; go-import-rewrite (given `--skip DIR`, so the frozen kit trees keep their imports)
+  moved 1047 files to the kit module; the project rules find a kit owner in the kit module
+  (`kitHomes` in `qa/rules/table.go`, held to this plan's freeze rows by a test), since they
+  matched owners by the `/internal/<pkg>` suffix only; the ccy image's `image-source-paths`
+  regenerated, with the CCY and container versions bumped. Done when CI is green on it.
 - [ ] ⬜ **Task 2.6**: Once the carve-out is proven (fedora-desktop builds from the new
   repository, no capability is lost, CI is green on F44 and F44-arm), one plain deletion commit
   removes the moved tree from fedora-desktop, and the freeze gate's row (Task 2.1) goes in with

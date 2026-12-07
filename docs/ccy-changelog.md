@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.704 — container 2.84.704
+
+- The image's Go commands (`ccy-start-claude`, `teamchat`, `pingbus-status-line`) build on the
+  shared leaves from their own module, `github.com/LongTermSupport/lts-agentic-go-kit` at
+  `v0.1.0`, vendored, in place of fedora-desktop's copy (Plan 00270 Task 2.5). The code is the
+  same; the image's source list (`image-source-paths`) now names the vendored kit packages.
+
 ## 3.124.703 — container 2.84.701
 
 - One launcher carries 3.124.702 (below) and 3.124.697 (host `cc --token NAME` starts on that
