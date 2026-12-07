@@ -13,6 +13,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/lxcrecord"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 )
 
 // stoppedAtApply is added to a joined LXC member's WHERE when its container was not running at
@@ -50,9 +51,11 @@ type Snapshot struct {
 	// v1 team's, which is shown as the v1 team.
 	V2Teams    []string
 	V2Shadowed map[string]bool
-	// V2SeatsOnly names a v2 team known only from this machine's session records (no status
-	// directory here: its homeserver is on another machine); it is in V2Teams too.
+	// V2SeatsOnly names a v2 team known only from this machine's session records or its owner's
+	// seat store (no status directory here: its homeserver is on another machine); it is in
+	// V2Teams too. V2Store is what the seat store holds of such a team, when it holds a seat of it.
 	V2SeatsOnly map[string]bool
+	V2Store     map[string]system.StoreTeam
 	// lxcLive is the host's containers, read once for the pass when a v2 LXC member first asks.
 	lxcLive lxcLiveRead
 	Port    map[string]string
@@ -109,6 +112,7 @@ func NewSnapshot() *Snapshot {
 		Live: map[string]int{}, SeatSession: map[string]string{}, SeatRestore: map[string]bool{}, SessionRestore: map[string]bool{}, Seats: discover.New(),
 		Members: map[string]agentbus.Roster{}, LXC: map[string]lxcrecord.Record{}, MembersUnknown: map[string]string{}, SignedIn: map[string]string{},
 		Sessions: map[string]int{}, V2Shadowed: map[string]bool{}, V2SeatsOnly: map[string]bool{},
+		V2Store: map[string]system.StoreTeam{},
 	}
 }
 

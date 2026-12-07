@@ -230,7 +230,7 @@ func Wire(h *host.Host) *App {
 		Seats: renewSeats(sys), NowMS: nowMS,
 	}
 	chosen.Teamchat = &chooser.Teamchat{
-		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams, Answers: sys.Answers,
+		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams, Answers: sys.Answers, Remote: sys.Remote,
 		Pool: sys.PoolState, Reattach: chooser.TmuxReattach(h.Tmux, h.Getenv),
 		LastRan: func(checkout, team, seat string) (int64, string, error) {
 			ran, err := conversation.SeatRan(checkout, membership.Seat{Team: team, Seat: seat}, conversation.Here(h.Getenv))
@@ -690,6 +690,17 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 		},
 		HostSeats: func(checkout, dir, list string) (conversation.Seated, error) {
 			return conversation.ForSeatsRecordedIn(membership.KindCC, checkout, dir, list, conversation.Here(h.Getenv))
+		},
+		RecordSeats: func(session, seats string) error {
+			store, err := h.Registry()
+			if err != nil {
+				return err
+			}
+			// A session with no record (cc started inside a pane of another) has none to give.
+			if err = store.SetCCTeams(session, seats); errors.Is(err, registry.ErrNoRecord) {
+				return nil
+			}
+			return err
 		},
 		CC: teamchatlaunch.HostCC, Foreground: execx.OS{}, Hostname: os.Hostname,
 	}

@@ -2215,6 +2215,25 @@ redirected into the checkout. The second shape was red on exactly `files/home/.l
 and `:98` (a viewer that bound the `.claude/ccy` its functions printed into a third-party
 container); ccdt was removed, not fixed (Plan 00266 `subagent-reports/261201-sec-bash10.md`).
 
+### ccy-compact-window-fixed
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate), under `files/` and
+`scripts/` but not test suites: on a line that is not a comment, `CLAUDE_CODE_AUTO_COMPACT_WINDOW=`
+followed by a digit, a quote, or `${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-...}` (or `:=`, `-`, `=`).
+The Go half is `project_compact_window_fixed` ([GoProjectRules.md](GoProjectRules.md)).
+
+**Why.** Class "a launcher sets the auto-compact window over the project's own setting"
+([lts-agentic-ccy issue 119](https://github.com/LongTermSupport/lts-agentic-ccy/issues/119)).
+The variable beats Claude Code's `autoCompactWindow`, so a launcher that always sets it silently
+overrides every project's window. Red on exactly `claude-yolo:3813` (the container's `-e`); the
+Go rule was red on `cc-claude` and `ccc`.
+
+**How to fix.** Ask the front, which decides (export, then the project's settings, then
+`600000`): `ccy_window=$("$SCRIPT_DIR/claude-yolo" --compact-window "$PWD") || exit 1`, and pass
+`${ccy_window:+-e "$ccy_window"}`.
+
+**Not caught.** A value held in another variable (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=$w`) or a name
+built from pieces.
 ### loop-stdin-swallowed-by-ssh
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against

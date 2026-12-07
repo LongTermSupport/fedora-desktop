@@ -383,6 +383,8 @@ func seatDerived(t *testing.T, team TeamID) map[string][]string {
 			"Seat.Report":      seat.Report(),
 			"Seat.LastLog":     seat.LastLog(),
 			"Seat.RosterCache": seat.RosterCache(),
+			"Seat.Work":        seat.Work(),
+			"Seat.WorkLock":    seat.WorkLock(),
 		} {
 			names[name] = append(names[name], value)
 		}

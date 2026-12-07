@@ -52,6 +52,7 @@ var ruleScopes = map[string]ruleScope{
 	"project_liveness_word":            scopeGeneric,
 	"project_lifecycle_turn":           scopeTeamchat,
 	"project_keeper_log_barrier":       scopeTeamchat,
+	"project_request_setter_logged":    scopeTeamchat,
 	"project_fakeclock_count":          scopeTeamchat,
 	"project_goroutine_end":            scopeGeneric,
 	"project_rawconn_probe":            scopeGeneric,
@@ -69,6 +70,7 @@ var ruleScopes = map[string]ruleScope{
 	"project_walk_open":                scopeGeneric,
 	"project_zombie_exit":              scopeGeneric,
 	"project_container_pids_limit":     scopeCcy,
+	"project_compact_window_fixed":     scopeCcy,
 	"project_row_kind":                 scopeCcy,
 	"project_child_exit":               scopeGeneric,
 	"project_session_kind":             scopeCcy,
@@ -122,4 +124,5 @@ var ruleScopes = map[string]ruleScope{
 	"project_record_removed_off_end":   scopeCcy,
 	"project_repo_boundary":            scopeStays,
 	"project_stat_error_dropped":       scopeGeneric,
+	"project_interrupted_wait":         scopeGeneric,
 }
