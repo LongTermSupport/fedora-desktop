@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Tasks 2.2 and 2.3 (a VM guest that needed the owner's sign-in) are dropped at the owner's word of 6 Dec; Task 2.4, a headless runaway test inside the Lightning repo, replaces them (RETHINK-261206.md) and is done: it catches the issue-111 runaway but not the 4 Dec one, and Task 2.5's six variants toward 4 Dec were all green, so Task 2.6 (a GUI-thread stall watchdog that logs the JS stack) is next
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Tasks 2.2 and 2.3 (a VM guest that needed the owner's sign-in) are dropped at the owner's word of 6 Dec; Task 2.4, a headless runaway test inside the Lightning repo, replaces them (RETHINK-261206.md) and is done: it catches the issue-111 runaway but not the 4 Dec one, and Task 2.5's six variants toward 4 Dec were all green, so Task 2.6 built a GUI-thread stall watchdog, now in the fork's `lts` and turned on by the launcher for diagnostics teams; the next laptop runaway it logs is the trigger
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -263,12 +263,25 @@ another batch; this plan decides at the end whether it stays.
     loaded set while the viewport follows the end, which `4189a7b3` fixed, so 4 Dec has another
     trigger: Task 2.6 is how it is caught. Record: the fork's
     `docs/thread-runaway-stress-20261207.md`.
-- [ ] ⬜ **Task 2.6**: A GUI-thread stall watchdog in the fork, off by default and on under the
+- [x] ✅ **Task 2.6**: A GUI-thread stall watchdog in the fork, off by default and on under the
   diagnostics environment: a helper thread that notices the event loop stalled for N seconds and
-  logs the QML engine's JS stack and heap size to stderr before memory runs away (the request
+  logs the stall before memory runs away (the request
   [issue 541](https://github.com/LongTermSupport/fedora-desktop/issues/541) makes upstream). It turns the next real runaway on the laptop into its trigger,
-  which no test guess can. Acceptance: a unit test drives a deliberate stall and sees the stack
-  logged; the launcher's diagnostics environment turns it on.
+  which no test guess can. Acceptance: a unit test drives a deliberate stall and sees the stall
+  logged and the resume line say whether JavaScript was running; the launcher's diagnostics
+  environment turns it on.
+  - **No JS stack:** Qt 6.11 unwinds an interrupted engine with no exception object, so the
+    public API gives no stack (the fork's probe printed an empty one), and reading it from the
+    watchdog thread would be a data race. The dump logs the stall and interrupts running
+    JavaScript; a second line says it resumed N ms after the interrupt (JavaScript was running)
+    or ended on its own or is still stalled (not JavaScript).
+  - **Result (7 Dec):** merged into the fork's `lts` at `95ca377b` (signed; three independent
+    reviews, the last approving). The gui-stall-dump test is 7 of 7 and the stress test green in
+    both tiers on CI. The launcher sets `LIGHTNING_GUI_STALL_TRACE=1000` and
+    `LIGHTNING_GUI_STALL_DUMP=6` for diagnostics teams (`src-go/internal/lightning`). The 6 s
+    dump threshold is a judgement under the 7 s the window went unresponsive on 4 Dec. Not run
+    on the merged `lts`: the full build and test, flatpak, resync. The laptop runs it once a
+    build with the watchdog is installed there. Record: the fork's `docs/gui-stall-dump.md`.
 - [ ] ⏭️ **Task 2.2 (dropped)**: Lightning from Flathub in the VM lab (or a headless nested compositor with a
   D-Bus session and a Secret Service), signed in to the test team; a sampler writing RSS, PSS,
   `memory.stat`, CPU time and cumulative event counts every 30 s.

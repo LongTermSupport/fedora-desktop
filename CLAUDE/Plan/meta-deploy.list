@@ -81,4 +81,7 @@
 # starts that (read only: the scan, the triage report and the proposed decisions). The same
 # change (issue #563) makes changed-plays pick up play-unifi-controller.yml where it is
 # installed: its orphan check now tests gids too. Expected: no change on a store with no orphan.
+# Plan 00268 Task 2.6 also rides on this entry: the Lightning launchers (play-teamchat-element.yml,
+# play-agent-bus-element.yml) give a diagnostics team the GUI stall trace and dump variables.
+# Expected: the launchers rebuilt; a Lightning build without the watchdog ignores the variables.
 changed-plays
