@@ -609,6 +609,7 @@ var repoGroups = []repoUnit{
 	{unit: "internal/checkoutgate", group: groupStays},
 	{unit: "internal/checkoutpin", group: groupCcy},
 	{unit: "internal/compactfloor", group: groupCcy},
+	{unit: "internal/compactwindow", group: groupCcy},
 	{unit: "internal/consumer", group: groupStays},
 	{unit: "internal/containerimages", group: groupCcy},
 	{unit: "internal/conversation", group: groupCcy},

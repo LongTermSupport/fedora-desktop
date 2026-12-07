@@ -10,14 +10,14 @@ import (
 // compactWindowVar is the variable the rule confines.
 const compactWindowVar = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
 
-// compactWindowOwner is the one package that names it.
-const compactWindowOwner = "internal/compactwindow"
+// compactWindowOwners are the packages that name it: the one that decides it, and this rule.
+var compactWindowOwners = []string{"internal/compactwindow", rulesPkg}
 
 // CompactWindowFixed confines the auto-compact window variable to package compactwindow.
 var CompactWindowFixed = &analysis.Analyzer{
 	Name: "project_compact_window_fixed",
 	Doc: `project_compact_window_fixed flags every constant string expression, outside package
-internal/compactwindow and outside test files, whose value names CLAUDE_CODE_AUTO_COMPACT_WINDOW:
+internal/compactwindow, this rule's own package and test files, whose value names CLAUDE_CODE_AUTO_COMPACT_WINDOW:
 the name alone, or an environment entry starting with it ("CLAUDE_CODE_AUTO_COMPACT_WINDOW=...").
 An expression is judged whole, so a name spelt in pieces, or an entry built from the package's own
 Var and Default constants, is the name; a use of compactwindow.Var alone is an identifier, not an
@@ -38,7 +38,7 @@ compactwindow.Entry for the environment entry.`,
 }
 
 func runCompactWindowFixed(pass *analysis.Pass) {
-	if ownedBy(pass.Pkg.Path(), compactWindowOwner) {
+	if ownedByAny(pass.Pkg.Path(), compactWindowOwners) {
 		return
 	}
 	for _, f := range pass.Files {
