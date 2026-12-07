@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.680 — container 2.84.680
+## 3.124.688 — container 2.84.680
 
 - A session record that its own restore would refuse is never written
   ([lts-agentic-ccy issue 117](https://github.com/LongTermSupport/lts-agentic-ccy/issues/117)).
