@@ -83,6 +83,10 @@ type Verbs struct {
 	// HostSeats is the conversation a host cc launch run in dir resumes for the seats of list
 	// (conversation.ForSeatsIn, issue 444).
 	HostSeats func(checkout, dir, list string) (conversation.Seated, error)
+	// RecordSeats gives host cc's session record the seats its launch took (registry SetCCTeams;
+	// issue lts-agentic-ccy#117): cc writes the record before its chooser picks, so a bare --teams
+	// would otherwise stay in it and the next boot could not restore the session.
+	RecordSeats func(session, seats string) error
 	// CC is what host cc's launch reads and starts (cc-run); Foreground runs its teamchat
 	// session as a child.
 	CC         CC

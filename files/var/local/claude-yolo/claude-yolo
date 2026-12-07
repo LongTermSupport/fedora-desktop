@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.632"  # Container 2.84.613: the custom Dockerfile and host cc's claude files are no longer pinned; see docs/ccy-changelog.md
+CCY_VERSION="3.124.680"  # Container 2.84.680: a session record its own restore would refuse is never written; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -107,7 +107,7 @@ ccy_container_limits || exit 1
 # ⚠️  THIS VALUE MUST MATCH the "claude-yolo-version" LABEL in Dockerfile!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: Dockerfile label AND this variable.
-REQUIRED_CONTAINER_VERSION="2.84.613"
+REQUIRED_CONTAINER_VERSION="2.84.680"
 
 set -e
 
@@ -924,8 +924,10 @@ GITHUB_443_PRELAUNCH="$GITHUB_SSH_443"
 
 # Session limits (lib/session-lifecycle.bash). Validated here, before any prompt, so a typo
 # costs nothing; the deadline itself is worked out at launch. A value-taking option that ends
-# the command line is a mistake, not a request for the default.
-for _ccy_dangling in max-age:"$NEXT_IS_MAX_AGE" run-for:"$NEXT_IS_RUN_FOR" until:"$NEXT_IS_UNTIL" compose:"$NEXT_IS_COMPOSE"; do
+# the command line is a mistake, not a request for the default; the session's record would also
+# hold it bare, which no restore replays (lts-agentic-ccy#117).
+for _ccy_dangling in max-age:"$NEXT_IS_MAX_AGE" run-for:"$NEXT_IS_RUN_FOR" until:"$NEXT_IS_UNTIL" compose:"$NEXT_IS_COMPOSE" \
+    token:"$NEXT_IS_TOKEN" ssh-key:"$NEXT_IS_SSH_KEY" network:"$NEXT_IS_NETWORK" engine:"$NEXT_IS_ENGINE"; do
     if [ "${_ccy_dangling#*:}" = true ]; then
         print_error "--${_ccy_dangling%%:*} needs a value (see ccy --help)"
         exit 1

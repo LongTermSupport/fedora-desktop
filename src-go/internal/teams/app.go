@@ -686,6 +686,17 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 		HostSeats: func(checkout, dir, list string) (conversation.Seated, error) {
 			return conversation.ForSeatsRecordedIn(membership.KindCC, checkout, dir, list, conversation.Here(h.Getenv))
 		},
+		RecordSeats: func(session, seats string) error {
+			store, err := h.Registry()
+			if err != nil {
+				return err
+			}
+			// A session with no record (cc started inside a pane of another) has none to give.
+			if err = store.SetCCTeams(session, seats); errors.Is(err, registry.ErrNoRecord) {
+				return nil
+			}
+			return err
+		},
 		CC: teamchatlaunch.HostCC, Foreground: execx.OS{},
 	}
 }

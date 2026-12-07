@@ -287,10 +287,8 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 	if err != nil {
 		return 0, err
 	}
-	if said != "" {
-		if err := v.note(said); err != nil {
-			return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
-		}
+	if err := v.seated(l, said); err != nil {
+		return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
 	}
 	if err := v.retireV1(membership.KindCC, l.session); err != nil {
 		return 0, errors.Join(err, v.ccEnd(ctx, state, key, name, "1"))
@@ -329,6 +327,19 @@ func (v *Verbs) ccRunTeamchat(ctx context.Context, l ccLaunch) (term.ExitCode, e
 		}
 	}
 	return term.FromChild(exit.Code), nil
+}
+
+// seated is what follows the seats' take: the seats go into the session's record (issue
+// lts-agentic-ccy#117: cc wrote it before its chooser picked, so a bare --teams would stay and
+// the next boot could not restore the session), then what the conversation choice said.
+func (v *Verbs) seated(l ccLaunch, said string) error {
+	if err := v.RecordSeats(l.session, l.seats); err != nil {
+		return fmt.Errorf("the seats %s could not be put in session %s's record, so the next boot could not restore it: %w", l.seats, l.session, err)
+	}
+	if said == "" {
+		return nil
+	}
+	return v.note(said)
 }
 
 // hostConversation is claude's arguments for the conversation a host launch runs (issue 444, as
