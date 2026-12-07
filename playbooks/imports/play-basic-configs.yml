@@ -436,6 +436,39 @@
       # Desktop-audio-hardware concern with no headless-server consumer (Plan 00061 §6.1).
       when: provisioning_profile != 'server'
 
+    # ptrace_scope=1 on every install: a process may attach to another (read its memory, as a
+    # debugger does) only if it launched it, so nothing running as the user can read a password
+    # out of a running sudo, Ansible or ssh. Fedora ships 0 in /usr/lib/sysctl.d/10-default-yama-scope.conf;
+    # this 60- drop-in in /etc sorts after it and wins. Applied live and read back from the
+    # kernel, not trusted from the file. Cost: `gdb -p` and `strace -p` on a process you did
+    # not start need sudo; a tool that starts its target (`strace <cmd>`) still works.
+    - name: Restrict ptrace to Descendants
+      ansible.posix.sysctl:
+        name: kernel.yama.ptrace_scope
+        value: "1"
+        state: present
+        sysctl_file: /etc/sysctl.d/60-fedora-desktop-ptrace.conf
+        sysctl_set: true
+        reload: true
+      tags: ptrace
+
+    - name: Read the Live ptrace Scope
+      ansible.builtin.slurp:
+        src: /proc/sys/kernel/yama/ptrace_scope
+      register: ptrace_scope_live
+      tags: ptrace
+
+    - name: Assert the Kernel Restricts ptrace
+      ansible.builtin.assert:
+        that:
+          - (ptrace_scope_live.content | b64decode | trim) == '1'
+        fail_msg: >-
+          kernel.yama.ptrace_scope is {{ ptrace_scope_live.content | b64decode | trim }} after
+          writing /etc/sysctl.d/60-fedora-desktop-ptrace.conf; it must be 1. A drop-in that
+          sorts later (`systemd-analyze cat-config sysctl.d --no-pager | cat`) or
+          /etc/sysctl.conf may be setting it back.
+      tags: ptrace
+
     - name: Check if SSH key exists
       ansible.builtin.stat:
         path: /home/{{ user_login }}/.ssh/id

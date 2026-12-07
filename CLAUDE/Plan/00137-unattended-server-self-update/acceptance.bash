@@ -303,7 +303,7 @@ if ! ptrace="$(cat /proc/sys/kernel/yama/ptrace_scope 2>&1)"; then
 elif [[ "${ptrace}" == 1 ]]; then
     ok "ptrace_scope is 1"
 else
-    bad "ptrace_scope is ${ptrace}, want 1" "re-run play-self-update.yml, which applies and reads it back"
+    bad "ptrace_scope is ${ptrace}, want 1" "re-run play-basic-configs.yml, which applies and reads it back"
 fi
 
 # --- 4. the system units ----------------------------------------------------------------------
