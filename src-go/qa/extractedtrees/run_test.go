@@ -27,10 +27,11 @@ type fakeEnv struct {
 
 func (f *fakeEnv) env() Env {
 	return Env{
-		Stdout: &f.out,
-		Stderr: &f.errOut,
-		Cwd:    "/repo",
-		Getenv: func(k string) string { return f.vars[k] },
+		Stdout:  &f.out,
+		Stderr:  &f.errOut,
+		Cwd:     "/repo",
+		Resolve: func(p string) (string, error) { return p, nil },
+		Getenv:  func(k string) string { return f.vars[k] },
 		ReadFile: func(p string) ([]byte, error) {
 			if p != filepath.Join("/repo", TablePath) || f.noTable {
 				return nil, fs.ErrNotExist

@@ -105,6 +105,24 @@ func TestAFrozenTreeRefusesAChangeAndPassesWithoutItsRow(t *testing.T) {
 	}
 }
 
+// A checkout reached through a symlink is judged the same, and no message names the real path.
+func TestASymlinkedRootIsJudgedTheSame(t *testing.T) {
+	root, base := repo(t)
+	write(t, root, "src-go/internal/clock/clock.go", "package clock\n\n// changed\n")
+	write(t, root, extractedtrees.TablePath, header+"src-go/internal/clock\tgithub.com/example/kit\n")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errText := runIn(t, t.TempDir(), "--root", link, "--base", base)
+	if code != extractedtrees.ExitFailed || !strings.Contains(errText, "github.com/example/kit") {
+		t.Fatalf("exit %d, stdout %s, stderr %s", code, out, errText)
+	}
+	if strings.Contains(out+errText, root) {
+		t.Fatalf("a message names the checkout path: %s%s", out, errText)
+	}
+}
+
 // A deletion under a frozen tree passes: removing the moved tree is how an extraction ends.
 func TestDeletingAFrozenTreePasses(t *testing.T) {
 	root, base := repo(t)

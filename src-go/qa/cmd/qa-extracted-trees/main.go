@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -39,6 +40,7 @@ func newEnv(stdout, stderr io.Writer, cwd string) extractedtrees.Env {
 		Stdout:   stdout,
 		Stderr:   stderr,
 		Cwd:      cwd,
+		Resolve:  filepath.EvalSymlinks,
 		Getenv:   os.Getenv,
 		ReadFile: os.ReadFile,
 		Git: func(ctx context.Context, root string, args ...string) (string, error) {

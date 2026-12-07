@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/rootpath"
 )
 
 // ExitCode is the status qa-extracted-trees exits with.
@@ -29,8 +30,10 @@ const BaseVariable = "QA_BASH_LIMITS_BASE"
 type Env struct {
 	Stdout io.Writer
 	Stderr io.Writer
-	// Cwd is the root when --root is not given.
-	Cwd      string
+	// Cwd is the root when neither --root nor --scripts is given.
+	Cwd string
+	// Resolve makes a path free of symlinks.
+	Resolve  rootpath.Eval
 	Getenv   func(string) string
 	ReadFile func(string) ([]byte, error)
 	// Git runs git in root and returns its stdout; a non-zero exit is an error.
@@ -96,9 +99,6 @@ func parseArgs(args []string) (options, error) {
 	if o.root != "" && o.scripts != "" {
 		return o, errors.New("--root and --scripts cannot be used together")
 	}
-	if o.scripts != "" {
-		o.root = filepath.Dir(filepath.Clean(o.scripts))
-	}
 	return o, nil
 }
 
@@ -119,9 +119,10 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		out.Block(usageText)
 		return ExitOK
 	}
-	root := o.root
-	if root == "" {
-		root = env.Cwd
+	root, err := rootpath.RootVia(env.Resolve, env.Cwd, o.root, o.scripts)
+	if err != nil {
+		errOut.Line("ERROR: qa-extracted-trees: " + err.Error())
+		return ExitCannotRun
 	}
 	body, err := env.ReadFile(filepath.Join(root, TablePath))
 	if err != nil {
