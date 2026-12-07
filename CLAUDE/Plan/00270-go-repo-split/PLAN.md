@@ -169,16 +169,15 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   teamchat, 22 ccy, 1 stays), a test fails a rule without one, and each row's reason is in
   [rule-scopes.tsv](rule-scopes.tsv). Six generic rules carry allowance rows of several groups;
   each repository takes only its own rows.
-- [ ] ⬜ **Task 1.5**: No v1 in ccy's tree, and no v1 anywhere: the owner on the fedora-desktop team's
-  questions-room question Q44 (4 Dec, 11:37Z): "I ahve already said v1 shoudl be fully removed, V1 should be FULLY REMOVED".
-  The v1 packages (`agentbus`, `bus`, `declare`, `marker`, `pingbus`,
-  `cmd/pingbus-status-line`, the group `stays-v1` in INVENTORY.md) are deleted under Plan 00282
-  (v1 agent bus removal), and ccy-teams' edges to them (`teams` and its subpackages →
-  `agentbus`, `declare`, `bus/seat`; `teams/membership` → `pingbus/pyjson`; `lightning` →
-  `bus/seat`, `bus/pycompat`; 37 ratchet rows, 35 of them `teams*` and 2 `lightning`) go with
-  them. No provisioner hook and no v1-only
-  path is kept. This task depends on Plan 00282, not on an owner question. Until then the
-  boundary rule (Task 1.1) fails any new import from a moving package into `stays-v1`.
+- [ ] 🔄 **Task 1.5** (re-scoped by D5, below): v1 is deactivated, not removed, before the ccy
+  extraction. The owner, 7 Dec: "i said for now we skip removal and just "deactivate"" (Plan
+  00282 D5 and Task 0.4: every route that starts, joins or creates a v1 team refuses, the code
+  dormant). So nothing is cut here: ccy-teams' 37 v1 ratchet rows (35 `teams*`, 2 `lightning`)
+  stay until the dormant v1 code is deleted in the ccy repository, and the `stays-v1` group
+  moves with ccy (D5 route). The boundary rule (Task 1.1) still fails any new import into
+  `stays-v1`.
+  - Acceptance: Plan 00282 Task 0.4 on F44 (the deactivation), and `extract.bash ccy` carrying
+    exactly table.go's `groupStaysV1` rows, refusing any other.
   - Acceptance for Phase 1: `go build ./...`, `./scripts/qa-changed.bash` on each commit,
     full `qa-all.bash` green on F44, the boundary rule blocking with an empty ratchet, and
     every command in `scripts/go-binary-suites.tsv` passing its suite unchanged.
@@ -243,16 +242,27 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 
 ### Phase 4: extract ccy
 
-- [ ] ⬜ **Task 4.1**: The Phase 2 steps for ccy's Go packages (v2 only: none of the
-  `stays-v1` group, Task 1.5), `files/var/local/claude-yolo/`, `files/opt/claude-yolo/` (bar
-  teamchat's optional tree), `docs/ccy*.md`, and the ccy project rules and gates
-  (`ccyversionbase`, `lxcattach`, `nokill`). The repository requires kit and teamchat.
-  Before the initial commit, `extract.bash` fails if the tree holds a v1 package, a v1 parity
-  test (`bus/pycompat`, `pingbus/pyjson`) or a v1 name.
-- [ ] ⬜ **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
+- [ ] 🔄 **Task 4.1**: The Phase 2 steps for ccy (D5 route): `extract.bash ccy` copies
+  table.go's `groupCcy` units and the dormant `groupStaysV1` units, `files/var/local/claude-yolo/`,
+  `files/var/local/claude-code/` (`cc`, read by ccy-teams' tests), `files/opt/claude-yolo/` (bar
+  teamchat's optional tree), `docs/ccy*.md`, and the ccy gates (`ccyversionbase`, `lxcattach`,
+  `nokill`, their commands and the `src-go/qa` plumbing they import). Layout: `ccyenv`,
+  `matrixclients` and `playlock` (imported by desktop tools) at the module root, every other
+  package at its path under `src-go/`, the file trees at their own paths, the gates under `qa/`.
+  It refuses a v1 list that differs from `groupStaysV1`, a row of another group nested under a
+  ccy unit, and an import of anything but its own units, kit units, the ccy qa module's
+  plumbing and teamchat's published API (`teamchatAPI`), and writes the import map
+  `go-import-rewrite` takes. The repository requires kit and teamchat. Its freeze rows follow
+  the import (the rule in `src-go/extracted-trees.tsv`), with `git diff <source>..` over the
+  trees empty in that commit.
+- [ ] 🔄 **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
   sha256): the binaries for both architectures plus a
   `ccy-<version>.tar.gz` of the image sources, bash launcher and plugins, signed and
   checksummed. `CCY_VERSION` becomes the release tag, and the version-bump rule moves with it.
+  - The release workflow is on ccy's `main` (`6a4d45c`), with CI green. It runs on a tag push
+    only. The owner has to set its repository secret `RELEASE_SIGNING_KEY`. The tagged stages,
+    the dry run and the version-bump rule wait for the import
+    ([report](subagent-reports/261207-phase4b-ccy.md)).
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and

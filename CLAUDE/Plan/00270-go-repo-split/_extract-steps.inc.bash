@@ -1,88 +1,198 @@
 # shellcheck shell=bash
-# _extract-steps.inc.bash — the legs of extract.bash (Plan 00270 Task 2.2), sourced by it after
-# its variables are set: SOURCE_REV, SRC_MODULE, KIT_URL, KIT_REPO_NAME, KIT_BRANCH, BASE_REF,
-# FREEZE_LIST, SPLIT_DIR, CLONE, KIT_UNITS, REPORT and STAGE in; SOURCE_SHA, KIT_TREE,
-# KIT_FILES, IMPORTS_CHECKED, PN_COVERAGE, GL_COVERAGE and IMPORT_COMMIT out. Kept in their own
-# file so the legs, run by name through plan_deploy_leg, are seen as used
-# (PlanScriptStandards.md). Every leg runs under `set -e` (plan_deploy_leg), so any failing
-# command stops the run.
+# _extract-steps.inc.bash — the legs of extract.bash (Plan 00270 Tasks 2.2 and 4.1), sourced by it
+# after its variables are set: GROUP, SOURCE_REV, SRC_MODULE, NEW_MODULE, KIT_MODULE, REPO_URL,
+# REPO_NAME, IMPORT_BRANCH, BASE_REF, FREEZE_LIST, SPLIT_DIR, CLONE, KIT_UNITS, DORMANT_V1,
+# CCY_PUBLIC, CCY_FILE_TREES, CCY_EXCLUDED, CCY_QA_UNITS, CCY_QA_PRESENT, REPORT, IMPORT_MAP and
+# STAGE in; SOURCE_SHA, UNITS, ALLOW_PREFIX, ALLOW_EXACT, TREE, FILE_COUNT, IMPORTS_CHECKED,
+# PN_COVERAGE, GL_COVERAGE and IMPORT_COMMIT out. Kept in their own file so the legs, run by name
+# through plan_deploy_leg, are seen as used (PlanScriptStandards.md). Every leg runs under
+# `set -e` (plan_deploy_leg), so any failing command stops the run.
+#
+# UNITS holds "<path in fedora-desktop> <path in the new repository>" pairs, a tree or a file
+# each. A Go unit's source is under src-go/; its import path is SRC_MODULE/<path under src-go>.
 
-# kit_units_in_table prints the units table.go at the source commit puts in the kit group,
-# one per line, sorted.
-kit_units_in_table() {
-  local table rows
-  table="$(git -C "${PLAN_REPO_ROOT}" show "${SOURCE_SHA}:src-go/qa/rules/table.go")"
-  rows="$(grep -oE '\{unit: "[^"]+", group: groupKit\}' <<<"${table}")" || [[ $? -eq 1 ]]
+# src_git runs git on this checkout, clone_git on the clone (GIT_DIR rather than git -C: the
+# secret_file_guard cannot place a -C on a variable, hooks-daemon issue 474).
+src_git() { GIT_DIR="${PLAN_REPO_ROOT}/.git" GIT_WORK_TREE="${PLAN_REPO_ROOT}" git "$@"; }
+clone_git() { GIT_DIR="${CLONE}/.git" GIT_WORK_TREE="${CLONE}" git "$@"; }
+
+# table_rows GROUPCONST prints the units table.go at the source commit puts in that group
+# (groupKit, groupCcy, groupStaysV1, ...), one per line, sorted.
+table_rows() {
+  local wanted="$1" table rows
+  table="$(src_git show "${SOURCE_SHA}:src-go/qa/rules/table.go")"
+  rows="$(grep -oE "\\{unit: \"[^\"]+\", group: ${wanted}\\}" <<<"${table}")" || [[ $? -eq 1 ]]
   rows="${rows//\{unit: \"/}"
-  rows="${rows//\", group: groupKit\}/}"
+  rows="${rows//\", group: ${wanted}\}/}"
   if [[ -n "${rows}" ]]; then
     sort <<<"${rows}"
   fi
 }
 
-resolve_source() {
-  local unit src listed tabled freeze rows
-  SOURCE_SHA="$(git -C "${PLAN_REPO_ROOT}" rev-parse --verify --end-of-options "${SOURCE_REV}^{commit}")"
-  if ! git -C "${PLAN_REPO_ROOT}" merge-base --is-ancestor "${SOURCE_SHA}" "${BASE_REF}"; then
-    printf '[FATAL] %s is not on %s: the import must name a commit everyone can look up (fetch, or merge it to F44 first)\n' "${SOURCE_SHA}" "${BASE_REF}" >&2
-    return 1
-  fi
-  # The kit list here must be exactly table.go's groupKit rows at that commit.
-  listed="$(for unit in "${KIT_UNITS[@]}"; do printf '%s\n' "${unit%% *}"; done | sort)"
-  tabled="$(kit_units_in_table)"
+# other_rows prints every table.go unit outside groupCcy and groupStaysV1.
+other_rows() {
+  local table rows line
+  table="$(src_git show "${SOURCE_SHA}:src-go/qa/rules/table.go")"
+  rows="$(grep -oE '\{unit: "[^"]+", group: group[A-Za-z0-9]+\}' <<<"${table}")"
+  while IFS= read -r line; do
+    case "${line}" in
+      *"group: groupCcy}" | *"group: groupStaysV1}") ;;
+      *)
+        line="${line#\{unit: \"}"
+        printf '%s\n' "${line%%\"*}"
+        ;;
+    esac
+  done <<<"${rows}"
+}
+
+# teamchat_api prints table.go's teamchatAPI list: the teamchat packages another group may import.
+teamchat_api() {
+  local table block
+  table="$(src_git show "${SOURCE_SHA}:src-go/qa/rules/table.go")"
+  block="$(awk '/^var teamchatAPI = /,/^}/' <<<"${table}")"
+  grep -oE '"internal/teamchat[^"]*"' <<<"${block}" | tr -d '"'
+}
+
+# same_list NAME LISTED TABLED fails, showing the difference, when the two sorted lists differ.
+same_list() {
+  local name="$1" listed="$2" tabled="$3"
   if [[ -z "${tabled}" ]]; then
-    printf '[FATAL] src-go/qa/rules/table.go at %s has no groupKit row\n' "${SOURCE_SHA}" >&2
+    printf '[FATAL] src-go/qa/rules/table.go at %s has no %s row\n' "${SOURCE_SHA}" "${name}" >&2
     return 1
   fi
   if [[ "${listed}" != "${tabled}" ]]; then
-    printf '[FATAL] KIT_UNITS in extract.bash differ from the groupKit rows of src-go/qa/rules/table.go at %s (< extract.bash, > table.go):\n' "${SOURCE_SHA}" >&2
+    printf '[FATAL] the %s list in extract.bash differs from table.go at %s (< extract.bash, > table.go):\n' "${name}" "${SOURCE_SHA}" >&2
     diff <(printf '%s\n' "${listed}") <(printf '%s\n' "${tabled}") >&2 || [[ $? -eq 1 ]]
     return 1
   fi
+}
+
+kit_units() {
+  local unit listed freeze rows
+  listed="$(for unit in "${KIT_UNITS[@]}"; do printf '%s\n' "${unit%% *}"; done | sort)"
+  same_list groupKit "${listed}" "$(table_rows groupKit)"
   for unit in "${KIT_UNITS[@]}"; do
-    src="${unit%% *}"
-    if ! git -C "${PLAN_REPO_ROOT}" cat-file -e "${SOURCE_SHA}:src-go/${src}"; then
-      printf '[FATAL] src-go/%s is a groupKit row but does not exist at %s\n' "${src}" "${SOURCE_SHA}" >&2
-      return 1
-    fi
+    UNITS+=("src-go/${unit%% *} ${unit#* }")
+    ALLOW_PREFIX+=("src-go/${unit%% *}")
   done
   # The freeze gate (Task 2.1) must hold the kit's row before the extraction.
-  if ! git -C "${PLAN_REPO_ROOT}" cat-file -e "${SOURCE_SHA}:${FREEZE_LIST}"; then
+  if ! src_git cat-file -e "${SOURCE_SHA}:${FREEZE_LIST}"; then
     printf '[FATAL] %s does not exist at %s: the freeze gate (Plan 00270 Task 2.1) comes first\n' "${FREEZE_LIST}" "${SOURCE_SHA}" >&2
     return 1
   fi
-  freeze="$(git -C "${PLAN_REPO_ROOT}" show "${SOURCE_SHA}:${FREEZE_LIST}")"
+  freeze="$(src_git show "${SOURCE_SHA}:${FREEZE_LIST}")"
   rows="$(grep -vE '^[[:space:]]*(#|$)' <<<"${freeze}")" || [[ $? -eq 1 ]]
-  if [[ "${rows}" != *"${KIT_REPO_NAME}"* ]]; then
-    printf '[FATAL] %s at %s has no row naming %s: add the freeze-gate row (Plan 00270 Task 2.1) first\n' "${FREEZE_LIST}" "${SOURCE_SHA}" "${KIT_REPO_NAME}" >&2
+  if [[ "${rows}" != *"${REPO_NAME}"* ]]; then
+    printf '[FATAL] %s at %s has no row naming %s: add the freeze-gate row (Plan 00270 Task 2.1) first\n' "${FREEZE_LIST}" "${SOURCE_SHA}" "${REPO_NAME}" >&2
     return 1
   fi
-  printf 'source commit: %s (on %s; %s kit units match table.go; freeze-gate row present)\n' "${SOURCE_SHA}" "${BASE_REF}" "${#KIT_UNITS[@]}"
 }
 
-# check_existing_clone refuses a clone folder that is not its own git repository (git would
-# walk up to this checkout), that clones another repository, that is dirty, or that already
-# has the import branch (checking it out again would drop an import commit made before).
+# ccy_go_unit UNIT adds one ccy Go unit: CCY_PUBLIC at the module root, any other at its path
+# under src-go/ (internal/<x>, cmd/<x>; the dormant v1 group at its own internal/<x>). It fails
+# when a row of another group lies under the unit.
+ccy_go_unit() {
+  local unit="$1" dest="$1" pub other others
+  others="$(other_rows)"
+  while IFS= read -r other; do
+    if [[ "${other}" == "${unit}/"* ]]; then
+      printf '[FATAL] %s is in another group but lies under the ccy unit %s (table.go at %s)\n' "${other}" "${unit}" "${SOURCE_SHA}" >&2
+      return 1
+    fi
+  done <<<"${others}"
+  for pub in "${CCY_PUBLIC[@]}"; do
+    if [[ "${unit}" == "${pub}" ]]; then
+      dest="${unit#internal/}"
+    fi
+  done
+  UNITS+=("src-go/${unit} ${dest}")
+  ALLOW_PREFIX+=("src-go/${unit}")
+}
+
+# ccy_units lays ccy out: its Go units (ccy_go_unit), the QA units at qa/<x>, and the file trees
+# and docs/ccy*.md at their own paths. ccy may import kit units, the plumbing the ccy qa module
+# holds, and teamchat's published API.
+ccy_units() {
+  local unit listed ccy doc docs api
+  listed="$(printf '%s\n' "${DORMANT_V1[@]}" | sort)"
+  same_list groupStaysV1 "${listed}" "$(table_rows groupStaysV1)"
+  ccy="$(table_rows groupCcy)"
+  if [[ -z "${ccy}" ]]; then
+    printf '[FATAL] src-go/qa/rules/table.go at %s has no groupCcy row\n' "${SOURCE_SHA}" >&2
+    return 1
+  fi
+  while IFS= read -r unit; do
+    ccy_go_unit "${unit}"
+  done <<<"${ccy}"
+  for unit in "${DORMANT_V1[@]}"; do
+    ccy_go_unit "${unit}"
+  done
+  for unit in "${CCY_QA_UNITS[@]}"; do
+    UNITS+=("src-go/${unit} ${unit}")
+    ALLOW_PREFIX+=("src-go/${unit}")
+  done
+  for unit in "${CCY_QA_PRESENT[@]}"; do
+    ALLOW_PREFIX+=("src-go/${unit}")
+  done
+  for unit in "${KIT_UNITS[@]}"; do
+    ALLOW_PREFIX+=("src-go/${unit%% *}")
+  done
+  api="$(teamchat_api)"
+  while IFS= read -r unit; do
+    ALLOW_EXACT+=("src-go/${unit}")
+  done <<<"${api}"
+  for unit in "${CCY_FILE_TREES[@]}"; do
+    UNITS+=("${unit} ${unit}")
+  done
+  docs="$(src_git ls-tree --name-only "${SOURCE_SHA}:docs")"
+  while IFS= read -r doc; do
+    if [[ "${doc}" == "ccy"*".md" ]]; then
+      UNITS+=("docs/${doc} docs/${doc}")
+    fi
+  done <<<"${docs}"
+}
+
+resolve_source() {
+  local unit
+  SOURCE_SHA="$(src_git rev-parse --verify --end-of-options "${SOURCE_REV}^{commit}")"
+  if ! src_git merge-base --is-ancestor "${SOURCE_SHA}" "${BASE_REF}"; then
+    printf '[FATAL] %s is not on %s: the import must name a commit everyone can look up (fetch, or merge it to F44 first)\n' "${SOURCE_SHA}" "${BASE_REF}" >&2
+    return 1
+  fi
+  case "${GROUP}" in
+    kit) kit_units ;;
+    ccy) ccy_units ;;
+  esac
+  for unit in "${UNITS[@]}"; do
+    if ! src_git cat-file -e "${SOURCE_SHA}:${unit%% *}"; then
+      printf '[FATAL] %s is a %s unit but does not exist at %s\n' "${unit%% *}" "${GROUP}" "${SOURCE_SHA}" >&2
+      return 1
+    fi
+  done
+  printf 'source commit: %s (on %s; %s %s units, as table.go names them)\n' "${SOURCE_SHA}" "${BASE_REF}" "${#UNITS[@]}" "${GROUP}"
+}
+
+# check_existing_clone refuses a clone folder that is not a git repository of its own (no .git
+# of its own), that clones another repository, that is dirty, or that already has the import
+# branch (checking it out again would drop an import commit made before).
 check_existing_clone() {
-  local top here origin dirty
-  here="$(cd "${CLONE}" && pwd -P)"
-  top="$(git -C "${CLONE}" rev-parse --show-toplevel)"
-  if [[ "${top}" != "${here}" ]]; then
-    printf '[FATAL] %s exists but is not a git repository of its own (git answers for %s); move or remove it by hand\n' "${CLONE}" "${top}" >&2
+  local origin dirty
+  if [[ ! -e "${CLONE}/.git" ]]; then
+    printf '[FATAL] %s exists but is not a git repository of its own; move or remove it by hand\n' "${CLONE}" >&2
     return 1
   fi
-  origin="$(git -C "${CLONE}" remote get-url origin)"
-  if [[ "${origin}" != "${KIT_URL}" ]]; then
-    printf '[FATAL] %s clones %s, not %s\n' "${CLONE}" "${origin}" "${KIT_URL}" >&2
+  origin="$(clone_git remote get-url origin)"
+  if [[ "${origin}" != "${REPO_URL}" ]]; then
+    printf '[FATAL] %s clones %s, not %s\n' "${CLONE}" "${origin}" "${REPO_URL}" >&2
     return 1
   fi
-  dirty="$(git -C "${CLONE}" status --porcelain --untracked-files=all)"
+  dirty="$(clone_git status --porcelain --untracked-files=all)"
   if [[ -n "${dirty}" ]]; then
     printf '[FATAL] %s is dirty; commit, move or remove it by hand first:\n%s\n' "${CLONE}" "${dirty}" >&2
     return 1
   fi
-  if git -C "${CLONE}" rev-parse --verify --quiet "refs/heads/${KIT_BRANCH}" >/dev/null; then
-    printf '[FATAL] %s already has a local %s (an earlier import?); this script never replaces it. Push or rename it by hand first.\n' "${CLONE}" "${KIT_BRANCH}" >&2
+  if clone_git rev-parse --verify --quiet "refs/heads/${IMPORT_BRANCH}" >/dev/null; then
+    printf '[FATAL] %s already has a local %s (an earlier import?); this script never replaces it. Push or rename it by hand first.\n' "${CLONE}" "${IMPORT_BRANCH}" >&2
     return 1
   fi
 }
@@ -94,40 +204,70 @@ prepare_clone() {
       printf 'clone: %s is usable (--check: not fetched, no branch made)\n' "${CLONE}"
       return 0
     fi
-    git -C "${CLONE}" fetch --quiet origin
+    clone_git fetch --quiet origin
   else
     if [[ "${PLAN_CHECK}" -eq 1 ]]; then
-      printf 'clone: %s would be cloned from %s (--check: not cloned)\n' "${CLONE}" "${KIT_URL}"
+      printf 'clone: %s would be cloned from %s (--check: not cloned)\n' "${CLONE}" "${REPO_URL}"
       return 0
     fi
     mkdir -p "${SPLIT_DIR}"
-    git clone --quiet "${KIT_URL}" "${CLONE}"
+    git clone --quiet "${REPO_URL}" "${CLONE}"
   fi
-  git -C "${CLONE}" checkout --quiet -b "${KIT_BRANCH}" origin/main
-  printf 'clone: %s on a new %s at %s\n' "${CLONE}" "${KIT_BRANCH}" "$(git -C "${CLONE}" rev-parse HEAD)"
+  clone_git checkout --quiet -b "${IMPORT_BRANCH}" origin/main
+  printf 'clone: %s on a new %s at %s\n' "${CLONE}" "${IMPORT_BRANCH}" "$(clone_git rev-parse HEAD)"
 }
 
+# build_tree reads each unit into one index at its destination (a tree by read-tree, a file by
+# its blob), drops the excluded trees, and unpacks the result into STAGE for the scans.
 build_tree() {
-  local index="${PLAN_RUN_DIR}/kit.index" unit src dest names
-  GIT_INDEX_FILE="${index}" git -C "${PLAN_REPO_ROOT}" read-tree --empty
-  for unit in "${KIT_UNITS[@]}"; do
+  local index="${PLAN_RUN_DIR}/tree.index" unit src dest entry names excluded blob
+  GIT_INDEX_FILE="${index}" src_git read-tree --empty
+  for unit in "${UNITS[@]}"; do
     src="${unit%% *}"
     dest="${unit#* }"
-    GIT_INDEX_FILE="${index}" git -C "${PLAN_REPO_ROOT}" read-tree --prefix="${dest}/" "${SOURCE_SHA}:src-go/${src}"
+    if [[ "$(src_git cat-file -t "${SOURCE_SHA}:${src}")" == "tree" ]]; then
+      GIT_INDEX_FILE="${index}" src_git read-tree --prefix="${dest}/" "${SOURCE_SHA}:${src}"
+    else
+      entry="$(src_git ls-tree "${SOURCE_SHA}" -- "${src}")"
+      blob="$(src_git rev-parse "${SOURCE_SHA}:${src}")"
+      GIT_INDEX_FILE="${index}" src_git update-index --add --cacheinfo "${entry%% *},${blob},${dest}"
+    fi
   done
-  KIT_TREE="$(GIT_INDEX_FILE="${index}" git -C "${PLAN_REPO_ROOT}" write-tree)"
-  names="$(git -C "${PLAN_REPO_ROOT}" ls-tree -r --name-only "${KIT_TREE}")"
-  KIT_FILES="$(grep -c '' <<<"${names}")"
+  if [[ "${GROUP}" == "ccy" ]]; then
+    for excluded in "${CCY_EXCLUDED[@]}"; do
+      GIT_INDEX_FILE="${index}" src_git rm --cached -r --quiet -- "${excluded}"
+    done
+  fi
+  TREE="$(GIT_INDEX_FILE="${index}" src_git write-tree)"
+  names="$(src_git ls-tree -r --name-only "${TREE}")"
+  FILE_COUNT="$(grep -c '' <<<"${names}")"
   mkdir -p "${STAGE}"
-  git -C "${PLAN_REPO_ROOT}" archive --format=tar --output="${PLAN_RUN_DIR}/kit.tar" "${KIT_TREE}"
-  tar -x -f "${PLAN_RUN_DIR}/kit.tar" --directory="${STAGE}"
-  printf 'kit tree %s: %s files\n' "${KIT_TREE}" "${KIT_FILES}"
+  src_git archive --format=tar --output="${PLAN_RUN_DIR}/tree.tar" "${TREE}"
+  tar -x -f "${PLAN_RUN_DIR}/tree.tar" -C "${STAGE}"
+  printf '%s tree %s: %s files from %s units\n' "${GROUP}" "${TREE}" "${FILE_COUNT}" "${#UNITS[@]}"
 }
 
-# check_imports fails on any quoted fedora-desktop package path in a copied Go file that is not
-# a kit unit or a package below one.
+# import_allowed REPOPATH succeeds when the tree carries that package, or it is one the group may
+# import from elsewhere (ALLOW_PREFIX with its subpackages, ALLOW_EXACT alone).
+import_allowed() {
+  local path="$1" allowed
+  for allowed in "${ALLOW_PREFIX[@]}"; do
+    if [[ "${path}" == "${allowed}" || "${path}" == "${allowed}/"* ]]; then
+      return 0
+    fi
+  done
+  for allowed in "${ALLOW_EXACT[@]}"; do
+    if [[ "${path}" == "${allowed}" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# check_imports fails on any quoted fedora-desktop package path in a copied Go file that the
+# group neither carries nor may import (import_allowed).
 check_imports() {
-  local hits line file path rel unit ok bad=0
+  local hits line file path rel bad=0
   IMPORTS_CHECKED=0
   hits="$(grep -rnoE --include='*.go' '"github\.com/LongTermSupport/fedora-desktop[^"]*"' "${STAGE}")" || [[ $? -eq 1 ]]
   while IFS= read -r line; do
@@ -137,33 +277,23 @@ check_imports() {
     path="${line#*:*:\"}"
     path="${path%\"}"
     rel="${path#"${SRC_MODULE}"/}"
-    ok=0
-    if [[ "${rel}" != "${path}" ]]; then
-      for unit in "${KIT_UNITS[@]}"; do
-        unit="${unit%% *}"
-        if [[ "${rel}" == "${unit}" || "${rel}" == "${unit}/"* ]]; then
-          ok=1
-          break
-        fi
-      done
-    fi
-    if [[ "${ok}" -eq 0 ]]; then
-      printf '[ESCAPE] %s imports %s, which is not in the kit group\n' "${file#"${STAGE}"/}" "${path}" >&2
+    if [[ "${rel}" == "${path}" ]] || ! import_allowed "src-go/${rel}"; then
+      printf '[ESCAPE] %s imports %s, which the %s tree does not carry and may not import\n' "${file#"${STAGE}"/}" "${path}" "${GROUP}" >&2
       bad=1
     fi
   done <<<"${hits}"
   if [[ "${bad}" -ne 0 ]]; then
-    printf '[FATAL] the kit group imports outside itself (above); cut the edge in fedora-desktop first (Plan 00270 Task 1.2)\n' >&2
+    printf '[FATAL] the %s tree imports outside what it may (above); cut the edge in fedora-desktop first (Plan 00270 Task 1.2)\n' "${GROUP}" >&2
     return 1
   fi
-  printf 'imports: %s quoted fedora-desktop import paths checked, every one inside the kit group\n' "${IMPORTS_CHECKED}"
+  printf 'imports: %s quoted fedora-desktop import paths checked, every one carried or allowed\n' "${IMPORTS_CHECKED}"
 }
 
 # scan_private_names passes only on the tool's own coverage line naming a non-empty term list
 # and no finding: a scan that learned no terms says SKIPPED and exits 0, which is not a pass.
 scan_private_names() {
   local out="${PLAN_RUN_DIR}/private-names.out" text
-  if ! env --chdir="${PLAN_REPO_ROOT}" ./scripts/qa-private-names.bash tree "${KIT_TREE}" >"${out}" 2>&1; then
+  if ! env --chdir="${PLAN_REPO_ROOT}" ./scripts/qa-private-names.bash tree "${TREE}" >"${out}" 2>&1; then
     cat "${out}" >&2
     printf '[FATAL] the private-names scan failed or found a name (above)\n' >&2
     return 1
@@ -185,7 +315,7 @@ scan_gitleaks() {
   }
   if ! gitleaks dir "${STAGE}" --redact --no-banner --no-color --exit-code 3 >"${out}" 2>&1; then
     cat "${out}" >&2
-    printf '[FATAL] gitleaks failed or found a secret in the kit tree (above)\n' >&2
+    printf '[FATAL] gitleaks failed or found a secret in the %s tree (above)\n' "${GROUP}" >&2
     return 1
   fi
   text="$(cat "${out}")"
@@ -195,7 +325,7 @@ scan_gitleaks() {
     printf '[FATAL] gitleaks exited 0 without saying what it scanned and that it found nothing\n' >&2
     return 1
   fi
-  GL_COVERAGE="${scanned} over the ${KIT_FILES} files of the kit tree, no leaks found"
+  GL_COVERAGE="${scanned} over the ${FILE_COUNT} files of the ${GROUP} tree, no leaks found"
 }
 
 import_into_clone() {
@@ -205,45 +335,76 @@ import_into_clone() {
     printf 'import: skipped (--check)\n'
     return 0
   fi
-  for unit in "${KIT_UNITS[@]}"; do
+  for unit in "${UNITS[@]}"; do
     dest="${unit#* }"
     if [[ -e "${CLONE}/${dest}" ]]; then
-      printf '[FATAL] %s already exists in the kit repository; this script makes the initial import only\n' "${dest}" >&2
+      printf '[FATAL] %s already exists in %s; this script makes the initial import only\n' "${dest}" "${REPO_NAME}" >&2
       return 1
     fi
   done
-  tar -x -f "${PLAN_RUN_DIR}/kit.tar" --directory="${CLONE}"
-  git -C "${CLONE}" add --all
-  git -C "${CLONE}" commit --quiet --gpg-sign --file=- <<EOF
-Import the kit packages from fedora-desktop ${SOURCE_SHA}
+  tar -x -f "${PLAN_RUN_DIR}/tree.tar" -C "${CLONE}"
+  clone_git add --all
+  clone_git commit --quiet --gpg-sign --file=- <<EOF
+Import the ${GROUP} code from fedora-desktop ${SOURCE_SHA}
 
-One clean import with no history (fedora-desktop Plan 00270 Task 2.2, owner decision Q2): the
-kit group's packages exactly as they stand at fedora-desktop commit ${SOURCE_SHA}, each
-src-go/internal/<pkg> at <pkg>, the test helpers at testkit/<pkg>. The import paths still name
-${SRC_MODULE}; the go/ast rewrite follows (this repository's Plan 00001 Task 2.4).
+One clean import with no history (fedora-desktop Plan 00270, owner decision Q2): the ${GROUP}
+group exactly as it stands at fedora-desktop commit ${SOURCE_SHA}, laid out as that plan's
+extract.bash lays it (${#UNITS[@]} units, ${FILE_COUNT} files). The import paths still name
+${SRC_MODULE}; the go/ast rewrite (go-import-rewrite) follows in its own commit.
 EOF
-  raw="$(git -C "${CLONE}" cat-file commit HEAD)"
+  raw="$(clone_git cat-file commit HEAD)"
   if [[ "${raw}" != *$'\ngpgsig '* ]]; then
     printf '[FATAL] the import commit in %s carries no signature\n' "${CLONE}" >&2
     return 1
   fi
-  IMPORT_COMMIT="$(git -C "${CLONE}" rev-parse HEAD)"
-  printf 'committed %s (signed) on %s in %s (not pushed)\n' "${IMPORT_COMMIT}" "${KIT_BRANCH}" "${CLONE}"
+  IMPORT_COMMIT="$(clone_git rev-parse HEAD)"
+  printf 'committed %s (signed) on %s in %s (not pushed)\n' "${IMPORT_COMMIT}" "${IMPORT_BRANCH}" "${CLONE}"
+}
+
+# write_import_map writes OLD=NEW for each Go unit the tree carries (into NEW_MODULE) and, for
+# ccy, each kit unit (into KIT_MODULE) and the qa plumbing the ccy qa module holds. teamchat's
+# packages are mapped once its layout is released (Task 3.1), so the report names them instead.
+write_import_map() {
+  local unit src dest
+  : >"${IMPORT_MAP}"
+  for unit in "${UNITS[@]}"; do
+    src="${unit%% *}"
+    dest="${unit#* }"
+    if [[ "${src}" == src-go/* ]]; then
+      printf '%s/%s=%s/%s\n' "${SRC_MODULE}" "${src#src-go/}" "${NEW_MODULE}" "${dest}" >>"${IMPORT_MAP}"
+    fi
+  done
+  if [[ "${GROUP}" == "ccy" ]]; then
+    for unit in "${KIT_UNITS[@]}"; do
+      printf '%s/%s=%s/%s\n' "${SRC_MODULE}" "${unit%% *}" "${KIT_MODULE}" "${unit#* }" >>"${IMPORT_MAP}"
+    done
+    for unit in "${CCY_QA_PRESENT[@]}"; do
+      printf '%s/%s=%s/%s\n' "${SRC_MODULE}" "${unit}" "${NEW_MODULE}" "${unit}" >>"${IMPORT_MAP}"
+    done
+  fi
 }
 
 write_report() {
-  local title="extract.bash kit"
+  local title="extract.bash ${GROUP}"
+  write_import_map
   if [[ "${PLAN_CHECK}" -eq 1 ]]; then
     title="${title} --check (dry run: nothing cloned or committed)"
   fi
   {
     printf '# %s\n\n' "${title}"
     printf -- '- source commit: %s (on %s)\n' "${SOURCE_SHA}" "${BASE_REF}"
-    printf -- '- kit units: %s, the groupKit rows of src-go/qa/rules/table.go at the source commit\n' "${#KIT_UNITS[@]}"
-    printf -- '- kit tree: %s (%s files)\n' "${KIT_TREE}" "${KIT_FILES}"
-    printf -- '- imports: %s quoted fedora-desktop import paths checked, none outside the kit group\n' "${IMPORTS_CHECKED}"
+    printf -- '- units: %s, from the table.go rows of the %s group at the source commit\n' "${#UNITS[@]}" "${GROUP}"
+    if [[ "${GROUP}" == "ccy" ]]; then
+      printf -- '- dormant v1 group carried (D5): %s\n' "${DORMANT_V1[*]}"
+      printf -- '- left out: %s\n' "${CCY_EXCLUDED[*]}"
+      printf -- '- not mapped yet: the %s teamchat API packages, mapped once teamchat v0.1.0 fixes their layout\n' "${#ALLOW_EXACT[@]}"
+    fi
+    printf -- '- tree: %s (%s files)\n' "${TREE}" "${FILE_COUNT}"
+    printf -- '- imports: %s quoted fedora-desktop import paths checked, none outside what the tree carries or may import\n' "${IMPORTS_CHECKED}"
     printf -- '- private-names: %s\n' "${PN_COVERAGE#private-names: }"
     printf -- '- gitleaks: %s\n' "${GL_COVERAGE}"
-    printf -- '- clone: %s, branch %s, import commit %s (not pushed)\n' "${CLONE}" "${KIT_BRANCH}" "${IMPORT_COMMIT}"
+    printf -- '- clone: %s, branch %s, import commit %s (not pushed)\n' "${CLONE}" "${IMPORT_BRANCH}" "${IMPORT_COMMIT}"
+    printf -- '- import map: %s (%s rows)\n' "${IMPORT_MAP}" "$(grep -c '' "${IMPORT_MAP}")"
   } >"${REPORT}"
+  cat "${REPORT}"
 }
