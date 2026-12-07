@@ -1,40 +1,13 @@
-=== exit 88
+=== exit 1
 === stdout
 ✓ Creating .claude/ccy/.gitignore for security
-
-════════════════════════════════════════════════════════════════════════════════
-⚠  WARNING: No SSH Keys Available
-════════════════════════════════════════════════════════════════════════════════
-
-No github_ SSH key in ~/.ssh/, no ssh-agent holding a key, and the project
-remote does not use an ssh-config alias bound to GitHub.
-Git push operations will NOT work without SSH keys.
-
-To set up GitHub SSH keys, run:
-  ansible-playbook playbooks/imports/play-github-cli-multi.yml
-
-Or specify a key manually:
-  ccy --ssh-key ~/.ssh/<your-key>
-
-Or log in with agent forwarding (ssh -A) and pass:
-  ccy --ssh-agent
-
-Nobody to ask (a restore, a restart or no terminal): continuing WITHOUT an SSH key.
-
-════════════════════════════════════════════════════════════════════════════════
-
 === stderr
 ✓ Writing .claude/ccy/ccy.env.local.dist (version 3); commit it
-[0;31mERROR:[0m ccy stopped at its token-select question: nobody can answer it here (a --headless launch, or stdin is not a terminal).
-  Launch with --token NAME (ccy --list-tokens lists them).
+[0;31mERROR:[0m --token needs a value (see ccy --help)
 === calls
-getenforce
-podman info --format '{{.Host.Security.SELinuxEnabled}}'
-gh auth token
 === files
 dir  home/.claude-tokens 0700
 dir  home/.claude-tokens/ccy 0700
-dir  home/.claude-tokens/ccy/projects 0700
 dir  home/.claude-tokens/ccy/tokens 0700
 file home/.claude-tokens/ccy/tokens/work.2030-06-01.token 0600
      | {token:work}
