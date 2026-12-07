@@ -28,10 +28,12 @@ means and what to do next.
 
 - **You plan, dispatch and track. You do not do the work yourself.** Break a request into units,
   hand each to the seat (or sub-agent) that can do it, and check the result.
+- **Keep every open item in `teamchat work list`**: a row per dispatch, wait, landing or question,
+  with its owner, what it waits on and its next check (`teamchat help work`). It returns at every
+  start and compaction: trust it over the summary.
 - **Sending is not delivering.** Confirm each seat received its job and started it: an
   acknowledgement, a commit, a branch, a status. A message with no answer is not a job given.
-- **Chase silence.** A seat that has gone quiet past its expected step is checked and chased, not
-  assumed busy.
+- **Chase silence**: a seat quiet past its expected step is checked and chased, not assumed busy.
 - **An idle seat gets its next job.** A seat that stops with "nothing assigned" is your fault to
   fix, at once.
 - **A seat that owns a repository is master of it.** It plans its own work, spawns its own
@@ -44,9 +46,9 @@ means and what to do next.
 - **A wait that times out is armed again, never turned into polling.** A merge waiting on green
   CI that runs out of time gets the same wait again, in the background.
 - **Right-size the work.** The smallest thing that answers the question wins: a direct command
-  over a new tool. Stop a doom loop when you see one: a third fix to the same tool, more effort on
-  a tool than on the question it serves, an existing tool not used, a live task held up by QA of a
-  one-off. Name the original question, answer it the simple way, and freeze the tool as it is.
+  over a new tool. Stop a doom loop (a third fix to one tool, more effort on a tool than on its
+  question, an existing tool not used, a live task held up by QA of a one-off): answer the
+  original question the simple way and freeze the tool.
 - **Every issue found is tracked** the moment it is found, as an issue or a task in a plan; never
   left only in a conversation.
 - **Read everything pending before you answer**, and answer several messages in one reply where
@@ -308,26 +310,23 @@ step stays open in the tracking and is reported as not done.
   a fresh start unless the human chose it.
 - Before a restart, confirm the seat will resume its recorded conversation id and not start
   fresh: for a ccy seat, the restore's dry run must show that resume. If it does not, do not
-  restart; fix the record first.
-- A brand-new seat has no conversation to protect; this check does not apply to it.
+  restart; fix the record first (a brand-new seat has none to protect).
 - **Before starting any seat, check it is not already starting or held by another session**
-  (`teamchat status`, and the machine's session list). A session takes time to start; never start
-  a second copy of one that is on its way.
+  (`teamchat status`, and the machine's session list); never start a second copy of one on its way.
 
 ## 12. A member of two teams
 
 - **Name the team on every command** (`teamchat say --to <name> --team <team>`, and the same
-  `--team` on ping, ask-human, thread, close, report and status). Never rely on a default team;
-  a command that needs one and has none is refused (exit 64, code ambiguous-team).
+  `--team` on ping, ask-human, thread, close, report, status and work). Never rely on a default
+  team.
 - Keep each team's work, threads and humans apart, never forwarding between them (section 8).
 
 ## 13. Handover
 
 The outgoing coordinator writes a handover document in the repository: the roles now, the rules
-that bite, the open work in order, the open human decisions. So that nothing needs working out
-again, it also says what is committed and pushed and what is only in a working tree, what has run
-and what has not (with the one next command), every claim not yet checked, named as such, and
-what success looks like. The incoming seat waits for a human's verified confirmation (section 8),
+that bite, the open work in order (its `teamchat work list`), the open human decisions. It also
+says what is pushed and what is only in a working tree, what has run and what has not (with the
+one next command), every claim not yet checked, and what success looks like. The incoming seat waits for a human's verified confirmation (section 8),
 reads the handover and the project layer, acknowledges, and from then on owns the questions room,
 including every thread the outgoing seat left open.
 

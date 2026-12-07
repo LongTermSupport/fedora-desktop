@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.700 — container 2.84.700
+
+- One image carries 3.124.694 (teamchat's keeper EINTR fix) and 3.124.698 (teamchat's work
+  ledger), both below.
+
 ## 3.124.694 — container 2.84.694
 
 - teamchat's link no longer takes an interrupted poll of its keeper's pidfd for the keeper's
@@ -26,6 +31,14 @@ Two version numbers move independently — see
   now poll again on `EINTR`.
 - New Go QA rule `project_interrupted_wait`: a call of `poll`, `ppoll`, `select`, `pselect` or
   `epoll_wait` whose function never tests `EINTR`.
+
+## 3.124.698 — container 2.84.689
+
+- `teamchat work add|update|done|list` keeps a seat's work ledger: one row per open item (what,
+  owner, what it waits on, next check, links, status) in the seat's own `work.json`, never in the
+  conversation (lts-agentic-teamchat issue 74, slice 1). The link puts the open rows into the
+  session's context at every SessionStart, the one after a compaction included, so the summary is
+  never the only memory of what is open. The coordinator skill keeps every open item there.
 - Merged with F44 3.124.693 (container 2.84.680, below), so one image carries both.
 
 ## 3.124.693 — container 2.84.680

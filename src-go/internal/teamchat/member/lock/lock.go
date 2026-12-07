@@ -1,5 +1,5 @@
 // Package lock is the member's three locks (Plan 00209 B 2.5; SPEC-n3 LK1-LK4): keeper.lock,
-// link.lock and each seat's seat.lock, every one an flock(2) on a file opened through homefs
+// link.lock and each seat's seat.lock, and beside them each seat's work.lock (issue 74), every one an flock(2) on a file opened through homefs
 // (O_NOFOLLOW|O_CLOEXEC, made 0600), each acquire on its own open file description.
 //
 // Every acquire is LOCK_EX|LOCK_NB, tried three times 50 ms apart, because the status line, a
@@ -145,6 +145,25 @@ func TakeLink(ctx context.Context, clock Clock, root *homefs.Root, run paths.Run
 
 // Release releases the link lock: LOCK_UN, then close.
 func (l *LinkLock) Release() error { return l.end(true) }
+
+// WorkLock is a seat's work.lock, held by one run of `teamchat work` while it reads and
+// replaces the seat's ledger (issue 74). It is outside LK2's order: it is taken alone, never
+// with another lock, so it cannot deadlock against one.
+type WorkLock struct {
+	held
+}
+
+// TakeWork takes seat's work.lock; root must hold the seat's directory.
+func TakeWork(ctx context.Context, clock Clock, root *homefs.Root, seat paths.Seat) (*WorkLock, error) {
+	f, err := acquire(ctx, clock, root, seat.WorkLock())
+	if err != nil {
+		return nil, err
+	}
+	return &WorkLock{held: held{file: f}}, nil
+}
+
+// Release releases the work lock: LOCK_UN, then close.
+func (l *WorkLock) Release() error { return l.end(true) }
 
 // SeatLock is a session's hold of one seat, the store writer's only key (MS2).
 type SeatLock struct {
