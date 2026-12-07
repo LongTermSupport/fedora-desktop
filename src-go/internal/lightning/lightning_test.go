@@ -456,7 +456,8 @@ func diagnosticTeam(team string) string {
 }
 
 // TestL16DiagnosticsAddTheTracesAndALogFile holds that a team with lightning_diagnostics true
-// launches with the memory and sync traces and a log file in its own cache folder, that false is
+// launches with the memory, sync and GUI-stall traces, the stall dump and a log file in its own
+// cache folder, that false is
 // the plain launcher, and that turning it on or off rewrites the launcher.
 func TestL16DiagnosticsAddTheTracesAndALogFile(t *testing.T) {
 	w := newWorld(t)
@@ -464,6 +465,7 @@ func TestL16DiagnosticsAddTheTracesAndALogFile(t *testing.T) {
 	plain := " SSL_CERT_DIR=" + root + "/teamchat-ca lightning-matrix\n"
 	traced := " SSL_CERT_DIR=" + root + "/teamchat-ca" +
 		" LIGHTNING_SCROLL_MEMORY_TRACE=1 LIGHTNING_SYNC_TRACE=100" +
+		" LIGHTNING_GUI_STALL_TRACE=1000 LIGHTNING_GUI_STALL_DUMP=6" +
 		" lightning-matrix --log-file " + root + "/teams/team-a/cache/lightning-diagnostic.log\n"
 	if r := w.apply(list(diagnosticTeam("team-a"))); r.code != term.ExitOK {
 		t.Fatalf("%+v", r)
