@@ -130,14 +130,16 @@ CCY_PUBLIC=(internal/ccyenv internal/matrixclients internal/playlock)
 CCY_FILE_TREES=(files/var/local/claude-yolo files/var/local/claude-code files/opt/claude-yolo)
 CCY_EXCLUDED=(files/opt/claude-yolo/optional/teamchat)
 
-# ccy's QA gates (Task 4.1: ccyversionbase, lxcattach, nokill and their commands) and the
-# src-go/qa plumbing they import that the ccy repository's qa module does not hold yet, each at
-# qa/<path>. CCY_QA_PRESENT is plumbing that module already holds (its Plan 00001 Task 1.4): an
-# import of it is allowed, and it is not copied.
+# ccy's QA gates (Task 4.1: lxcattach, nokill and their commands) and the src-go/qa plumbing
+# they import that the ccy repository's qa module does not hold yet, each at qa/<path>. The
+# per-commit version-bump gate (ccyversionbase, qa-ccy-version-base, and branchhygiene, which
+# only it imports) stays behind: in the ccy repository the version is the release tag (Task 4.2,
+# lts-agentic-ccy issue 98). CCY_QA_PRESENT is plumbing that module already holds (its Plan
+# 00001 Task 1.4): an import of it is allowed, and it is not copied.
 CCY_QA_UNITS=(
-  qa/ccyversionbase qa/lxcattach qa/nokill
-  qa/cmd/qa-ccy-version-base qa/cmd/qa-lxc-attach-streams qa/cmd/qa-nokill-containerwatch
-  qa/branchhygiene qa/discovery qa/internal/emit qa/internal/rootargs qa/internal/rootpath
+  qa/lxcattach qa/nokill
+  qa/cmd/qa-lxc-attach-streams qa/cmd/qa-nokill-containerwatch
+  qa/discovery qa/internal/emit qa/internal/rootargs qa/internal/rootpath
 )
 CCY_QA_PRESENT=(qa/internal/cmdmain qa/internal/cmdmaintest qa/internal/proc qa/internal/testchild)
 
