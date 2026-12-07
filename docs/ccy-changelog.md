@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.675 — container 2.84.674
+
+- `cc --teams` and `ccy --teams` with no team named list every teamchat (v2) team the owner's seat store holds a seat of, in any checkout, wherever its homeserver runs; a team whose homeserver is on another machine is marked so, with the URL its seat names (lts-agentic-ccy#114). `ccy-teams` shows such a team as a row too. The image is unchanged.
+
 ## 3.124.674 — container 2.84.674
 
 - The landing of F44's 3.124.666 (Plan 00266's stat sweep) on the Plan 00270 line, which was at 3.124.673; no change of its own. The image carries both sides' changes, so it is rebuilt.

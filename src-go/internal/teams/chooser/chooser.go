@@ -307,7 +307,10 @@ type entry struct {
 	// teamchatSeats its count of this checkout's pool seats of that kind, which may be 0.
 	teamchat      string
 	teamchatSeats int
-	down          bool
+	// remote is "" for a teamchat team served on this machine, else the words marking its row
+	// (Teamchat.Remote).
+	remote string
+	down   bool
 }
 
 // bare is no list: show the teams and settle the one chosen.
