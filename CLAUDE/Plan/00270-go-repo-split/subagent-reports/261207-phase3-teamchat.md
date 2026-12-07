@@ -46,6 +46,17 @@ freeze gate is not on F44 yet and the script refuses a source commit without it:
   (below).
 - On origin/F44 itself (`29504b903`) the run stops at its first leg: no freeze gate there yet.
 
+## fedora-desktop CI
+
+Branch `plan270-phase3`, tested on `ci/plan270-phase3` (run 47888759306 on `5a719da15`): red,
+on one test inherited from Phase 2's branch, not on this change (which touches the plan folder
+only). `TestAChangeUnderAnExtractedTreePlansTheFreezeGate` (`src-go/qa/changed`) assumes the
+shipped `extracted-trees.tsv` has no row for `src-go/internal/clock`, which Phase 2's commit
+`565851726` adds. Phase 2's own CI at that commit failed the same way, and that branch is being
+fixed by its agent (newer runs at `2ae4735`, `fba63e6`). This branch must merge Phase 2's fix
+before it can go green. The local `qa-changed` run never ran: it waited 15 minutes on another
+seat's QA lock and timed out.
+
 ## What blocks the import (needs the owner or other plans)
 
 1. **v1 in the teamchat tree.** 90 v1-package paths (`internal/teamchat/migrate/v1`, 11 files;
