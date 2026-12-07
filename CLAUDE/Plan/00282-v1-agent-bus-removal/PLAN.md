@@ -2,7 +2,7 @@
 
 **Status**: In Progress (Task 0.1 and Port 1 built; Task 1.1 built, its host run queued; Task 1.4's image half built; owner
 decisions D1-D3 open, D4 decided 3 Dec; 4 Dec: v1 is to be fully removed, Phase 1 proceeds; 7 Dec: the owner
-lets the host run go ahead with v1 still live, and plain `create` is to make a v2 team only)
+chose deactivation over removal for now (D5, Task 0.4), and plain `create` is to make a v2 team only)
 **Created**: 2026-12-02
 **Owner**: dev
 **Priority**: High
@@ -97,9 +97,10 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
     for a clean run.
   - Noted, not fixed: that run's `changed-plays` entry ran 16 plays where its description named
     about 4.
-  - Owner, 7 Dec, verbatim: "ok v1 stuff should be removed now, the --teamchat flag should not be
-    required and it should only be possible to create a v2 team". This is the owner's word that
-    lets Phase 1's host run go ahead although the laptop reported v1 live.
+  - Owner, 7 Dec 17:14Z, verbatim: "ok v1 stuff should be removed now, the --teamchat flag should
+    not be required and it should only be possible to create a v2 team". Then 17:49Z, verbatim:
+    "i said for now we skip removal and just "deactivate"". So D5 stands: v1 is deactivated
+    (Task 0.4), not removed, for now; the removal phases wait. Plain `create` makes a v2 team.
 - [x] ✅ **Task 0.3**: Plan 00178 Task 2.2 (the owner reads one `history.md`) is answered, or the
   owner waives it in writing. This gates the purge of v1 state (Task 1.3's purge leg) only, not
   the code deletion.
