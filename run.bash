@@ -6,7 +6,7 @@
 # Version history lives in docs/run-bash-changelog.md — NOT here. This comment reached 4,791
 # characters on one line before Plan 00074 moved it out: a changelog wearing a comment's
 # clothes, unreadable in an editor and unreviewable in a diff. Add new entries to that file.
-RUN_BASH_VERSION="1.41.0"
+RUN_BASH_VERSION="1.41.1"
 
 # ── Sourced-shell pollution guard (H4) ───────────────────────────────────────
 # The documented install is `(source <(curl ... run.bash))` — sourced INSIDE a
@@ -268,7 +268,7 @@ hl_sudo_probe_password() {
 # hl_sudo_probe_password_stdin — the same proof with the password on sudo's stdin, for the
 # single-play route, which never writes the password to a file: a 0600 file is readable by
 # any process running as this user, while a variable and a pipe are not once ptrace is
-# restricted (the self-update server sets kernel.yama.ptrace_scope=1).
+# restricted (play-basic-configs.yml sets kernel.yama.ptrace_scope=1 on every install).
 hl_sudo_probe_password_stdin() {
   local _out
   if ! _out="$(printf '%s\n' "$HL_SUDO_PASSWORD" | sudo -k -S -p '' true 2>&1)"; then
