@@ -211,7 +211,7 @@ everything run as a condition (`if ! "$@"`, `"$@" ||`), functions included, so a
 tests its leg that way lets a failed middle step through. `plan_deploy_leg` therefore runs the
 leg as a plain statement in the caller's shell, needs the caller's `set -e` (R1) and refuses
 without it; a leg can still set variables for the legs after it. Cleanups run each in a
-`set -e` subshell (`_plan_run_failfast`). **`plan_gather_leg` is the exception:** its legs
+`set -e` subshell (`_plan_run_cleanups`). **`plan_gather_leg` is the exception:** its legs
 hand values on to later legs (a "not judged" flag, a revision found for the next leg to
 build), so it runs them in this shell as a condition, `set -e` is ignored inside them, and
 **every step in a gather leg carries `|| return 1`** (or an `if`). `scripts/test-planlib.bash`

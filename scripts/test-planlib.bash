@@ -804,15 +804,15 @@ funcs_containing() {
 }
 
 # A library never sets the caller's shell options — the caller owns the shell. The one `set`
-# allowed is the `set -e` inside the subshell _plan_run_failfast runs a gather leg or a
-# cleanup in, which ends with that subshell.
+# allowed is the `set -e` inside the subshell _plan_run_cleanups runs each cleanup in, which
+# ends with that subshell.
 SETTING_FUNCS="$(funcs_containing '^[[:space:]]*set -[euo]')"
-assert_eq "the library sets no shell options outside _plan_run_failfast's own subshell" \
-    "_plan_run_failfast " "${SETTING_FUNCS}"
+assert_eq "the library sets no shell options outside _plan_run_cleanups's own subshell" \
+    "_plan_run_cleanups " "${SETTING_FUNCS}"
 if [[ "$(grep -cE '^[[:space:]]*set -[euo]' <<<"$(printf '%s\n' "${LIB_CODE}")")" -eq 1 ]]; then
-    pass "the library has exactly one set statement (_plan_run_failfast's subshell)"
+    pass "the library has exactly one set statement (_plan_run_cleanups's subshell)"
 else
-    fail "the library has exactly one set statement (_plan_run_failfast's subshell)" "1" \
+    fail "the library has exactly one set statement (_plan_run_cleanups's subshell)" "1" \
         "$(grep -cE '^[[:space:]]*set -[euo]' <<<"$(printf '%s\n' "${LIB_CODE}")")"
 fi
 

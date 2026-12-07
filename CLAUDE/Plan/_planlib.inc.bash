@@ -201,9 +201,8 @@ _plan_err() {
 }
 
 _plan_banner() {
-    printf '============================================================\n'
-    printf '==> %s\n' "$*"
-    printf '============================================================\n'
+    local rule='============================================================'
+    printf '%s\n==> %s\n%s\n' "${rule}" "$*" "${rule}"
 }
 
 # _plan_tty_openable — can the controlling terminal actually be OPENED? Existence is not
@@ -448,10 +447,10 @@ _plan_finalize_log() {
                 "${PLAN_RUN_LOG}" >&2
         fi
     fi
-    printf '\n==> run log (UNSCRUBBED): %s\n' "${PLAN_RUN_LOG}" >&2
-    printf '==> under untracked/, because a plan run can stream vault-decrypted values.\n' >&2
-    printf '==> scripts/lib/run-log-scrub.bash exists but is NOT wired in here (Plan 00121\n' >&2
-    printf '==> is dormant), so this log is unscrubbed. Read it in place; never commit it.\n' >&2
+    printf '\n==> run log (UNSCRUBBED): %s\n%s\n%s\n%s\n' "${PLAN_RUN_LOG}" \
+        '==> under untracked/, because a plan run can stream vault-decrypted values.' \
+        '==> scripts/lib/run-log-scrub.bash exists but is NOT wired in here (Plan 00121' \
+        '==> is dormant), so this log is unscrubbed. Read it in place; never commit it.' >&2
     exec 9>&-
 }
 
@@ -482,14 +481,19 @@ plan_on_cleanup() {
 }
 
 # _plan_run_cleanups — every registered teardown, in order, each reported if it fails.
+#
+# Each cleanup runs in a subshell under `set -e`, as a PLAIN statement: run as an if-condition
+# it would have `set -e` ignored in everything it runs, and fail only if its
+# LAST command did. The subshell's EXIT trap names a failure and exits 0, so the caller's own
+# errexit does not end the run and the later cleanups still run.
 _plan_run_cleanups() {
     local fn
     for fn in "${PLAN_CLEANUP_FUNCS[@]+"${PLAN_CLEANUP_FUNCS[@]}"}"; do
-        _plan_run_failfast "${fn}"
-        if [[ "${PLAN_STEP_STATUS}" != "0" ]]; then
-            printf '[WARN] cleanup %s exited non-zero (status %s); later cleanups still ran\n' \
-                "${fn}" "${PLAN_STEP_STATUS:-unrecorded}" >&2
-        fi
+        (
+            trap 'rc=$?; if [[ "${rc}" -ne 0 ]]; then printf "[WARN] cleanup %s exited non-zero (status %s); later cleanups still ran\n" "${fn}" "${rc}" >&2; fi; exit 0' EXIT
+            set -e
+            "${fn}"
+        )
     done
 }
 
@@ -550,9 +554,7 @@ plan_start_log() {
     fi
 
     fifo="${PLAN_RUN_DIR}/.planlib-tee.fifo"
-    if [[ -e "${fifo}" ]]; then
-        rm -f "${fifo}"
-    fi
+    rm -f "${fifo}"
     if ! mkfifo "${fifo}"; then
         _plan_err "could not create the run-log fifo ${fifo}" || return 1
     fi
@@ -719,9 +721,8 @@ plan_deploy_leg() {
         trap '_plan_finalize_log' EXIT
     fi
     PLAN_ACTIVE_LEG="${name}"
-    local rc=0
     "$@"
-    rc=$?
+    local rc=$?
     PLAN_ACTIVE_LEG=""
     # Reached with rc != 0 only when the caller ran this leg where errexit is ignored.
     if [[ "${rc}" -ne 0 ]]; then
@@ -754,49 +755,16 @@ plan_gather_leg() {
     return 0
 }
 
-# _plan_run_failfast <cmd...> — run a step that must stop at its first failing command, when
-# the caller has to carry on past its failure, and leave its status in PLAN_STEP_STATUS. Used
-# for the cleanups, which hand nothing on; a step that sets variables for later steps cannot
-# use it, because the step runs in a subshell.
-#
-# The step runs in a subshell under `set -e`, as a plain statement: run as a condition
-# (`if ! "$@"`) it would have `set -e` ignored in everything it runs, and fail only if its LAST
-# command did. The subshell's EXIT trap writes the status to a file and exits 0, so the
-# caller's own errexit does not end the run. An empty PLAN_STEP_STATUS means it went
-# unrecorded, which callers treat as a failure.
-PLAN_STEP_STATUS=""
-_plan_run_failfast() {
-    local status_file
-    PLAN_STEP_STATUS=""
-    status_file="$(mktemp)"
-    (
-        trap 'printf "%s\n" "$?" >"${status_file}"; exit 0' EXIT
-        set -e
-        "$@"
-    )
-    PLAN_STEP_STATUS="$(cat "${status_file}")"
-    rm -f "${status_file}"
-}
-
 # ── closing ──────────────────────────────────────────────────────────────────────────────
 
 # plan_list_reports — name the report files the run produced, so the operator knows what to
 # read without hunting.
 plan_list_reports() {
-    if [[ -z "${PLAN_RUN_DIR}" ]] || [[ ! -d "${PLAN_RUN_DIR}" ]]; then
+    if [[ -z "${PLAN_RUN_DIR}" ]] || ! compgen -G "${PLAN_RUN_DIR}/*report*" >/dev/null; then
         return 0
     fi
-    local f found=0
-    for f in "${PLAN_RUN_DIR}"/*report*; do
-        if [[ -e "${f}" ]]; then
-            if [[ "${found}" -eq 0 ]]; then
-                printf '==> reports produced:\n'
-                found=1
-            fi
-            printf '    %s\n' "${f}"
-        fi
-    done
-    return 0
+    printf '==> reports produced:\n'
+    printf '    %s\n' "${PLAN_RUN_DIR}"/*report*
 }
 
 # plan_finish — the closing statement of every plan script: list reports, summarise failed
@@ -804,18 +772,17 @@ plan_list_reports() {
 # so anything written after a plan_finish call is dead code.
 plan_finish() {
     plan_list_reports
+    local rc=0
     if [[ -n "${PLAN_FAILED_LEGS}" ]]; then
         printf '==> FAILED legs: %s\n' "${PLAN_FAILED_LEGS}" >&2
-        if [[ -n "${PLAN_RUN_LOG}" ]]; then
-            printf '==> run log: %s\n' "${PLAN_RUN_LOG}"
-        fi
-        exit 1
+        rc=1
+    else
+        printf '==> all legs OK\n'
     fi
-    printf '==> all legs OK\n'
     if [[ -n "${PLAN_RUN_LOG}" ]]; then
         printf '==> run log: %s\n' "${PLAN_RUN_LOG}"
     fi
-    exit 0
+    exit "${rc}"
 }
 
 # ── shared flag vocabulary ───────────────────────────────────────────────────────────────
@@ -841,12 +808,7 @@ plan_parse_common_flags() {
                 export PLAN_ASSUME_YES
                 ;;
             -h | --help)
-                if [[ -n "${PLAN_USAGE}" ]]; then
-                    printf '%s\n' "${PLAN_USAGE}"
-                else
-                    printf 'usage: %s [--check] [-y|--yes] [-h|--help] [plan-specific args...]\n' \
-                        "$(basename "$0")"
-                fi
+                printf '%s\n' "${PLAN_USAGE:-"usage: $(basename "$0") [--check] [-y|--yes] [-h|--help] [plan-specific args...]"}"
                 exit 0
                 ;;
             *)
