@@ -5,17 +5,16 @@
 # A session whose own pane ccy's tmux started has a registry name (the one ccy-sessions lists;
 # ccy_tmux_current_session, never the name of a pane it was merely run from). It is
 # labelled ccy-session=<name>, the host's only map from a session to its container, bus or not.
-# Unless launched with --no-bus it also carries the agent team bus kit, even on no team, so the
-# owner can put it in one later: `ccy-teams internal launch-args` decides each team's system
-# (Plan 00209 Task 4.2; a teamchat launch's seats and mounts are its own, LAUNCH-ccy.md) and,
-# on agent-bus, runs membership-init, which writes generation 1 of its
-# desired membership (the launch's seats, or none) into a directory only the owner's tools
-# write, $XDG_RUNTIME_DIR/ccy/membership/<name>/, and prints it; the container gets it mounted
-# read-only at /run/ccy/membership, relabelled per session on SELinux, and
-# PINGBUS_MEMBERSHIP=/run/ccy/membership. A launch in a plain terminal has no name: with --teams
-# its membership directory is named after its container (it gets its seats but no label, so it
-# cannot be changed while it runs); without, it carries no kit. --no-bus, and that last case,
-# pass PINGBUS_MEMBERSHIP=off. The entrypoint refuses a launch that states neither.
+# A launch with teams carries the bus: `ccy-teams internal launch-args` decides each team's
+# system (Plan 00209 Task 4.2; a teamchat launch's seats and mounts are its own, LAUNCH-ccy.md)
+# and, on agent-bus, runs membership-init, which writes generation 1 of its desired membership
+# into a directory only the owner's tools write, $XDG_RUNTIME_DIR/ccy/membership/<name>/, and
+# prints it; the container gets it mounted read-only at /run/ccy/membership, relabelled per
+# session on SELinux, and PINGBUS_MEMBERSHIP=/run/ccy/membership. A launch in a plain terminal
+# has no name, so its membership directory is named after its container. A launch on no team
+# (no --teams, or --no-bus) passes PINGBUS_MEMBERSHIP=off, named or not: the image has no v1 kit,
+# so an empty v1 membership would stop the session at start. The entrypoint refuses a launch
+# that states neither.
 #
 # Once the container has gone, the launcher's cleanup runs ccy_bus_disconnected (Plan 00194):
 # a session that ended without its goodbye (a closed terminal, podman stop, a crash: the
@@ -54,7 +53,7 @@ ccy_membership_args() {
     ccy_no_bus_check "$no_bus" "$canonical" || return
     session=$(ccy_tmux_current_session) || return 1
     [ -z "$session" ] || CCY_SEAT_RUN_ARGS+=(--label "ccy-session=$session")
-    if [ "$no_bus" = true ] || [ -z "$session$canonical" ]; then
+    if [ "$no_bus" = true ] || [ -z "$canonical" ]; then
         CCY_SEAT_RUN_ARGS+=(-e PINGBUS_MEMBERSHIP=off)
         # tmux reuses a name once its session ends: the membership an earlier session left under
         # this one is not this launch's (Plan 00203, Fable's M6 review B1).
