@@ -1,0 +1,37 @@
+# Fixture for hardening-in-optional-play (src-go/qa/ansible/optionalhardening.go; CLAUDE/QA.md).
+# Read as an optional play. Each line ending "# EXPECT-FINDING" must be reported, and no other line.
+- hosts: desktop
+  tasks:
+    # The defect as it was: play-self-update.yml, an opt-in server play, set ptrace_scope, so
+    # a desktop that never ran it kept Fedora's 0.
+    - name: Restrict ptrace to Descendants
+      ansible.posix.sysctl:
+        name: kernel.yama.ptrace_scope  # EXPECT-FINDING
+        value: "1"
+        sysctl_file: /etc/sysctl.d/60-x.conf
+
+    - name: Quoted key
+      ansible.posix.sysctl:
+        name: "kernel.kptr_restrict"  # EXPECT-FINDING
+        value: "2"
+
+    - name: A drop-in written whole
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/61-x.conf
+        content: |
+          kernel.dmesg_restrict = 1  # EXPECT-FINDING
+          fs.protected_symlinks=1  # EXPECT-FINDING
+
+    - name: One line of sysctl.conf
+      ansible.builtin.lineinfile:
+        path: /etc/sysctl.conf
+        line: "kernel.unprivileged_bpf_disabled=1"  # EXPECT-FINDING
+
+    - name: Set live by command
+      ansible.builtin.command: sysctl -w kernel.yama.ptrace_scope=1  # EXPECT-FINDING
+      changed_when: true
+
+    - name: Written straight into /proc
+      ansible.builtin.shell: |
+        set -euo pipefail
+        echo 2 > /proc/sys/kernel/kptr_restrict  # EXPECT-FINDING

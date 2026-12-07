@@ -42,7 +42,6 @@
     self_update_share_dir: /usr/local/share/fedora-desktop
     self_update_collections_dir: /usr/local/share/fedora-desktop/ansible-collections
     self_update_collections_stamp: /usr/local/share/fedora-desktop/ansible-collections.requirements-sha256
-    self_update_ptrace_dropin: /etc/sysctl.d/60-fedora-desktop-ptrace.conf
     self_update_slack_webhook_file: /etc/fedora-desktop/self-update.slack-webhook
     # The shape helpers/self_update/alerts.py accepts, so a bad URL fails here, at deploy,
     # rather than at 03:30 when the cycle refuses its own config.
@@ -869,17 +868,8 @@
 
     # ptrace_scope=1: a process may read another's memory only if it launched it, so a
     # process running as the user cannot read the become password out of the running
-    # controller. Applied live and read back from the kernel, not trusted from the file.
-    - name: Restrict ptrace to Descendants
-      ansible.posix.sysctl:
-        name: kernel.yama.ptrace_scope
-        value: "1"
-        state: present
-        sysctl_file: "{{ self_update_ptrace_dropin }}"
-        sysctl_set: true
-        reload: true
-      when: self_update_on
-
+    # controller. play-basic-configs.yml sets it on every install; the cycle depends on it,
+    # so it is read back from the kernel here before the cycle is installed.
     - name: Read the Live ptrace Scope
       ansible.builtin.slurp:
         src: /proc/sys/kernel/yama/ptrace_scope
@@ -891,9 +881,9 @@
         that:
           - (self_update_ptrace_live.content | b64decode | trim) == '1'
         fail_msg: >-
-          kernel.yama.ptrace_scope is {{ self_update_ptrace_live.content | b64decode | trim }}
-          after writing {{ self_update_ptrace_dropin }}; it must be 1, or a process
-          running as the user can read the become password from the cycle's memory.
+          kernel.yama.ptrace_scope is {{ self_update_ptrace_live.content | b64decode | trim }};
+          it must be 1, or a process running as the user can read the become password from
+          the cycle's memory. Run play-basic-configs.yml, which sets it on every install.
       when: self_update_on
 
     # =========================================================================
@@ -1023,10 +1013,6 @@
         - "{{ self_update_published_dir }}"
         - "{{ self_update_collections_dir }}"
         - "{{ self_update_collections_stamp }}"
-        # The drop-in goes, but the live value is deliberately left alone: lowering a
-        # hardening setting on a running machine is the owner's call, and it reverts to
-        # the distribution default at the next boot anyway.
-        - "{{ self_update_ptrace_dropin }}"
       when: not self_update_on
 
     # The ansible-core package stays installed: this play cannot know whether it predates

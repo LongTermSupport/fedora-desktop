@@ -268,7 +268,7 @@ hl_sudo_probe_password() {
 # hl_sudo_probe_password_stdin — the same proof with the password on sudo's stdin, for the
 # single-play route, which never writes the password to a file: a 0600 file is readable by
 # any process running as this user, while a variable and a pipe are not once ptrace is
-# restricted (the self-update server sets kernel.yama.ptrace_scope=1).
+# restricted (play-basic-configs.yml sets kernel.yama.ptrace_scope=1 on every install).
 hl_sudo_probe_password_stdin() {
   local _out
   if ! _out="$(printf '%s\n' "$HL_SUDO_PASSWORD" | sudo -k -S -p '' true 2>&1)"; then

@@ -50,6 +50,14 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
+# No plan (sudo, no prompt): the ptrace hardening, moved from the optional self-update play
+# into play-basic-configs.yml so every install gets it. Writes
+# /etc/sysctl.d/60-fedora-desktop-ptrace.conf with kernel.yama.ptrace_scope = 1 (it overrides
+# Fedora's 10-default-yama-scope.conf), applies it live and fails unless the kernel then reads 1.
+# Only the three ptrace-tagged tasks run. After it, `gdb -p` and `strace -p` on a process you
+# did not start need sudo. Run it on every install; report its PLAY RECAP line.
+playbooks/imports/play-basic-configs.yml --tags ptrace
+
 # Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
 # LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
 # first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
