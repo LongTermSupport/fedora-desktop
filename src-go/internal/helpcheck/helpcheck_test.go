@@ -60,6 +60,7 @@ var commands = map[string]command{
 	"git-fetch-age":          {},
 	"git-prompt-fetch":       {},
 	"git-prompt-git":         {notOurs: "its arguments are git's own, and it answers only the verbs the prompt runs"},
+	"go-import-rewrite":      {},
 	"histclean":              {},
 	"lxcfreeze":              {verbs: freezecli.HelpVerbs()},
 	"meta-deploy":            {},
