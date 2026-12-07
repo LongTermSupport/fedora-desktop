@@ -17,7 +17,7 @@ CLAUDE/Plan/_planlib.inc.bash	395	25	430	-
 extensions/scripts/gnome-shell-extract-js.bash	85	6	105	-
 fedora-install/pull-projects.bash	220	5	247	-
 fedora-install/push.bash	445	9	394	assoc,data
-fedora-install/setup-netinstall-boot.bash	958	30	1138	-
+fedora-install/setup-netinstall-boot.bash	944	30	1136	-
 files/etc/profile.d/zz_lts-fedora-desktop.bash	82	8	89	-
 files/home/.local/bin/bash-history-rank	68	1	46	-
 files/home/.local/bin/fedora-desktop-health.j2	108	2	88	-
@@ -56,11 +56,11 @@ files/var/local/claude-yolo/lib/session-lifecycle.bash	182	8	223	-
 files/var/local/claude-yolo/lib/session-registry.bash	777	34	808	data
 files/var/local/claude-yolo/lib/ssh-handling.bash	1376	40	1684	-
 files/var/local/claude-yolo/lib/tmux-session.bash	306	19	360	ui
-files/var/local/claude-yolo/lib/token-management.bash	1004	27	1077	-
+files/var/local/claude-yolo/lib/token-management.bash	1001	27	1075	-
 files/var/local/colours	65	16	65	-
 files/var/local/docker-in-lxc	665	20	524	-
 files/var/local/ps1-prompt	76	6	78	-
-run.bash	2764	66	2709	assoc,data
+run.bash	2758	66	2709	assoc,data
 scripts/check-displaylink-status.sh	211	1	231	-
 scripts/check-pinned-versions.bash	137	3	127	data
 scripts/collect-diagnostics.bash	360	9	365	-
