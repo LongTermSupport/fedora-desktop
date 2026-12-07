@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // SPEC-reclaim.md section 6: a command no test scripted fails instead of being answered, and the

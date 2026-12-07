@@ -29,7 +29,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 //go:embed clients.json

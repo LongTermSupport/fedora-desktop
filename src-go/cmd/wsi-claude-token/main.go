@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/wsitoken"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func main() {

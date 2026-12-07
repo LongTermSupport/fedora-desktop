@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // buildRecipeVersion is the base build recipe's version. Bump it whenever the way a base is

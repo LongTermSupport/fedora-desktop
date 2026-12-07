@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.706 — container 2.84.704
+
+- One launcher carries 3.124.705 and 3.124.681 (a prompt ends the launch at the end of input;
+  `--update-token` names its token once), both below. The image is unchanged from 2.84.704.
+
 ## 3.124.704 — container 2.84.701
 
 - One launcher carries 3.124.703 and 3.124.681 (a prompt ends the launch at the end of input;
@@ -36,6 +41,13 @@ Two version numbers move independently — see
   `${x:+A}${x:-B}`, which prints A and then x when x is set. `prompt-loop-read-unchecked`
   flags a `while true` loop whose `read` is unchecked. The same loop shape was fixed in
   `run.bash` and the `fedora-install/` scripts.
+
+## 3.124.705 — container 2.84.704
+
+- The image's Go commands (`ccy-start-claude`, `teamchat`, `pingbus-status-line`) build on the
+  shared leaves from their own module, `github.com/LongTermSupport/lts-agentic-go-kit` at
+  `v0.1.0`, vendored, in place of fedora-desktop's copy (Plan 00270 Task 2.5). The code is the
+  same; the image's source list (`image-source-paths`) now names the vendored kit packages.
 
 ## 3.124.703 — container 2.84.701
 

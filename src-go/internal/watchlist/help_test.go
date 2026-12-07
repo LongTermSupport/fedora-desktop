@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/watchlist"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Every verb path the dispatcher routes, nested run verbs included, answers --help (or -h) with

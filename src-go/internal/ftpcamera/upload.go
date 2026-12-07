@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // asyncTally is the per-session count of what the handler did (E57, E59-E63).
@@ -346,10 +346,19 @@ func (s *session) view(ctx context.Context, u upload) error {
 func (s *session) show(ctx context.Context, path string) error {
 	c := s.c
 	c.out.f("  [%s%s%s] %sview%s  %s  → geeqie\n", c.out.c, s.stamp(), c.out.n, c.out.g, c.out.n, filepath.Base(path))
-	_, err := c.env.Runner.Run(ctx, execx.Cmd{
+	// setsid -f returns while geeqie runs on with its streams, so they are /dev/null: anything
+	// else is a pipe geeqie holds open, and the run would fail on it after its WaitDelay.
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		return fmt.Errorf("geeqie could not be started: open %s: %w", os.DevNull, err)
+	}
+	_, err = c.env.Runner.Run(ctx, execx.Cmd{
 		Name: "setsid", Args: []string{"-f", "geeqie", "--file=" + path},
-		Env: []string{"GQ_NEW_INSTANCE="}, Stdout: io.Discard, Stderr: io.Discard,
+		Env: []string{"GQ_NEW_INSTANCE="}, Stdout: null, Stderr: null,
 	})
+	if closeErr := null.Close(); err == nil && closeErr != nil {
+		err = fmt.Errorf("close %s: %w", os.DevNull, closeErr)
+	}
 	if err != nil {
 		return fmt.Errorf("geeqie could not be started: %w", err)
 	}

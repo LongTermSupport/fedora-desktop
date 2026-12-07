@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/agent"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const otherDigest = "fedcba9876543210fedcba9876543210"
@@ -342,7 +342,7 @@ func TestDesiredAtLaunch(t *testing.T) {
 		w.watch.fail(errors.New("no inotify"))
 		w.refused(exits.CodeRuntime)
 	})
-	for kind, extra := range map[string][]string{"ccy": nil, "lxc": {"--key", "0123456789abcdef"}} {
+	for kind, extra := range map[string][]string{"ccy": nil, "lxc": {"--key", "0a0a0a0a0a0a0a0a"}} {
 		t.Run(kind+" without desired", func(t *testing.T) {
 			args := append([]string{"--plain", "--kind", kind}, extra...)
 			w := newWorld(t, append(args, "--", "sleep", "1")...)

@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/discover"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // Bus is which generation of the agent team bus a running session's membership is on.

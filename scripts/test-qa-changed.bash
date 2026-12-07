@@ -163,10 +163,12 @@ git_s() { git -C "$REPO" -c user.name=t -c user.email=t@example.com -c commit.gp
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git_s init -q
 # A local plan asks the repository which files each semgrep gate reads (issue 403): its rule files
-# and the trees table, as the Go tests' scratch repository holds them (seedRuleGates).
-mkdir -p "$REPO/.semgrep" "$REPO/scripts"
+# and the trees table, as the Go tests' scratch repository holds them (seedRuleGates). Planning
+# also reads the freeze gate's table of extracted trees (Plan 00270 Task 2.1).
+mkdir -p "$REPO/.semgrep" "$REPO/scripts" "$REPO/src-go"
 cp "$SCRIPT_DIR"/../.semgrep/*.yml "$REPO/.semgrep/"
 cp "$SCRIPT_DIR/qa-trees.tsv" "$REPO/scripts/"
+cp "$SCRIPT_DIR/../src-go/extracted-trees.tsv" "$REPO/src-go/"
 printf 'ignored.bash\n' > "$REPO/.gitignore"
 printf '#!/usr/bin/bash\n:\n' > "$REPO/kept.bash"
 printf '#!/usr/bin/bash\n:\n' > "$REPO/gone.bash"
@@ -230,9 +232,9 @@ cp "$SCRATCH/qa-trees.committed" "$REPO/scripts/qa-trees.tsv"
 
 echo
 echo "== src-go -> the Go gate =="
-plan="$(plan_for src-go/internal/ui/ui.go src-go/go.mod)"
+plan="$(plan_for src-go/internal/freeze/shared.go src-go/go.mod)"
 expect_has "go: gate planned" "$plan" "check go"
-expect_lacks "go: a Go file is covered" "$plan" "not covered by qa-changed: src-go/internal/ui/ui.go"
+expect_lacks "go: a Go file is covered" "$plan" "not covered by qa-changed: src-go/internal/freeze/shared.go"
 expect_lacks "go: go.mod is covered" "$plan" "not covered by qa-changed: src-go/go.mod"
 expect_lacks "go: the Go gate is not also picked as a suite" "$plan" "suite scripts/qa-go-qa.bash"
 
@@ -268,7 +270,7 @@ plan="$(plan_for files/home/.local/bin/tmate-share)"
 expect_has "bash-limits: an extensionless bash tool off the allowlist runs the gate" "$plan" "check bash-limits"
 plan="$(plan_for files/home/.local/bin/clip-scan)"
 expect_lacks "bash-limits: a python-shebang tool does not" "$plan" "check bash-limits"
-plan="$(plan_for src-go/internal/ui/ui.go)"
+plan="$(plan_for src-go/internal/freeze/shared.go)"
 expect_lacks "bash-limits: untouched by an unrelated Go file" "$plan" "check bash-limits"
 plan="$(plan_for CLAUDE/QA.md)"
 expect_lacks "bash-limits: untouched by markdown" "$plan" "check bash-limits"
@@ -290,7 +292,8 @@ plan="$(plan_for src-go/internal/teams/app.go)"
 expect_has "teams: the package picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash: builds from src-go/internal/teams/app.go"
 plan="$(plan_for src-go/cmd/ccy-teams/main.go)"
 expect_has "teams: the command picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash"
-plan="$(plan_for src-go/internal/ui/ui.go)"
+# ui is the kit's (Plan 00270): ccy-teams builds it from vendor/.
+plan="$(plan_for src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/ui/ui.go)"
 expect_has "teams: a shared package it imports picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash"
 plan="$(plan_for src-go/go.mod)"
 expect_has "teams: go.mod picks the suite" "$plan" "suite scripts/test-ccy-teams-command.bash"

@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // mainLook is a long-used team's settings file as Lightning writes it: its look, the account

@@ -142,7 +142,7 @@ func checkoutPathCall(fn *types.Func) (string, bool) {
 		return "", false
 	}
 	for _, c := range checkoutPathCalls {
-		if fn.Name() == c[1] && (fn.Pkg().Path() == c[0] || strings.HasSuffix(fn.Pkg().Path(), "/"+c[0])) {
+		if fn.Name() == c[1] && ownedBy(fn.Pkg().Path(), c[0]) {
 			return fn.Pkg().Name() + "." + fn.Name(), true
 		}
 	}

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	v1 "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/migrate/v1"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // fakeHistory is the v1 history export seam: it records what it was asked and answers as set.

@@ -3,6 +3,7 @@ package lightning
 import (
 	"bytes"
 	"context"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,8 +15,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // restartWorld is a home, a fake /proc of Lightning processes, a signaller that ends a process
@@ -74,8 +75,8 @@ func newRestartWorld(t *testing.T) *restartWorld {
 		env:    map[string]string{"WAYLAND_DISPLAY": "wayland-0", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"},
 		teamOf: map[string]string{}, stayDown: map[string]bool{}, launchCommit: installed, nextPid: 5000,
 	}
-	r.run.OnFunc([]string{"gio", "launch"}, func(c execx.Cmd) (execx.Result, error) {
-		team := r.teamOf[c.Args[1]]
+	r.run.OnFunc([]string{"systemd-cat"}, func(c execx.Cmd) (execx.Result, error) {
+		team := r.teamOf[c.Args[len(c.Args)-1]]
 		if team != "" && !r.stayDown[team] {
 			pid := itoa(r.nextPid)
 			r.nextPid++
@@ -269,14 +270,58 @@ func TestL24ReopenLaunchesEachRecordedTeam(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	want := []string{
-		"gio launch " + launcherIn(r.home, "teamchat", "team-a"),
-		"gio launch " + launcherIn(r.home, v1Family, "team-b"),
+		launchLine(launcherIn(r.home, "teamchat", "team-a")),
+		launchLine(launcherIn(r.home, v1Family, "team-b")),
 	}
 	if strings.Join(r.launches(), ",") != strings.Join(want, ",") {
 		t.Errorf("launches %q, want %q", r.launches(), want)
 	}
 	if exists(r.record()) {
 		t.Error("the record is still there")
+	}
+}
+
+// launchArgv is how reopen starts a team from its launcher: gio launch in a user scope of its own,
+// its output (and so the instance's) in the journal under the launcher's name, as a start from
+// the desktop has it.
+func launchArgv(launcher string) []string {
+	return []string{
+		"systemd-cat", "--identifier=" + strings.TrimSuffix(filepath.Base(launcher), ".desktop"),
+		"systemd-run", "--user", "--scope", "--quiet", "--collect", "--", "gio", "launch", launcher,
+	}
+}
+
+func launchLine(launcher string) string { return strings.Join(launchArgv(launcher), " ") }
+
+// L24 gio launch returns while the team's instance runs on with gio's streams. A captured stream
+// was a pipe the instance held: the run waited it out and failed although every team was back,
+// and each instance then wrote into a pipe nobody read (Plan 00276, the 7 Dec run). So the
+// streams the launch hands on are the journal's (systemd-cat connects them before gio runs), and
+// what this process gives systemd-cat is /dev/null, never a pipe it owns. Success is the process
+// check alone.
+func TestL24ReopenLaunchesWithNoCapturedOutput(t *testing.T) {
+	r := newRestartWorld(t)
+	r.closeTwo()
+	if res := r.verb("reopen"); res.code != term.ExitOK {
+		t.Fatalf("%+v", res)
+	}
+	launches := 0
+	for _, c := range r.run.Calls() {
+		if c.Name != "systemd-cat" {
+			continue
+		}
+		launches++
+		if want := launchLine(c.Args[len(c.Args)-1]); c.Line() != want {
+			t.Errorf("launch %q, want %q", c.Line(), want)
+		}
+		for name, w := range map[string]io.Writer{"stdout": c.Stdout, "stderr": c.Stderr} {
+			if f, ok := w.(*os.File); !ok || f.Name() != os.DevNull {
+				t.Errorf("%s: %s is %T, want /dev/null", c.Line(), name, w)
+			}
+		}
+	}
+	if launches != 2 {
+		t.Fatalf("%d launches, want 2", launches)
 	}
 }
 
@@ -297,7 +342,7 @@ func TestL24ReopenWithoutRecordAndOnFailure(t *testing.T) {
 		t.Fatalf("no desktop: %+v", res)
 	}
 	r.env = map[string]string{"DISPLAY": ":0", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/x"}
-	r.run.On([]string{"gio", "launch", launcherIn(r.home, "teamchat", "team-a")}, execx.Result{ExitCode: 1, Stderr: []byte("no")})
+	r.run.On(launchArgv(launcherIn(r.home, "teamchat", "team-a")), execx.Result{ExitCode: 1, Stderr: []byte("no")})
 	res := r.verb("reopen")
 	if res.code != term.ExitFailure || !strings.Contains(res.errOut, "team-a") || res.out != "REOPENED\tteam-b\n" {
 		t.Fatalf("%+v", res)
@@ -405,10 +450,10 @@ func TestL27AProcFileThatIsNotRegularFailsByName(t *testing.T) {
 	r := newRestartWorld(t)
 	r.closeTwo()
 	r.launchCommit = installed
-	r.run.OnFunc([]string{"gio", "launch"}, func(c execx.Cmd) (execx.Result, error) {
+	r.run.OnFunc([]string{"systemd-cat"}, func(c execx.Cmd) (execx.Result, error) {
 		pid := itoa(r.nextPid)
 		r.nextPid++
-		r.instance(pid, r.teamOf[c.Args[1]], installed)
+		r.instance(pid, r.teamOf[c.Args[len(c.Args)-1]], installed)
 		r.proc[pid+"/"+flatpakInfo] = &fstest.MapFile{Mode: fs.ModeNamedPipe}
 		return execx.Result{}, nil
 	})
@@ -501,10 +546,10 @@ func TestL21L26AProcThatCannotBeListedFailsTheRun(t *testing.T) {
 func TestL26AnUnreadableProcessDuringTheWaitFailsTheRun(t *testing.T) {
 	r := newRestartWorld(t)
 	r.closeTwo()
-	r.run.OnFunc([]string{"gio", "launch"}, func(c execx.Cmd) (execx.Result, error) {
+	r.run.OnFunc([]string{"systemd-cat"}, func(c execx.Cmd) (execx.Result, error) {
 		pid := itoa(r.nextPid)
 		r.nextPid++
-		r.instance(pid, r.teamOf[c.Args[1]], installed)
+		r.instance(pid, r.teamOf[c.Args[len(c.Args)-1]], installed)
 		r.proc[pid+"/comm"] = &fstest.MapFile{Mode: fs.ModeNamedPipe}
 		return execx.Result{}, nil
 	})
@@ -589,7 +634,7 @@ func TestL26ATeamAlreadyRunningIsCheckedNeverLaunched(t *testing.T) {
 	if res.out != "REOPENED\tteam-b\n" {
 		t.Errorf("stdout %q", res.out)
 	}
-	if want := []string{"gio launch " + launcherIn(r.home, v1Family, "team-b")}; strings.Join(r.launches(), ",") != strings.Join(want, ",") {
+	if want := []string{launchLine(launcherIn(r.home, v1Family, "team-b"))}; strings.Join(r.launches(), ",") != strings.Join(want, ",") {
 		t.Errorf("launches %q, want %q", r.launches(), want)
 	}
 	if rec := r.read(r.record()); !strings.Contains(rec, "team-a\t") || strings.Contains(rec, "team-b") {

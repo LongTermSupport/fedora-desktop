@@ -8,7 +8,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccycheckout"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func main() {

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/containerimages"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	freezecli "github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze/cli"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/netpolicy"
@@ -27,6 +26,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/vaultlist"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/vmtest"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/watchlist"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // command is how one cmd/ command is held to the help rule: every verb path in verbs (the
@@ -61,6 +61,7 @@ var commands = map[string]command{
 	"git-fetch-age":          {},
 	"git-prompt-fetch":       {},
 	"git-prompt-git":         {notOurs: "its arguments are git's own, and it answers only the verbs the prompt runs"},
+	"go-import-rewrite":      {},
 	"histclean":              {},
 	"lxcfreeze":              {verbs: freezecli.HelpVerbs()},
 	"meta-deploy":            {},

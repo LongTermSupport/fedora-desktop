@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Command is the verbs over the store (Plan 00266 Tasks A.2 and A.3; the Dockerfile's, D1-D3, are

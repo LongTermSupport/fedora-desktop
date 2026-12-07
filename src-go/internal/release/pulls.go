@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // ghProgram is the GitHub CLI; it takes its token from GH_TOKEN in the environment.

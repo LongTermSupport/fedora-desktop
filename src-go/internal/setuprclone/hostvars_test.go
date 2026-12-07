@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostvars"
+	"github.com/LongTermSupport/lts-agentic-go-kit/hostvars"
 )
 
 const vaultOut = "rclone_config: !vault |\n" +
