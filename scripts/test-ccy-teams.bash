@@ -1149,6 +1149,40 @@ check "only --teams given: the Quick Launch offer still runs (token, keys and ne
 check "the launcher saves the team it launched into" "1" \
     "$(grep -c -F "LAST_TEAMS=\"\${CCY_SEATS:-\${quick_kept_team:-}}\"" "$LAUNCHER")"
 
+echo "=== a token mode makes a token and nothing else: no Quick Launch, team, bus or seat ==="
+# lts-agentic-ccy#110: --update-token NAME and --create-token with no launch flag went through
+# Quick Launch, which described the saved team's seats (probing its bus) and, on yes, took them.
+# The real launcher, in a checkout with saved choices and a saved team. It goes on to the SSH
+# and GitHub step, which the refusing ssh stub ends; nothing of a session may run before it.
+save_text personal /keys/id_a proj_net dev1@team-a | "$work/front/claude-yolo" --write-launch-config "$repo" ||
+    { echo "FATAL: the front did not save the launch choices" >&2; exit 1; }
+for token_mode in "--update-token=work" "--update-token work" "--create-token"; do
+    read -ra token_words <<<"$token_mode"
+    run_ccy with-bus "${token_words[@]}"
+    check "'ccy $token_mode': no Quick Launch summary" "no" "$(has "Quick Launch Available" "$work/ccy.err")"
+    # The engine's own probes (podman info) log here too; every other line is a team step.
+    check "  no team, bus or seat step" "" "$(grep -v '^podman ' "$FAKE_BUS_LOG")"
+    check "  the saved choices are not taken" "no" "$(has "/keys/id_a" "$work/ccy.err")"
+done
+run_ccy with-bus --update-token=work
+check "a renewal says so on its first line" "Renewing token work" "$(grep -m1 -o 'Renewing token work' "$work/ccy.err")"
+run_ccy with-bus --create-token
+check "a creation says so on its first line" "Creating a token" "$(grep -m1 -o 'Creating a token' "$work/ccy.err")"
+first_line=$(grep -m1 . "$work/ccy.err")
+check "  and it is the first thing said" "yes" "$(grep -qF 'Creating a token' <<<"$first_line" && echo yes || echo no)"
+for token_mode in "--update-token=work" "--create-token"; do
+    run_ccy with-bus "$token_mode" --teams dev1@team-a
+    check "'ccy $token_mode --teams': refused, 64" "64" "$RC"
+    check "  it says a token mode starts no session to join a team with" "yes" "$(has "start no session" "$work/ccy.err")"
+    check "  nothing ran: no bus, SSH or engine" "yes" "$(nothing_ran)"
+done
+run_ccy with-bus --update-token=work --create-token
+check "--update-token with --create-token: refused, 64" "64" "$RC"
+check "  nothing ran" "yes" "$(nothing_ran)"
+run_ccy with-bus --update-token
+check "--update-token with no name: refused, 1, before anything runs" "1 yes" "$RC $(nothing_ran)"
+rm -f "$repo/.claude/ccy/.last-launch.conf"
+
 echo "=== Quick Launch across ccy versions: kept while the file's format is unchanged ==="
 
 conf="$proj/.claude/ccy/.last-launch.conf"

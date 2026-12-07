@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.676"  # Container 2.84.674: a token renewed or created at Quick Launch is made after the GitHub step; see docs/ccy-changelog.md
+CCY_VERSION="3.124.677"  # Container 2.84.674: --update-token and --create-token make a token and nothing else; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -851,6 +851,10 @@ done
 # --opencode (-oc): its refusals and provider key, before anything else is checked or asked.
 ccy_agent_options || exit $?
 
+# A token mode makes a token and starts no session, so it never reaches Quick Launch, a team, a
+# bus or a seat; it asks at most for the SSH key the GitHub step needs, then makes the token.
+ccy_token_mode_check "$CREATE_TOKEN_MODE" "$UPDATE_TOKEN_MODE" "$UPDATE_TOKEN_NAME" "$TEAMS_GIVEN"
+
 # --teams <team>|<seat>@<team>[,...] (lib/agent-bus-seats.bash). Checked here, before any
 # prompt, SSH or token work, by `agent-bus seat check`, which holds the seat and team grammar
 # and prints the canonical list; its exit code is the launch's. A team named alone gets its
@@ -1223,10 +1227,10 @@ ccy_restore_passphrase_take "$CCY_UNATTENDED_LAUNCH" || exit 1
 # SSH_KEYS / SPECIFIED_NETWORK below, and declining takes effect by leaving them
 # empty so the interactive prompts run. The flag tracked that state a second
 # time without anything consulting it. A restart never gets here: its arguments
-# always carry --token, and --no-ssh or the keys.
+# always carry --token, and --no-ssh or the keys. Nor does a token mode: it starts no session.
 if [[ "$NO_SSH_MODE" = false ]] && [[ ${#SSH_KEYS[@]} -eq 0 ]] && \
    [[ -z "$SPECIFIED_TOKEN" ]] && [[ -z "$SPECIFIED_NETWORK" ]] && \
-   [[ "$NO_NETWORK_MODE" = false ]]; then
+   [[ "$NO_NETWORK_MODE" = false ]] && [[ "$CREATE_TOKEN_MODE$UPDATE_TOKEN_MODE" != *true* ]]; then
     # No flags provided - try to load config. All of it is status and prompt, so stderr: a
     # headless session's stdout is its output (CLAUDE/StderrHygiene.md).
     {
@@ -1441,19 +1445,10 @@ if [ "${SSH_AGENT_FORWARDED:-0}" = "1" ]; then
     echo ""
 fi
 
-# Handle create token mode (requires SSH/GH setup for container functionality)
-if [ "$CREATE_TOKEN_MODE" = true ]; then
-    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
-    exit $?
-fi
-
-# Handle update token mode (renew an existing named token before/after invalidation)
-if [ "$UPDATE_TOKEN_MODE" = true ]; then
-    if [ -z "$UPDATE_TOKEN_NAME" ]; then
-        print_error "--update-token requires a token name (e.g. --update-token=personal)"
-        exit 1
-    fi
-    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME"
+# A token mode (checked after the parsing: one of them, with a name to renew) ends here, after
+# the GitHub step its container needs. An empty name is --create-token's new token.
+if [ "$CREATE_TOKEN_MODE" = true ] || [ "$UPDATE_TOKEN_MODE" = true ]; then
+    create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME" && ccy_token_mode_done "$UPDATE_TOKEN_MODE"
     exit $?
 fi
 

@@ -309,8 +309,7 @@ the moment the launcher returns — a session that ended, however it ended — a
 behind when the session is killed: a reboot, a power cut, Ctrl-X in `ccy-sessions` (which
 removes it itself). So a record still present at boot means "this was running when the machine
 went down", with no shutdown hook and no timing to get wrong, or that it was closed to be
-resumed: a close (`ccy --stop`, `ccy-sessions` Close, `ccy-teams restart`, `ccy-teams
-shutdown`) writes back the record its end removed, so the closed session is restored too unless
+resumed: a close (`ccy --stop`, `ccy-sessions` Close, `ccy-teams restart`, `ccy-teams shutdown`) writes back the record its end removed, so the closed session is restored too unless
 it is kept out of the restore. `--retire` on `ccy --stop` or `ccy-teams shutdown` removes it, as
 End does.
 
@@ -995,6 +994,11 @@ ccy --update-token=work      # replace one (e.g. invalidated before expiry)
 ccy --export-token           # interactive: pick token(s) to export
 ccy --export-token work      # export a specific token
 ```
+
+`--create-token` and `--update-token` only make a token and start no session: they skip
+Quick Launch and any team, ask at most for the SSH key the GitHub setup needs, and end by
+naming the token and how to launch with it (`ccy --token NAME`). Neither
+takes `--teams`, and only one of them is given at a time.
 
 Named tokens let you keep separate Claude accounts for separate contexts — a personal
 account and a work account, say — and pick per project or per session.

@@ -284,6 +284,26 @@ else
 fi
 
 echo ""
+echo "=== a token mode ends by naming the token and how to launch with it (lts-agentic-ccy#110) ==="
+# done_case <desc> <CREATED_TOKEN_FILE> <renewing> <want-rc> <want-text>
+done_case() {
+    local rc=0 out
+    out=$(CREATED_TOKEN_FILE="$2" bash -c '. "$1"; . "$2"; ccy_token_mode_done "$3"' _ "$PURE_LIB" "$USABLE_LIB" "$3" 2>&1) || rc=$?
+    if [ "$rc" = "$4" ] && [[ "$out" == *"$5"* ]]; then
+        echo "  PASS  $1 (rc=$rc)"
+        PASSED=$((PASSED + 1))
+    else
+        echo "  FAIL  $1: rc=$rc (want $4), output '$out' (want '$5')"
+        FAILED=$((FAILED + 1))
+    fi
+}
+done_case "a renewal names the token and the launch" "$WORK/t/work.$NEXT_YEAR.token" true 0 \
+    "✓ Token work renewed. Launch with it: ccy --token work"
+done_case "a creation names the token and the launch" "$WORK/t/fresh.$NEXT_YEAR.token" false 0 \
+    "✓ Token fresh created. Launch with it: ccy --token fresh"
+done_case "nothing made (cancelled): says so, 1" "" true 1 "No token was made"
+
+echo ""
 echo "=== usage errors ==="
 bad_mode_rc=0
 SELECTED_TOKEN=""

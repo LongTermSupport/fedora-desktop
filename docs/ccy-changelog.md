@@ -17,6 +17,16 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.677 — container 2.84.674
+
+- Fix: `ccy --update-token=NAME` and `ccy --create-token` with no launch flag went through
+  Quick Launch: they showed the saved launch choices, described the saved team's seats
+  (probing its bus) and, on yes, took them. A token mode now skips Quick Launch, says on its
+  first line that it is renewing token NAME or creating a token, asks at most for the SSH
+  key, and makes the token. It ends by naming the token and how to launch with it
+  (`ccy --token NAME`). `--teams`, or both token modes together, are refused (64) before
+  anything runs, since a token mode starts no session.
+
 ## 3.124.676 — container 2.84.674
 
 - Fix: choosing a renew (`rN`) or a new token (`0`) in Quick Launch's token menu stopped the
