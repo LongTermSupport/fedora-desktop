@@ -51,6 +51,19 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
+# Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
+# LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
+# first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
+# MemAvailable is below the build's limit (32G by default) plus 4G. A rebuild of a new commit
+# takes a long while. With Lightning closed it then installs the build as
+# org.lightning_matrix.Lightning//lts-local in YOUR user flatpak installation, after copying
+# ~/.var/app/org.lightning_matrix.Lightning (without cache/) to ~/lightning-data-backups/; then
+# it tags the commit installed/<YYYYMMDD>-<n> in lightning-lts (signed with your git signing key,
+# and pushed) and keeps the last 3 installed builds for rollback.bash. With Lightning open it
+# closes each team window cleanly, installs, and reopens each from its own launcher. Report its
+# "==> LIGHTNING" line and any [FAIL] line.
+00276-lightning-local-build
+
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
 # anything of v1 (the agent bus) is still here or was used: its units and unit files, their
 # journal entries since 2026-11-20 counted per day and unit, the teams ccy-teams lists, the
