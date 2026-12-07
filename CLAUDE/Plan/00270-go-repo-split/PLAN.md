@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 open; the three repositories exist, empty)
+**Status**: In Progress (Phase 1; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers; the three repositories exist, scaffolded, with no extracted code)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -74,7 +74,7 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   to F44 once CI is green.
 - Work in a new repository is done in its clone under `untracked/split/<repo>/`, on that
   repository's own `ci/<topic>` flow.
-- The three GitHub repositories exist, public and empty (Q1). Until an extraction fills one, it
+- The three GitHub repositories exist, public and scaffolded with no extracted code (Q1). Until an extraction fills one, it
   is used only to track that code's issues. Phase 1 needs none of them.
 - **Fixes here, features after extraction.** The owner: "we can bug fix on fedora-desktop
   whilst its still hosting code - but new features must be post extraction or we're never
@@ -87,10 +87,12 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 
 ### Phase 0: owner decisions
 
-- [ ] 🔄 **Task 0.1**: The owner answers Q1 to Q9 and creates the repositories (the
+- [x] ✅ **Task 0.1**: The owner answers Q1 to Q9 and creates the repositories (the
   team's open question 31). The answers are recorded in OWNER-QUESTIONS.md. Q1, Q2, Q4 and Q7
   are answered and the three repositories are created; Q3, Q5 and Q6 are settled by agents;
-  Q8 and Q9 are open.
+  Q8 and Q9 took their recommended answers on 7 Dec under the owner's standing rule (take the
+  recommended option unless it is controversial): teamchat apart from ccy (the repositories
+  already exist apart), and ccy extracted first with no behaviour change, contained mode after.
 
 ### Phase 1: cut the boundaries inside fedora-desktop (no repository needed, no behaviour change)
 
@@ -306,7 +308,8 @@ Each question, its recommendation and the owner's verbatim answer are in
   is a release tarball pinned by version and sha256 (Task 4.2).
 - **Superseded** (owner, Q44, 2026-12-04): Q4's "v1 stays here": v1 is fully removed by Plan
   00282 (Task 1.5, Phase 7).
-- **Open:** Q8 teamchat apart from ccy, Q9 order of ccy and contained mode.
+- **Recommended answers taken (7 Dec, the owner's standing rule):** Q8 teamchat apart from
+  ccy; Q9 ccy first with no behaviour change, then contained mode.
 
 ## Success Criteria
 
