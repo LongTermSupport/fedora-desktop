@@ -112,7 +112,10 @@
 //	   XDG_CONFIG_HOME is not <teams>/<team>/config, a team with neither a v2 nor a v1 launcher
 //	   (a regular file), or no desktop session (WAYLAND_DISPLAY or DISPLAY, and
 //	   DBUS_SESSION_BUS_ADDRESS): what it closes it must be able to open again.
-//	L24 reopen --record <file> runs `gio launch <launcher>` for each recorded team, prints
+//	L24 reopen --record <file> runs `gio launch <launcher>` for each recorded team, in a user
+//	   scope of its own (systemd-run --user --scope) with its output, and so the instance's, in
+//	   the journal under the launcher's name (systemd-cat), as a start from the desktop has it;
+//	   it is given /dev/null, never a pipe the instance would hold. It prints
 //	   "REOPENED<TAB><team>" for each, and removes the record; with no record it does nothing. A
 //	   launch that fails is a failure (1) naming the team, the record keeping only the teams that
 //	   failed; with no desktop session it is refused (78) and the record kept.

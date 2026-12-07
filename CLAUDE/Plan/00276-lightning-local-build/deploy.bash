@@ -25,8 +25,8 @@
 #     ~/lightning-data-backups/<stamp>-before-<commit>/, copies a system override of the app to a
 #     user override if there is no user one, adds the local user remote lightning-local and
 #     installs lts-local from it;
-#   - once installed and verified: opens each closed team again from its launcher (gio launch),
-#     on whichever workspace GNOME gives it, and fails naming any team not running again on the
+#   - once installed and verified: opens each closed team again from its launcher (gio launch,
+#     in a user scope of its own, its output in the journal under the launcher's name), on whichever workspace GNOME gives it, and fails naming any team not running again on the
 #     installed commit within 90 s; a team already running is checked, never launched again
 #     (a run that ends with teams still recorded, before this reopen or after it failed, runs
 #     the reopen once more on the way out); then tags the lightning commit installed/<YYYYMMDD>-<n> (signed) in

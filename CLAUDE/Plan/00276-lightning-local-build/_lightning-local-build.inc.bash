@@ -364,6 +364,13 @@ llb_check_crates() {
 # test_build_memory_limit.py). The removal is registered before anything is placed, so every
 # way out of the run (a failed leg, a signal) takes the build's drop-in away.
 llb_build_legs() {
+    # A rerun after an install whose later legs failed (the tag, the prune) builds nothing: the
+    # install legs find the build current and run only those legs.
+    plan_deploy_leg "is ${llbSha:0:12} already installed" llb_read_installed
+    if [[ "${llbInstalledIsBuilt}" == "1" ]]; then
+        llb_say "    ${llbSha:0:12} is installed already: no build"
+        return 0
+    fi
     plan_on_cleanup llb_build_limit_remove
     plan_deploy_leg "the build's memory limit (${llbBuildMemoryVar})" llb_read_build_memory_max
     plan_deploy_leg "that much memory is free" llb_check_free_memory
@@ -668,28 +675,36 @@ llb_kill() {
 # llb_smoke_left <profile>: the pid of each process of this user still running with the start
 # check's XDG_DATA_HOME, one per line. Another user's process (environ unreadable) is not one.
 llb_smoke_left() {
-    local dir
+    local dir held
     for dir in "${llbProc}"/[0-9]*; do
-        if [[ "${dir##*/}" =~ ^[0-9]+$ ]] && llb_smoke_holds "${dir##*/}" "$1"; then
-            printf '%s\n' "${dir##*/}"
+        if [[ ! "${dir##*/}" =~ ^[0-9]+$ ]]; then
+            continue
         fi
+        held=0
+        llb_smoke_holds "${dir##*/}" "$1" || held=$?
+        case "${held}" in
+            0) printf '%s\n' "${dir##*/}" ;;
+            1) ;;
+            *) return 1 ;;
+        esac
     done
 }
 
-# llb_smoke_holds <pid> <profile>: whether pid is a process of this user running with the start
-# check's XDG_DATA_HOME now.
+# llb_smoke_holds <pid> <profile>: 0 when pid is a process of this user running with the start
+# check's XDG_DATA_HOME now, 1 when it is not, 2 (said on stderr) when its environment could not
+# be read for any other reason. A pid whose environment the kernel refuses (another user's, or one
+# of ours with more capabilities) or that has ended since the listing is not one: skipped, by
+# design and silently. grep opens the file itself, so its message names the cause.
 llb_smoke_holds() {
-    local var vars=() environ="${llbProc}/$1/environ"
-    if [[ ! -r "${environ}" ]]; then
-        return 1
-    fi
-    mapfile -d '' -t vars <"${environ}" || return 1 # it ended since the listing
-    for var in "${vars[@]}"; do
-        if [[ "${var}" == "XDG_DATA_HOME=$2/data" ]]; then
-            return 0
-        fi
-    done
-    return 1
+    local err found=0
+    err="$(LC_ALL=C grep -qzxF -e "XDG_DATA_HOME=$2/data" -- "${llbProc}/$1/environ" 2>&1)" || found=$?
+    case "${found}:${err}" in
+        0:) return 0 ;;
+        1:) return 1 ;;
+        2:*": Permission denied" | 2:*": No such process" | 2:*": No such file or directory") return 1 ;;
+    esac
+    llb_fail "[FAIL] the environment of pid $1 could not be read (exit ${found}): ${err}"
+    return 2
 }
 
 # llb_smoke_reap <profile>: no process of the start check left running: each is sent TERM, then
@@ -697,7 +712,7 @@ llb_smoke_holds() {
 # pid, before any window is closed. Each pid's environment is read again just before its signal,
 # so a pid the kernel gave to another process since the last look (a team's window) is skipped.
 llb_smoke_reap() {
-    local left sig pid step
+    local left sig pid step held
     left="$(llb_smoke_left "$1")" || return 1
     for sig in TERM KILL; do
         if [[ -z "${left}" ]]; then
@@ -705,7 +720,11 @@ llb_smoke_reap() {
         fi
         llb_fail "[WARN] a Lightning of the start check outlived it (pid ${left//$'\n'/, pid }): sending ${sig}"
         while IFS= read -r pid; do
-            if ! llb_smoke_holds "${pid}" "$1"; then
+            held=0
+            llb_smoke_holds "${pid}" "$1" || held=$?
+            if ((held == 2)); then
+                return 1
+            elif ((held == 1)); then
                 continue # it ended, and its pid may be another process's now
             fi
             llb_kill "${sig}" "${pid}" || llb_fail "[WARN] pid ${pid} took no ${sig}; it may have just ended"
