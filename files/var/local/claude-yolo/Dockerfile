@@ -104,7 +104,7 @@ ARG DOCKERFILE_HASH="unknown"
 # ⚠️  THIS VALUE MUST MATCH REQUIRED_CONTAINER_VERSION in claude-yolo script!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: this label AND the script variable.
-LABEL claude-yolo-version="2.84.704"
+LABEL claude-yolo-version="2.84.705"
 LABEL description="Claude Code YOLO Mode - Isolated container for dangerously-skip-permissions"
 # NOTE: the claude-yolo-dockerfile-hash LABEL is set at the END of the final `full` stage
 # (PERF-02) so a Dockerfile edit — which changes DOCKERFILE_HASH — only invalidates that
@@ -226,15 +226,24 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | d
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Install yq (YAML processor). The asset is chosen by the image's architecture: yq names its
-# builds as dpkg does (amd64, arm64), and any other architecture fails the build.
+# Install yq (YAML processor). The asset is chosen by the image's architecture (yq names its
+# builds as dpkg does: amd64, arm64) and checked against the sha256 GitHub publishes for it, one
+# pin per architecture; an architecture with no pin fails the build. The version and both
+# checksums are the ones .claude/ccy/Dockerfile and play-basic-configs.yml pin: bump all three.
+ARG YQ_VERSION="4.54.3"
+ARG YQ_SHA256_AMD64="129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973"
+ARG YQ_SHA256_ARM64="89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67"
 RUN arch="$(dpkg --print-architecture)" \
     && case "${arch}" in \
-        amd64|arm64) ;; \
-        *) echo "yq: no build for ${arch}" >&2; exit 1 ;; \
+        amd64) yq_sha="${YQ_SHA256_AMD64}" ;; \
+        arm64) yq_sha="${YQ_SHA256_ARM64}" ;; \
+        *) echo "yq: no build pinned for ${arch}" >&2; exit 1 ;; \
     esac \
-    && wget -qO /usr/bin/yq "https://github.com/mikefarah/yq/releases/latest/download/yq_linux_${arch}" \
-    && chmod +x /usr/bin/yq
+    && curl -fsSL --retry 5 -o /tmp/yq "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_${arch}" \
+    && echo "${yq_sha}  /tmp/yq" | sha256sum -c - \
+    && install -m 0755 /tmp/yq /usr/bin/yq \
+    && rm -f /tmp/yq \
+    && yq --version
 
 # pipx (installed via apt above, python3-venv is its venv backend) is the sanctioned
 # route for a project to add Python CLI tools in its own .claude/ccy/Dockerfile.

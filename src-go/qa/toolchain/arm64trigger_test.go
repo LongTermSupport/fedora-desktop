@@ -16,6 +16,9 @@ import (
 const (
 	arm64Workflow = ".github/workflows/arm64-install.yml"
 	armLine       = "F44"
+	// spareDefaultBranch is the one cancel-in-progress that cancels a superseded run on any
+	// branch but the default one. A substring test would pass an inverted expression.
+	spareDefaultBranch = "${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}"
 )
 
 type laneWorkflow struct {
@@ -53,7 +56,7 @@ func arm64LaneFindings(lane, qa []byte) []string {
 	if !slices.Equal(lw.On.Push.Paths, qw.On.Push.Paths) {
 		out = append(out, arm64Workflow+": the push paths filter differs from "+qaWorkflow+"'s, so a change QA judges can skip the aarch64 lane")
 	}
-	if !strings.Contains(lw.Concurrency.CancelInProgress, "default_branch") {
+	if strings.TrimSpace(lw.Concurrency.CancelInProgress) != spareDefaultBranch {
 		out = append(out, arm64Workflow+": cancel-in-progress does not spare the default branch, so a newer F44 push cancels the run on the older one")
 	}
 	arm := false
@@ -105,7 +108,36 @@ jobs:
     paths: ["**", "!**.md"]
 `)
 	got := arm64LaneFindings(old, qa)
-	if len(got) != 4 {
-		t.Fatalf("want 4 findings (trigger, paths, cancel, runner), got %d: %v", len(got), got)
+	want := []string{"does not run the aarch64 lane", "push paths filter differs", "does not spare the default branch", "no job runs on an arm runner"}
+	if len(got) != len(want) {
+		t.Fatalf("want %d findings %q, got %d: %v", len(want), want, len(got), got)
+	}
+	for i, w := range want {
+		if !strings.Contains(got[i], w) {
+			t.Errorf("finding %d: want %q, got %q", i, w, got[i])
+		}
+	}
+}
+
+// An inverted expression (cancelling only on the default branch) names the default branch too,
+// and must still be a finding.
+func TestTheArm64LaneCheckFailsOnAnInvertedCancel(t *testing.T) {
+	lane := []byte(`on:
+  push:
+    branches: ["F44"]
+    paths: ["**"]
+concurrency:
+  cancel-in-progress: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+jobs:
+  install:
+    runs-on: ubuntu-24.04-arm
+`)
+	qa := []byte(`on:
+  push:
+    paths: ["**"]
+`)
+	got := arm64LaneFindings(lane, qa)
+	if len(got) != 1 || !strings.Contains(got[0], "does not spare the default branch") {
+		t.Fatalf("want only the cancel finding, got %v", got)
 	}
 }

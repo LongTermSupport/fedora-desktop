@@ -236,7 +236,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   matched owners by the `/internal/<pkg>` suffix only; the ccy image's `image-source-paths`
   regenerated, with the CCY and container versions bumped. Done when CI is green on it.
 - [ ] ⬜ **Task 2.6**: Once the carve-out is proven (fedora-desktop builds from the new
-  repository, no capability is lost, CI is green on F44 and F44-arm), one plain deletion commit
+  repository, no capability is lost, CI is green on F44, the aarch64 lane included), one plain
+  deletion commit
   removes the moved tree from fedora-desktop, and the freeze gate's row (Task 2.1) goes in with
   it. Never a force-push or a history rewrite.
   - Acceptance: the Phase 1 checks again, `go list -deps ./...` naming the kit module at the
@@ -320,8 +321,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
-    the network policy pass the same checks as before the move, on both lines (F44 and
-    F44-arm). The old checkout path is removed only after that, by Task 2.6's plain deletion
+    the network policy pass the same checks as before the move, on both architectures (x86_64
+    and aarch64, both on F44). The old checkout path is removed only after that, by Task 2.6's plain deletion
     commit.
   - The pin is the only ccy version fedora-desktop holds. Moving the pin is the one bump.
     `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with Task 2.6's
@@ -396,8 +397,8 @@ Each question, its recommendation and the owner's verbatim answer are in
 - [ ] Each new repository has the full hooks-daemon and planning setup, a first plan with
   `HANDOVER.md`, and no v1 bus code.
 - [ ] fedora-desktop holds each moved tree's plain deletion commit, with no history rewritten.
-- [ ] fedora-desktop builds every command from pinned versions, and `qa-all.bash` is green on
-  F44 and F44-arm.
+- [ ] fedora-desktop builds every command from pinned versions, and `qa-all.bash` and the
+  aarch64 install lane are green on F44.
 - [ ] Nothing in INVENTORY.md's "stays" group or any play lost a capability.
 - [ ] An LXC seat runs ccy in contained mode, and a plain host refuses contained mode with the
   reason.

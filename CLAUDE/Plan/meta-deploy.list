@@ -62,6 +62,14 @@
 # still runs play-basic-configs.yml in full afterwards, finding the drop-in already in place.
 playbooks/imports/play-basic-configs.yml --tags ptrace
 
+# Plan 00243 (no plan script, sudo, no prompt): yq on the host is pinned to 4.54.3 with a sha256
+# per architecture (it was `releases/latest`, unchecked, installed once and never replaced).
+# /usr/bin/yq is replaced by the pinned build for this host's architecture unless it already
+# matches the digest; a download that does not match fails the task. Only the yq-tagged tasks
+# run; the last one asserts yq answers as v4 or newer. Report its PLAY RECAP line and the
+# "yq is v4" assert line. changed-plays below still runs the play in full.
+playbooks/imports/play-basic-configs.yml --tags yq
+
 # lts-agentic-ccy issue 120 (no plan, no sudo prompt beyond Ansible's own): rebuilds and
 # installs cc-claude, so a new interactive cc session runs under its checkout's supervisor,
 # armed, and compacts on the hooks daemon's signal as a ccy session does (it prints
@@ -122,4 +130,7 @@ playbooks/imports/play-claude-yolo.yml --tags launchers
 # The ptrace move also makes play-basic-configs.yml changed (run in full here; its ptrace tasks
 # find the drop-in the tagged entry above wrote) and, where they run, play-self-update.yml
 # (now only reads ptrace back) and the two element plays (comments only).
+# Plan 00243 also rides on this entry: play-python.yml (developer installs) checks shellcheck,
+# golangci-lint and gitleaks against a pinned sha256 per architecture; the binaries already at
+# the .qa-versions pins are left alone, so expected: no change.
 changed-plays

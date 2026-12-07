@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.707 — container 2.84.705
+
+- **yq is pinned to 4.54.3 with a sha256 per architecture** (Plan 00243, ported from the retired
+  F44-arm line). The base image fetched `releases/latest` with no checksum; it now downloads
+  4.54.3, the release `latest` gave, for the image's architecture (`amd64` or `arm64`), checks
+  it against the digest GitHub publishes for that asset, and fails the build on any other
+  architecture. The project image (`.claude/ccy/Dockerfile`) moves from 4.53.3 to the same pin,
+  and the host play (`play-basic-configs.yml`) installs the same build the same way.
+
 ## 3.124.706 — container 2.84.704
 
 - One launcher carries 3.124.705 and 3.124.681 (a prompt ends the launch at the end of input;
