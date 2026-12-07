@@ -421,7 +421,7 @@ done <<<"$lines"
 EOF
 chmod 755 "$BIN"/*
 
-# gum, in a directory of its own so a case can take it off PATH. Answers come from
+# gum, in a directory of its own. Answers come from
 # $TEST_GUM_ANSWERS, one line per input, confirm or filter: ENTER (input: its --value;
 # filter: its --selected), =TEXT (input: TEXT), PICK A,B (filter), ALL or NONE (choose: the
 # first or second option), YES, NO, ESC (exit 1),
@@ -747,7 +747,8 @@ printf 'agent-bus-hs@extra.service loaded inactive dead x\n' >"$STATE/units"
 out="$(cd "$OUTSIDE" && "$TOOL" --list 2>"$SCRATCH/err")"
 alpha="$(grep -E '^alpha +.+ +team ' <<<"$out")"
 check_has "a team declared but with no homeserver unit is not installed" "not installed" "$alpha"
-check_has "  and the row says what installs it" "ccy-teams apply alpha" "$alpha"
+check_has "  and the row says v1 is deactivated and what takes it down" "ccy-teams remove alpha takes it down" "$alpha"
+check_lacks "  and does not advise the refused apply" "ccy-teams apply" "$alpha"
 check_lacks "  never meta-deploy" "meta-deploy" "$out"
 check "  no members are asked for" "no" "$(logged 'agent-bus list alpha')"
 
@@ -811,7 +812,9 @@ check "  so Park parks no ccy member whose checkout is unknown" "no" "$(logged '
 check_has "  saying why" "could not be read" "$out"
 out="$(run_picker "$CHECKOUT" "|port 6167" "|Start a ccy session" "|ABORT")"
 check "  and Start a ccy session in that checkout offers no seat" "no" "$(logged 'launcher')"
-check_has "  saying why" "Not every seat" "$out"
+# alpha is an agent-bus (v1) team: a new session on it is refused before its seats are read
+# (Plan 00282 Task 0.4, the v1 deactivation), so the refusal is what is said.
+check_has "  saying why" "agent-bus (v1) teams are deactivated" "$out"
 
 # ── the picker ───────────────────────────────────────────────────────────────────────────
 echo "== the picker"
@@ -922,39 +925,22 @@ out="$(run_picker "$OUTSIDE" "|port 6167" "|Take alpha down" "|ABORT")"
 check_has "Take alpha down starts its removal, saying what is lost" "history" "$out"
 check "  and leaving it running changes nothing" "no" "$(logged 'play ')"
 
-reset
-out="$(run_picker "$OUTSIDE" "|port 6167" "|Start a ccy session" "|ABORT")"
-check_has "Start a ccy session outside a project says so" "not a project folder" "$out"
-check "  and starts nothing" "no" "$(logged 'launcher')"
-reset
-out="$(run_picker "$CHECKOUT" "|port 6167" "|Start a ccy session" "|new")"
-# The rows say each seat in words, never its name or handle (Plan 00265 R90): the launches below
-# show which seat each row's tag is, the new one numbered after every numbered seat.
-check "Start a ccy session offers the free seat and a new one, in words" "yes" \
-    "$(grep -q 'A free seat of alpha' "$TEST_FZF_ROWS" && grep -q 'A new seat of alpha' "$TEST_FZF_ROWS" && echo yes || echo no)"
-# A seat never used in the checkout starts --fresh: a plain launch naming it is refused (#417).
-check "  and starts ccy --teams in the new one, --fresh" "yes" "$(logged 'launcher --teams 3@alpha --fresh')"
-reset
-out="$(run_picker "$CHECKOUT" "|owner" "|Start a ccy session" "|free")"
-check "  or in the free one, from any row of the team" "yes" "$(logged 'launcher --teams dev@alpha --fresh')"
-reset
-out="$(run_picker "$CHECKOUT" "|extra" "|Start a ccy session" "|ABORT")"
-# The refusal uses the words the team menu's unavailable line uses (Plan 00177 Task 10.1).
-check_has "Start a ccy session on a team whose homeserver is down says so" "homeserver is not up" "$out"
-reset
-mkdir -p "$CHECKOUT/sub/dir"
-out="$(run_picker "$CHECKOUT/sub/dir" "|port 6167" "|Start a ccy session" "|new")"
-check "Start a ccy session from a subdirectory starts ccy at the checkout's top, where its seats are" "yes" \
-    "$(logged 'launcher --teams 3@alpha --fresh (in proj)')"
+# Every team on this machine is an agent-bus (v1) team, so Start a ccy session is refused on every
+# row, wherever the picker runs, naming the teamchat (v2) route and starting nothing (Plan 00282
+# Task 0.4, the v1 deactivation). The seat offers, the --fresh launches and the homeserver and
+# outside-a-project refusals this section held are the dormant v1 start's, which its Go tests
+# keep (picker/lxc_test.go, picker_test.go).
+for start in "$OUTSIDE|port 6167" "$CHECKOUT|port 6167" "$CHECKOUT|owner" "$CHECKOUT|extra" "$IN_CONTAINER|port 6167"; do
+    reset
+    out="$(run_picker "${start%%|*}" "|${start#*|}" "|Start a ccy session" "|ABORT")"
+    check_has "Start a ccy session on a v1 row (${start#*|}) is refused" "agent-bus (v1) teams are deactivated" "$out"
+    check_has "  naming the teamchat route" "ccy-teams create" "$out"
+    check "  and starts nothing" "no" "$(logged 'launcher')"
+done
 # A checkout in an LXC container's files, seen from the host, is the container's: no host or
 # podman session is offered or started there, whatever its origin covers.
-reset
-out="$(run_picker "$IN_CONTAINER" "|port 6167" "|Start a ccy session" "|ABORT")"
 check_has "in an LXC container's checkout the header says a new session is unavailable, and why" \
     "A new ccy session is unavailable: $IN_CONTAINER is LXC container box's checkout" "$(cat "$TEST_FZF_RAW")"
-check_has "  Start a ccy session there says so" "is LXC container box's checkout" "$out"
-check_has "  and points to lxc-add" "ccy-teams lxc-add" "$out"
-check "  and starts nothing" "no" "$(logged 'launcher')"
 out="$(cd "$IN_CONTAINER" && "$TOOL" for-checkout 2>&1)"
 check "for-checkout there names no team" "1" "$?"
 check_has "  saying whose checkout it is" "is LXC container box's checkout" "$out"
@@ -1107,29 +1093,19 @@ check "backup runs backup-now through sudo" "yes" "$(logged "$SUDO_INSTALL backu
 check "  and needs a team" "64" "$?"
 check "  and the run that made sudo ready leaves no credential cached" "no" \
     "$([ -e "$STATE/sudo-cached" ] && echo yes || echo no)"
+# restore would bring an agent-bus (v1) team back, so it is refused (78) in every form, naming the
+# teamchat route, and restores nothing (Plan 00282 Task 0.4, the v1 deactivation; backup stays).
+# The backup choice, --yes and number rules this section held are the dormant v1 restore's.
 touch "$STATE/sudo-cached"
-"$TOOL" restore alpha 2 --yes 2>"$SCRATCH/err"
-check "restore <team> <n> --yes restores that backup" "yes" \
-    "$(logged "$SUDO_INSTALL restore --team alpha --backup 2")"
-reset
-"$TOOL" restore alpha 2 </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "without a terminal a restore needs --yes" "64" "$?"
+"$TOOL" restore alpha 2 --yes </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
+check "restore <team> <n> --yes is refused: v1 is deactivated" "78" "$?"
+check_has "  naming the teamchat route" "ccy-teams create" "$(cat "$SCRATCH/err")"
 check "  and restores nothing" "no" "$(logged 'restore --team')"
-touch "$STATE/sudo-cached"
-out="$("$TOOL" restore alpha </dev/null 2>"$SCRATCH/err")"
-check "without a number and a terminal, the backups are listed" "64" "$?"
-check_has "  on stdout" $'BACKUP\t2' "$out"
-"$TOOL" restore alpha latest 2>"$SCRATCH/err"
-check "a backup is a number" "64" "$?"
 reset
 printf '%s\n' "|Backup 1" "|YES" >"$TEST_ANSWERS"
 out="$(run_on_terminal restore alpha)"
-check "restore <team> on a terminal picks a backup, then asks" "yes" \
-    "$(logged 'agent-bus-install restore --team alpha --backup 1')"
-reset
-printf '%s\n' "|Backup 2" "|EXIT" >"$TEST_ANSWERS"
-out="$(run_on_terminal restore alpha)"
-check "  and no restores nothing" "no" "$(logged 'restore --team')"
+check_has "restore <team> on a terminal is refused the same way" "agent-bus (v1) teams are deactivated" "$out"
+check "  and restores nothing" "no" "$(logged 'restore --team')"
 
 # ── shutdown (Plan 00201 SPEC-shutdown.md) ───────────────────────────────────────────────
 echo "== shutdown"
@@ -1173,69 +1149,25 @@ check_has "a team's menu shuts its sessions down, after a question" "Nothing was
 check "  and a no types nothing" "no" "$(logged 'send-keys')"
 
 echo "== create"
-reset
-CCY_TEAMS_HOST_VARS="$HOST_VARS" "$TOOL" create --team beta --human owner --org example-org --yes \
-    </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "create --yes without --description is a usage error" "64" "$?"
-check_has "  saying what it needs" "create's --yes needs --description" "$(cat "$SCRATCH/err")"
-reset
-cp "$HOST_VARS" "$SCRATCH/create.yml"
-"$TOOL" create </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "create with no terminal and no --yes is a usage error" "64" "$?"
-out="$(CCY_TEAMS_HOST_VARS="$SCRATCH/create.yml" "$TOOL" create --team beta --description "Builds the site" --human owner \
-    --org example-org --yes </dev/null 2>"$SCRATCH/err")"
-check "create with every value adds the entry" "0" "$?"
-check_has "  saying so on stdout, on a port neither declared nor listening" $'CHANGED\tteam beta, port 6169' "$out"
-check "  and installs it: the play for beta alone" "yes" "$(logged "$(played_for "$SCRATCH/create.yml" beta)")"
-check_has "  then the next steps" "ccy --teams beta" "$(cat "$SCRATCH/err")"
-check_lacks "  never meta-deploy" "meta-deploy" "$(cat "$SCRATCH/err")"
-check_lacks "  nor an edit of localhost.yml" "localhost.yml" "$(grep -v 'kept at' "$SCRATCH/err")"
-check_has "  its Element profile declared beside it" $'agent_bus_element_teams:\n  - team: beta' "$(cat "$SCRATCH/create.yml")"
-check "  and written by play-agent-bus-element.yml, after the team's play" "play,element-profiles" \
-    "$(awk '/^play / { printf "play," } /^element-profiles/ { printf "element-profiles" }' "$LOG")"
-check "  --yes offers no sign-in" "no" "$(logged 'human password')"
-reset
-cp "$HOST_VARS" "$SCRATCH/create.yml"
-out="$(CCY_TEAMS_HOST_VARS="$SCRATCH/create.yml" "$TOOL" create --team beta --description "Builds the site" --human owner \
-    --repo example-org/proj --repo other/tool --yes </dev/null 2>"$SCRATCH/err")"
-check "create --repo: a team of repositories of any owners" "0" "$?"
-check_has "  each on any branch, no org" 'repos: [{"repo": "example-org/proj"}, {"repo": "other/tool"}]' \
-    "$(cat "$SCRATCH/create.yml")"
-check "  no org line for it" "1" "$(grep -c '^    org:' "$SCRATCH/create.yml")"
-check "  each checked on GitHub for push access, as the questions do" "yes yes" \
-    "$(logged 'gh api repos/example-org/proj --jq .permissions.push') $(logged 'gh api repos/other/tool --jq .permissions.push')"
+# Every team create makes is a teamchat (v2) team (Plan 00282 Task 2.6 (c)): its flags are gone,
+# --teamchat is accepted and changes nothing, and the v1 wizard is never reached.
 reset
 cp "$HOST_VARS" "$SCRATCH/create.yml"
 cp "$SCRATCH/create.yml" "$SCRATCH/create.before"
 CCY_TEAMS_HOST_VARS="$SCRATCH/create.yml" "$TOOL" create --team beta --description "Builds the site" --human owner \
-    --repo example-org/proj --repo example-org/readonly --repo other/missing --repo bad --yes \
-    </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "create --repo --yes: a read-only, a missing and a malformed repository fail it (1)" "1" "$?"
-check_has "  the read-only one named with its reason" "example-org/readonly: read-only" "$(cat "$SCRATCH/err")"
-check_has "  the missing one named with its reason" "other/missing: not found" "$(cat "$SCRATCH/err")"
-check_has "  the malformed one named with its reason" "bad: not OWNER/REPO" "$(cat "$SCRATCH/err")"
-# A good repository is said with the gh login that can push to it, so it has a line, not a blame.
-check_has "  the good one says which gh login pushes" "example-org/proj: push access through account-a." "$(cat "$SCRATCH/err")"
-check_lacks "  the good one is not blamed as missing" "example-org/proj: not" "$(cat "$SCRATCH/err")"
-check_lacks "  the good one is not blamed as read-only" "example-org/proj: read-only" "$(cat "$SCRATCH/err")"
+    --org example-org --yes </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
+check "create takes no flags but --teamchat: a usage error" "64" "$?"
+check_has "  saying so" "'create' takes no argument but --teamchat, which changes nothing" "$(cat "$SCRATCH/err")"
 check "  nothing is written" "" "$(diff "$SCRATCH/create.before" "$SCRATCH/create.yml")"
 check "  nothing is installed" "no" "$(logged 'play ')"
+check "  and GitHub is not asked" "no" "$(logged 'gh ')"
 reset
 cp "$HOST_VARS" "$SCRATCH/create.yml"
-CCY_TEAMS_HOST_VARS="$SCRATCH/create.yml" TEST_ELEMENT_FAIL=1 "$TOOL" create --team beta --description "Builds the site" --human owner \
-    --org example-org --yes </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "a failed Element play fails create" "1" "$?"
-check_has "  saying the Element profile is not applied, and how to retry" "ccy-teams apply beta" "$(cat "$SCRATCH/err")"
-check_has "  the org written, no repository list" 'org: "example-org"' "$(cat "$SCRATCH/create.yml")"
-check "  in the host_vars" "1" "$(grep -c 'port: 6169' "$SCRATCH/create.yml")"
-check "  listening on the bus address" "2" "$(grep -c 'listen: \["192.0.2.10"\]' "$SCRATCH/create.yml")"
-reset
-cp "$HOST_VARS" "$SCRATCH/create.yml"
-CCY_TEAMS_HOST_VARS="$SCRATCH/create.yml" TEST_PLAY_FAIL=1 "$TOOL" create --team beta --description "Builds the site" --human owner \
-    --org example-org --yes </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "a failed install is a failure" "1" "$?"
-check_has "  saying the team is declared but not applied as declared, and how to retry" "ccy-teams apply beta" "$(cat "$SCRATCH/err")"
-check_has "  and how to sign in to Element, which no one was shown a password for" "choose Open beta in Element" "$(cat "$SCRATCH/err")"
+cp "$SCRATCH/create.yml" "$SCRATCH/create.before"
+CCY_TEAMS_HOST_VARS="$SCRATCH/create.yml" "$TOOL" create </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
+check "create with no terminal is cancelled, not a usage error" "130" "$?"
+check "  nothing is written" "" "$(diff "$SCRATCH/create.before" "$SCRATCH/create.yml")"
+check "  nothing is installed" "no" "$(logged 'play -e')"
 
 # run_in <dir> <gum answers (one string, lines)> <words...> — ccy-teams with those words in
 # <dir>, under a terminal, its gum answered from the queue; the output ends "rc=<status>" on a
@@ -1267,115 +1199,22 @@ check "  asking for no sudo, as there is nothing to read" "no" "$(logged 'sudo')
 check "  asking with gum, default no" "yes" "$(logged 'gum confirm --default=false Create one now?')"
 
 fresh_no_teams
-# Answers: create now; the scope (this repository), the repository, the name, the people and the
-# subnets all by Enter; the summary; no sign-in; no Element; yes to a session here.
-out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$CHECKOUT" "$(printf '%s\n' YES ENTER ENTER ENTER '=Builds the example site' ENTER ENTER YES NO NO YES)")"
-check "yes runs create there and then; every default accepted with Enter" "rc=0" "$(rc_of "$out")"
+printf 'teamchat_address: 192.0.2.10\n' >>"$NO_TEAMS"
+cp "$NO_TEAMS" "$SCRATCH/no-teams.before"
+# Answers: create now; the id, the display name (none), the description, the people, the port
+# and the networks by Enter, the GitHub owner, no other repositories; then write it.
+out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$CHECKOUT" "$(printf '%s\n' YES '=gamma' ENTER '=Builds the example site' \
+    '=owner' ENTER ENTER '=example-org' ENTER YES)")"
+check "yes runs the teamchat create wizard there and then" "rc=0" "$(rc_of "$out")"
 written="$(cat "$NO_TEAMS")"
-check_has "  the team is named after the repository, lower-cased" "- team: proj" "$written"
-check_has "  you are its human: your login name" 'humans: ["owner"]' "$written"
-check_has "  this repository, on any branch, is the whole scope" 'repos: [{"repo": "example-org/proj"}]' "$written"
-check_lacks "    no org" "org:" "$written"
-check_has "  and no other machine" 'allow_from: []' "$written"
-check_has "  what the team is for is asked after its name, and written" 'description: "Builds the example site"' "$written"
-check_has "  the summary says what it is for" "For       Builds the example site" "$out"
-check_has "  its Element profile is declared with it" $'agent_bus_element_teams:\n  - team: proj' "$written"
-check "  the team is installed at once" "yes" "$(logged "$(played_for "$NO_TEAMS" proj)")"
-check "  and its Element profile written" "yes" "$(logged 'element-profiles')"
-inputs="$(grep -F 'gum input' "$LOG")"
-check_has "  the scope is asked first, listed repositories selected, this one first" \
-    "gum choose --header Trust --selected Repositories you list (one or more), starting with example-org/proj" \
-    "$(grep -F 'gum choose' "$LOG")"
-check_has "  then the repository, defaulting to this checkout's remote, lower-cased" "--value example-org/proj" \
-    "$(awk 'NR == 1' <<<"$inputs")"
-check "    checked on GitHub for push access" "yes" "$(logged 'gh api repos/example-org/proj --jq .permissions.push')"
-check_has "  then the name, defaulting to the repository's" "--value proj" "$(grep -F -- '--header Team name' <<<"$inputs")"
-check_has "  the login name is offered as the people's default" "--value owner" "$(grep -F -- '--header People' <<<"$inputs")"
-headings="$(grep '^heading ' "$LOG")"
-check_has "  each question is headed with where it is: the wizard and its step" "New team" "$headings"
-check_has "    the step, numbered" " · step 3/6 Team name" "$headings"
-check_has "    and the answers so far" " · step 5/6 People | works on example-org/proj · team proj" "$headings"
-check_has "  each explanation is printed, wrapped, before its question" "installer creates the accounts" \
-    "$(grep -F 'gum style --width' "$LOG")"
-check "  and every header is one short line" "0" \
-    "$(grep -E 'gum (input|filter)' "$LOG" | grep -cE -- '--header [^-]{70,}')"
-check_has "  the one question before writing covers installing it" "gum confirm --default=true Create team proj?" "$(cat "$LOG")"
-check_has "  the summary states the scope in plain words" "only example-org/proj, on any branch" "$out"
-check_has "  and says Element is set up" "a profile for the team, set up on this desktop" "$out"
-check_has "  the next steps are numbered, ending with how to bring in agents" "ccy --teams proj" "$out"
-check_lacks "  never meta-deploy" "meta-deploy" "$out"
-check_lacks "  nor an edit of localhost.yml" "localhost.yml" "$(grep -v 'saved to\|kept at' <<<"$out")"
-check_has "  sign-in is offered straight after, default No (decision A12)" "gum confirm --default=false Sign owner in to Element now?" "$(cat "$LOG")"
-check_has "  then Element opened, default No" "gum confirm --default=false Open proj in Element now?" "$(cat "$LOG")"
-check "  declined, no password is set" "no" "$(logged 'human password')"
-# --fresh: a new team's seats have no conversation to resume (issue 417).
-check "  in a checkout of the team, a session is offered, and started in it with no seat, fresh" "yes" \
-    "$(logged 'launcher --teams proj --fresh (in proj)')"
-check_has "  gum's greys are replaced by the terminal's own text colour" "GUM_INPUT_HEADER_FOREGROUND="$'\n' \
-    "$(cat "$STATE/gum-env")"$'\n'
-check_has "  with one accent from the terminal's theme" "GUM_CONFIRM_SELECTED_BACKGROUND=3" "$(cat "$STATE/gum-env")"
-check "  and no 256-colour value anywhere (the theme decides every shade)" "0" \
-    "$(grep -cE '=[0-9]{2,}$' "$STATE/gum-env")"
-check_has "  gum's dim key-help line is hidden" "GUM_CONFIRM_SHOW_HELP=false" "$(cat "$STATE/gum-env")"
-check_has "  each question is a numbered step" "1/6  What the team works on" "$out"
-check_has "    the last of six" "6/6  Other machines" "$out"
-check_has "  each answer stays on screen" "example-org/proj" "$(grep -F '✓' <<<"$out")"
-check_lacks "    never the file's internals" "forge_api" "$out"
-check_lacks "    nor its path limits" "path_prefixes" "$out"
-check "  the team is explained once, not twice" "1" "$(grep -c 'private room' <<<"$out")"
-
-# The sign-in is taken up; the session offer is declined.
-fresh_no_teams
-out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$CHECKOUT" "$(printf '%s\n' YES ENTER ENTER ENTER '=Builds the example site' ENTER ENTER YES YES NO NO)")"
-check "a yes to the sign-in sets the password straight after create" "yes" "$(logged 'sudo -n /usr/local/bin/agent-bus human password proj owner')"
-check_has "  and shows the login" "Username" "$out"
-check "  a no to the session starts nothing" "no" "$(logged 'launcher')"
-
-# The whole owner: the second scope.
-fresh_no_teams
-out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$CHECKOUT" "$(printf '%s\n' YES NONE ENTER ENTER '=Builds the example site' ENTER ENTER YES NO NO NO)")"
-check "the whole GitHub owner as the scope" "rc=0" "$(rc_of "$out")"
-written="$(cat "$NO_TEAMS")"
-check_has "  is written as the org, no repository list" 'org: "example-org"' "$written"
-check_lacks "    no repos" "repos:" "$written"
-check "  looked up on GitHub" "yes" "$(logged 'gh api users/example-org')"
-check_has "  the team is named after the owner" "- team: example-org" "$written"
-check_has "  the summary says so in words" "everything example-org owns: any repository, any branch" "$out"
-
-# No bus address declared yet: asked for (a bad one refused, bounded), then declared with the team.
-fresh_no_teams
-printf 'user_login: someone\n' >"$NO_TEAMS"
-out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$CHECKOUT" "$(printf '%s\n' YES NONE ENTER ENTER '=Builds the example site' ENTER ENTER \
-    '=not-an-ip' '=192.0.2.10' YES NO NO NO)")"
-check "no bus address: asked for, and the team is created" "rc=0" "$(rc_of "$out")"
-check_has "  a bad one is refused with its reason" "not an IP address" "$out"
-written="$(cat "$NO_TEAMS")"
-check_has "  the address is declared by the tool" "agent_bus_address: 192.0.2.10" "$written"
-check_has "  and the team listens on it" 'listen: ["192.0.2.10"]' "$written"
-check_lacks "  the owner is never told to edit a file" "localhost.yml" "$(grep -v 'saved to\|kept at' <<<"$out")"
-fresh_no_teams
-printf 'user_login: someone\n' >"$NO_TEAMS"
-CCY_TEAMS_HOST_VARS="$NO_TEAMS" "$TOOL" create --team beta --description "Builds the site" --human owner --org example-org --yes \
-    </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "no bus address with --yes: refused" "78" "$?"
-check_has "  saying to run create on a terminal" "ccy-teams create" "$(cat "$SCRATCH/err")"
-check_lacks "  and never to edit a file" "localhost.yml" "$(cat "$SCRATCH/err")"
-check "  nothing written" "user_login: someone" "$(cat "$NO_TEAMS")"
-
-# Several repositories, of any owners: failing entries named with why, the list kept as typed.
-fresh_no_teams
-out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$CHECKOUT" "$(printf '%s\n' YES ENTER \
-    '=Example-Org/Alpha, example-org/readonly, other/missing, bad' '=example-org/alpha,other/tool' ENTER '=Builds the example site' ENTER ENTER YES NO NO NO)")"
-check "several repositories: a bounded re-prompt, then accepted" "rc=0" "$(rc_of "$out")"
-check_has "  a read-only repository is named with its reason" "example-org/readonly: read-only" "$out"
-check_has "  a missing one is named with its reason" "other/missing: not found" "$out"
-check_has "  a malformed one is named" "bad: not OWNER/REPO" "$out"
-check_has "  the list comes back as typed, to edit" "--value Example-Org/Alpha, example-org/readonly, other/missing, bad" \
-    "$(grep -F 'gum input' "$LOG" | awk 'NR == 2')"
-written="$(cat "$NO_TEAMS")"
-check_has "  the repositories of any owners, on any branch" 'repos: [{"repo": "example-org/alpha"}, {"repo": "other/tool"}]' "$written"
-check_has "  the team is named after the first" "- team: alpha" "$written"
-check_has "  the summary names them" "only these repositories, on any branch: example-org/alpha, other/tool" "$out"
+check_has "  the team is added to teamchat_teams" "teamchat_teams:" "$written"
+check_has "    by the id given" 'team: "gamma"' "$written"
+check_lacks "  never to agent_bus_teams" "agent_bus_teams" "$written"
+check_has "  the rest of the host_vars is kept" "agent_bus_address: 192.0.2.10" "$written"
+check "  nothing is installed: no play runs" "no" "$(logged_command play)"
+check "  GitHub is not asked, as the v1 wizard did" "no" "$(logged 'gh ')"
+check_has "  and it names what to run next" "./CLAUDE/Plan/meta-deploy.bash" "$out"
+check "  and starts no session" "no" "$(logged 'launcher')"
 
 # The old default path limit: offered once, removed through declare.py, and applied.
 fresh_no_teams
@@ -1392,41 +1231,12 @@ agent_bus_teams:
     forge_api: https://api.github.com
     path_prefixes: ["CLAUDE/Plan/", "docs/"]
 EOF
+cp "$NO_TEAMS" "$SCRATCH/legacy.before"
 printf '|ABORT\n' >"$TEST_ANSWERS"
-out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$OUTSIDE" "$(printf '%s\n' "=Remove legacy's limit now")")"
-check_has "a path limit is offered for removal: now, not now or never" "gum choose --header Remove legacy's limit, so any path in its repositories can be named? --selected Remove legacy's limit now Remove legacy's limit now Not now (ask again next time) Keep legacy's limit and never ask again" "$(cat "$LOG")"
-check_has "  saying what it does" "may only point each other at files under" "$out"
-check_has "  naming what the team covers" "Team legacy (for any repository of example-org)" "$out"
-check_has "  and that it is about a team already here, not this checkout" "a team already on this machine" "$out"
-check_lacks "  and never claiming it was the default" "was the default" "$out"
-check_lacks "  and removed from the entry" "path_prefixes" "$(cat "$NO_TEAMS")"
-check "  then applied" "yes" "$(logged "$(played_for "$NO_TEAMS" legacy)")"
-fresh_no_teams
-cat >"$NO_TEAMS" <<'EOF'
-agent_bus_address: 192.0.2.10
-agent_bus_teams:
-  - team: legacy
-    port: 6190
-    description: "A legacy team"
-    listen: ["192.0.2.10"]
-    allow_from: []
-    humans: ["owner"]
-    org: example-org
-    forge_api: https://api.github.com
-    path_prefixes: ["CLAUDE/Plan/", "docs/"]
-EOF
-printf '|ABORT\n' >"$TEST_ANSWERS"
-out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$OUTSIDE" "$(printf '%s\n' ESC NO)")"
-check_has "  not now (Esc), the limit stays" "path_prefixes" "$(cat "$NO_TEAMS")"
-printf '|ABORT\n' >"$TEST_ANSWERS"
-: >"$LOG" # not reset: that clears the declined marker too
-out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$OUTSIDE" "$(printf '%s\n' "=Keep legacy's limit and never ask again" NO)")"
-check "  and offered again next time" "yes" "$(logged "limit, so any path")"
-check_has "  never, the limit stays" "path_prefixes" "$(cat "$NO_TEAMS")"
-printf '|ABORT\n' >"$TEST_ANSWERS"
-: >"$LOG"
-out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$OUTSIDE" "$(printf '%s\n' NO)")"
-check "  and after never, not offered again" "no" "$(logged "limit, so any path")"
+out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$OUTSIDE" "$(printf '%s\n' NO NO NO)")"
+check "a v1 team's path limit is not offered for removal at start-up" "no" "$(logged "limit, so any path")"
+check "  its entry unchanged" "" "$(diff "$SCRATCH/legacy.before" "$NO_TEAMS")"
+check "  and nothing applied" "0" "$(grep -c '^play ' "$LOG")"
 
 echo "== a checkout no team covers"
 fresh_no_teams
@@ -1443,13 +1253,14 @@ agent_bus_teams:
     forge_api: https://api.github.com
 EOF
 printf '|ABORT\n' >"$TEST_ANSWERS"
-# Answers: no to updating the team (not built here), no to creating one for the checkout, no to
-# starting a session there that chooses its teams (S-B15).
+# Answers: no to creating one for the checkout, no to starting a session there that chooses its
+# teams (S-B15). The v1 team is not offered its update (Plan 00282 Task 0.4, the v1 deactivation).
 out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$CHECKOUT" "$(printf '%s\n' NO NO NO)")"
 check_has "a checkout no team covers is named as such" "No team on this machine works on example-org/proj (this checkout)" "$out"
 check_has "  so the other teams are not mistaken for its own" "The teams listed next are for other repositories" "$out"
 # Default No: creating a team is heavy and outward, so a stray Enter must not do it.
 check "  and creating one is offered, default no" "yes" "$(logged 'gum confirm --default=false Create a team for example-org/proj now?')"
+# The create offer runs the teamchat (v2) wizard since the v1 deactivation, so it names that one.
 check_has "  declined, it says how to create one later" "ccy-teams create starts one whenever you like" "$out"
 check "  and a session that chooses its teams is offered too" "yes" "$(logged '(choose its teams)?')"
 check "  and the picker still opens" "rc=0" "$(rc_of "$out")"
@@ -1460,11 +1271,12 @@ check_lacks "outside a checkout, nothing is said about one" "this checkout" "$ou
 echo "== the start-up update offer"
 printf '|ABORT\n' >"$TEST_ANSWERS"
 : >"$LOG"
+# An agent-bus (v1) team not built is not offered its update: updating it would run
+# play-agent-bus.yml (Plan 00282 Task 0.4, the v1 deactivation; the offer is dormant code its Go
+# tests keep, picker/offers_test.go).
 out="$(CCY_TEAMS_HOST_VARS="$NO_TEAMS" run_in "$OUTSIDE" "$(printf '%s\n' YES)")"
-check "a team not built is offered its update at start-up; yes applies it" "yes" \
-    "$(logged "$(played_for "$NO_TEAMS" elsewhere)")"
-check_has "  then waits before the list is drawn" "Press Enter to go back to the list." "$out"
-check_lacks "  every step it takes is defined by then" "command not found" "$out"
+check "a v1 team not built is not offered its update at start-up, so nothing is applied" "0" "$(grep -c '^play ' "$LOG")"
+check_lacks "  nor said to be out of date" "Not as declared" "$out"
 check "  and the picker opens" "rc=0" "$(rc_of "$out")"
 
 echo "== applied, apply, remove"
@@ -1510,33 +1322,22 @@ check_has "a team declared absent but still built needs a decision" "decide: abs
 check_has "a team built but not declared needs a decision" "decide: undeclared" "$(grep -E '^zeta +.+ +team ' <<<"$out")"
 check "  read with no sudo" "no" "$(logged 'sudo -v')"
 
+# apply on agent-bus (v1) teams would run play-agent-bus.yml for them, so it is refused (78) in
+# every form, naming the teamchat route and running no play (Plan 00282 Task 0.4, the v1
+# deactivation). The play, play-lock, Element and declared-absent checks this section held are
+# the dormant v1 apply's, which its Go tests keep (internal/teams/ops).
+for args in "--all" "delta" "gone"; do
+    fresh_states
+    CCY_TEAMS_HOST_VARS="$STATES" "$TOOL" apply "$args" >"$SCRATCH/out" 2>"$SCRATCH/err"
+    check "apply $args is refused: v1 is deactivated" "78" "$?"
+    check_has "  naming the teamchat route" "ccy-teams create" "$(cat "$SCRATCH/err")"
+    check "  running no play" "0" "$(grep -c '^play ' "$LOG")"
+    check "  taking no team down" "no" "$(logged 'agent-bus-install remove')"
+done
 fresh_states
-CCY_TEAMS_HOST_VARS="$STATES" "$TOOL" apply --all >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "apply --all succeeds once each team matches its declaration" "0" "$?"
-check "  running the play once" "1" "$(grep -c '^play ' "$LOG")"
-check_has "  for the teams out of date or not built, and only those" '"agent_bus_only_teams": ["beta", "delta"]' "$(grep '^play ' "$LOG")"
-check_has "  saying which teams it leaves for your decision" "gone (decide: absent)" "$(cat "$SCRATCH/err")"
-check_has "    both of them" "zeta (decide: undeclared)" "$(cat "$SCRATCH/err")"
-check_has "  saying so" "Applied: beta delta." "$(cat "$SCRATCH/err")"
-check "  never taking a team down" "no" "$(logged 'agent-bus-install remove')"
-out="$(cd "$OUTSIDE" && CCY_TEAMS_HOST_VARS="$STATES" "$TOOL" --list 2>"$SCRATCH/err")"
-check_has "  beta is up to date afterwards" "up to date" "$(grep -E '^beta +.+ +team ' <<<"$out")"
-
-fresh_states
-CCY_TEAMS_HOST_VARS="$STATES" "$TOOL" apply delta >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "apply <team> runs the play for that team" "yes" "$(logged "$(played_for "$STATES" delta)")"
-check "  inside ccy-teams' hold of the play lock, handed down as run.bash proves it" "yes" "$(logged 'play-lock handed down')"
-check "  and never outside it" "no" "$(logged 'play-lock NOT handed down')"
-fresh_states
-CCY_TEAMS_HOST_VARS="$STATES" TEST_PLAY_FAIL=1 "$TOOL" apply delta >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "a failed play is a failure" "1" "$?"
-check_has "  saying the entry stands but is not applied, and how to retry" "ccy-teams apply" "$(cat "$SCRATCH/err")"
-check_has "  and how to sign in to Element, whether or not the apply passed" "choose Open delta in Element" "$(cat "$SCRATCH/err")"
-CCY_TEAMS_HOST_VARS="$STATES" "$TOOL" apply gone >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "apply refuses a team declared absent" "64" "$?"
-check_has "  pointing at remove" "ccy-teams remove gone" "$(cat "$SCRATCH/err")"
-"$TOOL" apply >"$SCRATCH/out" 2>"$SCRATCH/err"
-check "apply needs a team or --all" "64" "$?"
+CCY_TEAMS_HOST_VARS="$STATES" "$TOOL" apply >"$SCRATCH/out" 2>"$SCRATCH/err"
+check "apply needs a team or --all: a usage error, not a v1 refusal" "64" "$?"
+check "  running no play" "0" "$(grep -c '^play ' "$LOG")"
 "$TOOL" remove alpha </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
 check "remove needs a terminal: a human decides" "64" "$?"
 "$TOOL" remove alpha --yes </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
@@ -1570,53 +1371,57 @@ check_lacks "  never with --purge unless chosen" "--purge" "$(grep 'remove --tea
 fresh_states
 printf '|ABORT\n' >"$TEST_ANSWERS"
 out="$(CCY_TEAMS_HOST_VARS="$STATES" run_in "$OUTSIDE" "$(printf '%s\n' NO)")"
-check_has "the picker offers to update the teams out of date when it starts" "Not as declared" "$out"
-check "  and no leaves them" "no" "$(logged 'play ')"
+# The teams out of date are agent-bus (v1) teams, so the start-up offer to update them is not made
+# (Plan 00282 Task 0.4, the v1 deactivation).
+check_lacks "the picker offers no update of v1 teams out of date when it starts" "Not as declared" "$out"
+check "  and runs no play" "0" "$(grep -c '^play ' "$LOG")"
 
-# ── backup, restore, create ──────────────────────────────────────────────────────────────
+# ── create, on a terminal ───────────────────────────────────────────────────────────────
 echo "== create, on a terminal"
-# Each case starts from a copy of the host_vars, alpha declared.
+# ccy-teams create is the teamchat (v2) wizard (Plan 00282 Task 2.6 (c)). Each case starts from a
+# copy of the host_vars, alpha declared on v1 and the teamchat address set.
 WIZ="$SCRATCH/wiz.yml"
 fresh_wiz() {
     reset
     cp "$HOST_VARS" "$WIZ"
+    printf 'teamchat_address: 192.0.2.10\n' >>"$WIZ"
 }
-before="$(cat "$HOST_VARS")"
 fresh_wiz
-out="$(CCY_TEAMS_HOST_VARS="$WIZ" run_in "$CHECKOUT" "$(printf '%s\n' NONE '=nope' '=Example-Org' '=Bad_Name' '=beta' '=Builds beta' ENTER \
-    '=198.51.100.0/24' YES NO NO NO)" create)"
-check "a bad name, then a good one; an unknown owner, then a known one" "rc=0" "$(rc_of "$out")"
-check_has "  the bad name is explained, and asked again" "Try again" "$out"
-check_has "  the unknown owner is explained" "no user or organisation called 'nope'" "$out"
+before="$(cat "$WIZ")"
+out="$(CCY_TEAMS_HOST_VARS="$WIZ" run_in "$CHECKOUT" "$(printf '%s\n' '=Bad_Name' '=beta' ENTER '=Builds beta' '=owner' ENTER \
+    '=198.51.100.0/24' '=example-org' ENTER YES)" create)"
+check "a bad id, then a good one: the team is written" "rc=0" "$(rc_of "$out")"
+check_has "  the bad id is refused with its reason, and asked again" "Team id was refused" "$out"
 written="$(cat "$WIZ")"
-check_has "  the org is written, lower-cased" 'org: "example-org"' "$written"
-check_has "  the subnet is written" 'allow_from: ["198.51.100.0/24"]' "$written"
+check_has "  the team is in teamchat_teams" 'team: "beta"' "$written"
+check_has "  the network is written" "198.51.100.0/24" "$written"
+check_has "  the GitHub owner is written" 'org: "example-org"' "$written"
+check_has "  the v1 teams are kept" "agent_bus_teams:" "$written"
+check "  nothing is installed" "no" "$(logged_command play)"
+check_has "  and it names what to run next" "./CLAUDE/Plan/meta-deploy.bash" "$out"
 
 fresh_wiz
-out="$(CCY_TEAMS_HOST_VARS="$WIZ" run_in "$CHECKOUT" "$(printf '%s\n' ENTER ESC)" create)"
-check "Esc at a question leaves with 130" "rc=130" "$(rc_of "$out")"
+out="$(CCY_TEAMS_HOST_VARS="$WIZ" run_in "$CHECKOUT" "$(printf '%s\n' ESC)" create --teamchat)"
+check "Esc at a question leaves with 130 (create --teamchat is the same wizard)" "rc=130" "$(rc_of "$out")"
 check_has "  in one line" "Cancelled; nothing was changed." "$out"
 check "  and writes nothing" "$before" "$(cat "$WIZ")"
 fresh_wiz
-out="$(CCY_TEAMS_HOST_VARS="$WIZ" run_in "$CHECKOUT" "$(printf '%s\n' ENTER CTRLC)" create)"
+out="$(CCY_TEAMS_HOST_VARS="$WIZ" run_in "$CHECKOUT" "$(printf '%s\n' CTRLC)" create)"
 check "Ctrl-C at a question, the same" "rc=130" "$(rc_of "$out")"
-check_lacks "  with no traceback" "Traceback" "$out"
 check "  and writes nothing" "$before" "$(cat "$WIZ")"
 fresh_wiz
-out="$(CCY_TEAMS_HOST_VARS="$WIZ" run_in "$CHECKOUT" "$(printf '%s\n' ENTER ENTER '=gamma' '=Builds gamma' ENTER ENTER NO)" create)"
+out="$(CCY_TEAMS_HOST_VARS="$WIZ" run_in "$CHECKOUT" "$(printf '%s\n' '=gamma' ENTER '=Builds gamma' '=owner' ENTER ENTER \
+    '=example-org' ENTER NO)" create)"
 # A person's No is a decline, not a failure (Plan 00201 Task 2.29): exit 0.
 check "no at the summary adds nothing" "rc=0" "$(rc_of "$out")"
-check_has "  saying so" "Nothing was added." "$out"
+check_has "  saying so" "Nothing was written." "$out"
 check "  the file is as it was" "$before" "$(cat "$WIZ")"
 
-fresh_wiz
-out="$(CCY_TEAMS_HOST_VARS="$WIZ" TEST_GH_NOAUTH=1 run_in "$CHECKOUT" "" create)"
-check "gh not logged in: create stops before asking" "rc=1" "$(rc_of "$out")"
-check_has "  and says to run gh auth login" "gh auth login" "$out"
 fresh_wiz
 out="$(CCY_TEAMS_HOST_VARS="$WIZ" PATH="$PATH_WITHOUT_GUM" run_in "$CHECKOUT" "" create)"
 check "gum missing: create stops" "rc=1" "$(rc_of "$out")"
 check_has "  naming the play that installs it" "play-claude-yolo.yml" "$out"
+check "  and writes nothing" "$before" "$(cat "$WIZ")"
 
 echo
 echo "passed: $passed  failed: $failed"

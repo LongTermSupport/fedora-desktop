@@ -101,4 +101,11 @@
 # stt-watch-failed.service keeps ONE speech-to-text failure notice current (each failure replaces
 # the last instead of stacking a new critical notice every hour) and says when the failure was the
 # GPU (CUDA counting no device). The play reloads the user manager.
+# Plan 00282 Task 0.4, the v1 deactivation, also rides on this entry through play-claude-yolo.yml
+# (ccy launcher 3.124.704 and ccy-teams): a launch on an agent-bus (v1) team, cc --bus, and
+# ccy-teams' v1 apply, restore and lxc-add are refused, naming ccy-teams create, which (with or
+# without --teamchat) and every create offer run the teamchat wizard; the chooser never offers or
+# takes a v1 team; a ccy launch on no team carries no v1
+# kit. ccy-teams remove still takes a running v1 team down. The v1 plays are not touched. The
+# deactivation takes effect when this entry has run, which waits for the reboot above.
 changed-plays

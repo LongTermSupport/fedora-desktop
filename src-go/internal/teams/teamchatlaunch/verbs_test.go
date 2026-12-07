@@ -272,10 +272,20 @@ func (w *verbsWorld) lines() []string {
 	return strings.Split(strings.TrimSuffix(w.out.String(), "\n"), "\n")
 }
 
+// launchArgsV1 is dormant (no verb reaches it since the v1 deactivation); it is held here until
+// v1's code is deleted.
 func TestLaunchArgsOnAgentBusIsTheMembershipMount(t *testing.T) {
 	w := newVerbs(t)
-	for z, suffix := range map[string]string{"Z": ",Z", "": ""} {
-		if code := w.run("launch-args", "s1", w.checkout, "1@v1team", z, "--", "-v", "/x:/y"); code != term.ExitOK {
+	v1 := func(session, list string, relabel bool) term.ExitCode {
+		w.out.Reset()
+		code, err := w.verbs.launchArgsV1(context.Background(), session, w.checkout, list, relabel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code
+	}
+	for relabel, suffix := range map[bool]string{true: ",Z", false: ""} {
+		if code := v1("s1", "1@v1team", relabel); code != term.ExitOK {
 			t.Fatalf("exit %d: %s", code, w.err)
 		}
 		want := []string{
@@ -286,10 +296,10 @@ func TestLaunchArgsOnAgentBusIsTheMembershipMount(t *testing.T) {
 			t.Fatalf("got %q (init %q)", w.lines(), w.initArgs)
 		}
 	}
-	if code := w.run("launch-args", "s1", w.checkout, "", "", "--"); code != term.ExitOK || w.initArgs[2] != "" {
+	if code := v1("s1", "", false); code != term.ExitOK || w.initArgs[2] != "" {
 		t.Fatalf("no seats: exit %d, init %q", code, w.initArgs)
 	}
-	if code := w.run("launch-args", "refused", w.checkout, "", "", "--"); code != term.ExitUsage || w.out.Len() != 0 {
+	if code := v1("refused", "", false); code != term.ExitUsage || w.out.Len() != 0 {
 		t.Fatalf("a refused init: exit %d, printed %q", code, w.out)
 	}
 }
@@ -331,7 +341,7 @@ func exists(t *testing.T, path string) bool {
 
 // Register R65: a teamchat launch retires the v1 membership an earlier launch of the same name
 // left, once its take has succeeded, so no host reader finds the session on v1; a refused take
-// changes nothing, and a launch on agent-bus (a no-team one too) keeps its own.
+// changes nothing, and a launch on agent-bus (a no-team one too), refused, leaves it be.
 func TestLaunchArgsOnTeamchatRetiresTheNamesV1Membership(t *testing.T) {
 	w := newVerbs(t)
 	w.pool("repo.1+site.podman")
@@ -346,7 +356,7 @@ func TestLaunchArgsOnTeamchatRetiresTheNamesV1Membership(t *testing.T) {
 	}
 	other := w.leftoverV1(membership.Dir(w.runtime(), "s2"))
 	for _, list := range []string{"", "1@v1team"} {
-		if code := w.run("launch-args", "s2", w.checkout, list, "", "--"); code != term.ExitOK || !exists(t, other) {
+		if code := w.run("launch-args", "s2", w.checkout, list, "", "--"); code != term.ExitConfig || !exists(t, other) {
 			t.Fatalf("an agent-bus launch %q: exit %d, v1 membership kept %v", list, code, exists(t, other))
 		}
 	}
@@ -430,19 +440,18 @@ func TestLaunchArgsRefusesASessionWithNoRecord(t *testing.T) {
 	}
 }
 
+// seatV1 is dormant, as launchArgsV1 is, and held here until v1's code is deleted.
 func TestSeatCheckAndTakeHandAgentBusItsOwnCall(t *testing.T) {
 	w := newVerbs(t)
 	for _, args := range [][]string{
 		{"seat-check", "1@v1team", "--resolved"},
-		{"seat-check", ""},
 		{"seat-check", " 1@v1team , X!"},
-		{"seat-check", "1@v1team,,2@v1team"},
 		{"seat-take", "1@v1team", "--no-prompt"},
 	} {
 		w.exec = &execx.Fake{}
 		w.verbs.Exec = w.exec
-		if code := w.run(args...); code != term.ExitOK {
-			t.Fatalf("%q: exit %d: %s", args, code, w.err)
+		if err := w.verbs.seatV1(args[0], args[1:]); err != nil {
+			t.Fatalf("%q: %v", args, err)
 		}
 		verb := strings.TrimPrefix(args[0], "seat-")
 		want := append([]string{"seat", verb}, args[1:]...)
@@ -452,26 +461,16 @@ func TestSeatCheckAndTakeHandAgentBusItsOwnCall(t *testing.T) {
 		}
 	}
 	w.exec.ExecError(&execx.NotInstalledError{Name: AgentBusCommand})
-	if code := w.run("seat-take", "1@v1team"); code != term.ExitConfig {
-		t.Fatalf("agent-bus missing: exit %d", code)
+	err := w.verbs.seatV1("seat-take", []string{"1@v1team"})
+	if codeOf(err) != term.ExitConfig || !strings.Contains(err.Error(), "agent-bus is not installed") || !strings.Contains(err.Error(), "play-agent-bus.yml") {
+		t.Fatalf("agent-bus missing: exit %d: %v", codeOf(err), err)
 	}
 }
 
-// Only a list agent-bus has to answer needs agent-bus installed, and that refusal says how to
-// install it; a teamchat list is checked and taken without it.
+// A teamchat list is checked and taken with agent-bus missing.
 func TestOnlyAnAgentBusListNeedsAgentBusInstalled(t *testing.T) {
 	w := newVerbs(t)
 	w.exec.ExecError(&execx.NotInstalledError{Name: AgentBusCommand})
-	for _, verb := range []string{"seat-check", "seat-take"} {
-		w.err.Reset()
-		if code := w.run(verb, "1@v1team"); code != term.ExitConfig {
-			t.Fatalf("%s on agent-bus with it missing: exit %d", verb, code)
-		}
-		if msg := w.err.String(); !strings.Contains(msg, "agent-bus is not installed") || !strings.Contains(msg, "play-agent-bus.yml") {
-			t.Fatalf("%s: the refusal does not say how to install it: %s", verb, msg)
-		}
-	}
-	w.out.Reset()
 	if code := w.run("seat-check", "1@alpha"); code != term.ExitOK || w.out.String() != "1@alpha\n" {
 		t.Fatalf("a teamchat list with agent-bus missing: exit %d, %q: %s", code, w.out, w.err)
 	}

@@ -126,16 +126,17 @@ func TestBlockedMarksThreeRoundsRunOutAndFailEvenWithKeptMarks(t *testing.T) {
 	r.lacksOutput(t)
 }
 
-// S-B11: Create marked together with another team takes both.
-func TestCreateMarkedWithATeamTakesBoth(t *testing.T) {
+// S-B11, Plan 00282: Create marked together with another team runs the wizard, keeps the other
+// mark and comes back to the list; the new team is not started.
+func TestCreateMarkedWithATeamKeepsTheMarkAndStartsNothingNew(t *testing.T) {
 	r := newRig(t, alphaCovers+betaWiden)
-	r.choicesAfterCreate(freshCovers)
-	r.created = "fresh"
-	r.Script.Fzf = []string{"|alpha&&+ Create a team"}
+	r.Script.Fzf = []string{"|alpha&&+ Create a team", "|beta"}
+	r.Script.Gum = []string{joinBeta}
 	exit(t, r.run("--type=podman"), term.ExitOK, r)
-	if r.payload.String() != "1@alpha,1@fresh\n" {
-		t.Fatalf("payload %q", r.payload.String())
+	if r.creates != 1 || r.payload.String() != "1@alpha,1@beta\n" {
+		t.Fatalf("creates %d payload %q", r.creates, r.payload.String())
 	}
+	contains(t, "stderr", r.stderr(), newTeamNotStarted)
 }
 
 func TestCancellingTheWizardKeepsTheOtherMarks(t *testing.T) {

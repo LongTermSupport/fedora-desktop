@@ -181,7 +181,7 @@ func (r *run) kindActions(row board.Row) []action {
 	switch row.Kind {
 	case board.KindTeam:
 		every := r.everyClient()
-		return append(append([]action{
+		return append([]action{
 			open,
 			{actElementAll, "Open every team " + every + ", a window each", "open every team " + every},
 			start,
@@ -191,7 +191,7 @@ func (r *run) kindActions(row board.Row) []action {
 			{actWindDown, compactLabel(team), "compact " + team + "'s sessions"},
 			{actShutdown, closeLabel(team), "close " + team + "'s sessions"},
 			{actRemove, "Take " + team + " down", "take " + team + " down"},
-		}, r.askAgainActions(team)...), help)
+		}, help)
 	case board.KindHuman:
 		return r.humanActions(row, open, start, help)
 	case board.KindCcy, board.KindCC:
@@ -245,18 +245,6 @@ func unavailable(label, why string) string {
 		return label
 	}
 	return label + ": unavailable, " + why
-}
-
-// askAgainActions undo a never answer to the description or limit offer of team.
-func (r *run) askAgainActions(team string) []action {
-	var acts []action
-	if r.snap.Description[team] == "" && saidNever(r.p.descriptionMarker(team)) {
-		acts = append(acts, action{actAskDescription, askDescriptionLabel(team), "be asked to describe " + team + " again"})
-	}
-	if saidNever(r.p.pathLimitMarker(team)) {
-		acts = append(acts, action{actAskLimit, askLimitLabel(team), "be asked about " + team + "'s limit again"})
-	}
-	return acts
 }
 
 // humanActions are a person's: signing in when they never have, else Element first, and a new

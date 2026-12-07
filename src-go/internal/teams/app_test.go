@@ -263,13 +263,14 @@ func TestDispatchInternalLaunchArgsIsTheLaunchVerbsAndItsPayloadIsStdout(t *test
 	h := newHarness(t)
 	runtime := t.TempDir()
 	h.Env["XDG_RUNTIME_DIR"] = runtime
-	if code := h.app.Run([]string{"internal", "launch-args", "ccy-proj", "/c", "", "Z", "--"}); code != term.ExitOK {
-		t.Fatalf("exit %d: %s", code, h.ErrOut.String())
+	// A launch on no team carried the v1 kit idle: the launch verbs refuse it since the v1
+	// deactivation, and write no membership.
+	if code := h.app.Run([]string{"internal", "launch-args", "ccy-proj", "/c", "", "Z", "--"}); code != term.ExitConfig ||
+		h.Out.Len() != 0 || !strings.Contains(h.ErrOut.String(), "agent-bus (v1) teams are deactivated") {
+		t.Fatalf("exit %d, stdout %q: %s", code, h.Out.String(), h.ErrOut.String())
 	}
-	dir := filepath.Join(runtime, "ccy", "membership", "ccy-proj")
-	want := "/c/.claude/ccy/pingbus/seats\n-v\n" + dir + ":/run/ccy/membership:ro,Z\n-e\nPINGBUS_MEMBERSHIP=/run/ccy/membership\n"
-	if h.Out.String() != want {
-		t.Fatalf("stdout %q, want %q", h.Out.String(), want)
+	if _, err := os.Stat(filepath.Join(runtime, "ccy", "membership", "ccy-proj")); !os.IsNotExist(err) {
+		t.Fatalf("a membership was written: %v", err)
 	}
 	for _, verb := range []string{"launch-args", "seat-check"} {
 		a := NewAppFor(config.Config{RootDir: "/checkout"}, []string{"internal", verb})
@@ -519,12 +520,10 @@ func TestSubcommandsReachTheirRealFlowsWithTheirUsageErrors(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"create", "--bogus"}, "ccy-teams: unknown create option '--bogus'. See ccy-teams --help."},
-		{[]string{"apply"}, "ccy-teams: 'apply' takes one team, or --all. See ccy-teams --help."},
+		{[]string{"create", "--bogus"}, "ccy-teams: 'create' takes no argument but --teamchat, which changes nothing. See ccy-teams --help."},
+		{[]string{"apply"}, "ccy-teams: 'apply' takes a team, or --all. See ccy-teams --help."},
 		{[]string{"remove"}, "ccy-teams: 'remove' takes one team (and no --yes: it always asks). See ccy-teams --help."},
 		{[]string{"backup"}, "ccy-teams: 'backup' takes one team. See ccy-teams --help."},
-		{[]string{"restore", "--nope"}, "unknown restore option '--nope'"},
-		{[]string{"restore"}, "ccy-teams: "},
 		{[]string{"shutdown"}, "ccy-teams: 'shutdown' needs a team. See ccy-teams --help."},
 		{[]string{"shutdown", "alpha", "--now"}, "ccy-teams: unknown shutdown option '--now'. See ccy-teams --help."},
 		{[]string{"restart"}, "ccy-teams: 'restart' needs a team. See ccy-teams --help."},
@@ -543,58 +542,19 @@ func TestSubcommandsReachTheirRealFlowsWithTheirUsageErrors(t *testing.T) {
 	}
 }
 
-func TestCreateApplyAndRemoveRefuseWhenTheCheckoutHasGone(t *testing.T) {
-	for _, sub := range []string{"create", "apply", "remove"} {
-		h := newHarness(t)
-		if err := os.Remove(filepath.Join(h.Root, "helpers", "agent_bus", "declare.py")); err != nil {
-			t.Fatal(err)
-		}
-		args := []string{sub, "alpha"}
-		if sub == "create" {
-			args = []string{sub, "--yes"}
-		}
-		if code := h.app.Run(args); code != term.ExitFailure {
-			t.Fatalf("%s: exit %d", sub, code)
-		}
-		if !strings.Contains(h.ErrOut.String(), "has gone") {
-			t.Fatalf("%s: stderr %q", sub, h.ErrOut.String())
-		}
-	}
-}
-
-func TestDispatchLxcAddIsTheAdderAndTheUsageNamesIt(t *testing.T) {
-	h := world(t)
-	if code := h.app.Run([]string{"lxc-add"}); code != term.ExitUsage ||
-		!strings.Contains(h.ErrOut.String(), "'lxc-add' takes one team: ccy-teams lxc-add <team>") {
-		t.Fatalf("no team: exit %d: %s", code, h.ErrOut.String())
-	}
-	h = world(t)
-	if code := h.app.Run([]string{"lxc-add", "alpha"}); code != term.ExitUsage ||
-		!strings.Contains(h.ErrOut.String(), "asks its questions on a terminal") {
-		t.Fatalf("no terminal: exit %d: %s", code, h.ErrOut.String())
-	}
-	h = newHarness(t)
+func TestTheUsageNamesLxcAdd(t *testing.T) {
+	h := newHarness(t)
 	h.app.Run([]string{"--help"})
-	for _, want := range []string{"ccy-teams lxc-add <team>", "agent_bus_lxc_members", "Add an LXC container's agent"} {
+	for _, want := range []string{"ccy-teams lxc-add <team>", "Add an LXC container's agent"} {
 		if !strings.Contains(h.Out.String(), want) {
 			t.Fatalf("usage lacks %q", want)
 		}
 	}
 }
 
-func TestLxcAddRefusesWhenTheCheckoutHasGone(t *testing.T) {
-	h := newHarness(t)
-	if err := os.Remove(filepath.Join(h.Root, "helpers", "agent_bus", "declare.py")); err != nil {
-		t.Fatal(err)
-	}
-	if code := h.app.Run([]string{"lxc-add", "alpha"}); code != term.ExitFailure || !strings.Contains(h.ErrOut.String(), "has gone") {
-		t.Fatalf("exit %d: %s", code, h.ErrOut.String())
-	}
-}
-
 func TestNewAppIsTheRealSystemOverTheConfig(t *testing.T) {
 	a := NewApp(config.Config{RootDir: "/checkout"})
-	if a.Runner == nil || a.Board == nil || a.Ops == nil || a.Login == nil || a.Seats == nil || a.Create == nil || a.Picker == nil {
+	if a.Runner == nil || a.Board == nil || a.Ops == nil || a.Login == nil || a.Seats == nil || a.V2Wizard == nil || a.Picker == nil {
 		t.Fatalf("app %+v", a)
 	}
 	if a.RootDir != "/checkout" {

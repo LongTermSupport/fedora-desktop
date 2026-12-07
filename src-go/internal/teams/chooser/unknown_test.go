@@ -123,14 +123,14 @@ func (r *rig) menu(t *testing.T) string {
 	return ""
 }
 
-func TestAnUnknownTeamIsOfferedToBeCreatedAndTheTeamMadeIsTaken(t *testing.T) {
+// Plan 00282 Task 2.6 (c): the team is created as a v2 team, with the name typed offered as its
+// id; it runs only once the play has applied it, so it is not started and the question comes back.
+func TestAnUnknownTeamIsOfferedToBeCreatedAndNothingIsStartedForIt(t *testing.T) {
 	r := unknownRig(t)
-	r.created = unknownTeam
-	r.Script.Gum = []string{createUnknown}
+	r.Script.Gum = []string{createUnknown, cancelAll}
 	exit(t, r.run("--type=podman", unknownTeam), term.ExitOK, r)
-	if r.payload.String() != "1@"+unknownTeam+"\n" {
-		t.Fatalf("payload %q", r.payload.String())
-	}
+	r.lacksOutput(t)
+	contains(t, "stderr", r.stderr(), newTeamNotStarted)
 	if !slices.Equal(r.createNames, []string{unknownTeam}) {
 		t.Fatalf("the wizard was given %q, want the name typed", r.createNames)
 	}
@@ -141,17 +141,6 @@ func TestAnUnknownTeamIsOfferedToBeCreatedAndTheTeamMadeIsTaken(t *testing.T) {
 	}
 	if want := "New session › Team " + unknownTeam + " › Not on this machine"; r.Script.Headings[0] != want {
 		t.Fatalf("heading %q, want %q", r.Script.Headings[0], want)
-	}
-}
-
-// The person may change the name in the wizard: the team made is the one taken.
-func TestTheTeamTheWizardMadeIsTakenUnderItsOwnName(t *testing.T) {
-	r := unknownRig(t)
-	r.created = "fresh"
-	r.Script.Gum = []string{createUnknown}
-	exit(t, r.run("--type=podman", unknownTeam), term.ExitOK, r)
-	if r.payload.String() != "1@fresh\n" {
-		t.Fatalf("payload %q", r.payload.String())
 	}
 }
 

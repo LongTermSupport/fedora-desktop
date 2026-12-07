@@ -23,7 +23,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostcheckout"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/create"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/login"
@@ -52,6 +51,9 @@ const maxNoOps = 3
 // V2Wizards are the wizards over a v2 team the picker's team row offers, each ending in an exit
 // code (package v2wizard).
 type V2Wizards interface {
+	// Create is ccy-teams create: every "create a team" offer runs it, since agent-bus (v1)
+	// teams are deactivated (Plan 00282).
+	Create(ctx context.Context) term.ExitCode
 	Settings(ctx context.Context, team string) term.ExitCode
 	LXCAdd(ctx context.Context, team string) term.ExitCode
 	Remove(ctx context.Context, team string) term.ExitCode
@@ -59,13 +61,12 @@ type V2Wizards interface {
 
 // Picker is the interactive list. Every dependency is a field so a test stands in for each.
 type Picker struct {
-	Kit    *flow.Kit
-	Board  *board.Collector
-	Ops    *ops.Ops
-	Create *create.Wizard
-	Login  *login.Login
-	Seats  *seats.Seats
-	Lxc    *lxcadd.Adder
+	Kit   *flow.Kit
+	Board *board.Collector
+	Ops   *ops.Ops
+	Login *login.Login
+	Seats *seats.Seats
+	Lxc   *lxcadd.Adder
 	// Shutdown is the team row's "Close every session of <team> (compact, then exit)"; teams.Wire
 	// sets it.
 	Shutdown *shutdown.Shutdown
@@ -78,8 +79,8 @@ type Picker struct {
 	LxcSession *lxcsession.Starter
 	// Settings is the team row's "Edit settings"; teams.Wire sets it.
 	Settings *settings.Settings
-	// V2Wizards are a v2 team row's Edit settings, Add an LXC container's agent and Take down;
-	// teams.Wire sets it.
+	// V2Wizards are the create offers' wizard, and a v2 team row's Edit settings, Add an LXC
+	// container's agent and Take down; teams.Wire sets it.
 	V2Wizards V2Wizards
 	// Humans is a v2 team's person's new password and sessions; teams.Wire sets it.
 	Humans HumanAdmin
@@ -101,9 +102,9 @@ type Picker struct {
 }
 
 // New is the Picker over a host and the flows it hands work to.
-func New(h *host.Host, kit *flow.Kit, b *board.Collector, o *ops.Ops, c *create.Wizard, l *login.Login, s *seats.Seats, x *lxcadd.Adder) *Picker {
+func New(h *host.Host, kit *flow.Kit, b *board.Collector, o *ops.Ops, l *login.Login, s *seats.Seats, x *lxcadd.Adder) *Picker {
 	return &Picker{
-		Kit: kit, Board: b, Ops: o, Create: c, Login: l, Seats: s, Lxc: x, Declare: h.Declare, Git: h.Git,
+		Kit: kit, Board: b, Ops: o, Login: l, Seats: s, Lxc: x, Declare: h.Declare, Git: h.Git,
 		Checkouts: h.Checkouts,
 		Stdin:     h.Stdin, Stdout: h.Stdout, Here: h.Here, Home: h.Home, StateDir: h.StateDir,
 		Columns: func() int { return h.Columns(h.Stdout) },
@@ -184,15 +185,6 @@ func (p *Picker) pickerSession(ctx context.Context) error {
 	}
 	if len(first.Teams) == 0 && len(first.V2Teams) == 0 {
 		return p.offerCreate(ctx)
-	}
-	if err = p.offerPathLimits(ctx); err != nil {
-		return err
-	}
-	if err = p.offerDescriptions(ctx); err != nil {
-		return err
-	}
-	if err = p.offerUpdate(ctx); err != nil {
-		return err
 	}
 	above, err := p.pickerFrame(ctx)
 	if err != nil {

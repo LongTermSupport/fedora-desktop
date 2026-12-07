@@ -596,11 +596,11 @@ func TestCollectNotInstalledAndDownTeams(t *testing.T) {
 	}
 	// An installed team with no health record says so (Plan 00203); one not installed has none to have.
 	never := func(team string) string {
-		return ", health: never checked: ccy-teams apply " + team + " starts agent-bus-hs-health@" + team + ".timer"
+		return ", health: never checked, and agent-bus (v1) teams are deactivated, so nothing starts agent-bus-hs-health@" + team + ".timer"
 	}
 	want := []string{
 		"alpha|down (inactive)|decide: absent|port 6167, members: homeserver down" + never("alpha"),
-		"beta|not installed|not built|port 6168, install it: ccy-teams apply beta",
+		"beta|not installed|not built|port 6168, agent-bus (v1) teams are deactivated: ccy-teams remove beta takes it down",
 		"gamma|down (failed)|unreadable|port unknown (not declared), members: homeserver down" + never("gamma") +
 			", entry unreadable: bad",
 	}

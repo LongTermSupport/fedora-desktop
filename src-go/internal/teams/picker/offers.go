@@ -20,6 +20,16 @@ import (
 
 const nothingCreated = "Nothing created. ccy-teams create starts one whenever you like."
 
+// createTeam is every "create a team" offer's wizard: the teamchat (v2) one, as agent-bus (v1)
+// teams are deactivated (Plan 00282).
+func (p *Picker) createTeam(ctx context.Context) term.ExitCode {
+	if p.V2Wizards == nil {
+		p.Kit.Tell("ccy-teams create is not wired in this build.")
+		return term.ExitFailure
+	}
+	return p.V2Wizards.Create(ctx)
+}
+
 // offerCreate is the answer to a machine with no teams: offer to make one, and leave with the
 // outcome.
 func (p *Picker) offerCreate(ctx context.Context) error {
@@ -35,7 +45,7 @@ func (p *Picker) offerCreate(ctx context.Context) error {
 		p.Kit.Tell(nothingCreated)
 		return flow.Leave(term.ExitOK)
 	}
-	return flow.Leave(p.Create.Run(ctx, nil))
+	return flow.Leave(p.createTeam(ctx))
 }
 
 // pathLimitMarker is the file that says the person chose never to be asked about team's limit.
@@ -103,7 +113,10 @@ func (p *Picker) offer(ctx context.Context, h ui.Heading, header, now, never str
 }
 
 // offerPathLimits asks, per team and whichever checkout this is, whether to lift a limit to
-// some folders that a team was made with, until it is lifted or the person says never.
+// some folders that a team was made with, until it is lifted or the person says never. Like
+// offerDescriptions and offerUpdate, it edits and applies agent-bus (v1) teams, so the picker
+// does not ask it while v1 is deactivated (Plan 00282); its tests hold it until v1's code is
+// deleted.
 func (p *Picker) offerPathLimits(ctx context.Context) error {
 	limits, err := p.Declare.Limited(ctx)
 	if err != nil {
@@ -175,12 +188,6 @@ func (p *Picker) keepAnswer(marker, said string) error {
 	}
 	p.Kit.Tell(said)
 	return nil
-}
-
-// saidNever is whether marker records a never answer; a marker that cannot be read is not one.
-func saidNever(marker string) bool {
-	body, err := os.ReadFile(filepath.Clean(marker))
-	return err == nil && string(body) == neverRecord
 }
 
 // askAgain is a team row's undo of a never answer: the marker goes, and the offer is made at the
@@ -411,7 +418,7 @@ func (p *Picker) offerCreateHere(ctx context.Context, repo, top string) error {
 		p.Kit.Tell(nothingCreated)
 		return p.offerStart(ctx, top, repo, "Start a ccy session in "+p.Kit.Abbrev(top)+" (choose its teams)?")
 	}
-	return flow.Leave(p.Create.Run(ctx, nil))
+	return flow.Leave(p.createTeam(ctx))
 }
 
 // offerStart offers a bare `ccy --teams` in top, which lists the teams and lets the person choose

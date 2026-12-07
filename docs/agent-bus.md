@@ -28,32 +28,20 @@ Ctrl-C exits 130. A No at the end of a create started from `ccy --teams` goes ba
 of teams. The one exception is the `cc --teams` consent question: its No exits 1, so the
 launch does not start.
 
-1. **Create a team.** `ccy-teams create`, or `ccy-teams` on a machine with no team yet,
-   asks a few questions. First, what the team works on: inside a checkout, **this
-   repository** (the default, pre-filled as `owner/repo`), **everything one GitHub owner
-   owns** (an organisation or user), or **several repositories**, typed as one
-   comma-separated `owner/repo` list (up to 32, of any owners). Agents may send each other
-   to any file of those, on any branch; a public repository elsewhere reaches them only as
-   outside content, marked so (never forks, never private repositories elsewhere). Each
-   repository is checked as you type: its syntax, that it exists, and that your `gh` login
-   can push to it. A failing entry is named with its reason and the list comes back to edit
-   (three tries). Then the team's name (the repository's or owner's, lower-cased); the
-   people in its room (you, by default); and subnets of other machines (WireGuard peers,
-   a non-default bridge), usually none: LXC containers are admitted automatically. The summary says the scope in plain words
-   and asks one question, "Create team <name>?". Yes adds the team to `agent_bus_teams` in
-   your host_vars `localhost.yml` (backing the file up first), declares its Element
-   profile, and installs both at once: `play-agent-bus.yml` for the team, then
-   `play-agent-bus-element.yml` (sudo asks for your password), and says it is done only
-   once the homeserver is up. If a play fails, the entry stays written and
-   `ccy-teams apply <team>` runs both again. Straight after, it offers each person's
-   sign-in (step 2), offers to open Element, and, run inside a checkout the team covers,
-   offers to start a ccy session there (step 3). The questions need `gum` and a logged-in
-   `gh`; `--org`, `--repo`, `--team`, `--human` and `--yes` ask nothing. A team created
-   before this release that still carries the old `path_prefixes` limit
-   (`CLAUDE/Plan/`, `docs/`) is offered its removal, once, the next time `ccy-teams` opens.
-   Run in a GitHub checkout that no team covers, `ccy-teams` says so before listing the
-   other teams, and offers to create one for it.
-2. **Watch it in Element.** `create` has already set up the team's Element profile. In
+1. **Create a team.** `ccy-teams create`, or `ccy-teams` on a machine with no team yet (Yes
+   to its offer), makes a teamchat (v2) team: it asks for the team's id, display name,
+   description, people, port, networks, the members' url (only when the host_vars declare no
+   `teamchat_address`), GitHub owner and repositories, judges each answer by the declaration's
+   own reader as you give it, shows the team and asks "Write it?". Yes adds the entry to
+   `teamchat_teams` in your host_vars; nothing is applied: it names the play entry to queue in
+   `CLAUDE/Plan/meta-deploy.list` and the separate approval (`teamchat_approve_teams`), as the
+   other v2 wizards do (step 8). It sets no coordinator. `create` takes no argument;
+   `create --teamchat` is the same and still works. It makes no v1 (agent-bus) team, and
+   neither does any other create: the team list of `ccy --teams` (step 3) runs this same wizard
+   and starts nothing for the new team. Run in a GitHub
+   checkout that no team covers, `ccy-teams` says so before listing the other teams, and offers
+   to create one.
+2. **Watch it in Element.** In
    `ccy-teams`, press Enter on your name under the team: a menu lists what you can do, in
    words. Until you have signed in, the first choice is "Sign in: set a password (shown
    once)"; it shows the password with the homeserver and username, offers it to the
@@ -105,7 +93,8 @@ launch does not start.
 3. **Add ccy sessions.** `ccy --teams` with no value, in a checkout of a GitHub repository,
    asks `ccy-teams choose-teams`: every team on the machine with what it is for and whether
    it covers that `owner/repo` (a team that trusts the repository, or its owner, unless it
-   excludes it), covering teams first, and a row to create a team. When the machine has only
+   excludes it), covering teams first, and a row to create a team (the wizard of step 1, after which the list comes back: the new
+   team runs only once its play has applied it). When the machine has only
    one team and it covers the checkout, it is taken without a list; with two or more teams the
    list is always shown. Choosing a team that does not cover the checkout offers to add the
    repository to its scope (it edits the host_vars and runs `play-agent-bus.yml` for that team,
@@ -125,8 +114,8 @@ launch does not start.
    no sudo unless you change it). ccy creates the seat the first time (with sudo). ccy remembers the seats: "use the previous
    configuration" at the Quick Launch prompt launches into them again (and records them in that
    session's own record, which is all a reboot restore reads: a restore never gives a session
-   a team it was not launched into), and an explicit `--teams` overrides them. `ccy-teams create`, and `ccy-teams` itself, run in a checkout the team
-   covers, offer to start one; so does Start a ccy session on a row's menu ([seats](#a-ccy-session-seats)).
+   a team it was not launched into), and an explicit `--teams` overrides them. `ccy-teams`, run in a checkout the team
+   covers, offers to start one; so does Start a ccy session on a row's menu ([seats](#a-ccy-session-seats)).
 4. **Add an LXC container's agent.** In `ccy-teams`, Enter on a row of the team, then *Add an
    LXC container's agent to `<team>`*, or `ccy-teams lxc-add <team>`: it lists the host's
    running containers, asks for the user, the checkout and the role (the handle's repo, host
@@ -152,11 +141,11 @@ launch does not start.
    `ccy-teams backup <team>` takes one now; `ccy-teams restore <team> [<n>]` puts one back
    after a yes/no ([Backups](#backups-are-the-root-of-trust)).
 8. **Keep teams up to date.** After you edit a team's entry, or after this repository's
-   software changes, its APPLIED column says "out of date". `ccy-teams apply <team>`, or
-   `apply --all` (Update every team on a team row's menu in the picker, which also offers it when it opens), runs
-   `play-agent-bus.yml` for those teams and checks the result. Neither ever takes a team
-   down or deletes data: a team declared `absent`, or running but no longer declared,
-   says "decide" and is left alone. For a teamchat (v2) team `ccy-teams apply <team>` runs
+   software changes, its APPLIED column says "out of date". For an agent-bus (v1) team, `ccy-teams apply`
+   (and Update every team on a team row's menu in the picker) is refused: v1 is deactivated, so no
+   play runs for it, and only `ccy-teams remove <team>` still takes one down. A team declared
+   `absent`, or running but no longer declared, says "decide" and is left alone.
+   For a teamchat (v2) team `ccy-teams apply <team>` runs
    nothing: it reads the team's `teamchat_teams` entry against its status record and prints
    what a run of `play-teamchat.yml` would change (a person to add, a coordinator, an LXC
    member count, a duty, a team to take down), notes a member the record holds parked or
@@ -165,7 +154,7 @@ launch does not start.
    v1 apply and says which v2 teams it leaves out. You run the play as you run the
    repository's plays; who approves a declaration change (`teamchat_approve_teams`) is a
    separate step it never writes. **Wizards over a v2 team** write the declaration (never apply
-   it): `ccy-teams create --teamchat`, `settings <team>` (also the team row's Edit settings),
+   it): `ccy-teams create`, `settings <team>` (also the team row's Edit settings),
    `rename <team> [name]`, `lxc-add <team>` and `remove <team>` (the row's Take down: LXC members
    declared absent first, then the team once the status record shows them gone or parked; the
    team's name is typed to go ahead and again for a purge). The take-down drops the team's LXC
@@ -178,7 +167,7 @@ launch does not start.
    a new team or LXC members, the separate approval. None writes `teamchat_approve_teams` or
    changes a coordinator (an open owner decision). A full run of `play-agent-bus.yml` does
    apply an `absent` entry, as declared.
-   Every v1 ccy-teams change that runs a play (apply, Save and apply, a description, create,
+   Every v1 ccy-teams change that runs a play (apply, Save and apply, a description,
    lxc-add, remove) first takes the host's play lock, the one every play run shares. If another
    play run holds it (a `meta-deploy.bash` unit, say), ccy-teams names it and how long it has
    held the lock, and waits up to 30 minutes (with a **Stop waiting** row on a terminal). It
@@ -449,8 +438,8 @@ A team is a group of agents and humans working around one project. It has:
 - one homeserver, on one machine, listening on the addresses the team chooses;
 - one room, which only the team's admin account can change;
 - a list of humans, each with one account;
-- a description, one line of up to 120 characters saying what the team is for. `ccy-teams create`
-  asks for it, and `ccy-teams` offers once to add one to a team made without. It is shown wherever
+- a description, one line of up to 120 characters saying what the team is for. The v2
+  create wizard asks for it. It is shown wherever
   teams are listed or chosen, and to its agents (`pingbus status`, the session's start-up
   context) and in Element, all through the room topic. Setting or changing it restarts no
   homeserver, and an older pingbus simply shows none;
@@ -458,9 +447,9 @@ A team is a group of agents and humans working around one project. It has:
   pings may refer to, on any branch but never in a fork; and, or instead, repositories of
   any owner (`repos`), each on any branch, or only at the `branches` its entry lists. Any
   path in them may be referred to, unless the team narrows it with
-  `path_prefixes` (create writes none). Of an `org`, the team may `exclude` repositories
+  `path_prefixes` (the create wizard writes none). Of an `org`, the team may `exclude` repositories
   by name: a ping naming one is refused (`excluded`), never trusted and never read as an
-  outside repository either. `create` writes no `exclude`; add it to the team's entry by hand
+  outside repository either. The create wizard writes no `exclude`; add it to the team's entry by hand
   and run `ccy-teams apply <team>`, after every member has the current pingbus (an older one
   reads the team record as untrusted). A public repository outside these
   may be referred to by the verbs that only read (`fetch`, `review`, `nack`, `done`,
@@ -526,8 +515,8 @@ WireGuard.
 
 On a desktop built from this repository, `play-agent-bus.yml` (no longer part of the main
 playbook, which runs the v2 `play-teamchat.yml` in its place: Plan 00282) does it all: it installs the software on every run, puts the bus address on `agentbus0`
-when `agent_bus_address` is set (`ccy-teams create` asks for it the first time and
-declares it with the team), and installs or removes each team in `agent_bus_teams`
+when `agent_bus_address` is set (declared in the host_vars by hand: no create
+wizard makes a v1 team), and installs or removes each team in `agent_bus_teams`
 (see [playbooks.md](playbooks.md)).
 
 **From another project.** Any Fedora desktop or server can be a homeserver host. Its own

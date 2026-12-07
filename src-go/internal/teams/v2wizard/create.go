@@ -20,10 +20,12 @@ const firstPort = 8448
 // passes, so each answer is judged alone by the declaration's own reader.
 type draft struct {
 	id, name, description, url, org string
-	port                            int
-	humans, networks, repos         []string
-	done                            map[string]bool
-	needURL                         bool
+	// named is the id the run was started with, offered as the id's default.
+	named                   string
+	port                    int
+	humans, networks, repos []string
+	done                    map[string]bool
+	needURL                 bool
 }
 
 func (d *draft) entry() declwrite.Entry {
@@ -77,6 +79,7 @@ var questions = []question{
 	{
 		key: "id", label: "Team id", about: "1 to 22 characters: a lower-case letter, then lower-case letters, digits or hyphens. " +
 			"It never changes; the display name can.",
+		def:  func(d *draft) string { return d.named },
 		take: func(d *draft, a string) error { d.id = a; return nil },
 	},
 	{
@@ -131,12 +134,16 @@ var questions = []question{
 
 // Create is the v2 team wizard: the questions, each judged as it is answered, then the entry
 // added to teamchat_teams. It never sets a coordinator.
-func (w *Wizard) Create(ctx context.Context) term.ExitCode {
+func (w *Wizard) Create(ctx context.Context) term.ExitCode { return w.CreateNamed(ctx, "") }
+
+// CreateNamed is Create with name offered as the team's id (the `ccy --teams` chooser's
+// "Create team <name> now"); an empty name offers none.
+func (w *Wizard) CreateNamed(ctx context.Context, name string) term.ExitCode {
 	decl, err := v2decl.Load(w.Writer.Path)
 	if err != nil {
 		return w.refuse("the host_vars %s is not a valid declaration, so a team is not added to it: %s", w.Writer.Path, err.Error())
 	}
-	d := &draft{port: nextPort(decl), done: map[string]bool{}, needURL: decl.Address == ""}
+	d := &draft{named: name, port: nextPort(decl), done: map[string]bool{}, needURL: decl.Address == ""}
 	for _, q := range questions {
 		if q.skip != nil && q.skip(d) {
 			continue

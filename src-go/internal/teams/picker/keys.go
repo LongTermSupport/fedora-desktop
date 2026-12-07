@@ -5,14 +5,31 @@ import (
 	"fmt"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/deactivated"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seats"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
+// v1Refused are the actions that would start or join an agent-bus (v1) team, or build one, each
+// refused on a v1 row by what it would do (Plan 00282, the deactivation). Take-down, shutdown,
+// wind-down, settings, Element and the seats' own actions stay.
+var v1Refused = map[string]string{
+	actNew:      "a new session on an agent-bus team",
+	actLxc:      "adding an LXC container's agent to an agent-bus team",
+	actStartLxc: "starting an LXC member's session on an agent-bus team",
+	actUpdate:   "updating and building the agent-bus teams (play-agent-bus.yml)",
+	actRestart:  "restarting an agent-bus team's sessions",
+	// Saving settings applies the team, which runs play-agent-bus.yml.
+	actSettings: "changing an agent-bus team's settings (saving applies the team)",
+}
+
 // do is one action on row, chosen from the menu Enter on the row opens.
 func (r *run) do(ctx context.Context, id string, row board.Row) (flow.Result, error) {
+	if what, refused := v1Refused[id]; refused && !row.V2 {
+		return r.p.Kit.Refuse(ctx, deactivated.Refusal(what).Error()+".")
+	}
 	switch id {
 	case actNew:
 		return r.p.Seats.NewSession(ctx, r.snap, row.Team)

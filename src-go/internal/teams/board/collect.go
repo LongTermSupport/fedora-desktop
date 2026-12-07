@@ -561,7 +561,7 @@ func (c *Collector) teamState(s *Snapshot, team string, r reads) (string, string
 		if s.Status[team].State == declare.ApplyDecide {
 			return wordNotInstalled, where + ", not declared present: ccy-teams remove " + team + " takes it down"
 		}
-		return wordNotInstalled, where + ", install it: ccy-teams apply " + team
+		return wordNotInstalled, where + ", agent-bus (v1) teams are deactivated: ccy-teams remove " + team + " takes it down"
 	}
 	state := systemd.StateWord(s.Active[team])
 	if s.up(team) {

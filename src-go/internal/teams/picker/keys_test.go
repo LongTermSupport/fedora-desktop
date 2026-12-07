@@ -52,12 +52,13 @@ func (h rig) headerLines() []string {
 	return out
 }
 
+// updateAll is dormant (its menu line is refused on a v1 row since the v1 deactivation) and held
+// here until v1's code is deleted.
 func TestUpdateAllIsApplyAll(t *testing.T) {
 	h := newRig(t)
 	h.outdatedUntilApplied("unstamped")
 	r := h.run1(t)
-	h.Script.Fzf = []string{"|" + h.text(t, r.snap, board.NoDescription), "|Update every team"}
-	if err := r.listPass(context.Background()); err != nil {
+	if _, err := r.updateAll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if h.plays() != 1 {

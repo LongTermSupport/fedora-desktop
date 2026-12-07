@@ -87,11 +87,12 @@ func TestCCRunRefusesAHostnameItCannotUse(t *testing.T) {
 }
 
 // The agent-bus (v1) launch is the frozen bash's, byte for byte, and gets no hostname: on v1
-// HOOKS_DAEMON_HOSTNAME is the install's bus role (pingbus suggest-handle reads it).
+// HOOKS_DAEMON_HOSTNAME is the install's bus role (pingbus suggest-handle reads it). cc-run
+// refuses a v1 list since the deactivation, so this holds the dormant ccRunV1 until it is deleted.
 func TestCCRunOnAgentBusAddsNoHooksDaemonHostname(t *testing.T) {
 	w := newCC(t)
 	w.verbs.Hostname = func() (string, error) { t.Error("the v1 launch read the hostname"); return testMachine, nil }
-	if code := w.ccRun("cc-s1", "1@v1team", "false"); code != term.ExitOK {
+	if code := w.dormantV1("cc-s1", "4242", "1@v1team", "false"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, w.err)
 	}
 	for _, e := range w.exec.Execs() {

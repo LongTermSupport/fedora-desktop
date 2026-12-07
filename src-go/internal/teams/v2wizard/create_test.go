@@ -36,6 +36,23 @@ func TestCreateWritesANewPresentTeamAndNeverACoordinator(t *testing.T) {
 	}
 }
 
+// The `ccy --teams` chooser's "Create team X now": X is offered as the id, and taken by Enter.
+func TestCreateNamedOffersTheNameAsTheId(t *testing.T) {
+	r := newRig(t, fixture)
+	r.s.inputs = []string{"", "", "The second team.", "carol", "", "", "example-org", ""}
+	r.s.confirms = []bool{true}
+	if code := r.w.CreateNamed(context.Background(), "beta"); code != term.ExitOK {
+		t.Fatalf("exit %d:\n%s", code, r.out)
+	}
+	if r.s.defaults[0] != "beta" {
+		t.Errorf("the id was offered as %q, want beta", r.s.defaults[0])
+	}
+	d, err := hostvars.Read([]byte(r.file(t)))
+	if err != nil || len(d.Teams) != 2 || d.Teams[1].ID.String() != "beta" {
+		t.Fatalf("declaration %+v, %v", d.Teams, err)
+	}
+}
+
 func TestCreateAsksAgainForATakenIdAndAPortTaken(t *testing.T) {
 	r := newRig(t, fixture)
 	r.s.inputs = []string{"alpha", "beta", "", "The second team.", "carol", "8448", "8450", "", "example-org", ""}

@@ -56,12 +56,10 @@ func (c *Chooser) take(ctx context.Context, repo string, entries []entry, first 
 			slices.IndexFunc(entries, func(e entry) bool { return e.Team == b.Team })
 	})
 	if j.wantCreate {
-		made, code, again := c.created(ctx, repo)
-		if code != term.ExitOK {
+		if code := c.created(ctx, "", "back to the list"); code != term.ExitOK {
 			return nil, code, false
 		}
-		blockedAny = blockedAny || again
-		taken = append(taken, made...)
+		blockedAny = true
 	}
 	if blockedAny {
 		if len(taken) > 0 {
@@ -127,35 +125,23 @@ func teamNames(list []entry) string {
 	return strings.Join(names, ", ")
 }
 
-// created runs the create wizard, then reads the checkout's standing again: the wizard lets the
-// person choose the scope, so the new team is taken only if it covers this checkout. Cancelling
-// the wizard goes back to the list.
-func (c *Chooser) created(ctx context.Context, repo string) ([]entry, term.ExitCode, bool) {
-	team, code := c.Create(ctx, "")
-	switch {
-	case code == term.ExitCancelled:
-		c.say("Nothing was created; back to the list.")
-		return nil, term.ExitOK, true
-	case code != term.ExitOK:
-		return nil, code, false
-	case team == "":
-		c.say("ccy-teams: the create wizard finished but named no team.")
-		return nil, term.ExitFailure, false
+// newTeamNotStarted is said after the create wizard ends: a team it declared is not live yet.
+const newTeamNotStarted = "A new team runs only once the teamchat play has applied it (the steps above), " +
+	"so nothing is started for it now"
+
+// created runs the teamchat create wizard with name offered as the id, and says where the run
+// goes next (back): it starts nothing for a new team, as the team runs only once the play has
+// applied it. Cancelling the wizard goes back too; any other failure is the run's code.
+func (c *Chooser) created(ctx context.Context, name, back string) term.ExitCode {
+	code := c.Create(ctx, name)
+	if code == term.ExitCancelled {
+		c.say("Nothing was created; " + back + ".")
+		return term.ExitOK
 	}
-	if repo == "" {
-		return []entry{{Choice: declare.Choice{Team: team}}}, term.ExitOK, false
+	if code == term.ExitOK {
+		c.say(newTeamNotStarted + "; " + back + ".")
 	}
-	entries, err := c.entries(ctx, repo)
-	if err != nil {
-		return nil, c.failed(err), false
-	}
-	at := slices.IndexFunc(entries, func(e entry) bool { return e.Team == team })
-	if at < 0 || entries[at].Standing != declare.StandingCovers {
-		c.say("ccy-teams: team " + team + " was created but does not cover " + repo + ", so nothing was started. " +
-			"Run ccy --teams again to choose it and add the repository, or name it: ccy --teams " + team + ".")
-		return nil, term.ExitFailure, false
-	}
-	return entries[at : at+1], term.ExitOK, false
+	return code
 }
 
 // blocked is why the team cannot be taken, or "".

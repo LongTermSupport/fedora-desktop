@@ -69,17 +69,69 @@ func TestSettingsAndRenameAreV2Wizards(t *testing.T) {
 
 func TestV2WizardUsageErrors(t *testing.T) {
 	h := v2Harness(t)
-	for _, args := range [][]string{{"settings"}, {"settings", "a", "b"}, {"rename"}, {"rename", "a", "b", "c"}, {"create", "--teamchat", "x"}} {
+	for _, args := range [][]string{{"settings"}, {"settings", "a", "b"}, {"rename"}, {"rename", "a", "b", "c"}} {
 		if code := h.app.Run(args); code != term.ExitUsage {
 			t.Errorf("%v: exit %d, want usage", args, code)
 		}
 	}
 }
 
-func TestCreateTeamchatIsTheV2Wizard(t *testing.T) {
+// Plan 00282 Task 2.6 (c), the owner's direction: `create` makes only a v2 team. Plain `create`
+// is the v2 wizard, `create --teamchat` (as earlier instructions give it) is the same, and nothing
+// reaches the v1 wizard: no declare.py, no gum, no gh.
+func TestCreateIsTheV2WizardWithOrWithoutTeamchat(t *testing.T) {
+	for _, args := range [][]string{{"create"}, {"create", "--teamchat"}} {
+		h := v2Harness(t)
+		h.Spawned()
+		if code := h.app.Run(args); code != term.ExitCancelled {
+			t.Fatalf("%v: exit %d, stderr %q", args, code, h.ErrOut.String())
+		}
+		for key := range h.Spawned() {
+			if strings.HasPrefix(key, "declare.py") || key == "gum" || key == "gh" {
+				t.Errorf("%v reached the v1 wizard: it ran %s", args, key)
+			}
+		}
+	}
+}
+
+// The owner: only a v2 team can be created, from ccy --teams' chooser as well (its create row
+// and an unknown team's "Create team X now"): the chooser's create is the v2 wizard.
+func TestTheChoosersCreateIsTheV2Wizard(t *testing.T) {
 	h := v2Harness(t)
-	if code := h.app.Run([]string{"create", "--teamchat"}); code != term.ExitCancelled {
+	recorded := &recordedPrompts{}
+	h.app.V2Wizard.Prompts = recorded
+	h.Spawned()
+	if code := h.app.Chooser.Create(context.Background(), "delta"); code != term.ExitCancelled {
 		t.Fatalf("exit %d, stderr %q", code, h.ErrOut.String())
+	}
+	if len(recorded.values) != 1 || recorded.values[0] != "delta" {
+		t.Errorf("the first question offered %q, want the name typed as the id", recorded.values)
+	}
+	for key := range h.Spawned() {
+		if strings.HasPrefix(key, "declare.py") || key == "gum" || key == "gh" {
+			t.Errorf("the chooser's create reached the v1 wizard: it ran %s", key)
+		}
+	}
+}
+
+// recordedPrompts is declines, recording the value each line question offered.
+type recordedPrompts struct {
+	declines
+	values []string
+}
+
+func (r *recordedPrompts) Input(ctx context.Context, h ui.Heading, about, label, value string) (string, error) {
+	r.values = append(r.values, value)
+	return r.declines.Input(ctx, h, about, label, value)
+}
+
+func TestCreateTakesNoOtherArgument(t *testing.T) {
+	for _, args := range [][]string{{"create", "x"}, {"create", "--yes"}, {"create", "--team", "alpha"}, {"create", "--teamchat", "--teamchat"}} {
+		h := v2Harness(t)
+		if code := h.app.Run(args); code != term.ExitUsage ||
+			!strings.Contains(h.ErrOut.String(), "ccy-teams: 'create' takes no argument but --teamchat, which changes nothing. See ccy-teams --help.") {
+			t.Errorf("%v: exit %d, stderr %q", args, code, h.ErrOut.String())
+		}
 	}
 }
 

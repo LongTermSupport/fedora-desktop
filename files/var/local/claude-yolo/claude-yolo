@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.703"  # Container 2.84.701: teamchat's keeper EINTR fix, work ledger and hook run context, a project's own autoCompactWindow kept, and cc --token NAME; see docs/ccy-changelog.md
+CCY_VERSION="3.124.704"  # Container 2.84.701: the v1 (agent-bus) bus deactivated (Plan 00282), with 3.124.703; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the

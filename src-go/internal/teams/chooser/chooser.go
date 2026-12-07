@@ -24,6 +24,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/boottime"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/deactivated"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamsystemd"
@@ -50,9 +51,10 @@ const (
 // h is the heading of its questions: which team of the launch this is.
 type SeatFunc func(ctx context.Context, h ui.Heading, team, memberType string) (string, term.ExitCode)
 
-// CreateFunc runs the create wizard for this checkout: the team it made, or "" and the code.
-// name, when not empty, is the team the person named, offered as the new team's name.
-type CreateFunc func(ctx context.Context, name string) (string, term.ExitCode)
+// CreateFunc runs the teamchat (v2) create wizard, which writes the declaration and names the
+// next step; nothing it declares runs until the play has applied it. name, when not empty, is
+// the team the person named, offered as the new team's id.
+type CreateFunc func(ctx context.Context, name string) term.ExitCode
 
 // ApplyFunc applies the declared teams (the play), saying why it failed when it does.
 type ApplyFunc func(ctx context.Context, teams []string) error
@@ -75,8 +77,12 @@ type Chooser struct {
 	// Probe reads a remembered seat for the launch summary.
 	Probe  ProbeFunc
 	Create CreateFunc
-	Apply  ApplyFunc
-	Locked LockFunc
+	// V1Deactivated refuses `cc --bus`, which carried the agent-bus (v1) kit on no team, and adding
+	// the checkout to an agent-bus team's scope (Plan 00282, the v1 deactivation; teams.Wire sets
+	// it). The v1 flows stay, tested with it unset, until v1's code is deleted.
+	V1Deactivated bool
+	Apply         ApplyFunc
+	Locked        LockFunc
 	// Teamchat is this checkout's teamchat side (teamchat.go); nil is agent-bus only.
 	Teamchat *Teamchat
 	// Now stamps the owner's acceptance.
@@ -140,6 +146,11 @@ func (c *Chooser) busOnly(ctx context.Context, memberType, list string) term.Exi
 	if memberType != typeHost || list != "" {
 		c.usage("'" + flagBus + "' is a host session on no team: --type=host, and no list.")
 		return term.ExitUsage
+	}
+	if c.V1Deactivated {
+		c.say("ccy-teams: " + deactivated.Refusal("cc --bus would start a session carrying the agent-bus kit").Error() +
+			". cc with no --teams and no --bus starts a session on no team.")
+		return exitConfig
 	}
 	if code := c.consent(ctx, memberType, nil); code != term.ExitOK {
 		return code
@@ -283,6 +294,10 @@ func (c *Chooser) alone(ctx context.Context, memberType string, i int, items, re
 	if code != term.ExitOK {
 		return "", leaveRun, code
 	}
+	if !v2 && c.V1Deactivated {
+		c.say("ccy-teams: " + deactivated.Refusal("team "+item+" is not a teamchat (v2) team here, so its seats are not offered").Error() + ".")
+		return "", leaveRun, exitConfig
+	}
 	var ref string
 	if v2 {
 		ref, code = c.teamchatSeat(ctx, flow.LaunchTeam(i+1, len(items), item), item, memberType)
@@ -334,6 +349,15 @@ func (c *Chooser) bare(ctx context.Context, memberType string) term.ExitCode {
 	}
 	if err != nil {
 		return c.failed(err)
+	}
+	if c.V1Deactivated {
+		// lts-agentic-ccy#113: an agent-bus team is never a row, nor taken as the only team.
+		entries = slices.DeleteFunc(entries, func(e entry) bool { return e.teamchat == "" })
+		if len(entries) == 0 {
+			c.say("ccy-teams: " + deactivated.Refusal("no teamchat (v2) team is here to choose, and agent-bus teams are not offered").Error() +
+				". cc or ccy with no --teams starts a session on no team.")
+			return exitConfig
+		}
 	}
 	if team, one := seatedTeam(entries); one {
 		c.say("This checkout has seats in " + team + " alone: taking it.")

@@ -407,7 +407,7 @@ func TestAFailedApplySaysTheChangeIsSavedButNotApplied(t *testing.T) {
 	r.Script.Gum = []string{"CHOOSE:Runs the site"}
 	r.OnDeclare("set", "CHANGED\tteam alpha: description\n")
 	r.edit(t)
-	for _, want := range []string{"saved in the host_vars but not applied", "ccy-teams apply alpha"} {
+	for _, want := range []string{"saved in the host_vars but not applied", "ccy-teams create makes a teamchat (v2) team"} {
 		if !strings.Contains(r.ErrOut.String(), want) {
 			t.Fatalf("stderr lacks %q: %s", want, r.ErrOut.String())
 		}

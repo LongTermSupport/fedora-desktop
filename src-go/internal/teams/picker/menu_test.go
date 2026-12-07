@@ -169,7 +169,8 @@ func TestATeamsMenuRestartsItsDesktopSessions(t *testing.T) {
 	if code := h.run(); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, h.ErrOut.String())
 	}
-	for _, want := range []string{"Team alpha: 1 session to restart.", "Nothing was restarted.", "Press Enter to go back to the list."} {
+	// alpha is an agent-bus (v1) team: its restart is refused since the v1 deactivation.
+	for _, want := range []string{"restarting an agent-bus team's sessions", "agent-bus (v1) teams are deactivated", "Press Enter to go back to the list."} {
 		if !strings.Contains(h.ErrOut.String(), want) {
 			t.Fatalf("stderr lacks %q: %s", want, h.ErrOut.String())
 		}
@@ -204,7 +205,9 @@ func TestATeamsMenuWindsItsSessionsDown(t *testing.T) {
 
 // SPEC-many-teams.md S-F1: a team row's menu has one visible "Edit settings" choice (no key),
 // which opens the team's settings screen.
-func TestATeamsMenuOpensItsSettings(t *testing.T) {
+// alpha is an agent-bus (v1) team: Edit settings is listed but refused, since saving would apply
+// the team with play-agent-bus.yml; no settings screen is drawn and no play runs.
+func TestAV1TeamsMenuRefusesItsSettings(t *testing.T) {
 	h := newRig(t)
 	h.Script.Fzf = []string{"|alpha", "|Edit settings", "|EXIT", "|ABORT"}
 	if code := h.run(); code != term.ExitOK {
@@ -213,12 +216,18 @@ func TestATeamsMenuOpensItsSettings(t *testing.T) {
 	if rows := h.menuRows(); !slices.Contains(rows, "Edit settings") {
 		t.Fatalf("menu %q", rows)
 	}
-	found := false
-	for _, a := range h.Script.FzfArgs[2] {
-		found = found || a == "--border-label= Team alpha › Settings "
+	for _, want := range []string{"changing an agent-bus team's settings", "agent-bus (v1) teams are deactivated"} {
+		if !strings.Contains(h.ErrOut.String(), want) {
+			t.Fatalf("stderr lacks %q: %s", want, h.ErrOut.String())
+		}
 	}
-	if !found || !slices.ContainsFunc(h.Script.Rows[2], func(r string) bool { return strings.HasPrefix(r, "Description: (none)") }) {
-		t.Fatalf("the settings screen was not shown: %q %q", h.Script.FzfArgs[2], h.Script.Rows[2])
+	for _, a := range h.Script.FzfArgs[2] {
+		if a == "--border-label= Team alpha › Settings " {
+			t.Fatal("the settings screen was shown")
+		}
+	}
+	if h.plays() != 0 {
+		t.Fatal("a play ran")
 	}
 }
 

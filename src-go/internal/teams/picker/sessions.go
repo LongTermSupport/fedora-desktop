@@ -355,7 +355,7 @@ func (r *run) cannotBeJoined(team string) string {
 		return "" // `session add` reads a v2 team's seat pool and homeserver itself
 	}
 	if !r.snap.Loaded[team] {
-		return team + " is not installed: ccy-teams apply " + team + " builds it."
+		return team + " is not installed, and agent-bus (v1) teams are deactivated: ccy-teams create makes a teamchat (v2) team."
 	}
 	if systemd.StateWord(r.snap.Active[team]) != systemd.HomeserverUp {
 		return team + "'s homeserver is down, so nothing can join it: systemctl status agent-bus-hs@" + team

@@ -60,7 +60,7 @@ func TestPickerHeaderNamesTheCheckoutTopNotTheSubdirectory(t *testing.T) {
 	// newRig's alpha has its description offer answered never, so its row can undo that.
 	for _, want := range []string{
 		"↑↓ choose   Enter lists what can be done to the row, help among it   Running sessions is the last row   Esc or q quit\n",
-		"This row, Enter to: open alpha in Element, open every team in Element, start a session in alpha, add an LXC container to alpha, add a running session to alpha, edit alpha's settings, update out-of-date teams, compact alpha's sessions, be asked to describe alpha again, help, restart alpha's desktop sessions, close alpha's sessions, take alpha down\n",
+		"This row, Enter to: open alpha in Element, open every team in Element, start a session in alpha, add an LXC container to alpha, add a running session to alpha, edit alpha's settings, update out-of-date teams, compact alpha's sessions, help, restart alpha's desktop sessions, close alpha's sessions, take alpha down\n",
 		"A new ccy session (Enter on a row) starts in the row's team, in " + h.Checkout() + "\n",
 		"session restore on this machine is off (ccy_restore_sessions)\n",
 		"TEAM ",
@@ -200,19 +200,22 @@ func TestPickerNoTeamsOffersCreate(t *testing.T) {
 	h := newRig(t)
 	h.WriteHostVars(t, "")
 	h.On("systemctl list-units", "", 0)
-	// yes to the offer; the wizard runs and stops at gh, which is not logged in: its exit ends the picker
-	h.OnErr("gh auth status", "not logged in", 1)
+	// yes to the offer: the teamchat (v2) create wizard runs, never the v1 one (Plan 00282, the
+	// v1 deactivation), and its exit ends the picker
+	w := &recordedWizards{code: term.ExitCancelled}
+	h.p.V2Wizards = w
 	h.Script.Gum = []string{"YES"}
-	if code := h.run(); code != term.ExitFailure {
+	if code := h.run(); code != term.ExitCancelled {
 		t.Fatalf("exit %d: %s", code, h.ErrOut.String())
 	}
 	if len(h.Script.GumLog) != 1 || h.Script.GumLog[0] != "gum confirm --default=false Create one now?" {
 		t.Fatalf("gum %v", h.Script.GumLog)
 	}
-	for _, want := range []string{"No agent teams on this machine yet.", "gh is not logged in to GitHub"} {
-		if !strings.Contains(h.ErrOut.String(), want) {
-			t.Fatalf("stderr %q lacks %q", h.ErrOut.String(), want)
-		}
+	if !slices.Equal(w.ran, []string{"create"}) || len(h.Execs) != 0 {
+		t.Fatalf("ran %q, execs %+v", w.ran, h.Execs)
+	}
+	if !strings.Contains(h.ErrOut.String(), "No agent teams on this machine yet.") {
+		t.Fatalf("stderr %q", h.ErrOut.String())
 	}
 }
 
@@ -357,31 +360,29 @@ func TestPickerEnterOnAnyRowOpensItsMenuAndTheBackRowReturnsToTheList(t *testing
 	}
 }
 
-func TestPickerStartupOfferUpdateRunsApplyAll(t *testing.T) {
+// Plan 00282, the v1 deactivation: the start-up asks nothing about agent-bus (v1) teams that are
+// out of date, and builds none.
+func TestPickerStartupAsksNoV1Update(t *testing.T) {
 	h := newRig(t)
 	h.outdatedUntilApplied("config")
-	h.Script.Gum = []string{"YES"}
 	h.Script.Fzf = []string{"|ABORT"}
 	if code := h.run(); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, h.ErrOut.String())
 	}
-	if h.plays() != 1 {
-		t.Fatalf("the apply play ran %d times, want once", h.plays())
-	}
-	if !strings.Contains(h.ErrOut.String(), "Not as declared: alpha (out of date: config).\n") {
-		t.Fatalf("stderr %q", h.ErrOut.String())
+	if h.plays() != 0 || len(h.Script.GumLog) != 0 || strings.Contains(h.ErrOut.String(), "Not as declared") {
+		t.Fatalf("plays %d, gum %q, stderr %q", h.plays(), h.Script.GumLog, h.ErrOut.String())
 	}
 }
 
-func TestPickerUpdateEveryTeamUpdatesEverythingAndWaits(t *testing.T) {
+func TestPickerUpdateEveryTeamIsRefusedForV1(t *testing.T) {
 	h := newRig(t)
 	h.outdatedUntilApplied("unstamped")
-	h.Script.Gum = []string{"NO"} // the start-up offer to update is declined; the menu line does it
 	h.Script.Fzf = []string{"|port 6167", "|Update every team", "|ABORT"}
 	if code := h.run(); code != term.ExitOK {
 		t.Fatalf("exit %d", code)
 	}
-	if h.plays() != 1 || !strings.Contains(h.ErrOut.String(), "Press Enter to go back to the list.") {
+	if h.plays() != 0 || !strings.Contains(h.ErrOut.String(), "agent-bus (v1) teams are deactivated") ||
+		!strings.Contains(h.ErrOut.String(), "Press Enter to go back to the list.") {
 		t.Fatalf("plays %d stderr %q", h.plays(), h.ErrOut.String())
 	}
 }
@@ -390,10 +391,8 @@ func TestPickerNamesTheVerbWhenAFlowFailsAndStopsWhenItIsCancelled(t *testing.T)
 	h := newRig(t)
 	h.outdatedUntilApplied("unstamped")
 	h.OnErr(h.Host.Play, "boom", 1)
-	h.Script.Gum = []string{"NO"}
-	h.Script.Fzf = []string{"|port 6167", "|Update every team", "|ABORT"}
-	if code := h.run(); code != term.ExitOK {
-		t.Fatalf("exit %d", code)
+	if _, err := h.run1(t).updateAll(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 	if !strings.Contains(h.ErrOut.String(), "(ccy-teams apply --all failed, exit 1: see above.)\n") ||
 		strings.Contains(h.ErrOut.String(), "cmd_apply") {

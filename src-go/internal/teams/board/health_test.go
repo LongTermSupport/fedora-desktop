@@ -63,7 +63,7 @@ func TestAnInstalledTeamWithNoHealthRecordSaysSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := teamWhere(t, h)
-	if !strings.Contains(got, "health: never checked: ccy-teams apply alpha starts agent-bus-hs-health@alpha.timer") {
+	if !strings.Contains(got, "health: never checked, and agent-bus (v1) teams are deactivated, so nothing starts agent-bus-hs-health@alpha.timer") {
 		t.Fatalf("where %q", got)
 	}
 }

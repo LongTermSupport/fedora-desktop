@@ -404,7 +404,7 @@ func (sc *screen) applied(ctx context.Context) bool {
 		return true
 	}
 	sc.s.Kit.Term.PrintError("team " + sc.team + "'s settings are saved in the host_vars but not applied. " +
-		"Once the cause above is fixed, ccy-teams apply " + sc.team + " applies them.")
+		"Agent-bus (v1) teams are deactivated, so nothing applies them: ccy-teams create makes a teamchat (v2) team.")
 	return false
 }
 

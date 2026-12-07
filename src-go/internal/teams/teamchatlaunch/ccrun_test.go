@@ -86,6 +86,22 @@ func (w *ccWorld) ccRun(session, seats, bus string, claudeArgs ...string) term.E
 	return w.run(append([]string{"cc-run", w.tmp, w.checkout, session, "4242", seats, bus, "--"}, claudeArgs...)...)
 }
 
+// dormantV1 is ccRun's arguments run through the dormant ccRunV1 (no verb reaches it since the v1
+// deactivation), as Run would run them; its tests hold it until v1's code is deleted.
+func (w *ccWorld) dormantV1(session, pid, seats, bus string, claudeArgs ...string) term.ExitCode {
+	w.out.Reset()
+	w.err.Reset()
+	l, err := parseCCRun(append([]string{w.tmp, w.checkout, session, pid, seats, bus, "--"}, claudeArgs...))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	code, err := w.verbs.ccRunV1(w.t.Context(), l)
+	if err != nil {
+		return w.verbs.fail("cc-run", err)
+	}
+	return code
+}
+
 // (b) H1's line: the seats taken through Launch.Run with no mounts, desired.json written, then
 // teamchat run as a child with cc's deny rules as extra settings and the teamchat prompt line.
 func TestCCRunOnTeamchatRunsTheSessionAsAChild(t *testing.T) {
@@ -383,7 +399,13 @@ func TestCCRunRefusesAMissingKit(t *testing.T) {
 			if err := os.Remove(filepath.Join(filepath.Dir(filepath.Dir(w.cc.V1Kit)), c.missing)); err != nil {
 				t.Fatal(err)
 			}
-			if code := w.ccRun("cc-s1", c.seats, c.bus); code != term.ExitConfig {
+			run := w.ccRun
+			if c.seats != "1@alpha" {
+				run = func(session, seats, bus string, _ ...string) term.ExitCode {
+					return w.dormantV1(session, "4242", seats, bus)
+				}
+			}
+			if code := run("cc-s1", c.seats, c.bus); code != term.ExitConfig {
 				t.Fatalf("exit %d: %s", code, w.err)
 			}
 			if w.taker.took != nil || w.initArgs != nil || len(w.fg.cmds) != 0 || len(w.exec.Execs()) != 0 || !strings.Contains(w.err.String(), c.play) {

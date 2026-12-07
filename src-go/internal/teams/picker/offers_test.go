@@ -223,7 +223,7 @@ func TestDescriptionNotNowAndEscAreAskedAgain(t *testing.T) {
 	}
 }
 
-func TestATeamMarkedNeverCanBeAskedAboutAgainFromItsRowMenu(t *testing.T) {
+func TestATeamMarkedNeverListsNoAskAgainLineAndTheActionsStillClearTheMarkers(t *testing.T) {
 	h := newRig(t)
 	teamtest.MustWrite(t, h.declined(), neverRecord)
 	teamtest.MustWrite(t, h.marker(), neverRecord)
@@ -234,10 +234,9 @@ func TestATeamMarkedNeverCanBeAskedAboutAgainFromItsRowMenu(t *testing.T) {
 	}
 	row := r.snap.Rows[at]
 	labels := h.labels(r, row)
-	for _, want := range []string{"Ask me to describe alpha again", "Ask me about alpha's limit again"} {
-		if !slices.Contains(labels, want) {
-			t.Fatalf("team menu %q lacks %q", labels, want)
-		}
+	// The picker makes neither offer, so no menu line points at one.
+	if slices.ContainsFunc(labels, func(l string) bool { return strings.HasPrefix(l, "Ask me") }) {
+		t.Fatalf("team menu %q lists an offer that is never made", labels)
 	}
 	for _, id := range []string{actAskDescription, actAskLimit} {
 		if _, err := r.do(context.Background(), id, row); err != nil {
@@ -496,16 +495,17 @@ func TestOfferJoinHereWithNoTeamForTheRepositoryOffersToCreateOne(t *testing.T) 
 	h = newRig(t)
 	h.inProject()
 	h.On("git remote get-url origin", "git@github.com:example-org/proj.git\n", 0)
-	// yes to the offer; the wizard runs and stops at gh, which is not logged in
-	h.OnErr("gh auth status", "not logged in", 1)
+	// yes to the offer: the teamchat (v2) create wizard runs, and its exit ends the picker
+	w := &recordedWizards{code: term.ExitFailure}
+	h.p.V2Wizards = w
 	h.Script.Gum = []string{"YES"}
 	r = &run{p: h.p, snap: board.NewSnapshot()}
 	err := r.offerJoinHere(context.Background())
 	if code, ok := flow.ExitCodeOf(err); !ok || code != term.ExitFailure {
 		t.Fatalf("create ends the picker with its status: %v", err)
 	}
-	if !strings.Contains(h.ErrOut.String(), "gh is not logged in to GitHub") {
-		t.Fatalf("the wizard did not run: %q", h.ErrOut.String())
+	if !slices.Equal(w.ran, []string{"create"}) {
+		t.Fatalf("the v2 wizard did not run: %q", w.ran)
 	}
 }
 
@@ -561,24 +561,16 @@ func TestOfferJoinHereWithNoTeamForTheRepositoryCanStartASessionThatChoosesItsTe
 	}
 }
 
-// SPEC-view.md V41: a description written by the start-up's offer changes the teams, so the
-// start-up's shared read goes: the passes after it read the teams again, and the list's first
-// draw shows the new description. Two things drop the read here, the edit (board.Wired) and the
-// apply that follows it (ops' Changed); board's own test pins the first alone.
-func TestADescriptionWrittenAtTheStartUpIsReadAgain(t *testing.T) {
+// SPEC-view.md V41, with the v1 deactivation (Plan 00282): the start-up no longer offers to write
+// an agent-bus team's description, so it asks nothing and the teams are read once.
+func TestTheStartUpAsksNoV1Description(t *testing.T) {
 	h := newRig(t)
 	h.askAboutAlphasDescription(t)
-	h.OnDeclare("check", "")
-	h.OnDeclareEdit("describe", "CHANGED\tteam alpha description\n", hostVarsUndescribed+"    description: \"Builds the example site\"\n")
-	h.Script.Gum = []string{"CHOOSE:Describe alpha now", "CHOOSE:Builds the example site"}
 	h.Script.Fzf = []string{"|ABORT"}
 	if code := h.run(); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, h.ErrOut.String())
 	}
-	if got := h.Spawned()["declare.py status"]; got != 2 {
-		t.Fatalf("declare.py status ran %d times, want twice: before the description and after it", got)
-	}
-	if len(h.Script.Rows) == 0 || !strings.Contains(strings.Join(h.Script.Rows[0], "\n"), "Builds the example site") {
-		t.Fatalf("the first draw does not show the new description: %q", h.Script.Rows)
+	if got := h.Spawned()["declare.py status"]; got != 1 || len(h.Script.GumLog) != 0 {
+		t.Fatalf("declare.py status ran %d times, gum %q", got, h.Script.GumLog)
 	}
 }

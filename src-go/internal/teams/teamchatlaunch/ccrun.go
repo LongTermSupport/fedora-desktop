@@ -70,35 +70,47 @@ type ccLaunch struct {
 }
 
 // ccRun is `internal cc-run <tmp> <checkout> <session or empty> <cc pid> <seats> <bus> -- <claude
-// args...>`, host cc's session (DESIGN-host-cc-v2.md section 6 step 5). On agent-bus it writes
-// cc-teams.bash's settings and becomes the process its `env VAR=... pingbus ...` line started:
-// the same program, arguments and added variable. On teamchat it takes the
+// args...>`, host cc's session (DESIGN-host-cc-v2.md section 6 step 5). On teamchat it takes the
 // seats with no mounts, runs `teamchat run --kind host` as a child with the seat store's session
 // roots (H1), cc's deny rules as extra settings (H4) and cc-claude's wrapper form (H5), then ends
-// the session by its status, or keeps the seats when SIGHUP or SIGTERM ended it.
+// the session by its status, or keeps the seats when SIGHUP or SIGTERM ended it. A list on
+// agent-bus, and no list (`cc --bus`, a session carrying the v1 kit on no team), are refused.
 func (v *Verbs) ccRun(ctx context.Context, args []string) (term.ExitCode, error) {
-	if len(args) < 7 || args[6] != "--" || (args[5] != "true" && args[5] != "false") ||
-		!filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) {
-		return 0, fmt.Errorf("%w: takes %s", errUsage, ccRunUsage)
+	l, err := parseCCRun(args)
+	if err != nil {
+		return 0, err
 	}
-	if pid, err := strconv.Atoi(args[3]); err != nil || pid <= 0 {
-		return 0, fmt.Errorf("%w: the cc pid %q is not a process id", errUsage, args[3])
+	if l.seats == "" {
+		return 0, v1Refused("")
 	}
-	sys := system.AgentBus
-	if teams, ok := teamsOf(args[4]); ok {
-		lines, err := v.Resolve(ctx, args[1], teams)
-		if err != nil {
-			return 0, err
-		}
-		if sys, err = system.One(lines); err != nil {
-			return 0, err
-		}
+	teams, ok := teamsOf(l.seats)
+	if !ok {
+		return 0, badList(l.seats)
 	}
-	l := ccLaunch{tmp: args[0], checkout: args[1], session: args[2], pid: args[3], seats: args[4], bus: args[5] == "true", claude: args[7:]}
+	lines, err := v.Resolve(ctx, l.checkout, teams)
+	if err != nil {
+		return 0, err
+	}
+	sys, err := system.One(lines)
+	if err != nil {
+		return 0, err
+	}
 	if sys == system.AgentBus {
-		return v.ccRunV1(ctx, l)
+		return 0, v1Refused(l.seats)
 	}
 	return v.ccRunTeamchat(ctx, l)
+}
+
+// parseCCRun is cc-run's arguments, or a usage refusal.
+func parseCCRun(args []string) (ccLaunch, error) {
+	if len(args) < 7 || args[6] != "--" || (args[5] != "true" && args[5] != "false") ||
+		!filepath.IsAbs(args[0]) || !filepath.IsAbs(args[1]) {
+		return ccLaunch{}, fmt.Errorf("%w: takes %s", errUsage, ccRunUsage)
+	}
+	if pid, err := strconv.Atoi(args[3]); err != nil || pid <= 0 {
+		return ccLaunch{}, fmt.Errorf("%w: the cc pid %q is not a process id", errUsage, args[3])
+	}
+	return ccLaunch{tmp: args[0], checkout: args[1], session: args[2], pid: args[3], seats: args[4], bus: args[5] == "true", claude: args[7:]}, nil
 }
 
 // needFiles refuses the launch unless each file is a regular file, naming the plays.
@@ -115,7 +127,9 @@ func needFiles(plays string, files ...string) error {
 	return nil
 }
 
-// ccRunV1 is cc-teams.bash's cc_teams_settings and cc_teams_command.
+// ccRunV1 is cc-teams.bash's cc_teams_settings and cc_teams_command: it writes their settings and
+// becomes the process its `env VAR=... pingbus ...` line started, the same program, arguments and
+// added variable. Dormant since the v1 deactivation (ccRun refuses agent-bus), as launchArgsV1 is.
 func (v *Verbs) ccRunV1(ctx context.Context, l ccLaunch) (term.ExitCode, error) {
 	kit := v.CC.V1Kit
 	if err := needFiles("play-agent-bus.yml and play-claude-yolo.yml", kit+"/pingbus", kit+"/pingbus-status-line",

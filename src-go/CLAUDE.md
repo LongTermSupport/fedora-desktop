@@ -15,7 +15,9 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   the two engines of the freeze tools). `teams` is the dispatcher and
   the wiring only; each flow is a package under it that says what it owns in its package doc:
   `host` (the adapters over one runner), `board` (the table and `--list`), `picker`, `ops`
-  (apply, remove, backup, restore), `create` (the wizard), `login` (Element and passwords),
+  (apply, remove, backup, restore), `v2wizard` (create and the other teamchat team wizards), `create` (the v1 wizard, dormant
+  and unreached: Plan 00282 D5),
+  `login` (Element and passwords),
   `seats`, `flow` (what the interactive flows share), `config`, and `teamtest` (the fake
   machine their tests run on). A package takes the few adapters it uses as fields; none
   imports a sibling flow it does not call.

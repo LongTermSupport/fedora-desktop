@@ -16,6 +16,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/deactivated"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatways"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
@@ -113,10 +114,7 @@ func (v *Verbs) Run(ctx context.Context, args []string) term.ExitCode {
 	var err error
 	switch verb {
 	case "launch-args":
-		var code term.ExitCode
-		if code, err = v.launchArgs(ctx, rest); err == nil {
-			return code
-		}
+		err = v.launchArgs(ctx, rest)
 	case "seat-check", "seat-take":
 		err = v.seat(ctx, verb, rest)
 	case "bus-disconnected":
@@ -210,7 +208,8 @@ func codeOf(err error) term.ExitCode {
 		return term.ExitUsage
 	case errors.Is(err, seat.ErrHeld), errors.Is(err, seat.ErrBusy):
 		return term.ExitBusy
-	case errors.Is(err, system.ErrUndecided), errors.Is(err, system.ErrTeamGone), errors.Is(err, ErrMount), errors.Is(err, ErrHostKit), errors.Is(err, ErrNoSession), errors.Is(err, seat.ErrNoRecord), errors.Is(err, seat.ErrReturn),
+	case errors.Is(err, deactivated.ErrV1),
+		errors.Is(err, system.ErrUndecided), errors.Is(err, system.ErrTeamGone), errors.Is(err, ErrMount), errors.Is(err, ErrHostKit), errors.Is(err, ErrNoSession), errors.Is(err, seat.ErrNoRecord), errors.Is(err, seat.ErrReturn),
 		errors.Is(err, seat.ErrRetired), errors.Is(err, seat.ErrIncomplete), errors.Is(err, seat.ErrLeftover),
 		execx.IsNotInstalled(err):
 		return term.ExitConfig
@@ -219,7 +218,7 @@ func codeOf(err error) term.ExitCode {
 }
 
 // teamsOf is the team of each item of a --teams list (spaces dropped, as agent-bus drops them),
-// and false when an item is not one a v2 team could be: agent-bus then says what is wrong.
+// and false when the list is empty or an item is not one a team could be (badList says so).
 func teamsOf(list string) ([]string, bool) {
 	if list == "" {
 		return nil, false
@@ -239,12 +238,30 @@ func teamsOf(list string) ([]string, bool) {
 	return teams, true
 }
 
-// systemOf is the one system of a list's teams in checkout: agent-bus for a list a v2 team
-// cannot be in, or the system Resolve decides (which refuses a list on both).
+// badList is the refusal of a --teams list that is not one (64).
+func badList(list string) error {
+	return fmt.Errorf("%w: the --teams list %q is not a list of team names separated by commas (ccy --teams <team>)", errUsage, list)
+}
+
+// v1Refused is the refusal of a launch on agent-bus (Plan 00282, the deactivation): a list no
+// teamchat team of this checkout answers, or no list at all, which on agent-bus was a session
+// carrying the v1 kit idle.
+func v1Refused(list string) error {
+	if list == "" {
+		return deactivated.Refusal("a session on no team carries no agent-bus kit (cc --bus, and ccy launches from an older launcher, asked for one)")
+	}
+	return deactivated.Refusal("--teams " + list + " names no teamchat (v2) team of this checkout, so it would launch on agent-bus")
+}
+
+// systemOf is the one system of a list's teams in checkout: agent-bus for no list, the system
+// Resolve decides for a list (which refuses a list on both), and a refusal of a malformed list.
 func (v *Verbs) systemOf(ctx context.Context, checkout, list string) (string, error) {
 	teams, ok := teamsOf(list)
-	if !ok {
+	switch {
+	case !ok && list == "":
 		return system.AgentBus, nil
+	case !ok:
+		return "", badList(list)
 	}
 	lines, err := v.Resolve(ctx, checkout, teams)
 	if err != nil {
@@ -260,48 +277,55 @@ func (v *Verbs) systemOf(ctx context.Context, checkout, list string) (string, er
 
 // launchArgs is `internal launch-args <session> <checkout> <seats> <Z or empty> -- <mounts...>`:
 // the root the exit is given, then each argument podman run is given for the bus, one a line.
-func (v *Verbs) launchArgs(ctx context.Context, args []string) (term.ExitCode, error) {
+func (v *Verbs) launchArgs(ctx context.Context, args []string) error {
 	if len(args) < 5 || args[4] != "--" || (args[3] != "" && args[3] != "Z") {
-		return 0, fmt.Errorf("%w: takes <session> <checkout> <seats> <Z or empty> -- <mounts...>", errUsage)
+		return fmt.Errorf("%w: takes <session> <checkout> <seats> <Z or empty> -- <mounts...>", errUsage)
 	}
 	session, checkout, list, relabel, mounts := args[0], args[1], args[2], args[3] == "Z", args[5:]
 	sys, err := v.systemOf(ctx, checkout, list)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if sys == system.AgentBus {
-		dir, code := v.Membership(ctx, []string{session, checkout, list})
-		if code != term.ExitOK {
-			return code, nil
-		}
-		z := ""
-		if relabel {
-			z = ",Z"
-		}
-		return term.ExitOK, v.print(checkout+v1SeatsRoot, "-v", dir+":"+v1MembershipMount+":ro"+z, "-e", "PINGBUS_MEMBERSHIP="+v1MembershipMount)
+		return v1Refused(list)
 	}
 	name, err := paths.ParseSessionName(session)
 	if err != nil {
-		return 0, fmt.Errorf("%w: the session %q: %w", errUsage, session, err)
+		return fmt.Errorf("%w: the session %q: %w", errUsage, session, err)
 	}
 	store, key, state, err := system.Here(v.Getenv, func() (string, error) { return checkout, nil })
 	if err != nil {
-		return 0, err
+		return err
 	}
 	launch := &Launch{Store: store, Checkout: key, Kind: seatchoice.KindPodman, Taker: v.Taker(v.config(state, key)), Status: v.Status, Life: v.Life, NowMS: v.NowMS}
 	taken, err := launch.Take(ctx, name, list, mounts, relabel)
 	if err != nil {
-		return 0, v.withWays(err, checkout, list, seatchoice.KindPodman)
+		return v.withWays(err, checkout, list, seatchoice.KindPodman)
 	}
 	if err := v.retireV1(membership.KindCcy, session); err != nil {
-		return 0, err
+		return err
 	}
 	if taken.Model.Model != "" {
 		if err := v.note(taken.Model.Note()); err != nil {
-			return 0, err
+			return err
 		}
 	}
-	return term.ExitOK, v.print(append([]string{store.Control(name)}, taken.Args...)...)
+	return v.print(append([]string{store.Control(name)}, taken.Args...)...)
+}
+
+// launchArgsV1 is launch-args on agent-bus: the membership mount. Dormant since the v1
+// deactivation (no verb reaches it; launchArgs refuses), kept with its test until v1's code is
+// deleted (Plan 00282 Phase 3).
+func (v *Verbs) launchArgsV1(ctx context.Context, session, checkout, list string, relabel bool) (term.ExitCode, error) {
+	dir, code := v.Membership(ctx, []string{session, checkout, list})
+	if code != term.ExitOK {
+		return code, nil
+	}
+	z := ""
+	if relabel {
+		z = ",Z"
+	}
+	return term.ExitOK, v.print(checkout+v1SeatsRoot, "-v", dir+":"+v1MembershipMount+":ro"+z, "-e", "PINGBUS_MEMBERSHIP="+v1MembershipMount)
 }
 
 // retireV1 removes the v1 membership directory an earlier launch of the session's name left
@@ -340,12 +364,15 @@ func (v *Verbs) print(lines ...string) error {
 	return err
 }
 
-// seat is `internal seat-check <list> [--resolved]` and `internal seat-take <list> [--no-prompt]`:
-// agent-bus's own `seat check` or `seat take` for a v1 list; for a v2 list, check prints the
-// canonical list and take does nothing, since launch-args took the seats.
+// seat is `internal seat-check <list> [--resolved]` and `internal seat-take <list> [--no-prompt]`
+// for a v2 list: check prints the canonical list and take does nothing, since launch-args took the
+// seats. A list on agent-bus is refused.
 func (v *Verbs) seat(ctx context.Context, verb string, args []string) error {
 	if len(args) < 1 || len(args) > 2 {
 		return fmt.Errorf("%w: takes <list> and at most one option", errUsage)
+	}
+	if strings.TrimSpace(args[0]) == "" {
+		return badList(args[0])
 	}
 	wd, err := v.Getwd()
 	if err != nil {
@@ -356,11 +383,7 @@ func (v *Verbs) seat(ctx context.Context, verb string, args []string) error {
 		return err
 	}
 	if sys == system.AgentBus {
-		ran := v.Exec.Exec(execx.Cmd{Name: AgentBusCommand, Args: append([]string{"seat", strings.TrimPrefix(verb, "seat-")}, args...)})
-		if execx.IsNotInstalled(ran) {
-			return fmt.Errorf("%w; an agent-bus (v1) team needs it: install it with play-agent-bus.yml, or launch on teamchat teams only", ran)
-		}
-		return ran
+		return v1Refused(args[0])
 	}
 	if verb == "seat-take" {
 		return nil
@@ -374,6 +397,16 @@ func (v *Verbs) seat(ctx context.Context, verb string, args []string) error {
 		items = append(items, s.Seat+"@"+s.Team)
 	}
 	return v.print(strings.Join(items, ","))
+}
+
+// seatV1 is seat-check and seat-take on agent-bus: agent-bus's own `seat check` or `seat take`.
+// Dormant since the v1 deactivation, as launchArgsV1 is.
+func (v *Verbs) seatV1(verb string, args []string) error {
+	ran := v.Exec.Exec(execx.Cmd{Name: AgentBusCommand, Args: append([]string{"seat", strings.TrimPrefix(verb, "seat-")}, args...)})
+	if execx.IsNotInstalled(ran) {
+		return fmt.Errorf("%w; an agent-bus (v1) team needs it: install it with play-agent-bus.yml, or launch on teamchat teams only", ran)
+	}
+	return ran
 }
 
 // busDisconnected is `internal bus-disconnected <status> <pingbus> seat disconnected --root <dir>

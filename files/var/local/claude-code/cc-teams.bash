@@ -105,11 +105,9 @@ cc_teams_take() {
 
 # cc_teams_prepare <tmp> [claude args...] — everything above, in order, in the working
 # directory's checkout; fills CC_TEAMS_CMD, `ccy-teams internal cc-run`, which checks the kit of
-# the list's system, writes the settings and starts the session: on agent-bus it becomes pingbus's
-# seat keeper (generation 1 of the desired membership written under the session name, the
-# session home in <tmp>, cc-claude with the pingbus plugin, the settings and the prompt line); on
-# teamchat it takes the seats and runs `teamchat run --kind host` as its child, then releases
-# them (Plan 00209 Task 5.1). A teamchat launch needs ccy's tmux, for its session name.
+# the list's system, writes the settings and starts the session: on teamchat it takes the seats
+# and runs `teamchat run --kind host` as its child, then releases them (Plan 00209 Task 5.1); an
+# agent-bus (v1) list is refused with exit 78. A teamchat launch needs ccy's tmux, for its session name.
 cc_teams_prepare() {
     local tmp="${1:?cc_teams_prepare requires a private directory}" checkout session
     shift

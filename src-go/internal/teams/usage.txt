@@ -3,11 +3,18 @@ homeserver, its members, the people in its room, and the ccy sessions in its sea
 to teams what ccy-sessions is to sessions (Plan 00161, Plan 00177; docs/agent-bus.md,
 "Getting started").
 
+agent-bus (v1) teams are deactivated (Plan 00282): a new team is a teamchat (v2) team, made
+with `ccy-teams create` (--teamchat is accepted and changes nothing). Everything that would
+start or join a v1 team is refused, exit 78: apply and lxc-add of a v1 team, restore, cc --bus,
+a launch on a v1 team, session add and move on a v1 session, and the list's start, LXC,
+update and restart lines on a v1 team. `ccy-teams remove <team>` (and backup) still take a
+running v1 team down. What follows describes v1 as it was built.
+
 A team is declared in the untracked host_vars localhost.yml (agent_bus_teams) and made by
 play-agent-bus.yml. A ccy session joins one with `ccy --teams <team>`, an LXC
 container's agent through agent_bus_lxc_members (ccy-teams lxc-add writes the entry). ccy-teams holds no team logic of its own:
 it acts through agent-bus, agent-bus-install, ccy and the session registry. It edits the
-host_vars only to add a team (create) or to declare one absent (remove), and every such
+v1 host_vars only to declare a team absent (remove), and every such
 change is applied at once: it runs play-agent-bus.yml for that team alone (its own
 shebang, through run.bash's single-play mode), so no team is left declared but not built.
 An LXC container's agent is added the same way (lxc-add), with no hand edit of the host_vars.
@@ -54,7 +61,8 @@ The menu of a team row also has Restart the team's desktop sessions, Compact eve
 `ccy-teams restart <team>`, `ccy-teams wind-down <team>` and `ccy-teams shutdown <team>` below.
 The menu of a team row also has Edit settings: every field of the team's entry
 with its value. Each editable one is checked as it is typed; Save and apply writes the changes
-to the host_vars in one edit and applies the team, as ccy-teams apply does. The coordinator
+to the host_vars in one edit and applies the team, as ccy-teams apply does; on an agent-bus (v1)
+team it is refused, as v1 is deactivated. The coordinator
 changes at once; the name, port, listen addresses, server name, forge API and removed people
 are fixed. A person removed is deactivated for good and their name can never be added back.
 A team has at most one coordinator, an agent that takes the humans' requests, dispatches them
@@ -66,12 +74,11 @@ loses the role, and defaults to no. Each asks first and runs agent-bus set-role 
   Esc, q   leave
 Every row's menu also has Add an LXC container's agent to <team> (no shortcut): the same as
 `ccy-teams lxc-add <team>` below.
-With no team on this machine, the picker offers to create one; with a team out of date, it
-offers to update it first; with a team still holding the old default path_prefixes, it
-offers once to remove them. Run in a checkout of a team's repositories, with no session of
+With no team on this machine, the picker offers to create one (a teamchat team, as
+ccy-teams create below). Run in a checkout of a team's repositories, with no session of
 that checkout in the team, it offers to start one there (a bare ccy --teams, which lists the
-teams); run in a GitHub checkout no team covers, it says so and offers to create a team for
-it, or to start a session there that chooses its teams (ccy --teams).
+teams); run in a GitHub checkout no team covers, it says so and offers to create a teamchat team
+(ccy-teams create), or to start a session there that chooses its teams (ccy --teams).
 
 Reading the members needs root (the team's admin token is root's). play-agent-bus.yml
 installs a sudoers rule that lets you run exactly `agent-bus list` and `agent-bus human
@@ -92,31 +99,14 @@ Usage:
                                    or deferred, or unknown with why; never left out),
                                    LXC members inside their container, and the coordinator's
                                    edges to its workers. It fails as --list does
-  ccy-teams create [--org ORG | --repo OWNER/REPO...] [--team T] [--human NAME]...
-                   [--allow-from CIDR]... [--description TEXT] [--yes]
-                                   add a team to agent_bus_teams in the host_vars, with
-                                   its Element profile in agent_bus_element_teams, and
-                                   install both. On a terminal it asks (with gum) for what
-                                   the flags leave out: what the team works on (one
-                                   repository, the default in a checkout, which it names;
-                                   everything one GitHub owner owns; or several
-                                   repositories of any owners, each one you can push to),
-                                   all on any branch; the name (the repository's or the
-                                   owner's, by default); the people in the team room (you,
-                                   by default); subnets of other machines (LXC is automatic). It shows a
-                                   summary and asks once, then writes the entries and runs
-                                   play-agent-bus.yml and play-agent-bus-element.yml, and
-                                   says it is done only when both are applied. Then it
-                                   offers each person's sign-in, opens Element, and, in a
-                                   checkout of the team's, starts a ccy session there.
-                                   --yes asks and offers nothing: give --org or --repo,
-                                   --team and --human. The port is chosen for you
-  ccy-teams create --teamchat      add a teamchat (v2) team to teamchat_teams: asks for the id,
+  ccy-teams create                 add a teamchat (v2) team to teamchat_teams: asks for the id,
                                    display name, description, people, port, networks, the
                                    members' url (only when no teamchat_address is declared),
                                    GitHub owner and repositories, each answer judged by the
                                    declaration's own reader as it is given; writes the entry,
-                                   sets no coordinator, applies nothing
+                                   sets no coordinator, applies nothing, and names what to run
+                                   next. It takes no argument; --teamchat is accepted and
+                                   changes nothing. It makes no v1 (agent-bus) team
   ccy-teams settings <team>        edit a teamchat (v2) team's declaration: display name,
                                    description, people, networks, GitHub owner, repositories,
                                    excluded repositories and path limit (the fields v1's
@@ -149,12 +139,10 @@ Usage:
                                    user in the checkout (a session already running there is
                                    named, to be started again), and a live pingbus check.
                                    Hand-editing agent_bus_lxc_members still works
-  ccy-teams apply <team> | --all   run play-agent-bus.yml for the team (or every team
-                                   out of date or not built), and play-agent-bus-element.yml
-                                   for those with an Element profile, then check each now
-                                   matches its declaration. --all never takes a team
-                                   down: a team declared absent, or built but no longer
-                                   declared, needs your decision (ccy-teams remove)
+  ccy-teams apply <team> | --all   an agent-bus (v1) team is refused (exit 78): v1 is
+                                   deactivated and no play runs for it; a team declared
+                                   absent, or built but no longer declared, needs your
+                                   decision (ccy-teams remove)
                                    A v2 team (teamchat_teams) is only read: it prints
                                    what a play run of play-teamchat.yml would change
                                    against the status record, and runs nothing
@@ -270,8 +258,10 @@ Usage:
                                    <list> (teams, or a recorded seat list, comma-separated) it
                                    chooses the seat of each team named alone and prints the
                                    canonical list; a team this machine does not have is
-                                   offered: create it, choose one of this machine's teams
-                                   instead, start the rest without it, or start nothing.
+                                   offered: create it (the teamchat wizard of create,
+                                   which starts nothing for the new team and asks again),
+                                   choose one of this machine's teams instead, start the
+                                   rest without it, or start nothing.
                                    With none, it shows every team on this
                                    machine with what it is for and whether it covers this
                                    checkout (covers, would add, excludes), and offers

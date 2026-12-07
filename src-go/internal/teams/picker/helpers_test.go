@@ -9,7 +9,6 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/create"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/hot"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/login"
@@ -70,7 +69,7 @@ func newRig(t *testing.T) rig {
 	l := login.New(h, kit, b, o)
 	s := seats.New(h, kit, o)
 	w.On(h.Play, "", 0)
-	p := New(h, kit, b, o, create.New(h, o, l), l, s, lxcadd.New(h, kit, o))
+	p := New(h, kit, b, o, l, s, lxcadd.New(h, kit, o))
 	p.Shutdown = shutdown.New(h, kit, b)
 	p.Restart = restart.New(h, kit, b)
 	p.WindDown = winddown.New(h, kit, b)

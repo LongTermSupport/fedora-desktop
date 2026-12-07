@@ -5,7 +5,7 @@
 //	board   the table of teams, seats and people, --list, and --graph (the same as a Mermaid flowchart)
 //	picker  the interactive list (no argument), with the seats, login and create flows it calls
 //	ops     apply, remove, backup and restore
-//	create  the create wizard
+//	v2wizard create (the only team it makes is a teamchat team), settings, rename, lxc-add and remove over a v2 team
 //	lxcadd  lxc-add: an LXC container's agent joins a team
 //	find    for-checkout: the teams that work on this checkout's repository
 //	choose  choose-seat and describe-seats: the launcher's seat and role questions
@@ -56,7 +56,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/chooser"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/containername"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/create"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/deactivated"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/declwrite"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/find"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
@@ -98,12 +98,11 @@ type App struct {
 	Ops   *ops.Ops
 	// V2Apply is apply over a v2 team: the verdict, read only.
 	V2Apply *v2decl.Apply
-	// V2Wizard is create --teamchat, settings, rename, lxc-add and remove over a v2 team: each writes
-	// the declaration and says what to run next.
+	// V2Wizard is create, settings, rename, lxc-add and remove over a v2 team: each writes the
+	// declaration and says what to run next.
 	V2Wizard *v2wizard.Wizard
 	Login    *login.Login
 	Seats    *seats.Seats
-	Create   *create.Wizard
 	Lxc      *lxcadd.Adder
 	Find     *find.Find
 	Choose   *choose.Choose
@@ -198,11 +197,12 @@ func Wire(h *host.Host) *App {
 	l := login.New(h, kit, b, o)
 	o.SignInGap = l.SignInGap
 	s := seats.New(h, kit, o)
-	c := create.New(h, o, l)
 	x := lxcadd.New(h, kit, o)
 	pick := choose.New(h, kit, s)
 	down := shutdown.New(h, kit, b)
-	list := picker.New(h, kit, b, o, c, l, s, x)
+	v2Wizard := newV2Wizard(h, kit, o.Locked)
+	list := picker.New(h, kit, b, o, l, s, x)
+	list.V2Wizards = v2Wizard
 	list.Shutdown = down
 	again := restart.New(h, kit, b)
 	list.Restart = again
@@ -211,16 +211,16 @@ func Wire(h *host.Host) *App {
 	list.LxcSession = lxcsession.New(h, kit)
 	list.Settings = settings.New(h, kit, o.ApplyTeams, o.Locked, s.ChangeRole)
 	list.Humans = humanadmin.Admin{Sudo: h.Sudo}
-	v2Wizard := newV2Wizard(h, kit, o.Locked)
-	list.V2Wizards = v2Wizard
 	session := hot.New(h, kit, s.Roles)
+	session.V1Deactivated = true
 	o.SessionsIn, o.TakeOut = session.SessionsIn, session.TakeOut
 	o.ForgetTeam = func(team string) error { return forgetTeam(h.Registry, team) }
 	o.StoppedIn = func(team string) ([]string, error) { return stoppedOnBus(h.Registry, h.Getenv, team) }
 	o.TakeStoppedOff = func(team string, names []string) error { return takeStoppedOffIn(h.Registry, team, names) }
 	list.Session = session
-	chosen := chooser.New(h, pick.PickSeat, c.RunForChooser, o.ApplyTeams, o.Locked)
+	chosen := chooser.New(h, pick.PickSeat, v2Wizard.CreateNamed, o.ApplyTeams, o.Locked)
 	chosen.Probe = pick.Probe
+	chosen.V1Deactivated = true
 	membershipInit := membership.New(h)
 	sys := newSystem(h)
 	adder := &seatadd.Adder{
@@ -253,7 +253,7 @@ func Wire(h *host.Host) *App {
 	return &App{
 		V2Apply:  newV2Apply(h),
 		V2Wizard: v2Wizard,
-		Host:     h, Board: b, Ops: o, Login: l, Seats: s, Create: c, Lxc: x, Find: find.New(h), Choose: pick,
+		Host:     h, Board: b, Ops: o, Login: l, Seats: s, Lxc: x, Find: find.New(h), Choose: pick,
 		Chooser: chosen,
 		Picker:  list, Shutdown: down, Restart: again, WindDown: calm, Membership: membershipInit, ContainerName: containername.New(h), GoCache: gocache.New(h),
 		Pin:     newPin(h),
@@ -437,13 +437,10 @@ func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.Exit
 	case subApprove:
 		return a.Pin.Approve(ctx, rest)
 	case "create":
-		if i := slices.Index(rest, flagTeamchat); i >= 0 {
-			if len(rest) != 1 {
-				return a.usageError("'create --teamchat' takes no other argument.")
-			}
-			return a.V2Wizard.Create(ctx)
+		if len(rest) > 1 || len(rest) == 1 && rest[0] != flagTeamchat {
+			return a.usageError("'create' takes no argument but --teamchat, which changes nothing.")
 		}
-		return a.inCheckout(func() term.ExitCode { return a.Create.Run(ctx, rest) })
+		return a.V2Wizard.Create(ctx)
 	case subSettings, subRename:
 		return a.v2Team(ctx, sub, rest)
 	case "lxc-add":
@@ -452,12 +449,15 @@ func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.Exit
 		} else if v2 {
 			return a.v2Team(ctx, sub, rest)
 		}
-		return a.inCheckout(func() term.ExitCode { return a.Lxc.Run(ctx, rest) })
+		return a.refuseV1("ccy-teams lxc-add on a team that is not a teamchat (v2) team would add an LXC agent to an agent-bus team")
 	case "apply":
+		if len(rest) == 0 {
+			return a.usageError("'apply' takes a team, or --all.")
+		}
 		if code, handled := a.V2Apply.Run(ctx, rest); handled {
 			return code
 		}
-		return a.Ops.Apply(ctx, rest)
+		return a.refuseV1("ccy-teams apply on teams that are not teamchat (v2) teams would run play-agent-bus.yml for them")
 	case "remove":
 		if v2, code, done := a.v2Route(rest); done {
 			return code
@@ -468,7 +468,7 @@ func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.Exit
 	case "backup":
 		return a.Ops.Backup(ctx, rest)
 	case "restore":
-		return a.Ops.Restore(ctx, rest)
+		return a.refuseV1("ccy-teams restore would bring an agent-bus team back from its backup")
 	case "shutdown", subRestart, subWindDown:
 		return a.teamSessions(ctx, sub, rest)
 	case "for-checkout":
@@ -566,14 +566,6 @@ func (a *App) internalUsage() term.ExitCode {
 		"or internal cc-run <tmp> <checkout> <session or empty> <cc pid> <seats> <true|false> -- <claude args...>.")
 }
 
-// inCheckout runs a flow that needs to be in a checkout, or fails (NeedCheckout has said why).
-func (a *App) inCheckout(run func() term.ExitCode) term.ExitCode {
-	if err := a.NeedCheckout(); err != nil {
-		return term.ExitFailure
-	}
-	return run()
-}
-
 func (a *App) usageError(msg string) term.ExitCode {
 	a.Print(a.Stderr, "ccy-teams: "+msg+" See ccy-teams --help.\n")
 	return term.ExitUsage
@@ -626,7 +618,7 @@ func newSystem(h *host.Host) *system.Cmd {
 }
 
 // teamServed is whether the host_vars declare a team served_by another machine, so a launch
-// naming it is a teamchat launch (Plan 00269 S38) and never v1's create wizard.
+// naming it is a teamchat launch (Plan 00269 S38) and never the create offer for an unknown team.
 func teamServed(h *host.Host) func(paths.TeamID) (bool, error) {
 	declared := seatadd.HostVarsTeams(h.HostVars)
 	return func(team paths.TeamID) (bool, error) {
@@ -760,7 +752,8 @@ func newV2Apply(h *host.Host) *v2decl.Apply {
 	}
 }
 
-// The v2 wizards' own subcommands, and the flag that sends create to a teamchat team.
+// The v2 wizards' own subcommands, and the flag create still accepts: every team it makes is a
+// teamchat team, so the flag changes nothing, and instructions that name it keep working.
 const (
 	subSettings  = "settings"
 	subRename    = "rename"
@@ -795,6 +788,13 @@ func (a *App) v2Route(args []string) (v2 bool, refused term.ExitCode, done bool)
 		return false, a.fail("team " + team + " has a teamchat status record but there is no host_vars to declare it in, so it is not changed as a v1 team"), true
 	}
 	return false, term.ExitOK, false
+}
+
+// refuseV1 is the refusal of a verb that would create, start or join an agent-bus (v1) team
+// (Plan 00282, the deactivation): 78, naming the teamchat route and the take-down left.
+func (a *App) refuseV1(what string) term.ExitCode {
+	a.Print(a.Stderr, "ccy-teams: "+deactivated.Refusal(what).Error()+".\n")
+	return term.ExitConfig
 }
 
 func (a *App) fail(msg string) term.ExitCode {

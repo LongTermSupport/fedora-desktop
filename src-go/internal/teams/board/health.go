@@ -34,7 +34,7 @@ func healthWords(appliedDir, team string, now time.Time) string {
 	data, err := os.ReadFile(filepath.Clean(path))
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return "health: never checked: ccy-teams apply " + team + " starts agent-bus-hs-health@" + team + ".timer"
+		return "health: never checked, and agent-bus (v1) teams are deactivated, so nothing starts agent-bus-hs-health@" + team + ".timer"
 	case err != nil:
 		return "health: record unreadable: " + err.Error()
 	}

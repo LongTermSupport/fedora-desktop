@@ -7,6 +7,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/playlock"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/deactivated"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
@@ -31,6 +32,10 @@ func scopeOptions(repo, team string) scopeChoice {
 func (c *Chooser) settle(ctx context.Context, repo string, taken []entry) ([]entry, term.ExitCode, bool) {
 	if !hasWidening(taken) {
 		return taken, term.ExitOK, false
+	}
+	if c.V1Deactivated {
+		c.say("ccy-teams: " + deactivated.Refusal("adding "+repo+" to an agent-bus team's scope would run play-agent-bus.yml").Error() + ".")
+		return nil, exitConfig, false
 	}
 	haveGum, err := c.hasTool("gum")
 	if err != nil {

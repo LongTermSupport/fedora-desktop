@@ -2,9 +2,8 @@ Each team is a bold row: its homeserver (up, down, or not installed yet), its po
 APPLIED, whether it runs what the host_vars declare:
   up to date          as declared
   out of date: ...    the declaration (config), the bus software, or both changed since;
-                      Update every team, on a team row's menu (or ccy-teams apply), brings
-                      it up to date
-  not built           declared, never installed: Update every team builds it
+                      an agent-bus (v1) team is not brought up to date: v1 is deactivated
+  not built           declared, never installed: nothing builds an agent-bus (v1) team now
   decide: absent      declared absent but still running; decide: undeclared, running but
                       no longer declared. Never updated in bulk: Take <team> down, on the
                       team's menu, takes it down (its data kept unless you delete it)
@@ -138,7 +137,8 @@ Edit settings is in the menu of a team row (Enter). One screen lists the team's
 description, people, GitHub owner, repositories, excluded repositories, path limit, allowed
 networks and coordinator, each with its value. Choose one to change it; each value is checked
 as you type it. Save and apply shows what changes and what applying does, then writes the
-host_vars and applies the team (as ccy-teams apply does). The coordinator changes at once.
+host_vars and applies the team (as ccy-teams apply does); on an agent-bus (v1) team it is
+refused, as v1 is deactivated. The coordinator changes at once.
 Name, port, listen addresses, server name, forge API and removed people are fixed, and each
 says why. A person removed from People is deactivated for good: the name can never be added back.
 

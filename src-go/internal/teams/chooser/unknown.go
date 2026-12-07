@@ -124,15 +124,10 @@ func (c *Chooser) answerUnknown(ctx context.Context, h ui.Heading, team, answer 
 		c.say("Leaving " + team + " out.")
 		return "", leaveOut, term.ExitOK, false
 	}
-	made, code := c.Create(ctx, team)
-	switch {
-	case code == term.ExitCancelled:
-		c.say("Nothing was created; back to the choices.")
-		return "", take, term.ExitOK, true
-	case code != term.ExitOK:
+	if code := c.created(ctx, team, "back to the choices"); code != term.ExitOK {
 		return "", leaveRun, code, false
 	}
-	return made, take, term.ExitOK, false
+	return "", take, term.ExitOK, true
 }
 
 // unknownOptions are the answers to the question about team, at its place in items: choosing

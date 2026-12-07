@@ -17,6 +17,28 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.704 — container 2.84.701
+
+- The agent-bus (v1) bus is deactivated (Plan 00282, the owner's decision): its code stays in the
+  tree, unreachable, until it is deleted. A launch whose `--teams` list is on agent-bus (a fresh
+  launch, Quick Launch, a restore or a restart, and host `cc --teams`) is refused with exit 78,
+  naming the teamchat (v2) route, `ccy-teams create`. `cc --bus` is refused the same
+  way. A malformed list is said as such (64).
+- A ccy launch on no team carries no bus kit, in ccy's tmux too: it passes
+  `PINGBUS_MEMBERSHIP=off` and removes any membership an earlier session left under its name.
+  Putting a running no-team session in a team later was an agent-bus ability and goes with it.
+- `ccy-teams apply` of a v1 team, `restore`, and `lxc-add` on a v1 team are refused (78); in the
+  picker, so are Edit settings, Update, Restart, New session and Add an LXC agent on a v1 row, and
+  the board and picker no longer advise `ccy-teams apply` for one. `ccy-teams remove` (and `backup`)
+  still take a running v1 team down.
+- `ccy-teams create`, with or without `--teamchat`, is the teamchat (v2) wizard, and so is every
+  create offer: the picker's and the `ccy --teams` chooser's create row and its offer for an
+  unknown team, which start nothing for the new team (it runs once its play has applied it) and
+  come back to the list.
+- `ccy-teams choose-teams` never offers or takes a v1 team (lts-agentic-ccy#113): a bare
+  `cc --teams` in a checkout whose only team is v1 is refused, not joined to it.
+- The image is unchanged from 2.84.701.
+
 ## 3.124.703 — container 2.84.701
 
 - One launcher carries 3.124.702 (below) and 3.124.697 (host `cc --token NAME` starts on that

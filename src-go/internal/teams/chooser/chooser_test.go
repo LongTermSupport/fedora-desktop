@@ -34,7 +34,6 @@ type rig struct {
 	seatTrails []string
 	seatLeft   map[string]bool
 	seatCode   term.ExitCode
-	created    string
 	createCode term.ExitCode
 	creates    int
 	// createNames is the name each run of the wizard was given to offer.
@@ -46,9 +45,6 @@ type rig struct {
 	locks   []string
 	inLock  bool
 	lockErr error
-	// createWrites is the host_vars entry the wizard adds when it creates a team, so the reads
-	// after it see the new team.
-	createWrites string
 }
 
 // The teams are host_vars entries whose standing to example-org/proj is the one each is named for.
@@ -92,13 +88,10 @@ func newRig(t *testing.T, entries string) *rig {
 			}
 			return "1@" + team, term.ExitOK
 		},
-		func(_ context.Context, name string) (string, term.ExitCode) {
+		func(_ context.Context, name string) term.ExitCode {
 			r.creates++
 			r.createNames = append(r.createNames, name)
-			if r.createWrites != "" && r.createCode == term.ExitOK {
-				w.WriteHostVars(t, teamsVars(entries+r.createWrites))
-			}
-			return r.created, r.createCode
+			return r.createCode
 		},
 		func(_ context.Context, teams []string) error {
 			r.applied = append(r.applied, teams)
@@ -426,41 +419,24 @@ func TestNoSessionIsChosenForInAContainersCheckout(t *testing.T) {
 	}
 }
 
-// S-B11: creating a team from the list. The checkout's standing is read again afterwards, from
-// the host_vars the wizard wrote fresh's entry into.
-func (r *rig) choicesAfterCreate(fresh string) {
-	r.createWrites = fresh
-}
-
-const (
-	freshCovers = "  - team: fresh\n    description: New\n    repos:\n      - repo: example-org/proj\n"
-	freshWidens = "  - team: fresh\n    org: other-org\n"
-)
-
-func TestCreatingATeamFromTheListTakesIt(t *testing.T) {
+// Plan 00282 Task 2.6 (c), the owner: only a v2 team can be created. The create row runs the
+// teamchat wizard, which writes the declaration and names the next step; a team it declares runs
+// only once the play has applied it, so nothing is launched into it and the list comes back.
+func TestCreatingATeamFromTheListStartsNothingForItAndComesBackToTheList(t *testing.T) {
 	r := newRig(t, alphaCovers+betaWiden)
-	r.choicesAfterCreate(freshCovers)
-	r.created = "fresh"
-	r.Script.Fzf = []string{"|+ Create a team"}
+	r.Script.Fzf = []string{"|+ Create a team", "|alpha"}
 	exit(t, r.run("--type=podman"), term.ExitOK, r)
-	if r.creates != 1 || r.payload.String() != "1@fresh\n" {
-		t.Fatalf("creates %d payload %q", r.creates, r.payload.String())
+	if r.creates != 1 || !slices.Equal(r.createNames, []string{""}) || r.payload.String() != "1@alpha\n" {
+		t.Fatalf("creates %d names %q payload %q", r.creates, r.createNames, r.payload.String())
 	}
-	if len(r.Script.GumLog) != 0 {
-		t.Fatalf("a covering new team asks no scope question: %v", r.Script.GumLog)
-	}
+	contains(t, "stderr", r.stderr(), newTeamNotStarted)
 }
 
-func TestACreatedTeamThatDoesNotCoverTheCheckoutFailsFast(t *testing.T) {
+func TestCreatingATeamAndLeavingTheListStartsNothing(t *testing.T) {
 	r := newRig(t, alphaCovers+betaWiden)
-	r.choicesAfterCreate(freshWidens)
-	r.created = "fresh"
-	r.Script.Fzf = []string{"|+ Create a team"}
-	exit(t, r.run("--type=podman"), term.ExitFailure, r)
-	contains(t, "stderr", r.stderr(), "fresh", "does not cover "+repo, "nothing was started")
-	if r.seatsAsked != nil {
-		t.Fatalf("seats %v", r.seatsAsked)
-	}
+	r.Script.Fzf = []string{"|+ Create a team", "|ABORT"}
+	exit(t, r.run("--type=podman"), term.ExitOK, r)
+	contains(t, "stderr", r.stderr(), newTeamNotStarted, nothingChosen)
 	r.lacksOutput(t)
 }
 
@@ -479,14 +455,6 @@ func TestAWizardThatFailsEndsTheRunWithItsCode(t *testing.T) {
 	r.createCode = term.ExitFailure
 	r.Script.Fzf = []string{"|+ Create a team"}
 	exit(t, r.run("--type=podman"), term.ExitFailure, r)
-	r.lacksOutput(t)
-}
-
-func TestAWizardThatNamesNoTeamFailsFast(t *testing.T) {
-	r := newRig(t, alphaCovers+betaWiden)
-	r.Script.Fzf = []string{"|+ Create a team"}
-	exit(t, r.run("--type=podman"), term.ExitFailure, r)
-	contains(t, "stderr", r.stderr(), "the create wizard finished but named no team")
 	r.lacksOutput(t)
 }
 
@@ -615,12 +583,11 @@ func TestAFailureToReadTheCheckoutIsReportedNotHidden(t *testing.T) {
 
 func TestNoTeamAtAllStillOffersToCreateOne(t *testing.T) {
 	r := newRig(t, "")
-	r.choicesAfterCreate("  - team: fresh\n    repos:\n      - repo: example-org/proj\n")
-	r.created = "fresh"
-	r.Script.Fzf = []string{"|+ Create a team"}
+	r.Script.Fzf = []string{"|+ Create a team", "|ABORT"}
 	exit(t, r.run("--type=podman"), term.ExitOK, r)
-	if r.payload.String() != "1@fresh\n" {
-		t.Fatalf("payload %q", r.payload.String())
+	if r.creates != 1 {
+		t.Fatalf("creates %d", r.creates)
 	}
+	r.lacksOutput(t)
 	contains(t, "stderr", r.stderr(), "No team on this machine works on "+repo)
 }

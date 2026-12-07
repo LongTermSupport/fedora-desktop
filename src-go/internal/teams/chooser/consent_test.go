@@ -306,6 +306,34 @@ func TestBusAsksTheConsentAloneAndPrintsNothing(t *testing.T) {
 	}
 }
 
+// Plan 00282, the v1 deactivation (V1Deactivated, which teams.Wire sets): `cc --bus` carried the
+// agent-bus kit on no team, so it is refused with 78 before the consent is asked or recorded.
+func TestBusIsRefusedOnceV1IsDeactivated(t *testing.T) {
+	r := newRig(t, alphaCovers)
+	a := r.consentRig()
+	r.c.V1Deactivated = true
+	exit(t, r.run("--type=host", "--bus"), exitConfig, r)
+	r.lacksOutput(t)
+	contains(t, "stderr", r.stderr(), "agent-bus (v1) teams are deactivated", "which ccy-teams create makes")
+	if a.exists() || len(r.Script.GumLog) != 0 {
+		t.Fatalf("recorded %v, asked %v", a.exists(), r.Script.GumLog)
+	}
+}
+
+// And adding this repository to an agent-bus team's scope, which runs play-agent-bus.yml, is
+// refused before its question, with no play run.
+func TestWideningAV1TeamIsRefusedOnceV1IsDeactivated(t *testing.T) {
+	r := newRig(t, alphaCovers+betaWiden)
+	r.c.V1Deactivated = true
+	r.Script.Fzf = []string{"|beta"}
+	exit(t, r.run("--type=podman"), exitConfig, r)
+	r.lacksOutput(t)
+	contains(t, "stderr", r.stderr(), "agent-bus (v1) teams are deactivated")
+	if len(r.Script.GumLog) != 0 || r.Fake.Called(r.Host.Play) {
+		t.Fatalf("asked %v, or the play ran", r.Script.GumLog)
+	}
+}
+
 func TestBusIsAHostSessionOnNoTeam(t *testing.T) {
 	r := newRig(t, alphaCovers)
 	a := r.consentRig()

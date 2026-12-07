@@ -52,8 +52,17 @@ func TestAV2TeamsRowOffersOnlyWhatReachesIt(t *testing.T) {
 	}
 }
 
-// recordedWizards is the V2Wizards that records which wizard ran for which team.
-type recordedWizards struct{ ran []string }
+// recordedWizards is the V2Wizards that records which wizard ran for which team; Create's exit is
+// code.
+type recordedWizards struct {
+	ran  []string
+	code term.ExitCode
+}
+
+func (w *recordedWizards) Create(context.Context) term.ExitCode {
+	w.ran = append(w.ran, "create")
+	return w.code
+}
 
 func (w *recordedWizards) Settings(_ context.Context, team string) term.ExitCode {
 	w.ran = append(w.ran, "settings "+team)

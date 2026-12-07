@@ -40,12 +40,12 @@ func checkPrompt(t *testing.T, prompt, sys, prog string) {
 	}
 }
 
-// The prompt cc-run hands claude on agent-bus, run through cc-run: pingbus is the way to post,
-// and the session gets the v1 kit's plugin, whose SessionStart hook writes the per-session teams
-// file the status line reads.
+// The prompt the dormant v1 cc-run hands claude on agent-bus: pingbus is the way to post, and the
+// session gets the v1 kit's plugin, whose SessionStart hook writes the per-session teams file the
+// status line reads.
 func TestCCRunOnAgentBusTellsTheSessionHowToPost(t *testing.T) {
 	w := newCC(t)
-	if code := w.ccRun("cc-s1", "1@v1team", "false", "--model", "opus"); code != term.ExitOK {
+	if code := w.dormantV1("cc-s1", "4242", "1@v1team", "false", "--model", "opus"); code != term.ExitOK {
 		t.Fatalf("exit %d: %s", code, w.err)
 	}
 	execs := w.exec.Execs()

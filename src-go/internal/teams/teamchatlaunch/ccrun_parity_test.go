@@ -104,8 +104,7 @@ func TestCCRunOnAgentBusIsTheBashLaunchByteForByte(t *testing.T) {
 			writeTestFile(t, w.cc.DenySettings, "{\n  \"permissions\": {\n    \"deny\": [\"Read(~/.config/Element/**)\", \"Bash(*keyring*)\"]\n  }\n}\n")
 			bash := runFrozenBash(t, w, c)
 
-			args := append([]string{"cc-run", w.tmp, w.checkout, c.session, bash.pid, c.seats, c.bus, "--"}, c.args...)
-			if code := w.run(args...); code != term.ExitOK {
+			if code := w.dormantV1(c.session, bash.pid, c.seats, c.bus, c.args...); code != term.ExitOK {
 				t.Fatalf("exit %d: %s", code, w.err)
 			}
 			execs := w.exec.Execs()

@@ -140,7 +140,7 @@ func TestAddARunningSessionToATeamThatCannotBeJoinedRefusesBeforeListing(t *test
 			"agent-bus-hs@alpha.service loaded failed failed Homeserver alpha\n",
 			"alpha's homeserver is down, so nothing can join it: systemctl status agent-bus-hs@alpha",
 		},
-		"not installed": {"", "alpha is not installed: ccy-teams apply alpha builds it."},
+		"not installed": {"", "alpha is not installed, and agent-bus (v1) teams are deactivated: ccy-teams create makes a teamchat (v2) team."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newRig(t)

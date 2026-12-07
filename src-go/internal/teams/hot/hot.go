@@ -32,6 +32,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessprobe"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/choose"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/deactivated"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/discover"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
@@ -91,6 +92,10 @@ var DefaultWaits = Waits{Poll: 250 * time.Millisecond, Apply: 10 * time.Second, 
 type Hot struct {
 	Host *host.Host
 	Kit  *flow.Kit
+	// V1Deactivated refuses add and move on an agent-bus (v1) session (Plan 00282, the v1
+	// deactivation; teams.Wire sets it). The v1 flows stay, tested with it unset, until v1's code
+	// is deleted.
+	V1Deactivated bool
 	// Roles makes a role change once it is agreed, for a member of any kind.
 	Roles *roles.Setter
 	Now   func() time.Time
@@ -244,6 +249,10 @@ func (x *Hot) Run(ctx context.Context, args []string) term.ExitCode {
 func (x *Hot) change(ctx context.Context, t *target, r request) term.ExitCode {
 	if t.v2 != nil {
 		return x.changeV2(ctx, t, r)
+	}
+	if x.V1Deactivated && (r.verb == verbAdd || r.verb == verbMove) {
+		x.mark(markFailed, "session "+t.session+": "+deactivated.Refusal(r.verb+" on an agent-bus session would join it to an agent-bus team").Error())
+		return exitConfig
 	}
 	switch r.verb {
 	case verbAdd:

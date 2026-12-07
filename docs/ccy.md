@@ -1613,8 +1613,10 @@ ccy --teams dev-team,other-team              # several teams; quote a list writt
 
 Bare `--teams` takes the one team this checkout has seats in, when there is exactly one;
 otherwise it opens the shared chooser (`ccy-teams choose-teams`), which `cc --teams` uses
-too, on agent-bus and on teamchat teams alike ([A cc session](agent-bus.md#a-cc-session)). It lists every team on the machine with a description of what it is for, covering teams
-first, and a row to create a team; Tab marks several, and each marked team gets its own seat
+too, and lists agent-bus (v1) teams too, though choosing one is refused (v1 is deactivated) ([A cc session](agent-bus.md#a-cc-session)). It lists every team on the machine with a description of what it is for, covering teams
+first, and a row to create a team (the teamchat wizard of `ccy-teams create`: it declares the
+team and names the next step, and the list comes back, as a new team runs only once its play
+has applied it); Tab marks several, and each marked team gets its own seat
 question, so one session can be on several teams. Choosing a team that does not cover this
 checkout widens its scope to the repository only when you answer yes. The launch ends with a
 block naming each team with its seat, role and description, and the status line shows
@@ -1624,8 +1626,9 @@ line, which prints the checkout's own status line first (see
 [Getting started in agent-bus.md](agent-bus.md#getting-started).
 
 On a terminal, a team named alone that this machine does not have is asked about first, in
-the chooser: create it now (the create wizard, with the name you typed), choose one of this
-machine's teams instead, start the rest of the list without it, or start nothing. The
+the chooser: create it now (the teamchat create wizard, with the name you typed as its id;
+nothing is started for it, and the question comes back), choose one of this machine's teams
+instead, start the rest of the list without it, or start nothing. The
 launcher then checks the resolved list on the host (`agent-bus seat check`, exit 64 for a
 malformed list, 78 for a team whose homeserver is not running on this machine) before
 anything else runs; with no terminal that check refuses the list at once. For a team named
