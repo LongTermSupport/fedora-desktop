@@ -14,7 +14,7 @@ import (
 
 // v1Refused are the actions that would start or join an agent-bus (v1) team, or build one, each
 // refused on a v1 row by what it would do (Plan 00282, the deactivation). Take-down, shutdown,
-// wind-down, settings, Element and the seats' own actions stay.
+// wind-down, Element and the seats' own actions stay.
 var v1Refused = map[string]string{
 	actNew:      "a new session on an agent-bus team",
 	actLxc:      "adding an LXC container's agent to an agent-bus team",

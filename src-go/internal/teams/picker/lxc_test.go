@@ -208,7 +208,23 @@ var safeOnAV1Row = map[string]bool{
 	actAddRunning: true, actAddThis: true, actAddToSeat: true,
 }
 
-func TestNoActionOfAV1RowStartsTheAgentBusPlay(t *testing.T) {
+// agentBusPlays counts the commands run that name any agent-bus play (play-agent-bus.yml or
+// play-agent-bus-element.yml), whatever program started them.
+func agentBusPlays(h rig) int {
+	n := 0
+	for _, c := range h.Fake.Calls() {
+		if strings.Contains(strings.Join(append([]string{c.Name}, c.Args...), " "), "play-agent-bus") {
+			n++
+		}
+	}
+	return n
+}
+
+// TestEveryActionOfAV1RowIsRefusedOrNamedSafeAndStartsNoPlayWhenCancelled walks each action with
+// every question it asks answered by leaving: a refused action must return to the list at once,
+// an action left out of both maps fails, and no agent-bus play may start. It does not claim what a
+// "yes" would do: take-down (actRemove) is deliberately kept and runs the play after one.
+func TestEveryActionOfAV1RowIsRefusedOrNamedSafeAndStartsNoPlayWhenCancelled(t *testing.T) {
 	probe := newRig(t)
 	pr := probe.run1(t)
 	var ids []string
@@ -232,10 +248,10 @@ func TestNoActionOfAV1RowStartsTheAgentBusPlay(t *testing.T) {
 		h.Script.Gum = slices.Repeat([]string{"CANCEL"}, 20)
 		h.Script.Fzf = slices.Repeat([]string{"|ABORT"}, 20)
 		r := h.run1(t)
-		if _, err := r.do(context.Background(), id, h.row(t, r.snap, member)); err != nil {
-			t.Logf("%s on %q: %v", id, member, err)
+		if _, err := r.do(context.Background(), id, h.row(t, r.snap, member)); err != nil && !errors.As(err, new(*flow.LeaveError)) {
+			t.Errorf("%s on %q failed instead of being refused or cancelled: %v", id, member, err)
 		}
-		if h.plays() != 0 {
+		if h.plays() != 0 || agentBusPlays(h) != 0 {
 			t.Errorf("%s on the v1 row %q started the agent-bus play", id, member)
 		}
 		if _, refused := v1Refused[id]; !refused && !safeOnAV1Row[id] {

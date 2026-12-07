@@ -31,8 +31,8 @@ type Apply struct {
 	Now        func() time.Time
 }
 
-// Run answers a v2 team's apply; handled is false for any other argument (--all, a v1 team), which
-// stays with the v1 apply. A team is v2 when its declaration names it or its status record says
+// Run answers a v2 team's apply; handled is false for any other argument (--all, an unknown team, a
+// v1 team, or no host_vars file), which the caller refuses as v1 (Plan 00282). A team is v2 when its declaration names it or its status record says
 // origin v2.
 func (a *Apply) Run(ctx context.Context, args []string) (term.ExitCode, bool) {
 	if len(args) != 1 {
@@ -40,7 +40,7 @@ func (a *Apply) Run(ctx context.Context, args []string) (term.ExitCode, bool) {
 	}
 	d, err := a.Declaration()
 	if errors.Is(err, os.ErrNotExist) {
-		return term.ExitOK, false // no host_vars: the v1 apply says so in its own words
+		return term.ExitOK, false // no host_vars: no v2 team can be declared, so the caller refuses as v1
 	}
 	if err != nil {
 		return a.fail(term.ExitFailure, "read the declaration: "+err.Error()), true
@@ -50,7 +50,7 @@ func (a *Apply) Run(ctx context.Context, args []string) (term.ExitCode, bool) {
 	}
 	id, err := paths.ParseTeamID(args[0])
 	if err != nil || !declared(d, id) {
-		return term.ExitOK, false // a v1 team never touches the v2 record
+		return term.ExitOK, false // not a declared v2 team: refused as v1, the v2 record untouched
 	}
 	rec, found, err := a.Status(id)
 	if err != nil {
@@ -75,7 +75,9 @@ func (a *Apply) Run(ctx context.Context, args []string) (term.ExitCode, bool) {
 
 const flagAll = "--all"
 
-// leaveOut says apply --all, which is the v1 apply's, leaves the declared-present v2 teams out.
+// leaveOut names the declared-present v2 teams apply --all never covers: --all is the v1 apply's,
+// which the deactivation refuses (the caller's refusal follows), so each v2 team is read by its own
+// `apply <team>`.
 func (a *Apply) leaveOut(d declare.Declaration) term.ExitCode {
 	var names []string
 	for _, t := range d.Teams {
@@ -86,8 +88,8 @@ func (a *Apply) leaveOut(d declare.Declaration) term.ExitCode {
 	if len(names) == 0 {
 		return term.ExitOK
 	}
-	return a.say("--all applies the v1 teams only; teamchat team(s) " + strings.Join(names, ", ") +
-		" are left out: ccy-teams apply <team> reads each one's verdict.")
+	return a.say("--all is not for teamchat team(s) " + strings.Join(names, ", ") +
+		": ccy-teams apply <team> reads each one's verdict.")
 }
 
 func declared(d declare.Declaration, id paths.TeamID) bool {

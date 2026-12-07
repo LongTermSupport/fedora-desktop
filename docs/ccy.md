@@ -1613,7 +1613,7 @@ ccy --teams dev-team,other-team              # several teams; quote a list writt
 
 Bare `--teams` takes the one team this checkout has seats in, when there is exactly one;
 otherwise it opens the shared chooser (`ccy-teams choose-teams`), which `cc --teams` uses
-too, and lists agent-bus (v1) teams too, though choosing one is refused (v1 is deactivated) ([A cc session](agent-bus.md#a-cc-session)). It lists every team on the machine with a description of what it is for, covering teams
+too, and never offers an agent-bus (v1) team (v1 is deactivated; with no teamchat team it says so and exits 78) ([A cc session](agent-bus.md#a-cc-session)). It lists every teamchat team on the machine with a description of what it is for, covering teams
 first, and a row to create a team (the teamchat wizard of `ccy-teams create`: it declares the
 team and names the next step, and the list comes back, as a new team runs only once its play
 has applied it); Tab marks several, and each marked team gets its own seat
