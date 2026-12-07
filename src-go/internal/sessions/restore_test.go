@@ -44,17 +44,37 @@ func record(t *testing.T, h *harness, rec registry.Record) string {
 	return file
 }
 
-// recordOnly writes the record and nothing the session's hook would.
+// recordOnly writes the record and nothing the session's hook would. It is written as the bash
+// launcher writes one, past registry.Write's refusal of arguments the restore refuses, so the
+// restore's own refusal of such a record can be tested; the file is read back to prove it is one.
 func recordOnly(t *testing.T, h *harness, rec registry.Record) string {
 	t.Helper()
 	dir, err := registry.Dir(h.app.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = registry.New(dir).Write(rec); err != nil {
+	body := "ccy-session-record 1\nname=" + rec.Name + "\ndir=" + rec.Dir + "\nlauncher=" + rec.Launcher + "\nprefix=" + rec.Prefix +
+		"\nrestore=" + map[bool]string{true: "yes", false: "no"}[rec.Restore] + "\n"
+	if rec.Compose != "" {
+		body += "compose=" + rec.Compose + "\n"
+	}
+	if rec.FreshIfNoConversation {
+		body += "fresh-if-no-conversation=yes\n"
+	}
+	for _, a := range rec.Args {
+		body += "arg=" + a + "\n"
+	}
+	if err = os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(dir, rec.Name)
+	file := filepath.Join(dir, rec.Name)
+	if err = os.WriteFile(file, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, readErr := registry.ReadFile(file); readErr != nil || got.Name != rec.Name || !slices.Equal(got.Args, rec.Args) {
+		t.Fatalf("the record %s did not read back: %+v, %v", file, got, readErr)
+	}
+	return file
 }
 
 // conversationOf is the conversation id a test session is in: one per name.
