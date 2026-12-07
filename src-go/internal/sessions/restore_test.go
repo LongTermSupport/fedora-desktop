@@ -706,7 +706,8 @@ func TestRestoreCheckRefusesARecordWithNoComposeAnswerInAComposeProject(t *testi
 // launch's own usage reader: a used-up token is UNRESTORABLE token-used-up, naming the window
 // and when it clears, as are a token that is gone or has expired, and a usage check that fails;
 // usage that cannot be read is RESTORABLE with a note, as the launch starts on it. A record with
-// no --token, and a cc record, are not asked about. The restore itself still starts them all.
+// no --token is not asked about. A cc record's --token NAME is cc's own (lts-agentic-ccy#118) and
+// is judged as ccy's is. The restore itself still starts them all.
 func TestRestoreCheckJudgesTheRecordsTokenAsTheLaunchWould(t *testing.T) {
 	h := newHarness(t)
 	restoreHost(h)
@@ -728,11 +729,9 @@ func TestRestoreCheckJudgesTheRecordsTokenAsTheLaunchWould(t *testing.T) {
 	for name, args := range recs {
 		record(t, h, registry.Record{Name: name, Dir: dir, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Args: args})
 	}
-	// A cc record's --token is not cc's (cc passes it to claude on the host), so it is never judged
-	// as a token: Plan 00266 Task A.5 refuses the record for the word instead.
 	record(t, h, registry.Record{Name: "cc-spent", Dir: realDir(t, h, "c"), Launcher: "/launch/cc", Prefix: "cc", Restore: true, Args: []string{"--bus", "--token", "spent"}})
 	exitCodeIs(t, h.run("restore", "--check"), 1, h)
-	want := "cc-spent UNRESTORABLE arguments-refused\nccy-broken UNRESTORABLE token-check-failed\nccy-dark RESTORABLE\nccy-fine RESTORABLE\n" +
+	want := "cc-spent UNRESTORABLE token-used-up\nccy-broken UNRESTORABLE token-check-failed\nccy-dark RESTORABLE\nccy-fine RESTORABLE\n" +
 		"ccy-gone UNRESTORABLE token-missing\nccy-none RESTORABLE\nccy-old UNRESTORABLE token-expired\nccy-spent UNRESTORABLE token-used-up\n"
 	if h.stdout() != want {
 		t.Fatalf("stdout %q, want %q; stderr %q", h.stdout(), want, h.stderr())
@@ -744,16 +743,16 @@ func TestRestoreCheckJudgesTheRecordsTokenAsTheLaunchWould(t *testing.T) {
 		"ERROR: ccy-broken cannot be restored: the usage left on its token broken could not be checked (needs curl (run play-claude-yolo.yml)), and the launch stops when its usage check fails (the record is kept at",
 		"ccy-dark: the usage left on its token dark could not be read (could not reach the API); the launch starts on it anyway, so it counts as restorable.\n",
 		"ERROR: 5 recorded session(s) could not be restored after a reboot: cc-spent, ccy-broken, ccy-gone, ccy-old, ccy-spent.")
-	if h.tokens.asked != 4 {
-		t.Fatalf("usage read %d times, want once per valid ccy token (4)", h.tokens.asked)
+	if h.tokens.asked != 5 {
+		t.Fatalf("usage read %d times, want once per valid token (5)", h.tokens.asked)
 	}
 
 	h.out.Reset()
 	h.errOut.Reset()
-	// The restore starts every ccy record, whatever its token; the cc record's word is refused.
-	exitCodeIs(t, h.run("restore"), 1, h)
-	if calls := startedSessions(h); len(calls) != len(recs) {
-		t.Fatalf("the restore starts every ccy record (%d): %v", len(calls), h.ran())
+	// The restore starts every record, whatever its token.
+	exitCodeIs(t, h.run("restore"), 0, h)
+	if calls := startedSessions(h); len(calls) != len(recs)+1 {
+		t.Fatalf("the restore starts every record (%d): %v", len(calls), h.ran())
 	}
 }
 

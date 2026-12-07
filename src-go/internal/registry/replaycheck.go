@@ -20,9 +20,9 @@ func (e *ReplayWordError) Error() string {
 // (withoutSelectors), so restore, restore --check and declare agree.
 //
 //   - cc forwards every word but its own to claude on the host, so a cc record replays only
-//     --bus and --teams <seats> (or =<seats>), and claude's --model <name> (or =<name>) and
-//     --verbose, which load no code, configuration or prompt: any other word, `--` included,
-//     is refused.
+//     --bus, --teams <seats> (or =<seats>) and --token <name> (lts-agentic-ccy#118; cc takes
+//     no --token=<name>), and claude's --model <name> (or =<name>) and --verbose, which load no
+//     code, configuration or prompt: any other word, `--` included, is refused.
 //   - ccy forwards a word it does not know, and every word after `--`, to the claude inside its
 //     container, so those replay. A flag ccy acts on but a launch never records (the drop
 //     classes of FlagClass: a token export, a network removal, a custom image build, --compose,
@@ -52,13 +52,13 @@ func ccReplayRefusal(args []string) error {
 	for i := 0; i < len(args); i++ {
 		switch w := args[i]; {
 		case w == flagBus, w == ccClaudeVerbose, hasValue(w, flagTeams), hasValue(w, ccClaudeModel):
-		case w == flagTeams, w == ccClaudeModel:
+		case w == flagTeams, w == flagToken, w == ccClaudeModel:
 			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
 				return refuse(w, "needs a value after it")
 			}
 			i++
 		default:
-			return refuse(w, "cc would pass to claude on this machine; a cc session is restored with only its own --bus and --teams, and claude's --model and --verbose")
+			return refuse(w, "cc would pass to claude on this machine; a cc session is restored with only its own --bus, --teams and --token NAME, and claude's --model and --verbose")
 		}
 	}
 	return nil

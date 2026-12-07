@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.679"  # Container 2.84.674: a hand-run ccy-sessions restore takes the unlock drop-in's passphrase file; see docs/ccy-changelog.md
+CCY_VERSION="3.124.682"  # Container 2.84.674: host cc --token NAME starts on that token with no chooser; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the

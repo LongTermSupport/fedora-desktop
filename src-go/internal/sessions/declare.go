@@ -26,9 +26,14 @@ const (
 	declaredDeferred = " DEFERRED"
 )
 
-// declaredName is a name a ccy session may have: the launcher's prefix, then the characters
-// get_project_name leaves in a project name, so tmux takes it as it is.
-var declaredName = regexp.MustCompile(`^ccy-[A-Za-z0-9_-]+$`)
+// declaredName is a name a ccy or cc session may have: the launcher's prefix (the record's), then
+// the characters get_project_name leaves in a project name, so tmux takes it as it is.
+var declaredName = regexp.MustCompile(`^(ccy|cc)-[A-Za-z0-9_-]+$`)
+
+// prefixOf is the launcher prefix a declared name starts with.
+func prefixOf(name string) string {
+	return name[:strings.IndexByte(name, '-')]
+}
 
 // genericFolders are the parents get_project_name leaves out of a project name.
 var genericFolders = []string{"projects", "repos", "work", "src", "code", "dev", "home"}
@@ -81,7 +86,7 @@ func (req declareRequest) complete() (declareRequest, string) {
 	case !filepath.IsAbs(req.dir) || filepath.Clean(req.dir) != req.dir:
 		return req, fmt.Sprintf("the project directory '%s' must be an absolute path with no '..', '.' or trailing '/', as the launcher records its folder.", req.dir)
 	case req.name != "" && !declaredName.MatchString(req.name):
-		return req, fmt.Sprintf("the session name '%s' is not ccy- followed by letters, digits, '_' or '-'.", req.name)
+		return req, fmt.Sprintf("the session name '%s' is not ccy- or cc- followed by letters, digits, '_' or '-'.", req.name)
 	}
 	if req.name == "" {
 		req.name = "ccy-" + projectName(req.dir)
@@ -223,9 +228,10 @@ func sameRecord(x, y registry.Record) bool {
 		slices.Equal(x.Args, y.Args)
 }
 
-// declaredRecord is the record of the request: the directory checked, the arguments a launch
-// records (registry.ReplayArgs), and the compose answer --compose start or skip gives, as the
-// launcher records it. A launch the restore never starts (--no-restore, opencode) is refused.
+// declaredRecord is the record of the request: the directory checked, the prefix its name
+// starts with, the arguments a launch of that prefix records (registry.ReplayArgsOf), and for
+// ccy the compose answer --compose start or skip gives, as the launcher records it. A launch the
+// restore never starts (--no-restore, a ccy opencode session) is refused.
 func declaredRecord(req declareRequest) (registry.Record, error) {
 	info, err := os.Stat(req.dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -238,8 +244,15 @@ func declaredRecord(req declareRequest) (registry.Record, error) {
 	if end := slices.Index(own, "--"); end >= 0 {
 		own = own[:end]
 	}
+	prefix := prefixOf(req.name)
 	if slices.Contains(own, "--no-restore") {
-		return registry.Record{}, errors.New("the ccy arguments say --no-restore, so no boot would start the session")
+		return registry.Record{}, errors.New("the launch arguments say --no-restore, so no boot would start the session")
+	}
+	if prefix == prefixCC {
+		return registry.Record{
+			Name: req.name, Dir: req.dir, Launcher: registry.CCLauncher, Prefix: prefixCC, Restore: true,
+			FreshIfNoConversation: req.fresh, Args: registry.ReplayArgsOf(prefixCC, req.launch),
+		}, nil
 	}
 	if registry.Opencode(prefixCcy, req.launch) {
 		return registry.Record{}, errors.New("an opencode session (--opencode, -oc) is not restored")

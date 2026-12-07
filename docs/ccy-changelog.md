@@ -17,6 +17,10 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.682 — container 2.84.674
+
+- Host `cc --token NAME` starts on that token of the pool ccy and cc share, with no chooser, as `ccy --token NAME` does; a name with no file, or whose file has expired, stops it with the fix and asks nothing. The new `cc-token` command (from `play-claude-yolo.yml`) takes the flag out of cc's words, names the file and checks it holds a token. A cc record keeps `--token NAME`, so a restore of it needs no chooser, and `restore --check` judges its token as it judges ccy's. `ccy-sessions declare --name cc-NAME` now writes cc records (lts-agentic-ccy#118). The image is unchanged.
+
 ## 3.124.679 — container 2.84.674
 
 - `ccy-sessions restore` run by hand takes the SSH key passphrase file the restore unit's `ssh-unlock.conf` drop-in names when `CCY_RESTORE_SSH_PASSPHRASE_FILE` is not in its environment, as `restore --check` already did, so a restored ccy session on a server no longer stops at ssh-add's prompt. The check and the restore read the file through one function; a named file that cannot be used, or a drop-in that cannot be read, starts nothing (lts-agentic-ccy#116). The image is unchanged.

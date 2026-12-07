@@ -25,6 +25,7 @@ const (
 	flagOpencode      = "--opencode"
 	flagOpencodeShort = "-oc"
 	flagTeams         = "--teams"
+	flagToken         = "--token"
 )
 
 // SupervisorPath is where a checkout ships the ccy supervisor, from its root.
