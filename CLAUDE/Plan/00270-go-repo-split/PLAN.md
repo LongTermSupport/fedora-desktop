@@ -240,11 +240,28 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 
 ### Phase 3: extract teamchat
 
-- [ ] ⬜ **Task 3.1**: The Phase 2 steps for teamchat. The paths are `src-go/internal/teamchat/`,
+- [ ] 🔄 **Task 3.1**: The Phase 2 steps for teamchat. The paths are `src-go/internal/teamchat/`,
   the two commands, the plugin and skill, the v2 bus docs, and the teamchat project rules and
   tagged stages. The repository requires kit.
-- [ ] ⬜ **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
-  signed ([CI.md](CI.md)).
+  - Status: `extract.bash teamchat` is written: the four `groupTeamchat` units, the plugin tree,
+    and each `docs/teamchat-TOPIC.md` (none until Plan 00282 Task 4.4), laid out as the teamchat
+    repository's LAYOUT.md says (`teamchatAPI` at the module root, the rest under `internal/`,
+    `installplay` left here); it also refuses a v1 package, a v1 parity test and a v1 name
+    (`teamchatseparate/v1-names.txt`), and writes the 45 freeze-gate rows to land with the
+    import. Its dry run passes every leg up to the v1 refusal, which is red on today's tree.
+  - Blocked on v1: `migrate/v1`, `v1names` (with its Tuwunel fixtures) and
+    `matrix/fakehs/replay_test.go` hold v1, and `admin`, `backup`, `host`, `restore` and
+    `unitfiles` import them. Plan 00282 removes `migrate/v1` (Task 4.1) but keeps `v1names` as a
+    tripwire (Task 4.5), which Q4 ("v2 only, absolutely clean") does not allow here: the owner
+    decides (subagent-reports/261207-phase3-teamchat.md).
+  - Then: the teamchat repository needs a `.gitleaks.toml` with fedora-desktop's teamchat
+    allowlist rows at their new paths (13 fake test tokens), and its rules and stages are there
+    already (its Plan 00001 Task 3.1).
+- [ ] 🔄 **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
+  signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
+  (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
+  `release.yml`, and waits on the owner for the environment `release` and its secret
+  `RELEASE_SIGNING_KEY`.
 - [ ] ⬜ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
   and the member kit install the signed release binaries, with the version and sha256 pinned in
   a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play
