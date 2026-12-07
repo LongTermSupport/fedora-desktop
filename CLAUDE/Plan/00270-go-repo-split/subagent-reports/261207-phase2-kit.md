@@ -36,6 +36,31 @@
   over; its Plan 00001 Tasks 2.1 and 2.8 ticked. CI green on `ci/handover`, `main`
   fast-forwarded to `6d9fdec`, branch deleted. No new tag: the change is test and docs only.
 
+## Commits (fedora-desktop, work branch `agent-ac64067f9812e15f2-1b90a09b`)
+
+- `a69f6e10e` merge of the tooling branch; `565851726` Task 2.1 (step 1, on
+  `ci/plan270-phase2`).
+- `d4bb82c51` Task 2.5; `98a5f41e4` a gitleaks false positive (`internal/ui/esckey` beside
+  "key" in the rules test) allowed for that value and file in `.gitleaks.toml`, the test moved
+  to `ui/pathinput`.
+
+Local proof before push: `go build ./...`, `go vet ./...` and `go test ./...` over all of
+src-go green; `qa/rules` tests and golangci-lint green; `qa-go-deps.bash` green (vendor in
+sync); the freeze gate over the 1062-file diff reports no frozen tree touched; the pre-commit
+CCY gates accepted both bumps.
+
 ## State and what remains
 
-See the closing section, written when the CI verdicts were in.
+- Step 1 (`565851726`) and Task 2.5 (`98a5f41e4`) go to `ci/plan270-phase2` one after the
+  other: a push there cancels the run in progress (`cancel-in-progress` on non-F refs), so
+  2.5 is pushed only once step 1's run is green. The coordinator lands each green sha on F44.
+- Task 2.6 is not started: it waits for 2.5 green on CI. It must also drop the 21 `groupKit`
+  rows of `repoGroups` (`TestRepoGroupRowsExist` requires the directories), and with them
+  `extract.bash`'s KIT_UNITS check, and the src-go/CLAUDE.md lines that list the kit packages
+  as this module's. `kitHomes` is already anchored to the freeze table, which keeps its rows.
+- Kit repository: a GitHub release with checksums waits on its release workflow (its Plan
+  00001 Task 3.1); `kitinfo` is still to be deleted there (its Task 2.3).
+- Dogfood: the pre-commit sensitive-pattern scan took over 300 s on the 1121-file commit
+  (filed as issue #574); the brief's 300 s commit timeout was raised to 1500 s for that commit.
+- The kit clone was given an SSH push URL (`git remote set-url --push`), because its https
+  origin has no credential helper here; `extract.bash` checks only the fetch URL.
