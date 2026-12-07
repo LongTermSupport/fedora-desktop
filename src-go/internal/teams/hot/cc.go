@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessprobe"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/discover"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
@@ -26,10 +27,18 @@ const (
 	ccUnguarded = "unguarded: end it and start it again from ccy-sessions"
 )
 
-// isCC is whether the session has a cc session's membership directory.
-func isCC(runtime, session string) bool {
-	info, err := os.Lstat(membership.CCDir(runtime, session))
-	return err == nil && info.IsDir()
+// isCC is whether the session has a cc session's membership directory. A directory that cannot
+// be looked at is an error: it is not known not to be there.
+func isCC(runtime, session string) (bool, error) {
+	dir := membership.CCDir(runtime, session)
+	info, err := os.Lstat(dir)
+	if err != nil {
+		if fsx.Absent(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("looking at the cc membership directory %s: %w", dir, err)
+	}
+	return info.IsDir(), nil
 }
 
 // locateCC finds a cc session's tmux pane on ccy's server (H35: only a session ccy-sessions knows).

@@ -6,6 +6,10 @@
 // written (n3b-D2). Both are the host's own files, read and written only by
 // the host's trust reads and atomic writes (`state`), never below a guest root. Every decode is
 // strict: a file must be what Encode would write.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package lxcstate
 
 import (

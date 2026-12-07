@@ -26,7 +26,8 @@
 #   <plan folder>/<script>.bash    one plan script, for a step none of the three fixed names
 #                                  fits; run as one unit, like a playbook entry, except
 #                                  that a script named *acceptance*.bash may exit 2 for
-#                                  COULD NOT ESTABLISH, as an acceptance.bash may
+#                                  COULD NOT ESTABLISH, as an acceptance.bash may. It takes
+#                                  no words: a verb the script needs goes in a wrapper script
 #   changed-plays                  every play that has to run again here (one that has run
 #                                  here, or one with no ledger record whose files here
 #                                  show it ran), as one unit: the checkout's
@@ -50,19 +51,6 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
-# LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
-# first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
-# MemAvailable is below the build's limit (32G by default) plus 4G. A rebuild of a new commit
-# takes a long while. With Lightning closed it then installs the build as
-# org.lightning_matrix.Lightning//lts-local in YOUR user flatpak installation, after copying
-# ~/.var/app/org.lightning_matrix.Lightning (without cache/) to ~/lightning-data-backups/; then
-# it tags the commit installed/<YYYYMMDD>-<n> in lightning-lts (signed with your git signing key,
-# and pushed) and keeps the last 3 installed builds for rollback.bash. With Lightning open it
-# only builds and passes ("installs on the next run with Lightning closed"). Report its
-# "==> LIGHTNING" line and any [FAIL] line.
-00276-lightning-local-build
-
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
 # anything of v1 (the agent bus) is still here or was used: its units and unit files, their
 # journal entries since 2026-11-20 counted per day and unit, the teams ccy-teams lists, the
@@ -76,9 +64,28 @@
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
 
-# Issue #565 (no sudo prompt beyond the play's own become): deploys the new
-# stt-watch-failed.service, which keeps ONE speech-to-text failure notice current (each failure
-# replaces the last instead of stacking a new critical notice every hour) and says when the
-# failure was the GPU (CUDA counting no device). The play reloads the user manager; nothing else
-# in it changed. Report the play's recap line. Run on every host with speech-to-text.
-playbooks/imports/optional/common/play-speech-to-text.yml
+# AFTER THE REBOOT: changed-plays is expected to pick up play-speech-to-text.yml, and
+# play-claude-yolo.yml in full (the laptop's tagged launchers run of 5 Dec does not settle it;
+# its Go changed). On the
+# laptop's run of 5 Dec every other changed play passed (ccy 3.124.674, teamchat with
+# --resume-recorded, the Toolbox fix of issue 555, the Lightning tripwire where the v1 element
+# play ran), and speech-to-text failed only its GPU check: the NVIDIA kernel module still loaded
+# predated the upgrade of 4 Dec, so CTranslate2 counted no CUDA device. The reboot loads the new
+# module. Expected afterwards: the play passes with failed=0, its wsi-resolve-model --gpu-count
+# check finding the GPU. No prompt beyond sudo's priming. Do not run it before the reboot: it
+# fails the same way. The play-podman.yml change of Plan 00235 Task 4.7h (issue #563) rides on
+# this entry, so it too waits for the reboot: the store ownership probe now tests gids as well
+# as uids. On a host whose store holds files with old-range gids, play-podman.yml fails on
+# purpose with the Q6 message and the prune timer stays off until the old-range triage and
+# decisions are worked through; ./CLAUDE/Plan/00235-podman-images-cleaned-up-automatically/old-range.bash
+# starts that (read only: the scan, the triage report and the proposed decisions). The same
+# change (issue #563) makes changed-plays pick up play-unifi-controller.yml where it is
+# installed: its orphan check now tests gids too. Expected: no change on a store with no orphan.
+# Plan 00268 Task 2.6 also rides on this entry: the Lightning launchers (play-teamchat-element.yml,
+# play-agent-bus-element.yml) give a diagnostics team the GUI stall trace and dump variables.
+# Expected: the launchers rebuilt; a Lightning build without the watchdog ignores the variables.
+# Issue #565 also rides on this entry, through play-speech-to-text.yml: the new
+# stt-watch-failed.service keeps ONE speech-to-text failure notice current (each failure replaces
+# the last instead of stacking a new critical notice every hour) and says when the failure was the
+# GPU (CUDA counting no device). The play reloads the user manager.
+changed-plays

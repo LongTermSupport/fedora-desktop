@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/hookhandlers"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/absent"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/cmdmain"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
@@ -38,8 +39,15 @@ func run(args []string) int {
 	}))
 }
 
-// isDir is whether path is a directory, following symlinks.
-func isDir(path string) bool {
+// isDir is whether path is a directory, following symlinks; a path that is not there is false
+// with no error, one that could not be looked at is an error.
+func isDir(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+	if err != nil {
+		if absent.Is(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return info.IsDir(), nil
 }

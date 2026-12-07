@@ -15,8 +15,8 @@ const (
 	// sharedDueLimit is the constant that bounds the reports join; the rule applies to a package
 	// that declares it, and to the value it has there.
 	sharedDueLimit = "reportsJoinLimit"
-	// sharedDueSettle is the test helper that waits for the join to have ended.
-	sharedDueSettle = "reportsSettled"
+	// sharedDueSettle is the test helper that waits for every side room's join to have ended.
+	sharedDueSettle = "sideRoomsSettled"
 )
 
 // SharedDue forbids a test naming a due that two of its package's limits share, by which the
@@ -39,15 +39,15 @@ The originating forms: teamsync's reports join, bounded by the long-poll's 30 s
 (TestARestoreUnderALongPoll hung in CI), and tlsterm's handshake and first-request bounds, both
 10 s (TestT10ASilentClientIsClosedAtRequestLimit failed under a loaded -race -shuffle run).
 
-In teamsync, reportsSettled(t, tm, rooms) called earlier in the test excuses the reports join's
-due: it waits for the join's try to end, so the due is the long-poll's alone.
+In teamsync, sideRoomsSettled(t, tm, reports, meta) called earlier in the test excuses the side
+rooms' join due: it waits for each room's try to end, so the due is the long-poll's alone.
 
 Not caught: a due that is not a constant (a variable, a call); a limit that is a variable, or a
 constant of another type; a timer armed with a literal duration the package does not name; a call
 in a non-test file (a harness helper); a fake whose advance is spelled otherwise.
 
 How to fix: name the timer by the function that arms it, clock.(*Fake).AwaitDueFrom(ctx, d, fn),
-which waits for a waiter due d armed in fn; in teamsync, call reportsSettled first.`,
+which waits for a waiter due d armed in fn; in teamsync, call sideRoomsSettled first.`,
 	Run:        perPass(runSharedDue),
 	ResultType: noResultType,
 }

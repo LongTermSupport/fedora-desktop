@@ -2,6 +2,10 @@
 // 2.2.1's verb table as data, its one parser (flags only after the verb, `--flag value` only,
 // no global flags), run's launch-line parser, the one-team rule, and `version` and `help`. A
 // verb a later slice builds exits 1 `internal` naming that slice (CL2).
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package cli
 
 import (
@@ -347,7 +351,7 @@ var table = []Verb{
 		Args: []Arg{{Name: argVerb, Form: "<verb>|" + topicCodes, Optional: true}, {Name: "word", Form: "-", Optional: true}},
 		Does: "the verbs and their flags, one verb's usage, or the exit-code table",
 	},
-	{Name: verbRun, Flags: launchFlags, Does: "the keeper: launches CMD as its child and stays its parent for the session's life"},
+	{Name: verbRun, Flags: launchFlags, Does: "the keeper: launches CMD as its child and stays its parent for the session's life", Notes: runNotes},
 	{
 		Name: "link", Flags: []Flag{{Name: "run", Value: valueDir, Required: true, check: checkDir}, {Name: flagState, Value: valueDir, check: checkDir}},
 		Does: "the link; started by the keeper only, given run's --state",

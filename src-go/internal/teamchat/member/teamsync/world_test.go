@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix/fakehs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/homefs"
@@ -33,13 +33,8 @@ type recorder struct{ ids proto.RoomIDs }
 func (*recorder) Intent(string) error { return nil }
 
 func (r *recorder) Record(purpose, id string) error {
-	switch purpose {
-	case proto.PurposeMain:
-		r.ids.Main = id
-	case proto.PurposeReports:
-		r.ids.Reports = id
-	case proto.PurposeQuestions:
-		r.ids.Questions = id
+	if slot := r.ids.Slot(purpose); slot != nil {
+		*slot = id
 	}
 	return nil
 }

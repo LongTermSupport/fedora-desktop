@@ -127,7 +127,12 @@ func (l *Login) setUpV2Element(ctx context.Context, team, launcher string) (flow
 		res, refuseErr := l.Kit.Refuse(ctx, "teamchat-admin element apply failed, so Element was not set up for "+team+": "+reason)
 		return res, true, refuseErr
 	}
-	if _, statErr := os.Stat(launcher); statErr != nil {
+	_, statErr := os.Stat(launcher)
+	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+		res, refuseErr := l.Kit.Refuse(ctx, "teamchat-admin element apply ran, but its launcher for "+team+" could not be looked at: "+statErr.Error())
+		return res, true, refuseErr
+	}
+	if statErr != nil {
 		why := strings.TrimSpace(said.String())
 		if why == "" {
 			why = "it printed nothing; a team is written only once it has an approved url"

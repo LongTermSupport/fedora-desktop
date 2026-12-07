@@ -438,11 +438,11 @@ echo "✓ /workspace marked as trusted (hasTrustDialogAccepted)"
 # Top level, not a function: a `declare` in either file must stay global.
 # scripts/test-ccy-project-env.bash runs the block between the markers.
 # >>> PROJECT-ENV
-# Every PINGBUS_* and TEAMCHAT_* variable as the launcher passed it, one NAME=value line each; AGENT-BUS
-# below refuses a launch in which either file set, changed or unset any of them.
+# Every TEAMCHAT_* variable as the launcher passed it, one NAME=value line each; AGENT-BUS below
+# refuses a launch in which either file set, changed or unset any of them.
 _ccy_bus_snapshot() {
     local name
-    for name in "${!PINGBUS_@}" "${!TEAMCHAT_@}"; do
+    for name in "${!TEAMCHAT_@}"; do
         printf '%s=%q\n' "$name" "${!name}"
     done
 }
@@ -549,10 +549,11 @@ fi
 #
 # A session's teams come only from the host: nothing the session can write may choose a team
 # or seat (Plan 00203 SPEC-hot-control.md D1, D2, H2). The launcher states the bus choice in
-# PINGBUS_MEMBERSHIP (v1) and TEAMCHAT_MEMBERSHIP (v2), so a launch in which ccy.env (tracked)
-# or ccy.env.local set, changed or unset any PINGBUS_* or TEAMCHAT_* variable is refused (D62).
-# Everything after that is ccy-start-claude (src-go/internal/ccystart): the bus kit of one
-# system, the supervisor wrap and its plugins, and the exec of the session's command. The
+# TEAMCHAT_MEMBERSHIP, so a launch in which ccy.env (tracked) or ccy.env.local set, changed or
+# unset any TEAMCHAT_* variable is refused (D62). The image has no v1 kit (Plan 00282), and
+# ccy-start-claude refuses every v1 launch whatever those files say.
+# Everything after that is ccy-start-claude (src-go/internal/ccystart): the v2 kit, the
+# supervisor wrap and its plugins, and the exec of the session's command. The
 # variables it reads that ccy.env may set are exported, so it sees what this shell sees.
 # scripts/test-ccy-agent-bus.bash runs this block and the rest of the file after it.
 # >>> AGENT-BUS
@@ -561,7 +562,7 @@ if [ "$_ccy_bus_after" != "$_ccy_bus_before" ]; then
     # The names on a line in one snapshot and not the other.
     _ccy_bus_changed=$(printf '%s\n%s\n' "$_ccy_bus_before" "$_ccy_bus_after" \
         | sort | uniq -u | awk -F= 'NF { print $1 }' | sort -u | paste -sd' ' -)
-    printf '✗ CCY: .claude/ccy/ccy.env or ccy.env.local sets, changes or unsets %s.\n  Neither file may touch a PINGBUS_* or TEAMCHAT_* variable: a session'"'"'s agent team bus seats come only from the host (ccy --teams, ccy-teams).\n  Take every PINGBUS_* and TEAMCHAT_* line out of the file.\n' "$_ccy_bus_changed" >&2
+    printf '✗ CCY: .claude/ccy/ccy.env or ccy.env.local sets, changes or unsets %s.\n  Neither file may touch a TEAMCHAT_* variable: a session'"'"'s agent team bus seats come only from the host (ccy --teams, ccy-teams).\n  Take every TEAMCHAT_* line out of the file.\n' "$_ccy_bus_changed" >&2
     exit 1
 fi
 unset _ccy_bus_before _ccy_bus_after _ccy_bus_changed

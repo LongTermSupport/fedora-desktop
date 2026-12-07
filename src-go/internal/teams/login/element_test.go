@@ -2,8 +2,8 @@ package login
 
 import (
 	"context"
-	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -164,7 +164,7 @@ func TestElementAfterAFirstPasswordNeverSaysCopyIt(t *testing.T) {
 		"no gsettings": func(h rig) {
 			h.l.Kit.LookPath = func(name string) (string, error) {
 				if name == "gsettings" {
-					return "", errors.New("not found")
+					return "", exec.ErrNotFound
 				}
 				return "/usr/bin/" + name, nil
 			}

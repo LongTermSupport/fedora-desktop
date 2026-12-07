@@ -63,4 +63,30 @@
 //   - LG8 fail fast: any refused composition or failed request stops the run with the kind, the
 //     account and the cause. An interrupt stops it after the request in flight; what was made
 //     is still the payload, with exit 130.
+//   - LG9 `run --tally-file FILE` keeps the tally so far in FILE (the stdout JSON's shape, mode
+//     0600, replaced whole): written before the first step and after every step, so a sampler
+//     reads the cumulative counts while the run goes on. A write that fails stops the run.
+//
+// The sampler, `sample` (Task 2.2), runs beside Lightning in the reproduction's guest. It only
+// reads /proc and /sys/fs/cgroup (Env.Proc, Env.Cgroup) and the tally file, and writes its CSV.
+//
+//   - LG10 it samples the one Lightning process of the user (Env.UID): comm `lightning-matri`,
+//     argv[0] `lightning-matrix`. A row at once, then one every `--every` (1s to 1h, default 30s)
+//     from the start, appended to `--out` and synced, until stopped or past `--for` (0, the
+//     default, is until stopped; at most 168h). stdout is then the `--out` path.
+//   - LG11 a row is the UTC time, the seconds since the start, the pid; VmRSS, RssAnon, RssFile,
+//     RssShmem and Threads from status; Pss, Pss_Anon, Pss_File and Pss_Shmem from smaps_rollup
+//     (KiB); utime and stime from stat (clock ticks); its cgroup's memory.current, cpu.stat
+//     usage_usec and the memory.stat keys of CgroupStatKeys; then the events (LG12). The header
+//     names every column. A missing key or a value that is not a number is an error.
+//   - LG12 the events are `--tally` (a run's `--tally-file`) as it is at that row: `read` or
+//     `absent` (no file yet, every count 0; no `--tally` is absent), the total, and each kind's
+//     made plus extra. A file that is not a tally is an error.
+//   - LG13 a stop (SIGINT, SIGTERM) ends the sampling as a pass, every row so far kept.
+//   - LG14 Lightning ending, its pid taken by another process (another start time) or its moving
+//     to another cgroup fails the sampling (exit 1), naming the pid and the rows written, which
+//     are kept.
+//   - LG15 refused before any row: no `--out`, an interval or length out of range, an argument
+//     (64); an `--out` that exists (a new file each run), no Lightning or more than one, a
+//     /proc or cgroup file that is not a regular file (a named pipe would block for ever) (1).
 package loadgen

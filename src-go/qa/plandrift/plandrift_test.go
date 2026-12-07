@@ -329,6 +329,27 @@ func TestGitErrorsAreLoud(t *testing.T) {
 	}
 }
 
+// A git that fails to resolve origin/HEAD's target is said as a failure with its cause, never as
+// a branch that does not exist (project_error_folded_to_absence).
+func TestAFailedResolveOfTheDefaultIsNotAbsence(t *testing.T) {
+	root, git := fixture(t)
+	if def := strings.TrimSpace(git("symbolic-ref", "refs/remotes/origin/HEAD")); def != "refs/remotes/origin/F44" {
+		t.Fatalf("fixture's origin/HEAD is %q", def)
+	}
+	var out, errOut bytes.Buffer
+	failing := func(dir, stdin string, args ...string) (string, error) {
+		if args[0] == "rev-parse" {
+			return "", errors.New("git rev-parse exited 128: fatal: object store unreadable")
+		}
+		return testGit(dir, stdin, args...)
+	}
+	code := Main([]string{"--no-fetch"}, Env{Stdout: &out, Stderr: &errOut, Cwd: root, Git: failing})
+	msg := errOut.String()
+	if code != ExitCannotRun || strings.Contains(msg, "does not exist") || !strings.Contains(msg, "object store unreadable") {
+		t.Fatalf("exit %d, stderr %q", code, msg)
+	}
+}
+
 // An answer git gives that cannot be read is a failure too: each one ends the run with exit 2.
 func TestUnreadableGitAnswersAreLoud(t *testing.T) {
 	root, git := fixture(t)
