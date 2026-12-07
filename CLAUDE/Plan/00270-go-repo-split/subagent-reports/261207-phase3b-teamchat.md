@@ -73,6 +73,11 @@ pinned ast-grep 0.50.0: "release archives are pinned for linux/amd64 only, not l
 go-qa cannot run on an arm64 container at all; a go-qa-ci fault, for the coordinator to log).
 Phase 2's branch was merged again (`d7a244add`, at `0eed1f185`) for the fix.
 
+**Green**: run 47905746064 on `9dd09a206` (a push to `ci/plan270-phase3-2`, diff mode): gitleaks,
+QA (diff, go), QA (diff, helpers), QA (diff, rest) and QA (diff) all passed. `9dd09a206`
+contains `origin/F44` at `f7854426e`. It carries Phase 2's branch, so it lands after Phase 2 or
+with it. This report's last commit, on top of it, is documentation only.
+
 ## lts-agentic-teamchat
 
 Nothing pushed by this seat. The import cannot be made yet: extract.bash takes a source commit
