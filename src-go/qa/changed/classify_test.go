@@ -332,7 +332,7 @@ func TestTheArchPinGateRunsForTheFilesItGuards(t *testing.T) {
 // #412), so a change of one of those files alone plans each gate; a change of a file the gates
 // never read there plans none of them.
 func TestTheSemgrepGatesRunForTheCCYConfigTheyStillRead(t *testing.T) {
-	gates := []string{"gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git"}
+	gates := []string{"gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git", "notice-stack"}
 	files := []string{".claude/ccy/.gitignore", ".claude/ccy/ccy.env", ".claude/ccy/ccy.env.local.dist", ".claude/ccy/mounts"}
 	for _, f := range files {
 		w := newWorld(t)
@@ -1405,6 +1405,32 @@ func TestTheBootHoldGateRunsForTheFilesItGuards(t *testing.T) {
 	w.touch("docs/x.md", "# x")
 	if p := w.classify([]string{"docs/x.md"}); p.has("boot-hold") {
 		t.Errorf("a document runs boot-hold: %v", keys(p))
+	}
+}
+
+// The repeated-notice-stacks gate runs whole for a change to a unit file or template, or to a file
+// under a systemd directory, and for its own rule, fixture (which it covers), wrapper and Go
+// source; not for a document.
+func TestTheNoticeStackGateRunsForTheFilesItGuards(t *testing.T) {
+	w := newWorld(t)
+	for _, f := range []string{
+		"files/home/.config/systemd/user/x-failed.service", "files/etc/systemd/system/y.service.j2",
+		"files/etc/systemd/system/z.service.d/override.conf", ".semgrep/notice-stack.yml",
+		".semgrep/notice-stack.fixture", "scripts/qa-notice-stack.bash", "src-go/qa/cmd/qa-notice-stack/main.go",
+	} {
+		w.touch(f, "#!/usr/bin/bash")
+		if p := w.classify([]string{f}); !p.has("notice-stack") {
+			t.Errorf("%s does not run notice-stack: %v", f, keys(p))
+		}
+	}
+	for _, f := range []string{".semgrep/notice-stack.yml", ".semgrep/notice-stack.fixture"} {
+		if p := w.classify([]string{f}); len(p.uncovered) != 0 {
+			t.Errorf("%s is the gate's own data and covered by it: uncovered %v", f, p.uncovered)
+		}
+	}
+	w.touch("docs/x.md", "# x")
+	if p := w.classify([]string{"docs/x.md"}); p.has("notice-stack") {
+		t.Errorf("a document runs notice-stack: %v", keys(p))
 	}
 }
 
