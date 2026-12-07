@@ -417,6 +417,9 @@ FAKE_SESSION='' lib_run take_and_show "" false true yolo-1 >/dev/null
 check "  outside ccy's tmux it has no name, and nothing is removed" "yes" "$(yes_no test -d "$work/run/ccy/membership/yolo-1")"
 mkdir -p "$stale"
 lib_run take_and_show "" false false yolo-1 >/dev/null
+check "a launch on no team in ccy's tmux removes it too" "no" "$(yes_no test -e "$stale")"
+mkdir -p "$stale"
+lib_run take_and_show dev1@team-a false false yolo-1 >/dev/null
 check "  a launch on the bus leaves its directory to membership-init" "yes" "$(yes_no test -d "$stale")"
 check "--no-bus with seats (a Quick Launch team): refused 64 before any seat is taken" "rc=64" \
     "$(lib_run ccy_seats_take dev1@team-a false true yolo-1)"
@@ -445,8 +448,7 @@ check "  with the seats, the session and the launch's start" "yes" \
 check "  after the seats were taken" "yes" \
     "$(grep -qE -- "$disconnect_re" <<<"$(tail -n 1 "$FAKE_BUS_LOG")" && echo yes || echo no)"
 lib_run take_then_disconnect "" false false yolo-1 >/dev/null
-check "a plain session in ccy's tmux (a seat can be added later): asked too" "1" \
-    "$(grep -cE "$disconnect_re" "$FAKE_BUS_LOG")"
+check "a plain session in ccy's tmux (no team, so no kit): pingbus is not run" "none" "$(bus_calls)"
 FAKE_SESSION='' lib_run take_then_disconnect dev1@team-a false false yolo-1 >/dev/null
 check "outside ccy's tmux the session's report is the container's name" "1" \
     "$(grep -cE "^pingbus seat disconnected --root $seats_root --session yolo-1 --since [0-9]{13}\$" "$FAKE_BUS_LOG")"
