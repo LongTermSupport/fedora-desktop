@@ -286,7 +286,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   table.go's `groupCcy` units and the dormant `groupStaysV1` units, `files/var/local/claude-yolo/`,
   `files/var/local/claude-code/` (`cc`, read by ccy-teams' tests), `files/opt/claude-yolo/` (bar
   teamchat's optional tree), `docs/ccy*.md`, and the ccy gates (`ccyversionbase`, `lxcattach`,
-  `nokill`, their commands and the `src-go/qa` plumbing they import). Layout: `ccyenv`,
+  `nokill`, their commands and the `src-go/qa` plumbing they import; not the per-commit
+  version-bump gate, Task 4.2). Layout: `ccyenv`,
   `matrixclients` and `playlock` (imported by desktop tools) at the module root, every other
   package at its path under `src-go/`, the file trees at their own paths, the gates under `qa/`.
   It refuses a v1 list that differs from `groupStaysV1`, a row of another group nested under a
@@ -298,17 +299,33 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - [ ] 🔄 **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
   sha256): the binaries for both architectures plus a
   `ccy-<version>.tar.gz` of the image sources, bash launcher and plugins, signed and
-  checksummed. `CCY_VERSION` becomes the release tag, and the version-bump rule moves with it.
+  checksummed. `CCY_VERSION` becomes the release tag.
   - The release workflow is on ccy's `main` (`6a4d45c`), with CI green. It runs on a tag push
-    only. The owner has to set its repository secret `RELEASE_SIGNING_KEY`. The tagged stages,
-    the dry run and the version-bump rule wait for the import
-    ([report](subagent-reports/261207-phase4b-ccy.md)).
+    only. The owner has to set its repository secret `RELEASE_SIGNING_KEY` (one owner run of
+    `ccy-release-key.bash`, in this folder). The tagged stages and the dry run wait for the
+    import ([report](subagent-reports/261207-phase4b-ccy.md)).
+  - **The version is the release tag; nothing is bumped per commit** (owner, through the
+    coordinator: lts-agentic-ccy issue 98). The per-commit bump gate does not cross
+    (`extract.bash` leaves out `ccyversionbase`, `qa-ccy-version-base` and `branchhygiene`).
+    After the import:
+    - Go: the release build links the tag into `version.release`, and every Go reader of the
+      ccy version (`ccylaunch`, `containerimages`, `checkoutpin`, `cmd/claude-yolo`) takes it from
+      `version.String()`. A build with no release linked in reports `development`.
+    - Bash launcher, image label and container version: the release workflow writes the tag into
+      a generated `VERSION` file in the tarball. The launcher and the image build read that
+      file, and a tree without it is a `development` build. A `development` image always counts
+      as stale against a release. Whether a launcher-only release rebuilds the image is
+      decided there, from a hash of the image sources, so it never needs a hand bump.
+    - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
     the network policy pass the same checks as before the move, on both lines (F44 and
     F44-arm). The old checkout path is removed only after that, by Task 2.6's plain deletion
     commit.
+  - The pin is the only ccy version fedora-desktop holds. Moving the pin is the one bump.
+    `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with Task 2.6's
+    deletion, because the trees they judge leave this repository then.
 
 ### Phase 5: contained mode (#441), built in the ccy repository
 
