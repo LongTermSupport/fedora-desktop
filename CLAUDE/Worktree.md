@@ -43,7 +43,7 @@ Never meet the cap by exempting branches or raising it. Fix the cause.
   (it holds every lower commit) and close the lower PRs as superseded.
 - **Agent worktrees left behind.** Reap after every agent that had one:
   `hooks-daemon worktree-reap --reap --reap-branches` (with `--base-branch` set to the line the
-  work was for, e.g. `F44-arm`). Create a worktree from the main checkout only, never inside
+  work was for, e.g. `F43`). Create a worktree from the main checkout only, never inside
   another worktree's `.claude/worktrees/`. An agent that edits files works in its own worktree
   (Agent `isolation: "worktree"`), so the main checkout stays clean for `qa-all`.
 - **Merge a sub-agent branch at its last work commit, never at its park commit.** The stop guard

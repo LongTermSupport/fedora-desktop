@@ -9,7 +9,7 @@
 ./scripts/qa-all.bash       # all gates, all suites — GitHub CI runs it on a release, a tag or a manual run
 ```
 
-**GitHub CI's verdict is the gate for a protected branch** (F44, F43, F44-arm: the `exempt`
+**GitHub CI's verdict is the gate for a protected branch** (F44, F43: the `exempt`
 list of `scripts/branch-policy.toml`). **QA proves that the changes are safe** (the owner's
 rule, issues #245 and #552): what a push did not change is not tested again, and the full suite
 runs only where it matters. Work is pushed to a `ci/<topic>` branch, CI runs `qa-changed.bash`
@@ -42,7 +42,7 @@ the workflow's first job:
 - **`qa-changed.bash --base <head before the push>`** on any other push to a protected branch;
 - **`qa-changed.bash --base <tip>`** on a push to any other branch, against the tip of the
   protected line it contains (the default branch when it contains it, otherwise the one other
-  line, so F43 and F44-arm work is judged against its own line);
+  line, so F43 work is judged against its own line);
 - diff mode against the base branch for any other pull request.
 
 Every branch other than a protected one is judged in diff mode, not only `ci/`: one rule is
@@ -326,7 +326,7 @@ guard — green here, red in CI. **When adding a suite, add a row to
 belt-and-braces.** `scripts/test-ccy-ssh-probe.bash` is deliberately not a gate:
 it needs a real host and a `gh` token, so it is a host diagnostic.
 
-**Merge F44 into a branch before pushing it** (or the line it targets, F43 or F44-arm). CI's
+**Merge F44 into a branch before pushing it** (or the line it targets, such as F43). CI's
 first job, "picks the protected line", fails a pushed work branch in seconds when it contains
 the tip of no protected line on origin, or the tips of two lines and not the default branch's,
 and the QA job waits on it: a diff against a stale base would judge changes the line already has.
@@ -2235,6 +2235,7 @@ Go rule was red on `cc-claude` and `ccc`.
 
 **Not caught.** A value held in another variable (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=$w`) or a name
 built from pieces.
+
 ### loop-stdin-swallowed-by-ssh
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
@@ -3555,8 +3556,8 @@ the tree: a different value in an allowlisted file must still be reported.
 ### push-without-qa-verdict
 
 **What it is.** A push that moves a protected branch to a commit GitHub CI has not passed. The
-protected branches are the release and architecture lines, the `exempt` list of
-`scripts/branch-policy.toml` (F44, F43, F44-arm, and F42), read as branch hygiene and
+protected branches are the release lines, the `exempt` list of
+`scripts/branch-policy.toml` (F44, F43 and F42), read as branch hygiene and
 `branch-delete-list` read it. Run by the `pre-push` hook (`scripts/git-hooks/pre-push`, after
 the private-names scan) through `scripts/qa-push-gate.bash` (Go: `src-go/qa/pushgate`, command
 `qa/cmd/qa-push-gate`). For each ref that moves a protected branch, the gate reads the runs of
@@ -4372,11 +4373,18 @@ The policy is data, `scripts/branch-policy.toml`:
 - A branch merged into F44 and still on origin fails (MERGED-NOT-DELETED): delete it.
 - `warn_days` / `fail_days`: a work branch with no commit for more than `warn_days` is warned
   about (DORMANT-WARN); for more than `fail_days` it fails the job (DORMANT-FAIL).
-- `exempt`: the release and architecture lines (F44, F42, F43, F44-arm), never judged.
+- `exempt`: the release lines (F44, F42, F43), never judged.
 
 **An exempt branch is never a cleanup candidate,** whatever a triage or a verdict says. The
-release lines (`F<nn>`, `F<nn>-arm`) are the per-version default-branch model: a machine on that
-Fedora release pulls from its line.
+release lines (`F<nn>`) are the per-version default-branch model: a machine on that
+Fedora release pulls from its line, whatever its architecture.
+
+**F44 is the aarch64 line as well as the x86_64 one; there is no separate architecture line.**
+The primary use case is a home server on aarch64. `.github/workflows/arm64-install.yml` runs the
+unattended install on an aarch64 runner on every push to F44 (and every pull request into it),
+held by `TestTheArm64LaneRunsOnEveryPushToTheDefaultBranch` (`src-go/qa/toolchain`). A separate
+`F44-arm` line was retired after it sat a month behind F44: the arm work had been re-ported onto
+F44 (PR #189), and nothing ever moved the old line again.
 
 **A bulk delete list is built only by `scripts/branch-delete-list.bash`,** never by hand or from a
 triage's verdicts:

@@ -52,7 +52,7 @@ func TestRealGitPicksTheLineTheBranchIsBuiltOn(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, "scripts"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	policy := "cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = [\"F44\", \"F43\", \"F44-arm\"]\n"
+	policy := "cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = [\"F44\", \"F43\", \"F45\"]\n"
 	if err := os.WriteFile(filepath.Join(repo, "scripts", "branch-policy.toml"), []byte(policy), 0o600); err != nil {
 		t.Fatal(err)
 	}

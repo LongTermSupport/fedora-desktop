@@ -22,7 +22,7 @@
 //   - C13 a manual run (workflow_dispatch) is mode full; git is not asked.
 //   - C4 a push to any other branch is mode diff against the tip of the protected line it is
 //     built on: the default branch when the branch contains its tip on origin,
-//   - C5 else the one other protected line whose tip it contains (F43, F44-arm; a line absent
+//   - C5 else the one other protected line whose tip it contains (such as F43; a line absent
 //     from origin is no candidate).
 //   - C6 a branch that contains no line's tip is refused (exit 1): its base is stale, and a diff
 //     against it would judge changes that line already has. The refusal names the lines.

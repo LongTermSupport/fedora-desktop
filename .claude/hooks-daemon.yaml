@@ -38,12 +38,12 @@ ccy:
   deploy_supervisor: true
 
 # Branch policy (daemon v3.72.0). The repository's own policy is scripts/branch-policy.toml
-# (cap 10, the release and architecture lines exempt), judged daily by qa-branch-hygiene.
-# F<nn> release lines and F44-arm are never counted, judged or deleted by an agent.
+# (cap 10, the release lines exempt), judged daily by qa-branch-hygiene.
+# F<nn> release lines are never counted, judged or deleted by an agent; F44 is the aarch64 line too.
 # wip.mode is block, at the owner's request: while open work is over the cap, no new branch or
 # isolated agent is created, so existing branches are finished, parked or deleted first.
 branches:
-  exempt: ["F[0-9][0-9]", "F[0-9][0-9]-arm"]
+  exempt: ["F[0-9][0-9]"]
   wip:
     # The owner raised the cap to 20 for the extraction's overnight push; it returns to 10 when
     # Plan 00270 is done.

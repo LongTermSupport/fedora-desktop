@@ -20,12 +20,12 @@ const (
 	cwd    = "/repo"
 	f44Tip = "4444444444444444444444444444444444444444"
 	f43Tip = "3333333333333333333333333333333333333333"
-	armTip = "5555555555555555555555555555555555555555"
-	policy = "cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = [\"F44\", \"F42\", \"F43\", \"F44-arm\"]\n"
+	f45Tip = "5555555555555555555555555555555555555555"
+	policy = "cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = [\"F44\", \"F42\", \"F43\", \"F45\"]\n"
 )
 
 // lineTips is the remote's protected lines; F42 is absent from origin.
-var lineTips = map[string]string{"F44": f44Tip, "F43": f43Tip, "F44-arm": armTip}
+var lineTips = map[string]string{"F44": f44Tip, "F43": f43Tip, "F45": f45Tip}
 
 // before is the head of a protected line before a push.
 const before = "6666666666666666666666666666666666666666"
@@ -162,7 +162,7 @@ func TestATagRunsTheFullSuite(t *testing.T) {
 // C2: a push to a protected branch is judged in diff mode against the head before the push, for
 // every line the policy protects: the commit was judged on its ci/ branch already.
 func TestAProtectedBranchRunsDiffModeAgainstTheHeadBeforeThePush(t *testing.T) {
-	for _, branch := range []string{"F44", "F43", "F44-arm", "F42"} {
+	for _, branch := range []string{"F44", "F43", "F45", "F42"} {
 		r := newRig(t)
 		r.git.changed = []string{"playbooks/imports/play-x.yml", "docs/x.md"}
 		r.wantScope(t, r.run(pushFrom("refs/heads/"+branch, before)...), "diff", branch, before)
@@ -283,7 +283,7 @@ func TestAWorkBranchOnTheDefaultLineRunsDiffModeAgainstItsTip(t *testing.T) {
 
 // C5: a work branch built on another protected line is judged against that line's tip.
 func TestAWorkBranchOnAnotherLineRunsDiffModeAgainstThatLine(t *testing.T) {
-	for _, line := range []string{"F43", "F44-arm"} {
+	for _, line := range []string{"F43", "F45"} {
 		r := newRig(t, line)
 		r.wantScope(t, r.run(push("refs/heads/ci/topic")...), "diff", line, lineTips[line])
 	}
@@ -304,11 +304,11 @@ func TestAWorkBranchOnNoLineIsRefused(t *testing.T) {
 // C7: a work branch that contains two lines other than the default names no one line, so it is
 // refused rather than judged against a guess.
 func TestAWorkBranchOnTwoOtherLinesIsRefused(t *testing.T) {
-	r := newRig(t, "F43", "F44-arm")
+	r := newRig(t, "F43", "F45")
 	if code := r.run(push("refs/heads/ci/topic")...); code != ExitRefused {
 		t.Fatalf("exit %d, stdout %q", code, r.out.String())
 	}
-	if !strings.Contains(r.err.String(), "F43 F44-arm") {
+	if !strings.Contains(r.err.String(), "F43 F45") {
 		t.Fatalf("stderr %q", r.err.String())
 	}
 }

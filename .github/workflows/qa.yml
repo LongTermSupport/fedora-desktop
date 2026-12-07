@@ -25,7 +25,7 @@ name: QA
 
 on:
   push:
-    # Only where the verdict is used (issue #306): the protected lines (F44, F43, F44-arm, ...),
+    # Only where the verdict is used (issue #306): the protected lines (F44, F43, ...),
     # the ci/<topic> gate and the release workflow's release-<version> branches. A work branch
     # push is a backup and costs no runner (src-go/qa/toolchain/qatrigger_test.go holds this).
     branches: ["F[0-9]*", "ci/**", "release-*"]
@@ -56,8 +56,8 @@ on:
 permissions:
   contents: read
 
-# A newer push cancels the older run of a branch, but never a run on a protected line (F44, F43,
-# F44-arm: every branch the F[0-9]* filter above starts): such a push is judged against the
+# A newer push cancels the older run of a branch, but never a run on a protected line (F44, F43:
+# every branch the F[0-9]* filter above starts): such a push is judged against the
 # commit before it, in diff mode and by the bash-limits ratchet, and a cancelled run would leave
 # a range in history that no run ever judged, for the next push to inherit as its base.
 concurrency:
@@ -70,7 +70,7 @@ jobs:
   # (github.event.before), in full when that head cannot be had (a new branch, a force-push) or
   # the push changes a file scripts/qa-ci-full-paths.txt names. A work branch must contain the tip of
   # one protected line (the default branch first, else the one other line it is built on, such as
-  # F43 or F44-arm): one that contains none is failed here in seconds, because a diff against a
+  # F43): one that contains none is failed here in seconds, because a diff against a
   # stale base would judge changes the line already has. A release-<version> branch of the release
   # workflow runs the full suite and is not judged for its base: it is cut from the commit that
   # started the run, and the release's tag job needs this run to pass
@@ -346,7 +346,7 @@ jobs:
       # (scripts/qa-ccy-merge-commits.bash); merges buried under it are not (owner, issue #472).
       # The tip is: in diff mode the scope's base (a protected line's head before the push; a
       # pull request's own merge commit being HEAD); on a full-mode push of a protected line (F43
-      # and F44-arm as well as F44), the tip before the push; else, a new ref with no tip before
+      # as well as F44), the tip before the push; else, a new ref with no tip before
       # it or a manual run, the base found above. The rest part judges it; the
       # run's verdict needs that part. A full run (no qa-changed, whose
       # ccy-version-bump check judges a diff-mode range) also judges the whole range from that tip
