@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.689 — container 2.84.689
+
+- `teamchat work add|update|done|list` keeps a seat's work ledger: one row per open item (what,
+  owner, what it waits on, next check, links, status) in the seat's own `work.json`, never in the
+  conversation (lts-agentic-teamchat issue 74, slice 1). The link puts the open rows into the
+  session's context at every SessionStart, the one after a compaction included, so the summary is
+  never the only memory of what is open. The coordinator skill keeps every open item there.
+
 ## 3.124.632 — container 2.84.613
 
 - The owner's directive: no approval may block a session start. The custom Dockerfile pin and
@@ -42,6 +50,7 @@ Two version numbers move independently — see
   post in its thread is unanswered, and that an answer posted outside the thread is answered with
   `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
   `sent` records.
+
 ## 3.124.630 — container 2.84.592
 
 - F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's

@@ -49,6 +49,7 @@ const (
 	KindReceipt    = "receipt"
 	KindDropped    = "dropped"
 	KindPermalink  = "permalink"
+	KindWork       = "work"
 )
 
 // Kinds is every record kind.
@@ -56,7 +57,7 @@ var Kinds = []string{
 	KindHuman, KindPeer, KindPing, KindTimeout, KindNotice, KindFact, KindOutbox, KindSent,
 	KindQueued, KindPending, KindQuestion, KindBump, KindUnattached, KindHistory, KindShape, KindWindow, KindVerified, KindMore, KindTeam,
 	KindMember, KindRoom, KindRuntime, KindTeamFailed, KindVersion, KindReceipt, KindDropped,
-	KindPermalink,
+	KindPermalink, KindWork,
 }
 
 // QuestionNone is the `question` of a human post in the questions room that no question holds;
@@ -632,6 +633,24 @@ type Permalink struct {
 	URL  string       `json:"url"`
 }
 
+// Work is one row of this seat's work ledger, as `teamchat work` prints it (issue 74): its id,
+// what it is, the seat that owns it, what it waits on, its next check, links and status (open,
+// waiting or blocked; done for the row a done closed). Overdue is a row still open whose next
+// check is past.
+type Work struct {
+	Team        paths.TeamID `json:"team"`
+	ID          string       `json:"id"`
+	What        string       `json:"what"`
+	Owner       *string      `json:"owner"`
+	WaitsOn     *string      `json:"waits_on"`
+	NextCheckMS *int64       `json:"next_check_ms"`
+	Links       List[string] `json:"links"`
+	Status      string       `json:"status"`
+	OpenedMS    int64        `json:"opened_ms"`
+	UpdatedMS   int64        `json:"updated_ms"`
+	Overdue     bool         `json:"overdue"`
+}
+
 // Version is `teamchat version`'s record: the binary's source digest and its record version.
 type Version struct {
 	Digest  string `json:"digest"`
@@ -719,6 +738,9 @@ func (Dropped) Kind() string { return KindDropped }
 // Kind is the record kind.
 func (Permalink) Kind() string { return KindPermalink }
 
+// Kind is the record kind.
+func (Work) Kind() string { return KindWork }
+
 func (Human) record()      {}
 func (Peer) record()       {}
 func (Ping) record()       {}
@@ -746,6 +768,7 @@ func (Version) record()    {}
 func (Receipt) record()    {}
 func (Dropped) record()    {}
 func (Permalink) record()  {}
+func (Work) record()       {}
 
 // marshal is v as compact JSON with no HTML escaping, so text reads as it was written.
 func marshal(v any) ([]byte, error) {

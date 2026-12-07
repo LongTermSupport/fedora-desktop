@@ -206,6 +206,40 @@ func TestSessionStartAnswersTheFrame(t *testing.T) {
 	}
 }
 
+// Issue 74: SessionStart, a compaction's included, gives back each held team's open work
+// ledger, one line per row with a tail past the cap; a ledger that does not read is a line saying
+// so, and a team with no ledger adds nothing.
+func TestStartGivesWork(t *testing.T) {
+	a, b, c := tid(t, "alpha"), tid(t, "beta"), tid(t, "gamma")
+	w := newHookWorld(t, a, b, c)
+	root := w.link().cfg.StateRoot
+	ledger := state.Work{Next: maxWorkShown + 3}
+	for n := range maxWorkShown + 2 {
+		ledger.Rows = append(ledger.Rows, state.WorkRow{ID: state.WorkID(int64(n + 1)), What: "item " + strconv.Itoa(n+1), Status: state.WorkOpen, OpenedMS: 1, UpdatedMS: 1})
+	}
+	ledger.Rows[0].WaitsOn = new("CI")
+	check(t, state.Write(root, w.layout.Seat(a).Work(), ledger))
+	check(t, root.Create(w.layout.Seat(b).Work(), []byte(`{"v":1,"SECRET":1}`), 0o600))
+	compact := w.args(wire.OpHookSessionStart)
+	source := state.SourceCompact
+	compact.Source = &source
+	text := contextOf(t, w.hookWith(wire.OpHookSessionStart, compact))
+	for _, want := range []string{
+		"teamchat: team alpha: your open work (" + strconv.Itoa(maxWorkShown+2) + ")",
+		"\n- W1 [open] item 1; waits on CI\n",
+		"\n- W" + strconv.Itoa(maxWorkShown) + " [open] item " + strconv.Itoa(maxWorkShown) + "\n",
+		"\n2 more: teamchat work list --team alpha",
+		"teamchat: team beta: your work ledger could not be read (schema)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("SessionStart %q lacks %q", text, want)
+		}
+	}
+	if strings.Contains(text, "item "+strconv.Itoa(maxWorkShown+1)) || strings.Contains(text, "team gamma: your") || strings.Contains(text, "SECRET") {
+		t.Fatalf("SessionStart %q", text)
+	}
+}
+
 // HK1: a forged op (a peer outside the session) is answered {} and records nothing.
 func TestAForgedOpIsAnsweredEmpty(t *testing.T) {
 	w := newHookWorld(t)

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"slices"
 	"strings"
 	"sync"
@@ -177,8 +178,51 @@ func (l *link) sessionStart(ctx context.Context, v engine.HookView) hooktext.Ans
 	lines = append(lines, l.refusals(v, true)...)
 	lines = append(lines, l.uncounted(ctx, v)...)
 	lines = append(lines, l.handover(ctx, v)...)
+	lines = append(lines, l.workLines(v)...)
 	l.logErr("record the frame told", l.tellFrame(v))
 	return hooktext.Context(eventSessionStart, strings.Join(lines, "\n"))
+}
+
+// maxWorkShown is how many rows of a team's work ledger SessionStart shows; the rest are a
+// count and `teamchat work list`.
+const maxWorkShown = 15
+
+// workLines are each held team's open work ledger (issue 74), read from its seat's work.json at
+// every SessionStart, so after a compaction (source compact) the ledger, not the summary, is the
+// list of open items. No ledger adds nothing; one that does not read is a line saying so.
+func (l *link) workLines(v engine.HookView) []string {
+	var lines []string
+	for _, t := range v.Teams {
+		w, err := state.Read(l.cfg.StateRoot, l.cfg.Layout.Seat(t.Team).Work(), state.MaxWork, state.DecodeWork)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			l.logf("link: team %s: the work ledger: %v", t.Team, err)
+			code := ""
+			if inv, ok := errors.AsType[*state.InvalidError](err); ok {
+				code = inv.Code
+			}
+			lines = append(lines, hooktext.WorkUnread(t.Team, code))
+			continue
+		}
+		rows := make([]hooktext.WorkRow, 0, len(w.Rows))
+		for _, r := range w.Rows {
+			rows = append(rows, hooktext.WorkRow{
+				ID: r.ID, Status: r.Status, What: r.What, Owner: deref(r.Owner), WaitsOn: deref(r.WaitsOn), NextCheckMS: r.NextCheckMS,
+			})
+		}
+		lines = append(lines, hooktext.Work(t.Team, rows, l.cfg.Clock.WallMS(), maxWorkShown)...)
+	}
+	return lines
+}
+
+// deref is s's text, "" for none.
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // prompt is UserPromptSubmit's lines: the operator signal and the membership notice the socket
