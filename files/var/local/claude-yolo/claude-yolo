@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.688"  # Container 2.84.680: a session record its own restore would refuse is never written; see docs/ccy-changelog.md
+CCY_VERSION="3.124.693"  # Container 2.84.680: a launch on no team from ccy's tmux starts again; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
