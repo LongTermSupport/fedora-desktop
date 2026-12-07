@@ -3,6 +3,7 @@ package nord
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
@@ -25,6 +26,21 @@ func TestConnectReportsEveryMissingPiece(t *testing.T) {
 		"nord: ~/.config/nordvpn/.credentials: missing",
 	)
 	wantChanges(t, w)
+}
+
+// E9: a lookup that failed for another reason is not a missing program.
+func TestFailedLookupsAreNotSaidAsNotInstalled(t *testing.T) {
+	w := newWorld(t)
+	w.config("uk1.ovpn")
+	delete(w.installed, "openvpn")
+	delete(w.installed, "nmcli")
+	w.lookFails = map[string]bool{"openvpn": true, "nmcli": true}
+	wantCode(t, w.run("connect", "uk1"), term.ExitFailure)
+	w.wantErr("nord: could not look for nmcli: permission denied\n",
+		"nord: could not look for openvpn: permission denied\n")
+	if strings.Contains(w.stderr.String(), "is not installed") {
+		t.Errorf("a failed lookup was said as not installed:\n%s", w.stderr.String())
+	}
 }
 
 // E9: no nmcli; systemd that cannot be asked.

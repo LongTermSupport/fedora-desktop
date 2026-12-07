@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reexec"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/failpoint"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reexec"
 )
 
 // Without busfailpoints a point named in the environment is inert: the keeper in its own

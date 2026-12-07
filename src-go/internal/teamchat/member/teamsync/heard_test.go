@@ -18,26 +18,26 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
-// postReceipt posts local's teamchat.receipt r in the reports room, local joining it first.
+// postReceipt posts local's teamchat.receipt r in the meta room, local joining it first.
 func (w *world) postReceipt(local string, r proto.Receipt) string {
 	w.t.Helper()
 	c := w.client(local)
-	_, err := c.Join(w.t.Context(), w.ids.Reports)
+	_, err := c.Join(w.t.Context(), w.ids.Meta)
 	check(w.t, err)
 	content, err := proto.ReceiptContent(r)
 	check(w.t, err)
-	id, err := c.Send(w.t.Context(), w.ids.Reports, proto.MessageType, "", content.Compact())
+	id, err := c.Send(w.t.Context(), w.ids.Meta, proto.MessageType, "", content.Compact())
 	check(w.t, err)
 	return id
 }
 
-// Plan 00267 C5: the receipts to this member are read from the reports room, each with the
+// Plan 00267 C5: the receipts to this member are read from the meta room, each with the
 // addressee that posted it; one to another member, one from outside the roster and a report are
 // not this member's, and one older than the bound asked for is not read back.
 func TestReadReceiptsFindsTheReceiptsToThisMember(t *testing.T) {
 	w := newWorld(t)
 	tm, waits := w.owedTeam(newFakeReceipts())
-	waitReportsJoined(t, tm)
+	waitMetaJoined(t, tm)
 	of := w.agentText(me, "hello", user(peer))
 	w.clk.Advance(time.Second)
 	mine := proto.Receipt{Of: of, To: []string{user(me)}, State: proto.ReceiptHeld, Reason: proto.ReasonAbsent, At: w.clk.WallMS()}
@@ -73,12 +73,12 @@ func (w *world) emptyPageFirst(room string) {
 func TestReadReceiptsReadsPastAnEmptyPage(t *testing.T) {
 	w := newWorld(t)
 	tm, waits := w.owedTeam(newFakeReceipts())
-	waitReportsJoined(t, tm)
+	waitMetaJoined(t, tm)
 	of := w.agentText(me, "hello", user(peer))
 	w.clk.Advance(time.Second)
 	mine := proto.Receipt{Of: of, To: []string{user(me)}, State: proto.ReceiptHeld, Reason: proto.ReasonAbsent, At: w.clk.WallMS()}
 	w.postReceipt(peer, mine)
-	w.emptyPageFirst(w.ids.Reports)
+	w.emptyPageFirst(w.ids.Meta)
 	got, err := tm.ReadReceipts(t.Context(), 0)
 	check(t, err)
 	want := []state.Heard{{Of: of, From: user(peer), State: proto.ReceiptHeld, Reason: proto.ReasonAbsent, AtMS: mine.At}}
@@ -90,17 +90,17 @@ func TestReadReceiptsReadsPastAnEmptyPage(t *testing.T) {
 	}
 }
 
-// fillReports posts n receipts from local to another member into the reports room: traffic
+// fillMeta posts n receipts from local to another member into the meta room: traffic
 // that is no receipt to this member.
-func (w *world) fillReports(local, of string, n int) {
+func (w *world) fillMeta(local, of string, n int) {
 	w.t.Helper()
 	c := w.client(local)
-	_, err := c.Join(w.t.Context(), w.ids.Reports)
+	_, err := c.Join(w.t.Context(), w.ids.Meta)
 	check(w.t, err)
 	content, err := proto.ReceiptContent(proto.Receipt{Of: of, To: []string{user(peer)}, State: proto.ReceiptDelivered, At: w.clk.WallMS()})
 	check(w.t, err)
 	for range n {
-		_, err := c.Send(w.t.Context(), w.ids.Reports, proto.MessageType, "", content.Compact())
+		_, err := c.Send(w.t.Context(), w.ids.Meta, proto.MessageType, "", content.Compact())
 		check(w.t, err)
 	}
 }
@@ -143,21 +143,21 @@ func (w *world) reads(room string) int {
 func TestReadReceiptsReadsOnPastOneTicksPages(t *testing.T) {
 	w := newWorld(t)
 	tm, waits := w.owedTeam(newFakeReceipts())
-	waitReportsJoined(t, tm)
+	waitMetaJoined(t, tm)
 	since := w.clk.WallMS()
 	of := w.agentText(me, "hello", user(peer))
 	w.clk.Advance(time.Second)
 	held := proto.Receipt{Of: of, To: []string{user(me)}, State: proto.ReceiptHeld, Reason: proto.ReasonAbsent, At: w.clk.WallMS()}
 	w.postReceipt(peer, held)
-	w.fillReports(coord, of, 1100)
+	w.fillMeta(coord, of, 1100)
 	readUntil(t, tm, since, 2, state.Heard{Of: of, From: user(peer), State: held.State, Reason: held.Reason, AtMS: held.At})
 	w.clk.Advance(time.Second)
 	done := proto.Receipt{Of: of, To: []string{user(me)}, State: proto.ReceiptDelivered, At: w.clk.WallMS()}
 	w.postReceipt(peer, done)
-	w.fillReports(coord, of, 1100)
-	before := w.reads(w.ids.Reports)
+	w.fillMeta(coord, of, 1100)
+	before := w.reads(w.ids.Meta)
 	readUntil(t, tm, since, 2, state.Heard{Of: of, From: user(peer), State: done.State, AtMS: done.At})
-	if n := w.reads(w.ids.Reports) - before; n > 2*maxHeardPages {
+	if n := w.reads(w.ids.Meta) - before; n > 2*maxHeardPages {
 		t.Errorf("the later receipt took %d page reads, want at most %d: the position was not kept", n, 2*maxHeardPages)
 	}
 	if n := len(waits); n != 0 {
@@ -170,7 +170,7 @@ func TestReadReceiptsReadsOnPastOneTicksPages(t *testing.T) {
 func TestReceiptsNotTakenAreReadAgainAtTheNextTick(t *testing.T) {
 	w := newWorld(t)
 	tm, waits := w.owedTeam(newFakeReceipts())
-	waitReportsJoined(t, tm)
+	waitMetaJoined(t, tm)
 	since := w.clk.WallMS()
 	of := w.agentText(me, "hello", user(peer))
 	w.clk.Advance(time.Second)
@@ -193,10 +193,10 @@ func TestReceiptsNotTakenAreReadAgainAtTheNextTick(t *testing.T) {
 func TestReadReceiptsRefusesAtItsPageCap(t *testing.T) {
 	w := newWorld(t)
 	tm, waits := w.owedTeam(newFakeReceipts())
-	waitReportsJoined(t, tm)
+	waitMetaJoined(t, tm)
 	since := w.clk.WallMS()
 	of := w.agentText(me, "hello", user(peer))
-	w.fillReports(coord, of, maxHeardPages*heardPage+10)
+	w.fillMeta(coord, of, maxHeardPages*heardPage+10)
 	got, err := tm.ReadReceipts(t.Context(), since)
 	refusal, ok := errors.AsType[*exits.Error](err)
 	if !ok || refusal.Code != exits.CodeUsage {
@@ -246,7 +246,7 @@ func TestTheReceiptsOfAnOpenSendAreReadOnTheClock(t *testing.T) {
 	r := w.startTeam(tm)
 	w.batch()
 	r.poll(w.t)
-	waitReportsJoined(t, tm)
+	waitMetaJoined(t, tm)
 	of := w.agentText(me, "hello", user(peer))
 	w.postReceipt(peer, proto.Receipt{Of: of, To: []string{user(me)}, State: proto.ReceiptDelivered, At: w.clk.WallMS()})
 	rc.change()

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -595,7 +596,7 @@ func TestWithoutFzfTheListCannotBeShown(t *testing.T) {
 	r := newRig(t, alphaCovers+betaWiden)
 	r.Host.LookPath = func(name string) (string, error) {
 		if name == "fzf" {
-			return "", errors.New("not found")
+			return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
 		}
 		return "/usr/bin/" + name, nil
 	}

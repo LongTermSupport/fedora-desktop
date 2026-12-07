@@ -92,7 +92,8 @@ the coordinator's worker restarts.
   settle (3 s, capped at 10 s; `member/engine/coalesce.go`, 8e0e0fea0). #424's longer hold while
   the human types is not built, and first needs a live check of Lightning's typing notices. R20
   (and R35 with it) is built on v2-smoke: a new team's Lightning starts with the spaces rail
-  hidden. The laptop proves it.
+  hidden and closing its window keeps it running in the system tray (`[shell] closeToTray=true`,
+  the owner's request of 4 Dec). The laptop proves it.
 
 ### Phase 4: owner requirements met on the way
 

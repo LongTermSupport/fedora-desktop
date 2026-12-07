@@ -247,7 +247,8 @@ func TestTakingATeamDownDropsItsLXCAndElementEntriesToo(t *testing.T) {
 
 // A team's client and Lightning keys stay on its Element entry when the block is edited.
 func TestEditingATeamKeepsItsElementClientKeys(t *testing.T) {
-	entry := "teamchat_element_teams:\n  - team: alpha\n    client: lightning\n    lightning_diagnostics: true\n"
+	entry := "teamchat_element_teams:\n  - team: alpha\n    client: lightning\n    lightning_diagnostics: true\n" +
+		"    lightning_tripwire:\n      trip: 2G\n      max: 4G\n"
 	path := writeFixture(t, strings.Replace(fixture, "# after the blocks\n", entry+"# after the blocks\n", 1), 0o600)
 	if _, err := writer(path).Edit(func(d *Doc) error {
 		mustAlpha(t, d).SetString("description", "Edited description.")
@@ -259,6 +260,9 @@ func TestEditingATeamKeepsItsElementClientKeys(t *testing.T) {
 	d, err := hostvars.Read([]byte(got))
 	if err != nil || len(d.Element) != 1 || d.Element[0].Client != "lightning" || !d.Element[0].LightningDiagnostics {
 		t.Fatalf("read back %+v, %v:\n%s", d.Element, err, got)
+	}
+	if tw := d.Element[0].LightningTripwire; tw == nil || tw.Trip != "2G" || tw.Max != "4G" {
+		t.Fatalf("the tripwire was not kept: %+v:\n%s", tw, got)
 	}
 }
 

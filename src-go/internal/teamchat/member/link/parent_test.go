@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reexec"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reexec"
 )
 
 func TestTheWatchFiresWhenTheProcessEnds(t *testing.T) {

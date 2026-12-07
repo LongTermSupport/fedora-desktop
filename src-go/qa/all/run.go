@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,11 +152,15 @@ func newSession(env Env, opts options) (*session, error) {
 		return nil, errors.New("no verdict target or clock is wired into this command")
 	}
 	root, scripts := resolvePaths(opts, env.Cwd)
-	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+	info, err := os.Stat(root)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("root %s cannot be looked at: %w", root, err)
+	}
+	if err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("root %s is not a directory", root)
 	}
 	// Absolute, because the gates run in the root and are handed paths built from it.
-	root, err := filepath.Abs(root)
+	root, err = filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("cannot resolve root %s: %w", root, err)
 	}

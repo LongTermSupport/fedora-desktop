@@ -451,6 +451,9 @@ func cloneExists(dir string) (bool, error) {
 		return false, fmt.Errorf("cannot inspect the clone %s: %w", dir, err)
 	}
 	if _, gitErr := os.Stat(filepath.Join(dir, ".git")); gitErr != nil {
+		if !errors.Is(gitErr, os.ErrNotExist) {
+			return false, fmt.Errorf("cannot inspect the clone %s: %w", dir, gitErr)
+		}
 		return false, fmt.Errorf("%s exists but is not a git clone (an interrupted clone?); delete it and sync again", dir)
 	}
 	return true, nil

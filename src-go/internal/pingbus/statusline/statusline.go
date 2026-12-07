@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -24,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/pingbus/pyjson"
 )
 
@@ -208,9 +210,9 @@ func innerText(ctx context.Context, in Input, payload pyjson.Object, stderr io.W
 		}
 		in.Env = env
 	}
-	dir := in.Cwd
-	if hasProject && isDir(project) {
-		dir = project
+	dir, err := innerDir(project, hasProject, in.Cwd, stderr)
+	if err != nil {
+		return "", err
 	}
 	text, status, err := runInner(ctx, line, in, dir, stderr)
 	if err != nil {
@@ -231,6 +233,25 @@ func innerText(ctx context.Context, in Input, payload pyjson.Object, stderr io.W
 		return red + note + reset, nil
 	}
 	return text + " " + red + note + reset, nil
+}
+
+// innerDir is where the inner command runs: the project when it is a directory, else the working
+// directory. A project that cannot be looked at is the working directory too, as the Python's
+// isdir answers, and stderr says why.
+func innerDir(project string, hasProject bool, cwd string, stderr io.Writer) (string, error) {
+	if !hasProject {
+		return cwd, nil
+	}
+	inProject, err := isDir(project)
+	if err != nil {
+		if _, werr := io.WriteString(stderr, "status line: "+err.Error()+", so the inner command runs in the working directory\n"); werr != nil {
+			return "", fmt.Errorf("write the status line's diagnostic: %w", werr)
+		}
+	}
+	if inProject {
+		return project, nil
+	}
+	return cwd, nil
 }
 
 // notStarted is the status of an inner command that could not be started at all.
@@ -312,9 +333,17 @@ func decodeLossy(b []byte) string {
 	return out.String()
 }
 
-func isDir(path string) bool {
+// isDir is whether path is a directory: nothing there (or a file above it) is no, and a path
+// that cannot be looked at is the error.
+func isDir(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("%s cannot be looked at: %w", path, err)
+	}
+	return info.IsDir(), nil
 }
 
 // segmentText is the bus segment, from the cache when it holds a good entry (S32 to S36). Its

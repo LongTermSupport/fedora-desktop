@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -74,7 +75,7 @@ func TestInterruptedIsOnlyACancelledContext(t *testing.T) {
 
 func TestNeedGumAndNeedFzfNameThePlayThatInstallsThem(t *testing.T) {
 	r := newKit(t)
-	r.kit.LookPath = func(string) (string, error) { return "", errors.New("not found") }
+	r.kit.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	if code, ok := ExitCodeOf(r.kit.NeedGum()); !ok || code != term.ExitFailure {
 		t.Fatalf("gum: %v %v", code, ok)
 	}
@@ -129,7 +130,7 @@ func TestConfirmIsAYesInThePickerAndNoEscAndQAreNo(t *testing.T) {
 
 func TestConfirmWithoutFzfIsRefused(t *testing.T) {
 	r := newKit(t)
-	r.kit.LookPath = func(string) (string, error) { return "", errors.New("not found") }
+	r.kit.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	if _, err := r.kit.Confirm(t.Context(), ui.Here("t"), "q", "a", false); err == nil {
 		t.Fatal("no fzf, no question")
 	}

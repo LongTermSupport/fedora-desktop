@@ -152,6 +152,14 @@ func TestFindRefusals(t *testing.T) {
 			}
 			w.answer(shellAnswer(dir, ""))
 		}, "executable file"},
+		"a claude that cannot be looked at": {func(t *testing.T, w *findWorld) {
+			t.Helper()
+			w.answer(shellAnswer(filepath.Join(loopDir(t, w.home), "claude"), ""))
+		}, "could not be looked at"},
+		"a login shell that cannot be looked at": {func(t *testing.T, w *findWorld) {
+			t.Helper()
+			w.writePasswd(t, filepath.Join(loopDir(t, w.home), "bash"))
+		}, "could not be looked at"},
 		"no markers": {func(t *testing.T, w *findWorld) {
 			t.Helper()
 			w.answer("bash: no job control\n")

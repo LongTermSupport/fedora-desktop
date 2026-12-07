@@ -3,6 +3,7 @@ package watch
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -525,6 +526,42 @@ func TestW10ARestartDoesNotRecordAgain(t *testing.T) {
 	w.tick(base.Add(95 * time.Second))
 	if got := strings.Count(w.recordText(), "pid=4242 start=987654 "); got != 1 {
 		t.Fatalf("recorded %d times", got)
+	}
+}
+
+// TestW22OnlyTheTeamsItOwnsAreWatched holds that, with Owns set, an instance of a team it does not
+// own is never looked at past its argv (no record, nothing run), one it owns is, and an Owns
+// that cannot answer is the look's error.
+func TestW22OnlyTheTeamsItOwnsAreWatched(t *testing.T) {
+	recorded := func(w *world) bool {
+		_, err := os.Lstat(w.record())
+		return err == nil
+	}
+	var asked []string
+	w := newWorld(t)
+	w.w.Owns = func(team string) (bool, error) {
+		asked = append(asked, team)
+		return false, nil
+	}
+	w.stuck()
+	if recorded(w) || len(w.run.Calls()) != 0 {
+		t.Fatalf("a team it does not own was watched: %v", w.run.Calls())
+	}
+	if !slices.Contains(asked, "team-a") {
+		t.Fatalf("Owns was asked about %v, not team-a", asked)
+	}
+	w = newWorld(t)
+	w.w.Owns = func(string) (bool, error) { return true, nil }
+	w.stuck()
+	if !recorded(w) {
+		t.Fatal("a team it owns was not watched")
+	}
+	w = newWorld(t)
+	w.w.Owns = func(string) (bool, error) { return false, fs.ErrPermission }
+	w.lightning(w.argv(), uid)
+	w.writeLog(base)
+	if err := w.w.Tick(context.Background(), base); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("an Owns that cannot answer: %v", err)
 	}
 }
 

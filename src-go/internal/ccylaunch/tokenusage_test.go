@@ -3,7 +3,9 @@ package ccylaunch
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -455,12 +457,26 @@ func TestTokenUsageErrors(t *testing.T) {
 	look := r.front.LookPath
 	r.front.LookPath = func(name string) (string, error) {
 		if name == "curl" {
-			return "", os.ErrNotExist
+			return "", exec.ErrNotFound
 		}
 		return look(name)
 	}
 	r.answered(t, term.ExitFailure)
 	if want := "ccy --token-usage: needs curl (run play-claude-yolo.yml)\n"; r.stderr.String() != want || r.stdout.Len() != 0 {
+		t.Fatalf("stdout %q stderr %q", r.stdout, r.stderr)
+	}
+
+	// A lookup that fails for another reason is a failure to look, not a missing curl.
+	r = usageRun(t, []string{"work.2030-06-01.token"}, "200", usageHeaders)
+	look = r.front.LookPath
+	r.front.LookPath = func(name string) (string, error) {
+		if name == "curl" {
+			return "", &fs.PathError{Op: "stat", Path: "/opt/bin/curl", Err: fs.ErrPermission}
+		}
+		return look(name)
+	}
+	r.answered(t, term.ExitFailure)
+	if want := "ccy --token-usage: could not look for curl: stat /opt/bin/curl: permission denied\n"; r.stderr.String() != want || r.stdout.Len() != 0 {
 		t.Fatalf("stdout %q stderr %q", r.stdout, r.stderr)
 	}
 
@@ -768,5 +784,23 @@ func TestUsagePctLabel(t *testing.T) {
 func TestUsageJSONString(t *testing.T) {
 	if got, want := usageJSONString("a\\b\"c\nd\re\tf\x01g\x7f"), `"a\\b\"c\nd\re\tf\u0001g\u007f"`; got != want {
 		t.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+// A cache entry that could not be looked at (a loop above it) is said so; it is not taken for a
+// file of the wrong kind, and an absent entry is no entry and no refusal.
+func TestUsageEntryNamesAFailureToLookAtIt(t *testing.T) {
+	root := t.TempDir()
+	loop := filepath.Join(root, "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	r := &usageReport{cacheDir: loop}
+	if _, _, why := r.entry("odd.2030-06-01.token"); !strings.Contains(why, "cannot be looked at") || strings.Contains(why, "not a regular file") {
+		t.Fatalf("a failure to look is said as one: %q", why)
+	}
+	r = &usageReport{cacheDir: filepath.Join(root, "absent")}
+	if lines, info, why := r.entry("odd"); lines != nil || info != nil || why != "" {
+		t.Fatalf("an absent entry is nothing and no refusal: %v %v %q", lines, info, why)
 	}
 }

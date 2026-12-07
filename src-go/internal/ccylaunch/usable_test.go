@@ -2,8 +2,9 @@ package ccylaunch
 
 import (
 	"context"
-	"errors"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -117,9 +118,20 @@ func TestUsableLocalFaultFails(t *testing.T) {
 	r.usable(t, term.ExitFailure, "", "ccy-token-usable: CCY_USAGE_TTL is not a whole number of seconds\n", 0)
 
 	r = usableRun(t, "200", limitHeaders("0", "0"), 0)
-	r.front.LookPath = func(string) (string, error) { return "", errors.New("not found") }
+	r.front.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	r.front.Args = []string{"--", r.work()}
 	r.usable(t, term.ExitFailure, "", "ccy-token-usable: needs curl (run play-claude-yolo.yml)\n", 0)
+}
+
+// A PATH lookup that fails for a reason other than "not found" is said as a failure to look,
+// never as a missing curl.
+func TestUsableFailedCurlLookupIsNotMissingCurl(t *testing.T) {
+	r := usableRun(t, "200", limitHeaders("0", "0"), 0)
+	r.front.LookPath = func(string) (string, error) {
+		return "", &fs.PathError{Op: "stat", Path: "/opt/bin/curl", Err: fs.ErrPermission}
+	}
+	r.front.Args = []string{"--", r.work()}
+	r.usable(t, term.ExitFailure, "", "ccy-token-usable: could not look for curl: stat /opt/bin/curl: permission denied\n", 0)
 }
 
 // U3: an odd file elsewhere in the pool (one the reader refuses) does not block this token.

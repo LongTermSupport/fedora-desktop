@@ -55,6 +55,18 @@ func TestGioMimeRunsInTheCLocale(t *testing.T) {
 }
 
 // E8, B7: a graphical session needs gio.
+func TestFailedGioLookupIsNotSaidAsNotInstalled(t *testing.T) {
+	w := newWorld(t)
+	p := w.file("a.png", "x")
+	w.types("image/png")
+	w.env["DISPLAY"] = ":0"
+	w.lookFails = map[string]bool{"gio": true}
+	if code := w.run(p); code != term.ExitFailure {
+		t.Fatalf("exit %d", code)
+	}
+	w.wantStderr("open: could not look for gio: permission denied\n")
+}
+
 func TestGraphicalSessionWithoutGioFails(t *testing.T) {
 	w := newWorld(t)
 	p := w.file("a.png", "x")

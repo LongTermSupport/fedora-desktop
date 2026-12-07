@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -339,6 +340,9 @@ func (a *Adder) prepare(ctx context.Context, team string) error {
 		return &stop{a.usage("'lxc-add' asks its questions on a terminal.")}
 	}
 	if _, err := a.LookPath("gum"); err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			return a.failed(fmt.Sprintf("could not look for gum: %v", err))
+		}
 		return a.failed("gum is not installed, and ccy-teams needs it here. " + playGum + " installs it; run that play and try again.")
 	}
 	teams, err := a.Declare.Declared(ctx)
@@ -859,7 +863,7 @@ func (a *Adder) declareAndApply(ctx context.Context, ans answers) error {
 	}
 	if err = a.ApplyTeams(ctx, ans.team); err != nil {
 		if ans.takeover.holder != "" {
-			a.term.Printf("%s is a worker now, so %s has no coordinator until ccy-teams apply %s succeeds.\n",
+			a.term.Printf("%s is a worker now, so %s stays without a coordinator until ccy-teams apply %s succeeds.\n",
 				ans.takeover.holder, ans.team, ans.team)
 		}
 		return a.failed(ans.label() + " is declared in " + term.AbbrevHome(a.HostVars, a.Home) + " but not joined. " +

@@ -93,6 +93,17 @@ func TestNodeMissingIsExitTwoNamingThePlay(t *testing.T) {
 	cannotRun(t, w, w.main(), "node not installed", "play-nvm-install.yml")
 }
 
+// J3: a node that is on PATH but cannot start is not "not installed", and the cause is kept.
+func TestNodeThatCannotStartIsNotSaidToBeNotInstalled(t *testing.T) {
+	w := newWorld(t, nil)
+	w.run.nodeBroken = true
+	got := w.main()
+	cannotRun(t, w, got, "could not run node", "permission denied")
+	if strings.Contains(got.stderr, "not installed") {
+		t.Fatalf("a node that cannot start was said to be not installed: %q", got.stderr)
+	}
+}
+
 // J4
 func TestEslintNotInstalledIsExitTwoBeforeAnythingIsChecked(t *testing.T) {
 	w := newWorld(t, map[string]string{"extensions/node_modules/.bin/eslint": ""})
@@ -101,6 +112,23 @@ func TestEslintNotInstalledIsExitTwoBeforeAnythingIsChecked(t *testing.T) {
 		if c[1] == "--check" {
 			t.Fatalf("a file was checked although ESLint is missing: %v", w.run.calls)
 		}
+	}
+}
+
+// J4: an ESLint that cannot be looked at (a symlink loop) is reported with its cause, not as
+// one that is not set up.
+func TestEslintThatCannotBeLookedAtIsExitTwoWithItsCause(t *testing.T) {
+	w := newWorld(t, map[string]string{"extensions/node_modules/.bin/eslint": ""})
+	if err := os.MkdirAll(filepath.Dir(w.eslintPath()), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(w.eslintPath(), w.eslintPath()); err != nil {
+		t.Fatal(err)
+	}
+	got := w.main()
+	cannotRun(t, w, got, "ERROR:", "cannot be looked at", "too many levels of symbolic links")
+	if strings.Contains(got.stderr, "is not set up") {
+		t.Fatalf("taken for a missing ESLint:\n%s", got.stderr)
 	}
 }
 

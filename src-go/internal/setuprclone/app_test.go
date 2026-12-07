@@ -72,6 +72,7 @@ type world struct {
 	answers     string
 	env         map[string]string
 	missing     map[string]bool
+	lookFails   map[string]bool // programs whose PATH lookup fails for another reason
 	release     string
 	inContainer bool
 	terminal    bool
@@ -142,6 +143,9 @@ func (w *world) run(args ...string) term.ExitCode {
 		Foreground: w.fg,
 		Getenv:     func(k string) string { return w.env[k] },
 		LookPath: func(name string) (string, error) {
+			if w.lookFails[name] {
+				return "", errors.New("permission denied")
+			}
 			if w.missing[name] {
 				return "", exec.ErrNotFound
 			}
@@ -268,6 +272,20 @@ func TestPreflightFiles(t *testing.T) {
 		w.wantErr(rel)
 	}
 
+	// A file that cannot be looked at (a link loop above it) is not a missing one.
+	w = newWorld(t)
+	if err := os.RemoveAll(filepath.Join(w.root, "environment")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("environment", filepath.Join(w.root, "environment")); err != nil {
+		t.Fatal(err)
+	}
+	w.wantCode(w.run(), term.ExitFailure)
+	w.wantErr("cannot look at environment/localhost/host_vars/localhost.yml", "symbolic links")
+	if strings.Contains(w.stderr.String(), "is missing") {
+		t.Errorf("a file behind a link loop was said missing:\n%s", w.stderr.String())
+	}
+
 	w = newWorld(t)
 	writeFile(t, w.vars, "rclone_mounts: {a: 1}\n")
 	w.answers = "n\n"
@@ -306,6 +324,41 @@ func TestVaultProbe(t *testing.T) {
 	w = newWorld(t)
 	w.fake.On([]string{"ansible-vault", "encrypt_string", "--encrypt-vault-id", "localhost", "--stdin-name", "setup_rclone_probe"}, execx.Result{Stdout: []byte("setup_rclone_probe: plain\n")})
 	w.wantCode(w.run(), term.ExitFailure)
+}
+
+// E5, E6: a lookup that failed for another reason is not a missing program.
+func TestFailedLookupsAreNotSaidAsNotInstalled(t *testing.T) {
+	w := newWorld(t)
+	w.lookFails = map[string]bool{"ansible-vault": true}
+	w.wantCode(w.run(), term.ExitFailure)
+	w.wantErr("could not look for ansible-vault: permission denied")
+	if strings.Contains(w.stderr.String(), "is not installed") {
+		t.Errorf("a failed lookup was said as not installed:\n%s", w.stderr.String())
+	}
+
+	w = newWorld(t)
+	w.missing["rclone"] = true
+	w.fg.onCall = func(c execx.Cmd) {
+		if c.Name == "ansible-playbook" {
+			w.fg.mu.Lock()
+			w.lookFails = map[string]bool{"rclone": true}
+			w.fg.mu.Unlock()
+		}
+	}
+	w.wantCode(w.run(), term.ExitFailure)
+	w.wantErr("could not look for rclone after the rclone play: permission denied")
+}
+
+// E6: a first lookup of rclone that fails for another reason is not "rclone is absent", so the
+// install play does not run.
+func TestFailedFirstRcloneLookupDoesNotRunThePlay(t *testing.T) {
+	w := newWorld(t)
+	w.lookFails = map[string]bool{"rclone": true}
+	w.wantCode(w.run(), term.ExitFailure)
+	w.wantErr("could not look for rclone: permission denied")
+	if got := w.fg.names(); len(got) != 0 {
+		t.Errorf("the play ran after a failed lookup: %v", got)
+	}
 }
 
 // E6.

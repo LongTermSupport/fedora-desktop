@@ -8,7 +8,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/pycompat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/seat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/tripwire"
 )
 
 // The clients a team may open in (element.py CLIENTS); an entry without one is an Element team.
@@ -23,7 +23,7 @@ const (
 type entry struct {
 	team, baseURL, client, lookFrom string
 	diagnostics                     bool
-	tripwire                        *watch.Tripwire
+	tripwire                        *tripwire.Tripwire
 }
 
 // The list's grammar, element.py's and the pingbus rules it calls: protocol.TEAM_NAME_PATTERN,
@@ -149,21 +149,21 @@ func parseTeam(team string, d *pycompat.Dict) (entry, error) {
 	if why != "" {
 		return entry{}, refuseKey(keyLookFrom, why)
 	}
-	tripwire, why := checkTripwire(d, diagnostics)
+	tw, why := checkTripwire(d, diagnostics)
 	if why != "" {
 		return entry{}, refuseKey(keyTripwire, why)
 	}
-	return entry{team: team, baseURL: baseURL, client: client, diagnostics: diagnostics, lookFrom: lookFrom, tripwire: tripwire}, nil
+	return entry{team: team, baseURL: baseURL, client: client, diagnostics: diagnostics, lookFrom: lookFrom, tripwire: tw}, nil
 }
 
 // tripwireKeys are a lightning_tripwire's keys.
 var tripwireKeys = []string{"max", "trip"}
 
 // checkTripwire is element.py _check_tripwire: lightning_tripwire, when named, is an object of
-// exactly trip and max, each a whole number of M or G, max at least watch.MinMargin above trip,
-// on a team whose lightning_diagnostics is true (the watch that trips it runs only then, and its
-// capture reads that log). It is the tripwire and the refusal, "" when there is none.
-func checkTripwire(d *pycompat.Dict, diagnostics bool) (*watch.Tripwire, string) {
+// exactly trip and max, each a whole number of M or G, max at least tripwire.MinMargin above
+// trip, on a team whose lightning_diagnostics is true (the watch that trips it runs only then,
+// and its capture reads that log). It is the tripwire and the refusal, "" when there is none.
+func checkTripwire(d *pycompat.Dict, diagnostics bool) (*tripwire.Tripwire, string) {
 	found, ok := d.Get(keyTripwire)
 	if !ok {
 		return nil, ""
@@ -183,7 +183,7 @@ func checkTripwire(d *pycompat.Dict, diagnostics bool) (*watch.Tripwire, string)
 	case !maxText:
 		return nil, "max must be a whole number of M or G, such as 4G"
 	}
-	tw, err := watch.NewTripwire(trip, maxSize)
+	tw, err := tripwire.New(trip, maxSize)
 	if err != nil {
 		return nil, err.Error()
 	}

@@ -21,7 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/failpoint"
 	runagent "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/agent" // the tests declare agent
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/engine"
