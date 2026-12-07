@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
 )
 
@@ -137,6 +138,9 @@ func New() *Term {
 	return &Term{Err: os.Stderr, IsTerminal: FileIsTerminal, Getenv: os.Getenv}
 }
 
+// devNullPath is the path FileIsTerminal compares a character device with.
+var devNullPath = os.DevNull
+
 // FileIsTerminal reports whether v is an *os.File attached to a terminal: a character device
 // that is not /dev/null.
 func FileIsTerminal(v any) bool {
@@ -148,8 +152,20 @@ func FileIsTerminal(v any) bool {
 	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
 		return false
 	}
-	null, err := os.Stat(os.DevNull)
-	return err != nil || !os.SameFile(info, null)
+	null, err := os.Stat(devNullPath)
+	if err != nil {
+		if fsx.Absent(err) {
+			return true
+		}
+		return answersTermios(f)
+	}
+	return !os.SameFile(info, null)
+}
+
+// answersTermios is whether f answers the terminal attributes request, which only a terminal does.
+func answersTermios(f *os.File) bool {
+	_, err := unix.IoctlGetTermios(int(f.Fd()), unix.TCGETS)
+	return err == nil
 }
 
 // FileColumns is how many columns wide the terminal v is attached to is: 0 when v is not an

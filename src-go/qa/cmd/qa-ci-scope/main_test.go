@@ -61,6 +61,31 @@ func TestRealGitPicksTheLineTheBranchIsBuiltOn(t *testing.T) {
 	if code != int(ciscope.ExitOK) || out.String() != "mode=diff\nline=F43\nbase="+f43+"\n" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
+	git(t, repo, "switch", "-q", "F44")
+	before := git(t, repo, "rev-parse", "HEAD")
+	if err := os.WriteFile(filepath.Join(repo, "scripts", "qa-ci-full-paths.txt"), []byte(".github/**\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", "scripts/qa-ci-full-paths.txt")
+	git(t, repo, "commit", "-q", "-m", "a feature")
+	out.Reset()
+	code = runIn([]string{"--event", "push", "--ref", "refs/heads/F44", "--default", "F44", "--before", before}, &out, &errOut, repo)
+	if code != int(ciscope.ExitOK) || out.String() != "mode=diff\nline=F44\nbase="+before+"\n" {
+		t.Fatalf("protected push: exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+	if err := os.MkdirAll(filepath.Join(repo, ".github"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".github", "qa.yml"), []byte("on: push\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git(t, repo, "add", ".github")
+	git(t, repo, "commit", "-q", "-m", "a workflow")
+	out.Reset()
+	code = runIn([]string{"--event", "push", "--ref", "refs/heads/F44", "--default", "F44", "--before", before}, &out, &errOut, repo)
+	if code != int(ciscope.ExitOK) || out.String() != "mode=full\nline=F44\nbase=\n" {
+		t.Fatalf("workflow push: exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
 	git(t, repo, "switch", "-q", "--orphan", "lost")
 	git(t, repo, "commit", "-q", "--allow-empty", "-m", "unrelated")
 	out.Reset()

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,10 +32,12 @@ type kit struct {
 	exifCfg string
 	env     map[string]string
 	missing []string
-	run     *execx.Fake
-	out     bytes.Buffer
-	errb    bytes.Buffer
-	stdout  io.Writer
+	// lookFails names the programs whose PATH lookup fails for another reason.
+	lookFails []string
+	run       *execx.Fake
+	out       bytes.Buffer
+	errb      bytes.Buffer
+	stdout    io.Writer
 }
 
 func newKit(t *testing.T) *kit {
@@ -94,8 +97,11 @@ func (k *kit) app() App {
 		Stderr: &k.errb,
 		Getenv: func(key string) string { return k.env[key] },
 		LookPath: func(name string) (string, error) {
+			if slices.Contains(k.lookFails, name) {
+				return "", errors.New("permission denied")
+			}
 			if slices.Contains(k.missing, name) {
-				return "", errors.New("not found")
+				return "", exec.ErrNotFound
 			}
 			return "/usr/bin/" + name, nil
 		},
@@ -210,6 +216,15 @@ func TestM5NoImageIsTheUsageOnStderrAndTwoAreRefused(t *testing.T) {
 	}
 	k = newKit(t)
 	k.wantErr(k.exec("a.jpg", "b.jpg"), 2, "this version processes ONE image at a time; got 2 (use 'find … -exec watermark {} \\;' for batch)")
+}
+
+func TestM6AFailedLookupIsNotAMissingTool(t *testing.T) {
+	k := newKit(t)
+	k.lookFails = []string{"magick"}
+	k.wantErr(k.exec("a.jpg"), 4, "could not look for magick: permission denied")
+	k = newKit(t)
+	k.lookFails = []string{"exiftool"}
+	k.wantErr(k.exec("a.jpg"), 5, "could not look for exiftool: permission denied")
 }
 
 func TestM6MissingToolsAndConfigHaveTheirOwnCodes(t *testing.T) {

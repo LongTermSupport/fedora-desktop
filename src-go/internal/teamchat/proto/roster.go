@@ -63,9 +63,10 @@ type RosterMember struct {
 	Parked    bool
 }
 
-// SideRooms are the room IDs of the reports and questions rooms.
+// SideRooms are the room IDs of the reports, questions and meta rooms. Meta is optional: a
+// team record written before meta existed has none, and Encode writes it only when set.
 type SideRooms struct {
-	Reports, Questions string
+	Reports, Questions, Meta string
 }
 
 // Forge is the roster's `forge` section: the allow-list of A 9.2. C decodes a declaration's
@@ -143,7 +144,9 @@ func decodeRooms(f *fields, obj Value) SideRooms {
 		return SideRooms{}
 	}
 	rf := readFields(obj, "shape")
-	rooms := SideRooms{Reports: rf.str("reports", true, "shape"), Questions: rf.str("questions", true, "shape")}
+	rooms := SideRooms{
+		Reports: rf.str("reports", true, "shape"), Questions: rf.str("questions", true, "shape"), Meta: rf.str("meta", false, "shape"),
+	}
 	f.fail(rf.rule)
 	return rooms
 }
@@ -260,8 +263,34 @@ func (r Roster) Validate(server, team, mainRoom string) error {
 }
 
 func validSideRooms(rooms SideRooms, mainRoom string) bool {
-	return ValidRoomID(rooms.Reports) && ValidRoomID(rooms.Questions) && rooms.Reports != rooms.Questions &&
+	ok := ValidRoomID(rooms.Reports) && ValidRoomID(rooms.Questions) && rooms.Reports != rooms.Questions &&
 		rooms.Reports != mainRoom && rooms.Questions != mainRoom
+	if rooms.Meta == "" {
+		return ok
+	}
+	return ok && ValidRoomID(rooms.Meta) && !slices.Contains([]string{mainRoom, rooms.Reports, rooms.Questions}, rooms.Meta)
+}
+
+// ID is the side room of purpose's ID, "" for main or a purpose that is not a room's.
+func (rooms SideRooms) ID(purpose string) string {
+	switch purpose {
+	case PurposeReports:
+		return rooms.Reports
+	case PurposeQuestions:
+		return rooms.Questions
+	case PurposeMeta:
+		return rooms.Meta
+	}
+	return ""
+}
+
+// Encode is the roster's `rooms` section, `meta` only when set.
+func (rooms SideRooms) Encode() Value {
+	members := []Member{M("reports", Str(rooms.Reports)), M("questions", Str(rooms.Questions))}
+	if rooms.Meta != "" {
+		members = append(members, M("meta", Str(rooms.Meta)))
+	}
+	return Obj(members...)
 }
 
 // distinctList is a list of low to high distinct values, each valid.
@@ -319,7 +348,7 @@ func (r Roster) Encode() Value {
 		M("v", Int(WireMajor)), M("team", Str(r.Team)), M("name", Str(r.Name)), M("rev", Int(r.Rev)),
 		M("restore_epoch", Int(r.RestoreEpoch)), M("question_floor", Int(r.QuestionFloor)),
 		M("humans", strArray(r.Humans)), M("members", Obj(members...)),
-		M("rooms", Obj(M("reports", Str(r.Rooms.Reports)), M("questions", Str(r.Rooms.Questions)))),
+		M("rooms", r.Rooms.Encode()),
 		M("forge", r.Forge.Encode()), M("limits", r.Limits.Encode()),
 	)
 }

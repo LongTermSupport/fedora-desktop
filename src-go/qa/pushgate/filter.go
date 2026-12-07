@@ -48,7 +48,7 @@ func (f pathFilter) runsFor(file string) bool {
 }
 
 // parsePushFilter reads the push trigger's path filter of a workflow file. A workflow with no
-// push trigger, a filter in a form GitHub would refuse, or a pattern compileGlob cannot read
+// push trigger, a filter in a form GitHub would refuse, or a pattern CompileGlob cannot read
 // is an error.
 func parsePushFilter(workflow []byte) (pathFilter, error) {
 	var doc yaml.Node
@@ -144,7 +144,7 @@ func patternList(list *yaml.Node, name string, ignore bool) (pathFilter, error) 
 		if negated && ignore {
 			return pathFilter{}, fmt.Errorf("push %s: the ! pattern %q is outside what this gate reads", name, item.Value)
 		}
-		re, err := compileGlob(text)
+		re, err := CompileGlob(text)
 		if err != nil {
 			return pathFilter{}, fmt.Errorf("push %s: %w", name, err)
 		}
@@ -157,13 +157,14 @@ func patternList(list *yaml.Node, name string, ignore bool) (pathFilter, error) 
 	return f, nil
 }
 
-// compileGlob turns one GitHub filter pattern (without its leading !) into an anchored regexp:
+// CompileGlob turns one GitHub filter pattern (without its leading !) into an anchored regexp:
 // * any run of characters but /, ** any run at all (**/ also none, so docs/**/*.md matches
 // docs/README.md), ? and + zero-or-one and one-or-more of the character or class before them,
 // [...] one character of the listed alphanumerics and ranges a-z, A-Z, 0-9, and \ the next
 // character as itself. Anything else this gate cannot be sure GitHub reads the same way (a
 // leading / or ./, ***, a quantifier with nothing to repeat, a mid-pattern !, braces) is an error.
-func compileGlob(pattern string) (*regexp.Regexp, error) {
+// src-go/qa/ciscope reads its full-suite path list with it too, so both read a glob one way.
+func CompileGlob(pattern string) (*regexp.Regexp, error) {
 	refuse := func(why string) (*regexp.Regexp, error) {
 		return nil, fmt.Errorf("the pattern %q is outside what this gate reads: %s", pattern, why)
 	}
@@ -186,7 +187,7 @@ func compileGlob(pattern string) (*regexp.Regexp, error) {
 	return regexp.Compile(g.b.String())
 }
 
-// globCompiler is compileGlob's position in the pattern and the regexp written so far.
+// globCompiler is CompileGlob's position in the pattern and the regexp written so far.
 type globCompiler struct {
 	runes []rune
 	i     int

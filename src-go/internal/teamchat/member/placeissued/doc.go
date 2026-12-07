@@ -11,4 +11,8 @@
 // a seat with no record is created, a seat with one is replaced and its old record quarantined
 // with its credential unlinked. It never takes or releases a seat. A refusal is a FailureError
 // that Report writes as the member binary writes errors, its object always the last stderr line.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package placeissued

@@ -3,11 +3,13 @@ package ccylaunch
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -50,10 +52,20 @@ func configRun(t *testing.T, path string) *run {
 	return configRunAs(t, path, "attended")
 }
 
+// configRunAs is a read at pin level max, which refuses every content not approved (Plan 00266
+// as built); levelRun reads at another level.
 func configRunAs(t *testing.T, path, mode string) *run {
+	t.Helper()
+	return levelRun(t, path, mode, "CCY_PIN_LEVEL=max")
+}
+
+// levelRun is a --read-launch-config of the checkout the file at path is in, with env (the pin
+// level's setting, or nothing for the default).
+func levelRun(t *testing.T, path, mode string, env ...string) *run {
 	t.Helper()
 	r := newRun(install(t), launchConfigFlag, checkoutOf(path), mode)
 	r.env(stateEnv(path))
+	r.env(env...)
 	return r
 }
 
@@ -294,6 +306,127 @@ func TestAnAttendedLaunchTakesItsOwnChoicesUnasked(t *testing.T) {
 	r := attendedRun(t, path, "")
 	if code := r.start(t); code != term.ExitOK || !strings.Contains(r.stdout.String(), "LAST_TOKEN\tpersonal\n") || strings.Contains(r.stderr.String(), "[y/N]") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, r.stdout, r.stderr)
+	}
+}
+
+// tellPrefix is the front's tell to the checkout's coordinators (issue #524).
+var tellPrefix = []string{"ccy-teams", "internal", "checkout-pin", "tell"}
+
+// tells is the texts the run told, through ccy-teams, about checkout.
+func tells(t *testing.T, r *run, checkout string) []string {
+	t.Helper()
+	var out []string
+	for _, c := range r.runner.Calls() {
+		argv := append([]string{c.Name}, c.Args...)
+		if len(argv) != 6 || !slices.Equal(argv[:4], tellPrefix) {
+			t.Fatalf("an unexpected command: %q", argv)
+		}
+		if argv[4] != checkout {
+			t.Fatalf("told about %q, want %q", argv[4], checkout)
+		}
+		out = append(out, argv[5])
+	}
+	return out
+}
+
+// rewrite replaces the file at path with text.
+func rewrite(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Issue #524, relaxed (the default): a launch nobody attends takes the saved choices whatever
+// wrote them. The first content of a checkout with no record is the baseline, taken untold;
+// each later content not approved is taken with a warning on stderr and told to the team's
+// coordinator once, the settings still handed back.
+func TestAtTheDefaultLevelChangedChoicesStartAndAreTold(t *testing.T) {
+	path := configPath(t, new(savedConfig))
+	checkout := checkoutOf(path)
+	r := levelRun(t, path, "unattended")
+	if code := r.start(t); code != term.ExitOK || !strings.Contains(r.stdout.String(), "LAST_TOKEN\tpersonal\n") || r.stderr.Len() != 0 {
+		t.Fatalf("the baseline: exit %d, stdout %q, stderr %q", code, r.stdout, r.stderr)
+	}
+	if got := tells(t, r, checkout); len(got) != 0 {
+		t.Fatalf("the baseline was told: %q", got)
+	}
+	changed := strings.Replace(savedConfig, "/keys/id_a", "/home/u/.ssh/id_other", 1)
+	rewrite(t, path, changed)
+	for i := range 2 {
+		r = levelRun(t, path, "unattended")
+		r.runner.On(tellPrefix, execx.Result{})
+		if code := r.start(t); code != term.ExitOK || !strings.Contains(r.stdout.String(), "LAST_SSH_KEYS\t/home/u/.ssh/id_other /keys/id b\n") {
+			t.Fatalf("run %d: exit %d, stdout %q, stderr %q", i, code, r.stdout, r.stderr)
+		}
+		got := tells(t, r, checkout)
+		if i == 1 {
+			if len(got) != 0 || r.stderr.Len() != 0 {
+				t.Fatalf("the same content was told again: %q, stderr %q", got, r.stderr)
+			}
+			continue
+		}
+		if len(got) != 1 || !strings.Contains(got[0], "pin level relaxed") || !strings.Contains(got[0], "ccy-teams approve last-launch "+checkout) {
+			t.Fatalf("told %q", got)
+		}
+		if msg := r.stderr.String(); !strings.Contains(msg, "pin level relaxed") || !strings.Contains(msg, path) {
+			t.Fatalf("no warning on stderr: %q", msg)
+		}
+	}
+}
+
+// A tell that fails is one stderr line and never blocks the launch.
+func TestAFailedTellDoesNotBlockTheLaunch(t *testing.T) {
+	path := configPath(t, new(savedConfig))
+	pinned(t, path)
+	rewrite(t, path, strings.Replace(savedConfig, "personal", "work", 1))
+	r := levelRun(t, path, "unattended")
+	r.runner.On(tellPrefix, execx.Result{ExitCode: 1})
+	if code := r.start(t); code != term.ExitOK || !strings.Contains(r.stdout.String(), "LAST_TOKEN\twork\n") {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, r.stdout, r.stderr)
+	}
+	if msg := r.stderr.String(); !strings.Contains(msg, "could not tell the team's coordinator") {
+		t.Fatalf("stderr %q does not say the tell failed", msg)
+	}
+}
+
+// balanced refuses only content reaching past the approved: a new SSH key is refused and told
+// (an attended launch would still ask), and content within the approval starts, told.
+func TestAtBalancedOnlyAWiderReachIsRefused(t *testing.T) {
+	path := configPath(t, new(savedConfig))
+	checkout := checkoutOf(path)
+	pinned(t, path)
+	rewrite(t, path, strings.Replace(savedConfig, "/keys/id_a", "/home/u/.ssh/id_other", 1))
+	r := levelRun(t, path, "unattended", "CCY_PIN_LEVEL=balanced")
+	r.runner.On(tellPrefix, execx.Result{})
+	refused(t, r, path, "SSH key /home/u/.ssh/id_other", nil)
+	if got := tells(t, r, checkout); len(got) != 1 || !strings.Contains(got[0], "SSH key /home/u/.ssh/id_other") {
+		t.Fatalf("the refusal was told as %q", got)
+	}
+	rewrite(t, path, strings.Replace(savedConfig, "LAST_SSH_KEYS=\"/keys/id_a /keys/id b\"", "LAST_SSH_KEYS=\"/keys/id_a\"", 1))
+	r = levelRun(t, path, "unattended", "CCY_PIN_LEVEL=balanced")
+	r.runner.On(tellPrefix, execx.Result{})
+	if code := r.start(t); code != term.ExitOK || !strings.Contains(r.stdout.String(), "LAST_SSH_KEYS\t/keys/id_a\n") {
+		t.Fatalf("a narrower content: exit %d, stdout %q, stderr %q", code, r.stdout, r.stderr)
+	}
+	if got := tells(t, r, checkout); len(got) != 1 || !strings.Contains(got[0], "pin level balanced") {
+		t.Fatalf("told %q", got)
+	}
+}
+
+// max refuses and tells; a level that is not one of the three is refused before anything is read.
+func TestAtMaxARefusalIsToldAndAnUnknownLevelIsRefused(t *testing.T) {
+	path := configPath(t, new(savedConfig))
+	r := configRunAs(t, path, "unattended")
+	r.runner.On(tellPrefix, execx.Result{})
+	refused(t, r, path, "ccy-teams approve last-launch", new(savedConfig))
+	if got := tells(t, r, checkoutOf(path)); len(got) != 1 || !strings.Contains(got[0], "did not take") {
+		t.Fatalf("the refusal was told as %q", got)
+	}
+	r = levelRun(t, path, "unattended", "CCY_PIN_LEVEL=strict")
+	refused(t, r, path, "relaxed (the default), balanced or max", new(savedConfig))
+	if len(r.runner.Calls()) != 0 {
+		t.Fatalf("ran %v", r.runner.Calls())
 	}
 }
 

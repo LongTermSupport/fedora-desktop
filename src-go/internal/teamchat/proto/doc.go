@@ -31,4 +31,8 @@
 // escape-classes.json; and the pinned sync filters. The Go test tables are its authoring form
 // (`go test -update` rewrites it); every file is also walked and judged on its own. There is
 // no second implementation to agree with; every case is written from the design.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package proto

@@ -50,17 +50,22 @@ type fakeTokens struct {
 	missing map[string]bool
 	expired map[string]bool
 	usage   map[string]ccylaunch.Usability
-	asked   int
+	// failed makes a token's file one that cannot be looked at, with the error.
+	failed map[string]error
+	asked  int
 }
 
-func (f *fakeTokens) LaunchFile(token string) (string, bool) {
+func (f *fakeTokens) LaunchFile(token string) (string, bool, error) {
+	if err := f.failed[token]; err != nil {
+		return "", false, err
+	}
 	if f.missing[token] {
-		return "", false
+		return "", false, nil
 	}
 	if f.expired[token] {
-		return "/tokens/" + token + ".1969-01-01.token", true
+		return "/tokens/" + token + ".1969-01-01.token", true, nil
 	}
-	return "/tokens/" + token + ".2099-01-01.token", true
+	return "/tokens/" + token + ".2099-01-01.token", true, nil
 }
 
 func (f *fakeTokens) Usability(_ context.Context, file string) ccylaunch.Usability {

@@ -5,6 +5,10 @@
 // that is not regular, and a file over its cap, and a read of a file root decides from (ST3,
 // SPEC-n2f's trust rule) also one of another owner or writable by its group or others, and a read
 // of a private key's file (ST4, Plan 00246 X13) also one whose mode is not exactly 0600.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package state
 
 import (

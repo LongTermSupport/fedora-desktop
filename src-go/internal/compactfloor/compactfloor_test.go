@@ -42,13 +42,25 @@ func TestFromUnitReadsTheSetGoingUnitsEnvironment(t *testing.T) {
 	}
 }
 
+// A unit that sets no floor means the play was given no override: the floor is ccy's default.
+func TestFromUnitWithNoFloorIsTheDefault(t *testing.T) {
+	for _, env := range []string{"", "LANG=C OTHER=x"} {
+		floor, err := FromUnit(t.Context(), environment(env, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, ok := floor.Tokens(); !ok || n != DefaultTokens || floor.String() != "150000" {
+			t.Fatalf("env %q: got %d, %v, %q", env, n, ok, floor)
+		}
+	}
+}
+
 func TestFromUnitFailsWithWhereTheFloorComesFrom(t *testing.T) {
 	for _, tc := range []struct {
 		name, env string
 		err       error
 		want      string
 	}{
-		{"not set", "", nil, Unit + " sets no " + Env},
 		{"not tokens", Env + "=lots", nil, Env + " is 'lots' in " + Unit + ", not a whole number of tokens"},
 		{"systemd fails", "", errors.New("no bus"), "the environment of " + Unit + " could not be read"},
 	} {

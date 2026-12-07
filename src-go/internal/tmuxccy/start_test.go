@@ -103,6 +103,27 @@ func TestStartDetachedPreconditions(t *testing.T) {
 	}
 }
 
+func TestStartDetachedSaysALookupFailureIsNotAMissingTool(t *testing.T) {
+	broken := errors.New("lookup broke")
+	for _, tool := range []string{"tmux", "systemd-run"} {
+		f := &execx.Fake{}
+		tm := startRig(f)
+		tm.LookPath = func(name string) (string, error) {
+			if name == tool {
+				return "", broken
+			}
+			return "/usr/bin/" + name, nil
+		}
+		err := tm.StartDetached(context.Background(), startSpec())
+		if err == nil || !errors.Is(err, broken) || !strings.Contains(err.Error(), "could not look for "+tool) {
+			t.Errorf("%s: got %v", tool, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "is not installed") || strings.Contains(err.Error(), "is not available")) {
+			t.Errorf("%s: a failed lookup must not be said as a missing tool: %v", tool, err)
+		}
+	}
+}
+
 func TestStartDetachedFailures(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"systemd-escape"}, fail("bad name"))

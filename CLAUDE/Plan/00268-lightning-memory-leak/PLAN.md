@@ -1,6 +1,6 @@
 # Plan 00268: Lightning memory leak
 
-**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire; its live trip is owed on the laptop) are built; the laptop's Phase 1 evidence is in, less what its session refused. Phase 2's reproduction (2.2, 2.3) needs a host for the VM lab
+**Status**: In Progress: Tasks 1.3a and 2.1 are done and Tasks 1.3 and 1.8 (the memory tripwire, armed by default and queued for the laptop; its live trip is owed there) are built; the laptop's Phase 1 evidence is in, less what its session refused. Tasks 2.2 and 2.3 (a VM guest that needed the owner's sign-in) are dropped at the owner's word of 6 Dec; Task 2.4, a headless runaway test inside the Lightning repo, replaces them (RETHINK-261206.md) and is done: it catches the issue-111 runaway but not the 4 Dec one, and Task 2.5's six variants toward 4 Dec were all green, so Task 2.6 built a GUI-thread stall watchdog, now in the fork's `lts` and turned on by the launcher for diagnostics teams; the next laptop runaway it logs is the trigger
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High
@@ -151,9 +151,19 @@ another batch; this plan decides at the end whether it stays.
     RESEARCH.md 7.1, so none is captured), `end.txt` and `coredump.txt` (coredumpctl's entry
     and whether `<id>.Debug` is installed). The signals go through a pidfd checked against the
     start time; the grace is 15 s, the core-dump wait 600 s. Defaults recorded, not
-    hard-coded: **3G trip, 4G max** in `localhost.yml.dist` (normal 0.41-0.65 GB, busy-day peak
-    2.2 GB, 1 GB of margin under the 5G cap). Deployed by the queued
-    `play-agent-bus-element.yml --tags agent-bus-lightning` entry once the key is set.
+    hard-coded: **3G trip, 4G max**, the plays' defaults (normal 0.41-0.65 GB, busy-day peak
+    2.2 GB, 1 GB of margin under the 5G cap).
+  - **Armed by default** (issue 541; the owner ruled out a host_vars edit): the v1 and v2
+    plays give every Lightning team diagnostics and a 3G/4G tripwire unless its entry says
+    otherwise (`lightning_diagnostics: false` turns both off, `lightning_tripwire: false` the
+    tripwire alone, the team's own values win), so the watch unit is enabled wherever a
+    Lightning team is declared. Each path disarms and watches only the teams it owns (its own
+    launcher in place, or named by its list with no launcher of the other path), so v1 and v2
+    never disarm or watch each other's instances, and a dropped team whose launcher stays is
+    disarmed; a team on both lists is the v2 path's alone (watch W22, L17, L20). The v2 path
+    carries the tripwire (Plan 00282 Task 1.2). Queued: the `changed-plays` entry of
+    `meta-deploy.list`, which runs `play-agent-bus-element.yml` in full; then each instance is
+    reopened from its launcher (issue 542 covers restarting the running ones).
   - **Owed on the laptop** (not proven here): a live trip on a stand-in or a real instance,
     showing the folder and `coredumpctl` entry; that `set-property --runtime` overrides the
     Task 1.9 prefix drop-in on a running scope; that systemd-coredump keeps a Flatpak
@@ -161,7 +171,7 @@ another batch; this plan decides at the end whether it stays.
   - **Known limit:** removing the key (or turning diagnostics off) leaves a running instance's
     MemoryHigh and MemoryMax in place until that instance is closed; reopen it after the change.
     A process that survives SIGKILL makes the watch exit and, restarted, trip it again.
-  - **Owner questions:** the trip and max for each team (3G and 4G suggested); the teamchat
+  - **Owner questions:** the trip and max are the play's default, 3G and 4G, per team overridable; the teamchat
     notice is still not built, for Task 1.9's reason (the desktop user holds no bus identity),
     so the notice is the desktop notification only, and a teamchat one needs the owner's
     choice of identity.
@@ -222,10 +232,81 @@ another batch; this plan decides at the end whether it stays.
     the generated rooms back with the probe. The `tuwunel`-tagged test is built, linted and
     rule-checked but **not run** (no Tuwunel binary in the container). Report:
     `subagent-reports/261126-task-2-1-loadgen.md`.
-- [ ] ⬜ **Task 2.2**: Lightning from Flathub in the VM lab (or a headless nested compositor with a
+- [x] ⏭️ **Tasks 2.2 and 2.3 dropped** (owner, 6 Dec: "lab stuff can't be human gatges or need
+  human sign in. Find another strategy"). Their guest is down (repro-down, 5 Dec). Kept below
+  as the record of what was built. Upstream's fix for the runaway (lightning-matrix/lightning
+  issue 111, commit `4189a7b3`) was built and run on the laptop from 2 Dec, and the runaway
+  came back on it on 4 Dec (issue 541): see [RETHINK-261206.md](RETHINK-261206.md).
+- [x] ✅ **Task 2.4**: A headless "thread runaway" stress test in the Lightning fork, built by
+  its repository's seat: MockBackend with teamchat-shaped threads and the 25 Nov and 4 Dec event
+  shapes; an in-flight GUI-stall watchdog and an anon-memory bound; offscreen and under Xvfb in
+  the fork's Fedora 44 CI; proven red on a commit before `4189a7b3`, then run on `58b90b7e` and
+  on current `lts`. No human step. Design: RETHINK-261206.md section 3.
+  - **Result (7 Dec):** runs on the home self-hosted runners (private repos may not use hosted
+    ones). Red on `4189a7b3^` in both tiers, but only for a case that feeds upstream's ten-row
+    reproducer verbatim (a followed thread with tall image rows never comes to rest); the
+    teamchat-shaped stress case alone was green there. Green on `58b90b7e` and current `lts`.
+  - **So:** the test guards against the issue-111 runaway, and **does not reproduce the 4 Dec
+    runaway** ([issue 541](https://github.com/LongTermSupport/fedora-desktop/issues/541)), which ran on `58b90b7e`. The fork's run file lists the shapes fed and
+    the candidates not yet fed.
+- [x] ✅ **Task 2.5**: Variants toward the 4 Dec runaway, one case each, run on `58b90b7e` first
+  and kept when red: tall images in the last rows while following; images arriving live as the
+  newest rows with dimensions changing after load; edits that change a row's height; reactions
+  and receipts growing a row; a thread opened while replies stream in (the second 4 Dec crash
+  died about 8 s after a thread open); the panel resized or hidden mid-stream. Built by the
+  fork's seat. Acceptance: a case red on `58b90b7e`, or every candidate run and recorded green.
+  - **Result (7 Dec):** all six green on `58b90b7e` and on `4189a7b3^`, in both tiers; dropped.
+    On `58b90b7e` the log gives only totals; the record infers all cases ran from the source and
+    the wall time. The ten-row case stays red on `4189a7b3^` and is the only variant kept, beside
+    the first stress scenario. None reproduces the 4 Dec runaway
+    ([issue 541](https://github.com/LongTermSupport/fedora-desktop/issues/541)). The fork's seat reads the issue-111 trigger as tall images at the start of the
+    loaded set while the viewport follows the end, which `4189a7b3` fixed, so 4 Dec has another
+    trigger: Task 2.6 is how it is caught. Record: the fork's
+    `docs/thread-runaway-stress-20261207.md`.
+- [x] ✅ **Task 2.6**: A GUI-thread stall watchdog in the fork, off by default and on under the
+  diagnostics environment: a helper thread that notices the event loop stalled for N seconds and
+  logs the stall before memory runs away (the request
+  [issue 541](https://github.com/LongTermSupport/fedora-desktop/issues/541) makes upstream). It turns the next real runaway on the laptop into its trigger,
+  which no test guess can. Acceptance: a unit test drives a deliberate stall and sees the stall
+  logged and the resume line say whether JavaScript was running; the launcher's diagnostics
+  environment turns it on.
+  - **No JS stack:** Qt 6.11 unwinds an interrupted engine with no exception object, so the
+    public API gives no stack (the fork's probe printed an empty one), and reading it from the
+    watchdog thread would be a data race. The dump logs the stall and interrupts running
+    JavaScript; a second line says it resumed N ms after the interrupt (JavaScript was running)
+    or ended on its own or is still stalled (not JavaScript).
+  - **Result (7 Dec):** merged into the fork's `lts` at `95ca377b` (signed; three independent
+    reviews, the last approving). On CI before the merge, whose only later change is a comment,
+    the gui-stall-dump test's five cases passed, and the stress test in both tiers. The launcher sets `LIGHTNING_GUI_STALL_TRACE=1000` and
+    `LIGHTNING_GUI_STALL_DUMP=6` for diagnostics teams (`src-go/internal/lightning`). The 6 s
+    dump threshold is a judgement under the 7 s the window went unresponsive on 4 Dec. Not run
+    on the merged `lts`: the full build and test, flatpak, resync. The laptop runs it once a
+    build with the watchdog is installed there. Record: the fork's `docs/gui-stall-dump.md`.
+- [ ] ⏭️ **Task 2.2 (dropped)**: Lightning from Flathub in the VM lab (or a headless nested compositor with a
   D-Bus session and a Secret Service), signed in to the test team; a sampler writing RSS, PSS,
   `memory.stat`, CPU time and cumulative event counts every 30 s.
-- [ ] ⬜ **Task 2.3**: First, replay Task 1.3a's window (its event shapes in order and spacing)
+  - **Up once; waits for the owner's sign-in.** The owner chose the laptop's VM lab (5 Dec, the
+    recommended option). `repro-up.bash` (`repro.bash up`; a meta-deploy script entry takes no
+    words) passed on the laptop on 5 Dec: every leg OK, Lightning 0.10.7 from Flathub running
+    under Xvfb, the test team on the guest's Tuwunel, the keyring unlocked. Not signed in: the
+    owner is away until next week, so `repro-down.bash` is queued to stop the guest meanwhile,
+    and `repro-up.bash` brings it back for the sign-in. `repro.bash up|sample|status|fetch|down`
+    in this folder, prompting nothing, with `_repro.inc.bash` (its legs) and `repro-guest.bash`
+    (what runs in the guest). The guest is a VM-lab member (`vmtest member-up lightning-repro server-fast`, driven by `member-ssh`), so no second VM tool: in it, the pinned Tuwunel
+    (`tuwunel.pin`, sha256 checked) on its loopback as `repro.test`, the test team made by
+    `teamchat-loadgen setup`, Xvfb with openbox, gnome-keyring as the Secret Service, x11vnc on
+    the guest's loopback, and Flathub's Lightning with the diagnostics traces and log of L16.
+    The sampler is the loadgen's `sample` verb (LG10-LG15, test first on fake `/proc` and
+    cgroup trees): one CSV row every 30 s; `run --tally-file` (LG9) gives it the run's
+    cumulative events. Nothing starts on the host that builds it but the guest.
+  - **Not automatic: the sign-in.** Lightning's `LIGHTNING_TEST_*` variables sign in only its
+    smoke harness, so `up` ends with one human login over VNC (an SSH tunnel with the lab key);
+    the account is in `sign-in.txt` (0600) in the run's log folder. `sample` is refused until
+    Lightning holds the account (L15's folder).
+  - **Owed on the host Q60 names:** the first `up` (the package names, the keyring unlocked
+    with an empty password and the Flatpak under Xvfb are unchecked), the sign-in, `sample`.
+    Xvfb is X11, not the laptop's Wayland session, and its window focus is openbox's.
+- [ ] ⏭️ **Task 2.3 (dropped)**: First, replay Task 1.3a's window (its event shapes in order and spacing)
   with a thread panel open, then the rest of the busy day. First candidates (RESEARCH.md 8.3):
   the questions-room thread post at 17:06:16Z, its read-state marking, and the 7.6 KB reply just
   before it; then the deferred-work arm: replay the window, then (a) an idle trim at once

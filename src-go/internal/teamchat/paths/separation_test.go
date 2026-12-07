@@ -12,10 +12,11 @@ import (
 	"testing"
 )
 
-// The static gate's data (D 4.1), read here so each has one home: the v1 name list, and the
-// corpus of lines both this test and the gate's own test must judge alike.
+// The static gate's data (D 4.1): the v1 name list, and the corpus of lines both this test and
+// the gate's own test must judge alike. These are copies under v1names/testdata, the named home
+// of v1 names; the gate's own test fails when a copy differs from the gate's file.
 const (
-	gateDataDir  = "../../../qa/teamchatseparate"
+	gateDataDir  = "../v1names/testdata"
 	v1NamesFile  = "v1-names.txt"
 	v1CorpusFile = "v1-names-corpus.tsv"
 )

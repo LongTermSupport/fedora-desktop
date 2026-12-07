@@ -173,10 +173,11 @@ func (t *Tmux) List(ctx context.Context) ([]Session, error) {
 // hook's own view. ErrSessionGone when the session or server is not there.
 func (t *Tmux) Clients(ctx context.Context, name string) ([]Client, error) {
 	res, err := t.Run(ctx, "list-clients", "-t", "="+name, "-F", "#{client_tty} #{client_activity}")
-	if err != nil {
-		if goneAnswer(err, sessionGone) {
-			return nil, ErrSessionGone
-		}
+	switch {
+	case err == nil:
+	case goneAnswer(err, sessionGone):
+		return nil, ErrSessionGone
+	default:
 		return nil, fmt.Errorf("could not list the terminals on '%s': %w", name, err)
 	}
 	var clients []Client

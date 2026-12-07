@@ -380,7 +380,7 @@ func TestRoutingWorld(t *testing.T) {
 	lookup := testLookup("<receiver>")
 	pinCorpus(t, "routing-world.json", indented(t, map[string]any{
 		"server": testServer, "nowMs": testNow,
-		"rooms":  map[string]string{PurposeMain: mainRoom, PurposeQuestions: questionsRoom, PurposeReports: reportsRoom},
+		"rooms":  map[string]string{PurposeMain: mainRoom, PurposeQuestions: questionsRoom, PurposeReports: reportsRoom, PurposeMeta: metaRoom},
 		"roster": json.RawMessage(j.Roster.Encode().Compact()),
 		"lookup": map[string]any{"seen": lookup.seen, "events": lookup.events, "ownPings": lookup.pings},
 	}))

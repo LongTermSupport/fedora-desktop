@@ -8,9 +8,9 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 )
 
 // hostDeps is the run's real adapters: root through sudo, the system clock's sleep.

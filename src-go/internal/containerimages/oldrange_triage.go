@@ -18,6 +18,7 @@ const (
 	proposeReown  = "RE-OWN"
 	proposeAsk    = "ASK"
 	proposeHeld   = "HELD"
+	proposeLeave  = "LEAVE"
 
 	actRemove = "remove"
 	actReown  = "reown"
@@ -57,6 +58,9 @@ type item struct {
 	// external is a container another tool made (buildah's).
 	depth int
 	data  bool
+	// keptChild names an image built on this one that may not be removed, so neither may this
+	// one (O6).
+	keptChild string
 	// unshiftable is an owner outside the old range, or one that does not fit the current one.
 	unshiftable bool
 	used        bool
@@ -153,7 +157,7 @@ func (t *triager) unshiftable(d StoreDir) bool {
 		}
 	}
 	for _, gid := range d.GIDs {
-		if _, ok := shift(gid, t.old, t.scan.Owners.SubGID); t.old.Has(gid) && !ok {
+		if _, ok := shift(gid, t.old, t.scan.Owners.SubGID); !ok {
 			return true
 		}
 	}
@@ -235,11 +239,49 @@ func (t *triager) propose() {
 			}
 			it.proposal, it.why = proposeAsk, "no record of c/storage or podman names this directory"
 		}
-		if it.unshiftable && it.proposal != proposeHeld {
-			it.proposal, it.why = proposeAsk, "owned outside both the old and the current range, so it cannot be shifted; "+it.why
+		offer(it)
+	}
+	t.keepParents()
+	t.settleImages()
+}
+
+// keepParents is O6 for the menu: an image one of whose children may not be removed (or is no
+// item, so cannot be decided) may not be removed either, until nothing changes.
+func (t *triager) keepParents() {
+	for changed := true; changed; {
+		changed = false
+		for _, it := range t.items {
+			if it.kind != kindImage || it.keptChild != "" || !slices.Contains(it.allowed, actRemove) {
+				continue
+			}
+			for _, child := range it.children {
+				if c := t.items[kindImage+"\x00"+child]; c == nil || !slices.Contains(c.allowed, actRemove) {
+					it.keptChild = short(child)
+					offer(it)
+					changed = true
+					break
+				}
+			}
 		}
 	}
-	t.settleImages()
+}
+
+// offer narrows an item's actions to those refusal does not refuse, so the triage never offers
+// what the planner refuses (issue 562); an item that may only be left is proposed LEAVE.
+func offer(it *item) {
+	it.allowed = slices.DeleteFunc(it.allowed, func(a string) bool { return refusal(*it, a) != nil })
+	if it.proposal == proposeHeld {
+		return
+	}
+	switch {
+	case slices.Equal(it.allowed, []string{actLeave}):
+		it.proposal = proposeLeave
+		if it.unshiftable {
+			it.why = whyOutsideBoth + "; " + it.why
+		}
+	case it.unshiftable:
+		it.proposal, it.why = proposeAsk, whyOutsideBoth+"; "+it.why
+	}
 }
 
 // rootRemovable is a directory root may remove (O13): one under overlay/ or volumes/ that no

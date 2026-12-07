@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -177,6 +178,31 @@ func TestFileColumnsIsZeroForWhatIsNotATerminal(t *testing.T) {
 	}()
 	if FileColumns(f) != 0 {
 		t.Error("a regular file has no width")
+	}
+}
+
+// When /dev/null cannot be looked at (a loop above it), a character device is a terminal only if
+// it answers the terminal request: /dev/null does not.
+func TestFileIsTerminalDoesNotTakeAnUnlookableDevNullForNoDevNull(t *testing.T) {
+	dir := t.TempDir()
+	loop := filepath.Join(dir, "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	old := devNullPath
+	devNullPath = filepath.Join(loop, "null")
+	t.Cleanup(func() { devNullPath = old })
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if cerr := null.Close(); cerr != nil {
+			t.Error(cerr)
+		}
+	}()
+	if FileIsTerminal(null) {
+		t.Fatal("a character device that does not answer the terminal request is not a terminal, whatever the lookup of /dev/null said")
 	}
 }
 

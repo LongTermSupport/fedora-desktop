@@ -178,6 +178,12 @@ and run before anything is deleted (review section 6, item 3).
     text. The two `files/home/.config/systemd/user/teamchat-lightning-*` files are deleted.
     `qa/teamchatseparate` is named on the routing row of the files it reads
     (`scripts/qa-routing.tsv`).
+  - The memory tripwire (Plan 00268 Task 1.8) is carried across (issue 541): the v2 list and
+    the declaration take `lightning_tripwire` (`false`, or `{trip, max}` held to v1's rules),
+    the play arms every Lightning team by default (diagnostics on, 3G trip, 4G max, the team's
+    own keys win) and refuses a max above `teamchat_lightning_memory_max`, the v2 watch has the
+    cgroup, pidfd and pause v1's has, and each path's watch acts only on its own list's teams
+    (watch W22), so v1 and v2 never watch one instance twice. Built, not run on a host.
   - Remains, not done: the new play is NOT in `meta-deploy.list`; it is queued, and the v1
     `--tags agent-bus-lightning` entry dropped, when Phase 1 allows a host run. Until v1 goes both
     memory-cap drop-ins apply (a kill at the cap raises both notifications). `ccy-teams` opens a v1

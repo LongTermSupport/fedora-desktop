@@ -13,7 +13,8 @@
 // github-poll-too-often gate over .semgrep/gh-poll.yml, and given its SecretScreen spec the
 // secret-on-normal-screen gate over .semgrep/secret-screen.yml, and given its TempExclusive spec
 // the temp-not-exclusive gate over .semgrep/temp-exclusive.yml, and given its PromptGit spec the
-// host-prompt-git-unhardened gate over .semgrep/prompt-git.yml: one rule file, every published
+// host-prompt-git-unhardened gate over .semgrep/prompt-git.yml, and given its NoticeStack spec
+// the repeated-notice-stacks gate over .semgrep/notice-stack.yml: one rule file, every published
 // file, the same proofs (for a rule file written for several languages, one fixture each).
 package ghscopes
 
@@ -214,6 +215,18 @@ var PromptGit = Spec{
 	stillScansFiles: ccyProjectFiles,
 }
 
+// NoticeStack is the repeated-notice-stacks gate (issue #565): a unit started again and again
+// replaces its desktop notice instead of stacking a new one each run.
+var NoticeStack = Spec{
+	short:           "notice-stack",
+	ruleFile:        ".semgrep/notice-stack.yml",
+	fixtureFile:     ".semgrep/notice-stack.fixture",
+	ruleName:        "repeated-notice-stacks",
+	finding:         "send a new desktop notice from a unit started again and again",
+	usage:           noticeStackUsageText,
+	stillScansFiles: ccyProjectFiles,
+}
+
 // Timeouts bound each process.
 const (
 	versionTimeout = time.Minute
@@ -375,6 +388,21 @@ Applies the semgrep rule in .semgrep/prompt-git.yml (a shell prompt that runs gi
 unhardened: bash-git-prompt's gitprompt.sh sourced without the hardened hook on the next line,
 git's own prompt helper, or a PS1 that runs git) to every file git would publish, after proving the rule
 against its fixture.
+
+  --root DIR      the repository root (default: the parent of --scripts, else the current directory)
+  --scripts DIR   the scripts directory; the root is its parent
+  -h, --help      this text
+  -- FILE...      scan only these repository-relative files, not the tree (qa-changed's
+                  local run names the changed files); none in scope is a pass
+
+Exit codes: 0 clean, 1 a finding, 2 bad usage or the run could not complete.
+`
+
+const noticeStackUsageText = `usage: qa-notice-stack [--root DIR] [--scripts DIR] [-- FILE...]
+
+Applies the semgrep rule in .semgrep/notice-stack.yml (a systemd unit with a start limit or a
+restart that runs notify-send without --replace-id, so each run stacks a new notice) to every
+file git would publish, after proving the rule against its fixture.
 
   --root DIR      the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
