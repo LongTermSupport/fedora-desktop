@@ -339,7 +339,7 @@ func (w *world) changes() []string {
 	return out
 }
 
-// isSudoCredential is one of internal/sudo's own calls, which get or probe the credential and
+// isSudoCredential is one of the kit sudo's own calls, which get or probe the credential and
 // run nothing: -v, -n -v, -n true and -k.
 func isSudoCredential(args []string) bool {
 	for _, a := range [][]string{{"-v"}, {"-n", "-v"}, {"-n", "true"}, {"-k"}} {

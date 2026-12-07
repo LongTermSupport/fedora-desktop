@@ -346,7 +346,7 @@ type Clock struct{}
 // Now is the wall clock's time.
 func (Clock) Now() time.Time { return time.Now() }
 
-// Sleep waits d, or until ctx ends, on the real clock internal/clock owns.
+// Sleep waits d, or until ctx ends, on the real clock the kit's clock owns.
 func (Clock) Sleep(ctx context.Context, d time.Duration) error {
 	return clock.System().Sleep(ctx, d)
 }

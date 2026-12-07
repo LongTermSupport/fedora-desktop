@@ -51,7 +51,7 @@ const (
 	slowPrefix    = "SLOW "
 )
 
-// ScopeMemory sets a user scope's MemoryHigh and MemoryMax (internal/systemd).
+// ScopeMemory sets a user scope's MemoryHigh and MemoryMax (the kit's systemd).
 type ScopeMemory interface {
 	SetUserScopeMemory(ctx context.Context, scope string, high, maxBytes int64) error
 }
@@ -478,7 +478,7 @@ func (w *Watcher) stop(p process) (string, bool, error) {
 }
 
 // endState is whether the process has ended (gone, its pid another's, or a zombie whose every
-// thread is released: State Z or X with Threads 1, as internal/procend reads it), and whether
+// thread is released: State Z or X with Threads 1, as the kit's testkit/procend reads it), and whether
 // the kernel is dumping its core.
 func (w *Watcher) endState(p process) (bool, bool, error) {
 	fields, err := w.stat(p.pid + "/stat")

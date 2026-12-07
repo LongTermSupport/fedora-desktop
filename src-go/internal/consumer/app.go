@@ -6,7 +6,7 @@
 // interpreter replaced under it), Ansible is installed with pipx, the main playbook runs, and the optional plays for
 // everyone (apps such as Qobuz, no programming tools) are offered as a numbered menu.
 //
-// Every program runs through execx, root through internal/sudo, and every question through
+// Every program runs through execx, root through the kit's sudo, and every question through
 // ui.Lines. Each step up to the main playbook fails fast: the first failure ends the run with
 // exit 1, a child ended by a signal with its own 128+n. The optional plays chosen are
 // independent, so a failed one is recorded and the next runs; a summary of every chosen play

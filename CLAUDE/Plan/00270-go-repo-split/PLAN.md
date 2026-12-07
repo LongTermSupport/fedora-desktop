@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1 bar the v1 rows, Phase 2: the kit is extracted and tagged `v0.1.0`, fedora-desktop's switch to it is next; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
+**Status**: In Progress (Phase 1 bar the v1 rows, Phase 2: the kit is extracted, tagged `v0.1.0` and required here, and the deletion of its old trees (Task 2.6) waits on CI; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -245,8 +245,19 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   - Status: the deletion commit is built on a work branch: the 21 kit trees removed (their 21
     freeze rows kept, so the gate refuses any file recreated under them: `--files src-go/internal/clock/x.go` is refused naming `lts-agentic-go-kit`), `go build` and
     `go vet` clean in both modules, `go list -deps ./...` naming the kit module at `v0.1.0`,
-    `image-source-paths` unchanged when regenerated, and the docs that named the deleted paths
-    repointed at the kit. It lands once CI is green on F44 and F44-arm.
+    `image-source-paths` unchanged when regenerated. Docs, comments and tests that named a
+    deleted tree as a live package now name the kit's (history, red/green records and fixture
+    worlds keep the old names). Defence Before Fix: two tests had gone hollow (an import guard
+    in `teamchat/member/kit` and one in `teamchat/seat` matched the old paths, so a kit import
+    passed them); `checkoutguards`' `TestNoLiteralNamesAnExtractedTree` now refuses any Go
+    literal of this module naming an extracted tree by its old path, red on those two and a
+    dead sweep exclusion, then fixed. Phase 1 checks: `go build` (both modules), the boundary
+    rule's tests, and `qa-changed.bash` all pass, except its Go stage, which cannot run on arm64
+    ([#426](https://github.com/LongTermSupport/fedora-desktop/issues/426)) and is judged by CI;
+    the full `qa-all` and the `go-binary-suites.tsv` suites are CI's on the `ci/` branch. Follow-up:
+    the QA module's twins of kit packages
+    ([#577](https://github.com/LongTermSupport/fedora-desktop/issues/577)). It lands once CI is
+    green on F44 and F44-arm.
   - Decision, the repo-boundary rule after kit leaves: the 21 `groupKit` rows of `repoGroups`
     go (`TestRepoGroupRowsExist` needs each row to be a directory), and no rule replaces them.
     An import of the kit module is outside src-go, so the rule never judges it, and it needs no
@@ -324,8 +335,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   (the version and the checksum both pinned) in place of the checkout copy.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
     the network policy pass the same checks as before the move, on both lines (F44 and
-    F44-arm). The old checkout path is removed only after that, by Task 2.6's plain deletion
-    commit.
+    F44-arm). The old checkout path is removed only after that, by a plain deletion commit of
+    its own, as Task 2.6's was for the kit.
 
 ### Phase 5: contained mode (#441), built in the ccy repository
 

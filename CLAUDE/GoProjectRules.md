@@ -236,7 +236,7 @@ assignment to `.Name`; test files are exempt, a test spells out the argv it expe
   interface; the flags and arguments an owner uses (below).
 
 What the owners do with their program is held by their own tests, not by this rule: `sudo -n` is
-asserted in `internal/sudo`'s tests (`TestAsRootRunsSudoN`, `TestRunAfterReadyUsesSudoN`; the
+asserted in the tests of the kit's `sudo` (lts-agentic-go-kit) (`TestAsRootRunsSudoN`, `TestRunAfterReadyUsesSudoN`; the
 `Ready` probe is `-n -v`, and only its prompt, `-v`, omits `-n`, deliberately). No analyzer checks it, and the tmux argument forms by `project_tmux_targets`.
 
 ### project_tmux_targets

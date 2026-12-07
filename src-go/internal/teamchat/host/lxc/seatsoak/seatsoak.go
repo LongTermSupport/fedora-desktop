@@ -93,7 +93,7 @@ func HostConfig(osRelease, goarch string, log io.Writer) (Config, error) {
 	return Config{}, fmt.Errorf("%w: the host's os-release has no VERSION_ID", ErrRefused)
 }
 
-// Root runs a command as root ("sudo -n"), with its stdin: internal/sudo's Sudo.
+// Root runs a command as root ("sudo -n"), with its stdin: the kit sudo's Sudo.
 type Root interface {
 	CaptureIn(ctx context.Context, stdin io.Reader, argv ...string) (execx.Result, error)
 }

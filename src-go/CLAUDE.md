@@ -51,7 +51,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   put back however the run ends; `github_accounts` read from `host_vars` as YAML.
 - `internal/consumer/` — the `consumer-install` command (Plan 00228), which `./run.bash --consumer` execs: a consumer host_vars written once, the vault password made at random,
   Ansible through pipx, the main playbook, then a numbered menu of the optional plays whose
-  every play says `audience: all`; no gh, no SSH key, root through `internal/sudo`.
+  every play says `audience: all`; no gh, no SSH key, root through the kit's `sudo`.
 - `internal/importrewrite/` — the `go-import-rewrite` command (Plan 00270 Tasks 2.3 and 2.5):
   import paths rewritten across one module over `go/ast` and printed by `go/format`, never by
   text substitution, for a tree moved to another module; `--skip DIR` leaves a frozen tree
@@ -61,12 +61,12 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   rclone's wizard in the foreground, the rclone configuration vaulted by `ansible-vault` from
   its stdin, `rclone_mounts` edited as two top-level blocks of the `host_vars` text and read
   back as YAML before the atomic write, and the rclone play run in the checkout.
-- `internal/hostvars/` — the `host_vars` editing setup-rclone and vault-list share: the file read
+- The kit's `hostvars` (vendored, Plan 00270) — the `host_vars` editing setup-rclone and vault-list share: the file read
   as YAML nodes (a `!vault` value is data), a top-level key's block replaced in the text, the
   edit compared on read-back, and the file replaced whole with its mode kept.
 - `internal/teams/declwrite/` — the writer of a teamchat (v2) declaration (Plan 00282 Task 2.6):
   `teamchat_teams`, `teamchat_lxc_members` and `teamchat_element_teams` (so a take-down drops its entry) edited as entries (one added, changed or removed) and
-  put back with `internal/hostvars`' block replace; the edited text must pass the declaration's own
+  put back with the kit `hostvars`' block replace; the edited text must pass the declaration's own
   reader and site check, read back as meant with every other key unchanged, and the file must be
   what the edit started from, before the atomic write that keeps its mode. The wizards of
   `ccy-teams` over a v2 team write only through it.
@@ -77,7 +77,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   check it; only counts are printed.
 - `internal/reclaim/` — the `reclaim` command (spec `SPEC-reclaim.md`, E1-E30): the disk report
   and a numbered menu on `/dev/tty` of cleanups, each behind a default-no confirmation; root
-  through `internal/sudo`, ncdu through `execx.Foregrounder`, podman and docker pruned as the
+  through the kit's `sudo`, ncdu through `execx.Foregrounder`, podman and docker pruned as the
   user (it is one of their owners); the biggest-files walk and the `~/.cache` and trash
   removals in Go. `testdata/scenarios.json` is the scenario table the Go (`TestScenarios`) and
   the bash it replaced (the plan's `reclaim-parity/parity.py`) were both judged by.
@@ -86,7 +86,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   (nord is one of its owners), profiles named by UUID after each listing, the password stored
   in the profile only through nmcli's editor on its stdin (`nmcli connection edit`, an
   `execx.Feed`); the chooser is
-  `ui.Lines.Choose` on `/dev/tty`, NetworkManager's state asked through `internal/systemd`.
+  `ui.Lines.Choose` on `/dev/tty`, NetworkManager's state asked through the kit's `systemd`.
 - `internal/nvidiastatus/` — the `nvidia-status` command (spec `SPEC-nvidia-status.md`,
   E1-E26): the NVIDIA driver's report, from mokutil, rpm, modinfo, `/proc/modules`,
   `/proc/driver/nvidia/version`, nvidia-smi, glxinfo, vulkaninfo, vainfo (libva's default
@@ -105,7 +105,8 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   `procend`, `testchild`, `testconn` and `unitsandbox`) are packages of the kit module,
   `github.com/LongTermSupport/lts-agentic-go-kit`, required at its pinned tag and vendored
   (Plan 00270); the freeze gate (`src-go/extracted-trees.tsv`) refuses their old
-  `internal/<package>` trees here. The others are this module's `internal/<package>/`: `execx`
+  `internal/<package>` trees here; the rest are this module's `internal/<package>/`. Each, the
+  kit's and this module's alike: `execx`
   (the command runner every external call goes through, and its recording `Fake`), `term`
   (exit codes, error printing), `ui` (gum and fzf prompts), `sudo`, `systemd`, `tmuxccy`,
   `gitx`, `registry`, `agentbus`, `declare`, `marker`, `screen`, `transcript`, `restore`,
@@ -224,7 +225,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   tripwire file): it reads `/proc` and the logs'
   modification times, and records a stalled instance's threads once beside its log; for a team
   with `lightning_tripwire` it sets the instance scope's MemoryHigh and MemoryMax (through
-  `internal/systemd`), and at the trip line captures the instance beside its log, then stops
+  the kit's `systemd`), and at the trip line captures the instance beside its log, then stops
   that one process through a pidfd (SIGABRT for a core, SIGKILL after a bounded grace). Built and
   run by `play-agent-bus-element.yml`. Its v2 path (`v2.go`, Plan 00282 Task 1.2) is the command
   `teamchat-lightning`, built and run by `play-teamchat-element.yml`: its list is a
@@ -286,11 +287,11 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   tmux target forms, no wall clock in tests, no real-time bound a test can shorten, teamchat's
   launch value branched on only in its agent seam, a teamchat send's room decided for each room
   by name (never main's path for every room but one), no Duration built from a number nothing bounds, one home abbreviation, a `WaitDelay` that names
-  its error, stdin read only through `internal/stdinread` or a `ui` prompt (an open pipe never ends), tmux's "not there"
+  its error, stdin read only through the kit's `stdinread` or a `ui` prompt (an open pipe never ends), tmux's "not there"
   answer read only by tmuxccy's one classifier (lxc-attach and runuser print the same words), a teamchat
   refusal's message naming its cause and next step, never only its reason code, a Matrix
   `/messages` read ended only by a page with no end token, never by an empty page, and paged only
-  through `matrix.ReadPages`, whose page cap is a typed error and never a quiet end, no action reachable only by a key (a key reaches fzf only as a `ui.Action`, and a Bubble Tea key only `internal/ui`, through a
+  through `matrix.ReadPages`, whose page cap is a typed error and never a quiet end, no action reachable only by a key (a key reaches fzf only as a `ui.Action`, and a Bubble Tea key only the kit's `ui`, through a
   `key.Binding` with help; Tab completing a text input is navigation).
   [GoProjectRules.md](../CLAUDE/GoProjectRules.md) is the catalogue.
   A new defect class found here gets a rule there before its fix.

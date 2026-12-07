@@ -2235,6 +2235,7 @@ Go rule was red on `cc-claude` and `ccc`.
 
 **Not caught.** A value held in another variable (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=$w`) or a name
 built from pieces.
+
 ### loop-stdin-swallowed-by-ssh
 
 **What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
@@ -3750,7 +3751,7 @@ the token the exemptions see.
 
 **What it is.** A systemd sandbox that binds a file (`BindPaths=` or `BindReadOnlyPaths=`,
 `source[:dest]`) onto a destination inside a `TemporaryFileSystem=` path, or binds a source
-nobody can say is a directory there. The rule is `internal/unitsandbox` (`unitsandbox.Check`,
+nobody can say is a directory there. The rule is the kit's `testkit/unitsandbox`, vendored (`unitsandbox.Check`,
 over unit text: a unit file, a drop-in, a YAML block, and a transient unit's properties written
 as string literals in code or as `systemd-run --property=` arguments), run by the Go gate's
 tests: `TestNoShippedUnitBindsAFileInsideATmpfs` (in `internal/checkoutguards`) sweeps every file but Markdown outside

@@ -158,7 +158,7 @@ type Watcher struct {
 	Cgroup fs.FS
 	// AppID is Lightning's Flatpak app id: an instance's own scope is app-flatpak-<AppID>-<n>.scope.
 	AppID string
-	// Units sets a scope's MemoryHigh and MemoryMax (internal/systemd).
+	// Units sets a scope's MemoryHigh and MemoryMax (the kit's systemd).
 	Units ScopeMemory
 	// Signal sends a signal to one run of a program: Pidfd on the real system.
 	Signal Signaller
