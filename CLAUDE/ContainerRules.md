@@ -87,6 +87,12 @@ CCY_VERSION="3.0.0"  # Removed sessions, simplified state management
 CCY_VERSION="3.0.1"  # Fix: persist sessions in .claude/ccy/
 ```
 
+**A commit on a branch** is judged against the tip of the protected line the branch contains (the
+commit it shares with that line: the tip itself on a branch built on it, the fork point once the
+line has moved on), not against its own parent (issue #570). One bump above F44 therefore serves
+every later commit of the branch until it lands; a change with no bump above that tip is still
+refused. A branch that shares no commit with a protected line is judged against HEAD.
+
 **A merge** is judged against its parent on the protected line, not against HEAD: a ccy version
 names a release on F44, not a commit (issue #298). Both versions (`CCY_VERSION` and the container
 version) must be at least every parent's, and above the F44 parent's when the merge's ccy files

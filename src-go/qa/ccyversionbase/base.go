@@ -4,7 +4,11 @@
 //
 // The command prints one line on stdout:
 //
-//	B1. No merge in progress: HEAD (the rule every other commit has always had).
+//	B1. No merge in progress: the latest commit HEAD shares with a protected line's tip (B1a,
+//	    issue #570): the tip itself on a branch built on it, the fork point once the line has moved
+//	    on, so one bump above the line serves every later commit of the branch. The later of two
+//	    lines' shared commits; HEAD (the old rule) when HEAD shares none with any line (B1c) or no
+//	    line holds the other's (B1c). A git that fails: exit 2 (B1d).
 //	B2. A merge with one parent on a protected line (a commit an origin/<line> tip of
 //	    scripts/branch-policy.toml's exempt lines contains): that parent's commit, on either side.
 //	B3. Both parents on a protected line, one holding the other: the later.
@@ -111,8 +115,12 @@ func run(ctx context.Context, args []string, env Env, out, errOut *emit.Emitter)
 // two parents (none outside a merge). A non-empty tip is the protected line's tip (B8).
 func Base(ctx context.Context, env Env, tip string) (string, []string, error) {
 	incoming, merging, err := revParse(ctx, env, "--verify", "--quiet", "MERGE_HEAD^{commit}")
-	if err != nil || !merging {
-		return "HEAD", nil, err
+	if err != nil {
+		return "", nil, err
+	}
+	if !merging {
+		base, err := branchBase(ctx, env, tip)
+		return base, nil, err
 	}
 	head, found, err := revParse(ctx, env, "--verify", "HEAD^{commit}")
 	switch {
@@ -127,6 +135,36 @@ func Base(ctx context.Context, env Env, tip string) (string, []string, error) {
 	}
 	base, err := protectedParent(ctx, env, tips, head, incoming)
 	return base, []string{head, incoming}, err
+}
+
+// branchBase is the base of a commit outside a merge: the latest commit HEAD shares with a
+// protected line, the tip itself when the branch is built on it (B1a, issue #570). When HEAD shares
+// none, or the shared commits are ordered by neither line, it is "HEAD" (B1c).
+func branchBase(ctx context.Context, env Env, tip string) (string, error) {
+	tips, err := lineTips(ctx, env, tip)
+	if err != nil {
+		return "", err
+	}
+	base := ""
+	for _, t := range tips {
+		shared, found, err := mergeBase(ctx, env, t)
+		switch {
+		case err != nil:
+			return "", err
+		case !found:
+		case base == "":
+			base = shared
+		default:
+			var ordered bool
+			if base, ordered, err = laterOf(ctx, env, base, shared); err != nil || !ordered {
+				return "HEAD", err
+			}
+		}
+	}
+	if base == "" {
+		return "HEAD", nil
+	}
+	return base, nil
 }
 
 // lineTips are the protected lines' tips: the given one, or origin's of the policy's lines.
@@ -188,13 +226,22 @@ func orContains(ctx context.Context, env Env, on bool, commit, tip string) (bool
 
 // later is whichever of a and b holds the other.
 func later(ctx context.Context, env Env, a, b string) (string, error) {
+	l, ordered, err := laterOf(ctx, env, a, b)
+	if err == nil && !ordered {
+		err = fmt.Errorf("both parents are on protected lines and neither holds the other (%s, %s): no one release to judge the bump against", a, b)
+	}
+	return l, err
+}
+
+// laterOf is whichever of a and b holds the other, and whether either does.
+func laterOf(ctx context.Context, env Env, a, b string) (string, bool, error) {
 	if in, err := isAncestor(ctx, env, a, b); err != nil || in {
-		return b, err
+		return b, in, err
 	}
 	if in, err := isAncestor(ctx, env, b, a); err != nil || in {
-		return a, err
+		return a, in, err
 	}
-	return "", fmt.Errorf("both parents are on protected lines and neither holds the other (%s, %s): no one release to judge the bump against", a, b)
+	return "", false, nil
 }
 
 // revParse is git rev-parse's one commit, and whether it named one (exit 1 with --quiet: none).
@@ -211,6 +258,21 @@ func revParse(ctx context.Context, env Env, args ...string) (string, bool, error
 	sha := strings.TrimSpace(res.Stdout)
 	if sha == "" {
 		return "", false, fmt.Errorf("git rev-parse %s printed no commit", strings.Join(args, " "))
+	}
+	return sha, true, nil
+}
+
+// mergeBase is the best commit HEAD shares with tip, and whether they share one (exit 1: none).
+func mergeBase(ctx context.Context, env Env, tip string) (string, bool, error) {
+	res, err := git(ctx, env, "merge-base", "HEAD", tip)
+	sha := strings.TrimSpace(res.Stdout)
+	switch {
+	case err != nil:
+		return "", false, err
+	case res.Code == 1 && sha == "":
+		return "", false, nil
+	case res.Code != 0 || sha == "":
+		return "", false, fmt.Errorf("git merge-base HEAD %s: exit %d: %s", tip, res.Code, strings.TrimSpace(res.Stderr))
 	}
 	return sha, true, nil
 }
