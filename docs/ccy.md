@@ -276,12 +276,13 @@ checkout baked in (Plan 00167).
 
 `cc` sessions compact at the same size as `ccy` sessions, and ignore mouse clicks as they do:
 claude is started through `cc-claude`, a Go binary beside `cc`, on both the plain and the
-`--teams`/`--bus` paths, and it sets
+`--teams`/`--bus` paths. It sets `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` to `1` unless the shell
+`cc` runs in already exports a value, and decides
 [`CLAUDE_CODE_AUTO_COMPACT_WINDOW`](#claude_code_auto_compact_window--the-auto-compact-ceiling)
-to `600000` and `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` to `1`, each unless the shell `cc` runs in
-already exports a value. A project's `ccy.env` is never read on the host, so it does not change
-a `cc` session's defaults, and `claude` run directly (the way out `cc` names) gets no default
-at all. A test pins each of `cc-claude`'s defaults to the launcher's, so the two cannot drift.
+exactly as ccy does, saying which window is in force on stderr. A project's `ccy.env` is never
+read on the host, so it does not change a `cc` session's defaults, and `claude` run directly
+(the way out `cc` names) gets no default at all. A test pins each of `cc-claude`'s defaults to
+the launcher's, so the two cannot drift.
 
 | Event                                              | Result                                                                                                                           |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -1421,7 +1422,7 @@ sources that file after this environment is forwarded.
 | Variable                                             | CCY default | Why                                                                                                                         |
 | ---------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`               | `1`         | Enables the agent-teams features CCY sessions use                                                                           |
-| `CLAUDE_CODE_AUTO_COMPACT_WINDOW`                    | `600000`    | Caps session size before auto-compaction; see below                                                                         |
+| `CLAUDE_CODE_AUTO_COMPACT_WINDOW`                    | `600000`    | Caps session size before auto-compaction; not set when the project names its own `autoCompactWindow` (see below)            |
 | `CLAUDE_CODE_DISABLE_MOUSE_CLICKS`                   | `1`         | A click never answers a prompt or picks a menu item; host `cc` sets the same default                                        |
 | `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS` | `1`         | Always set; drops the critical-path `rm` prompt. ccy only: the container is the isolation boundary, host `cc` never sets it |
 | `MAX_THINKING_TOKENS`                                | *(unset)*   | Forwarded only if you export it; CCY does not impose a value                                                                |
@@ -1456,12 +1457,23 @@ binary can be re-extracted and a page cannot: the resolver is `zv`, the parser c
 
 Upstream recommends `auto`, which defers to the model's own context window and so caps
 nothing; CCY's 600,000 is a deliberate cost ceiling for the 1M-context models this workflow
-runs. Two consequences worth knowing: the effective threshold is
-`min(this value, the model's context window)`, and setting the environment variable beats
-the `autoCompactWindow` setting, so the window can no longer be changed from
-`/autocompact`, which reports the override instead of applying it.
+runs. The effective threshold is `min(this value, the model's context window)`.
 
-Override it per project in [`ccy.env`](#2-ccyenv--per-project-environment).
+The environment variable beats Claude Code's `autoCompactWindow` setting, so it is not always
+set. ccy, `cc` and `ccc` decide the same way (`internal/compactwindow`), and each launch
+prints the window in force and where it came from:
+
+| Situation                                                                                        | Window                                                          |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `CLAUDE_CODE_AUTO_COMPACT_WINDOW` exported where ccy or `cc` is run                              | That value, passed on                                           |
+| The project's `.claude/settings.local.json` or `.claude/settings.json` names `autoCompactWindow` | Nothing is exported, so Claude Code applies the project's value |
+| Neither                                                                                          | `600000`                                                        |
+
+`settings.local.json` is read over `settings.json`, as Claude Code reads them. A settings file
+that is not a JSON object stops the launch, naming it. In ccy, an `export` in the project's
+[`ccy.env`](#2-ccyenv--per-project-environment) still wins over all three, because the
+entrypoint sources it after this environment is in place; the launch line says so when the file
+names the variable.
 
 ### Sub-agent limits in long unattended sessions
 

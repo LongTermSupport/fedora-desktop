@@ -95,6 +95,7 @@ Quick launching with previous configuration...
 ════════════════════════════════════════════════════════════════════════════════
 
 Note: docker did not list its networks; none was checked for this project.
+Auto-compact window: 600000 tokens, the ccy default (set autoCompactWindow in .claude/settings.json to change it)
 === calls
 ccy-teams internal checkout-pin tell '{sandbox}/project' 'ccy applied {sandbox}/project/.claude/ccy/.last-launch.conf at pin level relaxed, though it has changed since it was approved (2030-01-10T09:00:00Z). If the change is not wanted, fix the file; if it is, approve it: ccy-teams approve last-launch {sandbox}/project'
 ccy-teams describe-seats --prefix '  Team:    ' ''

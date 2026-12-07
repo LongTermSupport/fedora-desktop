@@ -170,6 +170,8 @@
 //     flows pipe a token through it.
 //   - F25 and F26 (checkoutfiles.go, checkoutop.go): the checkout files the bash reads, writes,
 //     binds and removes, each through an os.Root of the checkout.
+//   - F27 (compactwindow.go): `--compact-window CHECKOUT`, the auto-compact window entry the
+//     bash passes into the container, or none when the project's own setting is to apply.
 //
 // Intended divergences from the bash, where it only replicated incidental behaviour that the
 // goldens (C locale, UTC, a pinned clock) do not exercise; each goes when the bash retires:
@@ -405,6 +407,7 @@ var bashQuestions = map[string]func(Front, context.Context) term.ExitCode{
 	envLocalCopyFlag:   func(f Front, _ context.Context) term.ExitCode { return f.envLocalCopy() },
 	checkoutFilesFlag:  func(f Front, _ context.Context) term.ExitCode { return f.checkoutFiles() },
 	checkoutFileFlag:   func(f Front, _ context.Context) term.ExitCode { return f.checkoutFile() },
+	compactWindowFlag:  func(f Front, _ context.Context) term.ExitCode { return f.compactWindow() },
 }
 
 // flagKind is the run the front answers itself, or flagNone.

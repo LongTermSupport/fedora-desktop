@@ -70,6 +70,7 @@ var ruleScopes = map[string]ruleScope{
 	"project_walk_open":                scopeGeneric,
 	"project_zombie_exit":              scopeGeneric,
 	"project_container_pids_limit":     scopeCcy,
+	"project_compact_window_fixed":     scopeCcy,
 	"project_row_kind":                 scopeCcy,
 	"project_child_exit":               scopeGeneric,
 	"project_session_kind":             scopeCcy,

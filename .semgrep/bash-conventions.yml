@@ -861,3 +861,34 @@ rules:
       category: correctness
       confidence: HIGH
       dbf-class: a loop reading stdin runs ssh, which swallows the rest of the loop's input
+
+  # Rule: a launcher never sets the auto-compact window from a fixed value, because the
+  # variable beats the project's own autoCompactWindow setting (lts-agentic-ccy issue 119).
+  #
+  # WRONG: -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}"
+  # WRONG: export CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000
+  # RIGHT: ccy_window=$("$SCRIPT_DIR/claude-yolo" --compact-window "$PWD") || exit 1
+  #        ... ${ccy_window:+-e "$ccy_window"} ...
+  #
+  # What, why, what it does not see and how to fix: CLAUDE/QA.md, "ccy-compact-window-fixed".
+  - id: ccy-compact-window-fixed
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*\bCLAUDE_CODE_AUTO_COMPACT_WINDOW=(?:\$\{CLAUDE_CODE_AUTO_COMPACT_WINDOW:?[-=][^}]*\}|[0-9"''])'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+      exclude:
+        - 'scripts/test-*.bash'
+    message: >
+      ccy-compact-window-fixed: CLAUDE_CODE_AUTO_COMPACT_WINDOW beats the project's own
+      autoCompactWindow setting, so setting it from a fixed value overrides every project's
+      window. Ask the front, which decides (export, then the project's setting, then the
+      default): ccy_window=$("$SCRIPT_DIR/claude-yolo" --compact-window "$PWD") || exit 1,
+      and pass ${ccy_window:+-e "$ccy_window"}. See CLAUDE/QA.md "ccy-compact-window-fixed".
+    languages: [generic]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a launcher sets the auto-compact window over the project's own setting

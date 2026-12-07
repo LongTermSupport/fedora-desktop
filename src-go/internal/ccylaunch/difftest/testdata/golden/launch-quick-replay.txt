@@ -94,6 +94,7 @@ Quick launching with previous configuration...
 ════════════════════════════════════════════════════════════════════════════════
 
 Note: docker did not list its networks; none was checked for this project.
+Auto-compact window: 600000 tokens, the ccy default (set autoCompactWindow in .claude/settings.json to change it)
 === calls
 ccy-teams describe-seats --prefix '  Team:    ' ''
 getenforce

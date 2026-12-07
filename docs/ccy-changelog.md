@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.702 — container 2.84.701
+
+- One launcher carries 3.124.701 (below) and 3.124.696 (a project's own `autoCompactWindow`
+  kept, below). The image is unchanged from 2.84.701.
+
 ## 3.124.701 — container 2.84.701
 
 - One image carries 3.124.700 (teamchat's keeper EINTR fix and work ledger, with F44 3.124.699)
@@ -67,6 +72,25 @@ Two version numbers move independently — see
 - The Go QA rule `project_request_setter_logged` holds the class: an engine setter given a
   request's context whose failure is only logged.
 - Merged with F44 3.124.693 (container 2.84.680, below), so one image carries both.
+
+## 3.124.696 — container 2.84.680
+
+- A project's own `autoCompactWindow` is no longer overridden
+  ([lts-agentic-ccy issue 119](https://github.com/LongTermSupport/lts-agentic-ccy/issues/119)).
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW` beats that setting, and ccy, `cc` and `ccc` all exported
+  `600000` whatever the project said. Each launcher now asks one decision
+  (`internal/compactwindow`): a host export wins; else a project whose
+  `.claude/settings.local.json` or `.claude/settings.json` names `autoCompactWindow` gets no
+  variable, so Claude Code applies the project's value; else `600000` stays. ccy asks it through
+  the front (`claude-yolo --compact-window CHECKOUT`). Each launch prints the window in force
+  and where it came from on stderr (not a `cc -p` print run). A settings file that is not JSON
+  stops the launch, naming it. A `ccy.env` export still wins inside the container, and the line
+  says so.
+- New QA rules for the class: `project_compact_window_fixed` (Go) and
+  `ccy-compact-window-fixed` (semgrep).
+- A restore never replays `--compact-window`: Go's registry drops it, as the launcher's own list
+  does.
+- Merged with F44 3.124.693 (below), so one launcher carries both.
 
 ## 3.124.693 — container 2.84.680
 

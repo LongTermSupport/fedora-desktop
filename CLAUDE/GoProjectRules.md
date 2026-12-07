@@ -120,6 +120,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_messages_loop`            | a Matrix `/messages` read in a loop of its own outside `matrix.ReadPages`, so each reader decides alone what its page cap means and one ends there quietly, a short read taken as whole                                                                                                                                   | teamchat's send recovery: 500 events read, then a tried send older than that was put again as a duplicate; seven more readers had their own loops (Plan 00267 Task 8.1)                                                                                                      |
 | `project_stat_error_dropped`       | an `os.Stat` or `os.Lstat` whose error is only compared with nil (`err != nil` or `err == nil`) and never read, so a path that could not be looked at is taken for one that is not there                                                                                                                                  | `transcript.For` took an unreadable transcript for an absent one, so `RepairLauncher` could take the other launcher's; 49 more places in both modules, then 61 of the `err == nil` form (Plan 00266)                                                                         |
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                                                                          |
+| `project_compact_window_fixed`     | the auto-compact window variable named outside `internal/compactwindow` (its name, or an entry built from a constant), so a launcher overrides the project's own `autoCompactWindow`                                                                                                                                      | ccy, `cc-claude` and `ccc` each exported `600000` whatever the project set (lts-agentic-ccy issue 119; its bash half is the semgrep rule `ccy-compact-window-fixed`)                                                                                                         |
 | `project_repo_boundary`            | an import that crosses a planned repository boundary (Plan 00270): against the order kit ← teamchat ← ccy ← stays, or from a package bound for a new repository into the v1 bus, so the group cannot be extracted on its own                                                                                              | `stdinread`, `leakcheck` and `ui` (kit) importing `teamchat/clock`, and 42 more edges (Plan 00270 Task 1.1)                                                                                                                                                                  |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                                                                                  |
 | `project_request_setter_logged`    | a teamchat engine setter (`Set...`) given a request's context whose failure is only logged, so a state goroutine busy past the request's deadline loses the change for good                                                                                                                                               | teamchat `link`: SessionStart told the engine the session's facts once under the hook's 300 ms and logged "context canceled"; delivery stayed dead while status showed the seat healthy (lts-agentic-teamchat issue 73)                                                      |
@@ -5232,6 +5233,36 @@ owing them, so a view that misses the deadline loses nothing.
   `TestBusyStartEndsLive` (the state goroutine held past 300 ms at SessionStart: no frame, the
   log said `context canceled`, never live) and the engine's `TestStatusShowsLive`.
 
+### project_compact_window_fixed
+
+**What it is about.** `CLAUDE_CODE_AUTO_COMPACT_WINDOW` beats Claude Code's `autoCompactWindow`
+setting. A launcher that sets it from a constant overrides every project's own window, silently.
+
+**Why it exists.**
+[lts-agentic-ccy issue 119](https://github.com/LongTermSupport/lts-agentic-ccy/issues/119):
+ccy, `cc-claude` and `ccc` each exported `600000` whatever the project said, so a project asking
+for 480000 grew to about 570k before compacting. `internal/compactwindow` is now the one
+decision (W1-W5 in its package doc).
+
+**What it flags**, in non-test files outside `internal/compactwindow`: a constant string
+expression, judged whole, whose value is `CLAUDE_CODE_AUTO_COMPACT_WINDOW` or starts with
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW=`. A name spelt in pieces, and an entry built from the package's
+own `Var` and `Default`, are flagged; `compactwindow.Var` used alone is an identifier, not
+flagged. **Not caught**: a name built at run time (`fmt.Sprintf`), or read from a file. The bash
+half is the semgrep rule `ccy-compact-window-fixed` ([QA.md](QA.md#ccy-compact-window-fixed)).
+
+**How to fix a violation.** Ask `compactwindow.Decide` and pass `Window.Env()` (empty when the
+project names its own window).
+
+- Red, fixture: `testdata/src/fix/internal/badwindow` (the cc-claude constant, ccc's entry, a
+  literal entry, the package's constants joined, the name in pieces: 5 findings; `Entry`, `Var`
+  alone, another variable, a test file and the exempt package: clean).
+- Red, real tree: 2 findings, `internal/ccclaude/app.go:42` (`WindowVar`) and
+  `internal/ccc/run.go:75` (the fixed `--env`).
+- Green: both decide through `compactwindow`; 0 findings. The tests that were red first:
+  `compactwindow`'s `TestAProjectSettingIsNotOverridden`, `ccclaude`'s
+  `TestTheWindowFollowsTheProject`, `ccc`'s `TestTheWindowFollowsTheFolder` and `ccylaunch`'s
+  `TestCompactWindow` (F27).
 ### project_stat_error_dropped
 
 **What it is about.** A stat fails for two kinds of reason: the path is not there, or it could not
