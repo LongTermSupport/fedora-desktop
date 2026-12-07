@@ -15,6 +15,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/absent"
 )
 
 // isYAML is whether a base name is one the checks read: the extensions of --include='*.yml' and
@@ -23,10 +25,17 @@ func isYAML(name string) bool {
 	return strings.HasSuffix(name, ".yml") || strings.HasSuffix(name, ".yaml")
 }
 
-// dirExists is whether dir is a directory, a symlink to one included (the bash's [[ -d ]]).
-func dirExists(fsys fs.FS, dir string) bool {
+// dirExists is whether dir is a directory, a symlink to one included (the bash's [[ -d ]]). A
+// path that is not there is false with no error; one that could not be looked at is an error.
+func dirExists(fsys fs.FS, dir string) (bool, error) {
 	info, err := fs.Stat(fsys, dir)
-	return err == nil && info.IsDir()
+	if err != nil {
+		if absent.Is(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("cannot look at %s: %w", dir, err)
+	}
+	return info.IsDir(), nil
 }
 
 // yamlFiles lists the YAML files under dir, as paths relative to the root, directories read in

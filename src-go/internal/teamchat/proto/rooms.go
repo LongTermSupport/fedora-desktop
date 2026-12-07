@@ -10,12 +10,31 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/colour"
 )
 
-// The room purposes of A 4.1.
+// The room purposes of A 4.1, and meta, the agents' own room for their traffic to each other
+// that no human reads (delivery receipts).
 const (
 	PurposeMain      = "main"
 	PurposeReports   = "reports"
 	PurposeQuestions = "questions"
+	PurposeMeta      = "meta"
 )
+
+// The two closed sets of room purposes, by audience. A human purpose's room is one humans are
+// in, and is named for the team; an agent purpose's room holds the team's agents only and is
+// named "<team> · agents · <purpose>". Agent-to-agent traffic goes only to an agent room.
+var (
+	HumanPurposes = []string{PurposeMain, PurposeReports, PurposeQuestions}
+	AgentPurposes = []string{PurposeMeta}
+)
+
+// Purposes is every room purpose, in A 5.2's creation order.
+func Purposes() []string { return slices.Concat(HumanPurposes, AgentPurposes) }
+
+// HumanPurpose is whether purpose is one of the human rooms'.
+func HumanPurpose(purpose string) bool { return slices.Contains(HumanPurposes, purpose) }
+
+// agentRoomName is an agent room's name: the agents' segment marks it as no human's.
+func agentRoomName(team, purpose string) string { return team + " · agents · " + purpose }
 
 // The state types this package writes or reads (A 4, 5).
 const (
@@ -38,6 +57,7 @@ const RoomVersion = "12"
 // The fixed topics of A 4.4.
 const (
 	defaultMainTopic = "Agent team: the team's agents and the humans who direct them. Mention an agent to reach it."
+	metaTopic        = "The team's agents' traffic to each other, such as delivery receipts. Agents only; no human is in this room."
 	reportsTopic     = "Reports from the team's agents, for you to read. To reach an agent, write in the main room; " +
 		"answer questions in the questions room."
 	closedTopic   = "This team has no coordinator now, so this room is closed."
@@ -56,7 +76,35 @@ const (
 
 // RoomIDs are the IDs of the rooms that exist; empty for one not yet created.
 type RoomIDs struct {
-	Main, Reports, Questions string
+	Main, Reports, Questions, Meta string
+}
+
+// PurposeRoom is one room: its purpose and its ID, empty when not yet created.
+type PurposeRoom struct{ Purpose, ID string }
+
+// List is every room, known or not, in Purposes' order.
+func (ids RoomIDs) List() []PurposeRoom {
+	return []PurposeRoom{{PurposeMain, ids.Main}, {PurposeReports, ids.Reports}, {PurposeQuestions, ids.Questions}, {PurposeMeta, ids.Meta}}
+}
+
+// Known is the rooms that exist, in Purposes' order.
+func (ids RoomIDs) Known() []PurposeRoom {
+	return slices.DeleteFunc(ids.List(), func(r PurposeRoom) bool { return r.ID == "" })
+}
+
+// Slot is where purpose's room ID is kept, or nil for a purpose that is not a room's.
+func (ids *RoomIDs) Slot(purpose string) *string {
+	switch purpose {
+	case PurposeMain:
+		return &ids.Main
+	case PurposeReports:
+		return &ids.Reports
+	case PurposeQuestions:
+		return &ids.Questions
+	case PurposeMeta:
+		return &ids.Meta
+	}
+	return nil
 }
 
 // StateEvent is one state event: what a spec wants in a room, or what a room's state holds.
@@ -80,15 +128,15 @@ type RoomSpec struct {
 }
 
 // Desired is the team's rooms as specs, in A 5.2's creation order: main with no roster, then
-// each side room with its link, and only once all three exist the roster in main and the
-// invitations. C asks again after each room it creates, so the specs come back in that order.
+// each side room with its link (meta last, so re-running it for a team made before meta asks
+// for meta alone), and only once all four exist the roster in main and the invitations. C asks again after each room it creates, so the specs come back in that order.
 // description is the main topic's team description; one that fails ValidDescription is
 // replaced by the default topic. colour is the team's declared colour override as stored hex,
 // written in main as ColourContent; "" (or anything not stored hex) writes no colour event, so
 // clearing one that exists is the caller's (C8).
 func Desired(server string, r Roster, ids RoomIDs, description, colour string) []RoomSpec {
-	full := ids.Main != "" && ids.Reports != "" && ids.Questions != ""
-	r.Rooms = SideRooms{Reports: ids.Reports, Questions: ids.Questions}
+	full := ids.Main != "" && ids.Reports != "" && ids.Questions != "" && ids.Meta != ""
+	r.Rooms = SideRooms{Reports: ids.Reports, Questions: ids.Questions, Meta: ids.Meta}
 	specs := []RoomSpec{mainSpec(r, ids.Main, description, colour, full)}
 	if ids.Main == "" {
 		return specs
@@ -97,7 +145,11 @@ func Desired(server string, r Roster, ids RoomIDs, description, colour string) [
 	if ids.Reports == "" {
 		return specs
 	}
-	return append(specs, questionsSpec(server, r, ids.Questions, ids.Main, full))
+	specs = append(specs, questionsSpec(server, r, ids.Questions, ids.Main, full))
+	if ids.Questions == "" {
+		return specs
+	}
+	return append(specs, metaSpec(r, ids.Meta, ids.Main))
 }
 
 func mainSpec(r Roster, id, description, hex string, full bool) RoomSpec {
@@ -120,10 +172,15 @@ func mainSpec(r Roster, id, description, hex string, full bool) RoomSpec {
 	return s
 }
 
-func reportsSpec(r Roster, id, mainID string, full bool) RoomSpec {
-	join := Obj(M("join_rule", Str("restricted")), M("allow", Arr(Obj(
+// throughMain is the join rule of the rooms a member joins itself: anyone in main may.
+func throughMain(mainID string) Value {
+	return Obj(M("join_rule", Str("restricted")), M("allow", Arr(Obj(
 		M("type", Str("m.room_membership")), M("room_id", Str(mainID)),
 	))))
+}
+
+func reportsSpec(r Roster, id, mainID string, full bool) RoomSpec {
+	join := throughMain(mainID)
 	s := RoomSpec{
 		Purpose: PurposeReports, RoomID: id, RoomVersion: RoomVersion,
 		State:   append(commonState(r.Name+" · reports", reportsTopic, join, reportsPowerLevels(r.Humans)), link(r.Team, PurposeReports, mainID)),
@@ -133,6 +190,19 @@ func reportsSpec(r Roster, id, mainID string, full bool) RoomSpec {
 		s.Invite = sortedUnion(r.Humans, nil)
 	}
 	return s
+}
+
+// metaSpec is the agents' room: every member and no human, each member joining itself through
+// main as for reports, so the admin invites nobody; a human who joins is kicked as not a member.
+// Members post at 10, as in reports.
+func metaSpec(r Roster, id, mainID string) RoomSpec {
+	power := powerLevels(nil, 0, agentReportsLevel, closedLevel, agentReportsLevel)
+	return RoomSpec{
+		Purpose: PurposeMeta, RoomID: id, RoomVersion: RoomVersion,
+		State: append(commonState(agentRoomName(r.Name, PurposeMeta), metaTopic, throughMain(mainID), power),
+			link(r.Team, PurposeMeta, mainID)),
+		Members: sortedUnion(nil, slices.Collect(maps.Keys(r.Members))),
+	}
 }
 
 // questionsSpec holds the humans and every non-parked member (A 4.1): the members read answers

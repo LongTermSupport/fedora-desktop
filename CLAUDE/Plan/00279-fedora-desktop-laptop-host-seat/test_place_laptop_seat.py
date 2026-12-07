@@ -159,7 +159,10 @@ class PlaceLaptopSeat(unittest.TestCase):
         events = self.events.read_text()
         self.assertIn(f"cwd={admin}\n", events)
         self.assertIn("args=--team fedora-desktop --check\n", events)
-        self.assertNotIn("-y", events)
+        # The flag is looked for among the arguments: the record also names a scratch
+        # directory whose random part can hold any short token.
+        args_line = next(line for line in events.splitlines() if line.startswith("args="))
+        self.assertNotIn("-y", args_line.removeprefix("args=").split())
         self.assertIn("stdin=closed\n", events)
 
     def test_a_failing_place_script_fails_the_leg(self) -> None:

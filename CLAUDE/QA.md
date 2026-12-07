@@ -6,34 +6,49 @@
 
 ```bash
 ./scripts/qa-changed.bash   # while iterating: before each commit — only the checks the diff needs
-./scripts/qa-all.bash       # all gates, all suites — GitHub CI runs it after a protected branch moves
+./scripts/qa-all.bash       # all gates, all suites — GitHub CI runs it on a release, a tag or a manual run
 ```
 
 **GitHub CI's verdict is the gate for a protected branch** (F44, F43, F44-arm: the `exempt`
-list of `scripts/branch-policy.toml`). **Diff gate, full after** (issue #245): work is pushed
-to a `ci/<topic>` branch, CI runs `qa-changed.bash` in diff mode there against the tip of the
-protected line the branch is built on, and when it is green that exact commit is pushed to the
-protected branch; the pre-push hook refuses any other move
-([push-without-qa-verdict](#push-without-qa-verdict)). The push to the protected branch then
-runs the full `qa-all.bash` in CI; a red run there is fixed forward, by the same route. No local
-`qa-all.bash` is required before a push:
+list of `scripts/branch-policy.toml`). **QA proves that the changes are safe** (the owner's
+rule, issues #245 and #552): what a push did not change is not tested again, and the full suite
+runs only where it matters. Work is pushed to a `ci/<topic>` branch, CI runs `qa-changed.bash`
+in diff mode there against the tip of the protected line the branch is built on, and when it is
+green that exact commit is pushed to the protected branch; the pre-push hook refuses any other
+move ([push-without-qa-verdict](#push-without-qa-verdict)). The push to the protected branch
+then runs `qa-changed.bash` in CI again, in diff mode against the head before the push; a red
+run there is fixed forward, by the same route. No local `qa-all.bash` is required before a push:
 
 ```bash
 git push origin origin/F44:refs/heads/ci/<topic>   # 1a. start the branch at the line's tip
 git push origin HEAD:refs/heads/ci/<topic>   # 1b. CI runs qa-changed.bash (diff mode) on this commit
 gh run watch --interval 60                   # 2. or: gh run list --workflow qa.yml
-git push origin <sha>:F44                    # 3. the same commit, once CI is green; qa-all runs on F44
+git push origin <sha>:F44                    # 3. the same commit, once CI is green; diff mode on F44
 git push origin --delete ci/<topic>          # 4. the branch is merged now, so it may go
 ```
 
-What CI runs is decided per run by `scripts/qa-ci-scope.bash` (Go: `src-go/qa/ciscope`, C1-C12),
-the workflow's first job: the full `qa-all.bash` on a push to a protected branch, a
-`release-<version>` branch or a release tag; `qa-changed.bash --base <tip>` on a push to any
-other branch, against the tip of the protected line it contains (the default branch when it
-contains it, otherwise the one other line, so F43 and F44-arm work is judged against its own
-line); and diff mode against the base branch for a pull request. Every branch other than a
-protected one is judged in diff mode, not only `ci/`: one rule is simpler than a list, and the
-full suite judges whatever lands anyway.
+What CI runs is decided per run by `scripts/qa-ci-scope.bash` (Go: `src-go/qa/ciscope`, C1-C13),
+the workflow's first job:
+
+- **the full `qa-all.bash`** on the release flow (a `release-<version>` branch, the release pull
+  request from it, a release tag) and a manual run (`workflow_dispatch`); and on a push to a
+  protected branch that changes **what judges everything**, or, as a fallback, whose head before
+  the push cannot be had (a new branch, a force-push). What judges everything is a file
+  `scripts/qa-ci-full-paths.txt` names (the workflows, the QA scripts and their data,
+  `src-go/qa/`, the linter configurations and the toolchain and dependency pins). A change
+  there can alter the verdict on files the diff never touches, so only the whole suite proves
+  it. That list is the one place this is decided; the reason line of the base job names the
+  file that sent a push to the full suite;
+- **`qa-changed.bash --base <head before the push>`** on any other push to a protected branch;
+- **`qa-changed.bash --base <tip>`** on a push to any other branch, against the tip of the
+  protected line it contains (the default branch when it contains it, otherwise the one other
+  line, so F43 and F44-arm work is judged against its own line);
+- diff mode against the base branch for any other pull request.
+
+Every branch other than a protected one is judged in diff mode, not only `ci/`: one rule is
+simpler than a list. A run on a protected line is never cancelled by a newer push (qa.yml's
+`concurrency`), because the next push is judged from the head this one moved the line to. A
+full run on demand is `gh workflow run qa.yml --ref F44`.
 
 **CI runs the QA in three parallel parts**, so a run takes as long as its slowest part (the Go
 gate) instead of the sum. qa.yml's `qa-part` job is a matrix: the `go` part runs
@@ -60,7 +75,8 @@ pre-push gates silently. Its fix is `play-git-hooks-security.yml` through `meta-
 never a hand `git config`. The project's session-start handler
 (`.claude/hooks/handlers/session_start/hooks_path.py`) gives the same warning when a session opens. `qa-changed.bash` is a diff-scoped check, not a substitute
 for the full suite: it cannot see a gate that no changed file names, and a file it does not cover
-is checked only by the full run after the move. See
+is checked only by a full run (a release, a tag, a manual run, or a push that changes what judges
+everything). See
 [qa-changed.bash](#qa-changedbash--diff-scoped-qa-while-iterating).
 
 **NEVER use the individual gate scripts directly** (`qa-bash.bash`, `qa-python.bash`, `qa-patterns.bash`) — use `qa-changed.bash` or `qa-all.bash`.
@@ -206,7 +222,7 @@ JSON to merge. Any one of them fails the run, and the gates after it still run:
 | `test-ccy-lifecycle.bash`                   | `lib/session-lifecycle.bash` — `--max-age`/`--run-for`/`--until` validation, the deadline kept across a restart, the entrypoint adding the supervisor plugin only when asked (plugin: `tests/helpers/ccy_lifecycle/`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `test-wsi-stop-grace.bash`                  | speech-to-text's delayed stop: the real `wsi` (the Go binary, built from `src-go/cmd/wsi` beside links to its sibling helpers) under stub audio tools keeps the microphone open for the grace after the first TERM, stops at once on a second TERM or a grace of 0, and refuses to record without a grace; then `tests/speech_to_text/`: `wsi-stream`'s stop state, handlers and drain as units, pre-buffer mode end to end (stub RealtimeSTT, fake `pw-record`, TERM during and after the model load), and `wsi-stream-server`'s stop order. Standard streaming and the server-mode client loop are not run end to end (Plan 00148)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `qa-stt-limits.bash`                        | each speech-to-text recording limit has one home: `wsi`'s 30 s (`src-go/internal/wsi/limit.go`), `wsi-stream`'s 120 s, continuous dictation's GSettings keys; a literal copy in the panel, the server or a second place in a recorder fails (Plan 00148)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `qa-speech-to-text-rules.bash`              | the Semgrep rules in `.semgrep/speech-to-text.yml`, proven against `.semgrep/speech-to-text.js` and `.py` every run, over every JavaScript and Python file git would publish (extensionless scripts found by shebang); each language is scanned with its own rules, and the gate exits 2 if a rule has no `ruleid:` line in its fixture or a file it handed semgrep was not scanned. The tool is Go (`src-go/qa/sttrules`, spec `SPEC-qa-speech-to-text-rules.md`, S1-S17; `qa-changed` runs it over each changed JavaScript and Python file as `stt-rules-files`, and whole as `stt-rules` when the rules, fixtures or tool change). See [model-present-without-weights](#model-present-without-weights), [dropdown-label-carries-explanation](#dropdown-label-carries-explanation) (Plan 00156), [test-wall-clock-ceiling-under-a-second](#test-wall-clock-ceiling-under-a-second), [test-deadline-under-ten-steps](#test-deadline-under-ten-steps), [stream-stand-in-not-a-text-stream](#stream-stand-in-not-a-text-stream), [completion-published-before-cleanup](#completion-published-before-cleanup), [recorder-killed-leaving-its-files](#recorder-killed-leaving-its-files) [pw-record-stdout-not-raw](#pw-record-stdout-not-raw) (Plan 00229) and [proc-zombie-taken-as-exit](#proc-zombie-taken-as-exit) (fedora-desktop#182)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `qa-speech-to-text-rules.bash`              | the Semgrep rules in `.semgrep/speech-to-text.yml`, proven against `.semgrep/speech-to-text.js` and `.py` every run, over every JavaScript and Python file git would publish (extensionless scripts found by shebang); each language is scanned with its own rules, and the gate exits 2 if a rule has no `ruleid:` line in its fixture or a file it handed semgrep was not scanned. The tool is Go (`src-go/qa/sttrules`, spec `SPEC-qa-speech-to-text-rules.md`, S1-S17; `qa-changed` runs it over each changed JavaScript and Python file as `stt-rules-files`, and whole as `stt-rules` when the rules, fixtures or tool change). See [model-present-without-weights](#model-present-without-weights), [dropdown-label-carries-explanation](#dropdown-label-carries-explanation) (Plan 00156), [test-wall-clock-ceiling-under-a-second](#test-wall-clock-ceiling-under-a-second), [test-deadline-under-ten-steps](#test-deadline-under-ten-steps), [stream-stand-in-not-a-text-stream](#stream-stand-in-not-a-text-stream), [completion-published-before-cleanup](#completion-published-before-cleanup), [recorder-killed-leaving-its-files](#recorder-killed-leaving-its-files) [pw-record-stdout-not-raw](#pw-record-stdout-not-raw) (Plan 00229), [proc-zombie-taken-as-exit](#proc-zombie-taken-as-exit) (fedora-desktop#182) and [test-short-token-absent-from-text](#test-short-token-absent-from-text) (fedora-desktop#560)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `qa-hook-handler-rules.bash`                | the Semgrep rules for code the hooks daemon loads (the project's handlers in `.claude/hooks/handlers/`), in `.semgrep/hook-handlers.yml`, proven against `.semgrep/hook-handlers.py` every run, over every Python file git would publish (extensionless scripts found by shebang); the gate exits 2 if a rule has no `ruleid:` line in the fixture or a file it handed semgrep was not scanned. The tool is Go: the engine of `src-go/qa/sttrules` run with its `HookHandlers` spec (command `src-go/qa/cmd/qa-hook-handler-rules`; `qa-changed` runs it over each changed Python file as `hook-handler-rules-files`, and whole as `hook-handler-rules` when the rules, fixture or tool change). See [hook-path-resolved-against-cwd](#hook-path-resolved-against-cwd), [hook-regex-over-raw-command](#hook-regex-over-raw-command) (its one sanctioned judge, `judge_raw_command_line` of the module `_raw_command_judge`, is trusted by its name), [hook-regex-over-command-parameter](#hook-regex-over-command-parameter) and [hook-sanctioned-name-impostor](#hook-sanctioned-name-impostor); the run names each rule it proved on a `proved:` line before the verdict                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `qa-ready-wait-rules.bash`                  | [ready-wait-ignores-child-exit](#ready-wait-ignores-child-exit) and, Python only, [restart-loop-hides-its-exits](#restart-loop-hides-its-exits) over every tracked Python file (`.semgrep/ready-wait.yml`, proven against `.semgrep/ready-wait.py`) and every tracked shell script (the Go rule in `src-go/qa/readywait`, proven against `.semgrep/ready-wait.bash`), each run; the tool is Go (spec `SPEC-qa-ready-wait-rules.md`, R1-R26; `qa-changed` runs it over each changed Python and shell file as `ready-wait-files`, and whole as `ready-wait` when the rule, fixtures or tool change); exits 2 if a Python file it handed semgrep was not scanned (Plan 00156)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `qa-hidden-bindings.bash`                   | [project_hidden_bindings](GoProjectRules.md#project_hidden_bindings) outside Go: every tracked shell file that runs fzf (no `--expect`; no `--bind` of a key to anything but navigation, read by `src-go/qa/internal/fzfbind`; and, for [project_esc_joined](GoProjectRules.md#project_esc_joined), every fzf that draws a screen binds each Esc-joined key to abort in its literal `--bind` words) and every tracked Python file that imports textual (each binding's action is navigation or the action of a `Button` in the file, judged by `helpers/qa_environment/textual_bindings.py`), each half proven against its fixture in `tests/fixtures/hidden-bindings` every run; the tool is Go (`src-go/qa/hiddenbindings`; `qa-changed` runs it whole as `hidden-bindings` after any shell or Python change); exits 2 if a file cannot be read or parsed or python3 cannot run                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1665,6 +1681,30 @@ table, so the pair holds only once the whole group has ended (0 of 600 rounds of
 experiment found the lock held then). Better still, wait for the effect the code relies on (the
 lock free, the line drawn) with a bounded wait.
 
+### test-short-token-absent-from-text
+
+**What it is.** Python that asserts a string literal of three characters or fewer starting
+with `-` (a flag such as `-y`, or `-1`) absent from something (`assertNotIn`, or `assert ... not in`) that is not a parsed argument list: neither a `.split(...)` or `shlex.split(...)`
+result, a list literal, nor a variable named for one (`argv`, `args`, `tokens`, `words`, or
+ending in `_argv` or `_args`). Run by `qa-speech-to-text-rules.bash` over every tracked Python
+file (issue #560).
+
+**Why it exists.** A short token is found inside longer words by chance. Plan 00279's test
+asserted `-y` absent from everything its stub recorded, and the record named the stub's
+scratch directory, `test-lhs-` followed by random characters. F44's full QA failed the run
+whose random part began with `y`; the arguments the script got were right. Text that holds a
+temporary path, a PID or a host name holds any short token some of the time. Found and
+defended under Defence Before Fix.
+
+**What it does not see.** A token held in a variable, a token longer than three characters, a
+positive `assertIn` that matches too much, and a string kept in a variable named like an
+argument list.
+
+**How to fix a finding.** Look for the token where it means what the test says: split the
+line that carries the arguments and assert the token absent from that list, or assert the
+whole list equal. For a rendered message, assert the specific phrase that would be wrong
+(`-1 day`), not a fragment of it.
+
 ### hook-path-resolved-against-cwd
 
 **What it is.** Python in a module that imports `claude_code_hooks_daemon` in any form (the
@@ -2141,6 +2181,41 @@ claude), a path built from pieces or held in a variable assigned elsewhere, and 
 redirected into the checkout. The second shape was red on exactly `files/home/.local/bin/ccdt:75`
 and `:98` (a viewer that bound the `.claude/ccy` its functions printed into a third-party
 container); ccdt was removed, not fixed (Plan 00266 `subagent-reports/261201-sec-bash10.md`).
+
+### loop-stdin-swallowed-by-ssh
+
+**What it is.** In `.semgrep/bash-conventions.yml` (the `qa-patterns` gate, proven against
+`.semgrep/bash-conventions.bash`), under `files/`, `scripts/`, `helpers/`, `fedora-install/`,
+`tests/`, `CLAUDE/Plan/` and `run.bash`: a `while`/`until` loop that reads its stdin (`read`
+with no `-u N` and no `<&N`) whose body runs ssh, which reads the same stdin. Three shapes: ssh
+or `member-ssh` (vmtest) on a body line; the same in a one-line loop; and a call, in command
+position (line start, after `;`, `|`, `&`, `(`, `!`, `{`, `if`, `elif`, `while`, `until`,
+`then`, `do`, `else`, or `VAR=x` words), to a function defined earlier in the same file whose
+own body runs ssh. A call line with `</dev/null` is cleared, and so is an `-n` among ssh's own
+options, before its host (`ssh -n h`, `ssh -o X=y -n h`, `ssh -nT h`); a remote `sudo -n` or a
+`grep -n` later on the line does not clear it. ssh named only in a string assigned to a variable
+(`GIT_SSH_COMMAND="ssh ..."`, which git runs on its own pipes) is not judged.
+
+**Why.** Class "a loop reading stdin runs ssh, which swallows the rest of the loop's input"
+(Plan 00268). Its repro's `fetch` read the guest's evidence names with `done <<<"$names"` and
+copied each with `guest`, a function around `vmtest member-ssh`: ssh took every name after the
+first, so one file was copied and the rest went with the guest. shellcheck's SC2095 flags ssh
+named directly but never through a function, which is the form that bit. The sweep of every
+shell script found that one instance and no other.
+
+**How to fix.** Give the call `</dev/null` (or ssh `-n`), or read the loop on its own
+descriptor: `while IFS= read -r -u 3 x; do ...; done 3<"$file"`.
+
+**Not caught** (each pinned as a `todoruleid` line in the fixture where it can be): a wrapper of
+a wrapper; a wrapper from another (sourced) file, or defined after the loop; ssh reached
+through a variable (`"$SSH"`); other stdin readers (`lxc-attach`, `podman exec -i`,
+`docker exec -i`); a body cut short by an inner loop's `done`; and a second loop calling the
+same wrapper in one file, until the first is fixed (the match starts at the definition, and
+semgrep's matches do not overlap).
+
+**False positive** (pinned as a `todook` line): the word ssh inside an `echo`, `printf` or log
+message in the loop's body (`printf 'cannot ssh to %s\n'`). Reword the message or add a same-line
+`# FAIL-FAST-OK: <reason>`.
 
 ### ready-wait-ignores-child-exit
 
@@ -3438,7 +3513,8 @@ and keeps the push runs of the new tip; it stops at the first page holding a pas
 is never asked to filter: it answers a filtered listing from an index that can lag by hours
 (rule [github-runs-filtered-lookup](#github-runs-filtered-lookup)). That run is the diff
 gate when the commit was pushed to a work branch (`qa-changed.bash` against the line's tip) and
-the full suite when it was a protected branch's own push; either counts. The commit passes when
+the protected branch's own push run (diff mode against the head before it, or the full suite
+when it changed what judges everything); either counts. The commit passes when
 any of those runs completed with success; otherwise the push is refused (exit 1) with the newest
 run's state (queued, in progress, failed, cancelled) and its URL, or "no QA run" when there is
 none. Only push runs count: a pull request's run judges a merge of the commit, not the commit.
@@ -3467,7 +3543,11 @@ file the local qa-all wrote; the owner then made GitHub CI's verdict the gate fo
 branch: a local verdict and a CI verdict do not both count. The full suite took about an hour
 on every push, so the owner then chose "diff gate, full after" (issue #245): CI's verdict on a
 `ci/<topic>` branch is `qa-changed.bash` in diff mode on a clean checkout, and the full `qa-all.bash`
-runs on the protected branch after the move, where a red run is fixed forward. The hooks-daemon
+runs on the protected branch after the move, where a red run is fixed forward. Running the
+whole suite again on a commit CI had just judged was busywork, so the owner then ruled that QA
+proves the changes safe and nothing more (issue #552): the protected branch's push runs diff
+mode against the head before it, and the full suite runs on a release, a tag, a manual run, or a
+push that changes what judges everything (`scripts/qa-ci-full-paths.txt`). The hooks-daemon
 handler tests (which CI exempts with `QA_HOOK_HANDLERS_EXEMPT`) and `qa-deployed-drift` (which
 reads the host) are covered by `qa-changed.bash` before each commit.
 
@@ -3484,7 +3564,7 @@ git push origin --delete ci/<topic>
 ```
 
 A failed run is fixed on the branch and pushed again; the protected branch takes only a commit
-CI passed. A red full run on the protected branch after the move is fixed forward the same way. `QA_PUSH_GATE_EXEMPT=<reason>` passes the gate with the reason printed. It is set only
+CI passed. A red run on the protected branch after the move is fixed forward the same way. `QA_PUSH_GATE_EXEMPT=<reason>` passes the gate with the reason printed. It is set only
 by the owner's tools (`scripts/release.bash`, whose release pull request CI judges, and
 `scripts/mark-branches-superseded.bash`, which stamps retired branches), and it is an exception
 awaiting the owner's decision (issue #187). An agent never sets it, and never pushes with
@@ -3620,16 +3700,17 @@ the token the exemptions see.
 nobody can say is a directory there. The rule is `internal/unitsandbox` (`unitsandbox.Check`,
 over unit text: a unit file, a drop-in, a YAML block, and a transient unit's properties written
 as string literals in code or as `systemd-run --property=` arguments), run by the Go gate's
-tests: `TestNoShippedUnitBindsAFileInsideATmpfs` sweeps every file but Markdown outside
+tests: `TestNoShippedUnitBindsAFileInsideATmpfs` (in `internal/checkoutguards`) sweeps every file but Markdown outside
 `src-go/` and the trees git does not publish (`untracked/`, `.claude/`, `node_modules/`) that
 sets `TemporaryFileSystem=`, plan folders included, since a plan's probe starts transient units
 (a source is a file or a directory as `files/` ships it, or a directory listed with its maker
 in `knownDirectories`; anything else, a code placeholder included, fails closed); teamchat's
 units and a team's transient sandbox are judged on their rendered text by `unitfiles`'
 `TestNoUnitBindsAFileInsideATmpfs`; and `TestEveryGoRendererIsJudged` refuses a Go file that
-writes `TemporaryFileSystem=` with no such test. A change to a shipped unit runs the Go gate
+writes `TemporaryFileSystem=` with no such test (its scan is `unitsandbox.UnjudgedRenderers`, which
+takes a module's tree, so each repository the module splits into runs it over its own). A change to a shipped unit runs the Go gate
 (`scripts/qa-routing.tsv`). Run it alone with
-`go -C src-go test ./internal/unitsandbox ./internal/teamchat/unitfiles -run 'Tmpfs|GoRenderer'`.
+`go -C src-go test ./internal/checkoutguards ./internal/teamchat/unitfiles -run 'Tmpfs|GoRenderer'`.
 
 **Why it exists.** systemd must create the bind's mount point inside the tmpfs it has made, and
 on systemd 259 it cannot create a file there when the tmpfs is read only: the first real run of
@@ -3655,7 +3736,7 @@ same gate: `TestNoShippedUnitSetsPrivatePIDsWithAnIdmappedState` sweeps every sh
 sets `PrivatePIDs=`, `unitfiles`' `TestNoUnitSetsPrivatePIDsWithAnIdmappedState` judges
 teamchat's rendered units and a team's transient sandbox, and `TestEveryGoRendererIsJudged`
 refuses a Go file that writes `PrivatePIDs=` with no such test. Run it alone with
-`go -C src-go test ./internal/unitsandbox ./internal/teamchat/unitfiles -run 'PrivatePIDs|GoRenderer'`.
+`go -C src-go test ./internal/checkoutguards ./internal/teamchat/unitfiles -run 'PrivatePIDs|GoRenderer'`.
 
 **Why it exists.** Since systemd 257 a dynamic user's state directory is an idmapped mount. With
 `PrivatePIDs=`, systemd forks into the new PID namespace first and then writes the idmap's
@@ -3708,16 +3789,16 @@ clients this repository installs: each client's Flatpak app id (its data under
 `~/.var/app/<app id>`), any native install's folders, and whether it keeps its session in the
 keyring. Every guard that keeps an agent away from a human's Matrix session reads it or is
 tested against it. The rule is `TestEveryMatrixClientInstalledIsListed` in
-`src-go/internal/matrixclients`, run by the Go gate. It reads every YAML file under `playbooks/`
+`src-go/internal/matrixclientguards`, run by the Go gate. It reads every YAML file under `playbooks/`
 and `tasks/`. A Flatpak installed by `play-matrix-clients.yml`, or by any task file it imports at
 any depth, is a Matrix client whatever its name. Anything else installed in any play (a
 `flatpak_app_id`, a flatpak or package module's `name`, an app id in a `loop`) is a Matrix client
 when its name carries a known Matrix client's word (riot, element, nheko, matrix, fractal and the
 others in `matrixWords`). `TestTheUnlistedRuleFindsItsFixture` proves it against
-`src-go/internal/matrixclients/testdata/unlisted/`. A change to the Matrix clients play, the list
+`src-go/internal/matrixclientguards/testdata/unlisted/`. A change to the Matrix clients play, the list
 or a guard runs the Go gate (`scripts/qa-routing.tsv`). A Matrix client added to another play
 is caught by the full gate (`qa-all.bash`), not by `qa-changed.bash` for that play alone. Run it
-alone with `go -C src-go test ./internal/matrixclients -run Listed`.
+alone with `go -C src-go test ./internal/matrixclientguards -run Listed`.
 
 **Why it exists.** The guards named only Element Desktop. `play-matrix-clients.yml` also
 installed Nheko and Lightning, and a sign-in to either keeps a Matrix session that no refusal
@@ -3743,7 +3824,7 @@ every native folder (and each `-<profile>` folder), plus `Bash(*<app id>*)` and
 `Bash(*<parent>/<name>*)`. While any client keeps its session in the keyring they must also
 hold the Secret Service denies. The launcher's `MATRIX_PROFILE_PATHS` and
 `MATRIX_PROFILE_PREFIXES` arrays, each on one line, must be the list's paths and prefixes in
-order. Run it alone with `go -C src-go test ./internal/matrixclients -run Cover`.
+order. Run it alone with `go -C src-go test ./internal/matrixclientguards -run Cover`.
 `src-go/internal/chatclientinfo`'s `hole_test.go` holds the one hole in those deny rules
 (`chat-client-info`, Plan 00265 R82): the app-id and data-path denies are still there, a
 `flatpak run --command`, `flatpak enter`, `flatpak info` or data-path read naming a client is
@@ -3760,11 +3841,11 @@ its Go copy. Never drop a client from the list to clear a finding.
 **What it is.** Code that spells out a listed client's app id or a native folder
 (`.config/Element`) when it is not the list, its Go copy, a guard covered by
 `matrix-client-guard-uncovered`, or a file declared in
-`src-go/internal/matrixclients/testdata/client-specific.tsv`. Those declared files configure a
+`src-go/internal/matrixclientguards/testdata/client-specific.tsv`. Those declared files configure a
 client itself (Element's profiles, launchers and team CA, the installs), so they are not guards.
 The test is `TestNoGuardNamesAClientByHand`. It reads `helpers/`, `src-go/`, `files/`,
 `scripts/`, `tasks/`, `playbooks/` and `run.bash`, leaving out tests, fixtures, `testdata/` and
-`vendor/`. Run it alone with `go -C src-go test ./internal/matrixclients -run ByHand`.
+`vendor/`. Run it alone with `go -C src-go test ./internal/matrixclientguards -run ByHand`.
 
 **Why it exists.** A guard that names one client by hand covers that client alone. That is how
 pingbus's refusal, the status line's twin of it and the kit launcher came to cover Element and
@@ -3984,6 +4065,7 @@ check runs.
 | `src-go/`, `helpers/`, `files/var/local/claude-yolo/`, `files/opt/claude-yolo/`, `vars/fzf-pin.yml`, `scripts/git-hooks/`, `scripts/qa-ccy-version-base.bash`, `scripts/qa-ccy-version-bump.bash` | `qa-ccy-version-bump.bash <base>` (issue #428): the pre-commit hook's ccy version gates over the change from the same base, judged as one commit (the work tree as a commit would take it), so a ccy program or image change made where no hook ran still fails without `CCY_VERSION`, or without the Dockerfile LABEL and `REQUIRED_CONTAINER_VERSION` moved together. The roots only start it; which file owes which bump is the hook libraries' (`scripts/git-hooks/lib/ccy-image-staged.bash`, `image-source-paths`). A local `./scripts/qa-changed.bash` with no `--base` judges only the work tree against `HEAD`, so commits already made in a checkout that runs no git hooks (R52, #427) are judged only by `./scripts/qa-changed.bash --base origin/F44` or by CI. `qa-all` has no base, so CI's full run judges the pushed range in the workflow instead |
 | Any bash file, the allowlist                                                                                                                                                                      | `qa-bash-limits.bash` whole                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Any non-markdown file                                                                                                                                                                             | each `test-*.bash` suite and hard gate script that `scripts/qa-gates.tsv` lists and whose text names the file by path or basename, or reaches it through a glob or a directory under a repository-rooted variable (`cp "$REPO_ROOT"/helpers/self_update/*.py`, `cp -r "$LIB_DIR"`; not under `src-go/`, which goes by build closure), and any suite that itself changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Any file, markdown included                                                                                                                                                                       | every helper test module whose code names the file whole in a string or builds its path, and `qa-plan-tests.bash` whole for such a plan folder test (below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 The classification is data, not code: `scripts/qa-routing.tsv` (the rules, in order: which
 files get which checks, which are covered, which honour an excluded tree) and
@@ -3991,6 +4073,25 @@ files get which checks, which are covered, which honour an excluded tree) and
 `qa/changed`, `qa/patterns` and `qa/discovery`; a table with no `shell` row or no `python`
 row is exit 2 in all of them). All load
 strictly, a malformed row is exit 2 naming the line.
+
+**A Python test that reads a changed file** (issue #334). Any changed file, markdown included,
+selects every helper test module (`tests/helpers/**/test_*.py`, by name in `unit-tests`) and runs
+`qa-plan-tests.bash` whole for every active plan folder's test (`CLAUDE/Plan/<NNNNN>-*/**/test_*.py`)
+whose code reads it: names the path whole in a string literal holding a slash (`"docs/agent-bus.md"`,
+`"./run.bash"`; not inside a longer path, and not in a comment or a docstring, which are prose;
+a bare `"CLAUDE.md"` is any directory's file, most often a scratch tree's), or builds it from the test's own location through constants
+(`REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]`, then `REPO_ROOT / "docs" / "agent-bus.md"`,
+`os.path.join(os.path.dirname(__file__), "..", "x")`, `.with_name`, `.joinpath`, a constant holding
+the string). A built path whose next segment is not known (`ROOT / "docs" / name`) reaches its
+directory. The repository root alone, and the test's own directory alone, reach nothing. The
+plan says `note: <module> reads <file>`. The reader is `pyReaches` in `src-go/qa/changed/pyreach.go`.
+A test that builds its path at run time from data (a walk, a listing, `git ls-files`) is not seen.
+It takes an explicit `unit-tests:<module>` row (or a `plan-tests` row for a plan checker's
+product files): the rows under the issue 334 comment of `scripts/qa-routing.tsv` were found by
+running every helper and plan test under a Python audit hook and keeping each file a test's own
+code opened that the scan does not route. The whole-tree rule sweeps keep their kind rows only:
+what else they read is left to `qa-all.bash`. A plain basename (`README.md`) is no mention, so a
+docs change selects only the few tests that read that doc.
 
 **A named test module.** A checks entry `unit-tests:<module>` (a dotted `tests.<pkg>.test_<name>`)
 runs that module for any file the row matches, whatever the file is: the form for a sweep test
@@ -4300,6 +4401,7 @@ the daemon would never load it. How a coordinator uses it: [Coordinator.md](Coor
   - [`bash-loop-redirect-unchecked`](#bash-loop-redirect-unchecked) — `done < "$file"`, which runs a loop zero times on a file that cannot be opened (#293)
   - [`bash-loop-procsub-unchecked`](#bash-loop-procsub-unchecked) — `done < <(cmd)` and `mapfile`/`read` from `< <(cmd)`, which never see `cmd` fail (#295)
   - [`plan-ansible-adhoc-stdout-parsed`](#plan-ansible-adhoc-stdout-parsed) — a plan script that reads `plan_ansible_adhoc`'s stdout, which `-v` begins with its config line
+  - [`loop-stdin-swallowed-by-ssh`](#loop-stdin-swallowed-by-ssh) — a `while read` loop whose body runs ssh (directly or through a function), which swallows the rest of the loop's input
 - ✅ Python syntax errors (`python3 -m py_compile`)
 - ✅ Common Python issues (via `ruff` — **required**; `qa-python.bash` exits 2 with an error if ruff is absent; a ruff crash, exit ≥ 2, is also a hard failure)
 - ✅ Error-hiding bash patterns (`|| echo` — Semgrep, `.semgrep/bash-conventions.yml`)
@@ -4379,7 +4481,7 @@ as `qa-changed.bash` passes before the commit and CI passes the commit before F4
 ## Rules Summary
 
 1. **Run `./scripts/qa-changed.bash` before EVERY commit** that touches Bash, Python, Ansible or extension JavaScript
-2. **A protected branch takes only a commit CI passed**: push to a `ci/<topic>` branch, wait for CI's diff-mode `qa-changed.bash`, then push that same commit (CI's full `qa-all.bash` runs on the protected branch after the move) ([push-without-qa-verdict](#push-without-qa-verdict))
+2. **A protected branch takes only a commit CI passed**: push to a `ci/<topic>` branch, wait for CI's diff-mode `qa-changed.bash`, then push that same commit (CI judges the protected branch's push again, in diff mode against the head before it) ([push-without-qa-verdict](#push-without-qa-verdict))
 3. **Fix all errors** before committing — QA failures indicate broken code
 4. **Do not skip QA** — even for "small" changes
 5. **Never add a suppression directive** (`# shellcheck disable`, `# noqa`, `# type: ignore`) — fix the code, or exempt in config with a stated reason

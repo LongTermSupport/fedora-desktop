@@ -254,26 +254,25 @@ func TestK5ARowCoversOneLineOnly(t *testing.T) {
 }
 
 // The v2 matrix client's replay test reads recorded real-Tuwunel captures, which hold v1 names:
-// the fixtures live under tests/, outside the scope, and the three lines of the test that name
-// what the capture recorded are allowed by one exact row each. These rows go into allowed.tsv
-// with the test file itself (a row for a file not in the tree is stale).
+// the fixtures are a copy under v1names/testdata/ (a named home), and the two lines of the test that
+// name what the capture recorded are allowed by one exact row each. These rows go into
+// allowed.tsv with the test file itself (a row for a file not in the tree is stale).
 const (
 	replayTest = "src-go/internal/teamchat/matrix/fakehs/replay_test.go"
-	replayRows = replayTest + "\ttests/helpers/pingbus/fixtures/tuwunel\tthe recorded real-Tuwunel captures the replay reads, which v1's tests own\n" +
-		replayTest + "\tprobe.agent-bus.internal\tthe server name the capture was recorded under; the replay must match it byte for byte\n" +
+	replayRows = replayTest + "\tprobe.agent-bus.internal\tthe server name the capture was recorded under; the replay must match it byte for byte\n" +
 		replayTest + "\t\"agent_bus.status\"\tthe v1 event type the capture recorded, which the replay picks out of the recorded sync\n"
 	replayText = "package fakehs\n\n" +
-		"const fixtureDir = \"../../../../../tests/helpers/pingbus/fixtures/tuwunel\"\n\n" +
+		"const fixtureDir = \"../../v1names/testdata/tuwunel\"\n\n" +
 		"const probeServerName = \"probe.agent-bus.internal\"\n\n" +
 		"func status(ev map[string]any) bool {\n" +
 		"\treturn ev[\"type\"] == \"agent_bus.status\" && ev[\"state_key\"] == \"probe\"\n}\n"
 )
 
-func TestK5TheMatrixReplayRowsAllowExactlyItsThreeReferences(t *testing.T) {
+func TestK5TheMatrixReplayRowsAllowExactlyItsTwoReferences(t *testing.T) {
 	w := cleanWorld(t)
 	w.set(replayTest, replayText)
 	w.set(allowedFile, replayRows)
-	if code := w.run(); code != ExitOK || !strings.Contains(w.out.String(), "3 allowed reference(s)") {
+	if code := w.run(); code != ExitOK || !strings.Contains(w.out.String(), "2 allowed reference(s)") {
 		t.Fatalf("green: exit %d out=%q err=%q", code, w.out.String(), w.err.String())
 	}
 	// Red: any other v1 name in the same file still fails, on its own line or beside an allowed one.
@@ -289,10 +288,10 @@ func TestK5TheMatrixReplayRowsAllowExactlyItsThreeReferences(t *testing.T) {
 			t.Errorf("red %q: exit %d err=%q", extra, code, red.err.String())
 		}
 	}
-	// Without the rows, each of the three lines is a finding.
+	// Without the rows, each of the two lines is a finding.
 	w = cleanWorld(t)
 	w.set(replayTest, replayText)
-	if code := w.run(); code != ExitFailed || !strings.Contains(w.err.String(), "3 v1 reference(s) in 1 v2 file(s)") {
+	if code := w.run(); code != ExitFailed || !strings.Contains(w.err.String(), "2 v1 reference(s) in 1 v2 file(s)") {
 		t.Fatalf("no rows: exit %d err=%q", code, w.err.String())
 	}
 }

@@ -124,13 +124,11 @@ type engine struct {
 // distinct refuses a room ID known for two purposes, which no run could converge (RE4).
 func (e *engine) distinct() error {
 	seen := map[string]string{}
-	for _, p := range []struct{ purpose, id string }{
-		{proto.PurposeMain, e.ids.Main}, {proto.PurposeReports, e.ids.Reports}, {proto.PurposeQuestions, e.ids.Questions},
-	} {
-		if first, twice := seen[p.id]; twice && p.id != "" {
-			return drift(p.purpose, StepRead, "room %s is recorded for both %s and %s", p.id, first, p.purpose)
+	for _, p := range e.ids.Known() {
+		if first, twice := seen[p.ID]; twice {
+			return drift(p.Purpose, StepRead, "room %s is recorded for both %s and %s", p.ID, first, p.Purpose)
 		}
-		seen[p.id] = p.purpose
+		seen[p.ID] = p.Purpose
 	}
 	return nil
 }
@@ -191,13 +189,8 @@ func (e *engine) place(ctx context.Context, spec proto.RoomSpec) error {
 // slot is where the purpose's room ID is kept; a purpose the engine does not know is refused
 // before anything is created for it.
 func (e *engine) slot(purpose string) (*string, error) {
-	switch purpose {
-	case proto.PurposeMain:
-		return &e.ids.Main, nil
-	case proto.PurposeReports:
-		return &e.ids.Reports, nil
-	case proto.PurposeQuestions:
-		return &e.ids.Questions, nil
+	if slot := e.ids.Slot(purpose); slot != nil {
+		return slot, nil
 	}
 	return nil, fmt.Errorf("no room is kept for purpose %q", purpose)
 }
@@ -212,7 +205,7 @@ func (e *engine) adoptable(ctx context.Context, purpose string) (string, bool, e
 	}
 	var candidates []string
 	for _, id := range joined {
-		if id == e.ids.Main || id == e.ids.Reports || id == e.ids.Questions {
+		if slices.ContainsFunc(e.ids.Known(), func(r proto.PurposeRoom) bool { return r.ID == id }) {
 			continue
 		}
 		events, err := e.stateOf(ctx, id)

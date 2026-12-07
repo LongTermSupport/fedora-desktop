@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -160,7 +161,10 @@ type fakeRun struct {
 
 	shellcheckMissing bool
 	bashMissing       bool
-	noOriginHead      bool
+	// shellcheckBroken and bashBroken are programs found on PATH that cannot start.
+	shellcheckBroken bool
+	bashBroken       bool
+	noOriginHead     bool
 	// syntaxTimesOut makes every bash -n run out of time.
 	syntaxTimesOut bool
 }
@@ -211,8 +215,11 @@ func (f *fakeRun) git(c proc.Cmd) (proc.Result, error) {
 // bash answers as `bash -n` does: a file whose text holds SYNTAX_ERROR fails with status 2 and a
 // message that names it as it was given, and one holding UNREADABLE with 127.
 func (f *fakeRun) bash(c proc.Cmd) (proc.Result, error) {
+	if f.bashBroken {
+		return proc.Result{}, errors.New("fork/exec bash: permission denied")
+	}
 	if f.bashMissing {
-		return proc.Result{}, errors.New("executable file not found")
+		return proc.Result{}, &exec.Error{Name: "bash", Err: exec.ErrNotFound}
 	}
 	if len(c.Argv) == 2 && c.Argv[1] == "--version" {
 		return proc.Result{Stdout: "GNU bash, version 5.3.0\n"}, nil
@@ -239,7 +246,10 @@ func (f *fakeRun) bash(c proc.Cmd) (proc.Result, error) {
 
 func (f *fakeRun) shellcheck(c proc.Cmd) (proc.Result, error) {
 	if f.shellcheckMissing {
-		return proc.Result{}, errors.New("executable file not found")
+		return proc.Result{}, &exec.Error{Name: "shellcheck", Err: exec.ErrNotFound}
+	}
+	if f.shellcheckBroken {
+		return proc.Result{}, errors.New("fork/exec shellcheck: permission denied")
 	}
 	if len(c.Argv) == 2 && c.Argv[1] == "--version" {
 		out := f.shellcheckVersion

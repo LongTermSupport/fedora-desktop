@@ -776,7 +776,11 @@ func repositoryVars(fsys fs.FS) (map[string]bool, error) {
 	names := map[string]bool{}
 	var files []string
 	for _, dir := range []string{keyVars, keyEnvironment} {
-		if !dirExists(fsys, dir) {
+		isDir, err := dirExists(fsys, dir)
+		if err != nil {
+			return nil, err
+		}
+		if !isDir {
 			continue
 		}
 		found, err := yamlFiles(fsys, dir, false)

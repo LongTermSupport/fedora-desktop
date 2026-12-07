@@ -24,14 +24,17 @@ const (
 	UserUnitDir = ".config/systemd/user"
 )
 
-// lightningWatchUnit watches the instances of every Lightning team that has diagnostics on. The
-// play enables it only while one has. It reads /proc and the log's modification time, and never
-// signals Lightning.
+// lightningWatchUnit watches the instances of every Lightning team of the v2 list that has
+// diagnostics on. The play enables it only while one has. It reads /proc and the log's
+// modification time, and for a team with lightning_tripwire it limits the instance's scope and,
+// at the trip line, captures and stops that one process.
 const lightningWatchUnit = `[Unit]
 Description=Watch the agent teams' Lightning instances for a stalled GUI thread
 # A Lightning instance launched with lightning_diagnostics on writes a memory line to its
 # diagnostic log every 5 s; when that log falls silent while the instance's memory climbs, this
-# records once, beside the log, each thread's CPU and a backtrace of every thread.
+# records once, beside the log, each thread's CPU and a backtrace of every thread. For a team
+# with lightning_tripwire it sets the instance scope's MemoryHigh and MemoryMax and, at the trip
+# line, captures the instance beside its log and stops that one process.
 
 [Service]
 ExecStart=%h/.local/libexec/` + LightningCommand + ` watch

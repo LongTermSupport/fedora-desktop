@@ -434,7 +434,11 @@ func (s *Store) heldThisBoot(warn func(error)) (Manifest, error) {
 		return Manifest{}, err
 	}
 	var held Manifest
-	if _, statErr := os.Stat(s.Path); statErr == nil {
+	_, statErr := os.Stat(s.Path)
+	if statErr != nil && !fsx.Absent(statErr) {
+		return Manifest{}, fmt.Errorf("the restore manifest %s cannot be looked at: %w", s.Path, statErr)
+	}
+	if statErr == nil {
 		m, readErr := s.Read()
 		switch {
 		case readErr != nil && warn != nil:

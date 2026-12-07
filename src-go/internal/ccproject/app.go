@@ -7,8 +7,8 @@
 //
 //   - P1. -h/--help prints the usage on stdout, exit 0. Any other argument is a usage error,
 //     exit 64, nothing run.
-//   - P2. Built without -ldflags "-X main.RootDir=<checkout>": exit 1, naming the play that
-//     builds it, nothing run.
+//   - P2. The checkout the play recorded cannot be read (internal/ccycheckout): exit 1, naming
+//     the play that records it, nothing run.
 //   - P3. The working directory is inside a git work tree: its top level on stdout, exit 0,
 //     nothing asked and nothing on stderr. A subdirectory gives the top, so the session loads
 //     the repository's settings.
@@ -61,17 +61,19 @@ type App struct {
 	IsTerminal func(any) bool
 	Getenv     func(string) string
 	Getwd      func() (string, error)
-	// RootDir is the fedora-desktop checkout baked in at build time.
+	// Checkout reads the fedora-desktop checkout the play recorded (internal/ccycheckout).
+	Checkout func() (string, error)
+	// RootDir is that checkout, set from Checkout when a run starts.
 	RootDir string
 
 	out term.Printer
 }
 
-// NewApp is a run of the real process with the checkout root it was built with.
-func NewApp(root string) *App {
+// NewApp is a run of the real process with the checkout read from checkout.
+func NewApp(checkout func() (string, error)) *App {
 	return &App{
 		Runner: execx.OS{}, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
-		IsTerminal: term.FileIsTerminal, Getenv: os.Getenv, Getwd: os.Getwd, RootDir: root,
+		IsTerminal: term.FileIsTerminal, Getenv: os.Getenv, Getwd: os.Getwd, Checkout: checkout,
 	}
 }
 
@@ -105,9 +107,11 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 		a.sayf("%s: unexpected argument %q\n%s", tool, args[0], usage)
 		return term.ExitUsage
 	}
-	if a.RootDir == "" {
-		return a.failf("built without -ldflags \"-X main.RootDir=<checkout>\"; build it with %s, which bakes the checkout in", play)
+	root, err := a.Checkout()
+	if err != nil {
+		return a.failf("%v", err)
 	}
+	a.RootDir = root
 	cwd, err := a.Getwd()
 	if err != nil {
 		return a.failf("cannot read the working directory: %v", err)
@@ -138,10 +142,10 @@ func (a *App) offer(ctx context.Context, git *gitx.Git, cwd string) term.ExitCod
 	}
 	ok, err := git.ProjectHere(ctx, a.RootDir)
 	if err != nil {
-		return a.failf("cannot tell whether the fedora-desktop checkout recorded at build time, %s, is a git work tree: %v", a.RootDir, err)
+		return a.failf("cannot tell whether the fedora-desktop checkout the play recorded, %s, is a git work tree: %v", a.RootDir, err)
 	}
 	if !ok {
-		return a.failf("the fedora-desktop checkout recorded at build time, %s, is not a git work tree; re-run %s from the checkout", a.RootDir, play)
+		return a.failf("the fedora-desktop checkout the play recorded, %s, is not a git work tree; re-run %s from the checkout", a.RootDir, play)
 	}
 	a.sayf("cc: %s is not in a git repository, so no project settings (hooks, status line) would load.\n", cwd)
 	yes, err := a.ask(ctx)

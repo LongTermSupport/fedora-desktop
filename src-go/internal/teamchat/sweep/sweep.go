@@ -4,6 +4,10 @@
 // for a run that ended. Every judgement of the seat lock is the store's (seat.Store.Announce):
 // the sweep reads nothing a container can write, takes the allocation lock only where a release
 // and an announce take it, and makes no root call.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package sweep
 
 import (

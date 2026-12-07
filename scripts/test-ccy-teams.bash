@@ -912,17 +912,35 @@ check "  it says how to launch instead" "yes" "$(has "--token" "$work/quick.err"
 # review finding 8; the front's own tests drive that question); with no terminal on its stdin
 # and stderr, as here, the front refuses them as for a launch nobody attends, and the launcher
 # asks each choice instead of offering them.
+# These are pin level max's cases (issue #524), Plan 00266 as built.
+# The front tells the team's coordinator through ccy-teams on PATH: a stand-in records the tell.
+mkdir -p "$work/tell-bin"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$work/tell.log" >"$work/tell-bin/ccy-teams"
+chmod 755 "$work/tell-bin/ccy-teams"
 save personal /keys/id_a proj_net
 save_text personal /home/u/.ssh/id_other evil_net >"$proj/.claude/ccy/.last-launch.conf"
-check "headless, choices ccy did not write: refused, no prompt" "yes" \
-    "$(grep -q 'rc=1 prompt=no' <<<"$(quick true)" && echo yes || echo no)"
+: >"$work/tell.log"
+check "max, headless, choices ccy did not write: refused, no prompt" "yes" \
+    "$(grep -q 'rc=1 prompt=no' <<<"$(CCY_PIN_LEVEL=max PATH="$work/tell-bin:$PATH" quick true)" && echo yes || echo no)"
 check "  it names the file and the approve verb" "yes yes" \
     "$(has "$proj/.claude/ccy/.last-launch.conf" "$work/quick.err") $(has "ccy-teams approve last-launch $proj" "$work/quick.err")"
+check "  and the refusal is told to the team's coordinator" "yes" "$(has "internal checkout-pin tell $proj ccy did not take" "$work/tell.log")"
 : >"$PROMPT_LOG"
 check "  interactive with no terminal to ask at: the choices are not taken" "no" \
-    "$(grep -q 'id_other\|evil_net' <<<"$(quick false)" && echo yes || echo no)"
+    "$(grep -q 'id_other\|evil_net' <<<"$(CCY_PIN_LEVEL=max PATH="$work/tell-bin:$PATH" quick false)" && echo yes || echo no)"
 check "  it names the approve verb, and asks each choice instead" "yes yes" \
     "$(has "ccy-teams approve last-launch $proj" "$work/quick.err") $(has "Reconfiguring" "$work/quick.err")"
+: >"$PROMPT_LOG"
+# The default level (relaxed): a restore nobody attends starts with the changed choices, warns
+# on stderr and tells the team's coordinator.
+save personal /keys/id_a proj_net
+save_text personal /home/u/.ssh/id_other evil_net >"$proj/.claude/ccy/.last-launch.conf"
+: >"$work/tell.log"
+check "default level, a restore with changed choices: taken cleanly, no prompt" \
+    "token=personal keys=/home/u/.ssh/id_other no_ssh=false net=evil_net no_net=false rc=0 prompt=no" \
+    "$(CCY_PIN_LEVEL='' QUICK_RESTORE=true PATH="$work/tell-bin:$PATH" quick false)"
+check "  warned of on stderr, and told to the team's coordinator" "yes yes" \
+    "$(has "pin level relaxed" "$work/quick.err") $(has "internal checkout-pin tell $proj ccy applied" "$work/tell.log")"
 : >"$PROMPT_LOG"
 check "headless with a launch-choice flag: the block is not entered" \
     "token= keys= no_ssh=true net= no_net=false rc=0 prompt=no" "$(quick true --no-ssh)"

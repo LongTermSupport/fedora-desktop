@@ -5,6 +5,10 @@
 // what JSON can say: strings, integers, true and false, lists and mappings, with no tag, anchor,
 // alias, merge key or scalar YAML 1.1 or 1.2 would read as anything else. The result goes
 // through the same checks as the JSON reader (declare.FromValue).
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package hostvars
 
 import (

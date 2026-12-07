@@ -225,7 +225,7 @@ func (x *Hot) parkV2(ctx context.Context, t *target, r request, handle string) t
 	}
 	x.step(markDone, stepSession, handle+" parked: its token is revoked and its account kept (teamchat-admin member return brings it back)")
 	if err := t.v2.Parked(r.team); err != nil {
-		x.mark(markFailed, "membership: the park is not recorded: "+err.Error())
+		x.mark(markFailed, "membership: the park could not be recorded: "+err.Error())
 		x.say(handle + " is parked, but the session's record of it is not written: the same command again would ask to park it again, and teamchat-admin refuses a parked member.")
 		return term.ExitFailure
 	}

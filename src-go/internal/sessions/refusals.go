@@ -157,7 +157,12 @@ func sshKeyRefusal(rec registry.Record, file string) restorePlan {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(rec.Dir, path)
 		}
-		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		info, err := os.Stat(path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return restorePlan{why: whySSHKeyMissing, sentence: "its --ssh-key " + key + " could not be looked at: " +
+				err.Error() + ", so its launch would stop at once" + keptAt(file)}
+		}
+		if err != nil || !info.Mode().IsRegular() {
 			return restorePlan{why: whySSHKeyMissing, sentence: "its --ssh-key " + key +
 				" is not a file, so its launch would stop at once. Declare it with a key that exists" + keptAt(file)}
 		}

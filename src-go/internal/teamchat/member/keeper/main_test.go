@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reexec"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/cli"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reexec"
 )
 
 // runMain is the "main" helper: Main over the helper's launch line and the real process,
@@ -93,11 +93,12 @@ func TestProduction(t *testing.T) {
 		inv  cli.Invocation
 		home string
 		code string
+		says string
 	}{
-		"no launch":        {cli.Invocation{}, "/home/u", exits.CodeInternal},
-		"relative home":    {launch(cli.Launch{Kind: cli.KindHost}), "home", exits.CodeRuntime},
-		"relative state":   {launch(cli.Launch{Kind: cli.KindHost, State: "state"}), "/home/u", exits.CodeRuntime},
-		"relative desired": {launch(cli.Launch{Kind: cli.KindHost, Desired: "desired"}), "/home/u", exits.CodeMembership},
+		"no launch":        {cli.Invocation{}, "/home/u", exits.CodeInternal, ""},
+		"relative home":    {launch(cli.Launch{Kind: cli.KindHost}), "home", exits.CodeRuntime, "absolute, clean path"},
+		"relative state":   {launch(cli.Launch{Kind: cli.KindHost, State: "state"}), "/home/u", exits.CodeRuntime, ""},
+		"relative desired": {launch(cli.Launch{Kind: cli.KindHost, Desired: "desired"}), "/home/u", exits.CodeMembership, "absolute, clean path"},
 	}
 	for name, tc := range refused {
 		t.Run(name, func(t *testing.T) {
@@ -105,6 +106,9 @@ func TestProduction(t *testing.T) {
 			_, err := production(e, tc.inv)
 			if xe, ok := errors.AsType[*exits.Error](err); !ok || xe.Code != tc.code {
 				t.Fatalf("error %v, want %s", err, tc.code)
+			} else if !strings.Contains(xe.Message, tc.says) || strings.Contains(xe.Message, "missing") {
+				// a path that is not absolute and clean is not a directory that is missing
+				t.Fatalf("message %q, want it to say %q and not that anything is missing", xe.Message, tc.says)
 			}
 		})
 	}
@@ -180,10 +184,31 @@ func TestResume(t *testing.T) {
 			if tc.why != "" && !contains(w.log(), tc.why) {
 				t.Fatalf("keeper.log %q", w.log())
 			}
+			checkFreshNotice(t, w.stderr.String(), tc.why)
 			w.sessionStarted(l)
 			c.code(0)
 			ended(t, l, res, wire.EndExit, 0, 0)
 		})
+	}
+}
+
+// checkFreshNotice holds issue 533's terminal half: a --resume-recorded launch that resumes
+// nothing still starts, and stderr carries exactly one line saying so and why (why ""
+// meaning it resumed, and stderr stays empty).
+func checkFreshNotice(t *testing.T, stderr, why string) {
+	t.Helper()
+	if why == "" {
+		if stderr != "" {
+			t.Fatalf("a resumed launch wrote to stderr: %q", stderr)
+		}
+		return
+	}
+	const head = "teamchat run: --resume-recorded found no conversation to resume, so this session starts fresh: "
+	if strings.Count(stderr, "\n") != 1 || !strings.HasPrefix(stderr, head) || !strings.HasSuffix(stderr, "\n") {
+		t.Fatalf("stderr %q, want one line starting %q", stderr, head)
+	}
+	if reason := strings.TrimPrefix(strings.TrimSuffix(stderr, "\n"), head); !contains(reason, strings.TrimPrefix(why, "no resume: ")) {
+		t.Fatalf("stderr %q does not give the reason %q", stderr, why)
 	}
 }
 

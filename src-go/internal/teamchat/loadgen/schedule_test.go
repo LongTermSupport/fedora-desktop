@@ -81,7 +81,7 @@ func counts(rows ...traffic.Row) traffic.Counts {
 	for _, r := range rows {
 		events[r.Room] += r.Count
 	}
-	for _, room := range []string{proto.PurposeMain, proto.PurposeReports, proto.PurposeQuestions} {
+	for _, room := range proto.Purposes() {
 		c.Rooms = append(c.Rooms, traffic.RoomRead{Room: room, Events: events[room], Pages: 1})
 	}
 	c.Rows = rows
@@ -112,7 +112,7 @@ func TestReplayMakesEachRowsKind(t *testing.T) {
 		{msg(proto.PurposeMain, 0, proto.KeyNotice, "", 1), KindNotice},
 		{msg(proto.PurposeMain, 0, "", "", 1), KindHumanMain},
 		{msg(proto.PurposeReports, 0, proto.KeyReport, "", 1), KindReport},
-		{msg(proto.PurposeReports, 0, proto.KeyReceipt, "", 1), KindReceiptEvent},
+		{msg(proto.PurposeMeta, 0, proto.KeyReceipt, "", 1), KindReceiptEvent},
 		{msg(proto.PurposeQuestions, 0, proto.KeyQuestion, "", 1), KindQuestion},
 		{msg(proto.PurposeQuestions, 0, "", traffic.RelEdit, 1), KindRetitle},
 		{msg(proto.PurposeQuestions, 0, proto.KeyThread, traffic.RelThread, 1), KindThread},

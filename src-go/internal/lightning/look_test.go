@@ -161,8 +161,9 @@ func TestL18TheSourcesSpacesRailWinsOverThePreset(t *testing.T) {
 }
 
 // newSeed is a new instance's settings file with no look source: its homeserver, Enter
-// inserting a newline in the composer (the owner's choice), and the spaces rail hidden (R20).
-const newSeed = "[homeserver]\nurl=" + baseURL + "\n\n[composer]\nenterInsertsNewline=true\n\n[shell]\nspacesRailVisible=false\n"
+// inserting a newline in the composer (the owner's choice), the spaces rail hidden and the window
+// closing to the system tray (R20).
+const newSeed = "[homeserver]\nurl=" + baseURL + "\n\n[composer]\nenterInsertsNewline=true\n\n[shell]\nspacesRailVisible=false\ncloseToTray=true\n"
 
 // TestL18EnterInsertsANewlineUnlessTheSourceSaysOtherwise holds the composer's Enter key: a new
 // team's seed makes it insert a newline; a look source's own value, when its file has one, wins,
@@ -187,6 +188,28 @@ func TestL18EnterInsertsANewlineUnlessTheSourceSaysOtherwise(t *testing.T) {
 	r = w.copyLook("team-c", "team-b")
 	if r.code != term.ExitOK || !strings.Contains(w.read(w.settingsOf("team-b")), "enterInsertsNewline=false\n") {
 		t.Errorf("copy-look: %+v", r)
+	}
+}
+
+// TestL18EveryNewTeamKeepsRunningInTheTray holds the tray preset (R20): every new team, with a
+// look source or none, is seeded to keep running in the system tray when its window is closed,
+// whatever the source holds, and copy-look never carries the setting, which is not a look.
+func TestL18EveryNewTeamKeepsRunningInTheTray(t *testing.T) {
+	w := newWorld(t)
+	w.write(w.settingsOf("team-a"), "[homeserver]\nurl=https://main.example.com\n\n[shell]\ncloseToTray=false\n")
+	if r := w.apply(list(lightningTeam("team-a"), lookTeam("team-b", "team-a"), lightningTeam("team-c"))); r.code != term.ExitOK {
+		t.Fatalf("%+v", r)
+	}
+	for _, team := range []string{"team-b", "team-c"} {
+		if got := w.read(w.settingsOf(team)); !strings.Contains(got, "closeToTray=true\n") || strings.Contains(got, "closeToTray=false") {
+			t.Errorf("%s seeded %q", team, got)
+		}
+	}
+	if r := w.copyLook("team-a", "team-c"); r.code != term.ExitOK {
+		t.Fatalf("%+v", r)
+	}
+	if got := w.read(w.settingsOf("team-c")); !strings.Contains(got, "closeToTray=true\n") {
+		t.Errorf("copy-look carried the tray setting: %q", got)
 	}
 }
 

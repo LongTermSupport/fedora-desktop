@@ -15,5 +15,5 @@ import (
 func TestTranscriptLauncher(t *testing.T) {
 	root := filepath.Join(analysistest.TestData(), "transcriptlauncher")
 	analysistest.Run(t, root, TranscriptLauncher,
-		"fix/internal/transcript", "fix/internal/conversation", "fix/internal/sessions")
+		"fix/internal/teamchat/transcript", "fix/internal/conversation", "fix/internal/sessions")
 }

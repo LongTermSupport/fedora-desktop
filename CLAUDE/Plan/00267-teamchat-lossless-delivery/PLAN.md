@@ -291,7 +291,10 @@ conventionally (Defence Before Fix: a class no detector can express).
 - [x] ✅ **Fix 08** (#9): a `recorded` receipt already posted is not owed again after a restart:
   the answer is kept by its event in the store's `recorded` list (residual 3 below).
 - [x] ✅ **Fix 09** (#14): an unproven ping whose bounce is refused waits for its next forge check.
-- [ ] **Item 10** (#13, #24): the owner's decision; not built.
+- [ ] **Item 10** (#13, #24): decided by the owner on 5 Dec, who took all four recommendations
+  (JOURNAL, 5 Dec). A full receipt queue stops delivery loudly. There is no rollback across a
+  store format change. A worker reads its own rooms' history over a gap. The read-receipts
+  position stays in memory. Only the gap read is new work, built in the teamchat repository.
 - [x] ✅ **Review** (subagent-reports/261203-fix267b-correctness-review.md, 261203-fix267b-qa-review.md):
   a dropped event fetched again is not delivered too; an item kept to its retry is not fetched
   on every recv. Three residuals left open there are fixed below.
