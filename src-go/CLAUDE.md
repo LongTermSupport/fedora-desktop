@@ -735,8 +735,9 @@ policy is `scripts/branch-policy.toml`; git goes through `qa/internal/proc`, fak
 tests. Not a gate.
 
 `qa/ccyversionbase` + `qa/cmd/qa-ccy-version-base` (same nested module) are
-`scripts/qa-ccy-version-base.bash`, which the `pre-commit` hook runs during a merge: it names the
-commit the ccy version gates judge the merge against (its parent on a protected line of
+`scripts/qa-ccy-version-base.bash`, which the `pre-commit` hook runs for every commit: it names the
+commit the ccy version gates judge the commit against (outside a merge, the latest commit shared
+with a protected line's tip; in a merge, its parent on a protected line of
 `scripts/branch-policy.toml`, or none for two work branches) and refuses a merge whose
 `CCY_VERSION` or container LABEL is below a parent's (issue #298, B1-B8 in its package doc;
 `--protected-tip` serves `scripts/qa-ccy-merge-commits.bash`, CI's judgement of merge commits). The

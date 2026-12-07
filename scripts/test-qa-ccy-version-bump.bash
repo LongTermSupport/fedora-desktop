@@ -49,7 +49,8 @@ repo() {
     git -C "$m" init -q -b F44
     git -C "$m" config user.name test
     git -C "$m" config user.email test@example.com
-    mkdir -p "$m/$CTX/lib"
+    mkdir -p "$m/$CTX/lib" "$m/scripts"
+    printf 'cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = ["F44"]\n' >"$m/scripts/branch-policy.toml"
     versions "$m" 1.0.0 1.0.0 1.0.0
     echo 'echo one' >"$m/$CTX/entrypoint.sh"
     echo 'VALUE=0' >"$m/$CTX/lib/a.bash"
