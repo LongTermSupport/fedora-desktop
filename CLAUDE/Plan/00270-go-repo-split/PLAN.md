@@ -188,12 +188,24 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - [ ] ⬜ **Task 2.1**: A freeze gate here: a commit touching a tree listed in
   `src-go/extracted-trees.tsv` fails, naming the repository it now lives in. It is proved red,
   and the row is added before the extraction.
-- [ ] ⬜ **Task 2.2**: Clean import, no history (Q2). A plan-folder script `extract.bash kit`
-  copies the repository's paths, as they stand at one named fedora-desktop commit, into a new
-  clone of `lts-agentic-go-kit` under `untracked/split/lts-agentic-go-kit/`, never this checkout. It runs the
+- [ ] 🔄 **Task 2.2**: Clean import, no history (Q2). A plan-folder script `extract.bash kit`
+  copies the repository's paths, as they stand at one named fedora-desktop commit, into a
+  clone of `lts-agentic-go-kit` under `untracked/split/lts-agentic-go-kit/` (made, or an
+  existing clean one reused), on a new local `ci/extract`, never this checkout. It runs the
   private-names scan and gitleaks over that tree, and fails before any commit if either
-  finds something. The tree is then committed as one initial commit whose message names the
-  source sha. No `git filter-repo`, no `git subtree`, and no step for a human to run.
+  finds something or checked nothing. The tree is then committed as one signed initial commit
+  whose message names the source sha. No `git filter-repo`, no `git subtree`, and no step for
+  a human to run.
+  - Status: [extract.bash](extract.bash) is written and its `--check` dry run passes end to
+    end against a stand-in freeze list. It refuses a source commit not on `origin/F44`, a kit
+    list that differs from the `groupKit` rows of `src-go/qa/rules/table.go` at that commit,
+    a commit without the freeze-gate row (so Task 2.1 comes first), a clone folder that is
+    not its own repository or clones another URL, and a clone that already has a local
+    `ci/extract` (an earlier import is never reset). The report names what each check
+    covered.
+  - Open, for the plan to decide: `internal/gitx/trusted.go` names the fedora-desktop
+    repository as a trusted one in a string, which no import check can see; it goes into the
+    kit as it stands.
 - [ ] ⬜ **Task 2.3**: In the new repository, from its first commits: the module path
   (`github.com/LongTermSupport/lts-agentic-go-kit`), imports rewritten by a Go tool over `go/ast` (never
   `sed`), and the CI in [CI.md](CI.md). The full hooks-daemon setup: the daemon installed, its

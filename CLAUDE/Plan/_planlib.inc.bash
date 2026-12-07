@@ -145,7 +145,7 @@ if [[ -n "${PLANLIB_SOURCED:-}" ]]; then
     return 0
 fi
 
-PLANLIB_VERSION="1.4.0"
+PLANLIB_VERSION="1.5.0"
 PLANLIB_SOURCED=1
 export PLANLIB_VERSION
 
@@ -171,6 +171,8 @@ PLAN_TRAP_DONE=0
 PLAN_CLEANUP_FUNCS=()
 # Space-separated names of gather legs that failed; drives the final exit code.
 PLAN_FAILED_LEGS=""
+# The deploy leg running now, so the EXIT handler can name it when errexit ends the run.
+PLAN_ACTIVE_LEG=""
 # Extra args threaded into every ansible invocation (currently just --check).
 PLAN_CHECK_ARGS=()
 # Args left over after plan_parse_common_flags consumes the shared vocabulary.
@@ -199,9 +201,8 @@ _plan_err() {
 }
 
 _plan_banner() {
-    printf '============================================================\n'
-    printf '==> %s\n' "$*"
-    printf '============================================================\n'
+    local rule='============================================================'
+    printf '%s\n==> %s\n%s\n' "${rule}" "$*" "${rule}"
 }
 
 # _plan_tty_openable — can the controlling terminal actually be OPENED? Existence is not
@@ -426,10 +427,15 @@ plan_prime_sudo() {
 # process substitution cannot be waited on at all, which is why start_log uses a named pipe
 # and keeps the writer's PID.
 _plan_finalize_log() {
+    local rc=$?
     if [[ "${PLAN_TRAP_DONE}" -eq 1 ]]; then
         return 0
     fi
     PLAN_TRAP_DONE=1
+    if [[ -n "${PLAN_ACTIVE_LEG}" ]]; then
+        printf '[ABORT] leg "%s" failed (exit %s) — stopping here, nothing further will run\n' \
+            "${PLAN_ACTIVE_LEG}" "${rc}" >&2
+    fi
     _plan_run_cleanups
     if [[ "${PLAN_LOG_STARTED}" -ne 1 ]]; then
         return 0
@@ -441,10 +447,10 @@ _plan_finalize_log() {
                 "${PLAN_RUN_LOG}" >&2
         fi
     fi
-    printf '\n==> run log (UNSCRUBBED): %s\n' "${PLAN_RUN_LOG}" >&2
-    printf '==> under untracked/, because a plan run can stream vault-decrypted values.\n' >&2
-    printf '==> scripts/lib/run-log-scrub.bash exists but is NOT wired in here (Plan 00121\n' >&2
-    printf '==> is dormant), so this log is unscrubbed. Read it in place; never commit it.\n' >&2
+    printf '\n==> run log (UNSCRUBBED): %s\n%s\n%s\n%s\n' "${PLAN_RUN_LOG}" \
+        '==> under untracked/, because a plan run can stream vault-decrypted values.' \
+        '==> scripts/lib/run-log-scrub.bash exists but is NOT wired in here (Plan 00121' \
+        '==> is dormant), so this log is unscrubbed. Read it in place; never commit it.' >&2
     exec 9>&-
 }
 
@@ -475,12 +481,19 @@ plan_on_cleanup() {
 }
 
 # _plan_run_cleanups — every registered teardown, in order, each reported if it fails.
+#
+# Each cleanup runs in a subshell under `set -e`, as a PLAIN statement: run as an if-condition
+# it would have `set -e` ignored in everything it runs, and fail only if its
+# LAST command did. The subshell's EXIT trap names a failure and exits 0, so the caller's own
+# errexit does not end the run and the later cleanups still run.
 _plan_run_cleanups() {
     local fn
     for fn in "${PLAN_CLEANUP_FUNCS[@]+"${PLAN_CLEANUP_FUNCS[@]}"}"; do
-        if ! "${fn}"; then
-            printf '[WARN] cleanup %s exited non-zero; later cleanups still ran\n' "${fn}" >&2
-        fi
+        (
+            trap 'rc=$?; if [[ "${rc}" -ne 0 ]]; then printf "[WARN] cleanup %s exited non-zero (status %s); later cleanups still ran\n" "${fn}" "${rc}" >&2; fi; exit 0' EXIT
+            set -e
+            "${fn}"
+        )
     done
 }
 
@@ -541,9 +554,7 @@ plan_start_log() {
     fi
 
     fifo="${PLAN_RUN_DIR}/.planlib-tee.fifo"
-    if [[ -e "${fifo}" ]]; then
-        rm -f "${fifo}"
-    fi
+    rm -f "${fifo}"
     if ! mkfifo "${fifo}"; then
         _plan_err "could not create the run-log fifo ${fifo}" || return 1
     fi
@@ -697,8 +708,24 @@ plan_deploy_leg() {
     if ! _plan_mode_allows_leg "${PLAN_MODE}" "deploy"; then
         _plan_err "plan_deploy_leg used but the mode is '${PLAN_MODE:-unset}'. Declare 'plan_mode deploy' — a state-changing run is fail-fast." || return 1
     fi
+    if [[ "$-" != *e* ]]; then
+        _plan_err "plan_deploy_leg needs the caller's 'set -e' (PlanScriptStandards.md R1): without it a failure in the middle of a leg is ignored." || return 1
+    fi
     _plan_banner "[deploy leg] ${name}"
-    if ! "$@"; then
+    # The leg runs as a PLAIN statement, never as an if-condition or in an && / || list: bash ignores
+    # `set -e` in everything a condition runs, so a leg would fail only if its LAST command
+    # did. Here errexit ends the run at the first failing command, and the EXIT handler
+    # (_plan_finalize_log) names the leg. It runs in this shell so it can set variables for
+    # the legs after it.
+    if [[ -z "$(trap -p EXIT)" ]]; then
+        trap '_plan_finalize_log' EXIT
+    fi
+    PLAN_ACTIVE_LEG="${name}"
+    "$@"
+    local rc=$?
+    PLAN_ACTIVE_LEG=""
+    # Reached with rc != 0 only when the caller ran this leg where errexit is ignored.
+    if [[ "${rc}" -ne 0 ]]; then
         printf '[ABORT] leg "%s" failed — stopping here, nothing further will run\n' "${name}" >&2
         exit 1
     fi
@@ -708,6 +735,12 @@ plan_deploy_leg() {
 # plan_gather_leg <name> <cmd...> — record-and-continue leg for a READ-ONLY run. A failure is
 # recorded by name and drives a non-zero final exit, so collecting as much as possible never
 # turns into reporting success.
+#
+# A gather leg runs IN THIS SHELL, as a condition, so `set -e` is IGNORED inside it: the leg
+# fails only through its own status, and every step in it must carry `|| return 1` (or an
+# if). It stays in this shell because gather legs hand values on to later legs (a flag such
+# as NOT_JUDGED or INCOMPLETE, a revision one leg finds and the next builds); a subshell
+# would drop those silently and turn "not judged" into a pass.
 plan_gather_leg() {
     local name="${1:?plan_gather_leg requires a leg name}"
     shift
@@ -727,20 +760,11 @@ plan_gather_leg() {
 # plan_list_reports — name the report files the run produced, so the operator knows what to
 # read without hunting.
 plan_list_reports() {
-    if [[ -z "${PLAN_RUN_DIR}" ]] || [[ ! -d "${PLAN_RUN_DIR}" ]]; then
+    if [[ -z "${PLAN_RUN_DIR}" ]] || ! compgen -G "${PLAN_RUN_DIR}/*report*" >/dev/null; then
         return 0
     fi
-    local f found=0
-    for f in "${PLAN_RUN_DIR}"/*report*; do
-        if [[ -e "${f}" ]]; then
-            if [[ "${found}" -eq 0 ]]; then
-                printf '==> reports produced:\n'
-                found=1
-            fi
-            printf '    %s\n' "${f}"
-        fi
-    done
-    return 0
+    printf '==> reports produced:\n'
+    printf '    %s\n' "${PLAN_RUN_DIR}"/*report*
 }
 
 # plan_finish — the closing statement of every plan script: list reports, summarise failed
@@ -748,18 +772,17 @@ plan_list_reports() {
 # so anything written after a plan_finish call is dead code.
 plan_finish() {
     plan_list_reports
+    local rc=0
     if [[ -n "${PLAN_FAILED_LEGS}" ]]; then
         printf '==> FAILED legs: %s\n' "${PLAN_FAILED_LEGS}" >&2
-        if [[ -n "${PLAN_RUN_LOG}" ]]; then
-            printf '==> run log: %s\n' "${PLAN_RUN_LOG}"
-        fi
-        exit 1
+        rc=1
+    else
+        printf '==> all legs OK\n'
     fi
-    printf '==> all legs OK\n'
     if [[ -n "${PLAN_RUN_LOG}" ]]; then
         printf '==> run log: %s\n' "${PLAN_RUN_LOG}"
     fi
-    exit 0
+    exit "${rc}"
 }
 
 # ── shared flag vocabulary ───────────────────────────────────────────────────────────────
@@ -785,12 +808,7 @@ plan_parse_common_flags() {
                 export PLAN_ASSUME_YES
                 ;;
             -h | --help)
-                if [[ -n "${PLAN_USAGE}" ]]; then
-                    printf '%s\n' "${PLAN_USAGE}"
-                else
-                    printf 'usage: %s [--check] [-y|--yes] [-h|--help] [plan-specific args...]\n' \
-                        "$(basename "$0")"
-                fi
+                printf '%s\n' "${PLAN_USAGE:-"usage: $(basename "$0") [--check] [-y|--yes] [-h|--help] [plan-specific args...]"}"
                 exit 0
                 ;;
             *)
