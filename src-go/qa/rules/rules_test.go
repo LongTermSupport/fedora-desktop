@@ -291,7 +291,7 @@ func TestOwnedBy(t *testing.T) {
 		{kitModule + "/execx", "internal/execx", true},
 		{kitModule + "/execx_test", "internal/execx", true},
 		{kitModule + "/testkit/leakcheck", "internal/leakcheck", true},
-		{kitModule + "/ui/esckey", "internal/ui/esckey", true},
+		{kitModule + "/ui/pathinput", "internal/ui/pathinput", true},
 		{kitModule + "/leakcheck", "internal/leakcheck", false},
 		{kitModule + "/execx/sub", "internal/execx", false},
 		{kitModule + "/term", "internal/execx", false},
@@ -316,7 +316,7 @@ func TestOwnedByTree(t *testing.T) {
 		{"github.com/x/src-go/internal/ui/frame_test", "internal/ui", true},
 		{"github.com/x/src-go/internal/uix", "internal/ui", false},
 		{kitModule + "/ui", "internal/ui", true},
-		{kitModule + "/ui/esckey [" + kitModule + "/ui/esckey.test]", "internal/ui", true},
+		{kitModule + "/ui/pathinput [" + kitModule + "/ui/pathinput.test]", "internal/ui", true},
 		{kitModule + "/uix", "internal/ui", false},
 		{kitModule + "/testkit/procend/sub", "internal/procend", true},
 	}
