@@ -49,7 +49,7 @@ func keptAtAdvising(file, advice string) string {
 // launchRefusal is why the restore, or the record's launch, would stop before the session
 // starts, judged from files alone: the SSH key passphrase file the restore is given (it starts
 // nothing when that cannot be used); for ccy, the checkout's allowed-hostnames rule and each
-// recorded --ssh-key; for cc, a token pool whose every token has expired.
+// recorded --ssh-key; for cc with no --token NAME, a token pool whose every token has expired.
 func (a *App) launchRefusal(rec registry.Record, file string) restorePlan {
 	if problem := a.restorePassphraseProblem(); problem != "" {
 		return restorePlan{why: whyPassphraseUnusable, sentence: problem + " The restore starts nothing while it cannot be used" + keptAt(file)}
@@ -64,6 +64,10 @@ func (a *App) launchRefusal(rec registry.Record, file string) restorePlan {
 		key.note = host.note
 		return key
 	case prefixCC:
+		// A cc record with --token NAME starts on that token with no chooser; tokenRefusal judges it.
+		if _, named := registry.RecordedToken(rec.Args); named {
+			return restorePlan{}
+		}
 		return a.tokenPoolRefusal(file)
 	}
 	return restorePlan{}

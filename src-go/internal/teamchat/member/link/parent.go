@@ -80,14 +80,27 @@ func watchFile(pid int, f *os.File) (*pidfdParent, error) {
 }
 
 // pidfdReadable is whether the pidfd fd is readable now, which is its process's end; a poll
-// that fails, or a descriptor no poll can name, ends the wait rather than parking it.
-func pidfdReadable(fd uintptr) bool {
+// that fails for any reason but a signal, or a descriptor no poll can name, ends the wait rather
+// than parking it.
+func pidfdReadable(fd uintptr) bool { return pollReadable(unix.Poll, fd) }
+
+// pollFunc is unix.Poll's shape, so a test can interrupt it.
+type pollFunc func(fds []unix.PollFd, timeout int) (int, error)
+
+// pollReadable is pidfdReadable over poll. A poll a signal interrupted (EINTR; the runtime
+// preempts goroutines with SIGURG) has said nothing of the keeper and is asked again.
+func pollReadable(poll pollFunc, fd uintptr) bool {
 	if fd > math.MaxInt32 {
 		return true
 	}
 	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
-	n, err := unix.Poll(fds, 0)
-	return err != nil || n > 0
+	for {
+		n, err := poll(fds, 0)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		return err != nil || n > 0
+	}
 }
 
 func (p *pidfdParent) PID() int { return p.pid }

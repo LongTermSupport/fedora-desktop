@@ -2,7 +2,8 @@
 // HK1): fixed templates whose fills are counts and grammar-checked names only (H14), and the
 // three answer shapes Claude Code reads, each one compact all-ASCII JSON object. A fill that
 // fails its grammar shows as "?", so nothing a sender or a file wrote reaches a session's
-// context through a hook. The link builds its answers from it, and the hook its own when the
+// context through a hook; the one exception is the work ledger's rows, the seat's own words
+// (Work). The link builds its answers from it, and the hook its own when the
 // link does not answer; it imports neither.
 package hooktext
 
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -55,7 +57,22 @@ const (
 	tmplUncounted        template = "teamchat: in team {} your {} sent as Q{} was not counted: Q{} is another question, so no answer attaches to yours; run teamchat questions --team {}, then ask it again."
 	tmplUncountedUnknown template = "teamchat: in team {} {} of your questions posts were not counted: another question holds each number, so no answer attaches to them; run teamchat questions --team {}, then ask again."
 	tmplHandover         template = "teamchat: in team {} the questions room is ready for you as coordinator. To see its open questions and the human posts made while the coordinator changed, which were not delivered to you, run teamchat questions --team {}."
+	tmplWorkHead         template = "teamchat: team {}: your open work ({}), from teamchat work list --team {}; it outlives compaction, so trust it over any summary, and keep it current with its add, update and done:"
+	tmplWorkRow          template = "- {} [{}] {}"
+	tmplWorkOwner        template = "; owner {}"
+	tmplWorkWaits        template = "; waits on {}"
+	tmplWorkCheck        template = "; next check {}"
+	tmplWorkOverdue      template = ", overdue"
+	tmplWorkMore         template = "{} more: teamchat work list --team {}"
+	tmplWorkUnread       template = "teamchat: team {}: your work ledger could not be read ({}); run teamchat work list --team {} and tell a human"
 )
+
+// maxWorkShown bounds each text of a work row as SessionStart shows it, so a row stays one short
+// line; `teamchat work list` prints it whole.
+const maxWorkShown = 120
+
+// workTime is how a next check is shown: minutes, in UTC.
+const workTime = "2006-01-02T15:04Z"
 
 // maxRecovery bounds a recovery message, which is the verbs' own exit 69 text.
 const maxRecovery = 512
@@ -289,6 +306,79 @@ func UncountedUnknown(t paths.TeamID, n int64) string {
 	return fill(tmplUncountedUnknown, t.String(), count(n), t.String())
 }
 
+// WorkRow is one open row of a seat's work ledger as SessionStart shows it; "" is a clause the
+// row does not have.
+type WorkRow struct {
+	ID, Status, What, Owner, WaitsOn string
+	NextCheckMS                      *int64
+}
+
+// Work is SessionStart's lines for team's open work ledger (issue 74): a head, then a line per
+// row in the ledger's order up to shown rows, each text cut to maxWorkShown, a next check at or
+// before now marked overdue, then how many more are left out; none for an empty ledger. Unlike
+// every other text here, a row's texts are words, not names: the seat's own, which only its
+// session writes through teamchat work, never a sender's. Each is shown only as one line of
+// printable UTF-8 within the ledger's own cap, else unshown.
+func Work(t paths.TeamID, rows []WorkRow, nowMS int64, shown int) []string {
+	if len(rows) == 0 {
+		return nil
+	}
+	id := t.String()
+	lines := []string{fill(tmplWorkHead, id, count(int64(len(rows))), id)}
+	for _, r := range rows[:min(len(rows), shown)] {
+		lines = append(lines, workLine(r, nowMS))
+	}
+	if left := len(rows) - shown; left > 0 {
+		lines = append(lines, fill(tmplWorkMore, count(int64(left)), id))
+	}
+	return lines
+}
+
+func workLine(r WorkRow, nowMS int64) string {
+	idText := unshown
+	if _, ok := state.ParseWorkID(r.ID); ok {
+		idText = r.ID
+	}
+	line := fill(tmplWorkRow, idText, oneOf(r.Status, state.WorkStatuses...), workText(r.What, state.MaxWorkWhat))
+	if r.Owner != "" {
+		line += fill(tmplWorkOwner, workText(r.Owner, state.MaxWorkOwner))
+	}
+	if r.WaitsOn != "" {
+		line += fill(tmplWorkWaits, workText(r.WaitsOn, state.MaxWorkWaitsOn))
+	}
+	if r.NextCheckMS != nil {
+		line += fill(tmplWorkCheck, time.UnixMilli(*r.NextCheckMS).UTC().Format(workTime))
+		if *r.NextCheckMS <= nowMS {
+			line += string(tmplWorkOverdue)
+		}
+	}
+	return line
+}
+
+// workText is a row's text when it is one line within limit, cut to maxWorkShown at a rune;
+// else unshown.
+func workText(s string, limit int) string {
+	if !state.ValidWorkText(s, limit) {
+		return unshown
+	}
+	if len(s) <= maxWorkShown {
+		return s
+	}
+	cut := maxWorkShown
+	for !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
+}
+
+// WorkUnread is the line for a work ledger the link could not read, with its error code.
+func WorkUnread(t paths.TeamID, code string) string {
+	if !codeGrammar.MatchString(code) || len(code) > 32 {
+		code = unshown
+	}
+	return fill(tmplWorkUnread, t.String(), code, t.String())
+}
+
 // QuestionsHandover is SPEC-n3f QX1's ready line (section 6.1): a promotion's questions index
 // is at the head, and `teamchat questions` now lists the human posts the handover did not deliver.
 func QuestionsHandover(t paths.TeamID) string {
@@ -314,6 +404,16 @@ func All() []string {
 		Membership([]string{"MEMBERSHIP sample"}), Recovery(""),
 		Uncounted(alpha, 4, false), Uncounted(alpha, 5, true), UncountedUnknown(beta, 2),
 		QuestionsHandover(alpha),
+		strings.Join(Work(alpha, workSamples(), 2, 1), "\n"), WorkUnread(beta, "schema"),
+	}
+}
+
+// workSamples are two rows of a ledger, the first with every clause and overdue at 2.
+func workSamples() []WorkRow {
+	check := int64(1)
+	return []WorkRow{
+		{ID: "W1", Status: state.WorkWaiting, What: "Land the sample.", Owner: "repo.2+desk.podman", WaitsOn: "CI", NextCheckMS: &check},
+		{ID: "W2", Status: state.WorkOpen, What: "Ask the humans."},
 	}
 }
 

@@ -17,6 +17,7 @@ project_self_erasing_clipboard	SelfErasingClipboard	generic	Its only owner is qa
 project_liveness_word	LivenessWord	generic	Judges every package, but owners and allowances span groups (internal/agentbus stays-v1, internal/systemd kit, internal/teamchat/matrix teamchat, internal/teams/teamtest ccy, internal/stt stays), so each repository needs its own rows; the defect that founded it was in ccy-teams.
 project_lifecycle_turn	LifecycleTurn	teamchat	Names internal/teamchat/member/ends and internal/teamchat/notice.
 project_keeper_log_barrier	KeeperLogBarrier	teamchat	Judges reads of internal/teamchat/paths' keeper log outside internal/teamchat/member/keeper.
+project_request_setter_logged	RequestSetterLogged	teamchat	Judges calls of teamchat's engine.Engine Set... methods outside internal/teamchat/member/engine.
 project_fakeclock_count	FakeClockCount	teamchat	Class is any fake clock, but every waiterCountAllowances row is under internal/teamchat/member (client, inbox, faketranscript).
 project_goroutine_end	GoroutineEnd	generic	Judges every go statement; names only a package named leakcheck (internal/leakcheck, kit).
 project_rawconn_probe	RawConnProbe	generic	Judges any RawConn Read/Write callback; names no module package.
@@ -87,3 +88,5 @@ project_messages_loop	MessagesLoop	teamchat	Judges loops over the teamchat matri
 project_record_removed_off_end	RecordRemovedOffEnd	ccy	Judges internal/registry's RemoveSession/RemoveFile, with rows in internal/sessclose, internal/sessions and internal/teams.
 project_repo_boundary	RepoBoundary	stays	Judges this module's own split (repoGroups, teamchatAPI and repoBoundaryEdges over every group); it is fedora-desktop's migration ratchet.
 project_stat_error_dropped	StatErrorDropped	generic	Judges any stat of a path (os, fs, os.Root, fs.FS, DirEntry.Info) whose error is only compared with nil; names no module package. Added on F44 (Plan 00266's stat sweep) after the scope sort.
+project_interrupted_wait	InterruptedWait	generic	Judges any kernel wait (unix or syscall poll, ppoll, select, pselect, epoll_wait) whose function never tests EINTR; names no module package. Added on the keeper EINTR fix (lts-agentic-teamchat issue 55) after the scope sort.
+project_compact_window_fixed	CompactWindowFixed	ccy	Confines CLAUDE_CODE_AUTO_COMPACT_WINDOW to internal/compactwindow, which the ccy launcher, cc-claude and ccc ask (lts-agentic-ccy issue 119).

@@ -221,10 +221,11 @@ func (e *Engine) Run(ctx context.Context) error {
 }
 
 // do runs f on the state goroutine and waits for it. Once accepted, f runs to its end: it is
-// local work only. A context already ended is refused before the goroutine is asked.
+// local work only. A context already ended is refused before the goroutine is asked. A
+// context's end is answered by its cause, so a request's names its deadline.
 func (e *Engine) do(ctx context.Context, f func()) error {
-	if err := ctx.Err(); err != nil {
-		return err
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
 	}
 	finished := make(chan struct{})
 	op := func() {
@@ -234,7 +235,7 @@ func (e *Engine) do(ctx context.Context, f func()) error {
 	select {
 	case e.ops <- op:
 	case <-ctx.Done():
-		return ctx.Err()
+		return context.Cause(ctx)
 	case <-e.done:
 		return ErrStopped
 	}

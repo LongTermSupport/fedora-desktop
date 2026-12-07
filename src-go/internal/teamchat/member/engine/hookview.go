@@ -76,6 +76,18 @@ func (e *Engine) HookView(ctx context.Context) (HookView, error) {
 	return v, err
 }
 
+// HookViewWith takes a hook's session facts (as SetSession) and answers the view they make, in
+// one turn of the state goroutine. Failed, the facts are not taken: the link owes them to its
+// own retry on the run context, which never depends on a hook's deadline (issue 73).
+func (e *Engine) HookViewWith(ctx context.Context, f SessionFacts) (HookView, error) {
+	var v HookView
+	err := e.do(ctx, func() {
+		e.takeSession(f)
+		v = e.hookViewLocked()
+	})
+	return v, err
+}
+
 func (e *Engine) hookViewLocked() HookView {
 	v := HookView{
 		Delivery: e.cfg.Delivery, Stalled: e.stall.stalled, Waiting: e.waits.Load() > 0,

@@ -45,6 +45,7 @@
 :(glob)src-go/internal/teamchat/member/whoami/*
 :(glob)src-go/internal/teamchat/member/wire/*
 :(glob)src-go/internal/teamchat/member/wiring/*
+:(glob)src-go/internal/teamchat/member/work/*
 :(glob)src-go/internal/teamchat/notice/*
 :(glob)src-go/internal/teamchat/paths/*
 :(glob)src-go/internal/teamchat/pki/*

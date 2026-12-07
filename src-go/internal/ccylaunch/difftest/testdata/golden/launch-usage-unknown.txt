@@ -57,6 +57,7 @@ More info: https://github.com/LongTermSupport/fedora-desktop/blob/main/docs/cont
 ✓ Writing .claude/ccy/ccy.env.local.dist (version 3); commit it
 ⚠ Could not check the usage left on token work (could not reach the API), so ccy starts on it anyway.
 Note: docker did not list its networks; none was checked for this project.
+Auto-compact window: 600000 tokens, the ccy default (set autoCompactWindow in .claude/settings.json to change it)
 === calls
 getenforce
 podman info --format '{{.Host.Security.SELinuxEnabled}}'

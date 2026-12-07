@@ -1,6 +1,6 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
-# ccy-teams, ccy-sessions, cc-project-dir, cc-claude and pingbus-status-line are Go binaries built here,
+# ccy-teams, ccy-sessions, cc-project-dir, cc-claude, cc-token and pingbus-status-line are Go binaries built here,
 # so the Go toolchain is installed first. play-golang.yml stays its one source of truth.
 - import_playbook: play-golang.yml
 
@@ -446,6 +446,19 @@
       vars:
         go_command_name: cc-claude
         go_command_dest: /var/local/claude-code/cc-claude
+        go_command_mode: "0755"
+        go_command_owner: root
+      tags:
+        - scripts
+        - launchers
+
+    # cc's named token (src-go/cmd/cc-token): cc --token NAME starts on that pool token with no
+    # chooser, and checks the chosen file holds a token. Installed before cc, for the same reason.
+    - name: Build and Install the cc-token Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: cc-token
+        go_command_dest: /var/local/claude-code/cc-token
         go_command_mode: "0755"
         go_command_owner: root
       tags:

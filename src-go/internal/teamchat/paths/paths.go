@@ -637,6 +637,13 @@ func (s Seat) LastLog() string { return s.Dir() + "/last.log" }
 // verification of a link (n3d-D3).
 func (s Seat) RosterCache() string { return s.Dir() + "/roster.json" }
 
+// Work is the seat's work ledger, the open items `teamchat work` keeps (issue 74).
+func (s Seat) Work() string { return s.Dir() + "/work.json" }
+
+// WorkLock is held by `teamchat work` while it reads and replaces the ledger, so two runs of it
+// never lose each other's row; the seat lock is the link's for the session's life.
+func (s Seat) WorkLock() string { return s.Dir() + "/work.lock" }
+
 // Run is one session's runtime directory: the keeper (teamchat run) and the link
 // (teamchat link) and what each holds (B 2.4).
 type Run struct{ dir string }

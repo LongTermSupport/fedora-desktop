@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.699"  # Container 2.84.680: cc/ccy --teams lists the v2 teams the seat store holds, a remote one marked; see docs/ccy-changelog.md
+CCY_VERSION="3.124.703"  # Container 2.84.701: teamchat's keeper EINTR fix, work ledger and hook run context, a project's own autoCompactWindow kept, and cc --token NAME; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -107,7 +107,7 @@ ccy_container_limits || exit 1
 # ⚠️  THIS VALUE MUST MATCH the "claude-yolo-version" LABEL in Dockerfile!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: Dockerfile label AND this variable.
-REQUIRED_CONTAINER_VERSION="2.84.680"
+REQUIRED_CONTAINER_VERSION="2.84.701"
 
 set -e
 
@@ -188,7 +188,7 @@ if [[ "$1" = "--build-lock" || "$1" = "--read-launch-config" || "$1" = "--write-
     "$1" = "--check-network" || "$1" = "--claude-versions" || "$1" = "--list-containers" ||
     "$1" = "--stop-containers" || "$1" = "--remove-network" || "$1" = "--stop" || "$1" = "--secret-screen" ||
     "$1" = "--checkout-file" || "$1" = "--checkout-files" || "$1" = "--env-local-copy" ||
-    "$1" = "--token-usage" ]]; then
+    "$1" = "--token-usage" || "$1" = "--compact-window" ]]; then
     ccy_front_lead="but " ccy_front_advice=" is this bash launcher itself. $CCY_SELF_FRONT_HELP"
     [ "$SCRIPT_DIR/claude-yolo" -ef "${BASH_SOURCE[0]}" ] || ccy_front_lead="" ccy_front_advice="; run it without CCY_LEGACY."
     print_error "ccy $1 is answered by the Go front, ${ccy_front_lead}$SCRIPT_DIR/claude-yolo$ccy_front_advice"
@@ -3751,11 +3751,12 @@ ccy_lifecycle_finalize || exit 1
 # here. Do not "tidy" this back to a suffix.
 #
 # The effective threshold is min(this value, the model's context window), and the variable
-# beats the autoCompactWindow setting, so the window can no longer be changed from
-# /autocompact, which reports the override instead of applying it.
-# The ${VAR:-default} form below preserves both overrides: a host export before launch, and
-# an `export` line in a project's .claude/ccy/ccy.env, which the entrypoint sources after
-# this environment is in place. See docs/ccy.md.
+# beats the autoCompactWindow setting, so it is passed only when the project does not name
+# its own: the front decides (--compact-window, internal/compactwindow: a host export, else
+# the project's .claude/settings.local.json or settings.json, else 600000), says which on
+# stderr, and prints the entry to pass or nothing (lts-agentic-ccy issue 119). An `export`
+# line in a project's .claude/ccy/ccy.env still wins: the entrypoint sources it after this
+# environment is in place. See docs/ccy.md.
 #
 # CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 removes the critical-path `rm` prompt
 # that bypassPermissions mode still shows. Always set, and for ccy only: the container is the
@@ -3773,6 +3774,7 @@ ccy_lifecycle_finalize || exit 1
 # way the container is told about the bus (lib/agent-bus-membership.bash): in ccy's tmux, the
 # ccy-session label and, unless --no-bus, the read-only membership mount and PINGBUS_MEMBERSHIP.
 # Unattended: a headless launch (HEADLESS_MODE true), else whatever CCY_UNATTENDED_LAUNCH says.
+ccy_window=$("$SCRIPT_DIR/claude-yolo" --compact-window "$PWD") || exit 1
 ccy_seats_take "$CCY_SEATS" "${HEADLESS_MODE/false/$CCY_UNATTENDED_LAUNCH}" "$NO_BUS_MODE" "$CONTAINER_NAME" || exit $?
 container_rc=0
 # BSH-09: the secrets go by env NAME (-e VAR, no '=value'), never in the `podman run` argv
@@ -3810,8 +3812,7 @@ CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_OAUTH_TOKEN" GH_TOKEN="$GH_TOKEN" ccy_agent_con
     -e "CCY_LIFECYCLE_MAX_AGE_SECONDS=${CCY_LIFECYCLE_MAX_AGE_SECONDS:-}" \
     -e "CCY_LIFECYCLE_DEADLINE_EPOCH=${CCY_LIFECYCLE_DEADLINE_EPOCH:-}" \
     -e "CCY_LIFECYCLE_WARN_MINUTES=${CCY_LIFECYCLE_WARN_MINUTES:-}" \
-    -e "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=${CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS:-1}" -e "CLAUDE_CODE_DISABLE_MOUSE_CLICKS=${CLAUDE_CODE_DISABLE_MOUSE_CLICKS:-1}" \
-    -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}" -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1" \
+    -e "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=${CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS:-1}" -e "CLAUDE_CODE_DISABLE_MOUSE_CLICKS=${CLAUDE_CODE_DISABLE_MOUSE_CLICKS:-1}" ${ccy_window:+-e "$ccy_window"} -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1" \
     -e "MAX_THINKING_TOKENS=${MAX_THINKING_TOKENS:-}" \
     -e "TERM=${TERM:-xterm}" \
     -e "COLORTERM=${COLORTERM:-truecolor}" \
@@ -3829,15 +3830,12 @@ fi
 
 # Offer to stop compose services if CCY started them this session
 if [[ "${CCY_COMPOSE_WAS_STARTED:-}" = "true" ]]; then
-    echo ""
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    echo "CCY Session Ended — Compose Services Running"
-    echo "════════════════════════════════════════════════════════════════════════════════"
-    printf '\nCompose services were started for this CCY session.\n\n'
+    printf '\n%s\nCCY Session Ended — Compose Services Running\n%s\n\nCompose services were started for this CCY session.\n\n' \
+        "════════════════════════════════════════════════════════════════════════════════" \
+        "════════════════════════════════════════════════════════════════════════════════"
 
     # List containers with resource stats so user can tell if anything is active
-    echo "Running containers (resource usage):"
-    echo ""
+    printf 'Running containers (resource usage):\n\n'
     if ! container_cmd stats --no-stream 2>/dev/null; then
         # Fallback if stats unavailable
         if ! container_cmd ps --format "  • {{.Names}} ({{.Image}})" 2>/dev/null; then
