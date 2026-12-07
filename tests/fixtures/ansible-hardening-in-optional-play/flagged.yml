@@ -35,3 +35,16 @@
       ansible.builtin.shell: |
         set -euo pipefail
         echo 2 > /proc/sys/kernel/kptr_restrict  # EXPECT-FINDING
+        echo 1 | tee /proc/sys/kernel/dmesg_restrict  # EXPECT-FINDING
+
+    - name: Free-form key=value arguments
+      sysctl: name=kernel.yama.ptrace_scope value=1  # EXPECT-FINDING
+
+    - name: A loop of settings
+      ansible.posix.sysctl:
+        name: "{{ item.name }}"
+        value: "{{ item.value }}"
+      loop:
+        - { name: kernel.kptr_restrict, value: 2 }  # EXPECT-FINDING
+        - name: fs.protected_regular  # EXPECT-FINDING
+          value: 2

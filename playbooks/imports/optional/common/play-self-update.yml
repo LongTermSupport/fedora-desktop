@@ -105,6 +105,26 @@
         quiet: true
       when: self_update_on
 
+    # ptrace_scope=1: a process may read another's memory only if it launched it, so a
+    # process running as the user cannot read the become password out of the running
+    # controller. play-basic-configs.yml sets it on every install; the cycle depends on it,
+    # so it is read back from the kernel before anything of the cycle is written.
+    - name: Read the Live ptrace Scope
+      ansible.builtin.slurp:
+        src: /proc/sys/kernel/yama/ptrace_scope
+      register: self_update_ptrace_live
+      when: self_update_on
+
+    - name: Assert the Kernel Restricts ptrace
+      ansible.builtin.assert:
+        that:
+          - (self_update_ptrace_live.content | b64decode | trim) == '1'
+        fail_msg: >-
+          kernel.yama.ptrace_scope is {{ self_update_ptrace_live.content | b64decode | trim }};
+          it must be 1, or a process running as the user can read the become password from
+          the cycle's memory. Run play-basic-configs.yml, which sets it on every install.
+      when: self_update_on
+
     # The owner's commits are signed by more than one key: the desktop's ~/.ssh/id on the
     # host, and a GitHub account key in each ccy session (Plan 00139 D5). The server trusts
     # every key in self_update_signing_public_keys, plus the older single
@@ -864,26 +884,6 @@
           group- or world-writable (first offender:
           {{ self_update_collections_writable.stdout }}). The cycle loads these modules as
           it runs with the become password in hand.
-      when: self_update_on
-
-    # ptrace_scope=1: a process may read another's memory only if it launched it, so a
-    # process running as the user cannot read the become password out of the running
-    # controller. play-basic-configs.yml sets it on every install; the cycle depends on it,
-    # so it is read back from the kernel here before the cycle is installed.
-    - name: Read the Live ptrace Scope
-      ansible.builtin.slurp:
-        src: /proc/sys/kernel/yama/ptrace_scope
-      register: self_update_ptrace_live
-      when: self_update_on
-
-    - name: Assert the Kernel Restricts ptrace
-      ansible.builtin.assert:
-        that:
-          - (self_update_ptrace_live.content | b64decode | trim) == '1'
-        fail_msg: >-
-          kernel.yama.ptrace_scope is {{ self_update_ptrace_live.content | b64decode | trim }};
-          it must be 1, or a process running as the user can read the become password from
-          the cycle's memory. Run play-basic-configs.yml, which sets it on every install.
       when: self_update_on
 
     # =========================================================================

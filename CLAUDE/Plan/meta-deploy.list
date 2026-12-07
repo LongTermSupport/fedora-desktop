@@ -56,7 +56,8 @@
 # /etc/sysctl.d/60-fedora-desktop-ptrace.conf with kernel.yama.ptrace_scope = 1 (it overrides
 # Fedora's 10-default-yama-scope.conf), applies it live and fails unless the kernel then reads 1.
 # Only the three ptrace-tagged tasks run. After it, `gdb -p` and `strace -p` on a process you
-# did not start need sudo. Run it on every install; report its PLAY RECAP line. A tagged entry
+# did not start need sudo, and the Lightning stall watchdog's records carry no backtraces (its
+# per-thread lines remain). Run it on every install; report its PLAY RECAP line. A tagged entry
 # of its own because changed-plays below waits for a reboot, and this need not: changed-plays
 # still runs play-basic-configs.yml in full afterwards, finding the drop-in already in place.
 playbooks/imports/play-basic-configs.yml --tags ptrace
@@ -111,4 +112,7 @@ playbooks/imports/play-basic-configs.yml --tags ptrace
 # stt-watch-failed.service keeps ONE speech-to-text failure notice current (each failure replaces
 # the last instead of stacking a new critical notice every hour) and says when the failure was the
 # GPU (CUDA counting no device). The play reloads the user manager.
+# The ptrace move also makes play-basic-configs.yml changed (run in full here; its ptrace tasks
+# find the drop-in the tagged entry above wrote) and, where they run, play-self-update.yml
+# (now only reads ptrace back) and the two element plays (comments only).
 changed-plays
