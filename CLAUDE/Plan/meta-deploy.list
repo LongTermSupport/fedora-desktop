@@ -84,4 +84,8 @@
 # Plan 00268 Task 2.6 also rides on this entry: the Lightning launchers (play-teamchat-element.yml,
 # play-agent-bus-element.yml) give a diagnostics team the GUI stall trace and dump variables.
 # Expected: the launchers rebuilt; a Lightning build without the watchdog ignores the variables.
+# Issue #565 also rides on this entry, through play-speech-to-text.yml: the new
+# stt-watch-failed.service keeps ONE speech-to-text failure notice current (each failure replaces
+# the last instead of stacking a new critical notice every hour) and says when the failure was the
+# GPU (CUDA counting no device). The play reloads the user manager.
 changed-plays

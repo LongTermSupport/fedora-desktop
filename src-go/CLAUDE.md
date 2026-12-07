@@ -594,7 +594,9 @@ is `qa/cmd/qa-secret-screen` and `scripts/qa-secret-screen.bash`, the gate for
 `.semgrep/secret-screen.yml` (`secret-on-normal-screen` and its three sibling rules, issue #261,
 each proven against its own fixture), and given its `TempExclusive` spec is
 `qa/cmd/qa-temp-exclusive` and `scripts/qa-temp-exclusive.bash`, the gate for
-`.semgrep/temp-exclusive.yml` (`temp-not-exclusive`, shell and Python, Plan 00265 R36); the
+`.semgrep/temp-exclusive.yml` (`temp-not-exclusive`, shell and Python, Plan 00265 R36), and
+given its `NoticeStack` spec is `qa/cmd/qa-notice-stack` and `scripts/qa-notice-stack.bash`, the
+gate for `.semgrep/notice-stack.yml` (`repeated-notice-stacks`, issue #565); the
 real-semgrep tests of each are in its command package.
 
 `qa/planscriptlogging` + `qa/cmd/qa-plan-script-logging` (same nested module) are
