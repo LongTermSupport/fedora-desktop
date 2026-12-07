@@ -64,8 +64,8 @@ func testLookup(self string) fakeLookup {
 
 func judge(t *testing.T, self, purpose string) Judge {
 	t.Helper()
-	room := map[string]string{PurposeMain: mainRoom, PurposeQuestions: questionsRoom, PurposeReports: reportsRoom}[purpose]
-	r := testRoster(t)
+	room := map[string]string{PurposeMain: mainRoom, PurposeQuestions: questionsRoom, PurposeReports: reportsRoom, PurposeMeta: metaRoom}[purpose]
+	r := withMeta(testRoster(t))
 	r.Members[probeID] = RosterMember{Role: RoleProbe, HumanText: true}
 	return Judge{
 		Server: testServer, Self: self, RoomID: room, Purpose: purpose, Roster: r,

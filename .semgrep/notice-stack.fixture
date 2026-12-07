@@ -1,0 +1,92 @@
+# Fixture for .semgrep/notice-stack.yml (the gate's self-test). Each "ruleid" line marks the line
+# below it as the start of a finding; each "ok" line marks the line below it as clean.
+
+# The issue #565 unit as it was: an OnFailure target held to one start an hour, whose critical
+# notice is a new one every hour.
+# ruleid: repeated-notice-stacks
+[Unit]
+Description=Speech-to-text: say that transcribing the watched folders failed
+StartLimitIntervalSec=1h
+StartLimitBurst=1
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/notify-send --urgency=critical --app-name=Speech-to-text "Recordings not transcribed" "stt-watch failed."
+
+# The same unit after the fix: the notice id is kept and passed back, so one notice stays current.
+# ok: repeated-notice-stacks
+[Unit]
+Description=Speech-to-text: say that transcribing the watched folders failed
+StartLimitIntervalSec=1h
+StartLimitBurst=1
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c 'id=$$(<"$$1"); notify-send --print-id --replace-id="$$id" "Recordings not transcribed" >"$$1"' _ %t/notice-id
+
+# A daemon restarted on failure that says so each time it starts, at normal urgency: still a pile.
+# ruleid: repeated-notice-stacks
+[Unit]
+Description=Restarted daemon
+[Service]
+Restart=on-failure
+ExecStartPre=/usr/bin/notify-send "Daemon starting"
+ExecStart=/usr/bin/daemon
+
+# The burst alone says the unit repeats.
+# ruleid: repeated-notice-stacks
+[Unit]
+Description=Burst only
+StartLimitBurst=3
+[Service]
+ExecStart=/usr/bin/notify-send -u critical "Again"
+
+# A one-off event: the Lightning memory-cap notice, once per scope a kill fails, with no start
+# limit and nothing restarting it.
+# ok: repeated-notice-stacks
+[Unit]
+Description=Say that the Lightning instance in %i was stopped
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/notify-send --urgency=critical --app-name=Lightning "Lightning was stopped" "Its Flatpak scope %i failed."
+
+# Restart=no is the default and says nothing repeats.
+# ok: repeated-notice-stacks
+[Unit]
+Description=No restart
+[Service]
+Restart=no
+ExecStart=/usr/bin/notify-send "Once"
+
+# A repeated unit that sends no notice.
+# ok: repeated-notice-stacks
+[Unit]
+Description=Restarted, quiet
+[Service]
+Restart=always
+ExecStart=/usr/bin/daemon
+
+# An Ansible task writing the unit inline.
+- name: Write the unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/user/x-failed.service
+    content: |
+      # ruleid: repeated-notice-stacks
+      [Unit]
+      Description=X failed
+      StartLimitIntervalSec=1h
+      [Service]
+      ExecStart=/usr/bin/notify-send -u critical "X failed"
+
+# A Go unit as a concatenation of quoted lines.
+// ruleid: repeated-notice-stacks
+const failedUnit = "[Unit]\n" +
+	"Description=x failed\n" +
+	"StartLimitBurst=1\n" +
+	"[Service]\n" +
+	"ExecStart=/usr/bin/notify-send x\n"
+
+# A Go unit in one quoted string, fixed.
+# ok: repeated-notice-stacks
+const fixedUnit = "[Unit]\nDescription=x failed\nStartLimitBurst=1\n[Service]\nExecStart=/usr/bin/notify-send --replace-id=1 x\n"

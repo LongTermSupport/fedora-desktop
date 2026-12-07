@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"slices"
 	"strings"
 
@@ -260,6 +261,9 @@ func (c *Wizard) parseFlags(args []string) (createOpts, error) {
 // needTool is a hard dependency: missing is a failure naming the play that installs it.
 func (c *Wizard) needTool(name, play string) error {
 	if _, err := c.LookPath(name); err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			return c.failed(fmt.Sprintf("could not look for %s: %v", name, err))
+		}
 		return c.failed(name + " is not installed, and ccy-teams needs it here. " + play + " installs it; run that play and try again.")
 	}
 	return nil

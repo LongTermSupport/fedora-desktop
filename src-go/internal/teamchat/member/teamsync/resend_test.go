@@ -120,7 +120,7 @@ func TestAFailedEpochReadHoldsTheStart(t *testing.T) {
 func TestARestoreUnderALongPoll(t *testing.T) {
 	w := newWorld(t)
 	tm := w.newTeam()
-	rooms := watchReports(tm)
+	reports, meta := watchSideRooms(tm)
 	r := w.startTeam(tm)
 	w.batch()
 	r.poll(t)
@@ -129,10 +129,10 @@ func TestARestoreUnderALongPoll(t *testing.T) {
 	w.batch()
 	r.poll(t)
 	check(t, w.srv.RestoreTo(snap))
-	// The start's reports join is bounded by the same 30 s the long-poll is held for: the due
-	// is asked only once that try has ended, or its bound answers for the hold (and the advance
-	// cancels the join).
-	reportsSettled(t, tm, rooms)
+	// The start's side room joins are bounded by the same 30 s the long-poll is held for: the
+	// due is asked only once those tries have ended, or a bound answers for the hold (and the
+	// advance cancels the join).
+	sideRoomsSettled(t, tm, reports, meta)
 	// fakehs holds the poll to its timeout; the request's own deadline is later and not this
 	// test's.
 	check(t, w.clk.AwaitDue(t.Context(), longPoll))

@@ -42,7 +42,9 @@ func (r *run) report(ctx context.Context) term.ExitCode {
 			p(line)
 		}
 	}
-	if r.have(progPodman) {
+	podman, looked := r.have(progPodman)
+	complete = complete && looked
+	if podman {
 		p("")
 		p("Podman storage:")
 		storage, ok := r.podmanStorage(ctx)
@@ -100,7 +102,11 @@ func (r *run) notableDirs() []string {
 // step's reason on stderr.
 func (r *run) filesystems(ctx context.Context) (string, bool) {
 	var reasons []string
-	if r.have("duf") {
+	duf, looked := r.have("duf")
+	if !looked {
+		return "", false
+	}
+	if duf {
 		res, err := r.env.Runner.Run(ctx, execx.Cmd{Name: "duf", Args: []string{"--only", "local"}})
 		if err == nil {
 			return string(res.Stdout), true
@@ -126,7 +132,11 @@ func (r *run) filesystems(ctx context.Context) (string, bool) {
 
 // journalLine is E5's line; false when journalctl failed.
 func (r *run) journalLine(ctx context.Context) (string, bool) {
-	if !r.have("journalctl") {
+	found, looked := r.have("journalctl")
+	if !looked {
+		return "journal: usage unavailable", false
+	}
+	if !found {
 		return "journal: journalctl not present", true
 	}
 	res, err := r.env.Runner.Run(ctx, execx.Cmd{Name: "journalctl", Args: []string{"--disk-usage"}})

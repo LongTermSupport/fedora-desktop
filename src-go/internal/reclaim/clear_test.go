@@ -58,6 +58,24 @@ func TestFailedListingStopsTheClear(t *testing.T) {
 	}
 }
 
+// A path that cannot be looked at is said with its failure and refused, never taken for a
+// directory that is not a link.
+func TestClearRefusesAPathItCannotLookAt(t *testing.T) {
+	w := newWorld(t)
+	share := filepath.Join(w.home, ".local/share")
+	if err := os.MkdirAll(filepath.Dir(share), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(share, share); err != nil {
+		t.Fatal(err)
+	}
+	w.typed("9", "y", "q")
+	wantCode(t, w.run(), term.ExitFailure)
+	w.wantErr("~/.local/share/Trash could not be looked at")
+	w.wantErr("too many levels of symbolic links")
+	w.wantNoErr("Empty ~/.local/share/Trash now?")
+}
+
 // B13: ~/.cache, the trash or its files and info directories as a symlink are refused, naming
 // the link and its target; nothing behind the link is touched.
 func TestClearRefusesASymlink(t *testing.T) {

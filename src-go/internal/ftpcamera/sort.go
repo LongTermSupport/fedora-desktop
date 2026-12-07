@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // The media taxonomy, mirroring the photo library: extension to class (E18, E20).
@@ -68,25 +69,61 @@ func (c *cli) exifDate(ctx context.Context, path, class string) string {
 	return ""
 }
 
-// sizeText is a file's size in bytes, or "?" when it cannot be read.
+// sizeText is a file's size in bytes, or "?" when it is gone, or "? (reason)" when it cannot be
+// looked at.
 func sizeText(path string) string {
 	info, err := os.Stat(path)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return "?"
+	}
+	if err != nil {
+		return "? (" + err.Error() + ")"
 	}
 	return strconv.FormatInt(info.Size(), 10)
 }
 
 // isRegular is whether path is a regular file now (an arrival the camera's retry already moved
-// is not).
-func isRegular(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular()
+// is not). A path that cannot be looked at is the error, which is not "no".
+func isRegular(path string) (bool, error) {
+	info, found, err := lookAt(path)
+	if err != nil || !found {
+		return false, err
+	}
+	return info.Mode().IsRegular(), nil
 }
 
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+// isDir is whether path is a directory; a path that cannot be looked at is the error.
+func isDir(path string) (bool, error) {
+	info, found, err := lookAt(path)
+	if err != nil || !found {
+		return false, err
+	}
+	return info.IsDir(), nil
+}
+
+// needUpload refuses a run whose upload directory is not there, or cannot be looked at.
+func (c *cli) needUpload() error {
+	ok, err := isDir(c.upload)
+	if err != nil {
+		return c.failErr("%v", err)
+	}
+	if !ok {
+		return c.failErr("Upload directory not found: %s", c.upload)
+	}
+	return nil
+}
+
+// lookAt is path's info and whether anything is there (a name above it being a file is
+// nothing there); the error when it cannot be looked at.
+func lookAt(path string) (info fs.FileInfo, found bool, err error) {
+	info, err = os.Stat(path)
+	if fsx.Absent(err) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("%s cannot be looked at: %w", path, err)
+	}
+	return info, true, nil
 }
 
 // collision is a move refused because the library already holds a file of the same name
@@ -203,11 +240,11 @@ var errRefused = errors.New("files refused for a name already in the library")
 
 // sortPass sorts the upload root (E17-E22).
 func (c *cli) sortPass(ctx context.Context) error {
-	if !isDir(c.upload) {
-		return c.failErr("Upload directory not found: %s", c.upload)
+	if err := c.needUpload(); err != nil {
+		return err
 	}
-	if !c.onPath(exiftoolBin) {
-		return c.failErr("exiftool not found — run play-photography.yml first")
+	if err := c.needOnPath(exiftoolBin, "exiftool not found — run play-photography.yml first"); err != nil {
+		return err
 	}
 	c.out.f("%sSorting uploads by EXIF date...%s\n", c.out.b, c.out.n)
 	entries, err := os.ReadDir(c.upload)

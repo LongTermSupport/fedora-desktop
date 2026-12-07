@@ -464,7 +464,7 @@ func TestRootPathsAreSudosOwn(t *testing.T) {
 	if err := r.c.RemoveTeam(context.Background(), "alpha", false); err != nil {
 		t.Fatal(err)
 	}
-	if c := r.last(t); c.Args[1] != sudo.InstallTool {
+	if c := r.last(t); c.Args[1] != installerPath {
 		t.Fatalf("ran %q", c.Line())
 	}
 }

@@ -13,6 +13,12 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
+// The two root-owned programs these tests run, by absolute path as a sudoers rule matches them.
+const (
+	rootTool      = "/usr/local/bin/root-tool"
+	rootInstaller = "/usr/local/sbin/root-installer"
+)
+
 func newSudo(f *execx.Fake, tty bool) *Sudo {
 	return &Sudo{
 		Runner: f,
@@ -141,8 +147,8 @@ func TestReadyRefusedPassword(t *testing.T) {
 
 func TestAsRootRunsSudoN(t *testing.T) {
 	f := &execx.Fake{}
-	f.On([]string{"sudo", "-n", AgentBus, "list", "alpha"}, execx.Result{Stdout: []byte("member\n")})
-	out, err := newSudo(f, true).AsRoot(context.Background(), AgentBus, "list", "alpha")
+	f.On([]string{"sudo", "-n", rootTool, "list", "alpha"}, execx.Result{Stdout: []byte("member\n")})
+	out, err := newSudo(f, true).AsRoot(context.Background(), rootTool, "list", "alpha")
 	if err != nil || out != "member\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -152,7 +158,7 @@ func TestAsRootPasswordWanted(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"sudo", "-n"}, execx.Result{Stderr: []byte("sudo: a password is required\n"), ExitCode: 1})
 	s := newSudo(f, true)
-	out, err := s.AsRoot(context.Background(), AgentBus, "list", "alpha")
+	out, err := s.AsRoot(context.Background(), rootTool, "list", "alpha")
 	if !errors.Is(err, ErrNeedsPassword) || out != "" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -170,7 +176,7 @@ func TestAsRootOtherSudoFailuresAreNotAPasswordRequest(t *testing.T) {
 		f := &execx.Fake{}
 		f.On([]string{"sudo", "-n"}, execx.Result{Stderr: []byte(said1), ExitCode: 1})
 		s := newSudo(f, true)
-		out, err := s.AsRoot(context.Background(), AgentBus, "list")
+		out, err := s.AsRoot(context.Background(), rootTool, "list")
 		var exitErr *execx.ExitError
 		if errors.Is(err, ErrNeedsPassword) || !errors.As(err, &exitErr) || out != "" {
 			t.Errorf("%q: out %q err %v", said1, out, err)
@@ -184,7 +190,7 @@ func TestAsRootOtherSudoFailuresAreNotAPasswordRequest(t *testing.T) {
 func TestAsRootPasswordRequiredBehindAnotherSudoWarning(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"sudo", "-n"}, execx.Result{Stderr: []byte("sudo: unable to resolve host box\nsudo: a password is required\n"), ExitCode: 1})
-	if _, err := newSudo(f, true).AsRoot(context.Background(), AgentBus); !errors.Is(err, ErrNeedsPassword) {
+	if _, err := newSudo(f, true).AsRoot(context.Background(), rootTool); !errors.Is(err, ErrNeedsPassword) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -192,7 +198,7 @@ func TestAsRootPasswordRequiredBehindAnotherSudoWarning(t *testing.T) {
 func TestAsRootACommandThatMentionsAPasswordItselfIsNotSudoAsking(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"sudo", "-n"}, execx.Result{Stderr: []byte("agent-bus: a password is required for this team\n"), ExitCode: 1})
-	if _, err := newSudo(f, true).AsRoot(context.Background(), AgentBus); errors.Is(err, ErrNeedsPassword) {
+	if _, err := newSudo(f, true).AsRoot(context.Background(), rootTool); errors.Is(err, ErrNeedsPassword) {
 		t.Fatal("the command's own words were taken for sudo's")
 	}
 }
@@ -201,7 +207,7 @@ func TestAsRootCommandFailureCopiesStderr(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"sudo", "-n"}, execx.Result{Stderr: []byte("agent-bus: no such team\n"), ExitCode: 1})
 	s := newSudo(f, true)
-	out, err := s.AsRoot(context.Background(), AgentBus, "list", "zzz")
+	out, err := s.AsRoot(context.Background(), rootTool, "list", "zzz")
 	var exitErr *execx.ExitError
 	if !errors.As(err, &exitErr) || errors.Is(err, ErrNeedsPassword) || out != "" {
 		t.Fatalf("out %q err %v", out, err)
@@ -214,14 +220,14 @@ func TestAsRootCommandFailureCopiesStderr(t *testing.T) {
 func TestAsRootOtherExitCodeIsFailure(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"sudo", "-n"}, execx.Result{Stderr: []byte("sudo: boom\n"), ExitCode: 2})
-	out, err := newSudo(f, true).AsRoot(context.Background(), InstallTool)
+	out, err := newSudo(f, true).AsRoot(context.Background(), rootInstaller)
 	if errors.Is(err, ErrNeedsPassword) || err == nil || out != "" {
 		t.Fatalf("exit 2 is a failure, got out %q err %v", out, err)
 	}
 }
 
 func TestAsRootCouldNotStart(t *testing.T) {
-	out, err := newSudo(&execx.Fake{}, true).AsRoot(context.Background(), AgentBus)
+	out, err := newSudo(&execx.Fake{}, true).AsRoot(context.Background(), rootTool)
 	if !errors.Is(err, execx.ErrUnexpected) || out != "" {
 		t.Fatalf("out %q err %v", out, err)
 	}
@@ -229,22 +235,22 @@ func TestAsRootCouldNotStart(t *testing.T) {
 
 func TestRunAfterReadyUsesSudoN(t *testing.T) {
 	f := &execx.Fake{}
-	f.On([]string{"sudo", "-n", InstallTool}, execx.Result{})
+	f.On([]string{"sudo", "-n", rootInstaller}, execx.Result{})
 	s := newSudo(f, true)
-	if err := s.Run(context.Background(), InstallTool, "backup"); err != nil {
+	if err := s.Run(context.Background(), rootInstaller, "backup"); err != nil {
 		t.Fatal(err)
 	}
 	c := f.Calls()[0]
-	if c.Line() != "sudo -n "+InstallTool+" backup" || c.Stdout != s.Stdout || c.Stdout == s.Term.Err || c.Stderr != s.Term.Err {
+	if c.Line() != "sudo -n "+rootInstaller+" backup" || c.Stdout != s.Stdout || c.Stdout == s.Term.Err || c.Stderr != s.Term.Err {
 		t.Errorf("got %+v", c)
 	}
 }
 
 func TestRunStreamsRootStdoutToStdoutNotTheTerminal(t *testing.T) {
 	f := &execx.Fake{}
-	f.On([]string{"sudo", "-n", InstallTool}, execx.Result{Stdout: []byte("CHANGED\tbacked up\n")})
+	f.On([]string{"sudo", "-n", rootInstaller}, execx.Result{Stdout: []byte("CHANGED\tbacked up\n")})
 	s := newSudo(f, true)
-	if err := s.Run(context.Background(), InstallTool, "backup-now"); err != nil {
+	if err := s.Run(context.Background(), rootInstaller, "backup-now"); err != nil {
 		t.Fatal(err)
 	}
 	out, ok := s.Stdout.(*bytes.Buffer)
@@ -260,7 +266,7 @@ func TestRunFailure(t *testing.T) {
 	f := &execx.Fake{}
 	f.On([]string{"sudo", "-n"}, execx.Result{ExitCode: 78})
 	var exitErr *execx.ExitError
-	if err := newSudo(f, true).Run(context.Background(), InstallTool); !errors.As(err, &exitErr) || exitErr.Code != 78 {
+	if err := newSudo(f, true).Run(context.Background(), rootInstaller); !errors.As(err, &exitErr) || exitErr.Code != 78 {
 		t.Fatalf("got %v", err)
 	}
 }

@@ -141,7 +141,11 @@ func (f Front) inRepoShape() string {
 	if home := f.getenv("HOME"); !filepath.IsAbs(home) || filepath.Clean(home) != home {
 		return "HOME is not a clean absolute path"
 	}
-	if !isDir(f.at(".git")) {
+	gitDir, err := isDir(f.at(".git"))
+	if err != nil {
+		return err.Error()
+	}
+	if !gitDir {
 		return "not at the root of a repository"
 	}
 	for _, rel := range []string{".claude", ccyDir} {

@@ -47,15 +47,17 @@ func sessionLines(names []string) string {
 }
 
 // F23: `ccy --stop SESSION...` closes each session through sessclose, compacting first unless
-// --no-compact, says what each close did on stderr and is exit 0 only when every one ended.
+// --no-compact, keeping each record unless --retire (fedora-desktop#525), says what each close did on stderr and is exit 0 only when every one ended.
 func TestStopClosesThroughSessclose(t *testing.T) {
 	for _, tc := range []struct {
 		args      []string
 		noCompact bool
+		retire    bool
 	}{
-		{[]string{stopFlag, "ccy-a", "cc-b"}, false},
-		{[]string{stopFlag, noCompactFlag, "ccy-a", "cc-b"}, true},
-		{[]string{stopFlag, "ccy-a", "cc-b", noCompactFlag}, true},
+		{[]string{stopFlag, "ccy-a", "cc-b"}, false, false},
+		{[]string{stopFlag, noCompactFlag, "ccy-a", "cc-b"}, true, false},
+		{[]string{stopFlag, "ccy-a", "cc-b", noCompactFlag}, true, false},
+		{[]string{stopFlag, retireFlag, "ccy-a", "cc-b"}, false, true},
 	} {
 		c := &stopCloser{answers: map[string]sessclose.Result{
 			"ccy-a": {Outcome: sessclose.Exited, Note: "compacted first"},
@@ -65,7 +67,7 @@ func TestStopClosesThroughSessclose(t *testing.T) {
 		if code := r.start(t); code != term.ExitOK {
 			t.Fatalf("%q: exit %d\n%s", tc.args, code, r.stderr)
 		}
-		want := []sessclose.Target{{Name: "ccy-a", NoCompact: tc.noCompact}, {Name: "cc-b", NoCompact: tc.noCompact}}
+		want := []sessclose.Target{{Name: "ccy-a", NoCompact: tc.noCompact, Retire: tc.retire}, {Name: "cc-b", NoCompact: tc.noCompact, Retire: tc.retire}}
 		if !slices.Equal(c.asked, want) {
 			t.Fatalf("%q: asked %+v", tc.args, c.asked)
 		}

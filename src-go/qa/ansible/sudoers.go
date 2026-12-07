@@ -98,7 +98,11 @@ func judgedModule(short string) bool {
 func collectTasks(fsys fs.FS, dirs []string) ([]task, error) {
 	var tasks []task
 	for _, dir := range dirs {
-		if !dirExists(fsys, dir) {
+		isDir, err := dirExists(fsys, dir)
+		if err != nil {
+			return nil, err
+		}
+		if !isDir {
 			continue
 		}
 		files, err := yamlFiles(fsys, dir, true)

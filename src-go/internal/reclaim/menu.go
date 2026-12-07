@@ -162,7 +162,10 @@ func (r *run) printMenu() {
 		r.say(text + " " + r.paint(styleDim, note))
 	}
 	deep := "du summary"
-	if r.have("ncdu") {
+	switch found, ok := r.have("ncdu"); {
+	case !ok:
+		deep = "(could not look for ncdu)"
+	case found:
 		deep = "ncdu"
 	}
 	section("Analyse")
@@ -174,7 +177,10 @@ func (r *run) printMenu() {
 	item("   5) Vacuum systemd journal    ", "(sudo)")
 	item("   6) Prune containers          ", r.enginesNote())
 	flatpak := "(flatpak absent)"
-	if r.have(progFlatpak) {
+	switch found, ok := r.have(progFlatpak); {
+	case !ok:
+		flatpak = "(could not look for flatpak)"
+	case found:
 		flatpak = progFlatpak
 	}
 	item("   7) Flatpak unused runtimes   ", flatpak)
@@ -187,8 +193,13 @@ func (r *run) printMenu() {
 }
 
 func (r *run) enginesNote() string {
-	podman, docker := r.have(progPodman), r.have(progDocker)
+	podman, podmanOK := r.have(progPodman)
+	docker, dockerOK := r.have(progDocker)
 	switch {
+	case !podmanOK:
+		return "(could not look for podman)"
+	case !dockerOK:
+		return "(could not look for docker)"
 	case podman && docker:
 		return "podman + docker"
 	case podman:

@@ -94,6 +94,21 @@ func TestBiggestDirectoriesNcdu(t *testing.T) {
 	}
 }
 
+// E17: a directory that cannot be looked at is said so, not taken for one that is not there.
+func TestBiggestDirectoriesNamesAFailureToLook(t *testing.T) {
+	w := newWorld(t)
+	w.install("ncdu")
+	sub := w.dir("data")
+	loop := filepath.Join(w.home, "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	w.answer([]string{"ncdu"}, "", 0)
+	w.typed("1", filepath.Join(loop, "x"), sub, "q")
+	wantCode(t, w.run(), term.ExitOK)
+	w.wantErr("  Cannot look at " + filepath.Join(loop, "x") + ": ")
+}
+
 // E17: without ncdu, du's figures sorted, top 20, a partial du noted.
 func TestBiggestDirectoriesDu(t *testing.T) {
 	w := newWorld(t)

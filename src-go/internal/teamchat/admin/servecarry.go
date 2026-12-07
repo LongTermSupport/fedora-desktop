@@ -130,10 +130,8 @@ type room struct{ purpose, id string }
 // roomList is the team's rooms in rooms.json's order, those it names.
 func roomList(ids proto.RoomIDs) []room {
 	var out []room
-	for _, r := range []room{{proto.PurposeMain, ids.Main}, {proto.PurposeReports, ids.Reports}, {proto.PurposeQuestions, ids.Questions}} {
-		if r.id != "" {
-			out = append(out, r)
-		}
+	for _, r := range ids.Known() {
+		out = append(out, room{r.Purpose, r.ID})
 	}
 	return out
 }
@@ -452,8 +450,8 @@ func validTail(tail []carry.TailEntry) error {
 		return err
 	}
 	for _, e := range tail {
-		if e.Room != proto.PurposeMain && e.Room != proto.PurposeReports && e.Room != proto.PurposeQuestions {
-			return fmt.Errorf("a tail room is not one of %s, %s and %s", proto.PurposeMain, proto.PurposeReports, proto.PurposeQuestions)
+		if !slices.Contains(proto.Purposes(), e.Room) {
+			return fmt.Errorf("a tail room is not one of %s", strings.Join(proto.Purposes(), ", "))
 		}
 	}
 	return nil

@@ -3,7 +3,8 @@
 // passed on a push. Work reaches a protected branch through a branch: the commit is pushed to
 // ci/<topic>, CI judges it there with ./scripts/qa-changed.bash in diff mode against the line's
 // tip (src-go/qa/ciscope), and that same commit is then pushed to the protected branch, whose own
-// push runs the full ./scripts/qa-all.bash. Either run of the commit counts.
+// push CI judges again (diff mode against the head before it, or the full suite when the push
+// changes what judges everything). Either run of the commit counts.
 //
 // The protected branches are the release and architecture lines that scripts/branch-policy.toml
 // exempts (read by branchhygiene.ReadPolicy, as branch hygiene and branch-delete-list read it).

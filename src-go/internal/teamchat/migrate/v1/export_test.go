@@ -343,6 +343,21 @@ func TestE12Parents(t *testing.T) {
 	}
 }
 
+// E12: a state root that cannot be looked at is a failure to look, not a missing root.
+func TestE12StateRootUnreadableIsNotMissing(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(root+"/var", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("lib", root+"/var/lib"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := recordParent(Deps{Root: root}, "alpha")
+	if err == nil || strings.Contains(err.Error(), "is missing") || !strings.Contains(err.Error(), "could not be looked at") {
+		t.Fatalf("a state root that could not be looked at was said to be missing: %v", err)
+	}
+}
+
 // E21: two exports, two records, each verifying on its own; verify takes the newest or the one
 // named.
 func TestE21TwoExports(t *testing.T) {

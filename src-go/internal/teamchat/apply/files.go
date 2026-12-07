@@ -350,10 +350,8 @@ func isControl(c rune) bool { return c < 0x20 || c == 0x7f }
 // EncodeRooms is `ctl/<team>/rooms.json` (AP3): each room ID only once known.
 func EncodeRooms(team paths.TeamID, ids proto.RoomIDs) []byte {
 	members := []proto.Member{proto.M("v", proto.Int(fileVersion)), proto.M("team", proto.Str(team.String()))}
-	for _, room := range []struct{ key, id string }{{"main", ids.Main}, {"reports", ids.Reports}, {"questions", ids.Questions}} {
-		if room.id != "" {
-			members = append(members, proto.M(room.key, proto.Str(room.id)))
-		}
+	for _, room := range ids.Known() {
+		members = append(members, proto.M(room.Purpose, proto.Str(room.ID)))
 	}
 	return proto.Obj(members...).Compact()
 }
@@ -365,12 +363,12 @@ func DecodeRooms(raw []byte, team paths.TeamID) (proto.RoomIDs, error) {
 		return proto.RoomIDs{}, err
 	}
 	r := &reader{file: "rooms.json"}
-	top := r.object(v, "rooms", []string{"v", "team"}, "main", "reports", "questions")
+	top := r.object(v, "rooms", []string{"v", "team"}, proto.Purposes()...)
 	r.header(top, team)
 	var ids proto.RoomIDs
-	for key, at := range map[string]*string{"main": &ids.Main, "reports": &ids.Reports, "questions": &ids.Questions} {
+	for _, key := range proto.Purposes() {
 		if val, ok := top[key]; ok {
-			*at = r.str(val, key, false, proto.ValidRoomID)
+			*ids.Slot(key) = r.str(val, key, false, proto.ValidRoomID)
 		}
 	}
 	if r.err == nil && duplicate(ids) {
@@ -381,11 +379,11 @@ func DecodeRooms(raw []byte, team paths.TeamID) (proto.RoomIDs, error) {
 
 func duplicate(ids proto.RoomIDs) bool {
 	seen := map[string]bool{}
-	for _, id := range []string{ids.Main, ids.Reports, ids.Questions} {
-		if id != "" && seen[id] {
+	for _, room := range ids.Known() {
+		if seen[room.ID] {
 			return true
 		}
-		seen[id] = true
+		seen[room.ID] = true
 	}
 	return false
 }

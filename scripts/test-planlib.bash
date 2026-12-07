@@ -442,6 +442,7 @@ run_capture plan_gather_leg "wrong-mode" true
 assert_eq "gather_leg is refused in deploy mode" "1" "${RC}"
 
 OUT="$(bash -c "
+    set -euo pipefail
     source '${LIB}'
     PLAN_MODE=deploy
     plan_deploy_leg 'canary' false
@@ -451,6 +452,83 @@ RC=$?
 assert_eq "a failed deploy leg exits non-zero" "1" "${RC}"
 assert_not_contains "a failed deploy leg never reaches the next leg" "REACHED-NEXT-LEG" "${OUT}"
 assert_contains "a failed deploy leg says it is aborting" "ABORT" "${OUT}"
+
+# A leg whose MIDDLE command fails. Run as a condition (`if ! "$@"`), bash ignores `set -e`
+# inside the whole leg, so the leg went on and its last command decided the result: the run
+# reported success after a failed step. Both runners must stop the leg at the first failure.
+MID_LEG_FN='mid_leg() { printf "FIRST-STEP\n"; false; printf "AFTER-FAILED-STEP\n"; }'
+OUT="$(bash -c "
+    set -euo pipefail
+    source '${LIB}'
+    PLAN_MODE=deploy
+    ${MID_LEG_FN}
+    plan_deploy_leg 'mid-leg' mid_leg
+    printf 'REACHED-NEXT-LEG'
+" 2>&1)"
+RC=$?
+assert_contains "a deploy leg runs up to its failing step" "FIRST-STEP" "${OUT}"
+assert_not_contains "a deploy leg stops at a failing MIDDLE command" "AFTER-FAILED-STEP" "${OUT}"
+assert_not_contains "a deploy leg failing mid-leg never reaches the next leg" "REACHED-NEXT-LEG" "${OUT}"
+assert_contains "a deploy leg failing mid-leg names the leg it aborts in" 'leg "mid-leg" failed' "${OUT}"
+if [[ "${RC}" -ne 0 ]]; then
+    pass "a deploy leg failing mid-leg exits non-zero"
+else
+    fail "a deploy leg failing mid-leg exits non-zero" "non-zero" "${RC}"
+fi
+
+# A deploy leg keeps running in the caller's shell, so a leg can hand a value to the next.
+OUT="$(bash -c "
+    set -euo pipefail
+    source '${LIB}'
+    PLAN_MODE=deploy
+    set_value() { HANDED_ON=from-leg-one; }
+    plan_deploy_leg 'sets' set_value
+    printf 'VALUE=%s\n' \"\${HANDED_ON}\"
+" 2>&1)"
+assert_contains "a deploy leg's variables reach the legs after it" "VALUE=from-leg-one" "${OUT}"
+
+# Without the caller's errexit the runner cannot stop a leg mid-way, so it refuses.
+OUT="$(bash -c "
+    source '${LIB}'
+    PLAN_MODE=deploy
+    plan_deploy_leg 'no-errexit' true
+    printf 'LEG-STATUS=%s\n' \"\$?\"
+" 2>&1)"
+assert_contains "a deploy leg without the caller's set -e is refused" "LEG-STATUS=1" "${OUT}"
+assert_contains "the refusal names set -e" "set -e" "${OUT}"
+
+OUT="$(bash -c "
+    set -euo pipefail
+    source '${LIB}'
+    PLAN_MODE=gather
+    PLAN_FAILED_LEGS=''
+    ${MID_LEG_FN}
+    set_flag() { GATHER_FLAG=set-by-leg; }
+    checked_leg() { printf 'FIRST-STEP\n'; false || return 1; printf 'AFTER-FAILED-STEP\n'; }
+    plan_gather_leg 'sets' set_flag
+    plan_gather_leg 'checked' checked_leg
+    printf 'REACHED-NEXT-LEG FLAG=%s FAILED=%s\n' \"\${GATHER_FLAG}\" \"\${PLAN_FAILED_LEGS}\"
+" 2>&1)"
+RC=$?
+# The gather contract (the leg runs as a condition, in this shell, so later legs see what it
+# set): `set -e` is ignored in it, so a step fails the leg only through its own `|| return 1`.
+assert_contains "a gather leg's variables reach the legs after it, and a checked step fails its leg" \
+    "REACHED-NEXT-LEG FLAG=set-by-leg FAILED=checked" "${OUT}"
+assert_not_contains "a gather leg stops at a step checked with || return 1" "AFTER-FAILED-STEP" "${OUT}"
+assert_eq "a failed gather leg does not end the run" "0" "${RC}"
+
+OUT="$(bash -c "
+    set -euo pipefail
+    source '${LIB}'
+    ${MID_LEG_FN}
+    later_cleanup() { printf 'LATER-CLEANUP\n'; }
+    plan_on_cleanup mid_leg
+    plan_on_cleanup later_cleanup
+    _plan_run_cleanups
+" 2>&1)"
+assert_not_contains "a cleanup stops at a failing MIDDLE command" "AFTER-FAILED-STEP" "${OUT}"
+assert_contains "a cleanup failing mid-way is named" "cleanup mid_leg exited non-zero" "${OUT}"
+assert_contains "a cleanup after one failing mid-way still runs" "LATER-CLEANUP" "${OUT}"
 
 # The subshell guard: inside $(...) the abort would kill only the subshell and control would
 # flow on to the NEXT leg. Misuse must take the whole run down.
@@ -716,14 +794,6 @@ assert_not_contains "the library never swallows a non-zero exit via a no-op" \
     "${NEEDLE_OR_NOOP}" "${LIB_CODE}"
 assert_not_contains "the library never disables errexit" "${NEEDLE_SET_PLUS_E}" "${LIB_CODE}"
 assert_not_contains "the library carries no linter suppression" "shellcheck dis""able" "${LIB_CODE}"
-
-# A library never sets shell options — the caller owns the shell.
-if grep -Eq '^[[:space:]]*set -[euo]' <<<"$(printf '%s\n' "${LIB_CODE}")"; then
-    fail "the library sets no shell options" "no set -euo" "a set -… is present"
-else
-    pass "the library sets no shell options"
-fi
-
 # funcs_containing <pattern> — the sorted set of function names containing a matching line.
 funcs_containing() {
     local pattern="$1"
@@ -732,6 +802,19 @@ funcs_containing() {
         $0 ~ pat { if (fn != "") print fn }
     ' | sort -u | tr '\n' ' '
 }
+
+# A library never sets the caller's shell options — the caller owns the shell. The one `set`
+# allowed is the `set -e` inside the subshell _plan_run_cleanups runs each cleanup in, which
+# ends with that subshell.
+SETTING_FUNCS="$(funcs_containing '^[[:space:]]*set -[euo]')"
+assert_eq "the library sets no shell options outside _plan_run_cleanups's own subshell" \
+    "_plan_run_cleanups " "${SETTING_FUNCS}"
+if [[ "$(grep -cE '^[[:space:]]*set -[euo]' <<<"$(printf '%s\n' "${LIB_CODE}")")" -eq 1 ]]; then
+    pass "the library has exactly one set statement (_plan_run_cleanups's subshell)"
+else
+    fail "the library has exactly one set statement (_plan_run_cleanups's subshell)" "1" \
+        "$(grep -cE '^[[:space:]]*set -[euo]' <<<"$(printf '%s\n' "${LIB_CODE}")")"
+fi
 
 # Three functions deviate from "a library never exits", deliberately. Pin it to exactly those
 # three so no fourth can grow one unnoticed. The pattern is anchored to the start of a line so
@@ -788,6 +871,16 @@ assert_contains "plan_confirm re-prompts rather than aborting on the first wrong
 
 DEPLOY_BODY="$(extract_func plan_deploy_leg)"
 assert_contains "deploy_leg carries the BASH_SUBSHELL guard" "BASH_SUBSHELL" "${DEPLOY_BODY}"
+
+# No runner in the library runs the command it is handed as a condition: `if ! "$@"` and
+# `if ! "${fn}"` are how the leg runners came to ignore a failing middle step, because bash
+# ignores `set -e` in everything a condition runs. The one exception is plan_gather_leg, whose
+# documented contract is exactly that (its legs hand values on, so it cannot use a subshell).
+RUNNER_RE="(if|elif|while|until|!)[[:space:]]+\"[\$](@|\\{[A-Za-z_]+\\})\""
+assert_eq "only plan_gather_leg runs a handed command as a condition (set -e is ignored in it)" \
+    "plan_gather_leg " "$(funcs_containing "${RUNNER_RE}")"
+assert_contains "plan_gather_leg documents that set -e is ignored in its legs" \
+    "set -e\` is IGNORED inside it" "${LIB_SRC}"
 
 # The ansible wrappers MUST cd to the repo root: ansible.cfg's inventory, roles_path, fact
 # cache and vault_password_file are all RELATIVE, so running from elsewhere silently picks up

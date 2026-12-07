@@ -3,7 +3,6 @@ package python
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,7 +15,10 @@ import (
 // requireTools proves ruff and python3 run and returns the ruff version.
 func (g *gate) requireTools(ctx context.Context) (string, error) {
 	res, err := g.runTool(ctx, probeTimeout, g.root, toolRuff, "--version")
-	if err != nil {
+	if err != nil && !proc.IsNotInstalled(err) {
+		return "", fmt.Errorf("could not run ruff: %w", err)
+	}
+	if proc.IsNotInstalled(err) {
 		return "", fmt.Errorf("ruff not installed (%w): run ./playbooks/imports/play-python.yml\n  (NOT 'dnf install ruff': Fedora's package is unpinned and is removed\n  by that play precisely so it cannot shadow the pinned pipx one.)", err)
 	}
 	fields := strings.Fields(res.Stdout)
@@ -24,8 +26,11 @@ func (g *gate) requireTools(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("ruff --version did not answer as ruff does (exit %d): %q %s", res.Code, strings.TrimSpace(res.Stdout), strings.TrimSpace(res.Stderr))
 	}
 	res, err = g.runTool(ctx, probeTimeout, g.root, "python3", "--version")
-	if err != nil {
+	if proc.IsNotInstalled(err) {
 		return "", fmt.Errorf("python3 not installed: %w", err)
+	}
+	if err != nil {
+		return "", fmt.Errorf("could not run python3: %w", err)
 	}
 	if res.Code != 0 {
 		return "", fmt.Errorf("python3 --version exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))
@@ -162,7 +167,7 @@ func readDiagnostic(raw map[string]json.RawMessage, rel map[string]string) (diag
 	var d diagnostic
 	var filename string
 	if err := json.Unmarshal(raw["filename"], &filename); err != nil {
-		return d, errors.New("a ruff diagnostic has no filename")
+		return d, fmt.Errorf("a ruff diagnostic has a filename that cannot be read: %w", err)
 	}
 	relPath, given := rel[filename]
 	if !given {
@@ -172,14 +177,14 @@ func readDiagnostic(raw map[string]json.RawMessage, rel map[string]string) (diag
 		Row int `json:"row"`
 	}
 	if err := json.Unmarshal(raw["location"], &location); err != nil {
-		return d, fmt.Errorf("a ruff diagnostic on %s has no location: %w", relPath, err)
+		return d, fmt.Errorf("a ruff diagnostic on %s has a location that cannot be read: %w", relPath, err)
 	}
 	var code *string
 	if err := json.Unmarshal(raw["code"], &code); err != nil {
 		return d, fmt.Errorf("a ruff diagnostic on %s has a code that is not a string: %w", relPath, err)
 	}
 	if err := json.Unmarshal(raw["message"], &d.text); err != nil {
-		return d, fmt.Errorf("a ruff diagnostic on %s has no message: %w", relPath, err)
+		return d, fmt.Errorf("a ruff diagnostic on %s has a message that cannot be read: %w", relPath, err)
 	}
 	d.code = "syntax-error"
 	if code != nil {

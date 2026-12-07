@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/transcript"
 )
 
 const (
@@ -114,6 +114,16 @@ func TestForFindsACCSessionsCheckoutAboveItsFolder(t *testing.T) {
 
 func TestForRefusesACCSessionOutsideAGitCheckout(t *testing.T) {
 	mustFail(t, record("cc-proj", "cc", t.TempDir(), "--bus"), at(t.TempDir()), "git checkout")
+}
+
+// A folder that cannot be looked at (a symbolic-link loop above it) is not a folder outside a git
+// checkout: the failure is the refusal.
+func TestForRefusesACCSessionWhoseFolderCannotBeLookedAt(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Symlink("loop", filepath.Join(root, "loop")); err != nil {
+		t.Fatal(err)
+	}
+	mustFail(t, record("cc-proj", "cc", filepath.Join(root, "loop", "sub"), "--bus"), at(t.TempDir()), "symbolic links")
 }
 
 // Fable's review of the spec (the M6 B1 class): a launch without the bus records nothing, so a

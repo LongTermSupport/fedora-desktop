@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -225,7 +226,7 @@ func TestAMarkerWeCannotReadIsAFailureNotAHost(t *testing.T) {
 
 func TestNewPreflightFailureSaysHowToInstallPodmanAndRunsNothing(t *testing.T) {
 	h := newHarness(t)
-	h.app.Env.LookPath = func(string) (string, error) { return "", errors.New("not found") }
+	h.app.Env.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	mustExit(t, h, 1, "list")
 	if !strings.HasPrefix(h.errb.String(), "podfreeze: podman is not installed.\n") || len(h.fake.Calls()) != 0 {
 		t.Fatalf("got %q, calls %v", h.errb, h.fake.Calls())
