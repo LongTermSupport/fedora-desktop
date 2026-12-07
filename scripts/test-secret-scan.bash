@@ -440,6 +440,7 @@ git -C "${HOOK_REPO}" init -q
 cp -r "${REPO_ROOT}/scripts/git-hooks" "${HOOK_REPO}/scripts/"
 printf '#!/bin/bash\nexit 0\n' >"${HOOK_REPO}/scripts/qa-private-names.bash"
 chmod 755 "${HOOK_REPO}/scripts/qa-private-names.bash"
+cp "${HOOK_REPO}/scripts/qa-private-names.bash" "${HOOK_REPO}/scripts/qa-nested-scratch.bash"
 printf '#!/bin/sh\nexec "%s/qa-ccy-version-base.bash" "$@"\n' "${HERE}" >"${HOOK_REPO}/scripts/qa-ccy-version-base.bash"
 chmod 755 "${HOOK_REPO}/scripts/qa-ccy-version-base.bash"
 printf 'cap = 10\nwarn_days = 3\nfail_days = 7\nexempt = ["F44"]\n' >"${HOOK_REPO}/scripts/branch-policy.toml"

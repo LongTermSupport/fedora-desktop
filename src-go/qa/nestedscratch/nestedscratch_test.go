@@ -1,0 +1,243 @@
+package nestedscratch
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+)
+
+// fakeGit answers each git call by its argument line; a call it does not know fails the test.
+type fakeGit struct {
+	t       *testing.T
+	replies map[string]proc.Result
+}
+
+func (f *fakeGit) Run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
+	f.t.Helper()
+	key := strings.Join(c.Argv, " ")
+	if c.Stdin != nil {
+		data, err := io.ReadAll(c.Stdin)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if len(data) == 0 {
+			f.t.Fatalf("git call with an empty stdin: %s", key)
+		}
+	}
+	res, ok := f.replies[key]
+	if !ok {
+		f.t.Fatalf("unexpected git call: %s", key)
+	}
+	return res, ctx.Err()
+}
+
+// rig is one run's environment and what it wrote.
+type rig struct {
+	env      Env
+	out, err bytes.Buffer
+}
+
+func newRig(t *testing.T, g proc.Runner, stdin string) *rig {
+	t.Helper()
+	r := &rig{}
+	r.env = Env{Stdout: &r.out, Stderr: &r.err, Stdin: strings.NewReader(stdin), Cwd: t.TempDir(), Run: g}
+	return r
+}
+
+const (
+	blobA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	blobB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	zero  = "0000000000000000000000000000000000000000"
+)
+
+func TestJudge(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		size int64
+		want int
+	}{
+		{"untracked/.gitignore", 10, 0},
+		{"src-go/untracked/.gitignore", 10, 1},
+		{"src-go/untracked/scratch/tmp.1/driver", 10, 1},
+		{"untracked/scratch/x", 10, 1},
+		{"CLAUDE/Plan/00001-x/untracked/note.md", 10, 1},
+		{"untracked", 10, 1},
+		{"src-go/untrackedaudit/audit.go", 10, 0},
+		{"docs/not-untracked/x", 10, 0},
+		{"files/big.bin", SizeLimit, 0},
+		{"files/big.bin", SizeLimit + 1, 1},
+		{"src-go/untracked/x", SizeLimit + 1, 2},
+	} {
+		if got := len(Judge(tc.path, tc.size)); got != tc.want {
+			t.Errorf("Judge(%q, %d) = %d reasons, want %d", tc.path, tc.size, got, tc.want)
+		}
+	}
+}
+
+func logKey(sel string) string {
+	return "git log --raw --no-abbrev --no-renames --diff-filter=A --format=%x01%H " + sel
+}
+
+const batchKey = "git cat-file --batch-check=%(objectname) %(objecttype) %(objectsize)"
+
+func TestRangeReportsAPathAddedThenDeletedInTheSameRange(t *testing.T) {
+	g := &fakeGit{t: t, replies: map[string]proc.Result{
+		logKey("base..tip"): {Stdout: "\x01c1\n:000000 100644 " + zero + " " + blobA + " A\tsrc-go/untracked/scratch/tmp.1/driver\n\x01c2\n:000000 100644 " + zero + " " + blobB + " A\tdocs/ok.md\n"},
+		batchKey:            {Stdout: blobA + " blob 10000000\n" + blobB + " blob 5\n"},
+	}}
+	r := newRig(t, g, "")
+	if code := Main([]string{"range", "base..tip"}, r.env); code != ExitFindings {
+		t.Fatalf("exit %d, out %q err %q", code, &r.out, &r.err)
+	}
+	for _, want := range []string{"c1", "src-go/untracked/scratch/tmp.1/driver", "untracked/", "limit"} {
+		if !strings.Contains(r.err.String(), want) {
+			t.Errorf("report lacks %q: %s", want, &r.err)
+		}
+	}
+	if strings.Contains(r.err.String(), "docs/ok.md") {
+		t.Errorf("a clean path was reported: %s", &r.err)
+	}
+}
+
+func TestCleanRangeIsGreen(t *testing.T) {
+	g := &fakeGit{t: t, replies: map[string]proc.Result{
+		logKey("base..tip"): {Stdout: "\x01c2\n:000000 100644 " + zero + " " + blobB + " A\tdocs/ok.md\n"},
+		batchKey:            {Stdout: blobB + " blob 5\n"},
+	}}
+	r := newRig(t, g, "")
+	if code := Main([]string{"range", "base..tip"}, r.env); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(r.out.String(), "NESTED-SCRATCH-OK") {
+		t.Fatalf("no verdict line: %q", &r.out)
+	}
+}
+
+func TestStagedJudgesTheStagedAdditions(t *testing.T) {
+	g := &fakeGit{t: t, replies: map[string]proc.Result{
+		"git diff --cached --raw --no-abbrev --no-renames --diff-filter=A": {Stdout: ":000000 100644 " + zero + " " + blobA + " A\tuntracked/.gitignore\n:000000 100644 " + zero + " " + blobB + " A\tx/untracked/y\n"},
+		batchKey: {Stdout: blobA + " blob 5\n" + blobB + " blob 5\n"},
+	}}
+	r := newRig(t, g, "")
+	if code := Main([]string{"staged"}, r.env); code != ExitFindings {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(r.err.String(), "x/untracked/y") || strings.Contains(r.err.String(), "staged: untracked/.gitignore") {
+		t.Fatalf("report: %s", &r.err)
+	}
+}
+
+func TestPushJudgesEveryCommitTheRemoteLacks(t *testing.T) {
+	sha := "1111111111111111111111111111111111111111"
+	g := &fakeGit{t: t, replies: map[string]proc.Result{
+		logKey(sha + " --not --remotes=origin"): {Stdout: "\x01c1\n:000000 100644 " + zero + " " + blobA + " A\ta/untracked/b\n"},
+		batchKey:                                {Stdout: blobA + " blob 5\n"},
+	}}
+	r := newRig(t, g, "refs/heads/x "+sha+" refs/heads/x "+zero+"\nrefs/heads/gone "+zero+" refs/heads/gone "+sha+"\n")
+	if code := Main([]string{"push", "origin", "git@example.com:o/r.git"}, r.env); code != ExitFindings {
+		t.Fatalf("exit %d: %s", code, &r.err)
+	}
+}
+
+func TestTreeJudgesEveryTrackedFile(t *testing.T) {
+	g := &fakeGit{t: t, replies: map[string]proc.Result{
+		"git ls-tree -r -l -z HEAD": {Stdout: "100644 blob " + blobA + "       5\tuntracked/.gitignore\x00100644 blob " + blobB + " 9999999\tf/untracked/big\x00160000 commit " + blobA + "       -\tsub\x00"},
+	}}
+	r := newRig(t, g, "")
+	if code := Main([]string{"tree", "HEAD"}, r.env); code != ExitFindings {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(r.err.String(), "f/untracked/big") || strings.Contains(r.err.String(), "sub") {
+		t.Fatalf("report: %s", &r.err)
+	}
+}
+
+func TestUsageAndUnjudgeable(t *testing.T) {
+	r := newRig(t, &fakeGit{t: t}, "")
+	if code := Main(nil, r.env); code != ExitCannotRun {
+		t.Fatalf("no command: exit %d", code)
+	}
+	if code := Main([]string{"range"}, r.env); code != ExitCannotRun {
+		t.Fatalf("range without a revision: exit %d", code)
+	}
+	failing := &fakeGit{t: t, replies: map[string]proc.Result{"git ls-tree -r -l -z HEAD": {Code: 128, Stderr: "bad"}}}
+	r = newRig(t, failing, "")
+	if code := Main([]string{"tree", "HEAD"}, r.env); code != ExitCannotRun {
+		t.Fatalf("git failure: exit %d", code)
+	}
+}
+
+// gitIn runs real git in dir.
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	res, err := proc.OS{}.Run(context.Background(), proc.Cmd{
+		Argv: append([]string{"git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...),
+		Dir:  dir,
+	})
+	if err != nil || res.Code != 0 {
+		t.Fatalf("git %v: %v %+v", args, err, res)
+	}
+	return strings.TrimSpace(res.Stdout)
+}
+
+func put(t *testing.T, root, rel string, size int) {
+	t.Helper()
+	p := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, bytes.Repeat([]byte("x"), size), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func realRun(root string, args ...string) (ExitCode, string) {
+	r := &rig{}
+	r.env = Env{Stdout: &r.out, Stderr: &r.err, Cwd: root, Run: proc.OS{}}
+	code := Main(args, r.env)
+	return code, r.out.String() + r.err.String()
+}
+
+// The incident: a build output under src-go/untracked/scratch/ was added in one commit and removed
+// by a later one in the same push, so the pushed tree was clean and only the range holds it.
+func TestRealRepositoryAddedThenDeletedFileIsRedInTheRangeAndGreenOtherwise(t *testing.T) {
+	root := t.TempDir()
+	gitIn(t, root, "init", "-q", "-b", "main")
+	put(t, root, "README.md", 3)
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "base")
+	base := gitIn(t, root, "rev-parse", "HEAD")
+
+	put(t, root, "docs/a.md", 3)
+	gitIn(t, root, "add", ".")
+	gitIn(t, root, "commit", "-q", "-m", "clean")
+	if code, text := realRun(root, "range", base+"..HEAD"); code != ExitOK {
+		t.Fatalf("clean range: exit %d: %s", code, text)
+	}
+
+	put(t, root, "src-go/untracked/scratch/tmp.1/driver", 64)
+	gitIn(t, root, "add", "-f", ".")
+	gitIn(t, root, "commit", "-q", "-m", "scratch committed")
+	gitIn(t, root, "rm", "-q", "-r", "src-go/untracked")
+	gitIn(t, root, "commit", "-q", "-m", "scratch removed")
+
+	if code, text := realRun(root, "tree", "HEAD"); code != ExitOK {
+		t.Fatalf("the pushed tree is clean, exit %d: %s", code, text)
+	}
+	code, text := realRun(root, "range", base+"..HEAD")
+	if code != ExitFindings || !strings.Contains(text, "src-go/untracked/scratch/tmp.1/driver") {
+		t.Fatalf("the range must be red on the incident: exit %d: %s", code, text)
+	}
+
+	put(t, root, "big/blob.bin", int(SizeLimit)+1)
+	gitIn(t, root, "add", ".")
+	if code, text := realRun(root, "staged"); code != ExitFindings || !strings.Contains(text, "big/blob.bin") {
+		t.Fatalf("staged oversize file: exit %d: %s", code, text)
+	}
+}

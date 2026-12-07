@@ -528,6 +528,13 @@ and the clock is injected, so the unit tests use a fake tree and a fake git. It 
 has no `untracked/`) and waits on its sweep before it joins `scripts/qa-gates.tsv`
 ([QA.md](../CLAUDE/QA.md)).
 
+`qa/nestedscratch` + `qa/cmd/qa-nested-scratch` (same nested module) are
+`scripts/qa-nested-scratch.bash` (Defence Before Fix): no commit introduces a path with an
+`untracked/` segment (only the top-level `untracked/.gitignore`) or a file over 5 MiB. Modes
+`staged` (pre-commit), `push` (pre-push), `range` (CI, over the new commits) and `tree` (the
+`nested-scratch` gate of `scripts/qa-gates.tsv`); git goes through `qa/internal/proc`, faked in
+the unit tests, with a real-git test that proves the range red on a file added then deleted.
+
 `qa/ansiblepause` + `qa/cmd/qa-ansible-pause` (same nested module) are
 `scripts/qa-ansible-pause.bash`, the rule pause-without-register: the script only builds and runs
 the command. A line scan (the annotation is a comment, which a YAML load drops) over the `yaml`

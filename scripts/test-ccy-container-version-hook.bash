@@ -38,7 +38,7 @@ ccy="$repo/files/var/local/claude-yolo"
 # does qa-go-deps.bash, which judges a staged src-go/vendor before the secret scan exempts it.
 stand_ins() {
     local gate
-    for gate in qa-private-names qa-go-deps; do
+    for gate in qa-private-names qa-nested-scratch qa-go-deps; do
         printf '#!/bin/sh\nexit 0\n' >"$1/$gate.bash" && chmod 755 "$1/$gate.bash"
     done
 }
@@ -717,6 +717,7 @@ scan="$work/scan"
 mkdir -p "$scan/scripts" "$scan/src-go/vendor/example.org/mod" "$scan/src-go/internal"
 cp -R "$HOOK_DIR" "$scan/scripts/git-hooks"
 printf '#!/bin/sh\nexit 0\n' >"$scan/scripts/qa-private-names.bash" && chmod 755 "$scan/scripts/qa-private-names.bash"
+printf '#!/bin/sh\nexit 0\n' >"$scan/scripts/qa-nested-scratch.bash" && chmod 755 "$scan/scripts/qa-nested-scratch.bash"
 cat >"$scan/scripts/qa-go-deps.bash" <<'GATE'
 #!/usr/bin/env bash
 set -euo pipefail

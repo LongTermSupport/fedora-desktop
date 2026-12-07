@@ -102,6 +102,13 @@ CLAUDE/Plan/**/logs/
 untracked/*
 !untracked/.gitignore
 
+# The same at every depth: a tool run from a subdirectory (a Go build or test scratch under
+# src-go/, say) writes its scratch beside it, and a nested untracked/ once carried a 9.6 MB build
+# output into a commit. Only the top-level untracked/.gitignore is tracked; the QA gate
+# qa-no-nested-scratch refuses any other tracked path with an untracked/ segment.
+**/untracked/*
+!untracked/.gitignore
+
 # The sensitive_content handler's word list. Its whole purpose is to name things
 # that must never leave this machine, so the list itself must never be committed.
 *.secrets
