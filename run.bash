@@ -1501,15 +1501,9 @@ confirm(){
   echo
   echo -e "${YELLOW}${ARROW}${NC} $msg ${BOLD}${hint}${NC}"
   while true; do
-    read -rp "   Your choice: " yn
+    read -rp "   Your choice: " yn || { echo -e "   ${RED}${CROSS} No input (stdin closed) — aborting.${NC}" 1>&2; exit 1; }
     # Enter with a configured default takes that default.
-    if [[ -z "$yn" ]]; then
-      case "$default" in
-        y) echo -e "${GREEN}${CHECK} Confirmed${NC}\n"; return 0 ;;
-        n) echo -e "${YELLOW}${INFO} Skipped${NC}\n"; return 1 ;;
-        *) echo -e "   ${RED}${CROSS} Please press 'y' for yes or 'n' for no${NC}"; continue ;;
-      esac
-    fi
+    yn="${yn:-$default}"
     case "${yn,,}" in
       y|yes) echo -e "${GREEN}${CHECK} Confirmed${NC}\n"; return 0 ;;
       n|no)  echo -e "${YELLOW}${INFO} Skipped${NC}\n"; return 1 ;;
@@ -2409,7 +2403,7 @@ promptForValue(){
     # read -p prints its prompt VERBATIM (no escape interpretation), so render the
     # coloured prompt via echo -en to stderr first, then do a bare read.
     echo -en "   Is this correct? ${BOLD}(Y/n)${NC} (Enter to accept): " 1>&2
-    read -r yn
+    read -r yn || { echo -e "   ${RED}${CROSS} No input (stdin closed) — aborting.${NC}" 1>&2; return 1; }
     case "${yn,,}" in
       ""|y|yes)
         echo -e "   ${GREEN}${CHECK} Recorded ${BOLD}${item}${NC}" 1>&2

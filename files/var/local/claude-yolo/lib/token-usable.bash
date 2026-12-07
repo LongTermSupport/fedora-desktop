@@ -48,7 +48,9 @@ ccy_token_mode_check() {
         print_error "--update-token requires a token name (e.g. --update-token=personal)"
         exit 1
     fi
-    echo "${3:+Renewing token $3}${3:-Creating a token}: no session starts; only the SSH key for the GitHub step is asked." >&2
+    local what="Creating a token"
+    [ -z "$3" ] || what="Renewing token $3"
+    echo "$what: no session starts; only the SSH key for the GitHub step is asked." >&2
 }
 
 # ccy_token_mode_done <renewing: true|false> — after a token mode's create_token: names the token

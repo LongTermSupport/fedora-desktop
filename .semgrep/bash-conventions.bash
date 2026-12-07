@@ -1199,6 +1199,68 @@ fixture_loop_stdin_swallowed() {
     done
 }
 
+# --- bash-either-or-expansion ---
+
+either_or_expansion() {
+    # ruleid: bash-either-or-expansion
+    echo "${3:+Renewing token $3}${3:-Creating a token}: no session starts" >&2
+    # ruleid: bash-either-or-expansion
+    printf '%s\n' "${name:+named $name} ${name:-unnamed}"
+    # ok: bash-either-or-expansion
+    echo "${3:+Renewing token $3}${3:+}: two :+ forms" >&2
+    # ok: bash-either-or-expansion
+    echo "${a:+x}${b:-y}: different parameters" >&2
+    # ok: bash-either-or-expansion
+    # echo "${3:+A}${3:-B} in a comment"
+    local what="Creating a token"
+    [ -z "$3" ] || what="Renewing token $3"
+    echo "$what" >&2
+}
+
+# --- prompt-loop-read-unchecked ---
+
+prompt_loop_unchecked() {
+    # ruleid: prompt-loop-read-unchecked
+    while true; do
+        read -r -p "Name: " name
+        [ -n "$name" ] && break
+    done
+    # ruleid: prompt-loop-read-unchecked
+    while :; do
+        echo "Pick one" >&2
+        read -rp "> " pick
+        [ "$pick" = 1 ] && break
+    done
+}
+prompt_loop_checked() {
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        read -r -p "Name: " name || { echo "input closed" >&2; exit 1; }
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        if ! read -r -p "Name: " name; then
+            return 1
+        fi
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        ccy_read name "Name: "
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while read -r line; do
+        echo "$line"
+    done <<<"$1"
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        read -r a b <<<"$1"
+        [ -n "$a$b" ] && break
+    done
+}
+
 # --- ccy-token-made-before-github-step ---
 # Last in this file: the launcher's marked GitHub step clears every call after it.
 

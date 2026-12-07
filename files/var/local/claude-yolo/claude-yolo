@@ -14,7 +14,7 @@
 # docs/ccy-changelog.md; per-change detail is in git. Do NOT append "Prior x.y.z:"
 # history here: it grew to 6,881 characters before being moved out.
 #
-CCY_VERSION="3.124.677"  # Container 2.84.674: --update-token and --create-token make a token and nothing else; see docs/ccy-changelog.md
+CCY_VERSION="3.124.681"  # Container 2.84.674: a prompt ends the launch at the end of input; --update-token names its token once; see docs/ccy-changelog.md
 
 # Secrets are never exported for the whole script: every program it starts (getenforce, curl,
 # timedatectl, tmux, whose server would give them to every pane) would get them. A token the
@@ -1672,7 +1672,7 @@ if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
         ccy_unattended_stop token-recovery "token $filename failed validation. Check it with: ccy --list-tokens"
     fi
     while true; do
-        read -rp "$CCY_PROMPT_TOKEN_RECOVERY " recovery_choice
+        ccy_read recovery_choice "$CCY_PROMPT_TOKEN_RECOVERY "
         echo ""
 
         case "$recovery_choice" in
@@ -1688,7 +1688,7 @@ if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
                     # As above: only 3 means no unexpired token; any other, no choice made.
                     [ "$?" -eq 3 ] || exit 1
                     printf '\nNo other valid tokens available.\n\n'
-                    read -rp "$CCY_PROMPT_TOKEN_REPLACE " create_now
+                    ccy_read create_now "$CCY_PROMPT_TOKEN_REPLACE "
                     if [ "$create_now" != "n" ] && [ "$create_now" != "N" ]; then
                         create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
                         post_create_token_exit
@@ -2529,7 +2529,7 @@ if [[ -n "$SPECIFIED_NETWORK" ]]; then
                         echo "Nobody to ask (a restore, a restart or no terminal): taking the default."
                         continue_choice=Y
                     else
-                        read -rp "$CCY_PROMPT_NETWORK_CONTINUE " continue_choice
+                        ccy_read continue_choice "$CCY_PROMPT_NETWORK_CONTINUE "
                         continue_choice=${continue_choice:-Y}
                     fi
                     echo ""
@@ -2706,7 +2706,7 @@ if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
             ccy_unattended_stop network-engine-conflict "the project's networks belong to another container engine (see above)"
         fi
         while true; do
-            read -rp "$CCY_PROMPT_NETWORK_ENGINE_CONFLICT " cleanup_choice
+            ccy_read cleanup_choice "$CCY_PROMPT_NETWORK_ENGINE_CONFLICT "
             echo ""
 
             case "$cleanup_choice" in
@@ -2725,7 +2725,7 @@ if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
                     echo ""
 
                     while true; do
-                        read -rp "$CCY_PROMPT_NETWORK_PRUNE " prune_choice
+                        ccy_read prune_choice "$CCY_PROMPT_NETWORK_PRUNE "
                         echo ""
 
                         case "$prune_choice" in
@@ -2915,7 +2915,7 @@ if [[ "$CROSS_ENGINE_MISMATCH" = true ]]; then
                 echo "Nobody to ask (a restore, a restart or no terminal): taking the default."
                 mismatch_choice=Y
             else
-                read -rp "$CCY_PROMPT_NETWORK_CONTINUE " mismatch_choice
+                ccy_read mismatch_choice "$CCY_PROMPT_NETWORK_CONTINUE "
                 mismatch_choice=${mismatch_choice:-Y}
             fi
             echo ""
@@ -2959,7 +2959,7 @@ if [ ${#MATCHING_NETWORKS[@]} -gt 0 ] && [ -z "$SPECIFIED_NETWORK" ]; then
             ccy_unattended_stop network-connect "nobody could answer whether to join $AUTO_CONNECT_NETWORK. Declare it with --network or --no-network"
         fi
         while true; do
-            read -rp "$CCY_PROMPT_NETWORK_CONNECT (Y/n): " connect_choice
+            ccy_read connect_choice "$CCY_PROMPT_NETWORK_CONNECT (Y/n): "
             connect_choice=${connect_choice:-Y}  # Default to Yes
             echo ""
 
@@ -2998,7 +2998,7 @@ if [ ${#MATCHING_NETWORKS[@]} -gt 0 ] && [ -z "$SPECIFIED_NETWORK" ]; then
             ccy_unattended_stop network-connect "nobody could choose a network. Declare it with --network or --no-network"
         fi
         while true; do
-            read -rp "$CCY_PROMPT_NETWORK_CONNECT (Y/n/list): " connect_choice
+            ccy_read connect_choice "$CCY_PROMPT_NETWORK_CONNECT (Y/n/list): "
             connect_choice=${connect_choice:-Y}
             echo ""
 
@@ -3031,7 +3031,7 @@ if [ ${#MATCHING_NETWORKS[@]} -gt 0 ] && [ -z "$SPECIFIED_NETWORK" ]; then
                     echo ""
 
                     while true; do
-                        read -rp "${CCY_PROMPT_NETWORK_PICK}${#MATCHING_NETWORKS[@]}]: " net_choice
+                        ccy_read net_choice "${CCY_PROMPT_NETWORK_PICK}${#MATCHING_NETWORKS[@]}]: "
                         echo ""
 
                         if [ "$net_choice" = "0" ]; then
@@ -3850,7 +3850,7 @@ if [[ "${CCY_COMPOSE_WAS_STARTED:-}" = "true" ]]; then
             echo "Nobody to ask (a --headless launch, or no terminal): leaving them running."
             _stop_choice=n
         else
-            read -rp "$CCY_PROMPT_COMPOSE_STOP [Y/n]: " _stop_choice
+            ccy_read _stop_choice "$CCY_PROMPT_COMPOSE_STOP [Y/n]: "
             _stop_choice=${_stop_choice:-Y}
         fi
         echo ""

@@ -17,6 +17,21 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.681 — container 2.84.674
+
+- Fix: `ccy --create-token` with no terminal never ended. It printed "Token name cannot be
+  empty" without end, because the name prompt asked again after `read` hit the end of input,
+  and `set -e` does not stop a function called on the left of `&&`. Every re-prompt loop in
+  the launcher now reads through `ccy_read` (`lib/prompt-read.bash`), which ends the launch
+  with 1 and says the input closed. An empty token name and an invalid one now get one
+  message.
+- Fix: `ccy --update-token=NAME`'s first line named the token twice ("Renewing token
+  workwork").
+- New semgrep rules (`.semgrep/bash-conventions.yml`): `bash-either-or-expansion` flags
+  `${x:+A}${x:-B}`, which prints A and then x when x is set. `prompt-loop-read-unchecked`
+  flags a `while true` loop whose `read` is unchecked. The same loop shape was fixed in
+  `run.bash` and the `fedora-install/` scripts.
+
 ## 3.124.677 — container 2.84.674
 
 - Fix: `ccy --update-token=NAME` and `ccy --create-token` with no launch flag went through

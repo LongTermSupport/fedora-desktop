@@ -67,6 +67,10 @@
 #                  BSH-09 (tokens passed by env NAME, never in container argv),
 #                  CCY-06 (byte-range message matches the 90-120 accepted range)
 
+# ccy_read, the launcher's one prompt read: it ends the launch at the end of input.
+# shellcheck source-path=SCRIPTDIR source=prompt-read.bash
+source "$(dirname "${BASH_SOURCE[0]}")/prompt-read.bash"
+
 # Returns expiry_date string wrapped in ANSI color based on days remaining
 # Args: $1 = expiry_date (YYYY-MM-DD)
 # Outputs: colored string (or plain if terminal doesn't support colors)
@@ -756,16 +760,11 @@ create_token() {
         echo "Renewing token: $token_name"
     else
         while true; do
-            read -r -p "Enter a name for this token (e.g., 'personal', 'work', 'default'): " token_name
+            ccy_read token_name "Enter a name for this token (e.g., 'personal', 'work', 'default'): "
 
-            if [ -z "$token_name" ]; then
-                print_error "Token name cannot be empty"
-                continue
-            fi
-
-            # Validate token name (alphanumeric, dash, underscore only)
+            # Validate token name (alphanumeric, dash, underscore only; never empty)
             if ! [[ "$token_name" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-                print_error "Token name must contain only letters, numbers, dashes, and underscores"
+                print_error "Token name must not be empty, and must contain only letters, numbers, dashes, and underscores"
                 continue
             fi
 
@@ -1549,7 +1548,7 @@ export_tokens_interactive() {
 
     local selections
     while true; do
-        read -r -p "Select tokens to export [1-${#valid_tokens[@]}, space-separated, or a]: " selections
+        ccy_read selections "Select tokens to export [1-${#valid_tokens[@]}, space-separated, or a]: "
         echo "" >&2
 
         if [ -z "$selections" ]; then
