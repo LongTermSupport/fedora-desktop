@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.675 — container 2.84.674
+## 3.124.678 — container 2.84.674
 
 - `cc --teams` and `ccy --teams` with no team named list every teamchat (v2) team the owner's seat store holds a seat of, in any checkout, wherever its homeserver runs; a team whose homeserver is on another machine is marked so, with the URL its seat names (lts-agentic-ccy#114). `ccy-teams` shows such a team as a row too. The image is unchanged.
 
