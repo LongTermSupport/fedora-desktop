@@ -17,6 +17,22 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.683 — container 2.84.613
+
+- A project's own `autoCompactWindow` is no longer overridden
+  ([lts-agentic-ccy issue 119](https://github.com/LongTermSupport/lts-agentic-ccy/issues/119)).
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW` beats that setting, and ccy, `cc` and `ccc` all exported
+  `600000` whatever the project said. Each launcher now asks one decision
+  (`internal/compactwindow`): a host export wins; else a project whose
+  `.claude/settings.local.json` or `.claude/settings.json` names `autoCompactWindow` gets no
+  variable, so Claude Code applies the project's value; else `600000` stays. ccy asks it through
+  the front (`claude-yolo --compact-window CHECKOUT`). Each launch prints the window in force
+  and where it came from on stderr (not a `cc -p` print run). A settings file that is not JSON
+  stops the launch, naming it. A `ccy.env` export still wins inside the container, and the line
+  says so.
+- New QA rules for the class: `project_compact_window_fixed` (Go) and
+  `ccy-compact-window-fixed` (semgrep).
+
 ## 3.124.632 — container 2.84.613
 
 - The owner's directive: no approval may block a session start. The custom Dockerfile pin and
@@ -42,6 +58,7 @@ Two version numbers move independently — see
   post in its thread is unanswered, and that an answer posted outside the thread is answered with
   `teamchat reply '<id>'`; the member skill no longer promises `ask-human` always prints two
   `sent` records.
+
 ## 3.124.630 — container 2.84.592
 
 - F44's 3.124.613 and 3.124.603 (launcher only, image 2.84.580) with Plan 00267 Task 8.1's

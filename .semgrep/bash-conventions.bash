@@ -999,3 +999,27 @@ fixture_compose_files_pinned_elsewhere() {
         return 0
     fi
 }
+
+# --- ccy-compact-window-fixed ---
+
+fixture_compact_window() {
+    local ccy_window
+    # ruleid: ccy-compact-window-fixed
+    podman run --rm "${CCY_LIMIT_ARGS[@]}" -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}" -e "X=1" "$IMAGE"
+    # ruleid: ccy-compact-window-fixed
+    export CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000
+    # ruleid: ccy-compact-window-fixed
+    CLAUDE_CODE_AUTO_COMPACT_WINDOW="480000" claude
+    # ruleid: ccy-compact-window-fixed
+    podman run "${CCY_LIMIT_ARGS[@]}" -e CLAUDE_CODE_AUTO_COMPACT_WINDOW='600000' "$IMAGE"
+    # ruleid: ccy-compact-window-fixed
+    : "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:=600000}" && podman run "${CCY_LIMIT_ARGS[@]}" -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:=600000}" "$IMAGE"
+    # ok: ccy-compact-window-fixed
+    ccy_window=$("$SCRIPT_DIR/claude-yolo" --compact-window "$PWD") || exit 1
+    # ok: ccy-compact-window-fixed
+    podman run --rm "${CCY_LIMIT_ARGS[@]}" ${ccy_window:+-e "$ccy_window"} "$IMAGE"
+    # ok: ccy-compact-window-fixed
+    # -e "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-600000}" in a comment
+    # ok: ccy-compact-window-fixed
+    printf '%s\n' "$CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+}

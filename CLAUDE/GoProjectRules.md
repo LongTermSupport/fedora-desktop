@@ -117,6 +117,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_empty_page_end`           | a Matrix `/messages` read ended on a page with no events (an empty-chunk test in one condition with the page's end token, or an `if` that breaks or returns on an empty chunk in a backward read), so a page the server filtered empty ends the read short with no word                                                   | teamchat `history --since`'s window read, then nine more readers: the reports room's receipts, the sync gap's fill, the questions build, the engine's recovery, the notice scan, the traffic probe, the restore, the carry's newest event, the v1 migration (Plan 00265 R94) |
 | `project_messages_loop`            | a Matrix `/messages` read in a loop of its own outside `matrix.ReadPages`, so each reader decides alone what its page cap means and one ends there quietly, a short read taken as whole                                                                                                                                   | teamchat's send recovery: 500 events read, then a tried send older than that was put again as a duplicate; seven more readers had their own loops (Plan 00267 Task 8.1)                                                                                                      |
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                                                                          |
+| `project_compact_window_fixed`     | the auto-compact window variable named outside `internal/compactwindow` (its name, or an entry built from a constant), so a launcher overrides the project's own `autoCompactWindow`                                                                                                                                      | ccy, `cc-claude` and `ccc` each exported `600000` whatever the project set (lts-agentic-ccy issue 119; its bash half is the semgrep rule `ccy-compact-window-fixed`)                                                                                                         |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                                                                                  |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
@@ -5125,3 +5126,34 @@ comment why its cap is not a loss.
   send was put again), `TestLatestOwnFindsTheNoticePastAThousandEvents` (`ErrPageCap`),
   `TestReadReceiptsReadsOnPastOneTicksPages` (refused past 1,000 events), and
   `TestRecoveryRefusesAtItsPageCap` for the loud cap; `matrix`'s `TestReadPages*` hold the loop.
+
+### project_compact_window_fixed
+
+**What it is about.** `CLAUDE_CODE_AUTO_COMPACT_WINDOW` beats Claude Code's `autoCompactWindow`
+setting. A launcher that sets it from a constant overrides every project's own window, silently.
+
+**Why it exists.**
+[lts-agentic-ccy issue 119](https://github.com/LongTermSupport/lts-agentic-ccy/issues/119):
+ccy, `cc-claude` and `ccc` each exported `600000` whatever the project said, so a project asking
+for 480000 grew to about 570k before compacting. `internal/compactwindow` is now the one
+decision (W1-W5 in its package doc).
+
+**What it flags**, in non-test files outside `internal/compactwindow`: a constant string
+expression, judged whole, whose value is `CLAUDE_CODE_AUTO_COMPACT_WINDOW` or starts with
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW=`. A name spelt in pieces, and an entry built from the package's
+own `Var` and `Default`, are flagged; `compactwindow.Var` used alone is an identifier, not
+flagged. **Not caught**: a name built at run time (`fmt.Sprintf`), or read from a file. The bash
+half is the semgrep rule `ccy-compact-window-fixed` ([QA.md](QA.md#ccy-compact-window-fixed)).
+
+**How to fix a violation.** Ask `compactwindow.Decide` and pass `Window.Env()` (empty when the
+project names its own window).
+
+- Red, fixture: `testdata/src/fix/internal/badwindow` (the cc-claude constant, ccc's entry, a
+  literal entry, the package's constants joined, the name in pieces: 5 findings; `Entry`, `Var`
+  alone, another variable, a test file and the exempt package: clean).
+- Red, real tree: 2 findings, `internal/ccclaude/app.go:42` (`WindowVar`) and
+  `internal/ccc/run.go:75` (the fixed `--env`).
+- Green: both decide through `compactwindow`; 0 findings. The tests that were red first:
+  `compactwindow`'s `TestAProjectSettingIsNotOverridden`, `ccclaude`'s
+  `TestTheWindowFollowsTheProject`, `ccc`'s `TestTheWindowFollowsTheFolder` and `ccylaunch`'s
+  `TestCompactWindow` (F27).

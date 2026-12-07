@@ -24,6 +24,7 @@ Executing Claude Code with arguments:
 all tests passed
 === stderr
 ✓ Writing .claude/ccy/ccy.env.local.dist (version 3); commit it
+Auto-compact window: 600000 tokens, the ccy default (set autoCompactWindow in .claude/settings.json to change it)
 === calls
 getenforce
 podman info --format '{{.Host.Security.SELinuxEnabled}}'

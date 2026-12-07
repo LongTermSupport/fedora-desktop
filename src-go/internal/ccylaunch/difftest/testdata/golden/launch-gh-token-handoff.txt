@@ -57,6 +57,7 @@ More info: https://github.com/LongTermSupport/fedora-desktop/blob/main/docs/cont
 === stderr
 ✓ Writing .claude/ccy/ccy.env.local.dist (version 3); commit it
 Note: docker did not list its networks; none was checked for this project.
+Auto-compact window: 600000 tokens, the ccy default (set autoCompactWindow in .claude/settings.json to change it)
 === calls
 getenforce
 podman info --format '{{.Host.Security.SELinuxEnabled}}'
