@@ -15,13 +15,13 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostcheckout"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/playlock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 const wzRoot = "/root"

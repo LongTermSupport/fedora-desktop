@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // SPEC section 8: every on-disk format the port reads is written here by the code that writes it

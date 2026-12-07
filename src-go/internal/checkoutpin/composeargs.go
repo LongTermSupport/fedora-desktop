@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // ComposeFiles is V4, `ccy-teams internal checkout-pin compose-files <command> <private-dir>`,

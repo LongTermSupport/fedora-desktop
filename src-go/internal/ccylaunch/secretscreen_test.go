@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // screenRun is a --secret-screen run reading text, its stdout a terminal or not, Enter read

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // ReportSeat is a seat the keeper holds, as its report says.

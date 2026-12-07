@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // StartSpec is a session to start detached: its name, working directory, the command its pane

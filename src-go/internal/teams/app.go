@@ -40,7 +40,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lxcfreeze"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	teamdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
@@ -83,8 +82,9 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2decl"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2wizard"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/winddown"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 //go:embed usage.txt

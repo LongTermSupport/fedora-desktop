@@ -21,7 +21,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/testfiles"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/testchild"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/testchild"
 )
 
 // The member end to end under --claude (SPEC-n3 n3e): the keeper, its link and the client verbs

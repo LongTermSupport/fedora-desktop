@@ -17,6 +17,38 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.706 — container 2.84.704
+
+- One launcher carries 3.124.705 and 3.124.681 (a prompt ends the launch at the end of input;
+  `--update-token` names its token once), both below. The image is unchanged from 2.84.704.
+
+## 3.124.704 — container 2.84.701
+
+- One launcher carries 3.124.703 and 3.124.681 (a prompt ends the launch at the end of input;
+  `--update-token` names its token once), both below. The image is unchanged from 2.84.701.
+
+## 3.124.681 — container 2.84.674
+
+- Fix: `ccy --create-token` with no terminal never ended. It printed "Token name cannot be
+  empty" without end, because the name prompt asked again after `read` hit the end of input,
+  and `set -e` does not stop a function called on the left of `&&`. Every re-prompt loop in
+  the launcher now reads through `ccy_read` (`lib/prompt-read.bash`), which ends the launch
+  with 1 and says the input closed. An empty token name and an invalid one now get one
+  message.
+- Fix: `ccy --update-token=NAME`'s first line named the token twice ("Renewing token
+  workwork").
+- New semgrep rules (`.semgrep/bash-conventions.yml`): `bash-either-or-expansion` flags
+  `${x:+A}${x:-B}`, which prints A and then x when x is set. `prompt-loop-read-unchecked`
+  flags a `while true` loop whose `read` is unchecked. The same loop shape was fixed in
+  `run.bash` and the `fedora-install/` scripts.
+
+## 3.124.705 — container 2.84.704
+
+- The image's Go commands (`ccy-start-claude`, `teamchat`, `pingbus-status-line`) build on the
+  shared leaves from their own module, `github.com/LongTermSupport/lts-agentic-go-kit` at
+  `v0.1.0`, vendored, in place of fedora-desktop's copy (Plan 00270 Task 2.5). The code is the
+  same; the image's source list (`image-source-paths`) now names the vendored kit packages.
+
 ## 3.124.703 — container 2.84.701
 
 - One launcher carries 3.124.702 (below) and 3.124.697 (host `cc --token NAME` starts on that
@@ -129,6 +161,27 @@ Two version numbers move independently — see
 ## 3.124.679 — container 2.84.674
 
 - `ccy-sessions restore` run by hand takes the SSH key passphrase file the restore unit's `ssh-unlock.conf` drop-in names when `CCY_RESTORE_SSH_PASSPHRASE_FILE` is not in its environment, as `restore --check` already did, so a restored ccy session on a server no longer stops at ssh-add's prompt. The check and the restore read the file through one function; a named file that cannot be used, or a drop-in that cannot be read, starts nothing (lts-agentic-ccy#116). The image is unchanged.
+
+## 3.124.677 — container 2.84.674
+
+- Fix: `ccy --update-token=NAME` and `ccy --create-token` with no launch flag went through
+  Quick Launch: they showed the saved launch choices, described the saved team's seats
+  (probing its bus) and, on yes, took them. A token mode now skips Quick Launch, says on its
+  first line that it is renewing token NAME or creating a token, asks at most for the SSH
+  key, and makes the token. It ends by naming the token and how to launch with it
+  (`ccy --token NAME`). `--teams`, or both token modes together, are refused (64) before
+  anything runs, since a token mode starts no session.
+
+## 3.124.676 — container 2.84.674
+
+- Fix: choosing a renew (`rN`) or a new token (`0`) in Quick Launch's token menu stopped the
+  launch with "create_token() called without GH_TOKEN ... internal script error". That menu
+  comes before the SSH/GitHub step that sets the GitHub token. The choice is now recorded,
+  the token is made right after that step, and the launch goes on with it. The normal token
+  menus, after that step, make it at once as before.
+- New semgrep rule `ccy-token-made-before-github-step` (`.semgrep/bash-conventions.yml`):
+  a `create_token` call is allowed only after the launcher's marked GitHub step, or in a
+  function after a `CCY_GITHUB_STEP_DONE` check that records the request instead.
 
 ## 3.124.674 — container 2.84.674
 

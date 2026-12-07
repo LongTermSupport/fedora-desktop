@@ -208,6 +208,8 @@ although the installed `//lts-local` was already the commit it built.
   sends each one SIGTERM once through a pidfd (Lightning's first SIGTERM is an orderly quit that
   writes its settings) and waits up to 30 s, never killing. The data copy, install, verify, tag
   and prune follow; then `reopen` opens each recorded team from its launcher with `gio launch`
+  (in a user scope of its own, its output and the instance's in the journal through
+  `systemd-cat`, as a start from the desktop has it; never a pipe the instance would hold)
   and waits up to 90 s until each runs again, on the repository commit just installed (its
   sandbox's `.flatpak-info` `app-commit`, L26); `gio launch` exiting 0 is not taken as the team
   being back, and a team that is not back fails the run by name and stays in the record.
@@ -362,6 +364,19 @@ made for the test, and a flatpak stub that plays the repository by its object an
   seen red: no retry). The start
   check reads each pid's environment again just before TERM and KILL
   (`test_a_start_check_pid_given_to_another_process_is_never_killed`, seen red: a KILL sent).
+- [x] ✅ **Task 3.12**: The 7 Dec laptop run installed, then stopped before its tag and prune.
+  (1) reopen ran `gio launch` with its output captured: the instance held the pipe, the run
+  failed on `WaitDelay expired` although every window opened, and the instances were left
+  writing into a pipe nobody read. reopen now runs `systemd-cat --identifier=<launcher> systemd-run --user --scope --quiet --collect -- gio launch <launcher>`, given /dev/null
+  (`TestL24ReopenLaunchesWithNoCapturedOutput`, seen red); the class has the project rule
+  `project_launcher_output_captured` (GoProjectRules.md), whose sweep also fixed ftp-camera's
+  geeqie and open's `gio launch`. (2) The start check's scan printed "Permission denied" and
+  "No such process" for pids it could not read: such a pid is skipped silently, any other read
+  failure fails the run by pid (`test_unreadable_and_ended_pids_are_skipped_silently`,
+  `test_any_other_environ_read_failure_fails_by_pid`). (3) A rerun with the build installed
+  built it again: the build legs now stop when it is installed, so a rerun runs only the
+  reopen, the tag and the prune (`test_a_rerun_with_the_build_installed_builds_nothing`, seen
+  red: it built).
 - [ ] ⬜ **Task 3.8**: The host run builds the tip of `lts`, installs it, tags it and lists the
   kept builds; `rollback.bash` then lists them on the host.
 

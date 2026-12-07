@@ -3,6 +3,7 @@ package ftpcamera
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // E61: an arrival whose completeness check failed says why, not that its type has no check.
@@ -259,6 +260,13 @@ func TestViewer(t *testing.T) {
 	for _, c := range k.fake.Calls() {
 		if c.Name == "setsid" && (len(c.Env) != 1 || c.Env[0] != "GQ_NEW_INSTANCE=") {
 			t.Errorf("geeqie env %q", c.Env)
+		}
+		// setsid -f returns while geeqie runs on with its streams: a stream that is not a file
+		// is a pipe geeqie holds, and the run would fail on it (project_launcher_output_captured).
+		for _, w := range []io.Writer{c.Stdout, c.Stderr} {
+			if f, ok := w.(*os.File); c.Name == "setsid" && (!ok || f.Name() != os.DevNull) {
+				t.Errorf("geeqie stream %T, want /dev/null", w)
+			}
 		}
 	}
 }

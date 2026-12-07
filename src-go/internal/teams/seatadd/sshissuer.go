@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // SudoersRule is the one sudoers line the serving host's own IaC declares so that SSHIssuer can

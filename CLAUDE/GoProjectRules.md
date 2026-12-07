@@ -126,6 +126,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_request_setter_logged`    | a teamchat engine setter (`Set...`) given a request's context whose failure is only logged, so a state goroutine busy past the request's deadline loses the change for good                                                                                                                                               | teamchat `link`: SessionStart told the engine the session's facts once under the hook's 300 ms and logged "context canceled"; delivery stayed dead while status showed the seat healthy (lts-agentic-teamchat issue 73)                                                      |
 | `project_writer_seam_in_place`     | a function handed on as a value (a seam) that writes the file it is given in place (truncate, then write), so a concurrent reader or second writer of that file meets a part of it                                                                                                                                        | `qa-private-names`: its `Env.WriteFile` was `os.WriteFile`, and the term list in the shared git directory, rewritten by every work tree's pre-commit, was torn and refused every commit (fedora-desktop#554)                                                                 |
 | `project_interrupted_wait`         | a kernel wait (`poll`, `ppoll`, `select`, `pselect`, `epoll_wait`) whose function never tests `EINTR`, so a signal (the runtime's preemption among them) is read as the wait's answer                                                                                                                                     | `link`: an interrupted poll of a live keeper's pidfd read as its end, the link gone before the launch (lts-agentic-teamchat#55)                                                                                                                                              |
+| `project_launcher_output_captured` | an `execx.Cmd` of a launcher (`gio launch`, `xdg-open`, `gtk-launch`, `setsid -f`) whose stdout or stderr is not an `*os.File`, so the started program holds a pipe the run waits on and fails                                                                                                                            | teamchat-lightning's reopen: `WaitDelay expired` although every window opened (Plan 00276)                                                                                                                                                                                   |
 
 Each rule's doc string (`<driver> help project_<name>`, the driver built from `src-go/qa/driver`;
 `go vet -vettool=<driver> help ...` does not reach it) says what it does and
@@ -5263,6 +5264,7 @@ project names its own window).
   `compactwindow`'s `TestAProjectSettingIsNotOverridden`, `ccclaude`'s
   `TestTheWindowFollowsTheProject`, `ccc`'s `TestTheWindowFollowsTheFolder` and `ccylaunch`'s
   `TestCompactWindow` (F27).
+
 ### project_stat_error_dropped
 
 **What it is about.** A stat fails for two kinds of reason: the path is not there, or it could not
@@ -5533,3 +5535,40 @@ wait reached through a function value or another function (the link's and keeper
 - Green: each retries `EINTR`; 0 findings. `TestAnInterruptedPollIsNotTheKeepersEnd` (link)
   was red over the old logic (an interrupted poll answered "readable"); it and the keeper's
   `TestAnInterruptedPollIsNotTheProcessEnd` give a fake poll that answers `EINTR` first.
+
+### project_launcher_output_captured
+
+**What it is about.** A launcher (`gio launch`, `gio open`, `xdg-open`, `gtk-launch`,
+`setsid -f`) returns while the program it starts runs on, and that program inherits the
+launcher's stdout and stderr. An `execx.Cmd` stream that is not an `*os.File` (left nil, so
+captured; a buffer; `io.Discard`; any `io.Writer`) is a pipe the runner copies from, and the copy
+ends only when every holder has closed it. The started program never does: the run waits out
+its `WaitDelay` and reports "a process it started still held its output" for a launch that
+worked, and the program then writes into a pipe nobody reads.
+
+**Why it exists.** Plan 00276, the 7 Dec deploy: teamchat-lightning's reopen ran `gio launch`
+captured, failed with `exec: WaitDelay expired before I/O complete` although every window had
+opened, and the deploy stopped before its tag and prune; the reopened instances were left
+writing to a pipe with no reader.
+
+**What it flags**, in non-test files: an `internal/execx` `Cmd` composite literal whose constant
+words (its `Name`, then the constant elements of an `Args` slice literal) hold a launcher
+anywhere (so `systemd-run ... -- setsid -w gio launch` counts), and whose `Stdout` or `Stderr` is
+not given a value of static type `*os.File`, in the literal or by an assignment to the
+variable the literal was assigned to, in the same function. **Not caught**: a launcher named or
+argued at run time, a `Cmd` built field by field, a stream set in another function.
+
+**How to fix a violation.** Give both streams a file: `/dev/null` (`os.OpenFile(os.DevNull, ...)`),
+a log file, the journal through `systemd-cat`, or a field typed `*os.File`; judge the launch by
+a check of the started program, not by its output.
+
+- Red, fixture: `testdata/launcheroutput` (the reopen's captured `gio launch`, `io.Discard`, an
+  interface stream, a buffer, one stream assigned later, a wrapped launcher: 6 findings; files in
+  the literal or assigned, `gio mime`, `setsid -w`: clean).
+- Red, real tree (the driver as `go vet -vettool` over both modules): 3 findings,
+  `internal/lightning/restart.go` (the reopen), `internal/ftpcamera/upload.go` (geeqie under
+  `setsid -f` with `io.Discard`) and `internal/open/launch.go` (`gio launch` on the person's
+  streams as `io.Writer`); none in the `qa` module.
+- Green: 0 findings. The reopen runs `systemd-cat --identifier=<launcher> systemd-run --user --scope ... -- gio launch <launcher>` given `/dev/null` (`TestL24ReopenLaunchesWithNoCapturedOutput`),
+  ftp-camera gives geeqie `/dev/null` (`TestViewer`), and open's `Env` carries the terminal as
+  `LaunchOut` and `LaunchErr` (`TestSetDefaultRegistersThenLaunches`); each test was red first.

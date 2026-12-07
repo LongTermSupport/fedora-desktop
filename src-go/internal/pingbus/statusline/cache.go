@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // The bus segment's cache (S32 to S36): one file under the resolved home, keyed by what the

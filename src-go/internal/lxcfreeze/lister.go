@@ -9,8 +9,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
 )
 
 // listerTools are the programs a Lister runs, in the order a missing one is named.

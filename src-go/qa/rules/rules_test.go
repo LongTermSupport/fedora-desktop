@@ -1,6 +1,11 @@
 package rules
 
 import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
@@ -239,8 +244,8 @@ func TestAllIsValid(t *testing.T) {
 	if err := analysis.Validate(All()); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(All()); got != 91 {
-		t.Fatalf("want 91 rules, got %d", got)
+	if got := len(All()); got != 92 {
+		t.Fatalf("want 92 rules, got %d", got)
 	}
 }
 
@@ -282,11 +287,68 @@ func TestOwnedBy(t *testing.T) {
 		{"github.com/x/src-go/internal/execx [github.com/x/src-go/internal/execx.test]", "internal/execx", true},
 		{"github.com/x/src-go/internal/notexecx", "internal/execx", false},
 		{"github.com/x/src-go/internal/execx/sub", "internal/execx", false},
+		// A kit owner is also its package in the kit module (Plan 00270 Phase 2).
+		{kitModule + "/execx", "internal/execx", true},
+		{kitModule + "/execx_test", "internal/execx", true},
+		{kitModule + "/testkit/leakcheck", "internal/leakcheck", true},
+		{kitModule + "/ui/pathinput", "internal/ui/pathinput", true},
+		{kitModule + "/leakcheck", "internal/leakcheck", false},
+		{kitModule + "/execx/sub", "internal/execx", false},
+		{kitModule + "/term", "internal/execx", false},
+		{"github.com/other/kit/execx", "internal/execx", false},
+		{kitModule + "/teamchat", "internal/teamchat", false},
 	}
 	for _, c := range cases {
 		if got := ownedBy(c.pkg, c.owner); got != c.want {
 			t.Errorf("ownedBy(%q, %q) = %v, want %v", c.pkg, c.owner, got, c.want)
 		}
+	}
+}
+
+func TestOwnedByTree(t *testing.T) {
+	cases := []struct {
+		pkg, owner string
+		want       bool
+	}{
+		{"github.com/x/src-go/internal/ui", "internal/ui", true},
+		{"github.com/x/src-go/internal/ui/frame", "internal/ui", true},
+		{"internal/ui/frame", "internal/ui", true},
+		{"github.com/x/src-go/internal/ui/frame_test", "internal/ui", true},
+		{"github.com/x/src-go/internal/uix", "internal/ui", false},
+		{kitModule + "/ui", "internal/ui", true},
+		{kitModule + "/ui/pathinput [" + kitModule + "/ui/pathinput.test]", "internal/ui", true},
+		{kitModule + "/uix", "internal/ui", false},
+		{kitModule + "/testkit/procend/sub", "internal/procend", true},
+	}
+	for _, c := range cases {
+		if got := ownedByTree(c.pkg, c.owner); got != c.want {
+			t.Errorf("ownedByTree(%q, %q) = %v, want %v", c.pkg, c.owner, got, c.want)
+		}
+	}
+}
+
+// TestKitHomesAreTheExtractedKitTrees holds kitHomes to the rows of src-go/extracted-trees.tsv
+// naming the kit module: one home per extracted kit tree, so no tree loses its rules there. The
+// table, not repoGroups, is the anchor: it keeps its rows once the trees are deleted here.
+func TestKitHomesAreTheExtractedKitTrees(t *testing.T) {
+	text, err := os.ReadFile(filepath.Join(srcGoRoot(t), "extracted-trees.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var units []string
+	for line := range strings.Lines(string(text)) {
+		tree, repo, ok := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
+		if ok && !strings.HasPrefix(tree, "#") && repo == kitModule {
+			units = append(units, strings.TrimPrefix(tree, "src-go/"))
+		}
+	}
+	if len(units) == 0 {
+		t.Fatal("extracted-trees.tsv names no tree moved to " + kitModule)
+	}
+	slices.Sort(units)
+	homes := slices.Sorted(maps.Keys(kitHomes))
+	if !slices.Equal(units, homes) {
+		t.Errorf("kitHomes names %v; extracted-trees.tsv moves %v to %s", homes, units, kitModule)
 	}
 }
 

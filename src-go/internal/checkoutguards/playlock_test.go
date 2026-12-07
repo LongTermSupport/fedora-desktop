@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/playlock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // lockRig is a playlock.Waiter over a scratch runtime directory. The lock is free whenever this

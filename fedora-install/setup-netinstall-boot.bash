@@ -295,22 +295,16 @@ prompt_grub_install_password() {
     echo "This password protects the install boot entry in the GRUB menu." >&2
     echo "Normal Fedora boot entries are NOT affected." >&2
     echo "" >&2
-    while true; do
-        read -r -s -p "GRUB install password (min 6 chars): " pass1
+    # The loop's condition is its read: at the end of input it ends the function, never spins.
+    while read -r -s -p "GRUB install password (min 6 chars): " pass1 || { echo "No answer: the input closed." >&2; return 1; }; do
         echo "" >&2
-        if [[ -z "$pass1" ]]; then
-            echo "Password cannot be empty." >&2
-            continue
-        fi
         if [[ ${#pass1} -lt 6 ]]; then
             echo "Password must be at least 6 characters." >&2
             continue
         fi
         read -r -s -p "Confirm GRUB install password: " pass2
         echo "" >&2
-        if [[ "$pass1" == "$pass2" ]]; then
-            break
-        fi
+        [[ "$pass1" == "$pass2" ]] && break
         echo "Passwords do not match. Try again." >&2
     done
     hash=$(printf '%s\n%s\n' "$pass1" "$pass1" | grub2-mkpasswd-pbkdf2 2>&1 \
@@ -331,22 +325,16 @@ prompt_install_auth_code() {
     echo "This code is required in the installer itself (second security layer)." >&2
     echo "Use a different secret from the GRUB install password." >&2
     echo "" >&2
-    while true; do
-        read -r -s -p "Installation authorization code (min 4 chars): " code1
+    # The loop's condition is its read: at the end of input it ends the function, never spins.
+    while read -r -s -p "Installation authorization code (min 4 chars): " code1 || { echo "No answer: the input closed." >&2; return 1; }; do
         echo "" >&2
-        if [[ -z "$code1" ]]; then
-            echo "Code cannot be empty." >&2
-            continue
-        fi
         if [[ ${#code1} -lt 4 ]]; then
             echo "Code must be at least 4 characters." >&2
             continue
         fi
         read -r -s -p "Confirm authorization code: " code2
         echo "" >&2
-        if [[ "$code1" == "$code2" ]]; then
-            break
-        fi
+        [[ "$code1" == "$code2" ]] && break
         echo "Codes do not match. Try again." >&2
     done
     printf '%s' "$code1" | sha256sum | cut -d' ' -f1

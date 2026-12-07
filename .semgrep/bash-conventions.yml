@@ -814,6 +814,107 @@ rules:
       confidence: HIGH
       dbf-class: host code names a checkout file by path, so a planted link redirects it
 
+  # Rule: ccy makes a token only after its SSH/GitHub step (Defence Before Fix).
+  #
+  # WRONG: a menu shown before that step (Quick Launch's summary) calling create_token, which
+  #        needs the GitHub token that step sets: it stopped on "create_token() called without
+  #        GH_TOKEN ... internal script error".
+  # RIGHT: in the launcher, after the lines `build_ssh_mounts_and_validate ...` and
+  #        `: "${CCY_GITHUB_STEP_DONE:=true}"`; in a function, after an
+  #        `if [ "${CCY_GITHUB_STEP_DONE:-}" != true ]; then ... fi` that records the request
+  #        (CCY_TOKEN_REQUEST) for the launcher to make after that step, and returns.
+  #
+  # Caught: a create_token call with quoted arguments, on a line that is not a comment, unless
+  # the launcher's marked GitHub step comes before it in the file, or the guard comes before it
+  # in the same function. Not caught: a guard whose body does not return, and a call through a
+  # variable or another function name; those are left to review.
+  - id: ccy-token-made-before-github-step
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n#]*\bcreate_token[ \t]+"[^\n]*'
+      - pattern-not-regex: '(?s)\nbuild_ssh_mounts_and_validate\b[^\n]*\n(?:#[^\n]*\n)*: "\$\{CCY_GITHUB_STEP_DONE:=true\}"\n.*'
+      - pattern-not-regex: '(?s)if \[ "\$\{CCY_GITHUB_STEP_DONE:-\}" != true \]; then\n(?:(?!\n\}).)*?\n[ \t]*fi\n(?:(?!\n\}).)*?\bcreate_token[ \t]+"[^\n]*'
+    message: >
+      ccy-token-made-before-github-step: create_token runs a container that needs the GitHub
+      token, which the launch sets at its SSH/GitHub step. Reached before that step, it stops
+      the launch on an internal error. In the launcher, call it after the line
+      : "${CCY_GITHUB_STEP_DONE:=true}"; in a function, record the request in CCY_TOKEN_REQUEST when
+      CCY_GITHUB_STEP_DONE is not true and return, as select_token does.
+    paths:
+      include:
+        - 'files/var/local/claude-yolo/**'
+        - 'files/var/local/claude-code/**'
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a path that needs the GitHub token is reachable before the launch sets it
+
+  # bash-either-or-expansion (Defence Before Fix, lts-agentic-ccy#110): `${x:+A}${x:-B}` read
+  # as "A when x is set, else B". `:-` yields B only when x is empty; when x is set it yields x
+  # itself, so the pair prints A then x ("Renewing token workwork"). Caught: the two forms on one
+  # code line for the same parameter. RIGHT: an explicit if, or `${x:+A}` with B chosen apart.
+  - id: bash-either-or-expansion
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*#)[^\n]*\$\{(\w+):\+[^}\n]*\}[^\n]*\$\{\1:-'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'tests/**'
+        - 'CLAUDE/Plan/**'
+        - 'run.bash'
+    message: >
+      bash-either-or-expansion: `${x:-B}` is x itself when x is set, so `${x:+A}${x:-B}` prints A
+      followed by x, not A alone. Choose with an explicit if (`what=B; [ -z "$x" ] || what="A"`).
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: an either-or written as `${x:+A}${x:-B}` repeats x when it is set
+
+  # prompt-loop-read-unchecked (Defence Before Fix, lts-agentic-ccy#110): a re-prompt loop
+  # (`while true` / `while :`) whose `read` result is not checked. At the end of input `read`
+  # fails with the variable empty; the loop takes that as a bad answer and asks again, for ever.
+  # `set -e` does not end it wherever errexit is suspended: inside a function called on the left
+  # of `&&` or `||`, in an `if` condition, or behind `!`. `ccy --create-token` with no terminal
+  # spun printing "Token name cannot be empty" until killed.
+  #
+  # WRONG: while true; do read -rp "Name: " name; ...; done
+  # RIGHT: `read ... || { echo "input closed" >&2; exit 1; }`, `if ! read ...; then`, or the
+  #        launcher's `ccy_read` (lib/prompt-read.bash), which ends the launch at end of input.
+  #
+  # Caught: an unguarded `read` (no `||`, `&&` or here-string on its line) at the start of a line
+  # inside a `while true`/`while :` loop, before the loop's first `done`. Not caught: a read
+  # after a nested loop's `done`, a read in a pipeline, and a loop whose condition is not true.
+  - id: prompt-loop-read-unchecked
+    patterns:
+      - pattern-regex: '(?m)^[ \t]*while[ \t]+(?:true|:)[ \t]*;?[ \t]*(?:do)?[ \t]*\n(?:(?![ \t]*done\b)[^\n]*\n)*?[ \t]*read\b(?![^\n]*(?:<<<|\|\||&&))[^\n]*$'
+      - pattern-not-regex: '(?m)^[^\n]*#[ \t]*FAIL-FAST-OK:[^\n]*$'
+    paths:
+      include:
+        - 'files/**'
+        - 'scripts/**'
+        - 'helpers/**'
+        - 'fedora-install/**'
+        - 'tests/**'
+        - 'CLAUDE/Plan/**'
+        - 'run.bash'
+    message: >
+      prompt-loop-read-unchecked: this re-prompt loop does not check its `read`. At the end of
+      input read fails with the answer empty, the loop asks again, and wherever errexit is
+      suspended (a caller's `&&`, `||`, `if` or `!`) it spins for ever. End it on a failed read:
+      `read ... || { echo "input closed" >&2; exit 1; }`, or in the ccy launcher `ccy_read`.
+    languages: [bash]
+    severity: ERROR
+    metadata:
+      category: correctness
+      confidence: HIGH
+      dbf-class: a prompt loop that never checks read's status spins at end of input
+
   # loop-stdin-swallowed-by-ssh (Plan 00268): a loop that reads its stdin (`while read`, fed
   # by `done <<<`, `done <`, a pipe or the caller) whose body runs ssh, which reads that same
   # stdin. ssh takes every line still unread and sends it to the remote command, so the loop

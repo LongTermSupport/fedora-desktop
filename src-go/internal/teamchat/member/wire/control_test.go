@@ -15,11 +15,11 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/testconn"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn"
 )
 
 const (
-	secretToken = "tok_SECRET_0123456789"
+	secretToken = "tok_SECRET_fake_0000"
 	txn         = "tc0123456789abcdef0123456789abcdef"
 	signalID    = "0123456789abcdef"
 )

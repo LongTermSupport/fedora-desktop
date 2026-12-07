@@ -12,18 +12,21 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/compactwindow"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 type world struct {
 	fake   *execx.Fake
 	stderr bytes.Buffer
 	env    map[string]string
-	dir    string
+	dir    string   // the project's directory
+	tty    bool     // stdin and stdout are terminals
+	trust  []string // Claude Code's config files, where folder trust is recorded
 }
 
-// newWorld is a run with an empty environment, in a project with no Claude settings.
+// newWorld is a run with an empty environment and no terminal, in a project with no Claude
+// settings and no supervisor.
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	return &world{fake: &execx.Fake{}, env: map[string]string{}, dir: t.TempDir()}
@@ -31,10 +34,13 @@ func newWorld(t *testing.T) *world {
 
 func (w *world) run(args ...string) term.ExitCode {
 	app := App{
-		Execer: w.fake,
-		Stderr: &w.stderr,
-		Getenv: func(k string) string { return w.env[k] },
-		Dir:    w.dir,
+		Execer:      w.fake,
+		Stderr:      &w.stderr,
+		Getenv:      func(k string) string { return w.env[k] },
+		Dir:         w.dir,
+		Interactive: func() bool { return w.tty },
+		Runner:      w.fake,
+		TrustFiles:  w.trust,
 	}
 	return app.Run(args)
 }

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // findWorld is a guest whose user `agent` has bash as its login shell in passwd, and claude and
