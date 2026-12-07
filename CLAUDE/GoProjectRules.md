@@ -122,6 +122,7 @@ and the per-rule pages are not written; this catalogue stands in for them.
 | `project_trust_class_unproven`     | a reference's trust class (`trusted`, `external`) written outside `proto` without the forge check's proof, so "not checked" reads as a verdict                                                                                                                                                                            | teamchat `history`: every unproven reference labelled `external` while its envelope said `trusted` (Plan 00265 R16)                                                                                                                                                          |
 | `project_repo_boundary`            | an import that crosses a planned repository boundary (Plan 00270): against the order kit ← teamchat ← ccy ← stays, or from a package bound for a new repository into the v1 bus, so the group cannot be extracted on its own                                                                                              | `stdinread`, `leakcheck` and `ui` (kit) importing `teamchat/clock`, and 42 more edges (Plan 00270 Task 1.1)                                                                                                                                                                  |
 | `project_memory_ahead_of_store`    | teamchat engine memory written inside a store write's change function, which runs before the write, so a refused write leaves memory ahead of the disk                                                                                                                                                                    | teamchat `engine`: recv's settle forgot each delivered item's content inside its write, so a refused ack left the items pending with nothing to render (issue #443's sweep)                                                                                                  |
+| `project_request_setter_logged`    | a teamchat engine setter (`Set...`) given a request's context whose failure is only logged, so a state goroutine busy past the request's deadline loses the change for good                                                                                                                                               | teamchat `link`: SessionStart told the engine the session's facts once under the hook's 300 ms and logged "context canceled"; delivery stayed dead while status showed the seat healthy (lts-agentic-teamchat issue 73)                                                      |
 | `project_writer_seam_in_place`     | a function handed on as a value (a seam) that writes the file it is given in place (truncate, then write), so a concurrent reader or second writer of that file meets a part of it                                                                                                                                        | `qa-private-names`: its `Env.WriteFile` was `os.WriteFile`, and the term list in the shared git directory, rewritten by every work tree's pre-commit, was torn and refused every commit (fedora-desktop#554)                                                                 |
 | `project_interrupted_wait`         | a kernel wait (`poll`, `ppoll`, `select`, `pselect`, `epoll_wait`) whose function never tests `EINTR`, so a signal (the runtime's preemption among them) is read as the wait's answer                                                                                                                                     | `link`: an interrupted poll of a live keeper's pidfd read as its end, the link gone before the launch (lts-agentic-teamchat#55)                                                                                                                                              |
 
@@ -5185,6 +5186,51 @@ comment why its cap is not a loss.
   send was put again), `TestLatestOwnFindsTheNoticePastAThousandEvents` (`ErrPageCap`),
   `TestReadReceiptsReadsOnPastOneTicksPages` (refused past 1,000 events), and
   `TestRecoveryRefusesAtItsPageCap` for the loud cap; `matrix`'s `TestReadPages*` hold the loop.
+
+### project_request_setter_logged
+
+**What it is about.** The class is a state change the engine needs, handed over once through a
+call bounded by a short request deadline, whose failure is only logged. Nothing owes it and
+nothing retries it, so the change is lost whenever the engine's state goroutine is busy past the
+deadline. That is skip-and-continue, which breaks Fail Fast.
+
+**Why it exists.** lts-agentic-teamchat issue 73. The link's `answerHook` called
+`eng.SetSession(ctx, …)` with the hook request's context (300 ms). On a seat whose state
+goroutine was slow (store clones and fsync'd writes), the call missed the deadline and logged
+`context canceled`. Delivery is live only once the socket, token and transcript are told, and
+only a later hook would tell them again; an idle seat that got no SessionStart frame never makes
+one. Delivery stayed dead for good while status showed the seat healthy.
+
+**What it flags**, in non-test files outside teamchat's `engine` package: a call of an
+`engine.Engine` method named `Set...` that takes a `context.Context` first and returns an error,
+given a request's context, whose error reaches no return of the function (or function literal)
+it is in: discarded, passed to a log line, or held in a variable no return names. A request's
+context is followed within the package to a fixed point: the context parameters of a function
+that takes a `wire.Request`, the context parameters of a package function handed one, and a
+context variable assigned from a call given one (`context.WithTimeout(ctx, …)`).
+
+**Not flagged**: a setter on the link's run context (it ends only with the link); a setter whose
+failure is returned, so the request fails and its client sees it; a read (`HookView`); the engine
+itself; a test file. **Known limits**: a request's context handed to another package's function
+that calls a setter is not followed (the rule is per package); a context stored in a struct field
+and read back is not followed. Review holds them.
+
+**How to fix a violation.** Owe the change to a goroutine on the run context that applies it
+until the engine takes it (the link's `owed` slot: latest wins, numbered so a late retry never
+undoes newer facts), and let the request answer without waiting for it. A hook that wants its
+answer to reflect the facts takes them in the same turn as its view (`HookViewWith`), after
+owing them, so a view that misses the deadline loses nothing.
+
+- Red, fixture: `testdata/src/requestsetter` (issue 73's `tellSession` one call below the hook
+  handler, a discarded result, the error held first, a loss inside a function literal, a
+  context derived from the request's: 6 findings; the run context, a returned failure, a read,
+  `context.Background()`, the engine itself, a test file: clean).
+- Red, real tree (the driver as `go vet -vettool` over `src-go`, on the tree before the fix):
+  2 findings, `member/link/hooks.go:148` (`SetSession`, the defect) and `member/link/hooks.go:79`
+  (`SetUnusable`, the unusable counts told under the same deadline). None elsewhere.
+- Green: both owed to the run context: 0 findings. The tests that were red first:
+  `TestBusyStartEndsLive` (the state goroutine held past 300 ms at SessionStart: no frame, the
+  log said `context canceled`, never live) and the engine's `TestStatusShowsLive`.
 
 ### project_stat_error_dropped
 

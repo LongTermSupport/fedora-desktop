@@ -17,6 +17,11 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.701 — container 2.84.701
+
+- One image carries 3.124.700 (teamchat's keeper EINTR fix and work ledger, with F44 3.124.699)
+  and 3.124.695 (teamchat's hook session facts on the link's run context), both below.
+
 ## 3.124.700 — container 2.84.700
 
 - One image carries 3.124.694 (teamchat's keeper EINTR fix) and 3.124.698 (teamchat's work
@@ -46,6 +51,21 @@ Two version numbers move independently — see
   conversation (lts-agentic-teamchat issue 74, slice 1). The link puts the open rows into the
   session's context at every SessionStart, the one after a compaction included, so the summary is
   never the only memory of what is open. The coordinator skill keeps every open item there.
+- Merged with F44 3.124.693 (container 2.84.680, below), so one image carries both.
+
+## 3.124.695 — container 2.84.695
+
+- teamchat (lts-agentic-teamchat issue 73): a seat whose engine was busy past SessionStart's
+  300 ms no longer stays undelivered for good. The link owes the session's facts (socket, token,
+  transcript) to a retry on its own run context, which gives them to the engine as soon as it is
+  free; the hook's answer never waits for it.
+- SessionStart still gives the teamchat frame when the engine's view misses the deadline, without
+  the pending counts, which the next prompt gives.
+- A request's deadline ends its context with a cause that names it (`the hook.session-start request's deadline of 300ms passed`), not a bare `context canceled`.
+- `status.json` and the `teamchat status` team record carry `live`: whether the socket delivers
+  now, so a seat online with pending items but no session facts no longer shows healthy.
+- The Go QA rule `project_request_setter_logged` holds the class: an engine setter given a
+  request's context whose failure is only logged.
 - Merged with F44 3.124.693 (container 2.84.680, below), so one image carries both.
 
 ## 3.124.693 — container 2.84.680
