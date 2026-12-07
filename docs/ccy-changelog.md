@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.675 — container 2.84.675
+## 3.124.686 — container 2.84.686
 
 - teamchat's link no longer takes an interrupted poll of its keeper's pidfd for the keeper's
   end. Under load the runtime's preemption signal ended the poll with `EINTR`. The link then
@@ -26,6 +26,10 @@ Two version numbers move independently — see
   now poll again on `EINTR`.
 - New Go QA rule `project_interrupted_wait`: a call of `poll`, `ppoll`, `select`, `pselect` or
   `epoll_wait` whose function never tests `EINTR`.
+
+## 3.124.679 — container 2.84.674
+
+- `ccy-sessions restore` run by hand takes the SSH key passphrase file the restore unit's `ssh-unlock.conf` drop-in names when `CCY_RESTORE_SSH_PASSPHRASE_FILE` is not in its environment, as `restore --check` already did, so a restored ccy session on a server no longer stops at ssh-add's prompt. The check and the restore read the file through one function; a named file that cannot be used, or a drop-in that cannot be read, starts nothing (lts-agentic-ccy#116). The image is unchanged.
 
 ## 3.124.674 — container 2.84.674
 
