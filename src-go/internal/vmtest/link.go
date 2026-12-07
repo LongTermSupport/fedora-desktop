@@ -78,7 +78,11 @@ func (c *cli) cmdLinkUp(_ context.Context, args []string) error {
 		return err
 	}
 	dir := c.paths.at(linksDir, name)
-	if _, err := os.Lstat(dir); err == nil {
+	exists, err := present(dir)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if exists {
 		return failf("link %s exists; remove it with: vmtest link-down %s", name, name)
 	}
 	ports, err := c.drawLinkPorts()
@@ -390,7 +394,11 @@ func (c *cli) cmdLinkDown(_ context.Context, args []string) error {
 		return failf("link %s is held by %s; remove them with: vmtest member-down <name>", name, strings.Join(holders, ", "))
 	}
 	dir := c.paths.at(linksDir, name)
-	if _, err := os.Lstat(dir); err == nil {
+	exists, err := present(dir)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if exists {
 		if err := os.RemoveAll(dir); err != nil {
 			return failf("cannot remove %s: %v", dir, err)
 		}

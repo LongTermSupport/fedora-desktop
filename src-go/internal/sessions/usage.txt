@@ -177,13 +177,18 @@ Usage:
                                                   read without sudo); "lxc NO-STATUS" or
                                                   "lxc STALE" (another boot's) fails, and
                                                   --wait looks again while it is either
-  ccy-sessions declare [--name ccy-NAME] [--fresh-if-no-conversation] [--replace] DIR
+  ccy-sessions declare [--name ccy-NAME|cc-NAME] [--fresh-if-no-conversation] [--replace] DIR
                [-- CCY-ARGS...]                   for provisioning: write the record a ccy
                                                   launch of CCY-ARGS in DIR would write, for
                                                   a session that is not running, so the next
                                                   boot's restore starts it (fresh, with the
                                                   mark, while it has no conversation to
-                                                  resume). --compose start|skip among
+                                                  resume). A cc-NAME declares a host cc
+                                                  session instead, whose words cc records:
+                                                  its --bus, --teams and --token NAME (that
+                                                  pool token, no chooser), and claude's
+                                                  --model and --verbose.
+                                                  --compose start|skip among
                                                   CCY-ARGS becomes the record's compose=
                                                   answer; in a project with compose files a
                                                   record needs one, or its first restore

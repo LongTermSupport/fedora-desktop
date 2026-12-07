@@ -10,7 +10,8 @@ import (
 	"sync"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatways"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
@@ -32,9 +33,13 @@ type Teamchat struct {
 	// Handles are the member handles of this checkout's pool seats of team of kind, in pool
 	// order: what a host seat's Matrix consent names.
 	Handles func(team, kind string) ([]string, error)
-	// Teams are the teams with a pool seat of any kind in this checkout, sorted: each is a
-	// teamchat team here, whether or not it has a seat of the launch's kind yet.
+	// Teams are the teams with a pool seat of any kind in the owner's seat store, in any checkout
+	// of this machine, sorted: each is a teamchat team here, whether or not this checkout has a
+	// seat of the launch's kind yet (lts-agentic-ccy#114).
 	Teams func() ([]string, error)
+	// Remote is "" for a team whose homeserver runs on this machine, else the words its row is
+	// marked with, naming where it runs (system.Cmd.Remote, lts-agentic-ccy#114).
+	Remote func(team string) (string, error)
 	// Answers is "" when team's bus answers this checkout's pool seats, else the words of why it
 	// does not (system.Cmd.Answers, bounded); an error is a bus that cannot be judged. The list
 	// offers a team only when it answers (issue 430).
@@ -238,7 +243,7 @@ func (c *Chooser) waysOn(ctx context.Context, team, memberType string, seats []s
 	if err != nil {
 		return c.failed(err)
 	}
-	for _, line := range seatchoice.WaysOn(memberType, team, term.AbbrevHome(here.Top, c.Host.Home), seats, c.nowMS(), bootMS) {
+	for _, line := range seatways.WaysOn(memberType, team, term.AbbrevHome(here.Top, c.Host.Home), seats, c.nowMS(), bootMS) {
 		c.say(line)
 	}
 	return term.ExitOK
@@ -310,6 +315,9 @@ func (c *Chooser) withTeamchat(ctx context.Context, memberType string, entries [
 	if tc.Answers == nil {
 		return nil, errors.New("ccy-teams: the teamchat teams cannot be listed: no probe of a team's bus is wired, and a team is never offered unjudged")
 	}
+	if tc.Remote == nil {
+		return nil, errors.New("ccy-teams: the teamchat teams cannot be listed: whether a team's homeserver runs here cannot be read, as no reader is wired")
+	}
 	teams, err := tc.Teams()
 	if err != nil {
 		return nil, err
@@ -329,9 +337,13 @@ func (c *Chooser) withTeamchat(ctx context.Context, memberType string, entries [
 		if seatsErr != nil {
 			return nil, seatsErr
 		}
+		remote, remoteErr := tc.Remote(team)
+		if remoteErr != nil {
+			return nil, remoteErr
+		}
 		v2 = append(v2, entry{
 			Choice:   declare.Choice{Team: team, Description: teamchatAbout, Standing: declare.StandingCovers},
-			teamchat: memberType, teamchatSeats: seats,
+			teamchat: memberType, teamchatSeats: seats, remote: remote,
 		})
 	}
 	return append(v2, entries...), nil
@@ -356,15 +368,22 @@ func deadTeams(ctx context.Context, tc *Teamchat, teams []string) ([]string, err
 	return why, nil
 }
 
-// teamchatStanding is a teamchat team's standing column: its seats of the launch's kind.
+// teamchatStanding is a teamchat team's standing column: its seats of the launch's kind, and
+// where its homeserver runs when that is another machine.
 func teamchatStanding(e entry) string {
+	var text string
 	switch e.teamchatSeats {
 	case 0:
-		return "on teamchat, no " + e.teamchat + " seat here"
+		text = "on teamchat, no " + e.teamchat + " seat here"
 	case 1:
-		return "on teamchat, 1 " + e.teamchat + " seat here"
+		text = "on teamchat, 1 " + e.teamchat + " seat here"
+	default:
+		text = "on teamchat, " + strconv.Itoa(e.teamchatSeats) + " " + e.teamchat + " seats here"
 	}
-	return "on teamchat, " + strconv.Itoa(e.teamchatSeats) + " " + e.teamchat + " seats here"
+	if e.remote != "" {
+		text += " (" + e.remote + ")"
+	}
+	return text
 }
 
 // bothSystems is the refusal of teams taken on both systems (Plan 00209 OD-D2 (a)), or "".

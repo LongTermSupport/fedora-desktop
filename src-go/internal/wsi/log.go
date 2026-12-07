@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 )
 
 // maxLogSize is the debug log size beyond which it is renamed to debug.log.old (W7).
@@ -85,7 +87,11 @@ func (l *logger) append(lines []string) error {
 	if err := os.MkdirAll(filepath.Dir(l.file), 0o750); err != nil {
 		return fmt.Errorf("create its directory: %w", err)
 	}
-	if info, err := os.Stat(l.file); err == nil && info.Size() > maxLogSize {
+	info, err := os.Stat(l.file)
+	if err != nil && !fsx.Absent(err) {
+		return fmt.Errorf("look at the log: %w", err)
+	}
+	if err == nil && info.Size() > maxLogSize {
 		if err := os.Rename(l.file, l.file+".old"); err != nil {
 			return fmt.Errorf("rotate: %w", err)
 		}

@@ -79,6 +79,7 @@ type facts struct {
 	written  map[string]string
 	limit    int
 	log      []string
+	notices  []string
 	f        RunFacts
 }
 
@@ -120,6 +121,7 @@ func newFacts(t *testing.T) *facts {
 		},
 		Conversation: func() (state.Conversation, error) { return x.conv, x.convErr },
 		Logf:         func(format string, args ...any) { x.log = append(x.log, fmt.Sprintf(format, args...)) },
+		Notef:        func(format string, args ...any) { x.notices = append(x.notices, fmt.Sprintf(format, args...)) },
 	}
 	return x
 }
@@ -226,8 +228,8 @@ func TestARecordedSessionWhoseTranscriptIsThereIsResumed(t *testing.T) {
 	if want := append([]string{"--resume", sid}, x.tail()...); !slices.Equal(l.Args, want) {
 		t.Errorf("args %q", l.Args)
 	}
-	if len(x.log) != 0 {
-		t.Errorf("log %q", x.log)
+	if len(x.log) != 0 || len(x.notices) != 0 {
+		t.Errorf("log %q, notices %q", x.log, x.notices)
 	}
 }
 
@@ -240,6 +242,9 @@ func TestNoResumeWithoutResumeRecorded(t *testing.T) {
 	l, err := x.prepare()
 	if err != nil || !slices.Equal(l.Args, x.tail()) {
 		t.Fatalf("Prepare = %+v, %v", l, err)
+	}
+	if len(x.notices) != 0 {
+		t.Errorf("notices %q", x.notices)
 	}
 }
 
@@ -281,6 +286,11 @@ func TestAResumeRefusedSaysWhyAndAppendsTheRest(t *testing.T) {
 			}
 			if len(x.log) != 1 || x.log[0] != tc.log {
 				t.Errorf("log %q, want %q", x.log, tc.log)
+			}
+			why := strings.TrimPrefix(tc.log, "no resume: ")
+			want := "teamchat run: --resume-recorded found no conversation to resume, so this session starts fresh: " + why
+			if len(x.notices) != 1 || x.notices[0] != want {
+				t.Errorf("notices %q, want %q", x.notices, want)
 			}
 			if len(x.written) != 1 {
 				t.Errorf("the settings were not written before the resume rule: %q", x.written)

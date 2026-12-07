@@ -25,6 +25,7 @@ const (
 	flagOpencode      = "--opencode"
 	flagOpencodeShort = "-oc"
 	flagTeams         = "--teams"
+	flagToken         = "--token"
 )
 
 // SupervisorPath is where a checkout ships the ccy supervisor, from its root.
@@ -58,7 +59,7 @@ const (
 // The four flag groups are one list with the launcher's parser: a value-taking flag consumes the
 // NEXT word whatever it is.
 var (
-	dropFlags      = []string{"--rebuild", "--create-token", "--list-tokens", "--token-usage", "--custom", "--custom-docker", "--top", "--prevent", "--debug", "--headless", "--disable-custom-docker", "--ssh-agent", flagNoRestore, "--list-containers", "--stop-containers", "--help", "--version", "-h", "-v", "--build-lock", "--read-launch-config", "--write-launch-config", "--launch-network", "--check-token", "--check-network", "--claude-versions", "--remove-network", "--stop", "--secret-screen", "--checkout-file", "--checkout-files", "--env-local-copy", FlagFresh, FlagRebind}
+	dropFlags      = []string{"--rebuild", "--create-token", "--list-tokens", "--token-usage", "--custom", "--custom-docker", "--top", "--prevent", "--debug", "--headless", "--disable-custom-docker", "--ssh-agent", flagNoRestore, "--list-containers", "--stop-containers", "--help", "--version", "-h", "-v", "--build-lock", "--read-launch-config", "--write-launch-config", "--launch-network", "--check-token", "--check-network", "--claude-versions", "--remove-network", "--stop", "--secret-screen", "--checkout-file", "--checkout-files", "--env-local-copy", "--compact-window", FlagFresh, FlagRebind}
 	dropValueFlags = []string{"--update-token", "--export-token", "--connect", "--disconnect", "--prompt", "--run-for", "--until", flagCompose}
 	keepValueFlags = []string{"--token", "--ssh-key", "--network", "--engine", "--max-age", "--teams"}
 	keepFlags      = []string{"--no-ssh", "--github-443", "--no-network", flagSupervise, flagNoSupervise, "--no-bus", flagOpencode, flagOpencodeShort}
@@ -356,8 +357,12 @@ func supervisorShipped(dir string) (bool, error) {
 	if dir == "" {
 		return false, errors.New("a ccy record with no checkout cannot be told whether it ships the supervisor")
 	}
-	if top, err := os.Stat(dir); err == nil && !top.IsDir() {
+	top, err := os.Stat(dir)
+	switch {
+	case err == nil && !top.IsDir():
 		return false, fmt.Errorf("could not look for the supervisor in the checkout %s: it is not a directory", dir)
+	case err != nil && !fsx.Absent(err):
+		return false, fmt.Errorf("could not look for the supervisor in the checkout %s: %w", dir, err)
 	}
 	path := filepath.Join(dir, SupervisorPath)
 	info, err := os.Stat(path)

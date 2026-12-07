@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -43,8 +44,15 @@ func ReadPool(dir string) (Pool, error) {
 		if _, ok := ParseFileName(e.Name()); !ok {
 			continue
 		}
-		info, err := os.Stat(filepath.Join(dir, e.Name()))
-		if err == nil && info.Mode().IsRegular() {
+		path := filepath.Join(dir, e.Name())
+		info, err := os.Stat(path)
+		if fsx.Absent(err) {
+			continue
+		}
+		if err != nil {
+			return Pool{}, fmt.Errorf("read the token directory: %s cannot be looked at: %w", path, err)
+		}
+		if info.Mode().IsRegular() {
 			p.Files = append(p.Files, e.Name())
 		}
 	}

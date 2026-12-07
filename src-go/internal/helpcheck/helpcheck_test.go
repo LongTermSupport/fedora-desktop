@@ -43,6 +43,7 @@ var commands = map[string]command{
 	"agent-bus-lightning":    {verbs: lightning.HelpVerbs()},
 	"cc-claude":              {notOurs: "its arguments are claude's own: cc-claude --help is claude's help"},
 	"cc-project-dir":         {},
+	"cc-token":               {},
 	"ccc":                    {notOurs: "turned off (issue #452): every run refuses until it comes back"},
 	"ccy-network-policy":     {verbs: netpolicy.HelpVerbs()},
 	"ccy-sessions":           {verbs: sessions.HelpVerbs()},
@@ -124,7 +125,7 @@ func TestEveryCommandAnswersHelp(t *testing.T) {
 	readSources(t, root)
 	sandbox := t.TempDir()
 	bin := filepath.Join(sandbox, "bin")
-	build(t, root, bin, filepath.Join(sandbox, "checkout"))
+	build(t, root, bin)
 	for _, n := range names {
 		c := commands[n]
 		if c.notOurs != "" {
@@ -177,13 +178,15 @@ func readSources(t *testing.T, root string) {
 	}
 }
 
-func build(t *testing.T, root, bin, checkout string) {
+// build builds every command with the ccyteamstest tag, so the commands that read the checkout
+// the play records read the stand-in askHelp writes.
+func build(t *testing.T, root, bin string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Minute)
 	defer cancel()
 	out, err := execx.Combined(ctx, execx.OS{}, execx.Cmd{
 		Name: "go", Dir: root,
-		Args: []string{"build", "-o", bin + "/", "-ldflags", "-X main.RootDir=" + checkout, "./cmd/..."},
+		Args: []string{"build", "-tags", "ccyteamstest", "-o", bin + "/", "./cmd/..."},
 	})
 	if err != nil {
 		t.Fatalf("go build ./cmd/...: %v\n%s", err, out)
@@ -198,12 +201,19 @@ func askHelp(t *testing.T, bin string, verb []string) {
 			t.Fatal(err)
 		}
 	}
+	record := filepath.Join(box, "checkout-record")
+	if err := os.WriteFile(record, []byte(filepath.Join(box, "checkout")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	before := tree(t, box)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	res, err := execx.OS{}.Run(ctx, execx.Cmd{
 		Name: bin, Args: append(slices.Clone(verb), "--help"), Dir: filepath.Join(box, "work"), CleanEnv: true,
-		Env:   []string{"HOME=" + filepath.Join(box, "home"), "PATH=" + filepath.Join(box, "empty-path"), "TERM=dumb", "LANG=C"},
+		Env: []string{
+			"HOME=" + filepath.Join(box, "home"), "PATH=" + filepath.Join(box, "empty-path"), "TERM=dumb", "LANG=C",
+			"CCY_TEST_CHECKOUT_FILE=" + record,
+		},
 		Stdin: bytes.NewReader(nil),
 	})
 	if err != nil && !execx.ExitedNonZero(err) {

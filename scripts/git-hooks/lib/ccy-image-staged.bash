@@ -6,15 +6,14 @@
 # Read from the staged tree, so a file the image starts using is guarded without anyone listing it
 # here: every repo file the Dockerfile's COPY lines take from either build-context root (a --from
 # copy takes from a build stage, not the repo), and every file the git pathspecs of the staged
-# image-source-paths match: the source the builder stage builds from, its Go and the pingbus
-# zipapp's packages. The play keys the builder stage on that same list and the stage takes its
+# image-source-paths match: the source the builder stage builds from, its Go. The play keys the builder stage on that same list and the stage takes its
 # source by it, so the change that rebuilds the image is the change that needs the bump (issue
 # 285): any change to such a file counts, a comment or a blank line included, while a copied file
 # counts for a changed line that is not blank or a code comment. A commit that could change what the stage builds from (a src-go file, the Dockerfile,
-# bundle.py, the list) is first held to lib/ccy-image-source-paths.bash: a list that is not its
+# the list) is first held to lib/ccy-image-source-paths.bash: a list that is not its
 # output stops the commit ([CCY-IMAGE-SOURCES]). Listed by hand: the Dockerfile and the fzf pin the
-# play copies into the context. The host-kit files under the copied optional/ never reach the
-# context. scripts/test-ccy-container-version-hook.bash checks all of this against the real play
+# play copies into the context. The host-kit files under the copied optional/ (the v1 kit,
+# optional/agent-bus/, Plan 00282) never reach the context. scripts/test-ccy-container-version-hook.bash checks all of this against the real play
 # and the real Dockerfile.
 set -euo pipefail
 
@@ -43,12 +42,12 @@ if git cat-file -e ":$dockerfile" 2>/dev/null; then
     if git cat-file -e ":$list" 2>/dev/null; then listed=$(git show ":$list"); fi
     for file in "$@"; do
         case "$file" in
-        src-go/* | "$dockerfile" | "$list" | helpers/pingbus/bundle.py)
+        src-go/* | "$dockerfile" | "$list")
             # Judged on the staged tree, as the commit will hold it: a partly staged change or an
             # untracked file in the working tree must not decide what the list should be.
             index=$(mktemp -d)
             trap 'rm -rf "$index"' EXIT
-            git ls-files -z -- src-go "$dockerfile" helpers/pingbus/bundle.py | git checkout-index -z --stdin --prefix="$index/"
+            git ls-files -z -- src-go "$dockerfile" | git checkout-index -z --stdin --prefix="$index/"
             wanted=$(cd "$index" && "$lib/ccy-image-source-paths.bash" "$context")
             if [ "$wanted" != "$listed" ]; then
                 echo "COMMIT REJECTED [CCY-IMAGE-SOURCES]: $list is not the source the ccy-builder stage builds from; regenerate it with scripts/git-hooks/lib/ccy-image-source-paths.bash $context >$list and stage it (CLAUDE/QA.md#ccy-image-sources)." >&2
@@ -60,7 +59,8 @@ if git cat-file -e ":$dockerfile" 2>/dev/null; then
     done
     if [ -n "$listed" ]; then
         mapfile -t specs <<<"$listed"
-        # Against the pre-commit hook's merge base (issue #298) when it set one, else HEAD.
+        # Against the base the pre-commit hook named (issues #298, #570): the protected line's tip
+        # the commit contains, so the whole branch's image changes are judged, not this commit's alone.
         built+=$(git diff --cached --name-only --diff-filter=ACDMRT ${CCY_BASE:+"$CCY_BASE"} -- "${specs[@]}")$'\n'
     fi
 fi
@@ -68,7 +68,7 @@ fi
 copied=()
 for file in "$@"; do
     case "$file" in
-    files/opt/claude-yolo/optional/agent-bus/README.* | files/opt/claude-yolo/optional/agent-bus/agent-bus-claude) continue ;;
+    files/opt/claude-yolo/optional/agent-bus/*) continue ;;
     esac
     # The build key moves on any change to the source, so any change to it needs the bump.
     if [[ "$built" == *$'\n'"$file"$'\n'* ]]; then

@@ -40,29 +40,31 @@ ccy_container_limits() {
 }
 
 # ccy_memory_limit <meminfo> <slice unit> — a container's memory cap in MiB, printed:
-# CCY_MEMORY_MAX (bytes, or a number with k, m or g) from the floor to the machine's RAM, else
-# the slice unit's last MemoryMax=<n>M, held to the same bounds. 1 for an override refused, or a
-# slice with no MemoryMax or one out of bounds: no value is picked for it. The cap cannot be
-# turned off (0, -1 and "max" are refused).
+# CCY_MEMORY_MAX (bytes, or a number with k, m or g), else the slice unit's last MemoryMax=<n>M.
+# 1 for an override not in that form or a slice with no MemoryMax: the cap cannot be turned off
+# (0, -1 and "max" are refused). One under the floor is raised to it and one over the RAM used as
+# it is, each with a warning on stderr: the slice still caps every container together, and a
+# ballooning VM's RAM moves under a fixed cap (issue #524).
 ccy_memory_limit() {
-    local total kib="" number line fd
-    if ! total=$(awk '$1 == "MemTotal:" { print $2; exit }' "$1") || ! [[ "$total" =~ ^[1-9][0-9]*$ ]]; then
-        print_error "could not read MemTotal from $1, so no memory cap can be set for a ccy container."
-        return 1
-    fi
+    local total kib="" number line fd what fix ram
+    # An unreadable MemTotal is warned of, never refused (issue #524): only the RAM check is skipped.
+    # total is MemTotal in KiB (0 for not known) and ram the words for it; awk reads the file in
+    # BEGIN, so a file that cannot be opened is no MemTotal rather than a fatal error.
+    line="$(awk -v f="$1" 'BEGIN {
+        while ((getline l < f) > 0) { split(l, a); if (a[1] == "MemTotal:" && a[2] ~ /^[1-9][0-9]*$/) t = a[2] }
+        if (!t) { print "WARNING: could not read MemTotal from " f ", so a container\047s memory cap is not checked against this machine\047s RAM; the agents slice still caps every container together." > "/dev/stderr" }
+        print t + 0 "\t" (t ? "this machine\047s " int(t / 1024) " MiB of RAM" : "this machine\047s RAM (not known)") }')" || { print_error "could not run awk on $1, so no memory cap can be set for a ccy container."; return 1; }
+    IFS=$'\t' read -r total ram <<<"$line"
     if [ -z "${CCY_MEMORY_MAX:-}" ]; then
         exec {fd}<"$2" || { print_error "could not read $2, so no memory cap can be set for a ccy container."; return 1; }
         while IFS= read -r -u "$fd" line || [ -n "$line" ]; do
             if [[ "$line" =~ ^MemoryMax=([1-9][0-9]{0,8})M$ ]]; then kib=$((BASH_REMATCH[1] * 1024)); fi
         done
         exec {fd}<&-
-        [ -n "$kib" ] || { print_error "$CCY_AGENTS_SLICE has no MemoryMax=<MiB>M line, which a container's default memory cap is read from. Deploy it with playbooks/imports/play-claude-yolo.yml, then launch again (or set CCY_MEMORY_MAX on this host)."; return 1; }
-        if [ "$kib" -lt $((CCY_MEMORY_FLOOR_MIB * 1024)) ] || [ "$kib" -gt "$total" ]; then
-            print_error "$CCY_AGENTS_SLICE's MemoryMax is $((kib / 1024)) MiB, a container's default memory cap, which must be from the $CCY_MEMORY_FLOOR_MIB MiB floor to this machine's $((total / 1024)) MiB of RAM. Set $CCY_AGENTS_SLICE_SETTING in this host's host_vars to the MiB all ccy containers together may use and run playbooks/imports/play-claude-yolo.yml (docs/ccy.md, \"Container limits\")."
-            return 1
-        fi
+        [ -n "$kib" ] || { print_error "$CCY_AGENTS_SLICE has no MemoryMax=<MiB>M line, so it caps nothing and a container's default memory cap has no value. Deploy it with playbooks/imports/play-claude-yolo.yml, then launch again (or set CCY_MEMORY_MAX on this host)."; return 1; }
+        what="$CCY_AGENTS_SLICE's MemoryMax" fix="Set $CCY_AGENTS_SLICE_SETTING in this host's host_vars to the MiB all ccy containers together may use and run playbooks/imports/play-claude-yolo.yml"
     elif [[ "$CCY_MEMORY_MAX" =~ ^([1-9][0-9]{0,11})([bkmgBKMG]?)$ ]]; then
-        number="${BASH_REMATCH[1]}"
+        what="CCY_MEMORY_MAX=$CCY_MEMORY_MAX" fix="Set CCY_MEMORY_MAX within them, or unset it" number="${BASH_REMATCH[1]}"
         case "${BASH_REMATCH[2]}" in
         '' | b | B) kib=$((number / 1024)) ;;
         k | K) kib=$number ;;
@@ -70,11 +72,13 @@ ccy_memory_limit() {
         *) kib=$((number * 1048576)) ;;
         esac
     fi
-    if [ -z "$kib" ] || [ "$kib" -lt $((CCY_MEMORY_FLOOR_MIB * 1024)) ] || [ "$kib" -gt "$total" ]; then
-        print_error "CCY_MEMORY_MAX=$CCY_MEMORY_MAX is not a memory cap: bytes, or a number with k, m or g, from ${CCY_MEMORY_FLOOR_MIB}m to this machine's $((total / 1024)) MiB of RAM; it cannot be turned off (docs/ccy.md, \"Container limits\")."
-        return 1
+    [ -n "$kib" ] || { print_error "CCY_MEMORY_MAX=$CCY_MEMORY_MAX is not a memory cap: bytes, or a number with k, m or g, from ${CCY_MEMORY_FLOOR_MIB}m to $ram; it cannot be turned off (docs/ccy.md, \"Container limits\")."; return 1; }
+    kib=$((kib / 1024))
+    if ((kib < CCY_MEMORY_FLOOR_MIB || (total > 0 && kib * 1024 > total))); then
+        echo "WARNING: $what is $kib MiB, outside a container's memory cap's bounds: from the $CCY_MEMORY_FLOOR_MIB MiB floor to $ram. One under the floor is raised to it; one over the RAM is used as it is, and caps nothing until the RAM grows (a VM's RAM can move). $fix (docs/ccy.md, \"Container limits\")." >&2
+        kib=$((kib < CCY_MEMORY_FLOOR_MIB ? CCY_MEMORY_FLOOR_MIB : kib))
     fi
-    printf '%s\n' "$((kib / 1024))"
+    printf '%s\n' "$kib"
 }
 
 # ccy_agents_slice_check — 0 when the slice's user unit is installed where the play puts it,

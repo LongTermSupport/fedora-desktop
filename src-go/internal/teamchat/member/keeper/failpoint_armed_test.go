@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reexec"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/failpoint"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reexec"
 )
 
 // An armed point kills the keeper where a crash would: before the end, or while the link

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/discovery"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
 )
 
 // extensionsDir is the project that owns the ESLint config and the node_modules holding ESLint.
@@ -17,8 +18,11 @@ const extensionsDir = "extensions"
 // is installed. A missing tool is never a skip: the run could not complete.
 func (g *gate) requireTools(ctx context.Context) error {
 	res, err := g.runTool(ctx, probeTimeout, "node", "--version")
-	if err != nil {
+	if proc.IsNotInstalled(err) {
 		return fmt.Errorf("node not installed (install via play-nvm-install.yml): %w", err)
+	}
+	if err != nil {
+		return fmt.Errorf("could not run node: %w", err)
 	}
 	if res.Code != 0 {
 		return fmt.Errorf("node --version exited %d: %s", res.Code, strings.TrimSpace(res.Stderr))

@@ -258,11 +258,11 @@ func TestADownTeamsHealthCarriesTheCauseTheLogNames(t *testing.T) {
 func TestABackTeamIsShownUpAtItsFirstLongPoll(t *testing.T) {
 	w := newWorld(t)
 	tm := w.newTeam()
-	rooms := watchReports(tm)
+	reports, meta := watchSideRooms(tm)
 	r := w.startTeam(tm)
 	w.batch()
 	r.poll(t)
-	reportsSettled(t, tm, rooms)
+	sideRoomsSettled(t, tm, reports, meta)
 	check(t, w.clk.AwaitDue(t.Context(), longPoll))
 	w.srv.Inject(fakehs.Fault{Method: http.MethodGet, Path: "/sync", Status: http.StatusBadGateway, Body: []byte(`{}`), Times: 6})
 	w.clk.Advance(longPoll)

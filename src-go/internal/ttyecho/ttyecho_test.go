@@ -535,10 +535,7 @@ func TestOnARealTerminalAKeyArrivingAsTheNextScreenStartsIsDiscarded(t *testing.
 	}
 	h.Settle = func() {
 		press("\x1b[B\n")
-		fd := int(terminal.Fd())
-		var readable unix.FdSet
-		readable.Set(fd)
-		if _, err := unix.Select(fd+1, &readable, nil, nil, nil); err != nil {
+		if err := awaitReadable(int(terminal.Fd())); err != nil {
 			t.Error(err)
 		}
 	}
@@ -588,10 +585,7 @@ func TestOnARealTerminalADrainingScreenStartsOnNoKeyTypedBeforeIt(t *testing.T) 
 		}
 		press("\x1b[B\n")
 		// A whole line in the terminal's input: select blocks until the line discipline has it.
-		fd := int(terminal.Fd())
-		var readable unix.FdSet
-		readable.Set(fd)
-		if _, err := unix.Select(fd+1, &readable, nil, nil, nil); err != nil {
+		if err := awaitReadable(int(terminal.Fd())); err != nil {
 			t.Error(err)
 			return
 		}
@@ -617,6 +611,19 @@ func TestNoTerminalNothingToDiscard(t *testing.T) {
 	}
 	if w.modes.Flushes != 0 {
 		t.Fatalf("flushed %d times with no terminal", w.modes.Flushes)
+	}
+}
+
+// awaitReadable blocks until fd has input, asking again when a signal (the runtime's preemption
+// among them) interrupts the select.
+func awaitReadable(fd int) error {
+	for {
+		var readable unix.FdSet
+		readable.Set(fd)
+		_, err := unix.Select(fd+1, &readable, nil, nil, nil)
+		if !errors.Is(err, unix.EINTR) {
+			return err
+		}
 	}
 }
 

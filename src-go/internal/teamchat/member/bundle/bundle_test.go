@@ -295,6 +295,9 @@ func TestReadPairAtReadsADirectoryNamedForNoTeam(t *testing.T) {
 	}
 	if _, err := ReadPairAt(w.root, "relative/dir", &ops); configCode(t, err) != exits.CodeBundle {
 		t.Errorf("a relative directory: %v", err)
+	} else if strings.Contains(err.Error(), "missing") || !strings.Contains(err.Error(), "absolute, clean path") {
+		// a path off its grammar is not a directory that is missing
+		t.Errorf("a relative directory is not said as one: %v", err)
 	}
 	if _, err := ReadPairAt(w.root, w.layout.State()+"/none", &ops); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("no directory: %v", err)

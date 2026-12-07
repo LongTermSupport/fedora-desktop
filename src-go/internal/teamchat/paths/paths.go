@@ -17,6 +17,10 @@
 // keys), TEAMCHAT_ (environment) or teamchat. (Matrix), or is a file name inside a directory
 // that does (D 3.1). The package's tests hold every exported name to that, and to the v1 name
 // list of the static gate teamchat-keeps-off-v1 (D 4.1 part 3).
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package paths
 
 import (
@@ -632,6 +636,13 @@ func (s Seat) LastLog() string { return s.Dir() + "/last.log" }
 // RosterCache is the team's last verified roster, which composes sends before the first
 // verification of a link (n3d-D3).
 func (s Seat) RosterCache() string { return s.Dir() + "/roster.json" }
+
+// Work is the seat's work ledger, the open items `teamchat work` keeps (issue 74).
+func (s Seat) Work() string { return s.Dir() + "/work.json" }
+
+// WorkLock is held by `teamchat work` while it reads and replaces the ledger, so two runs of it
+// never lose each other's row; the seat lock is the link's for the session's life.
+func (s Seat) WorkLock() string { return s.Dir() + "/work.lock" }
 
 // Run is one session's runtime directory: the keeper (teamchat run) and the link
 // (teamchat link) and what each holds (B 2.4).

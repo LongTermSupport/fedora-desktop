@@ -96,6 +96,9 @@ func runSeatJob(ctx context.Context, d Deps, container paths.ContainerName, key 
 		return &host.Error{Verb: job.verb, Step: "unit", Drift: refused(err), Err: err}
 	}
 	if !job.noLookup {
+		if err := seatDaemonEnv(root, job.verb, seat, id.Checkout, key); err != nil {
+			return err
+		}
 		if err := sessionPath(ctx, d, root, job, container, key, user); err != nil {
 			return err
 		}

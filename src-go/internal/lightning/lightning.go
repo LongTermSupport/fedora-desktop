@@ -13,7 +13,8 @@
 // Expectations (each has a test whose name starts with its number):
 //
 //	L1 The arguments are exactly check, apply, watch, or copy-look with --from <team> and --to
-//	   <team> each once, in either order; anything else is a usage error (64).
+//	   <team> each once, in either order (and on the v2 path unit, close and reopen); anything
+//	   else is a usage error (64).
 //	L2 Run as root, it refuses (78) before reading anything.
 //	L3 Stdin is a JSON array of objects, a repeated key refused, each entry checked as
 //	   helpers/agent_bus/element.py checks it: the keys team, base_url, server_name, ca_file,
@@ -36,8 +37,9 @@
 //	   that is not a directory (a link included) is refused, never followed.
 //	L7 The settings file config/MatrixClient/matrix-client.conf, "[homeserver]" and
 //	   "url=<base_url>", "[composer]" and "enterInsertsNewline=true" (Enter inserts a newline),
-//	   then "[shell]" and "spacesRailVisible=false" (the spaces rail hidden, Plan 00265 R20); a
-//	   look source's own values win (L18). It is written only when absent, mode 0600: Lightning
+//	   then "[shell]", "spacesRailVisible=false" (the spaces rail hidden) and "closeToTray=true"
+//	   (closing the window keeps it running in the system tray), Plan 00265 R20; a look
+//	   source's own values win for its look keys (L18), and closeToTray is not one. It is written only when absent, mode 0600: Lightning
 //	   rewrites and owns it afterwards. Anything there that is not a regular file is refused.
 //	L8 The launcher ~/.local/share/applications/agent-bus-<team>-lightning.desktop is rewritten
 //	   when its content or mode (0644) differs; a non-regular file there is refused.
@@ -57,8 +59,9 @@
 //	L15 HoldsAccount says whether a team's instance holds a person's account: the folder
 //	   Lightning keeps it in, named from the user ID as Lightning names it, is a directory.
 //	   ccy-teams asks it for a team that opens in Lightning (Plan 00254 Task 7.1's gap).
-//	L16 A team with lightning_diagnostics true launches with LIGHTNING_SCROLL_MEMORY_TRACE=1 and
-//	   LIGHTNING_SYNC_TRACE=100, and lightning-matrix --log-file
+//	L16 A team with lightning_diagnostics true launches with LIGHTNING_SCROLL_MEMORY_TRACE=1,
+//	   LIGHTNING_SYNC_TRACE=100, LIGHTNING_GUI_STALL_TRACE=1000 and LIGHTNING_GUI_STALL_DUMP=6
+//	   (Task 2.6), and lightning-matrix --log-file
 //	   <team>/cache/lightning-diagnostic.log (Plan 00268 Task 1.4); turning it on or off rewrites
 //	   the launcher (L8), and either launcher is this command's (L9). Lightning writes the log;
 //	   this command never does.
@@ -68,7 +71,10 @@
 //	   and ends with 1 on a look that fails, for systemd to restart it. It watches only this
 //	   user's processes, and reads only /proc and the diagnostic logs' modification times, but
 //	   for a team with a tripwire (L20), whose instance's scope it limits, captures and stops
-//	   (watch W14-W21) through /sys/fs/cgroup, systemctl --user and a pidfd.
+//	   (watch W14-W21) through /sys/fs/cgroup, systemctl --user and a pidfd. It acts only on the
+//	   teams whose launcher of its own path's family is in place, a regular file (watch W22):
+//	   the v1 and v2 paths share the teams folder, and each instance has one watch. A team whose
+//	   v2 launcher is in place is the v2 path's alone: the v1 watch steps aside from it.
 //	L18 A team's look is the appearance keys of its settings file (lookKeys: theme, fonts, scale,
 //	   layout, pane widths, timeline style), never an account's, session's, homeserver's,
 //	   secret's, window place's, folder's or file path's. A team with lightning_look_from whose
@@ -88,9 +94,42 @@
 //	   is refused (78).
 //	L20 A team with lightning_tripwire {trip, max} (Plan 00268 Task 1.8) has its tripwire file,
 //	   watch.TripwireName in its instance's folder, mode 0600, written from the key in bytes
-//	   (watch.Tripwire.Text) and rewritten when it differs; every other team instance under the
-//	   teams folder, declared or not, has it removed. A link or anything else there is refused,
-//	   never followed or removed. The watch reads it (watch W14).
+//	   (tripwire.Tripwire.Text) and rewritten when it differs; every other team the path owns has it
+//	   removed: one whose launcher of this path is in place (a dropped team whose launcher prune
+//	   left), or one the list names whose other path's launcher is not. The v1 and v2 paths share
+//	   the teams folder, so neither disarms a team only the other has; a team whose v2 launcher is
+//	   in place is the v2 path's alone, and the v1 path neither writes nor removes its file. A
+//	   link or anything else there is refused, never followed or removed. The watch reads it
+//	   (watch W14).
+//	L21 close --record <file> (v2 only, restart.go; issue #543) finds every Lightning process of
+//	   this user, adds each one's team and launcher to the record (a record left by an earlier
+//	   run is kept), says on stderr that a draft in an encrypted room is lost, sends each one
+//	   SIGTERM once through a pidfd, and prints "CLOSED<TAB><team>" per team once all have quit.
+//	   With none running it does nothing, and passes.
+//	L22 An instance still running CloseBound after its SIGTERM fails the run (1) by team and pid;
+//	   it is never signalled again or killed, and stays in the record.
+//	L23 Before anything is signalled or recorded, the run is refused (78) for a Lightning whose
+//	   XDG_CONFIG_HOME is not <teams>/<team>/config, a team with neither a v2 nor a v1 launcher
+//	   (a regular file), or no desktop session (WAYLAND_DISPLAY or DISPLAY, and
+//	   DBUS_SESSION_BUS_ADDRESS): what it closes it must be able to open again.
+//	L24 reopen --record <file> runs `gio launch <launcher>` for each recorded team, prints
+//	   "REOPENED<TAB><team>" for each, and removes the record; with no record it does nothing. A
+//	   launch that fails is a failure (1) naming the team, the record keeping only the teams that
+//	   failed; with no desktop session it is refused (78) and the record kept.
+//	L25 close and reopen are a usage error (64) on the v1 path and without an absolute, clean
+//	   record path.
+//	L26 After its launches reopen waits up to ReopenBound for each launched team to have a
+//	   running instance and, given --commit <repository commit> (64 hex, reopen only), one whose
+//	   sandbox's .flatpak-info [Instance] app-commit is that commit. "REOPENED<TAB><team>" is
+//	   printed only for a team that is back; one that is not fails the run (1), naming the team
+//	   and why (not running, or the commit it runs), and stays in the record. A launch that
+//	   exits 0 is not a team opened again. A wait that is cancelled fails the run (1) with the
+//	   context's error, blaming no team, and leaves the record as it was. reopen launches only
+//	   a recorded team with no running instance: one already running (launched by an earlier
+//	   reopen, or opened by hand) is never launched again, only checked once against the
+//	   commit, and on another commit fails by name ("already running, not launched again").
+//	L27 close and reopen read a /proc file only when it is a regular file (a named pipe would
+//	   block the read for ever); anything else fails the run (1), naming the file.
 package lightning
 
 import (
@@ -160,12 +199,18 @@ var instanceDirs = []string{"data", "config", "cache"}
 const diagnosticLogName = "lightning-diagnostic.log"
 
 // diagnosticEnv is what a team with diagnostics on launches with (L16; Plan 00268 RESEARCH.md
-// 7.1): a memory line every 5 s, and a line for each event that takes 100 ms or more from the
-// homeserver to the screen (the lowest threshold Lightning takes; the Flathub build compiles the
-// line for every event out). None of them logs message content, keys or tokens.
+// 7.1 and Task 2.6): a memory line every 5 s; a line for each event that takes 100 ms or more
+// from the homeserver to the screen (the lowest threshold Lightning takes; the Flathub build
+// compiles the line for every event out); a line for each GUI-thread stall of 1 s or more; and
+// the stall dump, which after 6 s of a silent GUI thread logs the stall and interrupts any
+// running JavaScript (6 s is a judgement under the 7 s the window went unresponsive before the 4
+// Dec kill; the stall lines are there to tune it). None of them logs message content, keys or
+// tokens. A build without a variable ignores it.
 var diagnosticEnv = []string{
 	"LIGHTNING_SCROLL_MEMORY_TRACE=1",
 	"LIGHTNING_SYNC_TRACE=100",
+	"LIGHTNING_GUI_STALL_TRACE=1000",
+	"LIGHTNING_GUI_STALL_DUMP=6",
 }
 
 // v1Family is the name family of the v1 path's launchers, the one a tree with no family of its
@@ -199,6 +244,9 @@ type App struct {
 	// V2 is the v2 path (v2.go): the command is teamchat-lightning, a team's url is its approved
 	// record's and the user check is v2's recorded consent. Nil is the v1 path.
 	V2 *V2Env
+	// Restart is what the v2 close and reopen verbs run on (L21-L26); without it they are a
+	// usage error.
+	Restart *RestartEnv
 }
 
 // WatchEnv is the watch verb's world.
@@ -245,8 +293,8 @@ func (a App) run() term.ExitCode {
 	if len(a.Args) > 0 {
 		verb = a.Args[0]
 	}
-	if a.V2 != nil && verb == verbUnit {
-		return a.unit()
+	if code, ok := a.v2Verb(verb); ok {
+		return code
 	}
 	from, to, lookArgs := copyLookArgs(a.Args[min(1, len(a.Args)):])
 	plain := len(a.Args) == 1 && slices.Contains(plainVerbs, verb)
@@ -318,9 +366,10 @@ func (a App) watch(list matrixclients.List, home string) term.ExitCode {
 	if err := writeAll(a.Stderr, a.prefix()+"watching the instances in "+instances+"\n"); err != nil {
 		return term.ExitFailure
 	}
+	t := tree{home: home, root: filepath.Join(home, client.FlatpakDir()), appID: client.AppID, family: a.family()}
 	w := &watch.Watcher{
 		Proc: env.Proc, Run: env.Run, Err: a.Stderr, UID: a.Euid,
-		Instances: instances, LogName: diagnosticLogName,
+		Instances: instances, LogName: diagnosticLogName, Owns: t.owns,
 		Cgroup: env.Cgroup, AppID: client.AppID, Units: &systemd.Systemd{Runner: env.Run},
 		Signal: env.Signal, Pause: env.Pause,
 	}
@@ -394,7 +443,11 @@ func checkUser(list matrixclients.List, home string, uid int) error {
 		}
 	}
 	if slices.Equal(names, []string{matrixclients.AcceptedFile}) {
-		if list.Accepted(home, uid) != nil {
+		accepted, err := list.Accepted(home, uid)
+		if err != nil {
+			return refuse("%s cannot be checked for pingbus bundles (%s)", dir, cause(err))
+		}
+		if accepted != nil {
 			return nil
 		}
 		return refuse("%s holds only the Matrix consent record, and the acceptance record is not valid "+
@@ -425,6 +478,58 @@ func (t tree) launcher(team string) string {
 		return Launcher(t.home, team)
 	}
 	return launcherIn(t.home, t.family, team)
+}
+
+// owns is whether the watch of this path acts on team (L17): apply writes the team's launcher of
+// this path's family while the list names the team for Lightning, and removes it after (L9), so
+// the launcher in place, a regular file, is the list's say; a team the v2 path also has is the
+// v2 path's alone (stepsAside).
+func (t tree) owns(team string) (bool, error) {
+	aside, err := t.stepsAside(team)
+	if err != nil || aside {
+		return false, err
+	}
+	return launcherInPlace(launcherIn(t.home, t.ownFamily(), team))
+}
+
+// ownFamily is the launcher family of this path; otherFamily (v2.go) is the other path's.
+func (t tree) ownFamily() string { return cmp.Or(t.family, v1Family) }
+
+// stepsAside is whether the v1 path leaves team alone (L17, L20): its v2 launcher is in place,
+// so the v2 path, which stays while the v1 path is removed, has it; the v2 path never steps aside.
+func (t tree) stepsAside(team string) (bool, error) {
+	if t.ownFamily() != v1Family {
+		return false, nil
+	}
+	return launcherInPlace(launcherIn(t.home, t.otherFamily(), team))
+}
+
+// launcherInPlace is whether a regular file is at path.
+func launcherInPlace(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return info.Mode().IsRegular(), nil
+}
+
+// disarms is whether apply removes team's tripwire file when its list does not arm it (L20): a
+// team whose launcher of this path is in place, or one the list names whose other path's
+// launcher is not, and never one this path steps aside from.
+func (t tree) disarms(team string, named bool) (bool, error) {
+	aside, err := t.stepsAside(team)
+	if err != nil || aside {
+		return false, err
+	}
+	own, err := launcherInPlace(launcherIn(t.home, t.ownFamily(), team))
+	if err != nil || own || !named {
+		return own, err
+	}
+	other, err := launcherInPlace(launcherIn(t.home, t.otherFamily(), team))
+	return !other, err
 }
 
 // Launcher is a team's Lightning launcher under a home (L8): ccy-teams opens the team by it.
@@ -569,6 +674,10 @@ func (t tree) write(w *writer, e entry) error {
 	)
 	if e.tripwire != nil {
 		steps = append(steps, func() error {
+			aside, err := t.stepsAside(e.team)
+			if err != nil || aside {
+				return err
+			}
 			return w.file(filepath.Join(dir, watch.TripwireName), e.tripwire.Text(), tripwireMode)
 		})
 	}
@@ -580,8 +689,9 @@ func (t tree) write(w *writer, e entry) error {
 	return nil
 }
 
-// disarm removes the tripwire file of every team instance whose team is not a lightning team
-// with a tripwire, declared or not (L20); anything there that is not a regular file is refused.
+// disarm removes the tripwire file of each team instance this path disarms (disarms) that the
+// list does not arm (L20): the v1 and v2 paths share the teams folder, so a team only the other
+// path has is left alone. Anything there that is not a regular file is refused.
 func (t tree) disarm(w *writer, entries []entry) error {
 	dir := filepath.Join(t.root, teamsDir)
 	found, err := os.ReadDir(dir)
@@ -592,13 +702,22 @@ func (t tree) disarm(w *writer, entries []entry) error {
 		return fmt.Errorf("listing %s: %w", dir, err)
 	}
 	for _, d := range found {
-		armed := slices.ContainsFunc(entries, func(e entry) bool {
-			return e.team == d.Name() && e.client == clientLightning && e.tripwire != nil
-		})
-		if !d.IsDir() || !teamName.MatchString(d.Name()) || armed {
+		name := d.Name()
+		if !d.IsDir() || !teamName.MatchString(name) {
 			continue
 		}
-		if err := w.remove(filepath.Join(dir, d.Name(), watch.TripwireName)); err != nil {
+		at := slices.IndexFunc(entries, func(e entry) bool { return e.team == name })
+		if at >= 0 && entries[at].client == clientLightning && entries[at].tripwire != nil {
+			continue
+		}
+		mine, err := t.disarms(name, at >= 0)
+		if err != nil {
+			return err
+		}
+		if !mine {
+			continue
+		}
+		if err := w.remove(filepath.Join(dir, name, watch.TripwireName)); err != nil {
 			return err
 		}
 	}

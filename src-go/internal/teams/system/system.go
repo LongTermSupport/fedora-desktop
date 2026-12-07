@@ -24,6 +24,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/holdings"
 )
 
 // The two systems, as `ccy-teams system` prints them.
@@ -211,6 +212,60 @@ func PoolTeams(store paths.Store, checkout paths.CheckoutKey) ([]string, error) 
 	}
 	slices.Sort(teams)
 	return teams, nil
+}
+
+// StoreTeam is a team the owner's seat store holds pool seats of in some checkout of this
+// machine: how many seats, in how many checkouts, and its first seat (whose seat.json names the
+// team's homeserver).
+type StoreTeam struct {
+	ID        paths.TeamID
+	Seats     int
+	Checkouts int
+	First     paths.PoolSeat
+}
+
+// StoreTeams is every team with a pool seat in any checkout of store, sorted by id: the v2 teams
+// this machine holds seats of, wherever their homeservers run (lts-agentic-ccy#114). A pool entry
+// that is no checkout's pool holds no seat of any team; holdings.Checkouts names it, and the seat
+// sweep reports it.
+func StoreTeams(store paths.Store) ([]StoreTeam, error) {
+	keys, _, err := holdings.Checkouts(store)
+	if err != nil {
+		return nil, fmt.Errorf("read the pool: %w", err)
+	}
+	byTeam := map[string]*StoreTeam{}
+	for _, key := range keys {
+		teams, err := PoolTeams(store, key)
+		if err != nil {
+			return nil, err
+		}
+		for _, team := range teams {
+			id, err := paths.ParseTeamID(team)
+			if err != nil {
+				return nil, err
+			}
+			seats, err := PoolSeats(store, key, id)
+			if err != nil {
+				return nil, err
+			}
+			st, found := byTeam[team]
+			if !found {
+				st = &StoreTeam{ID: id, First: store.PoolSeat(key, id, seats[0])}
+				byTeam[team] = st
+			}
+			st.Seats += len(seats)
+			st.Checkouts++
+		}
+	}
+	if len(byTeam) == 0 {
+		return nil, nil
+	}
+	out := make([]StoreTeam, 0, len(byTeam))
+	for _, st := range byTeam {
+		out = append(out, *st)
+	}
+	slices.SortFunc(out, func(a, b StoreTeam) int { return strings.Compare(a.ID.String(), b.ID.String()) })
+	return out, nil
 }
 
 // StatusRecord is the production Status of a command given no teamchat root: the team's record

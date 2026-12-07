@@ -30,7 +30,7 @@ func (j Judge) bounce(v Verdict) (string, bool) {
 	switch class := j.Roster.Sender(sender, j.Server); {
 	case !ValidEventID(v.Event.ID) || sender == j.Self || class == SenderNone || class == SenderAdmin:
 		return "", false
-	case j.Purpose == PurposeReports || !ReceiptOwed(v.Event.Content):
+	case j.Purpose == PurposeReports || j.Purpose == PurposeMeta || !ReceiptOwed(v.Event.Content):
 		return "", false
 	case v.Outcome == Drop && j.Purpose == PurposeQuestions:
 		return v.Reason, j.coordinates()

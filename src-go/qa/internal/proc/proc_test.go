@@ -124,6 +124,27 @@ func TestOSReportsAProgramThatCannotStart(t *testing.T) {
 	}
 }
 
+// A program that is not on PATH is not installed; one that is there but cannot start (not
+// executable, a missing interpreter) and a command that ran out of time are not.
+func TestIsNotInstalledTellsAMissingProgramFromOneThatCannotStart(t *testing.T) {
+	_, absentErr := (OS{}).Run(context.Background(), Cmd{Argv: []string{"qa-no-such-program-on-path"}})
+	if !IsNotInstalled(absentErr) {
+		t.Fatalf("a program not on PATH: %v", absentErr)
+	}
+	dir := t.TempDir()
+	plain := dir + "/plain"
+	if err := os.WriteFile(plain, []byte("#!/bin/sh\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, brokenErr := (OS{}).Run(context.Background(), Cmd{Argv: []string{plain}})
+	if brokenErr == nil || IsNotInstalled(brokenErr) {
+		t.Fatalf("a file that cannot be executed: %v", brokenErr)
+	}
+	if IsNotInstalled(nil) || IsNotInstalled(errors.New("timed out")) {
+		t.Fatal("an unrelated error counted as not installed")
+	}
+}
+
 // gone is whether the process has ended as a whole: it has no /proc entry, or it is a zombie
 // that only waits to be reaped and whose every other thread is gone. The leader's Z in stat
 // alone is not that: a killed program's other threads can still be exiting, holding its files

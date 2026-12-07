@@ -241,6 +241,29 @@ func TestHandsOverWhereTheBashWouldNotAnswerAsModelled(t *testing.T) {
 	}
 }
 
+// A library that cannot be looked at (a symlink loop) is told from one that is missing: the
+// reason carries the failure.
+func TestReadLauncherNamesAStatFailure(t *testing.T) {
+	dir := install(t)
+	lib := filepath.Join(dir, "lib", "host-paths.bash")
+	if err := os.Remove(lib); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(lib, lib); err != nil {
+		t.Fatal(err)
+	}
+	_, why := readLauncher(filepath.Join(dir, BashName))
+	if !strings.Contains(why, "library host-paths cannot be looked at") {
+		t.Fatalf("why %q", why)
+	}
+	if err := os.Remove(lib); err != nil {
+		t.Fatal(err)
+	}
+	if _, why = readLauncher(filepath.Join(dir, BashName)); why != "library host-paths is missing" {
+		t.Fatalf("why %q", why)
+	}
+}
+
 // F5: the bash's own conditions, met, are answered: docker chosen by the variable, an empty
 // variable, an override the library accepts.
 func TestAnswersWhereTheBashWould(t *testing.T) {

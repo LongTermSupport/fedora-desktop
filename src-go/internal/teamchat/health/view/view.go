@@ -141,9 +141,11 @@ type known struct{ purpose, id string }
 
 // known are the rooms the record names, in A's order.
 func (r *reader) known() []known {
-	ids := r.in.Rooms
-	all := []known{{proto.PurposeMain, ids.Main}, {proto.PurposeReports, ids.Reports}, {proto.PurposeQuestions, ids.Questions}}
-	return slices.DeleteFunc(all, func(k known) bool { return k.id == "" })
+	var all []known
+	for _, room := range r.in.Rooms.Known() {
+		all = append(all, known{room.Purpose, room.ID})
+	}
+	return all
 }
 
 // memberships reads every known room's m.room.member events (VW1). An event that does not

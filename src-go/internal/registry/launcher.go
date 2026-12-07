@@ -11,11 +11,14 @@ import (
 // sources. Unset, the table is the installed launchers.
 const LauncherDirEnv = "CCY_SESSIONS_LAUNCHER_DIR"
 
+// CCLauncher is the installed cc launcher, the launcher= of a cc record.
+const CCLauncher = "/var/local/claude-code/cc"
+
 // launchers is the fixed table a restore or a restart starts a record's session by: the
 // installed launcher of each prefix (play-claude-yolo.yml installs both).
 var launchers = map[string]string{
 	"ccy":    "/var/local/claude-yolo/claude-yolo",
-	prefixCC: "/var/local/claude-code/cc",
+	prefixCC: CCLauncher,
 }
 
 // UnknownPrefixError is a record whose prefix names no launcher in the table.

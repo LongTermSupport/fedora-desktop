@@ -41,10 +41,10 @@ files/usr/local/bin/shutdown-with-update	286	10	295	-
 files/usr/local/bin/uncompress	106	2	80	-
 files/usr/local/sbin/agent-bus-install	983	62	1152	assoc,data
 files/usr/local/sbin/fedora-desktop-self-update	92	2	99	-
-files/var/local/claude-code/cc	177	2	191	-
+files/var/local/claude-code/cc	167	2	180	-
 files/var/local/claude-code/cc-teams.bash	52	4	110	-
 files/var/local/claude-yolo/agent-browser-session-guard	123	2	113	data
-files/var/local/claude-yolo/claude-yolo	2667	12	2602	-
+files/var/local/claude-yolo/claude-yolo	2664	12	2601	-
 files/var/local/claude-yolo/entrypoint.sh	321	3	315	data
 files/var/local/claude-yolo/lib/common-pure.bash	242	14	225	-
 files/var/local/claude-yolo/lib/common.bash	528	20	596	-
@@ -66,7 +66,7 @@ scripts/check-pinned-versions.bash	137	3	127	data
 scripts/collect-diagnostics.bash	360	9	365	-
 scripts/git-hooks/commit-msg	116	0	131	-
 scripts/git-hooks/lib/secret-scan.bash	214	6	122	assoc,data
-scripts/git-hooks/pre-commit	215	0	232	-
+scripts/git-hooks/pre-commit	214	0	231	-
 scripts/lib/run-log-scrub.bash	130	4	70	data
 scripts/lint	257	6	246	data
 scripts/mark-branches-superseded.bash	236	12	223	-

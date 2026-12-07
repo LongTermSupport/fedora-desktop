@@ -43,6 +43,25 @@ func TestE49RecipeDigest(t *testing.T) {
 	}
 }
 
+// E49: a recipe file that cannot be looked at is told from one that is not deployed.
+func TestE49RecipeDigestNamesAFileItCannotLookAt(t *testing.T) {
+	k := newKit(t)
+	l := &lab{paths: newPaths(k.environment())}
+	cleanup := k.path(guestCleanup)
+	if err := os.Remove(cleanup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recipeDigest(l, "fast", "server"); err == nil || !strings.Contains(err.Error(), "deploy the lab first") {
+		t.Fatalf("absent: %v", err)
+	}
+	if err := os.Symlink(cleanup, cleanup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recipeDigest(l, "fast", "server"); err == nil || !strings.Contains(err.Error(), "cannot be looked at") || strings.Contains(err.Error(), "deploy the lab first") {
+		t.Fatalf("loop: %v", err)
+	}
+}
+
 // E48: the record must match the disk; a quick pass hands the record's hash, a deep one hashes.
 func TestE48FreshnessVerdict(t *testing.T) {
 	k := newKit(t)

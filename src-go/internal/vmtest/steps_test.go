@@ -376,5 +376,5 @@ func TestE43DesktopEvidence(t *testing.T) {
 		t.Fatalf("transcript %q", transcriptOf(t, r))
 	}
 	k.wantErr("==> no session.env in the guest: in the guest, cat /var/lib/vmtest/session.env: ssh exited 255")
-	k.wantErr("==> screenshot failed (recorded as absent): virsh exited 1")
+	k.wantErr("==> screenshot failed, so none is recorded: virsh exited 1")
 }

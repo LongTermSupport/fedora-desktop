@@ -30,6 +30,30 @@ ccy_registry_replay_args ccy ${launch[@]+"${launch[@]}"}`, args...))
 	}
 }
 
+// TestCCReplayArgsAgreesWithTheLaunchersOwnFilter is the same for a cc launch (prefix cc), which
+// keeps every flag and the word after it, and drops a bare word no flag precedes
+// (lts-agentic-ccy#118: declare writes cc records).
+func TestCCReplayArgsAgreesWithTheLaunchersOwnFilter(t *testing.T) {
+	cases := [][]string{
+		nil,
+		{"--token", "fine", "--teams", "1@alpha"},
+		{"first message", "--model", "opus", "--verbose", "hello", "--bus"},
+		{"--no-restore", "--token", "work", "--", "--no-restore", "x", ""},
+		{"--teams=1@a", "a", "b", "--rebuild", "--prompt", "p"},
+	}
+	for _, args := range cases {
+		got := ReplayArgsOf(prefixCC, args)
+		want := bashLines(bashWithArgs(t, `mapfile -t launch < <(ccy_registry_launch_args "$@")
+ccy_registry_replay_args cc ${launch[@]+"${launch[@]}"}`, args...))
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: go %q, bash %q", args, got, want)
+		}
+	}
+	if got := ReplayArgsOf(prefixCCY, []string{"--prompt", "p"}); len(got) != 0 {
+		t.Errorf("ccy: %q", got)
+	}
+}
+
 // TestEveryFlagTheLauncherListsHasTheSameClassInGo reads the launcher's four lists themselves, so a
 // flag added to one in bash and not in Go is caught here.
 func TestEveryFlagTheLauncherListsHasTheSameClassInGo(t *testing.T) {

@@ -38,6 +38,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"ccy-container-limits", "Defence Before Fix, the ccy pids limit: every container ccy runs is started with a bounded --pids-limit from CCY_PIDS_LIMIT, never the engine's default, and its own suite proves it"},
 	{"git-prompt-hardened", "Plan 00266 review 4: the shell prompt's git runs no program a checkout names, and its own suite proves it"},
 	{"host-prompt-git-unhardened", "Plan 00266 review 4, Defence Before Fix: no shell prompt is given a git that is not hardened"},
+	{"repeated-notice-stacks", "issue #565, Defence Before Fix: no unit started again and again sends a new desktop notice each run instead of replacing the last"},
 	{"ccy-build-failure-prompt", "Plan 00265 R25: a team seat started on ccy's base image after its project image failed to build tells its coordinator, and its own suite proves it"},
 	{"colour-emoji-fallback", "Plan 00185: the colour emoji fallback play-fonts.yml deploys, run through fontconfig against fixture fonts"},
 	{"private-names", "Plan 00245 Phase 3: no tracked file names an install (team, seat, container, host or client project); a ccy container fails rather than skip, CI without a term list says SKIPPED"},

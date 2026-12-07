@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -263,12 +264,20 @@ func TestCCYMarker(t *testing.T) {
 
 // ---- preflight and act ----
 
+func TestPreflightSaysAFailedLookupAsAFailure(t *testing.T) {
+	e := newEngine(&execx.Fake{})
+	e.LookPath = func(string) (string, error) { return "", errors.New("permission denied") }
+	if got := dieText(t, e.Preflight(context.Background())); got != "could not look for podman: permission denied" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestPreflightNamesWhatToDoWhenPodmanIsMissing(t *testing.T) {
 	e := newEngine(&execx.Fake{})
 	if err := e.Preflight(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	e.LookPath = func(string) (string, error) { return "", errors.New("not found") }
+	e.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	want := "podman is not installed.\n" +
 		"  It is declared in playbooks/imports/play-podman.yml. Deploy it with:\n" +
 		"    ansible-playbook playbooks/imports/play-podman.yml\n" +

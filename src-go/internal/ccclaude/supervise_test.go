@@ -2,7 +2,6 @@ package ccclaude
 
 import (
 	"bytes"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,7 +43,7 @@ func interactive(t *testing.T, dir string) *world {
 	return w
 }
 
-// C8: an interactive session runs under the checkout's supervisor launcher, armed, with every
+// C9: an interactive session runs under the checkout's supervisor launcher, armed, with every
 // argument and C2's defaults reaching claude through it.
 func TestAnInteractiveSessionRunsUnderTheSupervisorLauncher(t *testing.T) {
 	dir := checkout(t, true, true)
@@ -57,15 +56,17 @@ func TestAnInteractiveSessionRunsUnderTheSupervisorLauncher(t *testing.T) {
 	if c.Name != launcher || !slices.Equal(c.Args, []string{"--arm", "--", "claude", "--resume", "abc"}) {
 		t.Errorf("exec'd %q", c.Line())
 	}
-	if len(c.Env) != len(Defaults) {
-		t.Errorf("env %q, want C2's defaults", c.Env)
+	for _, d := range Defaults {
+		if !slices.Contains(c.Env, d.Name+"="+d.Value) {
+			t.Errorf("env %q, want C2's %s", c.Env, d.Name)
+		}
 	}
 	if !strings.Contains(w.stderr.String(), "Supervisor: on") || !strings.Contains(w.stderr.String(), NoSupervisorVar+"=1") {
 		t.Errorf("stderr %q, want the supervisor announced with its opt-out", w.stderr.String())
 	}
 }
 
-// C8: the wrapper form (C7) is wrapped the same way.
+// C9: the wrapper form (C7) is wrapped the same way.
 func TestTheWrapperFormRunsUnderTheSupervisor(t *testing.T) {
 	dir := checkout(t, true, true)
 	w := interactive(t, dir)
@@ -76,7 +77,7 @@ func TestTheWrapperFormRunsUnderTheSupervisor(t *testing.T) {
 	}
 }
 
-// C8: a checkout from before the daemon's launcher has the script alone, run by python3.
+// C9: a checkout from before the daemon's launcher has the script alone, run by python3.
 func TestAScriptWithoutTheLauncherRunsUnderPython(t *testing.T) {
 	dir := checkout(t, false, true)
 	w := interactive(t, dir)
@@ -88,7 +89,7 @@ func TestAScriptWithoutTheLauncherRunsUnderPython(t *testing.T) {
 	}
 }
 
-// C9: CCY_NO_SUPERVISOR=1 opts out, as it does for ccy, and says so.
+// C10: CCY_NO_SUPERVISOR=1 opts out, as it does for ccy, and says so.
 func TestNoSupervisorOptsOut(t *testing.T) {
 	w := interactive(t, checkout(t, true, true))
 	w.env[NoSupervisorVar] = "1"
@@ -102,7 +103,7 @@ func TestNoSupervisorOptsOut(t *testing.T) {
 	}
 }
 
-// C10: a checkout with no supervisor starts claude unwrapped, and says what is missing.
+// C11: a checkout with no supervisor starts claude unwrapped, and says what is missing.
 func TestACheckoutWithoutASupervisorSaysSo(t *testing.T) {
 	dir := checkout(t, false, false)
 	w := interactive(t, dir)
@@ -115,7 +116,7 @@ func TestACheckoutWithoutASupervisorSaysSo(t *testing.T) {
 	}
 }
 
-// C10: a launcher that is not executable is not run; the script beside it is.
+// C9: a launcher that is not executable is not run; the script beside it is.
 func TestANonExecutableLauncherIsNotRun(t *testing.T) {
 	dir := checkout(t, true, true)
 	if err := os.Chmod(filepath.Join(dir, SupervisorLauncher), 0o600); err != nil {
@@ -128,7 +129,7 @@ func TestANonExecutableLauncherIsNotRun(t *testing.T) {
 	}
 }
 
-// C11: a claude whose stdin or stdout is not a terminal (run.bash captures one) is never
+// C12: a claude whose stdin or stdout is not a terminal (run.bash captures one) is never
 // wrapped: the supervisor's pseudo-terminal would sit between claude and the capture.
 func TestANonInteractiveRunIsNeverWrapped(t *testing.T) {
 	w := newWorld(t)
@@ -139,19 +140,7 @@ func TestANonInteractiveRunIsNeverWrapped(t *testing.T) {
 	}
 }
 
-// C8: a working directory that cannot be read fails, never an unsupervised session.
-func TestAnUnreadableWorkingDirectoryFails(t *testing.T) {
-	w := interactive(t, "")
-	w.wdErr = errors.New("getwd: no such file or directory")
-	if code := w.run(); code != term.ExitFailure {
-		t.Fatalf("exit %d", code)
-	}
-	if len(w.fake.Execs()) != 0 || !strings.Contains(w.stderr.String(), "getwd: no such file or directory") {
-		t.Errorf("execs %v, stderr %q", w.fake.Execs(), w.stderr.String())
-	}
-}
-
-// C12 (issue lts-agentic-ccy#120): the command cc-claude builds for an interactive session,
+// C13 (issue lts-agentic-ccy#120): the command cc-claude builds for an interactive session,
 // run for real around a stand-in claude, with this repository's own supervisor (the one the
 // hooks daemon deploys). The stand-in writes the daemon's context sidecar for its session as
 // red (the daemon's COMPACT NOW) and records what reaches its terminal: the supervisor must

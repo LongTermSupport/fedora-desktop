@@ -59,6 +59,7 @@ Executing Claude Code with arguments:
 === stderr
 ✓ Writing .claude/ccy/ccy.env.local.dist (version 3); commit it
 Note: docker did not list its networks; none was checked for this project.
+Auto-compact window: 600000 tokens, the ccy default (set autoCompactWindow in .claude/settings.json to change it)
 === calls
 getenforce
 podman info --format '{{.Host.Security.SELinuxEnabled}}'
@@ -107,6 +108,9 @@ file home/.local/state/ccy/approved/{checkout_digest}/last-launch 0600
      | checkout={sandbox}/project
      | sha256={sha256}
      | approved=2030-01-15T12:00:00Z
+file home/.local/state/ccy/approved/{checkout_digest}/last-launch.reach 0600
+     | ccy-checkout-reach 1
+     | sha256={sha256}
 dir  project/.claude 0700
 dir  project/.claude/ccy 0700
 file project/.claude/ccy/.gitignore 0600

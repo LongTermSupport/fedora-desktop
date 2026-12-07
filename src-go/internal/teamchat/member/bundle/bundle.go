@@ -44,6 +44,7 @@ type Pair struct {
 }
 
 const (
+	notAPath    exits.Template = "the bundle directory {} is not an absolute, clean path"
 	notATeam    exits.Template = "the seat directory {} is not named for a team"
 	notAsMust   exits.Template = "{} is missing, a link, not this user's, the wrong type or over its cap"
 	password    exits.Template = "the seat directory {} holds a password; a member seat takes a token only"
@@ -70,7 +71,7 @@ func ReadPair(root *homefs.Root, s paths.Seat) (Pair, error) {
 func ReadPairAt(root *homefs.Root, dir string, team *paths.TeamID) (Pair, error) {
 	s, err := paths.SeatAt(dir)
 	if err != nil {
-		return Pair{}, exits.New(exits.CodeBundle, team, notAsMust, exits.Name(dir))
+		return Pair{}, exits.New(exits.CodeBundle, team, notAPath, exits.Name(dir))
 	}
 	return readPairOf(root, s, team, func() {})
 }
