@@ -9,8 +9,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
 )
 
 // need is what a command uses, so what it checks before it acts (E8).

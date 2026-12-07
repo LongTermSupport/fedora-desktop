@@ -14,9 +14,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/testconn"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/leakcheck"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn"
 )
 
 // stall is a root's bound on a fake clock, moved only once a call is in its stall.

@@ -44,12 +44,7 @@ var agentBranchTrees = []string{teamchatTree, "cmd/teamchat", "cmd/teamchat-admi
 // inTree reports whether a package (or its test variant) is the tree or below it, wherever the
 // module puts it.
 func inTree(pkgPath, tree string) bool {
-	path := pkgPath
-	if i := strings.IndexByte(path, ' '); i >= 0 {
-		path = path[:i]
-	}
-	path = strings.TrimSuffix(path, "_test")
-	return ownedBy(path, tree) || strings.HasPrefix(path, tree+"/") || strings.Contains(path, "/"+tree+"/")
+	return ownedByTree(pkgPath, tree)
 }
 
 // launchListSeparators split a string that spells a list of launch values ("claude,plain").

@@ -52,9 +52,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const usage = "usage: checkout-gate [--force] <checkout> [run.bash argument...]"

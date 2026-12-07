@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 // signalMsg is the keeper's signal, given ago before now.

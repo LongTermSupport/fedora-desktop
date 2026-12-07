@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/stdinread"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Claude Code always writes and closes the payload, so the status line never gives up on it;

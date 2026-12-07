@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // Retention is the lab's own disk policy: what a run, a member and a rebuild need of the host

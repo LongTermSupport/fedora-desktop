@@ -52,6 +52,11 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - `internal/consumer/` — the `consumer-install` command (Plan 00228), which `./run.bash --consumer` execs: a consumer host_vars written once, the vault password made at random,
   Ansible through pipx, the main playbook, then a numbered menu of the optional plays whose
   every play says `audience: all`; no gh, no SSH key, root through `internal/sudo`.
+- `internal/importrewrite/` — the `go-import-rewrite` command (Plan 00270 Tasks 2.3 and 2.5):
+  import paths rewritten across one module over `go/ast` and printed by `go/format`, never by
+  text substitution, for a tree moved to another module; `--skip DIR` leaves a frozen tree
+  alone and `--dry-run` lists the files. Not
+  deployed: run from `src-go/` with `go run ./cmd/go-import-rewrite`.
 - `internal/setuprclone/` — the `setup-rclone` command (spec `SPEC-setup-rclone.md`, E1-E23):
   rclone's wizard in the foreground, the rclone configuration vaulted by `ansible-vault` from
   its stdin, `rclone_mounts` edited as two top-level blocks of the `host_vars` text and read

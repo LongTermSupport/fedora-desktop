@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // hostDir is one ccy_host_dir call of lib/host-paths.bash: an override variable, its default,

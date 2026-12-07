@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ttyecho"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ttyecho"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 type fzfAnswer struct {

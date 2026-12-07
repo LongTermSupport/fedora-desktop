@@ -3,9 +3,9 @@ package keeper
 import (
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The harness's guard (rule project_keeper_log_barrier): logged is a barrier on the loop's turn,

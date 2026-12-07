@@ -7,10 +7,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/duration"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/duration"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // rebootParams is a parsed `reboot`.

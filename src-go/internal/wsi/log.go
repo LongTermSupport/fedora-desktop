@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // maxLogSize is the debug log size beyond which it is renamed to debug.log.old (W7).

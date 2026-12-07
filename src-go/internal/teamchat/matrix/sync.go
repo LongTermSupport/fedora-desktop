@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/duration"
+	"github.com/LongTermSupport/lts-agentic-go-kit/duration"
 )
 
 const maxSyncTimeout = 30 * time.Second
