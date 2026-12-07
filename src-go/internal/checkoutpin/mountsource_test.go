@@ -55,7 +55,7 @@ func TestSharedTmpIsDenied(t *testing.T) {
 	r.env["XDG_RUNTIME_DIR"], r.env["TMUX_TMPDIR"] = runtime, tmux
 	for _, line := range []string{"~/run-user/podman:/p\n", "~/tmux-dir/tmux-1000:/t\n"} {
 		write(t, r.dir, Mounts, line)
-		if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || !strings.Contains(r.err.String(), "off limits") {
+		if code := r.cmd().ProjectMounts(t.Context(), nil); code != term.ExitFailure || !strings.Contains(r.err.String(), "off limits") {
 			t.Errorf("%q: %v %q", line, code, r.err.String())
 		}
 	}
@@ -90,7 +90,7 @@ func TestMountsRefuseContainerWritableSources(t *testing.T) {
 	}
 	write(t, r.dir, Mounts, "~/lib:/l:ro\n~/lib/sub:/s:ro\n")
 	r.approve(t)
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitOK {
+	if code := r.cmd().ProjectMounts(t.Context(), nil); code != term.ExitOK {
 		t.Errorf("nested read-only sources refused: %s", r.err.String())
 	}
 }
@@ -111,7 +111,7 @@ func TestMountsApprovalCoversWhereSourcesResolve(t *testing.T) {
 		t.Fatalf("approval did not show the resolved sources: %q", r.err.String())
 	}
 	mkdirs(t, r.home, "later")
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitOK || !strings.Contains(r.out.String(), filepath.Join(r.home, "a")+":/d:ro") {
+	if code := r.cmd().ProjectMounts(t.Context(), nil); code != term.ExitOK || !strings.Contains(r.out.String(), filepath.Join(r.home, "a")+":/d:ro") {
 		t.Fatalf("approved, same targets: %v %q %s", code, r.out.String(), r.err.String())
 	}
 	if err := os.Remove(link); err != nil {
@@ -120,7 +120,7 @@ func TestMountsApprovalCoversWhereSourcesResolve(t *testing.T) {
 	if err := os.Symlink(filepath.Join(r.home, "b"), link); err != nil {
 		t.Fatal(err)
 	}
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || r.out.Len() != 0 || !strings.Contains(r.err.String(), "resolve") {
+	if code := r.cmd().ProjectMounts(t.Context(), nil); code != term.ExitFailure || r.out.Len() != 0 || !strings.Contains(r.err.String(), "resolve") {
 		t.Errorf("retargeted link: %v %q %q", code, r.out.String(), r.err.String())
 	}
 	if err := os.Remove(link); err != nil {
@@ -135,7 +135,7 @@ func TestMountsApprovalCoversWhereSourcesResolve(t *testing.T) {
 	if err := os.Symlink(filepath.Join(r.home, "later-target"), filepath.Join(r.home, "later")); err != nil {
 		t.Fatal(err)
 	}
-	if code := r.cmd().ProjectMounts(nil); code != term.ExitFailure || r.out.Len() != 0 {
+	if code := r.cmd().ProjectMounts(t.Context(), nil); code != term.ExitFailure || r.out.Len() != 0 {
 		t.Errorf("an absent source that became a link: %v %q %q", code, r.out.String(), r.err.String())
 	}
 }

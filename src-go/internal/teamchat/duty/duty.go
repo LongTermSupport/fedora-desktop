@@ -7,6 +7,10 @@
 // The set is closed: coordinator, worker and host (OD4). The team's coordinator handle is
 // coordinator, a host member (`+<site>.host`) is host, every other member is worker; an entry of
 // the team's `duties` overrides that default, and a host member is never the coordinator (OD1).
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package duty
 
 import (

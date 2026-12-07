@@ -22,10 +22,9 @@
 package whoami
 
 import (
-	"errors"
-	"io/fs"
 	"path/filepath"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/cli"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/client"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
@@ -62,15 +61,18 @@ func read(getenv func(string) string) ([]byte, error) {
 		return nil, err
 	}
 	root, err := homefs.Open(run.Dir(), homefs.Private)
-	if err != nil {
+	if fsx.Absent(err) {
 		return nil, exits.New(exits.CodeNoLink, nil, msgNoStatus)
+	}
+	if err != nil {
+		return nil, exits.New(exits.CodeRuntime, nil, msgBadStatus)
 	}
 	st, readErr := state.Read(root, run.Status(), state.MaxStatus, state.DecodeStatus)
 	if cerr := root.Close(); cerr != nil && readErr == nil {
 		readErr = cerr
 	}
 	switch {
-	case errors.Is(readErr, fs.ErrNotExist):
+	case fsx.Absent(readErr):
 		return nil, exits.New(exits.CodeNoLink, nil, msgNoStatus)
 	case readErr != nil || st.Run.String() != filepath.Base(run.Dir()):
 		return nil, exits.New(exits.CodeRuntime, nil, msgBadStatus)

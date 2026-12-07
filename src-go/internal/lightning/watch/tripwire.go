@@ -11,7 +11,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,17 +20,13 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/tripwire"
 )
 
 const (
 	// TripwireName is a team's tripwire file, in its instance's folder (<Instances>/<team>/);
 	// agent-bus-lightning apply writes it from the team's lightning_tripwire key.
 	TripwireName = "lightning-tripwire.conf"
-	// MinMargin is the least a tripwire's limit may sit above its trip line: a runaway grows
-	// about 2.7 GB a minute (Plan 00268), and MemoryHigh at the line slows it while the capture
-	// is read and the core written; a limit closer than this risks the kernel's kill, which
-	// leaves no core, coming first.
-	MinMargin = 1 << 30
 	// LogTail is how much of the end of Lightning's log a capture keeps.
 	LogTail = 1 << 20
 	// PauseStep is one wait of the stop and the core's lookup.
@@ -55,87 +50,6 @@ const (
 	cgroupPrefix  = "0::/"
 	slowPrefix    = "SLOW "
 )
-
-// sizeText is a size a team's key takes: a whole number of MiB or GiB.
-var sizeText = regexp.MustCompile(`^([1-9][0-9]{0,6})([MG])$`)
-
-// ParseSize is a size of a team's lightning_tripwire key in bytes: a whole number followed by M
-// or G (binary, as systemd reads them), so every limit is a whole number of pages.
-func ParseSize(s string) (int64, error) {
-	m := sizeText.FindStringSubmatch(s)
-	if m == nil {
-		return 0, errors.New("must be a whole number of M or G, such as 3G")
-	}
-	n, err := strconv.ParseInt(m[1], 10, 64)
-	if err != nil {
-		return 0, err
-	}
-	shift := 20
-	if m[2] == "G" {
-		shift = 30
-	}
-	return n << shift, nil
-}
-
-// Tripwire is a team's trip line and hard limit, in bytes.
-type Tripwire struct{ Trip, Max int64 }
-
-// NewTripwire is the tripwire of a team's key: both sizes, the limit MinMargin or more above
-// the line.
-func NewTripwire(trip, maxSize string) (Tripwire, error) {
-	t, err := ParseSize(trip)
-	if err != nil {
-		return Tripwire{}, fmt.Errorf("trip %w", err)
-	}
-	m, err := ParseSize(maxSize)
-	if err != nil {
-		return Tripwire{}, fmt.Errorf("max %w", err)
-	}
-	tw := Tripwire{Trip: t, Max: m}
-	return tw, tw.check()
-}
-
-func (t Tripwire) check() error {
-	if t.Trip <= 0 || t.Max-t.Trip < MinMargin {
-		return errors.New("max must be at least 1G above trip, so the capture is done before the kill")
-	}
-	return nil
-}
-
-// High is the scope's MemoryHigh: halfway from the line to the limit, so a runaway trips the
-// line before the kernel slows it, and is slowed while it is captured.
-func (t Tripwire) High() int64 { return t.Trip + (t.Max-t.Trip)/2 }
-
-// Text is the tripwire file's content.
-func (t Tripwire) Text() string {
-	return "trip=" + strconv.FormatInt(t.Trip, 10) + "\nmax=" + strconv.FormatInt(t.Max, 10) + "\n"
-}
-
-// ParseTripwire reads a tripwire file's content: exactly a trip= and a max= line, in bytes.
-func ParseTripwire(text string) (Tripwire, error) {
-	var tw Tripwire
-	seen := map[string]bool{}
-	for line := range strings.Lines(text) {
-		key, value, ok := strings.Cut(strings.TrimSuffix(line, "\n"), "=")
-		n, err := strconv.ParseInt(value, 10, 64)
-		if !ok || err != nil || seen[key] {
-			return Tripwire{}, fmt.Errorf("not a trip= and a max= line in bytes: %q", line)
-		}
-		seen[key] = true
-		switch key {
-		case "trip":
-			tw.Trip = n
-		case "max":
-			tw.Max = n
-		default:
-			return Tripwire{}, fmt.Errorf("no key %q", key)
-		}
-	}
-	if !seen["trip"] || !seen["max"] {
-		return Tripwire{}, errors.New("a trip= and a max= line are required")
-	}
-	return tw, tw.check()
-}
 
 // ScopeMemory sets a user scope's MemoryHigh and MemoryMax (internal/systemd).
 type ScopeMemory interface {
@@ -161,18 +75,18 @@ func noEnd(what string, err error) error { return notEnded{what + ": " + err.Err
 func PauseWait() <-chan time.Time { return time.After(PauseStep) }
 
 // tripwireOf is the team's tripwire, beside the instance's cache folder; false without one.
-func (w *Watcher) tripwireOf(logPath string) (Tripwire, bool, error) {
+func (w *Watcher) tripwireOf(logPath string) (tripwire.Tripwire, bool, error) {
 	file := filepath.Join(filepath.Dir(filepath.Dir(logPath)), TripwireName)
 	// Opened without following a link and without waiting, then judged as opened: a file
 	// swapped after a look could otherwise be a link followed or a pipe that blocks the watch.
 	f, err := os.OpenFile(filepath.Clean(file), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return Tripwire{}, false, nil
+		return tripwire.Tripwire{}, false, nil
 	case errors.Is(err, syscall.ELOOP):
-		return Tripwire{}, false, fmt.Errorf("%s is not a regular file", file)
+		return tripwire.Tripwire{}, false, fmt.Errorf("%s is not a regular file", file)
 	case err != nil:
-		return Tripwire{}, false, fmt.Errorf("reading %s: %w", file, err)
+		return tripwire.Tripwire{}, false, fmt.Errorf("reading %s: %w", file, err)
 	}
 	info, err := f.Stat()
 	if err == nil && !info.Mode().IsRegular() {
@@ -183,11 +97,11 @@ func (w *Watcher) tripwireOf(logPath string) (Tripwire, bool, error) {
 		data, err = io.ReadAll(io.LimitReader(f, 4096))
 	}
 	if err := errors.Join(err, f.Close()); err != nil {
-		return Tripwire{}, false, fmt.Errorf("reading %s: %w", file, err)
+		return tripwire.Tripwire{}, false, fmt.Errorf("reading %s: %w", file, err)
 	}
-	tw, err := ParseTripwire(string(data))
+	tw, err := tripwire.Parse(string(data))
 	if err != nil {
-		return Tripwire{}, false, fmt.Errorf("%s: %w", file, err)
+		return tripwire.Tripwire{}, false, fmt.Errorf("%s: %w", file, err)
 	}
 	return tw, true, nil
 }
@@ -227,7 +141,7 @@ func (w *Watcher) readCgroup(dir, name string) (string, error) {
 
 // keepLimits sets the scope's MemoryHigh and MemoryMax to the tripwire when either differs, and
 // checks systemd's answer in the cgroup (W15).
-func (w *Watcher) keepLimits(ctx context.Context, unit, dir string, tw Tripwire) error {
+func (w *Watcher) keepLimits(ctx context.Context, unit, dir string, tw tripwire.Tripwire) error {
 	holds := func() (bool, error) {
 		high, err := w.readCgroup(dir, "memory.high")
 		if err != nil {
@@ -254,7 +168,7 @@ func (w *Watcher) keepLimits(ctx context.Context, unit, dir string, tw Tripwire)
 // and shmem: there is no swap, so neither can be given back) and memory.events' high count. It
 // trips when the unreclaimable part reaches the line; page cache, which the kernel frees at
 // MemoryHigh, never trips it (W16).
-func (w *Watcher) tripped(dir string, tw Tripwire) (reading, bool, error) {
+func (w *Watcher) tripped(dir string, tw tripwire.Tripwire) (reading, bool, error) {
 	var r reading
 	var err error
 	if r.current, err = w.cgroupNumber(dir, "memory.current", ""); err != nil {
@@ -305,7 +219,7 @@ func (w *Watcher) cgroupNumber(dir, name, key string) (int64, error) {
 
 // tripwire is the instance's tripwire at one look: the limits kept, and on a trip the capture,
 // the stop and the word to the desktop (W15-W20); in.tripped says whether it tripped.
-func (w *Watcher) tripwire(ctx context.Context, p process, in *instance, logPath string, tw Tripwire, now time.Time) error {
+func (w *Watcher) tripwire(ctx context.Context, p process, in *instance, logPath string, tw tripwire.Tripwire, now time.Time) error {
 	unit, dir, err := w.scopeOf(p.pid)
 	if err != nil {
 		return err

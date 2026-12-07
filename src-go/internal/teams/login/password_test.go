@@ -2,8 +2,8 @@ package login
 
 import (
 	"context"
-	"errors"
 	"io"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -581,7 +581,7 @@ func TestPasswordIsOfferedForTheClipboardWhereGNOMEShellIsNot(t *testing.T) {
 	h.Env["WAYLAND_DISPLAY"] = "wayland-test"
 	h.l.Kit.LookPath = func(name string) (string, error) {
 		if name == "gsettings" {
-			return "", errors.New("not found")
+			return "", exec.ErrNotFound
 		}
 		return "/usr/bin/" + name, nil
 	}
@@ -603,7 +603,7 @@ func TestPasswordWithoutWlCopySaysWhatInstallsIt(t *testing.T) {
 	h.Env["WAYLAND_DISPLAY"] = "wayland-test"
 	h.l.Kit.LookPath = func(name string) (string, error) {
 		if name == "wl-copy" {
-			return "", errors.New("not found")
+			return "", exec.ErrNotFound
 		}
 		return "/usr/bin/" + name, nil
 	}
@@ -625,7 +625,7 @@ func TestPasswordWithoutWlPasteIsNotOfferedForTheClipboard(t *testing.T) {
 	h.copiable("a-new-password")
 	h.l.Kit.LookPath = func(name string) (string, error) {
 		if name == "wl-paste" {
-			return "", errors.New("not found")
+			return "", exec.ErrNotFound
 		}
 		return "/usr/bin/" + name, nil
 	}

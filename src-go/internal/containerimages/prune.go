@@ -63,9 +63,10 @@
 // only reads and carries out; every judgement is the user's half.
 //
 //   - O1. An old-range path is one whose uid is not 0, the user's, or in the user's current
-//     subuid range.
+//     subuid range, or whose gid is not 0, the user's, or in the current subgid range: either
+//     id unmapped is enough (issue 563).
 //   - O2. `scan --user NAME` (root) sums them per store directory (overlay/<id>, volumes/<name>,
-//     else the first two parts of the path): count, distinct uids and gids, a few samples, the
+//     else the first two parts of the path): count, distinct unmapped uids and gids, a few samples, the
 //     size of every regular file under it and whether one holds data. It prints JSON.
 //   - O3. The walk stays on the store's filesystem (a running container's merged root is not
 //     entered), and a path gone mid-walk is not an error.
@@ -82,10 +83,13 @@
 //     while running or when podman does not list it.
 //   - O8. A volume: RE-OWN when a container mounts it, HELD while a running one does, REMOVE
 //     when none does and it holds no data, ASK when none does and it holds data.
-//   - O9. Anything else is ASK, and so is any item with an owner outside the old range or past
-//     the current range's size (it cannot be shifted).
-//   - O10. A re-own moves each old-range uid to the same offset in the current range, the gid
-//     too when it is the old range's, and puts back the setuid and setgid bits and the
+//   - O9. Anything else is ASK. An item with an owner outside the old range, or past the
+//     current range's size once shifted, cannot be shifted: it is LEAVE, offered leave only,
+//     but for a stray directory root may remove whole, which stays ASK. Each item is offered
+//     only the actions `plan` accepts for it (one rule, refusal): never what is held, never
+//     remove for what a container uses or for an image with a child that may not be removed.
+//   - O10. A re-own moves each unmapped uid and each unmapped gid of a path to the same offset
+//     in the current range, keeps each mapped one, and puts back the setuid and setgid bits and the
 //     security.capability the chown cleared.
 //   - O11. A decisions file is `old-range START COUNT` and one `remove|reown|leave KIND KEY` per
 //     item. `plan` refuses it whole when it misses an item, keeps an ask, names what is not an
@@ -103,7 +107,8 @@
 //     A dry run without --yes. The first path it cannot shift or chown stops it, by name.
 //   - O14. `triage`, `plan` and `remove` run as the store's user, never as root, and stop
 //     before any output when a scan, a record or a podman list cannot be read. triage prints
-//     a markdown report and writes the proposed decisions (ask for ASK, leave for HELD).
+//     a markdown report and writes the proposed decisions (ask for ASK, leave for HELD and
+//     LEAVE).
 //   - O15. `remove --plan F [--yes]` (the user, after the re-own) asks podman again first: a
 //     container it removes is still listed and not running, and no container it keeps uses an
 //     image or mounts a volume it removes; else nothing is removed. Then podman's own removals
@@ -181,7 +186,7 @@ const (
                  While a ccy image build lock other than --lock's is held, it removes
                  nothing. The engine is --engine's, else CCY_CONTAINER_ENGINE's, else podman.
   stale          name the claude-yolo images an older ccy built (label ccy-version older
-                 than <ccy-version>, the installed CCY_VERSION, or no such label) and the
+                 than <ccy-version>, the installed CCY_VERSION, or without the label) and the
                  containers keeping them; with --yes remove the project tags of those no
                  container uses (never :base or :latest; ccy's build lock runs it after a
                  build), and log each stopped container keeping one. Never a container.
@@ -809,7 +814,7 @@ func appendRemoval(log *os.File, now time.Time, act action) error {
 		fields[i] = strings.NewReplacer("\t", " ", "\n", " ").Replace(f)
 	}
 	if _, err := io.WriteString(log, strings.Join(fields, "\t")+"\n"); err != nil {
-		return fmt.Errorf("could not write %s: %w; the removal of %s %s is not recorded", log.Name(), err, act.kind, act.name)
+		return fmt.Errorf("could not record the removal of %s %s in %s: %w", act.kind, act.name, log.Name(), err)
 	}
 	return nil
 }

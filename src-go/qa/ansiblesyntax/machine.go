@@ -3,7 +3,9 @@ package ansiblesyntax
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,10 +28,24 @@ func (g *gate) requireMachine(ctx context.Context) error {
 		return fmt.Errorf("%s: ansible-playbook --version exited %d: %s", hint, res.Code, strings.TrimSpace(res.Stderr))
 	}
 	config := filepath.Join(g.root, "ansible.cfg")
-	if info, err := os.Stat(config); err != nil || !info.Mode().IsRegular() {
+	info, err := os.Stat(config)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s cannot be looked at: %w", config, bareCause(err))
+	}
+	if err != nil || !info.Mode().IsRegular() {
 		return fmt.Errorf("%s is missing: it is pinned as the engine's config, and without it the playbooks' root_dir lookup fails at parse time", config)
 	}
 	return g.requirePasswordFiles(ctx)
+}
+
+// bareCause is the reason a stat failed without the path os puts in front of it, for a message
+// that must not print a path (a password file's).
+func bareCause(err error) error {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		return pathErr.Err
+	}
+	return err
 }
 
 // configSetting is one entry of `ansible-config dump`; the trailing entry that names no setting
@@ -60,6 +76,9 @@ func (g *gate) requirePasswordFiles(ctx context.Context) error {
 			continue
 		}
 		info, err := os.Stat(path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("the password file named by %s cannot be looked at: %w", s.Name, bareCause(err))
+		}
 		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 			return fmt.Errorf("the password file named by %s does not exist, is not a file, or is empty: "+
 				"supply it (a clean checkout and a bare git worktree add lack it). "+

@@ -356,8 +356,12 @@ func supervisorShipped(dir string) (bool, error) {
 	if dir == "" {
 		return false, errors.New("a ccy record with no checkout cannot be told whether it ships the supervisor")
 	}
-	if top, err := os.Stat(dir); err == nil && !top.IsDir() {
+	top, err := os.Stat(dir)
+	switch {
+	case err == nil && !top.IsDir():
 		return false, fmt.Errorf("could not look for the supervisor in the checkout %s: it is not a directory", dir)
+	case err != nil && !fsx.Absent(err):
+		return false, fmt.Errorf("could not look for the supervisor in the checkout %s: %w", dir, err)
 	}
 	path := filepath.Join(dir, SupervisorPath)
 	info, err := os.Stat(path)

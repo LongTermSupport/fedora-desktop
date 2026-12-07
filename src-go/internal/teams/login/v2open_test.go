@@ -3,6 +3,8 @@ package login
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -111,6 +113,25 @@ func TestAnElementApplyThatWroteNoLauncherSaysItsOwnReason(t *testing.T) {
 	out := h.ErrOut.String()
 	if err != nil || res != flow.Refused || h.launched() || !strings.Contains(out, "wrote no launcher for ops") ||
 		!strings.Contains(out, "ops is not approved yet") || strings.Contains(out, "element check") {
+		t.Fatalf("%v %v stderr %q", res, err, out)
+	}
+}
+
+// A launcher apply may have written but that cannot be looked at is refused with the failure, not
+// as one apply wrote none.
+func TestAnElementApplyWhoseLauncherCannotBeLookedAtSaysSo(t *testing.T) {
+	h := newRig(t)
+	h.Fake.OnFunc(strings.Fields(adminElement+" --consent"), func(execx.Cmd) (execx.Result, error) {
+		if err := os.MkdirAll(filepath.Dir(h.V2Launcher()), 0o700); err != nil {
+			return execx.Result{}, err
+		}
+		return execx.Result{}, os.Symlink(h.V2Launcher(), h.V2Launcher())
+	})
+	h.Script.Fzf = []string{"|YES"}
+	res, err := h.l.OpenV2Team(context.Background(), teamtest.V2Team)
+	out := h.ErrOut.String()
+	if err != nil || res != flow.Refused || h.launched() || strings.Contains(out, "wrote no launcher") ||
+		!strings.Contains(out, "could not be looked at") || !strings.Contains(out, "too many levels of symbolic links") {
 		t.Fatalf("%v %v stderr %q", res, err, out)
 	}
 }

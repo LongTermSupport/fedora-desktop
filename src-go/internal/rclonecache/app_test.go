@@ -29,8 +29,10 @@ type world struct {
 	env    map[string]string
 	tty    bool
 	noRC   bool // rclone not on PATH
-	out    bytes.Buffer
-	errOut bytes.Buffer
+	// lookFails is a PATH lookup that failed for another reason.
+	lookFails bool
+	out       bytes.Buffer
+	errOut    bytes.Buffer
 }
 
 const statsJSON = `{"diskCache":{"bytesUsed":429496729600,"files":36176,"uploadsQueued":0,` +
@@ -102,6 +104,9 @@ func (w *world) run(args ...string) term.ExitCode {
 			if w.noRC && name == "rclone" {
 				return "", exec.ErrNotFound
 			}
+			if w.lookFails && name == "rclone" {
+				return "", errors.New("permission denied")
+			}
 			return "/usr/bin/" + name, nil
 		},
 		Proc:             w.proc,
@@ -145,6 +150,16 @@ func TestRcloneMissing(t *testing.T) {
 	w.noRC = true
 	w.expect(w.run(), term.ExitFailure, "")
 	if !strings.Contains(w.errOut.String(), "rclone is not installed; it is installed by play-rclone.yml.") {
+		t.Fatalf("%q", w.errOut.String())
+	}
+}
+
+// E3: a lookup that failed for another reason is not a missing rclone.
+func TestRcloneLookupFailure(t *testing.T) {
+	w := newWorld(t)
+	w.lookFails = true
+	w.expect(w.run(), term.ExitFailure, "")
+	if w.errOut.String() != "rclone-cache-status: could not look for rclone: permission denied\n" {
 		t.Fatalf("%q", w.errOut.String())
 	}
 }

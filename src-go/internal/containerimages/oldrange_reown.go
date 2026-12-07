@@ -195,7 +195,7 @@ func (a App) reownDir(ops fileOps, p Plan, key string, yes bool) (int, error) {
 	root := filepath.Join(p.Store, key)
 	n := 0
 	err := a.walk(root, func(e scanEntry) error {
-		if !p.Owners.foreignUID(e.uid) {
+		if !p.Owners.foreign(e.uid, e.gid) {
 			return nil
 		}
 		path := filepath.Join(root, e.rel)

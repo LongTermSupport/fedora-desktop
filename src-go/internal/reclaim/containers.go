@@ -112,7 +112,11 @@ func (r *run) sweepContainers(ctx context.Context) bool {
 func (r *run) pruneContainers(ctx context.Context, everything bool) bool {
 	var engines []engine
 	for _, e := range []engine{podmanEngine, dockerEngine} {
-		if r.have(e.name) {
+		found, ok := r.have(e.name)
+		if !ok {
+			return false
+		}
+		if found {
 			engines = append(engines, e)
 		}
 	}

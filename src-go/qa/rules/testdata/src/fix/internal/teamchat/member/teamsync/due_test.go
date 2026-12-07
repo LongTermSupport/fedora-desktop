@@ -7,9 +7,9 @@ import (
 	"fix/internal/fakeclock"
 )
 
-// reportsSettled stands for the helper that waits for the reports room's state and for the try
-// that put it there to have ended, so the join's bound is no longer armed.
-func reportsSettled(t *testing.T) { t.Helper() }
+// sideRoomsSettled stands for the helper that waits for each side room's state and for the try
+// that put it there to have ended, so no join's bound is still armed.
+func sideRoomsSettled(t *testing.T) { t.Helper() }
 
 // The originating defect (TestARestoreUnderALongPoll): the due is named while the reports join,
 // bounded by the same 30 s, may still be in flight, so AwaitDue is answered by the join's bound
@@ -43,7 +43,7 @@ func waitForTheHold(t *testing.T, clk *fakeclock.Fake) {
 
 // Settled first: the join's bound is stopped, so the due is the long-poll's alone.
 func TestSettled(t *testing.T) {
-	reportsSettled(t)
+	sideRoomsSettled(t)
 	clk := &fakeclock.Fake{}
 	_ = clk.AwaitDue(t.Context(), longPoll)
 	clk.Advance(longPoll)
@@ -51,7 +51,7 @@ func TestSettled(t *testing.T) {
 
 // Settled in the test and asked in its closure.
 func TestSettledThenAClosure(t *testing.T) {
-	reportsSettled(t)
+	sideRoomsSettled(t)
 	t.Run("hold", func(t *testing.T) {
 		clk := &fakeclock.Fake{}
 		_ = clk.Armed(longPoll)

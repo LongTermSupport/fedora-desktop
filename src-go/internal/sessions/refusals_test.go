@@ -69,6 +69,44 @@ func TestRestoreCheckRefusesARecordedSSHKeyThatIsGone(t *testing.T) {
 	}
 }
 
+// loopAt makes path (under the harness root, as h.write does) a symlink to itself, so a stat of it
+// fails with ELOOP: a path that cannot be looked at, which is not one that is not there.
+func loopAt(t *testing.T, h *harness, name string) string {
+	t.Helper()
+	path := filepath.Join(h.root, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Base(path), path); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A path restore --check could not look at is said so, with the cause; it is never reported as
+// gone, which would send the person to remove a record whose files are only unreadable.
+func TestRestoreCheckSaysAPathItCouldNotLookAtIsNotGone(t *testing.T) {
+	h := checkHost(t)
+	good := realDir(t, h, "p")
+	ccyRecord(t, h, "ccy-dir", loopAt(t, h, "loopdir"))
+	ccyRecord(t, h, "ccy-key", good, "--ssh-key", loopAt(t, h, "loopkey"))
+	checkSays(t, h, 1, "ccy-dir UNRESTORABLE directory-unreadable\nccy-key UNRESTORABLE ssh-key-missing\n")
+	contains(t, "directory", h.stderr(), "ccy-dir cannot be restored: its directory could not be looked at: ")
+	contains(t, "key", h.stderr(), "its --ssh-key "+filepath.Join(h.root, "loopkey")+" could not be looked at: ")
+	if strings.Contains(h.stderr(), "no longer exists") || strings.Contains(h.stderr(), "is not a file") {
+		t.Fatalf("a path that could not be looked at is not gone: %s", h.stderr())
+	}
+
+	h = passphraseCheck(t)
+	dropIn(h, "%h/pp")
+	loopAt(t, h, "home/pp")
+	checkSays(t, h, 1, "cc-p UNRESTORABLE passphrase-file-unusable\nccy-p UNRESTORABLE passphrase-file-unusable\n")
+	contains(t, "passphrase", h.stderr(), "the SSH key passphrase file for session restore could not be looked at: ")
+	if strings.Contains(h.stderr(), "is missing") {
+		t.Fatalf("a passphrase file that could not be looked at is not missing: %s", h.stderr())
+	}
+}
+
 // fedora-desktop#284 item 2: a recorded --network the engine does not list stops the launch
 // ("Network not found"), so restore --check asks the boot launch's engine (the record's
 // --engine, else podman) for its networks, read-only, as the launcher does, and

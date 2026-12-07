@@ -31,11 +31,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/gitx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -112,11 +115,48 @@ func PathWithout(path, self string) (string, error) {
 	var kept []string
 	for _, dir := range filepath.SplitList(path) {
 		if dir != "" {
-			if info, err := os.Stat(filepath.Join(dir, "git")); err == nil && os.SameFile(info, selfInfo) {
+			isSelf, err := holdsSelf(dir, selfInfo)
+			if err != nil {
+				return "", err
+			}
+			if isSelf {
 				continue
 			}
 		}
 		kept = append(kept, dir)
 	}
 	return strings.Join(kept, string(os.PathListSeparator)), nil
+}
+
+// cannotHoldAGit is whether err, from looking at a PATH entry's git, says the entry cannot be
+// reached: no permission, a link loop, a name too long, a dead or stale mount (ENOTCONN, EIO,
+// ESTALE). The shell's own exec of that entry's git would fail with the same error, so no git can
+// run from there and the entry is not this command; skipping it is right, and failing every prompt
+// git call for one bad entry is worse than needed. The errno is read, not discarded: any other
+// error is not in this list, and still stops the run.
+func cannotHoldAGit(err error) bool {
+	if errors.Is(err, fs.ErrPermission) {
+		return true
+	}
+	for _, errno := range []syscall.Errno{syscall.ELOOP, syscall.ENAMETOOLONG, syscall.ENOTCONN, syscall.EIO, syscall.ESTALE} {
+		if errors.Is(err, errno) {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsSelf is whether dir's git is the file self. No git there, or an entry that cannot be
+// reached (cannotHoldAGit), is no; any other failure to look is an error, since this command might
+// be what is there.
+func holdsSelf(dir string, self os.FileInfo) (bool, error) {
+	path := filepath.Join(dir, "git")
+	info, err := os.Stat(path)
+	if fsx.Absent(err) || cannotHoldAGit(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("git-prompt-git cannot keep itself off PATH: %s cannot be looked at: %w", path, err)
+	}
+	return os.SameFile(info, self), nil
 }

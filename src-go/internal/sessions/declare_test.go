@@ -320,6 +320,38 @@ func TestDeclareRefusesADirectoryTheRestoreCouldNotStartIn(t *testing.T) {
 	}
 }
 
+func TestDeclareSaysADirectoryItCouldNotLookAtIsNotAbsent(t *testing.T) {
+	h := newHarness(t)
+	declareHost(h)
+	exitCodeIs(t, h.run("declare", "--fresh-if-no-conversation", loopAt(t, h, "loop")), 1, h)
+	contains(t, "cause", h.stderr(), "could not be looked at")
+	if strings.Contains(h.stderr(), "is not a directory") {
+		t.Fatalf("a directory that could not be looked at is not a non-directory: %s", h.stderr())
+	}
+}
+
+// A restore unit whose enabled state cannot be looked at (a loop above the wants link) is said, but
+// the record is already written, so the verdict line is still printed: the failure never hides it.
+func TestDeclareStillPrintsTheVerdictWhenTheRestoreUnitCannotBeLookedAt(t *testing.T) {
+	h := newHarness(t)
+	dir := declareHost(h)
+	wants := filepath.Join(h.env["HOME"], ".config", "systemd", "user", "default.target.wants")
+	if err := os.RemoveAll(wants); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Base(wants), wants); err != nil {
+		t.Fatal(err)
+	}
+	exitCodeIs(t, h.run(declare("--fresh-if-no-conversation", dir, "--")...), 1, h)
+	if h.stdout() != "ccy-proj DECLARED\n" {
+		t.Fatalf("the verdict was lost: stdout %q", h.stdout())
+	}
+	contains(t, "cause", h.stderr(), "cannot tell whether session restore is enabled")
+	if recordBytes(t, h) == "" {
+		t.Fatal("record not written")
+	}
+}
+
 func TestDeclareUsageMistakes(t *testing.T) {
 	h := newHarness(t)
 	dir := declareHost(h)

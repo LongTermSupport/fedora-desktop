@@ -17,6 +17,10 @@
 // keys), TEAMCHAT_ (environment) or teamchat. (Matrix), or is a file name inside a directory
 // that does (D 3.1). The package's tests hold every exported name to that, and to the v1 name
 // list of the static gate teamchat-keeps-off-v1 (D 4.1 part 3).
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package paths
 
 import (

@@ -17,6 +17,10 @@
 //
 // The import graph is member/state -> member/lock -> member/homefs; seat and health import
 // this package for the seat lock record, and this package never imports seat.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package state
 
 import (

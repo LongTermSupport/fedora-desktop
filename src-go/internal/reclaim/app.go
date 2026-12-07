@@ -199,8 +199,17 @@ func (r *run) failf(format string, args ...any) {
 	r.errOut.Print(r.env.Stderr, "reclaim: "+fmt.Sprintf(format, args...)+"\n")
 }
 
-// have is whether a program is on PATH.
-func (r *run) have(name string) bool {
+// have is whether a program is on PATH. A look that failed for any reason but "not found"
+// (an unreadable PATH entry) is said on stderr and is ok=false: the caller refuses what depends
+// on the program and never takes its absent branch.
+func (r *run) have(name string) (found, ok bool) {
 	_, err := r.env.LookPath(name)
-	return err == nil
+	switch {
+	case err == nil:
+		return true, true
+	case errors.Is(err, exec.ErrNotFound):
+		return false, true
+	}
+	r.failf("could not look for %s: %v", name, err)
+	return false, false
 }

@@ -8,7 +8,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/apply"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatadd"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/staterefusal"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -73,19 +73,19 @@ func TestTheAnswerOfAMemberVerbIsWhatPlaceIssuedReads(t *testing.T) {
 }
 
 // The contract of SPEC-seat-add S24 and S25: the document `member add` prints for a seat number
-// already enrolled is what seatadd reads as a state refusal, naming the handle and its state; a
+// already enrolled is what staterefusal (which ccy's seatadd reads it through) takes as a state refusal, naming the handle and its state; a
 // refusal of another class is none.
 func TestAStateRefusalIsWhatSeatAddReads(t *testing.T) {
 	w := newWorld(t)
 	w.applied(t)
 	w.ok(t, "", addArgs("3", "password")...)
 	out := w.verb("", addArgs("3", "password")...)
-	r := seatadd.RefusalOf([]byte(out.stdout))
+	r := staterefusal.Of([]byte(out.stdout))
 	if r == nil || r.Handle != sampleHandle || r.State != apply.MemberEnrolled {
-		t.Fatalf("seatadd read %+v from %s", r, out.stdout)
+		t.Fatalf("staterefusal read %+v from %s", r, out.stdout)
 	}
 	out = w.verb("", "member", "add", "--team", "alpha", "--prefix", prefix, "--seat", "4", "--kind", "host", "--human-text", "true", "--credential", "password")
-	if r = seatadd.RefusalOf([]byte(out.stdout)); r != nil {
+	if r = staterefusal.Of([]byte(out.stdout)); r != nil {
 		t.Errorf("a refused kind read as the state refusal %+v", r)
 	}
 }
