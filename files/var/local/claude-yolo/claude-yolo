@@ -1638,7 +1638,7 @@ fi
 # Handle token validation failure with unified recovery UI
 if [ "$TOKEN_VALIDATION_FAILED" = true ]; then
     filename=$(basename "$SELECTED_TOKEN")
-    token_name="${filename%.*.token}"
+    token_name="${filename%.*.token}" recovery_choice=""
 
     # Every recovery below is a person's choice, and switching a restarted session to another
     # account unasked would be worse than stopping.
@@ -2639,7 +2639,7 @@ else
         done <<<"$NETWORK_LIST"
 
     # Query the OTHER engine to detect mismatches
-    OTHER_ENGINE=""
+    OTHER_ENGINE="" cleanup_choice="" prune_choice="" net_choice=""  # the last three: ccy_read's answers
     if [[ "$CONTAINER_ENGINE" = "podman" ]]; then
         OTHER_ENGINE="docker"
     else

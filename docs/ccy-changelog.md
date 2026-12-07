@@ -32,6 +32,10 @@ Two version numbers move independently — see
   flags a `while true` loop whose `read` is unchecked. The same loop shape was fixed in
   `run.bash` and the `fedora-install/` scripts.
 
+## 3.124.679 — container 2.84.674
+
+- `ccy-sessions restore` run by hand takes the SSH key passphrase file the restore unit's `ssh-unlock.conf` drop-in names when `CCY_RESTORE_SSH_PASSPHRASE_FILE` is not in its environment, as `restore --check` already did, so a restored ccy session on a server no longer stops at ssh-add's prompt. The check and the restore read the file through one function; a named file that cannot be used, or a drop-in that cannot be read, starts nothing (lts-agentic-ccy#116). The image is unchanged.
+
 ## 3.124.677 — container 2.84.674
 
 - Fix: `ccy --update-token=NAME` and `ccy --create-token` with no launch flag went through
