@@ -359,6 +359,16 @@ func (a App) launchAbsent(teams string, rows [][2]string, commit string) (map[st
 	if err != nil {
 		return nil, nil, err
 	}
+	// gio returns while the instance it starts runs on with gio's streams. systemd-cat connects
+	// them to the journal before gio runs, as a start from the desktop has them, and gio runs in
+	// a user scope of its own, so the terminal this runs in does not own the instance. This
+	// process gives systemd-cat /dev/null: a captured stream would be a pipe the instance holds,
+	// the run would wait it out and fail a launch that worked, and the instance would write into
+	// a pipe nobody reads. Whether a team is back is waitBack's process check.
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open %s for the launches: %w", os.DevNull, err)
+	}
 	why := map[string]string{}
 	var launched [][2]string
 	for _, row := range rows {
@@ -368,12 +378,23 @@ func (a App) launchAbsent(teams string, rows [][2]string, commit string) (map[st
 			}
 			continue
 		}
-		cmd := execx.Cmd{Name: "gio", Args: []string{"launch", row[1]}}
+		id := strings.TrimSuffix(filepath.Base(row[1]), ".desktop")
+		cmd := execx.Cmd{
+			Name: "systemd-cat",
+			Args: []string{
+				"--identifier=" + id,
+				"systemd-run", "--user", "--scope", "--quiet", "--collect", "--", "gio", "launch", row[1],
+			},
+			Stdout: null, Stderr: null,
+		}
 		if _, err := a.Restart.Run.Run(a.Restart.Ctx, cmd); err != nil {
-			why[row[0]] = err.Error()
+			why[row[0]] = err.Error() + " (its messages are in the journal: journalctl --user -t " + id + " --no-pager)"
 			continue
 		}
 		launched = append(launched, row)
+	}
+	if err := null.Close(); err != nil {
+		return nil, nil, fmt.Errorf("close %s: %w", os.DevNull, err)
 	}
 	return why, launched, nil
 }

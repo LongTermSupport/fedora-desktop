@@ -13,6 +13,8 @@ Export Tokens
 
   a) Export all
 
+
+[0;31mERROR:[0m No answer: the input closed (no terminal?), so ccy stops.
 === calls
 === files
 dir  home/.claude-tokens 0700

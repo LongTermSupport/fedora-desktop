@@ -16,7 +16,7 @@
 custom_dockerfile() {
     local script_path="$1"
     local tool_name="$2"
-    local custom_dir="$DOCKERFILE_DIR/custom-dockerfiles"
+    local custom_dir="$DOCKERFILE_DIR/custom-dockerfiles" choice edit_choice
 
     echo ""
     echo "════════════════════════════════════════════════════════════════════════════════"
@@ -36,7 +36,7 @@ custom_dockerfile() {
         echo ""
 
         while true; do
-            read -rp "Select [1-4]: " choice
+            ccy_read choice "Select [1-4]: "
             echo ""
 
             case "$choice" in
@@ -118,7 +118,7 @@ custom_dockerfile() {
     local template_name
 
     while true; do
-        read -rp "Select template [1-${#templates[@]}]: " selection
+        ccy_read selection "Select template [1-${#templates[@]}]: "
         echo ""
 
         if [ -z "$selection" ]; then
@@ -155,7 +155,7 @@ custom_dockerfile() {
     echo ""
 
     while true; do
-        read -rp "Select [1-3]: " edit_choice
+        ccy_read edit_choice "Select [1-3]: "
         echo ""
 
         case "$edit_choice" in
@@ -713,7 +713,7 @@ create_dockerfile_guided() {
         echo ""
 
         while true; do
-            read -rp "Select [1-3]: " choice
+            ccy_read choice "Select [1-3]: "
             echo ""
 
             case "$choice" in
