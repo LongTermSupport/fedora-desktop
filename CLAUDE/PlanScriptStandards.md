@@ -206,6 +206,18 @@ its abort would terminate only the subshell and control would flow on to the nex
 run would look aborted while actually continuing. The library detects that misuse via
 `BASH_SUBSHELL` and takes the whole run down rather than half-obeying.
 
+**A leg fails at its first failing command, not only its last.** Bash ignores `set -e` in
+everything run as a condition (`if ! "$@"`, `"$@" ||`), functions included, so a runner that
+tests its leg that way lets a failed middle step through. `plan_deploy_leg` therefore runs the
+leg as a plain statement in the caller's shell, needs the caller's `set -e` (R1) and refuses
+without it; a leg can still set variables for the legs after it. Cleanups run each in a
+`set -e` subshell (`_plan_run_cleanups`). **`plan_gather_leg` is the exception:** its legs
+hand values on to later legs (a "not judged" flag, a revision found for the next leg to
+build), so it runs them in this shell as a condition, `set -e` is ignored inside them, and
+**every step in a gather leg carries `|| return 1`** (or an `if`). `scripts/test-planlib.bash`
+proves the deploy leg and the cleanups stop at a failing middle command, and forbids any
+other runner in the library running a handed command as a condition.
+
 ### R8 — No blanket confirmation prompt; running the script IS the consent
 
 A deploy script must **not** stop and ask the operator to confirm that it may change the
