@@ -54,11 +54,10 @@ CCY gates accepted both bumps.
 - Step 1 (`565851726`) and Task 2.5 (`98a5f41e4`) go to `ci/plan270-phase2` one after the
   other: a push there cancels the run in progress (`cancel-in-progress` on non-F refs), so
   2.5 is pushed only once step 1's run is green. The coordinator lands each green sha on F44.
-  At handoff, step 1's run 47882972548 was green on gitleaks, helpers and rest, with the Go
-  diff job still running. A background watcher pushes `65f62c004` (2.5 plus this report) to
-  `ci/plan270-phase2` only if that run ends green; check with
-  `git ls-remote origin refs/heads/ci/plan270-phase2`, and push it by hand if it is not
-  there once step 1 is green.
+  Step 1's run 47882972548 failed on one test that assumed an empty freeze table
+  (`TestAChangeUnderAnExtractedTreePlansTheFreezeGate`); fixed in `2ae4735f9`. That tip
+  (2.1, 2.5 and the fix together) is on `ci/plan270-phase2`, its run not yet finished at
+  handoff: once green, it is the sha to land on F44.
 - Task 2.6 is not started: it waits for 2.5 green on CI. It must also drop the 21 `groupKit`
   rows of `repoGroups` (`TestRepoGroupRowsExist` requires the directories), and with them
   `extract.bash`'s KIT_UNITS check, and the src-go/CLAUDE.md lines that list the kit packages
