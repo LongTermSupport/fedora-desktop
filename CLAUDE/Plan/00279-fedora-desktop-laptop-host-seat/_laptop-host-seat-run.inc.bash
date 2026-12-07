@@ -31,8 +31,11 @@ lhs_run_in_checkout() {
         unsetArgs+=(-u "${name}")
     done
     printf '==> in %s:\n    ./%s %s\n\n' "${checkout}" "${lhsScriptRel}" "$*"
-    (cd "${checkout}" && exec env "${unsetArgs[@]}" "./${lhsScriptRel}" "$@") </dev/null 2>&1 | tee -- "${output}"
-    statuses=("${PIPESTATUS[@]}")
+    # This runs inside a deploy leg, where errexit is live: the statuses are taken in the ||
+    # branch, so a failing script is reported below with its status instead of ending the run.
+    statuses=(0 0)
+    (cd "${checkout}" && exec env "${unsetArgs[@]}" "./${lhsScriptRel}" "$@") </dev/null 2>&1 | tee -- "${output}" \
+        || statuses=("${PIPESTATUS[@]}")
     if [[ "${statuses[0]}" -ne 0 ]]; then
         printf '[FAIL] %s exited %s; its output above says why (kept in %s)\n' "${lhsScriptRel}" "${statuses[0]}" "${output}" >&2
         return "${statuses[0]}"
