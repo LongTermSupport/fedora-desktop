@@ -30,6 +30,23 @@ rules' `TestKitHomesAreTheExtractedKitTrees`) name no file under a kit tree, or 
 kit rows on purpose. No detector can express "relies on a shipped table's contents" in
 general, so the class is fixed by sweep only.
 
+## Run 47893808165 on `fba63e6db`
+
+Three checks failed:
+
+- helpers and rest: the same class again, this time for Task 2.5. Two tests prove that a change
+  to a shared package reaches the packages that import it, and both used
+  `src-go/internal/ui`. Since 2.5 the commands import the kit's `ui` from `vendor/`, so the
+  frozen copy reaches nothing. `tests/helpers/self_update/test_affected_plays.py` and
+  `scripts/test-qa-changed.bash` now name the vendored kit `ui` (and
+  `src-go/internal/freeze/shared.go` where any Go file would do). The production routing was
+  already right: a vendored kit change maps to podfreeze, lxcfreeze and the ccy-teams suite.
+  A sweep of tests and scripts for paths under the 21 kit trees found no other case that reads
+  the real repository. The rest are fixture worlds or injected inputs. Commit `69611ff4b`.
+- go: `TestAFailedProofWriteIsProvenByTheNextRound` failed once in the failpoints stage. It
+  passes 30 out of 30 runs on its own, and this change only rewrote import paths in that
+  package. Logged as issue #575.
+
 ## State
 
-See the reply to the coordinator for the CI verdict and the sha to land.
+`69611ff4b` is on `ci/plan270-phase2`; see the reply to the coordinator for its verdict.
