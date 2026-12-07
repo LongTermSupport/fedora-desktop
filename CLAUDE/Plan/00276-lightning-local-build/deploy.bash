@@ -13,24 +13,37 @@
 #     raises the memory limit on Lightning's Flatpak scopes (the build runs under their name)
 #     with a runtime systemd drop-in, agent_bus_lightning_build_memory_max from host_vars (32G
 #     by default), and removes it however the run ends (issue #463);
-#   - only when lts-local is not already the commit built AND Lightning is closed: exports the
-#     build to the local Flatpak repository untracked/lightning-local-build/repo (one commit on
-#     lts-local), copies ~/.var/app/org.lightning_matrix.Lightning (without cache/) to
+#   - only when lts-local is not already the commit built: exports the build to the local
+#     Flatpak repository untracked/lightning-local-build/repo (one commit on lts-local); if
+#     Lightning is running, first starts the new build from the build dir for 20 s, offscreen,
+#     on a throwaway profile (~/.var/app/org.lightning_matrix.Lightning/smoke-start-profile,
+#     removed after), and stops, closing nothing, unless it stays up; then closes each team's
+#     instance (teamchat-lightning close, built from this checkout: one SIGTERM, an orderly
+#     quit, up to 30 s, never killed), recording the teams in
+#     untracked/lightning-local-build/closed-lightning-teams.tsv first; then copies
+#     ~/.var/app/org.lightning_matrix.Lightning (without cache/) to
 #     ~/lightning-data-backups/<stamp>-before-<commit>/, copies a system override of the app to a
 #     user override if there is no user one, adds the local user remote lightning-local and
 #     installs lts-local from it;
-#   - once installed: tags the lightning commit installed/<YYYYMMDD>-<n> (signed) in
+#   - once installed and verified: opens each closed team again from its launcher (gio launch),
+#     on whichever workspace GNOME gives it, and fails naming any team not running again on the
+#     installed commit within 90 s; a team already running is checked, never launched again
+#     (a run that ends with teams still recorded, before this reopen or after it failed, runs
+#     the reopen once more on the way out); then tags the lightning commit installed/<YYYYMMDD>-<n> (signed) in
 #     lightning-lts and pushes the tag, then prunes the repository to the last 3 installs.
+#     Lightning is closed only for the data copy, the install and its check.
 # rollback.bash beside it lists the kept builds and installs one; remove.bash uninstalls the
 # build and its remote; app data is never deleted.
 #
 # WHERE TO RUN: on the HOST, as the desktop user (never sudo), through meta-deploy.bash. It needs
-# flatpak, git and Python 3, network, read and tag-push access to lightning-lts, several GB of
-# disk under untracked/, and a long while for the first build. A run never fails or prompts
-# because Lightning is open: with the built commit already installed it has nothing to do;
-# otherwise it builds and prints "built <commit>; installs on the next run with Lightning
-# closed", and that next run installs from the cached build. A Lightning STARTED during the
-# build runs under the build's limit, not its cap, until it is quit.
+# flatpak, git, go, gio and Python 3, network, read and tag-push access to lightning-lts,
+# several GB of disk under untracked/, the desktop session (to close and reopen Lightning), and
+# a long while for the first build. It never prompts. With the built commit already installed
+# it has nothing to do. A run that cannot close a running Lightning (one that does not quit in
+# 30 s, one started from no team launcher, no desktop session) FAILS, never passes, printing
+# "<commit> IS BUILT BUT NOT INSTALLED" and the step: quit every Lightning window, then run
+# ./CLAUDE/Plan/meta-deploy.bash again (issue #543); that run installs from the cached build. A
+# Lightning STARTED during the build runs under the build's limit, not its cap, until it is quit.
 #
 # Usage: ./CLAUDE/Plan/00276-lightning-local-build/deploy.bash
 #            [--ref REF] [--check] [-y|--yes] [-h|--help]
@@ -105,11 +118,14 @@ if [[ "${PLAN_CHECK}" == "1" ]]; then
         "       covers it plus 4G; place ${llbBuildDropIn} with that MemoryMax;" \
         "       flatpak-builder --user: SDK and extensions from ${llbFlathubName} (user), build; remove the drop-in" \
         "    6. if ${llbBranch} is already that commit: tag it if untagged, prune, stop, passing;" \
-        "       if Lightning runs: stop, passing: built, installs on the next run with Lightning closed;" \
-        "       otherwise export to ${llbRepoDir}, copy ${llbDataDir} (without cache/) to ${llbBackupRoot}/" \
+        "       export to ${llbRepoDir}; if Lightning runs: start the new build ${llbSmokeSeconds} s on a throwaway" \
+        "       profile (stop, closing nothing, unless it stays up), then close each team's instance" \
+        "       (recorded in ${llbClosedRecord}); one that cannot be closed FAILS the run, not installed;" \
+        "       copy ${llbDataDir} (without cache/) to ${llbBackupRoot}/" \
         "    7. copy the system override to a user override if there is no user one" \
         "    8. add the local user remote ${llbRemote}; install ${llbAppId}//${llbBranch} (user); check its commit" \
-        "    9. tag the commit installed/<YYYYMMDD>-<n> (signed) in ${llbLtsSlug}, push it; keep the last ${llbKeepBuilds} builds"
+        "    9. open each closed team again from its launcher; fail naming any not running the installed commit within 90 s" \
+        "   10. tag the commit installed/<YYYYMMDD>-<n> (signed) in ${llbLtsSlug}, push it; keep the last ${llbKeepBuilds} builds"
     plan_finish
 fi
 

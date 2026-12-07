@@ -22,7 +22,7 @@ func TestReplayRoundTripsThroughTheProbe(t *testing.T) {
 		msg(proto.PurposeMain, 0, proto.KeyPing, "", 3), msg(proto.PurposeMain, 0, proto.KeyPing, traffic.RelThread, 2),
 		msg(proto.PurposeMain, 0, proto.KeyText, "", 2), msg(proto.PurposeMain, 1, proto.KeyText, traffic.RelReply, 1),
 		msg(proto.PurposeMain, 1, proto.KeyNotice, "", 2), msg(proto.PurposeMain, 1, "", "", 2),
-		msg(proto.PurposeReports, 0, proto.KeyReport, "", 2), msg(proto.PurposeReports, 1, proto.KeyReceipt, "", 1),
+		msg(proto.PurposeReports, 0, proto.KeyReport, "", 2), msg(proto.PurposeMeta, 1, proto.KeyReceipt, "", 1),
 		msg(proto.PurposeQuestions, 0, proto.KeyQuestion, "", 1), msg(proto.PurposeQuestions, 1, "", traffic.RelThread, 2),
 		msg(proto.PurposeQuestions, 1, "", traffic.RelEdit, 1), msg(proto.PurposeQuestions, 1, proto.KeyThread, traffic.RelThread, 3),
 	}

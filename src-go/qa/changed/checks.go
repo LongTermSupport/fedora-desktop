@@ -96,6 +96,7 @@ var checkDefs = []checkDef{
 	{id: "secret-screen", fixed: "secret-on-normal-screen rules, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runSecretScreen},
 	{id: "temp-exclusive", fixed: "temp-not-exclusive rules, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runTempExclusive},
 	{id: "prompt-git", fixed: "host-prompt-git-unhardened rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runPromptGit},
+	{id: "notice-stack", fixed: "repeated-notice-stacks rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runNoticeStack},
 	{id: "ready-wait", fixed: "whole gate (no wait ignores the exit of the process it waits for)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runReadyWait},
 	{id: "hidden-bindings", fixed: "whole gate (no action reachable only by a key)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runHiddenBindings},
 	{id: "lxc-attach-streams", fixed: "whole gate (no command reaching lxc-attach has a standard stream on a file)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runLxcAttachStreams},
@@ -250,6 +251,7 @@ var ruleGateSpecs = map[string]ghscopes.Spec{
 	"secret-screen":      ghscopes.SecretScreen,
 	"temp-exclusive":     ghscopes.TempExclusive,
 	"prompt-git":         ghscopes.PromptGit,
+	"notice-stack":       ghscopes.NoticeStack,
 }
 
 // dropUnreadRuleGates takes out of the plan each semgrep gate that would read none of the changed
@@ -337,6 +339,10 @@ func runTempExclusive(ctx context.Context, s *session, _ *checkPlan) (checkResul
 
 func runPromptGit(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.semgrepGate(ctx, "qa-prompt-git.bash")
+}
+
+func runNoticeStack(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.semgrepGate(ctx, "qa-notice-stack.bash")
 }
 
 // runReadyWaitFiles runs the ready-wait gate over the changed Python and shell files only.

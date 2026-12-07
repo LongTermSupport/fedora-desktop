@@ -1,0 +1,150 @@
+package checkoutguards
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/unitsandbox"
+)
+
+// tmpfsKey is the directive whose presence makes a file one this rule reads.
+const tmpfsKey = "TemporaryFileSystem="
+
+// notUnits are the top-level tracked trees that hold no unit text: .claude (agent and daemon
+// configuration) and src-go, whose renderers are judged on what they render (goRenderers). Plan
+// folders' probes and tests are swept: a probe starts transient units.
+var notUnits = []string{".claude", "src-go"}
+
+// knownDirectories are the bind sources the sweep finds that the repository does not ship under
+// files/, each a directory and who makes it.
+var knownDirectories = map[string]string{
+	"/var/lib/agent-bus/%i": "a v1 team's state directory, made by agent-bus-install's ensure_dir",
+}
+
+// goRenderers are the Go files that write TemporaryFileSystem= or PrivatePIDs= into a unit, each
+// judged on its rendered text by tests that call Check and CheckPIDNamespace (teamchat/unitfiles'
+// TestNoUnitBindsAFileInsideATmpfs and TestNoUnitSetsPrivatePIDsWithAnIdmappedState).
+var goRenderers = []string{"internal/teamchat/host/sandbox.go", "internal/teamchat/unitfiles/unitfiles.go"}
+
+// kindInRepo is what a bind's source is: the file or directory files/ ships at that path, or a
+// known directory.
+func kindInRepo(src string) unitsandbox.SourceKind {
+	if _, ok := knownDirectories[src]; ok {
+		return unitsandbox.Directory
+	}
+	info, err := os.Stat(filepath.Join(repoRoot, "files", filepath.FromSlash(src)))
+	switch {
+	case err != nil:
+		return unitsandbox.Unknown
+	case info.IsDir():
+		return unitsandbox.Directory
+	default:
+		return unitsandbox.File
+	}
+}
+
+// openRoot is dir as an os.Root, closed when the test ends: the walks read through it.
+func openRoot(t *testing.T, dir string) *os.Root {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return root
+}
+
+// regularFile is whether rel is a regular file in root; a tracked symlink is not read through.
+func regularFile(t *testing.T, root *os.Root, rel string) bool {
+	t.Helper()
+	info, err := root.Lstat(rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().IsRegular()
+}
+
+// The sweep: every unit text the repository ships outside src-go (files/, playbooks/, tasks/ and
+// the rest), wherever it sets a TemporaryFileSystem=. What git tracks is judged, never what a run
+// left on disk (an ignored cache another uid wrote is unreadable here and ships nowhere).
+func TestNoShippedUnitBindsAFileInsideATmpfs(t *testing.T) {
+	root := openRoot(t, repoRoot)
+	judged := 0
+	for _, rel := range trackedFiles(t, repoRoot) {
+		inTree := func(tree string) bool { return strings.HasPrefix(rel, tree+"/") }
+		if slices.ContainsFunc(notUnits, inTree) || strings.HasSuffix(rel, ".md") || !regularFile(t, root, rel) {
+			continue
+		}
+		data, err := root.ReadFile(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), tmpfsKey) {
+			continue
+		}
+		judged++
+		for _, f := range unitsandbox.Check(string(data), kindInRepo) {
+			t.Errorf("%s: %s", rel, f)
+		}
+	}
+	if judged == 0 {
+		t.Fatal("the sweep judged no file: it proved nothing")
+	}
+}
+
+// pidsKey is the directive whose presence makes a file one the pidns-idmapped-state rule reads.
+const pidsKey = "PrivatePIDs="
+
+// The sweep for pidns-idmapped-state: every unit text the repository ships outside src-go that
+// sets PrivatePIDs=.
+func TestNoShippedUnitSetsPrivatePIDsWithAnIdmappedState(t *testing.T) {
+	root := openRoot(t, repoRoot)
+	judged := 0
+	for _, rel := range trackedFiles(t, repoRoot) {
+		inTree := func(tree string) bool { return strings.HasPrefix(rel, tree+"/") }
+		if slices.ContainsFunc(notUnits, inTree) || strings.HasSuffix(rel, ".md") || !regularFile(t, root, rel) {
+			continue
+		}
+		data, err := root.ReadFile(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), pidsKey) {
+			continue
+		}
+		judged++
+		for _, f := range unitsandbox.CheckPIDNamespace(string(data)) {
+			t.Errorf("%s: %s", rel, f)
+		}
+	}
+	if judged == 0 {
+		t.Fatal("the sweep judged no file: it proved nothing")
+	}
+}
+
+// Every Go file of this module that writes TemporaryFileSystem= or PrivatePIDs= is one whose
+// rendered units a test judges. unitsandbox's own sources define the rule and are judged by its
+// own tests. The guard takes a module's tree, so each repository the module splits into runs it
+// over its own.
+func TestEveryGoRendererIsJudged(t *testing.T) {
+	var files []string
+	for _, path := range trackedFiles(t, repoRoot) {
+		if rel, ok := strings.CutPrefix(path, "src-go/"); ok && !strings.HasPrefix(rel, "internal/unitsandbox/") {
+			files = append(files, rel)
+		}
+	}
+	found, err := unitsandbox.UnjudgedRenderers(openRoot(t, filepath.Join(repoRoot, "src-go")).FS(), files, goRenderers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range found {
+		t.Errorf("%s: add a test that calls Check and CheckPIDNamespace, and list it in goRenderers", f)
+	}
+}

@@ -40,7 +40,7 @@ func TestReceiptReasonSets(t *testing.T) {
 }
 
 func TestDecodeReceipt(t *testing.T) {
-	c := mustDecode(t, ReportKeys, receiptContent(receiptObj(`,"state":"bounced","reason":"render","at":17,"kit":1`)))
+	c := mustDecode(t, MetaKeys, receiptContent(receiptObj(`,"state":"bounced","reason":"render","at":17,"kit":1`)))
 	r := c.Receipt
 	if c.Key != KeyReceipt || r.Of != pingEvent || !slices.Equal(r.To, []string{workerID}) || r.State != ReceiptBounced ||
 		r.Reason != ReasonRender || r.At != 17 || c.Kit != 1 {
@@ -62,12 +62,12 @@ func TestDecodeReceipt(t *testing.T) {
 		accepted["bounced "+reason] = `,"state":"bounced","reason":"` + reason + `","at":1`
 	}
 	for name, fields := range accepted {
-		if _, reason := decode(t, ReportKeys, receiptContent(receiptObj(fields))); reason != "" {
+		if _, reason := decode(t, MetaKeys, receiptContent(receiptObj(fields))); reason != "" {
 			t.Errorf("%s: refused %q", name, reason)
 		}
 	}
 	two := `{"v":1,"of":"` + pingEvent + `","to":["` + workerID + `","` + coordID + `"],"state":"delivered","at":1}`
-	if c := mustDecode(t, ReportKeys, receiptContent(two)); !slices.Equal(c.Receipt.To, []string{coordID, workerID}) {
+	if c := mustDecode(t, MetaKeys, receiptContent(two)); !slices.Equal(c.Receipt.To, []string{coordID, workerID}) {
 		t.Errorf("a receipt's to is not sorted: %v", c.Receipt.To)
 	}
 }
@@ -107,20 +107,20 @@ func TestDecodeReceiptRefuses(t *testing.T) {
 		"features":            {`{"v":1,"features":["x"]}`, ReasonVersion},
 	}
 	for name, tc := range cases {
-		if _, reason := decode(t, ReportKeys, receiptContent(tc.obj)); reason != tc.want {
+		if _, reason := decode(t, MetaKeys, receiptContent(tc.obj)); reason != tc.want {
 			t.Errorf("%s: reason %q, want %q", name, reason, tc.want)
 		}
 	}
 	rel := `{"msgtype":"m.notice","body":"x","m.relates_to":{"m.in_reply_to":{"event_id":"` + replyEvent + `"}},"teamchat.receipt":` +
 		receiptObj(`,"state":"delivered","at":1`) + `}`
-	if _, reason := decode(t, ReportKeys, rel); reason != ReasonSchema {
+	if _, reason := decode(t, MetaKeys, rel); reason != ReasonSchema {
 		t.Errorf("a receipt with a relation: %q", reason)
 	}
 	if _, reason := decode(t, MainKeys, receiptContent(receiptObj(`,"state":"delivered","at":1`))); reason != ReasonSchema {
 		t.Errorf("a receipt in main: %q, want schema", reason)
 	}
 	both := `{"body":"x","teamchat.report":{"v":1},"teamchat.receipt":` + receiptObj(`,"state":"delivered","at":1`) + `}`
-	if _, reason := decode(t, ReportKeys, both); reason != ReasonSchema {
+	if _, reason := decode(t, MetaKeys, both); reason != ReasonSchema {
 		t.Errorf("a report and a receipt in one event: %q, want schema", reason)
 	}
 }
@@ -179,7 +179,7 @@ func TestEveryTypedSendCarriesTheKit(t *testing.T) {
 		if got := kitOf(t, out, s.key); got != KitLevel {
 			t.Errorf("%s: kit %d, want %d", name, got, KitLevel)
 		}
-		keys := map[string][]string{PurposeMain: MainKeys, PurposeReports: ReportKeys, PurposeQuestions: QuestionKeys}[out.Purpose]
+		keys := map[string][]string{PurposeMain: MainKeys, PurposeReports: ReportKeys, PurposeQuestions: QuestionKeys, PurposeMeta: MetaKeys}[out.Purpose]
 		if c := mustDecode(t, keys, string(out.Content.Compact())); c.Kit != KitLevel {
 			t.Errorf("%s: decoded kit %d", name, c.Kit)
 		}
@@ -211,30 +211,44 @@ func TestReceiptOwed(t *testing.T) {
 }
 
 // TestVerdictReports is the reports room (rule 05): every rostered sender's event is a fault no
-// member reads, as before receipts; a coordinator's or worker's receipt is decoded on the fault,
-// and a malformed one is dropped with its reason.
+// member reads, a receipt an older kit still posts there included, decoded by nobody.
 func TestVerdictReports(t *testing.T) {
 	good := receiptContent(receiptObj(`,"state":"bounced","reason":"stale","at":1,"kit":1`))
 	checkVerdicts(t, map[string]verdictCase{
-		"report":            {workerID, PurposeReports, event(coordID, 0, `{"body":"x","teamchat.report":{"v":1}}`), Fault, "", ""},
-		"receipt":           {workerID, PurposeReports, event(coordID, 0, good), Fault, "", ""},
-		"receipt bad state": {workerID, PurposeReports, event(coordID, 0, receiptContent(receiptObj(`,"state":"read","at":1`))), Drop, ReasonSchema, ""},
-		"receipt v two":     {coordID, PurposeReports, event(workerID, 0, receiptContent(`{"v":2}`)), Drop, ReasonVersion, ""},
-		"receipt by human":  {workerID, PurposeReports, event(aliceID, 0, receiptContent(`{"v":2}`)), Fault, "", ""},
-		"receipt by probe":  {workerID, PurposeReports, event(probeID, 0, receiptContent(`{"v":2}`)), Fault, "", ""},
-		"receipt by admin":  {workerID, PurposeReports, event(adminID, 0, receiptContent(`{"v":2}`)), Fault, "", ""},
-		"receipt stranger":  {workerID, PurposeReports, event(UserID("bob", testServer), 0, good), Drop, ReasonSender, ""},
+		"report":           {workerID, PurposeReports, event(coordID, 0, `{"body":"x","teamchat.report":{"v":1}}`), Fault, "", ""},
+		"receipt":          {workerID, PurposeReports, event(coordID, 0, good), Fault, "", ""},
+		"receipt stranger": {workerID, PurposeReports, event(UserID("bob", testServer), 0, good), Drop, ReasonSender, ""},
+	})
+	if v := judge(t, workerID, PurposeReports).Judge(mustParse(t, event(coordID, 0, good))); v.Content.Key != "" {
+		t.Errorf("a receipt in reports was decoded: %+v", v.Content)
+	}
+}
+
+// TestVerdictMeta is the meta room (rule 05): every rostered sender's event is a fault no member
+// syncs; a coordinator's or worker's receipt is decoded on the fault, and a malformed one is
+// dropped with its reason.
+func TestVerdictMeta(t *testing.T) {
+	good := receiptContent(receiptObj(`,"state":"bounced","reason":"stale","at":1,"kit":1`))
+	checkVerdicts(t, map[string]verdictCase{
+		"report":            {workerID, PurposeMeta, event(coordID, 0, `{"body":"x","teamchat.report":{"v":1}}`), Fault, "", ""},
+		"receipt":           {workerID, PurposeMeta, event(coordID, 0, good), Fault, "", ""},
+		"receipt bad state": {workerID, PurposeMeta, event(coordID, 0, receiptContent(receiptObj(`,"state":"read","at":1`))), Drop, ReasonSchema, ""},
+		"receipt v two":     {coordID, PurposeMeta, event(workerID, 0, receiptContent(`{"v":2}`)), Drop, ReasonVersion, ""},
+		"receipt by human":  {workerID, PurposeMeta, event(aliceID, 0, receiptContent(`{"v":2}`)), Fault, "", ""},
+		"receipt by probe":  {workerID, PurposeMeta, event(probeID, 0, receiptContent(`{"v":2}`)), Fault, "", ""},
+		"receipt by admin":  {workerID, PurposeMeta, event(adminID, 0, receiptContent(`{"v":2}`)), Fault, "", ""},
+		"receipt stranger":  {workerID, PurposeMeta, event(UserID("bob", testServer), 0, good), Drop, ReasonSender, ""},
 		"receipt in main":   {workerID, PurposeMain, event(coordID, 0, good), Drop, ReasonSchema, ""},
 	})
-	v := judge(t, workerID, PurposeReports).Judge(mustParse(t, event(coordID, 0, good)))
+	v := judge(t, workerID, PurposeMeta).Judge(mustParse(t, event(coordID, 0, good)))
 	if v.Content.Key != KeyReceipt || v.Content.Receipt.Of != pingEvent || v.Content.Receipt.Reason != ReasonStale || v.Content.Kit != 1 {
 		t.Errorf("the receipt on the fault = %+v", v.Content)
 	}
 }
 
-// TestComposedReceiptIsReadInTheReports is the agreement for receipts: what ReceiptContent builds
-// the reports room's judge decodes as the same receipt, and what it refuses no judge would take.
-func TestComposedReceiptIsReadInTheReports(t *testing.T) {
+// TestComposedReceiptIsReadInMeta is the agreement for receipts: what ReceiptContent builds
+// the meta room's judge decodes as the same receipt, and what it refuses no judge would take.
+func TestComposedReceiptIsReadInMeta(t *testing.T) {
 	for _, r := range []Receipt{
 		{Of: pingEvent, To: []string{workerID}, State: ReceiptDelivered, At: 5},
 		{Of: pingEvent, To: []string{workerID, coordID}, State: ReceiptRecorded, At: 5},
@@ -248,7 +262,7 @@ func TestComposedReceiptIsReadInTheReports(t *testing.T) {
 		if at(t, content, "msgtype").Str() != MsgNotice || len(at(t, content, keyMentions).Members()) != 0 {
 			t.Errorf("a receipt notifies: %s", content.Compact())
 		}
-		v := judge(t, workerID, PurposeReports).Judge(mustParse(t, event(coordID, 0, string(content.Compact()))))
+		v := judge(t, workerID, PurposeMeta).Judge(mustParse(t, event(coordID, 0, string(content.Compact()))))
 		got := v.Content.Receipt
 		if v.Outcome != Fault || v.Content.Key != KeyReceipt || got.Of != r.Of || !slices.Equal(got.To, sortedStrs(r.To)) ||
 			got.State != r.State || got.Reason != r.Reason || got.At != r.At || v.Content.Kit != KitLevel {

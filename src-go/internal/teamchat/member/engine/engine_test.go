@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/homefs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/lock"
@@ -240,6 +240,7 @@ type fakeTeam struct {
 	reportsAnswers  []error
 	reportsVerifies int
 	reports         team.ReportsRoom
+	meta            team.ReportsRoom
 	// reportsHold, when set, is called for each verification before its answer, off the lock:
 	// it may wait for the caller's context.
 	reportsHold func(context.Context) error
@@ -278,6 +279,15 @@ func (f *fakeTeam) VerifyReports(ctx context.Context) error {
 	default:
 		return f.reportsAnswers[n-1]
 	}
+}
+
+func (f *fakeTeam) MetaRoom() team.ReportsRoom {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.meta.State == "" {
+		return team.ReportsRoom{State: team.ReportsJoined}
+	}
+	return f.meta
 }
 
 func (f *fakeTeam) ReportsRoom() team.ReportsRoom {

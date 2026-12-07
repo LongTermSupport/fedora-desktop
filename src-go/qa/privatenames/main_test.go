@@ -8,9 +8,11 @@ import (
 	"io/fs"
 	"maps"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/prepush"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
@@ -245,7 +247,7 @@ func newRig(container bool, answers map[string]proc.Result, fl files, stdin stri
 	r := rig{out: new(bytes.Buffer), errOut: new(bytes.Buffer), fake: f, files: fl}
 	r.env = Env{
 		Stdout: r.out, Stderr: r.errOut, Cwd: "/repo", Run: f, Container: container,
-		ReadFile: fl.read, WriteFile: fl.write, Hostnames: []string{"abc123def456"},
+		ReadFile: fl.read, ReplaceFile: fl.write, Hostnames: []string{"abc123def456"},
 	}
 	if stdin != "" {
 		r.env.Stdin = strings.NewReader(stdin)
@@ -418,6 +420,105 @@ func TestContainerWithAnUnreadableOrDamagedListIsAHardFailure(t *testing.T) {
 		if code := r.run("staged"); code != ExitCannotRun || !strings.Contains(r.text(), "private-term list") {
 			t.Fatalf("%q: exit %d: %s", body, code, r.text())
 		}
+	}
+}
+
+// Issue #554: two runs that truncate and write the shared list at once leave the shorter list
+// followed by the tail of the longer, which starts mid-line. Parse must refuse every such tail:
+// a fragment with no tab, one whose source is not a source, one with a control character.
+func TestATornListIsRefused(t *testing.T) {
+	longer := Format([]Term{{SourceTeam, "acme-ops"}, {SourceMember, "quillworks.1+zebrahost.podman"}, {SourceMember, "zebra-billing.2"}, {SourceHostname, "abc123def456"}})
+	shorter := Format([]Term{{SourceTeam, "acme-ops"}, {SourceHostname, "abc123def456"}})
+	for cut := len(shorter); cut < len(longer); cut++ {
+		torn := shorter + longer[cut:]
+		atLineEnd := longer[cut-1] == '\n' || longer[cut] == '\n'
+		if _, err := Parse(torn); err == nil && !atLineEnd {
+			t.Errorf("a list torn mid-line at %d parsed", cut)
+		}
+	}
+	for _, body := range []string{
+		"no tab here\n",
+		"ling.2\tzebra-billing\n",
+		SourceTeam + "\tacme\tops\n",
+		SourceTeam + "\tacme\rops\n",
+		SourceTeam + "\t\n",
+	} {
+		var perr *ParseError
+		if _, err := Parse(body); !errors.As(err, &perr) || perr.Line != 1 {
+			t.Errorf("%q: %v", body, err)
+		}
+	}
+}
+
+// Issue #554: a term with a control character (a newline in a host name from the environment, a
+// tab or newline in a teamchat field) is never a term, so Format never writes a line Parse refuses.
+func TestDeriveDropsATermWithAControlCharacter(t *testing.T) {
+	st := "TEAM\tacme-ops\tquill\nworks.1+local.podman\n"
+	tc, err := teamchatLines(`{"kind":"member","team":"acme-ops","handle":"zebra\tbilling.2+local.host"}` + "\n" +
+		`{"kind":"team","team":"acme\nother","name":"acme\nother","handle":"zebra\u0007billing.3"}` + "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	terms := Derive(Inputs{Status: st + tc, Hostnames: []string{"abc123def456\nzebrahost99", "def456abc123\r"}})
+	for _, term := range terms {
+		if strings.ContainsFunc(term.Text, unicode.IsControl) {
+			t.Errorf("a term holds a control character: %q", term.Text)
+		}
+	}
+	if _, err := Parse(Format(terms)); err != nil {
+		t.Fatalf("Derive's terms do not survive the list: %v", err)
+	}
+}
+
+// Issue #554: a damaged list is never a state an agent cannot clear without reading it. A scan
+// fails closed and names refresh; refresh rebuilds the list from the lines that still parse and
+// the fresh names, and says only how many lines it dropped.
+func TestADamagedListFailsClosedNamingRefreshWhichRebuildsIt(t *testing.T) {
+	damaged := SourceMember + "\tquillworks-old\nrks.1+zebrahost.podman\n" + SourceMember + "\tzebra\n"
+	answers := map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}
+	scan := newRig(true, answers, files{listFile: damaged}, "")
+	if code := scan.run("staged"); code != ExitCannotRun || !strings.Contains(scan.text(), "qa-private-names.bash refresh") {
+		t.Fatalf("a scan over a damaged list: exit %d: %s", code, scan.text())
+	}
+	if scan.files[listFile] != damaged {
+		t.Fatal("a scan rewrote a damaged list")
+	}
+	fl := files{listFile: damaged}
+	refresh := newRig(true, answers, fl, "")
+	if code := refresh.run("refresh"); code != ExitOK || !strings.Contains(refresh.text(), "1 damaged line(s) dropped") {
+		t.Fatalf("refresh over a damaged list: exit %d: %s", code, refresh.text())
+	}
+	if strings.Contains(strings.ToLower(refresh.text()), "quill") {
+		t.Fatalf("a term was printed: %s", refresh.text())
+	}
+	rebuilt, err := Parse(fl[listFile])
+	if err != nil {
+		t.Fatalf("the rebuilt list is damaged: %v", err)
+	}
+	if got := termTexts(rebuilt); !strings.Contains(got, "|quillworks-old|") || !strings.Contains(got, "|zebra-billing|") {
+		t.Fatalf("the rebuilt list lost a kept or a fresh term: %s", got)
+	}
+	again := newRig(true, answers, fl, "")
+	if code := again.run("staged"); code != ExitOK {
+		t.Fatalf("a scan after refresh: exit %d: %s", code, again.text())
+	}
+}
+
+// Issue #554: every file the command keeps in the git directory is replaced whole (a sibling
+// renamed over it), never truncated and written in place, so a concurrent run reads the old list
+// or the new one.
+func TestTheListsAreReplacedWhole(t *testing.T) {
+	r := newRig(true, map[string]proc.Result{stagedKey: {Stdout: "+++ b/x\n"}, "pingbus status": {Stdout: status}}, files{}, "")
+	var replaced []string
+	r.env.ReplaceFile = func(path string, data []byte) error {
+		replaced = append(replaced, path)
+		return r.files.write(path, data)
+	}
+	if code := r.run("staged"); code != ExitOK {
+		t.Fatalf("exit %d: %s", code, r.text())
+	}
+	if !slices.Contains(replaced, listFile) {
+		t.Fatalf("the term list was not replaced whole: %v", replaced)
 	}
 }
 

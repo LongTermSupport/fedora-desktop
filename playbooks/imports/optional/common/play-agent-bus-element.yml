@@ -23,7 +23,9 @@
 # watchdog as the user service agent-bus-lightning-watch only while a lightning team has
 # lightning_diagnostics true (Plan 00268); a traced team whose entry has lightning_tripwire
 # {trip, max} gets that watch's memory tripwire (capture, then stop, at the trip line; Task
-# 1.8). A new lightning team whose entry names
+# 1.8). Both are on by default for a lightning team (diagnostics, and a 3G trip with a 4G max),
+# so every lightning team is traced and armed unless its entry says otherwise (issue 541).
+# A new lightning team whose entry names
 # lightning_look_from: <team> has its settings seeded with that team's look (theme, fonts,
 # layout); the tag agent-bus-lightning-look alone (never run otherwise) copies that look into
 # the team's existing instance while it is closed (Plan 00276 look.bash). It caps every Lightning instance's memory
@@ -64,9 +66,29 @@
          | selectattr('state', 'equalto', 'absent') | map(attribute='team') | list }}
     agent_bus_element_present: >-
       {{ agent_bus_element_declared | rejectattr('team', 'in', agent_bus_element_absent) | list }}
+    # A Lightning team's defaults (Plan 00268, issue 541): diagnostics on, and, while they are
+    # on, the memory tripwire below; the team's own keys win. lightning_diagnostics: false turns
+    # both off for that team, and lightning_tripwire: false the tripwire alone (the key is then
+    # left out, as the command takes no false). 3G and 4G suit the evidence: normal instances
+    # 0.4-0.65 GB, busy days up to 2.2 GB, 1G of margin under the 5G cap.
+    agent_bus_lightning_diagnostics_default: true
+    agent_bus_lightning_tripwire_default: {trip: 3G, max: 4G}
     agent_bus_element_profiles: >-
-      {{ ([{'client': agent_bus_matrix_client_default}] * (agent_bus_element_present | length))
-         | zip(agent_bus_element_present) | map('list') | map('combine') | list }}
+      {%- set ns = namespace(profiles=[]) -%}
+      {%- for declared in agent_bus_element_present -%}
+      {%- set e = {'client': agent_bus_matrix_client_default} | combine(declared) -%}
+      {%- if e.client == 'lightning' -%}
+      {%- set e = {'lightning_diagnostics': agent_bus_lightning_diagnostics_default} | combine(e) -%}
+      {%- if e.lightning_diagnostics is sameas true -%}
+      {%- set e = {'lightning_tripwire': agent_bus_lightning_tripwire_default} | combine(e) -%}
+      {%- endif -%}
+      {%- if e.lightning_tripwire is defined and e.lightning_tripwire is sameas false -%}
+      {%- set e = e | dict2items | rejectattr('key', 'equalto', 'lightning_tripwire') | items2dict -%}
+      {%- endif -%}
+      {%- endif -%}
+      {%- set ns.profiles = ns.profiles + [e] -%}
+      {%- endfor -%}
+      {{ ns.profiles }}
     agent_bus_element_element_teams: >-
       {{ agent_bus_element_profiles | selectattr('client', 'equalto', 'element') | list }}
     agent_bus_element_lightning_teams: >-

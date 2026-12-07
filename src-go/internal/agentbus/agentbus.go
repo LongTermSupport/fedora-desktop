@@ -14,12 +14,14 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
 )
 
-// Root commands name their program by the absolute paths sudo.AgentBus and sudo.InstallTool:
-// sudo's secure_path may not contain /usr/local, and the sudoers rule matches the exact argv.
-
+// Root commands name their program by an absolute path (wrapperPath, installerPath): sudo's
+// secure_path may not contain /usr/local, and the sudoers rule matches the exact argv.
 const (
 	wrapperName   = "agent-bus"
 	installerName = "agent-bus-install"
+
+	wrapperPath   = "/usr/local/bin/agent-bus"
+	installerPath = "/usr/local/sbin/agent-bus-install"
 )
 
 // Exit kinds of the wrapper (0 aside) and the installer. A CommandError matches the kind of its
@@ -207,7 +209,7 @@ func (c *Client) SeatRemove(ctx context.Context, dir, ref string) error {
 
 // List is "agent-bus list <team>" as root: the team's people and agent members.
 func (c *Client) List(ctx context.Context, team string) (Roster, error) {
-	out, err := c.rootRun(ctx, wrapperName, sudo.AgentBus, "list", team)
+	out, err := c.rootRun(ctx, wrapperName, wrapperPath, "list", team)
 	if err != nil {
 		return Roster{}, err
 	}
@@ -220,7 +222,7 @@ func (c *Client) List(ctx context.Context, team string) (Roster, error) {
 
 // ParkMember is "agent-bus park-member <team> <handle>" as root; what it prints streams to Root.Stdout.
 func (c *Client) ParkMember(ctx context.Context, team, handle string) error {
-	return c.rootShow(ctx, wrapperName, sudo.AgentBus, "park-member", team, handle)
+	return c.rootShow(ctx, wrapperName, wrapperPath, "park-member", team, handle)
 }
 
 // SetRole is "agent-bus set-role <team> <handle> --role=<role>" as root; what it prints streams
@@ -229,13 +231,13 @@ func (c *Client) SetRole(ctx context.Context, team, handle, role string) error {
 	if role != RoleCoordinator && role != RoleWorker {
 		return fmt.Errorf("agent-bus set-role: %q is neither %s nor %s", role, RoleCoordinator, RoleWorker)
 	}
-	return c.rootShow(ctx, wrapperName, sudo.AgentBus, "set-role", team, handle, "--role="+role)
+	return c.rootShow(ctx, wrapperName, wrapperPath, "set-role", team, handle, "--role="+role)
 }
 
 // HumanDevices is "agent-bus human devices <team> <name>" as root: the person's Element
 // sessions.
 func (c *Client) HumanDevices(ctx context.Context, team, name string) ([]Device, error) {
-	out, err := c.rootRun(ctx, wrapperName, sudo.AgentBus, "human", "devices", team, name)
+	out, err := c.rootRun(ctx, wrapperName, wrapperPath, "human", "devices", team, name)
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +251,7 @@ func (c *Client) HumanDevices(ctx context.Context, team, name string) ([]Device,
 // HumanPassword is "agent-bus human password <team> <name>" as root: it sets a new Element
 // password and prints it as the one line of output.
 func (c *Client) HumanPassword(ctx context.Context, team, name string) (string, error) {
-	out, err := c.rootRun(ctx, wrapperName, sudo.AgentBus, "human", "password", team, name)
+	out, err := c.rootRun(ctx, wrapperName, wrapperPath, "human", "password", team, name)
 	if err != nil {
 		return "", err
 	}
@@ -262,7 +264,7 @@ func (c *Client) HumanPassword(ctx context.Context, team, name string) (string, 
 
 // Backups is "agent-bus-install backups --team <team>" as root.
 func (c *Client) Backups(ctx context.Context, team string) ([]Backup, error) {
-	out, err := c.rootRun(ctx, installerName, sudo.InstallTool, "backups", "--team", team)
+	out, err := c.rootRun(ctx, installerName, installerPath, "backups", "--team", team)
 	if err != nil {
 		return nil, err
 	}
@@ -275,18 +277,18 @@ func (c *Client) Backups(ctx context.Context, team string) ([]Backup, error) {
 
 // BackupNow is "agent-bus-install backup-now --team <team>" as root; its output streams to Root.Stdout.
 func (c *Client) BackupNow(ctx context.Context, team string) error {
-	return c.rootShow(ctx, installerName, sudo.InstallTool, "backup-now", "--team", team)
+	return c.rootShow(ctx, installerName, installerPath, "backup-now", "--team", team)
 }
 
 // Restore is "agent-bus-install restore --team <team> --backup <id>" as root.
 func (c *Client) Restore(ctx context.Context, team, backup string) error {
-	return c.rootShow(ctx, installerName, sudo.InstallTool, "restore", "--team", team, "--backup", backup)
+	return c.rootShow(ctx, installerName, installerPath, "restore", "--team", team, "--backup", backup)
 }
 
 // RemoveTeam is "agent-bus-install remove --team <team> [--purge]" as root: purge also
 // deletes the team's data.
 func (c *Client) RemoveTeam(ctx context.Context, team string, purge bool) error {
-	argv := []string{sudo.InstallTool, "remove", "--team", team}
+	argv := []string{installerPath, "remove", "--team", team}
 	if purge {
 		argv = append(argv, "--purge")
 	}

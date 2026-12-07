@@ -2,6 +2,7 @@ package python
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 	"strconv"
@@ -362,5 +363,21 @@ func TestNoTemporaryFileIsLeftBehind(t *testing.T) {
 	entries, err := os.ReadDir(w.tmp)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("left in the temporary directory: %v %v", entries, err)
+	}
+}
+
+// A diagnostic whose filename cannot be read is refused with the reader's cause, whether the key
+// is absent or holds the wrong type.
+func TestReadDiagnosticNamesTheCauseOfAnUnreadableFilename(t *testing.T) {
+	for name, raw := range map[string]map[string]json.RawMessage{
+		"absent":     {},
+		"wrong type": {"filename": json.RawMessage("7")},
+	} {
+		_, err := readDiagnostic(raw, map[string]string{})
+		var typeErr *json.UnmarshalTypeError
+		var syntaxErr *json.SyntaxError
+		if err == nil || !strings.Contains(err.Error(), "filename that cannot be read") || (!errors.As(err, &typeErr) && !errors.As(err, &syntaxErr)) {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
 }

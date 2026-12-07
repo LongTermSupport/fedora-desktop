@@ -1,17 +1,25 @@
-// Package ciscope decides how much QA a CI run of .github/workflows/qa.yml does (issue #245,
-// "diff gate, full after"). A protected branch moves only to a commit qa.yml passed on a push
-// (rule push-without-qa-verdict, src-go/qa/pushgate), so the run on a work branch is the gate,
-// and the full suite runs again on the protected branch after the move.
+// Package ciscope decides how much QA a CI run of .github/workflows/qa.yml does (issues #245
+// and #552: QA proves that the changes are safe, and the full suite runs only where it matters).
+// A protected branch moves only to a commit qa.yml passed on a push (rule
+// push-without-qa-verdict, src-go/qa/pushgate), so the run on a ci/ branch is the gate, and the
+// protected branch's own push judges again only what the push changed.
 //
 // The answer is three lines on stdout, in the form a workflow appends to $GITHUB_OUTPUT:
-// mode=full|diff, line=<the protected line judged against, or empty> and base=<that line's tip
-// on origin, the diff base, or empty>. The reason is one line on stderr.
+// mode=full|diff, line=<the protected line judged against, or empty> and base=<the diff base, or
+// empty>. The reason is one line on stderr.
 //
 //   - C1 a tag push is mode full; git is not asked.
-//   - C2 a push to a protected branch (exempt in scripts/branch-policy.toml) is mode full, line
-//     that branch: qa-all runs after the move, and a red run is fixed forward.
+//   - C2 a push to a protected branch (exempt in scripts/branch-policy.toml) is mode diff, line
+//     that branch, base the head before the push (--before): the commit was judged on its ci/
+//     branch, and this run judges the range the push moved the line over.
+//   - C2a such a push whose head before cannot be had (no --before, a new branch's zero id, a
+//     commit the checkout lacks, one HEAD does not contain after a force-push) is mode full.
+//   - C2b such a push that changes a file FullPathsFile names (what judges everything: the
+//     workflows, the QA tools and their data, the toolchain and dependency pins) is mode full,
+//     and the reason names the file. A missing, empty or unreadable list cannot judge (exit 2).
 //   - C3 a push to a release-<version> branch, which the release workflow cuts and whose run its
 //     tag job reads, is mode full.
+//   - C13 a manual run (workflow_dispatch) is mode full; git is not asked.
 //   - C4 a push to any other branch is mode diff against the tip of the protected line it is
 //     built on: the default branch when the branch contains its tip on origin,
 //   - C5 else the one other protected line whose tip it contains (F43, F44-arm; a line absent
@@ -21,6 +29,8 @@
 //   - C7 a branch that contains two or more lines' tips, none the default, is refused: no one
 //     line is the base.
 //   - C8 a pull request is mode diff against its base branch's tip on origin;
+//   - C8a the release pull request (--pr-head a release-<version> branch) is mode full; git is
+//     not asked.
 //   - C9 one whose base is not on origin cannot be judged (exit 2).
 //   - C10 git failing, and C11 an unreadable policy, cannot be judged (exit 2); nothing is
 //     printed on stdout, so no scope reaches the workflow.
@@ -32,6 +42,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -39,6 +51,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/branchhygiene"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/emit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/qa/internal/proc"
+	"github.com/LongTermSupport/fedora-desktop/src-go/qa/pushgate"
 )
 
 // ExitCode is the command's status.
@@ -58,20 +71,32 @@ const gitTimeout = time.Minute
 // (.github/workflows/release.yml); the toolchain tests hold the two equal.
 const ReleasePrefix = "release-"
 
+// FullPathsFile lists, one GitHub filter glob a line (read by pushgate.CompileGlob; # starts a
+// comment), the files whose change makes a protected push run the full suite (C2b).
+const FullPathsFile = "scripts/qa-ci-full-paths.txt"
+
 const (
 	eventPush        = "push"
 	eventPullRequest = "pull_request"
+	eventDispatch    = "workflow_dispatch"
 	modeFull         = "full"
 	modeDiff         = "diff"
 )
 
-const usageText = `usage: qa-ci-scope --event push|pull_request --ref REF --default BRANCH [--pr-base BRANCH]
+// commitID is a commit id as git prints it, abbreviated or whole.
+var commitID = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+const usageText = `usage: qa-ci-scope --event push|pull_request|workflow_dispatch --ref REF --default BRANCH
+                   [--pr-base BRANCH [--pr-head BRANCH]] [--before SHA]
 
 How much QA a CI run of .github/workflows/qa.yml does (CLAUDE/QA.md#push-without-qa-verdict).
-Prints mode=full|diff, line=<protected line> and base=<its tip on origin> for $GITHUB_OUTPUT.
+Prints mode=full|diff, line=<protected line> and base=<the diff base> for $GITHUB_OUTPUT.
 
-  a tag, a protected branch (exempt in scripts/branch-policy.toml) or a release-<version> branch:
-      mode=full (qa-all.bash)
+  a tag, a release-<version> branch, the release pull request (--pr-head release-<version>) or a
+      manual run (workflow_dispatch): mode=full (qa-all.bash)
+  a protected branch (exempt in scripts/branch-policy.toml), pushed from --before: mode=diff
+      against --before; mode=full when --before cannot be had (a new branch, a force-push) or
+      the push changes a file ` + FullPathsFile + ` names
   any other branch: mode=diff (qa-changed.bash --base <base>) against the tip of the protected
       line it contains: the default branch, else the one other line; none or several is refused
   a pull request (--pr-base its base branch): mode=diff against that branch's tip
@@ -88,8 +113,8 @@ type Env struct {
 }
 
 type options struct {
-	event, ref, defaultBranch, prBase string
-	help                              bool
+	event, ref, defaultBranch, prBase, prHead, before string
+	help                                              bool
 }
 
 // scope is the decision.
@@ -141,7 +166,7 @@ func parseArgs(args []string) (options, error) {
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
 		return options{help: true}, nil
 	}
-	values := map[string]*string{"--event": &o.event, "--ref": &o.ref, "--default": &o.defaultBranch, "--pr-base": &o.prBase}
+	values := map[string]*string{"--event": &o.event, "--ref": &o.ref, "--default": &o.defaultBranch, "--pr-base": &o.prBase, "--pr-head": &o.prHead, "--before": &o.before}
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i += 2 {
 		target, ok := values[args[i]]
@@ -165,10 +190,14 @@ func (o options) validate() error {
 		return errors.New("--event, --ref and --default are required")
 	case o.event == eventPullRequest && o.prBase == "":
 		return errors.New("a pull_request needs --pr-base")
-	case o.event == eventPush && o.prBase != "":
-		return errors.New("--pr-base is for a pull_request only")
-	case o.event != eventPush && o.event != eventPullRequest:
-		return fmt.Errorf("--event %q is neither push nor pull_request", o.event)
+	case o.event != eventPullRequest && (o.prBase != "" || o.prHead != ""):
+		return errors.New("--pr-base and --pr-head are for a pull_request only")
+	case o.event != eventPush && o.before != "":
+		return errors.New("--before is for a push only")
+	case o.before != "" && !commitID.MatchString(o.before):
+		return fmt.Errorf("--before %q is not a commit id", o.before)
+	case o.event != eventPush && o.event != eventPullRequest && o.event != eventDispatch:
+		return fmt.Errorf("--event %q is none of push, pull_request and workflow_dispatch", o.event)
 	case !strings.HasPrefix(o.ref, "refs/"):
 		return fmt.Errorf("--ref %q is not a full ref (refs/...)", o.ref)
 	}
@@ -177,6 +206,9 @@ func (o options) validate() error {
 
 func decide(ctx context.Context, o options, env Env) (scope, error) {
 	if o.event == eventPullRequest {
+		if strings.HasPrefix(o.prHead, ReleasePrefix) {
+			return scope{mode: modeFull, reason: "the release pull request from " + o.prHead + ": the full suite"}, nil
+		}
 		tip, found, err := lineTip(ctx, env, o.prBase)
 		switch {
 		case err != nil:
@@ -185,6 +217,9 @@ func decide(ctx context.Context, o options, env Env) (scope, error) {
 			return scope{}, fmt.Errorf("the pull request's base %s is not on origin", o.prBase)
 		}
 		return scope{mode: modeDiff, line: o.prBase, base: tip, reason: "a pull request into " + o.prBase + ": diff mode against its tip " + tip}, nil
+	}
+	if o.event == eventDispatch {
+		return scope{mode: modeFull, reason: "a manual run: the full suite"}, nil
 	}
 	if strings.HasPrefix(o.ref, "refs/tags/") {
 		return scope{mode: modeFull, reason: "a tag: the full suite"}, nil
@@ -199,11 +234,83 @@ func decide(ctx context.Context, o options, env Env) (scope, error) {
 	}
 	switch {
 	case slices.Contains(pol.Exempt, branch):
-		return scope{mode: modeFull, line: branch, reason: branch + " is protected: the full suite, after the move"}, nil
+		return protectedPush(ctx, env, branch, o.before)
 	case strings.HasPrefix(branch, ReleasePrefix):
 		return scope{mode: modeFull, reason: branch + " is a release branch: the full suite"}, nil
 	}
 	return workBranch(ctx, env, branch, o.defaultBranch, pol.Exempt)
+}
+
+// protectedPush is the scope of a push to the protected line branch from the commit before
+// (C2, C2a, C2b).
+func protectedPush(ctx context.Context, env Env, branch, before string) (scope, error) {
+	full := func(why string) scope {
+		return scope{mode: modeFull, line: branch, reason: branch + " is protected and " + why + ": the full suite"}
+	}
+	if before == "" || strings.Trim(before, "0") == "" {
+		return full("the push names no head before it (a new branch)"), nil
+	}
+	res, err := git(ctx, env, "rev-parse", "--verify", "--quiet", before+"^{commit}")
+	switch {
+	case err != nil:
+		return scope{}, err
+	case res.Code == 1 && strings.TrimSpace(res.Stdout) == "":
+		return full("the head before the push, " + before + ", is not in this checkout"), nil
+	case res.Code != 0:
+		return scope{}, fmt.Errorf("git rev-parse %s: exit %d: %s", before, res.Code, strings.TrimSpace(res.Stderr))
+	}
+	in, err := containsCommit(ctx, env, before)
+	if err != nil {
+		return scope{}, err
+	}
+	if !in {
+		return full("HEAD does not contain the head before the push, " + before + " (a force-push)"), nil
+	}
+	patterns, err := readFullPaths(env)
+	if err != nil {
+		return scope{}, err
+	}
+	res, err = git(ctx, env, "diff", "--name-only", "--no-renames", "-z", before, "HEAD")
+	switch {
+	case err != nil:
+		return scope{}, err
+	case res.Code != 0:
+		return scope{}, fmt.Errorf("git diff %s HEAD: exit %d: %s", before, res.Code, strings.TrimSpace(res.Stderr))
+	}
+	for file := range strings.SplitSeq(res.Stdout, "\x00") {
+		if file != "" && slices.ContainsFunc(patterns, func(p *regexp.Regexp) bool { return p.MatchString(file) }) {
+			return full("the push changes " + file + ", which " + FullPathsFile + " names"), nil
+		}
+	}
+	return scope{mode: modeDiff, line: branch, base: before, reason: branch + " is protected: diff mode against the head before the push, " + before}, nil
+}
+
+// readFullPaths is FullPathsFile's patterns; a missing or empty list, or a pattern the matcher
+// cannot read, is an error.
+func readFullPaths(env Env) ([]*regexp.Regexp, error) {
+	data, err := env.ReadFile(filepath.Join(env.Cwd, FullPathsFile))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", FullPathsFile, err)
+	}
+	var patterns []*regexp.Regexp
+	for i, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "!") {
+			return nil, fmt.Errorf("%s line %d: a ! pattern is not read here", FullPathsFile, i+1)
+		}
+		re, err := pushgate.CompileGlob(line)
+		if err != nil {
+			return nil, fmt.Errorf("%s line %d: %w", FullPathsFile, i+1, err)
+		}
+		patterns = append(patterns, re)
+	}
+	if len(patterns) == 0 {
+		return nil, fmt.Errorf("%s names no path", FullPathsFile)
+	}
+	return patterns, nil
 }
 
 // workBranch is the diff scope of a work branch: the protected line whose tip it contains.

@@ -101,6 +101,12 @@ func (OS) Run(ctx context.Context, c Cmd) (Result, error) {
 	return res.finish(ctx, runErr, c.Argv[0])
 }
 
+// IsNotInstalled is whether err from Run says the program is not on PATH; a program that is
+// there but cannot start, or a run that ran out of time, is another failure.
+func IsNotInstalled(err error) bool {
+	return errors.Is(err, exec.ErrNotFound)
+}
+
 // inherited is the caller's environment less the entries drop names.
 func inherited(drop func(string) bool) []string {
 	env := os.Environ()

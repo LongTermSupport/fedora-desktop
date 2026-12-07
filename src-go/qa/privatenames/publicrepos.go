@@ -124,7 +124,7 @@ func (a app) publicRepoNames(common string, refresh bool, errOut *emit.Emitter) 
 		errOut.Line("private-names: the public repository names could not be listed (gh repo list failed); a member named after a public repository stays private until refresh or pin lists them")
 		if !haveKept {
 			// An empty kept list, so a hook does not ask again on every commit.
-			if werr := a.env.WriteFile(path, nil); werr != nil {
+			if werr := a.env.ReplaceFile(path, nil); werr != nil {
 				return nil, errors.New("the public repository names cannot be kept: " + werr.Error())
 			}
 		}
@@ -134,7 +134,7 @@ func (a app) publicRepoNames(common string, refresh bool, errOut *emit.Emitter) 
 	if len(names) >= publicRepoLimit {
 		errOut.Line("private-names: the organisation has " + strconv.Itoa(publicRepoLimit) + " or more public repositories, so the list may be cut off; a member named after one beyond it stays private")
 	}
-	if werr := a.env.WriteFile(path, []byte(strings.Join(names, "\n")+"\n")); werr != nil {
+	if werr := a.env.ReplaceFile(path, []byte(strings.Join(names, "\n")+"\n")); werr != nil {
 		return nil, errors.New("the public repository names cannot be kept: " + werr.Error())
 	}
 	return names, nil

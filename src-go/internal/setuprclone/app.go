@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostvars"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
@@ -215,10 +217,19 @@ func here(crumbs ...string) ui.Heading { return ui.Here(append([]string{tool}, c
 
 // --- where things are (E2) and the preflight (E4-E7) ---
 
+// lookFailure is ": <reason>" for a stat that failed for a reason other than the path being
+// absent, else nothing, so a refusal says when a path could not be looked at.
+func lookFailure(err error) string {
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	return ": " + err.Error()
+}
+
 func (r *run) locate() error {
 	root := r.env.Getenv("SETUP_RCLONE_ROOT")
 	if fi, err := os.Stat(root); root == "" || !filepath.IsAbs(root) || err != nil || !fi.IsDir() {
-		r.bad(fmt.Sprintf("SETUP_RCLONE_ROOT is not this checkout's directory ('%s')", root))
+		r.bad(fmt.Sprintf("SETUP_RCLONE_ROOT is not this checkout's directory ('%s')%s", root, lookFailure(err)))
 		r.plain("   Run scripts/setup-rclone.bash, which builds this command and sets it")
 		return errReported
 	}
@@ -235,11 +246,17 @@ func (r *run) locate() error {
 func (r *run) preflight(ctx context.Context) (hostVars, []byte, error) {
 	for _, name := range []string{"ansible-playbook", "ansible-vault"} {
 		if _, err := r.env.LookPath(name); err != nil {
-			return hostVars{}, nil, r.failf("%s is not installed (not on PATH)", name)
+			if errors.Is(err, exec.ErrNotFound) {
+				return hostVars{}, nil, r.failf("%s is not installed (not on PATH)", name)
+			}
+			return hostVars{}, nil, r.failf("could not look for %s: %v", name, err)
 		}
 	}
 	for _, rel := range []string{hostVarsPath, playPath, "ansible.cfg"} {
 		if _, err := os.Stat(filepath.Join(r.root, rel)); err != nil {
+			if !fsx.Absent(err) {
+				return hostVars{}, nil, r.failf("cannot look at %s: %v", rel, err)
+			}
 			return hostVars{}, nil, r.failf("%s is missing: %v", rel, err)
 		}
 	}
@@ -285,15 +302,22 @@ func (r *run) encrypt(ctx context.Context, key string, stdin io.Reader) (string,
 
 // ensureRclone installs rclone through the play when it is not on PATH (E6).
 func (r *run) ensureRclone(ctx context.Context) error {
-	if _, err := r.env.LookPath("rclone"); err == nil {
+	_, err := r.env.LookPath("rclone")
+	if err == nil {
 		return nil
+	}
+	if !errors.Is(err, exec.ErrNotFound) {
+		return r.failf("could not look for rclone: %v", err)
 	}
 	r.warn("rclone not found — running the rclone play to install it")
 	if err := r.play(ctx); err != nil {
 		return err
 	}
 	if _, err := r.env.LookPath("rclone"); err != nil {
-		return r.failf("rclone is still not installed after the rclone play")
+		if errors.Is(err, exec.ErrNotFound) {
+			return r.failf("rclone is still not installed after the rclone play")
+		}
+		return r.failf("could not look for rclone after the rclone play: %v", err)
 	}
 	return nil
 }

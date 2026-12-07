@@ -115,11 +115,11 @@ for bad in '' '[Slice]\n' '[Slice]\nMemoryMax=infinity\n' '[Slice]\nMemoryMax=8G
 done
 memory "$GIB64" - '[Slice]\n' >/dev/null
 check "  the refusal names MemoryMax and the play" "1" "$(grep -c 'agents.slice has no MemoryMax=<MiB>M line.*Deploy it with playbooks/imports/play-claude-yolo.yml' "$work/err")"
-for bad in '[Slice]\nMemoryMax=2047M\n' '[Slice]\nMemoryMax=65537M\n'; do
-    check "slice '$bad': out of bounds, refused" "1 " "$(memory "$GIB64" - "$bad")"
-done
+# Out of bounds is never refused (issue #524): the slice still caps every container together.
+check "a slice under the floor: each container capped at the floor" "0 2048" "$(memory "$GIB64" - '[Slice]\nMemoryMax=2047M\n')"
+check "a slice over the RAM (a VM's RAM moves): used as it is" "0 65537" "$(memory "$GIB64" - '[Slice]\nMemoryMax=65537M\n')"
 memory 8388608 - '[Slice]\nMemoryMax=9000M\n' >/dev/null
-check "  the refusal names the host_vars setting, the floor and the RAM, and picks no value" "1" "$(grep -c "agents.slice's MemoryMax is 9000 MiB.*from the 2048 MiB floor to this machine's 8192 MiB of RAM. Set ccy_agents_slice_memory_max_mb in this host's host_vars" "$work/err")"
+check "  the warning names the host_vars setting, the floor, the RAM and the play" "1" "$(grep -c "WARNING:.*agents.slice's MemoryMax is 9000 MiB.*from the 2048 MiB floor to this machine's 8192 MiB of RAM.*Set ccy_agents_slice_memory_max_mb in this host's host_vars.*playbooks/imports/play-claude-yolo.yml" "$work/err")"
 check "an override needs no MemoryMax in the slice" "0 3072" "$(memory "$GIB64" 3g '[Slice]\n')"
 check "a slice unit that cannot be read is refused, naming it" "1|1" "$(
     # shellcheck source-path=SCRIPTDIR source=../files/var/local/claude-yolo/lib/container-limits.bash
@@ -129,11 +129,26 @@ check "a slice unit that cannot be read is refused, naming it" "1|1" "$(
     printf '%s|%s' "$?" "$(grep -c "could not read $work/no-such-unit" "$work/err")"
 )"
 printf 'MemFree: 1 kB\n' >"$work/nototal"
-check "a meminfo with no MemTotal is refused" "1" "$(
+printf '[Slice]\nMemoryMax=49152M\n' >"$work/slice"
+# An unreadable MemTotal is warned of, never refused (issue #524): the slice still caps every
+# container together; only the check against the RAM is skipped, and the floor still holds.
+for meminfo in "$work/nototal" "$work/no-such-meminfo"; do
+    check "a meminfo with no MemTotal ($(basename "$meminfo")): the slice's cap, warned of" "0 49152 1" "$(
+        # shellcheck source-path=SCRIPTDIR source=../files/var/local/claude-yolo/lib/container-limits.bash
+        source "$LIB"
+        unset CCY_MEMORY_MAX
+        rc=0
+        out=$(ccy_memory_limit "$meminfo" "$work/slice" 2>"$work/err") || rc=$?
+        printf '%s %s %s' "$rc" "$out" "$(grep -c "WARNING: could not read MemTotal from $meminfo" "$work/err")"
+    )"
+done
+check "  an override under the floor is still raised to it" "0 2048" "$(
     # shellcheck source-path=SCRIPTDIR source=../files/var/local/claude-yolo/lib/container-limits.bash
     source "$LIB"
-    ccy_memory_limit "$work/nototal" 2>/dev/null
-    echo "$?"
+    CCY_MEMORY_MAX=1g
+    rc=0
+    out=$(ccy_memory_limit "$work/nototal" "$work/slice" 2>/dev/null) || rc=$?
+    printf '%s %s' "$rc" "$out"
 )"
 
 echo "=== the memory cap: an override ==="
@@ -141,8 +156,15 @@ for pair in 8g:8192 8G:8192 8192m:8192 8192M:8192 4g:4096 2g:2048 3g:3072 64g:65
     check "CCY_MEMORY_MAX=${pair%%:*}" "0 ${pair#*:}" "$(memory "$GIB64" "${pair%%:*}")"
 done
 
+echo "=== the memory cap: an override out of bounds is warned of, never refused ==="
+for pair in 1g:2048 2047m:2048 65g:66560 65537m:65537; do
+    check "CCY_MEMORY_MAX=${pair%%:*}" "0 ${pair#*:}" "$(memory "$GIB64" "${pair%%:*}")"
+done
+memory "$GIB64" 65g >/dev/null
+check "  the warning names the variable and the RAM" "1" "$(grep -c 'WARNING:.*CCY_MEMORY_MAX=65g is 66560 MiB.*this machine.s 65536 MiB of RAM' "$work/err")"
+
 echo "=== the memory cap: refused; it cannot be turned off ==="
-for bad in 0 -1 max 00 1g 2047m 65g 65537m 1t '8 g' ' 8g' '8g ' 8gb 8.5g 08g +8g 1e10 9999999999999g 8gi; do
+for bad in 0 -1 max 00 1t '8 g' ' 8g' '8g ' 8gb 8.5g 08g +8g 1e10 9999999999999g 8gi; do
     check "CCY_MEMORY_MAX='$bad' refused" "1 " "$(memory "$GIB64" "$bad")"
 done
 memory "$GIB64" max >/dev/null

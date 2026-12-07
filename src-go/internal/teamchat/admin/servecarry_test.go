@@ -33,10 +33,8 @@ func (w *world) wantTail(t *testing.T) []carry.TailEntry {
 	t.Helper()
 	ids := w.rooms(t)
 	var out []carry.TailEntry
-	for _, r := range []struct{ purpose, id string }{{proto.PurposeMain, ids.Main}, {proto.PurposeReports, ids.Reports}, {proto.PurposeQuestions, ids.Questions}} {
-		if r.id != "" {
-			out = append(out, w.newest(t, r.purpose, r.id))
-		}
+	for _, r := range ids.Known() {
+		out = append(out, w.newest(t, r.Purpose, r.ID))
 	}
 	return out
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,6 +28,7 @@ type world struct {
 	dataDirs   string // the system applications parent: <dataDirs>/applications
 	env        map[string]string
 	installed  map[string]bool
+	lookFails  map[string]bool // programs whose PATH lookup fails for another reason
 	unreadable map[string]bool
 	runner     *fakeRunner
 	picker     *fakePicker
@@ -116,7 +118,10 @@ func (w *world) app() App {
 			if w.installed[p] {
 				return "/usr/bin/" + p, nil
 			}
-			return "", errors.New("not found")
+			if w.lookFails[p] {
+				return "", errors.New("permission denied")
+			}
+			return "", exec.ErrNotFound
 		},
 		Readable: func(p string) error {
 			if w.unreadable[p] {

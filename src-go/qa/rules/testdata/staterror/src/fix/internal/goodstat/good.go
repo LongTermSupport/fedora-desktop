@@ -35,9 +35,3 @@ func Old(path string) bool {
 	}
 	return false
 }
-
-// Present asks only whether it was found, and never says "not there" on its error.
-func Present(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}

@@ -153,7 +153,11 @@ func (g *gate) judgePath(abs string, tracked trackedPaths) (string, string, outc
 	}
 	if !inside || !tracked.owns(targetRel) {
 		problem := "target is not tracked by this repository"
-		if nested := g.nestedRepository(targetRel, inside); nested != "" {
+		nested, err := g.nestedRepository(targetRel, inside)
+		if err != nil {
+			return "", "", classClean, err
+		}
+		if nested != "" {
 			problem += fmt.Sprintf(" — a repository is nested at %s; if it is vendored, declare it in the vendored roots (src-go/qa/docs)", nested)
 		}
 		return "", problem, classFinding, nil
@@ -210,6 +214,12 @@ func (g *gate) vendoredOutcome(root, abs string) (outcome, string, error) {
 // is an error.
 func (g *gate) present(abs string) (bool, error) {
 	_, err := g.env.Stat(abs)
+	return lookedAt(err, "a link target")
+}
+
+// lookedAt reads the error of a stat: nil is there, a path that cannot exist is not there, any
+// other failure is an error naming what was being looked for.
+func lookedAt(err error, what string) (bool, error) {
 	switch {
 	case err == nil:
 		return true, nil
@@ -219,20 +229,26 @@ func (g *gate) present(abs string) (bool, error) {
 	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 		err = pathErr.Err
 	}
-	return false, fmt.Errorf("cannot look for a link target: %w", err)
+	return false, fmt.Errorf("cannot look for %s: %w", what, err)
 }
 
 // nestedRepository is the nearest directory at or above the target, below the root, that holds
 // a .git (a file, for a linked worktree). A hint on a target that is already a finding, not a
-// verdict; "" when there is none or the target is outside the root.
-func (g *gate) nestedRepository(rel string, inside bool) string {
+// verdict; "" when there is none or the target is outside the root. A .git that could not be
+// looked at is an error, not a .git that is absent.
+func (g *gate) nestedRepository(rel string, inside bool) (string, error) {
 	if !inside {
-		return ""
+		return "", nil
 	}
 	for dir := rel; dir != "." && dir != "/" && dir != ""; dir = path.Dir(dir) {
-		if _, err := g.env.Lstat(filepath.Join(g.root, filepath.FromSlash(dir), ".git")); err == nil {
-			return dir
+		_, err := g.env.Lstat(filepath.Join(g.root, filepath.FromSlash(dir), ".git"))
+		here, err := lookedAt(err, "a nested repository at "+dir)
+		if err != nil {
+			return "", err
+		}
+		if here {
+			return dir, nil
 		}
 	}
-	return ""
+	return "", nil
 }

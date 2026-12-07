@@ -40,6 +40,10 @@ func (s *Store) Remove(name string) error {
 // RemoveFile removes the file a reading carries.
 func (s *Store) RemoveFile(_ string) error { return nil }
 
+// RemoveSession removes every record of a session, each by the file it was read from: the
+// registry's own use of RemoveFile, not judged.
+func (s *Store) RemoveSession(_ string) error { return s.RemoveFile(s.dir) }
+
 // New is the store in dir.
 func New(dir string) *Store { return &Store{dir: dir} }
 

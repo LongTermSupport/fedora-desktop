@@ -15,3 +15,7 @@ const InaccessiblePaths = "InaccessiblePaths=" +
 	"-/etc/agent-bus " +
 	"-/usr/local/lib/agent-bus " +
 	"-/usr/local/share/agent-bus"
+
+// LXCSeatDoc is the LXC seat document, from the repository root: v1's name for it, which v2's
+// seat units are checked against until the document is renamed with v1's removal.
+const LXCSeatDoc = "docs/agent-bus-lxc-members.md"

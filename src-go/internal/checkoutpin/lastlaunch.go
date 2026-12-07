@@ -110,7 +110,8 @@ func LastLaunchDigest(checkout string) (content []byte, digest string, present b
 // through one os.Root of the checkout, so a link a container put in the file's place is
 // replaced and a linked directory that leaves the checkout is refused.
 func WriteLastLaunch(s Store, checkout string, text []byte, at time.Time) (err error) {
-	if _, err := ParseLastLaunch(text); err != nil {
+	settings, err := ParseLastLaunch(text)
+	if err != nil {
 		return fmt.Errorf("refusing to write %s/%s: %w", checkout, LastLaunch, err)
 	}
 	root, err := os.OpenRoot(checkout)
@@ -130,7 +131,7 @@ func WriteLastLaunch(s Store, checkout string, text []byte, at time.Time) (err e
 		return errors.Join(fmt.Errorf("could not move %s/%s into place: %w", checkout, LastLaunch, err), removeIfThere(root, tmp))
 	}
 	sum := sha256.Sum256(text)
-	return s.Record(checkout, KindLastLaunch, hex.EncodeToString(sum[:]), at)
+	return s.Record(checkout, KindLastLaunch, hex.EncodeToString(sum[:]), LastLaunchReach(settings), at)
 }
 
 // RemoveLastLaunch removes LastLaunch from checkout; one already gone is success.

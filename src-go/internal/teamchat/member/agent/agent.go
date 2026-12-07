@@ -59,6 +59,7 @@ type Launch struct {
 // file, "" when none was given. WriteRunFile creates a file directly under
 // Run.Dir(), mode 0600, and on a failure has logged it and returns the error to hand on.
 // Conversation reads the conversation record, its error naming the state root or the record.
+// Notef writes one line for the person on the keeper's stderr, before CMD starts (B47).
 type RunFacts struct {
 	Inbound         string
 	ResumeRecorded  bool
@@ -73,6 +74,7 @@ type RunFacts struct {
 	WriteRunFile func(path string, data []byte) error
 	Conversation func() (state.Conversation, error)
 	Logf         func(format string, args ...any)
+	Notef        func(format string, args ...any)
 }
 
 // MaxSettings is the cap on the kit's settings file.
@@ -134,7 +136,12 @@ func (claude) Prepare(f RunFacts) (Launch, error) {
 	}
 	var args []string
 	if f.ResumeRecorded {
-		args = append(args, resume(f)...)
+		r, why := resume(f)
+		if why != "" {
+			f.Logf("no resume: %s", why)
+			f.Notef("teamchat run: --resume-recorded found no conversation to resume, so this session starts fresh: %s", why)
+		}
+		args = append(args, r...)
 	}
 	args = append(args, "--plugin-dir", f.Kit.PluginDir(), "--settings", f.Run.Settings())
 	return Launch{Args: args}, nil
@@ -179,25 +186,22 @@ func underExtra(f RunFacts, kit map[string]json.RawMessage) (map[string]json.Raw
 }
 
 // resume is --resume <id> when the conversation record names a session whose transcript is in
-// the session's project directory; else nothing, and keeper.log says why.
-func resume(f RunFacts) []string {
+// the session's project directory; else nothing, and why not.
+func resume(f RunFacts) (args []string, why string) {
 	conv, err := f.Conversation()
 	if err != nil {
-		f.Logf("no resume: %v", err)
-		return nil
+		return nil, err.Error()
 	}
 	id := conv.SessionID
 	if id == "" || filepath.Base(id) != id || strings.HasPrefix(id, ".") {
-		f.Logf("no resume: the conversation record names no session id")
-		return nil
+		return nil, "the conversation record names no session id"
 	}
 	path := filepath.Join(claudeDir(f), "projects", projectDir(f.Cwd), id+".jsonl")
 	var st unix.Stat_t
 	if err := unix.Fstatat(unix.AT_FDCWD, path, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
-		f.Logf("no resume: the transcript %s is not a regular file (%v)", path, err)
-		return nil
+		return nil, fmt.Sprintf("the transcript %s is not a regular file (%v)", path, err)
 	}
-	return []string{"--resume", id}
+	return []string{"--resume", id}, ""
 }
 
 // claudeDir is Claude Code's configuration directory: CLAUDE_CONFIG_DIR when absolute and

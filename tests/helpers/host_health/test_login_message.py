@@ -652,7 +652,7 @@ class TestOnDemand(unittest.TestCase):
         with tempfile.TemporaryDirectory() as base:
             text = self._run(base, {"health": []}, now="2026-09-14T17:00:00Z")
             self.assertIn("collected today", text)
-            self.assertNotIn("-1", text)
+            self.assertNotIn("-1 day", text)
 
     def test_a_clean_host_collected_yesterday_says_so(self) -> None:
         with tempfile.TemporaryDirectory() as base:

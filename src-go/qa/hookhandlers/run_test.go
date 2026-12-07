@@ -26,6 +26,7 @@ const (
 // answers. A program left out of answers answers as a provisioned machine would.
 type world struct {
 	dirs    map[string]bool
+	unseen  map[string]error // paths that cannot be looked at, with why
 	vars    map[string]string
 	answers map[string]proc.Result
 	fails   map[string]error
@@ -39,6 +40,7 @@ type world struct {
 func goodWorld() *world {
 	return &world{
 		dirs:    map[string]bool{repo: true, daemonDir: true},
+		unseen:  map[string]error{},
 		vars:    map[string]string{},
 		answers: map[string]proc.Result{},
 		fails:   map[string]error{},
@@ -91,7 +93,7 @@ func (w *world) env() Env {
 		Cwd:     repo,
 		Resolve: func(p string) (string, error) { return p, nil },
 		Getenv:  func(k string) string { return w.vars[k] },
-		IsDir:   func(p string) bool { return w.dirs[p] },
+		IsDir:   func(p string) (bool, error) { return w.dirs[p], w.unseen[p] },
 		Open:    func(string) fs.FS { return w.tree },
 		Runner:  w,
 	}
@@ -217,6 +219,28 @@ func TestTheDaemonDirectoryFromTheEnvironment(t *testing.T) {
 	w.vars["HOOKS_DAEMON_ROOT_DIR"] = "/missing"
 	w.run(t, ExitCannotRun)
 	mustContain(t, w.err.String(), "HOOKS_DAEMON_ROOT_DIR=/missing is not a directory")
+}
+
+// K3: a path that cannot be looked at is not one that is not there: the run says it could not look,
+// for the environment's directory, the checkout's own daemon and the main checkout's.
+func TestADaemonPathThatCannotBeLookedAtIsRefused(t *testing.T) {
+	loop := errors.New("stat: too many levels of symbolic links")
+	w := goodWorld()
+	w.vars["HOOKS_DAEMON_ROOT_DIR"] = "/set"
+	w.unseen["/set"] = loop
+	w.run(t, ExitCannotRun)
+	mustContain(t, w.err.String(), "cannot look at /set", "too many levels")
+
+	w = goodWorld()
+	w.unseen[daemonDir] = loop
+	w.run(t, ExitCannotRun)
+	mustContain(t, w.err.String(), "cannot look at "+daemonDir, "too many levels")
+
+	w = goodWorld()
+	delete(w.dirs, daemonDir)
+	w.unseen["/main/.claude/hooks-daemon"] = loop
+	w.run(t, ExitCannotRun)
+	mustContain(t, w.err.String(), "cannot look at /main/.claude/hooks-daemon", "too many levels")
 }
 
 // K3: a linked worktree has no daemon of its own and reads the main checkout's.

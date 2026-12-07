@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -156,6 +157,9 @@ type fakeRun struct {
 	pythonVersionC int
 	ruffMissing    bool
 	pythonMissing  bool
+	// ruffBroken and pythonBroken are programs found on PATH that cannot start.
+	ruffBroken   bool
+	pythonBroken bool
 
 	// showFiles is what `ruff check --show-files` lists, given the files it was given.
 	showFiles func(files []string) []string
@@ -194,7 +198,10 @@ func (f *fakeRun) git(c proc.Cmd) (proc.Result, error) {
 
 func (f *fakeRun) ruff(args []string) (proc.Result, error) {
 	if f.ruffMissing {
-		return proc.Result{}, errors.New("executable file not found")
+		return proc.Result{}, &exec.Error{Name: "ruff", Err: exec.ErrNotFound}
+	}
+	if f.ruffBroken {
+		return proc.Result{}, errors.New("fork/exec ruff: permission denied")
 	}
 	switch {
 	case slices.Equal(args, []string{"--version"}):
@@ -215,7 +222,10 @@ func (f *fakeRun) ruff(args []string) (proc.Result, error) {
 
 func (f *fakeRun) python(args []string) (proc.Result, error) {
 	if f.pythonMissing {
-		return proc.Result{}, errors.New("executable file not found")
+		return proc.Result{}, &exec.Error{Name: "python3", Err: exec.ErrNotFound}
+	}
+	if f.pythonBroken {
+		return proc.Result{}, errors.New("fork/exec python3: permission denied")
 	}
 	if slices.Equal(args, []string{"--version"}) {
 		return proc.Result{Stdout: "Python 3.14.0\n", Code: f.pythonVersionC}, nil

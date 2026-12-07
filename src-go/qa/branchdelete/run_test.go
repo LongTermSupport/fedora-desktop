@@ -180,6 +180,24 @@ func TestCouldNotJudgeIsExitTwo(t *testing.T) {
 	}
 }
 
+func TestOnlyAUsageErrorPrintsTheUsagePage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args  []string
+		usage bool
+	}{
+		"unknown flag":       {[]string{"--nope"}, true},
+		"two files":          {[]string{"a", "b"}, true},
+		"root needs a value": {[]string{"--root"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := newWorld().run(tc.args...)
+			if got.code != ExitCannotRun || strings.Contains(got.err, "usage: branch-delete-list") != tc.usage {
+				t.Fatalf("usage page printed: want %v, got %+v", tc.usage, got)
+			}
+		})
+	}
+}
+
 func TestHelpIsPrintedOnStdout(t *testing.T) {
 	got := newWorld().run("--help")
 	if got.code != ExitOK || !strings.Contains(got.out, "usage: branch-delete-list") {

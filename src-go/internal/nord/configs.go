@@ -52,6 +52,9 @@ func (r *run) configs() ([]config, error) {
 		}
 		path := filepath.Join(dir, e.Name())
 		info, statErr := os.Stat(path)
+		if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+			return nil, fmt.Errorf("cannot look at the config %s: %w", r.abbrev(path), statErr)
+		}
 		if statErr != nil || !info.Mode().IsRegular() {
 			continue
 		}

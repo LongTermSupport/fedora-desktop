@@ -65,7 +65,13 @@ func (s *session) handle(ctx context.Context, u upload) error {
 		c.warnWeakLink(fmt.Sprintf("%s has now arrived %d times — the camera is re-sending because no attempt has completed", name, n))
 	}
 	s.checkRate(u.meta)
-	if !isRegular(u.path) {
+	there, err := isRegular(u.path)
+	if err != nil {
+		c.err.f("  [%s%s%s] %sfail%s  %s  (%v)\n", c.err.c, s.stamp(), c.err.n, c.err.r, c.err.n, name, err)
+		s.tally.add(&s.tally.errored)
+		return nil
+	}
+	if !there {
 		return nil
 	}
 	return s.file(ctx, u.path, name)
@@ -90,7 +96,13 @@ func (s *session) inLibrary(path string) bool {
 // notSorted records a completed upload the async handler did not get to (E66): only a file
 // still in the upload root, and each file once however often it arrived.
 func (s *session) notSorted(path string) {
-	if !s.c.opts.async || s.inLibrary(path) || !isRegular(path) {
+	if !s.c.opts.async || s.inLibrary(path) {
+		return
+	}
+	there, err := isRegular(path)
+	if err != nil {
+		s.c.err.f("note: %v, so it is counted as not sorted\n", err)
+	} else if !there {
 		return
 	}
 	s.tally.mu.Lock()
@@ -201,7 +213,12 @@ func (s *session) checkRate(meta string) {
 // sortOne files one arrival (E62): where it went, and what happened.
 func (s *session) sortOne(ctx context.Context, path string) (string, sortOutcome) {
 	c := s.c
-	if !isRegular(path) {
+	there, err := isRegular(path)
+	if err != nil {
+		c.err.f("ERROR: %v\n", err)
+		return "", sortFailed
+	}
+	if !there {
 		return "", sortVanished
 	}
 	class := classOf(path)

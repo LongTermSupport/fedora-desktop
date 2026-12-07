@@ -182,8 +182,9 @@ printf 'ccy_restore_sessions: false\n' > "$yml"
 RUN_BASH_CCY_RESTORE_SESSIONS="1" hl_reconcile_bools "$yml"
 check "key-only file: rewritten to the declared value" "ccy_restore_sessions: true" "$(cat "$yml")"
 
-# The two sudoers inputs share the reconcile; each declares the key named for it.
-for input in RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS; do
+# The sudoers input shares the reconcile and declares the key named for it.
+input=RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS
+{
     key="${input#RUN_BASH_}"
     key="${key,,}"
     echo "=== hl_reconcile_bools: ${input} ==="
@@ -224,7 +225,15 @@ for input in RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS RUN_BASH_AGENT_BUS_READ_ONLY_
     check "${key} invalid: the message names the allowed values" "1" "$(grep -c -F "Set 1 to declare ${key}: true" <<<"$got")"
     got=$(export "${input}=1"; hl_reconcile_bools 2>&1)
     check "${key} valid, no file: validates silently" "0:" "$?:${got}"
-done
+}
+
+# The v1 agent bus's sudoers input is gone with the v1 play from the main run (Plan 00282
+# Task 1.1): setting it declares nothing.
+echo "=== hl_reconcile_bools: the retired v1 input ==="
+yml="$work/retired.yml"
+printf 'user_login: "kept"\n' > "$yml"
+(export RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS=1; hl_reconcile_bools "$yml")
+check "the v1 sudoers input declares no key" "0" "$(grep -c '^agent_bus_read_only_sudoers:' "$yml")"
 echo
 echo "passed: $passed  failed: $failed"
 [ "$failed" -eq 0 ]
