@@ -14,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcstate"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -58,20 +59,78 @@ func (c *Collector) addV2Teams(s *Snapshot, seen map[string]bool) {
 	}
 }
 
-// addSeatsOnlyTeams notes the v2 teams this machine knows only from its ccy session records: a
-// record whose --teams joins a seat to a team that is neither a v1 team nor one with a status
-// directory here (its homeserver is on another machine). Run after the sessions are read.
+// addSeatsOnlyTeams notes the v2 teams this machine knows only from its ccy session records or
+// its owner's seat store: a record whose --teams joins a seat to a team, or a pool seat of a team
+// in any checkout of the seat store (lts-agentic-ccy#114), that is neither a v1 team nor one with
+// a status directory here (its homeserver is on another machine). Run after the sessions are read.
 func (c *Collector) addSeatsOnlyTeams(s *Snapshot) {
 	for _, k := range s.Seats.Keys() {
-		if s.Seats.RecordedBy(k) == "" || slices.Contains(s.Teams, k.Team) || s.IsV2(k.Team) {
+		if s.Seats.RecordedBy(k) == "" {
 			continue
 		}
-		if _, err := paths.ParseTeamID(k.Team); err != nil {
-			continue
-		}
-		s.V2Teams = append(s.V2Teams, k.Team)
-		s.V2SeatsOnly[k.Team] = true
+		c.addSeatsOnlyTeam(s, k.Team)
 	}
+	for _, st := range c.storeTeams(s) {
+		team := st.ID.String()
+		c.addSeatsOnlyTeam(s, team)
+		if s.V2SeatsOnly[team] {
+			s.V2Store[team] = st
+		}
+	}
+}
+
+// addSeatsOnlyTeam notes team as a seats-only v2 team, unless it is a v1 team, a v2 team already
+// noted, or no team id.
+func (c *Collector) addSeatsOnlyTeam(s *Snapshot, team string) {
+	if slices.Contains(s.Teams, team) || s.IsV2(team) {
+		return
+	}
+	if _, err := paths.ParseTeamID(team); err != nil {
+		return
+	}
+	s.V2Teams = append(s.V2Teams, team)
+	s.V2SeatsOnly[team] = true
+}
+
+// storeTeams is the teams the owner's seat store holds pool seats of. A store that cannot be read
+// is said once (seatPoolOf), and one whose teams cannot be listed is said and lists none.
+func (c *Collector) storeTeams(s *Snapshot) []system.StoreTeam {
+	p := c.seatPoolOf(s)
+	if p.err != nil {
+		return nil
+	}
+	teams, err := system.StoreTeams(p.store)
+	if err != nil {
+		c.Term.PrintError("the seat store's teams could not be listed (" + err.Error() + "); a team whose homeserver is on another machine may be left out.")
+		return nil
+	}
+	return teams
+}
+
+// seatsOnlyWhere is a seats-only team's WHERE: what it is, that its homeserver is on another
+// machine, and what the seat store says of it: its seats here and the homeserver its first
+// seat's seat.json names, or why that could not be read.
+func seatsOnlyWhere(s *Snapshot, team string) string {
+	where := wordV2 + ", " + wordSeatsOnly
+	st, inStore := s.V2Store[team]
+	if !inStore {
+		return where
+	}
+	b, err := system.ReadBundle(st.First)
+	if err != nil {
+		where += ", " + system.RemoteWords + " (" + err.Error() + ")"
+	} else {
+		where += ", " + system.RemoteWords + ", at " + b.BaseURL
+	}
+	return where + ", " + countWords(st.Seats, "pool seat") + " in " + countWords(st.Checkouts, "checkout") + " of this machine"
+}
+
+// countWords is n things in words: "1 seat", "2 seats".
+func countWords(n int, thing string) string {
+	if n == 1 {
+		return "1 " + thing
+	}
+	return strconv.Itoa(n) + " " + thing + "s"
 }
 
 // addSeatsOnlyRows is a seats-only team's row, which says what it is and that only this
@@ -79,7 +138,7 @@ func (c *Collector) addSeatsOnlyTeams(s *Snapshot) {
 func (c *Collector) addSeatsOnlyRows(s *Snapshot, team string) {
 	s.Rows = append(s.Rows, Row{
 		Team: team, Member: wordV2, Kind: KindTeam, State: "-", Applied: "-", Session: "-", Restore: "-",
-		Where: wordV2 + ", " + wordSeatsOnly, Handle: "-", Dir: "-", V2: true,
+		Where: seatsOnlyWhere(s, team), Handle: "-", Dir: "-", V2: true,
 	})
 	for _, k := range s.Seats.Keys() {
 		if k.Team != team || s.Seats.RecordedBy(k) == "" {

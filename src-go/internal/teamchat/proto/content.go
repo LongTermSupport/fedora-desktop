@@ -23,11 +23,13 @@ const (
 var typedKeys = []string{KeyPing, KeyText, KeyNotice, KeyReport, KeyQuestion, KeyThread, KeyCarried, KeyReceipt}
 
 // The typed keys a room takes from its senders (A 7.1): an agent's in main, the admin's in main
-// (A 7.6 rule 06), and the side rooms'. The reports room carries receipts (A 7.8).
+// (A 7.6 rule 06), and the side rooms'. The reports room, a human one, takes reports alone; the
+// agents' meta room carries the receipts (A 7.8).
 var (
 	MainKeys      = []string{KeyPing, KeyText, KeyNotice}
 	AdminMainKeys = []string{KeyNotice, KeyCarried}
-	ReportKeys    = []string{KeyReport, KeyReceipt}
+	ReportKeys    = []string{KeyReport}
+	MetaKeys      = []string{KeyReceipt}
 	QuestionKeys  = []string{KeyQuestion, KeyThread}
 )
 

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
@@ -155,29 +156,44 @@ func (k *Kit) Interrupted(ctx context.Context) error {
 	return k.Cancelled()
 }
 
-// HasTool is whether name is on PATH.
-func (k *Kit) HasTool(name string) bool {
+// HasTool is whether name is on PATH. It is false with a nil error only when the lookup found
+// the tool absent; a lookup that failed for another reason (a PATH entry that cannot be looked
+// at) is an error, which is not "not installed".
+func (k *Kit) HasTool(name string) (bool, error) {
 	_, err := k.LookPath(name)
-	return err == nil
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, exec.ErrNotFound):
+		return false, nil
+	}
+	return false, fmt.Errorf("could not look for %s: %w", name, err)
+}
+
+// need refuses a flow that cannot go on without tool: with a failed look, saying so; without the
+// tool, saying notInstalled.
+func (k *Kit) need(tool, notInstalled string) error {
+	have, err := k.HasTool(tool)
+	if err != nil {
+		k.Term.PrintError(err.Error())
+		return Leave(term.ExitFailure)
+	}
+	if !have {
+		k.Term.PrintError(notInstalled)
+		return Leave(term.ExitFailure)
+	}
+	return nil
 }
 
 // NeedGum refuses without gum, naming the play that installs it.
 func (k *Kit) NeedGum() error {
-	if !k.HasTool("gum") {
-		k.Term.PrintError("gum is not installed, and ccy-teams needs it here. " +
-			"playbooks/imports/play-claude-yolo.yml installs it; run that play and try again.")
-		return Leave(term.ExitFailure)
-	}
-	return nil
+	return k.need("gum", "gum is not installed, and ccy-teams needs it here. "+
+		"playbooks/imports/play-claude-yolo.yml installs it; run that play and try again.")
 }
 
 // NeedFzf refuses without fzf, naming the play that installs it.
 func (k *Kit) NeedFzf() error {
-	if !k.HasTool("fzf") {
-		k.Term.PrintError("fzf is not installed; playbooks/imports/play-claude-yolo.yml installs it.")
-		return Leave(term.ExitFailure)
-	}
-	return nil
+	return k.need("fzf", "fzf is not installed; playbooks/imports/play-claude-yolo.yml installs it.")
 }
 
 // AskYes is a yes/no question in gum, under the heading h. Ctrl-C ends the picker.

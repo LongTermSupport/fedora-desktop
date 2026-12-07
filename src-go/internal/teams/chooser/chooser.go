@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/systemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamsystemd"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
@@ -63,7 +65,7 @@ type LockFunc func(ctx context.Context, purpose string, fn func(context.Context)
 type Chooser struct {
 	Host    *host.Host
 	Declare *declare.Client
-	Systemd *systemd.Systemd
+	Systemd *teamsystemd.Systemd
 	Gum     *ui.Gum
 	Picker  *ui.Picker
 	// Payload receives the one value the launcher captures.
@@ -217,6 +219,19 @@ func (c *Chooser) usage(msg string) {
 
 func (c *Chooser) say(msg string) { c.Host.Print(c.Host.Stderr, msg+"\n") }
 
+// hasTool is whether tool is on PATH; a lookup that failed for another reason than the tool
+// being absent is an error, never a "not installed".
+func (c *Chooser) hasTool(tool string) (bool, error) {
+	_, err := c.Host.LookPath(tool)
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return false, nil
+	}
+	return false, fmt.Errorf("could not look for %s: %w", tool, err)
+}
+
 // printList writes the payload; finish (consent.go) is the way to it.
 func (c *Chooser) printList(refs []string) term.ExitCode {
 	c.Host.Print(c.Payload, strings.Join(refs, ",")+"\n")
@@ -292,12 +307,20 @@ type entry struct {
 	// teamchatSeats its count of this checkout's pool seats of that kind, which may be 0.
 	teamchat      string
 	teamchatSeats int
-	down          bool
+	// remote is "" for a teamchat team served on this machine, else the words marking its row
+	// (Teamchat.Remote).
+	remote string
+	down   bool
 }
 
 // bare is no list: show the teams and settle the one chosen.
 func (c *Chooser) bare(ctx context.Context, memberType string) term.ExitCode {
-	if _, err := c.Host.LookPath("fzf"); err != nil {
+	haveFzf, err := c.hasTool("fzf")
+	if err != nil {
+		c.say("ccy-teams: " + err.Error())
+		return term.ExitFailure
+	}
+	if !haveFzf {
 		c.say("ccy-teams: choosing a team needs fzf, and it is not installed; playbooks/imports/play-claude-yolo.yml installs it.")
 		return term.ExitFailure
 	}

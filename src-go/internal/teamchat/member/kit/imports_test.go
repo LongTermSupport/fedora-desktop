@@ -2,17 +2,27 @@ package kit_test
 
 import (
 	"go/build"
-	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
 )
 
-const module = "github.com/LongTermSupport/fedora-desktop/src-go"
+// modulePath is the path of the module this test is built in, read from the test binary's build
+// information, so the walk follows the module wherever it lives and whatever it is called.
+func modulePath(t *testing.T) string {
+	t.Helper()
+	bi, ok := debug.ReadBuildInfo()
+	if !ok || bi.Main.Path == "" {
+		t.Fatal("the test binary carries no main module path")
+	}
+	return bi.Main.Path
+}
 
-// deps is every package of this module that pkg imports, itself included, and every standard
-// or vendored package they import, read from the source with go/build under the build tags.
-func deps(t *testing.T, root, pkg string, tags []string) map[string]bool {
+// deps is every package of module that pkg imports, itself included, and every standard or
+// vendored package they import, read from the source with go/build under the build tags; each
+// package of the module is found by its import path through the go command's module lookup.
+func deps(t *testing.T, module, pkg string, tags []string) map[string]bool {
 	t.Helper()
 	ctx := build.Default
 	ctx.BuildTags = tags
@@ -25,11 +35,10 @@ func deps(t *testing.T, root, pkg string, tags []string) map[string]bool {
 			continue
 		}
 		seen[p] = true
-		rel, ours := strings.CutPrefix(p, module+"/")
-		if !ours {
+		if !strings.HasPrefix(p, module+"/") {
 			continue
 		}
-		bp, err := ctx.ImportDir(filepath.Join(root, filepath.FromSlash(rel)), 0)
+		bp, err := ctx.Import(p, ".", 0)
 		if err != nil {
 			t.Fatalf("%s: %v", p, err)
 		}
@@ -40,32 +49,29 @@ func deps(t *testing.T, root, pkg string, tags []string) map[string]bool {
 
 // n3e: the production binary imports no fake and no test support, under any of its tags.
 func TestTheBinaryImportsNoFake(t *testing.T) {
-	root, err := filepath.Abs("../../../..")
-	if err != nil {
-		t.Fatal(err)
-	}
+	module := modulePath(t)
 	for _, tags := range [][]string{nil, {"busfailpoints"}, {"teamchatrelease"}, {"tuwunel"}} {
-		all := deps(t, root, module+"/cmd/teamchat", tags)
+		all := deps(t, module, module+"/cmd/teamchat", tags)
 		if !all[module+"/internal/teamchat/member/cli"] {
 			t.Fatalf("%v: the walk did not reach cli: %d packages", tags, len(all))
 		}
-		if bad := testOnly(all); len(bad) > 0 {
+		if bad := testOnly(module, all); len(bad) > 0 {
 			t.Errorf("%v: cmd/teamchat imports %v", tags, bad)
 		}
 	}
 	// The check can fail: a fake's own walk holds the fake and what it imports for tests.
-	fake := deps(t, root, module+"/internal/teamchat/member/fakeinbox", nil)
-	if bad := testOnly(fake); !slices.Contains(bad, module+"/internal/teamchat/member/fakeinbox") {
+	fake := deps(t, module, module+"/internal/teamchat/member/fakeinbox", nil)
+	if bad := testOnly(module, fake); !slices.Contains(bad, module+"/internal/teamchat/member/fakeinbox") {
 		t.Errorf("the fake's own walk: %v", bad)
 	}
 }
 
 // testOnly is the packages of all that only tests may import: a fake, testing, reexec.
-func testOnly(all map[string]bool) []string {
+func testOnly(module string, all map[string]bool) []string {
 	var bad []string
 	for p := range all {
 		base := p[strings.LastIndex(p, "/")+1:]
-		if strings.HasPrefix(base, "fake") || p == "testing" || p == module+"/internal/teamchat/reexec" {
+		if strings.HasPrefix(base, "fake") || p == "testing" || p == module+"/internal/reexec" {
 			bad = append(bad, p)
 		}
 	}

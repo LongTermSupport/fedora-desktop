@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -30,6 +31,7 @@ type reply struct {
 type world struct {
 	files    map[string]string
 	tools    map[string]string // name -> located path
+	lookFail map[string]error  // name -> a lookup that failed for a reason other than absence
 	replies  map[string]reply  // "<name> <args...>" -> answer
 	ran      []proc.Cmd
 	out, err strings.Builder
@@ -87,7 +89,10 @@ func (w *world) env() Env {
 			if p, ok := w.tools[name]; ok {
 				return p, nil
 			}
-			return "", errors.New("not found")
+			if err, ok := w.lookFail[name]; ok {
+				return "", err
+			}
+			return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
 		},
 		Runner:  w,
 		Timeout: time.Second,

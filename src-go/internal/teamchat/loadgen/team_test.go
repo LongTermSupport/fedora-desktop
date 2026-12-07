@@ -30,14 +30,16 @@ func TestSetupMakesTheTeam(t *testing.T) {
 	if slices.Contains(rooms, "") || rooms[0] == rooms[1] || rooms[1] == rooms[2] || rooms[0] == rooms[2] {
 		t.Fatalf("rooms %+v", team.Rooms)
 	}
-	for _, a := range append(slices.Clone(team.Agents), team.Human) {
-		cl := member(t, team, a.Token)
-		for _, room := range rooms {
-			got, err := cl.Membership(t.Context(), room, a.UserID)
-			if err != nil || got != "join" {
-				t.Errorf("%s in %s: %q (%v), want join", a.UserID, room, got, err)
-			}
-		}
+	if team.Rooms.Meta == "" || slices.Contains(rooms, team.Rooms.Meta) {
+		t.Fatalf("meta room %q beside %v", team.Rooms.Meta, rooms)
+	}
+	for _, a := range team.Agents {
+		joinedAll(t, team, a, append(slices.Clone(rooms), team.Rooms.Meta))
+	}
+	joinedAll(t, team, team.Human, rooms)
+	got, err := member(t, team, team.Agents[0].Token).Membership(t.Context(), team.Rooms.Meta, team.Human.UserID)
+	if err == nil && got == "join" {
+		t.Error("the human is in the agents' meta room")
 	}
 	raw, err := member(t, team, team.Human.Token).GetState(t.Context(), team.Rooms.Main, proto.RosterType, "")
 	if err != nil {
@@ -156,5 +158,17 @@ func TestReadTeamRefusesAFileOffTheRule(t *testing.T) {
 	}
 	if _, err := ReadTeam(t.TempDir()); err == nil {
 		t.Fatal("ReadTeam of a directory with no team file passed")
+	}
+}
+
+// joinedAll fails unless a has joined every one of rooms.
+func joinedAll(t *testing.T, team Team, a Account, rooms []string) {
+	t.Helper()
+	cl := member(t, team, a.Token)
+	for _, room := range rooms {
+		got, err := cl.Membership(t.Context(), room, a.UserID)
+		if err != nil || got != "join" {
+			t.Errorf("%s in %s: %q (%v), want join", a.UserID, room, got, err)
+		}
 	}
 }

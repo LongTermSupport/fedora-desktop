@@ -16,7 +16,7 @@ import (
 const (
 	msgSentForm    exits.Template = "status takes a send's <event-id> or --all-open, not both; teamchat help status shows its forms"
 	msgSentUnknown exits.Template = "this member tracks no send {} in team {}; teamchat history shows its sends, and only a say or ping to members is tracked"
-	msgSentNoRoom  exits.Template = "team {}'s reports room, where receipts are posted, is not joined yet, so none can be read; run status, and ask again once its reports room shows joined"
+	msgSentNoRoom  exits.Template = "team {}'s meta room, where receipts are posted, is not joined yet, so none can be read; run status, and ask again once its meta room shows joined, or ask a human to run the team's apply if it shows absent"
 	msgSentPartial exits.Template = "the open sends were read for some teams only; read the team-failed records"
 )
 
@@ -138,7 +138,7 @@ func (e *Engine) teamSent(ctx context.Context, t paths.TeamID, tm team.Team, pic
 	if tm == nil {
 		return nil, exits.New(exits.CodeInternal, &t, msgNoTeamNow, exits.Team(t))
 	}
-	if tm.ReportsRoom().State != team.ReportsJoined {
+	if tm.MetaRoom().State != team.ReportsJoined {
 		return nil, exits.New(exits.CodeNotReady, &t, msgSentNoRoom, exits.Team(t))
 	}
 	hs, err := tm.ReadReceipts(ctx, since)

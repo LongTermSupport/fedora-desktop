@@ -3,6 +3,7 @@ package restart
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -267,12 +268,26 @@ func (r *Restart) prepareInPlace(j *job, again string) {
 	}
 }
 
+// folderRefusal is why a record's folder cannot be started in: "" when it is a directory, that it
+// no longer exists when it is not there or not a directory, and the failure itself when it
+// could not be looked at.
+func folderRefusal(dir string) string {
+	info, err := os.Stat(dir)
+	switch {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return "its folder could not be looked at: " + err.Error()
+	case err != nil || !info.IsDir():
+		return "its folder no longer exists: " + dir
+	}
+	return ""
+}
+
 // prepareStart is B6: started as a restore starts a record (conversation.StartPlan): by its
 // recorded conversation, or fresh for a record marked fresh-if-no-conversation that has none to
 // resume.
 func (r *Restart) prepareStart(j *job) {
-	if info, err := os.Stat(j.rec.Dir); err != nil || !info.IsDir() {
-		j.done(resultFailed, "its folder no longer exists: "+j.rec.Dir)
+	if why := folderRefusal(j.rec.Dir); why != "" {
+		j.done(resultFailed, why)
 		return
 	}
 	launcher, err := registry.Launcher(r.Getenv, j.rec)

@@ -58,10 +58,11 @@ type Env struct {
 	Run proc.Runner
 	// Hostnames are this machine's names (its own and the host's).
 	Hostnames []string
-	// ReadFile and WriteFile reach the list and the allowlist (fs.ErrNotExist when absent).
-	ReadFile  func(path string) ([]byte, error)
-	WriteFile func(path string, data []byte) error
-	// ReplaceFile replaces a file whole and at once (a sibling renamed over it), owner-only.
+	// ReadFile reads the lists and the allowlist (fs.ErrNotExist when absent).
+	ReadFile func(path string) ([]byte, error)
+	// ReplaceFile replaces a file whole and at once (a sibling renamed over it), owner-only. Every
+	// list in the git directory is written through it: every work tree's hooks read and rewrite
+	// them, so a file truncated and then written in place is torn by two runs at once (#554).
 	ReplaceFile func(path string, data []byte) error
 	// CreateFile writes a new owner-only file and refuses an existing path with fs.ErrExist.
 	CreateFile func(path string, data []byte) error
@@ -88,7 +89,8 @@ pinned name always blocks, whatever its length, and is never copied into the lea
 host's play-git-hooks-security.yml writes it with 'pin': the names the machine's inventory
 knows and the owner's vault-encrypted private_name_terms. It is not edited by hand.
 
-  refresh            learn the terms and write the list; print the count
+  refresh            learn the terms and write the list; print the count. A damaged list (which
+                     every other command refuses) is rebuilt from the lines that still parse
   staged             the added lines of the staged change (pre-commit)
   push REMOTE URL    the commits about to be pushed, ref lines on stdin (pre-push)
   range ARG...       the commits 'git log' selects with ARG..., messages and added lines
@@ -241,7 +243,7 @@ func (a app) terms(errOut *emit.Emitter) ([]Term, ExitCode, bool) {
 	if a.env.Container && len(fresh) == 0 {
 		return nil, fail(errOut, fmt.Errorf("in a ccy container the private-name guard learned no names (agent bus found: %t, host names: %d); a gate that cannot build its list has not passed, it has not run", bus.found, len(a.env.Hostnames))), false
 	}
-	stored, err := a.stored(listPath)
+	stored, err := a.stored(listPath, errOut)
 	if err != nil {
 		return nil, fail(errOut, err), false
 	}
@@ -257,7 +259,7 @@ func (a app) terms(errOut *emit.Emitter) ([]Term, ExitCode, bool) {
 		return nil, fail(errOut, errors.New("in a ccy container the agent bus reported a session but taught the private-name guard no team or member name, so the session's own team is unguarded; on the host, declare the team in host_vars (or its name as a vault-encrypted private_name_terms item) and run play-git-hooks-security.yml, which writes <git dir>/"+PinnedName)), false
 	}
 	if len(learned) > 0 {
-		if werr := a.env.WriteFile(listPath, []byte(Format(learned))); werr != nil {
+		if werr := a.env.ReplaceFile(listPath, []byte(Format(learned))); werr != nil {
 			return nil, fail(errOut, fmt.Errorf("the term list cannot be written: %w", werr)), false
 		}
 	}
@@ -392,8 +394,14 @@ func teamchatLines(out string) (string, error) {
 	return b.String(), nil
 }
 
-// stored is the list the last run left; an absent one is empty, an unreadable or damaged one an error.
-func (a app) stored(path string) ([]Term, error) {
+// refreshCommand is the command that rebuilds a damaged list, as a person or agent runs it.
+const refreshCommand = "scripts/qa-private-names.bash refresh"
+
+// stored is the list the last run left; an absent one is empty, an unreadable one an error. A
+// damaged one is an error naming refresh, except to refresh itself, which keeps the lines that
+// still parse and says only how many it dropped: the list is never a state an agent can clear
+// only by reading or deleting it (#554).
+func (a app) stored(path string, errOut *emit.Emitter) ([]Term, error) {
 	data, err := a.env.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -401,7 +409,16 @@ func (a app) stored(path string) ([]Term, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the private-term list is unreadable: %w", err)
 	}
-	return Parse(string(data))
+	terms, err := Parse(string(data))
+	if err == nil {
+		return terms, nil
+	}
+	if !a.refresh {
+		return nil, fmt.Errorf("%w; run %s to rebuild it (it keeps every line that still parses)", err, refreshCommand)
+	}
+	kept, dropped := Salvage(string(data))
+	errOut.Line("private-names: " + err.Error() + "; " + strconv.Itoa(dropped) + " damaged line(s) dropped, " + strconv.Itoa(len(kept)) + " kept; the list is rebuilt")
+	return kept, nil
 }
 
 // public is the allowlist's public_tokens plus the repository's own name.

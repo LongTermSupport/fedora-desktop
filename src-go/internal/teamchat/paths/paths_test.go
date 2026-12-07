@@ -342,6 +342,8 @@ func TestSeatFiles(t *testing.T) {
 		{s.Report(), "report.json"},
 		{s.LastLog(), "last.log"},
 		{s.RosterCache(), "roster.json"},
+		{s.Work(), "work.json"},
+		{s.WorkLock(), "work.lock"},
 	} {
 		if want := "/run/teamchat/seats/ops/" + c.want; c.got != want {
 			t.Errorf("got %q, want %q", c.got, want)

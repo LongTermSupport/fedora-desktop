@@ -3,10 +3,14 @@ package changed
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 
@@ -57,7 +61,7 @@ func (w *runWorld) main(args ...string) ExitCode {
 		Runner: w.runner,
 		LookPath: func(tool string) error {
 			if w.missing[tool] {
-				return errors.New("not found")
+				return &exec.Error{Name: tool, Err: exec.ErrNotFound}
 			}
 			return nil
 		},
@@ -416,7 +420,7 @@ func TestPreflightKnowsEveryToolAChecksNeeds(t *testing.T) {
 		var stderr strings.Builder
 		s := &session{env: Env{LookPath: func(name string) error {
 			if name == tool {
-				return errors.New("no")
+				return &exec.Error{Name: name, Err: exec.ErrNotFound}
 			}
 			return nil
 		}, Stderr: &stderr}, root: t.TempDir(), plan: &plan{checks: map[string]*checkPlan{}}}
@@ -433,6 +437,45 @@ func TestPreflightKnowsEveryToolAChecksNeeds(t *testing.T) {
 		if !strings.Contains(stderr.String(), "ERROR: "+tool+" not found") || !strings.Contains(stderr.String(), fix) {
 			t.Errorf("%s: %q", tool, stderr.String())
 		}
+	}
+}
+
+func TestPreflightAToolThatCannotBeLookedForIsNotSaidToBeMissing(t *testing.T) {
+	var stderr strings.Builder
+	s := &session{env: Env{LookPath: func(name string) error {
+		if name == "shellcheck" {
+			return fmt.Errorf("%s: %w", name, fs.ErrPermission)
+		}
+		return nil
+	}, Stderr: &stderr}, root: t.TempDir(), plan: &plan{checks: map[string]*checkPlan{}}}
+	for _, d := range checkDefs {
+		if d.id != "eslint" {
+			s.plan.add(d.id, "x", "")
+		}
+	}
+	err := s.preflight()
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("err %v", err)
+	}
+	if !strings.Contains(stderr.String(), "ERROR: could not look for shellcheck") || strings.Contains(stderr.String(), "not found") {
+		t.Errorf("stderr %q", stderr.String())
+	}
+}
+
+func TestPreflightEslintThatCannotBeLookedAtIsReportedWithItsCause(t *testing.T) {
+	var stderr strings.Builder
+	s := &session{env: Env{LookPath: func(string) error { return nil }, Stderr: &stderr}, root: t.TempDir(), plan: &plan{checks: map[string]*checkPlan{}}}
+	s.plan.add("eslint", "extensions/a/x.js", "extensions")
+	bin := filepath.Join(s.root, "extensions", "node_modules", ".bin", "eslint")
+	if err := os.MkdirAll(filepath.Dir(bin), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bin, bin); err != nil {
+		t.Fatal(err)
+	}
+	err := s.preflight()
+	if err == nil || !errors.Is(err, syscall.ELOOP) || strings.Contains(stderr.String(), "is not set up") || !strings.Contains(stderr.String(), "cannot be looked at") {
+		t.Fatalf("%v %q", err, stderr.String())
 	}
 }
 
@@ -583,6 +626,21 @@ func TestMainRefusesBadInputWithExitTwo(t *testing.T) {
 		if !strings.Contains(w.errOut.String(), c.want) {
 			t.Errorf("%s: stderr %q", name, w.errOut.String())
 		}
+	}
+}
+
+// A root that cannot be looked at (a symlink loop) is refused with its cause, not as a root that
+// is not a directory.
+func TestARootThatCannotBeLookedAtIsExitTwoWithItsCause(t *testing.T) {
+	w := newRunWorld(t)
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	code := w.main("--scripts", w.scripts, "--root", loop)
+	got := w.errOut.String()
+	if code != ExitCannotRun || !strings.Contains(got, "cannot be looked at") || !strings.Contains(got, "too many levels of symbolic links") || strings.Contains(got, "is not a directory") {
+		t.Fatalf("exit %d, stderr %q", code, got)
 	}
 }
 

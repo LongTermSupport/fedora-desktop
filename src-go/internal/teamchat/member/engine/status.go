@@ -162,7 +162,7 @@ func sameState(a, b wire.State) bool {
 }
 
 func (e *Engine) statusRow(h *held) state.StatusTeam {
-	row := state.StatusTeam{Team: h.id, Down: h.health.Down, Delivery: e.cfg.Delivery, Pending: h.pending()}
+	row := state.StatusTeam{Team: h.id, Down: h.health.Down, Delivery: e.cfg.Delivery, Live: e.liveLocked(), Pending: h.pending()}
 	row.Stalled = e.stall.stalled && row.Pending > 0
 	row.Member, row.Colour = h.member(), teamColour(h.id, h.health.Colour)
 	if handle := h.handle(); handle != "" {
@@ -279,10 +279,12 @@ func (e *Engine) status(ctx context.Context, only *paths.TeamID, out RecordWrite
 		views    []teamView
 		refused  []paths.TeamID
 		unusable state.Unusable
+		live     bool
 	)
 	if err := e.do(ctx, func() {
 		views, refused = e.snapshot(only)
 		unusable = e.unusable
+		live = e.liveLocked()
 	}); err != nil {
 		return internal(err)
 	}
@@ -295,7 +297,7 @@ func (e *Engine) status(ctx context.Context, only *paths.TeamID, out RecordWrite
 		if v.tm != nil {
 			v.kits = v.tm.Kits()
 		}
-		recs = append(recs, teamRecords(v, e.cfg.Delivery)...)
+		recs = append(recs, teamRecords(v, e.cfg.Delivery, live)...)
 	}
 	for _, id := range refused {
 		recs = append(recs, records.Team{Team: id, Name: id.String(), Trust: trustUnverified, Delivery: state.DeliveryNone, Down: true})
@@ -355,7 +357,7 @@ func writeAll(out RecordWriter, rs []records.Record) error {
 	return nil
 }
 
-func teamRecords(v teamView, delivery string) []records.Record {
+func teamRecords(v teamView, delivery string, live bool) []records.Record {
 	var (
 		roster   proto.Roster
 		verified bool
@@ -365,7 +367,7 @@ func teamRecords(v teamView, delivery string) []records.Record {
 	}
 	tr := records.Team{
 		Team: v.id, Name: v.id.String(), Handle: v.handle, Role: v.health.Role, Trust: trustUnverified,
-		Delivery: delivery, Pending: v.pending, Down: v.health.Down || v.health.Stopped != "",
+		Delivery: delivery, Live: live, Pending: v.pending, Down: v.health.Down || v.health.Stopped != "",
 		Counts: records.TeamCounts{
 			Ignored: v.counts.Ignored, Dropped: v.counts.Dropped, DroppedBy: droppedBy(v.counts), Unheard: v.counts.Unheard,
 			Gaps: v.counts.Gaps, Redacted: v.counts.Redacted, Unsent: v.unsent,
@@ -448,7 +450,8 @@ func memberRecords(v teamView, roster proto.Roster, server string) []records.Rec
 	}
 	rooms := []records.Room{
 		{Team: v.id, Purpose: proto.PurposeMain, State: roomJoined},
-		questionsRoomRecord(v, roster), reportsRoomRecord(v, roster),
+		questionsRoomRecord(v, roster), sideRoomRecord(v, roster, proto.PurposeReports, v.tm.ReportsRoom),
+		sideRoomRecord(v, roster, proto.PurposeMeta, v.tm.MetaRoom),
 	}
 	for _, rec := range rooms {
 		rec.Server = server
@@ -466,10 +469,8 @@ func shownRoomID(v teamView, roster proto.Roster, purpose string) string {
 	switch purpose {
 	case proto.PurposeMain:
 		return v.mainRoom
-	case proto.PurposeQuestions:
-		return roster.Rooms.Questions
 	default:
-		return roster.Rooms.Reports
+		return roster.Rooms.ID(purpose)
 	}
 }
 
@@ -496,15 +497,16 @@ func questionsRoomRecord(v teamView, roster proto.Roster) records.Room {
 	return rec
 }
 
-// reportsRoomRecord is the reports room's record (RP1, RP4): the team's own reading of the
-// room, from memory; check is the errcode of a refused join or the check an untrusted room
-// failed. A roster that names no reports room has none.
-func reportsRoomRecord(v teamView, roster proto.Roster) records.Room {
-	rec := records.Room{Team: v.id, Purpose: proto.PurposeReports, State: roomAbsent}
-	if roster.Rooms.Reports == "" {
+// sideRoomRecord is a side room's record (RP1, RP4): the reports room, or the agents' meta room,
+// as the team last read it, from memory; check is the errcode of a refused join or the check an
+// untrusted room failed. A roster that names no such room has none: a team made before meta,
+// until its apply is run again.
+func sideRoomRecord(v teamView, roster proto.Roster, purpose string, found func() team.ReportsRoom) records.Room {
+	rec := records.Room{Team: v.id, Purpose: purpose, State: roomAbsent}
+	if roster.Rooms.ID(purpose) == "" {
 		return rec
 	}
-	rr := v.tm.ReportsRoom()
+	rr := found()
 	rec.State = rr.State
 	if rr.Check != "" {
 		rec.Check = &rr.Check

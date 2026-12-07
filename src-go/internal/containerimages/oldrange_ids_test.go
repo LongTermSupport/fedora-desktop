@@ -59,7 +59,7 @@ func TestMoveIsTheNewOwnerOfAnOldRangePath(t *testing.T) {
 	if err != nil || uid != 524387 || gid != 524392 {
 		t.Fatalf("move = %d, %d, %v", uid, gid, err)
 	}
-	// A gid outside the old range is kept: only the uid stops the rootless user deleting.
+	// A gid the namespace maps (the user's) is kept; an unmapped one is shifted (issue 563).
 	if _, gid, err := o.move(100099, 1000, old); err != nil || gid != 1000 {
 		t.Fatalf("move with the user's gid = %d, %v", gid, err)
 	}

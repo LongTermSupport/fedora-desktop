@@ -21,22 +21,24 @@ import (
 // answering findmnt and rclone, /proc as a map, a clock that moves only when the run waits (or a
 // test moves it), and a stop the test pulls by hand.
 type world struct {
-	t        *testing.T
-	root     string
-	home     string
-	fake     *execx.Fake
-	proc     fstest.MapFS
-	mounts   []map[string]string
-	env      map[string]string
-	now      time.Time
-	waits    []time.Duration
-	stopAt   int // the wait (1-based) at which the test stops the run; 0 never
-	stop     func()
-	out      bytes.Buffer
-	errOut   bytes.Buffer
-	tty      bool
-	noRC     bool
-	released bool
+	t      *testing.T
+	root   string
+	home   string
+	fake   *execx.Fake
+	proc   fstest.MapFS
+	mounts []map[string]string
+	env    map[string]string
+	now    time.Time
+	waits  []time.Duration
+	stopAt int // the wait (1-based) at which the test stops the run; 0 never
+	stop   func()
+	out    bytes.Buffer
+	errOut bytes.Buffer
+	tty    bool
+	noRC   bool
+	// lookFails is a PATH lookup that failed for another reason.
+	lookFails bool
+	released  bool
 }
 
 func newWorld(t *testing.T) *world {
@@ -105,6 +107,9 @@ func (w *world) newEnv() Env {
 		LookPath: func(name string) (string, error) {
 			if w.noRC && name == "rclone" {
 				return "", exec.ErrNotFound
+			}
+			if w.lookFails && name == "rclone" {
+				return "", errors.New("permission denied")
 			}
 			return "/usr/bin/" + name, nil
 		},
@@ -179,6 +184,14 @@ func TestRcloneMissing(t *testing.T) {
 	w.noRC = true
 	w.expect(w.run("--once"), term.ExitFailure, "")
 	w.expectErr("rclone-tail: rclone is not installed; it is installed by play-rclone.yml.\n")
+}
+
+// E3: a lookup that failed for another reason is not a missing rclone.
+func TestRcloneLookupFailure(t *testing.T) {
+	w := newWorld(t)
+	w.lookFails = true
+	w.expect(w.run("--once"), term.ExitFailure, "")
+	w.expectErr("rclone-tail: could not look for rclone: permission denied\n")
 }
 
 // E5, E7, E8, E11, E12, E13: one tick over every kind of mount line, plain; no snapshot.

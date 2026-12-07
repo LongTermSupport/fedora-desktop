@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
 
@@ -50,7 +51,7 @@ type Env struct {
 	// FreeKB is the space left for an unprivileged writer in a directory, in KiB.
 	FreeKB   func(dir string) (uint64, error)
 	Writable func(path string) bool
-	IsSocket func(path string) bool
+	IsSocket func(path string) (bool, error)
 	// Account is the login name, for a $USER that is unset.
 	Account func() (string, error)
 	// BinDir holds the sibling helpers (wsi-stop-grace, wsi-setting, wsi-resolve-model).
@@ -91,9 +92,17 @@ func freeKB(dir string) (uint64, error) {
 // writable is access(2) with W_OK, the test [ -w ] makes.
 func writable(path string) bool { return syscall.Access(path, 0o2) == nil }
 
-func isSocket(path string) bool {
+// isSocket is whether path is a socket. A path that is not there is false; one that cannot be
+// looked at is an error, never "not there".
+func isSocket(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.Mode()&fs.ModeSocket != 0
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+	return info.Mode()&fs.ModeSocket != 0, nil
 }
 
 func account() (string, error) {

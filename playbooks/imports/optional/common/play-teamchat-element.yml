@@ -4,8 +4,10 @@
 # Element play. Optional: only a desktop whose human watches a team runs it.
 #
 # teamchat_element_teams is the teams this desktop's human watches. An entry is `team` and, when
-# the team opens in Lightning, `client: lightning` with the optional `lightning_diagnostics` and
-# `lightning_look_from` (the declaration's reader holds them: src-go/internal/teamchat/declare).
+# the team opens in Lightning, `client: lightning` with the optional `lightning_diagnostics`,
+# `lightning_tripwire` and `lightning_look_from` (the declaration's reader holds them:
+# src-go/internal/teamchat/declare). A Lightning team is traced and armed by default
+# (diagnostics on, a 3G trip and a 4G max; issue 541) unless its entry sets either false.
 # A team's url and server name are never declared: they are its approved record's, and its CA is
 # the one `team apply` made. A team taken down (teamchat_teams state absent) has its entry dropped
 # by ccy-teams, and an entry of one still left in the file gets nothing here. A team that another
@@ -52,11 +54,32 @@
          | selectattr('state', 'equalto', 'absent') | map(attribute='team') | list }}
     teamchat_element_present: >-
       {{ teamchat_element_declared | rejectattr('team', 'in', teamchat_element_absent) | list }}
+    # A Lightning team's defaults (Plan 00268, issue 541), as the v1 play's: diagnostics on, and,
+    # while they are on, the memory tripwire below; the team's own keys win.
+    # lightning_diagnostics: false turns both off for that team, and lightning_tripwire: false
+    # the tripwire alone (the key is then left out, as the command takes no false).
+    teamchat_lightning_diagnostics_default: true
+    teamchat_lightning_tripwire_default: {trip: 3G, max: 4G}
+    teamchat_element_profiles: >-
+      {%- set ns = namespace(profiles=[]) -%}
+      {%- for e in teamchat_element_present -%}
+      {%- if e.client | default('element') == 'lightning' -%}
+      {%- set e = {'lightning_diagnostics': teamchat_lightning_diagnostics_default} | combine(e) -%}
+      {%- if e.lightning_diagnostics is sameas true -%}
+      {%- set e = {'lightning_tripwire': teamchat_lightning_tripwire_default} | combine(e) -%}
+      {%- endif -%}
+      {%- if e.lightning_tripwire is defined and e.lightning_tripwire is sameas false -%}
+      {%- set e = e | dict2items | rejectattr('key', 'equalto', 'lightning_tripwire') | items2dict -%}
+      {%- endif -%}
+      {%- endif -%}
+      {%- set ns.profiles = ns.profiles + [e] -%}
+      {%- endfor -%}
+      {{ ns.profiles }}
     teamchat_element_lightning_teams: >-
-      {{ teamchat_element_present | selectattr('client', 'defined')
+      {{ teamchat_element_profiles | selectattr('client', 'defined')
          | selectattr('client', 'equalto', 'lightning') | list }}
     teamchat_element_element_teams: >-
-      {{ teamchat_element_present | difference(teamchat_element_lightning_teams) }}
+      {{ teamchat_element_profiles | difference(teamchat_element_lightning_teams) }}
     # Whether a Lightning team is traced: the watchdog runs only then.
     teamchat_lightning_diagnostics_on: >-
       {{ teamchat_element_lightning_teams | selectattr('lightning_diagnostics', 'defined')
@@ -148,6 +171,26 @@
         quiet: true
       tags: [teamchat-lightning]
 
+    # A team's memory tripwire (Plan 00268 Task 1.8; its shape is the command's check): the watch
+    # sets its max as the instance scope's MemoryMax, so a max above the cap every Lightning scope
+    # gets would let the cap's kernel kill, which leaves no core, come first.
+    - name: Check each Lightning tripwire's limit is at or under the Lightning memory cap
+      ansible.builtin.assert:
+        that:
+          - >-
+            not teamchat_lightning_memory_cap_on
+            or (item.lightning_tripwire.max | ansible.builtin.human_to_bytes)
+               <= (teamchat_lightning_memory_cap | ansible.builtin.human_to_bytes)
+        fail_msg: >-
+          Team {{ item.team }}: lightning_tripwire max {{ item.lightning_tripwire.max }} is above
+          teamchat_lightning_memory_max {{ teamchat_lightning_memory_cap }}; lower the max (and its
+          trip, at least 1G below it) or raise the cap.
+        quiet: true
+      loop: "{{ teamchat_element_lightning_teams | selectattr('lightning_tripwire', 'defined') | list }}"
+      loop_control:
+        label: "{{ item.team }}"
+      tags: [teamchat-lightning]
+
     - name: Enable Flathub remote
       become: true
       community.general.flatpak_remote:
@@ -233,7 +276,7 @@
       become_user: "{{ user_login }}"
       ansible.builtin.command:
         argv: ["{{ teamchat_lightning_command }}", apply]
-        stdin: "{{ teamchat_element_present | to_json }}"
+        stdin: "{{ teamchat_element_profiles | to_json }}"
       register: teamchat_lightning_apply
       changed_when: teamchat_lightning_apply.stdout_lines | select('match', teamchat_element_changed_re) | list | length > 0
       # In --check nothing was built, so there is nothing to run.

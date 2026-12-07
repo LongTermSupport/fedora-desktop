@@ -61,9 +61,10 @@ func reach(e cli.Env, inv cli.Invocation, d hsDeps) term.ExitCode {
 	return term.ExitOK
 }
 
-// stateLayout is TEAMCHAT_RUNTIME's layout when it is set, with the state root its keeper
-// recorded (run --state) in place of the layout's own; else the home member's.
-func stateLayout(getenv func(string) string) (paths.Layout, error) {
+// StateLayout is TEAMCHAT_RUNTIME's layout when it is set, with the state root its keeper
+// recorded (run --state) in place of the layout's own; else the home member's. A verb that
+// reads a seat's files itself (reach, work) finds the seats by it.
+func StateLayout(getenv func(string) string) (paths.Layout, error) {
 	if dir := getenv(paths.EnvRuntime); dir != "" {
 		r, l, err := sessionOf(dir, getenv)
 		if err != nil {
@@ -113,7 +114,7 @@ func recordedState(r paths.Run, l paths.Layout) (paths.Layout, error) {
 
 // seatBundle is team's seat.json, read alone below the state root; its team must be team.
 func seatBundle(getenv func(string) string, team paths.TeamID) (seat.Bundle, error) {
-	l, err := stateLayout(getenv)
+	l, err := StateLayout(getenv)
 	if err != nil {
 		return seat.Bundle{}, err
 	}

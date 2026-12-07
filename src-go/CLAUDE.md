@@ -99,7 +99,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   (exit codes, error printing), `ui` (gum and fzf prompts), `sudo`, `systemd`, `tmuxccy`,
   `gitx`, `registry`, `agentbus`, `declare`, `marker`, `screen`, `transcript`, `restore`,
   `sessprobe`, `sessclose` (a session closed as a person would: `/compact`, its end waited
-  for, then `/exit`; ccy-teams shutdown, `ccy --stop` and ccy-sessions' Close; C1-C10; and the
+  for, then `/exit`; ccy-teams shutdown, `ccy --stop` and ccy-sessions' Close; C1-C11, a close keeping the session's record unless asked to retire it; and the
   same compaction without the `/exit` before a planned reboot, `Compact`/`CompactAll`, which
   `ccy-sessions wind-down` calls; W1-W6), `fsx` (atomic file writes), `ccyenv` (is CCY installed, is this a container),
   `ghlogin` (gh's github.com logins, and each one's own token as GH_TOKEN, so a call acts as one
@@ -165,10 +165,15 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   it) and builds with the toolchain `go.mod` pins (issue 235).
 - `internal/ccproject/` — `cc-project-dir`, the directory host `cc` starts its session in
   (Plan 00167, P1-P7 in its package doc): the top of the git work tree, or outside one the
-  fedora-desktop checkout baked in with `-X main.RootDir`, offered `[Y/n]` at a terminal.
+  fedora-desktop checkout the play recorded (`internal/ccycheckout`, `/var/local/claude-yolo/checkout`), offered
+  `[Y/n]` at a terminal.
 - `internal/ccclaude/` — `cc-claude`, the claude host `cc` starts on both its launch paths
-  (C1-C7 in its package doc): ccy's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and
-  `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` defaults, then an exec of claude; a test pins each default to the one the ccy launcher passes its container.
+  (C1-C8 in its package doc): ccy's `CLAUDE_CODE_DISABLE_MOUSE_CLICKS` default and the
+  auto-compact window `internal/compactwindow` decides, then an exec of claude; a test pins each default to the one the ccy launcher passes its container.
+- `internal/compactwindow/` — the one decision of a session's auto-compact window (W1-W5 in its
+  package doc; lts-agentic-ccy issue 119), which ccy (through the front's `--compact-window`),
+  `cc-claude` and `ccc` ask: the owner's export, else the project's own `autoCompactWindow`
+  (nothing exported), else 600000. Rule `project_compact_window_fixed`.
 - `internal/fetchage/` — `git-fetch-age`, the shell prompt's stale-fetch mark (Plan 00183,
   A1-A15 in its package doc): the age of the newest `FETCH_HEAD` of the checkout's repository
   with a record in it (an empty one is a fetch that failed or is running), read from files
@@ -191,14 +196,21 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   TLS handshake to one https url verified against exactly the roots `SSL_CERT_FILE` and
   `SSL_CERT_DIR` name, as Lightning's rustls reads them, with no Common Name fallback. Built
   static by `tasks/lightning-team-ca.yml` and run inside Lightning's Flatpak sandbox.
-- `internal/lightning/` — `agent-bus-lightning` (Plan 00254 Task 5.2, L1-L19 in its package
+- `internal/lightning/` — `agent-bus-lightning` (Plan 00254 Task 5.2, L1-L25 in its package
   doc): one Lightning instance (its own XDG data, config and cache), a homeserver settings file
   and a launcher per team the human watches in Lightning; a stale launcher of its own removed, an
   instance never; a team's `lightning_diagnostics` adds traces and a log file to its launcher,
   and its `lightning_look_from` seeds a new instance's settings with another team's look (the
   appearance keys only; `copy-look` copies them into a closed existing instance, Plan 00276).
-  Its `watch` verb (`internal/lightning/watch`, W1-W21, Plan 00268) is the diagnostics watchdog
-  the `agent-bus-lightning-watch` user service runs: it reads `/proc` and the logs'
+  The v2 command's `close` and `reopen` verbs (`restart.go`, L21-L26, issue #543) quit every
+  running team instance with one SIGTERM through a pidfd, recording each team's launcher, and
+  open the same teams again with `gio launch`, waiting until each runs again on the installed
+  repository commit; Plan 00276's deploy runs them around an install.
+  Its `watch` verb (`internal/lightning/watch`, W1-W22, Plan 00268) is the diagnostics watchdog
+  the `agent-bus-lightning-watch` user service runs, over only the teams whose launcher of its
+  own path is in place (v1 and v2 share the teams folder; a team with its v2 launcher in place
+  is the v2 path's alone, and the v1 path neither watches it nor writes or removes its
+  tripwire file): it reads `/proc` and the logs'
   modification times, and records a stalled instance's threads once beside its log; for a team
   with `lightning_tripwire` it sets the instance scope's MemoryHigh and MemoryMax (through
   `internal/systemd`), and at the trip line captures the instance beside its log, then stops
@@ -206,7 +218,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   run by `play-agent-bus-element.yml`. Its v2 path (`v2.go`, Plan 00282 Task 1.2) is the command
   `teamchat-lightning`, built and run by `play-teamchat-element.yml`: its list is a
   `teamchat_element_teams` entry's own keys (`team`, `client`, `lightning_diagnostics`,
-  `lightning_look_from`), a team's url is its approved record's, the user check is v2's recorded
+  `lightning_look_from`, `lightning_tripwire`), a team's url is its approved record's, the user check is v2's recorded
   consent, every name starts with `teamchat`, and an existing instance recording another
   homeserver is refused, never reused or rewritten.
 - `internal/metadeploy/` — `meta-deploy` (issue 488), which `CLAUDE/Plan/meta-deploy.bash`
@@ -217,8 +229,10 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
 - `internal/teamchat/loadgen/` — `teamchat-loadgen` (Plan 00268 Task 2.1, LG1-LG8 in its
   package doc): a test team on a lab homeserver (named under `.test`, on a loopback IP; anything
   else is refused) and teamchat's traffic sent into it through `proto.Composer`, by pattern and
-  rate or as a replay of `teamchat-admin team traffic --json`. A test tool, run from the
-  checkout and never deployed.
+  rate or as a replay of `teamchat-admin team traffic --json`; its `sample` verb (LG10-LG15,
+  Task 2.2) appends a CSV row of the one running Lightning's memory, CPU and cgroup and the
+  run's cumulative events every 30 s, reading /proc and /sys/fs/cgroup as `fs.FS`. A test
+  tool, run from the checkout or copied into the reproduction's lab guest, never deployed.
 - `internal/release/` — `release-plan`, the release workflow's one Go command (Plan 00153 Task
   5.3, R1-R7 in its package doc): what a push to `F<major>` calls for (`decide`: nothing, prepare a
   release, or tag a merged release commit), the changelog entry to commit (`prepare`) and the
@@ -367,8 +381,8 @@ the login user, into `~/.cache/ccy-go-build`) and
 installs it with a checksum-compared `copy`; it takes the command name, install path, mode and
 optional ldflags. `playbooks/imports/play-claude-yolo.yml` imports it for both ccy binaries,
 the launcher's front `claude-yolo` (root-owned at `/var/local/claude-yolo/claude-yolo`, with
-`-X main.Version=<CCY_VERSION>` read from the bash launcher), `cc-project-dir`, `cc-claude` and `chat-client-info` (`ccy-teams` and `cc-project-dir` also get
-`-ldflags "-X main.RootDir=<checkout>"` and refuse to run without it), and `tasks/deploy-freeze.yml` for the freeze tools, which `play-podfreeze.yml` and
+`-X main.Version=<CCY_VERSION>` read from the bash launcher), `cc-project-dir`, `cc-claude` and `chat-client-info` (`ccy-teams` and `cc-project-dir` read the checkout from
+the record the play writes at `/var/local/claude-yolo/checkout` and refuse to run without it), and `tasks/deploy-freeze.yml` for the freeze tools, which `play-podfreeze.yml` and
 `play-lxcfreeze.yml` import (both import `play-golang.yml` first for the toolchain), and
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
@@ -420,6 +434,10 @@ judges a tagged build sets the tag itself.
 - `ccyteamstest` (`internal/teams/host`, `internal/teams/ops`) and `difftest` (`cmd/claude-yolo`):
   the `project-rules-tagged` stage runs the project rules over those builds too (its pairs
   of tag and packages are one array in `qa/go-qa.toml`).
+- `lxchost` (`internal/teamchat/host/lxc/seatsoak`): the host test that an LXC seat's hooks
+  daemon stays up (issue #531), against root's real LXC; run by hand on the host (its command is
+  in `host_lxchost_test.go`), never by a gate. The `project-rules-tagged` stage judges its build;
+  a change to it is also checked with `golangci-lint run --build-tags lxchost` over the package.
 
 ## QA
 
@@ -580,7 +598,9 @@ is `qa/cmd/qa-secret-screen` and `scripts/qa-secret-screen.bash`, the gate for
 `.semgrep/secret-screen.yml` (`secret-on-normal-screen` and its three sibling rules, issue #261,
 each proven against its own fixture), and given its `TempExclusive` spec is
 `qa/cmd/qa-temp-exclusive` and `scripts/qa-temp-exclusive.bash`, the gate for
-`.semgrep/temp-exclusive.yml` (`temp-not-exclusive`, shell and Python, Plan 00265 R36); the
+`.semgrep/temp-exclusive.yml` (`temp-not-exclusive`, shell and Python, Plan 00265 R36), and
+given its `NoticeStack` spec is `qa/cmd/qa-notice-stack` and `scripts/qa-notice-stack.bash`, the
+gate for `.semgrep/notice-stack.yml` (`repeated-notice-stacks`, issue #565); the
 real-semgrep tests of each are in its command package.
 
 `qa/planscriptlogging` + `qa/cmd/qa-plan-script-logging` (same nested module) are
@@ -702,15 +722,18 @@ worktree) is asked by the command through the seam. `SPEC-qa-deployed-drift.md` 
 specification, proven by unit tests over in-memory trees.
 
 `qa/ciscope` + `qa/cmd/qa-ci-scope` (same nested module) are `scripts/qa-ci-scope.bash`, the
-first job of `.github/workflows/qa.yml`: it decides a CI run's QA (issue #245, C1-C12 in its
-package doc), the full `qa-all` for a protected, release or tag push, else `qa-changed` in diff
-mode against the tip of the protected line the branch contains (a pull request: its base). The
+first job of `.github/workflows/qa.yml`: it decides a CI run's QA (issues #245 and #552, C1-C13
+in its package doc): the full `qa-all` for the release flow (a release branch, its pull
+request, a tag) or a manual run, and for a protected push that changes a file
+`scripts/qa-ci-full-paths.txt` names (or, as a fallback, has no usable head before it); else `qa-changed` in diff mode, a protected push against the head before it, any other
+branch against the tip of the protected line it contains (a pull request: its base). The
 policy is `scripts/branch-policy.toml`; git goes through `qa/internal/proc`, faked in the unit
 tests. Not a gate.
 
 `qa/ccyversionbase` + `qa/cmd/qa-ccy-version-base` (same nested module) are
-`scripts/qa-ccy-version-base.bash`, which the `pre-commit` hook runs during a merge: it names the
-commit the ccy version gates judge the merge against (its parent on a protected line of
+`scripts/qa-ccy-version-base.bash`, which the `pre-commit` hook runs for every commit: it names the
+commit the ccy version gates judge the commit against (outside a merge, the latest commit shared
+with a protected line's tip; in a merge, its parent on a protected line of
 `scripts/branch-policy.toml`, or none for two work branches) and refuses a merge whose
 `CCY_VERSION` or container LABEL is below a parent's (issue #298, B1-B8 in its package doc;
 `--protected-tip` serves `scripts/qa-ccy-merge-commits.bash`, CI's judgement of merge commits). The

@@ -65,7 +65,7 @@ func TestTheGlobMatchesGitHubsCheatSheet(t *testing.T) {
 		{`a\*b`, "axb", false},
 		{"a.b", "axb", false},
 	} {
-		re, err := compileGlob(tc.pattern)
+		re, err := CompileGlob(tc.pattern)
 		if err != nil {
 			t.Errorf("%q: %v", tc.pattern, err)
 			continue
@@ -79,7 +79,7 @@ func TestTheGlobMatchesGitHubsCheatSheet(t *testing.T) {
 // A pattern the matcher cannot read the way GitHub does is refused, never guessed.
 func TestAGlobOutsideTheSupportedSyntaxIsRefused(t *testing.T) {
 	for _, p := range []string{"", "/docs/**", "./docs/**", "***", "?a", "+a", "*?", "a??", "file[].txt", "file[a-.].txt", "file[z-a].txt", "file[a-Z].txt", "file[0-9", "a]b", `a\`, "a!b", "[!a]"} {
-		if _, err := compileGlob(p); err == nil {
+		if _, err := CompileGlob(p); err == nil {
 			t.Errorf("%q compiled; want it refused", p)
 		}
 	}

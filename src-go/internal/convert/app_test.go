@@ -166,6 +166,17 @@ func TestOutputIsPrintedAsGivenRelativeToTheInvocation(t *testing.T) { // E13
 	}
 }
 
+// An output name that cannot be looked at (here, one name too long for the file system) is
+// refused saying so; it is not taken for an output that is not there.
+func TestAnOutputThatCannotBeLookedAtIsRefused(t *testing.T) { // E9
+	w := newWorld(t)
+	in := w.file(strings.Repeat("a", 252)+".md", "# A")
+	w.expect(w.run(in, "--to", "docx"), term.ExitFailure, "cannot look at '")
+	if len(w.fake.Calls()) != 0 {
+		t.Fatalf("ran %v", w.fake.Calls())
+	}
+}
+
 func TestExistingOutputNeedsForce(t *testing.T) { // E9
 	w := newWorld(t)
 	in := w.file("a.md", "# A")

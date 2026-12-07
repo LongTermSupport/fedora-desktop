@@ -71,6 +71,40 @@ func TestWriteReportPrivateWritesTheFileOwnerOnly(t *testing.T) {
 	}
 }
 
+// Issue #554: a report is replaced whole (a sibling renamed over it), never truncated and written
+// in place, so a reader of the old report never meets a part of the new one: the file the reader
+// holds open keeps the old content, and nothing of the write is left beside it.
+func TestTheReportIsReplacedWhole(t *testing.T) {
+	for name, write := range map[string]func(string, []byte) error{"WriteReport": WriteReport, "WriteReportPrivate": WriteReportPrivate} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "r.json")
+		if err := write(path, []byte("old")); err != nil {
+			t.Fatal(err)
+		}
+		held, err := os.Open(filepath.Clean(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := write(path, []byte("new")); err != nil {
+			t.Fatal(err)
+		}
+		buf := make([]byte, 8)
+		n, err := held.Read(buf)
+		if cerr := held.Close(); cerr != nil {
+			t.Fatal(cerr)
+		}
+		if err != nil || string(buf[:n]) != "old" {
+			t.Errorf("%s: a reader of the old report read %q (%v): it was written in place", name, buf[:n], err)
+		}
+		if data, err := os.ReadFile(filepath.Clean(path)); err != nil || string(data) != "new" {
+			t.Errorf("%s: content %q %v", name, data, err)
+		}
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+			t.Errorf("%s: the directory holds %d entries (%v), want the report alone", name, len(entries), err)
+		}
+	}
+}
+
 // RefuseClosedStdout says why on stderr and reports true only for a closed stdout.
 func TestRefuseClosedStdoutNamesTheReasonWhenClosed(t *testing.T) {
 	res := cmdmaintest.Child(t, ">&-", func() int { return codeIf(RefuseClosedStdout()) })

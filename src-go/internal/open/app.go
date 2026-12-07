@@ -208,7 +208,10 @@ func (r *run) candidates(ctx context.Context, target, mime string) ([]candidate,
 		}
 		cands, hasDefault = gui, def
 	}
-	terms, known := r.terminalCandidates(mime, target)
+	terms, known, err := r.terminalCandidates(mime, target)
+	if err != nil {
+		return nil, false, err
+	}
 	confident := hasDefault || (len(cands) == 0 && known && len(terms) > 0)
 	return append(cands, terms...), confident, nil
 }

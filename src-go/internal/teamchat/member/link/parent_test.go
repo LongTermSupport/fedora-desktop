@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reexec"
+	"golang.org/x/sys/unix"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/reexec"
 )
 
 func TestTheWatchFiresWhenTheProcessEnds(t *testing.T) {
@@ -47,6 +49,39 @@ func TestAKeeperDeadBeforeTheWatchReadsIsSeen(t *testing.T) {
 		t.Error("the watch never saw a keeper that died before it read")
 	}
 	check(t, w.Close())
+}
+
+// TestAnInterruptedPollIsNotTheKeepersEnd: the kernel ends a poll with EINTR when a signal
+// handler runs, timeout 0 included, and the Go runtime preempts goroutines with SIGURG, so on a
+// loaded host the watch's poll of a live keeper is interrupted now and then. Read as the
+// keeper's end, it ended the link before the launch (lts-agentic-teamchat#55); it is asked
+// again instead.
+func TestAnInterruptedPollIsNotTheKeepersEnd(t *testing.T) {
+	for name, c := range map[string]struct {
+		answers []error
+		ready   int
+		want    bool
+	}{
+		"interrupted, then the keeper runs":  {[]error{unix.EINTR, unix.EINTR, nil}, 0, false},
+		"interrupted, then the keeper ended": {[]error{unix.EINTR, nil}, 1, true},
+		"a poll that fails":                  {[]error{unix.EBADF}, 0, true},
+	} {
+		calls := 0
+		poll := func(_ []unix.PollFd, timeout int) (int, error) {
+			if timeout != 0 {
+				t.Fatalf("%s: timeout %d, want 0", name, timeout)
+			}
+			err := c.answers[calls]
+			calls++
+			if err != nil {
+				return -1, err
+			}
+			return c.ready, nil
+		}
+		if got := pollReadable(poll, 3); got != c.want || calls != len(c.answers) {
+			t.Errorf("%s: readable %v after %d polls, want %v after %d", name, got, calls, c.want, len(c.answers))
+		}
+	}
 }
 
 func TestClosingTheWatchStopsIt(t *testing.T) {

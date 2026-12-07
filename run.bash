@@ -6,7 +6,7 @@
 # Version history lives in docs/run-bash-changelog.md — NOT here. This comment reached 4,791
 # characters on one line before Plan 00074 moved it out: a changelog wearing a comment's
 # clothes, unreadable in an editor and unreviewable in a diff. Add new entries to that file.
-RUN_BASH_VERSION="1.40.0"
+RUN_BASH_VERSION="1.41.0"
 
 # ── Sourced-shell pollution guard (H4) ───────────────────────────────────────
 # The documented install is `(source <(curl ... run.bash))` — sourced INSIDE a
@@ -677,7 +677,7 @@ _hl_github_block_filter() {
 # exactly one line per set input, rewritten only when it differs (byte-identical repeat).
 hl_reconcile_bools() {
   local yml="${1:-}" input key want tmp bool=(false true)
-  for input in RUN_BASH_CCY_RESTORE_SESSIONS RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS; do
+  for input in RUN_BASH_CCY_RESTORE_SESSIONS RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS; do
     key="${input#RUN_BASH_}"
     key="${key,,}"
     [[ "${!input:-0}" == [01] ]] || headless_fail "${input}='${!input}' is not 0 or 1." \
@@ -1120,11 +1120,11 @@ NON-SECRET CONFIG (plain RUN_BASH_* env)
                                    localhost.yml (always-on ssh.github.com:443; for a
                                    box whose egress blocks port 22). Requires a real
                                    RUN_BASH_GITHUB_ACCOUNTS. (default: 0)
-  RUN_BASH_CCY_RESTORE_SESSIONS, RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS,
-  RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS=0|1  Each declares its own name, lower-case
+  RUN_BASH_CCY_RESTORE_SESSIONS,
+  RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS=0|1  Each declares its own name, lower-case
                                    without RUN_BASH_, in localhost.yml (1 = true, 0 = false;
                                    default unset: the file is left as it is). 1 restarts
-                                   ccy/cc sessions after a reboot; 0 on a sudoers input
+                                   ccy/cc sessions after a reboot; 0 on the sudoers input
                                    drops that permanent NOPASSWD rule.
   RUN_BASH_GIT_REF=...             Branch name (tracks its tip) or 40-hex commit (pinned,
                                    detached) to provision from. (default: default branch)

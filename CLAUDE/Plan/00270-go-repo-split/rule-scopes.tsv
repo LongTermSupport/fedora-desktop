@@ -1,0 +1,92 @@
+analyzer	var	scope	reason
+project_seam_exec	SeamExec	generic	Owners are internal/execx (kit) and the qa module's own seam qa/internal/proc; it judges every package for os/exec and syscall process starts.
+project_seam_commands	SeamCommands	generic	The class (owned programs, constant Names, no sh -c) is module-wide, but commandOwners, dynamicNames and shellStrings name packages of every group (sudo/ui/gitx/systemd kit, tmuxccy/sessprobe/lxcfreeze ccy, teamchat lxccmd/keeper/admin, ftpcamera/nord/reclaim/wsi stays), so each repository needs its own rows.
+project_testclock	TestClock	generic	Forbids time.Now/Since/Until in any _test.go and its clockAllowances table is empty.
+project_homeabbrev	HomeAbbrev	generic	Its only owners are internal/term (kit) and qa/rules itself.
+project_tmux_targets	TmuxTargets	ccy	Judges only the tmux -t targets built in internal/tmuxccy.
+project_tmux_command_word	TmuxCommandWord	ccy	Requires tmux argv words to go through internal/tmuxccy's commandWord/commandWords.
+project_waitdelay	WaitDelay	generic	Judges any os/exec Cmd WaitDelay set without exec.ErrWaitDelay; names no module package.
+project_hidden_bindings	HiddenBindings	generic	Owner is internal/ui (kit) expectArg, with qa/rules and qa/hiddenbindings (the QA module) as exempt subjects.
+project_package_tests	PackageTests	generic	Flags any package directory with no _test.go; names no package.
+project_refusal_kind	RefusalKind	ccy	Judges recoveries of internal/declare's *declare.Error (v1, stays) which live only in internal/teams/{chooser,create,lxcadd,ops}.
+project_realtime_bound	RealTimeBound	generic	The class (context/time bounds a test can shorten) is module-wide, but realClocks and processBounds name packages of every group (internal/clock and execx kit, teams/ccylaunch/sessprobe ccy, stt/ftpcamera/vmtest/wsi stays, qa/* gates), so each repository needs its own rows.
+project_esc_joined	EscJoined	generic	Names only internal/ui/esckey (kit), the Bubble Tea key package and the qa module's fzfbind.
+project_duration_overflow	DurationOverflow	generic	Its only owner is internal/duration (kit); judges every time.Duration product.
+project_command_failure_dropped	CommandFailureDropped	generic	Judges every caller of internal/execx (kit) or qa/internal/proc (the QA module's seam).
+project_self_erasing_clipboard	SelfErasingClipboard	generic	Its only owner is qa/rules itself; judges any execx.Cmd-shaped wl-copy --paste-once.
+project_liveness_word	LivenessWord	generic	Judges every package, but owners and allowances span groups (internal/agentbus stays-v1, internal/systemd kit, internal/teamchat/matrix teamchat, internal/teams/teamtest ccy, internal/stt stays), so each repository needs its own rows; the defect that founded it was in ccy-teams.
+project_lifecycle_turn	LifecycleTurn	teamchat	Names internal/teamchat/member/ends and internal/teamchat/notice.
+project_keeper_log_barrier	KeeperLogBarrier	teamchat	Judges reads of internal/teamchat/paths' keeper log outside internal/teamchat/member/keeper.
+project_request_setter_logged	RequestSetterLogged	teamchat	Judges calls of teamchat's engine.Engine Set... methods outside internal/teamchat/member/engine.
+project_fakeclock_count	FakeClockCount	teamchat	Class is any fake clock, but every waiterCountAllowances row is under internal/teamchat/member (client, inbox, faketranscript).
+project_goroutine_end	GoroutineEnd	generic	Judges every go statement; names only a package named leakcheck (internal/leakcheck, kit).
+project_rawconn_probe	RawConnProbe	generic	Judges any RawConn Read/Write callback; names no module package.
+project_leakcheck_once	LeakcheckOnce	generic	Names only the leakcheck package (internal/leakcheck, kit).
+project_agent_branch	AgentBranch	teamchat	Launch values may be branched on only in internal/teamchat/member/agent, with rows for member/state, member/wire and member/cli.
+project_transport_home	TransportHome	teamchat	Owners are internal/teamchat/matrix, pki and tlsterm, cmd/teamchat and cmd/teamchat-admin.
+project_hostname_read	HostnameRead	teamchat	Judges internal/teamchat, cmd/teamchat and cmd/teamchat-admin, excepting internal/teamchat/declare/machinehost.go.
+project_problem_error_text	ProblemErrorText	teamchat	Judges internal/teamchat/status's Problem.
+project_test_chown	TestChown	generic	Judges any _test.go chown call (os, syscall, x/sys/unix); names no module package.
+project_listing_order	ListingOrder	generic	Judges unsorted directory listings anywhere; names no module package.
+project_test_spin	TestSpin	generic	Judges Gosched spin loops in tests; names only leakcheck.Idle (internal/leakcheck, kit).
+project_test_conn_read	TestConnRead	teamchat	Class is any test's blocking conn read, but its one connReadAllowances row is internal/teamchat/member/fakeinbox.
+project_poll_pure	PollPure	generic	Judges conditions of leakcheck.Poll/Drive (internal/leakcheck, kit) in any test.
+project_fake_restart	FakeRestart	generic	Names no module path (a type Server in any package named fake*); in practice only teamchat's matrix/fakehs matches.
+project_walk_open	WalkOpen	generic	Judges any open of a walked name (os, io/fs, path/filepath); names no module package.
+project_zombie_exit	ZombieExit	generic	Judges any Z-state /proc stat reading; names no module package.
+project_container_pids_limit	ContainerPidsLimit	ccy	Enforces ccy's container limit set, whose one builder is internal/ccylimits (Limits.Run).
+project_row_kind	RowKind	ccy	Judges composite literals of internal/teams/board's Row.
+project_child_exit	ChildExit	generic	Owner is internal/term (kit) and the class fits any Go code; its pass-through rows (internal/promptgit, internal/vmtest) are stays rows, kept by fedora-desktop's copy only.
+project_session_kind	SessionKind	ccy	Judges comparisons with internal/teams/board's KindCcy.
+project_seat_member_type	SeatMemberType	ccy	Judges internal/agentbus client calls (v1, stays), whose callers are internal/teams/{choose,chooser,hot,seatadd}.
+project_room_default	RoomDefault	teamchat	Names internal/teamchat/proto, member/engine and member/teamsync.
+project_shared_due	SharedDue	generic	Judges any fake clock's AwaitDue/Armed in tests; names no module path, only teamsync's sideRoomsSettled helper by name as an excuse.
+project_coordinator_absence	CoordinatorAbsence	teamchat	Judges internal/teamchat, owner internal/teamchat/proto ClaimCoordinator.
+project_identity_fold	IdentityFold	teamchat	Judges uses of internal/teamchat/proto's GitHub-name functions and fields, allowance internal/teamchat/member/state.
+project_semgrep_test_runner	SemgrepTestRunner	generic	Its only allowance is qa/rules itself; judges any semgrep --test argv.
+project_self_child_stderr	SelfChildStderr	generic	Judges any self-re-running test package; its fix is internal/testchild (kit).
+project_unit_no_install	UnitNoInstall	generic	Judges any systemd unit text in Go; names no module package.
+project_secret_scrollback	SecretScrollback	generic	Owner is internal/term's SecretScreen (kit), but the secret-source table spans groups (internal/ccc and ccylaunch ccy, internal/teamchat/admin and ctl teamchat, agentbus/ftpcamera/vmtest stays), so each repository needs its own rows.
+project_inbox_socket_dir	InboxSocketDir	teamchat	Names internal/teamchat/paths/inboxsocket.go.
+project_submit_unchecked	SubmitUnchecked	ccy	Judges internal/tmuxccy's SendKeys/SendEnter and their callers.
+project_class_without_detail	ClassWithoutDetail	teamchat	Judges internal/teamchat/matrix's Class, rows internal/teamchat/status and internal/teamchat/seat.
+project_start_decision	StartDecision	ccy	Judges internal/registry's ResumeArgs/FreshArgs and internal/conversation's errors.
+project_stdin_seam	StdinSeam	generic	Class is module-wide and owners are kit (stdinread, ui, execx, term, ttyecho); its internal/keyrelay (ccy) owner row is kept by ccy's copy only.
+project_screen_state_compared	ScreenStateCompared	ccy	Judges internal/screen's State.
+project_tmux_gone_text	TmuxGoneText	ccy	Judges internal/tmuxccy and its importers.
+project_conversation_record	ConversationRecord	ccy	The record's one locator is internal/conversation's Locate (ccy); internal/teamchat/paths and member are exempt owners, so the judged readers are outside teamchat.
+project_floor_by_time	FloorByTime	teamchat	Names internal/teamchat/member/state.
+project_questions_item_by_room	QuestionsItem	teamchat	Names internal/teamchat/proto, member/state, member/engine and member/teamsync.
+project_ledger_built_by_hand	LedgerBuilt	teamchat	Judges internal/teamchat/member/state's Ledger outside that package.
+project_defer_assign_lost	DeferAssignLost	generic	Judges any deferred closure assignment; names no module package.
+project_seat_hold_unrecorded	SeatHoldUnrecorded	teamchat	Names internal/teamchat/seat.
+project_record_file_by_name	RecordFileByName	ccy	Judges uses of internal/registry's Store.Remove outside internal/registry.
+project_walk_entry_type	WalkEntryType	generic	Judges any directory-listing loop (os, io/fs, path/filepath); names no module package.
+project_writer_seam_in_place	WriterSeamInPlace	generic	Judges any function handed on as a value that truncates and writes its path parameter (os, os.Root, unix, syscall); names no module package. Added on F44 (issue 554) after the scope sort.
+project_foreign_strict_parse	ForeignStrictParse	teamchat	Judges input handed to internal/teamchat/proto's Parse; every caller is under internal/teamchat.
+project_selector_parse	SelectorParse	ccy	Judges internal/registry and its importers outside registry's selectorOf.
+project_refusal_reason_text	RefusalReasonText	teamchat	Names internal/teamchat/proto and internal/teamchat/member/exits.
+project_question_unresolved	QuestionUnresolved	teamchat	Judges internal/teamchat, naming member/records, member/deliver and member/team.
+project_temp_not_exclusive	TempNotExclusive	generic	Judges any create-then-rename without O_EXCL; names only internal/execx (kit).
+project_root_create_follows_link	RootCreateFollowsLink	generic	Judges any non-exclusive os.Root create; names no module package.
+project_seat_number_text	SeatNumberText	ccy	Judges mostly ccy trees (internal/teams, sessions, conversation, ccylaunch, registry, cmd/ccy-teams, cmd/ccy-sessions) plus teamchat-admin's (internal/teamchat/admin, reissue, carry, restore).
+project_store_refusal_lost	StoreRefusalLost	teamchat	Judges internal/teamchat/member/state's Store.Add* callers.
+project_pending_loss_unsettled	PendingLossUnsettled	teamchat	Judges internal/teamchat/member/state's Store.Pending.
+project_teamchat_root_read	TeamchatRootRead	ccy	Judges internal/teams and below reading internal/teamchat/paths' machine records.
+project_memory_ahead_of_store	MemoryAheadOfStore	teamchat	Judges internal/teamchat/member/engine.
+project_checkout_config_pin	CheckoutConfigPin	ccy	Owner is internal/checkoutpin (the launcher's .claude/ccy files).
+project_record_launcher_exec	RecordLauncherExec	ccy	Judges reads of internal/registry's Record.Launcher.
+project_pin_record_unconfirmed	PinRecordUnconfirmed	ccy	Judges internal/checkoutpin's Store.Record.
+project_git_unhardened	GitHarden	generic	Names only internal/gitx and internal/execx (kit).
+project_checkout_path_seam	CheckoutPathSeam	ccy	Owner is internal/checkoutpin, with internal/teams/teamtest exempt (internal/fsx kit is only a judged call).
+project_root_read_blocks	RootReadBlocks	generic	Names only internal/fsx (kit) as the bounded readers.
+project_trust_class_unproven	TrustClassUnproven	teamchat	Names internal/teamchat/proto.
+project_multipart_send_unchecked	MultipartSendUnchecked	teamchat	Judges internal/teamchat/member/engine.
+project_transcript_launcher	TranscriptLauncher	ccy	Judges callers of internal/teamchat/transcript's Dir (a teamchat API), which are internal/conversation and internal/sessions.
+project_empty_page_end	EmptyPageEnd	generic	Judges any Matrix /messages page struct (Chunk and End fields) by shape; names no module package.
+project_messages_loop	MessagesLoop	teamchat	Judges loops over the teamchat matrix package's MessagesPage outside matrix.ReadPages.
+project_record_removed_off_end	RecordRemovedOffEnd	ccy	Judges internal/registry's RemoveSession/RemoveFile, with rows in internal/sessclose, internal/sessions and internal/teams.
+project_repo_boundary	RepoBoundary	stays	Judges this module's own split (repoGroups, teamchatAPI and repoBoundaryEdges over every group); it is fedora-desktop's migration ratchet.
+project_stat_error_dropped	StatErrorDropped	generic	Judges any stat of a path (os, fs, os.Root, fs.FS, DirEntry.Info) whose error is only compared with nil; names no module package. Added on F44 (Plan 00266's stat sweep) after the scope sort.
+project_interrupted_wait	InterruptedWait	generic	Judges any kernel wait (unix or syscall poll, ppoll, select, pselect, epoll_wait) whose function never tests EINTR; names no module package. Added on the keeper EINTR fix (lts-agentic-teamchat issue 55) after the scope sort.
+project_compact_window_fixed	CompactWindowFixed	ccy	Confines CLAUDE_CODE_AUTO_COMPACT_WINDOW to internal/compactwindow, which the ccy launcher, cc-claude and ccc ask (lts-agentic-ccy issue 119).

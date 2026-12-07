@@ -27,7 +27,7 @@ var storeRel = filepath.Join(".local", "share", "containers", "storage")
 type StoreDir struct {
 	Key   string `json:"key"`
 	Paths int    `json:"paths"`
-	// UIDs and GIDs are the distinct owners of its old-range paths.
+	// UIDs and GIDs are the distinct unmapped uids and gids of its old-range paths.
 	UIDs    []int64  `json:"uids"`
 	GIDs    []int64  `json:"gids"`
 	Samples []string `json:"samples"`
@@ -90,11 +90,16 @@ func (a *aggregator) add(e scanEntry) {
 		d.Size += e.size
 		d.Data = d.Data || e.size > 0
 	}
-	if !a.owners.foreignUID(e.uid) {
+	if !a.owners.foreign(e.uid, e.gid) {
 		return
 	}
 	d.Paths++
-	a.uids[key][e.uid], a.gids[key][e.gid] = true, true
+	if a.owners.foreignUID(e.uid) {
+		a.uids[key][e.uid] = true
+	}
+	if a.owners.foreignGID(e.gid) {
+		a.gids[key][e.gid] = true
+	}
 	if len(d.Samples) < maxSamples {
 		d.Samples = append(d.Samples, e.rel)
 	}
@@ -176,16 +181,16 @@ func (a App) userStore(login string) (Owners, string, error) {
 		return Owners{}, "", fmt.Errorf("cannot read the uid and gid of %s: %w", login, err)
 	}
 	o := Owners{UID: uid, GID: gid}
+	// subuid(5) and subgid(5) both name a range's owner by login or uid, never by gid.
 	for _, f := range []struct {
 		name string
 		into *Range
-		id   int64
-	}{{"subuid", &o.SubUID, uid}, {"subgid", &o.SubGID, gid}} {
+	}{{"subuid", &o.SubUID}, {"subgid", &o.SubGID}} {
 		text, err := os.ReadFile(filepath.Join(a.Env.Etc, f.name))
 		if err != nil {
 			return Owners{}, "", fmt.Errorf("cannot read the %s ranges: %w", f.name, err)
 		}
-		if *f.into, err = parseSubIDs(string(text), login, f.id); err != nil {
+		if *f.into, err = parseSubIDs(string(text), login, uid); err != nil {
 			return Owners{}, "", fmt.Errorf("%s: %w", f.name, err)
 		}
 	}

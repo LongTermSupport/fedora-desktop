@@ -69,11 +69,14 @@ cleanup() {
 trap cleanup EXIT
 
 TOOL="$SCRATCH/ccy-teams"
-# The Go binary is the command (Plan 00191), built with the checkout injected where the
-# deployed build injects the checkout. The ccyteamstest tag, never in the deployed build, lets
-# the stub plays (outside the checkout) run; the binary refuses any play outside it without it.
+# The Go binary is the command (Plan 00191); the checkout is recorded where the play records it,
+# here in a stand-in file of the scratch folder. The ccyteamstest tag, never in the deployed
+# build, reads that stand-in and lets the stub plays (outside the checkout) run; the binary
+# refuses any play outside the checkout without it.
+printf '%s\n' "$REPO_ROOT" >"$SCRATCH/checkout"
+export CCY_TEST_CHECKOUT_FILE="$SCRATCH/checkout"
 echo "== the Go binary"
-build_out="$(cd "$REPO_ROOT/src-go" && go build -tags ccyteamstest -trimpath -buildvcs=false -ldflags "-X main.RootDir=$REPO_ROOT" -o "$TOOL" ./cmd/ccy-teams 2>&1)"
+build_out="$(cd "$REPO_ROOT/src-go" && go build -tags ccyteamstest -trimpath -buildvcs=false -o "$TOOL" ./cmd/ccy-teams 2>&1)"
 build_rc=$?
 check "the Go binary builds" "0" "$build_rc"
 if [ "$build_rc" -ne 0 ]; then
@@ -1147,11 +1150,17 @@ check "shutdown --yes --no-compact fails while a member is out of reach (the LXC
 check "  having typed /exit into the session's pane" "yes" "$(logged 'tmux send-keys -t =ccy-proj: -l /exit')"
 check "  then Enter" "yes" "$(logged 'tmux send-keys -t =ccy-proj: Enter')"
 check "  and not killed it, since it ended" "no" "$(logged 'kill-session')"
-check_has "  saying it exited and its seat is free" "ccy-proj: exited cleanly; seat 1@alpha released" "$(cat "$SCRATCH/err")"
+check_has "  saying it exited, its record kept and its seat free" "ccy-proj: exited cleanly; record kept; seat 1@alpha released" "$(cat "$SCRATCH/err")"
+check "  keeping its record for the restore" "yes" "$([[ -f "$CCY_STATE_DIR/sessions/ccy-proj" ]] && echo yes || echo no)"
 check_has "  and that the LXC agent no member record of this host names was not shut down" \
     "proj.box+role.lxc: not shut down: no LXC member record of this host names it" "$(cat "$SCRATCH/err")"
 check "  sending nothing on the bus" "no no" "$(logged 'agent-bus send') $(logged_command 'pingbus')"
 check "  stdout stays empty" "" "$(cat "$SCRATCH/out")"
+reset
+"$TOOL" shutdown alpha --yes --no-compact --retire </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"
+check "shutdown --retire closes the session the same way" "yes" "$(logged 'tmux send-keys -t =ccy-proj: -l /exit')"
+check_has "  saying its record was removed and its seat is free" "ccy-proj: exited cleanly; record removed (retired); seat 1@alpha released" "$(cat "$SCRATCH/err")"
+check "  removing its record" "no" "$([[ -f "$CCY_STATE_DIR/sessions/ccy-proj" ]] && echo yes || echo no)"
 reset
 printf '%s\n' "──────────────" "❯ half a thought" "──────────────" >"$STATE/panes/ccy-proj"
 "$TOOL" shutdown alpha --yes --no-compact </dev/null >"$SCRATCH/out" 2>"$SCRATCH/err"

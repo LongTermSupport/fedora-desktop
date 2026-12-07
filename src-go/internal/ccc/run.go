@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccclaude"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylimits"
 )
 
@@ -32,6 +31,9 @@ type session struct {
 	TimeZone string
 	Term     string
 	Continue bool
+	// Window is the auto-compact window's environment entries (compactwindow.Window.Env): none
+	// when the folder's own settings name autoCompactWindow.
+	Window []string
 	// Limits is ccy's limit set, which every ccc container runs with (project_container_pids_limit).
 	Limits ccylimits.Limits
 }
@@ -72,9 +74,11 @@ func sessionArgs(s session) []string {
 		"--env", "COLORTERM=truecolor",
 		"--env", s.Agent.ConfigEnv+"="+containerState,
 		"--env", "IS_SANDBOX=1",
-		"--env", ccclaude.WindowVar+"="+ccclaude.DefaultWindow,
-		image, "--",
 	)
+	for _, entry := range s.Window {
+		args = append(args, "--env", entry)
+	}
+	args = append(args, image, "--")
 	return append(args, s.Agent.Command(s.Continue)...)
 }
 

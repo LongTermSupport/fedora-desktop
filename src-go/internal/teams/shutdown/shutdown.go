@@ -115,7 +115,7 @@ func New(h *host.Host, kit *flow.Kit, b *board.Collector) *Shutdown {
 	}
 }
 
-const helpText = `Usage: ccy-teams shutdown <team> [--yes] [--no-compact]
+const helpText = `Usage: ccy-teams shutdown <team> [--yes] [--no-compact] [--retire]
 
 Closes every ccy session of the team as a person would: /compact is typed into it, as if
 typed, and once its transcript records the compaction, /exit; then it waits for each to
@@ -124,7 +124,9 @@ resume starts from the small summary instead of the whole conversation. A sessio
 nothing to compact since its last compaction is sent /exit alone; so is every session with
 --no-compact. A compaction that does not complete within 600 s fails that session: /exit
 is not typed and it is left running, named. A session that has not ended within 60 s of
-/exit is stopped (its tmux session killed), and its seat is released. The homeserver
+/exit is stopped (its tmux session killed), and its seat is released. Each session's
+record is kept, with its conversation, however it ended, so ccy-sessions restore resumes
+it; with --retire it is removed instead, as ccy-sessions' End removes it. The homeserver
 keeps running. Without --yes it asks first. An LXC member whose container runs is closed
 the same way in its session there, through sudo lxc-attach, and is never stopped: one
 that does not end is left running and named, and its container and unit are untouched.
@@ -157,12 +159,19 @@ Exit codes:
   64  usage error
 `
 
-// noCompactFlag sends /exit alone.
-const noCompactFlag = "--no-compact"
+// noCompactFlag sends /exit alone; retireFlag removes each session's record once it has ended.
+const (
+	noCompactFlag = "--no-compact"
+	retireFlag    = "--retire"
+)
 
-// Run is `ccy-teams shutdown <team> [--yes] [--no-compact]` (SD1).
+// closing is how the sessions are closed: without compacting, and retired (their records
+// removed) or kept for the restore.
+type closing struct{ noCompact, retire bool }
+
+// Run is `ccy-teams shutdown <team> [--yes] [--no-compact] [--retire]` (SD1).
 func (s *Shutdown) Run(ctx context.Context, args []string) term.ExitCode {
-	team, yes, noCompact := "", false, false
+	team, yes, how := "", false, closing{}
 	for _, a := range args {
 		switch {
 		case a == "-h" || a == "--help":
@@ -171,7 +180,9 @@ func (s *Shutdown) Run(ctx context.Context, args []string) term.ExitCode {
 		case a == "--yes":
 			yes = true
 		case a == noCompactFlag:
-			noCompact = true
+			how.noCompact = true
+		case a == retireFlag:
+			how.retire = true
 		case strings.HasPrefix(a, "-"):
 			return s.usageError("unknown shutdown option '" + a + "'.")
 		case team == "":
@@ -183,13 +194,13 @@ func (s *Shutdown) Run(ctx context.Context, args []string) term.ExitCode {
 	if team == "" {
 		return s.usageError("'shutdown' needs a team.")
 	}
-	return s.forTeam(ctx, team, yes, noCompact)
+	return s.forTeam(ctx, team, yes, how)
 }
 
 // Offer is the team row's menu line (SD2): the same flow with the picker's yes/no, then back to
 // the list once what it said has been read.
 func (s *Shutdown) Offer(ctx context.Context, team string) (flow.Result, error) {
-	if err := s.Kit.InPicker("ccy-teams shutdown "+team, s.forTeam(ctx, team, false, false)); err != nil {
+	if err := s.Kit.InPicker("ccy-teams shutdown "+team, s.forTeam(ctx, team, false, closing{})); err != nil {
 		return flow.Done, err
 	}
 	s.Kit.BackToList(ctx)
@@ -197,7 +208,7 @@ func (s *Shutdown) Offer(ctx context.Context, team string) (flow.Result, error) 
 }
 
 // forTeam reads the machine, shows what will be shut down, asks, and shuts it down.
-func (s *Shutdown) forTeam(ctx context.Context, team string, yes, noCompact bool) term.ExitCode {
+func (s *Shutdown) forTeam(ctx context.Context, team string, yes bool, how closing) term.ExitCode {
 	snap, err := s.Collect(ctx)
 	if err != nil {
 		return term.ExitFailure
@@ -217,7 +228,7 @@ func (s *Shutdown) forTeam(ctx context.Context, team string, yes, noCompact bool
 		s.tell("Team " + team + " has no running session.")
 		return term.ExitOK
 	}
-	s.preview(team, p, noCompact)
+	s.preview(team, p, how)
 	if len(p.jobs) == 0 {
 		return s.report(team, p)
 	}
@@ -228,7 +239,7 @@ func (s *Shutdown) forTeam(ctx context.Context, team string, yes, noCompact bool
 	if len(p.jobs) == 0 {
 		return s.report(team, p)
 	}
-	s.stopAll(ctx, p.jobs, noCompact)
+	s.stopAll(ctx, p.jobs, how)
 	s.checkSeats(ctx, p.jobs)
 	return s.report(team, p)
 }
@@ -342,7 +353,7 @@ func seatsOf(snap *board.Snapshot, name, team string) []seatRef {
 }
 
 // preview says what will be shut down and what cannot be (SD6).
-func (s *Shutdown) preview(team string, p plan, noCompact bool) {
+func (s *Shutdown) preview(team string, p plan, how closing) {
 	if len(p.jobs) > 0 {
 		s.tell("Team " + team + ": " + sessions(len(p.jobs)) + " to shut down.")
 	} else {
@@ -376,7 +387,7 @@ func (s *Shutdown) preview(team string, p plan, noCompact bool) {
 	w := s.Closer.Limits()
 	first := "Each session is compacted (/compact, as if typed) and then sent /exit; one whose compaction has not " +
 		"completed within " + sessclose.Seconds(w.Compact) + " is left running and named. "
-	if noCompact {
+	if how.noCompact {
 		first = "Each session is sent /exit, as if typed, without compacting. "
 	}
 	inGuest := slices.ContainsFunc(p.jobs, func(j *job) bool { return j.guest != nil })
@@ -395,6 +406,11 @@ func (s *Shutdown) preview(team string, p plan, noCompact bool) {
 	}
 	s.tell(first + "One that has not ended within " + sessclose.Seconds(w.Exit) +
 		" of /exit is stopped (its tmux session killed)." + guests + " The homeserver keeps running.")
+	if how.retire {
+		s.tell("Each session's record is removed once it has ended (retired), as End removes it.")
+		return
+	}
+	s.tell("Each session's record is kept, with its conversation, so ccy-sessions restore resumes it.")
 }
 
 // listed is a heading and one line per member under it, when there is any.
