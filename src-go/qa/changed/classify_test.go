@@ -1537,3 +1537,39 @@ func TestALocalRunChecksTheHooksRunAndCIDoesNot(t *testing.T) {
 		t.Fatalf("hooks-path check definition: %+v %v", d, ok)
 	}
 }
+
+// Plan 00270 Task 2.1: a changed file under a tree src-go/extracted-trees.tsv lists plans the
+// freeze gate; a file beside the tree, or a deletion under it, does not. With the table as
+// shipped (no row) nothing plans it.
+func TestAChangeUnderAnExtractedTreePlansTheFreezeGate(t *testing.T) {
+	w := newWorld(t)
+	w.touch("src-go/internal/clock/clock.go", "package clock")
+	w.touch("src-go/internal/clockwork/x.go", "package clockwork")
+	if p := w.classify([]string{"src-go/internal/clock/clock.go"}); p.has("extracted-trees") {
+		t.Fatalf("the shipped table planned the freeze gate: %v", keys(p))
+	}
+	writeFile(t, w.root, "src-go/extracted-trees.tsv", "# h\nsrc-go/internal/clock\tgithub.com/example/kit\n")
+	p := w.classify([]string{"src-go/internal/clock/clock.go"})
+	if !p.has("extracted-trees") || !reflect.DeepEqual(p.items("extracted-trees"), []string{"src-go/internal/clock/clock.go"}) {
+		t.Fatalf("a change under the tree: %v", keys(p))
+	}
+	if p := w.classify([]string{"src-go/internal/clockwork/x.go"}); p.has("extracted-trees") {
+		t.Fatalf("a file beside the tree planned the freeze gate: %v", keys(p))
+	}
+	if p := w.classify(nil, "src-go/internal/clock/gone.go"); p.has("extracted-trees") {
+		t.Fatalf("a deletion under the tree planned the freeze gate: %v", keys(p))
+	}
+	if d, ok := checkByID("extracted-trees"); !ok || !d.gate || !d.whole {
+		t.Fatalf("extracted-trees check definition: %+v %v", d, ok)
+	}
+}
+
+// A table that does not parse stops planning: the freeze gate cannot be judged.
+func TestABadExtractedTreesTableStopsPlanning(t *testing.T) {
+	w := newWorld(t)
+	writeFile(t, w.root, "src-go/extracted-trees.tsv", "one-column\n")
+	s := &session{root: w.root, scripts: filepath.Join(w.root, "scripts")}
+	if err := s.load(); err == nil || !strings.Contains(err.Error(), "extracted-trees.tsv") {
+		t.Fatalf("a bad table loaded: %v", err)
+	}
+}
