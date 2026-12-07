@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers; the three repositories exist, scaffolded, with no extracted code)
+**Status**: In Progress (Phase 1 bar the v1 rows, Phase 2: the kit is extracted and tagged `v0.1.0`, fedora-desktop's switch to it is next; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -185,10 +185,17 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 
 ### Phase 2: extract kit (the leaf)
 
-- [ ] ⬜ **Task 2.1**: A freeze gate here: a commit touching a tree listed in
+- [x] ✅ **Task 2.1**: A freeze gate here: a commit touching a tree listed in
   `src-go/extracted-trees.tsv` fails, naming the repository it now lives in. It is proved red,
-  and the row is added before the extraction.
-- [ ] 🔄 **Task 2.2**: Clean import, no history (Q2). A plan-folder script `extract.bash kit`
+  and the row is added before the extraction. Done: `scripts/qa-extracted-trees.bash` (Go:
+  `src-go/qa/extractedtrees`), in `qa-changed` and `qa-all`; the 21 kit trees have their rows,
+  and `--files src-go/internal/execx/exec.go` is refused naming `lts-agentic-go-kit`. The rows
+  came after the import (Task 2.2), not before it: the import was made while this gate was
+  unlanded, and one kit file changed here after it (`ttyecho_test.go`, `1c7a3d7d6`), carried to
+  the kit by Task 2.4's commit there.
+- [x] ✅ **Task 2.2**: Done in the kit repository: its initial commit `7e8e2e0` is the kit tree
+  of fedora-desktop `a588f2e9e3df5291ad8ced8582810d22b4c08515` (on F44), gitleaks and the
+  denylist scan green in its CI. Clean import, no history (Q2). A plan-folder script `extract.bash kit`
   copies the repository's paths, as they stand at one named fedora-desktop commit, into a
   clone of `lts-agentic-go-kit` under `untracked/split/lts-agentic-go-kit/` (made, or an
   existing clean one reused), on a new local `ci/extract`, never this checkout. It runs the
@@ -206,11 +213,16 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   - Open, for the plan to decide: `internal/gitx/trusted.go` names the fedora-desktop
     repository as a trusted one in a string, which no import check can see; it goes into the
     kit as it stands.
-- [ ] ⬜ **Task 2.3**: In the new repository, from its first commits: the module path
+- [x] ✅ **Task 2.3**: In the new repository, from its first commits: the module path
   (`github.com/LongTermSupport/lts-agentic-go-kit`), imports rewritten by a Go tool over `go/ast` (never
   `sed`), and the CI in [CI.md](CI.md). The full hooks-daemon setup: the daemon installed, its
   config and handlers, and the planning workflow (`CLAUDE/Plan/`, `mkplan.bash`, plan QA), with
-  a `CLAUDE.md` pointing at the shared rules. Then tag `v0.1.0`.
+  a `CLAUDE.md` pointing at the shared rules. Then tag `v0.1.0`. Done there: the rewrite
+  `8a1918f`, go-qa on amd64 and arm64 with the 39 generic rules, the cross build and public
+  safety required on `main`, the daemon and planning workflow, and `v0.1.0` signed on the
+  CI-green `ee63ff3`, resolving through the module proxy. Its GitHub release with checksums
+  waits on the kit's release workflow (its Plan 00001 Task 3.1); a library pin needs only the
+  tag and `go.sum`.
 - [ ] ⬜ **Task 2.4**: The new repository's first plan carries `HANDOVER.md`: the fedora-desktop
   commit sha the code was taken from, the source paths and where each landed, and the exact
   commands to read its history in fedora-desktop (for example

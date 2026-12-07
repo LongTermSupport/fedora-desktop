@@ -8,3 +8,24 @@
 #
 #   tree        the tree's path from the repository root, e.g. src-go/internal/<package>
 #   repository  where it now lives, e.g. github.com/<owner>/<repository>
+src-go/internal/clock	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/duration	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/execx	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/fifotest	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/fsx	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/ghlogin	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/gitx	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/hostvars	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/leakcheck	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/procend	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/reexec	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/shellword	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/stdinread	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/sudo	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/systemd	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/term	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/testchild	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/testconn	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/ttyecho	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/ui	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/unitsandbox	github.com/LongTermSupport/lts-agentic-go-kit
