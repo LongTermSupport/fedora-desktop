@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.683 — container 2.84.674
+## 3.124.691 — container 2.84.680
 
 - A project's own `autoCompactWindow` is no longer overridden
   ([lts-agentic-ccy issue 119](https://github.com/LongTermSupport/lts-agentic-ccy/issues/119)).
@@ -32,6 +32,23 @@ Two version numbers move independently — see
   says so.
 - New QA rules for the class: `project_compact_window_fixed` (Go) and
   `ccy-compact-window-fixed` (semgrep).
+
+## 3.124.688 — container 2.84.680
+
+- A session record that its own restore would refuse is never written
+  ([lts-agentic-ccy issue 117](https://github.com/LongTermSupport/lts-agentic-ccy/issues/117)).
+  The Go record writer judges the arguments as `ccy-sessions restore` will and refuses them by
+  name, so a running session is never lost at the next boot without a word.
+- A host `cc` seat started with a bare `--teams` on a teamchat team now has the seats the chooser
+  picked written into its record (`--teams <seats>`), so `restore --check` calls it restorable.
+  Before, the record kept the bare `--teams` and the restore said `--teams needs a value`.
+- Setting a record's seats no longer takes the word after a bare `--teams` as its value: both
+  launchers read an option there as the list left out (`cc --teams --resume <id>` lost its
+  `--resume`).
+- `ccy --token`, `--ssh-key`, `--network` and `--engine` with no value at the end of the command
+  line are refused, as `--max-age` already was. Before, the session started and its record held the
+  bare flag, which no restore replays. The container is rebuilt once, since the image builds from
+  the record code.
 
 ## 3.124.679 — container 2.84.674
 
