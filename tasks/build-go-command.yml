@@ -10,7 +10,7 @@
 #       go_command_name: foo
 #       go_command_dest: "/home/{{ user_login }}/.local/bin/foo"
 #       go_command_mode: "0755"
-#       go_command_ldflags: "-X main.RootDir={{ root_dir }}"   # optional
+#       go_command_ldflags: "-X main.Version=1.2.3"            # optional
 #       go_command_owner: root                                 # optional
 #     tags:
 #       - foo

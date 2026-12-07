@@ -23,7 +23,7 @@ import (
 // own replay reads it, so both fakes are proven against one set of answers (SPEC-matrix M38).
 // This file's three v1 names (the corpus path, the probe's server name and v1's status type, all
 // as recorded) are deliberate v1 references: each is owed a line in D 4.1's allowed.tsv.
-const fixtureDir = "../../../../../tests/helpers/pingbus/fixtures/tuwunel"
+const fixtureDir = "../../v1names/testdata/tuwunel"
 
 const probeServerName = "probe.agent-bus.internal"
 

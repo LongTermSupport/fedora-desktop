@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,19 +21,30 @@ import (
 const Usage = `usage: teamchat-loadgen setup --homeserver URL --server-name NAME --registration-key-file FILE --agents N --dir DIR
        teamchat-loadgen run --dir DIR [--pings N] [--questions N] [--notices N] [--reports N]
                             [--receipt-events N] [--receipts N] [--presence N] [--big N]
-                            [--big-bytes N] [--for DURATION]
+                            [--big-bytes N] [--for DURATION] [--tally-file FILE]
        teamchat-loadgen run --dir DIR --replay FILE [--speed N] [--skip-unmade] [--big-bytes N]
+                            [--tally-file FILE]
+       teamchat-loadgen sample --out FILE [--tally FILE] [--every DURATION] [--for DURATION]
 
 A load generator for a test team on a LAB homeserver (Plan 00268 Task 2.1). setup makes the
 team once on a fresh server named under .test, listening on a loopback IP; run sends traffic
 into it. Each pattern's N is units an hour (0 is off); --replay takes the JSON of
 'teamchat-admin team traffic --json'. stdout is the tally as JSON; progress goes to stderr.
+--tally-file keeps the tally so far in FILE while the run goes on.
+
+sample (Task 2.2) finds this user's one running Lightning and appends a CSV row to --out (a new
+file) at once and then every --every (default 30s): its RSS, PSS, CPU time, its cgroup's
+memory.stat and CPU, and the run's cumulative events from --tally, the run's --tally-file. It
+ends when stopped, after --for, or (failing) when Lightning ends; stdout is then --out.
 `
 
 // Env is what the command runs with.
 type Env struct {
 	Stdout, Stderr io.Writer
 	Clock          Clock
+	// Proc and Cgroup are /proc and /sys/fs/cgroup, and UID the user whose Lightning sample reads.
+	Proc, Cgroup fs.FS
+	UID          int
 }
 
 // usageError is a command line the command cannot take.
@@ -83,6 +95,7 @@ var verbRuns = []struct {
 }{
 	{"setup", setupCode},
 	{"run", runVerb},
+	{"sample", sampleVerb},
 }
 
 // HelpVerbs is every verb's words, from verbRuns: the command lines the help detector
@@ -154,6 +167,7 @@ func setupVerb(ctx context.Context, args []string, env Env) error {
 // runFlags are run's command line.
 type runFlags struct {
 	dir, replay      string
+	tallyFile        string
 	rates            map[string]*int
 	length           time.Duration
 	speed, bigBytes  int
@@ -166,6 +180,7 @@ func parseRun(args []string) (runFlags, error) {
 	f := runFlags{rates: map[string]*int{}}
 	fs.StringVar(&f.dir, "dir", "", "")
 	fs.StringVar(&f.replay, "replay", "", "")
+	fs.StringVar(&f.tallyFile, "tally-file", "", "")
 	fs.DurationVar(&f.length, "for", time.Hour, "")
 	fs.IntVar(&f.speed, "speed", 1, "")
 	fs.IntVar(&f.bigBytes, "big-bytes", 0, "")
@@ -230,7 +245,11 @@ func runVerb(ctx context.Context, args []string, env Env) (term.ExitCode, error)
 		return term.ExitFailure, err
 	}
 	defer g.Close()
-	runErr := Run(ctx, g, s, env.Clock)
+	var each func() error
+	if f.tallyFile != "" {
+		each = func() error { return WriteTally(f.tallyFile, g.Tally()) }
+	}
+	runErr := RunEach(ctx, g, s, env.Clock, each)
 	data, err := json.Marshal(g.Tally())
 	if err != nil {
 		return term.ExitFailure, errors.Join(runErr, err)

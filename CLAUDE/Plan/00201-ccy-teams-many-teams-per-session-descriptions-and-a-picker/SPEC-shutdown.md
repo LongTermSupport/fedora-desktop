@@ -58,8 +58,8 @@ are ccy-teams' own: 0, 1 refusal or failure, 64 usage, 130 cancelled.
 
 ### Entry points
 
-- **SD1** `ccy-teams shutdown <team> [--yes]`. No team, a second team, or an unknown option is
-  a usage error (64). A team that is not on this machine's table (`board`) is refused (1),
+- **SD1** `ccy-teams shutdown <team> [--yes] [--no-compact] [--retire]`. No team, a second team,
+  or an unknown option is a usage error (64). A team that is not on this machine's table (`board`) is refused (1),
   naming `ccy-teams --list`. `--yes` may come before or after the team.
 - **SD2** In the picker, the menu of a **team row** has `Close every session of <team> (compact,
   then exit)` (no shortcut; named by what it does, Plan 00257 Q52). It runs SD3 to SD14 for that team with the picker's yes/no, then waits for
@@ -179,7 +179,10 @@ both.
   (claude has ended, the launcher reported an error: the window is closed with
   `kill-session`, as its Enter would). A session that ends by itself before `/exit` was typed
   is exited too ("ended by itself").
-- **SD12** The **hard stop**, only when the session has not ended within its wait: `tmux kill-session`, then the session's registry record removed, as ccy-sessions' End. The line
+- **SD12** The **hard stop**, only when the session has not ended within its wait: `tmux kill-session`.
+  However the session ended, its registry record is kept, with its conversation, so
+  `ccy-sessions restore` resumes it ("record kept"); with `--retire` it is removed, as
+  ccy-sessions' End removes it ("record removed (retired)") (fedora-desktop#525). The line
   says why: "did not end within 60 s of /exit", "a turn was still running after 300 s" (busy
   when the turn wait ran out) or "its prompt was not ready within 30 s" (no prompt drawn; "within
   300 s" when a turn had been seen before it). A

@@ -2,6 +2,10 @@
 // C 3.7): the pool seat records and the bundle, the allocation lock, the credential seam, take,
 // release and placement. Every path below the store root is opened by directory fd, through no
 // link (SW1-SW3); every name comes from teamchat/paths.
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package seat
 
 import (

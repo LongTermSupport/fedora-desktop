@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 )
@@ -45,11 +47,13 @@ const (
 	findScript = `printf '\n%s\n' ` + findBegin + `; printf 'claude=%s\n' "$(command -v claude)"; ` +
 		`printf 'node=%s\n' "$(command -v node)"; printf '%s\n' ` + findEnd
 
-	msgLoginShell exits.Template = "guest user {} has no login shell in {} that is an absolute path to an executable file"
-	msgShellFails exits.Template = "the login shell {} of guest user {} {}, asked where claude is"
-	msgNoClaude   exits.Template = "the interactive login shell of guest user {} found no claude (command -v claude); install claude so that shell finds it"
-	msgNotAPath   exits.Template = "command -v {} in the login shell of guest user {} answered {}, which is not a clean absolute path to an executable file of that name"
-	msgNoAnswer   exits.Template = "the login shell {} of guest user {} printed no answer between its markers"
+	msgLoginShell       exits.Template = "guest user {} has no login shell in {} that is an absolute path to an executable file"
+	msgLoginShellUnseen exits.Template = "the login shell of guest user {} could not be looked at ({}), which is a failure to read that path and not the shell's absence"
+	msgProgramUnseenAt  exits.Template = "command -v {} in the login shell of guest user {} answered {}, which could not be looked at: a failure to read that path, not the program's absence"
+	msgShellFails       exits.Template = "the login shell {} of guest user {} {}, asked where claude is"
+	msgNoClaude         exits.Template = "the interactive login shell of guest user {} found no claude (command -v claude); install claude so that shell finds it"
+	msgNotAPath         exits.Template = "command -v {} in the login shell of guest user {} answered {}, which is not a clean absolute path to an executable file of that name"
+	msgNoAnswer         exits.Template = "the login shell {} of guest user {} printed no answer between its markers"
 
 	causeShellBound exits.Template = "did not end within 20 s"
 	causeShellExit  exits.Template = "exited {}"
@@ -82,7 +86,10 @@ func NewShell() Shell { return Shell{Run: execx.OS{}, Passwd: "/etc/passwd", Sys
 // an executable file. Every refusal is 78 claude, naming what was found.
 func (s Shell) Find(ctx context.Context, id *Identity) (Found, error) {
 	name := exits.Name(id.User.String())
-	shell, ok := s.loginShell(id.User)
+	shell, ok, err := s.loginShell(id.User)
+	if err != nil {
+		return Found{}, exits.New(exits.CodeClaude, nil, msgLoginShellUnseen, name, exits.Name(unseenPath(err)))
+	}
 	if !ok {
 		return Found{}, exits.New(exits.CodeClaude, nil, msgLoginShell, name, exits.Name(s.Passwd))
 	}
@@ -98,7 +105,14 @@ func (s Shell) Find(ctx context.Context, id *Identity) (Found, error) {
 		return Found{}, exits.New(exits.CodeClaude, nil, msgNoClaude, name)
 	}
 	for _, a := range []struct{ program, path string }{{ProgramClaude, claude}, {ProgramNode, node}} {
-		if a.path != "" && !programAt(a.path, a.program) {
+		if a.path == "" {
+			continue
+		}
+		isProgram, err := programAt(a.path, a.program)
+		if err != nil {
+			return Found{}, exits.New(exits.CodeClaude, nil, msgProgramUnseenAt, exits.Name(a.program), name, exits.Name(unseenPath(err)))
+		}
+		if !isProgram {
 			return Found{}, exits.New(exits.CodeClaude, nil, msgNotAPath, exits.Name(a.program), name, exits.Name(a.path))
 		}
 	}
@@ -107,20 +121,25 @@ func (s Shell) Find(ctx context.Context, id *Identity) (Found, error) {
 
 // loginShell is u's shell field in the passwd database: an absolute, clean path to an
 // executable regular file. False when the database cannot be read, has no entry for u, or the
-// field is anything else.
-func (s Shell) loginShell(u paths.GuestUser) (string, bool) {
+// field is anything else. The error is a shell path that could not be looked at, which is not
+// the same as one that is not there.
+func (s Shell) loginShell(u paths.GuestUser) (string, bool, error) {
 	data, err := readBounded(s.Passwd, maxPasswd)
 	if err != nil {
-		return "", false
+		return "", false, nil
 	}
 	for line := range strings.Lines(string(data)) {
 		f := strings.Split(strings.TrimSuffix(line, "\n"), ":")
 		if len(f) == 7 && f[0] == u.String() {
 			shell := f[6]
-			return shell, paths.ValidGuestPath(shell) && executableFile(shell)
+			if !paths.ValidGuestPath(shell) {
+				return shell, false, nil
+			}
+			ok, err := executableFile(shell)
+			return shell, ok, err
 		}
 	}
-	return "", false
+	return "", false, nil
 }
 
 var errPasswdSize = errors.New("over its bound")
@@ -205,13 +224,33 @@ func answers(out []byte) (claude, node string, ok bool) {
 
 // programAt is p a clean absolute path of the unit grammar, named program, to an executable
 // regular file (a link is followed, as exec follows it).
-func programAt(p, program string) bool {
-	return paths.ValidUnitPath(p) && filepath.Base(p) == program && executableFile(p)
+func programAt(p, program string) (bool, error) {
+	if !paths.ValidUnitPath(p) || filepath.Base(p) != program {
+		return false, nil
+	}
+	return executableFile(p)
 }
 
-func executableFile(p string) bool {
+// executableFile is whether p is an executable regular file, a link followed. A path nothing is
+// at, or whose parent is a file, is false; a path that cannot be looked at (a loop, no
+// permission above it, an I/O error) is an error, not false.
+func executableFile(p string) (bool, error) {
 	info, err := os.Stat(p)
-	return err == nil && info.Mode().IsRegular() && unix.Access(p, unix.X_OK) == nil
+	if err != nil {
+		if fsx.Absent(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("look at %s: %w", p, err)
+	}
+	return info.Mode().IsRegular() && unix.Access(p, unix.X_OK) == nil, nil
+}
+
+// unseenPath is the path an executableFile error could not look at.
+func unseenPath(err error) string {
+	if pe, ok := errors.AsType[*fs.PathError](err); ok {
+		return pe.Path
+	}
+	return ""
 }
 
 // limited keeps the first limit bytes written to it and notes any beyond; it never fails a

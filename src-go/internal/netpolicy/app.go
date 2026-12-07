@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -188,7 +189,12 @@ func (a App) launch(ctx context.Context, l launch) term.ExitCode {
 		cx.State, cx.Reason = Unavailable, "the Docker engine runs containers as root, where ccy cannot hold a policy without root"
 	default:
 		if _, lookErr := a.LookPath("nft"); lookErr != nil {
-			cx.State, cx.Reason = Unavailable, "nft is not installed on the host (play-claude-yolo.yml installs it)"
+			cx.State = Unavailable
+			if errors.Is(lookErr, exec.ErrNotFound) {
+				cx.Reason = "nft is not installed on the host (play-claude-yolo.yml installs it)"
+			} else {
+				cx.Reason = fmt.Sprintf("could not look for nft: %v", lookErr)
+			}
 		}
 	}
 	if cx.State != Enforced {

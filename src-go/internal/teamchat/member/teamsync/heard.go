@@ -14,21 +14,21 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 )
 
-// heardEvery is how often the receipts of this member's open sends are read from the reports
+// heardEvery is how often the receipts of this member's open sends are read from the meta
 // room, which no sync filter names (Plan 00267 C5): a held item's next state is seen within it.
 const heardEvery = 20 * time.Second
 
-// maxHeardPages bounds each direction of one tick's read of the reports room: 10 pages of
+// maxHeardPages bounds each direction of one tick's read of the meta room: 10 pages of
 // heardPage. A read that reaches it goes on from where it stopped at the next tick.
 const maxHeardPages = 10
 
-// heardPage is one page of a read of the reports room.
+// heardPage is one page of a read of the meta room.
 const heardPage = 100
 
-// heardRead is where the receipts read of the reports room stands between ticks (Plan 00267
+// heardRead is where the receipts read of the meta room stands between ticks (Plan 00267
 // Task 8.1), for the link's run: fwd is the forward token past the newest event read; back is
 // where the backward catch-up goes on, down to an event older than backSince, done once there or
-// at the room's start. It is begun again for another reports room or an older bound.
+// at the room's start. It is begun again for another meta room or an older bound.
 type heardRead struct {
 	room      string
 	begun     bool
@@ -38,24 +38,24 @@ type heardRead struct {
 	backSince int64
 }
 
-// msgHeardFar is a one-off read of the reports room (the `sent` verb's) that reached
+// msgHeardFar is a one-off read of the meta room (the `sent` verb's) that reached
 // maxHeardPages with every event still at or after the bound asked for: the rest of the receipts
 // lie beyond the cap, so the read is refused rather than answered in part (R94).
-const msgHeardFar exits.Template = "team {}'s reports room holds more than {} events since the oldest send asked about, past what one receipts read takes, so no receipt is read; ask about newer sends only, or ask a human for an admin read of the homeserver"
+const msgHeardFar exits.Template = "team {}'s meta room holds more than {} events since the oldest send asked about, past what one receipts read takes, so no receipt is read; ask about newer sends only, or ask a human for an admin read of the homeserver"
 
-// ReadReceipts is one read of the receipts to this member posted in the reports room at or after
+// ReadReceipts is one read of the receipts to this member posted in the meta room at or after
 // sinceMS, by the room's events' times, oldest first (Plan 00267 C5): each a member's
 // teamchat.receipt that decodes and names this member in its `to`; each receipt's kit is noted
 // for Kits. It is the `sent` verb's read, which keeps no position: one that reaches
 // maxHeardPages before an event older than sinceMS is refused (msgHeardFar, R94). The loop's
-// ticks read on from a kept position instead (readReceiptsOn). A reports room not joined yet,
+// ticks read on from a kept position instead (readReceiptsOn). A meta room not joined yet,
 // or none in the verified roster, is an error.
 func (t *Team) ReadReceipts(ctx context.Context, sinceMS int64) ([]state.Heard, error) {
 	s, r, err := t.heardReaderNow()
 	if err != nil {
 		return nil, err
 	}
-	at := heardRead{room: s.roster.Rooms.Reports, begun: true, backSince: sinceMS}
+	at := heardRead{room: s.room, begun: true, backSince: sinceMS}
 	out, err := r.back(ctx, s.c, &at)
 	switch {
 	case err != nil:
@@ -78,7 +78,7 @@ func (t *Team) readReceiptsOn(ctx context.Context, sinceMS int64) ([]state.Heard
 	if err != nil {
 		return nil, heardRead{}, err
 	}
-	room := s.roster.Rooms.Reports
+	room := s.room
 	t.heardMu.Lock()
 	at := t.heardAt
 	t.heardMu.Unlock()
@@ -108,19 +108,18 @@ func (t *Team) keepHeard(at heardRead) {
 	t.heardAt = at
 }
 
-// heardReaderNow is the reports session and a reader judging its events now, or why there is
-// none: no reports room in the verified roster, or one not joined yet.
-func (t *Team) heardReaderNow() (reportsSess, heardReader, error) {
-	s, err := t.reportsSession()
+// heardReaderNow is the meta session and a reader judging its events now, or why there is
+// none: no meta room in the verified roster, or one not joined yet.
+func (t *Team) heardReaderNow() (sideSess, heardReader, error) {
+	s, err := t.sideSession(t.meta)
 	if err != nil {
-		return reportsSess{}, heardReader{}, err
+		return sideSess{}, heardReader{}, err
 	}
-	room := s.roster.Rooms.Reports
-	if t.ReportsRoom().State != team.ReportsJoined {
-		return reportsSess{}, heardReader{}, errReportsNotJoined
+	if t.MetaRoom().State != team.ReportsJoined {
+		return sideSess{}, heardReader{}, errMetaNotJoined
 	}
 	judge := proto.Judge{
-		Server: s.a.Server, Self: s.a.Self, RoomID: room, Purpose: proto.PurposeReports,
+		Server: s.a.Server, Self: s.a.Self, RoomID: s.room, Purpose: proto.PurposeMeta,
 		Roster: s.roster, NowMs: t.cfg.Clock.WallMS(), Lookup: &memLookup{judged: map[string]bool{}}, Flood: &proto.Window{},
 	}
 	return s, heardReader{t: t, judge: judge, seen: map[string]bool{}}, nil
@@ -140,7 +139,7 @@ func readHead(ctx context.Context, c matrix.Pager, room string) (string, error) 
 
 // errNoForwardEnd is a forward page with events and no end token: the read could not go on from
 // it, and a position of "" would read the room again from its start.
-var errNoForwardEnd = errors.New("teamsync: a forward page of the reports room's events has no end")
+var errNoForwardEnd = errors.New("teamsync: a forward page of the meta room's events has no end")
 
 // heardReader is one call's reads: the receipts judged, each event taken once.
 type heardReader struct {
@@ -224,7 +223,7 @@ func (r heardReader) forward(ctx context.Context, c matrix.Pager, at *heardRead)
 	return out, nil
 }
 
-// heardOf is event v of the reports room as a receipt to this member: a member's receipt that
+// heardOf is event v of the meta room as a receipt to this member: a member's receipt that
 // decodes (A 7.6's rule 05 decodes it onto its fault) and names this member.
 func (t *Team) heardOf(judge proto.Judge, v proto.Value) (state.Heard, bool) {
 	verdict := t.judge(judge, v)

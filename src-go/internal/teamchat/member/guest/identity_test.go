@@ -2,6 +2,7 @@ package guest
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,13 +17,14 @@ const (
 	agentGID = 1000
 )
 
-var errNoAccount = errors.New("no such account")
+var errNoAccount = fmt.Errorf("no such account: %w", ErrNoAccount)
 
 // fakeSystem is a caller and a passwd database; the umask it records is never the process's.
 type fakeSystem struct {
 	uid, euid, gid, egid int
 	groups               []int
 	groupsErr            error
+	lookupErr            error
 	accounts             []Account
 	umask                int
 	calls                []string
@@ -43,6 +45,9 @@ func (f *fakeSystem) Getegid() int { return f.egid }
 func (f *fakeSystem) Getgroups() ([]int, error) { return f.groups, f.groupsErr }
 
 func (f *fakeSystem) LookupName(name string) (Account, error) {
+	if f.lookupErr != nil {
+		return Account{}, f.lookupErr
+	}
 	for _, a := range f.accounts {
 		if a.Name == name {
 			return a, nil
@@ -152,6 +157,26 @@ func TestEstablishRefusesAnotherCaller(t *testing.T) {
 	}
 }
 
+// A passwd database that cannot be asked is not an absent account: the refusal says the lookup
+// failed, and says no passwd entry is missing only for an account that is not there.
+func TestEstablishTellsAFailedLookupFromAnAbsentAccount(t *testing.T) {
+	dir := home(t)
+	absent := agentSystem(dir)
+	absent.accounts = nil
+	_, err := Establish(absent, agentUser(t))
+	wantCode(t, err, 78, exits.CodeIdentity)
+	if !strings.Contains(err.Error(), "no passwd entry") {
+		t.Errorf("absent account: %s", err)
+	}
+	failed := agentSystem(dir)
+	failed.lookupErr = errors.New("passwd: nss unavailable")
+	_, err = Establish(failed, agentUser(t))
+	wantCode(t, err, 78, exits.CodeIdentity)
+	if strings.Contains(err.Error(), "no passwd entry") || !strings.Contains(err.Error(), "could not be read") {
+		t.Errorf("failed lookup is said as an absent account: %s", err)
+	}
+}
+
 // Issue 425 A1, owner F22: off the homeserver's host the agent user is the container's own
 // login, which may hold other groups (wheel, docker); the seat files are created 0600 and 0700
 // in its own home, so a group reaches none of them and is not refused. Every other check holds.
@@ -254,8 +279,8 @@ func TestOSIsTheProcess(t *testing.T) {
 	if err != nil || byName != me {
 		t.Errorf("lookup %s = %+v, %v", me.Name, byName, err)
 	}
-	if _, err := sys.LookupName("no-such-user-here"); err == nil {
-		t.Error("an absent user was found")
+	if _, err := sys.LookupName("no-such-user-here"); !errors.Is(err, ErrNoAccount) {
+		t.Errorf("an absent user: err = %v, want ErrNoAccount", err)
 	}
 	if _, err := sys.LookupID(-2); err == nil {
 		t.Error("an absent uid was found")

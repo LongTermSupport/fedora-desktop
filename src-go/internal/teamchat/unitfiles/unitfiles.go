@@ -6,6 +6,10 @@
 // the LXC seats again after a boot (Plan 00266 C.2). Go is their one source: `teamchat-admin units print` writes the
 // text the play installs, so the bytes on a host are the bytes the unit gates judge
 // (v1names' units test).
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package unitfiles
 
 import (

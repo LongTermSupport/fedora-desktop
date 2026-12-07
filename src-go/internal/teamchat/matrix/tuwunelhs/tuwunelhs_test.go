@@ -108,6 +108,20 @@ func TestClockSleepEndsWithTheContext(t *testing.T) {
 	}
 }
 
+// A process whose environ cannot be looked at because it is another user's (EACCES under
+// hidepid) or has exited (ESRCH) is not the server, and the walk passes over it; any other failure
+// to look still stops the walk.
+func TestNotTheServerIsAnotherUsersOrAGoneProcessOnly(t *testing.T) {
+	for _, errno := range []syscall.Errno{syscall.EACCES, syscall.EPERM, syscall.ESRCH} {
+		if !notTheServer(&os.PathError{Op: "lstat", Path: "/proc/1/environ", Err: errno}) {
+			t.Errorf("%v: another user's or gone, so not the server", errno)
+		}
+	}
+	if notTheServer(&os.PathError{Op: "lstat", Path: "/proc/1/environ", Err: syscall.EIO}) {
+		t.Error("an I/O error is a failure to look, not another user's process")
+	}
+}
+
 // The process walk opens only a regular environ file: a named pipe in its place is passed over,
 // never opened, and a matching process beside it is still found (#195).
 func TestProcessesPassesOverAnEnvironThatIsNotARegularFile(t *testing.T) {

@@ -71,7 +71,9 @@ host agent to decide case by case: junk removed, the rest re-owned.
 **Decision**: the root half only reads and executes; every judgement is the user's half, in
 Go, tested through fakes. `scan` (root) walks the store once (`-xdev`, a file vanishing
 mid-walk is not an error) and sums, per store directory (`overlay/<id>`, `volumes/<name>`,
-anything else), the paths whose uid is not 0, the user's, or the current subuid range: count,
+anything else), the paths whose uid is not 0, the user's, or the current subuid range, or
+whose gid is not 0, the user's, or the current subgid range (either id unmapped, issue #563):
+count,
 owners, a few sample paths, size, and whether a volume holds data. `triage` (the user) joins
 that with c/storage's records and podman's (`ps -a --external`, each container's volume
 mounts, `volume ls`) into items, each with its owners and a proposed action:
@@ -86,12 +88,20 @@ mounts, `volume ls`) into items, each with its owners and a proposed action:
 - a volume: RE-OWN when a container mounts it, REMOVE when none does and it holds no data,
   ASK when none does and it holds data, HELD while a running container mounts it
 - anything else (an `overlay/` directory no record names, a recorded layer no image or
-  container uses, an owner outside both ranges): ASK
+  container uses): ASK
+- an owner outside both ranges, or in the old range but past the end of the current range once
+  shifted: LEAVE, offered leave only (root's shift has no place for it, and rootless podman
+  cannot remove a layer it cannot map; re-owning those owners is a separate, deliberate step);
+  an unattributed directory root may remove whole stays ASK (issue #562)
+- each item is offered only the actions `plan` accepts for it, an image's remove included only
+  when every image built on it may be removed too: one rule (`refusal`) decides both, held by
+  `TestTriageOffersExactlyWhatThePlannerAccepts`
 
 The host agent writes a decisions file under `untracked/` (one `remove`, `reown` or `leave`
 per item, and the old range's start and size); `plan` refuses one that misses an item, keeps
 an ASK, or would remove what a container uses or touch what a running container holds.
-`reown` shifts each old-range uid to `uid - old_start + new_start` (gids likewise), puts back
+`reown` shifts each unmapped uid to `uid - old_start + new_start` (unmapped gids likewise;
+a mapped id is kept), puts back
 the setuid and setgid bits and the `security.capability` the chown cleared, and removes as
 root only the unattributed directories decided `remove`; `remove` is podman's own unforced
 `image rm`, `rm` and `volume rm`, after the re-own made their files the user's. A removal

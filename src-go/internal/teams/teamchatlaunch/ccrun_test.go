@@ -68,6 +68,7 @@ func newCC(t *testing.T) *ccWorld {
 		writeTestFile(t, name, body)
 	}
 	w.verbs.CC, w.verbs.Foreground = w.cc, w.fg
+	w.verbs.Hostname = func() (string, error) { return testMachine, nil }
 	return w
 }
 
@@ -108,7 +109,7 @@ func TestCCRunOnTeamchatRunsTheSessionAsAChild(t *testing.T) {
 	if len(w.fg.cmds) != 1 || w.fg.cmds[0].Name != "teamchat" || !slices.Equal(w.fg.cmds[0].Args, want) {
 		t.Fatalf("started %+v\nwant teamchat %q", w.fg.cmds, want)
 	}
-	if !slices.Equal(w.fg.cmds[0].Env, []string{"PINGBUS_MEMBERSHIP=off"}) {
+	if !slices.Equal(w.fg.cmds[0].Env, []string{"PINGBUS_MEMBERSHIP=off", testSeatHost}) {
 		t.Errorf("env %q", w.fg.cmds[0].Env)
 	}
 	if !slices.Equal(w.fg.extra, []string{denyJSON + "|"}) {

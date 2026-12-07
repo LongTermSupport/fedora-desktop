@@ -14,9 +14,10 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatways"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 )
@@ -91,6 +92,9 @@ type Verbs struct {
 	// session as a child.
 	CC         CC
 	Foreground execx.Foregrounder
+	// Hostname is the machine's hostname (os.Hostname), from which a host seat's hooks daemon
+	// hostname is made (daemonHostEnv).
+	Hostname func() (string, error)
 }
 
 // errUsage is a call the launcher never makes: the reason is said, exit 64.
@@ -176,7 +180,7 @@ func (v *Verbs) withWays(err error, checkout, list, kind string) error {
 			lines = append(lines, "  The seats could not be read, so no way on is named: "+perr.Error()+".")
 			continue
 		}
-		lines = append(lines, seatchoice.WaysOn(kind, team, term.AbbrevHome(checkout, v.Getenv("HOME")), pool, v.NowMS(), bootMS)...)
+		lines = append(lines, seatways.WaysOn(kind, team, term.AbbrevHome(checkout, v.Getenv("HOME")), pool, v.NowMS(), bootMS)...)
 	}
 	return &waysError{err: err, lines: lines}
 }

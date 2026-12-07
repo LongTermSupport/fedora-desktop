@@ -173,7 +173,12 @@ func parseWhole(what, raw string) (int64, error) {
 // buildFloor refuses a rebuild the disk or the RAM cannot carry (E16, §10).
 func (c *cli) buildFloor(l *lab, b baseFacts, first artefact) error {
 	sizeOf := l.at(imagesDir, first.File)
-	if existing := l.at(basesDir, b.Name, "base.qcow2"); readable(existing) {
+	existing := l.at(basesDir, b.Name, "base.qcow2")
+	have, err := haveFile(existing)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if have {
 		sizeOf = existing
 	}
 	info, err := os.Stat(sizeOf)
@@ -530,7 +535,12 @@ func (c *cli) flatten(ctx context.Context, l *lab, b baseFacts, st *building, r 
 	if err := os.Rename(filepath.Join(st.dir, "disk.qcow2"), disk); err != nil {
 		return failf("cannot move the disk into %s: %v", baseDir, err)
 	}
-	if pp := filepath.Join(st.dir, luksFile); readable(pp) {
+	pp := filepath.Join(st.dir, luksFile)
+	havePass, err := haveFile(pp)
+	if err != nil {
+		return failf("%v", err)
+	}
+	if havePass {
 		if err := os.Rename(pp, filepath.Join(baseDir, luksFile)); err != nil {
 			return failf("cannot move the LUKS passphrase beside the base: %v", err)
 		}

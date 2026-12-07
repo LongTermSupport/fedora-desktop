@@ -35,7 +35,7 @@ func TestHelpPrintsTheUsageAndExitsZero(t *testing.T) {
 			t.Fatalf("%s: exit %d, want 0", flag, got)
 		}
 		out := m.Out.String()
-		for _, want := range []string{"ccy-teams shutdown <team> [--yes]", "/exit", "  0  ", "  1  ", "  64  "} {
+		for _, want := range []string{"ccy-teams shutdown <team> [--yes] [--no-compact] [--retire]", "--retire", "/exit", "  0  ", "  1  ", "  64  "} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("%s: stdout lacks %q: %q", flag, want, out)
 			}
@@ -83,7 +83,7 @@ func TestEverySessionIsSentExitAndItsSeatReleased(t *testing.T) {
 			"interrupted while it runs; one never seen busy whose prompt is not ready within 30 s is not waited on longer. "+
 			"A session still not ready at its bound is stopped (its tmux session killed). "+
 			"One that has not ended within 60 s of /exit is stopped (its tmux session killed). The homeserver keeps running.",
-		"ccy-proj: exited cleanly; seat 1@alpha released",
+		"ccy-proj: exited cleanly; record kept; seat 1@alpha released",
 		"proj.box+role.lxc: not shut down: no LXC member record of this host names it",
 		"alpha: 1 exited cleanly, 0 stopped, 0 failed; 1 member not reachable from here.",
 	)
@@ -126,7 +126,7 @@ func TestASessionOnOtherTeamsIsNamedWithThem(t *testing.T) {
 	m.record("ccy-proj", "ccy", m.Checkout(), "1@alpha,2@beta")
 	m.run("alpha", "--yes")
 	m.errHas(t, "  ccy-proj   seat 1 (proj.1+local.podman) in ~/proj, also on beta (seat 2)",
-		"ccy-proj: exited cleanly; seats 1@alpha, 2@beta released")
+		"ccy-proj: exited cleanly; record kept; seats 1@alpha, 2@beta released")
 }
 
 // SD4: a cc session whose record names its seat is shut down the same way.
@@ -181,7 +181,7 @@ func TestASeatWhoseSessionHasEndedIsNothingToShutDown(t *testing.T) {
 	m.errHas(t,
 		"No session running, nothing to shut down:",
 		"  1@alpha (other.1+local.host)   no session running",
-		"ccy-proj: exited cleanly; seat 1@alpha released",
+		"ccy-proj: exited cleanly; record kept; seat 1@alpha released",
 		"1@alpha (other.1+local.host): no session running, nothing to shut down",
 		"alpha: 1 exited cleanly, 0 stopped, 0 failed.",
 	)
@@ -267,22 +267,56 @@ func TestNoTerminalNeedsYes(t *testing.T) {
 	}
 }
 
-// SD12: the stopped session's record goes, as ccy-sessions' End removes it.
-func TestAStoppedSessionLosesItsRecord(t *testing.T) {
-	m := newMachine(t)
-	m.noLxc()
-	m.sessions[0].ignoreExit = true
-	got := m.run("alpha", "--yes")
-	if !m.killed() {
-		t.Fatal("not stopped")
+// SD12 (fedora-desktop#525): a stopped session keeps its record, with its conversation, so the
+// restore resumes it; only --retire removes it, as ccy-sessions' End does.
+func TestAStoppedSessionKeepsItsRecord(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		kept bool
+		note string
+	}{
+		{[]string{"alpha", "--yes"}, true, "record kept"},
+		{[]string{"alpha", "--yes", "--retire"}, false, "record removed (retired)"},
+	} {
+		m := newMachine(t)
+		m.noLxc()
+		m.sessions[0].ignoreExit = true
+		got := m.run(tc.args...)
+		if !m.killed() {
+			t.Fatalf("%q: not stopped", tc.args)
+		}
+		_, err := os.Stat(filepath.Join(m.Root, "home/.local/state/ccy/sessions/ccy-proj"))
+		if kept := err == nil; kept != tc.kept {
+			t.Fatalf("%q: record kept %v, want %v (%v)", tc.args, kept, tc.kept, err)
+		}
+		m.errHas(t, "ccy-proj: stopped: it did not end within 60 s of /exit, so its tmux session was killed; "+tc.note+"; seat 1@alpha released",
+			"alpha: 0 exited cleanly, 1 stopped, 0 failed.")
+		if got != term.ExitOK {
+			t.Fatalf("%q: exit %d: a stopped session with its seat released is shut down", tc.args, got)
+		}
 	}
-	if _, err := os.Stat(filepath.Join(m.Root, "home/.local/state/ccy/sessions/ccy-proj")); !os.IsNotExist(err) {
-		t.Fatalf("record still there: %v", err)
-	}
-	m.errHas(t, "ccy-proj: stopped: it did not end within 60 s of /exit, so its tmux session was killed; seat 1@alpha released",
-		"alpha: 0 exited cleanly, 1 stopped, 0 failed.")
-	if got != term.ExitOK {
-		t.Fatalf("exit %d: a stopped session with its seat released is shut down", got)
+}
+
+// SD1: a cleanly exited session keeps its record unless --retire is given.
+func TestACleanExitKeepsItsRecordUnlessRetired(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		kept bool
+		note string
+	}{
+		{[]string{"alpha", "--yes", "--no-compact"}, true, "record kept"},
+		{[]string{"alpha", "--retire", "--yes", "--no-compact"}, false, "record removed (retired)"},
+	} {
+		m := newMachine(t)
+		m.noLxc()
+		if got := m.run(tc.args...); got != term.ExitOK {
+			t.Fatalf("%q: exit %d", tc.args, got)
+		}
+		_, err := os.Stat(filepath.Join(m.Root, "home/.local/state/ccy/sessions/ccy-proj"))
+		if kept := err == nil; kept != tc.kept {
+			t.Fatalf("%q: record kept %v, want %v (%v)", tc.args, kept, tc.kept, err)
+		}
+		m.errHas(t, "ccy-proj: exited cleanly; "+tc.note+"; seat 1@alpha released")
 	}
 }
 

@@ -200,6 +200,9 @@ func (s *session) selectSuites(ctx context.Context) error {
 			s.plan.suites = append(s.plan.suites, pickedSuite{name: suite, why: why, rows: gateRows[name]})
 		}
 	}
+	if err := s.selectReaders(); err != nil {
+		return err
+	}
 	s.settleUncovered()
 	return nil
 }

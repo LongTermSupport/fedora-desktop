@@ -21,7 +21,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TASK="$(cd "$SCRIPT_DIR/.." && pwd)/tasks/podman-store-ownership-probe.yml"
-TASK_NAME="Find a File in the Store Owned Outside the User's uid and subuid Range"
+TASK_NAME="Find a File in the Store Owned Outside the User's uid, gid, subuid and subgid Ranges"
 GUARDED_RUNS=400
 UNGUARDED_MAX_RUNS=4000
 CHURN_FILES=200
@@ -55,12 +55,12 @@ check() {
     fi
 }
 
-# probe_argv DIR USER_UID: the task's find argv, NUL-separated, with the store path, the user's
-# uid and the subuid range 100000-165535 put in for the templates.
+# probe_argv DIR USER_UID USER_GID: the task's find argv, NUL-separated, with the store path, the
+# user's uid and gid and the subuid and subgid range 100000-165535 put in for the templates.
 probe_argv() {
-    python3 -I - "$TASK" "$TASK_NAME" "$1" "$2" <<'PY'
+    python3 -I - "$TASK" "$TASK_NAME" "$1" "$2" "$3" <<'PY'
 import sys, yaml
-task_file, name, store, uid = sys.argv[1:]
+task_file, name, store, uid, gid = sys.argv[1:]
 task = next(t for t in yaml.safe_load(open(task_file)) if t.get("name") == name)
 out = []
 for item in task["ansible.builtin.command"]["argv"]:
@@ -69,7 +69,9 @@ for item in task["ansible.builtin.command"]["argv"]:
     if "{{" in item:
         if "podman_store_home" in item:
             item = store
-        elif "getent_passwd" in item:
+        elif "getent_passwd" in item and "[2]" in item:
+            item = gid
+        elif "getent_passwd" in item and "[1]" in item:
             item = uid
         elif item.startswith("+"):
             item = "+99999"
@@ -83,9 +85,10 @@ PY
 }
 
 me="$(id -u)"
+my_gid="$(id -g)"
 churn="$WORK_DIR/overlay"
 mkdir -p "$churn"
-if ! probe_argv "$churn" "$me" >"$WORK_DIR/argv"; then
+if ! probe_argv "$churn" "$me" "$my_gid" >"$WORK_DIR/argv"; then
     echo "FAIL: cannot read the probe's argv from $TASK" >&2
     exit 1
 fi
@@ -126,12 +129,32 @@ if [ "$me" = 0 ]; then
     chown 4242 "$real/foreign" || check "a test file can be given to uid 4242" "yes" "no"
     expect_found="$real/foreign"
 fi
-if ! probe_argv "$real" "$other_uid" >"$WORK_DIR/argv"; then
+if ! probe_argv "$real" "$other_uid" "$my_gid" >"$WORK_DIR/argv"; then
     echo "FAIL: cannot read the probe's argv from $TASK" >&2
     exit 1
 fi
 mapfile -d '' control <"$WORK_DIR/argv"
 check "the probe finds an entry owned outside the range" "$expect_found" \
+    "$("$FIND" "${control[@]:1}" 2>&1)"
+
+# The same by the gid alone (issue #563): the uid is the user's, the gid is not mapped. As root
+# the file's group is a spare gid; as a user the probe is told the user's gid is another.
+real_gid="$WORK_DIR/real-gid"
+mkdir -p "$real_gid"
+: >"$real_gid/foreign"
+other_gid=4243
+[ "$my_gid" = "$other_gid" ] && other_gid=4244
+expect_found="$real_gid"
+if [ "$me" = 0 ]; then
+    chgrp 4242 "$real_gid/foreign" || check "a test file can be given to gid 4242" "yes" "no"
+    expect_found="$real_gid/foreign"
+fi
+if ! probe_argv "$real_gid" "$me" "$other_gid" >"$WORK_DIR/argv"; then
+    echo "FAIL: cannot read the probe's argv from $TASK" >&2
+    exit 1
+fi
+mapfile -d '' control <"$WORK_DIR/argv"
+check "the probe finds an entry whose gid alone is outside the range" "$expect_found" \
     "$("$FIND" "${control[@]:1}" 2>&1)"
 
 # The churn: files of the test's own uid (never a match) created and deleted while find walks.

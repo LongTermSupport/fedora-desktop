@@ -6,9 +6,18 @@ package fsx
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 )
+
+// Absent is whether err says the path cannot be there: nothing is at it, or a name above it is a
+// file. Any other error (a loop, no permission above it, an I/O error) is a failure to look, which
+// is not absence (rule project_stat_error_dropped).
+func Absent(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+}
 
 // WriteAtomic stores data at path, written to a temporary beside it and renamed into place so a
 // reader never sees half a file. what names the file in the errors ("session record"). The

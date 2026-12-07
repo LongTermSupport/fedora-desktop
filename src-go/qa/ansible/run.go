@@ -170,14 +170,22 @@ func finish(findings Findings, path string, write func(string, []byte) error, ou
 func Scan(fsys fs.FS, root string) (Findings, error) {
 	var dirs []string
 	for _, dir := range SearchDirs {
-		if dirExists(fsys, dir) {
+		found, err := dirExists(fsys, dir)
+		if err != nil {
+			return Findings{}, err
+		}
+		if found {
 			dirs = append(dirs, dir)
 		}
 	}
 	if len(dirs) == 0 {
 		return Findings{}, fmt.Errorf("none of the expected Ansible dirs (playbooks/ tasks/ vars/ environment/ roles/) exist under %s", root)
 	}
-	if !dirExists(fsys, "playbooks") {
+	hasPlaybooks, err := dirExists(fsys, "playbooks")
+	if err != nil {
+		return Findings{}, err
+	}
+	if !hasPlaybooks {
 		return Findings{}, fmt.Errorf("%s/playbooks does not exist; the hygiene and scope checks have nothing to read", root)
 	}
 	var f Findings

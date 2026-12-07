@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
 )
@@ -100,7 +100,12 @@ func (c *Chooser) Summary(ctx context.Context, args []string) term.ExitCode {
 	if code, refused := c.refuseContainerCheckout(ctx); refused {
 		return code
 	}
-	if _, err := c.Host.LookPath("gum"); err != nil {
+	haveGum, err := c.hasTool("gum")
+	if err != nil {
+		c.say("ccy-teams: " + err.Error())
+		return term.ExitFailure
+	}
+	if !haveGum {
 		c.say("ccy-teams: the launch summary needs gum, and it is not installed; playbooks/imports/play-claude-yolo.yml installs it.")
 		return term.ExitFailure
 	}

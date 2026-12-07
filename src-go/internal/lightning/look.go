@@ -259,10 +259,15 @@ func (t tree) seedSettings(w *writer, e entry) (string, error) {
 
 // newSettings is a new instance's settings file with no look source (L7): its homeserver, Enter
 // inserting a newline in the composer (composer/enterInsertsNewline, false in Lightning by
-// default), so a message is sent with Ctrl+Enter or the send button, and the spaces rail hidden
-// (shell/spacesRailVisible), so a new team opens with one sidebar (Plan 00265 R20).
+// default), so a message is sent with Ctrl+Enter or the send button, the spaces rail hidden
+// (shell/spacesRailVisible), so a new team opens with one sidebar, and closing the window
+// keeping the instance running in the system tray (Plan 00265 R20). The tray key,
+// shell/closeToTray, is false in Lightning by default (src/settings/SettingsSchemaTable.inc,
+// closeToTray; src/app/SettingsManager.cpp, kCloseToTray), and on Linux it also puts up the tray
+// icon (AppController::applyTrayState). It is behaviour, not appearance, so it is no look key: a
+// team seeded from a look keeps it on, and copy-look never carries it.
 func newSettings(baseURL string) string {
-	return "[homeserver]\nurl=" + baseURL + "\n\n[composer]\nenterInsertsNewline=true\n\n[shell]\nspacesRailVisible=false\n"
+	return "[homeserver]\nurl=" + baseURL + "\n\n[composer]\nenterInsertsNewline=true\n\n[shell]\nspacesRailVisible=false\ncloseToTray=true\n"
 }
 
 // copyLookArgs is copy-look's two teams, from --from and --to, each given once (L19).

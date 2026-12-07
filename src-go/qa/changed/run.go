@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -91,12 +93,16 @@ func newSession(env Env, opts options) (*session, error) {
 		return nil, errors.New("no umask control is wired into this command")
 	}
 	root, scripts := resolvePaths(opts, env.Getenv, env.Cwd)
-	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+	info, err := os.Stat(root)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("root %s cannot be looked at: %w", root, err)
+	}
+	if err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("root %s is not a directory", root)
 	}
 	// Absolute, because commands run in other directories (the semgrep mirror, extensions/) and
 	// are handed paths built from these.
-	root, err := filepath.Abs(root)
+	root, err = filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("cannot resolve root %s: %w", root, err)
 	}
@@ -268,6 +274,10 @@ func (s *session) preflight() error {
 				continue
 			}
 			if err := s.env.LookPath(tool); err != nil {
+				if !errors.Is(err, exec.ErrNotFound) {
+					s.errf("ERROR: could not look for %s: %v\n", tool, err)
+					return fmt.Errorf("could not look for %s: %w", tool, err)
+				}
 				s.errf("ERROR: %s not found — a planned check needs it.\n  %s\n  Do NOT install it by hand.\n", tool, toolFix[tool])
 				return fmt.Errorf("%s not found: %w", tool, err)
 			}
@@ -281,7 +291,12 @@ const executableBits = 0o111
 
 func (s *session) preflightEslint(cp *checkPlan) error {
 	bin := filepath.Join(s.root, cp.rel, "node_modules", ".bin", "eslint")
-	if info, err := os.Stat(bin); err != nil || info.Mode()&executableBits == 0 {
+	info, err := os.Stat(bin)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.errf("ERROR: eslint for %s/ cannot be looked at: %v\n", cp.rel, err)
+		return fmt.Errorf("eslint for %s/ cannot be looked at: %w", cp.rel, err)
+	}
+	if err != nil || info.Mode()&executableBits == 0 {
 		s.errf("ERROR: eslint for %s/ is not set up (cd %s && npm ci).\n", cp.rel, cp.rel)
 		return errors.New("eslint is not set up")
 	}
@@ -430,6 +445,7 @@ var gateCheck = map[string]string{
 	"qa-secret-screen.bash":      "secret-screen",
 	"qa-temp-exclusive.bash":     "temp-exclusive",
 	"qa-prompt-git.bash":         "prompt-git",
+	"qa-notice-stack.bash":       "notice-stack",
 }
 
 // suiteRun is one command of a picked suite and the row that gives it, which judges its output.

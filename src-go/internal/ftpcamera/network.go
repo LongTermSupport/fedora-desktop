@@ -49,7 +49,12 @@ func (c *cli) connections(ctx context.Context, active bool) ([]string, error) {
 
 // detectHotspot finds an active shared connection, if any (E45). Nothing here is an error.
 func (c *cli) detectHotspot(ctx context.Context) hotspotInfo {
-	if !c.onPath(nmcliBin) {
+	found, lookErr := c.onPath(nmcliBin)
+	if lookErr != nil {
+		c.err.f("WARNING: %v, so no hotspot is used\n", lookErr)
+		return hotspotInfo{}
+	}
+	if !found {
 		return hotspotInfo{}
 	}
 	active, err := c.connections(ctx, true)
@@ -141,7 +146,12 @@ func (c *cli) probeFailed(what string, err error) {
 // detectWifi is the laptop's own band and signal (E46): a probe that ran and failed is
 // "unknown"; one that could not run is warned with its cause, and is "unknown" too.
 func (c *cli) detectWifi(ctx context.Context) wifiInfo {
-	if !c.onPath("iw") {
+	found, lookErr := c.onPath("iw")
+	if lookErr != nil {
+		c.err.f("WARNING: %v, so the WiFi band is unknown\n", lookErr)
+		return wifiInfo{}
+	}
+	if !found {
 		return wifiInfo{}
 	}
 	dev, err := c.wifiDevice(ctx)
@@ -252,7 +262,11 @@ func (c *cli) apSupported(ctx context.Context, dev string) (string, error) {
 			return apNo, nil
 		}
 	}
-	if !c.onPath("iw") {
+	found, lookErr := c.onPath("iw")
+	if lookErr != nil {
+		return "", errors.Join(nmErr, lookErr)
+	}
+	if !found {
 		return "", nmErr
 	}
 	probe, err := execx.Combined(ctx, c.env.Runner, execx.Cmd{Name: "iw", Args: []string{"list"}})

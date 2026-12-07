@@ -686,7 +686,7 @@ for p in "${source_paths[@]}"; do
     esac
 done
 # The module file's name is assembled: qa-changed picks a suite whose text names a changed file's basename.
-for want in "src-go/go.m""od" src-go/cmd/teamchat/seed.go helpers/pingbus/seed; do
+for want in "src-go/go.m""od" src-go/cmd/teamchat/seed.go; do
     check "the list takes $want" yes "$([[ " ${seeds[*]} " == *" $want "* ]] && echo yes || echo no)"
 done
 KEYREPO="$SCRATCH/keyrepo"
@@ -774,16 +774,13 @@ check "the list archives this checkout's source" 0 "$?"
 tar -xf "$SCRATCH/source.tar" -C "$SRC"
 check "no test file is taken" 0 "$(find "$SRC" -name '*_test.go' | wc -l | tr -d ' ')"
 mapfile -t builder_cmds < <(awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^\.\/cmd\//) { sub(/;$/, "", $i); print $i } }' <<<"$builder")
-check "the builder's Go commands are found" 3 "${#builder_cmds[@]}"
+check "the builder's Go commands are found" 2 "${#builder_cmds[@]}"
 for cmd in "${builder_cmds[@]}"; do
     out="$(cd "$SRC/src-go" && GOTOOLCHAIN=local GOFLAGS=-mod=vendor CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$SRC/out/${cmd##*/}" "$cmd" 2>&1)"
     check "$cmd builds from the archived list alone" "0" "$?"
     if [ -n "$out" ]; then printf '%s\n' "$out" >&2; fi
 done
-check "the builder bundles the zipapp" yes "$([[ "$builder" == *"python3 -B -s -m helpers.pingbus.bundle --source /src"* ]] && echo yes || echo no)"
-out="$(cd "$SRC" && python3 -B -s -m helpers.pingbus.bundle --source "$SRC" --out "$SRC/out/pingbus" pingbus 2>&1)"
-check "the pingbus zipapp builds from the archived list alone" "0" "$?"
-printf '%s\n' "$out" >>"$QUIET"
+check "the builder bundles no zipapp (the image has no v1 kit, Plan 00282)" no "$([[ "$builder" == *"helpers.pingbus.bundle"* ]] && echo yes || echo no)"
 full="$(awk '$1 == "FROM" { f = ($NF == "full") } f' "$DOCKERFILE")"
 check "the image is labelled with its image-source commit" yes "$([[ "$full" == *"LABEL ccy-image-source-commit=\"\${CCY_SOURCE_COMMIT}\""* ]] && echo yes || echo no)"
 check "under no name that reads as the checkout's commit" no "$([[ "$full" == *"LABEL ccy-source-commit="* ]] && echo yes || echo no)"

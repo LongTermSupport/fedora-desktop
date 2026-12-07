@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/cli"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 )
@@ -62,7 +64,11 @@ func (d deps) inner(ctx context.Context, e cli.Env, raw []byte) string {
 	dir := ""
 	var env []string
 	if hasProject {
-		if isDir(project) {
+		isProject, err := isDir(project)
+		if err != nil {
+			return red + "status line: " + err.Error() + reset
+		}
+		if isProject {
 			dir = project
 		}
 		if !filepath.IsAbs(e.Getenv(projectVar)) {
@@ -214,9 +220,17 @@ func commandOf(doc any) string {
 	return command
 }
 
-func isDir(path string) bool {
+// isDir is whether path is a directory; a path nothing is at is false, and one that cannot be
+// looked at is an error, never taken for absent.
+func isDir(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+	if err != nil {
+		if fsx.Absent(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("%s cannot be looked at", path)
+	}
+	return info.IsDir(), nil
 }
 
 // runInner runs the inner command as /bin/sh -c in its own session, with the payload on stdin,

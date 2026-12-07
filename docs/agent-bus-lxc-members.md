@@ -480,8 +480,18 @@ The session unit's line is the one to run by hand as the agent user in the check
 `service: false` seat), with the seat key from the play's `lxc apply` lines:
 
 ```bash
-teamchat run --claude --kind lxc --key <seat key> -- claude
+teamchat run --claude --kind lxc --key <seat key> --resume-recorded -- claude
 ```
+
+**Resume happens only with `--resume-recorded`.** `teamchat run` never resumes on its own:
+without the flag every start is a fresh conversation. With it, `run` appends
+`--resume <id>` for the conversation the seat recorded last, when that record names a
+transcript Claude Code still holds. The session unit passes it, so a restarted seat carries on
+where it stopped; a launcher of your own that should behave the same must pass it too. When the
+flag finds nothing to resume (no record yet, or its transcript gone), the session still
+starts, fresh, and one line on stderr says so and why
+(`teamchat run: --resume-recorded found no conversation to resume, so this session starts fresh: <reason>`);
+keeper.log has the same reason.
 
 `--key` gives the seat's files (`~/.config/teamchat/lxc/<seat key>/`), placed by the play or by
 `seat place-lxc` (below). `HOME` and `XDG_RUNTIME_DIR` must be set, or `run` refuses: a shell
@@ -490,8 +500,11 @@ owns (the session unit uses `/run/teamchat-session-<seat key>`). A container rep
 `teamchat run` and `claude`, so its own sign-in choice and supervisor keep working:
 
 ```bash
-teamchat run --claude --kind lxc --key <seat key> [--resume-recorded] -- <its wrapper> [its flags] claude [claude's flags]
+teamchat run --claude --kind lxc --key <seat key> --resume-recorded -- <its wrapper> [its flags] claude [claude's flags]
 ```
+
+Leave `--resume-recorded` out only when every start should be a fresh conversation; with it,
+the arguments after `claude` may not hold Claude Code's own `--resume` or `--continue`.
 
 The command after `--` must hold an argument named `claude` (the wrapper may take one bare `--`,
 directly before it), and must not hold `--settings` or `--plugin-dir`: `teamchat run` appends
@@ -506,6 +519,45 @@ always does as that user: the agent user's own stored login (`claude` run once a
 play's session unit sets only `HOME`, `XDG_RUNTIME_DIR` and `PATH`, so a unit-started session
 uses the stored login; a container that chooses a token per session starts its sessions with
 its own launcher, as above, and leaves `service` off.
+
+### Running a hooks-daemon command for a seat by hand
+
+A unit-started session's hooks daemon finds its socket and event sockets under the session's
+`XDG_RUNTIME_DIR` (`/run/teamchat-session-<seat key>`, which the unit makes and removes), and
+its file names end in the container's hostname. A shell opened with `lxc-attach` or `su` has
+another `XDG_RUNTIME_DIR` or none, so a daemon command run there looks for another daemon: its
+`status` says NOT RUNNING, and its `start` or `restart` starts a second daemon that stops the
+session's (issue #531). Run every daemon command for a seat (`status`, `restart`, `logs`) with
+the session unit's environment and nothing else, from the host, while the session runs:
+
+```bash
+k=<seat key>
+sudo lxc-attach -n <container> --clear-env -- runuser -u <agent user> -- \
+  env -i -C <checkout> HOME=<agent home> XDG_RUNTIME_DIR="/run/teamchat-session-$k" \
+  sh -c 'set -a && . "$0" && exec .claude/hooks-daemon/bin/hooks-daemon "$@"' \
+  "/run/teamchat-session-$k.env" status 2>&1 | cat
+```
+
+`--clear-env` and `env -i` drop the host's variables (its `HOSTNAME` among them); the unit's
+`HOME` and `XDG_RUNTIME_DIR` are set; the seat's environment file gives the session's `PATH`.
+`TestMaintenanceCommandHasTheSessionsEnvironment` (in
+`src-go/internal/teamchat/host/lxc/unit`) holds this command to the unit's environment, and
+the host test in `src-go/internal/teamchat/host/lxc/seatsoak` (build tag `lxchost`, run by hand
+on the host as its `host_lxchost_test.go` says) runs it against a throwaway seat whose daemon must
+keep one PID for three minutes. The daemon's own `.claude/hooks-daemon.env` in the checkout
+(read by every hook, and tracked by some projects) can carry the same fault: `teamchat-admin lxc start` and
+`lxc restart` refuse a seat whose file sets `CLAUDE_HOOKS_SOCKET_PATH`, `CLAUDE_HOOKS_PID_PATH`,
+`CLAUDE_HOOKS_LOG_PATH` or `XDG_RUNTIME_DIR` outside the session's runtime directory and the
+checkout (an install under another uid leaves one), naming the file and line; remove that line in the project's repository
+or the file. A
+`service: false` seat's daemon uses the login's own runtime directory, so its commands run in
+the same login shell as its session.
+
+**The relay stays off on LXC seats** until the hooks daemon survives a relay that fails to
+start. teamchat writes no daemon configuration, so a seat's checkout keeps
+`relay_enabled: false` under `daemon:` → `transport:` in its project's `.claude/hooks-daemon.yaml`, and nobody
+runs `hooks-daemon transport on` in it: a failed switch-on leaves the config and the hook
+scripts rewritten and the daemon down.
 
 ### A container on another host than the homeserver's
 
@@ -582,8 +634,7 @@ words, never by seat number:
 - with neither and no terminal it refuses, listing the seats in those words and naming both
   ways.
 
-To take a seat out of the container, `teamchat guest remove --user <agent-user> --team <team>
---checkout <checkout>` chooses the seat the same way (at a terminal, its menu is the whole
+To take a seat out of the container, `teamchat guest remove --user <agent-user> --team <team> --checkout <checkout>` chooses the seat the same way (at a terminal, its menu is the whole
 choice) and removes its files; the seat must not be running. It removes only the container's
 files: the member stays on the team, holding its credential, until it is retired on the
 homeserver host (`teamchat-admin member retire`, its handle from `seat handle`, chosen the same
