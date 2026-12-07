@@ -49,4 +49,10 @@ Three checks failed:
 
 ## State
 
-`69611ff4b` is on `ci/plan270-phase2`; see the reply to the coordinator for its verdict.
+- Run 47904060286 on `69611ff4b` stopped in its scope job because F44 had moved. `0eed1f185`
+  merges origin/F44 `f7854426e` (no conflict, no kit tree touched).
+- Run 47905372444 on `0eed1f185` passed in full: gitleaks, scope, helpers, rest and go.
+- F44 `9dd09a206` already contains `0eed1f185`, through the Phase 3 branch's merge of this
+  one. Tasks 2.1 and 2.5 are on F44 and there is nothing left to land from this branch except
+  this report.
+- Task 2.6 (deleting the frozen kit trees) has not been started.
