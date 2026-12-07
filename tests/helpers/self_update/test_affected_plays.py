@@ -32,6 +32,7 @@ FREEZE_PLAYS = (
     "playbooks/imports/optional/common/play-podfreeze.yml",
     "playbooks/imports/optional/common/play-lxcfreeze.yml",
 )
+KIT_UI = "src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/ui"
 
 
 def _go_list_deps(module: str, command: str) -> list[str]:
@@ -1363,8 +1364,11 @@ class TestRealRepo(unittest.TestCase):
         self.assertEqual(ap.play_inputs(REPO_ROOT, CLAUDE_PLAY).unresolved, [])
 
     def test_a_shared_go_package_change_runs_both_freeze_plays(self) -> None:
-        """Plan 00192 Task 3.6: src-go/internal/ui changed and neither freeze play ran."""
-        report = ap.decide(REPO_ROOT, ["src-go/internal/ui/ui.go"])
+        """Plan 00192 Task 3.6: the shared ui package changed and neither freeze play ran.
+
+        ui is the kit's (Plan 00270), so the freeze commands build it from vendor/.
+        """
+        report = ap.decide(REPO_ROOT, [f"{KIT_UI}/ui.go"])
         changed = report.run + report.skipped
         for play in FREEZE_PLAYS:
             self.assertIn(play, changed)
@@ -1372,8 +1376,8 @@ class TestRealRepo(unittest.TestCase):
     def test_a_shared_go_package_change_names_each_freeze_command(self) -> None:
         """Plan 00192 Task 3.8: the reason names the package and the command it is built into."""
         for play, command in zip(FREEZE_PLAYS, ("podfreeze", "lxcfreeze"), strict=True):
-            changes = ap.go_changes(ap.play_inputs(REPO_ROOT, play), ["src-go/internal/ui/ui.go"])
-            self.assertEqual(changes, {"src-go/internal/ui": {command}}, play)
+            changes = ap.go_changes(ap.play_inputs(REPO_ROOT, play), [f"{KIT_UI}/ui.go"])
+            self.assertEqual(changes, {KIT_UI: {command}}, play)
 
     def test_every_go_command_counts_the_packages_go_list_names(self) -> None:
         """The oracle is the toolchain: `go list -deps` of each command a play builds."""
