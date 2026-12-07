@@ -1,0 +1,10 @@
+# Trees moved out of fedora-desktop into a repository of their own (Plan 00270, the Go repo
+# split). The freeze gate, scripts/qa-extracted-trees.bash (Go: src-go/qa/extractedtrees),
+# refuses a change that adds or modifies a file under a listed tree and names the repository the
+# tree now lives in; deleting a file under one is allowed. It runs in qa-changed.bash and
+# qa-all.bash. A row is added in the commit that extracts its tree, never ahead of it.
+#
+#   tree <TAB> repository
+#
+#   tree        the tree's path from the repository root, e.g. src-go/internal/<package>
+#   repository  where it now lives, e.g. github.com/<owner>/<repository>

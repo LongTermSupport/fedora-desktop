@@ -112,6 +112,7 @@ var checkDefs = []checkDef{
 	{id: "vmtest-manifest", fixed: "whole gate (the VM-test scenario manifest is valid and agrees with its guest scripts)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runVmtestManifest},
 	{id: "gitleaks", fixed: "whole gate (no secret gitleaks finds in what a commit would carry)", gate: true, whole: true, tools: []string{toolBash, toolGitleaks}, run: runGitleaks},
 	{id: "ccy-version-bump", fixed: "the change from the base by the pre-commit ccy version gates", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runCcyVersionBump},
+	{id: "extracted-trees", fixed: "the change from the base by the freeze gate of src-go/extracted-trees.tsv", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runExtractedTrees},
 	{id: "deployed-drift", fixed: "repo-owned scripts against their deployed copies, whole gate", gate: true, tools: []string{toolBash, toolGo}, run: runDeployedDrift},
 	{id: "hooks-path", fixed: "whole gate (core.hooksPath runs this checkout's scripts/git-hooks; local runs only)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runHooksPath},
 	{id: "node-check", listed: true, noun: nounFiles, tools: []string{toolNode}, run: runNodeCheck},
@@ -450,6 +451,15 @@ func runAnsiblePatterns(ctx context.Context, s *session, _ *checkPlan) (checkRes
 // per-playbook one a diff selects).
 func runAnsibleSyntaxGate(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.gateWithReport(ctx, "qa-ansible-syntax.bash")
+}
+
+// runExtractedTrees runs the freeze gate over the change from the base qa-changed diffed against,
+// or over exactly the files it was given (Plan 00270 Task 2.1).
+func runExtractedTrees(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	if s.opts.explicit {
+		return s.scriptOver(ctx, "qa-extracted-trees.bash", slices.Concat([]string{"--files"}, s.plan.existing))
+	}
+	return s.exec(ctx, nil, toolBash, filepath.Join(s.scripts, "qa-extracted-trees.bash"), "--base", s.opts.base)
 }
 
 func runHooksPath(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {

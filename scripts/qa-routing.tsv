@@ -269,6 +269,11 @@ also	scripts/qa-hidden-bindings.bash,src-go/qa/hiddenbindings/*,src-go/qa/cmd/qa
 # command or the shared discovery change; the fixture is its own data and counts as covered.
 also	.semgrep/lxc-attach-streams.bash	lxc-attach-streams	covered
 also	scripts/qa-lxc-attach-streams.bash,src-go/qa/lxcattach/*,src-go/qa/cmd/qa-lxc-attach-streams/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,scripts/qa-trees.tsv,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	lxc-attach-streams	-
+# The extracted-trees freeze gate (Plan 00270 Task 2.1) is planned by qa-changed itself for a
+# changed file under a tree src-go/extracted-trees.tsv lists; it runs too when its table, wrapper,
+# Go package or command change. The table is its own data and counts as covered.
+also	src-go/extracted-trees.tsv	extracted-trees	covered
+also	scripts/qa-extracted-trees.bash,src-go/qa/extractedtrees/*,src-go/qa/cmd/qa-extracted-trees/*,scripts/lib/go-tool.bash,src-go/qa/internal/emit/*,src-go/qa/internal/cmdmain/*	extracted-trees	-
 # The plan-script-logging gate judges the shell scripts and the logs/ directories of the active
 # plans, and runs whole when one changes or is deleted, or its own script, Go package, command or
 # the shared discovery (whose shell-shebang predicate it uses) change. It reads no fixture: its
@@ -415,4 +420,4 @@ post	any:@sh	prompt-git	-
 # file, and a change of deletions only carries no new text to scan.
 post	any:@file	gitleaks	-
 post	any:@sh,any:@py	gh-poll	-
-perfile-gate	qa-bash qa-python qa-patterns qa-ansible qa-ansible-syntax qa-js qa-docs qa-go-qa qa-bash-limits qa-toolchain qa-deployed-drift qa-helper-tests qa-nokill-containerwatch qa-teamchat-separate qa-seat-text qa-ansible-pause qa-gh-scopes qa-find-race qa-arch-pin qa-argv-leak qa-place-issued-token qa-boot-hold qa-gh-poll qa-secret-screen qa-temp-exclusive qa-prompt-git qa-ready-wait-rules qa-plan-script-logging qa-version-pins qa-speech-to-text-rules qa-hook-handler-rules qa-walk-open qa-stdin-wait qa-vmtest-manifest qa-go-deps qa-go-vuln qa-hidden-bindings qa-hook-handlers qa-plan-tests qa-lxc-attach-streams qa-gitleaks
+perfile-gate	qa-bash qa-python qa-patterns qa-ansible qa-ansible-syntax qa-js qa-docs qa-go-qa qa-bash-limits qa-toolchain qa-deployed-drift qa-helper-tests qa-nokill-containerwatch qa-teamchat-separate qa-seat-text qa-ansible-pause qa-gh-scopes qa-find-race qa-arch-pin qa-argv-leak qa-place-issued-token qa-boot-hold qa-gh-poll qa-secret-screen qa-temp-exclusive qa-prompt-git qa-ready-wait-rules qa-plan-script-logging qa-version-pins qa-speech-to-text-rules qa-hook-handler-rules qa-walk-open qa-stdin-wait qa-vmtest-manifest qa-go-deps qa-go-vuln qa-hidden-bindings qa-hook-handlers qa-plan-tests qa-lxc-attach-streams qa-gitleaks qa-extracted-trees
