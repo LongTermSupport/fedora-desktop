@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // realSharedTmp is sharedTmpDirs as the package has it; TestMain moves the list out of the way,

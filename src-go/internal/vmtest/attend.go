@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The attended-run driver (Plan 00228). `./run.bash --consumer` refuses to run headless: it

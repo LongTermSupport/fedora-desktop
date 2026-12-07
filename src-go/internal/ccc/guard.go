@@ -14,8 +14,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/keyrelay"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // suspendByte is ctrl+z. Claude Code's terminal UI stops itself with SIGSTOP when it reads it,

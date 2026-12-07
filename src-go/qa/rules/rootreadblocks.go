@@ -183,7 +183,7 @@ func isFunc(fn *types.Func, table [][3]string) bool {
 	}
 	path := fn.Pkg().Path()
 	for _, row := range table {
-		pkgMatches := path == row[0] || strings.HasPrefix(row[0], "internal/") && strings.HasSuffix(path, "/"+row[0]) || path == "fix/"+row[0]
+		pkgMatches := path == row[0] || strings.HasPrefix(row[0], "internal/") && ownedBy(path, row[0]) || path == "fix/"+row[0]
 		if pkgMatches && recv == row[1] && fn.Name() == row[2] {
 			return true
 		}

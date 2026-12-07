@@ -789,15 +789,61 @@ var repoBoundaryEdges = []repoEdge{
 // methodRead is io.Reader's one method, which several rules look for by name.
 const methodRead = "Read"
 
-// ownedBy is whether the package path (the test variants of it included) is owner, matched
-// as a path suffix on a whole element so the fixtures and the real module share the table.
-func ownedBy(pkgPath, owner string) bool {
+// kitModule is the module the kit group moved to (Plan 00270 Phase 2).
+const kitModule = "github.com/LongTermSupport/lts-agentic-go-kit"
+
+// kitHomes is where each kit unit lives in kitModule, so a rule naming "internal/<pkg>" still
+// finds the package once this module imports it from there.
+var kitHomes = map[string]string{
+	"internal/clock": "clock", "internal/duration": "duration", "internal/execx": "execx",
+	"internal/fsx": "fsx", "internal/ghlogin": "ghlogin", "internal/gitx": "gitx",
+	"internal/hostvars": "hostvars", "internal/reexec": "reexec", "internal/shellword": "shellword",
+	"internal/stdinread": "stdinread", "internal/sudo": "sudo", "internal/systemd": "systemd",
+	"internal/term": "term", "internal/ttyecho": "ttyecho", "internal/ui": "ui",
+	"internal/fifotest": "testkit/fifotest", "internal/leakcheck": "testkit/leakcheck",
+	"internal/procend": "testkit/procend", "internal/testchild": "testkit/testchild",
+	"internal/testconn": "testkit/testconn", "internal/unitsandbox": "testkit/unitsandbox",
+}
+
+// kitHome is owner's package path in kitModule, when owner is a kit unit or a package below one.
+func kitHome(owner string) (string, bool) {
+	for unit, home := range kitHomes {
+		if owner == unit || strings.HasPrefix(owner, unit+"/") {
+			return kitModule + "/" + home + owner[len(unit):], true
+		}
+	}
+	return "", false
+}
+
+// basePkgPath is the package path without a test variant's bracket or _test suffix.
+func basePkgPath(pkgPath string) string {
 	path := pkgPath
 	if i := strings.IndexByte(path, ' '); i >= 0 {
 		path = path[:i]
 	}
-	path = strings.TrimSuffix(path, "_test")
-	return path == owner || strings.HasSuffix(path, "/"+owner)
+	return strings.TrimSuffix(path, "_test")
+}
+
+// ownedBy is whether the package path (the test variants of it included) is owner, matched
+// as a path suffix on a whole element so the fixtures and the real module share the table, or
+// is owner's home in the kit module.
+func ownedBy(pkgPath, owner string) bool {
+	path := basePkgPath(pkgPath)
+	if path == owner || strings.HasSuffix(path, "/"+owner) {
+		return true
+	}
+	home, ok := kitHome(owner)
+	return ok && path == home
+}
+
+// ownedByTree is whether the package path is owner or a package below it.
+func ownedByTree(pkgPath, owner string) bool {
+	path := basePkgPath(pkgPath)
+	if ownedBy(path, owner) || strings.HasPrefix(path, owner+"/") || strings.Contains(path, "/"+owner+"/") {
+		return true
+	}
+	home, ok := kitHome(owner)
+	return ok && strings.HasPrefix(path, home+"/")
 }
 
 // ownedByAny is whether the package path is any of the owners.

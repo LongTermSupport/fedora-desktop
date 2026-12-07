@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze/cli"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 func bridgeEntry(name, bridge string) freeze.Entry[record] {

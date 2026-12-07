@@ -3,7 +3,7 @@ package chooser
 import (
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Plan 00265 R90, Q1: plain cc in a checkout holding a host seat joins it. `choose-teams

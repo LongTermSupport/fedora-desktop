@@ -10,7 +10,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylaunch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylaunch/difftest/pinclock"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The Go front under test is this test binary too: copied into a launcher directory as

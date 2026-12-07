@@ -71,8 +71,8 @@ func TestTouchedNamesFilesUnderATreeAndNothingBesideIt(t *testing.T) {
 	}
 }
 
-// The table the repository ships parses, and carries no row until a tree is extracted: rows are
-// added at extraction time (Plan 00270 Task 2.6), never ahead of it.
+// The table the repository ships parses. Its rows are whatever trees are frozen now, so no test
+// may depend on how many it holds.
 func TestTheShippedTableParses(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join("..", "..", "..", TablePath))
 	if err != nil {

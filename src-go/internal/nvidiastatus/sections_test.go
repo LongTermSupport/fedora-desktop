@@ -6,7 +6,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // E14-E22: a tool whose PATH lookup failed for a reason other than "not found" is said so,

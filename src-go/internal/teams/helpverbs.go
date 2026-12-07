@@ -11,7 +11,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatsweep"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/sessionname"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // topVerbs is every subcommand run accepts besides the picker, --list, --graph and --help: the

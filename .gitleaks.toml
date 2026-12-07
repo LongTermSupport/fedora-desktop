@@ -30,6 +30,21 @@ regexes = [
 ]
 regexTarget = "line"
 
+# A package path, not a value: the project rules' ownership test names the kit's escape-key
+# package, internal/ui/esckey, beside the word "key". It holds only for that rule, in that file,
+# for that exact path.
+[[allowlists]]
+description = "project rules test: the package path internal/ui/esckey, not a secret"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''^src-go/qa/rules/rules_test\.go$''',
+]
+regexes = [
+  '''^internal/ui/esckey$''',
+]
+regexTarget = "secret"
+
 # The teamchat (agent-bus v2) Go tests below name fake values, written in the
 # test as placeholders, that generic-api-key flags on entropy beside a word like
 # key or token. Each allowance holds only for that rule, in the files named, for

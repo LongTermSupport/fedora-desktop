@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // holdLock has a second process (flock(1) running cat) hold the lock at path, mode "-x"

@@ -30,8 +30,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Mapping is one import path prefix and what it becomes.
@@ -83,16 +83,18 @@ type App struct {
 	Stderr io.Writer
 }
 
-const usageText = `usage: go-import-rewrite --root DIR --map OLD=NEW [--map OLD=NEW ...] [--dry-run]
+const usageText = `usage: go-import-rewrite --root DIR --map OLD=NEW [--map OLD=NEW ...] [--skip DIR ...] [--dry-run]
 
 Rewrite import paths across one Go module, over go/ast. Each --map rewrites the import OLD and
 every sub-package OLD/... to NEW and NEW/...; the longest matching OLD wins. Aliases and comments
 are kept and each file is printed by go/format. vendor/, testdata/, hidden directories and nested
-modules are left alone. Every file is parsed first: one that does not parse fails the run with
-nothing written.
+modules are left alone, and so is each --skip directory. Every file is parsed first: one that
+does not parse fails the run with nothing written.
 
   --root DIR      the module root (holds go.mod)
   --map OLD=NEW   an import path prefix and its replacement; repeatable
+  --skip DIR      a directory of the module, from the root, left alone with all below it;
+                  repeatable; it must exist
   --dry-run       list the files that would change, write nothing
   -h, --help      this text
 
@@ -102,8 +104,41 @@ stdout: the changed files, relative to the root. Exit 0 done, 1 a file failed, 6
 type options struct {
 	root   string
 	maps   []Mapping
+	skips  []string
 	dryRun bool
 	help   bool
+}
+
+// parseSkip reads a --skip value: a clean relative path inside the root, not the root itself.
+func parseSkip(s string) (string, error) {
+	if s == "" || filepath.IsAbs(s) || filepath.Clean(s) != s || s == "." || s == ".." || strings.HasPrefix(s, "../") {
+		return "", fmt.Errorf("--skip %q: want a clean directory path inside the root, from the root", s)
+	}
+	return s, nil
+}
+
+// set takes the value of one flag that has one.
+func (o *options) set(flag, value string) error {
+	switch flag {
+	case "--root":
+		o.root = value
+	case "--skip":
+		skip, err := parseSkip(value)
+		if err != nil {
+			return err
+		}
+		o.skips = append(o.skips, skip)
+	default:
+		m, err := ParseMapping(value)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(o.maps, func(have Mapping) bool { return have.Old == m.Old }) {
+			return fmt.Errorf("%s is mapped twice", m.Old)
+		}
+		o.maps = append(o.maps, m)
+	}
+	return nil
 }
 
 func parseArgs(args []string) (options, error) {
@@ -114,23 +149,14 @@ func parseArgs(args []string) (options, error) {
 			o.help = true
 		case "--dry-run":
 			o.dryRun = true
-		case "--root", "--map":
+		case "--root", "--map", "--skip":
 			if i+1 >= len(args) {
 				return o, fmt.Errorf("%s needs a value", a)
 			}
 			i++
-			if a == "--root" {
-				o.root = args[i]
-				continue
-			}
-			m, err := ParseMapping(args[i])
-			if err != nil {
+			if err := o.set(a, args[i]); err != nil {
 				return o, err
 			}
-			if slices.ContainsFunc(o.maps, func(have Mapping) bool { return have.Old == m.Old }) {
-				return o, fmt.Errorf("%s is mapped twice", m.Old)
-			}
-			o.maps = append(o.maps, m)
 		default:
 			return o, fmt.Errorf("unknown argument %q", a)
 		}
@@ -156,16 +182,10 @@ func (a App) Run(args []string) term.ExitCode {
 	if o.help {
 		return a.print(a.Stdout, usageText, term.ExitOK)
 	}
-	info, err := os.Stat(filepath.Join(o.root, "go.mod"))
-	switch {
-	case err != nil && fsx.Absent(err):
-		return a.usage(fmt.Errorf("%s is not a module root (no go.mod file there)", o.root))
-	case err != nil:
-		return a.fail(fmt.Errorf("cannot look at %s/go.mod: %w", o.root, err))
-	case !info.Mode().IsRegular():
-		return a.usage(fmt.Errorf("%s is not a module root (its go.mod is not a regular file)", o.root))
+	if code, ok := a.checkPlaces(o); !ok {
+		return code
 	}
-	files, err := goFiles(o.root)
+	files, err := goFiles(o.root, o.skips)
 	if err != nil {
 		return a.fail(err)
 	}
@@ -194,6 +214,32 @@ func (a App) Run(args []string) term.ExitCode {
 	return term.ExitOK
 }
 
+// checkPlaces holds the root to a module root and each --skip to a directory under it; on a
+// refusal it returns the exit status and false.
+func (a App) checkPlaces(o options) (term.ExitCode, bool) {
+	info, err := os.Stat(filepath.Join(o.root, "go.mod"))
+	switch {
+	case err != nil && fsx.Absent(err):
+		return a.usage(fmt.Errorf("%s is not a module root (no go.mod file there)", o.root)), false
+	case err != nil:
+		return a.fail(fmt.Errorf("cannot look at %s/go.mod: %w", o.root, err)), false
+	case !info.Mode().IsRegular():
+		return a.usage(fmt.Errorf("%s is not a module root (its go.mod is not a regular file)", o.root)), false
+	}
+	for _, skip := range o.skips {
+		info, err := os.Lstat(filepath.Join(o.root, skip))
+		switch {
+		case err != nil && fsx.Absent(err):
+			return a.usage(fmt.Errorf("--skip %s: no such directory under %s", skip, o.root)), false
+		case err != nil:
+			return a.fail(fmt.Errorf("cannot look at %s/%s: %w", o.root, skip, err)), false
+		case !info.IsDir():
+			return a.usage(fmt.Errorf("--skip %s: not a directory", skip)), false
+		}
+	}
+	return term.ExitOK, true
+}
+
 func (a App) print(w io.Writer, text string, code term.ExitCode) term.ExitCode {
 	if _, err := io.WriteString(w, text); err != nil {
 		return term.ExitFailure
@@ -212,14 +258,22 @@ func (a App) fail(err error) term.ExitCode {
 	return a.print(a.Stderr, "go-import-rewrite: "+err.Error()+"\n", term.ExitFailure)
 }
 
-// goFiles is every .go file of the module under root, relative to it, in walk order.
-func goFiles(root string) ([]string, error) {
+// goFiles is every .go file of the module under root, relative to it, in walk order, outside
+// the skipped directories.
+func goFiles(root string, skips []string) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
+			rel, err := filepath.Rel(root, p)
+			if err != nil {
+				return err
+			}
+			if slices.Contains(skips, rel) {
+				return fs.SkipDir
+			}
 			return enterDir(root, p, d.Name())
 		}
 		if d.Type().IsRegular() && strings.HasSuffix(d.Name(), ".go") {

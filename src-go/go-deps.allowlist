@@ -16,6 +16,9 @@
 # Adding a module is a decision: say why it is needed and who needs it. A module pulled in by
 # another one names the module that requires it.
 
+# The kit (Plan 00270 Phase 2): this repository's own shared leaves, extracted to a module of their own.
+module	github.com/LongTermSupport/lts-agentic-go-kit	The shared leaves every command here builds on (the process seam, terminal, prompts, files, git, the clock and the test helpers), moved out of src-go/internal to their own repository and required at a tag (Plan 00270 Task 2.5).
+
 # The Charm TUI stack (D1): one vendor, MIT licensed, the libraries gum itself is built on.
 module	charm.land/bubbletea/v2	The TUI engine: one long-running program per tool run, model, update and view (D1).
 module	charm.land/bubbles/v2	The standard components on Bubble Tea: key bindings and the help footer now; list, text input and viewport for the frame's body.

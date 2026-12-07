@@ -33,9 +33,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/pingbus/statusline"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/procend"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/procend"
 )
 
 const (
