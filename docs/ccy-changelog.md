@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.706 — container 2.84.706
+
+- fedora-desktop's old copy of the kit packages is deleted (Plan 00270 Task 2.6), and
+  `src-go/go.mod`, one of the image's inputs, is tidied: the Charm modules are now required
+  only indirectly, through the kit. The image builds the same code.
+
 ## 3.124.705 — container 2.84.704
 
 - The image's Go commands (`ccy-start-claude`, `teamchat`, `pingbus-status-line`) build on the

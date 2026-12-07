@@ -12,7 +12,7 @@
 // text for keeper.json and the keeper.lock probe (client.ReadDown) as additional context on
 // SessionStart and UserPromptSubmit, {} on Stop and SessionEnd. It writes no file, makes no
 // network call, and prints nothing to stderr but the notice of a payload that has not ended
-// after a second (internal/stdinread).
+// after a second (the kit's stdinread).
 package hook
 
 import (
@@ -142,7 +142,7 @@ func say(e cli.Env, a hooktext.Answer) term.ExitCode {
 // field that is not a string within its bound is absent, not unusable; a stdin that fails to
 // read is json, as nothing whole was read, and 0 bytes, as stdinread keeps nothing of a failed
 // read. Claude Code always writes and closes the payload, so the read has no bound; a payload
-// that has not ended after a second is said on stderr (internal/stdinread).
+// that has not ended after a second is said on stderr (the kit's stdinread).
 func payload(e cli.Env, clk stdinread.Clock, op string) wire.HookArgs {
 	var data []byte
 	unusable := func(why string) wire.HookArgs {

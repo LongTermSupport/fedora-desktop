@@ -1,5 +1,5 @@
 // Package teamsystemd is ccy-teams' view of systemd, over the generic wrapper in
-// internal/systemd: the agent-bus (v1) homeserver units, and the launch of Element or Lightning
+// the kit's systemd: the agent-bus (v1) homeserver units, and the launch of Element or Lightning
 // in a scope of its own. The names of this desktop's units and clients live here, never in the
 // wrapper.
 package teamsystemd

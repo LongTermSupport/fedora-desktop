@@ -21,18 +21,7 @@ work branch is the same one, with that seat's report commit `bfd7c33ce` in its h
 - **Prose:** docs, comments and tests that described a deleted tree as a live package now name
   the kit's package. That covers `src-go/CLAUDE.md`, `CLAUDE/GoProjectRules.md`, `CLAUDE/QA.md`,
   `docs/playbooks.md`, the QA twins' package docs, `selfchildstderr.go`, `secret-screen.bash`,
-  `stdin_text.py`, and Go comments in about 15 files. Six comments are left as they were,
-  because the pre-commit gates would require a version bump for a comment-only edit:
-
-  - `teams/teamsystemd/teamsystemd.go:2` still says `internal/systemd`. It is a ccy file, so
-    changing it needs a CCY_VERSION bump.
-  - Five teamchat member files still say `internal/stdinread`: `member/cli/run.go`,
-    `member/guest/places.go`, `member/hook/hook.go` (two lines), `member/placeissued/read.go`
-    and `member/statusline/statusline.go`. They are ccy image inputs, so changing them needs a
-    container version bump.
-
-  The teamchat files move to their own repository in Phase 3, and the comments can be fixed
-  there. The teamsystemd one can go in with the next ccy change. History was left alone: old plans,
+  `stdin_text.py`, and Go comments in about 20 files. History was left alone: old plans,
   journals, the changelogs, `CLAUDE/WatchlistRuns`, and red/green records citing a file and line.
   Fixture worlds that build their own trees were also left alone: the `qa/changed`,
   `extractedtrees` and `importrewrite` tests, and the play-ledger helper tests.
@@ -93,6 +82,18 @@ A sweep exclusion in `checkoutguards/unitsandbox_test.go` also named a deleted t
   ast-grep on arm64, which is
   [#426](https://github.com/LongTermSupport/fedora-desktop/issues/426), so CI judges it.
 - **Plan:** Task 2.5 is marked done, and Task 2.6 records its state and the decision.
+
+## Versions
+
+- The ci run on `674d925e9` (47921844464) failed in go-qa's `mod` stage: once the trees were
+  gone, `go.mod` was no longer tidy, because the Charm modules are now required only through the
+  kit. `go mod tidy` moves them to indirect and `vendor/` is unchanged (`qa-go-deps` passes).
+- `go.mod` is a ccy image input, so this bumps the versions: CCY 3.124.706 and container
+  2.84.706, with an entry in `docs/ccy-changelog.md`.
+- The same commit also fixes six comments that had been held back to avoid a bump for a
+  comment-only edit: `teams/teamsystemd` and five teamchat member files.
+- The Phase 3 seat bumps the same lines, so whichever branch lands second takes the higher
+  versions.
 
 ## Gate state
 

@@ -17,7 +17,7 @@ import (
 // standard streams, the source digest the build set, its environment, and the verbs built
 // outside this package. cmd/teamchat passes those in Verbs, so cli imports none of the
 // packages that build them (the keeper imports cli for its launch line; n3c-D5). Clock times
-// the notice and the bound of a read of Stdin (internal/stdinread); nil is the real clock.
+// the notice and the bound of a read of Stdin (the kit's stdinread); nil is the real clock.
 type Env struct {
 	Args   []string
 	Stdin  io.Reader

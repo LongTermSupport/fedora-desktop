@@ -121,7 +121,7 @@ func cancelExit(ctx context.Context) term.ExitCode {
 // readStdin is the payload, read beside the cancel so a signal during the read still ends the
 // render; a stdin that fails to read, or none, is no payload. False is a cancel first. Claude
 // Code always writes and closes the payload, so the read has no bound; a payload that has not
-// ended after a second is said on stderr (internal/stdinread).
+// ended after a second is said on stderr (the kit's stdinread).
 func readStdin(ctx context.Context, e cli.Env, clk stdinread.Clock) ([]byte, bool) {
 	if e.Stdin == nil {
 		return nil, true

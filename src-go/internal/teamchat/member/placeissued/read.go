@@ -47,7 +47,7 @@ func Read(stdin io.Reader) (seat.Issued, error) { return ReadWatched(stdin, stdi
 // return or reissue around it (its bundle member, with only the members that answer has), read
 // by seat.DecodeIssued. A refusal is a *FailureError of 78 bundle that quotes nothing of the
 // document; a read error is returned as it is. The read is watched by w (its Err and Clock;
-// internal/stdinread): a stdin nothing has arrived on after a second is said on w.Err, and one
+// the kit's stdinread): a stdin nothing has arrived on after a second is said on w.Err, and one
 // still silent at stdinread.PipedGiveUp is refused naming the bound (its *stdinread.NoInputError
 // is in the refusal).
 func ReadWatched(stdin io.Reader, w stdinread.Options) (seat.Issued, error) {
