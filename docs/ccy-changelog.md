@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.691 — container 2.84.680
+## 3.124.696 — container 2.84.680
 
 - A project's own `autoCompactWindow` is no longer overridden
   ([lts-agentic-ccy issue 119](https://github.com/LongTermSupport/lts-agentic-ccy/issues/119)).
@@ -32,6 +32,8 @@ Two version numbers move independently — see
   says so.
 - New QA rules for the class: `project_compact_window_fixed` (Go) and
   `ccy-compact-window-fixed` (semgrep).
+- A restore never replays `--compact-window`: Go's registry drops it, as the launcher's own list
+  does.
 
 ## 3.124.688 — container 2.84.680
 
