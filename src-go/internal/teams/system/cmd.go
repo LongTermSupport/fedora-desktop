@@ -261,34 +261,33 @@ func sessionHolds(store paths.Store, sessions seat.Sessions, session paths.Sessi
 	return held, false, err
 }
 
-// PoolTeams are the teams with a seat in the working directory's pool, sorted, less those whose
-// seats cannot be taken here (Life: a removed team is never offered, register R59).
+// PoolTeams are the teams with a seat in the owner's seat store, in any checkout of this machine
+// (StoreTeams: wherever the team's homeserver runs, lts-agentic-ccy#114), sorted, less those whose
+// seats cannot be taken here (Life: a removed team is never offered, register R59). A team whose
+// seats are all in another checkout is listed with none here; a launch adds one before it takes it
+// (L3).
 func (c *Cmd) PoolTeams() ([]string, error) {
 	if c.Life == nil {
 		return nil, errNoLife
 	}
-	store, key, _, err := Here(c.Getenv, c.Getwd)
+	store, _, _, err := Here(c.Getenv, c.Getwd)
 	if err != nil {
 		return nil, err
 	}
-	teams, err := PoolTeams(store, key)
+	teams, err := StoreTeams(store)
 	if err != nil {
 		return nil, err
 	}
 	live := make([]string, 0, len(teams))
 	for _, team := range teams {
-		id, err := paths.ParseTeamID(team)
-		if err != nil {
-			return nil, err
-		}
-		err = c.Life(id)
+		err = c.Life(team.ID)
 		switch {
 		case errors.Is(err, ErrTeamGone):
 			continue
 		case err != nil:
 			return nil, err
 		}
-		live = append(live, team)
+		live = append(live, team.ID.String())
 	}
 	return live, nil
 }
