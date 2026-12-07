@@ -5,6 +5,12 @@
 # from the repo root. We keep the FULL default ruleset and only allowlist known
 # test fixtures that trip entropy-based generic rules — real secrets anywhere
 # else are still caught.
+#
+# Code that moves to a LongTermSupport repository (the kit, teamchat, ccy) takes
+# no allowance here: those repositories' secret scan (go-qa-ci's secret-scan.sh)
+# refuses any gitleaks configuration, so a fake value in their tests is written
+# so the default rules do not fire on it (low entropy, or joined from parts), and
+# Plan 00270's extract.bash scans each moving tree with no configuration.
 
 [extend]
 useDefault = true
@@ -42,78 +48,5 @@ paths = [
 ]
 regexes = [
   '''^internal/ui/esckey$''',
-]
-regexTarget = "secret"
-
-# The teamchat (agent-bus v2) Go tests below name fake values, written in the
-# test as placeholders, that generic-api-key flags on entropy beside a word like
-# key or token. Each allowance holds only for that rule, in the files named, for
-# the exact values listed (condition = AND, regexTarget = "secret"), so any
-# other value in the same files is still reported.
-
-# Fake seat key: the placeholder 16-hex `--key` the guest verbs' tests pass
-# (lower case), and the upper-case spelling the verbs must refuse.
-[[allowlists]]
-description = "teamchat guest-verb tests: fake seat key placeholders, not real secrets"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = [
-  '''^src-go/internal/teamchat/member/cli/parse_test\.go$''',
-  '''^src-go/internal/teamchat/member/cli/guest_test\.go$''',
-  '''^src-go/internal/teamchat/member/keeper/prepare_test\.go$''',
-]
-regexes = [
-  '''^0123456789abcdef$''',
-  '''^0123456789ABCDEF$''',
-]
-regexTarget = "secret"
-
-# Fake session tokens: placeholders the guest, delivery, keeper and wire tests
-# pass along, to prove a token reaches its consumer and is never printed,
-# logged or put in an argv.
-[[allowlists]]
-description = "teamchat member tests: fake session token placeholders, not real secrets"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = [
-  '''^src-go/internal/teamchat/host/lxc/lxccmd/guest_test\.go$''',
-  '''^src-go/internal/teamchat/member/engine/deliver_test\.go$''',
-  '''^src-go/internal/teamchat/member/keeper/scan_test\.go$''',
-  '''^src-go/internal/teamchat/member/keeper/membership_test\.go$''',
-  '''^src-go/internal/teamchat/member/wire/control_test\.go$''',
-]
-regexes = [
-  '''^tok-SECRET-1234$''',
-  '''^tok-0123456789$''',
-  '''^tok-0123456789abcdef$''',
-  '''^tok_SECRET_0123456789$''',
-]
-regexTarget = "secret"
-
-# Fake Matrix access token: syt_ + base64 of "repo.1" + the alphabet + a made-up
-# checksum, the shape the send test proves free text may never carry.
-[[allowlists]]
-description = "teamchat send test: fake Matrix access token, not a real secret"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = [
-  '''^src-go/internal/teamchat/member/engine/send_test\.go$''',
-]
-regexes = [
-  '''^syt_cmVwby4x_abcdefghijklmnopqrst_0a1b2c$''',
-]
-regexTarget = "secret"
-
-# Fake Slack token: the short xoxb- sample the secret detector's own test feeds
-# it, to prove the detector refuses that shape.
-[[allowlists]]
-description = "teamchat secret-detector test: fake Slack token sample, not a real secret"
-targetRules = ["generic-api-key"]
-condition = "AND"
-paths = [
-  '''^src-go/internal/teamchat/proto/secret_test\.go$''',
-]
-regexes = [
-  '''^xoxb-1234567890$''',
 ]
 regexTarget = "secret"

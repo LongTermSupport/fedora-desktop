@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	secretToken = "tok_SECRET_0123456789"
+	secretToken = "tok_SECRET_fake_0000"
 	txn         = "tc0123456789abcdef0123456789abcdef"
 	signalID    = "0123456789abcdef"
 )

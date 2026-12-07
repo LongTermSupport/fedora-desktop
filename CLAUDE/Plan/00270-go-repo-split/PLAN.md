@@ -244,11 +244,34 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 
 ### Phase 3: extract teamchat
 
-- [ ] ⬜ **Task 3.1**: The Phase 2 steps for teamchat. The paths are `src-go/internal/teamchat/`,
+- [ ] 🔄 **Task 3.1**: The Phase 2 steps for teamchat. The paths are `src-go/internal/teamchat/`,
   the two commands, the plugin and skill, the v2 bus docs, and the teamchat project rules and
   tagged stages. The repository requires kit.
-- [ ] ⬜ **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
-  signed ([CI.md](CI.md)).
+  - Status: `extract.bash teamchat` is written on Phase 2's shape (UNITS pairs, the import map):
+    every Go package of the four `groupTeamchat` units, the plugin tree, and each
+    `docs/teamchat-TOPIC.md` (none until Plan 00282 Task 4.4), laid out as the teamchat
+    repository's LAYOUT.md says (`teamchatAPI` at the module root, the rest under `internal/`,
+    `installplay` left here); it writes the import map, with the kit units, and the freeze-gate
+    rows to land with the import.
+  - v1, decided: the dormant v1 code moves as it is, the way ccy carries its `stays-v1` group
+    (D5): `migrate/v1`, `v1names` (with its Tuwunel fixtures) and the v1 fakehs test arrive in
+    the teamchat repository and are removed there later. The owner, verbatim: "for now we skip
+    removal and just "deactivate"". So the script has no v1 refusal, and no v1 code is deleted in
+    this phase.
+  - gitleaks: the teamchat repository's required secret scan (go-qa-ci's `secret-scan.sh`)
+    refuses any `.gitleaks.toml` or `.gitleaksignore`, so the 13 fake test values are written
+    here so gitleaks' default rules do not fire on them (low entropy, or joined from parts),
+    fedora-desktop's 5 teamchat allowlists are gone, and the script scans with no configuration
+    and refuses one in the tree.
+  - The import waits on Phase 2 landing on F44: its rewrite of the teamchat trees' kit imports
+    and the freeze gate must be at the source commit, which must be on F44.
+- [ ] 🔄 **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
+  signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
+  (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
+  `release.yml`.
+  - External dependency: the environment `release` and its secret `RELEASE_SIGNING_KEY` on the
+    teamchat repository are made by the team that owns the organisation's release keys, through
+    the coordinator; this plan makes no key and no secret.
 - [ ] ⬜ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
   and the member kit install the signed release binaries, with the version and sha256 pinned in
   a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play

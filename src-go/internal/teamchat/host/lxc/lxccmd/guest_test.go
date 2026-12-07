@@ -17,7 +17,7 @@ import (
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
-const token = "tok-SECRET-1234"
+const token = "tok-fake-token"
 
 func attach(t *testing.T) Attach {
 	t.Helper()

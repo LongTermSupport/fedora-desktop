@@ -25,7 +25,7 @@ import (
 
 const (
 	testSocket = "/run/u/cc-socks/4242.sock"
-	testToken  = "tok-0123456789"
+	testToken  = "tok-fake-token"
 )
 
 // dialStep is one connection's script: the dial's error, then the user line's and Finish's.

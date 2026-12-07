@@ -2,8 +2,8 @@
 # _extract-steps.inc.bash — the legs of extract.bash (Plan 00270 Tasks 2.2 and 4.1), sourced by it
 # after its variables are set: GROUP, SOURCE_REV, SRC_MODULE, NEW_MODULE, KIT_MODULE, REPO_URL,
 # REPO_NAME, IMPORT_BRANCH, BASE_REF, FREEZE_LIST, SPLIT_DIR, CLONE, KIT_UNITS, DORMANT_V1,
-# CCY_PUBLIC, CCY_FILE_TREES, CCY_EXCLUDED, CCY_QA_UNITS, CCY_QA_PRESENT, REPORT, IMPORT_MAP and
-# STAGE in; SOURCE_SHA, UNITS, ALLOW_PREFIX, ALLOW_EXACT, TREE, FILE_COUNT, IMPORTS_CHECKED,
+# CCY_PUBLIC, CCY_FILE_TREES, CCY_EXCLUDED, CCY_QA_UNITS, CCY_QA_PRESENT, TEAMCHAT_UNITS,
+# TEAMCHAT_EXCLUDED, TEAMCHAT_PLUGIN, REPORT, IMPORT_MAP, FREEZE_ROWS_FILE and STAGE in; SOURCE_SHA, UNITS, ALLOW_PREFIX, ALLOW_EXACT, TREE, FILE_COUNT, IMPORTS_CHECKED,
 # PN_COVERAGE, GL_COVERAGE and IMPORT_COMMIT out. Kept in their own file so the legs, run by name
 # through plan_deploy_leg, are seen as used (PlanScriptStandards.md). Every leg runs under
 # `set -e` (plan_deploy_leg), so any failing command stops the run.
@@ -152,6 +152,73 @@ ccy_units() {
   done <<<"${docs}"
 }
 
+# teamchat_units lays teamchat out by its Plan 00001 LAYOUT.md: every Go package under
+# internal/teamchat (a directory holding a .go file outside testdata) is a unit of its own, at
+# the module root for a teamchatAPI package and under internal/ for any other; the commands at
+# cmd/, the plugin tree at plugin/, each docs/teamchat-*.md at its own path. TEAMCHAT_EXCLUDED
+# stays here. A package's other files go with it (build_tree places each file by its longest
+# unit). teamchat may import kit units.
+teamchat_units() {
+  local listed unit api names line dir dest docs doc ex skip
+  local -A public=() seen=()
+  listed="$(printf '%s\n' "${TEAMCHAT_UNITS[@]}" | sort)"
+  same_list groupTeamchat "${listed}" "$(table_rows groupTeamchat)"
+  api="$(teamchat_api)"
+  if [[ -z "${api}" ]]; then
+    printf '[FATAL] no teamchatAPI list in src-go/qa/rules/table.go at %s\n' "${SOURCE_SHA}" >&2
+    return 1
+  fi
+  while IFS= read -r line; do
+    public["${line}"]=1
+  done <<<"${api}"
+  names="$(src_git ls-tree -r --name-only "${SOURCE_SHA}" -- src-go/internal/teamchat/)"
+  while IFS= read -r line; do
+    [[ "${line}" == *.go && "/${line}/" != */testdata/* ]] || continue
+    dir="$(dirname "${line#src-go/}")"
+    [[ -z "${seen[${dir}]+x}" ]] || continue
+    seen["${dir}"]=1
+    skip=0
+    for ex in "${TEAMCHAT_EXCLUDED[@]}"; do
+      if [[ "${dir}" == "${ex}" || "${dir}" == "${ex}/"* ]]; then
+        skip=1
+      fi
+    done
+    [[ "${skip}" -eq 0 ]] || continue
+    if [[ "${dir}" == "internal/teamchat" ]]; then
+      printf '[FATAL] src-go/internal/teamchat holds Go files of its own at %s; LAYOUT.md has no place for a root package\n' "${SOURCE_SHA}" >&2
+      return 1
+    fi
+    dest="internal/${dir#internal/teamchat/}"
+    if [[ -n "${public[${dir}]+x}" ]]; then
+      dest="${dir#internal/teamchat/}"
+    fi
+    UNITS+=("src-go/${dir} ${dest}")
+    ALLOW_EXACT+=("src-go/${dir}")
+  done <<<"${names}"
+  for line in "${!public[@]}"; do
+    if [[ -z "${seen[${line}]+x}" ]]; then
+      printf '[FATAL] teamchatAPI names %s, which is no Go package at %s\n' "${line}" "${SOURCE_SHA}" >&2
+      return 1
+    fi
+  done
+  for unit in "${TEAMCHAT_UNITS[@]}"; do
+    if [[ "${unit}" == cmd/* ]]; then
+      UNITS+=("src-go/${unit} ${unit}")
+      ALLOW_PREFIX+=("src-go/${unit}")
+    fi
+  done
+  UNITS+=("${TEAMCHAT_PLUGIN} plugin")
+  docs="$(src_git ls-tree --name-only "${SOURCE_SHA}:docs")"
+  while IFS= read -r doc; do
+    if [[ "${doc}" == "teamchat-"*".md" ]]; then
+      UNITS+=("docs/${doc} docs/${doc}")
+    fi
+  done <<<"${docs}"
+  for unit in "${KIT_UNITS[@]}"; do
+    ALLOW_PREFIX+=("src-go/${unit%% *}")
+  done
+}
+
 resolve_source() {
   local unit
   SOURCE_SHA="$(src_git rev-parse --verify --end-of-options "${SOURCE_REV}^{commit}")"
@@ -161,6 +228,7 @@ resolve_source() {
   fi
   case "${GROUP}" in
     kit) kit_units ;;
+    teamchat) teamchat_units ;;
     ccy) ccy_units ;;
   esac
   for unit in "${UNITS[@]}"; do
@@ -219,10 +287,102 @@ prepare_clone() {
 
 # build_tree reads each unit into one index at its destination (a tree by read-tree, a file by
 # its blob), drops the excluded trees, and unpacks the result into STAGE for the scans.
+# teamchat_index fills INDEX from the teamchat trees file by file, each at its longest unit
+# (a package's testdata and other files go with it, a nested package to its own place); a file
+# under TEAMCHAT_EXCLUDED is left out, any other file no unit holds, a non-file entry, or two
+# files landing on one path stop the run. It writes the freeze-gate rows as well.
+teamchat_index() {
+  local index="$1" placed="${PLAN_RUN_DIR}/teamchat.index-info" listing meta path mode type sha
+  local unit src best dest dupes ex skip
+  local -a trees=()
+  for unit in "${TEAMCHAT_UNITS[@]}"; do
+    trees+=("src-go/${unit}")
+  done
+  trees+=("${TEAMCHAT_PLUGIN}")
+  for unit in "${UNITS[@]}"; do
+    if [[ "${unit%% *}" == docs/* ]]; then
+      trees+=("${unit%% *}")
+    fi
+  done
+  listing="$(src_git ls-tree -r "${SOURCE_SHA}" -- "${trees[@]}")"
+  : >"${placed}"
+  while IFS=$'\t' read -r meta path; do
+    read -r mode type sha <<<"${meta}"
+    if [[ "${type}" != blob ]]; then
+      printf '[FATAL] %s is a %s, not a file; this script copies files only\n' "${path}" "${type}" >&2
+      return 1
+    fi
+    skip=0
+    for ex in "${TEAMCHAT_EXCLUDED[@]}"; do
+      if [[ "${path}" == "src-go/${ex}/"* ]]; then
+        skip=1
+      fi
+    done
+    [[ "${skip}" -eq 0 ]] || continue
+    best=""
+    for unit in "${UNITS[@]}"; do
+      src="${unit%% *}"
+      if [[ ("${path}" == "${src}" || "${path}" == "${src}/"*) && "${#src}" -gt "${#best}" ]]; then
+        best="${src}"
+        dest="${unit#* }"
+      fi
+    done
+    if [[ -z "${best}" ]]; then
+      printf '[FATAL] %s lies in no teamchat unit, so it has no place in the layout (LAYOUT.md)\n' "${path}" >&2
+      return 1
+    fi
+    printf '%s %s\t%s%s\n' "${mode}" "${sha}" "${dest}" "${path#"${best}"}" >>"${placed}"
+  done <<<"${listing}"
+  dupes="$(cut -f2 "${placed}" | sort | uniq -d)"
+  if [[ -n "${dupes}" ]]; then
+    printf '[FATAL] two source files land at the same path:\n%s\n' "${dupes}" >&2
+    return 1
+  fi
+  GIT_INDEX_FILE="${index}" src_git update-index --index-info <"${placed}"
+  write_freeze_rows "${trees[@]}"
+}
+
+# write_freeze_rows TREE... writes the rows src-go/extracted-trees.tsv takes for these trees, to
+# land in the fedora-desktop commit that records the import (never ahead of it): a tree holding
+# an excluded path is listed by its entries, apart from that path.
+write_freeze_rows() {
+  local tree child children ex inside
+  : >"${FREEZE_ROWS_FILE}"
+  for tree in "$@"; do
+    inside=0
+    for ex in "${TEAMCHAT_EXCLUDED[@]}"; do
+      if [[ "src-go/${ex}" == "${tree}/"* ]]; then
+        inside=1
+      fi
+    done
+    if [[ "${inside}" -eq 0 ]]; then
+      printf '%s\t%s\n' "${tree}" "${NEW_MODULE}" >>"${FREEZE_ROWS_FILE}"
+      continue
+    fi
+    children="$(src_git ls-tree --name-only "${SOURCE_SHA}" -- "${tree}/")"
+    while IFS= read -r child; do
+      inside=0
+      for ex in "${TEAMCHAT_EXCLUDED[@]}"; do
+        if [[ "${child}" == "src-go/${ex}" ]]; then
+          inside=1
+        fi
+      done
+      if [[ "${inside}" -eq 0 ]]; then
+        printf '%s\t%s\n' "${child}" "${NEW_MODULE}" >>"${FREEZE_ROWS_FILE}"
+      fi
+    done <<<"${children}"
+  done
+  printf 'freeze-gate rows for the import commit: %s (%s rows)\n' "${FREEZE_ROWS_FILE}" "$(grep -c '' "${FREEZE_ROWS_FILE}")"
+}
+
 build_tree() {
   local index="${PLAN_RUN_DIR}/tree.index" unit src dest entry names excluded blob
   GIT_INDEX_FILE="${index}" src_git read-tree --empty
+  if [[ "${GROUP}" == "teamchat" ]]; then
+    teamchat_index "${index}"
+  fi
   for unit in "${UNITS[@]}"; do
+    [[ "${GROUP}" != "teamchat" ]] || break
     src="${unit%% *}"
     dest="${unit#* }"
     if [[ "$(src_git cat-file -t "${SOURCE_SHA}:${src}")" == "tree" ]]; then
@@ -308,12 +468,21 @@ scan_private_names() {
 }
 
 scan_gitleaks() {
-  local out="${PLAN_RUN_DIR}/gitleaks.out" text scanned
+  local out="${PLAN_RUN_DIR}/gitleaks.out" text scanned config
   command -v gitleaks >/dev/null || {
     printf '[FATAL] gitleaks is not installed: on the host run ./playbooks/imports/play-python.yml; in a ccy container, ccy --rebuild\n' >&2
     return 1
   }
-  if ! gitleaks dir "${STAGE}" --redact --no-banner --no-color --exit-code 3 >"${out}" 2>&1; then
+  # The new repository's own secret scan (go-qa-ci's secret-scan.sh) refuses a gitleaks
+  # configuration, so the tree may carry none and is scanned with the default rules alone: a
+  # fake value in a test is written so they do not fire.
+  for config in .gitleaks.toml .gitleaksignore; do
+    if [[ -e "${STAGE}/${config}" ]]; then
+      printf '[FATAL] the %s tree carries %s, which the new repository'"'"'s secret scan refuses\n' "${GROUP}" "${config}" >&2
+      return 1
+    fi
+  done
+  if ! env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML gitleaks dir "${STAGE}" --redact --no-banner --no-color --exit-code 3 >"${out}" 2>&1; then
     cat "${out}" >&2
     printf '[FATAL] gitleaks failed or found a secret in the %s tree (above)\n' "${GROUP}" >&2
     return 1
@@ -374,10 +543,12 @@ write_import_map() {
       printf '%s/%s=%s/%s\n' "${SRC_MODULE}" "${src#src-go/}" "${NEW_MODULE}" "${dest}" >>"${IMPORT_MAP}"
     fi
   done
-  if [[ "${GROUP}" == "ccy" ]]; then
+  if [[ "${GROUP}" != "kit" ]]; then
     for unit in "${KIT_UNITS[@]}"; do
       printf '%s/%s=%s/%s\n' "${SRC_MODULE}" "${unit%% *}" "${KIT_MODULE}" "${unit#* }" >>"${IMPORT_MAP}"
     done
+  fi
+  if [[ "${GROUP}" == "ccy" ]]; then
     for unit in "${CCY_QA_PRESENT[@]}"; do
       printf '%s/%s=%s/%s\n' "${SRC_MODULE}" "${unit}" "${NEW_MODULE}" "${unit}" >>"${IMPORT_MAP}"
     done
@@ -398,6 +569,11 @@ write_report() {
       printf -- '- dormant v1 group carried (D5): %s\n' "${DORMANT_V1[*]}"
       printf -- '- left out: %s\n' "${CCY_EXCLUDED[*]}"
       printf -- '- not mapped yet: the %s teamchat API packages, mapped once teamchat v0.1.0 fixes their layout\n' "${#ALLOW_EXACT[@]}"
+    fi
+    if [[ "${GROUP}" == "teamchat" ]]; then
+      printf -- '- left out: %s\n' "${TEAMCHAT_EXCLUDED[*]}"
+      printf -- '- dormant v1 carried as it is (the owner, PLAN.md Q4 note): internal/teamchat/migrate/v1, internal/teamchat/v1names\n'
+      printf -- '- freeze-gate rows to land with the import: %s (%s rows)\n' "${FREEZE_ROWS_FILE}" "$(grep -c '' "${FREEZE_ROWS_FILE}")"
     fi
     printf -- '- tree: %s (%s files)\n' "${TREE}" "${FILE_COUNT}"
     printf -- '- imports: %s quoted fedora-desktop import paths checked, none outside what the tree carries or may import\n' "${IMPORTS_CHECKED}"
