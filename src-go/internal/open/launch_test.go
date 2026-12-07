@@ -91,8 +91,15 @@ func TestSetDefaultRegistersThenLaunches(t *testing.T) {
 	}
 	w.wantStderr("→ " + p + " — GIMP [GUI]\n")
 	w.wantStderr("  Registered org.gimp.GIMP.desktop as the default for image/png.\n")
-	if c := w.cmd("gio launch " + entry + " " + p); c.Stdin != nil {
+	c := w.cmd("gio launch " + entry + " " + p)
+	if c.Stdin != nil {
 		t.Fatalf("gio launch stdin %v", c.Stdin)
+	}
+	// gio returns while the app runs on with its streams, so they are this process's own files
+	// (the terminal), never a writer the runner would copy through a pipe the app holds open
+	// (project_launcher_output_captured).
+	if c.Stdout != w.launchOut || c.Stderr != w.launchErr {
+		t.Fatalf("gio launch streams %v, %v; want the Env's launch files", c.Stdout, c.Stderr)
 	}
 }
 
