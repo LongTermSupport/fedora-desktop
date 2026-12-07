@@ -2230,8 +2230,8 @@ a change to `internal/teamchat/reexec`. Both passed every `qa-all`.
 `os.Args[0]` or `testfiles.Executable`: a comparison with `==` or `!=` of `""` with an expression
 whose last selector is `Stderr`, or `string(...)` of one.
 
-**How to fix a violation.** Read the stderr through `testchild.Stderr` (`src-go/internal/testchild`;
-the QA module's twin is `qa/internal/testchild`), which takes out that whole line and nothing
+**How to fix a violation.** Read the stderr through `testchild.Stderr` (the kit module's
+`testkit/testchild`, `github.com/LongTermSupport/lts-agentic-go-kit`; the QA module's twin is `qa/internal/testchild`), which takes out that whole line and nothing
 else.
 
 - Red, fixtures: `testdata/src/fix/internal/selfchild` (`os.Executable`; a field, `string(...)`
@@ -5263,6 +5263,7 @@ project names its own window).
   `compactwindow`'s `TestAProjectSettingIsNotOverridden`, `ccclaude`'s
   `TestTheWindowFollowsTheProject`, `ccc`'s `TestTheWindowFollowsTheFolder` and `ccylaunch`'s
   `TestCompactWindow` (F27).
+
 ### project_stat_error_dropped
 
 **What it is about.** A stat fails for two kinds of reason: the path is not there, or it could not
@@ -5457,6 +5458,12 @@ A known edge is excused only by its row in `repoBoundaryEdges` (same file), nami
 task that cuts it. `TestRepoBoundaryRatchetIsLive` fails a row whose edge is gone (no file of the
 package, of any build tag, imports it) or that the rule would not report, so the ratchet only
 shrinks; `TestRepoGroupRowsExist` fails a row naming no directory.
+
+**Once a group has left.** Kit left in Task 2.6: its trees are gone, so it has no rows, and an
+import of the kit module is outside src-go and never judged. Nothing is lost: kit is the bottom
+of the order, so any group may import it, and a kit package cannot import a fedora-desktop one,
+because every package src-go can be imported by is `internal/`, which Go refuses to another
+module. The `groupKit` value stays, for the rule's fixtures.
 
 **Not caught.** A coupling that is not an import: a path into this repository's tree, a play run
 from the checkout, a value a play owns, a build flag (INVENTORY.md lists

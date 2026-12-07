@@ -1,6 +1,7 @@
 // Package fifotest plants a named pipe for a test that proves code skips or refuses one,
-// without the test hanging when the code regresses and opens it. It is src-go/internal/fifotest
-// again, because this module cannot import the other's internal packages.
+// without the test hanging when the code regresses and opens it. It is the kit module's
+// testkit/fifotest (github.com/LongTermSupport/lts-agentic-go-kit) again, which this module does
+// not require.
 package fifotest
 
 import (

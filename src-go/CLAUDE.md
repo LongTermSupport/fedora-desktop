@@ -99,7 +99,13 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   the agent ends with the run), adds the chosen keys with `ssh-add` and runs the program through
   `execx.Foregrounder`. ssh-copy-id-with-key checks itself, with the new key alone, whether the
   key is installed, then runs `ssh-copy-id -f`. No passphrase passes through it.
-- `internal/<package>/` — shared adapters, each behind an interface with a fake: `execx`
+- Shared adapters, each behind an interface with a fake. `execx`, `term`, `ui`, `sudo`,
+  `systemd`, `gitx`, `fsx`, `ghlogin`, `stdinread`, `duration`, `shellword` and `ttyecho` below
+  (with `clock`, `hostvars`, `reexec` and the test kit's `testkit/fifotest`, `leakcheck`,
+  `procend`, `testchild`, `testconn` and `unitsandbox`) are packages of the kit module,
+  `github.com/LongTermSupport/lts-agentic-go-kit`, required at its pinned tag and vendored
+  (Plan 00270); the freeze gate (`src-go/extracted-trees.tsv`) refuses their old
+  `internal/<package>` trees here. The others are this module's `internal/<package>/`: `execx`
   (the command runner every external call goes through, and its recording `Fake`), `term`
   (exit codes, error printing), `ui` (gum and fzf prompts), `sudo`, `systemd`, `tmuxccy`,
   `gitx`, `registry`, `agentbus`, `declare`, `marker`, `screen`, `transcript`, `restore`,
@@ -311,9 +317,9 @@ checkout, offline (`-mod=vendor`, Go's default when `vendor/` exists, and set ex
   govulncheck itself is pinned by the `tool` directive of `qa/go.mod` and runs as
   `go tool govulncheck`. The pre-commit secret scan skips `vendor/` only when `qa-go-deps`
   passes over the staged tree.
-- **Only `internal/ui` imports the TUI libraries** (Charm: Bubble Tea, Bubbles, Lip Gloss); the
-  flows build semantic screens. `internal/ui/frame` is their first user, and
-  `internal/ui/pathinput` (a path line with Tab completion, `ccy-teams lxc-add`'s Checkout
+- **Only the kit's `ui` imports the TUI libraries** (Charm: Bubble Tea, Bubbles, Lip Gloss); the
+  flows build semantic screens. The kit's `ui/frame` is their first user, and its
+  `ui/pathinput` (a path line with Tab completion, `ccy-teams lxc-add`'s Checkout
   step) the first a command runs. A project rule will
   hold this (`project_seam_imports`, Plan 00204 Task 2.2); until it lands, review holds it.
 
@@ -744,7 +750,7 @@ with a protected line's tip; in a merge, its parent on a protected line of
 `--protected-tip` serves `scripts/qa-ccy-merge-commits.bash`, CI's judgement of merge commits). The
 rule is [ContainerRules.md](../CLAUDE/ContainerRules.md#ccy-version-bump-requirement).
 
-`internal/testchild` (and its QA-module twin `qa/internal/testchild`) is how a test reads the
+The kit's `testkit/testchild` (and its QA-module twin `qa/internal/testchild`) is how a test reads the
 stderr of a child that is its own test binary: without the `program not built with -cover` line
 a `-cover` build with no instrumented package writes (rule `project_self_child_stderr`).
 

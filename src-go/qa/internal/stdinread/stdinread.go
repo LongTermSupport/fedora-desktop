@@ -1,5 +1,5 @@
-// Package stdinread is the QA module's twin of src-go/internal/stdinread, which this module
-// cannot import: the one reader of a process's stdin for a command that reads input from it
+// Package stdinread is the QA module's twin of the kit module's stdinread
+// (github.com/LongTermSupport/lts-agentic-go-kit), which this module does not require: the one reader of a process's stdin for a command that reads input from it
 // (issue #260; project_stdin_seam holds every other read of stdin to it). A read of stdin
 // returns at end of input, and an open pipe that nothing writes to and nothing closes, which is
 // what an agent's shell gives a command run with no input, never ends: the command waits for
@@ -137,7 +137,7 @@ func (o Options) say(terminal bool) {
 	}
 }
 
-// notice is the waiting notice's words, as src-go/internal/stdinread's (Plan 00265 R83): a
+// notice is the waiting notice's words, as the kit's stdinread's (Plan 00265 R83): a
 // terminal is told how to end the input; a pipe or file when the read refuses, or that it waits
 // for the end.
 func notice(terminal bool, giveUpAfter time.Duration) string {

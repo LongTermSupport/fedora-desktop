@@ -227,20 +227,37 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   commands to read its history in fedora-desktop (for example
   `git log --follow <sha> -- <path>` and `git blame <sha> -- <path>`, run in a fedora-desktop
   clone).
-- [ ] 🔄 **Task 2.5**: Switch fedora-desktop over: `require` the pinned tag, `go mod vendor`,
+- [x] ✅ **Task 2.5**: Switch fedora-desktop over: `require` the pinned tag, `go mod vendor`,
   add a `go-deps.allowlist` row, and rewrite the imports with the same tool, while the old tree
   still sits beside it unused. Built: kit `v0.1.0` required and vendored with its allowlist
   row; go-import-rewrite (given `--skip DIR`, so the frozen kit trees keep their imports)
   moved 1047 files to the kit module; the project rules find a kit owner in the kit module
   (`kitHomes` in `qa/rules/table.go`, held to this plan's freeze rows by a test), since they
   matched owners by the `/internal/<pkg>` suffix only; the ccy image's `image-source-paths`
-  regenerated, with the CCY and container versions bumped. Done when CI is green on it.
-- [ ] ⬜ **Task 2.6**: Once the carve-out is proven (fedora-desktop builds from the new
+  regenerated, with the CCY and container versions bumped. Done: CI green on it (run
+  47905372444, `0eed1f185`), on F44 since `9dd09a206`.
+- [ ] 🔄 **Task 2.6**: Once the carve-out is proven (fedora-desktop builds from the new
   repository, no capability is lost, CI is green on F44 and F44-arm), one plain deletion commit
   removes the moved tree from fedora-desktop, and the freeze gate's row (Task 2.1) goes in with
   it. Never a force-push or a history rewrite.
   - Acceptance: the Phase 1 checks again, `go list -deps ./...` naming the kit module at the
     pinned tag, and a commit to the deleted path refused by the freeze gate.
+  - Status: the deletion commit is built on a work branch: the 21 kit trees removed (their 21
+    freeze rows kept, so the gate refuses any file recreated under them: `--files src-go/internal/clock/x.go` is refused naming `lts-agentic-go-kit`), `go build` and
+    `go vet` clean in both modules, `go list -deps ./...` naming the kit module at `v0.1.0`,
+    `image-source-paths` unchanged when regenerated, and the docs that named the deleted paths
+    repointed at the kit. It lands once CI is green on F44 and F44-arm.
+  - Decision, the repo-boundary rule after kit leaves: the 21 `groupKit` rows of `repoGroups`
+    go (`TestRepoGroupRowsExist` needs each row to be a directory), and no rule replaces them.
+    An import of the kit module is outside src-go, so the rule never judges it, and it needs no
+    judging: kit is the bottom of the order, so every group may import it, and a kit package
+    cannot import a fedora-desktop one, because every package of src-go another module could
+    import is `internal/`, which Go refuses. Mapping the kit module path onto `groupKit` was
+    considered and dropped: it could only ever answer "allowed". `groupKit` itself stays (the
+    rule's fixtures use it, and teamchat's rows may still need it until Phase 3). The
+    reasoning is in the rule's doc and its GoProjectRules.md entry. `extract.bash kit` reads
+    the rows at its source commit, so it still works for a commit before this one, and is
+    unchanged.
 
 ### Phase 3: extract teamchat
 
