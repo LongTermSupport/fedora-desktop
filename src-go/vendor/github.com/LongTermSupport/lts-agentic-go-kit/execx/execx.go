@@ -22,6 +22,11 @@ import (
 // Cmd is one program run: argv, extra environment, stdin and working directory. Stdout and
 // Stderr nil means captured into the Result; set, they stream there (a terminal UI, a
 // play's progress) and the Result holds nothing for them.
+//
+// Cmd is Linux-only (it carries a *syscall.Credential and a user-namespace flag). Four fields
+// serve one seam each and are set by that seam's package or a test, not by a tool: EchoHeld and
+// DrainInput (the held terminal), NewSession (a command whose children must not outlive it) and
+// UserNamespace (a test's unprivileged mounts). The others are the stable surface.
 type Cmd struct {
 	Name  string
 	Args  []string
@@ -46,15 +51,14 @@ type Cmd struct {
 	// (an empty list clears them); NoSetGroups is refused, as is a credential given to Exec.
 	Credential *syscall.Credential
 	// NewSession runs the child in a session of its own, for a command whose children must
-	// not outlive it (the status line's inner): see runSession. Interrupt is not used.
+	// not outlive it: see runSession. Interrupt is not used.
 	NewSession bool
-	// EchoHeld is a child given the terminal that may run with its echo held off (internal/ttyecho):
+	// EchoHeld is a child given the terminal that may run with its echo held off:
 	// it takes the terminal raw itself and gives back the mode it found (fzf, gum), or reads no
 	// input from it (tput). Any other child given the terminal runs with the echo it had.
 	EchoHeld bool
 	// DrainInput is an EchoHeld screen that must not read keys typed before it drew: under a
-	// hold, what is waiting in the terminal's input is discarded before it runs (internal/ui
-	// says which screens).
+	// hold, what is waiting in the terminal's input is discarded before it runs.
 	DrainInput bool
 	// UserNamespace runs the child as root of a new user namespace, mapped to this process's
 	// uid and gid, with a mount namespace of its own: mounts a test makes without privilege

@@ -36,6 +36,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
@@ -116,7 +117,7 @@ func (a *App) run(ctx context.Context, args []string) term.ExitCode {
 	if err != nil {
 		return a.failf("cannot read the working directory: %v", err)
 	}
-	git := gitx.New(a.Runner)
+	git := hostgit.New(a.Runner)
 	inside, err := git.ProjectHere(ctx, cwd)
 	if err != nil {
 		if execx.IsNotInstalled(err) {

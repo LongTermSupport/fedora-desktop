@@ -19,6 +19,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostcheckout"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamsystemd"
@@ -231,7 +232,7 @@ func (h *Host) wireTools() {
 		h.Tmux = &tmuxccy.Tmux{Runner: h.Runner, Term: h.Term, Stdin: h.Stdin, Stdout: h.Stdout, Stderr: h.Stderr}
 	}
 	if h.Git == nil {
-		h.Git = gitx.New(h.Runner)
+		h.Git = hostgit.New(h.Runner)
 	}
 	if h.Checkouts == nil {
 		h.Checkouts = &hostcheckout.Finder{Git: h.Git, ReadFile: lxcConfReader(h.Getenv)}

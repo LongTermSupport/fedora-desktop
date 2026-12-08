@@ -66,8 +66,7 @@ const gitlinkMode = "160000 "
 
 // noGitlinks refuses a repository whose index holds a gitlink (a submodule). add refreshes each
 // gitlink by starting a child git in that submodule, which reads the submodule's own config (no
-// check saw it, no pin reaches it), and add takes no --ignore-submodules (Plan 00266 review 5, B1,
-// its sweep). Like checked, this is a read made before git's own: an index a container rewrites
+// check saw it, no pin reaches it), and add takes no --ignore-submodules. Like checked, this is a read made before git's own: an index a container rewrites
 // between the two is the same residual.
 func (g *Git) noGitlinks(ctx context.Context, r repo) error {
 	res, err := g.runIn(ctx, r, "ls-files", "--stage", "-z")

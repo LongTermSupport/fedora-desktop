@@ -5,7 +5,7 @@ go 1.26.0
 toolchain go1.26.11
 
 require (
-	github.com/LongTermSupport/lts-agentic-go-kit v0.1.0
+	github.com/LongTermSupport/lts-agentic-go-kit v0.4.0
 	github.com/LongTermSupport/lts-agentic-teamchat v0.1.4
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/yuin/goldmark v1.8.6

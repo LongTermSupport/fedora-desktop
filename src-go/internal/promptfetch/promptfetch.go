@@ -39,6 +39,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
@@ -81,7 +82,7 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 	}
 	ctx, cancel := context.WithTimeout(ctx, FetchBound)
 	defer cancel()
-	git := gitx.New(a.Runner)
+	git := hostgit.New(a.Runner)
 	ssh, err := a.sshCommand(ctx, git)
 	if err != nil {
 		return a.fail(term.ExitFailure, err.Error())

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
@@ -50,7 +51,7 @@ type App struct {
 
 // NewApp is the command rooted at root (overridden by --root), running git and gh through r.
 func NewApp(root string, r execx.Runner, out, err io.Writer) *App {
-	return &App{root: root, runner: r, git: gitx.New(r), out: out, err: err}
+	return &App{root: root, runner: r, git: hostgit.New(r), out: out, err: err}
 }
 
 // Run executes one command line and returns the exit code.

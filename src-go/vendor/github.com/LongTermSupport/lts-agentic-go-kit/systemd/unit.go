@@ -51,17 +51,20 @@ func (s *Systemd) DefaultTarget(ctx context.Context) (string, error) {
 	return strings.TrimSpace(string(res.Stdout)), nil
 }
 
-// StartAsRoot starts a system unit as root.
+// StartAsRoot starts a system unit as root. A failure, sudo's or systemctl's, is returned
+// naming the command; the command's stderr has already gone to the terminal.
 func (s *Systemd) StartAsRoot(ctx context.Context, root *sudo.Sudo, unit string) error {
 	return named("systemctl start "+unit, root.Run(ctx, "systemctl", "start", unit))
 }
 
-// StopAsRoot stops a system unit as root.
+// StopAsRoot stops a system unit as root. A failure is returned naming the command, as for
+// StartAsRoot.
 func (s *Systemd) StopAsRoot(ctx context.Context, root *sudo.Sudo, unit string) error {
 	return named("systemctl stop "+unit, root.Run(ctx, "systemctl", "stop", unit))
 }
 
-// DaemonReloadAsRoot makes systemd reread its unit files and drop-ins, as root.
+// DaemonReloadAsRoot makes systemd reread its unit files and drop-ins, as root. A failure is
+// returned naming the command, as for StartAsRoot.
 func (s *Systemd) DaemonReloadAsRoot(ctx context.Context, root *sudo.Sudo) error {
 	return named("systemctl daemon-reload", root.Run(ctx, "systemctl", "daemon-reload"))
 }
@@ -77,8 +80,7 @@ func (s *Systemd) UserUnitEnvironment(ctx context.Context, unit string) (string,
 }
 
 // SetUserScopeMemory sets a user scope's MemoryHigh and MemoryMax, in bytes, until the user
-// manager stops ("systemctl --user set-property --runtime"): the Lightning tripwire's limits
-// (Plan 00268 Task 1.8, internal/lightning/watch).
+// manager stops ("systemctl --user set-property --runtime").
 func (s *Systemd) SetUserScopeMemory(ctx context.Context, scope string, high, maxBytes int64) error {
 	_, err := s.Runner.Run(ctx, execx.Cmd{Name: systemctlBin, Args: []string{
 		"--user", "set-property", "--runtime", scope,

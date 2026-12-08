@@ -1,5 +1,6 @@
-// Package reexec runs a second real process for the teamchat packages' tests: the test binary
-// itself, re-run as a named helper (SPEC-n3 section 9, gap 8). A lock held by another process,
+// Package reexec runs a second real process for a package's tests: the test binary
+// itself, re-run as a named helper. It is test support that sits at the module root, not under
+// testkit: it imports "testing" outside a _test file, so import it from tests only. A lock held by another process,
 // a holder ended by SIGKILL, a keeper and its link are each a real process that no in-process
 // fake can stand in for: flock(2) belongs to an open file description, and the kernel frees it
 // only when the last descriptor closes, which a process's death does.
@@ -34,7 +35,7 @@ import (
 
 const (
 	// helperEnv names the helper a re-run test binary runs instead of its tests.
-	helperEnv = "TEAMCHAT_REEXEC_HELPER"
+	helperEnv = "REEXEC_HELPER_MODE"
 	// argsMark ends the test binary's own flags; the helper's arguments follow it.
 	argsMark = "--"
 	// readyWord starts the line a helper prints when it is ready, followed by its pid.

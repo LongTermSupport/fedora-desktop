@@ -272,7 +272,7 @@ func (r *run) listHeading() ui.Heading {
 	context := plural(len(teams), "team")
 	var down []string
 	for _, team := range teams {
-		if r.snap.StateOf(team) != systemd.HomeserverUp {
+		if r.snap.StateOf(team) != systemd.StateUp {
 			down = append(down, team)
 		}
 	}

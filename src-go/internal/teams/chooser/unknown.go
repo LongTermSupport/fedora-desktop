@@ -46,7 +46,7 @@ func (c *Chooser) known(ctx context.Context, h ui.Heading, team string, items []
 	if err != nil {
 		return "", leaveRun, c.failed(err)
 	}
-	if state == systemd.HomeserverUp {
+	if state == systemd.StateUp {
 		return team, take, term.ExitOK
 	}
 	declared, err := c.Declare.Declared(ctx)
@@ -76,7 +76,7 @@ func (c *Chooser) upOnly(ctx context.Context, teams []string) ([]string, error) 
 		if err != nil {
 			return nil, err
 		}
-		if state == systemd.HomeserverUp {
+		if state == systemd.StateUp {
 			up = append(up, team)
 		}
 	}

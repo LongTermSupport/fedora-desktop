@@ -22,6 +22,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccyenv"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostcheckout"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessclose"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sessprobe"
@@ -336,7 +337,7 @@ func (a *App) wire() {
 		a.Tmux = &tmuxccy.Tmux{Runner: a.Runner, Term: a.Term, Stdin: a.Stdin, Stdout: a.Stdout, Stderr: a.Stderr}
 	}
 	if a.Git == nil {
-		a.Git = gitx.New(a.Runner)
+		a.Git = hostgit.New(a.Runner)
 	}
 	if a.Checkouts == nil {
 		a.Checkouts = &hostcheckout.Finder{Git: a.Git, ReadFile: os.ReadFile}

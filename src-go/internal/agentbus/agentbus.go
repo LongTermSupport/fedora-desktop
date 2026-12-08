@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
-	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
 )
 
@@ -296,7 +296,7 @@ func (c *Client) RemoveTeam(ctx context.Context, team string, purge bool) error 
 }
 
 func (c *Client) readSeats(ctx context.Context, dir string) (seat.Listing, error) {
-	top, err := seat.Checkout(ctx, gitx.New(c.Runner), dir)
+	top, err := seat.Checkout(ctx, hostgit.New(c.Runner), dir)
 	if err != nil {
 		return seat.Listing{}, err
 	}

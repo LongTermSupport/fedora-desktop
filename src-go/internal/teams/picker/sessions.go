@@ -357,7 +357,7 @@ func (r *run) cannotBeJoined(team string) string {
 	if !r.snap.Loaded[team] {
 		return team + " is not installed: ccy-teams apply " + team + " builds it."
 	}
-	if systemd.StateWord(r.snap.Active[team]) != systemd.HomeserverUp {
+	if systemd.StateWord(r.snap.Active[team]) != systemd.StateUp {
 		return team + "'s homeserver is down, so nothing can join it: systemctl status agent-bus-hs@" + team
 	}
 	return ""

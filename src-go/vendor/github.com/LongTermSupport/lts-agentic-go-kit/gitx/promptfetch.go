@@ -46,7 +46,7 @@ func (g *Git) FetchUnattended(ctx context.Context, dir, sshCommand string) error
 }
 
 // httpsSkipped is err with, when the checkout has an https remote, why the unattended fetch gave
-// it no login (the owner's answer to Q14, #471): every checkout may be one a container mounts,
+// it no login: every checkout may be one a container mounts,
 // and the container could rewrite its https settings (certificate checking, say) between the
 // check and git reading them, so only the host's ssh keys, behind the gate, are used.
 func httpsSkipped(entries []configEntry, err error) error {

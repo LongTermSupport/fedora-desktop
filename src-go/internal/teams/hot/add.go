@@ -104,7 +104,7 @@ func (x *Hot) teamUp(ctx context.Context, team string) (agentbus.Roster, term.Ex
 		x.mark(markFailed, "team "+team+": systemctl could not say whether its homeserver is up: "+err.Error())
 		return agentbus.Roster{}, term.ExitFailure, false
 	}
-	if state != systemd.HomeserverUp {
+	if state != systemd.StateUp {
 		x.step(markFailed, fmt.Sprintf(stepTeamNamed, team), fmt.Sprintf(teamDown, team, team))
 		return agentbus.Roster{}, term.ExitFailure, false
 	}

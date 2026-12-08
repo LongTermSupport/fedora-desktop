@@ -105,7 +105,7 @@ func (f *Fake) Hold(d time.Duration) (<-chan time.Time, func() bool) {
 }
 
 // Waiters is how many sleeps, timers and holds are armed: for the fake's own tests and a test
-// whose claim is that nothing at all is armed, never to name one timer (project_fakeclock_count).
+// whose claim is that nothing at all is armed, never to name one timer.
 func (f *Fake) Waiters() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -114,7 +114,7 @@ func (f *Fake) Waiters() int {
 
 // AwaitDue returns once a waiter due d from the fake's present reading is armed, or with the
 // context's error: a test waits on the timer it means before it advances, never on time, and
-// never on a count of waiters, which a timer it did not mean can make (project_fakeclock_count).
+// never on a count of waiters, which a timer it did not mean can make.
 // A due two waiters share is refused (ErrAmbiguousDue), naming where each was armed.
 func (f *Fake) AwaitDue(ctx context.Context, d time.Duration) error {
 	return f.await(ctx, d, "")
@@ -124,7 +124,7 @@ func (f *Fake) AwaitDue(ctx context.Context, d time.Duration) error {
 // name's end after a dot ("firstRequest", "(*Server).firstRequest"; a closure is
 // "firstRequest.func1"). Where two limits of the code under test have one value, the timers
 // they arm one after the other are due the same time from the instant each is armed, and
-// AwaitDue can be answered by the one the test does not mean (project_shared_due); the function
+// AwaitDue can be answered by the one the test does not mean; the function
 // that arms a timer names it. Two waiters of fn due d are refused (ErrAmbiguousDue).
 func (f *Fake) AwaitDueFrom(ctx context.Context, d time.Duration, fn string) error {
 	return f.await(ctx, d, fn)

@@ -1,4 +1,4 @@
-// Package unitsandbox holds the rule tmpfs-file-bind (CLAUDE/QA.md): no systemd sandbox binds a
+// Package unitsandbox holds the rule tmpfs-file-bind: no systemd sandbox binds a
 // file, or a source nobody can say is a directory, onto a path inside a TemporaryFileSystem=.
 // systemd must create that mount point inside the tmpfs it has made, and a file mount point
 // cannot be created there when the tmpfs is read only (EACCES, the unit exits 226/NAMESPACE).
@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-// ID is the rule's identifier, the heading of its entry in CLAUDE/QA.md.
+// ID is the rule's name, tmpfs-file-bind; the rule's text is in the package doc.
 const ID = "tmpfs-file-bind"
 
 // SourceKind is what a bind's source is on the host.

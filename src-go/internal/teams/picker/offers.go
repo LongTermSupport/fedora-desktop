@@ -387,7 +387,7 @@ func (r *run) offerJoinHere(ctx context.Context) error {
 		return p.offerCreateHere(ctx, repo, top)
 	}
 	free := func(team string) bool {
-		return r.snap.Loaded[team] && r.snap.StateOf(team) == systemd.HomeserverUp && !r.snap.HoldsLiveSeat(top, team)
+		return r.snap.Loaded[team] && r.snap.StateOf(team) == systemd.StateUp && !r.snap.HoldsLiveSeat(top, team)
 	}
 	if !slices.ContainsFunc(teams, free) {
 		return nil

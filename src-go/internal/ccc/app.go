@@ -50,6 +50,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/compactwindow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/engine"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/hostgit"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tokens"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/gitx"
@@ -152,7 +153,7 @@ func (a *App) run(ctx context.Context, args []string) (term.ExitCode, error) {
 		return term.ExitFailure, errors.New("ccc needs a terminal: run it in a terminal window, or open Claude from the app grid")
 	}
 	a.answers = &ui.Lines{In: a.Stdin, Out: a.Stderr, Err: a.Stderr, Prog: "ccc", Width: headingWidth, IsTerminal: a.IsTerminal, Tries: maxAnswers}
-	git := gitx.New(a.Runner)
+	git := hostgit.New(a.Runner)
 	folder := filepath.Join(a.Home, FolderName)
 	if err = prepareFolder(ctx, git, folder, o.Agent, a.User); err != nil {
 		return term.ExitFailure, err

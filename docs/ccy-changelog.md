@@ -17,6 +17,13 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.713 — container 2.84.710
+
+- **src-go builds on lts-agentic-go-kit v0.4.0** (Plan 00270 Phase 5): the kit's `systemd.StateUp`
+  replaces `HomeserverUp`; every `gitx.New` is `hostgit.New`, which hands gitx the host's
+  trusted-remotes list and this repository as its own (the kit no longer carries either); the
+  sessions picker names the play that installs a missing fzf, which the kit's error no longer does.
+
 ## 3.124.712 — container 2.84.709
 
 - **src-go builds on the lts-agentic-teamchat module** (Plan 00270 Task 3.1): ccy-teams,

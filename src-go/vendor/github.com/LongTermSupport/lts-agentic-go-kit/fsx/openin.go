@@ -22,7 +22,7 @@ func (e *notPlainError) Is(target error) bool { return target == ErrNotPlain }
 // OpenRegularIn opens name, a regular file under root, for reading, refusing anything else there
 // (ErrNotPlain); absent is fs.ErrNotExist. root is a directory another party writes, such as a
 // checkout a container writes, so the name may change at any moment: the open is O_NONBLOCK (a
-// FIFO's open would otherwise wait for a writer for ever, rule project_root_read_blocks), and
+// FIFO's open would otherwise wait for a writer for ever), and
 // what is judged is the file opened, which must be the one the name's Lstat saw (an os.Root
 // follows a link inside it at the last name).
 func OpenRegularIn(root *os.Root, name string) (*os.File, error) {
@@ -75,11 +75,11 @@ func typeName(m fs.FileMode) string {
 }
 
 // ErrTooLarge is a read refused because there was more than its bound.
-var ErrTooLarge = errors.New("over the size ccy reads")
+var ErrTooLarge = errors.New("over the size the caller reads")
 
 // ReadRegularIn is the bytes of name, a regular file under root, opened by OpenRegularIn and
 // read by ReadUpTo: a file over limit bytes is refused (ErrTooLarge). The directory is another
-// party's, and a sparse file of any apparent size costs it nothing to plant (Plan 00266 review 3).
+// party's, and a sparse file of any apparent size costs it nothing to plant.
 func ReadRegularIn(root *os.Root, name string, limit int64) (data []byte, err error) {
 	f, err := OpenRegularIn(root, name)
 	if err != nil {

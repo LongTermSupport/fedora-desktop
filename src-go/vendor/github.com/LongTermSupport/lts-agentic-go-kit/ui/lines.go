@@ -18,8 +18,7 @@ import (
 // person left the question, so it is a cancel, and nothing was changed.
 var ErrInputEnded = fmt.Errorf("%w: the input ended", ErrCancelled)
 
-// DefaultTries is how many answers a question takes before it gives up
-// (CLAUDE/InteractiveScripts.md rule 2).
+// DefaultTries is how many answers a question takes before it gives up.
 const DefaultTries = 3
 
 // GaveUpError is a question that got no valid answer in its tries.
@@ -33,7 +32,7 @@ type Choice struct {
 }
 
 // Lines asks plain line questions: a prompt on Out, one line read from In. They are the
-// launcher's questions (Plan 00191 decision D5) where gum would be a second dependency and the
+// questions a launcher asks, where gum would be a second dependency and the
 // answers can be piped. Each validates strictly and asks again on a bad answer, at most Tries
 // times (DefaultTries when zero); the end of input cancels, and so does the end of the
 // question's context (a signal SignalContext caught), with the context's cause. Every question
@@ -43,7 +42,7 @@ type Choice struct {
 // that a cancel abandoned is the answer to the next question. That goroutine waits for the
 // next question for as long as the process runs.
 //
-// A piped answer is bounded and a typed one is not (issue #260): when In is not a terminal, each
+// A piped answer is bounded and a typed one is not: when In is not a terminal, each
 // line is waited for through stdinread.Await, so after a second with nothing the question says on
 // Err that it is waiting, and after stdinread.PipedGiveUp with nothing it fails (an open pipe
 // nothing writes to would otherwise hold the command for ever); a slow script that sends each
