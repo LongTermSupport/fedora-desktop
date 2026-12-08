@@ -59,6 +59,9 @@ func ccyImageGoFindings(fsys fs.FS) ([]string, error) {
 		if !sha256Hex.MatchString(args["GO_SHA256_"+arch]) {
 			finding("%s: ARG GO_SHA256_%s is not a sha256, so the %s download is unverified", ccyBaseDockerfile, arch, strings.ToLower(arch))
 		}
+		if !strings.Contains(string(docker), `go_sha="${GO_SHA256_`+arch+`}"`) {
+			finding("%s: no RUN checks the %s download against GO_SHA256_%s", ccyBaseDockerfile, strings.ToLower(arch), arch)
+		}
 	}
 	builder := ccyBuilderFrom.FindStringSubmatch(string(docker))
 	if builder == nil || builder[1] != image {
@@ -169,13 +172,19 @@ const (
 		"FROM node:lts-slim AS base\n" +
 		"ARG GO_VERSION=\"1.27.4\"\n" +
 		"ARG GO_SHA256_AMD64=\"7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840\"\n" +
-		"ARG GO_SHA256_ARM64=\"3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92\"\n"
+		"ARG GO_SHA256_ARM64=\"3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92\"\n" +
+		ccySumSelection
+	ccySumSelection = "RUN case \"${arch}\" in \\\n" +
+		"        amd64) go_sha=\"${GO_SHA256_AMD64}\" ;; \\\n" +
+		"        arm64) go_sha=\"${GO_SHA256_ARM64}\" ;; \\\n" +
+		"    esac\n"
 	// The image as it was when issue #579 was found: Go 1.26 under a floor of 1.27.
 	behindCCYDockerfile = "FROM golang:1.26.11 AS ccy-builder\n" +
 		"FROM node:lts-slim AS base\n" +
 		"ARG GO_VERSION=\"1.26.11\"\n" +
 		"ARG GO_SHA256_AMD64=\"9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec\"\n" +
-		"ARG GO_SHA256_ARM64=\"6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e\"\n"
+		"ARG GO_SHA256_ARM64=\"6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e\"\n" +
+		ccySumSelection
 )
 
 func ccyImageGoWorld(files map[string]string) fstest.MapFS {
@@ -239,6 +248,12 @@ func TestCCYImageGoRuleFiresOnAnArchitectureWithNoChecksum(t *testing.T) {
 	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
 		ccyBaseDockerfile: strings.Replace(goodCCYDockerfile, "3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92", "", 1),
 	}), "GO_SHA256_ARM64 is not a sha256")
+}
+
+func TestCCYImageGoRuleFiresOnAChecksumNoRunUses(t *testing.T) {
+	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
+		ccyBaseDockerfile: strings.Replace(goodCCYDockerfile, `go_sha="${GO_SHA256_AMD64}"`, `go_sha=""`, 1),
+	}), "no RUN checks the amd64 download against GO_SHA256_AMD64")
 }
 
 func TestCCYImageGoRuleRefusesAnUnreadableFloor(t *testing.T) {

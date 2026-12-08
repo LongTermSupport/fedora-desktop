@@ -25,6 +25,10 @@ Two version numbers move independently — see
   and the edit-time Go lint refused or skipped every write to a module that needs 1.27. The
   project image no longer installs its own Go. The `ccy-builder` stage moves to `golang:1.27.4`
   with `src-go/go.mod`'s `toolchain` line, so CI's `setup-go` uses the same Go.
+- **For other projects' custom Dockerfiles:** `/usr/local/bin/go` comes before `/usr/bin` on
+  PATH, so a Debian `golang` package is shadowed, and `GOTOOLCHAIN=local` means a `go.mod`
+  needing a Go newer than 1.27.4 fails instead of downloading one. Do not unpack another Go
+  over `/usr/local/go`; the Go examples in `CUSTOM-DOCKERFILES.txt` now use the shipped Go.
 - New QA rule `ccy-image-go-behind` fails when the image's Go is older than
   `ccy_image_go_floor` (`vars/golang.yml`) or a `go` directive here, or when the builder, the
   toolchain line or a checksum does not match it.

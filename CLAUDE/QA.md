@@ -3875,7 +3875,8 @@ with `GOTOOLCHAIN=local`. The rule finds: a `GO_VERSION` older than `ccy_image_g
 those Plan 00270 split out) or than the `go` directive of any `go.mod` here outside `vendor/`,
 `testdata/` and the unpublished trees; a `ccy-builder` stage not `FROM golang:<GO_VERSION>`; a
 `src-go/go.mod` `toolchain` line that is not `go<GO_VERSION>`, so CI and the image would judge
-with two Gos; and either architecture's `GO_SHA256_*` missing. The rule is
+with two Gos; and either architecture's `GO_SHA256_*` missing or not the sum the download's
+`RUN` selects. The rule is
 `TestTheCCYImageGoIsNotBehind` in `src-go/qa/toolchain`, run by the Go gate; its fixtures are
 the `CCYImageGoRule` tests beside it. `qa-changed` runs it for a change to the Dockerfile,
 `vars/golang.yml` or either module (`scripts/qa-routing.tsv`). Run it alone with
