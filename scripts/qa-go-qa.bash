@@ -37,5 +37,9 @@ source "$SCRIPT_DIR/lib/go-tool.bash"
 # on a 4-vCPU CI runner under -race; go-qa passes no -timeout, so it comes from GOFLAGS, which
 # the other go commands ignore.
 export GOFLAGS="${GOFLAGS:+$GOFLAGS }-timeout=30m"
-run_go_tool qa-lock "${LOCK_ARGS[@]}" --name qa-go-qa --root "$ROOT" -- \
+# go-qa runs on src-go/go.mod's toolchain line, the Go CI's setup-go installs, whatever Go and
+# GOTOOLCHAIN the machine has: the ccy image's go is newer (GOTOOLCHAIN=local), and the frozen
+# trees' Unicode tests fail on it (CLAUDE/QA.md#ccy-image-go-behind). go fetches that toolchain
+# and checks it against the checksum database.
+run_go_tool qa-lock "${LOCK_ARGS[@]}" --toolchain-of "$ROOT/src-go/go.mod" --name qa-go-qa --root "$ROOT" -- \
     go -C "$ROOT/src-go/qa" tool go-qa --root "$ROOT/src-go" run --no-fix "$@"

@@ -3885,8 +3885,66 @@ comment says to move with the pin.
 
 **How to fix a finding.** Keep the `go` directive at or below `golang_min_version`. To run CI
 or the images ahead of Fedora for a security release, raise `src-go/go.mod`'s `toolchain` line
-(which CI's `setup-go` installs, and the ccy image's builder stage matches); never a `go` line.
-Raise `golang_min_version` only once Fedora ships that Go.
+(which CI's `setup-go` installs and the ccy image's builder stage matches, with the image's
+`GO_VERSION` at or above it, [ccy-image-go-behind](#ccy-image-go-behind)); never a `go` line. Raise `golang_min_version` only
+once Fedora ships that Go.
+
+### ccy-image-go-behind
+
+**What it is.** A ccy image whose Go is older than a Go module the team works on from ccy
+demands. The image's Go is `ARG GO_VERSION` in `files/var/local/claude-yolo/Dockerfile`, set up
+with `GOTOOLCHAIN=local`. The rule finds: a `GO_VERSION` older than `ccy_image_go_floor` in
+`vars/golang.yml` (the newest `go` directive among the repositories the team works in, including
+those Plan 00270 split out) or than the `go` directive of any `go.mod` here outside `vendor/`,
+`testdata/` and the unpublished trees, or than `src-go/go.mod`'s `toolchain` line; a
+`src-go/go.mod` with no `toolchain` line; a `ccy-builder` stage not `FROM golang:` that
+toolchain line's release, so the image's own commands and CI would be built with two Gos; and
+either architecture's `GO_SHA256_*` missing or not the sum the download's `RUN` selects, or no
+`sha256sum -c` of the selected sum. The
+image's Go may run ahead of the toolchain line: the toolchain line is fedora-desktop's own Go,
+and a newer local Go builds a module whose `go` directive it meets. The rule is
+`TestTheCCYImageGoIsNotBehind` in `src-go/qa/toolchain`, run by the Go gate; its fixtures are
+the `CCYImageGoRule` tests beside it. `qa-changed` runs it for a change to the Dockerfile,
+`vars/golang.yml` or either module (`scripts/qa-routing.tsv`). Run it alone with
+`go -C src-go/qa test ./toolchain -run CCYImageGo`.
+
+**Why it exists.** The image's Go was 1.26 under `GOTOOLCHAIN=local` while `actions-qa-ci`
+needed `go 1.27`, so in the container its modules could not be built, tested or linted, and the
+edit-time Go lint refused or skipped every write to them (issue #579). Found and defended under
+Defence Before Fix.
+
+**What it does not see.** The other repositories' `go.mod` files: their newest `go` directive
+reaches the rule only through `ccy_image_go_floor`, which is raised by hand when one of them
+raises its directive.
+
+**How to fix a finding.** Move `GO_VERSION` and both `GO_SHA256_*` (the sums go.dev publishes
+for `go<version>.linux-amd64.tar.gz` and `-arm64`) together; move the builder's `FROM golang:`
+tag with `src-go/go.mod`'s `toolchain` line; bump the container version with either
+([ContainerRules.md](ContainerRules.md#ccy-version-bump-requirement)). Never lower the floor to
+pass.
+
+**Why fedora-desktop's own Go stays on 1.26 while the image's is 1.27.** Go 1.27 carries
+Unicode 17. Two frozen trees (`src-go/extracted-trees.tsv`: deletions only here, they live on in
+the repositories Plan 00270 split out) fail under it: teamchat's escaper is reviewed for
+Unicode 15 (`internal/teamchat/proto`, `TestUnicodeVersionIsPinned`), and the bus's Python
+comparison differs where one Unicode edition leaves code points unassigned
+(`internal/bus/pycompat`, `TestPythonUnicodeTables`). The toolchain line and the builder move to
+1.27 once those frozen trees are deleted.
+
+**The Go gate runs on the toolchain line, not the machine's Go.** A `toolchain` line is a
+minimum, so under the image's `GOTOOLCHAIN=local` the container's Go 1.27 would run src-go's
+tests itself, and the two frozen tests would fail locally while CI on 1.26 passed.
+`scripts/qa-go-qa.bash` therefore runs go-qa through `qa-lock --toolchain-of src-go/go.mod`.
+That sets `GOTOOLCHAIN` to the toolchain line (`go1.26.11`) for that run only. go fetches that
+release from the module proxy and checks it against the checksum database: a pinned, verified
+fetch, with one pin. A `src-go/go.mod` with no toolchain line is exit 2. On CI and on a host
+already at that Go, nothing is fetched. `TestTheGoGateRunsOnSrcGosToolchainLine`
+(`src-go/qa/cmd/qa-lock`) holds the wrapper to it.
+
+A direct `go test` of `internal/teamchat/proto` or `internal/bus/pycompat`, typed in the
+container outside QA, runs on the image's Go 1.27 and fails on Unicode 17. That is accepted:
+QA is the gate, and those trees are deleted soon. The selection goes away, with the 1.26 pin,
+when they are.
 
 ### matrix-client-unlisted
 

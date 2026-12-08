@@ -17,6 +17,32 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.709 — container 2.84.708
+
+- **The base image carries Go 1.27.4** (issue #579, Plan 00270), with `GOTOOLCHAIN=local` and a
+  sha256 per architecture (`amd64`, `arm64`), so every project's container can build, test and
+  lint a `go 1.27` module. Before, Go came only from fedora-desktop's project image, at 1.26.11,
+  and the edit-time Go lint refused or skipped every write to a module that needs 1.27. The
+  project image no longer installs its own Go.
+- **fedora-desktop's own build stays on Go 1.26.11**: the `ccy-builder` stage (which builds
+  the image's `teamchat`, `ccy-start-claude` and `pingbus-status-line`) and `src-go/go.mod`'s
+  `toolchain` line, which CI's `setup-go` installs. Go 1.27 carries Unicode 17, and two trees
+  frozen here until their deletion fail under it: teamchat's escaper is reviewed for Unicode 15,
+  and the bus's comparison with Python's Unicode tables differs. They move to 1.27 when the frozen
+  trees are deleted. In the container, src-go still builds with Go 1.27 under
+  `GOTOOLCHAIN=local`, because its `go` directive is 1.26.0. fedora-desktop's Go gate
+  (`scripts/qa-go-qa.bash`) runs on the toolchain line instead: `qa-lock --toolchain-of` sets
+  `GOTOOLCHAIN=go1.26.11` for that run, and go fetches that release and checks it. Local QA
+  therefore runs on CI's Go.
+- **For other projects' custom Dockerfiles:** `/usr/local/bin/go` comes before `/usr/bin` on
+  PATH, so a Debian `golang` package is shadowed, and `GOTOOLCHAIN=local` means a `go.mod`
+  needing a Go newer than 1.27.4 fails instead of downloading one. Do not unpack another Go
+  over `/usr/local/go`; the Go examples in `CUSTOM-DOCKERFILES.txt` now use the shipped Go.
+- New QA rule `ccy-image-go-behind` fails when the image's Go is older than
+  `ccy_image_go_floor` (`vars/golang.yml`), a `go` directive here or `src-go/go.mod`'s
+  `toolchain` line, when the builder's tag is not that toolchain line, or when a checksum is
+  missing or unused.
+
 ## 3.124.708 — container 2.84.706
 
 - fedora-desktop's old copy of the kit packages is deleted (Plan 00270 Task 2.6), and
