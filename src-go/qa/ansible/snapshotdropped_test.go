@@ -87,6 +87,32 @@ func TestSnapshotDroppedNamesTheDroppedName(t *testing.T) {
 	}
 }
 
+// A `_<family>-` command this repository installs on the host's PATH (src-go/command-classes.tsv,
+// Plan 00286) is a program, not a function, so the snapshot cannot drop it; an image command or
+// a name the table does not list is still judged as a function.
+func TestSnapshotDroppedPassesACommandTheTableInstallsOnPath(t *testing.T) {
+	play := "- hosts: localhost\n  tasks:\n    - ansible.builtin.blockinfile:\n        path: /home/u/.bashrc\n" +
+		"        block: |\n          f() {\n            _fd-tool --x\n            _img-tool\n            _h\n          }\n"
+	table := "# header\n~/.local/bin/_fd-tool\tMACHINE\tfd\t-\t-\nimage:/usr/local/bin/_img-tool\tMACHINE\timg\t-\t-\n"
+	fsys := fstest.MapFS{"src-go/command-classes.tsv": {Data: []byte(table)}}
+	got := snapshotDroppedNames(fsys, []yamlSource{{rel: "p.yml", data: []byte(play)}})
+	if len(got) != 2 || !strings.Contains(got[0], "_img-tool") || !strings.Contains(got[1], "_h") {
+		t.Fatalf("got %q", got)
+	}
+	without := snapshotDroppedNames(fstest.MapFS{}, []yamlSource{{rel: "p.yml", data: []byte(play)}})
+	if len(without) != 3 || !strings.Contains(without[0], "_fd-tool") {
+		t.Fatalf("without the table got %q", without)
+	}
+}
+
+func TestSnapshotDroppedReportsATableItCannotParse(t *testing.T) {
+	fsys := fstest.MapFS{"src-go/command-classes.tsv": {Data: []byte("one\tcolumn short\n")}}
+	got := snapshotDroppedNames(fsys, nil)
+	if len(got) != 1 || !strings.Contains(got[0], "command-classes.tsv") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestSnapshotDroppedReportsAnUnreadableSource(t *testing.T) {
 	play := "- hosts: localhost\n  tasks:\n    - ansible.builtin.copy:\n        src: \"{{ root_dir }}/files/missing.bash\"\n" +
 		"        dest: /home/u/.bashrc-includes/missing.bash\n"
