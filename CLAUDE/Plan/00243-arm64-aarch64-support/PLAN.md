@@ -27,7 +27,8 @@ F44 is the aarch64 line as well as the x86_64 one: there is no separate arm bran
 first collected on a feature branch, `F44-arm`, and reached F44 by pull request #189 (merged
 9 Nov). `F44-arm` was then retired (the owner's decision, 7 Dec, Plan 00270's journal): every
 capability it held that F44 lacked was ported to F44 (Task 2.5), and its history is recorded
-as merged with no content taken, so none of its commits is lost when the branch is deleted. arm64 support is a standing requirement: the architecture rule (Task 1.2) and the
+as merged with no content taken, so none of its commits is lost when the branch is deleted.
+arm64 support is a standing requirement: the architecture rule (Task 1.2) and the
 aarch64 install lane on every F44 push (Task 2.2) keep it from regressing.
 
 ## Goals
@@ -87,7 +88,7 @@ aarch64 install lane on every F44 push (Task 2.2) keep it from regressing.
   (4.54.3, the release `latest` gave, newer than `F44-arm`'s 4.54.1); shellcheck, golangci-lint
   and gitleaks checked against a pinned sha256 per architecture in CI and on the host, as the
   project image already did. The allowlist ratchet `F44-arm` had is superseded by Task 2.4's
-  gate with no allowlist. The last commit of the retiring branch (`arm/retire-f44-arm`) records
+  gate with no allowlist. A merge commit of the retiring branch (`arm/retire-f44-arm`) records
   `F44-arm` as merged (`git merge -s ours`, history only), so once it lands on F44 the owner can
   delete `F44-arm` with every commit still reachable.
 

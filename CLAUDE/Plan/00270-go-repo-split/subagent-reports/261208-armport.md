@@ -44,7 +44,7 @@ Verdicts: **Carried** (F44 already has it), **Ported** (this branch adds it), **
 
 ## The earlier BLOCK, item by item
 
-1. Branch hygiene: the last commit of this branch is `git merge -s ours --no-ff origin/F44-arm`,
+1. Branch hygiene: this branch records `git merge -s ours --no-ff origin/F44-arm` (5cd74d4c6),
    history only (`git diff HEAD^1 HEAD` empty). Once F44 lands it, F44-arm is merged into F44
    and reports as merged, not dormant. GitHub still protects F44-arm under its rulesets, so only
    the owner can delete it; that should follow the landing promptly.
@@ -165,6 +165,13 @@ Verdicts: **Carried** (F44 already has it), **Ported** (this branch adds it), **
 ## QA and CI
 
 - Go tests of `src-go/qa/toolchain` pass and golangci-lint is clean on it (arm64 container).
-- `qa-changed.bash --base origin/F44`: RESULT_QA
-- qa-reviewer: BLOCK on the first pass (the findings above, all fixed or filed); RESULT_REVIEW
-- CI: RESULT_CI
+- `qa-changed.bash --base origin/F44` locally: it waited behind another worktree's QA run on
+  the shared QA lock for over twelve minutes without starting, so the local run gave no verdict.
+  GitHub CI's diff-mode `qa-changed` on `ci/arm-retire-1` is the verdict (the brief: CI judges
+  the Go gate anyway, issue 426).
+- qa-reviewer: BLOCK on the first pass (the findings above, all fixed or filed); on the second
+  pass every finding was fixed and the history-only merge judged sound, approval conditional on
+  CI green on the pushed commit.
+- CI: the commit it passed is in the coordinator's handoff. The history-only merge is followed
+  by this report's own results commit, so it is the second-last commit, not the last; the tree
+  it records is unchanged by that.
