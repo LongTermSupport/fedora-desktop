@@ -134,6 +134,18 @@ Described by role and kind; `teamchat status` shows who holds each now.
   asked to run `./CLAUDE/Plan/meta-deploy.bash`, naming what it will do and asking for the
   summary's PASS and FAIL lines. Never a list of commands, never an interactive step, and the
   list is pruned from that reply (the AgentNotes meta-deploy rule above).
+- **The owner's own machines are kept current, by default overnight.** Standing rule from the
+  owner (8 Dec: "Having a full unattended night and then telling me oin the morning you want to
+  run laptop udpates is really stupid. Lets lock this in please - fedora-desktop coordinator MUST
+  have some notes about running laptop/human operator machine updates regularly and ideally when
+  there is an overnight unattended session."). A machine a human operates (the owner's laptop or
+  desktop) never trails F44's tip or the estate's pin. In every overnight unattended session the
+  coordinator makes sure `changed-plays` is in `meta-deploy.list`, asks that machine's host seat
+  to run `./CLAUDE/Plan/meta-deploy.bash`, and puts its PASS and FAIL lines in the morning
+  report. Outside the night, the same run follows any landing that changes what those machines
+  run. A host seat that is offline gets it as its first job when it returns; it is never a
+  morning question to the owner. A step meta-deploy cannot take (a reboot, a login) is one plain
+  ask, sent the evening before, not in the morning.
 - **Sub-agents** run in their own worktree (`isolation: "worktree"`, or a detached
   `git worktree add` under `untracked/`), never as a named in-process teammate and never in the
   main checkout (the AgentNotes meta-deploy rule above says why).
