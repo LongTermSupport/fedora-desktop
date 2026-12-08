@@ -82,6 +82,15 @@
 # Report the PLAY RECAP line.
 playbooks/imports/play-git-hooks-security.yml
 
+# Plan 00254 Task 5.6 (no prompt beyond the run's one sudo priming). RUN ONLY on a desktop whose
+# host_vars lists teamchat_element_teams (the play fails without one). Only the Lightning part of
+# the teamchat (v2) client play runs. It places the team settings preset (Enter inserts a
+# newline, closing keeps it in the tray; only keys a window has never stored) in Lightning's
+# data root and rewrites each Lightning team's launcher so its notifications group per team and
+# it reads that preset. No running window is closed: each picks the change up when next opened.
+# Report the PLAY RECAP line.
+playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-lightning
+
 # Plan 00254, a Lightning window for a team whose homeserver is on another machine (no prompt
 # beyond the run's one sudo priming). RUN ONLY on the desktop whose untracked host_vars
 # localhost.yml already lists that team in agent_bus_element_teams with client: lightning, its
@@ -89,8 +98,8 @@ playbooks/imports/play-git-hooks-security.yml
 # a ca_file not on disk fails the run, naming the path. Only the play's Lightning part runs:
 # Lightning installed, each https lightning team's CA placed and a handshake from Lightning's
 # sandbox proved, then each team's instance folders, pre-filled settings and an
-# "<team> team (Lightning)" launcher written. Teams already set up are unchanged; no signed-in
-# instance is touched.
+# "<team> team (Lightning)" launcher written, naming the team settings preset placed beside the
+# CA folder (Task 5.6). No signed-in instance is touched.
 playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-lightning
 
 # Plan 00254 Task 5.5 (read-only, no sudo): checks each lightning team's folders, settings file,

@@ -1,0 +1,23 @@
+# The settings preset every team's Lightning window starts from (lightning-lts docs/team-preset.md):
+# files/home/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini, vendored from that
+# repository, placed in Lightning's own data root, which Flatpak maps into the sandbox at the same
+# path, so the launcher's LIGHTNING_SETTINGS_PRESET (src-go/internal/lightning, presetFile) names
+# a file Lightning can read. Only keys a session has never stored are taken from it.
+#
+#   - name: Place the Lightning team settings preset
+#     ansible.builtin.import_tasks: "{{ root_dir }}/tasks/lightning-team-preset.yml"
+#
+# The importing play defines root_dir and user_login, and runs this before the per-team command
+# writes the launchers that name the file.
+- name: Resolve the desktop user's home for Lightning's settings preset
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ user_login }}"
+
+- name: Place the Lightning team settings preset in Lightning's data root
+  become: true
+  become_user: "{{ user_login }}"
+  ansible.builtin.copy:
+    src: "{{ root_dir }}/files/home/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini"
+    dest: "{{ ansible_facts['getent_passwd'][user_login][4] }}/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini"
+    mode: "0644"

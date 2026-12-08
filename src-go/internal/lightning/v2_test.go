@@ -60,8 +60,13 @@ func TestV2TheUrlComesFromTheApprovedRecord(t *testing.T) {
 	if !exists(w.v2Launcher("team-a")) || exists(w.launcher("team-a")) {
 		t.Errorf("launchers: v2 %v, v1 %v", exists(w.v2Launcher("team-a")), exists(w.launcher("team-a")))
 	}
-	if got := w.read(w.v2Launcher("team-a")); !strings.Contains(got, "Exec=flatpak run --command=env "+appID) {
+	got := w.read(w.v2Launcher("team-a"))
+	if !strings.Contains(got, "Exec=flatpak run --command=env "+appID) {
 		t.Errorf("launcher %q", got)
+	}
+	// The notification group is the v2 launcher's own id (L8).
+	if !strings.Contains(got, " LIGHTNING_NOTIFICATION_DESKTOP_ENTRY=teamchat-team-a-lightning LIGHTNING_NOTIFICATION_APP_NAME=team-a ") {
+		t.Errorf("launcher %q lacks the v2 notification group", got)
 	}
 }
 

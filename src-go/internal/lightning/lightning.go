@@ -8,7 +8,8 @@
 // XDG_CONFIG_HOME and XDG_CACHE_HOME under the app's data, set inside the sandbox through
 // `flatpak run --command=env` (RESEARCH-integration.md section 1). The launcher also sets
 // SSL_CERT_FILE to the runtime's public bundle and SSL_CERT_DIR to the folder of team CAs
-// tasks/lightning-team-ca.yml fills, for every team, http ones too: the two can only add trust.
+// tasks/lightning-team-ca.yml fills, for every team, http ones too: the two can only add trust;
+// and the notification group and settings preset of L8.
 //
 // Expectations (each has a test whose name starts with its number):
 //
@@ -42,7 +43,11 @@
 //	   source's own values win for its look keys (L18), and closeToTray is not one. It is written only when absent, mode 0600: Lightning
 //	   rewrites and owns it afterwards. Anything there that is not a regular file is refused.
 //	L8 The launcher ~/.local/share/applications/agent-bus-<team>-lightning.desktop is rewritten
-//	   when its content or mode (0644) differs; a non-regular file there is refused.
+//	   when its content or mode (0644) differs; a non-regular file there is refused. Its Exec
+//	   line also sets LIGHTNING_NOTIFICATION_DESKTOP_ENTRY to the launcher's own id and
+//	   LIGHTNING_NOTIFICATION_APP_NAME to the team, so each team's notifications group apart, and
+//	   LIGHTNING_SETTINGS_PRESET to lightning-team-preset.ini in the app's data, the defaults the
+//	   play places there (lightning-lts docs/team-preset.md; a build without them ignores them).
 //	L9 A launcher of that name for a valid team not declared for Lightning is removed only when
 //	   it is a regular file holding the Exec line this command writes for that team; anything
 //	   else, a link or a pipe included, is left alone and never opened.
@@ -188,6 +193,8 @@ const (
 	clientName = "Lightning" // the list's name for the client
 	teamsDir   = "teams"
 	caDir      = "teamchat-ca" // where tasks/lightning-team-ca.yml puts each https team's CA
+	// The file in the app's data tasks/lightning-team-preset.yml puts the preset in.
+	presetFile = "lightning-team-preset.ini"
 	runtimeCA  = "/etc/ssl/certs/ca-certificates.crt"
 	command    = "lightning-matrix"
 	appsDir    = ".local/share/applications"
@@ -589,12 +596,15 @@ func HoldsAccount(home, team, userID string) (bool, error) {
 // with diagnostics, the traces and the log file of L16.
 func (t tree) execLine(team string, diagnostics bool) string {
 	dir := t.team(team)
-	words := make([]string, 0, 4+len(instanceDirs)+2+len(diagnosticEnv)+3)
+	words := make([]string, 0, 4+len(instanceDirs)+5+len(diagnosticEnv)+3)
 	words = append(words, "Exec=flatpak", "run", "--command=env", t.appID)
 	for _, name := range instanceDirs {
 		words = append(words, "XDG_"+strings.ToUpper(name)+"_HOME="+filepath.Join(dir, name))
 	}
-	words = append(words, "SSL_CERT_FILE="+runtimeCA, "SSL_CERT_DIR="+filepath.Join(t.root, caDir))
+	words = append(words, "SSL_CERT_FILE="+runtimeCA, "SSL_CERT_DIR="+filepath.Join(t.root, caDir),
+		"LIGHTNING_NOTIFICATION_DESKTOP_ENTRY="+strings.TrimSuffix(filepath.Base(t.launcher(team)), ".desktop"),
+		"LIGHTNING_NOTIFICATION_APP_NAME="+team,
+		"LIGHTNING_SETTINGS_PRESET="+filepath.Join(t.root, presetFile))
 	if diagnostics {
 		words = append(words, diagnosticEnv...)
 	}

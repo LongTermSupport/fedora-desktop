@@ -282,6 +282,11 @@
         lightning_team_ca_given: "{{ agent_bus_element_ca_given | selectattr('client', 'equalto', 'lightning') | list }}"
       tags: [agent-bus-lightning]
 
+    # Before the per-team command, so every launcher's LIGHTNING_SETTINGS_PRESET names a file.
+    - name: Place the Lightning team settings preset
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/lightning-team-preset.yml"
+      tags: [agent-bus-lightning]
+
     # After the CA proof, so a team's launcher is written only once its CA is trusted.
     - name: Resolve the desktop user's home for the per-team Lightning command
       ansible.builtin.getent:
