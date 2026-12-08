@@ -75,3 +75,9 @@
 # on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
+
+# GNOME window picker (no plan, no prompt): the GNOME Shell play sets, for the desktop user,
+# Super+Tab / Shift+Super+Tab to a window switcher that lists windows on ALL workspaces, and
+# leaves Alt+Tab / Shift+Alt+Tab as the app switcher (Super+Tab is taken out of its defaults).
+# Takes effect at once, no logout. Check: Super+Tab shows windows from other workspaces.
+playbooks/imports/play-gnome-shell.yml
