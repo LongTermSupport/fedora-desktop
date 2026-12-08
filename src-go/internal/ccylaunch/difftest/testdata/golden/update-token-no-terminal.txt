@@ -45,8 +45,11 @@ Note: This is an estimate - recreate the token if you get auth errors
 ⚠  Found existing token(s) for 'work':
     work.2030-06-01.token
 
+Cancelled. Token not created.
 === stderr
 ✓ Writing .claude/ccy/ccy.env.local.dist (version 3); commit it
+Renewing token work: no session starts; only the SSH key for the GitHub step is asked.
+No token was made.
 === calls
 getenforce
 podman info --format '{{.Host.Security.SELinuxEnabled}}'

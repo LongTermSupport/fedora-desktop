@@ -17,11 +17,45 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.706 — container 2.84.706
+## 3.124.708 — container 2.84.706
 
 - fedora-desktop's old copy of the kit packages is deleted (Plan 00270 Task 2.6), and
   `src-go/go.mod`, one of the image's inputs, is tidied: the Charm modules are now required
   only indirectly, through the kit. The image builds the same code.
+
+## 3.124.707 — container 2.84.705
+
+- **yq is pinned to 4.54.3 with a sha256 per architecture** (Plan 00243, ported from the retired
+  F44-arm line). The base image fetched `releases/latest` with no checksum; it now downloads
+  4.54.3, the release `latest` gave, for the image's architecture (`amd64` or `arm64`), checks
+  it against the digest GitHub publishes for that asset, and fails the build on any other
+  architecture. The project image (`.claude/ccy/Dockerfile`) moves from 4.53.3 to the same pin,
+  and the host play (`play-basic-configs.yml`) installs the same build the same way.
+
+## 3.124.706 — container 2.84.704
+
+- One launcher carries 3.124.705 and 3.124.681 (a prompt ends the launch at the end of input;
+  `--update-token` names its token once), both below. The image is unchanged from 2.84.704.
+
+## 3.124.704 — container 2.84.701
+
+- One launcher carries 3.124.703 and 3.124.681 (a prompt ends the launch at the end of input;
+  `--update-token` names its token once), both below. The image is unchanged from 2.84.701.
+
+## 3.124.681 — container 2.84.674
+
+- Fix: `ccy --create-token` with no terminal never ended. It printed "Token name cannot be
+  empty" without end, because the name prompt asked again after `read` hit the end of input,
+  and `set -e` does not stop a function called on the left of `&&`. Every re-prompt loop in
+  the launcher now reads through `ccy_read` (`lib/prompt-read.bash`), which ends the launch
+  with 1 and says the input closed. An empty token name and an invalid one now get one
+  message.
+- Fix: `ccy --update-token=NAME`'s first line named the token twice ("Renewing token
+  workwork").
+- New semgrep rules (`.semgrep/bash-conventions.yml`): `bash-either-or-expansion` flags
+  `${x:+A}${x:-B}`, which prints A and then x when x is set. `prompt-loop-read-unchecked`
+  flags a `while true` loop whose `read` is unchecked. The same loop shape was fixed in
+  `run.bash` and the `fedora-install/` scripts.
 
 ## 3.124.705 — container 2.84.704
 
@@ -142,6 +176,27 @@ Two version numbers move independently — see
 ## 3.124.679 — container 2.84.674
 
 - `ccy-sessions restore` run by hand takes the SSH key passphrase file the restore unit's `ssh-unlock.conf` drop-in names when `CCY_RESTORE_SSH_PASSPHRASE_FILE` is not in its environment, as `restore --check` already did, so a restored ccy session on a server no longer stops at ssh-add's prompt. The check and the restore read the file through one function; a named file that cannot be used, or a drop-in that cannot be read, starts nothing (lts-agentic-ccy#116). The image is unchanged.
+
+## 3.124.677 — container 2.84.674
+
+- Fix: `ccy --update-token=NAME` and `ccy --create-token` with no launch flag went through
+  Quick Launch: they showed the saved launch choices, described the saved team's seats
+  (probing its bus) and, on yes, took them. A token mode now skips Quick Launch, says on its
+  first line that it is renewing token NAME or creating a token, asks at most for the SSH
+  key, and makes the token. It ends by naming the token and how to launch with it
+  (`ccy --token NAME`). `--teams`, or both token modes together, are refused (64) before
+  anything runs, since a token mode starts no session.
+
+## 3.124.676 — container 2.84.674
+
+- Fix: choosing a renew (`rN`) or a new token (`0`) in Quick Launch's token menu stopped the
+  launch with "create_token() called without GH_TOKEN ... internal script error". That menu
+  comes before the SSH/GitHub step that sets the GitHub token. The choice is now recorded,
+  the token is made right after that step, and the launch goes on with it. The normal token
+  menus, after that step, make it at once as before.
+- New semgrep rule `ccy-token-made-before-github-step` (`.semgrep/bash-conventions.yml`):
+  a `create_token` call is allowed only after the launcher's marked GitHub step, or in a
+  function after a `CCY_GITHUB_STEP_DONE` check that records the request instead.
 
 ## 3.124.674 — container 2.84.674
 

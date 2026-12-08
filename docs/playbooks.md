@@ -192,6 +192,11 @@ These playbooks are executed automatically by `playbook-main.yml` during initial
   current directory's commands first, with up-arrow kept to the current terminal — see
   [configuration.md](configuration.md#bash-environment)
 - Copies SSH keys to root user
+- Sets `kernel.yama.ptrace_scope=1` (`/etc/sysctl.d/60-fedora-desktop-ptrace.conf`, which
+  overrides Fedora's default of 0), applies it and reads it back: a process can attach to
+  another only if it started it, so nothing running as you can read a password out of a
+  running sudo, Ansible or ssh. As your user you can no longer `gdb -p` or `strace -p` a
+  process you did not start; run the tool as the parent (`strace <cmd>`), or use sudo
 - Installs YQ binary
 - Optimizes DNF with parallel downloads
 - Configures hardware settings
@@ -1634,10 +1639,8 @@ everything it installed.
   the settings the plays will get and refuses to run if any search path is still in
   your home. The plays still run as you, so the
   files they write as you (such as `~/.ansible/tmp`) are not protected from you.
-- It sets `kernel.yama.ptrace_scope=1`. As your user you can no longer attach
-  `gdb -p` or `strace -p` to a process you did not start. Run the tool as the parent
-  (`strace <cmd>`), or use sudo. Turning the play off removes the drop-in but leaves
-  the live value alone until the next boot.
+- It refuses to install the cycle unless `kernel.yama.ptrace_scope` is 1, which
+  [play-basic-configs.yml](#play-basic-configsyml) sets on every install.
 - Inputs, and the desktop-side signing keys: [configuration.md](configuration.md#unattended-server-self-update).
 
 #### play-speech-to-text.yml

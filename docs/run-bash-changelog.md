@@ -15,6 +15,12 @@ the index, not the record.
 
 ---
 
+## 1.41.1 — a comment names the play that sets ptrace_scope
+
+Comment only: `kernel.yama.ptrace_scope=1` is now set on every install by
+`play-basic-configs.yml`, not only by the self-update server, so the note on the single-play
+route's stdin password says so. No behaviour change.
+
 ## 1.41.0 — the v1 agent bus's sudoers input is gone (Plan 00282 Task 1.1)
 
 `RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS` is no longer read: the main playbook runs the v2 team

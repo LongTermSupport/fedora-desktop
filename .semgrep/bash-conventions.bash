@@ -1220,3 +1220,98 @@ fixture_loop_stdin_swallowed() {
         ssh "$h" true
     done
 }
+
+# --- bash-either-or-expansion ---
+
+either_or_expansion() {
+    # ruleid: bash-either-or-expansion
+    echo "${3:+Renewing token $3}${3:-Creating a token}: no session starts" >&2
+    # ruleid: bash-either-or-expansion
+    printf '%s\n' "${name:+named $name} ${name:-unnamed}"
+    # ok: bash-either-or-expansion
+    echo "${3:+Renewing token $3}${3:+}: two :+ forms" >&2
+    # ok: bash-either-or-expansion
+    echo "${a:+x}${b:-y}: different parameters" >&2
+    # ok: bash-either-or-expansion
+    # echo "${3:+A}${3:-B} in a comment"
+    local what="Creating a token"
+    [ -z "$3" ] || what="Renewing token $3"
+    echo "$what" >&2
+}
+
+# --- prompt-loop-read-unchecked ---
+
+prompt_loop_unchecked() {
+    # ruleid: prompt-loop-read-unchecked
+    while true; do
+        read -r -p "Name: " name
+        [ -n "$name" ] && break
+    done
+    # ruleid: prompt-loop-read-unchecked
+    while :; do
+        echo "Pick one" >&2
+        read -rp "> " pick
+        [ "$pick" = 1 ] && break
+    done
+}
+prompt_loop_checked() {
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        read -r -p "Name: " name || { echo "input closed" >&2; exit 1; }
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        if ! read -r -p "Name: " name; then
+            return 1
+        fi
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        ccy_read name "Name: "
+        [ -n "$name" ] && break
+    done
+    # ok: prompt-loop-read-unchecked
+    while read -r line; do
+        echo "$line"
+    done <<<"$1"
+    # ok: prompt-loop-read-unchecked
+    while true; do
+        read -r a b <<<"$1"
+        [ -n "$a$b" ] && break
+    done
+}
+
+# --- ccy-token-made-before-github-step ---
+# Last in this file: the launcher's marked GitHub step clears every call after it.
+
+token_menu_unguarded() {
+    # ruleid: ccy-token-made-before-github-step
+    create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$renew_name"
+}
+token_menu_guarded() {
+    if [ "${CCY_GITHUB_STEP_DONE:-}" != true ]; then
+        CCY_TOKEN_REQUEST="${renew_name:-+new}"
+        return 0
+    fi
+    # ok: ccy-token-made-before-github-step
+    CCY_TOKEN_REQUEST="" && create_token "$token_dir" "${GH_TOKEN:-}" "${IMAGE_NAME:-}" "ccy" "$renew_name"
+}
+token_menu_guard_in_another_function() {
+    # ruleid: ccy-token-made-before-github-step
+    create_token "$token_dir" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
+}
+# ok: ccy-token-made-before-github-step
+create_token() {
+    : "a definition, not a call"
+}
+# ok: ccy-token-made-before-github-step
+# create_token "$TOKEN_DIR" "$GH_TOKEN" (a comment)
+# ruleid: ccy-token-made-before-github-step
+create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy"
+build_ssh_mounts_and_validate "ccy" || exit 1
+# GH_TOKEN is set from here on.
+: "${CCY_GITHUB_STEP_DONE:=true}"
+# ok: ccy-token-made-before-github-step
+create_token "$TOKEN_DIR" "$GH_TOKEN" "$IMAGE_NAME" "ccy" "$UPDATE_TOKEN_NAME"

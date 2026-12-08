@@ -30,6 +30,9 @@ done
 # shellcheck source=../files/var/local/claude-yolo/lib/common-pure.bash
 source "$LIB_DIR/common-pure.bash"
 # shellcheck source-path=SCRIPTDIR
+# shellcheck source=../files/var/local/claude-yolo/lib/prompt-read.bash
+source "$LIB_DIR/prompt-read.bash"
+# shellcheck source-path=SCRIPTDIR
 # shellcheck source=../files/var/local/claude-yolo/lib/docker-health.bash
 source "$LIB_DIR/docker-health.bash"
 # shellcheck source-path=SCRIPTDIR

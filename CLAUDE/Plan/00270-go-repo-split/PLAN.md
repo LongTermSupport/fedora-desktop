@@ -237,7 +237,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   regenerated, with the CCY and container versions bumped. Done: CI green on it (run
   47905372444, `0eed1f185`), on F44 since `9dd09a206`.
 - [ ] 🔄 **Task 2.6**: Once the carve-out is proven (fedora-desktop builds from the new
-  repository, no capability is lost, CI is green on F44 and F44-arm), one plain deletion commit
+  repository, no capability is lost, CI is green on F44, the aarch64 lane included), one plain
+  deletion commit
   removes the moved tree from fedora-desktop, and the freeze gate's row (Task 2.1) goes in with
   it. Never a force-push or a history rewrite.
   - Acceptance: the Phase 1 checks again, `go list -deps ./...` naming the kit module at the
@@ -295,8 +296,15 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     here so gitleaks' default rules do not fire on them (low entropy, or joined from parts),
     fedora-desktop's 5 teamchat allowlists are gone, and the script scans with no configuration
     and refuses one in the tree.
-  - The import waits on Phase 2 landing on F44: its rewrite of the teamchat trees' kit imports
-    and the freeze gate must be at the source commit, which must be on F44.
+  - Imported from `9dd09a206` (on F44) into lts-agentic-teamchat; on its main at `927b22e`
+    (fast-forwarded, signed, CI green on amd64 and arm64, teamchat PR 82 included): the import
+    commit, the import rewrite with kit `v0.1.0` at this repository's dependency versions, the
+    tests that read this layout moved to that one, HANDOVER.md, this repository's golangci
+    configuration carried, and the 26 project rules re-scoped to the new layout behind a
+    detector (they had judged nothing: teamchat issue
+    [79](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/79)). The 45 freeze rows
+    are in `src-go/extracted-trees.tsv`, so the teamchat trees here take deletions only. Detail:
+    [subagent-reports/261207-phase3c-teamchat.md](subagent-reports/261207-phase3c-teamchat.md).
 - [ ] 🔄 **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
   signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
   (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
@@ -318,7 +326,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   table.go's `groupCcy` units and the dormant `groupStaysV1` units, `files/var/local/claude-yolo/`,
   `files/var/local/claude-code/` (`cc`, read by ccy-teams' tests), `files/opt/claude-yolo/` (bar
   teamchat's optional tree), `docs/ccy*.md`, and the ccy gates (`ccyversionbase`, `lxcattach`,
-  `nokill`, their commands and the `src-go/qa` plumbing they import). Layout: `ccyenv`,
+  `nokill`, their commands and the `src-go/qa` plumbing they import; not the per-commit
+  version-bump gate, Task 4.2). Layout: `ccyenv`,
   `matrixclients` and `playlock` (imported by desktop tools) at the module root, every other
   package at its path under `src-go/`, the file trees at their own paths, the gates under `qa/`.
   It refuses a v1 list that differs from `groupStaysV1`, a row of another group nested under a
@@ -330,17 +339,33 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
 - [ ] 🔄 **Task 4.2**: Release payload (Q6, settled: a release tarball pinned by version and
   sha256): the binaries for both architectures plus a
   `ccy-<version>.tar.gz` of the image sources, bash launcher and plugins, signed and
-  checksummed. `CCY_VERSION` becomes the release tag, and the version-bump rule moves with it.
+  checksummed. `CCY_VERSION` becomes the release tag.
   - The release workflow is on ccy's `main` (`6a4d45c`), with CI green. It runs on a tag push
-    only. The owner has to set its repository secret `RELEASE_SIGNING_KEY`. The tagged stages,
-    the dry run and the version-bump rule wait for the import
-    ([report](subagent-reports/261207-phase4b-ccy.md)).
+    only. The owner has to set its repository secret `RELEASE_SIGNING_KEY` (one owner run of
+    `ccy-release-key.bash`, in this folder). The tagged stages and the dry run wait for the
+    import ([report](subagent-reports/261207-phase4b-ccy.md)).
+  - **The version is the release tag; nothing is bumped per commit** (owner, through the
+    coordinator: lts-agentic-ccy issue 98). The per-commit bump gate does not cross
+    (`extract.bash` leaves out `ccyversionbase`, `qa-ccy-version-base` and `branchhygiene`).
+    After the import:
+    - Go: the release build links the tag into `version.release`, and every Go reader of the
+      ccy version (`ccylaunch`, `containerimages`, `checkoutpin`, `cmd/claude-yolo`) takes it from
+      `version.String()`. A build with no release linked in reports `development`.
+    - Bash launcher, image label and container version: the release workflow writes the tag into
+      a generated `VERSION` file in the tarball. The launcher and the image build read that
+      file, and a tree without it is a `development` build. A `development` image always counts
+      as stale against a release. Whether a launcher-only release rebuilds the image is
+      decided there, from a hash of the image sources, so it never needs a hand bump.
+    - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
-    the network policy pass the same checks as before the move, on both lines (F44 and
-    F44-arm). The old checkout path is removed only after that, by a plain deletion commit of
-    its own, as Task 2.6's was for the kit.
+    the network policy pass the same checks as before the move, on both architectures (x86_64
+    and aarch64, both on F44). The old checkout path is removed only after that, by a plain
+    deletion commit of its own, as Task 2.6's was for the kit.
+  - The pin is the only ccy version fedora-desktop holds. Moving the pin is the one bump.
+    `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with that deletion,
+    because the trees they judge leave this repository then.
 
 ### Phase 5: contained mode (#441), built in the ccy repository
 
@@ -411,8 +436,8 @@ Each question, its recommendation and the owner's verbatim answer are in
 - [ ] Each new repository has the full hooks-daemon and planning setup, a first plan with
   `HANDOVER.md`, and no v1 bus code.
 - [ ] fedora-desktop holds each moved tree's plain deletion commit, with no history rewritten.
-- [ ] fedora-desktop builds every command from pinned versions, and `qa-all.bash` is green on
-  F44 and F44-arm.
+- [ ] fedora-desktop builds every command from pinned versions, and `qa-all.bash` and the
+  aarch64 install lane are green on F44.
 - [ ] Nothing in INVENTORY.md's "stays" group or any play lost a capability.
 - [ ] An LXC seat runs ccy in contained mode, and a plain host refuses contained mode with the
   reason.

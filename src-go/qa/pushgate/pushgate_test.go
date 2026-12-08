@@ -28,7 +28,7 @@ const (
 const policy = `cap = 10
 warn_days = 3
 fail_days = 7
-exempt = ["F44", "F43", "F44-arm"]
+exempt = ["F44", "F43", "F45"]
 `
 
 // fake answers each command by its argv; a command it was not told about fails the test.
@@ -242,7 +242,7 @@ func TestAListingCutShortCannotJudge(t *testing.T) {
 }
 
 func TestEveryProtectedBranchOfThePolicyIsJudged(t *testing.T) {
-	for _, branch := range []string{"F43", "F44-arm"} {
+	for _, branch := range []string{"F43", "F45"} {
 		r := newRig(t)
 		r.ci()
 		if code := r.run("refs/heads/x " + tip + " refs/heads/" + branch + " " + old + "\n"); code != ExitRefused {
@@ -404,7 +404,7 @@ func TestTheRepositorysPolicyProtectsTheReleaseLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	for ref, want := range map[string]bool{
-		"refs/heads/F44": true, "refs/heads/F43": true, "refs/heads/F44-arm": true,
+		"refs/heads/F44": true, "refs/heads/F43": true, "refs/heads/F44-arm": false,
 		"refs/heads/ci/topic": false, "refs/heads/feat/F44": false, "refs/tags/F44": false,
 	} {
 		if got := protected(pol, ref) != ""; got != want {

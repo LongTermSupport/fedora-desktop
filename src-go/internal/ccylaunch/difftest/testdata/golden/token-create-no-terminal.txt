@@ -38,6 +38,9 @@ Requirements:
 
 === stderr
 ✓ Writing .claude/ccy/ccy.env.local.dist (version 3); commit it
+Creating a token: no session starts; only the SSH key for the GitHub step is asked.
+
+[0;31mERROR:[0m No answer: the input closed (no terminal?), so ccy stops.
 === calls
 getenforce
 podman info --format '{{.Host.Security.SELinuxEnabled}}'
