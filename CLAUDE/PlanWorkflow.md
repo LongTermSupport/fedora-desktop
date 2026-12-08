@@ -265,6 +265,16 @@ an elapsed duration there is a historical fact, not a forward estimate — write
 The exemption is by location as well as name: anything under a `JOURNAL/` directory is
 journal territory, whatever its filename.
 
+### PLAN.md is edited in place; append-only is a JOURNAL rule
+
+`PLAN.md` is a living, git-tracked document: **edit it in place**, and git is the history.
+Do not append corrections to it. Append-only belongs to `JOURNAL/` alone
+([PlanJournalling.md](PlanJournalling.md#append-only-discipline)) and does not extend to
+`PLAN.md`. A correction worth explaining is a journal entry; the task text just gets fixed.
+A reviewer's finding names a commit, not a position in the file, so editing never orphans
+it. One plan appended instead: 27 correction blocks grew its `PLAN.md` from 42 KB to 137 KB
+(1,894 lines), half of it commentary and 2% checkboxes.
+
 ### PLAN.md has enforced size limits
 
 A `PLAN.md` is re-read in full at the start of every session that touches the plan, so its
