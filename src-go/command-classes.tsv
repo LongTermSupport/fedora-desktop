@@ -19,14 +19,16 @@
 #
 # The ccy image
 image:/usr/bin/yq	HUMAN	-	-	-
+image:/usr/local/bin/_ccy-start-claude	MACHINE	ccy	-	-
 image:/usr/local/bin/$name	HUMAN	-	-	-
 image:/usr/local/bin/agent-browser-headed	HUMAN	-	-	-
 image:/usr/local/bin/agent-browser-headless	HUMAN	-	-	-
 image:/usr/local/bin/agent-browser-lite-headless	HUMAN	-	-	-
 image:/usr/local/bin/ccy-claude	HUMAN	ccy	-	files/var/local/claude-yolo/entrypoint.sh
-image:/usr/local/bin/ccy-start-claude	MACHINE	ccy	-	-
 image:/usr/local/bin/entrypoint.sh	MACHINE	ccy	the container ENTRYPOINT, run by the engine; images projects build FROM claude-yolo:base name it	-
 image:/usr/local/bin/fzf	HUMAN	-	-	-
+image:/usr/local/bin/go	HUMAN	-	-	-
+image:/usr/local/bin/gofmt	HUMAN	-	-	-
 image:/usr/local/bin/lightpanda	MACHINE	ccy	an upstream program under its upstream name	-
 image:/usr/local/bin/opencode	HUMAN	-	-	-
 image:/usr/local/bin/phpantom_lsp	MACHINE	ccy	an upstream program under its upstream name	-
@@ -34,11 +36,11 @@ image:/usr/local/bin/teamchat	BOTH	teamchat	-	src-go/internal/ccystart/ccystart.
 image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, which Claude Code calls by that name	-
 #
 # ccy on the host
+~/.local/bin/_ccy-token-usable	MACHINE	ccy	-	-
 ~/.local/bin/ccc	HUMAN	ccc	-	-
 ~/.local/bin/ccy-network-policy	BOTH	ccy	-	-
 ~/.local/bin/ccy-sessions	BOTH	ccy	-	-
 ~/.local/bin/ccy-teams	BOTH	ccy	-	-
-~/.local/bin/ccy-token-usable	MACHINE	ccy	-	-
 #
 # teamchat
 /usr/local/bin/teamchat	BOTH	teamchat	-	-

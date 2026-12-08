@@ -1120,7 +1120,7 @@ check and starts anyway: the figures only forecast a refusal the API makes itsel
 first request, and blocking on a missing forecast would stop work the API would allow. A
 known used-up limit is different: that refusal is certain until the reset. A fault on this
 machine (no curl, a bad `CCY_USAGE_*` setting, an unwritable usage cache) stops the launch
-and names it. The check is the `ccy-token-usable` command (from `play-claude-yolo.yml`); if
+and names it. The check is the `_ccy-token-usable` command (from `play-claude-yolo.yml`); if
 it is missing, ccy stops and names the play. The host `cc` launcher shares the menu but does
 not run the check. `cc --token NAME` starts on that pool token with no menu, as
 `ccy --token NAME` does; a missing or expired token stops it with the fix. The session's record

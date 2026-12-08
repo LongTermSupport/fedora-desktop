@@ -99,10 +99,10 @@
 //     to stop). On yes ([y/N] on stderr, through ui.Lines) the holder and every process under
 //     it get SIGTERM, holder first; still held after 10 s, SIGKILL; still held after 5 s more,
 //     exit 1 naming it. No live build, or a no, is exit 0; the input ending, exit 130.
-//   - F15. ccy-token-usable (usable.go; its own command, which the bash launcher runs for the
+//   - F15. _ccy-token-usable (usable.go; its own command, which the bash launcher runs for the
 //     token it is about to launch on and for each row of its token chooser) answers whether a
 //     session may start on a token: TokenUsability, the one function a launch screen asks.
-//     `ccy-token-usable [--] FILE` reads the token's usage with --token-usage's reader (the
+//     `_ccy-token-usable [--] FILE` reads the token's usage with --token-usage's reader (the
 //     cache when it holds a fresh answer from that very file, else one small API call, the cost
 //     F11 states), and a 5-hour or 7-day utilisation at or past 100% whose reset is still ahead
 //     is used up: exit 3, one stderr line naming the token by its name (never its value), each

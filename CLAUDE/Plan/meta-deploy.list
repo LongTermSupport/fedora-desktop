@@ -148,4 +148,9 @@ playbooks/imports/play-gnome-shell.yml
 # Issue #579 also rides on this entry, through play-claude-yolo.yml: ccy 3.124.709, container
 # 2.84.708. The base image now carries Go 1.27.4 (sha256 per architecture), so the image is
 # rebuilt; expected: `go version` in a new ccy container says go1.27.4.
+# Plan 00286 also rides on this entry, through play-claude-yolo.yml: ccy 3.124.712, container
+# 2.84.709. The launcher's token check is installed as ~/.local/bin/_ccy-token-usable and the old
+# ~/.local/bin/ccy-token-usable is removed in the same run; the image's start command becomes
+# /usr/local/bin/_ccy-start-claude. Expected: `ccy-<Tab>` no longer offers ccy-token-usable,
+# and a new ccy session starts (the image rebuilds at its first launch).
 changed-plays

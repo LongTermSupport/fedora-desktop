@@ -743,13 +743,25 @@
     # for the token it is about to start on and for each row of its token chooser, and refuses
     # a token whose 5-hour or 7-day usage is used up. A Go binary (src-go/cmd/ccy-token-usable)
     # built and installed like ccy-sessions; it reads usage as `ccy --token-usage` does, so it
-    # needs the curl this play installs.
-    - name: Build and Install the ccy-token-usable Command
+    # needs the curl this play installs. Only programs call it, so it is installed as
+    # _ccy-token-usable (Plan 00286, src-go/command-classes.tsv): ccy-<Tab> offers only what a
+    # person types.
+    - name: Build and Install the _ccy-token-usable Command
       ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
       vars:
         go_command_name: ccy-token-usable
-        go_command_dest: "/home/{{ user_login }}/.local/bin/ccy-token-usable"
+        go_command_dest: "/home/{{ user_login }}/.local/bin/_ccy-token-usable"
         go_command_mode: "0755"
+      tags:
+        - scripts
+        - launchers
+
+    # The name before Plan 00286. Its one caller, lib/token-usable.bash, is deployed by this
+    # same run, so no forwarding shim is kept (the plan's decision Q4).
+    - name: Remove the ccy-token-usable Command Renamed to _ccy-token-usable
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/bin/ccy-token-usable"
+        state: absent
       tags:
         - scripts
         - launchers

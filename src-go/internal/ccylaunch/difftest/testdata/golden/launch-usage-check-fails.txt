@@ -3,13 +3,13 @@
 ✓ Creating .claude/ccy/.gitignore for security
 === stderr
 ✓ Writing .claude/ccy/ccy.env.local.dist (version 3); commit it
-ccy-token-usable: a fault
-[0;31mERROR:[0m ccy-token-usable failed (exit 2), so the token's usage was not checked
+_ccy-token-usable: a fault
+[0;31mERROR:[0m _ccy-token-usable failed (exit 2), so the token's usage was not checked
 === calls
 getenforce
 podman info --format '{{.Host.Security.SELinuxEnabled}}'
 gh auth token
-ccy-token-usable -- '{sandbox}/home/.claude-tokens/ccy/tokens/work.2030-06-01.token'
+_ccy-token-usable -- '{sandbox}/home/.claude-tokens/ccy/tokens/work.2030-06-01.token'
 === files
 dir  home/.claude-tokens 0700
 dir  home/.claude-tokens/ccy 0700

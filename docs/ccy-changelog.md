@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.712 — container 2.84.709
+
+- **Machine-only ccy commands take the `_ccy-` prefix** (Plan 00286). `ccy-token-usable`,
+  which only the launcher runs, is installed as `~/.local/bin/_ccy-token-usable`, and the play
+  removes the old name in the same run; the image's `ccy-start-claude`, which only
+  `entrypoint.sh` runs, is `/usr/local/bin/_ccy-start-claude`. Tab completion of `ccy-` now
+  offers only the commands a person types. The Go source directories keep their names.
+
 ## 3.124.711 — container 2.84.708
 
 - **ccy-teams reads the desktop session's environment with `printenv -0`** run in a user

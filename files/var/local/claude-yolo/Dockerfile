@@ -104,7 +104,7 @@ ARG DOCKERFILE_HASH="unknown"
 # ⚠️  THIS VALUE MUST MATCH REQUIRED_CONTAINER_VERSION in claude-yolo script!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: this label AND the script variable.
-LABEL claude-yolo-version="2.84.708"
+LABEL claude-yolo-version="2.84.709"
 LABEL description="Claude Code YOLO Mode - Isolated container for dangerously-skip-permissions"
 # NOTE: the claude-yolo-dockerfile-hash LABEL is set at the END of the final `full` stage
 # (PERF-02) so a Dockerfile edit — which changes DOCKERFILE_HASH — only invalidates that
@@ -563,9 +563,10 @@ RUN arch="$(dpkg --print-architecture)" \
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 # The end of the start (src-go/cmd/ccy-start-claude, built static by the ccy-builder stage):
-# entrypoint.sh execs it, and it builds and execs the session's command.
-COPY --from=ccy-builder /out/ccy-start-claude /usr/local/bin/ccy-start-claude
-RUN chmod 755 /usr/local/bin/ccy-start-claude
+# entrypoint.sh execs it, and it builds and execs the session's command. Only entrypoint.sh
+# runs it, so it lands as _ccy-start-claude (Plan 00286, src-go/command-classes.tsv).
+COPY --from=ccy-builder /out/ccy-start-claude /usr/local/bin/_ccy-start-claude
+RUN chmod 755 /usr/local/bin/_ccy-start-claude
 
 # Copy startup info and documentation
 COPY ccy-startup-info.txt /opt/claude-yolo/ccy-startup-info.txt

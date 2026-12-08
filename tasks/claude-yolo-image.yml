@@ -359,7 +359,7 @@
 # ccy's self-prune (lib/image-build-prune.bash, Plan 00235): every build under the lock, the
 # launcher's and the one below, records the repository's images before it and removes what it
 # replaced after it, through this command. The launcher finds it on PATH, as it finds
-# ccy-token-usable; the build below names it by path. play-podman.yml installs the same binary
+# _ccy-token-usable; the build below names it by path. play-podman.yml installs the same binary
 # for its daily prune; the build is checksum-compared, so the second install changes nothing.
 # It is installed before the libs that call it, so a play run that stops between the two never
 # leaves libs calling a command that is missing or older than they are.

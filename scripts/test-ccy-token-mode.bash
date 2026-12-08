@@ -197,7 +197,7 @@ menu_case "Desktop keypress -> host OAuth"    $'d\n'                0 'Using Des
 
 echo ""
 echo "=== container mode: a token with no usage left is refused (lib/token-usable.bash) ==="
-# ccy-token-usable is stubbed: STUB_USED_UP names the token it calls used up, STUB_EXIT forces
+# _ccy-token-usable is stubbed: STUB_USED_UP names the token it calls used up, STUB_EXIT forces
 # its exit. Its own reading of the usage is the Go command's, tested in internal/ccylaunch.
 # Piped stdin makes ccy_nobody_to_ask true; the menu runs only where a person answers, so a
 # case stands for that person by redefining it, unless it tests the nobody-there stop.
@@ -256,7 +256,7 @@ usable_case() {
 }
 
 STUB_PATH="$WORK/bin:$PATH"
-# Not installed: the distribution's directories only, where no play installs ccy-token-usable;
+# Not installed: the distribution's directories only, where no play installs _ccy-token-usable;
 # the caller's PATH would reach the copy play-claude-yolo.yml installs in ~/.local/bin.
 NO_USABLE_PATH="/usr/bin:/bin"
 usable_case "used up -> refused, marked, another chosen" "$STUB_PATH" container yes $'1\n2\n' 0 STUB_USED_UP=alpha \
@@ -270,16 +270,16 @@ usable_case "only used-up picks -> bounded, gives up" "$STUB_PATH" container yes
 usable_case "used up, nobody to choose -> stops, 88" "$STUB_PATH" container no $'1\n' 88 STUB_USED_UP=alpha \
     "Nobody is here to choose another token"
 usable_case "check fails -> stops, naming it" "$STUB_PATH" container yes $'1\n' 1 STUB_EXIT=2 \
-    "ccy-token-usable failed (exit 2)"
+    "_ccy-token-usable failed (exit 2)"
 usable_case "check not installed -> stops, naming the play" "$NO_USABLE_PATH" container yes $'1\n' 1 STUB_USED_UP=none \
-    "ccy-token-usable is not installed" "run play-claude-yolo.yml"
+    "_ccy-token-usable is not installed" "run play-claude-yolo.yml"
 usable_case "host mode (cc) never asks it" "$STUB_PATH" host yes $'1\n' 0 STUB_EXIT=2 \
     "Selected token: alpha"
 if [ -s "$WORK/calls" ]; then
-    echo "  FAIL  host mode ran ccy-token-usable: $(cat "$WORK/calls")"
+    echo "  FAIL  host mode ran _ccy-token-usable: $(cat "$WORK/calls")"
     FAILED=$((FAILED + 1))
 else
-    echo "  PASS  host mode ran no ccy-token-usable"
+    echo "  PASS  host mode ran no _ccy-token-usable"
     PASSED=$((PASSED + 1))
 fi
 

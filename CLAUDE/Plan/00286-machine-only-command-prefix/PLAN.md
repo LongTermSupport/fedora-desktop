@@ -228,8 +228,14 @@ Each rename covers:
 Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this plan's
 `deploy.bash`.
 
-- [ ] ⬜ **Task 2.1**: ccy image: `ccy-start-claude`. This changes the image, so the commit
+- [x] ✅ **Task 2.1**: ccy image: `ccy-start-claude`. This changes the image, so the commit
   takes the ccy and container version bumps.
+  Done with Task 3.1's rename of `ccy-token-usable` (the ccy family together, ccy 3.124.712,
+  container 2.84.709): the image installs `/usr/local/bin/_ccy-start-claude`, which
+  `entrypoint.sh` execs; the builder's `go build -o` and `src-go/cmd/ccy-start-claude` keep
+  their names. No shim: entrypoint and command are in the same image. The host run is the
+  `changed-plays` entry of `meta-deploy.list` (play-claude-yolo.yml); the image rebuilds on
+  the next ccy launch, as for every container version bump.
 - [ ] ⬜ **Task 2.2**: git and ssh: `git-fetch-age`, `git-prompt-fetch`, `gh-print-auth-url`,
   `bash-history-rank`, `git-account-helper` (if MACHINE).
 - [ ] ⬜ **Task 2.3**: wsi: the wsi helpers, and `faster-whisper-transcribe` if it is MACHINE.
@@ -240,9 +246,16 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this pl
 
 ### Phase 3: hold it
 
-- [ ] ⬜ **Task 3.1**: In one commit, rename #484's `ccy-token-usable` (which takes the ccy
+- [ ] 🔄 **Task 3.1**: In one commit, rename #484's `ccy-token-usable` (which takes the ccy
   launcher version bump) and make the gate blocking in `qa-all.bash`, `qa-changed.bash` and
   CI. Proof: a fixture that adds an unprefixed MACHINE install fails the gate.
+  The rename is done (the coordinator asked for the ccy family first, 8 Dec, so it lands
+  before ccy leaves this repository): `~/.local/bin/_ccy-token-usable`, its caller
+  `lib/token-usable.bash`, the usage line, the launcher harness's goldens and the two bash
+  suites' stubs; the play removes the old `~/.local/bin/ccy-token-usable` in the same run
+  (Q4: its one caller is deployed by that run). Still open: the gate goes blocking (a row in
+  `scripts/qa-gates.tsv`, routing in `scripts/qa-routing.tsv`, CI) once Tasks 2.2 to 2.4 have
+  emptied it; its red/green proof is `TestMainIsRedOnAnUnprefixedMachineCommandAndGreenOnceRenamed`.
 - [ ] ⬜ **Task 3.2**: `triage.bash`, run after each deploy, lists the real PATH directories
   on the host and in a fresh ccy container. It diffs them against the table, and proves that
   no old name is left once its window closes.
