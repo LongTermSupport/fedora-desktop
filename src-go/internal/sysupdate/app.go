@@ -74,14 +74,12 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 
 // handToSudo runs this same command as root through the sudoers rule that admits it.
 func (a App) handToSudo(ctx context.Context) term.ExitCode {
-	_, err := a.Env.Runner.Run(ctx, execx.Cmd{
-		Name: "sudo", Args: []string{InstalledPath}, Stdout: a.Env.Stdout, Stderr: a.Env.Stderr,
-	})
+	err := a.Env.Sudo.Run(ctx, InstalledPath)
 	if err == nil {
 		return term.ExitOK
 	}
 	if exit, ok := errors.AsType[*execx.ExitError](err); ok && exit.Signal == 0 {
-		return term.ExitCode(exit.Code)
+		return term.FromChild(exit.Code)
 	}
 	var p term.Printer
 	p.Print(a.Env.Stderr, fmt.Sprintf("Error: could not run %s through sudo: %v\n", tool, err))

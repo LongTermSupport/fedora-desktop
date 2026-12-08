@@ -9,10 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
+	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
@@ -27,13 +31,28 @@ const (
 
 // Env is everything a run touches outside its own memory.
 type Env struct {
-	Runner   execx.Runner
+	Runner execx.Runner
+	// Sudo runs the steps that belong to the desktop user, and the hand-off to root for a
+	// user who is not root yet; it streams to the same Stdout and Stderr.
+	Sudo     *sudo.Sudo
 	Stdout   io.Writer
 	Stderr   io.Writer
 	LookPath func(string) (string, error)
 	Sleep    func(time.Duration)
 	Getenv   func(string) string
 }
+
+// OSEnv is the real machine: real programs, the process's streams and clock.
+func OSEnv() Env {
+	r := execx.OS{}
+	return Env{
+		Runner: r, Sudo: sudo.New(r, term.New()), Stdout: os.Stdout, Stderr: os.Stderr,
+		LookPath: exec.LookPath, Sleep: sleep, Getenv: os.Getenv,
+	}
+}
+
+// sleep is the real side of Env.Sleep.
+func sleep(d time.Duration) { time.Sleep(d) }
 
 // Options say who the user steps run as and how a failed dnf is judged.
 type Options struct {
@@ -69,7 +88,7 @@ func Run(ctx context.Context, env Env, opts Options) Result {
 	r.say.Print(env.Stdout, "Starting system package updates...\n")
 	if err := r.stream(ctx, execx.Cmd{Name: "dnf", Args: []string{"-y", "upgrade"}}); err != nil {
 		r.res.DNFFailed = true
-		r.failed("dnf upgrade")
+		r.failed("dnf upgrade", err)
 		if opts.Strict {
 			r.res.Stopped = true
 			return r.res
@@ -95,10 +114,10 @@ func (r *run) stream(ctx context.Context, c execx.Cmd) error {
 
 // failed lists a step as failed, says so and journals it. A journal that cannot be written is
 // said and does not stop the run.
-func (r *run) failed(step string) {
+func (r *run) failed(step string, cause error) {
 	r.res.Failed = append(r.res.Failed, step)
-	r.say.Print(r.env.Stderr, fmt.Sprintf("Warning: %s failed, continuing...\n", step))
-	r.Journal(context.Background(), step+" failed")
+	r.say.Print(r.env.Stderr, fmt.Sprintf("Warning: %s failed (%v), continuing...\n", step, cause))
+	r.Journal(context.Background(), fmt.Sprintf("%s failed: %v", step, cause))
 }
 
 // Journal records one problem where the next boot reads it.
@@ -112,7 +131,7 @@ func Journal(ctx context.Context, env Env, text string) {
 	_, err := env.Runner.Run(ctx, execx.Cmd{Name: "logger", Args: []string{"-t", JournalTag, "-p", "user.err", "--", text}})
 	if err != nil {
 		var p term.Printer
-		p.Print(env.Stderr, fmt.Sprintf("Warning: could not record this in the system journal: %s\n", text))
+		p.Print(env.Stderr, fmt.Sprintf("Warning: could not record this in the system journal (%v): %s\n", err, text))
 	}
 }
 
@@ -125,7 +144,7 @@ func (r *run) firmware(ctx context.Context, step string, args ...string) {
 	if exit, ok := errors.AsType[*execx.ExitError](err); ok && exit.Code == 2 && exit.Signal == 0 {
 		return
 	}
-	r.failed(step)
+	r.failed(step, err)
 }
 
 // flatpaks updates and prunes the system Flatpaks, then the user's. Updating alone never removes
@@ -136,21 +155,26 @@ func (r *run) flatpaks(ctx context.Context) {
 		r.say.Print(r.env.Stdout, "flatpak not installed, skipping.\n")
 		return
 	}
-	asUser := func(args ...string) execx.Cmd {
-		return execx.Cmd{Name: "sudo", Args: append([]string{"-u", r.opts.User, "-H", "flatpak"}, args...)}
+	system := func(args ...string) func() error {
+		return func() error { return r.stream(ctx, execx.Cmd{Name: "flatpak", Args: args}) }
+	}
+	asUser := func(args ...string) func() error {
+		return func() error {
+			return r.env.Sudo.Run(ctx, append([]string{"-u", r.opts.User, "-H", "flatpak"}, args...)...)
+		}
 	}
 	steps := []struct {
 		name string
-		cmd  execx.Cmd
+		do   func() error
 	}{
-		{"system Flatpak update", execx.Cmd{Name: "flatpak", Args: []string{"update", "--system", "-y"}}},
-		{"system Flatpak cleanup", execx.Cmd{Name: "flatpak", Args: []string{"uninstall", "--system", "--unused", "-y"}}},
+		{"system Flatpak update", system("update", "--system", "-y")},
+		{"system Flatpak cleanup", system("uninstall", "--system", "--unused", "-y")},
 		{"user Flatpak update", asUser("update", "--user", "-y")},
 		{"user Flatpak cleanup", asUser("uninstall", "--user", "--unused", "-y")},
 	}
 	for _, s := range steps {
-		if err := r.stream(ctx, s.cmd); err != nil {
-			r.failed(s.name)
+		if err := s.do(); err != nil {
+			r.failed(s.name, err)
 		}
 	}
 }
@@ -159,61 +183,66 @@ func (r *run) flatpaks(ctx context.Context) {
 // its own PATH finds it. A tool the user does not have is skipped, not failed.
 func (r *run) userTool(ctx context.Context, name, line string) {
 	r.say.Print(r.env.Stdout, fmt.Sprintf("Starting %s updates...\n", name))
-	login := func(script string) execx.Cmd {
-		return execx.Cmd{Name: "sudo", Args: []string{"-u", r.opts.User, "-H", "bash", "-lc", script}}
-	}
-	if _, err := r.env.Runner.Run(ctx, login("command -v "+name+" >/dev/null")); err != nil {
+	if _, err := r.env.Sudo.Capture(ctx, "-u", r.opts.User, "-H", "bash", "-lc", "command -v "+name+" >/dev/null"); err != nil {
 		if execx.ExitedNonZero(err) {
 			r.say.Print(r.env.Stdout, fmt.Sprintf("%s not installed for %s, skipping.\n", name, r.opts.User))
 			return
 		}
-		r.failed(line)
+		r.failed(line, err)
 		return
 	}
-	if err := r.stream(ctx, login(line)); err != nil {
-		r.failed(line)
+	if err := r.env.Sudo.Run(ctx, "-u", r.opts.User, "-H", "bash", "-lc", line); err != nil {
+		r.failed(line, err)
 	}
 }
 
-// akmodsBuilding is true while the akmods process exists or its unit says it is building.
-func (r *run) akmodsBuilding(ctx context.Context) bool {
-	if _, err := r.env.Runner.Run(ctx, execx.Cmd{Name: "pgrep", Args: []string{"-f", "[a]kmods"}}); err == nil {
-		return true
+// akmodsBuilding is true while the akmods process exists or its unit is activating (a oneshot
+// unit is activating for as long as its build runs).
+func (r *run) akmodsBuilding(ctx context.Context) (bool, error) {
+	_, err := r.env.Runner.Run(ctx, execx.Cmd{Name: "pgrep", Args: []string{"-f", "[a]kmods"}})
+	if err == nil {
+		return true, nil
 	}
-	// `systemctl status` exits non-zero for an inactive unit; its text is the answer.
-	res, err := r.env.Runner.Run(ctx, execx.Cmd{Name: "systemctl", Args: []string{"status", "akmods"}})
-	if err != nil && !execx.ExitedNonZero(err) {
-		return false
+	if !execx.ExitedNonZero(err) {
+		return false, fmt.Errorf("pgrep akmods: %w", err)
 	}
-	return strings.Contains(string(res.Stdout)+string(res.Stderr), "Building")
+	state, err := (&systemd.Systemd{Runner: r.env.Runner}).UnitState(ctx, "akmods")
+	if err != nil {
+		return false, fmt.Errorf("akmods unit state: %w", err)
+	}
+	return state == systemd.StateWord("activating"), nil
 }
 
 // waitForAkmods gives kernel module builds up to five minutes, so a reboot never lands on a
-// kernel whose modules are half built.
+// kernel whose modules are half built. A question about the builds that cannot be answered is
+// said and ends the wait; the verdict still follows.
 func (r *run) waitForAkmods(ctx context.Context) {
-	if !r.akmodsBuilding(ctx) {
-		return
-	}
-	r.say.Print(r.env.Stdout, "Waiting for akmods to complete kernel module builds...\n")
-	polls := 0
-	for r.akmodsBuilding(ctx) && polls < akmodsPolls {
+	for polls := 0; polls < akmodsPolls; polls++ {
+		building, err := r.akmodsBuilding(ctx)
+		if err != nil {
+			r.failed("kernel module build check", err)
+			return
+		}
+		if !building {
+			return
+		}
+		if polls == 0 {
+			r.say.Print(r.env.Stdout, "Waiting for akmods to complete kernel module builds...\n")
+		}
 		r.env.Sleep(akmodsEvery)
-		polls++
 	}
-	if polls >= akmodsPolls {
-		r.say.Print(r.env.Stderr, "Warning: akmods took longer than 5 minutes, proceeding anyway\n")
-	}
+	r.say.Print(r.env.Stderr, "Warning: akmods took longer than 5 minutes, proceeding anyway\n")
 }
 
 // Verdict says whether the machine needs a reboot now, and why. A new kernel installed beside
 // the running one is a reboot; so is anything `dnf needs-restarting -r` names (core libraries,
 // firmware). A question that cannot be answered is an error, never "no".
 func Verdict(ctx context.Context, env Env) (bool, string, error) {
-	running, err := firstLine(ctx, env, "uname", "-r")
+	running, err := firstLine(ctx, env, execx.Cmd{Name: "uname", Args: []string{"-r"}})
 	if err != nil {
 		return false, "", err
 	}
-	newest, err := firstLine(ctx, env, "rpm", "-q", "kernel-core", "--last")
+	newest, err := firstLine(ctx, env, execx.Cmd{Name: "rpm", Args: []string{"-q", "kernel-core", "--last"}})
 	if err != nil {
 		return false, "", err
 	}
@@ -235,10 +264,10 @@ func Verdict(ctx context.Context, env Env) (bool, string, error) {
 	return false, "", fmt.Errorf("dnf needs-restarting -r gave no answer: %w", err)
 }
 
-func firstLine(ctx context.Context, env Env, name string, args ...string) (string, error) {
-	res, err := env.Runner.Run(ctx, execx.Cmd{Name: name, Args: args})
+func firstLine(ctx context.Context, env Env, c execx.Cmd) (string, error) {
+	res, err := env.Runner.Run(ctx, c)
 	if err != nil {
-		return "", fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
+		return "", fmt.Errorf("%s %s: %w", c.Name, strings.Join(c.Args, " "), err)
 	}
 	return firstNonEmpty(string(res.Stdout)), nil
 }

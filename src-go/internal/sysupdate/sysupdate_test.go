@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // world is a fake machine: every program answers success unless a test says otherwise, and
@@ -27,7 +29,7 @@ func newWorld() *world {
 	}
 	// Nothing is building: pgrep finds no akmods and the unit is inactive.
 	w.fake.On([]string{"pgrep"}, execx.Result{ExitCode: 1})
-	w.fake.On([]string{"systemctl", "status", "akmods"}, execx.Result{ExitCode: 3, Stdout: []byte("inactive (dead)\n")})
+	w.fake.On([]string{"systemctl", "is-active", "akmods"}, execx.Result{ExitCode: 3, Stdout: []byte("inactive\n")})
 	return w
 }
 
@@ -43,6 +45,7 @@ func (w *world) onKernel(running string) {
 func (w *world) env() Env {
 	return Env{
 		Runner: w.fake,
+		Sudo:   &sudo.Sudo{Runner: w.fake, Term: &term.Term{Err: &w.errOut}, Stdout: &w.out},
 		Stdout: &w.out,
 		Stderr: &w.errOut,
 		LookPath: func(name string) (string, error) {
@@ -85,10 +88,10 @@ func TestStepsRunInTheOrderTheShutdownToolAlwaysUsed(t *testing.T) {
 		"dnf -y upgrade",
 		"flatpak update --system -y",
 		"flatpak uninstall --system --unused -y",
-		"sudo -u alice -H flatpak update --user -y",
-		"sudo -u alice -H flatpak uninstall --user --unused -y",
-		"sudo -u alice -H bash -lc pipx upgrade-all",
-		"sudo -u alice -H bash -lc rustup update",
+		"sudo -n -u alice -H flatpak update --user -y",
+		"sudo -n -u alice -H flatpak uninstall --user --unused -y",
+		"sudo -n -u alice -H bash -lc pipx upgrade-all",
+		"sudo -n -u alice -H bash -lc rustup update",
 	}
 	got := w.lines()
 	last := -1
@@ -120,7 +123,7 @@ func TestAFailedStepIsNamedJournalledAndTheRunGoesOn(t *testing.T) {
 	if len(res.Failed) != 1 || res.Failed[0] != "system Flatpak update" {
 		t.Fatalf("failed steps = %v", res.Failed)
 	}
-	if indexOf(w.lines(), "sudo -u alice -H bash -lc rustup update") < 0 {
+	if indexOf(w.lines(), "sudo -n -u alice -H bash -lc rustup update") < 0 {
 		t.Fatalf("the run stopped at a failed Flatpak update: %v", w.lines())
 	}
 	if indexOf(w.lines(), "logger -t shutdown-with-update -p user.err -- system Flatpak update failed") < 0 {
@@ -167,12 +170,12 @@ func TestWithoutFlatpakThoseStepsAreSkippedAndSaid(t *testing.T) {
 
 func TestAToolTheUserDoesNotHaveIsSkippedNotFailed(t *testing.T) {
 	w := newWorld()
-	w.fake.On([]string{"sudo", "-u", "alice", "-H", "bash", "-lc", "command -v rustup >/dev/null"}, execx.Result{ExitCode: 1})
+	w.fake.On([]string{"sudo", "-n", "-u", "alice", "-H", "bash", "-lc", "command -v rustup >/dev/null"}, execx.Result{ExitCode: 1})
 	res := Run(context.Background(), w.env(), Options{User: "alice"})
 	if len(res.Failed) != 0 {
 		t.Fatalf("an absent rustup is not a failure: %v", res.Failed)
 	}
-	if indexOf(w.lines(), "sudo -u alice -H bash -lc rustup update") >= 0 {
+	if indexOf(w.lines(), "sudo -n -u alice -H bash -lc rustup update") >= 0 {
 		t.Fatalf("rustup update ran with no rustup: %v", w.lines())
 	}
 }
@@ -282,6 +285,25 @@ func TestUpdateOnlyRefusesToRunAsRootWithNoInvokingUser(t *testing.T) {
 	}
 	if len(w.fake.Calls()) != 0 {
 		t.Fatalf("nothing may run before the refusal: %v", w.lines())
+	}
+}
+
+func TestAUserWhoIsNotRootHandsTheRunToSudoByTheInstalledPath(t *testing.T) {
+	w := newWorld()
+	code := App{Env: w.env(), IsRoot: false}.Run(context.Background(), nil)
+	if code != 0 {
+		t.Fatalf("exit %d; stderr %q", code, w.errOut.String())
+	}
+	if got := w.lines(); len(got) != 1 || got[0] != "sudo -n "+InstalledPath {
+		t.Fatalf("the only call must be sudo on the installed path, got %v", got)
+	}
+}
+
+func TestTheRootRunsExitCodeIsTheUsersExitCode(t *testing.T) {
+	w := newWorld()
+	w.fake.On([]string{"sudo", "-n", InstalledPath}, execx.Result{ExitCode: 1})
+	if code := (App{Env: w.env(), IsRoot: false}).Run(context.Background(), nil); code != term.FromChild(1) {
+		t.Fatalf("exit %d, want the child's failure carried", code)
 	}
 }
 
