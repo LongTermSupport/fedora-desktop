@@ -1,6 +1,6 @@
 # Plan 00259: ccy agent written files never run on host
 
-**Status**: Not Started
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/92; a fresh plan is made there
 **Created**: 2026-11-20
 **Owner**: joseph
 **Priority**: High

@@ -1,6 +1,6 @@
 # Plan 00260: ccy per session github app token
 
-**Status**: Not Started
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/128; a fresh plan is made there
 **Created**: 2026-11-20
 **Owner**: joseph
 **Priority**: Medium

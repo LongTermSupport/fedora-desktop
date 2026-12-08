@@ -1,6 +1,6 @@
 # Plan 00286: machine only command prefix
 
-**Status**: Not Started (design; awaiting owner decisions Q1 to Q5)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/96; a fresh plan is made there
 **Created**: 2026-12-03
 **Owner**: dev
 **Priority**: Medium

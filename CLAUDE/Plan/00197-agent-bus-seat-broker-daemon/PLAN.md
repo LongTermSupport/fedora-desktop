@@ -1,6 +1,6 @@
 # Plan 00197: agent bus seat broker daemon
 
-**Status**: In Progress (design revised after the Fable review; the owner's decisions next)
+**Status**: Cancelled: v1 (`sudo agent-bus add-member`). A seat adding itself is done in v2 by Plan 00269
 **Created**: 2026-10-14
 **Owner**: joseph
 **Priority**: High

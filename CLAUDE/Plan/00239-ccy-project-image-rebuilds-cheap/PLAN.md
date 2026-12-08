@@ -1,6 +1,6 @@
 # Plan 00239: ccy project image rebuilds cheap
 
-**Status**: Not Started (research done; the owner's questions settled at their defaults; the
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/144; a fresh plan is made there
 host measurement is the first work)
 **Created**: 2026-10-29
 **Owner**: joseph
