@@ -3870,24 +3870,36 @@ comment says to move with the pin.
 
 **How to fix a finding.** Keep the `go` directive at or below `golang_min_version`. To run CI
 or the images ahead of Fedora for a security release, raise `src-go/go.mod`'s `toolchain` line
-(which CI's `setup-go` installs and the ccy image's builder stage matches, with the image's
-`GO_VERSION` at or above it, [ccy-image-go-behind](#ccy-image-go-behind)); never a `go` line. Raise `golang_min_version` only
+(which CI's `setup-go` installs and the ccy image's `go` and builder stage match,
+[ccy-image-go-behind](#ccy-image-go-behind)); never a `go` line. Raise `golang_min_version` only
 once Fedora ships that Go.
 
 ### ccy-image-go-behind
 
-**What it is.** A ccy image whose Go is older than a Go module the team works on from ccy
-demands. The image's Go is `ARG GO_VERSION` in `files/var/local/claude-yolo/Dockerfile`, set up
-with `GOTOOLCHAIN=local`. The rule finds: a `GO_VERSION` older than `ccy_image_go_floor` in
-`vars/golang.yml` (the newest `go` directive among the repositories the team works in, including
-those Plan 00270 split out) or than the `go` directive of any `go.mod` here outside `vendor/`,
-`testdata/` and the unpublished trees, or than `src-go/go.mod`'s `toolchain` line; a
-`src-go/go.mod` with no `toolchain` line; a `ccy-builder` stage not `FROM golang:` that
-toolchain line's release, so the image's own commands and CI would be built with two Gos; and
-either architecture's `GO_SHA256_*` missing or not the sum the download's `RUN` selects, or no
-`sha256sum -c` of the selected sum. The
-image's Go may run ahead of the toolchain line: the toolchain line is fedora-desktop's own Go,
-and a newer local Go builds a module whose `go` directive it meets. The rule is
+**What it is.** A ccy image that cannot run on the Go a module demands, or whose `go` is not the
+Go fedora-desktop's CI runs on. `files/var/local/claude-yolo/Dockerfile` installs two Gos and
+sets `GOTOOLCHAIN=path`, so nothing is downloaded:
+
+- `go` is `ARG GO_VERSION`, which must equal `src-go/go.mod`'s `toolchain` line. That line is
+  what CI's `setup-go` installs, so fedora-desktop's local QA in the container runs on CI's Go.
+- `go<GO_NEXT_VERSION>` sits on PATH under that name. A module whose `go` or `toolchain` line
+  needs a newer Go than `go` is switched to it.
+
+The rule finds:
+
+- a `GO_VERSION` that is not the toolchain line;
+- a `src-go/go.mod` with no `toolchain` line;
+- a `ccy-builder` stage not `FROM golang:` of that release;
+- a `GO_NEXT_VERSION` that is missing, or older than `GO_VERSION`, than `ccy_image_go_floor` in
+  `vars/golang.yml` (the newest `go` directive among the repositories the team works in,
+  including those Plan 00270 split out), or than the `go` directive of any `go.mod` here outside
+  `vendor/`, `testdata/` and the unpublished trees;
+- no link putting it on PATH as `go<GO_NEXT_VERSION>`;
+- no `ENV GOTOOLCHAIN=path`;
+- any of the four `GO_*SHA256_*` missing, not the sum its download's `RUN` selects, or without a
+  `sha256sum -c` of the selected sum.
+
+The rule is
 `TestTheCCYImageGoIsNotBehind` in `src-go/qa/toolchain`, run by the Go gate; its fixtures are
 the `CCYImageGoRule` tests beside it. `qa-changed` runs it for a change to the Dockerfile,
 `vars/golang.yml` or either module (`scripts/qa-routing.tsv`). Run it alone with
@@ -3902,21 +3914,30 @@ Defence Before Fix.
 reaches the rule only through `ccy_image_go_floor`, which is raised by hand when one of them
 raises its directive.
 
-**How to fix a finding.** Move `GO_VERSION` and both `GO_SHA256_*` (the sums go.dev publishes
-for `go<version>.linux-amd64.tar.gz` and `-arm64`) together; move the builder's `FROM golang:`
-tag with `src-go/go.mod`'s `toolchain` line; bump the container version with either
-([ContainerRules.md](ContainerRules.md#ccy-version-bump-requirement)). Never lower the floor to
-pass.
+**How to fix a finding.**
 
-**Why fedora-desktop's own Go stays on 1.26 while the image's is 1.27.** Go 1.27 carries
-Unicode 17. Two frozen trees (`src-go/extracted-trees.tsv`: deletions only here, they live on in
-the repositories Plan 00270 split out) fail under it: teamchat's escaper is reviewed for
-Unicode 15 (`internal/teamchat/proto`, `TestUnicodeVersionIsPinned`), and the bus's Python
-comparison differs where one Unicode edition leaves code points unassigned
-(`internal/bus/pycompat`, `TestPythonUnicodeTables`). The toolchain line and the builder move to
-1.27 once those frozen trees are deleted. Until then, a `go test` of those two packages inside
-the container (Go 1.27, `GOTOOLCHAIN=local`) fails the same way; the gate for them is CI and
-the host.
+- Move `GO_VERSION`, its two `GO_SHA256_*`, the builder's `FROM golang:` tag and
+  `src-go/go.mod`'s `toolchain` line together.
+- Move `GO_NEXT_VERSION` and its two `GO_NEXT_SHA256_*` together. The sums are the ones go.dev
+  publishes for `go<version>.linux-amd64.tar.gz` and `-arm64`.
+- Bump the container version with either
+  ([ContainerRules.md](ContainerRules.md#ccy-version-bump-requirement)).
+- Never lower the floor to pass.
+
+**Why two Gos rather than one.** A `toolchain` line is a minimum, not a pin. With one Go 1.27
+under `GOTOOLCHAIN=local`, src-go (`toolchain go1.26.11`) ran on 1.27 in the container. Go 1.27
+carries Unicode 17, and two frozen trees then failed locally while CI on 1.26 passed. Those trees
+are listed in `src-go/extracted-trees.tsv`: deletions only here, they live on in the
+repositories Plan 00270 split out.
+
+- teamchat's escaper is reviewed for Unicode 15 (`internal/teamchat/proto`,
+  `TestUnicodeVersionIsPinned`).
+- The bus's Python comparison differs where one Unicode edition leaves code points unassigned
+  (`internal/bus/pycompat`, `TestPythonUnicodeTables`).
+
+`go` at the toolchain line keeps local QA on CI's Go, and the second Go serves the modules that
+need 1.27. Once the frozen trees are deleted, fedora-desktop's toolchain line, `GO_VERSION` and
+the builder move to 1.27.
 
 ### matrix-client-unlisted
 

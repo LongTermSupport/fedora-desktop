@@ -116,6 +116,7 @@ playbooks/imports/play-basic-configs.yml --tags yq
 # golangci-lint and gitleaks against a pinned sha256 per architecture; the binaries already at
 # the .qa-versions pins are left alone, so expected: no change.
 # Issue #579 also rides on this entry, through play-claude-yolo.yml: ccy 3.124.709, container
-# 2.84.708. The base image now carries Go 1.27.4 (sha256 per architecture), so the image is
-# rebuilt; expected: `go version` in a new ccy container says go1.27.4.
+# 2.84.708. The base image now carries Go 1.26.11 as `go` and Go 1.27.4 as `go1.27.4`
+# (sha256 per architecture, GOTOOLCHAIN=path), so the image is rebuilt; expected: in a new ccy
+# container `go version` says go1.26.11 and `go1.27.4 version` says go1.27.4.
 changed-plays

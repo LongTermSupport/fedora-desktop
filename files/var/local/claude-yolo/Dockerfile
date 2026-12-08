@@ -245,33 +245,45 @@ RUN arch="$(dpkg --print-architecture)" \
     && rm -f /tmp/yq \
     && yq --version
 
-# Go, from the upstream release (Debian's golang is far behind). It is in the base image because
+# Go, from the upstream releases (Debian's golang is far behind). It is in the base image because
 # every repository the team runs ccy in is a Go module: fedora-desktop's src-go and the repositories
-# Plan 00270 split out of it. It may run ahead of src-go/go.mod's toolchain line, which the
-# ccy-builder stage above and CI's setup-go use for fedora-desktop's own build, never behind it:
-# a newer local Go builds a module whose go directive it meets. GOTOOLCHAIN=local:
-# a go.mod's toolchain line must never make go download an unverified toolchain, so this Go must
-# be at least the newest go directive of those repositories, ccy_image_go_floor in
-# vars/golang.yml (rule ccy-image-go-behind, CLAUDE/QA.md, issue #579). The asset is chosen by the
-# image's architecture (Go names its builds as dpkg does) and checked against the sha256 go.dev
-# publishes for it; an architecture with no pin fails the build.
-ARG GO_VERSION="1.27.4"
-ARG GO_SHA256_AMD64="7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
-ARG GO_SHA256_ARM64="3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92"
+# Plan 00270 split out of it. Two Gos (rule ccy-image-go-behind, CLAUDE/QA.md, issue #579):
+# - `go` is GO_VERSION, the release src-go/go.mod's toolchain line names (the ccy-builder stage
+#   above and CI's setup-go use it too), so fedora-desktop's own QA in the container runs on the
+#   Go its CI runs on. It stays on 1.26 while src-go holds trees frozen for deletion whose tests
+#   fail under Go 1.27's Unicode 17.
+# - `go<GO_NEXT_VERSION>` is the newest Go the team's repositories demand, at least
+#   ccy_image_go_floor in vars/golang.yml.
+# GOTOOLCHAIN=path: a module whose go or toolchain line names a newer Go than `go` runs on the
+# matching go1.x.y found on PATH, and a Go not on PATH is an error: nothing is ever downloaded.
+# Each asset is chosen by the image's architecture (Go names its builds as dpkg does) and checked
+# against the sha256 go.dev publishes for it; an architecture with no pin fails the build.
+ARG GO_VERSION="1.26.11"
+ARG GO_SHA256_AMD64="9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec"
+ARG GO_SHA256_ARM64="6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e"
+ARG GO_NEXT_VERSION="1.27.4"
+ARG GO_NEXT_SHA256_AMD64="7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
+ARG GO_NEXT_SHA256_ARM64="3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92"
 RUN arch="$(dpkg --print-architecture)" \
     && case "${arch}" in \
-        amd64) go_sha="${GO_SHA256_AMD64}" ;; \
-        arm64) go_sha="${GO_SHA256_ARM64}" ;; \
+        amd64) go_sha="${GO_SHA256_AMD64}"; go_next_sha="${GO_NEXT_SHA256_AMD64}" ;; \
+        arm64) go_sha="${GO_SHA256_ARM64}"; go_next_sha="${GO_NEXT_SHA256_ARM64}" ;; \
         *) echo "go: no build pinned for ${arch}" >&2; exit 1 ;; \
     esac \
     && curl -fsSL --retry 5 -o /tmp/go.tgz "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" \
     && echo "${go_sha}  /tmp/go.tgz" | sha256sum -c - \
+    && curl -fsSL --retry 5 -o /tmp/go-next.tgz "https://go.dev/dl/go${GO_NEXT_VERSION}.linux-${arch}.tar.gz" \
+    && echo "${go_next_sha}  /tmp/go-next.tgz" | sha256sum -c - \
     && tar -C /usr/local -xzf /tmp/go.tgz \
-    && rm -f /tmp/go.tgz \
+    && mkdir "/usr/local/go${GO_NEXT_VERSION}" \
+    && tar -C "/usr/local/go${GO_NEXT_VERSION}" --strip-components=1 -xzf /tmp/go-next.tgz \
+    && rm -f /tmp/go.tgz /tmp/go-next.tgz \
     && ln -s /usr/local/go/bin/go /usr/local/bin/go \
     && ln -s /usr/local/go/bin/gofmt /usr/local/bin/gofmt \
-    && test "$(go env GOVERSION)" = "go${GO_VERSION}"
-ENV GOTOOLCHAIN=local
+    && ln -s "/usr/local/go${GO_NEXT_VERSION}/bin/go" "/usr/local/bin/go${GO_NEXT_VERSION}" \
+    && test "$(go env GOVERSION)" = "go${GO_VERSION}" \
+    && test "$("go${GO_NEXT_VERSION}" env GOVERSION)" = "go${GO_NEXT_VERSION}"
+ENV GOTOOLCHAIN=path
 
 # pipx (installed via apt above, python3-venv is its venv backend) is the sanctioned
 # route for a project to add Python CLI tools in its own .claude/ccy/Dockerfile.
