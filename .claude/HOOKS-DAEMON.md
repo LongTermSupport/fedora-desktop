@@ -1,6 +1,6 @@
 # Hooks Daemon - Active Configuration
 
-> Generated on 2026-11-20 (v3.76.0) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
+> Generated on 2026-12-08 (v3.77.1) by `generate-docs`. Regenerate: `.claude/hooks-daemon/bin/hooks-daemon generate-docs`
 
 ## Plan Mode
 
@@ -14,7 +14,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 
 ## Active Handlers
 
-### PreToolUse (78 handlers)
+### PreToolUse (88 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
@@ -27,6 +27,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 10 | pip_break_system | BLOCKING | Block pip install --break-system-packages commands |
 | 10 | sed_blocker | BLOCKING | Block sed used for file modification - Claude gets sed wrong and causes file destruction |
 | 10 | sudo_pip | BLOCKING | Block sudo pip install commands |
+| 10 | usage_spawn_cutoff | BLOCKING | Deny new sub-agent, workflow and background spawns near the usage limit |
 | 11 | daemon_location_guard | BLOCKING | Prevent agents from cd-ing into .claude/hooks-daemon and running commands |
 | 12 | absolute_path | BLOCKING | Require absolute paths for Read/Write/Edit tool file_path parameters |
 | 13 | error_hiding_blocker | BLOCKING | Block error-hiding patterns in code written via Write or Edit tools |
@@ -45,11 +46,16 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 16 | write_clobber_guard | BLOCKING | Deny ``Write`` to an existing file that was not read this session |
 | 17 | self_matching_process_probe | BLOCKING | Block a liveness probe whose pattern matches the shell running it |
 | 18 | github_auto_close_keywords | BLOCKING | Deny git messages carrying GitHub auto-closing keyword references |
+| 18 | scratch_keep_marker_guard | BLOCKING | Block every agent write route onto a file named `.scratch-keep` |
+| 18 | write_protected_paths | BLOCKING | Deny any agent write to a configured path; reading is never denied |
 | 19 | ancestry_preserving_merge | BLOCKING | Block (or, in warn mode, advise against) ancestry-severing merges |
+| 19 | scratch_cap_guard | BLOCKING | Deny a directory-creating command into scratch at the block cap |
 | 20 | branch_pool_pressure_advisor | ADVISORY | Warn on tool calls as a branch pool fills toward the point where creation is refused |
 | 20 | git_message_backtick | BLOCKING | Block a double-quoted git message whose backticks would be executed |
 | 20 | git_stash | BLOCKING | Block or warn about git stash based on mode configuration |
 | 20 | merge_to_main_approval | BLOCKING | Deny a merge into the main checkout's default branch while the key is on |
+| 21 | host_seat_lane_guard | BLOCKING | Refuse a host-duty seat's test, build, lint or QA command |
+| 21 | human_approval_check | BLOCKING | Deny a coordinator seat's destructive act that cites no human approval |
 | 30 | plan_number_helper | BLOCKING | Detect bash commands attempting to discover plan numbers and provide correct answer |
 | 30 | plan_status_snapshot | ADVISORY | Record a PLAN.md's pre-write status for `goal_injection` to consume |
 | 30 | qa_suppression | BLOCKING | Block QA suppression comments across all supported languages |
@@ -69,6 +75,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 40 | gh_issue_comments | BLOCKING | Ensure gh issue view commands always include --comments flag |
 | 40 | gh_pr_comments | BLOCKING | Ensure gh pr view commands always include --comments flag |
 | 40 | global_npm_advisor | NON-TERMINAL | Advise on global npm/yarn package installations |
+| 40 | long_running_command_guard | BLOCKING | Send a likely-long foreground Bash call to ``run_in_background`` |
 | 40 | plan_time_estimates | BLOCKING | Block time estimates in plan documents |
 | 42 | comment_changelog | BLOCKING | Block Write/Edit content that writes historical narrative into a comment |
 | 42 | conflict_marker_commit_gate | BLOCKING | Deny a commit that would record a merge-conflict marker |
@@ -82,14 +89,17 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 45 | plan_workflow | ADVISORY | Provide guidance when creating plan files |
 | 46 | agent_dispatch_recorder | NON-TERMINAL | Record ``name -> subagent_type`` for a NAMED dispatch, and every dispatch's tier row |
 | 46 | agent_isolation_advisor | ADVISORY | Advise ``isolation: worktree`` when peers are already active in this checkout |
+| 46 | scratch_unowned_entry | ADVISORY | Advise (or block) a write creating an entry directly in a scratch root |
 | 47 | docs_qa_commit_gate | ADVISORY | Warn-first STAGED docs QA gate on git commit |
 | 47 | docs_qa_edit | ADVISORY | Blocking/advisory EDIT-time lint for documentation-scoped files |
 | 48 | dispatch_declaration | BLOCKING | Advise or (strict mode) require a file-handoff declaration on Task dispatch |
 | 49 | guard_config_commit_gate | ADVISORY | Report, at commit time, a config change that weakens this project's guards |
 | 50 | npm_command | ADVISORY | Enforce llm: prefixed npm commands and block direct npx tool usage |
 | 50 | validate_instruction_content | BLOCKING | Validates content being written to CLAUDE.md and README.md files |
+| 53 | github_issue_assignment_guard | BLOCKING | Deny issue-tied work on an unclaimed, foreign or unapproved issue |
 | 55 | web_search_year | ADVISORY | Validate WebSearch queries don't use outdated years |
 | 57 | daemon_docs_guard | ADVISORY | Warn when reading from the hooks-daemon internal CLAUDE/ docs directory |
+| 59 | branch_reject_dispatch_gate | BLOCKING | Admit a branch-reject reviewer dispatch only on the daemon's prompt; else deny |
 | 59 | merge_qa_advisor | ADVISORY | Advise the static checks to run before merging a work branch with no recorded green run |
 | 60 | british_english | ADVISORY | Warn about American English spellings in content files (non-blocking) |
 | 60 | review_round_advisor | ADVISORY | Advise from the ``advise_at``-th review dispatch on one plan or branch |
@@ -97,7 +107,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 60 | subagent_tier_advisor | ADVISORY | Advise a cheaper tier on an unchosen or up-overridden dispatch, and a floor below it |
 | 60 | workflow_fanout_advisor | ADVISORY | Advise on a Workflow script's agent count, inherited sites and per-family ceiling |
 
-### PostToolUse (19 handlers)
+### PostToolUse (22 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
@@ -110,6 +120,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 30 | goal_injection | ADVISORY | Write a goal-intent signal when a plan TRANSITIONS to In Progress |
 | 31 | markdown_table_formatter | NON-TERMINAL | Auto-format markdown tables after Write/Edit of .md files |
 | 32 | budget_exhaustion_detector | ADVISORY | Advisory PostToolUse handler that flags budget-exhaustion messaging |
+| 33 | branch_reject_agent_binder | NON-TERMINAL | Fill a review dispatch record's agent id from the Agent call's result |
 | 33 | dispatch_model_recorder | NON-TERMINAL | Merge ``resolvedModel``, ``modelsUsed`` and ``agentId`` onto the dispatch's tier row |
 | 33 | model_downgrade_recorder | ADVISORY | Publish Claude Code's own automatic model-downgrade record, silently |
 | 34 | merge_qa_report | ADVISORY | Post-hoc plan/docs QA report over what a merge/pull/rebase just introduced |
@@ -120,13 +131,17 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 39 | cleanup_after_merge | ADVISORY | Delete or advise deleting the branch a merge into the default just landed |
 | 40 | branch_touch_recorder | ADVISORY | Write the creator and touch records of the branches a call created or changed |
 | 41 | evacuation_recorder | ADVISORY | Keep the evacuations of this turn for destructive_git's same-turn check |
+| 42 | scratch_inventory_refresher | ADVISORY | Start an inventory refresh after a directory-creating command into scratch |
+| 44 | ci_state_reading | ADVISORY | Read a `gh` CI output as queued, stuck, pending or unknown. Advisory, never denies |
 
-### SessionStart (35 handlers)
+### SessionStart (39 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
 | 15 | disclosure_reset_session_start | NON-TERMINAL | Reset DisclosureTracker state for the firing agent on SessionStart |
 | 47 | autonomy_notice | ADVISORY | State at session start that autonomy is off here, and why |
+| 48 | coordinator_board | ADVISORY | Tell a coordinator seat where the board is: `teamchat status`. Advisory, never denies |
+| 48 | coordinator_conduct | ADVISORY | Tell a coordinator seat its bus conduct, and what to re-read after a compaction |
 | 48 | work_queue_rebrief | ADVISORY | List the agents the durable work queue records as still running |
 | 49 | guard_config_drift | ADVISORY | Name any uncommitted change that weakens this project's guards |
 | 50 | project_handler_load_checker | ADVISORY | Loudly alert at session start when project handlers failed to load |
@@ -139,6 +154,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 55 | version_check | ADVISORY | Check daemon version against latest GitHub release on new sessions |
 | 56 | branch_sweep | ADVISORY | Summarise branches that need attention: unpushed, merged, dormant, over the cap |
 | 56 | git_upstream_checker | ADVISORY | Full-fetch + configurable pull policy when a branch is behind upstream |
+| 56 | scratch_sweep | ADVISORY | Create and announce this session's scratch directory |
 | 57 | plan_qa_sweep | ADVISORY | Advisory SessionStart sweep over the plan tree (silent when clean) |
 | 58 | ccy_supervisor_integrity | ADVISORY | Advisory: warn when the ccy supervisor is armed but its files are unsafe |
 | 59 | deployed_artefact_drift | ADVISORY | Advise when a deployed daemon-owned file differs from its template |
@@ -159,6 +175,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 72 | relay_binary_checker | ADVISORY | Warn when the relay is enabled but its binary is missing or cannot run |
 | 72 | routine_qa_sweep | ADVISORY | Advisory SessionStart sweep over the Routine tree (silent when clean) |
 | 72 | unproven_venv_advisor | ADVISORY | Name a running venv built for another lock, and list venvs not proven stale |
+| 72 | workflow_linter_advisor | ADVISORY | Suggest actions-qa-ci when a project has workflows and none uses it |
 | 73 | session_actions_directive | ADVISORY | Signal the ccy supervisor when a session starts with must-do items |
 
 ### PreCompact (2 handlers)
@@ -168,7 +185,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 15 | disclosure_reset_pre_compact | NON-TERMINAL | Reset DisclosureTracker state for the firing agent on PreCompact |
 | 20 | compaction_signal | NON-TERMINAL | Write a ``<session>.compacting`` signal on PreCompact for the supervisor |
 
-### UserPromptSubmit (12 handlers)
+### UserPromptSubmit (13 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
@@ -181,6 +198,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 41 | focus_mode_trigger | ADVISORY | Turn the session's focus mode on or off from the prompt; renew it on every human prompt |
 | 43 | evacuation_turn_marker | ADVISORY | Start a new main-thread turn at each prompt |
 | 44 | branch_pool_pressure_prompt | ADVISORY | Warn on prompts as a branch pool fills toward the point where creation is refused |
+| 54 | owner_directives_register | ADVISORY | Replay the owner's recorded directives to a coordinator seat. Advisory, never denies |
 | 55 | critical_thinking_advisory | ADVISORY | Periodically inject advisory context encouraging critical evaluation |
 | 56 | idle_housekeeping_advisory | ADVISORY | After N consecutive no-op recovery ticks, advise a report-first |
 | 58 | daemon_upgrade_detector | ADVISORY | Advise when the INSTALLED daemon version has changed underneath this process |
@@ -197,10 +215,11 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 |----------|---------|----------|-------------|
 | 50 | quota_resume_recorder | ADVISORY | Record each ``quota_auto_resume_*`` notification, silently |
 
-### Stop (8 handlers)
+### Stop (9 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
+| 3 | owner_wait_stop_guard | BLOCKING | Refuse a coordinator's waiting stop until the owner was told, notifying, on the bus |
 | 4 | idle_workable_issue_stop_gate | BLOCKING | Refuse a main-thread idle stop while a workable issue is cached and nothing runs |
 | 5 | goal_loop_detector | NON-TERMINAL | Log a session's goal-loop cycles to the transition log; always allow |
 | 6 | usage_pause_stop_gate | BLOCKING | Allow a paused session's stop only when its crons are exactly the resume cron |
@@ -210,7 +229,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 9 | teammate_reap_advisor | ADVISORY | Report the Stop payload's ``background_tasks`` count and name ``TaskStop`` |
 | 15 | auto_continue_stop | TERMINAL | Intercept Stop events and enforce explicit stop reasons or auto-continue |
 
-### SubagentStop (7 handlers)
+### SubagentStop (8 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
@@ -220,6 +239,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 10 | subagent_report_persistence | NON-TERMINAL | Persist every stopping sub-agent's final reply to a gitignored file |
 | 11 | subagent_handoff_gate | BLOCKING | Block an over-hard-budget subagent's stop until its handoff file exists |
 | 12 | branch_subagent_stop_guard | BLOCKING | SubagentStop: judge the branches this sub-agent touched |
+| 13 | branch_reject_verdict_recorder | NON-TERMINAL | Record a branch-reject reviewer's verdict from its final, clean stop |
 | 15 | subagent_report_size_blocker | TERMINAL | Block a SubagentStop whose ``last_assistant_message`` is oversized |
 
 ### Status (18 handlers)
@@ -231,7 +251,7 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 | 5 | git_repo_name | NON-TERMINAL | Show git repository name at start of status line |
 | 6 | account_display | NON-TERMINAL | Display Claude account username in status line |
 | 6 | host_hostname | NON-TERMINAL | Show ``@machine-name`` for the host this session is really running on |
-| 10 | model_context | NON-TERMINAL | Format model name with effort level and colour-coded context percentage |
+| 10 | model_context | NON-TERMINAL | Format model name with effort level and colour-coded context tokens |
 | 11 | downgrade_indicator | NON-TERMINAL | Surface a silent model-family downgrade (e.g. fable/opus -> lower) in the status line |
 | 12 | context_sidecar | NON-TERMINAL | Write an observe-only context-state sidecar for the PTY supervisor |
 | 13 | supervisor_indicator | NON-TERMINAL | Show whether the ccy PTY supervisor is overseeing the session |
@@ -269,13 +289,15 @@ The redirect handler intercepts `~/.claude/plans/` writes as a safety net only.
 |----------|---------|----------|-------------|
 | 50 | stop_failure_recorder | ADVISORY | Record each rate-limit or credential StopFailure, silently |
 
-### Daemon Plugin (3 handlers)
+### Daemon Plugin (5 handlers)
 
 | Priority | Handler | Behaviour | Description |
 |----------|---------|----------|-------------|
 | 8 | SystemPathsHandler | TERMINAL | Block Write/Edit operations on deployed system files |
 | 10 | AnsibleEnforcementHandler | TERMINAL | Block direct system management commands - enforce Ansible deployment |
 | 11 | HiddenGitMutationHandler | TERMINAL | Deny running an uncommitted script whose text holds a git mutation |
+| 30 | HooksPathHandler | NON-TERMINAL | Warn at a new session's start when the repository's git hooks do not run |
+| 35 | PlanDriftHandler | NON-TERMINAL | Advise at a session's start when another line holds a newer copy of a plan |
 
 ### Pseudo Nitpick (2 handlers)
 

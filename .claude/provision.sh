@@ -268,6 +268,58 @@ _provision_stop_daemon() {
     bash "$DAEMON_DIR/bin/hooks-daemon" stop
 }
 
+# Stop the old daemon so the staged target can be swapped in. The config is
+# judged by the release being provisioned TO, never by the one running now:
+# a config the target wrote holds keys an older release's models forbid, and
+# an older CLI validates the whole config before it stops anything, so its
+# stop fails with the daemon still up and no switch could ever complete. So
+# the target's own CLI, run from the stage, stops the daemon: it reads the
+# config with the target's models (and a release carrying this script's
+# version reads none at all for `stop`), and stops by the same proof (the
+# pid serves this project and is not a reused one). The staged venv's
+# editable .pth already names the live src, still the old release here, so
+# PYTHONPATH puts the stage's src first.
+#
+# The old release's CLI is asked only when the target's could not stop it:
+# its stop failed, or it reported success while the daemon still runs (a
+# release whose runtime paths differ looks in the wrong place). Returns 1,
+# with the manual recovery printed, when neither stopped it.
+_provision_stop_for_switch() {
+    local running=0
+    _provision_daemon_running || running=$?
+    if ((running == 1)); then
+        return 0
+    fi
+    local venv_python="$SYNC_STAGE_DIR/untracked/$SYNC_NEW_VENV_NAME/bin/python"
+    local resolver="$SYNC_STAGE_DIR/scripts/lib/resolve_venv.sh" usable=false
+    # The stage's own gate judges its interpreter (it runs, at its venv's major.minor).
+    # shellcheck source=/dev/null
+    if [[ -n "$SYNC_NEW_VENV_NAME" && -f "$resolver" && -d "$SYNC_STAGE_DIR/src" ]] \
+        && (source "$resolver" && venv_python_usable "$venv_python"); then
+        usable=true
+    fi
+    if [[ "$usable" == true ]]; then
+        _provision_say "Stopping v$PRESENT_VERSION with the CLI of $TAG ..."
+        if PYTHONPATH="$SYNC_STAGE_DIR/src" CLAUDE_HOOKS_DAEMON_CALLER_ROOT="$PROJECT_PATH" \
+            "$venv_python" -m claude_code_hooks_daemon.daemon.cli --project-root "$PROJECT_PATH" stop; then
+            running=0
+            _provision_daemon_running || running=$?
+            if ((running == 1)); then
+                return 0
+            fi
+        fi
+        _provision_say "The CLI of $TAG did not stop the daemon; asking the CLI of v$PRESENT_VERSION ..."
+    fi
+    if _provision_stop_daemon; then
+        return 0
+    fi
+    _provision_say "Neither the CLI of $TAG nor that of v$PRESENT_VERSION stopped the running daemon (their output is above)."
+    _provision_say "If v$PRESENT_VERSION rejects .claude/hooks-daemon.yaml for keys a newer release added: remove"
+    _provision_say "  those keys from it, run this again, then put them back. The daemon is never killed by hand here."
+    _provision_say "  See 'Upgrade fails: the old daemon will not stop' in docs/guides/TROUBLESHOOTING.md."
+    return 1
+}
+
 # Remove the stage, and the target clone and venv in it.
 _provision_stage_remove() {
     rm -rf -- "$SYNC_STAGE_DIR"
@@ -364,7 +416,10 @@ _provision_recover_switch() {
         _provision_say "RECOVERED: a switch to another version was undone; v$previous is back in place and its daemon was started again."
     else
         _provision_say "RECOVERED: a switch to another version was undone; v$previous is back in place."
-        _provision_say "WARNING: its daemon did not start. Try: $DAEMON_DIR/bin/hooks-daemon restart"
+        _provision_say "WARNING: its daemon did not start, and none is running. Try: $DAEMON_DIR/bin/hooks-daemon restart"
+        _provision_say "  If that reports an invalid .claude/hooks-daemon.yaml, v$previous does not know keys a newer"
+        _provision_say "  release added: remove those keys, run 'bash .claude/provision.sh' again, then put them back."
+        _provision_say "  See 'Upgrade fails: the old daemon will not stop' in docs/guides/TROUBLESHOOTING.md."
     fi
 }
 
@@ -765,7 +820,7 @@ _provision_switch() {
     printf '%s\n' "$$" > "$stage_untracked/$marker"
     : > "$manifest"
     _provision_say "Stopping v$PRESENT_VERSION to switch to $TAG ..."
-    if ! _provision_stop_daemon; then
+    if ! _provision_stop_for_switch; then
         _provision_sync_abort "the running daemon v$PRESENT_VERSION did not stop, so the clone was not switched."
     fi
 
@@ -901,12 +956,486 @@ _provision_sync_clone() {
     _provision_closing_notes --says-no-tracked-change
 }
 
+# BEGIN upgrade-lock
+# The shared upgrade lock. Every route that moves the daemon clone (upgrade.sh
+# and provision.sh, foreground and background) takes this ONE lock; the block is
+# carried byte-identical in both scripts (tests/integration/test_upgrade_lock.py
+# pins that), because each is fetched or deployed standalone and cannot source
+# the other. The functions print nothing: callers read the return code and
+# $_UPGRADE_LOCK_HOLDER.
+#
+# The lock is a file created with noclobber (O_CREAT|O_EXCL), never a directory,
+# holding the owner record (token, host, boot_id, pidns, pid, pid_start,
+# started, purpose). The owner rewrites <lock>.beat from a background loop that
+# ends when the owner process is gone. A lock is taken over only when its owner
+# is provably dead (same boot and pid namespace, pid gone or reused) or expired
+# (no sign of life for _UPGRADE_LOCK_EXPIRY_SECONDS), and the takeover itself is
+# serialised by numbered generations <lock>.takeover.<N>, each made with an
+# exclusive create and never removed by another taker. Release removes the lock only if it still
+# carries this run's token. No process is ever signalled.
+_UPGRADE_LOCK_HEARTBEAT_SECONDS="${_UPGRADE_LOCK_HEARTBEAT_SECONDS:-20}"
+_UPGRADE_LOCK_EXPIRY_SECONDS=600
+_UPGRADE_LOCK_TAKEOVER_STALE_SECONDS=60
+_UPGRADE_LOCK_FILE=""
+_UPGRADE_LOCK_TOKEN=""
+_UPGRADE_LOCK_HEARTBEAT_PID=""
+_UPGRADE_LOCK_HOLDER=""
+_UPGRADE_LOCK_REC=""
+_UPGRADE_LOCK_CREATE_ERR=""
+
+# _upgrade_lock_path <project-root> - the lock file: inside the git common
+# directory (shared by every worktree, never tracked, never in git status),
+# else <root>/.claude/ for a project that is not a repository.
+_upgrade_lock_path() {
+    local _root="$1" _common _resolved
+    if _common="$(git -C "$_root" rev-parse --git-common-dir 2>&1)"; then
+        case "$_common" in
+            /*) ;;
+            *) _common="$_root/$_common" ;;
+        esac
+        if _resolved="$(cd "$_common" && pwd -P)"; then
+            printf '%s/hooks-daemon-upgrade.lock\n' "$_resolved"
+            return 0
+        fi
+    fi
+    printf '%s/.claude/hooks-daemon-upgrade.lock\n' "$_root"
+}
+
+# _upgrade_lock_mtime <file> - the file's modification time in epoch seconds.
+_upgrade_lock_mtime() {
+    local _out
+    if _out="$(stat -c %Y "$1" 2>&1)"; then
+        printf '%s\n' "$_out"
+        return 0
+    fi
+    if _out="$(stat -f %m "$1" 2>&1)"; then
+        printf '%s\n' "$_out"
+        return 0
+    fi
+    return 1
+}
+
+# _upgrade_lock_pid_start <pid> - field 22 of /proc/<pid>/stat, which tells a
+# pid from a later process that reused the number.
+_upgrade_lock_pid_start() {
+    local _stat _fields
+    _stat="$(cat "/proc/$1/stat" 2>&1)" || return 1
+    _stat="${_stat##*) }"
+    read -r -a _fields <<< "$_stat"
+    [ -n "${_fields[19]:-}" ] || return 1
+    printf '%s\n' "${_fields[19]}"
+}
+
+# _upgrade_lock_pid_alive <pid> - the process exists and is not a zombie.
+_upgrade_lock_pid_alive() {
+    local _stat _out
+    if [ -r /proc/self/stat ]; then
+        _stat="$(cat "/proc/$1/stat" 2>&1)" || return 1
+        _stat="${_stat##*) }"
+        case "$_stat" in
+            Z* | X*) return 1 ;;
+        esac
+        return 0
+    fi
+    _out="$(ps -p "$1" 2>&1)" || return 1
+    return 0
+}
+
+# _upgrade_lock_read <file> - load the file into $_UPGRADE_LOCK_REC.
+_upgrade_lock_read() {
+    _UPGRADE_LOCK_REC=""
+    _UPGRADE_LOCK_REC="$(cat "$1" 2>&1)" || { _UPGRADE_LOCK_REC=""; return 1; }
+}
+
+# _upgrade_lock_rec_field <key> - a value from the loaded record.
+_upgrade_lock_rec_field() {
+    local _line
+    while IFS= read -r _line; do
+        case "$_line" in
+            "$1="*) printf '%s\n' "${_line#*=}"; return 0 ;;
+        esac
+    done <<< "$_UPGRADE_LOCK_REC"
+    return 1
+}
+
+# _upgrade_lock_proc_is_ours - /proc describes this shell's pid namespace. Not
+# so in a pid namespace whose /proc was never remounted: there a pid of ours
+# names some other process (or none) in /proc, so a pid proves nothing.
+_upgrade_lock_proc_is_ours() {
+    local _self="" _rest
+    [ -r /proc/self/stat ] || return 1
+    read -r _self _rest < /proc/self/stat || return 1
+    [ "$_self" = "$BASHPID" ]
+}
+
+# _upgrade_lock_pidns - this process's pid namespace, or empty when /proc cannot
+# vouch for its pids (which sends every judge to the expiry rule).
+_upgrade_lock_pidns() {
+    _upgrade_lock_proc_is_ours || return 1
+    readlink /proc/self/ns/pid
+}
+
+# _upgrade_lock_record <token> <purpose> - the owner record of THIS process.
+_upgrade_lock_record() {
+    local _host _boot _ns _start
+    _host="${HOSTNAME:-}"
+    if [ -z "$_host" ]; then
+        _host="$(hostname 2>&1)" || _host="unknown"
+    fi
+    _boot="$(cat /proc/sys/kernel/random/boot_id 2>&1)" || _boot=""
+    _ns="$(_upgrade_lock_pidns 2>&1)" || _ns=""
+    _start="$(_upgrade_lock_pid_start "$$")" || _start=""
+    printf 'token=%s\nhost=%s\nboot_id=%s\npidns=%s\npid=%s\npid_start=%s\nstarted=%s\npurpose=%s\n' \
+        "$1" "$_host" "$_boot" "$_ns" "$$" "$_start" "$(date +%s)" "$2"
+}
+
+# _upgrade_lock_create <file> <content> - create the file, failing when it exists.
+_upgrade_lock_create() {
+    local _err
+    if _err="$( (set -C; printf '%s\n' "$2" > "$1") 2>&1 )"; then
+        return 0
+    fi
+    _UPGRADE_LOCK_CREATE_ERR="$_err"
+    return 1
+}
+
+# _upgrade_lock_beat <lock> - rewrite <lock>.beat with the current epoch.
+_upgrade_lock_beat() {
+    local _tmp="$1.beat.$$"
+    date +%s > "$_tmp" && mv -f "$_tmp" "$1.beat"
+}
+
+# _upgrade_lock_heartbeat <lock> <token> <owner-pid> - runs in the background:
+# rewrite the beat every _UPGRADE_LOCK_HEARTBEAT_SECONDS, and end as soon as the
+# owner and its writer are both gone, or the lock is no longer this owner's.
+_upgrade_lock_heartbeat() {
+    local _lock="$1" _token="$2" _owner="$3" _ticks=0 _stored _wpid
+    while :; do
+        sleep 1
+        _upgrade_lock_read "$_lock" || return 0
+        _stored="$(_upgrade_lock_rec_field token)" || return 0
+        [ "$_stored" = "$_token" ] || return 0
+        if ! _upgrade_lock_pid_alive "$_owner"; then
+            _wpid="$(_upgrade_lock_rec_field writer)" || return 0
+            _upgrade_lock_pid_alive "$_wpid" || return 0
+        fi
+        _ticks=$((_ticks + 1))
+        if [ "$_ticks" -ge "$_UPGRADE_LOCK_HEARTBEAT_SECONDS" ]; then
+            _ticks=0
+            _upgrade_lock_beat "$_lock" || return 0
+        fi
+    done
+}
+
+# _upgrade_lock_owner_dead <pid> <pid_start> - the pid is gone, or now belongs to
+# a later process. Only meaningful in the judge's own boot and pid namespace.
+_upgrade_lock_owner_dead() {
+    local _cur_start
+    _upgrade_lock_pid_alive "$1" || return 0
+    _cur_start="$(_upgrade_lock_pid_start "$1")" || return 0
+    [ "$_cur_start" != "$2" ]
+}
+
+# _upgrade_lock_judge <file> [expiry-seconds] - 0: the holder is provably dead or
+# expired (takeable), 1: held, 2: the file is gone. Sets $_UPGRADE_LOCK_HOLDER to
+# describe the holder. A record may name a second owner, the writer
+# (_upgrade_lock_run_writer); it is dead only when every owner it names is.
+_upgrade_lock_judge() {
+    local _lock="$1" _expiry="${2:-$_UPGRADE_LOCK_EXPIRY_SECONDS}" _now _mtime _host _boot _ns _pid _pstart _started _purpose
+    local _beat="" _newest _age _cur_boot _cur_ns _wpid _wstart
+    _upgrade_lock_read "$_lock" || return 2
+    _now="$(date +%s)"
+    _host="$(_upgrade_lock_rec_field host)" || _host="?"
+    _boot="$(_upgrade_lock_rec_field boot_id)" || _boot=""
+    _ns="$(_upgrade_lock_rec_field pidns)" || _ns=""
+    _pid="$(_upgrade_lock_rec_field pid)" || _pid=""
+    _pstart="$(_upgrade_lock_rec_field pid_start)" || _pstart=""
+    _started="$(_upgrade_lock_rec_field started)" || _started=""
+    _purpose="$(_upgrade_lock_rec_field purpose)" || _purpose="?"
+    _wpid="$(_upgrade_lock_rec_field writer)" || _wpid=""
+    _wstart="$(_upgrade_lock_rec_field writer_start)" || _wstart=""
+    _mtime="$(_upgrade_lock_mtime "$_lock")" || return 2
+    case "$_pid" in '' | *[!0-9]*) _pid="" ;; esac
+    case "$_wpid" in '' | *[!0-9]*) _wpid="" ;; esac
+    case "$_started" in '' | *[!0-9]*) _started="" ;; esac
+    _age=$((_now - ${_started:-$_mtime}))
+    _UPGRADE_LOCK_HOLDER="host=$_host pid=${_pid:-?} purpose=$_purpose age=${_age}s"
+    if [ -n "$_wpid" ]; then
+        _UPGRADE_LOCK_HOLDER="$_UPGRADE_LOCK_HOLDER writer=$_wpid"
+    fi
+
+    # A record that is empty or half written: held until its file is old.
+    if [ -z "$_pid" ] || [ -z "$_started" ]; then
+        if [ $((_now - _mtime)) -gt "$_expiry" ]; then
+            return 0
+        fi
+        return 1
+    fi
+
+    # Same kernel and same pid namespace: the pid means something, so a gone
+    # pid, or one that now belongs to a different process, is a dead owner.
+    # Only when /proc vouches for pids here, and the record carries a start.
+    # A named writer without a start cannot be proved dead: held.
+    _cur_boot="$(cat /proc/sys/kernel/random/boot_id 2>&1)" || _cur_boot=""
+    _cur_ns="$(_upgrade_lock_pidns 2>&1)" || _cur_ns=""
+    if [ -n "$_boot" ] && [ -n "$_ns" ] && [ -n "$_pstart" ] && [ "$_boot" = "$_cur_boot" ] && [ "$_ns" = "$_cur_ns" ]; then
+        _upgrade_lock_owner_dead "$_pid" "$_pstart" || return 1
+        if [ -n "$_wpid" ]; then
+            [ -n "$_wstart" ] || return 1
+            _upgrade_lock_owner_dead "$_wpid" "$_wstart" || return 1
+        fi
+        return 0
+    fi
+
+    # Anywhere else a pid proves nothing: only silence for a long time does.
+    if [ -f "$_lock.beat" ]; then
+        _beat="$(cat "$_lock.beat" 2>&1)" || _beat=""
+    fi
+    case "$_beat" in '' | *[!0-9]*) _beat="" ;; esac
+    _newest="$_started"
+    if [ -n "$_beat" ] && [ "$_beat" -gt "$_newest" ]; then
+        _newest="$_beat"
+    fi
+    if [ $((_now - _newest)) -gt "$_expiry" ]; then
+        return 0
+    fi
+    return 1
+}
+
+# _upgrade_lock_own <lock> <token> - this process now holds the lock: write the
+# first beat and start the heartbeat with its descriptors closed, so a caller
+# capturing this process's output never waits on the loop.
+_upgrade_lock_own() {
+    _UPGRADE_LOCK_FILE="$1"
+    _UPGRADE_LOCK_TOKEN="$2"
+    _upgrade_lock_beat "$1" || return 1
+    _upgrade_lock_heartbeat "$1" "$2" "$$" >&- 2>&- <&- &
+    _UPGRADE_LOCK_HEARTBEAT_PID="$!"
+}
+
+# _upgrade_lock_stored_token <lock> - print the token the lock file carries.
+_upgrade_lock_stored_token() {
+    _upgrade_lock_read "$1" || return 1
+    _upgrade_lock_rec_field token
+}
+
+# _upgrade_lock_takeover_top <lock> - the highest takeover generation present
+# (<lock>.takeover.<N>), 0 when there is none.
+_upgrade_lock_takeover_top() {
+    local _f _g _top=0
+    for _f in "$1".takeover.*; do
+        if [ ! -e "$_f" ]; then
+            continue
+        fi
+        _g="${_f##*.takeover.}"
+        case "$_g" in '' | *[!0-9]*) continue ;; esac
+        _g=$((10#$_g))
+        if [ "$_g" -gt "$_top" ]; then
+            _top="$_g"
+        fi
+    done
+    printf '%s\n' "$_top"
+}
+
+# _upgrade_lock_takeover <lock> <token> <record> - replace a stale lock, under a
+# takeover generation. 0 taken, 1 busy or lost, 3 the lock vanished (retry).
+#
+# Takeover is serialised by generation files, and no process ever removes a
+# takeover file it did not create: a check of a file followed by a removal by
+# path can always remove a fresher file that replaced it, which let two takers
+# in at once. The taker judges the highest generation N like a lock record (its
+# creator provably dead, or silent for _UPGRADE_LOCK_TAKEOVER_STALE_SECONDS),
+# creates N+1 exclusively, and only the one creator of N+1 goes on. A crashed
+# taker's generation stays on disk, passed over, and costs nothing.
+_upgrade_lock_takeover() {
+    local _lock="$1" _token="$2" _rec="$3" _top _gen _take _tv=0 _verdict=0 _judged _now_token _holder
+    _holder="$_UPGRADE_LOCK_HOLDER"
+    _top="$(_upgrade_lock_takeover_top "$_lock")"
+    if [ "$_top" -gt 0 ]; then
+        _upgrade_lock_judge "$_lock.takeover.$_top" "$_UPGRADE_LOCK_TAKEOVER_STALE_SECONDS" || _tv=$?
+        _UPGRADE_LOCK_HOLDER="$_holder"
+        # 2, the generation vanished: its taker just finished, so busy too.
+        if [ "$_tv" -ne 0 ]; then
+            return 1
+        fi
+    fi
+    _gen=$((_top + 1))
+    _take="$_lock.takeover.$_gen"
+    _upgrade_lock_create "$_take" "$_rec" || return 1
+    # A generation above ours means a taker judged ours stale: not alone.
+    if [ "$(_upgrade_lock_takeover_top "$_lock")" -ne "$_gen" ]; then
+        rm -f "$_take"
+        return 1
+    fi
+    _judged="$(_upgrade_lock_stored_token "$_lock")" || _judged=""
+    _upgrade_lock_judge "$_lock" || _verdict=$?
+    if [ "$_verdict" -eq 1 ]; then
+        rm -f "$_take"
+        return 1
+    fi
+    if [ "$_verdict" -eq 0 ]; then
+        # Judged under the takeover file: remove the lock only if it is still
+        # the very record that was judged, never a fresh one that replaced it.
+        _now_token="$(_upgrade_lock_stored_token "$_lock")" || _now_token=""
+        if [ "$_judged" != "$_now_token" ]; then
+            rm -f "$_take"
+            return 1
+        fi
+        rm -f "$_lock" "$_lock.beat"
+    fi
+    if _upgrade_lock_create "$_lock" "$_rec"; then
+        rm -f "$_take"
+        _upgrade_lock_own "$_lock" "$_token" || return 1
+        return 0
+    fi
+    rm -f "$_take"
+    _UPGRADE_LOCK_HOLDER="another process took the lock first"
+    return 1
+}
+
+# _upgrade_lock_try <lock> <purpose> - one attempt. 0 acquired, 1 held,
+# 2 error, 3 the lock vanished while it was judged (try again).
+_upgrade_lock_try() {
+    local _lock="$1" _purpose="$2" _token _rec _verdict=0 _rc=0
+    mkdir -p "$(dirname "$_lock")" || return 2
+    _token="$$.$(date +%s).$RANDOM.$RANDOM"
+    _rec="$(_upgrade_lock_record "$_token" "$_purpose")" || return 2
+    if _upgrade_lock_create "$_lock" "$_rec"; then
+        _upgrade_lock_own "$_lock" "$_token" || return 2
+        return 0
+    fi
+    _upgrade_lock_judge "$_lock" || _verdict=$?
+    case "$_verdict" in
+        0)
+            _upgrade_lock_takeover "$_lock" "$_token" "$_rec" || _rc=$?
+            return "$_rc"
+            ;;
+        1) return 1 ;;
+        *) return 3 ;;
+    esac
+}
+
+# _upgrade_lock_acquire <lock> <purpose> [wait-seconds] - take the lock, polling
+# for up to wait-seconds while it is held. 0 acquired; 1 held (the holder is in
+# $_UPGRADE_LOCK_HOLDER); 2 error (the reason is in $_UPGRADE_LOCK_HOLDER).
+_upgrade_lock_acquire() {
+    local _lock="$1" _purpose="$2" _wait="${3:-0}" _deadline _rc _vanished=0
+    # 10#: a leading zero ("08") is decimal seconds, not an invalid octal number.
+    _wait=$((10#$_wait))
+    _deadline=$(($(date +%s) + _wait))
+    while :; do
+        _rc=0
+        _upgrade_lock_try "$_lock" "$_purpose" || _rc=$?
+        case "$_rc" in
+            0) return 0 ;;
+            1)
+                # -gt, not -ge: the clock has whole seconds, so -ge could give
+                # up after barely more than wait-1 seconds.
+                if [ "$_wait" -le 0 ] || [ "$(date +%s)" -gt "$_deadline" ]; then
+                    return 1
+                fi
+                sleep 1
+                ;;
+            3)
+                _vanished=$((_vanished + 1))
+                if [ "$_vanished" -gt 5 ]; then
+                    _UPGRADE_LOCK_HOLDER="cannot create $_lock: $_UPGRADE_LOCK_CREATE_ERR"
+                    return 2
+                fi
+                ;;
+            *)
+                _UPGRADE_LOCK_HOLDER="cannot take $_lock: $_UPGRADE_LOCK_CREATE_ERR"
+                return 2
+                ;;
+        esac
+    done
+}
+
+# _upgrade_lock_release - give the lock up if it is still this run's, stop the
+# heartbeat (it ends by itself within a second once the lock is gone) and
+# remove the beat. Safe to call twice, and when the lock was never taken.
+_upgrade_lock_release() {
+    local _stored="" _removed="false" _kept="false" _status=0 _wpid
+    if [ -z "$_UPGRADE_LOCK_TOKEN" ]; then
+        return 0
+    fi
+    if _upgrade_lock_read "$_UPGRADE_LOCK_FILE"; then
+        _stored="$(_upgrade_lock_rec_field token)" || _stored=""
+        if [ "$_stored" = "$_UPGRADE_LOCK_TOKEN" ]; then
+            _wpid="$(_upgrade_lock_rec_field writer)" || _wpid=""
+            if [ -n "$_wpid" ] && _upgrade_lock_pid_alive "$_wpid"; then
+                # The writer outlives this process: the lock stays its, and
+                # its heartbeat goes on beating until the writer is gone.
+                _kept="true"
+            else
+                rm -f "$_UPGRADE_LOCK_FILE"
+                _removed="true"
+            fi
+        fi
+    fi
+    if [ -n "$_UPGRADE_LOCK_HEARTBEAT_PID" ] && [ "$_kept" = "false" ]; then
+        wait "$_UPGRADE_LOCK_HEARTBEAT_PID" || _status=$?
+    fi
+    if [ "$_removed" = "true" ]; then
+        rm -f "$_UPGRADE_LOCK_FILE.beat"
+    fi
+    _UPGRADE_LOCK_TOKEN=""
+    _UPGRADE_LOCK_HEARTBEAT_PID=""
+    return 0
+}
+
+# _upgrade_lock_add_writer <pid> - name <pid> in this run's lock record as its
+# writer, replacing the record in one rename. Fails when the lock is not ours.
+_upgrade_lock_add_writer() {
+    local _start _stored _line _body="" _tmp="$_UPGRADE_LOCK_FILE.rec.$1"
+    [ -n "$_UPGRADE_LOCK_TOKEN" ] || return 1
+    _upgrade_lock_read "$_UPGRADE_LOCK_FILE" || return 1
+    _stored="$(_upgrade_lock_rec_field token)" || return 1
+    [ "$_stored" = "$_UPGRADE_LOCK_TOKEN" ] || return 1
+    _start="$(_upgrade_lock_pid_start "$1")" || _start=""
+    while IFS= read -r _line; do
+        case "$_line" in
+            writer=* | writer_start=*) ;;
+            *) _body="$_body$_line"$'\n' ;;
+        esac
+    done <<< "$_UPGRADE_LOCK_REC"
+    printf '%swriter=%s\nwriter_start=%s\n' "$_body" "$1" "$_start" > "$_tmp" || return 1
+    mv -f "$_tmp" "$_UPGRADE_LOCK_FILE"
+}
+
+# _upgrade_lock_run_writer <command...> - run the command in the foreground as
+# the lock's writer. Its pid is in the record before it starts (the subshell
+# names itself, then execs the command under the same pid), so the lock is
+# held while the writer lives even when this process is killed outright, and
+# the heartbeat goes on for it. Exits 75, running nothing, when the lock is
+# not this run's. The pid is read in the subshell itself, never inside a
+# command substitution, which would be a further child.
+_upgrade_lock_run_writer() {
+    (
+        _me="${BASHPID:-}"
+        if [ -z "$_me" ]; then
+            _me="$(exec sh -c 'echo "$PPID"')"
+        fi
+        _upgrade_lock_add_writer "$_me" || exit 75
+        exec "$@"
+    )
+}
+
+# _upgrade_lock_hold_through_signals - a TERM or HUP ends this process only
+# after the foreground command (the writer) has returned: bash runs a trap
+# once the foreground child finishes, so the EXIT trap's release comes after
+# the writer, never under it.
+_upgrade_lock_hold_through_signals() {
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+}
+# END upgrade-lock
+
 # ------------------------------------------------------------------
 # The background sync (Plan 00477 Task 5.2)
 # ------------------------------------------------------------------
 SYNC_STATE_DIR=""
 SYNC_STATE_FILE=""
-SYNC_LOCK_DIR=""
 # The session-start forwarder starts the sync while that same hook may still be
 # starting the old daemon. The sync waits this long for it, so it never moves a
 # clone a daemon is starting from, and the old one serves until the restart.
@@ -940,40 +1469,21 @@ _provision_background_record() {
     } > "$tmp" && mv -f "$tmp" "$SYNC_STATE_FILE"
 }
 
-# Create the sync lock exclusively, holding this pid. Bash's noclobber redirect
-# opens a missing file with O_CREAT|O_EXCL, so one caller wins; set -C is
-# scoped to the subshell. The external `mkdir` is not trusted with this: the
-# uutils mkdir on Ubuntu 25.10+ let two callers both "create" one directory
-# (Plan 00474 N568). A lock DIRECTORY from an older provision.sh fails the
-# create too, and is judged by the pid file inside it.
-_provision_create_sync_lock() {
-    (set -C && printf '%s\n' "$$" > "$SYNC_LOCK_DIR") 2> /dev/null
-}
-
-# Take the lock every background sync holds, whatever its target. A lock whose
-# holder has gone is taken over. Returns 1 while a live sync holds it.
-_provision_background_lock() {
-    local holder="" pid_file="$SYNC_LOCK_DIR"
-    mkdir -p "$SYNC_STATE_DIR"
-    if _provision_create_sync_lock; then
-        return 0
-    fi
-    if [[ -d "$SYNC_LOCK_DIR" ]]; then
-        pid_file="$SYNC_LOCK_DIR/pid"
-    fi
-    if [[ -f "$pid_file" ]]; then
-        IFS= read -r holder < "$pid_file" || [[ -n "$holder" ]]
-    fi
-    if [[ "$holder" =~ ^[0-9]+$ ]] && kill -0 "$holder" 2> /dev/null; then
-        _provision_say "A background sync is already running (pid $holder); this one stops without changing anything."
-        return 1
-    fi
-    _provision_say "Taking over the background sync lock from pid ${holder:-unknown}, which is no longer running."
-    rm -rf "$SYNC_LOCK_DIR"
-    if ! _provision_create_sync_lock; then
-        _provision_say "Another background sync took the lock first; this one stops without changing anything."
-        return 1
-    fi
+# Take the shared upgrade lock (purpose provision-sync), the one upgrade.sh
+# takes as well. Returns 1 while another holder has it, printing who; any other
+# failure to take it is fatal.
+_provision_take_lock() {
+    local lock_file rc=0
+    lock_file="$(_upgrade_lock_path "$_PROVISION_PROJECT_ROOT")"
+    _upgrade_lock_acquire "$lock_file" "provision-sync" 0 || rc=$?
+    case "$rc" in
+        0) return 0 ;;
+        1)
+            _provision_say "Another upgrade or sync holds the upgrade lock ($_UPGRADE_LOCK_HOLDER): $lock_file"
+            return 1
+            ;;
+        *) _provision_fail "could not take the upgrade lock: $_UPGRADE_LOCK_HOLDER" ;;
+    esac
 }
 
 # On exit: record the outcome from the exit status, then release the lock.
@@ -992,7 +1502,7 @@ _provision_background_finish() {
             _provision_background_record failed "${_PROVISION_FAIL_REASON:-provision exited $rc without naming a reason}"
             ;;
     esac
-    rm -rf "$SYNC_LOCK_DIR"
+    _upgrade_lock_release
 }
 
 # Claim the sync to $VERSION: forward only, under the lock, once per target.
@@ -1009,10 +1519,13 @@ _provision_background_claim() {
     fi
     SYNC_STATE_DIR="$DAEMON_DIR/untracked/$SYNC_STATE_DIR_NAME"
     SYNC_STATE_FILE="$SYNC_STATE_DIR/v$VERSION.state"
-    SYNC_LOCK_DIR="$SYNC_STATE_DIR/lock.d"
-    _provision_background_lock || exit 0
+    mkdir -p "$SYNC_STATE_DIR"
+    if ! _provision_take_lock; then
+        _provision_say "This background sync stops without changing anything."
+        exit 0
+    fi
     if [[ -e "$SYNC_STATE_FILE" ]]; then
-        rm -rf "$SYNC_LOCK_DIR"
+        _upgrade_lock_release
         _provision_say "A background sync to $TAG was already attempted ($SYNC_STATE_FILE); it is not repeated."
         _provision_say "To sync by hand, run: bash .claude/provision.sh"
         exit 0
@@ -1223,6 +1736,12 @@ if _daemon_clone_present; then
         fi
         if [[ "$BACKGROUND" == true ]]; then
             _provision_background_claim
+        else
+            _provision_take_lock || {
+                _provision_say "Nothing was changed. Retry when the holder has finished."
+                exit 75
+            }
+            trap '_upgrade_lock_release' EXIT
         fi
         _provision_sync_clone
         exit 0
