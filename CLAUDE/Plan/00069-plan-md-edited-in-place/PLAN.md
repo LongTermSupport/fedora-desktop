@@ -1,6 +1,6 @@
 # Plan 00069: PLAN.md is edited in place, not appended to
 
-**Status**: Not Started
+**Status**: In Progress (Phase 1 done; Phase 2, the coherence gate, is not started)
 **Created**: 2026-07-31
 **Owner**: joseph
 **Priority**: Medium
@@ -63,10 +63,10 @@ not about the people following it.
 
 ### Phase 1: Write the rule down where it is enforced
 
-- [ ] ⬜ **Task 1.1**: Add a short section to `CLAUDE/PlanWorkflow.md`: `PLAN.md` is a living
+- [x] ✅ **Task 1.1**: Add a short section to `CLAUDE/PlanWorkflow.md`: `PLAN.md` is a living
   git-tracked document, **edited in place**; git carries the history; append-only is `JOURNAL/`'s
   rule and stops there. Cite 00068's measured numbers so the rule carries its own evidence.
-- [ ] ⬜ **Task 1.2**: Check whether `CLAUDE/PlanJournalling.md` and `CLAUDE/Plan/CLAUDE.md` invite
+- [x] ✅ **Task 1.2**: Check whether `CLAUDE/PlanJournalling.md` and `CLAUDE/Plan/CLAUDE.md` invite
   the over-generalisation. `PlanJournalling.md:72-78` states the journal rule correctly but never
   says it is *only* a journal rule — which is how a whole plan came to apply it to `PLAN.md`
   unchallenged. State the boundary once, in one place, and link rather than restate.
