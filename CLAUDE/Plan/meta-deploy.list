@@ -91,3 +91,8 @@
 # --check must still reach real tasks; profile detection and a typo'd profile are checked
 # read-only. Report the PASS/FAIL lines and the final tally; any FAIL line fails the entry.
 00061-headless-server-provisioning
+
+# Sets this checkout's git hooks path: no prompt, no reboot, one sudo find task. Points core.hooksPath at
+# scripts/git-hooks and rewrites the private-name guard's pinned list; imports play-golang.yml first.
+# Report the PLAY RECAP line.
+playbooks/imports/play-git-hooks-security.yml
