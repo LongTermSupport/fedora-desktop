@@ -17,6 +17,12 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.711 — container 2.84.708
+
+- **ccy-teams reads the desktop session's environment with `printenv -0`** run in a user
+  scope (issue #587), so the project's command-seam rule can see which program the probe runs.
+  The check that judges that environment is split into smaller steps; its behaviour is unchanged.
+
 ## 3.124.710 — container 2.84.708
 
 - **ccy-teams opens a team's Element or Lightning in the desktop session's environment**
