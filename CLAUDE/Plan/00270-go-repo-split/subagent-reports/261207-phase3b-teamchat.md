@@ -73,6 +73,20 @@ pinned ast-grep 0.50.0: "release archives are pinned for linux/amd64 only, not l
 go-qa cannot run on an arm64 container at all; a go-qa-ci fault, for the coordinator to log).
 Phase 2's branch was merged again (`d7a244add`, at `0eed1f185`) for the fix.
 
+**Detector fixtures still prove their refusal** (the coordinator's check): two of the 13 values
+feed teamchat's own secret detector, and both are built at run time from parts. With the
+detector broken they go red, and they are green again once it is restored. With the slack
+pattern narrowed to `xox[aposr]-`, `proto` TestSecretShapes fails
+(`SecretShape("xoxb-0000000000") = "", false; want "slack-token"`). With the own-token check
+disabled, `engine` TestN3dD28SayReadsItsText fails ("the own token ... want secret"). The other
+11 are keys and tokens whose tests check a value is passed on and never printed, which holds
+for any distinct value.
+
+**Green**: run 47905746064 on `9dd09a206` (a push to `ci/plan270-phase3-2`, diff mode): gitleaks,
+QA (diff, go), QA (diff, helpers), QA (diff, rest) and QA (diff) all passed. `9dd09a206`
+contains `origin/F44` at `f7854426e`. It carries Phase 2's branch, so it lands after Phase 2 or
+with it. This report's last commit, on top of it, is documentation only.
+
 ## lts-agentic-teamchat
 
 Nothing pushed by this seat. The import cannot be made yet: extract.bash takes a source commit
