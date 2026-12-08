@@ -689,10 +689,12 @@
           yq reports: {{ yq_version.stdout | default('nothing', true) }}
 
           The vault scripts require mikefarah yq v4 or newer — every yq call in them
-          is v4 syntax. The install task above has just put the pinned build
-          (v{{ yq_version_pin }}) at /usr/bin/yq, so another yq is answering: one
-          earlier on PATH than /usr/bin, or a pin moved to a release the vault
-          scripts cannot use. Fix the pin or the PATH in this play.
+          is v4 syntax. On a real run the install task above has just put the pinned
+          build (v{{ yq_version_pin }}) at /usr/bin/yq, so another yq is answering: one
+          earlier on PATH than /usr/bin, or a pin moved to a release the vault scripts
+          cannot use; fix the pin or the PATH in this play. Under --check the install
+          only reports what it would do, so this is the yq still in place, which a
+          real run replaces with the pinned build.
         success_msg: "yq is v{{ yq_major }}, which the vault scripts support (v4+)"
       vars:
         yq_major: "{{ yq_version.stdout | default('nothing', true) | regex_replace('^.*version v?([0-9]+)[.].*$', '\\1') }}"

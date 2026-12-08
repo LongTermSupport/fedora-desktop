@@ -1,5 +1,11 @@
 # F44-arm: retired, its last own work ported to F44, and F44 tested on aarch64 on every push
 
+> **Superseded in part by [261208-armport.md](261208-armport.md).** The pins listed below as
+> "still on F44-arm alone, NOT ported" (yq, shellcheck, golangci-lint) are ported there, after a
+> file-by-file comparison of all 153 files. No archive ref is needed: F44-arm is recorded as
+> merged (history only) by that branch's last commit, so every F44-arm commit stays reachable
+> from F44 once it lands and F44-arm can be deleted.
+
 The brief was to bring the protected line F44-arm (untouched since 589acbba6, 2 Nov; F44 3818
 commits ahead, F44-arm 28 commits F44 lacked) up to F44 and get CI green on it. Mid-task the
 owner asked whether the line was still relevant, and decided (Q73): unprotect it, remove it if

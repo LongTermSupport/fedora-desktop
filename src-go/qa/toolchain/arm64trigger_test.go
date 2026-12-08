@@ -12,7 +12,8 @@ import (
 )
 
 // arm64Workflow is the aarch64 install lane. F44 is the aarch64 line as well as the x86_64 one
-// (CLAUDE/QA.md, "Branch hygiene"), so the lane must see every commit that reaches it.
+// (CLAUDE/QA.md, "Branch hygiene"), so the lane must run on every push to it (a burst of
+// pushes is tested at its newest commit: GitHub keeps one waiting run per concurrency group).
 const (
 	arm64Workflow = ".github/workflows/arm64-install.yml"
 	armLine       = "F44"
