@@ -1,18 +1,15 @@
 #!/usr/bin/env -S bash -c 'p=$(realpath "$0") && exec "${p%/playbooks/*}/run.bash" "$p" "$@"'
 ---
-# podfreeze is a Go binary built from this checkout (src-go/cmd/podfreeze), so the Go toolchain
-# is installed first. play-golang.yml stays its one source of truth.
-- import_playbook: ../../play-golang.yml
-
 # podfreeze — freeze/thaw Podman containers by name, network, or CCY group.
 #
-# Builds and installs ~/.local/bin/podfreeze, and shells out to the `podman` CLI installed by
+# Installs ~/.local/bin/podfreeze from the pinned ccy release (Plan 00270 Task 4.3), and shells
+# out to the `podman` CLI installed by
 # playbooks/imports/play-podman.yml (a core play imported by playbook-main.yml, so it is always
 # present). Nothing else is added to the host but the optional picker, fzf.
 #
 # One artefact. The group menu, the drill-down, the derived verb, the dry run and the act loop are
-# in the binary, shared with `lxcfreeze` as one Go package (src-go/internal/freeze), so the two
-# tools cannot drift into different habits for the same job (Plan 00122 Phase 4). The build and
+# in the binary, shared with `lxcfreeze` as one Go package (ccy's internal/freeze), so the two
+# tools cannot drift into different habits for the same job (Plan 00122 Phase 4). The download and
 # install is tasks/deploy-freeze.yml, which both plays import with their own tool name.
 #
 # WHY A WRAPPER AND NOT JUST `podman pause`:
@@ -44,7 +41,7 @@
       when: install_audience != 'developer'
 
     # =========================================================================
-    # The tool itself: fzf, ~/.local/bin, the Go build and install, and the
+    # The tool itself: fzf, ~/.local/bin, the release download and install, and the
     # removal of the bash tool's library
     # =========================================================================
 

@@ -1,0 +1,99 @@
+---
+# The pinned ccy release's tarball (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task
+# 4.3): the bash launcher, its libs, the cc files and the image's build context, downloaded into
+# the login user's cache, refused unless its sha256 is the pinned one, and unpacked there. Sets
+#   ccy_release_tree    the unpacked tree, laid out as the ccy repository's files/ and docs/
+#   ccy_version         the release's version without its v, which its launcher carries as
+#                       CCY_VERSION: the image's ccy-version label
+#   ccy_source_commit   the release's tagged commit, which the image's builder stage builds from
+# Imported by tasks/claude-yolo-image.yml, so every play that stages the image has it. Needs
+# root_dir and user_login.
+#
+# The tarball is checked and unpacked again on every run (a cached copy whose sha256 is not the
+# pin's is fetched again), so a tree changed in the cache is overwritten before anything is copied
+# from it. Every task here is tagged always: a run limited to one tag still copies from the tree.
+- name: Read the Pinned ccy Release
+  ansible.builtin.set_fact:
+    ccy_release: "{{ lookup('ansible.builtin.file', root_dir ~ '/files/usr/local/share/ccy/ccy-release.pin') | from_yaml }}"
+  tags:
+    - always
+
+- name: Set the ccy Release's Version, Commit and Tree
+  ansible.builtin.set_fact:
+    ccy_version: "{{ ccy_release.ccy_version | regex_replace('^v', '') }}"
+    ccy_source_commit: "{{ ccy_release.ccy_source_commit }}"
+    ccy_release_tarball: "ccy-{{ ccy_release.ccy_version | regex_replace('^v', '') }}.tar.gz"
+    ccy_release_tree: "/home/{{ user_login }}/.cache/ccy-release/{{ ccy_release.ccy_version }}/tree"
+  tags:
+    - always
+
+- name: Assert the ccy Release Pin Names a Version, a Commit and the Tarball's sha256
+  ansible.builtin.assert:
+    that:
+      - ccy_release.ccy_version is match('^v[0-9]+[.][0-9]+[.][0-9]+$')
+      - ccy_source_commit is match('^[0-9a-f]{40}$')
+      - ccy_release_tarball in ccy_release.ccy_sha256
+      - ccy_release.ccy_sha256[ccy_release_tarball] is match('^[0-9a-f]{64}$')
+    fail_msg: >-
+      files/usr/local/share/ccy/ccy-release.pin must give ccy_version (vX.Y.Z), ccy_source_commit
+      (40 hex) and the sha256 of {{ ccy_release_tarball }}.
+    quiet: true
+  tags:
+    - always
+
+- name: Ensure the ccy Release Tree Directory Exists
+  ansible.builtin.file:
+    path: "{{ ccy_release_tree }}"
+    state: directory
+    owner: "{{ user_login }}"
+    group: "{{ user_login }}"
+    mode: "0700"
+  become: false
+  tags:
+    - always
+
+- name: Download the ccy Release Tarball and Refuse It Unless Its sha256 Is the Pinned One
+  ansible.builtin.get_url:
+    url: "https://github.com/LongTermSupport/lts-agentic-ccy/releases/download/{{ ccy_release.ccy_version }}/{{ ccy_release_tarball }}"
+    dest: "{{ ccy_release_tree | dirname }}/{{ ccy_release_tarball }}"
+    checksum: "sha256:{{ ccy_release.ccy_sha256[ccy_release_tarball] }}"
+    mode: "0600"
+    timeout: 600
+  become: false
+  changed_when: false # the cache changes nothing installed; the copies from the tree report the change
+  tags:
+    - always
+
+- name: Unpack the ccy Release Tarball
+  ansible.builtin.unarchive:
+    src: "{{ ccy_release_tree | dirname }}/{{ ccy_release_tarball }}"
+    remote_src: true
+    dest: "{{ ccy_release_tree }}"
+  become: false
+  changed_when: false # as above
+  tags:
+    - always
+
+- name: Read the Release Tree's VERSION and source-commit
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop:
+    - "{{ ccy_release_tree }}/VERSION"
+    - "{{ ccy_release_tree }}/files/var/local/claude-yolo/source-commit"
+  register: ccy_release_stamps
+  become: false
+  tags:
+    - always
+
+- name: Assert the Release Tree Is the Pinned Release
+  ansible.builtin.assert:
+    that:
+      - (ccy_release_stamps.results[0].content | b64decode | trim) == ccy_version
+      - (ccy_release_stamps.results[1].content | b64decode | trim) == ccy_source_commit
+    fail_msg: >-
+      {{ ccy_release_tarball }} says VERSION {{ ccy_release_stamps.results[0].content | b64decode | trim }}
+      and source-commit {{ ccy_release_stamps.results[1].content | b64decode | trim }}; the pin says
+      {{ ccy_version }} and {{ ccy_source_commit }}.
+    quiet: true
+  tags:
+    - always

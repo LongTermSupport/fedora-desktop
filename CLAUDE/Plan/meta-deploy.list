@@ -62,7 +62,14 @@ playbooks/imports/play-teamchat.yml
 # 2.84.709): the build context gets the teamchat pin, loses the old kit files and the
 # image-source-digest script, and the image is rebuilt with its teamchat member kit taken from
 # the pinned release instead of built from src-go (the build fails on a sha256, tree or version
-# mismatch). Report each PLAY RECAP and whether the image build passed.
+# mismatch). With Plan 00270 Task 4.3 the same run moves ccy to the pinned ccy release v0.1.1
+# (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
+# ccy-sessions, ccy-teams, ccy-token-usable and ccy-network-policy are downloaded against their
+# pinned sha256 instead of built, and the bash launcher, its libs, the cc files and the image's
+# build context come from the release tarball; the image is rebuilt from the release's commit.
+# It also picks up play-podfreeze.yml and play-lxcfreeze.yml where they have run, which install
+# those two tools from the same release. Report each PLAY RECAP, whether the image build passed,
+# and what `ccy --version` and `ccy -v` print afterwards (v0.1.1; ccy version 0.1.1 and a Hash).
 changed-plays
 
 # Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private

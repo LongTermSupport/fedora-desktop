@@ -398,15 +398,32 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
       as stale against a release. Whether a launcher-only release rebuilds the image is
       decided there, from a hash of the image sources, so it never needs a hand bump.
     - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
-- [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
+- [ ] 🔄 **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
-  - Blocked on a ccy patch release (lts-agentic-ccy issue 156). `v0.1.0` verifies (checksums
-    and the `release-signers` signature) but cannot be pinned: its `claude-yolo` front has no
-    `main.Version`, so it refuses `-v` and `--help`; its tarball has no `VERSION` file and the
-    launcher still carries `CCY_VERSION`; its `Dockerfile` builds the image's Go tools from a
-    fedora-desktop commit, which the deletion below would remove.
-  - The image's teamchat already comes from the pinned teamchat release, with the same per-asset
-    sha256 pins as `play-teamchat.yml` (Task 3.3); the ccy release payload carries that over.
+  - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); `v0.1.1` fixes it and is pinned in
+    `files/usr/local/share/ccy/ccy-release.pin`: the version, the tagged commit and a sha256 per
+    installed asset (10 commands for both architectures, and the tarball). The pins were taken
+    after `sha256sum --check` and the `release-signers` signature of `sha256sums.txt` passed and
+    the tag verified as a signed tag on `8abe440`.
+  - `tasks/ccy-release-command.yml` downloads and installs one command against its pin (the
+    front, `cc-project-dir`, `cc-claude`, `cc-token`, `ccy-sessions`, `ccy-teams`,
+    `ccy-token-usable`, `ccy-network-policy`, and `podfreeze` and `lxcfreeze` through
+    `tasks/deploy-freeze.yml`). `tasks/ccy-release-tree.yml` unpacks the tarball and refuses one
+    whose `VERSION` or `source-commit` is not the pin's; the launcher, libs, cc files and the
+    image's build context come from it, and the image builds from the release's commit.
+    `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release),
+    `container-images` (`play-podman.yml` builds it too) and `ccc`. Only `ssh_agent_filter.py`
+    is still copied from this repository: the release's libs name it but do not ship it.
+  - `scripts/test-ccy-info-flags.bash` runs every case against the pinned front with the
+    tarball's launcher too, and holds the pin to the plays' commands. The host run is queued
+    (the `changed-plays` entry in `meta-deploy.list`).
+  - Before the host run, known differences from the checkout: the image's teamchat member kit is
+    the release's (binary v0.1.7, no plugin or settings), not the pinned v0.1.4 kit; and
+    `CCY_VERSION` falls from 3.124.712 to 0.1.1, so `container-images stale` does not count the
+    project images 3.124.x built as older. The tarball's own gaps (the v1 kit its Dockerfile
+    rejects, no `ssh_agent_filter.py`, a teamchat kit with no plugin) are lts-agentic-ccy issue 157.
+  - The image's teamchat comes from a pinned teamchat release, sha256-checked per architecture;
+    the ccy release payload pins its own (v0.1.7) in its Dockerfile, not `play-teamchat.yml`'s.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
     the network policy pass the same checks as before the move, on both architectures (x86_64
     and aarch64, both on F44). The old checkout path is removed only after that, by a plain

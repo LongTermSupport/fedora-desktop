@@ -309,6 +309,9 @@ also	files/usr/local/share/teamchat/tuwunel.pin	version-pins	covered
 also	files/usr/local/share/teamchat/teamchat-release.pin	version-pins	covered
 also	files/usr/local/share/teamchat/teamchat-release.pin	go	covered	internal/teamchat/installplay
 also	vars/fzf-pin.yml	version-pins	covered
+# The ccy release pin (Plan 00270 Task 4.3): scripts/test-ccy-info-flags.bash names it, so a bump
+# runs that test, which holds the pin's shape and runs the pinned front.
+also	files/usr/local/share/ccy/ccy-release.pin	version-pins	covered
 also	playbooks/*.yml,playbooks/*.yaml	version-pins	-
 # The Python validator of the same manifest is pinned to the gate's shape by a Go test, so a change
 # to it runs the go check.
