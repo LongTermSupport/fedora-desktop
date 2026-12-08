@@ -182,7 +182,9 @@ assignment to `.Name`; test files are exempt, a test spells out the argv it expe
   `lxc-*` tools by `internal/lxcfreeze` (`lxc-ls`, `lxc-info` and `lxc-attach` also by
   `internal/teamchat/host/lxc/lxccmd`, teamchat-admin's as root, which may not link
   lxcfreeze's TUI or sudo), and `nmcli` by `internal/lxcfreeze` (inside a
-  container) and `internal/ftpcamera` (the hotspot). Any other program (`wl-copy`, `gh`, `id`, `tput`, `systemd-escape`,
+  container) and `internal/ftpcamera` (the hotspot). An owner that is a kit unit (`sudo`, `ui`,
+  `systemd`, `gitx`, ...) lives in lts-agentic-go-kit now; the table keeps its `internal/<pkg>`
+  name and the rule matches it at its kit home (`kitHomes` in `qa/rules/table.go`). Any other program (`wl-copy`, `gh`, `id`, `tput`, `systemd-escape`,
   `python3`, ...) is unowned and free. The owner's own program is trusted: what the owner puts
   after it is not examined here, except behind `lxc-attach`, a wrapper that stays judged even for
   its owner (`lxc-attach -n X -- prog` is judged as `prog`, so `nmcli` is lxcfreeze's and `git`
@@ -484,7 +486,7 @@ a stop missed on one path leaks it for the life of the process with what it hold
   test's writer awaited.
 - Not caught: an end signalled and never awaited, or awaited on only some of the owner's paths;
   `time.AfterFunc` and `context.AfterFunc` callbacks. The run-time half answers for the
-  goroutines the tests run: `internal/leakcheck` (`Tests` in a TestMain, `Check` in a
+  goroutines the tests run: the kit's `testkit/leakcheck` (`Tests` in a TestMain, `Check` in a
   test) fails a test or a binary that leaves a goroutine running.
 - Next wider rule, not built: every goroutine's end awaited on every path of its owner. Which
   function owns a goroutine, and whether each of its paths reaches the wait, is a question of

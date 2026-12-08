@@ -64,3 +64,27 @@ lts-agentic-teamchat. I have not filed one, to avoid a duplicate.
 - `destructive_git` denied `git checkout origin/F44 -- <tree>` on a clean work tree, where
   nothing could be lost. I worked around it with `git show origin/F44:<file>` written to
   each path. This is a hooks-daemon false positive for the coordinator to log.
+
+## Finished under the owner's Q76 answer (option 1)
+
+- **Merged F44** `c74cf456e` (`git merge --no-ff`), no conflicts.
+- **The sweep skips files under a frozen tree still present.** `splitTrees` parts the
+  `src-go/extracted-trees.tsv` trees into deleted ones (judged) and frozen ones still tracked
+  (skipped), so the skip ends by itself when a tree is deleted. The skip's comment names the Q76
+  approval and
+  [lts-agentic-teamchat#86](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/86).
+- **Discriminating test** `TestTheSweepSkipsOnlyFrozenTrees`: one dead literal written into a
+  file under a frozen tree, one under a tree sharing only its prefix, and one elsewhere; only the
+  last two are found. Red with the skip disabled (both it and `TestNoLiteralNamesAnExtractedTree`,
+  the latter on the three literals in the table above), green with it.
+- **Frozen trees untouched:** `scripts/qa-extracted-trees.bash --base origin/F44`:
+  `EXTRACTED-TREES-OK: 32 changed file(s) judged against 66 extracted tree(s), none touched`;
+  `git diff origin/F44` over the teamchat trees is empty.
+- **Versions:** F44 is still at CCY 3.124.707 / container 2.84.705, so the deletion keeps
+  3.124.708 / 2.84.706. PLAN.md Task 2.6 status updated (it said 3.124.706).
+- **qa-reviewer** (FIX-BEFORE-MERGE, three findings, all applied): the fix was uncommitted
+  (committed here); `CLAUDE/GoProjectRules.md` named `internal/sudo`, `internal/ui`,
+  `internal/systemd`, `internal/gitx` and `internal/leakcheck` as live owners (now says the kit
+  units are matched at their kit home, `kitHomes`, and names `testkit/leakcheck`; the
+  red/green history records keep the old names); the sweep now logs its coverage
+  (`COVERAGE: 1220 Go files judged against 21 deleted trees; 44 frozen trees still here skipped`).

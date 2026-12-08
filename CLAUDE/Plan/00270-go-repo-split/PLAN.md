@@ -258,7 +258,13 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     the full `qa-all` and the `go-binary-suites.tsv` suites are CI's on the `ci/` branch. Follow-up:
     the QA module's twins of kit packages
     ([#577](https://github.com/LongTermSupport/fedora-desktop/issues/577)). `go.mod` tidied
-    (the Charm modules now indirect), so CCY 3.124.706 and container 2.84.706. CI: green on
+    (the Charm modules now indirect), so CCY 3.124.708 and container 2.84.706. Under the
+    teamchat freeze the deletion leaves the frozen teamchat trees byte-identical to F44, so the
+    two hollow guards there stay; by the owner's Q76 answer the sweep judges only deleted trees
+    and skips files under a frozen tree still present (taken from `extracted-trees.tsv`, so the
+    skip ends with the tree), and the fix lands upstream
+    ([lts-agentic-teamchat#86](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/86);
+    [report](subagent-reports/261208-kitfreeze.md)). CI: green on
     the branch (run 47924818281) and the full run on F44 `9dd09a206` (47916707771). F44-arm's
     last QA run (`589acbba6`, 2 November, diverged from F44) failed, so that half of the gate
     is not met; it lands when the coordinator settles it

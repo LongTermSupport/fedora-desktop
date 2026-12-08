@@ -25,24 +25,77 @@ const srcGoModule = "github.com/LongTermSupport/fedora-desktop/src-go"
 // path still names a package that builds, so a literal naming it is not yet a dead one.
 func TestNoLiteralNamesAnExtractedTree(t *testing.T) {
 	tracked := trackedFiles(t, repoRoot)
-	trees := deletedTrees(extractedTrees(t), tracked)
-	if len(trees) == 0 {
+	deleted, frozen := splitTrees(extractedTrees(t), tracked)
+	if len(deleted) == 0 {
 		t.Fatal("src-go/extracted-trees.tsv lists no src-go tree deleted here: the sweep would prove nothing")
 	}
+	hits, judged := sweepLiterals(t, repoRoot, tracked, deleted, frozen)
+	if judged == 0 {
+		t.Fatal("the sweep judged no Go file: it proved nothing")
+	}
+	t.Logf("COVERAGE: %d Go files judged against %d deleted trees; %d frozen trees still here skipped", judged, len(deleted), len(frozen))
+	for _, hit := range hits {
+		t.Errorf("%s: %q names an extracted tree by its old path; name the package where it lives now (src-go/extracted-trees.tsv)", hit.pos, hit.text)
+	}
+}
+
+// A dead literal in a file under a frozen tree still here is skipped; the same literal in a file
+// outside every frozen tree is still found, and so is one under a tree that only shares a prefix
+// with a frozen one.
+func TestTheSweepSkipsOnlyFrozenTrees(t *testing.T) {
+	root := t.TempDir()
+	dead := "package x\n\nvar a = \"internal/alpha\"\n"
+	tracked := []string{"src-go/internal/frozen/f.go", "src-go/internal/frozenx/g.go", "src-go/internal/other/o.go"}
+	for _, path := range tracked {
+		file := filepath.Join(root, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(dead), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hits, judged := sweepLiterals(t, root, tracked, []string{"internal/alpha"}, []string{"internal/frozen"})
+	var got []string
+	for _, hit := range hits {
+		got = append(got, filepath.ToSlash(hit.pos.Filename))
+	}
+	want := []string{
+		filepath.ToSlash(filepath.Join(root, "src-go/internal/frozenx/g.go")),
+		filepath.ToSlash(filepath.Join(root, "src-go/internal/other/o.go")),
+	}
+	if judged != 2 || !slices.Equal(got, want) {
+		t.Errorf("judged %d, hits in %q; want 2 judged, hits in %q", judged, got, want)
+	}
+}
+
+// sweepLiterals is every literal naming one of deleted in the tracked Go files of src-go under
+// root, and how many files it judged. vendor/, the nested qa module and testdata are not swept.
+func sweepLiterals(t *testing.T, root string, tracked, deleted, frozen []string) ([]literalHit, int) {
+	t.Helper()
+	var hits []literalHit
 	judged := 0
 	for _, path := range tracked {
 		rel, ok := strings.CutPrefix(path, "src-go/")
 		if !ok || !strings.HasSuffix(rel, ".go") || strings.HasPrefix(rel, "vendor/") || strings.HasPrefix(rel, "qa/") || slices.Contains(strings.Split(rel, "/"), "testdata") {
 			continue
 		}
-		judged++
-		for _, hit := range literalsNamingTrees(t, filepath.Join(repoRoot, path), trees) {
-			t.Errorf("%s: %q names an extracted tree by its old path; name the package where it lives now (src-go/extracted-trees.tsv)", hit.pos, hit.text)
+		// A frozen tree still here is skipped, with the owner's approval (Plan 00270, Q76): it is
+		// maintained in its own repository, not here; its dead literals are fixed upstream
+		// (https://github.com/LongTermSupport/lts-agentic-teamchat/issues/86) and leave with the
+		// tree. The frozen trees come from src-go/extracted-trees.tsv, so the skip ends when the
+		// tree is deleted.
+		if underAny(rel, frozen) {
+			continue
 		}
+		judged++
+		hits = append(hits, literalsNamingTrees(t, filepath.Join(root, path), deleted)...)
 	}
-	if judged == 0 {
-		t.Fatal("the sweep judged no Go file: it proved nothing")
-	}
+	return hits, judged
+}
+
+func underAny(rel string, trees []string) bool {
+	return slices.ContainsFunc(trees, func(tree string) bool { return strings.HasPrefix(rel, tree+"/") })
 }
 
 // The check can fail, and only on this module's spelling: a bare path, a path under one, the
@@ -77,29 +130,34 @@ var (
 	}
 }
 
-// The deleted trees are those no tracked file is under: a frozen tree still here is kept out, and
-// a tree that only shares a prefix with a tracked path is not mistaken for it.
-func TestDeletedTreesKeepsOnlyTreesNoFileIsUnder(t *testing.T) {
+// The deleted trees are those no tracked file is under, the frozen ones those still here; a tree
+// that only shares a prefix with a tracked path is not mistaken for it.
+func TestSplitTreesByWhetherAFileIsUnder(t *testing.T) {
 	trees := []string{"internal/alpha", "internal/beta", "internal/gamma"}
 	tracked := []string{"src-go/internal/beta/frame/frame.go", "src-go/internal/alphax/x.go", "internal/gamma/g.go"}
-	if got, want := deletedTrees(trees, tracked), []string{"internal/alpha", "internal/gamma"}; !slices.Equal(got, want) {
-		t.Errorf("deletedTrees = %q, want %q", got, want)
+	deleted, frozen := splitTrees(trees, tracked)
+	if want := []string{"internal/alpha", "internal/gamma"}; !slices.Equal(deleted, want) {
+		t.Errorf("deleted = %q, want %q", deleted, want)
+	}
+	if want := []string{"internal/beta"}; !slices.Equal(frozen, want) {
+		t.Errorf("frozen = %q, want %q", frozen, want)
 	}
 }
 
-// deletedTrees is each of trees (paths from src-go) that no tracked file (a path from the
-// repository root) is under.
-func deletedTrees(trees, tracked []string) []string {
-	var deleted []string
+// splitTrees parts trees (paths from src-go) into those no tracked file (a path from the
+// repository root) is under, and those frozen but still here.
+func splitTrees(trees, tracked []string) (deleted, frozen []string) {
 	for _, tree := range trees {
 		here := slices.ContainsFunc(tracked, func(path string) bool {
 			return strings.HasPrefix(path, "src-go/"+tree+"/")
 		})
-		if !here {
+		if here {
+			frozen = append(frozen, tree)
+		} else {
 			deleted = append(deleted, tree)
 		}
 	}
-	return deleted
+	return deleted, frozen
 }
 
 // extractedTrees is every src-go tree of src-go/extracted-trees.tsv, as a path from src-go.
