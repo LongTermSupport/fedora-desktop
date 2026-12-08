@@ -1,6 +1,6 @@
 # Plan 00069: PLAN.md is edited in place, not appended to
 
-**Status**: In Progress (Phases 1 and 2 done; the qa-reviewer pass and the live findings in other plans remain)
+**Status**: In Progress (Phases 1 and 2 done and the live findings in other plans fixed; the D27/D28 reproduction criterion stays open)
 **Created**: 2026-07-31
 **Owner**: joseph
 **Priority**: Medium
@@ -89,7 +89,7 @@ not about the people following it.
 
 ## Success Criteria
 
-- [ ] `CLAUDE/PlanWorkflow.md` says `PLAN.md` is edited in place and that append-only stops at
+- [x] `CLAUDE/PlanWorkflow.md` says `PLAN.md` is edited in place and that append-only stops at
   `JOURNAL/`. A reader who has just read `PlanJournalling.md` cannot come away believing what
   Plan 00068 believed.
 - [x] The coherence checks exist, run in `qa-all.bash` (or are filed upstream), and each is proven
