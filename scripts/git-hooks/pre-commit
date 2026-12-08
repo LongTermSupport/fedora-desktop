@@ -283,7 +283,12 @@ for FILE in "${STAGED_FILE_LIST[@]}"; do
     fi
 
     # Get the staged content
-    STAGED_CONTENT=$(git show ":$FILE" 2>/dev/null || true)
+    # Every listed file is in the index (the list is --diff-filter=ACMRT), so a git failure
+    # here is real: stop the hook rather than treat the file as empty and skip its scan.
+    if ! STAGED_CONTENT=$(git show ":$FILE"); then
+        echo -e "${RED}ERROR: cannot read the staged content of $FILE${NC}" >&2
+        exit 1
+    fi
 
     if [ -z "$STAGED_CONTENT" ]; then
         continue
@@ -301,7 +306,7 @@ for FILE in "${STAGED_FILE_LIST[@]}"; do
         # drop the whitelisted matches. A flag is raised only if real offending
         # lines remain, so one legitimate reference whitelists neither a leak
         # elsewhere in the same file nor one on the same line.
-        MATCH_LINES=$(echo "$STAGED_CONTENT" | grep -nE -e "$PATTERN" || true)
+        MATCH_LINES=$(echo "$STAGED_CONTENT" | hook_grep_stdin -nE -e "$PATTERN")
         [ -z "$MATCH_LINES" ] && continue
 
         # Whitelisting is PER TOKEN, and it now lives in lib/secret-scan.bash

@@ -45,7 +45,7 @@ COMMIT_MSG=$(cat "$COMMIT_MSG_FILE")
 # subject can carry branch names, but the human-authored subject/body of a
 # merge commit can still leak identifiers/tokens. We strip only the generated
 # "Merge branch"/"Merge remote-tracking branch" lines and scan the rest.
-SCAN_MSG=$(echo "$COMMIT_MSG" | grep -vE "^Merge (branch|remote-tracking branch|tag|commit) " || true)
+SCAN_MSG=$(echo "$COMMIT_MSG" | hook_grep_stdin -vE "^Merge (branch|remote-tracking branch|tag|commit) ")
 
 # Sensitive patterns specific to commit messages
 # Format: "pattern::description::suggested_fix" (using :: to avoid conflicts with | in regex)
@@ -93,7 +93,7 @@ for PATTERN_INFO in "${MESSAGE_PATTERNS[@]}"; do
     # the shared filter. This hook used to filter whole LINES, so one
     # legitimate reference — `git@github.com`, a placeholder home path —
     # deleted the entire line it sat on, real identifier included.
-    MATCH_LINES=$(echo "$SCAN_MSG" | grep -nE -e "$PATTERN" || true)
+    MATCH_LINES=$(echo "$SCAN_MSG" | hook_grep_stdin -nE -e "$PATTERN")
     [ -z "$MATCH_LINES" ] && continue
 
     # A filter that cannot run is a hard failure: an empty result would read as

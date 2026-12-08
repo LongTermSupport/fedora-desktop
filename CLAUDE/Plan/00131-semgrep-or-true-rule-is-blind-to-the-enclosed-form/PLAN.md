@@ -85,13 +85,15 @@ the list, since the files have moved since.
 
 ### Phase 3: The secret-scanning hooks — separately, and last
 
-- [ ] ⬜ **Task 3.1**: Plant a known-format test secret and confirm
+- [x] ✅ **Task 3.1**: Plant a known-format test secret and confirm
   `scripts/git-hooks/pre-commit` and `commit-msg` CATCH it, before touching either.
   Establish the baseline first, or a green run afterwards proves nothing.
-- [ ] ⬜ **Task 3.2**: Fix `commit-msg` (48, 96) and `pre-commit` (286, 304).
+- [x] ✅ **Task 3.2**: Fix `commit-msg` (48, 96) and `pre-commit` (286, 304).
   `commit-msg:96` and `pre-commit:304` are the `grep -nE` that finds the secrets; a
-  wrong status treatment there fails OPEN.
-- [ ] ⬜ **Task 3.3**: Re-run Task 3.1's planted-secret test. It must still be caught,
+  wrong status treatment there fails OPEN. All three grep sites now go through
+  `hook_grep_stdin` in `lib/secret-scan.bash` (no match is empty, a grep failure stops the
+  hook); the staged `git show` stops the hook on failure.
+- [x] ✅ **Task 3.3**: Re-run Task 3.1's planted-secret test. It must still be caught,
   and a clean commit must still pass — both directions, or the test proves nothing.
 
 ## Success Criteria
