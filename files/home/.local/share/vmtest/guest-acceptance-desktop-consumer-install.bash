@@ -228,7 +228,8 @@ if [[ -z "${recaps}" ]]; then
 elif [[ -n "${not_clean}" ]]; then
     check fail rerun-changed-nothing "a recap with changes or failures: ${not_clean}"
 else
-    check pass rerun-changed-nothing "$(printf '%s\n' "${recaps}" | grep -c .) recap line(s), all changed=0 failed=0"
+    # The re-run answers Enter at the optional-app menu, so the picked app's play is not run again.
+    check pass rerun-changed-nothing "$(printf '%s\n' "${recaps}" | grep -c .) recap line(s), all changed=0 failed=0 (main install only: the optional app's play is not re-run)"
 fi
 
 # ── evidence (never a check) ────────────────────────────────────────────────────────

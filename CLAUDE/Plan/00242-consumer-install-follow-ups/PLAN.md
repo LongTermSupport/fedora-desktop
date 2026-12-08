@@ -1,6 +1,6 @@
 # Plan 00242: consumer install follow ups
 
-**Status**: Not Started
+**Status**: In Progress (Tasks 2.2, 3.1, 3.2, 3.3 done; Task 1.2 waits on the owner; the rest need a host or VM run)
 **Created**: 2026-10-30
 **Owner**: joseph
 **Priority**: Medium
@@ -51,9 +51,12 @@ that it did not fix. This plan holds them. Each task names where in Plan 00228 i
 - [ ] ⬜ **Task 2.1** (Plan 00228 Task 6.1): run.bash fully becomes a thin wrapper over Go, as
   its own plan: a fresh box has no Go and no checkout until the bash bootstrap has run, so
   that plan owns the bootstrap's shape. This may become its own plan; Task 2.3 depends on it.
-- [ ] ⬜ **Task 2.2** (Plan 00228 Task 6.2): Gate the developer parts of mixed plays on a
+- [x] ✅ **Task 2.2** (Plan 00228 Task 6.2): Gate the developer parts of mixed plays on a
   consumer box: linger (`play-systemd-user-tweaks.yml`) and any developer-only GNOME
-  extension.
+  extension. Linger and the user-manager start in `play-systemd-user-tweaks.yml` now run
+  only when `install_audience` is `developer`; the oomd tasks and the account lookup stay
+  for every audience. No developer-only GNOME extension is installed by an `audience: all`
+  play (not re-surveyed in this pass).
 - [ ] ⬜ **Task 2.3** (Plan 00228 Task 6.3): A consumer `--changed` path in Go (today
   `--changed` on a consumer box runs run.bash's own play runner, which offers no GitHub issue
   there).
@@ -62,16 +65,16 @@ that it did not fix. This plan holds them. Each task names where in Plan 00228 i
 
 ### Phase 3: The final review's open findings
 
-- [ ] ⬜ **Task 3.1** (review finding 6): The consumer VM scenario's `rerun-changed-nothing`
+- [x] ✅ **Task 3.1** (review finding 6; the limit is now said in the pass line): The consumer VM scenario's `rerun-changed-nothing`
   covers only the main playbook: the checker's re-run answers Enter at the app menu
   (`guest-acceptance-desktop-consumer-install.bash`), so a second run of the speech-to-text
   play is never checked, though eca1621dd rewrote how that play enables its extension. Pick
   the play again on the re-run, or say the limit in the pass line.
-- [ ] ⬜ **Task 3.2** (review finding 7): `play-rclone.yml` is `audience: all`, so the consumer
+- [x] ✅ **Task 3.2** (review finding 7; `play-rclone.yml` is now `developer`, with the audience guard): `play-rclone.yml` is `audience: all`, so the consumer
   menu offers it, and when rclone is not configured its closing message tells the user to run
   `ansible-vault encrypt_string` and edit host_vars, a developer workflow. Make it
   `developer`, or give it consumer wording.
-- [ ] ⬜ **Task 3.3** (review nit): `run.bash:1296` repeats the HTTPS URL that
+- [x] ✅ **Task 3.3** (review nit; every `run.bash` call site already uses `fedora_desktop_https_url`): `run.bash:1296` repeats the HTTPS URL that
   `fedora_desktop_https_url` already holds (defined later in the file). Use the one value;
   this changes run.bash, so it takes a `RUN_BASH_VERSION` bump.
 
