@@ -17,6 +17,18 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.708 — container 2.84.708
+
+- **The base image carries Go 1.27.4** (issue #579, Plan 00270), with `GOTOOLCHAIN=local` and a
+  sha256 per architecture (`amd64`, `arm64`), so every project's container can build, test and
+  lint a `go 1.27` module. Before, Go came only from fedora-desktop's project image, at 1.26.11,
+  and the edit-time Go lint refused or skipped every write to a module that needs 1.27. The
+  project image no longer installs its own Go. The `ccy-builder` stage moves to `golang:1.27.4`
+  with `src-go/go.mod`'s `toolchain` line, so CI's `setup-go` uses the same Go.
+- New QA rule `ccy-image-go-behind` fails when the image's Go is older than
+  `ccy_image_go_floor` (`vars/golang.yml`) or a `go` directive here, or when the builder, the
+  toolchain line or a checksum does not match it.
+
 ## 3.124.707 — container 2.84.705
 
 - **yq is pinned to 4.54.3 with a sha256 per architecture** (Plan 00243, ported from the retired

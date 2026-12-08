@@ -3862,8 +3862,39 @@ comment says to move with the pin.
 
 **How to fix a finding.** Keep the `go` directive at or below `golang_min_version`. To run CI
 or the images ahead of Fedora for a security release, raise `src-go/go.mod`'s `toolchain` line
-(which CI's `setup-go` installs, and the ccy image's builder stage matches); never a `go` line.
-Raise `golang_min_version` only once Fedora ships that Go.
+(which CI's `setup-go` installs, and the ccy image's builder stage and `GO_VERSION` match,
+[ccy-image-go-behind](#ccy-image-go-behind)); never a `go` line. Raise `golang_min_version` only
+once Fedora ships that Go.
+
+### ccy-image-go-behind
+
+**What it is.** A ccy image whose Go is older than a Go module the team works on from ccy
+demands. The image's Go is `ARG GO_VERSION` in `files/var/local/claude-yolo/Dockerfile`, set up
+with `GOTOOLCHAIN=local`. The rule finds: a `GO_VERSION` older than `ccy_image_go_floor` in
+`vars/golang.yml` (the newest `go` directive among the repositories the team works in, including
+those Plan 00270 split out) or than the `go` directive of any `go.mod` here outside `vendor/`,
+`testdata/` and the unpublished trees; a `ccy-builder` stage not `FROM golang:<GO_VERSION>`; a
+`src-go/go.mod` `toolchain` line that is not `go<GO_VERSION>`, so CI and the image would judge
+with two Gos; and either architecture's `GO_SHA256_*` missing. The rule is
+`TestTheCCYImageGoIsNotBehind` in `src-go/qa/toolchain`, run by the Go gate; its fixtures are
+the `CCYImageGoRule` tests beside it. `qa-changed` runs it for a change to the Dockerfile,
+`vars/golang.yml` or either module (`scripts/qa-routing.tsv`). Run it alone with
+`go -C src-go/qa test ./toolchain -run CCYImageGo`.
+
+**Why it exists.** The image's Go was 1.26 under `GOTOOLCHAIN=local` while `actions-qa-ci`
+needed `go 1.27`, so in the container its modules could not be built, tested or linted, and the
+edit-time Go lint refused or skipped every write to them (issue #579). Found and defended under
+Defence Before Fix.
+
+**What it does not see.** The other repositories' `go.mod` files: their newest `go` directive
+reaches the rule only through `ccy_image_go_floor`, which is raised by hand when one of them
+raises its directive.
+
+**How to fix a finding.** Move `GO_VERSION`, both `GO_SHA256_*` (the sums go.dev publishes for
+`go<version>.linux-amd64.tar.gz` and `-arm64`), the builder's `FROM golang:` tag and
+`src-go/go.mod`'s `toolchain` line together, with the container version bump
+([ContainerRules.md](ContainerRules.md#ccy-version-bump-requirement)). Never lower the floor to
+pass.
 
 ### matrix-client-unlisted
 

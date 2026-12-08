@@ -2,11 +2,18 @@
 # The oldest Go the repository's Go builds accept: the Go Fedora 44 ships. They run with
 # GOTOOLCHAIN=local, so they never download a newer toolchain, and no go.mod go directive may be
 # newer than this (go-minimum-above-provisioned-go, CLAUDE/QA.md). src-go/go.mod's toolchain line,
-# which CI's setup-go installs, the ccy image's builder stage and GO_VERSION in
-# .claude/ccy/Dockerfile may run ahead of it for a Go security release Fedora has not packaged
-# yet; move this up to that line once it has.
+# which CI's setup-go installs, and the ccy image's Go (GO_VERSION and the builder stage in
+# files/var/local/claude-yolo/Dockerfile) may run ahead of it for a Go release Fedora has not
+# packaged yet; move this up to that line once it has.
 #
 # Read by play-golang.yml, which installs Go on the desktop and fails below this version, and by
 # play-teamchat.yml, which builds on the controller and refuses a controller without Go, or with
 # an older one, before it changes anything.
 golang_min_version: "1.26.10"
+
+# The oldest Go the ccy image may carry: the newest go directive among the repositories the team
+# works in from ccy, this one and the repositories Plan 00270 split out (actions-qa-ci needs
+# go 1.27). The image's Go runs with GOTOOLCHAIN=local, so an older one cannot build or lint those
+# modules (issue #579). Raise it when one of them raises its go directive, then the image's
+# GO_VERSION. Read only by the ccy-image-go-behind test (CLAUDE/QA.md), not by any play.
+ccy_image_go_floor: "1.27"

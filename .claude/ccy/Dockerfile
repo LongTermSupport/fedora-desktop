@@ -183,29 +183,9 @@ RUN arch="$(dpkg --print-architecture)" \
     && rm /tmp/gum.tgz \
     && chmod 755 /usr/local/bin/gum
 
-# Go builds this repository's CLI tools (src-go/: ccy-teams first). Debian 12's golang is
-# 1.19, so the upstream toolchain is pinned: the version src-go/go.mod's toolchain line names,
-# which the ccy image's builder stage also uses. It may run ahead of the Go Fedora 44 ships
-# (vars/golang.yml, what play-claude-yolo.yml builds the host tools with) when a Go security
-# release must reach QA before Fedora packages it, as go1.26.11 did (GO-2026-6859).
-# golangci-lint is a QA tool, so its version lives in /.qa-versions like the others.
-ARG GO_VERSION=1.26.11
-ARG GO_SHA256_AMD64=9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec
-ARG GO_SHA256_ARM64=6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e
-RUN arch="$(dpkg --print-architecture)" \
-    && case "${arch}" in \
-        amd64) go_sha="${GO_SHA256_AMD64}" ;; \
-        arm64) go_sha="${GO_SHA256_ARM64}" ;; \
-        *) echo "go: no build pinned for ${arch}" >&2; exit 1 ;; \
-    esac \
-    && wget -qO /tmp/go.tgz "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" \
-    && echo "${go_sha}  /tmp/go.tgz" | sha256sum -c - \
-    && tar -C /usr/local -xzf /tmp/go.tgz \
-    && rm /tmp/go.tgz \
-    && ln -s /usr/local/go/bin/go /usr/local/bin/go \
-    && ln -s /usr/local/go/bin/gofmt /usr/local/bin/gofmt
-# GOTOOLCHAIN=local: go.mod's toolchain line must never make go download another one.
-ENV GOTOOLCHAIN=local
+# Go itself (with GOTOOLCHAIN=local) comes from the base image, files/var/local/claude-yolo/
+# Dockerfile, at the toolchain src-go/go.mod names. golangci-lint is a QA tool, so its version
+# lives in /.qa-versions like the others.
 # The golangci-lint checksums belong to the GOLANGCI_LINT pin in /.qa-versions: bump them with it.
 ARG GOLANGCI_LINT_SHA256_AMD64=ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab
 ARG GOLANGCI_LINT_SHA256_ARM64=ee7ec5f3453d15ddf106fae5a4d6c71737712348a979d1fe9cd52ec7ea299bae

@@ -47,7 +47,7 @@ RUN target="$(uname -m)-unknown-linux-musl" \
 # from the committed src-go/vendor (-mod=vendor). teamchat's source digest, as `teamchat version`
 # prints it, is image-source-digest's over these paths at the commit: the script play-teamchat.yml
 # runs for the host's teamchat too, so one teamchat source prints one digest (Plan 00265 R57).
-FROM golang:1.26.11 AS ccy-builder
+FROM golang:1.27.4 AS ccy-builder
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY image-source-paths /image-source-paths
@@ -104,7 +104,7 @@ ARG DOCKERFILE_HASH="unknown"
 # ⚠️  THIS VALUE MUST MATCH REQUIRED_CONTAINER_VERSION in claude-yolo script!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: this label AND the script variable.
-LABEL claude-yolo-version="2.84.705"
+LABEL claude-yolo-version="2.84.708"
 LABEL description="Claude Code YOLO Mode - Isolated container for dangerously-skip-permissions"
 # NOTE: the claude-yolo-dockerfile-hash LABEL is set at the END of the final `full` stage
 # (PERF-02) so a Dockerfile edit — which changes DOCKERFILE_HASH — only invalidates that
@@ -244,6 +244,33 @@ RUN arch="$(dpkg --print-architecture)" \
     && install -m 0755 /tmp/yq /usr/bin/yq \
     && rm -f /tmp/yq \
     && yq --version
+
+# Go, from the upstream release (Debian's golang is far behind). It is in the base image because
+# every repository the team runs ccy in is a Go module: fedora-desktop's src-go and the repositories
+# Plan 00270 split out of it. It is the toolchain src-go/go.mod's toolchain line names, so the
+# ccy-builder stage above, CI's setup-go and the container judge with one Go. GOTOOLCHAIN=local:
+# a go.mod's toolchain line must never make go download an unverified toolchain, so this Go must
+# be at least the newest go directive of those repositories, ccy_image_go_floor in
+# vars/golang.yml (rule ccy-image-go-behind, CLAUDE/QA.md, issue #579). The asset is chosen by the
+# image's architecture (Go names its builds as dpkg does) and checked against the sha256 go.dev
+# publishes for it; an architecture with no pin fails the build.
+ARG GO_VERSION="1.27.4"
+ARG GO_SHA256_AMD64="7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"
+ARG GO_SHA256_ARM64="3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92"
+RUN arch="$(dpkg --print-architecture)" \
+    && case "${arch}" in \
+        amd64) go_sha="${GO_SHA256_AMD64}" ;; \
+        arm64) go_sha="${GO_SHA256_ARM64}" ;; \
+        *) echo "go: no build pinned for ${arch}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL --retry 5 -o /tmp/go.tgz "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" \
+    && echo "${go_sha}  /tmp/go.tgz" | sha256sum -c - \
+    && tar -C /usr/local -xzf /tmp/go.tgz \
+    && rm -f /tmp/go.tgz \
+    && ln -s /usr/local/go/bin/go /usr/local/bin/go \
+    && ln -s /usr/local/go/bin/gofmt /usr/local/bin/gofmt \
+    && test "$(go env GOVERSION)" = "go${GO_VERSION}"
+ENV GOTOOLCHAIN=local
 
 # pipx (installed via apt above, python3-venv is its venv backend) is the sanctioned
 # route for a project to add Python CLI tools in its own .claude/ccy/Dockerfile.

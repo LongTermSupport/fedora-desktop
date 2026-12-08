@@ -186,8 +186,8 @@ jobs:
 
       # setup-go@v6 installs the toolchain line of this file (v5 read the go directive; v6 does
       # too under GOTOOLCHAIN=local, which no workflow sets): the release the CCY image's builder
-      # stage and GO_VERSION carry, which may run ahead of the Go Fedora ships for a security
-      # release. CI's Go is never raised through a go directive, which every host build enforces
+      # stage and GO_VERSION carry (ccy-image-go-behind holds the three equal), which may run
+      # ahead of the Go Fedora ships. CI's Go is never raised through a go directive, which every host build enforces
       # (go-minimum-above-provisioned-go, CLAUDE/QA.md). TestEveryWorkflowSetsUpTheGoFloor
       # (src-go/qa/toolchain) fails when a workflow does otherwise.
       # src-go builds from its committed vendor/; the qa module and govulncheck (its tool
