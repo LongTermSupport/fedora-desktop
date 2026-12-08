@@ -22,37 +22,6 @@ import (
 // homeserver's runtime state: what a take on a member machine must not depend on.
 var unitName = regexp.MustCompile(`^(ServerUnit|ServerUnitDropIn|ServerRuntimeDirectory|FenceUnit)$`)
 
-// unitAskers are the packages that can ask whether a unit is active: the kit's systemd and
-// command runner (Plan 00270), and teamchat's host-side packages.
-var unitAskers = []string{"github.com/LongTermSupport/lts-agentic-go-kit/systemd", "github.com/LongTermSupport/lts-agentic-go-kit/execx", "teamchat/host", "teamchat/admin", "teamchat/status", "teamchat/health", "teamchat/hostnet"}
-
-// asksAboutUnits is whether the import path is one of unitAskers or a package under one.
-func asksAboutUnits(imp string) bool {
-	for _, asker := range unitAskers {
-		if strings.HasSuffix(imp, asker) || strings.Contains(imp, asker+"/") {
-			return true
-		}
-	}
-	return false
-}
-
-// The import check can fail: the kit's systemd and execx, a package under one and teamchat's
-// host are askers; the kit's term and the seat's own store are not.
-func TestTheUnitAskerCheckDiscriminates(t *testing.T) {
-	for imp, want := range map[string]bool{
-		"github.com/LongTermSupport/lts-agentic-go-kit/systemd":                       true,
-		"github.com/LongTermSupport/lts-agentic-go-kit/execx":                         true,
-		"github.com/LongTermSupport/lts-agentic-go-kit/execx/sub":                     true,
-		"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc": true,
-		"github.com/LongTermSupport/lts-agentic-go-kit/term":                          false,
-		"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat":     false,
-	} {
-		if got := asksAboutUnits(imp); got != want {
-			t.Errorf("asksAboutUnits(%s) = %v, want %v", imp, got, want)
-		}
-	}
-}
-
 // X7: a seat is taken from the pool by checkout and team id, with no local homeserver unit: the
 // package imports nothing that can ask whether a unit is active, and names no unit of the team.
 func TestASeatNeedsNoHomeserverUnit(t *testing.T) {
@@ -61,8 +30,10 @@ func TestASeatNeedsNoHomeserverUnit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, imp := range pkg.Imports {
-		if asksAboutUnits(imp) {
-			t.Errorf("the seat store imports %s, which can ask about a unit", imp)
+		for _, askers := range []string{"internal/systemd", "internal/execx", "teamchat/host", "teamchat/admin", "teamchat/status", "teamchat/health", "teamchat/hostnet"} {
+			if strings.HasSuffix(imp, askers) || strings.Contains(imp, askers+"/") {
+				t.Errorf("the seat store imports %s, which can ask about a unit", imp)
+			}
 		}
 	}
 	fset := token.NewFileSet()

@@ -82,7 +82,7 @@ func (s StatusNames) Name(team paths.TeamID) (paths.DisplayName, error) {
 // Env is what a run reads and writes: whether the process is root, the desktop user's home and
 // uid (whose files the profile and the consent must be), the sources, and the streams (stdout
 // carries only the CHANGED lines). Clock times the notice and the bound of the input's read
-// (the kit's stdinread); nil is the real clock.
+// (internal/stdinread); nil is the real clock.
 type Env struct {
 	Root      bool
 	Home      string

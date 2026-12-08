@@ -21,13 +21,16 @@ const srcGoModule = "github.com/LongTermSupport/fedora-desktop/src-go"
 // nothing: two import guards and a sweep exclusion did so when the kit left. No Go literal of
 // this module may name an extracted tree by its old path; name the package where it lives now.
 // The nested qa module is not swept: its rule fixtures and gate tests build worlds of their own.
+// A tree that is frozen but still tracked here (listed, not yet deleted) is not judged: its old
+// path still names a package that builds, so a literal naming it is not yet a dead one.
 func TestNoLiteralNamesAnExtractedTree(t *testing.T) {
-	trees := extractedTrees(t)
+	tracked := trackedFiles(t, repoRoot)
+	trees := deletedTrees(extractedTrees(t), tracked)
 	if len(trees) == 0 {
-		t.Fatal("src-go/extracted-trees.tsv lists no src-go tree: the sweep would prove nothing")
+		t.Fatal("src-go/extracted-trees.tsv lists no src-go tree deleted here: the sweep would prove nothing")
 	}
 	judged := 0
-	for _, path := range trackedFiles(t, repoRoot) {
+	for _, path := range tracked {
 		rel, ok := strings.CutPrefix(path, "src-go/")
 		if !ok || !strings.HasSuffix(rel, ".go") || strings.HasPrefix(rel, "vendor/") || strings.HasPrefix(rel, "qa/") || slices.Contains(strings.Split(rel, "/"), "testdata") {
 			continue
@@ -72,6 +75,31 @@ var (
 	if !slices.Equal(got, want) {
 		t.Errorf("found %q, want %q", got, want)
 	}
+}
+
+// The deleted trees are those no tracked file is under: a frozen tree still here is kept out, and
+// a tree that only shares a prefix with a tracked path is not mistaken for it.
+func TestDeletedTreesKeepsOnlyTreesNoFileIsUnder(t *testing.T) {
+	trees := []string{"internal/alpha", "internal/beta", "internal/gamma"}
+	tracked := []string{"src-go/internal/beta/frame/frame.go", "src-go/internal/alphax/x.go", "internal/gamma/g.go"}
+	if got, want := deletedTrees(trees, tracked), []string{"internal/alpha", "internal/gamma"}; !slices.Equal(got, want) {
+		t.Errorf("deletedTrees = %q, want %q", got, want)
+	}
+}
+
+// deletedTrees is each of trees (paths from src-go) that no tracked file (a path from the
+// repository root) is under.
+func deletedTrees(trees, tracked []string) []string {
+	var deleted []string
+	for _, tree := range trees {
+		here := slices.ContainsFunc(tracked, func(path string) bool {
+			return strings.HasPrefix(path, "src-go/"+tree+"/")
+		})
+		if !here {
+			deleted = append(deleted, tree)
+		}
+	}
+	return deleted
 }
 
 // extractedTrees is every src-go tree of src-go/extracted-trees.tsv, as a path from src-go.

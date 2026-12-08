@@ -206,7 +206,7 @@ func (cfg Config) staged(ctx context.Context, port int, token string) (*matrix.A
 	}
 }
 
-// sleep waits d or until ctx ends, on the real clock that the kit's clock owns (the one home of
+// sleep waits d or until ctx ends, on the real clock that internal/clock owns (the one home of
 // teamchat's real timers).
 func sleep(ctx context.Context, d time.Duration) error {
 	return realclock.System().Sleep(ctx, d)

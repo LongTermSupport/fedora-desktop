@@ -437,7 +437,7 @@ func seatFault(team paths.TeamID, err error) error {
 	return err
 }
 
-// Input is an op's stdin and how its read is watched (the kit's stdinread): where the notice
+// Input is an op's stdin and how its read is watched (internal/stdinread): where the notice
 // that it is waiting goes (nil: os.Stderr) and the clock of that notice and of the bound (nil:
 // the real one). The host writes and closes each op's input; the bound ends an op run with an
 // input that never comes.

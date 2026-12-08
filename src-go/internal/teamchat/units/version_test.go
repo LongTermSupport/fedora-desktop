@@ -9,7 +9,7 @@ import (
 
 // The systemd version the restore proof is keyed to (issue #324) is the Manager's own Version
 // property, asked over the bus as every other systemd question of this package is (systemctl is
-// the kit systemd's): the package's version when the build names one ("256.7-1.fc41"), else
+// internal/systemd's): the package's version when the build names one ("256.7-1.fc41"), else
 // the bare number. Nothing is run.
 func TestSystemdVersion(t *testing.T) {
 	for _, want := range []string{"256.7-1.fc41", "257", "258~rc1"} {
