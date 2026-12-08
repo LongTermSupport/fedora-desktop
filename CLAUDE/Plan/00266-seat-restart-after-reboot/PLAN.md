@@ -201,7 +201,7 @@ The full findings, each with file and line, are in [DESIGN.md](DESIGN.md).
 Issue #448 and the owner's directives with it (1 Dec, relayed by the coordinator) add B.4-B.8.
 Each defect goes by Defence Before Fix.
 
-- [x] ✅ **Task B.4** (#448 defect 1): a host `cc --teams` seat's record restores.
+- [ ] ⬜ **Task B.4** (#448 defect 1): a host `cc --teams` seat's record restores.
   `transcript.Dir` already finds a cc transcript under `~/.claude/projects/`; the gap is the
   seat-record path, which hardcodes `KindCcy` (`seatrecord.go` near lines 411 and 435) and the
   `.claude/ccy/seat-conversations` store. A record that cannot restore stops holding its seat,
@@ -333,7 +333,7 @@ Each defect goes by Defence Before Fix.
   way on is the restore alone, with no tmux attach; the chooser and the launch refusals read the
   boot time (`boottime.ReadMS`).
 
-- [x] ✅ **Task B.8**: a recent-seats command that lists the seats last run here and resumes the
+- [ ] ⬜ **Task B.8**: a recent-seats command that lists the seats last run here and resumes the
   chosen one with its own launcher (ccy or cc) and its recorded conversation. **Built**:
   `ccy-teams seats recent` (`teams.SeatRecent`) lists this checkout's pool seats of both kinds
   that last ran here (`conversation.SeatRan`, as the chooser reads it), newest first, each as

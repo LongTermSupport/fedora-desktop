@@ -59,7 +59,7 @@ including all dated progress notes, is kept verbatim in
 
 ### Phase 1: Library refactor (mode arg + host-safe sourcing)
 
-- [x] ✅ **Task 1.0**: Factor `common-pure.bash` (audit-mandated; Decision 4)
+- [ ] ⬜ **Task 1.0**: Factor `common-pure.bash` (audit-mandated; Decision 4)
   - [x] ✅ Created `files/var/local/claude-yolo/lib/common-pure.bash` with
     `print_error`, `is_token_valid`, `COLOR_RED`, `COLOR_RESET`
   - [x] ✅ `common.bash` sources it before the podman check; duplicated

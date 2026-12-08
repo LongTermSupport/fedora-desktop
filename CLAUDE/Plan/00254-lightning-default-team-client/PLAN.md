@@ -120,7 +120,7 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
 
 ### Phase 3: Prove one instance per team (hard requirement; before any launcher work)
 
-- [x] ✅ **Task 3.1** (run 2026-11-13: `--env` does NOT reach the sandbox, `--command=env` does;
+- [ ] ⬜ **Task 3.1** (run 2026-11-13: `--env` does NOT reach the sandbox, `--command=env` does;
   the runtime has the CA bundle and python3; the two probe copies launched with `--env` only
   raised the running Lightning, so the two-instance fact moved to Task 3.2): Write `triage.bash` (plan-local, `_planlib.inc.bash`, read-only apart from
   two probe directories under `~/.var/app/org.lightning_matrix.Lightning/teams-probe/` that it

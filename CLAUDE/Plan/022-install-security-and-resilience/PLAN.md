@@ -151,7 +151,7 @@ default; we can generate a larger version (`unicode-large.pf2`) during setup.
   `ignoredisk --only-use=` + `clearpart --list=` and deliberately no `zerombr` or
   `--initlabel` (both reinitialise the GPT and would destroy FDINST)
 
-  - [ ] ⬜ **If FDINST exists (reinstall)**:
+  - [x] ✅ **If FDINST exists (reinstall)**:
     ```
     ignoredisk --only-use=<DISK_NAME>
     clearpart --list=<PARTS_TO_CLEAR>
@@ -163,9 +163,9 @@ default; we can generate a larger version (`unicode-large.pf2`) during setup.
     btrfs / --subvol --name=root LABEL=fedora
     btrfs /home --subvol --name=home LABEL=fedora
     ```
-  - [ ] ⬜ **If no FDINST (first install)**: keep existing `clearpart --all` + `zerombr`
+  - [x] ✅ **If no FDINST (first install)**: keep existing `clearpart --all` + `zerombr`
     behaviour (no `--ondisk` needed, no `ignoredisk`)
-  - [ ] ⬜ Echo a clear message: "FDINST found — install partition will be preserved"
+  - [x] ✅ Echo a clear message: "FDINST found — install partition will be preserved"
     or "No FDINST found — fresh install, all partitions will be cleared"
 
 - [ ] 🚫 **Task 1.3**: `ksvalidator fedora-install/ks.cfg` — **blocked on Task 0.1's IaC
