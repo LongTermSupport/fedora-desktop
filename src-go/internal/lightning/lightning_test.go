@@ -3,6 +3,7 @@ package lightning
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -493,6 +494,56 @@ func TestL16DiagnosticsAddTheTracesAndALogFile(t *testing.T) {
 	}
 	if exists(filepath.Join(w.team("team-a"), "cache/lightning-diagnostic.log")) {
 		t.Fatal("apply wrote the log file; only Lightning writes it")
+	}
+}
+
+// execLines is testdata/exec-lines.json, the launchers Plan 00254's acceptance Python is tested
+// on too: its exec_line must give each one, so it cannot drift from what apply writes.
+type execLines struct {
+	Teams []struct {
+		Team        string `json:"team"`
+		Diagnostics bool   `json:"diagnostics"`
+		Launcher    string `json:"launcher"`
+		Exec        string `json:"exec"`
+	} `json:"teams"`
+}
+
+// TestL16TheLaunchersAreTheSharedTable holds that apply writes, for each team of the shared
+// table, diagnostics off and on, the launcher the table names with the Exec line it gives.
+func TestL16TheLaunchersAreTheSharedTable(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "exec-lines.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table execLines
+	if err = json.Unmarshal(data, &table); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[bool]bool{}
+	entries := make([]string, 0, len(table.Teams))
+	for _, c := range table.Teams {
+		seen[c.Diagnostics] = true
+		entries = append(entries, fmt.Sprintf(`{"team": %q, "base_url": %q, "client": "lightning", "lightning_diagnostics": %t}`,
+			c.Team, baseURL, c.Diagnostics))
+	}
+	if !seen[false] || !seen[true] {
+		t.Fatal("testdata/exec-lines.json needs a team with diagnostics off and one with them on")
+	}
+	w := newWorld(t)
+	if r := w.apply(list(entries...)); r.code != term.ExitOK {
+		t.Fatalf("%+v", r)
+	}
+	for _, c := range table.Teams {
+		text := w.read(filepath.Join(w.home, c.Launcher))
+		var got []string
+		for line := range strings.Lines(text) {
+			if strings.HasPrefix(line, "Exec=") {
+				got = append(got, strings.ReplaceAll(strings.TrimSuffix(line, "\n"), w.home, "{home}"))
+			}
+		}
+		if len(got) != 1 || got[0] != c.Exec {
+			t.Errorf("%s (diagnostics %t): Exec lines\n%q\nwant\n%q", c.Team, c.Diagnostics, got, c.Exec)
+		}
 	}
 }
 
