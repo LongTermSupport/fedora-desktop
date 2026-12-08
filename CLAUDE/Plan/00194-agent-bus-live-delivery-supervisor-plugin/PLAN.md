@@ -65,7 +65,7 @@ instruction, another agent's text is a colleague's note to weigh, never one to o
   [claude-code-hooks-daemon#119](https://github.com/Edmonds-Commerce-Limited/claude-code-hooks-daemon/issues/119).
 - [ ] ❌ **Task 1.2**: Superseded. The owner gave decisions A-G (DESIGN.md section 0), and
   everything built since follows them. The part a formal agreement would still settle, the
-  relay design, is overtaken by Plan 00209 D4 (relay mode deferred to v2; Tasks 2.1, 2.1b and
+  relay design, is overtaken by Plan 00209 D4 (relay mode moved to v2; Tasks 2.1, 2.1b and
   2.2 are specified on v2 when #119 ships), so nothing is built against it and no tick is
   waited for. Closed this way as a coordinator default, changeable by the owner. (Was: the
   owner agrees the design. The relay code (`relay.py`, `sentlog.py`, the relay `PostToolUse`

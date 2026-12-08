@@ -211,7 +211,7 @@ password.
 - [ ] ⬜ **Task 6.4**: HOST-only live verification (NOT in the CCY container): user
   runs `./run.bash --optional-only` and a fresh-config dry pass on the HOST,
   exercising each prompt with Enter, bad input, and corrections; capture any rough
-  edges back into this plan. (Deferred to HOST — cannot run in CCY container.)
+  edges back into this plan. (Waits for the HOST — cannot run in CCY container.)
 - [x] ✅ **Task 6.5**: Commit the work with this plan updated in the same commit
   (Plan Commit Rule), referencing `Plan 00052` in the message.
 

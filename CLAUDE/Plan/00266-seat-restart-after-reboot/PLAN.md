@@ -349,7 +349,7 @@ Each defect goes by Defence Before Fix.
   own launcher's record, and a host seat with nothing to resume gets the gone-transcript way on.
 
   - [ ] ⬜ **Owner question** (from the QA review): the `transcript.For` stat-error sweep above was
-    deferred by the coordinator's decision; leaving a known instance is the owner's call under
+    put off by the coordinator's decision; leaving a known instance is the owner's call under
     Defence Before Fix. Raised with the coordinator.
 
 - [ ] ⬜ **Task B.9**: A restored ccy seat on a desktop uses the SSH agent already running in the

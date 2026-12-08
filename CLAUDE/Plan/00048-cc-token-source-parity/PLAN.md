@@ -92,7 +92,7 @@ including all dated progress notes, is kept verbatim in
 - [x] ✅ **Task 2.2**: Empty-pool banner copy in
   `_select_token_host_empty_pool_banner` (`token-management.bash`)
 - [x] ✅ **Task 2.3**: `shellcheck -x` clean on the wrapper
-- [ ] ⬜ **Task 2.4**: Host-side smoke test — deferred to Phase 4 (CCY
+- [ ] ⬜ **Task 2.4**: Host-side smoke test — moved to Phase 4 (CCY
   container has no `claude` binary and no token pool)
 
 ### Phase 3: Ansible deployment

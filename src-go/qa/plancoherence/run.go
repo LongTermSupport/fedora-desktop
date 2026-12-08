@@ -5,7 +5,7 @@
 // C1 A done task (box ticked, or the done icon) with an open child (box unticked, or the open
 // icon). A child is a checkbox indented under it, or a task whose number extends the parent's
 // (Task 3.1.2 under Task 3.1). A box that disagrees with its own icon is neither done nor open.
-// C2 An open task whose body (its line and the lines indented under it) says DEFERRED: parked work
+// C2 An open task whose body (its line and the lines indented under it) says DEFERRED, in any case: parked work
 // is not outstanding work, and an open box tells the next reader to do it.
 //
 // Cancelled plans are not read (their open boxes were never going to be done), nor are fenced code blocks. There is deliberately no size or line-count check: size was the

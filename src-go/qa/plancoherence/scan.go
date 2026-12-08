@@ -16,6 +16,8 @@ const planRoot = "CLAUDE/Plan"
 const planFile = "PLAN.md"
 
 // cancelledDir holds abandoned plans: their open boxes are work that was never going to be done.
+// Skipping them is what the rule means (an open box in a cancelled plan agrees with the plan's
+// status), not a way to hide a red result.
 const cancelledDir = "Cancelled"
 
 // deferredWord is the word that says a task is parked, not waiting to be done.
@@ -92,7 +94,7 @@ func judgePlan(file, src string) []string {
 					file, it.line, it.label(), describeLines(kids)))
 			}
 		}
-		if it.open && slices.ContainsFunc(it.body, func(l string) bool { return strings.Contains(l, deferredWord) }) {
+		if it.open && slices.ContainsFunc(it.body, func(l string) bool { return strings.Contains(strings.ToUpper(l), deferredWord) }) {
 			out = append(out, fmt.Sprintf("%s:%d: %s is an open box whose body says %s. Fix: a parked task is not outstanding work; "+
 				"move it out of the task list (to Non-Goals or a follow-up plan) or drop the word if it is live",
 				file, it.line, it.label(), deferredWord))

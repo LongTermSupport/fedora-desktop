@@ -56,9 +56,16 @@ func TestALaterSiblingIsNotAChild(t *testing.T) {
 // C2: an open box whose body says DEFERRED is flagged; a done one, or one without the word, is not.
 func TestAnOpenBoxSayingDeferredIsFlagged(t *testing.T) {
 	bad := "- [ ] ⬜ **Task 7.3**: the edit.\n  DEFERRED to a later plan.\n"
-	good := "- [ ] ⬜ **Task 7.3**: the edit, still to do.\n- [x] ✅ **Task 7.4**: was DEFERRED, now done.\n- [ ] ⬜ **Task 7.5**: a deferred-looking word in lower case\n"
+	good := "- [ ] ⬜ **Task 7.3**: the edit, still to do.\n- [x] ✅ **Task 7.4**: was DEFERRED, now done.\n"
 	mustHave(t, "bad", findings(bad), ":1:", "DEFERRED", "Fix:")
 	mustBeClean(t, "good", findings(good))
+}
+
+// The word is matched in any case: a plan that writes "Deferred" or "deferred" parks work as much as one that shouts it.
+func TestTheWordDeferredIsMatchedInAnyCase(t *testing.T) {
+	for _, word := range []string{"Deferred", "deferred", "**Deferred** (needs an idle moment)"} {
+		mustHave(t, word, findings("- [ ] ⬜ **Task 7.3**: the edit. "+word+" to later.\n"), ":1:", "DEFERRED")
+	}
 }
 
 // The body stops at the next checkbox, a heading or an unindented line.
