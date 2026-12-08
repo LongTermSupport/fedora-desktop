@@ -93,22 +93,37 @@ func runnerFindings(include []map[string]string, runsOn string) []string {
 		findings = append(findings, fmt.Sprintf("qa-part runs on %q, not the matrix's runner: every part runs on one architecture", runsOn))
 	}
 	for _, part := range include {
-		runner, known := qaRunners[part["arch"]]
+		arch := partArch(part)
+		runner, known := qaRunners[arch]
 		if !known {
-			findings = append(findings, fmt.Sprintf("part %s names arch %q, not amd64 or arm64", part["part"], part["arch"]))
+			findings = append(findings, fmt.Sprintf("part %s has arm64 %q, not true or absent", part["part"], part["arm64"]))
 			continue
 		}
 		if part["runner"] != runner {
-			findings = append(findings, fmt.Sprintf("part %s (%s) runs on %q, not %q", part["part"], part["arch"], part["runner"], runner))
+			findings = append(findings, fmt.Sprintf("part %s (%s) runs on %q, not %q", part["part"], arch, part["runner"], runner))
 		}
 	}
 	return findings
 }
 
+// partArch is the architecture a matrix entry runs on: an entry marked `arm64: true` is an arm64
+// leg, an unmarked one an amd64 part (the mark keeps a one-architecture literal out of the
+// matrix, which the arch-pinned-artefact gate refuses); any other mark is "".
+func partArch(part map[string]string) string {
+	switch mark, marked := part["arm64"]; {
+	case !marked:
+		return "amd64"
+	case mark == "true":
+		return "arm64"
+	default:
+		return ""
+	}
+}
+
 // matrixLeg is the entry of one part on one arch, or nil.
 func matrixLeg(include []map[string]string, name, arch string) map[string]string {
 	for _, part := range include {
-		if part["part"] == name && part["arch"] == arch {
+		if part["part"] == name && partArch(part) == arch {
 			return part
 		}
 	}
@@ -137,7 +152,7 @@ func legFindings(include []map[string]string, name string) []string {
 func amd64Parts(include []map[string]string) []map[string]string {
 	var parts []map[string]string
 	for _, part := range include {
-		if part["arch"] == "amd64" {
+		if partArch(part) == "amd64" {
 			parts = append(parts, part)
 		}
 	}
@@ -172,11 +187,15 @@ func TestTheQAHasAnArm64Leg(t *testing.T) {
 
 // Each way the arm64 legs can be lost or drift is found.
 func TestEachMissingArm64LegIsFound(t *testing.T) {
-	entry := func(name, arch, runner, list string) map[string]string {
-		return map[string]string{"part": name, "arch": arch, "runner": runner, "select": "--only", "full": list, "diff": list}
+	amd := func(name, list string) map[string]string {
+		return map[string]string{"part": name, "runner": "ubuntu-latest", "select": "--only", "full": list, "diff": list}
 	}
-	amd := func(name, list string) map[string]string { return entry(name, "amd64", "ubuntu-latest", list) }
-	arm := func(name, list string) map[string]string { return entry(name, "arm64", "ubuntu-24.04-arm", list) }
+	entry := func(name, mark, runner, list string) map[string]string {
+		part := amd(name, list)
+		part["arm64"], part["runner"] = mark, runner
+		return part
+	}
+	arm := func(name, list string) map[string]string { return entry(name, "true", "ubuntu-24.04-arm", list) }
 	const runsOn = "${{ matrix.runner }}"
 	good := []map[string]string{amd("go", "go"), arm("go", "go"), amd("helpers", "h"), arm("helpers", "h"), amd("rest", "x")}
 	if got := arm64Findings(good, runsOn); len(got) != 0 {
@@ -189,8 +208,9 @@ func TestEachMissingArm64LegIsFound(t *testing.T) {
 		"the go arm64 leg dropped":      {[]map[string]string{amd("go", "go"), amd("helpers", "h"), arm("helpers", "h")}, runsOn},
 		"the helpers arm64 leg dropped": {[]map[string]string{amd("go", "go"), arm("go", "go"), amd("helpers", "h")}, runsOn},
 		"a fixed runner":                {good, "ubuntu-latest"},
-		"an arm64 leg on amd64":         {[]map[string]string{amd("go", "go"), entry("go", "arm64", "ubuntu-latest", "go"), amd("helpers", "h"), arm("helpers", "h")}, runsOn},
-		"an unknown arch":               {[]map[string]string{amd("go", "go"), arm("go", "go"), amd("helpers", "h"), arm("helpers", "h"), entry("rest", "", "ubuntu-latest", "x")}, runsOn},
+		"an arm64 leg on amd64":         {[]map[string]string{amd("go", "go"), entry("go", "true", "ubuntu-latest", "go"), amd("helpers", "h"), arm("helpers", "h")}, runsOn},
+		"an unknown arm64 mark":         {[]map[string]string{amd("go", "go"), arm("go", "go"), amd("helpers", "h"), arm("helpers", "h"), entry("rest", "yes", "ubuntu-24.04-arm", "x")}, runsOn},
+		"an amd64 part on arm":          {[]map[string]string{amd("go", "go"), arm("go", "go"), amd("helpers", "h"), arm("helpers", "h"), entry("rest", "false", "ubuntu-24.04-arm", "x")}, runsOn},
 		"an arm64 leg running less":     {[]map[string]string{amd("go", "go"), arm("go", "go"), amd("helpers", "h"), arm("helpers", "go")}, runsOn},
 		"an arm64 leg with no amd64":    {[]map[string]string{arm("go", "go"), amd("helpers", "h"), arm("helpers", "h")}, runsOn},
 	} {

@@ -131,15 +131,16 @@ jobs:
   # qa-toolchain check run there too, so every per-architecture QA tool pin is proven on arm64.
   # The rest part is not repeated: its gates judge text (lint, docs, patterns, scans) or run bash
   # suites over bash, which the architecture does not change. The arm64 legs add no gate to the
-  # partition: each repeats an amd64 part. TestTheQAHasAnArm64Leg (src-go/qa/toolchain) fails
-  # when an arm64 leg is dropped.
+  # partition: each repeats an amd64 part. An entry marked `arm64: true` is an arm64 leg; an
+  # unmarked entry is an amd64 part. TestTheQAHasAnArm64Leg (src-go/qa/toolchain) fails when an
+  # arm64 leg is dropped.
   qa-part:
     # No gate count in this name. It said "(8 gates)" while qa-all.bash ran
     # thirteen, because a number here is a second place to state a fact that
     # lives in one place already — and nothing checks it. qa-all.bash and
     # qa-changed.bash print their own gates and checks, one pass line each.
     # An amd64 part keeps its name; an arm64 leg says so.
-    name: QA (${{ needs.base.outputs.mode }}, ${{ matrix.part }}${{ matrix.arch == 'arm64' && ', arm64' || '' }})
+    name: QA (${{ needs.base.outputs.mode }}, ${{ matrix.part }}${{ matrix.arm64 && ', arm64' || '' }})
     needs: base
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -148,31 +149,28 @@ jobs:
       matrix:
         include:
           - part: go
-            arch: amd64
             runner: ubuntu-latest
             select: --only
             full: go
             diff: go
           - part: go
-            arch: arm64
+            arm64: true
             runner: ubuntu-24.04-arm
             select: --only
             full: go
             diff: go
           - part: helpers
-            arch: amd64
             runner: ubuntu-latest
             select: --only
             full: helper-tests
             diff: unit-tests
           - part: helpers
-            arch: arm64
+            arm64: true
             runner: ubuntu-24.04-arm
             select: --only
             full: helper-tests
             diff: unit-tests
           - part: rest
-            arch: amd64
             runner: ubuntu-latest
             select: --except
             full: go,helper-tests
@@ -441,7 +439,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-results-${{ matrix.part }}-${{ matrix.arch }}
+          name: qa-results-${{ matrix.part }}${{ matrix.arm64 && '-arm64' || '' }}
           path: /tmp/qa-results.json
           if-no-files-found: ignore
 
