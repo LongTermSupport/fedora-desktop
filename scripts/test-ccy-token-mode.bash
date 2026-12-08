@@ -205,7 +205,7 @@ USABLE_LIB="$LIB_DIR/token-usable.bash"
 mkdir -p "$WORK/two-valid" "$WORK/bin"
 printf 'placeholder-not-a-real-token\n' >"$WORK/two-valid/alpha.$NEXT_YEAR.token"
 printf 'placeholder-not-a-real-token\n' >"$WORK/two-valid/beta.$NEXT_YEAR.token"
-cat >"$WORK/bin/ccy-token-usable" <<'STUB'
+cat >"$WORK/bin/_ccy-token-usable" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$STUB_CALLS"
 mark=false
@@ -221,7 +221,7 @@ fi
 echo "✗ No usage left on token $name: STUB-WINDOW" >&2
 exit 3
 STUB
-chmod +x "$WORK/bin/ccy-token-usable"
+chmod +x "$WORK/bin/_ccy-token-usable"
 
 # usable_case <description> <PATH> <mode> <attended: yes|no> <stdin> <want-rc> <env> <want-text>...
 usable_case() {
