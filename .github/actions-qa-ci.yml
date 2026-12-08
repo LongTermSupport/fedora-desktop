@@ -1,0 +1,23 @@
+# The project record of actions-qa-ci (https://github.com/LongTermSupport/actions-qa-ci), the
+# action qa.yml's actions-qa-ci job runs. `actions-qa rule-doc <id>` prints each rule's page.
+version: 1
+docsOnly:
+  # Markdown that is code: a scope gate (`actions-qa scope`) must not call a change to it
+  # documentation only. The same trees are kept in the push filters of qa.yml and
+  # arm64-install.yml.
+  inputs:
+    - path: "files/**"
+      reason: The plays deploy the Markdown under files/ onto every host, so a change to it changes what is installed
+    - path: "extensions/**"
+      reason: The GNOME Shell extensions are installed from extensions/ with their Markdown, so a change there is installed too
+    - path: "src-go/vendor/**"
+      reason: The Go dependencies gate checks src-go/vendor/ byte for byte against go mod vendor, its Markdown included
+  # Workflows that run in full for every change, documentation included (actionsqaci.scopedRun).
+  exempt:
+    - workflow: .github/workflows/pr-title.yml
+      reason: The title decides the release, so it is checked for every pull request, documentation included; it reads nothing but the title
+fullRun:
+  indivisible:
+    - workflow: .github/workflows/arm64-install.yml
+      job: install
+      reason: The lane provisions a whole aarch64 machine with run.bash, and half an install proves nothing about the rest of it
