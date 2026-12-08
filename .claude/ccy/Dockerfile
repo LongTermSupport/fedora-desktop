@@ -184,7 +184,7 @@ RUN arch="$(dpkg --print-architecture)" \
     && chmod 755 /usr/local/bin/gum
 
 # Go itself (with GOTOOLCHAIN=local) comes from the base image, files/var/local/claude-yolo/
-# Dockerfile, at the toolchain src-go/go.mod names. golangci-lint is a QA tool, so its version
+# Dockerfile, at or ahead of the toolchain src-go/go.mod names. golangci-lint is a QA tool, so its version
 # lives in /.qa-versions like the others.
 # The golangci-lint checksums belong to the GOLANGCI_LINT pin in /.qa-versions: bump them with it.
 ARG GOLANGCI_LINT_SHA256_AMD64=ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab

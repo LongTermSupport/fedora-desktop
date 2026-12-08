@@ -23,15 +23,23 @@ Two version numbers move independently — see
   sha256 per architecture (`amd64`, `arm64`), so every project's container can build, test and
   lint a `go 1.27` module. Before, Go came only from fedora-desktop's project image, at 1.26.11,
   and the edit-time Go lint refused or skipped every write to a module that needs 1.27. The
-  project image no longer installs its own Go. The `ccy-builder` stage moves to `golang:1.27.4`
-  with `src-go/go.mod`'s `toolchain` line, so CI's `setup-go` uses the same Go.
+  project image no longer installs its own Go.
+- **fedora-desktop's own build stays on Go 1.26.11**: the `ccy-builder` stage (which builds
+  the image's `teamchat`, `ccy-start-claude` and `pingbus-status-line`) and `src-go/go.mod`'s
+  `toolchain` line, which CI's `setup-go` installs. Go 1.27 carries Unicode 17, and two trees
+  frozen here until their deletion fail under it: teamchat's escaper is reviewed for Unicode 15,
+  and the bus's comparison with Python's Unicode tables differs. They move to 1.27 when the frozen
+  trees are deleted. In the container, src-go still builds with Go 1.27 under
+  `GOTOOLCHAIN=local` (its `go` directive is 1.26.0), but `go test` of those two packages there
+  fails on the Unicode version.
 - **For other projects' custom Dockerfiles:** `/usr/local/bin/go` comes before `/usr/bin` on
   PATH, so a Debian `golang` package is shadowed, and `GOTOOLCHAIN=local` means a `go.mod`
   needing a Go newer than 1.27.4 fails instead of downloading one. Do not unpack another Go
   over `/usr/local/go`; the Go examples in `CUSTOM-DOCKERFILES.txt` now use the shipped Go.
 - New QA rule `ccy-image-go-behind` fails when the image's Go is older than
-  `ccy_image_go_floor` (`vars/golang.yml`) or a `go` directive here, or when the builder, the
-  toolchain line or a checksum does not match it.
+  `ccy_image_go_floor` (`vars/golang.yml`), a `go` directive here or `src-go/go.mod`'s
+  `toolchain` line, when the builder's tag is not that toolchain line, or when a checksum is
+  missing or unused.
 
 ## 3.124.707 — container 2.84.705
 

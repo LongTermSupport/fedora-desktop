@@ -22,7 +22,9 @@ import (
 // fetches a newer one. An image Go older than a module's go directive cannot build, test or lint
 // that module, and the edit-time Go lint then refuses or skips every write to it (issue #579). The
 // image Go is held to the floor vars/golang.yml states for the repositories the team works in, to
-// every go directive in this repository, and to the one toolchain the builder stage and CI use.
+// every go directive in this repository, and to at least src-go/go.mod's toolchain line. That line
+// is fedora-desktop's own Go, which the builder stage's tag and CI follow; it may stay behind the
+// image's Go.
 
 const (
 	ccyImageGoRule    = "ccy-image-go-behind"
@@ -63,16 +65,12 @@ func ccyImageGoFindings(fsys fs.FS) ([]string, error) {
 			finding("%s: no RUN checks the %s download against GO_SHA256_%s", ccyBaseDockerfile, strings.ToLower(arch), arch)
 		}
 	}
-	builder := ccyBuilderFrom.FindStringSubmatch(string(docker))
-	if builder == nil || builder[1] != image {
-		finding("%s: the ccy-builder stage is not FROM golang:%s, the image's GO_VERSION", ccyBaseDockerfile, image)
-	}
 	toolchain, err := srcGoToolchain(fsys)
 	if err != nil {
 		return nil, err
 	}
-	if toolchain != "go"+image {
-		finding("%s: the toolchain line names %q, but the image's GO_VERSION is %s: CI and the image must judge with one Go", srcGoModFile, toolchain, image)
+	for _, f := range ccyToolchainFindings(string(docker), image, toolchain) {
+		finding("%s", f)
 	}
 	floor, err := golangVar(fsys, ccyImageGoFloor)
 	if err != nil {
@@ -91,6 +89,23 @@ func ccyImageGoFindings(fsys fs.FS) ([]string, error) {
 		}
 	}
 	return findings, nil
+}
+
+// ccyToolchainFindings holds the builder stage to src-go/go.mod's toolchain line, fedora-desktop's
+// own Go, and the image's Go to at least that line.
+func ccyToolchainFindings(docker, image, toolchain string) []string {
+	if !version.IsValid(toolchain) {
+		return []string{fmt.Sprintf("%s: the toolchain line %q names no Go release, so the ccy-builder stage and CI have no Go to follow", srcGoModFile, toolchain)}
+	}
+	var findings []string
+	builder := ccyBuilderFrom.FindStringSubmatch(docker)
+	if builder == nil || "go"+builder[1] != toolchain {
+		findings = append(findings, fmt.Sprintf("%s: the ccy-builder stage is not FROM golang:%s, the toolchain line of %s", ccyBaseDockerfile, strings.TrimPrefix(toolchain, "go"), srcGoModFile))
+	}
+	if version.Compare("go"+image, toolchain) < 0 {
+		findings = append(findings, fmt.Sprintf("%s: GO_VERSION %s is older than %s, the toolchain line of %s", ccyBaseDockerfile, image, toolchain, srcGoModFile))
+	}
+	return findings
 }
 
 func srcGoToolchain(fsys fs.FS) (string, error) {
@@ -168,7 +183,8 @@ func TestTheCCYImageGoIsNotBehind(t *testing.T) {
 }
 
 const (
-	goodCCYDockerfile = "FROM golang:1.27.4 AS ccy-builder\n" +
+	// The image's Go ahead of fedora-desktop's own toolchain line, which the builder follows.
+	goodCCYDockerfile = "FROM golang:1.26.11 AS ccy-builder\n" +
 		"FROM node:lts-slim AS base\n" +
 		"ARG GO_VERSION=\"1.27.4\"\n" +
 		"ARG GO_SHA256_AMD64=\"7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840\"\n" +
@@ -192,7 +208,7 @@ func ccyImageGoWorld(files map[string]string) fstest.MapFS {
 	for name, body := range map[string]string{
 		golangVarsFile:     "---\ngolang_min_version: \"1.26.10\"\nccy_image_go_floor: \"1.27\"\n",
 		ccyBaseDockerfile:  goodCCYDockerfile,
-		srcGoModFile:       "module m\n\ngo 1.26.0\n\ntoolchain go1.27.4\n",
+		srcGoModFile:       "module m\n\ngo 1.26.0\n\ntoolchain go1.26.11\n",
 		"src-go/qa/go.mod": "module q\n\ngo 1.26.10\n",
 	} {
 		fsys[name] = &fstest.MapFile{Data: []byte(body)}
@@ -226,7 +242,6 @@ func TestCCYImageGoRuleAllowsAnImageAtTheFloor(t *testing.T) {
 func TestCCYImageGoRuleFiresOnTheImageOfIssue579(t *testing.T) {
 	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
 		ccyBaseDockerfile: behindCCYDockerfile,
-		srcGoModFile:      "module m\n\ngo 1.26.0\n\ntoolchain go1.26.11\n",
 	}), "GO_VERSION 1.26.11 is older than ccy_image_go_floor 1.27")
 }
 
@@ -237,11 +252,30 @@ func TestCCYImageGoRuleFiresOnAGoDirectiveAboveTheImageGo(t *testing.T) {
 	}), "older than the go directive 1.28.0 of tools/x/go.mod")
 }
 
-func TestCCYImageGoRuleFiresWhenTheBuilderOrToolchainDiffers(t *testing.T) {
+func TestCCYImageGoRuleAllowsTheToolchainAtTheImageGo(t *testing.T) {
 	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
-		ccyBaseDockerfile: strings.Replace(goodCCYDockerfile, "golang:1.27.4", "golang:1.26.11", 1),
-		srcGoModFile:      "module m\n\ngo 1.26.0\n\ntoolchain go1.26.11\n",
-	}), "not FROM golang:1.27.4", `toolchain line names "go1.26.11"`)
+		ccyBaseDockerfile: strings.Replace(goodCCYDockerfile, "golang:1.26.11", "golang:1.27.4", 1),
+		srcGoModFile:      "module m\n\ngo 1.26.0\n\ntoolchain go1.27.4\n",
+	}))
+}
+
+func TestCCYImageGoRuleFiresWhenTheBuilderIsNotTheToolchain(t *testing.T) {
+	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
+		ccyBaseDockerfile: strings.Replace(goodCCYDockerfile, "golang:1.26.11", "golang:1.27.4", 1),
+	}), "not FROM golang:1.26.11, the toolchain line of src-go/go.mod")
+}
+
+func TestCCYImageGoRuleFiresOnAToolchainAboveTheImageGo(t *testing.T) {
+	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
+		ccyBaseDockerfile: strings.Replace(goodCCYDockerfile, "golang:1.26.11", "golang:1.28.0", 1),
+		srcGoModFile:      "module m\n\ngo 1.26.0\n\ntoolchain go1.28.0\n",
+	}), "GO_VERSION 1.27.4 is older than go1.28.0, the toolchain line of src-go/go.mod")
+}
+
+func TestCCYImageGoRuleFiresOnNoToolchainLine(t *testing.T) {
+	ccyImageGoMust(t, ccyImageGoWorld(map[string]string{
+		srcGoModFile: "module m\n\ngo 1.26.0\n",
+	}), `the toolchain line "" names no Go release`)
 }
 
 func TestCCYImageGoRuleFiresOnAnArchitectureWithNoChecksum(t *testing.T) {

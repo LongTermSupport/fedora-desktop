@@ -47,7 +47,7 @@ RUN target="$(uname -m)-unknown-linux-musl" \
 # from the committed src-go/vendor (-mod=vendor). teamchat's source digest, as `teamchat version`
 # prints it, is image-source-digest's over these paths at the commit: the script play-teamchat.yml
 # runs for the host's teamchat too, so one teamchat source prints one digest (Plan 00265 R57).
-FROM golang:1.27.4 AS ccy-builder
+FROM golang:1.26.11 AS ccy-builder
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY image-source-paths /image-source-paths
@@ -247,8 +247,9 @@ RUN arch="$(dpkg --print-architecture)" \
 
 # Go, from the upstream release (Debian's golang is far behind). It is in the base image because
 # every repository the team runs ccy in is a Go module: fedora-desktop's src-go and the repositories
-# Plan 00270 split out of it. It is the toolchain src-go/go.mod's toolchain line names, so the
-# ccy-builder stage above, CI's setup-go and the container judge with one Go. GOTOOLCHAIN=local:
+# Plan 00270 split out of it. It may run ahead of src-go/go.mod's toolchain line, which the
+# ccy-builder stage above and CI's setup-go use for fedora-desktop's own build, never behind it:
+# a newer local Go builds a module whose go directive it meets. GOTOOLCHAIN=local:
 # a go.mod's toolchain line must never make go download an unverified toolchain, so this Go must
 # be at least the newest go directive of those repositories, ccy_image_go_floor in
 # vars/golang.yml (rule ccy-image-go-behind, CLAUDE/QA.md, issue #579). The asset is chosen by the
