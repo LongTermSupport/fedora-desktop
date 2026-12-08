@@ -101,21 +101,21 @@ image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, 
 # System services and other helpers
 /usr/bin/gnome-shell-extension-installer	MACHINE	fd	an upstream program under its upstream name	-
 /usr/bin/yq	HUMAN	-	-	-
-/usr/local/bin/abrt-prune-stale.bash	MACHINE	fd	-	-
-/usr/local/bin/lxc-docker-user-iptables-reconcile.bash	MACHINE	fd	-	-
-/usr/local/bin/manage-kernel-versions.py	MACHINE	fd	-	-
+/usr/local/bin/_fd-abrt-prune-stale.bash	MACHINE	fd	-	-
+/usr/local/bin/_fd-lxc-docker-user-iptables-reconcile.bash	MACHINE	fd	-	-
+/usr/local/bin/_fd-manage-kernel-versions.py	MACHINE	fd	-	-
 /usr/local/bin/reboot-with-update	HUMAN	-	-	-
 /usr/local/bin/shutdown-with-update	HUMAN	-	-	-
-/usr/local/bin/ssh-suspend-guard	MACHINE	fd	-	-
+/usr/local/bin/_fd-ssh-suspend-guard	MACHINE	fd	-	-
 /usr/local/sbin/fedora-desktop-self-update	BOTH	-	-	-
-~/.local/bin/clean-paste	MACHINE	fd	-	-
+~/.local/bin/_fd-clean-paste	MACHINE	fd	-	-
 ~/.local/bin/container-images	BOTH	-	-	-
 ~/.local/bin/container-watch	BOTH	-	-	-
 ~/.local/bin/fedora-desktop-health	BOTH	-	-	-
 ~/.local/bin/rdt	BOTH	-	-	-
 ~/.local/bin/unifi-controller	BOTH	-	-	-
 ~/.local/bin/vmtest	HUMAN	vmtest	-	-
-~/.local/bin/vmtest-bridge-watcher	MACHINE	vmtest	-	-
+~/.local/bin/_vmtest-bridge-watcher	MACHINE	vmtest	-	-
 ~/.local/bin/{{ freeze_tool }}	HUMAN	-	-	-
 #
 # Tools a person runs

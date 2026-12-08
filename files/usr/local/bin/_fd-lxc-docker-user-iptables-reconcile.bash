@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ANSIBLE MANAGED — edit the source in the fedora-desktop repo
-# (files/usr/local/bin/lxc-docker-user-iptables-reconcile.bash) and redeploy
+# (files/usr/local/bin/_fd-lxc-docker-user-iptables-reconcile.bash) and redeploy
 # via playbooks/imports/play-lxc-install-config.yml. Do not edit on the target.
 #
 # Re-applies the DOCKER-USER ACCEPT rules + POSTROUTING MASQUERADE rule that

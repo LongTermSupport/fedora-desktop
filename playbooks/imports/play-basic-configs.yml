@@ -784,7 +784,7 @@
           ansible.builtin.dnf:
             name:
               - abrt      # abrt-auto-reporting
-              - abrt-tui  # abrt-cli, used by abrt-prune-stale.bash
+              - abrt-tui  # abrt-cli, used by _fd-abrt-prune-stale.bash
             state: present
 
         - name: Resolve the effective ABRT policy
@@ -822,11 +822,18 @@
 
         - name: Deploy ABRT stale-record prune script
           ansible.builtin.copy:
-            src: "{{ root_dir }}/files/usr/local/bin/abrt-prune-stale.bash"
-            dest: /usr/local/bin/abrt-prune-stale.bash
+            src: "{{ root_dir }}/files/usr/local/bin/_fd-abrt-prune-stale.bash"
+            dest: /usr/local/bin/_fd-abrt-prune-stale.bash
             owner: root
             group: root
             mode: "0755"
+
+        # The name before Plan 00286. Its one caller, the service unit below, is rewritten by this
+        # same run, so no forwarding shim is kept (the plan's Q4).
+        - name: Remove the abrt-prune-stale.bash Command Renamed to _fd-abrt-prune-stale.bash
+          ansible.builtin.file:
+            path: /usr/local/bin/abrt-prune-stale.bash
+            state: absent
 
         - name: Deploy ABRT prune service unit
           ansible.builtin.template:
@@ -857,7 +864,7 @@
         - name: Prune stale ABRT records now
           ansible.builtin.command:
             argv:
-              - /usr/local/bin/abrt-prune-stale.bash
+              - /usr/local/bin/_fd-abrt-prune-stale.bash
               - "{{ abrt_policy_days }}"
           register: abrt_prune_result
           changed_when: "'ABRT-PRUNE-CHANGED' in abrt_prune_result.stdout"

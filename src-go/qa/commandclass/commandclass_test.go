@@ -67,7 +67,7 @@ const play = `- hosts: desktop
         - name: from-map
     - name: Copy into a directory
       copy:
-        src: files/usr/local/bin/abrt-prune-stale.bash
+        src: files/usr/local/bin/_fd-abrt-prune-stale.bash
         dest: /usr/local/bin/
     - name: Link one
       ansible.builtin.file:
@@ -141,7 +141,7 @@ func TestDiscoverFindsEveryRouteOntoPath(t *testing.T) {
 	}
 	want := []string{
 		"/usr/local/bin/<unarchive tool.tgz>",
-		"/usr/local/bin/abrt-prune-stale.bash",
+		"/usr/local/bin/_fd-abrt-prune-stale.bash",
 		"/usr/local/bin/from-map",
 		"/usr/local/bin/reboot-with-update",
 		"image:/usr/bin/yq",

@@ -22,7 +22,7 @@
     root_dir: "{{ lookup('ansible.builtin.config', 'CONFIG_FILE') | dirname }}"
     scope: gnome   # general | gnome | server — see CLAUDE/AnsibleStyle.md
     audience: developer   # all | developer — see CLAUDE/AnsibleStyle.md
-    clean_paste_binary: "/home/{{ user_login }}/.local/bin/clean-paste"
+    clean_paste_binary: "/home/{{ user_login }}/.local/bin/_fd-clean-paste"
     clean_paste_lib_dir: "/home/{{ user_login }}/.local/lib/clean-paste"
     clean_paste_registrar: "/home/{{ user_login }}/.local/lib/clean-paste/register-shortcut.py"
     clean_paste_shortcut_name: "Clean Paste"
@@ -64,7 +64,7 @@
         - clean-paste
 
     # =========================================================================
-    # Helper script: deploy to ~/.local/bin/clean-paste
+    # Helper script: deploy to ~/.local/bin/_fd-clean-paste
     # =========================================================================
 
     - name: Ensure clean-paste Directories Exist
@@ -82,11 +82,20 @@
 
     - name: Deploy clean-paste Helper Script
       ansible.builtin.copy:
-        src: "{{ root_dir }}/files/home/.local/bin/clean-paste"
+        src: "{{ root_dir }}/files/home/.local/bin/_fd-clean-paste"
         dest: "{{ clean_paste_binary }}"
         owner: "{{ user_login }}"
         group: "{{ user_login }}"
         mode: '0755'
+      tags:
+        - clean-paste
+
+    # The name before Plan 00286. Its one caller, the keybinding, is re-registered with the new
+    # path by this same run, so no forwarding shim is kept (the plan's Q4).
+    - name: Remove the clean-paste Command Renamed to _fd-clean-paste
+      ansible.builtin.file:
+        path: "/home/{{ user_login }}/.local/bin/clean-paste"
+        state: absent
       tags:
         - clean-paste
 

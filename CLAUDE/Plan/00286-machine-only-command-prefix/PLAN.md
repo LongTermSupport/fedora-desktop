@@ -250,9 +250,13 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this pl
   The sweep met two QA faults, fixed first: the bash-limits ratchet read a renamed allowlisted
   file as a new entry, and `shell-snapshot-dropped-name` took a `_` PATH command for a function.
 - [ ] ⬜ **Task 2.3**: wsi: the wsi helpers, and `faster-whisper-transcribe` if it is MACHINE.
-- [ ] ⬜ **Task 2.4**: other: `vmtest-bridge-watcher`, `abrt-prune-stale.bash`,
+- [x] ✅ **Task 2.4**: other: `vmtest-bridge-watcher`, `abrt-prune-stale.bash`,
   `lxc-docker-user-iptables-reconcile.bash`, `manage-kernel-versions.py`,
   `ssh-suspend-guard`, `clean-paste` (if MACHINE).
+  Done: `_vmtest-bridge-watcher`, and `_fd-` for the other five. Every caller (a unit, the
+  keybinding, the play itself) is rewritten by the run that installs the new name, so each old
+  name is removed in that run (an absent-state task), with no shim. Unit names, syslog tags and
+  the `clean-paste` lib directory keep their names.
 - [ ] ⬜ **Task 2.5**: BOTH splits, as Q3 decides (first `ccy-network-policy where`).
 
 ### Phase 3: hold it
