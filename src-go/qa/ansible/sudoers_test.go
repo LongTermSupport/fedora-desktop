@@ -233,6 +233,55 @@ func TestSudoersRuleWantsASwitchAHostCanTurnOff(t *testing.T) {
 	}
 }
 
+// goBuildTree installs the rule text and deploys /usr/local/bin/tool the way every Go command
+// is: by importing tasks/build-go-command.yml with the install's owner and mode as vars.
+func goBuildTree(vars string) fstest.MapFS {
+	tree := sudoersTree("{{ user_login }} ALL=(root) NOPASSWD: /usr/local/bin/tool \"\"\n")
+	tree["tasks/main.yml"] = &fstest.MapFile{Data: []byte(`- ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+  vars:
+    go_command_name: tool
+    go_command_dest: /usr/local/bin/tool
+` + vars + `- ansible.builtin.template:
+    src: "{{ root_dir }}/files/rule.j2"
+    dest: /etc/sudoers.d/rule
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+  when: rule_sudoers | bool
+- ansible.builtin.file:
+    path: /etc/sudoers.d/rule
+    state: absent
+  when: not (rule_sudoers | bool)
+`)}
+	return tree
+}
+
+func TestSudoersRuleSeesAGoCommandImportAsTheDeployOfItsDest(t *testing.T) {
+	cases := []struct {
+		name, vars, want string
+	}{
+		{"root and 0755", "    go_command_mode: \"0755\"\n    go_command_owner: root\n", ""},
+		{"no owner is the login user", "    go_command_mode: \"0755\"\n", "not root"},
+		{"another owner", "    go_command_mode: \"0755\"\n    go_command_owner: alice\n", "not root"},
+		{"no mode", "    go_command_owner: root\n", "no mode"},
+		{"group writable", "    go_command_mode: \"0775\"\n    go_command_owner: root\n", "group or others can write"},
+	}
+	for _, c := range cases {
+		findings, err := sudoersRule(goBuildTree(c.vars), []string{"tasks"})
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		joined := strings.Join(findings, "\n")
+		switch {
+		case c.want == "" && len(findings) != 0:
+			t.Errorf("%s: want none, got\n%s", c.name, joined)
+		case c.want != "" && (len(findings) != 1 || !strings.Contains(joined, c.want)):
+			t.Errorf("%s: want one finding naming %q, got\n%s", c.name, c.want, joined)
+		}
+	}
+}
+
 func indent(s string) string {
 	lines := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 	for i, l := range lines {

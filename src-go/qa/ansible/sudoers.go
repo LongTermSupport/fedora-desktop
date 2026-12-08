@@ -172,6 +172,9 @@ func oneTask(m *yaml.Node, rel string, p privilege, inherited []string, tasks []
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		key := m.Content[i]
 		short := key.Value[strings.LastIndex(key.Value, ".")+1:]
+		if goCommandImport(short, m.Content[i+1]) {
+			return append(tasks, task{rel: rel, line: key.Line, module: goCommandModule, args: goCommandArgs(m), p: p, when: inherited})
+		}
 		if !judgedModule(short) {
 			continue
 		}
@@ -190,6 +193,32 @@ func oneTask(m *yaml.Node, rel string, p privilege, inherited []string, tasks []
 	return tasks
 }
 
+// goCommandModule names the pseudo-module of a task that imports tasks/build-go-command.yml: that
+// file builds a Go command and installs it at go_command_dest, so the import is a deploy.
+const goCommandModule = "go-command"
+
+// goCommandImport reports whether a task key and value are an import (or include) of the shared
+// Go command build.
+func goCommandImport(short string, value *yaml.Node) bool {
+	return (short == "import_tasks" || short == "include_tasks") && value.Kind == yaml.ScalarNode &&
+		strings.HasSuffix(value.Value, "tasks/build-go-command.yml")
+}
+
+// goCommandArgs reads an import's vars as the arguments of the copy it stands for: where the
+// command lands (go_command_dest), who owns it (go_command_owner, unset meaning the login user,
+// so no owner here) and its mode.
+func goCommandArgs(m *yaml.Node) *yaml.Node {
+	vars := mappingValue(m, "vars")
+	args := &yaml.Node{Kind: yaml.MappingNode}
+	for _, pair := range [][2]string{{"dest", "go_command_dest"}, {"owner", "go_command_owner"}, {"mode", "go_command_mode"}} {
+		if vars != nil && mappingValue(vars, pair[1]) != nil {
+			args.Content = append(args.Content,
+				&yaml.Node{Kind: yaml.ScalarNode, Value: pair[0]}, mappingValue(vars, pair[1]))
+		}
+	}
+	return args
+}
+
 // sudoersRule returns the sudoers-rule findings over the YAML under dirs, "<rel>:<line>: <why>".
 func sudoersRule(fsys fs.FS, dirs []string) ([]string, error) {
 	tasks, err := collectTasks(fsys, dirs)
@@ -201,7 +230,7 @@ func sudoersRule(fsys fs.FS, dirs []string) ([]string, error) {
 		return nil, err
 	}
 	for _, t := range tasks {
-		if wholeFileModules[t.module] || t.module == fileModule {
+		if wholeFileModules[t.module] || t.module == fileModule || t.module == goCommandModule {
 			if d := t.dest(); d != "" && t.arg("state") != stateAbsent {
 				deploys[d] = append(deploys[d], deploy{at: t.at(), owner: t.arg("owner"), mode: t.arg("mode"), link: linkSource(t)})
 			}
