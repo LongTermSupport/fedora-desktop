@@ -1,0 +1,7 @@
+{
+  "lightning_diagnostics": true,
+  "lightning_tripwire": {
+    "trip": "3G",
+    "max": "4G"
+  }
+}
