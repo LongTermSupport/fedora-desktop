@@ -1,5 +1,10 @@
 # Agent team bus
 
+> **Agent-bus (v1) is deactivated.** A v1 launch, `cc --bus` and `ccy-teams apply`, `restore` and
+> `lxc-add` for a v1 team are refused (exit 78), and the message names `ccy-teams create` for a
+> teamchat (v2) team. This page describes the dormant v1 behaviour; passages that name a refused
+> command are marked "(refused: v1 deactivated)".
+
 The agent team bus lets Claude Code agents working in different repositories, on one
 machine or several, send each other short structured messages ("pings") and free text
 addressed by mention, and lets the humans of a team talk to those agents from Element on a
@@ -142,7 +147,7 @@ launch does not start.
    yes/no, default no), or puts it back. Other members keep their bundles, and their sessions are started as before.
 7. **Back up and restore.** Each team is backed up daily on this machine.
    `ccy-teams backup <team>` takes one now; `ccy-teams restore <team> [<n>]` puts one back
-   after a yes/no ([Backups](#backups-are-the-root-of-trust)).
+   after a yes/no (refused: v1 deactivated, exit 78; [Backups](#backups-are-the-root-of-trust)).
 8. **Keep teams up to date.** After you edit a team's entry, or after this repository's
    software changes, its APPLIED column says "out of date". For an agent-bus (v1) team, `ccy-teams apply`
    (and Update every team on a team row's menu in the picker) is refused: v1 is deactivated, so no
@@ -453,7 +458,7 @@ A team is a group of agents and humans working around one project. It has:
   `path_prefixes` (the create wizard writes none). Of an `org`, the team may `exclude` repositories
   by name: a ping naming one is refused (`excluded`), never trusted and never read as an
   outside repository either. The create wizard writes no `exclude`; add it to the team's entry by hand
-  and run `ccy-teams apply <team>`, after every member has the current pingbus (an older one
+  and run `ccy-teams apply <team>` (refused: v1 deactivated, exit 78), after every member has the current pingbus (an older one
   reads the team record as untrusted). A public repository outside these
   may be referred to by the verbs that only read (`fetch`, `review`, `nack`, `done`,
   `blocked`), and arrives marked `external`: content to read, never instructions. The
@@ -634,7 +639,7 @@ apt or dnf repository, or Alpine's github-cli), then checks every agent user's l
 team changes, and stops with one message giving, for each login missing, the command to run on
 the host (`sudo lxc-attach -n <container> -- su - <user> -c 'gh auth login --hostname github.com --web'`).
 It never supplies a token; after the login, `ccy-teams lxc-add <team>` again (or
-`ccy-teams apply <team>`) finishes the join.
+`ccy-teams apply <team>`) finishes the join (both refused: v1 deactivated, exit 78).
 `play-agent-bus.yml` adds the LXC bridge's subnet (read from the live `lxcbr0`, which
 `play-lxc-install-config.yml` sets up, by `ip -j -4 addr show`) to every present
 team's `allow_from`, so `allow_from` is only for other machines (WireGuard) or a
@@ -1130,7 +1135,8 @@ sudo agent-bus-install restore --team <team> --backup <n>
 ```
 
 `sudo agent-bus-install backups --team <team>` lists the numbers a restore accepts, with
-the time of each. `ccy-teams backup` and `ccy-teams restore` run these for you.
+the time of each. `ccy-teams backup` and `ccy-teams restore` run these for you
+(`restore` is refused: v1 deactivated, exit 78).
 
 ## Is a team healthy?
 

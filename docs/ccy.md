@@ -1637,7 +1637,7 @@ On a terminal, a team named alone that this machine does not have is asked about
 the chooser: create it now (the teamchat create wizard, with the name you typed as its id;
 nothing is started for it, and the question comes back), choose one of this machine's teams
 instead, start the rest of the list without it, or start nothing. The
-launcher then checks the resolved list on the host (`agent-bus seat check`, exit 64 for a
+launcher then checks the resolved list on the host (v1 teams only, now refused with exit 78: v1 deactivated; `agent-bus seat check`, exit 64 for a
 malformed list, 78 for a team whose homeserver is not running on this machine) before
 anything else runs; with no terminal that check refuses the list at once. For a team named
 alone it then takes this checkout's seat in the team, and asks only for a genuine choice
@@ -1663,7 +1663,7 @@ keeps its team and a session launched without one restores without one. A seat t
 restore, a restart) must name the seat, and is refused (64) otherwise. On a teamchat (v2) team
 a headless or terminal-less launch is refused (78) unless the session was declared with
 `ccy-sessions declare` and started with `ccy-sessions restore`: the seat sweep releases the seat
-of a session with no record, and only a launch at a terminal writes one. Just before the container starts, `agent-bus seat take` creates any seat that does
+of a session with no record, and only a launch at a terminal writes one. For a v1 team, which is now refused (exit 78: v1 deactivated), just before the container starts `agent-bus seat take` creates any seat that does
 not exist yet (one `sudo agent-bus add-member`; a headless launch, a restore or a restart
 uses only sudo's cached credential) and refuses a seat another session holds (75). The
 seats go into the session's desired membership (below); its entrypoint claims every seat,

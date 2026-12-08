@@ -1,5 +1,5 @@
 {
- "stdout": "plan: 1 changed file(s) vs HEAD\ncheck gitleaks\nskipped (excluded tree): untracked/skip.py\n",
+ "stdout": "plan: 1 changed file(s) vs HEAD\ncheck gitleaks\ncheck nested-scratch\nskipped (excluded tree): untracked/skip.py\n",
  "stderr": "",
  "status": 0,
  "log": []

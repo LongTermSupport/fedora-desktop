@@ -49,7 +49,7 @@ Options:
                          and is refused when there are none; a key that needs a
                          passphrase is refused unless your ssh-agent holds it (ssh-add it)
   --teams [TEAM[,TEAM...]]
-                         Join agent team bus teams, one seat each. Bare --teams takes the one
+                         Join teamchat teams, one seat each (an agent-bus v1 team is refused, exit 78). Bare --teams takes the one
                          team this checkout has seats in, else lists the teams (Tab marks
                          several). A team alone on teamchat takes this checkout's seat in it,
                          adds one if none, and asks, in words, only when two seats have a

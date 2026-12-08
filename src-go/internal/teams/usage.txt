@@ -169,6 +169,7 @@ Usage:
   ccy-teams restore <team> [<n>] [--yes]
                                    restore backup <n> after a yes/no (--yes: none);
                                    without <n>, choose one from the list
+                                   (refused for a v1 team: deactivated, exit 78)
   ccy-teams shutdown <team> [--yes] [--no-compact] [--retire]
                                    end every session of the team on this host, v1 or v2
                                    (teamchat), its LXC seats' sessions in their running
@@ -287,6 +288,7 @@ Usage:
                                    only that once-per-user question, for cc --bus: a session
                                    on no team that you add to teams later (ccy-teams session
                                    add). Prints nothing; declining ends the run (exit 1)
+                                   (refused: v1 deactivated, exit 78)
   ccy-teams choose-teams --type=host --seated
                                    plain cc's question: prints the one teamchat team this
                                    checkout holds a host seat of, saying so, or nothing.

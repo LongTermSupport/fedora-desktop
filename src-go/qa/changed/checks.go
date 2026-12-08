@@ -112,6 +112,7 @@ var checkDefs = []checkDef{
 	{id: "plan-tests", fixed: "whole gate (every active plan folder's own Python tests pass, each run from its folder)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runPlanTests},
 	{id: "vmtest-manifest", fixed: "whole gate (the VM-test scenario manifest is valid and agrees with its guest scripts)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runVmtestManifest},
 	{id: "gitleaks", fixed: "whole gate (no secret gitleaks finds in what a commit would carry)", gate: true, whole: true, tools: []string{toolBash, toolGitleaks}, run: runGitleaks},
+	{id: "nested-scratch", fixed: "whole gate (no tracked path with an untracked/ segment, no tracked file over 5 MiB)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runNestedScratch},
 	{id: "ccy-version-bump", fixed: "the change from the base by the pre-commit ccy version gates", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runCcyVersionBump},
 	{id: "extracted-trees", fixed: "the change from the base by the freeze gate of src-go/extracted-trees.tsv", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runExtractedTrees},
 	{id: "deployed-drift", fixed: "repo-owned scripts against their deployed copies, whole gate", gate: true, tools: []string{toolBash, toolGo}, run: runDeployedDrift},
@@ -406,6 +407,11 @@ func runStdinWait(ctx context.Context, s *session, _ *checkPlan) (checkResult, e
 // runGitleaks runs CI's gitleaks scan over what a commit of the work tree would carry.
 func runGitleaks(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.script(ctx, nil, "qa-gitleaks.bash")
+}
+
+// runNestedScratch is the nested-scratch gate as qa-gates.tsv runs it: every tracked file of HEAD.
+func runNestedScratch(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.exec(ctx, nil, toolBash, filepath.Join(s.scripts, "qa-nested-scratch.bash"), "tree", "HEAD")
 }
 
 // runCcyVersionBump judges the change from the base qa-changed diffed against (the work tree as a

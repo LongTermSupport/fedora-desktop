@@ -36,6 +36,18 @@ func TestTheV1VerbsThatCreateStartOrJoinAreRefused(t *testing.T) {
 	}
 }
 
+// The production wiring sets both V1Deactivated switches: every hot and chooser test sets the
+// field by hand, so only Wire itself shows `session add`/`move` and `cc --bus` are refused.
+func TestWireSetsTheV1DeactivatedSwitches(t *testing.T) {
+	h := newHarness(t)
+	if h.app.Session == nil || !h.app.Session.V1Deactivated {
+		t.Error("Wire left the hot-control V1Deactivated switch off")
+	}
+	if h.app.Chooser == nil || !h.app.Chooser.V1Deactivated {
+		t.Error("Wire left the chooser V1Deactivated switch off")
+	}
+}
+
 // The one v1 verb left: remove still reaches the v1 take-down for a v1 team (its own refusal of
 // a gone checkout shows it ran), as does backup, which remove offers first.
 func TestRemoveAndBackupStillTakeAV1TeamDown(t *testing.T) {
