@@ -99,9 +99,11 @@ playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-li
 00254-lightning-default-team-client/acceptance.bash
 
 # Plan 00286 (sudo, no prompt beyond its priming): changed-plays is expected to pick up
-# play-claude-yolo.yml (ccy 3.124.712, container 2.84.709). The launcher's token check is
-# installed as ~/.local/bin/_ccy-token-usable and the old ~/.local/bin/ccy-token-usable is
-# removed in the same run; the image's start command becomes /usr/local/bin/_ccy-start-claude.
+# play-claude-yolo.yml (ccy 3.125.0, container 2.84.709). The launcher's token check and
+# network policy are installed as ~/.local/bin/_ccy-token-usable and _ccy-network-policy, and
+# the old ccy-token-usable and ccy-network-policy are removed in the same run (the policy
+# file is now shown by `ccy --network-policy-file`); the image's start command becomes
+# /usr/local/bin/_ccy-start-claude.
 # It also picks up play-basic-configs.yml, play-git-configure-and-tools.yml and
 # play-github-cli-multi.yml: the prompt's helpers install as /usr/local/bin/_git-fetch-age,
 # _git-prompt-fetch and _gh-print-auth-url, and ~/.local/bin/_bash-history-rank and

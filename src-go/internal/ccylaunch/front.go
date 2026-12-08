@@ -172,6 +172,10 @@
 //     binds and removes, each through an os.Root of the checkout.
 //   - F27 (compactwindow.go): `--compact-window CHECKOUT`, the auto-compact window entry the
 //     bash passes into the container, or none when the project's own setting is to apply.
+//   - F28 (networkpolicyfile.go): `--network-policy-file` alone prints this checkout's network
+//     policy file on the host (netpolicy.HostFile of HOME and the directory the run starts
+//     in), exit 0; another argument is exit 64, no HOME exit 1. It is the front's own flag:
+//     only CCY_LEGACY hands it over (and the bash refuses it).
 //
 // Intended divergences from the bash, where it only replicated incidental behaviour that the
 // goldens (C locale, UTC, a pinned clock) do not exercise; each goes when the bash retires:
@@ -388,6 +392,8 @@ func (f Front) ownFlag(ctx context.Context) (term.ExitCode, bool) {
 		return f.tokenUsage(ctx), true
 	case stopFlag:
 		return f.stopSessions(ctx), true
+	case networkPolicyFileFlag:
+		return f.networkPolicyFile(), true
 	}
 	return term.ExitOK, false
 }

@@ -1971,8 +1971,8 @@ A network comes back on a later launch from three places:
 ### Network policy
 
 Every session runs under a network policy (Plan 00232), held as an nftables table in the
-container's own network namespace by `ccy-network-policy` (a Go binary from
-`src-go/cmd/ccy-network-policy`, built by `play-claude-yolo.yml`, which also installs
+container's own network namespace by `_ccy-network-policy` (a Go binary from
+`src-go/cmd/ccy-network-policy` that only ccy calls, built by `play-claude-yolo.yml`, which also installs
 `nftables`). It is applied from the host after the container is created and before its first
 instruction runs, read back, and nothing inside the container can change it.
 
@@ -1989,7 +1989,7 @@ instruction runs, read back, and nothing inside the container can change it.
   networks, so a session whose networks did not change keeps the same allow set. A
   `Network policy of <session> refreshed` line for another project's session is that, and
   changes nothing.
-- **Widening it** is the owner's, on the host: `ccy-network-policy where`, run in the
+- **Widening it** is the owner's, on the host: `ccy --network-policy-file`, run in the
   checkout, prints the checkout's policy file (under `~/.config/claude-yolo/network/`, which
   no container sees). It holds `CCY_NETWORK_ALLOW=<entries>` lines and `#` comments; a
   `CCY_NETWORK_ALLOW` set in the host shell adds to it for one launch. An entry is an address,
@@ -2003,7 +2003,7 @@ instruction runs, read back, and nothing inside the container can change it.
   unprotected with a warning, and is told so; `off` runs it unprotected on the owner's word.
   If the policy cannot be applied or read back, the container is removed and the launch stops,
   naming the way out: `CCY_NETWORK_ALLOW=off` in the policy file or the host shell.
-- `ccy-network-policy` missing from `~/.local/bin` stops the launch: run `play-claude-yolo.yml`.
+- `_ccy-network-policy` missing from `~/.local/bin` stops the launch: run `play-claude-yolo.yml`.
 
 ---
 

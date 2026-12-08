@@ -36,9 +36,9 @@ image:/usr/local/bin/teamchat	BOTH	teamchat	-	src-go/internal/ccystart/ccystart.
 image:/usr/local/bin/wl-paste	MACHINE	ccy	a wrapper that impersonates wl-paste, which Claude Code calls by that name	-
 #
 # ccy on the host
+~/.local/bin/_ccy-network-policy	MACHINE	ccy	-	-
 ~/.local/bin/_ccy-token-usable	MACHINE	ccy	-	-
 ~/.local/bin/ccc	HUMAN	ccc	-	-
-~/.local/bin/ccy-network-policy	BOTH	ccy	-	-
 ~/.local/bin/ccy-sessions	BOTH	ccy	-	-
 ~/.local/bin/ccy-teams	BOTH	ccy	-	-
 #

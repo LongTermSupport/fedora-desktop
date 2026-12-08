@@ -414,7 +414,7 @@ the record the play writes at `/var/local/claude-yolo/checkout` and refuse to ru
 in `/usr/local/bin` (`go_command_owner: root`; only that copy runs as root). Each binary lands
 at its old path, except that a command only programs call is installed as `_<family>-<name>`
 from a source directory without the `_` (the Go tool skips `_` directories): `ccy-token-usable`
-lands as `_ccy-token-usable`, `wsi-postprocess`, `wsi-claude-token` and
+and `ccy-network-policy` land as `_ccy-token-usable` and `_ccy-network-policy`, `wsi-postprocess`, `wsi-claude-token` and
 `wsi-lower-media-volume` as `_wsi-postprocess`, `_wsi-claude-token` and
 `_wsi-lower-media-volume`, the image's `ccy-start-claude` as `_ccy-start-claude` (Plan 00286,
 `src-go/command-classes.tsv`). A new deployed command takes a row in

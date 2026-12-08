@@ -188,22 +188,22 @@ ccy_agent_command >"$work/out"
 check "opencode runs with --auto, the prompt and the arguments, not claude's" "opencode|--auto|--prompt|fix the bug|--model|openrouter/x" "$(IFS='|'; echo "${CCY_AGENT_CMD[*]}")"
 check "the banner names opencode" "Executing opencode with arguments:" "$(awk 'NR == 2' "$work/out")"
 CONTAINER_ENGINE=podman CONTAINER_NAME=proj_yolo IMAGE_NAME=img
-ccy-network-policy() { env >"$work/child-env"; printf '%s\n' "$@" >"$work/child-args"; }
+_ccy-network-policy() { env >"$work/child-env"; printf '%s\n' "$@" >"$work/child-args"; }
 check "the run is the engine's own status" "0" "$(ccy_agent_container run --rm img; echo $?)"
-check "the run goes through ccy-network-policy, its arguments as given" "launch --name proj_yolo --image img -- podman run --rm img" "$(tr '\n' ' ' <"$work/child-args" | awk '{$1=$1; print}')"
+check "the run goes through _ccy-network-policy, its arguments as given" "launch --name proj_yolo --image img -- podman run --rm img" "$(tr '\n' ' ' <"$work/child-args" | awk '{$1=$1; print}')"
 check "the engine gets each key's value" "ANTHROPIC_API_KEY=sk-ant-test OPENROUTER_API_KEY=sk-or-test" "$(grep -E '^(ANTHROPIC|OPENROUTER)_API_KEY=' "$work/child-env" | sort | tr '\n' ' ' | awk '{$1=$1; print}')"
 ccy_agent_container run >/dev/null
 check "after the run no key is set in the launcher" "unset unset" "${ANTHROPIC_API_KEY-unset} ${OPENROUTER_API_KEY-unset}"
 check "nothing the launcher starts later inherits a key" "0" "$(env | grep -c '_API_KEY=')"
-ccy-network-policy() { env >"$work/child-env"; }
+_ccy-network-policy() { env >"$work/child-env"; }
 (set -x; ccy_agent_container run) 2>"$work/trace"
 check "under --debug's set -x no key reaches the trace" "0" "$(grep -c -e sk-ant-test -e sk-or-test "$work/trace")"
 check "  the trace still shows the engine call" "1" "$(grep -c -E '^\++ ccy_network_policy_launch run$' "$work/trace")"
 check "  and the engine still gets the key" "1" "$(grep -c '^OPENROUTER_API_KEY=sk-or-test$' "$work/child-env")"
 check "  and set -x is on again after the call" "on" "$(set -x; ccy_agent_container run 2>/dev/null; case $- in *x*) echo on ;; *) echo off ;; esac)"
-ccy-network-policy() { return 3; }
+_ccy-network-policy() { return 3; }
 check "a failed run's status comes back" "3" "$(ccy_agent_container run; echo $?)"
-ccy-network-policy() { echo started >"$work/started"; }
+_ccy-network-policy() { echo started >"$work/started"; }
 rm -f "$work/started"
 : >"$CCY_ROOT/provider-keys/OPENROUTER_API_KEY"
 check "a key gone blank since the check stops the run (1)" "1" "$(ccy_agent_container run 2>/dev/null; echo $?)"
@@ -211,14 +211,14 @@ check "the engine is not started without it" "no" "$([ -e "$work/started" ] && e
 rm -f "$CCY_ROOT/provider-keys/OPENROUTER_API_KEY"
 check "a key gone since the check stops the run (1)" "1" "$(ccy_agent_container run 2>/dev/null; echo $?)"
 key OPENROUTER_API_KEY sk-or-test
-unset -f ccy-network-policy
-check "no ccy-network-policy installed stops the run (1)" "1" "$(PATH="$work/empty-bin" ccy_agent_container run 2>/dev/null; echo $?)"
-check "  and says to run the play" "1" "$(PATH="$work/empty-bin" ccy_agent_container run 2>&1 | grep -c 'ccy-network-policy is not installed.*play-claude-yolo.yml')"
+unset -f _ccy-network-policy
+check "no _ccy-network-policy installed stops the run (1)" "1" "$(PATH="$work/empty-bin" ccy_agent_container run 2>/dev/null; echo $?)"
+check "  and says to run the play" "1" "$(PATH="$work/empty-bin" ccy_agent_container run 2>&1 | grep -c '_ccy-network-policy is not installed.*play-claude-yolo.yml')"
 
 echo "=== --connect and --disconnect refresh the live sessions' policies ==="
 connect_to_network() { echo "connect $*" >>"$work/net-calls"; return "${net_rc:-0}"; }
 disconnect_from_network() { echo "disconnect $*" >>"$work/net-calls"; return "${net_rc:-0}"; }
-ccy-network-policy() { echo "policy $*" >>"$work/net-calls"; return "${policy_rc:-0}"; }
+_ccy-network-policy() { echo "policy $*" >>"$work/net-calls"; return "${policy_rc:-0}"; }
 net_calls() { tr '\n' '|' <"$work/net-calls"; }
 : >"$work/net-calls"
 check "both at once are refused (1)" "1" "$(ccy_network_change true true a b 2>/dev/null; echo $?)"

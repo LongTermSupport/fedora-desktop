@@ -17,6 +17,15 @@ Two version numbers move independently — see
 
 ---
 
+## 3.125.0 — container 2.84.709
+
+- **`ccy --network-policy-file` prints this checkout's network policy file** on the host
+  (Plan 00286 Task 2.5). It replaces `ccy-network-policy where`, the one thing a person ran
+  that command for. The command itself, which only the launcher runs, is installed as
+  `~/.local/bin/_ccy-network-policy` with its `launch` and `refresh` verbs, and the play
+  removes the old name in the same run. A session already running under the old name keeps
+  running, and `ccy-sessions` still finds it.
+
 ## 3.124.712 — container 2.84.709
 
 - **Machine-only ccy commands take the `_ccy-` prefix** (Plan 00286). `ccy-token-usable`,

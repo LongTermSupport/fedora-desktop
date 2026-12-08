@@ -268,7 +268,13 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this pl
   keybinding, the play itself) is rewritten by the run that installs the new name, so each old
   name is removed in that run (an absent-state task), with no shim. Unit names, syslog tags and
   the `clean-paste` lib directory keep their names.
-- [ ] ⬜ **Task 2.5**: BOTH splits, as Q3 decides (first `ccy-network-policy where`).
+- [x] ✅ **Task 2.5**: BOTH splits, as Q3 decides (first `ccy-network-policy where`).
+  Done: `where` moved to `ccy --network-policy-file` (F28, answered by the launcher's Go front;
+  the bash refuses it and its help names it), and the rest is `_ccy-network-policy` (`launch`,
+  `refresh`), MACHINE, with its callers (lib/network-policy.bash, the ccy-sessions process probe,
+  the launcher's harness and goldens, the agent-choice suite), docs and ccy 3.125.0. The old name
+  is removed in the same run: both callers are deployed by it. The other 18 BOTH commands keep
+  their names: each has a person's whole use, not one diagnostic verb (JOURNAL, 8 Dec).
 
 ### Phase 3: hold it
 
