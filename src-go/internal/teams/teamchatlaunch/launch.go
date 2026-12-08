@@ -17,16 +17,16 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
+	"github.com/LongTermSupport/lts-agentic-teamchat/duty"
+	"github.com/LongTermSupport/lts-agentic-teamchat/member/state"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/proto"
+	"github.com/LongTermSupport/lts-agentic-teamchat/seat"
+	"github.com/LongTermSupport/lts-agentic-teamchat/seatchoice"
+	"github.com/LongTermSupport/lts-agentic-teamchat/status"
 )
 
 // MembershipMount is where the session's control directory is mounted read-only; the

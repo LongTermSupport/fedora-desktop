@@ -17,6 +17,14 @@ Two version numbers move independently — see
 
 ---
 
+## 3.124.712 — container 2.84.709
+
+- **src-go builds on the lts-agentic-teamchat module** (Plan 00270 Task 3.1): ccy-teams,
+  ccy-sessions, conversation, lightning and the other packages outside teamchat's own trees
+  import teamchat's published API from `github.com/LongTermSupport/lts-agentic-teamchat` at
+  `v0.1.4`, required and vendored, instead of from `src-go/internal/teamchat`. `go.mod` is an
+  image input, so the container version moves; the image's behaviour is unchanged.
+
 ## 3.124.711 — container 2.84.708
 
 - **ccy-teams reads the desktop session's environment with `printenv -0`** run in a user

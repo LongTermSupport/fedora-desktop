@@ -23,9 +23,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
 // EnvVar is the variable claude reads its model from when no --model is given.

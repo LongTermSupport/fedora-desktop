@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcstate"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
+	"github.com/LongTermSupport/lts-agentic-teamchat/host/lxc/lxcstate"
 )
 
 // ResolveV2 is what shutdown finds of a v2 team on this machine, as data another flow can act on:

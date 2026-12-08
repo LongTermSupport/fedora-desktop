@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/restore"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcset"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/lts-agentic-go-kit/systemd"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-teamchat/host/lxc/lxcset"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
 // The LXC half of verify-restore (Plan 00266 C.3). The record of the containers running at the

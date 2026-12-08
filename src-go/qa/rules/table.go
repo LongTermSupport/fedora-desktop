@@ -801,6 +801,29 @@ func kitHome(owner string) (string, bool) {
 	return "", false
 }
 
+// teamchatModule is the module the teamchat group moved to (Plan 00270 Phase 3).
+const teamchatModule = "github.com/LongTermSupport/lts-agentic-teamchat"
+
+// teamchatHome is owner's package path in teamchatModule, when owner is a package of teamchat's
+// published API (teamchatAPI) or one below it: the API sits at that module's root, so a rule
+// naming "internal/teamchat/<pkg>" still finds the package this module imports from there.
+func teamchatHome(owner string) (string, bool) {
+	for _, unit := range teamchatAPI {
+		if owner == unit || strings.HasPrefix(owner, unit+"/") {
+			return teamchatModule + "/" + strings.TrimPrefix(owner, "internal/teamchat/"), true
+		}
+	}
+	return "", false
+}
+
+// movedHome is owner's package path in the module its group moved to, kit's or teamchat's.
+func movedHome(owner string) (string, bool) {
+	if home, ok := kitHome(owner); ok {
+		return home, true
+	}
+	return teamchatHome(owner)
+}
+
 // basePkgPath is the package path without a test variant's bracket or _test suffix.
 func basePkgPath(pkgPath string) string {
 	path := pkgPath
@@ -812,13 +835,13 @@ func basePkgPath(pkgPath string) string {
 
 // ownedBy is whether the package path (the test variants of it included) is owner, matched
 // as a path suffix on a whole element so the fixtures and the real module share the table, or
-// is owner's home in the kit module.
+// is owner's home in the kit or teamchat module.
 func ownedBy(pkgPath, owner string) bool {
 	path := basePkgPath(pkgPath)
 	if path == owner || strings.HasSuffix(path, "/"+owner) {
 		return true
 	}
-	home, ok := kitHome(owner)
+	home, ok := movedHome(owner)
 	return ok && path == home
 }
 
@@ -828,7 +851,7 @@ func ownedByTree(pkgPath, owner string) bool {
 	if ownedBy(path, owner) || strings.HasPrefix(path, owner+"/") || strings.Contains(path, "/"+owner+"/") {
 		return true
 	}
-	home, ok := kitHome(owner)
+	home, ok := movedHome(owner)
 	return ok && strings.HasPrefix(path, home+"/")
 }
 

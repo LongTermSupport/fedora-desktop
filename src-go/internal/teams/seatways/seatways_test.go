@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
+	"github.com/LongTermSupport/lts-agentic-teamchat/seatchoice"
 )
 
 const team = "lts-v2"

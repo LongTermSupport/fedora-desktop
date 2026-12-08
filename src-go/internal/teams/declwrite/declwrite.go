@@ -32,9 +32,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	teamhv "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare/hostvars"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/lts-agentic-go-kit/hostvars"
+	teamhv "github.com/LongTermSupport/lts-agentic-teamchat/declare/hostvars"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
 const (

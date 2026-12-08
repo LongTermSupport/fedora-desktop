@@ -18,6 +18,7 @@
 
 # The kit (Plan 00270 Phase 2): this repository's own shared leaves, extracted to a module of their own.
 module	github.com/LongTermSupport/lts-agentic-go-kit	The shared leaves every command here builds on (the process seam, terminal, prompts, files, git, the clock and the test helpers), moved out of src-go/internal to their own repository and required at a tag (Plan 00270 Task 2.5).
+module	github.com/LongTermSupport/lts-agentic-teamchat	The agent team bus v2 (teamchat): its published API (declarations, paths, proto, seat, status and the rest of teamchatAPI) that ccy-teams, sessions, conversation and lightning build on, moved out of src-go/internal/teamchat to its own repository and required at a tag (Plan 00270 Task 3.1).
 
 # The Charm TUI stack (D1): one vendor, MIT licensed, the libraries gum itself is built on.
 module	charm.land/bubbletea/v2	The TUI engine: one long-running program per tool run, model, update and view (D1).

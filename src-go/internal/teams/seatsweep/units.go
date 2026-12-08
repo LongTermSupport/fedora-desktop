@@ -1,6 +1,6 @@
 package seatsweep
 
-import "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+import "github.com/LongTermSupport/lts-agentic-teamchat/paths"
 
 // The owner's two user units (C 3.7.5, DC21).
 const (
