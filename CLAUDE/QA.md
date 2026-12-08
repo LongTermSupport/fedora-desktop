@@ -4379,8 +4379,8 @@ for `F<major>` that is no conventional header, since the title is what the relea
 run on arm64 too (actionsqaci.arm64Runner): the release's `plan-arm64` job builds `release-plan`
 and decides on `ubuntu-24.04-arm`, and `prepare` and `tag` need it; the title is checked on both
 runners by `title-leg`, and the literal-named `title` job, the required check, passes only when
-every leg did (a required check cannot be a matrix job). The
-owner's one-time setup is a failure, never a skip, until it exists: the environment, its secret,
+every leg did (a required check cannot be a matrix job). The owner's one-time setup is a
+failure, never a skip, until it exists: the environment, its secret,
 the deploy key, the tag ruleset and the setting that lets Actions open pull requests.
 
 ---
