@@ -1626,7 +1626,7 @@ first, and a row to create a team (the teamchat wizard of `ccy-teams create`: it
 team and names the next step, and the list comes back, as a new team runs only once its play
 has applied it); Tab marks several, and each marked team gets its own seat
 question, so one session can be on several teams. Choosing a team that does not cover this
-checkout widens its scope to the repository only when you answer yes. The launch ends with a
+checkout is refused (the widening would run the v1 play: v1 deactivated, exit 78). The launch ends with a
 block naming each team with its seat, role and description, and the status line shows
 `👥 A,B` in any checkout: the member kit makes `pingbus-status-line` (Go, no Python per refresh) the session's status
 line, which prints the checkout's own status line first (see

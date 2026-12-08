@@ -159,7 +159,7 @@ launch does not start.
    member count, a duty, a team to take down), notes a member the record holds parked or
    lost, and lists what the record cannot say (port, networks, trust, an LXC member's
    container and the like), so "no difference" never means those match. `apply --all` is the
-   v1 apply and says which v2 teams it leaves out. You run the play as you run the
+   v1 apply (refused: v1 deactivated, exit 78) and says which v2 teams it leaves out. You run the play as you run the
    repository's plays; who approves a declaration change (`teamchat_approve_teams`) is a
    separate step it never writes. **Wizards over a v2 team** write the declaration (never apply
    it): `ccy-teams create`, `settings <team>` (also the team row's Edit settings),
@@ -303,7 +303,7 @@ excluded.
 field of the team's `agent_bus_teams` entry with its value. Choose a field to change it; each
 value is checked as you type it, by the same rules the play uses. Changes wait on the screen
 until **Save and apply**. It shows each change and what applying does, then writes the
-host_vars in one edit (a backup kept beside it) and applies the team, as `ccy-teams apply`
+host_vars in one edit (a backup kept beside it) and applies the team (refused on a v1 team: v1 deactivated, exit 78), as `ccy-teams apply`
 does. **Discard changes** forgets them, and **Back** asks first when some are not saved.
 
 | Field                                                         | What applying a change does                                                                                                                                                                                                           |
@@ -839,7 +839,7 @@ with the same list and the same chooser as `ccy --teams`:
 ```bash
 cc --teams                      # choose the teams from a list (Tab marks several)
 cc --teams <team>               # a team alone: this checkout's seat in it
-cc --bus                        # on no team: add it to teams later, while it runs
+cc --bus                        # refused: v1 deactivated, exit 78
 cc                              # the team this checkout holds a host seat of, if one
 cc --no-teams                   # on no team, whatever the checkout holds
 ```
@@ -849,7 +849,7 @@ A plain `cc` in a checkout that holds a host seat of exactly one teamchat team j
 several teams it joins none and says how to choose.
 
 Started either way inside ccy's tmux (as `cc` always is from a terminal), a cc session on
-agent-bus teams can be put in a team, taken out, moved and re-roled while it runs, from
+agent-bus teams (`session add` and `move` on a v1 team are refused: v1 deactivated, exit 78) can be put in a team, taken out, moved and re-roled while it runs, from
 `ccy-teams session add`, `remove`, `move` and `role`, as a ccy session can (on teamchat, see
 below); `ccy-teams session list` shows it with
 kind `cc`. It runs as you, so unlike a ccy session it could change its own desired membership

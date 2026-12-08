@@ -127,7 +127,7 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   (CCY 3.124.633; the deactivation ships in 3.124.712). `ccy-teams remove` and `backup` still take a v1 team down. Both v1 plays are
   unedited, so `changed-plays` does not rerun them.
 
-  - Acceptance: the queued `changed-plays` entry installs it on the host, then the laptop's
+  - Acceptance: the queued `playbooks/imports/play-claude-yolo.yml` entry installs it on the host, then the laptop's
     triage (Task 0.2) runs clean of new v1 use, and the laptop's four v1 teams come down through
     `ccy-teams remove`.
 
