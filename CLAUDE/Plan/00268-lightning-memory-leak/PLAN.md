@@ -277,9 +277,13 @@ another batch; this plan decides at the end whether it stays.
     or ended on its own or is still stalled (not JavaScript).
   - **Result (7 Dec):** merged into the fork's `lts` at `95ca377b` (signed; three independent
     reviews, the last approving). On CI before the merge, whose only later change is a comment,
-    the gui-stall-dump test's five cases passed, and the stress test in both tiers. The launcher sets `LIGHTNING_GUI_STALL_TRACE=1000` and
-    `LIGHTNING_GUI_STALL_DUMP=6` for diagnostics teams (`src-go/internal/lightning`). The 6 s
-    dump threshold is a judgement under the 7 s the window went unresponsive on 4 Dec. Not run
+    the gui-stall-dump test's five cases passed, and the stress test in both tiers. The launcher sets `LIGHTNING_GUI_STALL_TRACE=1000` for
+    diagnostics teams (`src-go/internal/lightning`), and **not** `LIGHTNING_GUI_STALL_DUMP`
+    (decision of 8 Dec, in the journal): the dump's interrupt calls
+    `QJSEngine::setInterrupted(true)`, and while it holds every JavaScript evaluation aborts, so
+    on the laptop a long stall left thousands of binding errors, an emptied main timeline and
+    some process deaths. The dump turned a stall into a wrecked or dead window; the stall itself
+    is separate and still open. Not run
     on the merged `lts`: the full build and test, flatpak, resync. The laptop runs it once a
     build with the watchdog is installed there. Record: the fork's `docs/gui-stall-dump.md`.
 - [ ] ⏭️ **Task 2.2 (dropped)**: Lightning from Flathub in the VM lab (or a headless nested compositor with a
