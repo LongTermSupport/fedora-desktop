@@ -164,7 +164,8 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git_s init -q
 # A local plan asks the repository which files each semgrep gate reads (issue 403): its rule files
 # and the trees table, as the Go tests' scratch repository holds them (seedRuleGates). Planning
-# also reads the freeze gate's table of extracted trees (Plan 00270 Task 2.1).
+# also reads the freeze gate's table of extracted trees (Plan 00270 Task 2.1), and suite
+# isolation reads the command class table for the installed names it hides (Plan 00286).
 mkdir -p "$REPO/.semgrep" "$REPO/scripts" "$REPO/src-go"
 cp "$SCRIPT_DIR"/../.semgrep/*.yml "$REPO/.semgrep/"
 cp "$SCRIPT_DIR/qa-trees.tsv" "$REPO/scripts/"
