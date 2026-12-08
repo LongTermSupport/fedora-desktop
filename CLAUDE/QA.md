@@ -4271,7 +4271,9 @@ every origin branch not merged into it (except `ci/*`; `--line REF` names others
 plan where a line, since it and this tree's HEAD split, added or changed a `JOURNAL/` file or
 ticked a task that is open here. Exit 0 says on stderr how many plans it compared with how many
 lines, 1 is a report on stdout (with each side's newest journal entry time), 2 is git failing or
-nothing to compare. It fetches origin first; a failed fetch is exit 2, "drift unknown", never a
+nothing to compare. The report is bounded, since every session start reads it: one line per plan
+naming the line to read and counting the other lines ahead on it, at most 10 plans, then the
+`--all` command that lists every plan and names the other lines. It fetches origin first; a failed fetch is exit 2, "drift unknown", never a
 pass (`--no-fetch` compares the refs as they are). The session-start handler
 `.claude/hooks/handlers/session_start/plan_drift.py` runs it with `--no-fetch`, so no session
 start waits on the network; `qa-hook-handlers` fails a
