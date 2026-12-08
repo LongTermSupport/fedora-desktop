@@ -81,5 +81,7 @@ paths (the host's checkout path; `/workspace` inside a container). Two rules fol
   2.48 or newer.
 - **Never run `git worktree prune` (or `git worktree repair`) from the host.** The records
   of worktrees made inside containers name `/workspace/...` paths that do not exist on the
-  host, so a host prune deletes every one of them as stale. Prune from inside a container,
-  and only after checking which records it would remove (`git worktree prune --dry-run -v`).
+  host, so a host prune deletes every one of them as stale. Prune from inside a container
+  with `hooks-daemon worktree-prune`, which spares the records that may be live on the
+  other side of the shared checkout; the daemon denies a bare `git worktree prune` while
+  any such record is unlocked (`R-GIT-WORKTREE-PRUNE-OTHER-SIDE`).
