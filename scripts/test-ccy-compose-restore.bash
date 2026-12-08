@@ -464,7 +464,8 @@ check "--compose is in the help" "1" "$(grep -c '^  --compose start|skip|ask' "$
 
 echo ""
 echo "=== the launcher: no question is read where nobody can answer it ==="
-# Every `read -rp "$CCY_PROMPT_...` in the launcher is a launch-time question. Each must have
+# Every `read -rp "$CCY_PROMPT_...` or `ccy_read <var> "$CCY_PROMPT_...` (lib/prompt-read.bash)
+# in the launcher is a launch-time question. Each must have
 # its own ccy_nobody_to_ask or ccy_launch_unattended guard between the question before it and
 # itself, so one guard cannot stand for two questions. The exceptions are the three asked
 # only inside another question's own loop, after a person has answered that one: network-prune
@@ -480,8 +481,8 @@ guard_gaps() {
     awk '
         /(^|[[:space:]])(el)?if (ccy_nobody_to_ask|ccy_launch_unattended)[^;]*; then$/ { guarded = 1 }
         /^[[:space:]]*ccy_quick_mode$/ { guarded = 1 }
-        /read -rp? *"\$\{?CCY_PROMPT_(NETWORK_PRUNE|TOKEN_REPLACE|NETWORK_PICK)/ { next }
-        /read -rp? *"\$\{?CCY_PROMPT_/ { if (!guarded) printf "%s ", NR; guarded = 0 }
+        /(read -rp? *|ccy_read [A-Za-z_][A-Za-z0-9_]* +)"\$\{?CCY_PROMPT_(NETWORK_PRUNE|TOKEN_REPLACE|NETWORK_PICK)/ { next }
+        /(read -rp? *|ccy_read [A-Za-z_][A-Za-z0-9_]* +)"\$\{?CCY_PROMPT_/ { if (!guarded) printf "%s ", NR; guarded = 0 }
     ' "$1"
 }
 check "every launcher question has a guard of its own" "" "$(guard_gaps "$LAUNCHER")"

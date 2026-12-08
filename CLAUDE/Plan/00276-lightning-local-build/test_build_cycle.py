@@ -114,6 +114,12 @@ case "${STUB_STEP}" in
         plan_deploy_leg "fetch lightning-lts" llb_fetch_source
         plan_deploy_leg "verify" llb_verify_commit
         llb_install_legs ;;
+    rerun)
+        # deploy.bash's legs after the manifest checks: the build, then the install.
+        plan_deploy_leg "fetch lightning-lts" llb_fetch_source
+        plan_deploy_leg "verify" llb_verify_commit
+        llb_build_legs
+        llb_install_legs ;;
     list) llb_list_kept ;;
     rollback) llb_rollback_legs "${STUB_CHOICE}" ;;
     url) llb_lts_url_from "${STUB_ORIGIN}" ;;
@@ -369,6 +375,22 @@ class BuildCycleTest(unittest.TestCase):
         )
         self.assertFalse((self.home / "lightning-data-backups").exists())
         self.assertEqual(len(self.remote_tags()), 1)
+
+    def test_a_rerun_with_the_build_installed_builds_nothing(self) -> None:
+        # The 7 Dec run installed the build and stopped before its tag: a rerun must not build
+        # again, and runs only the reopen, the tag and the prune.
+        self.installed(OLDER)
+        res = self.run_step("install")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        tags = self.remote_tags()
+        res = self.run_step("rerun", STUB_RUNNING="1")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        builds = "flatpak run --user org.flatpak.Builder --user --install-deps-from"
+        self.assertEqual(self.events_matching(builds), [])
+        self.assertIn("no build", res.stdout)
+        self.assertIn(f"{self.lts_tip[:12]} is the installed lts-local", res.stdout)
+        self.assertEqual(len(self.events_matching("flatpak install")), 1)
+        self.assertEqual(self.remote_tags(), tags)
 
     def test_a_closed_lightning_is_exported_installed_then_tagged(self) -> None:
         self.installed(OLDER)

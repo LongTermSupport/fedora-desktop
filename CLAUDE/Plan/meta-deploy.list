@@ -101,4 +101,7 @@
 # stt-watch-failed.service keeps ONE speech-to-text failure notice current (each failure replaces
 # the last instead of stacking a new critical notice every hour) and says when the failure was the
 # GPU (CUDA counting no device). The play reloads the user manager.
+# The ptrace move also makes play-basic-configs.yml changed (run in full here; its ptrace tasks
+# find the drop-in the tagged entry above wrote) and, where they run, play-self-update.yml
+# (now only reads ptrace back) and the two element plays (comments only).
 changed-plays

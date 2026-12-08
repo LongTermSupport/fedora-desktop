@@ -142,8 +142,8 @@ else
     done
     echo
     while true; do
-        read -rp "Select account number (1-${#auth_accounts[@]}): " choice
-        if [[ "$choice" =~ ^[0-9]+$ ]] && [[ "$choice" -ge 1 ]] && [[ "$choice" -le ${#auth_accounts[@]} ]]; then
+        read -rp "Select account number (1-${#auth_accounts[@]}): " choice || { echo -e "${RED}No answer: the input closed, so this stops.${NC}" >&2; exit 1; }
+        if [[ "$choice" =~ ^[0-9]+$ && "$choice" -ge 1 && "$choice" -le ${#auth_accounts[@]} ]]; then
             selected_account="${auth_accounts[$((choice-1))]}"
             break
         fi
@@ -492,8 +492,8 @@ push_projects() {
             done
             local _chosen=""
             while true; do
-                read -rp "Select key for ${_org_login} (1-${#_cands[@]}): " _choice
-                if [[ "$_choice" =~ ^[0-9]+$ ]] && [[ "$_choice" -ge 1 ]] && [[ "$_choice" -le ${#_cands[@]} ]]; then
+                read -rp "Select key for ${_org_login} (1-${#_cands[@]}): " _choice || { echo -e "${RED}No answer: the input closed, so this stops.${NC}" >&2; exit 1; }
+                if [[ "$_choice" =~ ^[0-9]+$ && "$_choice" -ge 1 && "$_choice" -le ${#_cands[@]} ]]; then
                     _chosen="${_cands[$((_choice-1))]}"
                     break
                 fi

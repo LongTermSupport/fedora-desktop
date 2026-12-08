@@ -236,7 +236,7 @@ connect_to_network() {
             echo ""
 
             while true; do
-                read -rp "${CCY_PROMPT_NETWORK_CONTAINER}0-${#matching_containers[@]}] (0): " selection
+                ccy_read selection "${CCY_PROMPT_NETWORK_CONTAINER}0-${#matching_containers[@]}] (0): "
                 selection=${selection:-0}  # Default to 0 if empty
                 echo ""
 
@@ -361,10 +361,10 @@ connect_to_network() {
 
         while true; do
             if [ -n "$best_match" ]; then
-                read -rp "${CCY_PROMPT_NETWORK_SELECT}0-${#networks[@]}] (0): " selection
+                ccy_read selection "${CCY_PROMPT_NETWORK_SELECT}0-${#networks[@]}] (0): "
                 selection=${selection:-0}  # Default to 0 if empty
             else
-                read -rp "${CCY_PROMPT_NETWORK_SELECT}1-${#networks[@]}]: " selection
+                ccy_read selection "${CCY_PROMPT_NETWORK_SELECT}1-${#networks[@]}]: "
             fi
             echo ""
 

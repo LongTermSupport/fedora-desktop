@@ -125,4 +125,5 @@ var ruleScopes = map[string]ruleScope{
 	"project_repo_boundary":            scopeStays,
 	"project_stat_error_dropped":       scopeGeneric,
 	"project_interrupted_wait":         scopeGeneric,
+	"project_launcher_output_captured": scopeGeneric,
 }

@@ -124,6 +124,21 @@ sleep() {
         printf '%s\0' HOME=/h XDG_DATA_HOME=/h/teams/team-b/data >"${STUB_PROC}/4242/environ"
     fi
 }
+# With STUB_GREP_FAULTS=1 reading the environ of pid 3300 is refused, of 3400 finds the process
+# gone, and of 3500 fails with an I/O error, as grep reports each (the tests run as root, which
+# no file mode refuses).
+grep() {
+    local last="${*: -1}"
+    if [[ "${STUB_GREP_FAULTS:-0}" == "1" && "${last}" =~ /(3300|3400|3500)/environ$ ]]; then
+        case "${BASH_REMATCH[1]}" in
+            3300) printf 'grep: %s: Permission denied\n' "${last}" >&2 ;;
+            3400) printf 'grep: %s: No such process\n' "${last}" >&2 ;;
+            3500) printf 'grep: %s: Input/output error\n' "${last}" >&2 ;;
+        esac
+        return 2
+    fi
+    command grep "$@"
+}
 llb_clock() {
     local clock="${STUB_EVENTS}.clock" now=0
     if [[ -e "${clock}" ]]; then now="$(<"${clock}")"; fi
@@ -361,6 +376,31 @@ class InstallDeferredTest(unittest.TestCase):
         self.assertEqual(self.events_starting("kill "), ["kill TERM 4242"])
         self.assertTrue((self.proc / "4242").exists())
         self.assertIn("stayed up 20 s", res.stdout + res.stderr)
+
+    def test_unreadable_and_ended_pids_are_skipped_silently(self) -> None:
+        # The 7 Dec run printed a "Permission denied" or "No such process" line for each pid it
+        # could not read: such a pid is not the start check's, and is skipped without a word.
+        for pid in ("3200", "3300", "3400"):
+            (self.proc / pid).mkdir()
+        self.installed(OLDER)
+        res = self.run_legs(running=True, STUB_SMOKE_LEAVES="1", STUB_GREP_FAULTS="1")
+        out = res.stdout + res.stderr
+        self.assertEqual(self.events_starting("kill "), ["kill TERM 4242"])
+        self.assertIn("stayed up 20 s", out)
+        self.assertEqual(len(self.events_starting("teamchat-lightning close")), 1)
+        for said in ("Permission denied", "No such process", "No such file"):
+            self.assertNotIn(said, out)
+
+    def test_any_other_environ_read_failure_fails_by_pid(self) -> None:
+        (self.proc / "3500").mkdir()
+        self.installed(OLDER)
+        res = self.run_legs(running=True, STUB_SMOKE_LEAVES="1", STUB_GREP_FAULTS="1")
+        out = res.stdout + res.stderr
+        self.assertNotEqual(res.returncode, 0, out)
+        self.assertIn("pid 3500 could not be read", out)
+        self.assertIn("Input/output error", out)
+        self.assertEqual(self.events_starting("teamchat-lightning"), [])
+        self.assertEqual(self.installs(), [])
 
     def test_not_under_meta_deploy_still_fails_and_names_the_step(self) -> None:
         res = self.run_legs(running=True, meta_deploy=False, STUB_CLOSE_RC="78")
