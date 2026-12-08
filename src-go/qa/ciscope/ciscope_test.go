@@ -7,7 +7,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -30,18 +29,13 @@ var lineTips = map[string]string{"F44": f44Tip, "F43": f43Tip, "F45": f45Tip}
 // before is the head of a protected line before a push.
 const before = "6666666666666666666666666666666666666666"
 
-// fullPaths is a full-paths list in the form of FullPathsFile.
-const fullPaths = "# what judges everything\n\n.github/workflows/**\nscripts/qa-*.bash\nscripts/qa-*.tsv\nsrc-go/qa/**\nsrc-go/go.sum\nvars/*-pin.yml\n"
-
 // fake is git over a remote with lineTips and a HEAD containing the tips in contains; commits are
-// the other commits the checkout has, and changed the files before..HEAD changes. A command it
-// was not told about fails the test.
+// the other commits the checkout has. A command it was not told about fails the test.
 type fake struct {
 	t        *testing.T
 	tips     map[string]string
 	contains map[string]bool
 	commits  map[string]bool
-	changed  []string
 	broken   string
 	ran      []string
 }
@@ -80,9 +74,6 @@ func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 	if res, ok := f.commitAnswer(key); ok {
 		return res, nil
 	}
-	if key == "git diff --name-only --no-renames -z "+before+" HEAD" {
-		return proc.Result{Stdout: strings.Join(f.changed, "\x00") + "\x00"}, nil
-	}
 	if ref, ok := strings.CutPrefix(key, "git rev-parse --verify --quiet refs/remotes/origin/"); ok {
 		name := strings.TrimSuffix(ref, "^{commit}")
 		if sha, found := f.tips[name]; found {
@@ -101,16 +92,14 @@ func (f *fake) Run(_ context.Context, c proc.Cmd) (proc.Result, error) {
 }
 
 type rig struct {
-	git       *fake
-	out, err  bytes.Buffer
-	policy    string
-	fullPaths string
+	git      *fake
+	out, err bytes.Buffer
+	policy   string
 }
 
 func (r *rig) readFile(path string) ([]byte, error) {
 	content := map[string]string{
 		filepath.Join(cwd, branchhygiene.PolicyFile): r.policy,
-		filepath.Join(cwd, FullPathsFile):            r.fullPaths,
 	}
 	text, known := content[path]
 	switch {
@@ -128,7 +117,7 @@ func (r *rig) run(args ...string) ExitCode {
 
 func newRig(t *testing.T, contains ...string) *rig {
 	t.Helper()
-	return &rig{git: newFake(t, contains...), policy: policy, fullPaths: fullPaths}
+	return &rig{git: newFake(t, contains...), policy: policy}
 }
 
 func push(ref string) []string { return []string{"--event", "push", "--ref", ref, "--default", "F44"} }
@@ -136,12 +125,14 @@ func push(ref string) []string { return []string{"--event", "push", "--ref", ref
 // pushFrom is a push that moved ref from the commit sha.
 func pushFrom(ref, sha string) []string { return append(push(ref), "--before", sha) }
 
-func (r *rig) wantScope(t *testing.T, code ExitCode, mode, line, base string) {
+// wantScope is a decided scope: the protected line and the diff base, and no mode, which the
+// scope gate (actions-qa scope) decides from the files changed since that base.
+func (r *rig) wantScope(t *testing.T, code ExitCode, line, base string) {
 	t.Helper()
 	if code != ExitOK {
 		t.Fatalf("exit %d, stderr %q", code, r.err.String())
 	}
-	want := "mode=" + mode + "\nline=" + line + "\nbase=" + base + "\n"
+	want := "line=" + line + "\nbase=" + base + "\n"
 	if r.out.String() != want {
 		t.Fatalf("stdout %q, want %q", r.out.String(), want)
 	}
@@ -150,32 +141,29 @@ func (r *rig) wantScope(t *testing.T, code ExitCode, mode, line, base string) {
 	}
 }
 
-// C1: a release tag runs the full suite, and git is not asked.
-func TestATagRunsTheFullSuite(t *testing.T) {
+// C1: a release tag has no diff base (the scope gate, told no files, runs it in full), and git
+// is not asked.
+func TestATagHasNoDiffBase(t *testing.T) {
 	r := newRig(t)
-	r.wantScope(t, r.run(push("refs/tags/44.1.0")...), "full", "", "")
+	r.wantScope(t, r.run(push("refs/tags/44.1.0")...), "", "")
 	if len(r.git.ran) != 0 {
 		t.Errorf("git asked %v", r.git.ran)
 	}
 }
 
-// C2: a push to a protected branch is judged in diff mode against the head before the push, for
-// every line the policy protects: the commit was judged on its ci/ branch already.
-func TestAProtectedBranchRunsDiffModeAgainstTheHeadBeforeThePush(t *testing.T) {
+// C2: a push to a protected branch is judged against the head before the push, for every line
+// the policy protects: the commit was judged on its ci/ branch already.
+func TestAProtectedBranchIsJudgedAgainstTheHeadBeforeThePush(t *testing.T) {
 	for _, branch := range []string{"F44", "F43", "F45", "F42"} {
 		r := newRig(t)
-		r.git.changed = []string{"playbooks/imports/play-x.yml", "docs/x.md"}
-		r.wantScope(t, r.run(pushFrom("refs/heads/"+branch, before)...), "diff", branch, before)
-		if !slices.Contains(r.git.ran, "git diff --name-only --no-renames -z "+before+" HEAD") {
-			t.Errorf("%s: the range was not asked: %v", branch, r.git.ran)
-		}
+		r.wantScope(t, r.run(pushFrom("refs/heads/"+branch, before)...), branch, before)
 	}
 }
 
 // C2a: a protected push whose previous head cannot be had (no --before, a new branch's zero id,
-// a commit the checkout lacks, or one HEAD does not contain after a force-push) runs the full
-// suite: there is no range to judge.
-func TestAProtectedPushWithNoUsableHeadBeforeRunsTheFullSuite(t *testing.T) {
+// a commit the checkout lacks, or one HEAD does not contain after a force-push) has no diff base:
+// there is no range to judge, and the scope gate, told no files, runs it in full.
+func TestAProtectedPushWithNoUsableHeadBeforeHasNoDiffBase(t *testing.T) {
 	cases := map[string]struct {
 		args    []string
 		known   bool
@@ -191,101 +179,54 @@ func TestAProtectedPushWithNoUsableHeadBeforeRunsTheFullSuite(t *testing.T) {
 		r := newRig(t)
 		r.git.commits[before] = c.known
 		r.git.contains[before] = c.contain
-		r.wantScope(t, r.run(c.args...), "full", strings.TrimPrefix(c.args[3], "refs/heads/"), "")
+		r.wantScope(t, r.run(c.args...), strings.TrimPrefix(c.args[3], "refs/heads/"), "")
 		if slices.ContainsFunc(r.git.ran, func(k string) bool { return strings.HasPrefix(k, "git diff") }) {
 			t.Errorf("%s: a range was diffed: %v", name, r.git.ran)
 		}
 	}
 }
 
-// C2b: a protected push that changes what judges everything (a path the full-paths list names)
-// runs the full suite, and the reason names the file.
-func TestAProtectedPushThatChangesTheJudgesRunsTheFullSuite(t *testing.T) {
-	for _, file := range []string{".github/workflows/qa.yml", "scripts/qa-all.bash", "scripts/qa-gates.tsv", "src-go/qa/ciscope/ciscope.go", "src-go/go.sum", "vars/fzf-pin.yml"} {
-		r := newRig(t)
-		r.git.changed = []string{"README.md", file}
-		r.wantScope(t, r.run(pushFrom("refs/heads/F44", before)...), "full", "F44", "")
-		if !strings.Contains(r.err.String(), file) {
-			t.Errorf("%s: the reason does not name it: %q", file, r.err.String())
-		}
-	}
-}
-
-// C2c: a full-paths list that is missing, empty or holds a pattern the matcher cannot read
-// cannot judge; git failing on the range cannot judge either.
-func TestAProtectedPushWithABadPathListOrRangeCannotJudge(t *testing.T) {
-	for name, list := range map[string]string{"missing": "", "empty": "# only a comment\n\n", "bad glob": "/abs/**\n", "negated": "!x\n"} {
-		r := newRig(t)
-		r.fullPaths = list
-		if code := r.run(pushFrom("refs/heads/F44", before)...); code != ExitCannotRun || r.out.String() != "" {
-			t.Errorf("%s: exit %d, stdout %q", name, code, r.out.String())
-		}
-	}
+// C2b: a protected push is judged against the head before it whatever it changes: what judges
+// everything is the scope gate's judge-change trigger (fullRun.judgePaths in
+// .github/actions-qa-ci.yml), which reads the same range, so this tool reads no path list.
+func TestAProtectedPushThatChangesTheJudgesStillHasItsDiffBase(t *testing.T) {
 	r := newRig(t)
-	r.git.broken = "git diff"
-	if code := r.run(pushFrom("refs/heads/F44", before)...); code != ExitCannotRun || r.out.String() != "" {
-		t.Errorf("broken diff: exit %d, stdout %q", code, r.out.String())
+	r.wantScope(t, r.run(pushFrom("refs/heads/F44", before)...), "F44", before)
+	if slices.ContainsFunc(r.git.ran, func(k string) bool { return strings.HasPrefix(k, "git diff") }) {
+		t.Errorf("the range was read for a path list: %v", r.git.ran)
 	}
 }
 
-// The repository's own list reads, and it names what the owner's standard says judges
-// everything (issue #552) and nothing a feature change touches.
-func TestTheRepositoryFullPathsListNamesWhatJudgesEverything(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	patterns, err := readFullPaths(Env{Cwd: root, ReadFile: os.ReadFile})
-	if err != nil {
-		t.Fatal(err)
-	}
-	named := func(file string) bool {
-		return slices.ContainsFunc(patterns, func(p *regexp.Regexp) bool { return p.MatchString(file) })
-	}
-	for _, file := range []string{
-		FullPathsFile, ".github/workflows/qa.yml", "scripts/qa-all.bash", "scripts/qa-changed.bash", "scripts/qa-gates.tsv",
-		"scripts/qa-routing.tsv", "src-go/qa/ciscope/ciscope.go", "src-go/qa/go.mod", "src-go/qa/.golangci.yml", "ruff.toml",
-		".semgrep/gh-poll.yml", "src-go/.golangci.yml", "src-go/go.mod", "src-go/go.sum", "vars/fzf-pin.yml", ".qa-versions",
-	} {
-		if !named(file) {
-			t.Errorf("%s is not named; a change to it would be judged in diff mode only", file)
-		}
-	}
-	for _, file := range []string{"playbooks/imports/play-podman.yml", "src-go/internal/teams/ops/ops.go", "files/home/.bashrc", "CLAUDE/QA.md"} {
-		if named(file) {
-			t.Errorf("%s is named; a change to it would run the full suite", file)
-		}
-	}
-}
-
-// C13: a manual run (workflow_dispatch) runs the full suite on whatever ref it was started on.
-func TestAManualRunRunsTheFullSuite(t *testing.T) {
+// C13: a manual run (workflow_dispatch) has no diff base on whatever ref it was started on (the
+// scope gate's manual trigger runs it in full), and git is not asked.
+func TestAManualRunHasNoDiffBase(t *testing.T) {
 	r := newRig(t)
-	r.wantScope(t, r.run("--event", "workflow_dispatch", "--ref", "refs/heads/F44", "--default", "F44"), "full", "", "")
+	r.wantScope(t, r.run("--event", "workflow_dispatch", "--ref", "refs/heads/F44", "--default", "F44"), "", "")
 	if len(r.git.ran) != 0 {
 		t.Errorf("git asked %v", r.git.ran)
 	}
 }
 
 // C3: a release-<version> branch, which the release workflow cuts and whose run its tag job
-// reads, runs the full suite.
-func TestAReleaseBranchRunsTheFullSuite(t *testing.T) {
+// reads, has no diff base (the scope gate's release-branch trigger runs it in full), and is not
+// refused for the line it lacks.
+func TestAReleaseBranchHasNoDiffBase(t *testing.T) {
 	r := newRig(t)
-	r.wantScope(t, r.run(push("refs/heads/release-44.2.0")...), "full", "", "")
+	r.wantScope(t, r.run(push("refs/heads/release-44.2.0")...), "", "")
 }
 
-// C4: a work branch that contains the default branch's tip is judged in diff mode against it,
+// C4: a work branch that contains the default branch's tip is judged against it,
 // even when it contains another line too.
-func TestAWorkBranchOnTheDefaultLineRunsDiffModeAgainstItsTip(t *testing.T) {
+func TestAWorkBranchOnTheDefaultLineIsJudgedAgainstItsTip(t *testing.T) {
 	r := newRig(t, "F44", "F43")
-	r.wantScope(t, r.run(push("refs/heads/ci/topic")...), "diff", "F44", f44Tip)
+	r.wantScope(t, r.run(push("refs/heads/ci/topic")...), "F44", f44Tip)
 }
 
 // C5: a work branch built on another protected line is judged against that line's tip.
-func TestAWorkBranchOnAnotherLineRunsDiffModeAgainstThatLine(t *testing.T) {
+func TestAWorkBranchOnAnotherLineIsJudgedAgainstThatLine(t *testing.T) {
 	for _, line := range []string{"F43", "F45"} {
 		r := newRig(t, line)
-		r.wantScope(t, r.run(push("refs/heads/ci/topic")...), "diff", line, lineTips[line])
+		r.wantScope(t, r.run(push("refs/heads/ci/topic")...), line, lineTips[line])
 	}
 }
 
@@ -313,25 +254,25 @@ func TestAWorkBranchOnTwoOtherLinesIsRefused(t *testing.T) {
 	}
 }
 
-// C8: a pull request is judged in diff mode against its base branch's tip.
-func TestAPullRequestRunsDiffModeAgainstItsBase(t *testing.T) {
+// C8: a pull request is judged against its base branch's tip.
+func TestAPullRequestIsJudgedAgainstItsBase(t *testing.T) {
 	r := newRig(t)
 	code := r.run("--event", "pull_request", "--ref", "refs/pull/7/merge", "--default", "F44", "--pr-base", "F43")
-	r.wantScope(t, code, "diff", "F43", f43Tip)
+	r.wantScope(t, code, "F43", f43Tip)
 }
 
-// C8a: the release pull request (its head a release-<version> branch) runs the full suite; any
-// other head is judged in diff mode.
-func TestAReleasePullRequestRunsTheFullSuite(t *testing.T) {
+// C8a: the release pull request (its head a release-<version> branch) has no diff base (the scope
+// gate's release-pr trigger runs it in full); any other head is judged against its base's tip.
+func TestAReleasePullRequestHasNoDiffBase(t *testing.T) {
 	r := newRig(t)
 	code := r.run("--event", "pull_request", "--ref", "refs/pull/7/merge", "--default", "F44", "--pr-base", "F44", "--pr-head", "release-44.2.0")
-	r.wantScope(t, code, "full", "", "")
+	r.wantScope(t, code, "", "")
 	if len(r.git.ran) != 0 {
 		t.Errorf("git asked %v", r.git.ran)
 	}
 	r = newRig(t)
 	code = r.run("--event", "pull_request", "--ref", "refs/pull/7/merge", "--default", "F44", "--pr-base", "F44", "--pr-head", "feature")
-	r.wantScope(t, code, "diff", "F44", f44Tip)
+	r.wantScope(t, code, "F44", f44Tip)
 }
 
 // C9: a pull request whose base is not on origin cannot be judged.

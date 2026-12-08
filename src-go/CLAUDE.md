@@ -738,13 +738,13 @@ worktree) is asked by the command through the seam. `SPEC-qa-deployed-drift.md` 
 specification, proven by unit tests over in-memory trees.
 
 `qa/ciscope` + `qa/cmd/qa-ci-scope` (same nested module) are `scripts/qa-ci-scope.bash`, the
-first job of `.github/workflows/qa.yml`: it decides a CI run's QA (issues #245 and #552, C1-C13
-in its package doc): the full `qa-all` for the release flow (a release branch, its pull
-request, a tag) or a manual run, and for a protected push that changes a file
-`scripts/qa-ci-full-paths.txt` names (or, as a fallback, has no usable head before it); else `qa-changed` in diff mode, a protected push against the head before it, any other
-branch against the tip of the protected line it contains (a pull request: its base). The
-policy is `scripts/branch-policy.toml`; git goes through `qa/internal/proc`, faked in the unit
-tests. Not a gate.
+first job of `.github/workflows/qa.yml`: it decides a CI run's diff base (issues #245 and #552,
+C1-C13 in its package doc): a protected push against the head before it, any other branch
+against the tip of the protected line it contains (a pull request: its base), and no base for
+the release flow, a tag, a manual run or a protected push with no usable head before it. The
+mode is not its: the job hands the files changed since the base to `actions-qa scope`, whose
+full-run triggers are `.github/actions-qa-ci.yml`'s. The policy is `scripts/branch-policy.toml`;
+git goes through `qa/internal/proc`, faked in the unit tests. Not a gate.
 
 `qa/ccyversionbase` + `qa/cmd/qa-ccy-version-base` (same nested module) are
 `scripts/qa-ccy-version-base.bash`, which the `pre-commit` hook runs for every commit: it names the

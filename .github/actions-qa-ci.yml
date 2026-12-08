@@ -1,0 +1,55 @@
+# The project record of actions-qa-ci (https://github.com/LongTermSupport/actions-qa-ci), the
+# action qa.yml's actions-qa-ci job runs and the scope gate of qa.yml and arm64-install.yml reads. `actions-qa rule-doc <id>` prints each rule's page.
+version: 1
+docsOnly:
+  # Markdown that is code: a scope gate (`actions-qa scope`) must not call a change to it
+  # documentation only. The same trees are kept in the push filters of qa.yml and
+  # arm64-install.yml, which also keep in the instruction Markdown agents read (the scope gate
+  # already counts CLAUDE.md, AGENTS.md and .claude/ as code) and CHANGELOG.md. CHANGELOG.md is
+  # documentation to the scope gate: the release commit, which changes only it, runs in full on
+  # its release branch (release-branch), and its push to a protected line starts qa.yml so the
+  # release sees a run, whose scope is docs and whose QA check passes on the skipped parts.
+  inputs:
+    - path: "files/**"
+      reason: The plays deploy the Markdown under files/ onto every host, so a change to it changes what is installed
+    - path: "extensions/**"
+      reason: The GNOME Shell extensions are installed from extensions/ with their Markdown, so a change there is installed too
+    - path: "src-go/vendor/**"
+      reason: The Go dependencies gate checks src-go/vendor/ byte for byte against go mod vendor, its Markdown included
+  # Workflows that run in full for every change, documentation included (actionsqaci.scopedRun).
+  exempt:
+    - workflow: .github/workflows/pr-title.yml
+      reason: The title decides the release, so it is checked for every pull request, documentation included; it reads nothing but the title
+# What runs the full suite (actionsqaci.scopedRun): qa.yml's base job hands the files changed since
+# its diff base (scripts/qa-ci-scope.bash) to `actions-qa scope`, and only these triggers make a
+# run full. A tag is not declared, because arm64-install.yml (gated too) has no tag push to fire it
+# with; a tag push of qa.yml has no diff base, so the gate is told no files and runs it in full
+# (unknown-change) all the same.
+fullRun:
+  triggers: [release-pr, release-branch, manual, judge-change]
+  # The branch the release workflow cuts for a release, and whose run its tag job reads
+  # (src-go/qa/ciscope ReleasePrefix; src-go/qa/toolchain holds the two equal).
+  releaseBranches: ["release-*"]
+  # What judges everything beyond the tool's own list (.github/**, any qa/ directory, .golangci.*,
+  # go.mod, go.sum, package.json and the lock files): a change here can alter the verdict on files
+  # the diff never touches (issue #552).
+  judgePaths:
+    - "scripts/qa-*.bash"
+    - "scripts/qa-*.tsv"
+    - "scripts/ci-*.bash"
+    - "scripts/lib/go-tool.bash"
+    - "scripts/branch-policy.toml"
+    - "scripts/bash-limits.allowlist"
+    - "scripts/shellcheck-disable.allowlist"
+    - "ruff.toml"
+    - ".semgrep/**"
+    - "extensions/.eslintrc.json"
+    - ".qa-versions"
+    - "vars/*-pin.yml"
+    - "requirements.yml"
+    - "extensions/package.json"
+    - "extensions/package-lock.json"
+  indivisible:
+    - workflow: .github/workflows/arm64-install.yml
+      job: install
+      reason: The lane provisions a whole aarch64 machine with run.bash, and half an install proves nothing about the rest of it
