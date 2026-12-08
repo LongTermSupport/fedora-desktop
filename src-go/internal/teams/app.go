@@ -444,6 +444,9 @@ func (a *App) dispatch(ctx context.Context, sub string, rest []string) term.Exit
 	case subSettings, subRename:
 		return a.v2Team(ctx, sub, rest)
 	case "lxc-add":
+		if len(rest) != 1 || strings.HasPrefix(rest[0], "-") {
+			return a.usageError("'lxc-add' takes one team.")
+		}
 		if v2, code, done := a.v2Route(rest); done {
 			return code
 		} else if v2 {

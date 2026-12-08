@@ -36,6 +36,19 @@ func TestTheV1VerbsThatCreateStartOrJoinAreRefused(t *testing.T) {
 	}
 }
 
+// A bare lxc-add names no team, so it is a usage error (64), never the v1 refusal.
+func TestBareLxcAddIsAUsageErrorNotTheV1Refusal(t *testing.T) {
+	for _, args := range [][]string{{"lxc-add"}, {"lxc-add", "--all"}} {
+		h := newHarness(t)
+		if code := h.app.Run(args); code != term.ExitUsage {
+			t.Errorf("%q: exit %d: %s", args, code, h.ErrOut.String())
+		}
+		if strings.Contains(h.ErrOut.String(), "deactivated") {
+			t.Errorf("%q: a usage error is not the v1 refusal: %s", args, h.ErrOut.String())
+		}
+	}
+}
+
 // The production wiring sets both V1Deactivated switches: every hot and chooser test sets the
 // field by hand, so only Wire itself shows `session add`/`move` and `cc --bus` are refused.
 func TestWireSetsTheV1DeactivatedSwitches(t *testing.T) {
