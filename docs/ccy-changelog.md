@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.707 — container 2.84.704
+## 3.124.708 — container 2.84.705
 
 - The agent-bus (v1) bus is deactivated (Plan 00282, the owner's decision): its code stays in the
   tree, unreachable, until it is deleted. A launch whose `--teams` list is on agent-bus (a fresh
@@ -37,7 +37,16 @@ Two version numbers move independently — see
   come back to the list.
 - `ccy-teams choose-teams` never offers or takes a v1 team (lts-agentic-ccy#113): a bare
   `cc --teams` in a checkout whose only team is v1 is refused, not joined to it.
-- The image is unchanged from 2.84.704.
+- The image is unchanged from 2.84.705.
+
+## 3.124.707 — container 2.84.705
+
+- **yq is pinned to 4.54.3 with a sha256 per architecture** (Plan 00243, ported from the retired
+  F44-arm line). The base image fetched `releases/latest` with no checksum; it now downloads
+  4.54.3, the release `latest` gave, for the image's architecture (`amd64` or `arm64`), checks
+  it against the digest GitHub publishes for that asset, and fails the build on any other
+  architecture. The project image (`.claude/ccy/Dockerfile`) moves from 4.53.3 to the same pin,
+  and the host play (`play-basic-configs.yml`) installs the same build the same way.
 
 ## 3.124.706 — container 2.84.704
 

@@ -124,7 +124,7 @@ owns the v1 history export whose owner read (its Task 2.2) gates the data purge.
   not asked. `ccy-teams create` (with or without `--teamchat`), the picker's create offers and
   the chooser's create row and unknown-team offer all run the v2 wizard (Task 2.6 (c)); the v1
   create wizard stays in the tree, unreached. A ccy launch on no team carries no v1 kit
-  (CCY 3.124.633; the deactivation ships in 3.124.707). `ccy-teams remove` and `backup` still take a v1 team down. Both v1 plays are
+  (CCY 3.124.633; the deactivation ships in 3.124.708). `ccy-teams remove` and `backup` still take a v1 team down. Both v1 plays are
   unedited, so `changed-plays` does not rerun them.
 
   - Acceptance: the queued `changed-plays` entry installs it on the host, then the laptop's

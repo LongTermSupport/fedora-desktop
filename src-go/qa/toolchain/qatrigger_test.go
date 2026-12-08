@@ -99,7 +99,7 @@ func TestTheTriggerFilterReadsLikeGitHub(t *testing.T) {
 		want           bool
 	}{
 		{"F[0-9]*", "F44", true},
-		{"F[0-9]*", "F44-arm", true},
+		{"F[0-9]*", "F45", true},
 		{"F[0-9]*", "Fix", false},
 		{"ci/**", "ci/a/b", true},
 		{"ci/*", "ci/a/b", false},

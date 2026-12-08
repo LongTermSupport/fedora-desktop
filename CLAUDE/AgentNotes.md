@@ -407,7 +407,7 @@ SHA-blind cherry-picks) on a prior plan branch.
 
 ### A protected branch moves only to a commit signed by a trusted key
 
-F44, F43 and F44-arm move only to a commit signed by a trusted SSH key: a fast-forward to
+F44 and F43 move only to a commit signed by a trusted SSH key: a fast-forward to
 the PR's signed head, or a local signed `git merge --no-ff` pushed to the branch. Never
 GitHub's merge button, `gh pr merge` or a merge queue. **Why:** a merge made on GitHub is
 signed by GitHub's own key, and the signature gate of the machines that pin this repository

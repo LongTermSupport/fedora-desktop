@@ -196,7 +196,7 @@ Leave the worktree in place; the coordinator reaps it.
 - **QA runs one at a time** across every checkout and container: a second run queues behind the
   first ([QA.md](QA.md#qa-runs-one-at-a-time-the-qa-lock-and-low-priority)). Workers run
   `qa-changed.bash` only.
-- **The release lines (F44, F43, F44-arm, F42) are never a clean-up candidate**: the owner's
+- **The release lines (F44, F43, F42) are never a clean-up candidate**: the owner's
   account bypasses their protection, so nothing on the forge stops a wrong delete
   ([QA.md, Branch hygiene](QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
 - **A disruptive fix (a logout, a reboot, a container restart) is never automated**, not even

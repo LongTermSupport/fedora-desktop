@@ -193,7 +193,7 @@ func judge(argv []string, env Env, out, errOut *emit.Emitter) ExitCode {
 // Finding is one plan on one line that is ahead of this tree.
 type Finding struct {
 	Plan     string // the folder name, NNNNN-name
-	Line     string // as shown: origin/F44-arm
+	Line     string // as shown: origin/F43
 	LinePath string // the folder on that line its PLAN.md was read from
 	Journal  []string
 	Changed  []string
