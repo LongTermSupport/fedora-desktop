@@ -399,7 +399,7 @@ may reverse any of them.** Full detail: SPEC-hot-control.md section 8.
      change is hot (SPEC H22, H34);
    - exactly one resident process, the keeper.
 2. Hot control is control, not isolation, within a checkout. **A remove does not revoke the
-   token.** `--revoke` is deferred behind audit F7.
+   token.** `--revoke` waits for audit F7.
 3. cc's weaker authority is accepted (the session can write its own membership file), and so
    is the new `cc --bus`.
 4. `PINGBUS_SEATS` and the `ccy-seats` label are retired in M2, together with the explicit

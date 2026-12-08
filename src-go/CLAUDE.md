@@ -632,6 +632,12 @@ an unparseable or unreadable file is exit 2. It starts no process.
 `SPEC-qa-plan-script-logging.md` (L1-L14) is the specification, proven by unit tests over in-memory
 trees and a real-file-system test in the command package.
 
+`qa/plancoherence` + `qa/cmd/qa-plan-coherence` (same nested module) are
+`scripts/qa-plan-coherence.bash`, the Plan 00069 gate: the script only builds and runs the command. It
+reads every `CLAUDE/Plan/**/PLAN.md` (not under `Cancelled/`) through `fs.FS`, outside fenced code, and
+reports a done task with an open child and an open task saying DEFERRED (C1-C2 in its package doc);
+no plan found is exit 2. It starts no process, and is proven by unit tests over in-memory trees.
+
 `qa/lxcattach` + `qa/cmd/qa-lxc-attach-streams` (same nested module) are
 `scripts/qa-lxc-attach-streams.bash`, the gate for `lxc-attach-file-stream` (Plan 00211, Defence
 Before Fix): the script only builds and runs the command. Every tracked shell script (the

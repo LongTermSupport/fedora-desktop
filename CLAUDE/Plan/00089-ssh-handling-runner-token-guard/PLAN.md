@@ -77,7 +77,7 @@ entrypoint already accepts a bare token with no matching changes needed there
 
 ### Phase 1: Guard the token fallback
 
-- [x] ✅ **Task 1.1**: Add a guard in `build_ssh_mounts_and_validate()`'s
+- [ ] ⬜ **Task 1.1**: Add a guard in `build_ssh_mounts_and_validate()`'s
   no-username fallback so it only calls `gh auth token` when `GH_TOKEN` is
   not already set by the caller.
   - [x] ✅ Edit `files/var/local/claude-yolo/lib/ssh-handling.bash`

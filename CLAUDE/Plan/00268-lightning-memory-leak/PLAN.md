@@ -313,7 +313,7 @@ another batch; this plan decides at the end whether it stays.
 - [ ] ⏭️ **Task 2.3 (dropped)**: First, replay Task 1.3a's window (its event shapes in order and spacing)
   with a thread panel open, then the rest of the busy day. First candidates (RESEARCH.md 8.3):
   the questions-room thread post at 17:06:16Z, its read-state marking, and the 7.6 KB reply just
-  before it; then the deferred-work arm: replay the window, then (a) an idle trim at once
+  before it; then the later-work arm: replay the window, then (a) an idle trim at once
   against (b) trims suppressed. Confirmed only when the event loop stops
   (the 300 s timers go silent) and the JS heap climbs, as on the laptop.
 

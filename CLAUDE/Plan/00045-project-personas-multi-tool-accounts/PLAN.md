@@ -86,7 +86,7 @@ wrapper that sets the active-profile env var per call.
   `CLOUDSDK_ACTIVE_CONFIG_NAME` select a profile per call without mutating
   config, even after interactive `aws configure` / `gcloud config set`. Output: notes file.
 - [ ] ⬜ **Confirm in-scope platform list with user**: the six above in, the
-  three deferred out. User can adjust before Phase 2.
+  three left out. User can adjust before Phase 2.
 - [ ] ⬜ **Decision gate**: present Phase 1 research and Decisions 1 to 7
   ([DECISIONS.md](DECISIONS.md)) to the user. Block remaining phases on approval.
 
