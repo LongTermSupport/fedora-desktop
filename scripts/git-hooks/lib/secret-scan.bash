@@ -16,7 +16,6 @@
 # implementation, sourced twice, is what stops the pair drifting again.
 #
 # Provides:
-#   hook_grep_stdin <grep args>                stdin: text -> stdout: matches; 2 = grep broke
 #   hook_filter_match_lines <pattern>          stdin: N:line -> stdout: survivors
 #   hook_build_private_denylist <root> <out>   0 = built, 2 = no localhost.yml
 #   hook_scan_text_for_private <denylist>      stdin: text -> stdout: FIELD names
@@ -46,21 +45,6 @@ _hook_grep_v() {
         return 2
     fi
     return 1
-}
-
-# grep over stdin where "no line matched" is an ANSWER (empty output, return 0)
-# and "grep itself broke" is a failure (return 2, with the message on stderr).
-# The scanners below collect match lines this way: a bad pattern or an
-# unreadable input must stop the hook, never read as "no leak found".
-# Same capture-where-produced rule as _hook_grep_v.
-hook_grep_stdin() {
-    local out rc=0
-    out=$(grep "$@") || rc=$?
-    if [ "$rc" -gt 1 ]; then
-        echo "ERROR: hook scan failed (grep exit $rc): $*" >&2
-        return 2
-    fi
-    printf '%s' "$out"
 }
 
 # Keep a line only if at least one of its matching TOKENS is not whitelisted.

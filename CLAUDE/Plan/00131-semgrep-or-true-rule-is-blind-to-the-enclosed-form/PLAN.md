@@ -91,7 +91,7 @@ the list, since the files have moved since.
 - [x] ✅ **Task 3.2**: Fix `commit-msg` (48, 96) and `pre-commit` (286, 304).
   `commit-msg:96` and `pre-commit:304` are the `grep -nE` that finds the secrets; a
   wrong status treatment there fails OPEN. All three grep sites now go through
-  `hook_grep_stdin` in `lib/secret-scan.bash` (no match is empty, a grep failure stops the
+  `hook_grep_stdin` in `lib/grep-status.bash` (no match is empty, a grep failure stops the
   hook); the staged `git show` stops the hook on failure.
 - [x] ✅ **Task 3.3**: Re-run Task 3.1's planted-secret test. It must still be caught,
   and a clean commit must still pass — both directions, or the test proves nothing.

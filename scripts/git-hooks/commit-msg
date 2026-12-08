@@ -27,13 +27,11 @@ REPO_ROOT=$(git rev-parse --show-toplevel)
 # staged FILE and accepted in a commit MESSAGE — and a commit message is the
 # one surface a follow-up commit cannot fix.
 HOOK_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/secret-scan.bash"
-if [ ! -f "$HOOK_LIB" ]; then
-    echo "ERROR: missing $HOOK_LIB — the message scanner cannot run." >&2
-    echo "  Restore it from git; do NOT commit with --no-verify." >&2
-    exit 1
-fi
+[ -f "$HOOK_LIB" ] || { printf '%s\n' "ERROR: missing $HOOK_LIB — the message scanner cannot run." "  Restore it from git; do NOT commit with --no-verify." >&2; exit 1; }
 # shellcheck source-path=SCRIPTDIR source=lib/secret-scan.bash
 source "$HOOK_LIB"
+# shellcheck source-path=SCRIPTDIR source=lib/grep-status.bash
+source "${HOOK_LIB%/*}/grep-status.bash"
 
 # The install-specific names pre-commit and pre-push judge, judged here before the commit exists.
 "${HOOK_LIB%/*}/../../qa-private-names.bash" message "$COMMIT_MSG_FILE" >&2
