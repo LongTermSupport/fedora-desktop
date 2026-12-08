@@ -393,7 +393,7 @@ made for the test, and a flatpak stub that plays the repository by its object an
   #463); re-run with Task 1.5. Afterwards the cap still reads back on a running Lightning scope
   (`systemctl --user show -p MemoryMax,MemorySwapMax 'app-flatpak-org.lightning_matrix.Lightning-*.scope' | cat`),
   and no `zz-lightning-local-build-memory.conf` is left under `$XDG_RUNTIME_DIR/systemd/user`.
-  The 3 Dec run PASSED, but a pass did not say whether it installed or deferred the install
+  The 3 Dec run PASSED, but a pass did not say whether it installed or put the install off
   (JOURNAL 2026-12-03); since issue #543 a pass means installed (or already installed), so the
   entry stays queued until a run passes.
 - [ ] ⬜ **Task 2.2**: The owner opens thread A, then thread B, in `//lts-local`: no freeze.

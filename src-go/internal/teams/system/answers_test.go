@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/seat"
+	"github.com/LongTermSupport/lts-agentic-teamchat/status"
 )
 
 // answersBase is the member URL of the bundles these tests place.

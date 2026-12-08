@@ -233,7 +233,7 @@ also	docs/*.md,src-go/*usage.txt,src-go/*help.txt,files/var/local/claude-yolo/*,
 # under a root the ccy program or its image is built from changes or is deleted, or the hook or
 # the check itself. These roots only start it: which file owes which bump is the hook libraries'
 # alone, and scripts/test-qa-ccy-version-bump.bash holds every image source under these roots.
-also	src-go/*,helpers/*,files/var/local/claude-yolo/*,files/opt/claude-yolo/*,vars/fzf-pin.yml,scripts/git-hooks/*,scripts/qa-ccy-version-base.bash,scripts/qa-ccy-version-bump.bash	ccy-version-bump	-
+also	src-go/*,helpers/*,files/var/local/claude-yolo/*,files/opt/claude-yolo/*,vars/fzf-pin.yml,files/usr/local/share/teamchat/teamchat-release.pin,scripts/git-hooks/*,scripts/qa-ccy-version-base.bash,scripts/qa-ccy-version-bump.bash	ccy-version-bump	-
 also	extensions/*.js,extensions/*.mjs	eslint	tree:shell,rel:extensions
 # The pause gate judges the YAML under playbooks/ and tasks/ and runs whole when one changes, or
 # its own script, Go package or shared discovery. Its fixtures are read only by the Go tests of
@@ -291,6 +291,11 @@ also	scripts/qa-extracted-trees.bash,src-go/qa/extractedtrees/*,src-go/qa/cmd/qa
 # it too, though it reads neither. The walk is cheap, so the over-match is pinned, not narrowed.
 also	CLAUDE/Plan/*.bash,CLAUDE/Plan/*.sh,CLAUDE/Plan/*/logs/*	plan-script-logging	-
 also	scripts/qa-plan-script-logging.bash,src-go/qa/planscriptlogging/*,src-go/qa/cmd/qa-plan-script-logging/*,src-go/qa/discovery/*,scripts/lib/go-tool.bash,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	plan-script-logging	-
+# The plan-coherence gate judges every PLAN.md task list whole, so a changed or deleted PLAN.md runs it, as do
+# its own script, Go package, command and the shared helpers it is built on. The glob is wider than the
+# gate (the matcher's * crosses /): a PLAN.md under Cancelled/ runs it though it is not read; pinned.
+also	CLAUDE/Plan/*PLAN.md	plan-coherence	-
+also	scripts/qa-plan-coherence.bash,src-go/qa/plancoherence/*,src-go/qa/cmd/qa-plan-coherence/*,scripts/lib/go-tool.bash,src-go/qa/internal/emit/*,src-go/qa/internal/rootargs/*,src-go/qa/internal/cmdmain/*	plan-coherence	-
 # The version-pins gate judges the manifest and the files its pins name, which are playbooks and
 # the agent-bus and teamchat pin files, and runs whole when one changes or is deleted, or its own script, Go
 # package or command change. The manifest counts as covered by it. A pin may name any repository
@@ -433,4 +438,4 @@ post	any:@sh	prompt-git	-
 # file, and a change of deletions only carries no new text to scan.
 post	any:@file	gitleaks	-
 post	any:@sh,any:@py	gh-poll	-
-perfile-gate	qa-bash qa-python qa-patterns qa-ansible qa-ansible-syntax qa-js qa-docs qa-go-qa qa-bash-limits qa-toolchain qa-deployed-drift qa-helper-tests qa-nokill-containerwatch qa-teamchat-separate qa-seat-text qa-ansible-pause qa-gh-scopes qa-find-race qa-arch-pin qa-argv-leak qa-place-issued-token qa-boot-hold qa-gh-poll qa-secret-screen qa-temp-exclusive qa-prompt-git qa-notice-stack qa-ready-wait-rules qa-plan-script-logging qa-version-pins qa-speech-to-text-rules qa-hook-handler-rules qa-walk-open qa-stdin-wait qa-vmtest-manifest qa-go-deps qa-go-vuln qa-hidden-bindings qa-hook-handlers qa-plan-tests qa-lxc-attach-streams qa-gitleaks qa-extracted-trees
+perfile-gate	qa-bash qa-python qa-patterns qa-ansible qa-ansible-syntax qa-js qa-docs qa-go-qa qa-bash-limits qa-toolchain qa-deployed-drift qa-helper-tests qa-nokill-containerwatch qa-teamchat-separate qa-seat-text qa-ansible-pause qa-gh-scopes qa-find-race qa-arch-pin qa-argv-leak qa-place-issued-token qa-boot-hold qa-gh-poll qa-secret-screen qa-temp-exclusive qa-prompt-git qa-notice-stack qa-ready-wait-rules qa-plan-script-logging qa-plan-coherence qa-version-pins qa-speech-to-text-rules qa-hook-handler-rules qa-walk-open qa-stdin-wait qa-vmtest-manifest qa-go-deps qa-go-vuln qa-hidden-bindings qa-hook-handlers qa-plan-tests qa-lxc-attach-streams qa-gitleaks qa-extracted-trees

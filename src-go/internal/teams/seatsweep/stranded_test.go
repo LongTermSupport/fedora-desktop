@@ -11,12 +11,12 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/sweep"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/seat"
+	"github.com/LongTermSupport/lts-agentic-teamchat/status"
+	"github.com/LongTermSupport/lts-agentic-teamchat/sweep"
 )
 
 // bootS is this boot's start in the judge's tests, Unix seconds; a hold since_ms below

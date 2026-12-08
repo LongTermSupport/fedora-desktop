@@ -120,7 +120,7 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
 
 ### Phase 3: Prove one instance per team (hard requirement; before any launcher work)
 
-- [x] ✅ **Task 3.1** (run 2026-11-13: `--env` does NOT reach the sandbox, `--command=env` does;
+- [ ] ⬜ **Task 3.1** (run 2026-11-13: `--env` does NOT reach the sandbox, `--command=env` does;
   the runtime has the CA bundle and python3; the two probe copies launched with `--env` only
   raised the running Lightning, so the two-instance fact moved to Task 3.2): Write `triage.bash` (plan-local, `_planlib.inc.bash`, read-only apart from
   two probe directories under `~/.var/app/org.lightning_matrix.Lightning/teams-probe/` that it
@@ -206,11 +206,22 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
   that holds every team's instance, `teams`, as the list's schema has no wildcard; held by
   `TestL14TheListCoversTheTeamRoots`): Add Lightning's per-team directories to its `native` entry in
   `src-go/internal/matrixclients/clients.json`, so every #251 guard sees a Lightning session.
-- [ ] 🔄 **Task 5.5** (written, not yet run on a host: `acceptance.bash` over
-  `acceptance_lightning.py`, its tests `test_acceptance_lightning.py`; queued in
+- [ ] 🔄 **Task 5.5** (written; the laptop run failed only on the launcher Exec check of teams
+  with `lightning_diagnostics: true`, since fixed: `exec_line` adds L16's traces and log file,
+  held to the Go by the shared table `src-go/internal/lightning/testdata/exec-lines.json`;
+  `acceptance.bash` over
+  `acceptance_lightning.py`, its tests `test_acceptance_lightning.py`; queued again in
   `meta-deploy.list` after the play's entry; exits 2 while no team opens in Lightning): Deploy through `meta-deploy.bash`; `acceptance.bash` checks each declared
   team's launcher, directories and config, and the CA handshake; the windows and the login are
   NOT ESTABLISHABLE and listed for the owner.
+- [ ] 🔄 **Task 5.6** (done in code, queued in `meta-deploy.list`, not established on a host):
+  the lightning-lts team preset and notification groups (its `docs/team-preset.md`). Each
+  launcher's Exec line sets `LIGHTNING_NOTIFICATION_DESKTOP_ENTRY` (the launcher's own id),
+  `LIGHTNING_NOTIFICATION_APP_NAME` (the team) and `LIGHTNING_SETTINGS_PRESET` (L8 in
+  `src-go/internal/lightning`); `tasks/lightning-team-preset.yml`, imported by both client plays
+  before the per-team command, places the vendored
+  `files/home/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini` in Lightning's
+  data root. A window picks it up when next opened; a build without the variables ignores them.
 
 ### Phase 6: ccy-teams opens a team in Lightning
 

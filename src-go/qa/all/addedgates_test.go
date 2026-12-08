@@ -32,6 +32,7 @@ var addedAfterPort = []struct{ name, reason string }{
 	{"ccy-token-handoff", "Plan 00191 Task 4.4b: an exported GH_TOKEN handed to the launcher ccy re-runs inside tmux, by a private file, and its own suite proves it"},
 	{"ccy-image-build-lock", "Plan 00216: one ccy image build at a time, raced for real against a fake podman, and ccy --build-lock"},
 	{"ccy-network-version-probes", "Plan 00191 Task 4.10: ccy's network check and Claude Code version probes say what failed, through the real Go front"},
+	{"plan-coherence", "Plan 00069: no PLAN.md task list holds a ticked task with an open child or an open box saying DEFERRED"},
 	{"plan-tests", "the active plan folders' own Python tests, which the helper-tests gate never read, each folder run from itself"},
 	{"lxc-attach-file-stream", "Plan 00211, Defence Before Fix: no command reaching lxc-attach has a standard stream on a file, which lxc-attach hands to root"},
 	{"extracted-trees", "Plan 00270 Task 2.1: the freeze gate, no change to a tree moved to a repository of its own"},

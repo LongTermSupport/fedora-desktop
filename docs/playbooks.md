@@ -940,7 +940,9 @@ Element Desktop for watching an agent team bus (Plan 00161):
   else Element. A Lightning team gets its own instance under
   `~/.var/app/org.lightning_matrix.Lightning/teams/<team>/`, its homeserver pre-filled, and an
   "<team> team (Lightning)" launcher, written by the Go command `agent-bus-lightning` (tag
-  `agent-bus-lightning`). A team moved to the other client loses its launcher there and keeps
+  `agent-bus-lightning`). The launcher groups the team's notifications on their own and names
+  the team settings preset the play places in Lightning's data root
+  (`lightning-team-preset.ini`, vendored from lightning-lts). A team moved to the other client loses its launcher there and keeps
   its signed-in data; a Lightning instance is never removed, only shown by the play as kept,
   for you to delete
 - Refuses a `user_login` holding pingbus bundles (`~/.config/pingbus/`): the profile

@@ -1,6 +1,6 @@
 # Plan 00222: worker tool restrictions
 
-**Status**: Not Started (plan only; owner decisions OB1-OB3 open, defaults stated)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/57; a fresh plan is made there
 **Created**: 2026-10-23
 **Owner**: joseph
 **Priority**: Medium

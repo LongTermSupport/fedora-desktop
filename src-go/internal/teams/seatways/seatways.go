@@ -5,10 +5,10 @@
 package seatways
 
 import (
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tmuxccy"
 	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-teamchat/seatchoice"
 )
 
 // WaysOn are the lines a refusal prints for team in checkout (as shown to a person): the seats

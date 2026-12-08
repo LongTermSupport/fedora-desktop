@@ -1303,7 +1303,7 @@ check "the chooser runs once, before the rewrite (so the chosen seat is what is 
     "$([ "$(grep -c -F "$choose_call" "$LAUNCHER")" = 1 ] && [ -n "$rewrite_line" ] \
         && [ "$choose_line" -lt "$rewrite_line" ] && echo yes || echo no)"
 check "the launcher keeps no chooser logic of its own: no for-checkout, no resolve loop" "0" \
-    "$(cat "$LAUNCHER" "$LIB_DIR/agent-bus-seats.bash" | grep -c -E 'for-checkout|ccy_seats_resolve|choose-seat' || true)"
+    "$(cat "$LAUNCHER" "$LIB_DIR/agent-bus-seats.bash" | grep -c -E 'for-checkout|ccy_seats_resolve|choose-seat')"
 # The chooser is asked, attended, for a bare --teams and for a team named alone, never for a
 # list that already names every seat (so a saved Quick Launch list needs no ccy-teams). With
 # nobody to ask it is still asked for a team alone, told so, and takes a clear seat (Plan

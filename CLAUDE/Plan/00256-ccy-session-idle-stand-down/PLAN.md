@@ -1,6 +1,6 @@
 # Plan 00256: ccy session idle stand-down
 
-**Status**: Dormant
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/81; a fresh plan is made there
 **Created**: 2026-11-13
 **Owner**: joseph
 **Priority**: Low

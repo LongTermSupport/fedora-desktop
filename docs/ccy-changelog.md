@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.125.0 — container 2.84.709
+## 3.125.0 — container 2.84.710
 
 - **`ccy --network-policy-file` prints this checkout's network policy file** on the host
   (Plan 00286 Task 2.5). It replaces `ccy-network-policy where`, the one thing a person ran
@@ -25,14 +25,27 @@ Two version numbers move independently — see
   `~/.local/bin/_ccy-network-policy` with its `launch` and `refresh` verbs, and the play
   removes the old name in the same run. A session already running under the old name keeps
   running, and `ccy-sessions` still finds it.
-
-## 3.124.712 — container 2.84.709
-
 - **Machine-only ccy commands take the `_ccy-` prefix** (Plan 00286). `ccy-token-usable`,
   which only the launcher runs, is installed as `~/.local/bin/_ccy-token-usable`, and the play
   removes the old name in the same run; the image's `ccy-start-claude`, which only
   `entrypoint.sh` runs, is `/usr/local/bin/_ccy-start-claude`. Tab completion of `ccy-` now
   offers only the commands a person types. The Go source directories keep their names.
+
+## 3.124.712 — container 2.84.709
+
+- **src-go builds on the lts-agentic-teamchat module** (Plan 00270 Task 3.1): ccy-teams,
+  ccy-sessions, conversation, lightning and the other packages outside teamchat's own trees
+  import teamchat's published API from `github.com/LongTermSupport/lts-agentic-teamchat` at
+  `v0.1.4`, required and vendored, instead of from `src-go/internal/teamchat`.
+- **The image's teamchat member kit is the pinned teamchat release**, no longer built from this
+  repository: the builder stage downloads `teamchat` v0.1.4 for its architecture and refuses it
+  unless its sha256 is the one `teamchat-release.pin` names, takes the kit's plugin and settings
+  from the release's tagged commit only when that commit's tree is the pinned digest, and checks
+  the binary prints the pinned version and digest. The image's teamchat and coordinator skill
+  text is therefore v0.1.4's (newer wording, and `teamchat media` listed). The pin moves to
+  v0.1.4 for the host too. The
+  play copies the pin into the build context and drops the kit files and the
+  `image-source-digest` script it used to stage there.
 
 ## 3.124.711 — container 2.84.708
 

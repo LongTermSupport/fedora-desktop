@@ -24,14 +24,14 @@ RUN target="$(uname -m)-unknown-linux-musl" \
 # ============================================================================
 # Build stage: the files of this image built from fedora-desktop's own source
 # ============================================================================
-# ccy-start-claude and teamchat (Go, src-go/cmd/) are built here, from the public repository
+# ccy-start-claude (Go, src-go/cmd/) is built here, from the public repository
 # cloned at the commit CCY_SOURCE_COMMIT names, so the build context stays the repository's own files and a pipeline
 # that stages them, pinned by checksum, can build this image (issue 235). Only the paths
 # image-source-paths lists are taken from that commit, so a build that reads any other path
 # fails rather than building from a source the key below does not cover. The list is git
 # pathspecs, generated from this stage's own go build lines by
 # scripts/git-hooks/lib/ccy-image-source-paths.bash (CLAUDE/QA.md#ccy-image-sources): the
-# packages these commands build from and the module files, so `set -f`
+# packages the command builds from and the module files, so `set -f`
 # keeps the shell from globbing them. The play passes the last commit that changed one of those
 # paths (git log -1 HEAD -- <paths>), not its checkout's HEAD, and writes it to source-commit for
 # the launcher's rebuilds; a files-only pipeline passes the commit it pins. The commit must be on
@@ -44,14 +44,49 @@ RUN target="$(uname -m)-unknown-linux-musl" \
 # when they differ (GOTOOLCHAIN=local never downloads another). Go builds for the build's own
 # architecture (x86_64 or aarch64; golang images are published for both), static
 # (CGO_ENABLED=0), because the runtime image is Debian and must link no host glibc, and offline
-# from the committed src-go/vendor (-mod=vendor). teamchat's source digest, as `teamchat version`
-# prints it, is image-source-digest's over these paths at the commit: the script play-teamchat.yml
-# runs for the host's teamchat too, so one teamchat source prints one digest (Plan 00265 R57).
+# from the committed src-go/vendor (-mod=vendor).
+#
+# teamchat's member kit (bin/teamchat, its plugin and settings.json) is not built here: it is the
+# pinned lts-agentic-teamchat release (Plan 00270 Task 3.1), the one play-teamchat.yml installs
+# on the host. teamchat-release.pin (tasks/claude-yolo-image.yml copies it into this context)
+# names the release, the tree of its tagged commit and each binary's sha256. The member binary
+# for this build's architecture is refused unless its sha256 is the pinned one; the plugin and
+# settings (the release repository's plugin/ tree, which that repository's tests hold equal to
+# what its kit assembles for /opt/claude-yolo/optional/teamchat) are taken from the tagged commit, refused
+# unless that commit's tree is the pinned digest; and the binary must print the pinned version
+# and digest. This step comes before the source commit's ARG, so a new source commit reuses it.
 FROM golang:1.26.11 AS ccy-builder
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
+COPY teamchat-release.pin /teamchat-release.pin
+RUN set -eu; \
+    pin() { awk -v k="$1:" '$1 == k { print $2 }' /teamchat-release.pin; }; \
+    arch="$(dpkg --print-architecture)"; \
+    version="$(pin teamchat_version)"; \
+    digest="$(pin teamchat_source_digest)"; \
+    sha="$(pin "teamchat-linux-${arch}")"; \
+    if [ -z "${version}" ] || [ -z "${digest}" ] || [ -z "${sha}" ]; then \
+        echo "teamchat-release.pin gives no version, digest or teamchat-linux-${arch} sha256" >&2; exit 1; \
+    fi; \
+    repo=https://github.com/LongTermSupport/lts-agentic-teamchat; \
+    curl -fsSL --retry 5 -o /tmp/teamchat "${repo}/releases/download/${version}/teamchat-linux-${arch}"; \
+    echo "${sha}  /tmp/teamchat" | sha256sum -c -; \
+    git init -q /teamchat; \
+    git -C /teamchat fetch -q --depth 1 "${repo}.git" "refs/tags/${version}"; \
+    tree="$(git -C /teamchat rev-parse 'FETCH_HEAD^{tree}')"; \
+    if [ "${tree}" != "${digest}" ]; then \
+        echo "lts-agentic-teamchat ${version}'s tree is ${tree}, not the pinned ${digest}" >&2; exit 1; \
+    fi; \
+    git -C /teamchat archive -o /tmp/kit.tar FETCH_HEAD plugin; \
+    mkdir -p /out/optional/teamchat/bin; \
+    tar -xf /tmp/kit.tar -C /out/optional/teamchat --strip-components=1; \
+    install -m 0755 /tmp/teamchat /out/optional/teamchat/bin/teamchat; \
+    got="$(/out/optional/teamchat/bin/teamchat --version)"; \
+    if [ "${got}" != "${version} ${digest}" ]; then \
+        echo "the teamchat release binary prints '${got}', not the pinned '${version} ${digest}'" >&2; exit 1; \
+    fi; \
+    rm -rf /teamchat /tmp/teamchat /tmp/kit.tar /teamchat-release.pin
 COPY image-source-paths /image-source-paths
-COPY image-source-digest /image-source-digest
 ARG CCY_SOURCE_COMMIT=""
 RUN set -eu; \
     if [ -z "${CCY_SOURCE_COMMIT}" ]; then \
@@ -81,11 +116,7 @@ RUN set -eu; \
     if [ "${pinned}" != "${have}" ]; then \
         echo "src-go/go.mod pins toolchain '${pinned}', this stage has ${have}: move FROM golang: to it" >&2; exit 1; \
     fi; \
-    digest="$(bash /image-source-digest /repo FETCH_HEAD /image-source-paths)"; \
-    mkdir -p /out/optional/teamchat/bin; \
-    go build -trimpath -buildvcs=false -o /out/ccy-start-claude ./cmd/ccy-start-claude; \
-    go build -trimpath -buildvcs=false -ldflags "-X main.SourceDigest=${digest}" \
-        -o /out/optional/teamchat/bin/teamchat ./cmd/teamchat
+    go build -trimpath -buildvcs=false -o /out/ccy-start-claude ./cmd/ccy-start-claude
 
 # Track the latest Node LTS rather than pinning a major. Claude Code raises its
 # minimum Node engine over time (e.g. 2.1.x requires >=22); a floating LTS tag
@@ -104,7 +135,7 @@ ARG DOCKERFILE_HASH="unknown"
 # ⚠️  THIS VALUE MUST MATCH REQUIRED_CONTAINER_VERSION in claude-yolo script!
 #     If they don't match, users get infinite rebuild loops.
 #     Update BOTH files together: this label AND the script variable.
-LABEL claude-yolo-version="2.84.709"
+LABEL claude-yolo-version="2.84.710"
 LABEL description="Claude Code YOLO Mode - Isolated container for dangerously-skip-permissions"
 # NOTE: the claude-yolo-dockerfile-hash LABEL is set at the END of the final `full` stage
 # (PERF-02) so a Dockerfile edit — which changes DOCKERFILE_HASH — only invalidates that

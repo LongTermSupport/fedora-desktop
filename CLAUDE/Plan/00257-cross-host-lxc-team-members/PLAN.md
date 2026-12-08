@@ -122,7 +122,7 @@ Related plans:
     and reports a moved address as its own problem ("the host's address moved: run team
     apply");
   - a declaration rule: a team's url on a host that suspends is a DNS name or a static address.
-    Coordinator ruling (under the owner's "all weaknesses resolved"): HOST-4 is not deferred; it
+    Coordinator ruling (under the owner's "all weaknesses resolved"): HOST-4 is not postponed; it
     is this task.
 - [ ] ⬜ **Task B.3**: join codes (`member invite`, `seat join`).
 - [ ] 🔄 **Task B.4**: LXC on another host as an ordinary client (static binary plus user unit,

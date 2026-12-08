@@ -18,7 +18,7 @@ daemon:
   log_level: INFO
   enable_hello_world_handlers: false
   enforce_single_daemon_process: true  # Auto-enabled (container detected)
-  expected_version: "3.77.1"  # daemon version this project expects; `provision.sh` installs exactly this
+  expected_version: "3.78.0"  # daemon version this project expects; `provision.sh` installs exactly this
 
 # Where the work-DRIVING machinery may run (daemon Plan 00498): declared persistent
 # crons, the failsafe-recovery cron and its advice, goal injection, the goal-ledger
@@ -115,7 +115,7 @@ handlers:
     secret_file_guard: {enabled: true}                      # Never read *.secret*/vault-pass/SSH keys into context
     daemon_location_guard: {enabled: true, priority: 11}    # Prevent cd into .claude/hooks-daemon
     absolute_path: {enabled: true, priority: 12}            # Require absolute paths in file operations
-    error_hiding_blocker: {enabled: true, priority: 13}     # Block || true, except: pass, empty catch
+    error_hiding_blocker: {enabled: true, priority: 13, options: {exclude_paths: [".semgrep/*.bash"]}}  # Block || true, except: pass, empty catch; the semgrep fixtures hold deliberately bad lines (owner approved, Q84)
     security_antipattern: {enabled: true, priority: 15}     # Block hardcoded secrets and injection
     pipe_blocker: {enabled: true, priority: 15}             # Block dangerous pipe patterns
     worktree_file_copy: {enabled: true, priority: 15}       # Prevent worktree file copies

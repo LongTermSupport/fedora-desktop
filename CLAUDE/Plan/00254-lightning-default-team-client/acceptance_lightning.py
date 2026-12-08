@@ -105,6 +105,7 @@ LIGHTNING_GO = "src-go/internal/lightning/lightning.go"
 _GO = (REPO_ROOT / LIGHTNING_GO).read_text(encoding="utf-8")
 TEAMS_DIR = go_text(_GO, "teamsDir")
 CA_DIR = go_text(_GO, "caDir")
+PRESET_FILE = go_text(_GO, "presetFile")
 INSTANCE_DIRS = go_strings(_GO, "instanceDirs")
 RUNTIME_CA = go_text(_GO, "runtimeCA")
 COMMAND = go_text(_GO, "command")
@@ -113,6 +114,8 @@ SETTINGS_IN = go_text(_GO, "settingsIn")
 DIR_MODE = go_mode(_GO, "dirMode")
 SETTINGS_MODE = go_mode(_GO, "settingsMode")
 LAUNCHER_MODE = go_mode(_GO, "launcherMode")
+DIAGNOSTIC_ENV = go_strings(_GO, "diagnosticEnv")
+DIAGNOSTIC_LOG = go_text(_GO, "diagnosticLogName")
 # Where tasks/lightning-team-ca.yml installs tls-trust-check, in a folder of its own.
 CHECK_DIR = ".local/libexec/tls-trust-check"
 PEM_BEGIN = "-----BEGIN CERTIFICATE-----"
@@ -134,6 +137,7 @@ class Team:
     client: str
     base_url: str
     https_url: str | None
+    diagnostics: bool = False
 
 
 def _scalar(rest: str) -> str:
@@ -185,6 +189,9 @@ def resolve(text: str, approved_root: pathlib.Path) -> list[Team]:
         profiles = element.parse_profiles(present)
     except element.ElementError as exc:
         raise Refused(str(exc)) from None
+    # parse_profiles has checked lightning_diagnostics (true or false, true only for lightning);
+    # its Profile does not carry it, so it is read from the same entries.
+    traced = {e.get("team") for e in present if e.get("lightning_diagnostics") is True}
     teams = []
     for p in profiles:
         https = None
@@ -192,7 +199,7 @@ def resolve(text: str, approved_root: pathlib.Path) -> list[Team]:
             https = p.base_url if p.ca_file is not None else _approved_url(approved_root, p.team)
             if https is not None and not https.startswith("https://"):
                 https = None
-        teams.append(Team(p.team, p.client, p.base_url, https))
+        teams.append(Team(p.team, p.client, p.base_url, https, p.team in traced))
     return teams
 
 
@@ -204,12 +211,20 @@ def launcher(home: pathlib.Path, team: str, client: str) -> pathlib.Path:
     return home / APPS_DIR / f"agent-bus-{team}-{client}.desktop"
 
 
-def exec_line(home: pathlib.Path, team: str) -> str:
-    """lightning.go execLine, without its newline."""
+def exec_line(home: pathlib.Path, team: str, *, diagnostics: bool) -> str:
+    """lightning.go execLine, without its newline; with diagnostics, L16's traces and log file.
+    The shared table src-go/internal/lightning/testdata/exec-lines.json holds it to the Go."""
     root = app_root(home)
     words = ["Exec=flatpak", "run", "--command=env", LIGHTNING.app_id]
     words += [f"XDG_{name.upper()}_HOME={root / TEAMS_DIR / team / name}" for name in INSTANCE_DIRS]
-    words += [f"SSL_CERT_FILE={RUNTIME_CA}", f"SSL_CERT_DIR={root / CA_DIR}", COMMAND]
+    words += [f"SSL_CERT_FILE={RUNTIME_CA}", f"SSL_CERT_DIR={root / CA_DIR}"]
+    words += [f"LIGHTNING_NOTIFICATION_DESKTOP_ENTRY={launcher(home, team, CLIENT_LIGHTNING).stem}"]
+    words += [f"LIGHTNING_NOTIFICATION_APP_NAME={team}", f"LIGHTNING_SETTINGS_PRESET={root / PRESET_FILE}"]
+    if diagnostics:
+        words += DIAGNOSTIC_ENV
+    words += [COMMAND]
+    if diagnostics:
+        words += ["--log-file", str(root / TEAMS_DIR / team / "cache" / DIAGNOSTIC_LOG)]
     return " ".join(words)
 
 
@@ -281,12 +296,13 @@ def _check_settings(report: Report, t: Team, path: pathlib.Path) -> None:
         report.fail(t.team, path, f"names {url}, not the team's base_url {t.base_url}")
 
 
-def _check_launcher(report: Report, home: pathlib.Path, team: str) -> None:
+def _check_launcher(report: Report, home: pathlib.Path, t: Team) -> None:
+    team = t.team
     path = launcher(home, team, CLIENT_LIGHTNING)
     if not _check_mode(report, team, path, False, LAUNCHER_MODE):
         return
     lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("Exec=")]
-    if lines == [exec_line(home, team)]:
+    if lines == [exec_line(home, team, diagnostics=t.diagnostics)]:
         report.ok(team, path, "its Exec line is the one agent-bus-lightning writes")
     else:
         report.fail(team, path, f"its Exec lines {lines} are not the one agent-bus-lightning writes")
@@ -329,7 +345,7 @@ def check_team(report: Report, home: pathlib.Path, t: Team) -> None:
     for folder in (teams, teams / t.team, *(teams / t.team / name for name in INSTANCE_DIRS)):
         _check_mode(report, t.team, folder, True, DIR_MODE)
     _check_settings(report, t, teams / t.team / SETTINGS_IN)
-    _check_launcher(report, home, t.team)
+    _check_launcher(report, home, t)
     _check_no_launcher(report, home, t.team, element.CLIENT_ELEMENT)
     if t.https_url is not None:
         _check_https(report, home, t)

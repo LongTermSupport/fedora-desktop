@@ -45,12 +45,15 @@ def host_vars(*entries: str, default: str | None = None, absent: tuple[str, ...]
     return "".join(lines)
 
 
-def entry(team: str, base_url: str, client: str | None = None, ca_file: str | None = None) -> str:
+def entry(team: str, base_url: str, client: str | None = None, ca_file: str | None = None,
+          diagnostics: bool | None = None) -> str:
     text = f"  - team: {team}\n    base_url: {base_url}\n"
     if client is not None:
         text += f"    client: {client}\n"
     if ca_file is not None:
         text += f"    ca_file: {ca_file}\n"
+    if diagnostics is not None:
+        text += f"    lightning_diagnostics: {str(diagnostics).lower()}\n"
     return text
 
 
@@ -84,7 +87,7 @@ class Fixture(unittest.TestCase):
         apps = self.home / ".local/share/applications"
         apps.mkdir(parents=True, exist_ok=True)
         launcher = apps / f"agent-bus-{team}-lightning.desktop"
-        launcher.write_text("[Desktop Entry]\nType=Application\n" + al.exec_line(self.home, team) + "\n")
+        launcher.write_text("[Desktop Entry]\nType=Application\n" + al.exec_line(self.home, team, diagnostics=False) + "\n")
         launcher.chmod(0o644)
 
     def place_ca(self, team: str, text: str = PEM) -> None:
@@ -116,6 +119,7 @@ class Fixture(unittest.TestCase):
 
 
 CLIENT_CASES = al._repo_root(_HERE) / "src-go/internal/bus/declare/testdata/client-cases.json"
+EXEC_LINES = al._repo_root(_HERE) / "src-go/internal/lightning/testdata/exec-lines.json"
 
 
 class SharedCasesTest(Fixture):
@@ -137,6 +141,35 @@ class SharedCasesTest(Fixture):
         for case in self.cases["refuses"]:
             with self.subTest(case["name"]), self.assertRaises((al.Refused, al.CouldNotEstablish)):
                 al.resolve(case["hostVars"], self.approved)
+
+
+class SharedExecLinesTest(Fixture):
+    """The launchers the Go (lightning_test.go TestL16TheLaunchersAreTheSharedTable) proves
+    agent-bus-lightning apply writes: the acceptance's Exec line must be each one, diagnostics
+    off and on, never a hand copy that drifts."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.table = json.loads(EXEC_LINES.read_text(encoding="utf-8"))["teams"]
+        self.assertEqual({c["diagnostics"] for c in self.table}, {False, True}, EXEC_LINES)
+
+    def test_each_exec_line_is_the_one_the_go_command_writes(self) -> None:
+        for case in self.table:
+            with self.subTest(case["team"], diagnostics=case["diagnostics"]):
+                got = al.exec_line(self.home, case["team"], diagnostics=case["diagnostics"])
+                self.assertEqual(got.replace(str(self.home), "{home}"), case["exec"])
+                self.assertEqual(al.launcher(self.home, case["team"], "lightning"), self.home / case["launcher"])
+
+    def test_a_launcher_the_go_command_wrote_passes_the_check(self) -> None:
+        for case in self.table:
+            self.write_team(case["team"], "http://192.0.2.1:6167")
+            (self.home / case["launcher"]).write_text(
+                "[Desktop Entry]\n" + case["exec"].replace("{home}", str(self.home)) + "\n")
+        text = host_vars(*(entry(c["team"], "http://192.0.2.1:6167", client="lightning",
+                                 diagnostics=c["diagnostics"]) for c in self.table))
+        code, rows, err = self.run_check(text)
+        self.assertEqual(self.fails(rows), [], err)
+        self.assertEqual(code, al.EXIT_OK, (rows, err))
 
 
 class ResolveTest(Fixture):
@@ -186,14 +219,6 @@ class ResolveTest(Fixture):
 
 
 class CheckTest(Fixture):
-    def test_exec_line_is_the_one_the_go_command_writes(self) -> None:
-        root = f"{self.home}/.var/app/{APP}"
-        self.assertEqual(
-            al.exec_line(self.home, "alpha"),
-            f"Exec=flatpak run --command=env {APP} XDG_DATA_HOME={root}/teams/alpha/data "
-            f"XDG_CONFIG_HOME={root}/teams/alpha/config XDG_CACHE_HOME={root}/teams/alpha/cache "
-            f"SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR={root}/teamchat-ca lightning-matrix")
-
     def test_a_written_http_team_passes(self) -> None:
         self.write_team("alpha", "http://192.0.2.1:6167")
         code, rows, err = self.run_check(host_vars(entry("alpha", "http://192.0.2.1:6167"), default="lightning"))

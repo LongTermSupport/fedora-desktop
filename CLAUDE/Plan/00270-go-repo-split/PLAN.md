@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1 bar the v1 rows, Phase 2: the kit is extracted, tagged `v0.1.0` and required here, and the deletion of its old trees (Task 2.6) waits on CI; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
+**Status**: In Progress (Phase 1 bar the v1 rows; Phase 2: the kit's trees are deleted, on F44 at `d7c487b70`; Phase 3: src-go and the ccy image take teamchat from lts-agentic-teamchat `v0.1.4`, and the deletion of teamchat's trees waits on five test files that need packages the module keeps internal (Task 3.1); Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -259,7 +259,9 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     the QA module's twins of kit packages
     ([#577](https://github.com/LongTermSupport/fedora-desktop/issues/577)). `go.mod` tidied
     (the Charm modules now indirect), so CCY 3.124.708 and container 2.84.706. Under the
-    teamchat freeze the deletion leaves the frozen teamchat trees byte-identical to F44, so the
+    teamchat freeze the deletion leaves the frozen teamchat trees byte-identical to F44 (landed
+    on F44: `d33ef4a11`, in F44's history at `d7c487b70`; what is left of this task is only its
+    F44-arm gate, below), so the
     two hollow guards there stay; by the owner's Q76 answer the sweep judges only deleted trees
     and skips files under a frozen tree still present (taken from `extracted-trees.tsv`, so the
     skip ends with the tree), and the fix lands upstream
@@ -311,6 +313,21 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     [79](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/79)). The 45 freeze rows
     are in `src-go/extracted-trees.tsv`, so the teamchat trees here take deletions only. Detail:
     [subagent-reports/261207-phase3c-teamchat.md](subagent-reports/261207-phase3c-teamchat.md).
+  - Switched over (Task 2.5's step for teamchat): lts-agentic-teamchat `v0.1.4` is required,
+    vendored and allowlisted, and every package outside the frozen trees imports the 24 API
+    packages from it (go-import-rewrite, each frozen tree skipped). The project rules match an API
+    owner at its home in the module (`teamchatHome` in `qa/rules/table.go`, beside `kitHomes`).
+    The ccy image's member kit is the pinned release (below, Task 3.3).
+  - Blocked, the deletion: five test files still import the in-tree copy, because what they read
+    is internal in the module. `installplay`'s `kit_test.go` (`member/kit`: `Dirs`, `Parts`),
+    `lxc_test.go` (`host/lxc`: `Line`, `LineKind`, `Deferred`, `Skipped`, `Changed`,
+    `WhyReach`) and `units_test.go` (`host`: `DropIns`, `Pin`), and `checkoutguards`'
+    `lxcseatdoc_test.go` (`host/lxc/unit`: `Session`, `Render`; `v1names.LXCSeatDoc`) and
+    `lightning_test.go` (`v1names.InaccessiblePaths`). `helpcheck` also imports `admin`,
+    `loadgen` and `member/cli` in-tree, but only for the in-tree commands it builds, so those rows
+    go with the deletion. Each needs the module to export the API, or the test to move to the
+    teamchat repository; no code is copied back here. Then the plain deletion commit of the 45
+    trees, as Task 2.6's. [Report](subagent-reports/261208-teamchat-deletion.md).
 - [ ] 🔄 **Task 3.2**: Release `v0.1.0`: static binaries for amd64 and arm64, `sha256sums.txt`,
   signed ([CI.md](CI.md)). The release workflow is on the teamchat repository's `main`
   (`d40455a`, CI green); it signs with an SSH release key, the route of fedora-desktop's
@@ -333,10 +350,16 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     by hand with the release key when the pins were taken (the report). Nothing is built, so the
     controller needs no Go and `tasks/teamchat-build-go-commands.yml` is gone. installplay's
     tests hold the pin's shape and the play to it. The host run is queued in `meta-deploy.list`; the seats' check at the new version is
-    that run's report. The ccy image's member kit stays built from src-go until the ccy release
-    payload (Task 4.3). Open: four comments under `src-go/qa/` still name the controller
-    build; the report lists them for the next change there. Detail:
+    that run's report. Detail:
     [subagent-reports/261208-p270t33.md](subagent-reports/261208-p270t33.md).
+  - The pin is at `v0.1.4` (its `sha256sums.txt` signature verified with the release key). The
+    ccy image's member kit comes from it too: the Dockerfile's builder stage downloads the member
+    binary against the pinned sha256, takes the plugin and settings from the tagged commit only
+    when its tree is the pinned digest, and checks the binary's version output; nothing of
+    teamchat is built from src-go, and `tasks/teamchat-ccy-kit.yml` and `image-source-digest`
+    are gone. CCY 3.124.712, container 2.84.709. The step was run here with scratch paths, not
+    in an image build: the acceptance is a real image build on both architectures (the queued
+    `changed-plays` runs `play-claude-yolo.yml`, which rebuilds it).
 
 ### Phase 4: extract ccy
 
@@ -377,9 +400,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
-  - The image's teamchat and teamchat-admin come from the pinned teamchat release there, with
-    the same per-asset sha256 pins as `play-teamchat.yml` (Task 3.3), not from the image's builder
-    stage.
+  - The image's teamchat already comes from the pinned teamchat release, with the same per-asset
+    sha256 pins as `play-teamchat.yml` (Task 3.3); the ccy release payload carries that over.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
     the network policy pass the same checks as before the move, on both architectures (x86_64
     and aarch64, both on F44). The old checkout path is removed only after that, by a plain

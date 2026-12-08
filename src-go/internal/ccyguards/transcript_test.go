@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/transcript"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-teamchat/transcript"
 )
 
 // fixedMtime is the modification time the fixture is written with: a fixed instant, so no test

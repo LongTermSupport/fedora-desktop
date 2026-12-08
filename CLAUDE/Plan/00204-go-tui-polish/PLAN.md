@@ -1,6 +1,6 @@
 # Plan 00204: go tui polish
 
-**Status**: In Progress (D1 and D2 decided; Task 2.1, the dependency infrastructure, built; D3-D8 open)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-go-kit/issues/11; a fresh plan is made there
 **Created**: 2026-10-16
 **Owner**: joseph
 **Priority**: Medium

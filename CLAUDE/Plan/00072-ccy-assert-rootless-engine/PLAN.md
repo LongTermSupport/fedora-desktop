@@ -1,6 +1,6 @@
 # Plan 00072: ccy must ASSERT the engine is rootless, not infer it
 
-**Status**: Dormant (blocked on the last success criterion: confirming desktop behaviour on a rootless engine, a HOST check)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/135; a fresh plan is made there
 **Created**: 2026-07-31
 **Owner**: joseph
 **Priority**: High

@@ -1,6 +1,6 @@
 # Plan 00174: Polyglot tooling folders, each with its first-party QA pipeline
 
-**Status**: Not Started
+**Status**: Cancelled: Overtaken by the "tooling is Go" rule and the split into separate repositories
 **Created**: 2026-10-12
 **Owner**: joseph
 **Priority**: Medium

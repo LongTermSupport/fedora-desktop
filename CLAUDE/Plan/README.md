@@ -36,7 +36,7 @@ Use these Unicode icons in plan documents:
 
 - [00286-machine-only-command-prefix](00286-machine-only-command-prefix/) - In Progress (Q1-Q5 decided on the recommended options). Commands on PATH that only programs call take a `_<family>-` name (the `_ccy-` rule of #484, widened to every family), held by a QA gate that makes every installed command declare HUMAN, MACHINE or BOTH.
 
-- [00285-seat-levels-and-coordinator-failover](00285-seat-levels-and-coordinator-failover/) - Not Started (design written and reviewed; OQ1 and OQ7 asked of the owner and gating Phase 1, OQ3 open for Phase 3, the other six decided by the coordinator; no code). A v2 team declares a standby coordinator that works as a worker while the primary is present and is made coordinator by the host when the primary's machine is away, then hands back; the first step toward seat levels (controller, a lead per site, workers). Addresses `lts-agentic-teamchat#18` (opened here as issue 419).
+- [00285-seat-levels-and-coordinator-failover](00285-seat-levels-and-coordinator-failover/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/18; a fresh plan is made there. Was: Not Started (design written and reviewed; OQ1 and OQ7 asked of the owner and gating Phase 1, OQ3 open for Phase 3, the other six decided by the coordinator; no code).
 
 - [00284-plan-drift-detector](00284-plan-drift-detector/) - In Progress. A warn-only detector fetches origin and compares each plan in the checked-out tree with the same plan on origin's other lines, reporting a plan another line has journal entries or task ticks for that this tree lacks; run at session start and by a coordinator before dispatching a plan. Addresses hooks-daemon #342.
 
@@ -58,7 +58,7 @@ Use these Unicode icons in plan documents:
 
 - [00273-teamchat-question-register-rebuild](00273-teamchat-question-register-rebuild/) - In Progress (fix built; host run and the coordinator's recreate next). A coordinator's question register, rebuilt from the questions room after a container recreate, lost Q2 onwards: on Tuwunel the rebuild skipped the event where its backward and forward reads met. fakehs now reads tokens as Tuwunel does; the builder fetches that event.
 
-- [00272-teamchat-image-attachments](00272-teamchat-image-attachments/) - Not Started (design; owner questions Q1-Q4 open). Issue #455: a human's picture reaches the seat as a HUMAN entry with an `attachment:` line, and `teamchat media '<id>'` fetches it through the authenticated media endpoint with the seat's token, size-capped and type-sniffed, into the seat's state directory by event id.
+- [00272-teamchat-image-attachments](00272-teamchat-image-attachments/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/87; a fresh plan is made there. Was: Not Started (design; owner questions Q1-Q4 open).
 
 - [00271-teamchat-linked-digest](00271-teamchat-linked-digest/) - In Progress. Issue #450: the coordinator skill's status digests to the human (done); `teamchat status` prints each room's id; `questions --digest` posts matrix.to permalinks in numbered parts; Lightning check and tracker option for the owner.
 
@@ -74,39 +74,39 @@ Use these Unicode icons in plan documents:
 
 - [00265-teamchat-v2-smoke-test-register](00265-teamchat-v2-smoke-test-register/) - In Progress. The running register of every v2 agent-team fault found while smoke testing it for real work (teamchat, `ccy --teams`, `ccy-teams`, `ccy-sessions`), each fixed in its own unit and merged on the integration branch `v2-smoke`.
 
-- [00264-runtime-ad-hoc-teams-on-a-bus-guest](00264-runtime-ad-hoc-teams-on-a-bus-guest/) - Not Started (design written; waiting on the owner's decisions). The owner's question Q61: create, approve and remove agent-bus teams at runtime on a bus guest with no play run, and what stays in IaC. Recommends a policy-bounded request spool, and a closing notice plus tombstone so members' seats release cleanly.
+- [00264-runtime-ad-hoc-teams-on-a-bus-guest](00264-runtime-ad-hoc-teams-on-a-bus-guest/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/95; a fresh plan is made there. Was: Not Started (design written; waiting on the owner's decisions).
 
 - [00263-machine-qa-queue](00263-machine-qa-queue/) - In Progress (design done; waiting on the owner's decisions D1-D4). A machine-level QA queue, so that many agent sessions on one machine run at most N heavy QA jobs at once. Staged: N lock files mounted into each container and a CPU cap per container first, then the queue, with jobs run in cached checkouts. It is built as the standalone repository `LongTermSupport/agentic-qa-queue`; this plan tracks it until that repository exists.
 
-- [00262-split-tool-repos](00262-split-tool-repos/) - Not Started (awaiting owner decisions). The interim CI wins (Go cache in CI, parallel jobs) and the proposal behind the repository split; the split itself is now Plan 00270's.
+- [00262-split-tool-repos](00262-split-tool-repos/) - Cancelled: Overtaken by Plan 00270 and the three lts-agentic repositories that now exist. Was: Not Started (awaiting owner decisions). The interim CI wins (Go cache in CI, parallel jobs) and the proposal behind the repository split; the split itself is now Plan 00270's.
 
 - [00261-dbf-declared-but-unenforced-configuration](00261-dbf-declared-but-unenforced-configuration/) - Not Started. A Defence Before Fix analyzer that fails when a team-record or member-config field is read only by its parser or validator.
 
-- [00260-ccy-per-session-github-app-token](00260-ccy-per-session-github-app-token/) - Not Started. A GitHub App installation token minted on the host per session for the project's one repository, checked and revoked if broader, in place of the full `GH_TOKEN`.
+- [00260-ccy-per-session-github-app-token](00260-ccy-per-session-github-app-token/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/128; a fresh plan is made there. Was: Not Started. A GitHub App installation token minted on the host per session for the project's one repository, checked and revoked if broader, in place of the full `GH_TOKEN`.
 
-- [00259-ccy-agent-written-files-never-run-on-host](00259-ccy-agent-written-files-never-run-on-host/) - Not Started. Stop files an agent writes in the read-write project mount (git hooks and config, agent settings) from running on the host as the owner.
+- [00259-ccy-agent-written-files-never-run-on-host](00259-ccy-agent-written-files-never-run-on-host/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/92; a fresh plan is made there. Was: Not Started. Stop files an agent writes in the read-write project mount (git hooks and config, agent settings) from running on the host as the owner.
 
 - [00258-starred-repos-deep-dive](00258-starred-repos-deep-dive/) - In Progress. The watch list extended to the owner's GitHub stars: full clones under `untracked/starred-repos/<licence>/<owner>/<repo>` (licence read from the licence file: lift or clean room), studied in baseline or diff runs that record the commit studied per repository; the first run is an in-depth baseline.
 
 - [00257-cross-host-lxc-team-members](00257-cross-host-lxc-team-members/) - In Progress (architecture note: per-seat placement (A) versus a per-host proxy (B), A recommended; owner's choice open). Owner Q44: an LXC container on any host joins any v2 team, with the homeserver on the same host or another one.
 
-- [00256-ccy-session-idle-stand-down](00256-ccy-session-idle-stand-down/) - Dormant (parked by the owner, not a priority). Explicit stand-down only (no idle trigger): end a ccy session, stop its compose services, keep its record, `ccy-sessions wake NAME`; triggered by #290/#291's wind-down.
+- [00256-ccy-session-idle-stand-down](00256-ccy-session-idle-stand-down/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/81; a fresh plan is made there. Was: Dormant (parked by the owner, not a priority). Explicit stand-down only (no idle trigger): end a ccy session, stop its compose services, keep its record, `ccy-sessions wake NAME`; triggered by #290/#291's wind-down.
 
-- [00255-cc-session-sandbox-and-deploy-broker](00255-cc-session-sandbox-and-deploy-broker/) - In Progress (host triage read into RESEARCH.md §13; owner decisions D1-D9 open). Issue #101, options 3 + 4: a root-owned deploy broker runs committed plays at a commit on GitHub for cc agents, then cc seals each session (Matrix clients' data, browsers, password store and keyring hidden; the session bus filtered), and passwordless sudo goes last, so the owner can run plays at every step.
+- [00255-cc-session-sandbox-and-deploy-broker](00255-cc-session-sandbox-and-deploy-broker/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/73; a fresh plan is made there. Was: In Progress (host triage read into RESEARCH.md §13; owner decisions D1-D9 open).
 
 - [00254-lightning-default-team-client](00254-lightning-default-team-client/) - In Progress (owner decision D4 open). Lightning becomes the default team client, Element selectable (issue #253): one separate Lightning instance per team (a hard requirement, proven on the host first), the thread-root clipping fix taken upstream (patch prototyped), then team CA trust, per-team launchers with a pre-filled homeserver, and ccy-teams opening teams in Lightning.
 
 - [00253-element-fork-thread-switch-case-study](00253-element-fork-thread-switch-case-study/) - Dormant (parked by the owner). Element shows the previously open thread when another is clicked: the likely cause, an upstream fix, and a case study of forking Element.
 
-- [00252-ccy-egress-proxy-per-request-policy-and-credential-injection](00252-ccy-egress-proxy-per-request-policy-and-credential-injection/) - Not Started (research; owner decisions first). A host-side proxy in front of the ccy container, after devvm: per-request host, method and path rules (GitHub limited to named repos under one token), and credentials held by the proxy so the container has only placeholders; relates to the Claude token forwarder of Plan 00146.
+- [00252-ccy-egress-proxy-per-request-policy-and-credential-injection](00252-ccy-egress-proxy-per-request-policy-and-credential-injection/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/146; a fresh plan is made there. Was: Not Started (research; owner decisions first).
 
-- [00251-team-seat-status-for-the-coordinator](00251-team-seat-status-for-the-coordinator/) - In Progress (design chosen; probes before a spec). Each v2 seat's state (working, idle, blocked, rate-limited, gone) for its coordinator, with change notices that cost a turn only when there is something to act on.
+- [00251-team-seat-status-for-the-coordinator](00251-team-seat-status-for-the-coordinator/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/48; a fresh plan is made there. Was: In Progress (design chosen; probes before a spec). Each v2 seat's state (working, idle, blocked, rate-limited, gone) for its coordinator, with change notices that cost a turn only when there is something to act on.
 
 - [00250-branches-cleaned-up-when-done](00250-branches-cleaned-up-when-done/) - In Progress. A done branch is deleted with its worktree: defences first (delete on merge, no hidden git mutations in scripts, scratch outside worktrees), then every instance cleaned through the tools.
 
-- [00249-agent-bus-retention](00249-agent-bus-retention/) - Not Started (plan only; owner decisions D1-D15 open, the 14-day maximum decided). Bounds agent team bus homeserver storage: RocksDB's WAL archive, 75-90% of each database and pruned by nothing, first; then a 14-day event cap per room through Tuwunel's `purge_history`, from a per-team `retention_days` (default and ceiling 14) and a timer the play installs. Research cites Tuwunel 1.9.4; `triage.bash` measures each team's storage.
+- [00249-agent-bus-retention](00249-agent-bus-retention/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/94; a fresh plan is made there. Was: Not Started (plan only; owner decisions D1-D15 open, the 14-day maximum decided).
 
-- [00248-teams-quick-launch](00248-teams-quick-launch/) - Not Started (plan only; owner decisions D1-D11 open). Every team start (`ccy --teams`, `--teams TEAM`, the picker's and the create wizard's "Start a ccy session", adding a team to a running session) settled on the one launch summary of Plan 00201 Task 2.33: each team, seat and role defaulted, Enter accepts all, a held seat or used-up token shown and asked; proposes to supersede Plan 00223's separate screen
+- [00248-teams-quick-launch](00248-teams-quick-launch/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/78; a fresh plan is made there. Was: Not Started (plan only; owner decisions D1-D11 open).
 
 - [00246-agent-bus-v2-landing-and-cross-network](00246-agent-bus-v2-landing-and-cross-network/) - In Progress. Split out of Plan 00209 Phase 8: v2 (`teamchat`) lands on F44 through pull request 124 (the project-rule, suppression-record, gitleaks and Go-test gates), then cross-network membership (team CIDRs, TLS with the team CA pinned, a remote seat's token issued over ssh) on its own branch
 
@@ -122,15 +122,15 @@ Use these Unicode icons in plan documents:
 
 - [00241-agent-bus-message-style](00241-agent-bus-message-style/) - In Progress (the style is drafted; the owner's review is pending). Agents' messages read well in Element: agents write markdown, and pingbus sends it as Matrix HTML beside the plain body, in one style (STYLE.md) with a fixed headline emoji per kind of message. Two deploys: the receivers accept the formatted shape first, then the senders send it.
 
-- [00240-team-sessions-report-tooling-issues-to-fedora-desktop](00240-team-sessions-report-tooling-issues-to-fedora-desktop/) - Not Started (the owner's questions Q1-Q3 open). Sessions running fedora-desktop tooling in other repositories (ccy, LXC, other members) learn where the tooling comes from and report a defect in it cleanly: a skill shipped in the pingbus plugin every team member loads, and a Go generator with a fixed field set, as the hooks daemon's issue-report does.
+- [00240-team-sessions-report-tooling-issues-to-fedora-desktop](00240-team-sessions-report-tooling-issues-to-fedora-desktop/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/145; a fresh plan is made there. Was: Not Started (the owner's questions Q1-Q3 open).
 
 - [00238-runaway-process-alert](00238-runaway-process-alert/) - Not Started (research plan; Mozilla's docs read; host tests and the owner's questions Q1-Q7 open). Which Firefox tab is burning CPU or memory, from outside the UI: a control port is rejected, a privileged extension hangs on signing; proposed a Go user service that alerts on any runaway process and names a Firefox tab process as such, never killing, plus Firefox's built-ins and an optional cap on its app scope.
 
 - [00237-qa-runs-one-at-a-time](00237-qa-runs-one-at-a-time/) - In Progress. QA never runs in parallel: qa-all, qa-changed and the Go gate run alone take one flock(2) lock in the git common directory, shared by every worktree, CCY container and the host; a second run waits naming the holder (`--no-wait` fails at once), a nested run inherits the lock, and the whole QA process tree runs at nice 19, ionice idle.
 
-- [00239-ccy-project-image-rebuilds-cheap](00239-ccy-project-image-rebuilds-cheap/) - Not Started (research done; the owner's questions open; the host measurement first). A ccy release or a Claude Code update no longer rebuilds a heavy project image in full: the rebuild keyed on the base's inputs, the version label last, working cache mounts, kept builder caches; R-FRESH (layer max age, daily digest check, refresh timer, staleness shown) so cheaper never means a frozen base.
+- [00239-ccy-project-image-rebuilds-cheap](00239-ccy-project-image-rebuilds-cheap/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/144; a fresh plan is made there. Was: Not Started (research done; the owner's questions open; the host measurement first).
 
-- [00236-subagents-cannot-speak-for-their-seat](00236-subagents-cannot-speak-for-their-seat/) - Not Started (decided by the owner). A hooks-daemon project rule that applies only inside a sub-agent denies pingbus's speaking commands, `ccy-teams` mutations and the Agent tool, each with a reason pointing at the final reply to the coordinator; read-only pingbus stays allowed and the main session is never affected; coordinators are told not to use fork sub-agents for worker tasks.
+- [00236-subagents-cannot-speak-for-their-seat](00236-subagents-cannot-speak-for-their-seat/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/93; a fresh plan is made there. Was: Not Started (decided by the owner).
 
 - [00235-podman-images-cleaned-up-automatically](00235-podman-images-cleaned-up-automatically/) - Not Started (research done; the owner's questions decided; the host triage is queued). The rootless podman store filled half the disk with untagged images: ccy removes what its build replaced, a daily user timer (play-podman.yml) prunes and logs dangling images, host-health names low disk and an overgrown store, and a QA rule refuses a build with no cleanup.
 
@@ -146,21 +146,21 @@ Use these Unicode icons in plan documents:
 
 - [00229-stt-capture-raw-pcm](00229-stt-capture-raw-pcm/) - In Progress. Dictation pasted "so so so": pipewire 1.6.10's `pw-record` writes an AU container to stdout and the server read it as raw PCM. Under Defence Before Fix: `--raw` everywhere, a container header fails the dictation, and a semgrep rule against a stdout capture without `--raw`.
 
-- [00227-ccy-sessions-cold-migrate-to-another-machine](00227-ccy-sessions-cold-migrate-to-another-machine/) - Not Started (owner Decisions 1-14 open). ccy sessions and whole agent teams moved cold to another laptop by Go send and receive verbs that refuse while any member runs, host members resumed by recorded id and LXC members by `ccy --continue`
+- [00227-ccy-sessions-cold-migrate-to-another-machine](00227-ccy-sessions-cold-migrate-to-another-machine/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/143; a fresh plan is made there. Was: Not Started (owner Decisions 1-14 open). ccy sessions and whole agent teams moved cold to another laptop by Go send and receive verbs that refuse while any member runs, host members resumed by recorded id and LXC members by `ccy --continue`
 
-- [00226-cc-runs-under-the-hooks-daemon-supervisor](00226-cc-runs-under-the-hooks-daemon-supervisor/) - Not Started (owner Decisions 5-7 open). Host `cc` sessions run under the project's hooks-daemon supervisor as ccy's do, only in a checkout Claude Code already trusts. Addresses #113
+- [00226-cc-runs-under-the-hooks-daemon-supervisor](00226-cc-runs-under-the-hooks-daemon-supervisor/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/75; a fresh plan is made there. Was: Not Started (owner Decisions 5-7 open). Host `cc` sessions run under the project's hooks-daemon supervisor as ccy's do, only in a checkout Claude Code already trusts. Addresses #113
 
-- [00225-team-liaison-role](00225-team-liaison-role/) - Not Started (plan only; agent bus v2 only, since v1 is feature-frozen; usable once Plan 00209 Phase 6 migrates a team). A `liaison` team role that talks to the humans for the coordinator: hand-offs posted verbatim, relays the coordinator checks on the homeserver, one conversation across Claude Code and Element, progress updates, read-only code and no write credentials
+- [00225-team-liaison-role](00225-team-liaison-role/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/92; a fresh plan is made there. Was: Not Started (plan only; agent bus v2 only, since v1 is feature-frozen; usable once Plan 00209 Phase 6 migrates a team).
 
-- [00223-ccy-one-confirm-relaunch](00223-ccy-one-confirm-relaunch/) - Not Started. One Quick Launch screen for ccy, accepted with one Enter, `ccy --teams` included: only the seat is rechecked, and a used-up token goes to the token chooser
+- [00223-ccy-one-confirm-relaunch](00223-ccy-one-confirm-relaunch/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/78; a fresh plan is made there. Was: Not Started. One Quick Launch screen for ccy, accepted with one Enter, `ccy --teams` included: only the seat is rechecked, and a used-up token goes to the token chooser
 
-- [00224-coordinator-desktop-notifications](00224-coordinator-desktop-notifications/) - Not Started. A team's coordinator in a ccy or LXC container can send the owner a desktop notification through one Go command, `notify-owner`, and a host relay that checks the role from the host's own records; no session D-Bus in any container
+- [00224-coordinator-desktop-notifications](00224-coordinator-desktop-notifications/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/142; a fresh plan is made there. Was: Not Started. A team's coordinator in a ccy or LXC container can send the owner a desktop notification through one Go command, `notify-owner`, and a host relay that checks the role from the host's own records; no session D-Bus in any container
 
-- [00222-worker-tool-restrictions](00222-worker-tool-restrictions/) - Not Started. Workers lose `AskUserQuestion` and four other human-facing tools by default (the coordinator keeps them): a PreToolUse hook in the member kit, a Go guard reading the live per-team role so hot role changes need no restart, a per-team opt-out; Claude Code's deny rules, env vars and a hooks-daemon handler compared in RESEARCH-mechanisms.md; v2 requirements recorded for Plan 00209
+- [00222-worker-tool-restrictions](00222-worker-tool-restrictions/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/57; a fresh plan is made there. Was: Not Started.
 
-- [00221-team-member-labels-and-a-tree-board](00221-team-member-labels-and-a-tree-board/) - Not Started. Owner-set labels on worker seats (`infra`, `front`; never the coordinator), shown on the status line, in envelopes, `pingbus status` and the board, and told to the agent; `ccy-teams` redrawn as a tree (team, coordinator, workers with seat, label, handle and where each runs, people) in measured colour; v1 parts that Plan 00209 replaces named in DESIGN.md section 4
+- [00221-team-member-labels-and-a-tree-board](00221-team-member-labels-and-a-tree-board/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/65; a fresh plan is made there. Was: Not Started.
 
-- [00220-wireguard-overlay-and-remote-team-members](00220-wireguard-overlay-and-remote-team-members/) - Not Started. Agent teams across machines: a vault-backed WireGuard overlay in `play-vpn.yml` (one per machine, hub and spoke on this desktop, a dedicated firewalld zone, one public UDP port), the homeserver on the overlay address for named peers only, a `host` member on a second laptop; remote ccy seats left to v2 (Plan 00209)
+- [00220-wireguard-overlay-and-remote-team-members](00220-wireguard-overlay-and-remote-team-members/) - Cancelled: Superseded by Plan 00209 direction 7: the bus builds no overlay, and remote members are v2 only. Was: Not Started.
 
 - [00219-desktop-checks-over-dbus](00219-desktop-checks-over-dbus/) - Not Started. Agents check the desktop without the owner: a read-only `org.fedoradesktop.DesktopFacts` object in the panel extension (active workspace, each window's class, app id, workspace and focus; no titles) and a Go `desktop-check` that runs checks needing window changes or screenshots in a throwaway headless shell, never on the owner's screen; for Plans 00198 and 00185
 
@@ -178,7 +178,7 @@ Use these Unicode icons in plan documents:
 
 - [00212-stt-pauses-media-while-recording](00212-stt-pauses-media-while-recording/) - In Progress. A speech-to-text recording lowers the playing media to a third of its own volume and restores it exactly when the microphone closes (a player whose sound is not found is paused instead); a panel menu switch, on by default
 
-- [00211-agent-bus-reports-and-questions-rooms](00211-agent-bus-reports-and-questions-rooms/) - In Progress (Phase 1 deployed and accepted; Phase 2, the admin side, queued as deploy 2). A reports room and a questions room per team, kept by the agent-bus play.
+- [00211-agent-bus-reports-and-questions-rooms](00211-agent-bus-reports-and-questions-rooms/) - Cancelled: v1 pingbus. teamchat already has both rooms, and v1 is frozen and being removed (Plan 00282). Was: In Progress (Phase 1 deployed and accepted; Phase 2, the admin side, queued as deploy 2). A reports room and a questions room per team, kept by the agent-bus play.
 
 - [00210-convert-cli-markdown-to-docx](00210-convert-cli-markdown-to-docx/) - In Progress. A Go `convert` command that turns a file into the formats its type supports, through proven engines; Markdown to DOCX through pandoc first (#102)
 
@@ -190,7 +190,7 @@ Use these Unicode icons in plan documents:
 
 - [00196-team-coordinator-role](00196-team-coordinator-role/) - In Progress. One agent per team is the coordinator: copied on what workers tell humans, addressable with `--to-coordinator`, set from `ccy-teams` and bare `ccy --teams`
 
-- [00197-agent-bus-seat-broker-daemon](00197-agent-bus-seat-broker-daemon/) - In Progress (design written). A host daemon that grants team seats on the owner's approval, so `ccy --teams` inside an LXC container joins with no config edit
+- [00197-agent-bus-seat-broker-daemon](00197-agent-bus-seat-broker-daemon/) - Cancelled: v1 (`sudo agent-bus add-member`). A seat adding itself is done in v2 by Plan 00269. Was: In Progress (design written). A host daemon that grants team seats on the owner's approval, so `ccy --teams` inside an LXC container joins with no config edit
 
 - [00201-ccy-teams-many-teams-per-session-descriptions-and-a-picker](00201-ccy-teams-many-teams-per-session-descriptions-and-a-picker/) - In Progress. `ccy --teams`: one session on several teams, a description for every team, and a picker instead of a hard stop when no team covers the checkout
 
@@ -198,13 +198,13 @@ Use these Unicode icons in plan documents:
 
 - [00203-teams-hot-control-and-robustness](00203-teams-hot-control-and-robustness/) - In Progress. Add, remove, move and re-role a running ccy session's teams from `ccy-teams` without a relaunch, and make every server-side and session-side part of the team system recover by itself
 
-- [00205-ssh-team-members](00205-ssh-team-members/) - In Progress (research done; owner decisions open). Team members reached over plain ssh instead of only `lxc-attach`, with no need to know how the member is virtualised; options and a recommendation, nothing built
+- [00205-ssh-team-members](00205-ssh-team-members/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/141; a fresh plan is made there. Was: In Progress (research done; owner decisions open). Team members reached over plain ssh instead of only `lxc-attach`, with no need to know how the member is virtualised; options and a recommendation, nothing built
 
-- [00204-go-tui-polish](00204-go-tui-polish/) - In Progress. What the Go tools' TUI should be: a frame with a breadcrumb, a context line and a footer of visible actions, wizards that keep their answers, and Bubble Tea v2 as a vendored dependency; D1 and D2 decided, the dependency infrastructure (vendored, pinned, allowlisted, govulncheck) built, the UI not yet
+- [00204-go-tui-polish](00204-go-tui-polish/) - Moved to https://github.com/LongTermSupport/lts-agentic-go-kit/issues/11; a fresh plan is made there. Was: In Progress. What the Go tools' TUI should be: a frame with a breadcrumb, a context line and a footer of visible actions, wizards that keep their answers, and Bubble Tea v2 as a vendored dependency; D1 and D2 decided, the dependency infrastructure (vendored, pinned, allowlisted, govulncheck) built, the UI not yet
 
 - [00202-ccy-claude-code-mod](00202-ccy-claude-code-mod/) - In Progress. Design a ccy Claude Code mod as the one place ccy extends the Claude Code UX, with its own GUI as the primary surface: a band, a ccy pane (Health, Mounts, Deploy) and a Teams pane (Status, Who, Pending, Homeserver); research and owner decisions, nothing built yet
 
-- [00207-team-roles-and-minimum-models](00207-team-roles-and-minimum-models/) - Not Started (design; owner decisions D1-D26, D19 decided). Explicit team roles with a minimum model and effort per role, enforced at assignment, launch and run time
+- [00207-team-roles-and-minimum-models](00207-team-roles-and-minimum-models/) - Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/91; a fresh plan is made there. Was: Not Started (design; owner decisions D1-D26, D19 decided). Explicit team roles with a minimum model and effort per role, enforced at assignment, launch and run time
 
 - [00190-docker-podman-coexistence-on-host](00190-docker-podman-coexistence-on-host/) - Not Started. The Docker/Podman coexistence concerns left on #41 after Plan 00091
 
@@ -214,13 +214,13 @@ Use these Unicode icons in plan documents:
 
 - [00187-stt-panel-robot-face](00187-stt-panel-robot-face/) - In Progress. The speech-to-text panel shows 🤖 or 💬 while Claude post-processes (#100); deployed, the owner's look after a logout is left
 
-- [00186-lxc-claude-session-reboot-warning](00186-lxc-claude-session-reboot-warning/) - Not Started (low priority). Claude sessions inside LXC containers get the reboot warning and restore (#55)
+- [00186-lxc-claude-session-reboot-warning](00186-lxc-claude-session-reboot-warning/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/67; a fresh plan is made there. Was: Not Started (low priority). Claude sessions inside LXC containers get the reboot warning and restore (#55)
 
 - [00184-deployed-tools-menu](00184-deployed-tools-menu/) - Not Started (low priority). One launcher and panel item for the deployed user tools (#81)
 
 - [00182-run-bash-private-plays-and-config-clone](00182-run-bash-private-plays-and-config-clone/) - Not Started. `run.bash` runs private plays from a local clone of the config repo (#49, #97)
 
-- [00181-ccy-session-limits](00181-ccy-session-limits/) - Not Started. ccy memory limits and admission by free RAM (#67), and #61's remaining host checks
+- [00181-ccy-session-limits](00181-ccy-session-limits/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/68; a fresh plan is made there. Was: Not Started. ccy memory limits and admission by free RAM (#67), and #61's remaining host checks
 
 - [00180-desktop-only-pr-merge-gate](00180-desktop-only-pr-merge-gate/) - Not Started. A written, scope-picked QA gate for PRs merged from a desktop (#94)
 
@@ -230,7 +230,7 @@ Use these Unicode icons in plan documents:
 
 - [00195-slack-reads-lxc-vhosts-through-project-symlinks](00195-slack-reads-lxc-vhosts-through-project-symlinks/) - In Progress (medium priority). Slack Flatpak granted `/var/lib/lxc:ro` so a file dragged from a folder symlinked into an LXC container uploads; follow-up to 00103
 
-- [00194-agent-bus-live-delivery-supervisor-plugin](00194-agent-bus-live-delivery-supervisor-plugin/) - In Progress (high priority). Agent bus messages delivered live into a ccy team session by a ccy supervisor plugin, with human and agent text kept distinct
+- [00194-agent-bus-live-delivery-supervisor-plugin](00194-agent-bus-live-delivery-supervisor-plugin/) - Cancelled: v1 bus. Its remaining tasks were moved to v2, where the teamchat link delivers messages live. Was: In Progress (high priority). Agent bus messages delivered live into a ccy team session by a ccy supervisor plugin, with human and agent text kept distinct
 
 - [00192-bash-line-in-the-sand-go-for-tooling](00192-bash-line-in-the-sand-go-for-tooling/) - In Progress (high priority). No more tooling in bash: the limits in `CLAUDE.md`, a Go gate with a ratchet allowlist, project DBF rules for `src-go/`, and the bash (then standalone Python) tools rewritten in Go, one feature branch per programme
 
@@ -238,7 +238,7 @@ Use these Unicode icons in plan documents:
 
 - [00176-dash-to-dock-stays-up-over-windows-again](00176-dash-to-dock-stays-up-over-windows-again/) - Blocked on the owner (five observations at the screen). Dash to Dock stays up over Ptyxis again; the answers decide the fix.
 
-- [00174-polyglot-tooling-folders-with-qa-ci](00174-polyglot-tooling-folders-with-qa-ci/) - Not Started. One tooling folder per language, each with its own QA pipeline; first consumer is Plan 00155's Rust mapper.
+- [00174-polyglot-tooling-folders-with-qa-ci](00174-polyglot-tooling-folders-with-qa-ci/) - Cancelled: Overtaken by the "tooling is Go" rule and the split into separate repositories. Was: Not Started. One tooling folder per language, each with its own QA pipeline; first consumer is Plan 00155's Rust mapper.
 
 - [00173-shutdown-with-update-always-goes-down](00173-shutdown-with-update-always-goes-down/) - Blocked on the owner (Phase 3 host deploy; whether cc sessions should be shown the warning). Evening run accepted. On a desktop, `shutdown-with-update` always updates and powers off; ccy sessions with no container never block it.
 
@@ -266,7 +266,7 @@ Use these Unicode icons in plan documents:
 
 - [00155-headset-button-toggles-speech-to-text](00155-headset-button-toggles-speech-to-text/) - In Progress (design settled; needs Plan 00174). A headset button toggles speech-to-text through a gesture-to-key mapper.
 
-- [00154-ccy-sessions-freeze-and-thaw](00154-ccy-sessions-freeze-and-thaw/) - Not Started. Freeze and thaw ccy sessions from the `ccy-sessions` picker through `podfreeze`.
+- [00154-ccy-sessions-freeze-and-thaw](00154-ccy-sessions-freeze-and-thaw/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/140; a fresh plan is made there. Was: Not Started. Freeze and thaw ccy sessions from the `ccy-sessions` picker through `podfreeze`.
 
 - [00153-release-tags-fedora-major-semver](00153-release-tags-fedora-major-semver/) - In Progress, blocked on the owner (the release workflow is built and green on CI but has never run: it needs the owner's GitHub objects, then host acceptance and the first tag). Signed `44.MINOR.PATCH` release tags that the self-update follows.
 
@@ -276,7 +276,7 @@ Use these Unicode icons in plan documents:
 
 - [00147-tmux-f12-menu-fedora-desktop-items](00147-tmux-f12-menu-fedora-desktop-items/) - Not Started (owner decisions). A "Fedora Desktop" entry in the tmux F12 menu, built from drop-ins.
 
-- [00146-ccy-token-switch-through-the-supervisor](00146-ccy-token-switch-through-the-supervisor/) - Not Started (Phase 0 build and host spike next). Hot-swap a running ccy or `cc` session's token through a host HTTPS proxy that swaps a placeholder, keeping the 1M context; one switch core for `ccy-sessions`, the status line and `ccy-teams` failover.
+- [00146-ccy-token-switch-through-the-supervisor](00146-ccy-token-switch-through-the-supervisor/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/139; a fresh plan is made there. Was: Not Started (Phase 0 build and host spike next). Hot-swap a running ccy or `cc` session's token through a host HTTPS proxy that swaps a placeholder, keeping the 1M context; one switch core for `ccy-sessions`, the status line and `ccy-teams` failover.
 
 - [00144-single-fedora-desktop-panel-icon](00144-single-fedora-desktop-panel-icon/) - In Progress (deployed; logout and visual check left). Container Watch folds into the one Fedora Desktop panel icon.
 
@@ -316,7 +316,7 @@ Use these Unicode icons in plan documents:
 
 - [00114-run-bash-single-play-mode](00114-run-bash-single-play-mode/) - In Progress (a run on a password-sudo box left). `./run.bash <playbook>` runs one play with the right become handling.
 
-- [00113-ccy-ci-runner-implementation](00113-ccy-ci-runner-implementation/) - Not Started. Build the non-interactive ccy CI runner that Plan 00068 specified.
+- [00113-ccy-ci-runner-implementation](00113-ccy-ci-runner-implementation/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/138; a fresh plan is made there. Was: Not Started. Build the non-interactive ccy CI runner that Plan 00068 specified.
 
 - [00109-desktop-drift-detection-and-fedora-desktop-panel](00109-desktop-drift-detection-and-fedora-desktop-panel/) - In Progress (host tasks left). Desktop drift detection surfaced at login and in one `fedora-desktop` panel.
 
@@ -324,11 +324,11 @@ Use these Unicode icons in plan documents:
 
 - [00098-encrypted-claude-transcripts-at-rest](00098-encrypted-claude-transcripts-at-rest/) - In Progress. Reduce the exposure of plaintext Claude Code transcripts.
 
-- [00093-ccy-version-gate-covers-two-files-of-eight](00093-ccy-version-gate-covers-two-files-of-eight/) - Not Started. The CCY version gate covers two of eight files; widen and test it.
+- [00093-ccy-version-gate-covers-two-files-of-eight](00093-ccy-version-gate-covers-two-files-of-eight/) - Cancelled: Overtaken: the gate now takes its list from the Dockerfile's COPY sources. The gaps still open are lts-agentic-ccy#9 and #43. Was: Not Started. The CCY version gate covers two of eight files; widen and test it.
 
-- [00092-ccy-child-claude-spawn-mode](00092-ccy-child-claude-spawn-mode/) - Blocked (host deploy and `ccy --rebuild`). Opt-in mode for a ccy session to spawn authenticated child `claude` processes.
+- [00092-ccy-child-claude-spawn-mode](00092-ccy-child-claude-spawn-mode/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/137; a fresh plan is made there. Was: Blocked (host deploy and `ccy --rebuild`). Opt-in mode for a ccy session to spawn authenticated child `claude` processes.
 
-- [00089-ssh-handling-runner-token-guard](00089-ssh-handling-runner-token-guard/) - Dormant (host image rebuild and live launch). An exported `GH_TOKEN` is used explicitly by a `--no-ssh` runner.
+- [00089-ssh-handling-runner-token-guard](00089-ssh-handling-runner-token-guard/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/136; a fresh plan is made there. Was: Dormant (host image rebuild and live launch). An exported `GH_TOKEN` is used explicitly by a `--no-ssh` runner.
 
 - [00088-claude-code-state-dir-stale-home-fact](00088-claude-code-state-dir-stale-home-fact/) - Dormant (downstream live re-proof). `claude_state_dir` comes from `user_login`, not a poisoned `HOME`.
 
@@ -338,7 +338,7 @@ Use these Unicode icons in plan documents:
 
 - [00073-headless-sudo-password-file](00073-headless-sudo-password-file/) - Dormant (host verification). `RUN_BASH_SUDO_PASSWORD_FILE` for headless runs with password sudo.
 
-- [00072-ccy-assert-rootless-engine](00072-ccy-assert-rootless-engine/) - Dormant (host desktop check). ccy refuses a container engine that is not rootless.
+- [00072-ccy-assert-rootless-engine](00072-ccy-assert-rootless-engine/) - Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/135; a fresh plan is made there. Was: Dormant (host desktop check). ccy refuses a container engine that is not rootless.
 
 - [00069-plan-md-edited-in-place](00069-plan-md-edited-in-place/) - Not Started. State that `PLAN.md` is edited in place and narration goes to `JOURNAL/`.
 
@@ -469,8 +469,6 @@ Use these Unicode icons in plan documents:
 - [00124-chrome-install-gpg-failure-on-upgraded-host](Completed/00124-chrome-install-gpg-failure-on-upgraded-host/) - The key was never missing: rpm 6 names `gpg-pubkey` packages by full fingerprint where the helper assumed a short id, so the lookup matched nothing and reported an absent key that was verifying packages throughout. ACCEPTED on the host, 23 assertions.
 
 - [00075-fail-signal-discard-sweep-and-gate](Completed/00075-fail-signal-discard-sweep-and-gate/) - Sweeps repo-owned bash, Python and playbooks for one defect class — a command's failure silently converted into data and then trusted — and builds a gate that fails the build rather than advising. Closed after re-checking its last task: both hooks-daemon defects it meant to report upstream had since been fixed there.
-
-- [00122-lxc-freeze-thaw-shared-with-podfreeze](Completed/00122-lxc-freeze-thaw-shared-with-podfreeze/) - `podfreeze` groups, previews and toggles Podman containers; LXC is a first-class engine here with no equivalent. Adds a sibling `lxcfreeze` — rootful, so a separate tool rather than a flag — on a shared library both tools source. ACCEPTED on the host: 12 of 12 checks, 33 assertions, 0 failed. `podfreeze`'s fzf picker remains the one path no gate exercises.
 
 **Older completed plans** — everything beyond the most recent 30 — are in
 [Completed/README.md](Completed/README.md), moved there verbatim. The retention window

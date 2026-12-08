@@ -215,7 +215,7 @@ here. See `JOURNAL/` for the incident narrative and the blow-by-blow.
   [COMPLETED-TASKS-detail.md#task-51-establish-the-real-cost-and-the-real-bug](COMPLETED-TASKS-detail.md#task-51-establish-the-real-cost-and-the-real-bug)
 - [x] ❌ **Task 5.2**: ~~Scale the wallpaper~~ — cancelled, wrong problem
 - [x] ❌ **Task 5.3**: ~~Per-monitor pre-scaled caching~~ — cancelled; GNOME ships it
-- [x] ✅ **Task 5.4**: Recover the background after a monitor reconfiguration —
+- [ ] 🔄 **Task 5.4**: Recover the background after a monitor reconfiguration —
   `Action.REFRESH_BACKGROUND` in `helpers/displaylink_recovery/`, fired by the dock udev
   rule and the suspend service, after the wedge ladder and never while locked
   - ⚠️ **Known limitation — the resume path is effectively inert**: the screen is already

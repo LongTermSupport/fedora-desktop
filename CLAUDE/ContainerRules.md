@@ -160,9 +160,10 @@ is history no push can fix, and the range's own bump check judges the end state.
   checkout's HEAD that changed one of those paths, so **HEAD must be pushed** before the play
   builds the image, and records it in `/opt/claude-yolo/source-commit` for the launcher's own
   rebuilds; the image carries it as the label `ccy-image-source-commit` (the image-source commit,
-  never the checkout's HEAD). teamchat's source digest is `image-source-digest`'s over the same
-  paths at that commit, which `play-teamchat.yml` runs for the host's teamchat too (Plan 00265
-  R57). That stage, and the image's id, change only when that source does (issue 277); the
+  never the checkout's HEAD). The image's teamchat member kit is not built from this repository:
+  the same stage takes it from the pinned teamchat release (`teamchat-release.pin`, copied into
+  the context, so a pin bump is a container bump), the one `play-teamchat.yml` installs on the
+  host (Plan 00270 Task 3.1). That stage, and the image's id, change only when that source does (issue 277); the
   Dockerfile hash does not include it. A build argument new on every commit is the rule
   [image-build-arg-volatile](QA.md#image-build-arg-volatile). `test-ccy-container-version-hook.bash` fails on a play task that writes anything
   else where a `COPY` takes from the context.

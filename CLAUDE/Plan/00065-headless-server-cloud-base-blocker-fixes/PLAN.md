@@ -167,7 +167,7 @@ non-interactive stdin — cosmetic).
   ordering assumption must be exercised live (reboot + `systemctl restart docker` + container
   egress checks) — folded into Phase 4's HOST criteria below.
 - [ ] ⬜ **Task 3.3**: (optional) enhancement gating — desktop multimedia + GUI/audio dev
-  headers behind `when: provisioning_profile != 'server'`. Deferred (enhancement, not a
+  headers behind `when: provisioning_profile != 'server'`. Optional (enhancement, not a
   blocker; needs its own `play-rpm-fusion.yml`/`play-python.yml` task audit).
 - [ ] 🔄 **Task 3.4**: Run QA. `ansible-playbook --syntax-check` rc=0 on both edited plays;
   `bash -n` + shellcheck (present in this container) both PASS on the new reconcile script.

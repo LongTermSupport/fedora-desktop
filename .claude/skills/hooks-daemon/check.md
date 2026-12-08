@@ -22,6 +22,9 @@ full picture on demand:
   and for anything sub-optimal: why it matters, how to fix it, where to set it,
   and a docs link. Covers:
   - Agent Teams (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`)
+  - Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`) — `[INFO]` only: reports
+    on or off, is left out of the N/M optimal count, and shows a "to try it"
+    hint when off. An experimental opt-in, never a misconfiguration.
   - Effort Source — `[WARN]` when `CLAUDE_CODE_EFFORT_LEVEL`, or a top-level
     `effortLevel` in the project or local settings file, pins one level on
     every model and overrides the per-model `modelSettings` levels. It never
@@ -52,6 +55,8 @@ Hooks Daemon — Environment Check
 
 Claude Code configuration: 4/6 optimal
   [OK  ] Agent Teams: CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS='1'
+  [INFO] Code Mode: Off (experimental opt-in)
+         Fix:   To try it: export CLAUDE_CODE_EXPERIMENTAL_CODE_MODE="1"
   [OK  ] Effort Source: no model has an explicit effort level, so each runs at its own default
   [OK  ] Extended Thinking: alwaysThinkingEnabled=True
   [MISS] Max Output Tokens: Not set (default: 32000)

@@ -1,6 +1,6 @@
 # Plan 00227: ccy sessions cold migrate to another machine
 
-**Status**: Not Started
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/143; a fresh plan is made there
 **Created**: 2026-10-26
 **Owner**: joseph
 **Priority**: Medium

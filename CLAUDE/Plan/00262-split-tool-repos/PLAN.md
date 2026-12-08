@@ -1,6 +1,6 @@
 # Plan 00262: split tool repos
 
-**Status**: Not Started (awaiting owner decisions; the split itself is Plan 00270's, Phase 1 here)
+**Status**: Cancelled: Overtaken by Plan 00270 and the three lts-agentic repositories that now exist
 **Created**: 2026-11-23
 **Owner**: joseph
 **Priority**: Medium
