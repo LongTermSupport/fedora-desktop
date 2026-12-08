@@ -41,8 +41,7 @@ state but custom configs like Dockerfiles and agents are tracked).
 BASE TOOLS:
   git, gh (GitHub CLI), ssh, ripgrep (rg), jq, yq, vim, nano, htop, curl, wget
   Node.js 20, npm, Python 3, pip
-  Go: `go` plus a newer go1.x.y beside it (GOTOOLCHAIN=path: a go.mod needing the newer
-  one runs on it; one needing a Go not on PATH fails, nothing is downloaded)
+  Go 1.27 or newer (GOTOOLCHAIN=local: a go.mod needing a newer Go fails, nothing is downloaded)
   Claude Code (latest version, auto-updated)
   tini (PID 1 signal handling)
 
