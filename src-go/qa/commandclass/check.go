@@ -12,6 +12,8 @@ type Result struct {
 	// Matched is the rows matched to an install found; Discoverable is the rows not marked as
 	// linked at run time.
 	Matched, Discoverable int
+	// Unplaced is the dests whose directory is a template, which the gate cannot judge.
+	Unplaced int
 }
 
 // Check holds every install to its row and every row to its name.
@@ -23,6 +25,10 @@ func Check(rows []Row, installs []Install) Result {
 	}
 	found := make(map[string]bool, len(installs))
 	for _, in := range installs {
+		if in.Unplaced {
+			res.Unplaced++
+			continue
+		}
 		found[in.Path] = true
 		if _, ok := byPath[in.Path]; !ok {
 			res.Findings = append(res.Findings, fmt.Sprintf(

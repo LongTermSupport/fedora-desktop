@@ -87,6 +87,10 @@ const play = `- hosts: desktop
         src: b
         dest: "{{ bin_dir }}/{{ item.name }}-push"
       loop: "{{ mounts }}"
+    - name: Into a templated directory
+      ansible.builtin.copy:
+        src: c
+        dest: "{{ kit_dir.path }}/tool"
     - name: Unpack
       ansible.builtin.unarchive:
         src: /tmp/tool.tgz
@@ -146,6 +150,7 @@ func TestDiscoverFindsEveryRouteOntoPath(t *testing.T) {
 		"image:/usr/local/bin/entrypoint.sh",
 		"image:/usr/local/bin/fzf",
 		"image:/usr/local/bin/wl-paste",
+		"{{ kit_dir.path }}/tool",
 		"~/.local/bin/ccy-token-usable",
 		"~/.local/bin/lan-scan",
 		"~/.local/bin/qnap-finder",
@@ -184,6 +189,7 @@ func TestCheckHoldsEachInstallToItsRow(t *testing.T) {
 		{Path: "image:/usr/local/bin/_wsi-start", Source: "Dockerfile:5"},
 		{Path: "~/.local/bin/new-one", Source: "p.yml:6"},
 	}
+	installs = append(installs, Install{Path: "{{ kit_dir.path }}/tool", Source: "p.yml:7", Unplaced: true})
 	res := Check(rows, installs)
 	text := strings.Join(res.Findings, "\n")
 	for _, want := range []string{
@@ -200,7 +206,7 @@ func TestCheckHoldsEachInstallToItsRow(t *testing.T) {
 	if len(res.Findings) != 5 {
 		t.Errorf("want 5 findings, got %d:\n%s", len(res.Findings), text)
 	}
-	if res.Matched != 5 || res.Discoverable != 6 {
+	if res.Matched != 5 || res.Discoverable != 6 || res.Unplaced != 1 {
 		t.Errorf("coverage %d of %d", res.Matched, res.Discoverable)
 	}
 }

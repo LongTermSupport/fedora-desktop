@@ -39,8 +39,10 @@ func TestSuiteEnvIsolatedEveryCommandRunsIsolated(t *testing.T) {
 	w.changeKept()
 	writeFile(t, w.scripts, "go-binary-suites.tsv", "ccy-token-usable\tqa-go\n")
 	writeFile(t, w.root, "files/home/.local/bin/tool-x", "")
+	writeFile(t, w.root, "src-go/command-classes.tsv", "~/.local/bin/_ccy-token-usable\tMACHINE\tccy\t-\t-\n")
 	installed := t.TempDir()
 	writeFile(t, installed, "ccy-token-usable", "#!/bin/sh\n")
+	writeFile(t, installed, "_ccy-token-usable", "#!/bin/sh\n")
 	w.env["PATH"] = installed + ":/usr/bin"
 	if code := w.main(); code != ExitOK {
 		t.Fatalf("exit %d, stderr %q", code, w.errOut.String())

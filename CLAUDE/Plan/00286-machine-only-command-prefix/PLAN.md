@@ -83,8 +83,8 @@ to run `ccy-network-policy where`.
   `_`, so `./...`, `go vet`, golangci-lint and `internal/helpcheck` would silently skip a
   `src-go/cmd/_ccy-token-usable`. Plan 00280's failover tool needs the same care. The `_` name
   exists only at install time. It is set by `go_command_dest` in `tasks/build-go-command.yml`,
-  by the `-o` of the image's Go builder (Dockerfile, for `ccy-start-claude`), and by
-  `tasks/teamchat-build-go-commands.yml`. Each rename also sweeps the tests that assert a dest
+  and by the image's Dockerfile `COPY` (for `ccy-start-claude`; the builder's `-o` keeps the
+  source name). Each rename also sweeps the tests that assert a dest
   string or `go_command_name == basename(dest)`, for example `chatclientinfo/hole_test.go`.
 
 - **`--help` test:** `internal/helpcheck` keys on `src-go/cmd` directory names, so a rename
@@ -121,18 +121,22 @@ to run `ccy-network-policy where`.
 - **Hazard:** machine-only commands crowd a person's tab completion, and there is no record of
   who calls what, so a rename or removal breaks a caller that nobody knew about.
 
-- **Detector:** a repository QA gate in `src-go/qa`. It reads one declared table (command,
-  install location, family, class, exemption reason, and for a templated install the play and
-  task) and compares it with the installs it can find:
+- **Detector (as built, Task 1.2):** a repository QA gate in `src-go/qa/commandclass`. It
+  reads one declared table, `src-go/command-classes.tsv` (install path, class, family,
+  exemption reason, runtime linker), and compares it with the installs it can find:
 
-  - `go_command_dest` and the teamchat build task;
-  - `copy`, `template`, `get_url` and `file: state: link` tasks into a PATH directory;
-  - Dockerfile `COPY`, `RUN` redirects and `ln -s` into a PATH directory.
+  - `go_command_dest`;
+  - `copy`, `template`, `get_url`, `unarchive` and `file: state: link` tasks into a PATH
+    directory, with the file's and the task's `vars` and literal loops resolved;
+  - Dockerfile `COPY`, `install`, redirects, `ln -s` and `tar -C` into a PATH directory.
 
-  It fails when an install is missing from the table, and when a MACHINE row installs onto
-  PATH under a name without `_`. A dest built from a variable or a loop item cannot be
-  resolved statically, so it must match a table row that names its play and task, or the gate
-  fails. Names linked at run time by programs (`ccystart`'s `pingbus` and `teamchat` links,
+  It fails when an install is missing from the table, when a row names no install found, and
+  when a MACHINE row installs onto PATH under a name without `_<family>-`. A name it cannot
+  resolve (a loop over a variable, a variable an including play passes) is matched by its
+  template text. A dest whose directory is itself a template cannot be placed: it is counted
+  in the `COVERAGE` line and left to Task 3.2. `shell:` and `command:` tasks are not read
+  (the v1 `agent-bus-install` links that way and goes with Plan 00282); the `COVERAGE` line
+  says so. Names linked at run time by programs (`ccystart`'s `pingbus` and `teamchat` links,
   `entrypoint.sh`'s `ccy-claude`) are rows the gate cannot discover. The table marks them, and
   Task 3.2 checks them. The gate prints `COVERAGE: n of m` rows matched to an install it found.
   Whether a command is "only called by programs" cannot be decided mechanically, so a person

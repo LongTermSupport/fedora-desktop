@@ -88,17 +88,19 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 		return ExitCannotRun
 	}
 	res := Check(rows, installs)
-	coverage := fmt.Sprintf("COVERAGE: %d of %d rows matched to an install found (%d linked at run time, not discoverable)",
-		res.Matched, res.Discoverable, len(rows)-res.Discoverable)
+	placed := len(installs) - res.Unplaced
+	coverage := fmt.Sprintf("COVERAGE: %d of %d rows matched to an install found (%d linked at run time, not discoverable); "+
+		"%d dest(s) in a templated directory not judged; shell and command tasks are not read",
+		res.Matched, res.Discoverable, len(rows)-res.Discoverable, res.Unplaced)
 	if len(res.Findings) > 0 {
 		for _, f := range res.Findings {
 			errOut.Line("✗ " + f)
 		}
 		errOut.Line(coverage)
-		errOut.Line(fmt.Sprintf("✗ qa-command-class: %d finding(s) over %d install(s) and %d row(s)", len(res.Findings), len(installs), len(rows)))
+		errOut.Line(fmt.Sprintf("✗ qa-command-class: %d finding(s) over %d install(s) and %d row(s)", len(res.Findings), placed, len(rows)))
 		return ExitFailed
 	}
 	out.Line(coverage)
-	out.Line(fmt.Sprintf("COMMAND-CLASS-OK: %d install(s) onto PATH, each declared in %s and named for its class", len(installs), TablePath))
+	out.Line(fmt.Sprintf("COMMAND-CLASS-OK: %d install(s) onto PATH, each declared in %s and named for its class", placed, TablePath))
 	return ExitOK
 }

@@ -15,14 +15,17 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Install is one command the source installs into a PATH directory. A dest whose directory is
-// itself a template cannot be placed statically; triage on the machine lists what it missed.
+// Install is one command the source installs into a PATH directory, or a dest whose directory is
+// a template, which cannot be placed statically (Unplaced; triage on the machine covers it).
 type Install struct {
 	// Path is the normalised install path (Row.Path's form); an unresolved part keeps its
 	// template text.
 	Path string
 	// Source is the file and line of the first task that installs it.
 	Source string
+	// Unplaced marks a dest whose directory is a template, so the gate cannot say whether it is
+	// on PATH; it is counted, never judged.
+	Unplaced bool
 }
 
 // The roots the plays and the image are read from.
@@ -76,7 +79,7 @@ func Discover(fsys fs.FS) ([]Install, error) {
 	}
 	out := make([]Install, 0, len(found))
 	for p, src := range found {
-		out = append(out, Install{Path: p, Source: src})
+		out = append(out, Install{Path: p, Source: src, Unplaced: strings.Contains(path.Dir(p), "{{")})
 	}
 	slices.SortFunc(out, func(a, b Install) int { return strings.Compare(a.Path, b.Path) })
 	return out, nil
@@ -277,7 +280,7 @@ func (w *walker) install(dest string, line int, vars map[string]string, items []
 	}
 	for _, d := range dests {
 		d = homeRef.ReplaceAllString(d, "~/")
-		if OnPath(d) {
+		if OnPath(d) || strings.Contains(path.Dir(d), "{{") {
 			w.add(d, fmt.Sprintf("%s:%d", w.file, line))
 		}
 	}

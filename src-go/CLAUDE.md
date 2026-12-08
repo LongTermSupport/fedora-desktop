@@ -412,7 +412,10 @@ the record the play writes at `/var/local/claude-yolo/checkout` and refuse to ru
 (each imports `play-golang.yml` too); `watermark`, `git-fetch-age` and
 `git-prompt-fetch` are installed root-owned
 in `/usr/local/bin` (`go_command_owner: root`; only that copy runs as root). Each binary lands
-at its old path. A new deployed command takes a row in
+at its old path, except that a command only programs call is installed as `_<family>-<name>`
+from a source directory without the `_` (the Go tool skips `_` directories): `ccy-token-usable`
+lands as `_ccy-token-usable`, the image's `ccy-start-claude` as `_ccy-start-claude` (Plan 00286,
+`src-go/command-classes.tsv`). A new deployed command takes a row in
 `scripts/go-binary-suites.tsv`. `gh-account-setup`, `setup-rclone`, `vault-list` and `consumer-install` are not deployed: they run from the
 checkout (before any play, and to edit its `host_vars`), so `scripts/gh-account-setup.bash`,
 `scripts/setup-rclone.bash`, `scripts/vault-list.bash` and `scripts/consumer-install.bash` build them there (`run_go_command` in
