@@ -26,6 +26,10 @@ where.
   their rule for that conversation applies: never the question tool
   ([AgentNotes](AgentNotes.md#questions-for-the-owner-go-in-the-chat-in-one-batch-then-stop)).
 
+- **A restart request to the owner names the session only**: never a tmux line, never a launch
+  command. The owner: "i dont use tmux to start sessions, please stop advisinjg this its really
+  stupid and cofusing and demonstrates a lack of undertstanding of your own tooling".
+
 - **Standing authorisations** (no need to ask): dispatching sub-agents, the `qa-reviewer` included
   ([AgentNotes](AgentNotes.md#sub-agents-are-pre-authorised--dispatch-them-do-not-ask)), and the
   watch list's issue and plan filing ([Watchlist.md](Watchlist.md)), both recorded under
@@ -146,6 +150,14 @@ Described by role and kind; `teamchat status` shows who holds each now.
   run. A host seat that is offline gets it as its first job when it returns; it is never a
   morning question to the owner. A step meta-deploy cannot take (a reboot, a login) is one plain
   ask, sent the evening before, not in the morning.
+- **The coordinator does no implementation work**, not even a small fix: every task goes to a
+  seat or a sub-agent, and the coordinator reviews, lands and reports.
+- **Every send's receipt is checked.** After each dispatch, `teamchat status '<id>'`; a receipt
+  still "none" after a few minutes means the seat has not got it. Chase it by another route and
+  tell the teamchat seat. A seat once went two hours without nine messages and nobody noticed.
+- **The seat board**, kept under `untracked/` and updated at every dispatch and every reply:
+  each seat, its job, whether it acknowledged, when it was last heard from, and the next check
+  time.
 - **Sub-agents** run in their own worktree (`isolation: "worktree"`, or a detached
   `git worktree add` under `untracked/`), never as a named in-process teammate and never in the
   main checkout (the AgentNotes meta-deploy rule above says why).
@@ -153,7 +165,9 @@ Described by role and kind; `teamchat status` shows who holds each now.
   diff gate, and the coordinator then pushes that same commit to F44, where the full suite runs
   and a red run is fixed forward
   ([QA.md, push-without-qa-verdict](QA.md#push-without-qa-verdict)). Workers push their `ci/`
-  branch and never F44. A plan is marked Complete only after the `qa-reviewer` agent has passed
+  branch and never F44. One `ci/<topic>` branch per topic, re-used for that topic's later
+  commits, never numbered copies; a branch is deleted in the same step that lands its work.
+  A plan is marked Complete only after the `qa-reviewer` agent has passed
   it ([QA.md](QA.md#the-qa-reviewer-agent--required-before-marking-a-plan-complete)).
 - **Branch clean-up at every checkpoint**, in the order and with the limits in
   [Worktree.md](Worktree.md#what-filled-the-cap-and-the-rule-against-each-cause):
@@ -195,6 +209,7 @@ Journal only with ./CLAUDE/Plan/mkplan.bash --journal <plan> <category> <body-fi
 under untracked/scratch/. Full report to <plan>/subagent-reports/<yymmdd>-<name>.md,
 committed; reply in under 1500 characters with the commit, the QA and review verdicts.
 Leave the worktree in place; the coordinator reaps it.
+The moment you run out of work, tell the coordinator "idle, ready".
 ```
 
 ## Hazards
