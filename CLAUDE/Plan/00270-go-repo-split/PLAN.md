@@ -400,11 +400,12 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
 - [ ] 🔄 **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
-  - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); `v0.1.1` fixes it and is pinned in
-    `files/usr/local/share/ccy/ccy-release.pin`: the version, the tagged commit and a sha256 per
-    installed asset (10 commands for both architectures, and the tarball). The pins were taken
-    after `sha256sum --check` and the `release-signers` signature of `sha256sums.txt` passed and
-    the tag verified as a signed tag on `8abe440`.
+  - `v0.1.0` could not be pinned (lts-agentic-ccy issue 156); `v0.1.2` (which also closes issue
+    157, the tarball gaps) is pinned in `files/usr/local/share/ccy/ccy-release.pin`: the version,
+    the tagged commit and a sha256 per installed asset (10 commands for both architectures, and
+    the tarball). The pins were taken after `sha256sum --check` and the `release-signers`
+    signature of `sha256sums.txt` passed and the tag verified as a GitHub-verified signed tag on
+    `f7cf1ad`.
   - `tasks/ccy-release-command.yml` downloads and installs one command against its pin (the
     front, `cc-project-dir`, `cc-claude`, `cc-token`, `ccy-sessions`, `ccy-teams`,
     `ccy-token-usable`, `ccy-network-policy`, and `podfreeze` and `lxcfreeze` through
@@ -412,22 +413,18 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     whose `VERSION` or `source-commit` is not the pin's; the launcher, libs, cc files and the
     image's build context come from it, and the image builds from the release's commit.
     `tasks/ccy-version.yml` is gone. Still built here: `chat-client-info` (not in the release),
-    `container-images` (`play-podman.yml` builds it too) and `ccc`. Only `ssh_agent_filter.py`
-    is still copied from this repository: the release's libs name it but do not ship it.
+    `container-images` (`play-podman.yml` builds it too) and `ccc`. `ssh_agent_filter.py` comes
+    from the release's `lib/` (its `__pycache__` is not installed).
   - `scripts/test-ccy-info-flags.bash` runs every case against the pinned front with the
     tarball's launcher too, and holds the pin to the plays' commands. The host run is queued
     (the `changed-plays` entry in `meta-deploy.list`).
-  - No degrade from the checkout build. The release's Dockerfile downloads only the teamchat
-    v0.1.7 binary, so the play stages that tag's `plugin/` (the kit's plugin and
-    `settings.json`) into the context's `optional/teamchat/` beside it, the tag refused unless
-    its tree is the pinned one (`ccy_teamchat_version`, `ccy_teamchat_tree` in the pin, held to
-    the Dockerfile's `TEAMCHAT_VERSION`). `CCY_VERSION` falls from 3.124.712 to 0.1.1, so
-    `container-images stale` counts an image a 3.x ccy built as older than any release below 3.
-    ccc's required container version is read from the release's launcher (2.84.708), not the
-    checkout's (2.84.709), which made ccc refuse the image; the qa-ansible rule
-    `ccy-tree-from-checkout` refuses any play that reads the checkout's ccy tree. The tarball's
-    own gaps (the v1 kit its Dockerfile rejects, no `ssh_agent_filter.py`, a teamchat kit with
-    no plugin) are lts-agentic-ccy issue 157.
+  - No degrade from the checkout build. The release image's teamchat member kit is the whole
+    kit (teamchat v0.1.7's binary, plugin and `settings.json`, built by the release's Dockerfile
+    since v0.1.2). `CCY_VERSION` falls from 3.124.712 to 0.1.2, so `container-images stale`
+    counts an image a 3.x ccy built as older than any release below 3. ccc's required container
+    version is read from the release's launcher (2.84.708), not the checkout's (2.84.709), which
+    made ccc refuse the image; the qa-ansible rule `ccy-tree-from-checkout` refuses any play that
+    reads the checkout's ccy tree or `helpers/ssh_agent_filter`.
   - The image's teamchat comes from a pinned teamchat release, sha256-checked per architecture;
     the ccy release payload pins its own (v0.1.7) in its Dockerfile, not `play-teamchat.yml`'s.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and

@@ -26,7 +26,7 @@
       ansible.builtin.copy:
         src: "{{ root_dir }}/files/var/local/other-tool/files/opt/x"
         dest: /var/local/other-tool/x
-    - name: The Host's Own One-Key Agent
+    - name: A helper of this repository installed beside ccy
       ansible.builtin.copy:
-        src: "{{ root_dir }}/helpers/ssh_agent_filter/ssh_agent_filter.py"
-        dest: /var/local/claude-yolo/lib/ssh_agent_filter.py
+        src: "{{ root_dir }}/helpers/example/example.py"
+        dest: /var/local/claude-yolo/lib/example.py

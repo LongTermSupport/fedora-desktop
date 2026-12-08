@@ -2964,8 +2964,9 @@ is the checkout running the play.
 ### ccy-tree-from-checkout
 
 **What it is.** A line of a play, task file or vars file (not a comment line) that names one of
-this checkout's ccy trees, `files/var/local/claude-yolo`, `files/var/local/claude-code` or
-`files/opt/claude-yolo`, and does not name `{{ ccy_release_tree }}`. Run by `qa-ansible.bash`;
+this checkout's ccy trees, `files/var/local/claude-yolo`, `files/var/local/claude-code`,
+`files/opt/claude-yolo` or `helpers/ssh_agent_filter` (the release ships its own copy in `lib/`),
+and does not name `{{ ccy_release_tree }}`. Run by `qa-ansible.bash`;
 proven against `tests/fixtures/ansible-ccy-tree-from-checkout/`.
 
 **Why it exists.** Hosts install ccy from the pinned lts-agentic-ccy release (Plan 00270 Task

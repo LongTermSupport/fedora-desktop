@@ -10,18 +10,20 @@ import (
 // the pinned lts-agentic-ccy release (files/usr/local/share/ccy/ccy-release.pin, Plan 00270 Task
 // 4.3), unpacked on the host as {{ ccy_release_tree }}; the checkout's own copy of ccy's trees
 // (files/var/local/claude-yolo, files/var/local/claude-code, files/opt/claude-yolo) is no longer
-// deployed. A play that still reads one of them mixes the two: play-claude-code-consumer.yml read
+// deployed, nor is helpers/ssh_agent_filter, which the release ships in its lib/. A play that
+// still reads one of them mixes the two: play-claude-code-consumer.yml read
 // REQUIRED_CONTAINER_VERSION from the checkout's launcher while the image was built from the
 // release's Dockerfile, so ccc refused the image the same run built.
 //
 // The rule reports each line, other than a comment line, that names one of those trees as a path
-// under files/ and does not name {{ ccy_release_tree }}.
+// from the repository root and does not name {{ ccy_release_tree }}.
 
 // ruleCCYTree is the rule ID, printed with every finding and the anchor of its section.
 const ruleCCYTree = "ccy-tree-from-checkout"
 
 // ccyCheckoutTree is one of the checkout's ccy trees, as a path from the repository root.
-var ccyCheckoutTree = regexp.MustCompile(`(?:^|[^\w.-])files/(?:var/local/claude-(?:yolo|code)|opt/claude-yolo)(?:$|[/"'\s])`)
+var ccyCheckoutTree = regexp.MustCompile(
+	`(?:^|[^\w.-])(?:files/(?:var/local/claude-(?:yolo|code)|opt/claude-yolo)|helpers/ssh_agent_filter)(?:$|[/"'\s])`)
 
 // ccyTreeFromCheckout returns the rule's findings of one YAML file, "<rel>:<line>: <rule>: <why>",
 // in line order.
