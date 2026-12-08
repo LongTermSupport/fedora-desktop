@@ -21,7 +21,11 @@
 // (**Task 2.1**) or else its text. A key found twice in a copy is ambiguous and never compared. A
 // plan only one side has is not drift. Each report gives the newest journal entry's time on both
 // sides, read from the entry's name (JOURNAL/<date>/<HHMMSS>Z-..., or a <date>.md day file).
-// D4 Stdout is the report, empty when no line is ahead; exit 1 when it is not empty. A clean run
+// D4 Stdout is the report, empty when no line is ahead; exit 1 when it is not empty. It is read
+// at every session start, so it is bounded: one line per plan, never per line, naming the line
+// with the newest entry (the default line on a tie, so work branches that only carry its entries
+// add nothing but a count), with at most maxListed files or tasks; at most maxPlans plans, newest
+// first, then one line naming --all, which lists every plan and the other lines. A clean run
 // says on stderr how many plans it compared with how many lines. It warns: nothing here blocks,
 // and the session-start handler shows the report as advice.
 // D5 Any git failure, a missing or dangling origin/HEAD, a --line that does not resolve, or a
@@ -74,6 +78,9 @@ const (
 	maxKeyRunes   = 80
 	journalFolder = "JOURNAL/"
 	planFile      = "PLAN.md"
+	// maxPlans bounds the report: it is read at every session start, so it must stay small
+	// however many plans and branches there are (--all lifts it).
+	maxPlans = 10
 )
 
 // Git runs git in dir with stdin and returns its stdout; a non-zero exit is an error.
@@ -88,12 +95,14 @@ type Env struct {
 	Git Git
 }
 
-const usageText = `usage: plan-drift [--root DIR] [--scripts DIR] [--line REF]...
+const usageText = `usage: plan-drift [--all] [--no-fetch] [--root DIR] [--scripts DIR] [--line REF]...
 
 Reports each plan another line has moved on since it and this tree split: JOURNAL/ entries this
 tree lacks or holds differently, or a task ticked there that is open here. Read that line's copy
 before dispatching work from this one. It fetches origin first; a failed fetch is exit 2.
+One line per plan names the line with the newest entry and counts the others; at most 10 plans.
 
+  --all           every plan, and the other lines ahead on each named
   --no-fetch      compare origin's refs as they are, without fetching
   --root DIR     the repository root (default: the parent of --scripts, else the current directory)
   --scripts DIR   the scripts directory; the root is its parent
@@ -105,9 +114,9 @@ Exit codes: 0 no line is ahead, 1 a plan is reported, 2 bad usage or git could n
 `
 
 type args struct {
-	help, noFetch bool
-	root, scripts string
-	lines         []string
+	help, noFetch, all bool
+	root, scripts      string
+	lines              []string
 }
 
 func parse(argv []string) (args, error) {
@@ -120,6 +129,10 @@ func parse(argv []string) (args, error) {
 		}
 		if flag == "--no-fetch" {
 			a.noFetch = true
+			continue
+		}
+		if flag == "--all" {
+			a.all = true
 			continue
 		}
 		if flag != "--root" && flag != "--scripts" && flag != "--line" {
@@ -182,12 +195,60 @@ func judge(argv []string, env Env, out, errOut *emit.Emitter) ExitCode {
 			result.Plans, len(result.Lines)))
 		return ExitOK
 	}
-	out.Line(fmt.Sprintf("PLAN DRIFT: another line has moved on %d plan(s) since it and this tree split. "+
-		"Read that line's copy before dispatching work from this tree's, or merge it:", countPlans(result.Findings)))
-	for _, f := range result.Findings {
-		out.Line(f.String())
+	entries := byPlan(result.Findings)
+	out.Line(fmt.Sprintf("PLAN DRIFT on %d plan(s): another line moved on since it split from this tree; "+
+		"read its copy before dispatching, or merge it:", len(entries)))
+	shown := entries
+	if !a.all && len(shown) > maxPlans {
+		shown = shown[:maxPlans]
+	}
+	for _, e := range shown {
+		out.Line(e.String())
+		if a.all && len(e.others) > 0 {
+			out.Line("    also ahead: " + strings.Join(e.others, ", "))
+		}
+	}
+	if rest := len(entries) - len(shown); rest > 0 {
+		out.Line(fmt.Sprintf("  and %d more %s: ./scripts/plan-drift.bash --all", rest, plural(rest, "plan", "plans")))
 	}
 	return ExitDrift
+}
+
+// entry is one plan in the report (D4): the finding of the line to read, and the other lines
+// ahead on it, which are counted, never listed, unless --all asks.
+type entry struct {
+	Finding
+	others []string
+}
+
+// byPlan turns the findings (in plan order, each plan's in line order, the default line first)
+// into one entry per plan, newest first. The line named is the one with the newest journal entry;
+// on a tie, the earlier line, so a work branch that only carries the default line's entries
+// never displaces it.
+func byPlan(findings []Finding) []entry {
+	var entries []entry
+	for _, f := range findings {
+		last := len(entries) - 1
+		switch {
+		case last < 0 || entries[last].Plan != f.Plan:
+			entries = append(entries, entry{Finding: f})
+		case f.NewestThere > entries[last].NewestThere:
+			entries[last].others = append(entries[last].others, entries[last].Line)
+			entries[last].Finding = f
+		default:
+			entries[last].others = append(entries[last].others, f.Line)
+		}
+	}
+	slices.SortStableFunc(entries, func(a, b entry) int { return strings.Compare(b.NewestThere, a.NewestThere) })
+	return entries
+}
+
+func (e entry) String() string {
+	s := e.Finding.String()
+	if n := len(e.others); n > 0 {
+		s += fmt.Sprintf("; and %d other %s", n, plural(n, "branch", "branches"))
+	}
+	return s
 }
 
 // Finding is one plan on one line that is ahead of this tree.
@@ -203,17 +264,18 @@ type Finding struct {
 	NewestThere, NewestHere string
 }
 
+// String is one line, bounded whatever the plan holds: the git show line to read, then what
+// that line has that this tree lacks, each list cut at maxListed.
 func (f Finding) String() string {
 	var parts []string
 	if n := len(f.Journal); n > 0 {
-		parts = append(parts, fmt.Sprintf("%d journal %s this tree lacks (newest %s)", n, plural(n, "entry", "entries"), f.Journal[n-1]))
+		parts = append(parts, fmt.Sprintf("%d new journal %s", n, plural(n, "entry", "entries")))
 	}
 	if n := len(f.Changed); n > 0 {
-		parts = append(parts, fmt.Sprintf("%d journal %s changed there since the lines split (%s)",
-			n, plural(n, "file", "files"), strings.Join(f.Changed, ", ")))
+		parts = append(parts, fmt.Sprintf("%d journal %s changed there (%s)", n, plural(n, "file", "files"), listed(f.Changed, ", ")))
 	}
 	if len(f.Ticked) > 0 {
-		parts = append(parts, "ticked there, open here: "+strings.Join(f.Ticked, "; "))
+		parts = append(parts, "ticked there, open here: "+listed(f.Ticked, "; "))
 	}
 	newest := ""
 	if f.NewestThere != "" {
@@ -221,10 +283,27 @@ func (f Finding) String() string {
 		if here == "" {
 			here = "none"
 		}
-		newest = fmt.Sprintf(" (newest journal entry there %s, here %s)", f.NewestThere, here)
+		newest = fmt.Sprintf(" (newest there %s, here %s)", toMinute(f.NewestThere), toMinute(here))
 	}
-	return fmt.Sprintf("  Plan %s (%s): %s: %s%s\n    read it: git show %s:%s/PLAN.md",
-		f.Plan[:5], f.Plan, f.Line, strings.Join(parts, "; and "), newest, f.Line, f.LinePath)
+	return fmt.Sprintf("  git show %s:%s/%s: %s%s", f.Line, f.LinePath, planFile, strings.Join(parts, "; "), newest)
+}
+
+// toMinute shows an entryTime to the minute, which is all a reader needs to see how far ahead.
+func toMinute(t string) string {
+	if day, clock, hasClock := strings.Cut(t, " "); hasClock && len(clock) == len("15:04:05Z") {
+		return day + " " + clock[:len("15:04")] + "Z"
+	}
+	return t
+}
+
+// maxListed is how many changed files or ticked tasks one entry names before it counts the rest.
+const maxListed = 3
+
+func listed(items []string, sep string) string {
+	if len(items) <= maxListed {
+		return strings.Join(items, sep)
+	}
+	return strings.Join(items[:maxListed], sep) + fmt.Sprintf("%sand %d more", sep, len(items)-maxListed)
 }
 
 var (
@@ -257,14 +336,6 @@ func plural(n int, one, many string) string {
 		return one
 	}
 	return many
-}
-
-func countPlans(report []Finding) int {
-	seen := map[string]bool{}
-	for _, f := range report {
-		seen[f.Plan] = true
-	}
-	return len(seen)
 }
 
 // Result is what Detect found: the findings, how many local plans, and the lines compared.
