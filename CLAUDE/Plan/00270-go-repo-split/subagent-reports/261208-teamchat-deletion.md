@@ -79,8 +79,15 @@ on both architectures is Task 3.1's remaining acceptance (no image was built her
 
 ## Host run
 
-None new. `play-teamchat.yml` is already queued (it now installs v0.1.4) and `changed-plays`
-re-runs `play-claude-yolo.yml`, which stages the pin and rebuilds the image.
+F44's `f5033f42f` took the passed v0.1.3 run of `play-teamchat.yml` and `changed-plays` out of
+`meta-deploy.list`, so both are queued again: `play-teamchat.yml` for v0.1.4, then
+`changed-plays` for `play-claude-yolo.yml`, which stages the pin and rebuilds the image (the real
+image build is the outstanding acceptance). `meta-deploy.bash --list` reads the queue cleanly.
+
+- `meta-deploy.bash --list` says "6 plan(s)" for two non-plan entries and four plans, and leaves a
+  trailing space after a plan name (already noted by the Task 3.3 seat, still open).
+- `git commit` and `git push` here intermittently fail with `ERROR: teamchat status exited 4`
+  before any of this repository's hooks run (not from `scripts/git-hooks`); a retry passes.
 
 ## Tool faults met
 
