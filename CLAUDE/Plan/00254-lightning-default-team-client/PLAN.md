@@ -217,7 +217,7 @@ The source research behind every mechanism is [RESEARCH-integration.md](RESEARCH
   `LIGHTNING_NOTIFICATION_APP_NAME` (the team) and `LIGHTNING_SETTINGS_PRESET` (L8 in
   `src-go/internal/lightning`); `tasks/teamchat-lightning-preset.yml`, imported by both client plays
   before the per-team command, places the vendored
-  `files/home/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini` in Lightning's
+  `files/home/.var/app/org.lightning_matrix.Lightning/teamchat-lightning-preset.ini` in Lightning's
   data root. A window picks it up when next opened; a build without the variables ignores them.
 
 ### Phase 6: ccy-teams opens a team in Lightning

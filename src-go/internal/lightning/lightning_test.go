@@ -442,7 +442,7 @@ func (w *world) checkLauncher() {
 		" XDG_CACHE_HOME=" + root + "/teams/team-a/cache" +
 		" SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt SSL_CERT_DIR=" + root + "/teamchat-ca" +
 		" LIGHTNING_NOTIFICATION_DESKTOP_ENTRY=agent-bus-team-a-lightning LIGHTNING_NOTIFICATION_APP_NAME=team-a" +
-		" LIGHTNING_SETTINGS_PRESET=" + root + "/lightning-team-preset.ini lightning-matrix\n" +
+		" LIGHTNING_SETTINGS_PRESET=" + root + "/teamchat-lightning-preset.ini lightning-matrix\n" +
 		"Icon=" + appID + "\nTerminal=false\nCategories=Network;InstantMessaging;\n"
 	if got := w.read(w.launcher("team-a")); got != want {
 		w.t.Errorf("launcher\n%s\nwant\n%s", got, want)
@@ -464,7 +464,7 @@ func diagnosticTeam(team string) string {
 func TestL16DiagnosticsAddTheTracesAndALogFile(t *testing.T) {
 	w := newWorld(t)
 	root := w.root()
-	preset := " LIGHTNING_SETTINGS_PRESET=" + root + "/lightning-team-preset.ini"
+	preset := " LIGHTNING_SETTINGS_PRESET=" + root + "/teamchat-lightning-preset.ini"
 	plain := preset + " lightning-matrix\n"
 	traced := preset +
 		" LIGHTNING_SCROLL_MEMORY_TRACE=1 LIGHTNING_SYNC_TRACE=100" +

@@ -101,7 +101,7 @@ launch does not start.
    (theme, fonts, layout, the spaces rail, the Enter key; Plan 00276, the key is in
    `localhost.yml.dist`). A new lightning team's Enter inserts a newline in the composer
    (Ctrl+Enter sends) unless its look source says otherwise. Each launcher also names the team
-   settings preset the play places at `~/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini`
+   settings preset the play places at `~/.var/app/org.lightning_matrix.Lightning/teamchat-lightning-preset.ini`
    (Enter inserts a newline, closing the window keeps Lightning in the tray; a key a window has
    already stored is never changed) and gives the team its own notification group. Every
    Lightning instance is capped at 5 GB of memory (`agent_bus_lightning_memory_max`); one killed

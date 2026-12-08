@@ -46,7 +46,7 @@
 //	   when its content or mode (0644) differs; a non-regular file there is refused. Its Exec
 //	   line also sets LIGHTNING_NOTIFICATION_DESKTOP_ENTRY to the launcher's own id and
 //	   LIGHTNING_NOTIFICATION_APP_NAME to the team, so each team's notifications group apart, and
-//	   LIGHTNING_SETTINGS_PRESET to lightning-team-preset.ini in the app's data, the defaults the
+//	   LIGHTNING_SETTINGS_PRESET to teamchat-lightning-preset.ini in the app's data, the defaults the
 //	   play places there (lightning-lts docs/team-preset.md; a build without them ignores them).
 //	L9 A launcher of that name for a valid team not declared for Lightning is removed only when
 //	   it is a regular file holding the Exec line this command writes for that team (or wrote
@@ -195,7 +195,7 @@ const (
 	teamsDir   = "teams"
 	caDir      = "teamchat-ca" // where tasks/lightning-team-ca.yml puts each https team's CA
 	// The file in the app's data tasks/teamchat-lightning-preset.yml puts the preset in.
-	presetFile = "lightning-team-preset.ini"
+	presetFile = "teamchat-lightning-preset.ini"
 	runtimeCA  = "/etc/ssl/certs/ca-certificates.crt"
 	command    = "lightning-matrix"
 	appsDir    = ".local/share/applications"
