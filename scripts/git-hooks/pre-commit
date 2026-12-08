@@ -17,13 +17,11 @@ REPO_ROOT=$(git rev-parse --show-toplevel)
 # Whitelist filtering and the private-identifier denylist are shared with
 # commit-msg — see lib/secret-scan.bash for why they must not drift apart.
 HOOK_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/secret-scan.bash"
-if [ ! -f "$HOOK_LIB" ]; then
-    echo "ERROR: missing $HOOK_LIB — the secret scanner cannot run." >&2
-    echo "  Restore it from git; do NOT commit with --no-verify." >&2
-    exit 1
-fi
+[ -f "$HOOK_LIB" ] || { printf '%s\n' "ERROR: missing $HOOK_LIB — the secret scanner cannot run." "  Restore it from git; do NOT commit with --no-verify." >&2; exit 1; }
 # shellcheck source-path=SCRIPTDIR source=lib/secret-scan.bash
 source "$HOOK_LIB"
+# shellcheck source-path=SCRIPTDIR source=lib/grep-status.bash
+source "${HOOK_LIB%/*}/grep-status.bash"
 
 # Sensitive patterns to detect (using generic patterns, no actual sensitive data).
 #
@@ -278,16 +276,14 @@ for FILE in "${STAGED_FILE_LIST[@]}"; do
     # Skip binary files (numstat reports '-' for added/removed lines on binaries). Captured, not
     # piped into `grep -q`, so a git failure stops the hook instead of reading as "not binary".
     numstat=$(git diff --cached --numstat -- "$FILE")
-    if [[ "$numstat" == -* ]]; then
-        continue
-    fi
+    [[ "$numstat" == -* ]] && continue
 
     # Get the staged content
-    STAGED_CONTENT=$(git show ":$FILE" 2>/dev/null || true)
-
-    if [ -z "$STAGED_CONTENT" ]; then
-        continue
-    fi
+    # Every listed file is in the index (the list is --diff-filter=ACMRT), so a git failure
+    # here is real: stop the hook (git's own message says why) rather than treat the file as
+    # empty and skip its scan.
+    STAGED_CONTENT=$(git show ":$FILE") || exit 1
+    [ -n "$STAGED_CONTENT" ] || continue
 
     # Check each pattern
     for PATTERN_DESC in "${SENSITIVE_PATTERNS[@]}"; do
@@ -301,7 +297,7 @@ for FILE in "${STAGED_FILE_LIST[@]}"; do
         # drop the whitelisted matches. A flag is raised only if real offending
         # lines remain, so one legitimate reference whitelists neither a leak
         # elsewhere in the same file nor one on the same line.
-        MATCH_LINES=$(echo "$STAGED_CONTENT" | grep -nE -e "$PATTERN" || true)
+        MATCH_LINES=$(echo "$STAGED_CONTENT" | hook_grep_stdin -nE -e "$PATTERN")
         [ -z "$MATCH_LINES" ] && continue
 
         # Whitelisting is PER TOKEN, and it now lives in lib/secret-scan.bash

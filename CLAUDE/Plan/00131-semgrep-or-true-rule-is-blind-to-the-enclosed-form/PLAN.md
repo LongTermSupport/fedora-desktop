@@ -19,8 +19,8 @@ Widening the pattern to `(?m)\|\|[ \t]*(true|:)[ \t]*($|[);&|#])` makes the gate
 the enclosed form. Run against the repo that way, it found **18 live sites in 8 files**
 when Plan 00122 measured it. Plan 00192 has since ported `watermark`, `nord`,
 `rclone-cache-status` and `rclone-tail` to Go, which took 11 of those sites with them;
-re-measured against the tree, **7 live sites in 4 files** remain (Phase 2's three and
-the hooks' four).
+re-measured against F44 `42431f78a`, **8 live sites in 5 files** remain (Phase 2's three,
+one in `scripts/test-ccy-teams.bash`, and the hooks' four).
 `|| true` is banned outright by `CLAUDE.md`'s Fail Fast rule, so each of those is either
 a real error-hiding defect or a case needing the explicit `grep_rc`-style treatment —
 there is no third category.
@@ -34,7 +34,7 @@ repo. That is the whole reason this is its own plan: the risk, not the size.
 ## Goals
 
 - The `|| true` / `|| :` rule sees the enclosed form as well as the line-anchored one.
-- All 7 remaining sites are resolved — each either fixed to consume the status explicitly, or
+- All 8 remaining sites are resolved — each either fixed to consume the status explicitly, or
   annotated `# FAIL-FAST-OK: <reason>` where the suppression is genuinely correct.
 - The secret-scanning hooks are changed **last**, separately, and proven still to catch
   a planted secret afterwards.
@@ -50,10 +50,10 @@ repo. That is the whole reason this is its own plan: the risk, not the size.
 
 ### Phase 1: The rule, with a fixture that proves the gap
 
-- [ ] ⬜ **Task 1.1**: Add an annotated fixture for the enclosed form to
+- [x] ✅ **Task 1.1**: Add an annotated fixture for the enclosed form to
   `.semgrep/bash-conventions.bash` and confirm the CURRENT rule misses it. A gap
   asserted from a journal entry is not a gap measured today.
-- [ ] ⬜ **Task 1.2**: Widen the pattern. Confirm the fixture now trips it, and that no
+- [x] ✅ **Task 1.2**: Widen the pattern. Confirm the fixture now trips it, and that no
   *correct* line newly trips it — a rule that fires on `|| true` inside a comment or a
   string is worse than the narrow one, because it will be suppressed rather than fixed.
 
@@ -62,37 +62,45 @@ repo. That is the whole reason this is its own plan: the risk, not the size.
 Recorded by Plan 00122 so nobody pays to rediscover them; re-measure rather than trust
 the list, since the files have moved since.
 
-- [ ] ⬜ **Task 2.1**: `files/home/.local/bin/clean-paste` (41). (`watermark` is gone from
+- [x] ✅ **Task 2.1**: `files/home/.local/bin/clean-paste` (41). (`watermark` is gone from
   this task: Plan 00192 ported it to Go, `src-go/internal/watermark`, with no shell left to
   fix.)
 - ~~**Task 2.2**~~ (removed, not done): `files/home/.local/bin/nord` is gone; Plan 00192
   ported it to Go, `src-go/internal/nord`, with no shell left to fix.
-- [ ] ⬜ **Task 2.3**: `rclone-cache-warm` (71, 103). (`rclone-cache-status` and `rclone-tail`
+- [x] ✅ **Task 2.3**: `rclone-cache-warm` (71, 103). (`rclone-cache-status` and `rclone-tail`
   are gone from this task: Plan 00192 ported them to Go, `src-go/internal/rclonecache` and
   `src-go/internal/rclonetail`, with no shell left to fix.) Mostly `grep … || true`, where
   no-match is an ANSWER and needs the `grep_rc` treatment, not suppression.
   It also carries its own copy of the mount cmdline walk that Plan 00099's
   `rclone_rc_addr_for_mount` now owns; converting it is not this plan's job.
-- [ ] ⬜ **Task 2.4**: Each fixed site gets its behaviour on the failing path checked,
+- [x] ✅ **Task 2.5**: `scripts/test-ccy-teams.bash` (1306), a `grep -c` count that
+  arrived after this plan was written. A test suite is exempt from the bash size limits,
+  not from this rule. The status of a substitution in an argument is not read, so the
+  count `0` on no-match needs no suppression.
+- [x] ✅ **Task 2.4**: Each fixed site gets its behaviour on the failing path checked,
   not just its lint status. `grep` exiting 1 on no-match and exiting 2 on a real error
-  are different facts and the fix has to keep them apart.
+  are different facts and the fix has to keep them apart. (Checked under
+  `set -euo pipefail`: the `|| var=""` form continues on the no-match status; the count
+  in argument position prints `0` and continues.)
 
 ### Phase 3: The secret-scanning hooks — separately, and last
 
-- [ ] ⬜ **Task 3.1**: Plant a known-format test secret and confirm
+- [x] ✅ **Task 3.1**: Plant a known-format test secret and confirm
   `scripts/git-hooks/pre-commit` and `commit-msg` CATCH it, before touching either.
   Establish the baseline first, or a green run afterwards proves nothing.
-- [ ] ⬜ **Task 3.2**: Fix `commit-msg` (45, 93) and `pre-commit` (223, 241).
-  `commit-msg:93` and `pre-commit:241` are the `grep -nE` that finds the secrets; a
-  wrong status treatment there fails OPEN.
-- [ ] ⬜ **Task 3.3**: Re-run Task 3.1's planted-secret test. It must still be caught,
+- [x] ✅ **Task 3.2**: Fix `commit-msg` (48, 96) and `pre-commit` (286, 304).
+  `commit-msg:96` and `pre-commit:304` are the `grep -nE` that finds the secrets; a
+  wrong status treatment there fails OPEN. All three grep sites now go through
+  `hook_grep_stdin` in `lib/grep-status.bash` (no match is empty, a grep failure stops the
+  hook); the staged `git show` stops the hook on failure.
+- [x] ✅ **Task 3.3**: Re-run Task 3.1's planted-secret test. It must still be caught,
   and a clean commit must still pass — both directions, or the test proves nothing.
 
 ## Success Criteria
 
 - [ ] The widened rule trips on the enclosed-form fixture and the old rule does not
 - [ ] `./scripts/qa-all.bash` is green with the widened rule in place
-- [ ] Every one of the 7 remaining sites is fixed or explicitly annotated `# FAIL-FAST-OK:`
+- [ ] Every one of the 8 remaining sites is fixed or explicitly annotated `# FAIL-FAST-OK:`
 - [ ] A planted secret is still caught by both git hooks after Phase 3, and a clean
   commit still passes
 - [ ] `qa-reviewer` returns PASS
