@@ -9,7 +9,7 @@
 // session's own services with them, so that environment is the one to start an application
 // with, and nothing of the caller's.
 //
-//	D1 Read is the environment the user manager gives a transient service (env -0 run by
+//	D1 Read is the environment the user manager gives a transient service (printenv -0 run by
 //	   systemd-run --user --pipe), read byte for byte, without the variables systemd sets for
 //	   that one unit (INVOCATION_ID, SYSTEMD_EXEC_PID, MANAGERPID, JOURNAL_STREAM,
 //	   MEMORY_PRESSURE_*).
@@ -43,10 +43,10 @@ var ErrRefused = errors.New("the user manager's environment cannot start a deskt
 // Read is the user manager's environment (D1-D3).
 func Read(ctx context.Context, r execx.Runner) ([]string, error) {
 	res, err := r.Run(ctx, execx.Cmd{Name: "systemd-run", Args: []string{
-		"--user", "--pipe", "--wait", "--quiet", "--collect", "--", "env", "-0",
+		"--user", "--pipe", "--wait", "--quiet", "--collect", "--", "printenv", "-0",
 	}})
 	if err != nil {
-		return nil, fmt.Errorf("reading the user manager's environment (systemd-run --user -- env): %w", err)
+		return nil, fmt.Errorf("reading the user manager's environment (systemd-run --user -- printenv): %w", err)
 	}
 	var env []string
 	names := map[string]bool{}

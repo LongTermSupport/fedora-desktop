@@ -120,7 +120,7 @@ func (w *world) gui(mime, out string) {
 
 // sessionProbe is how a launch reads the desktop session's environment (desktopenv.Read); ran
 // leaves it out, as it does tput.
-const sessionProbe = "systemd-run --user --pipe --wait --quiet --collect -- env -0"
+const sessionProbe = "systemd-run --user --pipe --wait --quiet --collect -- printenv -0"
 
 // userSession is the environment the world's user manager hands a unit.
 var userSession = []string{

@@ -10,7 +10,7 @@ import (
 )
 
 // probeLine is how Read asks: env in a transient service of the user manager, its output piped back.
-const probeLine = "systemd-run --user --pipe --wait --quiet --collect -- env -0"
+const probeLine = "systemd-run --user --pipe --wait --quiet --collect -- printenv -0"
 
 // sessionEnv is what a GNOME session's user manager hands a unit, with the variables systemd
 // sets for the one unit.
