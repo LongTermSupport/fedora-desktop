@@ -60,7 +60,7 @@ Options:
                          repair (ccy-teams seats conversation TEAM --set ID) and --fresh.
                          --resume ID other than the record needs --rebind; --continue is refused.
                          Exit 64 list or record unusable, 75 seat held elsewhere, 78 team or
-                         seat not set up here. Quick Launch keeps both.
+                         seat not set up here. Quick Launch of a teamchat team keeps both.
   --no-bus               Leave the agent team bus kit out. A launch on no team carries none
                          anyway (no plugin, no settings, no mount), so this only refuses a team
                          given beside it (exit 64).
