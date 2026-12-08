@@ -51,24 +51,6 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
-# Plan 00243 (no plan script, sudo, no prompt): yq on the host is pinned to 4.54.3 with a sha256
-# per architecture (it was `releases/latest`, unchecked, installed once and never replaced).
-# /usr/bin/yq is replaced by the pinned build for this host's architecture unless it already
-# matches the digest; a download that does not match fails the task. Only the yq-tagged tasks
-# run; the last one asserts yq answers as v4 or newer. Report its PLAY RECAP line and the
-# "yq is v4" assert line. changed-plays below still runs the play in full.
-playbooks/imports/play-basic-configs.yml --tags yq
-
-# Plan 00268 Task 2.6 (no sudo, no prompt): the Lightning launchers of a diagnostics team stop
-# setting LIGHTNING_GUI_STALL_DUMP. Its interrupt aborts every JavaScript evaluation while it
-# holds, so a long GUI stall left a wrecked or dead window; the stall trace
-# (LIGHTNING_GUI_STALL_TRACE=1000), the other traces and the log file stay. Only the
-# agent-bus-lightning tasks run: agent-bus-lightning is rebuilt from this checkout and rewrites
-# each Lightning team's launcher. A running window keeps the old environment until it is
-# closed and opened again from its launcher. Report the PLAY RECAP line and the CHANGED lines
-# naming the launchers. changed-plays below still runs the play in full.
-playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-lightning
-
 # Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
 # LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
 # first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
@@ -97,60 +79,23 @@ playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-li
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
 
-# Plan 00270 Task 3.3 (sudo, no prompt beyond its priming): teamchat and teamchat-admin come from
-# the teamchat release v0.1.1 instead of a build of this checkout. On a bus server host the play
-# downloads each binary and refuses it unless its sha256 is the one pinned in
-# files/usr/local/share/teamchat/teamchat-release.pin, then checks what each program prints, and
-# fails before linking anything if a check does not hold. Expected: both programs placed under the release's digest, a new member kit and current
-# link, then every present team re-applied for the new member program (its TLS terminators restart
-# once). Report the PLAY RECAP line, and from a seat the output of `teamchat --version`, which must
-# read "v0.1.1 8882a7db272491a96d0f418ea2bdf5d1362d2c88". The controller no longer needs Go for it.
-playbooks/imports/play-teamchat.yml
+# Plan 00173 Task 3.2 (sudo, no prompt beyond its priming): deploy.bash runs play-basic-configs.yml
+# (the shutdown-with-update script, its help text and the provisioning profile file) and
+# play-claude-yolo.yml (ccy-sessions). After it, every warning names each cc session on stderr
+# as one that is not shown the warning. No reboot. Report both PLAY RECAP lines.
+00173-shutdown-with-update-always-goes-down
 
-# GNOME window picker (no plan, sudo, no prompt): the GNOME Shell play sets, for the desktop
-# user, Super+Tab / Shift+Super+Tab to a window switcher that lists windows on ALL workspaces,
-# and leaves Alt+Tab / Shift+Alt+Tab as the app switcher (Super+Tab is taken out of its
-# defaults). It needs no reboot, so it runs here rather than wait for changed-plays below,
-# which then no longer counts it as changed. Takes effect at once, no logout. Report its
-# PLAY RECAP line; check that Super+Tab shows windows from other workspaces.
-playbooks/imports/play-gnome-shell.yml
+# Plan 00061 Task 3.8 (no sudo of its own, no prompt): acceptance.bash proves the
+# provisioning-profile guard on this host without changing it. Three sample desktop plays
+# forced to the server profile must stop before any real task; one desktop play run with
+# --check must still reach real tasks; profile detection and a typo'd profile are checked
+# read-only. Report the PASS/FAIL lines and the final tally; any FAIL line fails the entry.
+00061-headless-server-provisioning
 
-# AFTER THE REBOOT: changed-plays is expected to pick up play-speech-to-text.yml, and
-# play-claude-yolo.yml in full (the laptop's tagged launchers run of 5 Dec does not settle it;
-# its Go changed). On the
-# laptop's run of 5 Dec every other changed play passed (ccy 3.124.674, teamchat with
-# --resume-recorded, the Toolbox fix of issue 555, the Lightning tripwire where the v1 element
-# play ran), and speech-to-text failed only its GPU check: the NVIDIA kernel module still loaded
-# predated the upgrade of 4 Dec, so CTranslate2 counted no CUDA device. The reboot loads the new
-# module. Expected afterwards: the play passes with failed=0, its wsi-resolve-model --gpu-count
-# check finding the GPU. No prompt beyond sudo's priming. Do not run it before the reboot: it
-# fails the same way. The play-podman.yml change of Plan 00235 Task 4.7h (issue #563) rides on
-# this entry, so it too waits for the reboot: the store ownership probe now tests gids as well
-# as uids. On a host whose store holds files with old-range gids, play-podman.yml fails on
-# purpose with the Q6 message and the prune timer stays off until the old-range triage and
-# decisions are worked through; ./CLAUDE/Plan/00235-podman-images-cleaned-up-automatically/old-range.bash
-# starts that (read only: the scan, the triage report and the proposed decisions). The same
-# change (issue #563) makes changed-plays pick up play-unifi-controller.yml where it is
-# installed: its orphan check now tests gids too. Expected: no change on a store with no orphan.
-# Plan 00268 Task 2.6 also rides on this entry: the Lightning launchers (play-teamchat-element.yml,
-# play-agent-bus-element.yml) give a diagnostics team the GUI stall trace, never the stall dump.
-# Expected: the launchers rebuilt; a Lightning build without the watchdog ignores the variable.
-# Issue #565 also rides on this entry, through play-speech-to-text.yml: the new
-# stt-watch-failed.service keeps ONE speech-to-text failure notice current (each failure replaces
-# the last instead of stacking a new critical notice every hour) and says when the failure was the
-# GPU (CUDA counting no device). The play reloads the user manager.
-# The ptrace move also makes play-basic-configs.yml changed (run in full here; its ptrace tasks
-# find the drop-in the tagged entry above wrote) and, where they run, play-self-update.yml
-# (now only reads ptrace back) and the two element plays (comments only).
-# Plan 00243 also rides on this entry: play-python.yml (developer installs) checks shellcheck,
-# golangci-lint and gitleaks against a pinned sha256 per architecture; the binaries already at
-# the .qa-versions pins are left alone, so expected: no change.
-# Issue #579 also rides on this entry, through play-claude-yolo.yml: ccy 3.124.709, container
-# 2.84.708. The base image now carries Go 1.27.4 (sha256 per architecture), so the image is
-# rebuilt; expected: `go version` in a new ccy container says go1.27.4.
-# Plan 00286 also rides on this entry, through play-claude-yolo.yml: ccy 3.124.712, container
-# 2.84.709. The launcher's token check is installed as ~/.local/bin/_ccy-token-usable and the old
-# ~/.local/bin/ccy-token-usable is removed in the same run; the image's start command becomes
-# /usr/local/bin/_ccy-start-claude. Expected: `ccy-<Tab>` no longer offers ccy-token-usable,
-# and a new ccy session starts (the image rebuilds at its first launch).
+# Plan 00286 (sudo, no prompt beyond its priming): changed-plays is expected to pick up
+# play-claude-yolo.yml (ccy 3.124.712, container 2.84.709). The launcher's token check is
+# installed as ~/.local/bin/_ccy-token-usable and the old ~/.local/bin/ccy-token-usable is
+# removed in the same run; the image's start command becomes /usr/local/bin/_ccy-start-claude.
+# Report the PLAY RECAP lines. Expected: `ccy-<Tab>` no longer offers ccy-token-usable, and a
+# new ccy session starts (the image rebuilds at its first launch).
 changed-plays
