@@ -11,9 +11,9 @@ import (
 	"unicode"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui/pathinput"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui/pathinput"
 )
 
 // The Checkout step: a line the checkout's path is typed in, with Tab completing a directory

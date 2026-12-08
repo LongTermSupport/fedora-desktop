@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // scratch is a home with a checkout, and a Cmd over it whose status records are none.

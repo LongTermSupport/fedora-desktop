@@ -1,13 +1,16 @@
 package sessions
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylaunch"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // The production reader finds a launch's token file as the launcher does (claude-yolo, "Token
@@ -37,13 +40,41 @@ func TestLaunchFileIsTheLaunchersChoice(t *testing.T) {
 		filepath.Join(dir, "absent.2031-05-01.token"): "",
 		"../tokens/work": "",
 	} {
-		got, found := l.LaunchFile(token)
-		if got != want || found != (want != "") {
-			t.Errorf("%s: %q %v, want %q", token, got, found, want)
+		got, found, err := l.LaunchFile(token)
+		if err != nil || got != want || found != (want != "") {
+			t.Errorf("%s: %q %v %v, want %q", token, got, found, err, want)
 		}
 	}
-	if got, found := (launchTokens{front: ccylaunch.Front{Environ: []string{"HOME=" + t.TempDir()}}}).LaunchFile("work"); found {
-		t.Errorf("no token directory: %q", got)
+	if got, found, err := (launchTokens{front: ccylaunch.Front{Environ: []string{"HOME=" + t.TempDir()}}}).LaunchFile("work"); found || err != nil {
+		t.Errorf("no token directory: %q %v", got, err)
+	}
+}
+
+// A token file that cannot be looked at (a symlink loop) is a failure to look, not a token that
+// is not in the pool: the launch's own stat of it would fail the same way.
+func TestLaunchFileOfAnUnreadableTokenIsAnError(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude-tokens", "ccy", "tokens")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("work.2031-05-01.token", filepath.Join(dir, "work.2031-05-01.token")); err != nil {
+		t.Fatal(err)
+	}
+	l := launchTokens{front: ccylaunch.Front{Environ: []string{"HOME=" + home}}}
+	got, found, err := l.LaunchFile("work")
+	if err == nil || found || !errors.Is(err, syscall.ELOOP) {
+		t.Fatalf("got %q %v %v", got, found, err)
+	}
+}
+
+func TestTokenRefusalOfAnUnreadableTokenIsACheckFailureNotMissing(t *testing.T) {
+	h := newHarness(t)
+	h.tokens.failed = map[string]error{"work": syscall.ELOOP}
+	rec := registry.Record{Name: "s", Prefix: prefixCcy, Args: []string{"--token", "work"}}
+	plan := h.app.tokenRefusal(t.Context(), rec, "/r/s")
+	if plan.why != whyTokenCheckFailed || !strings.Contains(plan.sentence, "work") {
+		t.Fatalf("got %+v", plan)
 	}
 }
 

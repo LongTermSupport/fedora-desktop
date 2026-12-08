@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/screen"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
 )
 
 // fedora-desktop#398: a record's name= is not held to its file's name (a record edited or renamed

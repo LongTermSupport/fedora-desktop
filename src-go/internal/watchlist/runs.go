@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // The values of a manifest row's mode and status.
@@ -61,7 +61,7 @@ func parseRunID(id string) (string, string, error) {
 		return "", "", fmt.Errorf("run id %q is not <baseline|diff>-<yyyymmdd>-<hhmm>", id)
 	}
 	if _, err := time.Parse("20060102-1504", m[2]); err != nil {
-		return "", "", fmt.Errorf("run id %q has no real date and time: %w", id, err)
+		return "", "", fmt.Errorf("run id %q is not a real date and time: %w", id, err)
 	}
 	return m[1], m[2], nil
 }

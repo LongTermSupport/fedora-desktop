@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
 	teamdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/element"
@@ -15,6 +14,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2decl"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // V2Launcher is the desktop entry `teamchat-admin element apply` writes for a v2 team, "" for a
@@ -127,7 +127,12 @@ func (l *Login) setUpV2Element(ctx context.Context, team, launcher string) (flow
 		res, refuseErr := l.Kit.Refuse(ctx, "teamchat-admin element apply failed, so Element was not set up for "+team+": "+reason)
 		return res, true, refuseErr
 	}
-	if _, statErr := os.Stat(launcher); statErr != nil {
+	_, statErr := os.Stat(launcher)
+	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+		res, refuseErr := l.Kit.Refuse(ctx, "teamchat-admin element apply ran, but its launcher for "+team+" could not be looked at: "+statErr.Error())
+		return res, true, refuseErr
+	}
+	if statErr != nil {
 		why := strings.TrimSpace(said.String())
 		if why == "" {
 			why = "it printed nothing; a team is written only once it has an approved url"

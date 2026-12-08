@@ -94,6 +94,7 @@ Quick launching with previous configuration...
 ════════════════════════════════════════════════════════════════════════════════
 
 Note: docker did not list its networks; none was checked for this project.
+Auto-compact window: 600000 tokens, the ccy default (set autoCompactWindow in .claude/settings.json to change it)
 === calls
 ccy-teams describe-seats --prefix '  Team:    ' ''
 getenforce
@@ -152,6 +153,9 @@ file home/.local/state/ccy/approved/{checkout_digest}/last-launch 0600
      | checkout={sandbox}/project
      | sha256={sha256}
      | approved=2030-01-15T12:00:00Z
+file home/.local/state/ccy/approved/{checkout_digest}/last-launch.reach 0600
+     | ccy-checkout-reach 1
+     | sha256={sha256}
 dir  project/.claude 0700
 dir  project/.claude/ccy 0700
 file project/.claude/ccy/.gitignore 0600

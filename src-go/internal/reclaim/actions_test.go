@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // E15: only y or yes, in any case, is yes.
@@ -92,6 +92,21 @@ func TestBiggestDirectoriesNcdu(t *testing.T) {
 	if len(fg) != 1 || fg[0].Line() != "ncdu -x "+sub {
 		t.Errorf("foreground: %v", fg)
 	}
+}
+
+// E17: a directory that cannot be looked at is said so, not taken for one that is not there.
+func TestBiggestDirectoriesNamesAFailureToLook(t *testing.T) {
+	w := newWorld(t)
+	w.install("ncdu")
+	sub := w.dir("data")
+	loop := filepath.Join(w.home, "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	w.answer([]string{"ncdu"}, "", 0)
+	w.typed("1", filepath.Join(loop, "x"), sub, "q")
+	wantCode(t, w.run(), term.ExitOK)
+	w.wantErr("  Cannot look at " + filepath.Join(loop, "x") + ": ")
 }
 
 // E17: without ncdu, du's figures sorted, top 20, a partial du noted.

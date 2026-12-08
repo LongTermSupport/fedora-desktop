@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -201,6 +201,47 @@ func TestFirstRunMakesTheFolderAndStartsClaudeThere(t *testing.T) {
 	}
 	if got := w.gitArgs(); len(got) < 5 || got[0][0] != "init" {
 		t.Fatalf("git %v", got)
+	}
+}
+
+// C9 (lts-agentic-ccy issue 119): the folder's own autoCompactWindow is not overridden; without
+// it the ccy default is passed; settings that cannot be read stop the run before the session.
+func TestTheWindowFollowsTheFolder(t *testing.T) {
+	const entry = "CLAUDE_CODE_AUTO_COMPACT_WINDOW=600000"
+	for _, c := range []struct {
+		settings string
+		want     bool
+	}{{"", true}, {`{"model":"opus"}`, true}, {`{"autoCompactWindow": 480000}`, false}} {
+		w := newWorld(t)
+		w.putToken(t, "ccc.2027-06-01.token")
+		if c.settings != "" {
+			dir := filepath.Join(w.home, FolderName, ".claude")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(c.settings), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if code := w.app.Run(context.Background(), nil); code != term.ExitOK {
+			t.Fatalf("%q: exit %d, stderr %q", c.settings, code, w.stderr)
+		}
+		got := slices.ContainsFunc(w.guard.cmds[0].Args, func(a string) bool { return strings.HasPrefix(a, "CLAUDE_CODE_AUTO_COMPACT_WINDOW=") })
+		if got != c.want || (got && !slices.Contains(w.guard.cmds[0].Args, entry)) {
+			t.Errorf("%q: session %q", c.settings, w.guard.cmds[0].Args)
+		}
+	}
+	w := newWorld(t)
+	w.putToken(t, "ccc.2027-06-01.token")
+	dir := filepath.Join(w.home, FolderName, ".claude")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := w.app.Run(context.Background(), nil); code != term.ExitFailure || len(w.guard.cmds) != 0 || !strings.Contains(w.stderr.String(), ".claude/settings.json") {
+		t.Errorf("exit %d, sessions %d, stderr %q", code, len(w.guard.cmds), w.stderr)
 	}
 }
 

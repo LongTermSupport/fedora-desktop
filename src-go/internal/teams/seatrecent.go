@@ -10,10 +10,11 @@ import (
 	"strconv"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatways"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // verbSeatRecent is `ccy-teams seats recent`.
@@ -165,7 +166,7 @@ func (c *SeatRecent) ranOfKind(checkout, team, kind string) ([]ranSeat, error) {
 func (c *SeatRecent) resume(s ranSeat, checkout, shown string, nowMS, bootMS int64) term.ExitCode {
 	if s.Held() {
 		msg := "That seat is held by session " + s.HeldBy + ": nothing is started."
-		for _, line := range seatchoice.WaysOn(s.kind, s.team, shown, []seatchoice.Seat{s.Seat}, nowMS, bootMS) {
+		for _, line := range seatways.WaysOn(s.kind, s.team, shown, []seatchoice.Seat{s.Seat}, nowMS, bootMS) {
 			msg += "\n" + line
 		}
 		return c.say(term.ExitBusy, msg)

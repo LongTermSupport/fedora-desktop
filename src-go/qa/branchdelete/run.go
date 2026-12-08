@@ -79,7 +79,11 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 	}
 	if err != nil {
 		errOut.Line("ERROR: " + err.Error())
-		errOut.Block(usageText)
+		var usage *usageError
+		var unknown *rootargs.UnknownArgError
+		if errors.As(err, &usage) || errors.As(err, &unknown) {
+			errOut.Block(usageText)
+		}
 		return ExitCannotRun
 	}
 	if opts.Help {
@@ -110,6 +114,11 @@ func run(args []string, env Env, out, errOut *emit.Emitter) ExitCode {
 }
 
 // splitArgs takes the one optional FILE out of the arguments; the rest are rootargs' flags.
+// usageError is a command line the grammar does not allow; the usage text answers it.
+type usageError struct{ msg string }
+
+func (e *usageError) Error() string { return e.msg }
+
 func splitArgs(args []string) ([]string, string, error) {
 	var flags []string
 	file := ""
@@ -125,7 +134,7 @@ func splitArgs(args []string) ([]string, string, error) {
 		case arg != "-" && strings.HasPrefix(arg, "-"):
 			flags = append(flags, arg)
 		case file != "":
-			return nil, "", errors.New("give at most one FILE")
+			return nil, "", &usageError{msg: "give at most one FILE"}
 		default:
 			file = arg
 		}

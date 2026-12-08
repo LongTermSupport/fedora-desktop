@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/reexec"
+	"github.com/LongTermSupport/lts-agentic-go-kit/reexec"
 )
 
 const kitParent = "/usr/local/lib/teamchat/kit"

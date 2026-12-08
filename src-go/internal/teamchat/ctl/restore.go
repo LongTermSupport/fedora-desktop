@@ -13,9 +13,9 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/admin"
-	realclock "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	realclock "github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 // previousSuffix names the copy a swap keeps of each file it replaces (RC2).
@@ -206,7 +206,7 @@ func (cfg Config) staged(ctx context.Context, port int, token string) (*matrix.A
 	}
 }
 
-// sleep waits d or until ctx ends, on the real clock that teamchat/clock owns (the one home of
+// sleep waits d or until ctx ends, on the real clock that internal/clock owns (the one home of
 // teamchat's real timers).
 func sleep(ctx context.Context, d time.Duration) error {
 	return realclock.System().Sleep(ctx, d)

@@ -97,16 +97,30 @@ func (p *pidfd) wait() {
 	if err != nil {
 		return
 	}
-	err = rc.Read(func(fd uintptr) bool {
-		if fd > math.MaxInt32 {
-			return true
-		}
-		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
-		n, perr := unix.Poll(fds, 0)
-		return perr != nil || n > 0
-	})
+	err = rc.Read(func(fd uintptr) bool { return pollReadable(unix.Poll, fd) })
 	if err == nil {
 		close(p.exited)
+	}
+}
+
+// pollFunc is unix.Poll's shape, so a test can interrupt it.
+type pollFunc func(fds []unix.PollFd, timeout int) (int, error)
+
+// pollReadable is whether the pidfd fd is readable now, which is its process's end; a poll
+// that fails for any reason but a signal, or a descriptor no poll can name, ends the wait. A
+// poll a signal interrupted (EINTR; the runtime preempts goroutines with SIGURG) has said
+// nothing of the process and is asked again.
+func pollReadable(poll pollFunc, fd uintptr) bool {
+	if fd > math.MaxInt32 {
+		return true
+	}
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+	for {
+		n, err := poll(fds, 0)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		return err != nil || n > 0
 	}
 }
 

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // The viewer classes (E54).
@@ -176,7 +176,10 @@ const (
 
 // launch asks the launcher's questions (E8). ok false ends the run with code.
 func (c *cli) launch(ctx context.Context) ([]string, term.ExitCode, bool) {
-	q := c.chooser()
+	q, lookErr := c.chooser()
+	if lookErr != nil && !errors.Is(lookErr, errNoPicker) {
+		return nil, c.fail("%v", lookErr), false
+	}
 	if q == nil {
 		c.err.f("Note: neither 'gum' nor 'fzf' is installed — TUI unavailable.\n")
 		c.err.f("  Starting default FTP-server mode. Run 'ftp-camera --help'\n")
@@ -203,15 +206,24 @@ func (c *cli) launch(ctx context.Context) ([]string, term.ExitCode, bool) {
 	return launcherFlags(mode, viewer, hotspot), term.ExitOK, true
 }
 
-// chooser is gum when installed, else fzf, else nil (E8, D4).
-func (c *cli) chooser() ask {
-	if c.onPath("gum") {
+// chooser is gum when installed, else fzf, else errNoPicker (E8, D4). A picker that could not be
+// looked for is its own error, never an absent one.
+func (c *cli) chooser() (ask, error) {
+	haveGum, err := c.onPath("gum")
+	if err != nil {
+		return nil, err
+	}
+	if haveGum {
 		g := &ui.Gum{Runner: c.env.Runner, Stdin: c.env.Stdin, Stderr: c.env.Stderr, Plain: !c.t.ColourOn(c.env.Stderr)}
 		return func(ctx context.Context, h ui.Heading, header, selected string, rows []string, _ string) (string, error) {
 			return g.Choose(ctx, h, header, selected, rows)
-		}
+		}, nil
 	}
-	if c.onPath("fzf") {
+	haveFzf, err := c.onPath("fzf")
+	if err != nil {
+		return nil, err
+	}
+	if haveFzf {
 		p := &ui.Picker{Runner: c.env.Runner, Stderr: c.env.Stderr}
 		return func(ctx context.Context, h ui.Heading, header, _ string, rows []string, height string) (string, error) {
 			got, err := p.Choose(ctx, h, ui.ChooseSpec{Prompt: "> ", Header: header, Height: height, Rows: rows})
@@ -222,7 +234,10 @@ func (c *cli) chooser() ask {
 				return "", ui.ErrLeave
 			}
 			return got[0], nil
-		}
+		}, nil
 	}
-	return nil
+	return nil, errNoPicker
 }
+
+// errNoPicker is a launcher with neither gum nor fzf installed (both looked for and absent).
+var errNoPicker = errors.New("neither gum nor fzf is installed")

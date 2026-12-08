@@ -19,7 +19,9 @@ After=ccy-sessions-restore.service
 # not hold any of them: an exec unit counts as started the moment it runs.
 Type=exec
 # Not read by set-going: the compact floor ccy-teams wind-down reads from this unit's
-# environment (internal/compactfloor). ccy_restore_compact_floor_tokens in host_vars,
-# play-claude-yolo.yml's default otherwise.
-Environment=CCY_RESTORE_COMPACT_FLOOR_TOKENS={{ ccy_restore_compact_floor }}
+# environment (internal/compactfloor). Set only when host_vars gives
+# ccy_restore_compact_floor_tokens; without it wind-down uses ccy's own default.
+{% if ccy_restore_compact_floor_tokens is defined %}
+Environment=CCY_RESTORE_COMPACT_FLOOR_TOKENS={{ ccy_restore_compact_floor_tokens | int }}
+{% endif %}
 ExecStart=%h/.local/bin/ccy-sessions set-going

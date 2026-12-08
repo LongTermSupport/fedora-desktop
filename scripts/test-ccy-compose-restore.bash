@@ -63,10 +63,15 @@ RUNNING="$WORK/running"
 # A compose up asks ccy-teams first whether the files are the ones a person approved (Plan 00266
 # Task A.3), so the suite runs the real command, from this checkout.
 BIN="$WORK/bin"
-if ! build_out="$(cd "$REPO_ROOT/src-go" && go build -trimpath -buildvcs=false -ldflags "-X main.RootDir=$REPO_ROOT" -o "$BIN/ccy-teams" ./cmd/ccy-teams 2>&1)"; then
+# The command reads the checkout from the record the play writes; the tagged build reads this one.
+printf '%s\n' "$REPO_ROOT" >"$WORK/checkout"
+export CCY_TEST_CHECKOUT_FILE="$WORK/checkout"
+if ! build_out="$(cd "$REPO_ROOT/src-go" && go build -tags ccyteamstest -trimpath -buildvcs=false -o "$BIN/ccy-teams" ./cmd/ccy-teams 2>&1)"; then
     echo "FAIL: ccy-teams did not build: $build_out" >&2
     exit 1
 fi
+# The approval cases below are Plan 00266's, held at pin level max; the level cases set their own.
+export CCY_PIN_LEVEL=max
 
 # run_case <terminal|none> <answer> <settings> <call> — run <call> in a fresh shell with the
 # libraries sourced, the engine and podman-compose stubbed, and <settings> (assignments) in
@@ -258,6 +263,20 @@ out="$(run_case none "" "COMPOSE_MODE=start SESSION_RESTORE=true" '_do_compose_s
 check "approved again, the same restore starts it" "0|1|started" "$(field ret "$out")|$(ups)|$(field outcome "$out")"
 
 echo ""
+echo "=== pin levels (issue #524): relaxed starts a changed file, balanced approves with no terminal ==="
+fresh 0 compose.yml
+printf 'services: {}\n' >"$PROJECT/compose.yml"
+out="$(run_case none "" "export CCY_PIN_LEVEL=relaxed; COMPOSE_MODE=start SESSION_RESTORE=true" '_do_compose_start project-a_default project-a')"
+check "relaxed: a restore with the file changed starts it cleanly" "0|1|started" "$(field ret "$out")|$(ups)|$(field outcome "$out")"
+check "  warning of the change at its level" "yes" "$(has "$out" "pin level relaxed")"
+printf 'services:\n  web:\n    image: example\n    ports: ["8080:80"]\n' >"$PROJECT/compose.yml"
+said="$(CCY_STATE_DIR="$WORK/state" CCY_LIB="$LIB_DIR" CCY_PIN_LEVEL=balanced "$BIN/ccy-teams" approve compose "$PROJECT" </dev/null 2>&1)" && rc=0 || rc=$?
+check "balanced: ccy-teams approve with no terminal approves" "0|yes" "$rc|$(has "$said" "Approved")"
+rm -f "$UP_LOG"
+out="$(run_case none "" "COMPOSE_MODE=start SESSION_RESTORE=true" '_do_compose_start project-a_default project-a')"
+check "  and a restore at max then starts it" "0|1|started" "$(field ret "$out")|$(ups)|$(field outcome "$out")"
+
+echo ""
 echo "=== --compose skip: a restore whose stack was declined ==="
 fresh 0 compose.yml
 out="$(run_case none "" "COMPOSE_MODE=skip" '_do_compose_start project-a_default project-a')"
@@ -445,7 +464,8 @@ check "--compose is in the help" "1" "$(grep -c '^  --compose start|skip|ask' "$
 
 echo ""
 echo "=== the launcher: no question is read where nobody can answer it ==="
-# Every `read -rp "$CCY_PROMPT_...` in the launcher is a launch-time question. Each must have
+# Every `read -rp "$CCY_PROMPT_...` or `ccy_read <var> "$CCY_PROMPT_...` (lib/prompt-read.bash)
+# in the launcher is a launch-time question. Each must have
 # its own ccy_nobody_to_ask or ccy_launch_unattended guard between the question before it and
 # itself, so one guard cannot stand for two questions. The exceptions are the three asked
 # only inside another question's own loop, after a person has answered that one: network-prune
@@ -461,8 +481,8 @@ guard_gaps() {
     awk '
         /(^|[[:space:]])(el)?if (ccy_nobody_to_ask|ccy_launch_unattended)[^;]*; then$/ { guarded = 1 }
         /^[[:space:]]*ccy_quick_mode$/ { guarded = 1 }
-        /read -rp? *"\$\{?CCY_PROMPT_(NETWORK_PRUNE|TOKEN_REPLACE|NETWORK_PICK)/ { next }
-        /read -rp? *"\$\{?CCY_PROMPT_/ { if (!guarded) printf "%s ", NR; guarded = 0 }
+        /(read -rp? *|ccy_read [A-Za-z_][A-Za-z0-9_]* +)"\$\{?CCY_PROMPT_(NETWORK_PRUNE|TOKEN_REPLACE|NETWORK_PICK)/ { next }
+        /(read -rp? *|ccy_read [A-Za-z_][A-Za-z0-9_]* +)"\$\{?CCY_PROMPT_/ { if (!guarded) printf "%s ", NR; guarded = 0 }
     ' "$1"
 }
 check "every launcher question has a guard of its own" "" "$(guard_gaps "$LAUNCHER")"

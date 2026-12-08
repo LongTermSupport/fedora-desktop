@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -14,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // F11, `--token-usage [--json]`: the usage of every token as the token menu's bars or one JSON
@@ -183,14 +184,21 @@ func (r *usageReport) prepare() string {
 	r.today = r.now.Format(time.DateOnly)
 	r.dir = r.f.tokenDir()
 	r.cacheDir = filepath.Dir(r.dir) + "/usage-cache"
+	curl := r.f.curlProblem()
 	switch {
 	case s.off:
 		r.err = "usage reading is turned off (CCY_TOKEN_USAGE=0)"
-	case !r.f.found(usageCurl):
-		r.err = "needs curl (run play-claude-yolo.yml)"
-	case !isDir(r.dir):
-		r.err = "no token directory at " + r.dir + " (create a token with: ccy --create-token)"
+	case curl != "":
+		r.err = curl
 	default:
+		there, err := isDir(r.dir)
+		if err != nil {
+			return err.Error()
+		}
+		if !there {
+			r.err = "no token directory at " + r.dir + " (create a token with: ccy --create-token)"
+			break
+		}
 		if why := r.readNames(); why != "" {
 			return why
 		}
@@ -201,14 +209,31 @@ func (r *usageReport) prepare() string {
 	return r.checkFetch()
 }
 
-func (f Front) found(tool string) bool {
-	_, err := f.LookPath(tool)
-	return err == nil
+// curlProblem is why the usage reading cannot use curl, or "": it is not on PATH, or the lookup
+// itself failed (a PATH entry that cannot be looked at), which is a different fact.
+func (f Front) curlProblem() string {
+	_, err := f.LookPath(usageCurl)
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, exec.ErrNotFound):
+		return "needs curl (run play-claude-yolo.yml)"
+	default:
+		return fmt.Sprintf("could not look for %s: %v", usageCurl, err)
+	}
 }
 
-func isDir(path string) bool {
+// isDir is whether path is a directory. A path that is not there is false; one that cannot be
+// looked at is an error, never "not there".
+func isDir(path string) (bool, error) {
 	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot look at %s: %w", path, err)
+	}
+	return info.IsDir(), nil
 }
 
 // readNames is the pool as a launch groups it: one name per first file of the name, in byte
@@ -242,7 +267,11 @@ func (r *usageReport) checkFetch() string {
 	if len(r.toFetch()) == 0 {
 		return ""
 	}
-	if info, err := os.Lstat(r.cacheDir); err == nil && !info.IsDir() {
+	info, err := os.Lstat(r.cacheDir)
+	if err != nil && !fsx.Absent(err) {
+		return "cannot look at " + r.cacheDir + ": " + err.Error()
+	}
+	if err == nil && !info.IsDir() {
 		return "the usage cache is not a directory"
 	}
 	for _, i := range r.toFetch() {
@@ -250,7 +279,7 @@ func (r *usageReport) checkFetch() string {
 		if why := r.readToken(n); why != "" {
 			return why
 		}
-		if _, why := r.entry(n.name); why != "" {
+		if _, _, why := r.entry(n.name); why != "" {
 			return why
 		}
 	}
@@ -300,25 +329,29 @@ func (r *usageReport) entryPath(name string) string {
 	return filepath.Join(r.cacheDir, name+".result")
 }
 
-// entry is the cache entry of name split into lines (nil when there is none), or why the
-// bash could read it otherwise: not a regular file, or a byte outside printable ASCII.
-func (r *usageReport) entry(name string) ([]string, string) {
+// entry is the cache entry of name split into lines and its file info (both nil when there is
+// none), or why the bash could read it otherwise: not a regular file, or a byte outside
+// printable ASCII.
+func (r *usageReport) entry(name string) ([]string, os.FileInfo, string) {
 	path := r.entryPath(name)
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ""
+		return nil, nil, ""
 	}
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, "a usage cache entry is not a regular file: " + name
+	if err != nil {
+		return nil, nil, "a usage cache entry cannot be looked at: " + name + ": " + err.Error()
+	}
+	if !info.Mode().IsRegular() {
+		return nil, nil, "a usage cache entry is not a regular file: " + name
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, "a usage cache entry cannot be read: " + name
+		return nil, nil, "a usage cache entry cannot be read: " + name
 	}
 	if !cacheText(raw) {
-		return nil, "a usage cache entry is not printable ASCII: " + name
+		return nil, nil, "a usage cache entry is not printable ASCII: " + name
 	}
-	return strings.Split(string(raw), "\n"), ""
+	return strings.Split(string(raw), "\n"), info, ""
 }
 
 // line is the i'th line, "" past the end, as ${entry[i]:-}.
@@ -359,13 +392,9 @@ const (
 
 // fresh reports whether name's entry was read with this very file within the TTL.
 func (r *usageReport) fresh(n usageName, now time.Time) bool {
-	lines, why := r.entry(n.name)
+	lines, info, why := r.entry(n.name)
 	// A failed read (000) is never fresh: the next read asks again rather than repeat it.
 	if why != "" || line(lines, 0) != n.file || line(lines, 1) == usageNoResponse {
-		return false
-	}
-	info, err := os.Stat(r.entryPath(n.name))
-	if err != nil {
 		return false
 	}
 	age := now.Unix() - r.f.clock().ModTime(info).Unix()
@@ -575,9 +604,8 @@ func (r *usageReport) row(n usageName) usageRow {
 		}
 		return row
 	}
-	lines, why := r.entry(n.name)
-	info, err := os.Stat(r.entryPath(n.name))
-	if why != "" || err != nil || line(lines, 0) != n.file {
+	lines, info, why := r.entry(n.name)
+	if why != "" || line(lines, 0) != n.file {
 		row.reason = "no figures were fetched for this token file"
 		return row
 	}

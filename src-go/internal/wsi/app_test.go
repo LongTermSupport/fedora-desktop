@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // W2: the usage asked for is the payload, so it is on stdout (the help detector,
@@ -218,6 +218,31 @@ func TestW6AnotherClientsPIDFileIsLeftInPlace(t *testing.T) {
 	}
 }
 
+func TestW11AFailedLookupOfTheTranscriberIsNotSaidAsNotFound(t *testing.T) {
+	k := newKit(t)
+	k.desktop()
+	k.lookFails = []string{transcriber}
+	k.exec("-d")
+	k.wantStderr("Whisperfile:        " + transcriber + " (could not look: permission denied)")
+	if strings.Contains(k.errb.String()+k.out.String(), "("+"NOT FOUND)") {
+		t.Errorf("a failed lookup was said as NOT FOUND:\n%s%s", k.errb.String(), k.out.String())
+	}
+}
+
+func TestW11AFailedLookupOfADependencyIsNotSaidAsNotFound(t *testing.T) {
+	k := newKit(t)
+	k.desktop()
+	k.lookFails = []string{"curl"}
+	if code := k.exec("-d"); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	k.wantStderr("[ERROR]   curl: could not look: permission denied")
+	if strings.Contains(k.errb.String(), "curl: NOT FOUND") {
+		t.Errorf("a failed lookup was said as NOT FOUND:\n%s", k.errb.String())
+	}
+	k.wantStderr("[ERROR] Dependency check failed: 1 errors found")
+}
+
 func TestW11DebugChecksEveryDependencyFirst(t *testing.T) {
 	k := newKit(t)
 	k.desktop()
@@ -264,6 +289,47 @@ func TestW12EachPreflightFailureIsExit1BeforeTheMicrophone(t *testing.T) {
 				t.Fatalf("recorder %d, states %q", k.rec.started, k.states())
 			}
 		})
+	}
+}
+
+func TestW12AFailedLookupIsNotTakenAsNotInstalled(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(k *kit)
+		args  []string
+		prog  string
+	}{
+		{"sox", func(*kit) {}, nil, "sox"},
+		{"whisper", func(*kit) {}, nil, "faster-whisper-transcribe"},
+		{"ydotool", func(*kit) {}, []string{"-a"}, "ydotool"},
+		{"wl-copy", func(k *kit) { k.desktop() }, nil, "wl-copy"},
+		{"xsel", func(k *kit) { k.env["XDG_SESSION_TYPE"] = "x11" }, nil, "xsel"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			k := newKit(t)
+			c.setup(k)
+			k.lookFails = []string{c.prog}
+			if code := k.exec(c.args...); code != 1 {
+				t.Fatalf("exit %d", code)
+			}
+			k.wantStderr("[ERROR] could not look for " + c.prog + ": permission denied")
+			if strings.Contains(k.errb.String(), "not found") || k.rec.started != 0 {
+				t.Fatalf("a failed lookup was taken as not installed (recorder %d):\n%s", k.rec.started, k.errb.String())
+			}
+		})
+	}
+}
+
+func TestW23AFailedLookupOfTheClaudeHelperIsNotTakenAsNotInstalled(t *testing.T) {
+	k := newKit(t)
+	k.lookFails = []string{"wsi-claude-process"}
+	if code := k.exec("--claude-process"); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	k.wantStderr("could not look for wsi-claude-process: permission denied")
+	if strings.Contains(k.errb.String(), "not found") {
+		t.Fatalf("a failed lookup was said as not found:\n%s", k.errb.String())
 	}
 }
 

@@ -21,8 +21,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatcheckouts"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seats"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // exitConfig is the launcher's code for a team or a tool that is not set up here (agent-bus's
@@ -114,7 +114,12 @@ func (c *Choose) PickSeat(ctx context.Context, h ui.Heading, team, memberType st
 	if err != nil {
 		return "", c.listFailed(team, err)
 	}
-	if !c.Kit.HasTool("gum") {
+	haveGum, err := c.Kit.HasTool("gum")
+	if err != nil {
+		c.say("--teams " + team + " asks which seat to take: " + err.Error())
+		return "", term.ExitFailure
+	}
+	if !haveGum {
 		c.say("--teams " + team + " asks which seat to take, and gum is not installed: play-claude-yolo.yml installs it.")
 		return "", exitConfig
 	}

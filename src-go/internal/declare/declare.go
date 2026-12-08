@@ -24,8 +24,8 @@ import (
 	"strings"
 
 	busdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/marker"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // Exit kinds of declare.py. An *Error matches the kind of its exit code under errors.Is.

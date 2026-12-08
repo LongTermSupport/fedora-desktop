@@ -193,7 +193,7 @@ func judge(argv []string, env Env, out, errOut *emit.Emitter) ExitCode {
 // Finding is one plan on one line that is ahead of this tree.
 type Finding struct {
 	Plan     string // the folder name, NNNNN-name
-	Line     string // as shown: origin/F44-arm
+	Line     string // as shown: origin/F43
 	LinePath string // the folder on that line its PLAN.md was read from
 	Journal  []string
 	Changed  []string
@@ -323,8 +323,8 @@ func resolveLines(root string, git Git, lines []string) ([]string, error) {
 	}
 	def = strings.TrimSpace(def)
 	if _, err := git(root, "", "rev-parse", "--verify", "--quiet", def+"^{commit}"); err != nil {
-		return nil, fmt.Errorf("%s points at %s, which does not exist "+
-			"(git remote set-head origin --auto resets it): %w", defaultRef, def, err)
+		return nil, fmt.Errorf("%s points at %s, which git could not resolve to a commit "+
+			"(git remote set-head origin --auto points it at origin's default again): %w", defaultRef, def, err)
 	}
 	listed, err := git(root, "", "for-each-ref", "--format=%(refname)", "--no-merged="+def, originPrefix)
 	if err != nil {

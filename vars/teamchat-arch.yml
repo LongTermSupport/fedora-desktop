@@ -1,10 +1,12 @@
 ---
-# The architectures playbooks/imports/play-teamchat.yml builds and installs for, keyed by the
-# target's ansible_architecture (CLAUDE/Plan/00246-.../INSTALL-PATH.md, "No architecture lock").
+# The architectures playbooks/imports/play-teamchat.yml installs for, keyed by the target's
+# ansible_architecture (CLAUDE/Plan/00246-.../INSTALL-PATH.md, "No architecture lock").
 # One row per architecture; a target whose architecture has no row fails the play at its first
 # task, naming it. Nothing else in the play names an architecture.
 #
-#   goarch        GOARCH of the controller-side build of teamchat and teamchat-admin
+#   goarch        the architecture part of the teamchat release assets' names,
+#                 teamchat-linux-<this> and teamchat-admin-linux-<this>, each pinned by its sha256
+#                 in files/usr/local/share/teamchat/teamchat-release.pin
 #   tuwunel_asset the architecture part of the pinned Tuwunel release asset's name,
 #                 <version>-release-all-<this>-linux-gnu-tuwunel.zst. Its sha256 is the pin
 #                 file's tuwunel_sha256_<ansible_architecture> line.

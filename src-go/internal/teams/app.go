@@ -40,14 +40,15 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/checkoutpin"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lxcfreeze"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	teamdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/pinnote"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/sweep"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/choose"
@@ -71,7 +72,6 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/picker"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/restart"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatadd"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatmodel"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seats"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatsweep"
@@ -82,8 +82,9 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2decl"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2wizard"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/winddown"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 //go:embed usage.txt
@@ -229,7 +230,7 @@ func Wire(h *host.Host) *App {
 		Seats: renewSeats(sys), NowMS: nowMS,
 	}
 	chosen.Teamchat = &chooser.Teamchat{
-		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams, Answers: sys.Answers,
+		Live: sys.Live, SeatCount: sys.SeatCount, Handles: sys.Handles, Teams: sys.PoolTeams, Answers: sys.Answers, Remote: sys.Remote,
 		Pool: sys.PoolState, Reattach: chooser.TmuxReattach(h.Tmux, h.Getenv),
 		LastRan: func(checkout, team, seat string) (int64, string, error) {
 			ran, err := conversation.SeatRan(checkout, membership.Seat{Team: team, Seat: seat}, conversation.Here(h.Getenv))
@@ -557,7 +558,7 @@ func (a *App) internal(ctx context.Context, rest []string) term.ExitCode {
 func (a *App) internalUsage() term.ExitCode {
 	return a.usageError("'internal' takes a command: internal membership-init [--kind=cc] <session> <checkout> <seats>, " +
 		"internal restart-args <session>, internal claim-container-name <project> <suffix> <owner-pid>, " +
-		"internal go-cache <project> [z], internal project-mounts, internal checkout-pin compose true|false, internal checkout-pin compose-files <command> <private-dir>, internal session-name <ccy|cc> <project> <seats> <checkout>, " +
+		"internal go-cache <project> [z], internal project-mounts, internal checkout-pin compose true|false, internal checkout-pin compose-files <command> <private-dir>, internal checkout-pin tell <checkout> <text>, internal session-name <ccy|cc> <project> <seats> <checkout>, " +
 		"internal launch-args <session> <checkout> <seats> <Z or empty> -- <mounts...>, " +
 		"internal seat-check <list> [--resolved], internal seat-take <list> [--no-prompt], " +
 		seatResumeUsage + ", " +
@@ -579,9 +580,13 @@ func (a *App) usageError(msg string) term.ExitCode {
 }
 
 // newPin is the approval verbs over h: the question is asked only when stdin and stderr are a
-// terminal, so a session or a pipe cannot approve.
+// terminal, so a session or a pipe cannot approve; a refusal or a told change goes to the
+// coordinator of each team holding a seat in the checkout, over teamchat (pinnote).
 func newPin(h *host.Host) checkoutpin.Command {
 	pin := checkoutpin.Command{Getenv: h.Getenv, Getwd: os.Getwd, Stdout: h.Payload, Stderr: h.Stderr, Now: time.Now}
+	pin.Tell = func(ctx context.Context, checkout, text string) []string {
+		return pinnote.Coordinators(ctx, h.Getenv, checkout, text)
+	}
 	if h.IsTerminal(h.Stdin) && h.IsTerminal(h.Stderr) {
 		pin.Confirm = func(ctx context.Context, question string) (bool, error) {
 			lines := &ui.Lines{In: h.Stdin, Out: h.Stderr, Prog: "ccy-teams"}
@@ -686,7 +691,18 @@ func newLaunch(h *host.Host, membershipInit *membership.Init, sys *system.Cmd) *
 		HostSeats: func(checkout, dir, list string) (conversation.Seated, error) {
 			return conversation.ForSeatsRecordedIn(membership.KindCC, checkout, dir, list, conversation.Here(h.Getenv))
 		},
-		CC: teamchatlaunch.HostCC, Foreground: execx.OS{},
+		RecordSeats: func(session, seats string) error {
+			store, err := h.Registry()
+			if err != nil {
+				return err
+			}
+			// A session with no record (cc started inside a pane of another) has none to give.
+			if err = store.SetCCTeams(session, seats); errors.Is(err, registry.ErrNoRecord) {
+				return nil
+			}
+			return err
+		},
+		CC: teamchatlaunch.HostCC, Foreground: execx.OS{}, Hostname: os.Hostname,
 	}
 }
 

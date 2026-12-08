@@ -19,14 +19,15 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/agentbus"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/playlock"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/config"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/host"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/lxcrecord"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // FlagAll is apply's "every team out of date or not built".
@@ -61,7 +62,7 @@ type Ops struct {
 
 	NeedCheckout func() error                      // reports its own refusal
 	LookPath     func(name string) (string, error) // the PATH lookup of a tool
-	FileExists   func(path string) bool
+	FileExists   func(path string) (bool, error)
 	Width        func(ctx context.Context) int // the terminal's columns; nil or small means 80
 
 	// Changed is told when a flow that may have changed a team ran (even one that failed
@@ -112,9 +113,17 @@ func New(h *host.Host, refresh func(context.Context) (map[string]declare.Status,
 	}
 }
 
-func exists(path string) bool {
+// exists is whether path is there; a path that cannot be looked at (a loop above it, no
+// permission, an I/O error) is an error, never taken for one that is not there.
+func exists(path string) (bool, error) {
 	_, err := os.Stat(path)
-	return err == nil
+	if err == nil {
+		return true, nil
+	}
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	return false, fmt.Errorf("looking at %s: %w", path, err)
 }
 
 // RunElementPlay is play-agent-bus-element.yml, then each named team's launcher must be there,
@@ -394,7 +403,12 @@ func (o *Ops) runElementPlay(ctx context.Context, teams []string) error {
 	}
 	for _, g := range groups {
 		for _, team := range g.teams {
-			if !o.FileExists(o.Launcher(team, g.client)) {
+			there, err := o.FileExists(o.Launcher(team, g.client))
+			if err != nil {
+				o.Term.PrintError("play-agent-bus-element.yml finished, but " + team + "'s " + g.client.Name + " launcher could not be looked at: " + err.Error() + ".")
+				return errOpFailed
+			}
+			if !there {
 				o.Term.PrintError("play-agent-bus-element.yml finished, but " + team + "'s " + g.client.Name + " launcher is not there.")
 				return errOpFailed
 			}
@@ -417,7 +431,12 @@ func (o *Ops) pruneElement(ctx context.Context, team string, c Client) error {
 	if err := o.elementPlay(ctx, team+"'s "+c.Name+" launcher is still in the app menu"); err != nil {
 		return err
 	}
-	if o.FileExists(o.Launcher(team, c)) {
+	there, err := o.FileExists(o.Launcher(team, c))
+	if err != nil {
+		o.Term.PrintError("play-agent-bus-element.yml finished, but " + team + "'s " + c.Name + " launcher could not be looked at: " + err.Error() + ".")
+		return errOpFailed
+	}
+	if there {
 		o.Term.PrintError("play-agent-bus-element.yml finished, but " + team + "'s " + c.Name + " launcher is still there.")
 		return errOpFailed
 	}

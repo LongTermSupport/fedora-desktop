@@ -146,9 +146,10 @@ CCY_HELPER_DIR="helpers/ssh_agent_filter"
 # tests and the differential harness under it do not change the program. So does every package
 # the front builds from: lib/ccy-staged.bash asks Go (see it), and a failure ends the commit.
 #
-# Both version gates judge a commit against ccy_base: HEAD, except in a merge, where it is the
-# parent on a protected line, or empty (no bump owed) when neither parent is on one. A ccy version
-# names a release, not a commit (issue #298). scripts/qa-ccy-version-base.bash decides it, and
+# Both version gates judge a commit against ccy_base: the commit the branch shares with a protected
+# line (issue #570), HEAD when it shares none, and in a merge the parent on a protected line, or
+# empty (no bump owed) when neither parent is on one. A ccy version names a release, not a commit
+# (issue #298). scripts/qa-ccy-version-base.bash decides it, and
 # refuses a merge whose version is below a parent's; the image libraries read it as CCY_BASE.
 # git runs this hook with no arguments. pre-merge-commit and CI's merge judgement
 # (scripts/qa-ccy-merge-commits.bash) pass --ccy-version-only [--protected-tip SHA]: the version
@@ -156,11 +157,12 @@ CCY_HELPER_DIR="helpers/ssh_agent_filter"
 ccy_only="" ccy_tip=()
 if [ "${1:-}" = --ccy-version-only ]; then ccy_only=1 ccy_tip=("${@:2}"); fi
 export CCY_BASE=""
-ccy_base=HEAD
 CCY_CHANGES=("${STAGED_CHANGE_LIST[@]}")
+# Outside a merge the base is the protected line's tip the branch contains (issue #570), so a bump
+# made by an earlier commit of the branch serves the next; HEAD when the branch shares none.
+ccy_base=$("${HOOK_LIB%/*}/../../qa-ccy-version-base.bash" "${ccy_tip[@]}")
+CCY_BASE="$ccy_base"
 if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
-    ccy_base=$("${HOOK_LIB%/*}/../../qa-ccy-version-base.bash" "${ccy_tip[@]}")
-    CCY_BASE="$ccy_base"
     ccy_changes=""
     if [ -n "$ccy_base" ]; then ccy_changes=$(git diff --cached --name-only --diff-filter=ACDMRT "$ccy_base"); fi
     ! IFS=$'\n' read -r -d '' -a CCY_CHANGES <<<"$ccy_changes"

@@ -138,7 +138,7 @@ const (
 )
 
 var (
-	storeRooms  = []string{proto.PurposeMain, proto.PurposeReports, proto.PurposeQuestions}
+	storeRooms  = proto.HumanPurposes
 	storeItems  = []string{records.KindHuman, records.KindPeer, records.KindPing, records.KindNotice, records.KindTimeout}
 	sendKinds   = []string{SendText, SendPing, SendNotice, SendReport, SendQuestion, SendThread, SendRetitle}
 	endReasons  = []string{"exit", "logout", "other"}

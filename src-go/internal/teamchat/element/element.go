@@ -3,6 +3,10 @@
 // the desktop user. The input names teams only; each profile's homeserver URL is the team's
 // approved url, read from the root-written approved.json, so an edit of the declaration cannot
 // point a human's sign-in elsewhere. Every write needs the owner's recorded consent (EL4).
+//
+// This package is teamchat's published API (Plan 00270 Task 1.3): another repository's code
+// imports it, so a change to its exported names is a change to teamchat's API, made with its
+// callers.
 package element
 
 import (
@@ -18,13 +22,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/stdinread"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/pki"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/lts-agentic-go-kit/stdinread"
 )
 
 // ErrRefused is a run element refuses: as root, a bad input, no valid consent, or a target that

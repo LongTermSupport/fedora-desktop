@@ -43,12 +43,16 @@ type Status struct {
 // and what the status line draws it with (B27, n3e-D2): this session's short member name
 // there (null until the link knows its handle), the team's colour (the admin's override, else
 // colour.Auto, always stored hex), and whether delivery is stalled (B 2.7.3's 120 s).
+// Live is whether the socket delivers now (DV1): socket delivery with the session's socket,
+// token and transcript all told and the socket not found gone; a seat whose session facts never
+// reached the link's engine is not live, however healthy its team (issue 73).
 type StatusTeam struct {
 	Team     paths.TeamID `json:"team"`
 	Role     *string      `json:"role"`
 	Duty     *duty.Duty   `json:"duty"`
 	Failed   *string      `json:"failed"`
 	Delivery string       `json:"delivery"`
+	Live     bool         `json:"live"`
 	Pending  int64        `json:"pending"`
 	Missing  int64        `json:"missing"`
 	Member   *string      `json:"member"`
@@ -100,6 +104,7 @@ func (s Status) check(c *rules) {
 		c.need(t.Duty == nil || t.Duty.Valid(), "a team's duty is not coordinator, worker, host or null")
 		c.need(optionalOf(t.Failed, failures), "a team's failed is not unauthorized, forbidden, trust, bundle or null")
 		c.need(slices.Contains(deliveries, t.Delivery), "a team's delivery is not socket, wait or none")
+		c.need(!t.Live || t.Delivery == DeliverySocket, "a team's live is true for a delivery that is not socket")
 		c.need(t.Pending >= 0 && t.Pending <= capPending, "a team's pending is not a count its store holds")
 		c.need(t.Missing >= 0 && t.Missing <= capMissed, "a team's missing is not a count its store holds")
 		c.need(t.Member == nil || proto.ValidShortName(*t.Member), "a team's member is not <repo>.<seat> or null")

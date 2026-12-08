@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // asyncTally is the per-session count of what the handler did (E57, E59-E63).
@@ -65,7 +65,13 @@ func (s *session) handle(ctx context.Context, u upload) error {
 		c.warnWeakLink(fmt.Sprintf("%s has now arrived %d times — the camera is re-sending because no attempt has completed", name, n))
 	}
 	s.checkRate(u.meta)
-	if !isRegular(u.path) {
+	there, err := isRegular(u.path)
+	if err != nil {
+		c.err.f("  [%s%s%s] %sfail%s  %s  (%v)\n", c.err.c, s.stamp(), c.err.n, c.err.r, c.err.n, name, err)
+		s.tally.add(&s.tally.errored)
+		return nil
+	}
+	if !there {
 		return nil
 	}
 	return s.file(ctx, u.path, name)
@@ -90,7 +96,13 @@ func (s *session) inLibrary(path string) bool {
 // notSorted records a completed upload the async handler did not get to (E66): only a file
 // still in the upload root, and each file once however often it arrived.
 func (s *session) notSorted(path string) {
-	if !s.c.opts.async || s.inLibrary(path) || !isRegular(path) {
+	if !s.c.opts.async || s.inLibrary(path) {
+		return
+	}
+	there, err := isRegular(path)
+	if err != nil {
+		s.c.err.f("note: %v, so it is counted as not sorted\n", err)
+	} else if !there {
 		return
 	}
 	s.tally.mu.Lock()
@@ -201,7 +213,12 @@ func (s *session) checkRate(meta string) {
 // sortOne files one arrival (E62): where it went, and what happened.
 func (s *session) sortOne(ctx context.Context, path string) (string, sortOutcome) {
 	c := s.c
-	if !isRegular(path) {
+	there, err := isRegular(path)
+	if err != nil {
+		c.err.f("ERROR: %v\n", err)
+		return "", sortFailed
+	}
+	if !there {
 		return "", sortVanished
 	}
 	class := classOf(path)
@@ -329,10 +346,19 @@ func (s *session) view(ctx context.Context, u upload) error {
 func (s *session) show(ctx context.Context, path string) error {
 	c := s.c
 	c.out.f("  [%s%s%s] %sview%s  %s  → geeqie\n", c.out.c, s.stamp(), c.out.n, c.out.g, c.out.n, filepath.Base(path))
-	_, err := c.env.Runner.Run(ctx, execx.Cmd{
+	// setsid -f returns while geeqie runs on with its streams, so they are /dev/null: anything
+	// else is a pipe geeqie holds open, and the run would fail on it after its WaitDelay.
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		return fmt.Errorf("geeqie could not be started: open %s: %w", os.DevNull, err)
+	}
+	_, err = c.env.Runner.Run(ctx, execx.Cmd{
 		Name: "setsid", Args: []string{"-f", "geeqie", "--file=" + path},
-		Env: []string{"GQ_NEW_INSTANCE="}, Stdout: io.Discard, Stderr: io.Discard,
+		Env: []string{"GQ_NEW_INSTANCE="}, Stdout: null, Stderr: null,
 	})
+	if closeErr := null.Close(); err == nil && closeErr != nil {
+		err = fmt.Errorf("close %s: %w", os.DevNull, closeErr)
+	}
 	if err != nil {
 		return fmt.Errorf("geeqie could not be started: %w", err)
 	}

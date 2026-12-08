@@ -1,6 +1,6 @@
 # Plan 00266: seat restart after reboot
 
-**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.540, container 2.84.540, merged with F44 673a26fdb; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8, one under B.4 (issue 444) and one under A.7 (v1's agent-bus-claude); Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
+**Status**: In Progress (Tasks C.2 and C.3 are built and await the host deploy and a live reboot; Phase A's A.1-A.7 and the security reviews' fixes are built and await the host deploy; Phase B: B.1-B.7 built with their review findings fixed, B.8 built with its review findings fixed (ccy 3.124.541, container 2.84.540, merged with F44 a4526048e; the stat-error sweep merged with F44 90f24cd44 at ccy 3.124.651, container 2.84.651; at F44 6bbab2fb8 B.4's record was joined with Plan 00265's issue 444), one owner question open under B.8, one under B.4 (issue 444) and one under A.7 (v1's agent-bus-claude); Task C.4 after C.2 ships, by the coordinator's decision of 2026-11-26 19:01Z, journal 191831Z, which the owner may reverse)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: High (Phase A is a security gap)
@@ -231,12 +231,52 @@ Each defect goes by Defence Before Fix.
     both call (`internal/teams/seatdecl`), so it frees the seat of a record a restore refuses as
     `seat-not-declared` or `seat-wrong-kind`, and keeps it when the seats cannot be judged; a
     pool seat name that is no seat handle is an error, no longer skipped.
-  - [ ] ⬜ `transcript.For` reads any stat error as "not there", so `RepairLauncher` can take an
+  - [x] ✅ `transcript.For` read any stat error as "not there", so `RepairLauncher` could take an
     unreadable transcript for an absent one. Class "a stat's error dropped and taken for
-    absence": rule `project_stat_error_dropped` is written (red on its fixture, green after) and
-    stays committed unregistered (49 findings across both modules). **Decided** (the
-    coordinator, option b): a separate worker sweeps all 49 findings, registers the rule and fixes
-    `transcript.For` after this branch lands; not this plan's work.
+    absence": rule `project_stat_error_dropped` (red on its fixture, green after). **Decided**
+    (the coordinator, option b): a separate worker sweeps all 49 findings, registers the rule and
+    fixes `transcript.For` after this branch lands. Done on `ci/266-stat-sweep` (ccy 3.124.573,
+    container 2.84.573): all 49 findings fixed test first (five groups, reports
+    `subagent-reports/261203-stat-sweep-A.md` to `-E.md`), the rule registered and blocking, 0
+    findings in both modules, `transcript.For` fails on a transcript it cannot read, and its four
+    call sites in `internal/conversation` no longer fold that error into "no transcript" (the QA
+    review's blocking finding; `transcript.ErrAbsent`, `fsx.Absent`). For the owner (journal of
+    the sweep): `vmtest`'s `readable`, a yes-or-no with about 20 callers, satisfies the rule in
+    form only and may be a false alarm; two stats only a race reaches have no test. The two
+    follow-up classes are the next item.
+  - [x] ✅ Defence Before Fix follow-ups of that sweep, on `ci/266-stat-sweep-2` (ccy 3.124.591,
+    container 2.84.591; DBF report `subagent-reports/261203-dbf-report.md`). **Class 1**: the
+    rule now also flags a stat whose error is only compared with `err == nil` (the shape of
+    `isRegular` and `isDir` in `ftpcamera/sort.go` and `vmtest/lab.go`); red first, then 61
+    findings (56 in `src-go`, 5 in `src-go/qa`) plus one under the `tuwunel` build tag, all fixed
+    test first in five groups (`261203-stat2-group-A.md` to `-E.md`); bool helpers now return the
+    failure, `ccyenv.InContainerAt` returns `(bool, error)` and `ccyenv.InContainer` refuses (is
+    true) when `/workspace` cannot be looked at, `term.FileIsTerminal` asks the terminal when
+    `/dev/null` cannot be looked at. **Class 2**, "a caller folds a distinct error into one"
+    (the shape that kept `transcript.For`'s defect alive in `conversation`): rule
+    `project_error_folded_to_absence` (an `if err != nil` whose body says a thing is absent while
+    it never examines the error), red on its fixtures (the originating shape) and on the history
+    (`5f561ee8c^`: four findings, the sites named above), 54 findings in the first sweep: 46 fixed
+    in the code test first in four groups (`261203-fold-F1.md`, `-F2.md`, `-f3.md`,
+    `-group-F4.md`), six that were the rule's own gaps (a generic `errors.AsType` call, a usage
+    text counted as a claim) fixed in the rule with a fixture each, and two left, the pair in
+    `keeper/seats.go`. The rule is defined and tested but
+    **not registered in `All()`**: `keeper/seats.go:234` publishes the report code `missing` for
+    any failure to watch the desired directory, which `membership_test.go` pins as the contract
+    of B 2.10, so a new code is the owner's decision (below). What no analyzer can express about
+    the class: a branch with no absence word (a silent `return false`), a message built by a
+    function, an error examined only to pick another type while the rest still folds (`reread`).
+  - [ ] ⬜ Owner decisions from those follow-ups: (1) register `project_error_folded_to_absence`
+    (add it to `All()`, 86 rules) once `keeper/seats.go:234` and `:254` publish a refusal code
+    that is not `missing` for an unreadable or unwatchable desired file (proposal: `unreadable`
+    in `state.desiredCodes` and `wire.desiredOf`, a contract change; an older reader refuses it);
+    (2) `vmtest`'s `readable` (above); (3) the stats through a function value (`qa/docs/links.go`
+    `g.env.Lstat`, `nvidiastatus`' `env.Stat`) are outside what the analyzer can see.
+  - [x] ✅ Merged with F44 90f24cd44 (ccy 3.124.651, container 2.84.651): every registered rule,
+    `project_stat_error_dropped` among them, finds nothing in either module; class 2 found one
+    new instance in F44's `qa/plandrift` (a failed resolve of origin/HEAD's target said as "does
+    not exist"), fixed test first (`TestAFailedResolveOfTheDefaultIsNotAbsence`), so the
+    `keeper/seats.go` pair is again its only finding.
   - [x] ✅ Merged with Plan 00265's issue 444 (F44 6bbab2fb8, ccy 3.124.518, container
     2.84.518), which built the same record: one record (`"launcher":"cc"` plus the directory cc
     ran in; a `"kind":"cc"` record is still read), one writer, one reader (`ForSeatsIn`).
@@ -311,6 +351,19 @@ Each defect goes by Defence Before Fix.
   - [ ] ⬜ **Owner question** (from the QA review): the `transcript.For` stat-error sweep above was
     deferred by the coordinator's decision; leaving a known instance is the owner's call under
     Defence Before Fix. Raised with the coordinator.
+
+- [ ] ⬜ **Task B.9**: A restored ccy seat on a desktop uses the SSH agent already running in the
+  owner's session, instead of stopping at `ssh-add`'s passphrase prompt. Owner's decision (7 Dec,
+  questions room, verified): "keep the desktop restrictions. SSH agent that is running shoudl be
+  useable for a restarted seat, but beyond that there should be no plain text SSH passwords
+  anwyhere on the laptop". So the restore-only passphrase file of Plan 00135 Task 6.2 stays
+  server-only, and nothing writes a passphrase to disk on a desktop. Background: Plan 00135's
+  DONE-DETAIL.md Phase 6 and Task 6.2 (the server-only restore passphrase); on a desktop the ccy
+  launcher prompts at `ssh-add`, and the container entrypoint prompts too for mounted key files
+  when no agent is forwarded (with a forwarded agent it skips `ssh-add`). Acceptance: after a reboot and login, a restored desktop
+  seat reaches its session with the keys from the running agent and no prompt; with no agent
+  holding the key it still waits at the prompt; a test proves no passphrase file is read or
+  written on a desktop profile.
 
 ### Phase C: LXC containers and member sessions
 

@@ -24,6 +24,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // Name is the lock file in the runtime directory.
@@ -273,8 +275,13 @@ func (w *Waiter) open() (*os.File, error) {
 		}
 	}
 	if err != nil {
-		if fi, lerr := os.Lstat(path); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+		fi, lerr := os.Lstat(path)
+		switch {
+		case lerr == nil && fi.Mode()&os.ModeSymlink != 0:
 			return nil, fmt.Errorf("%s is a symlink, and the play lock never follows one", path)
+		case lerr != nil && !fsx.Absent(lerr):
+			return nil, errors.Join(fmt.Errorf("%s cannot be opened: %w", path, err),
+				fmt.Errorf("%s cannot be looked at either: %w", path, lerr))
 		}
 		return nil, fmt.Errorf("%s cannot be opened: %w", path, err)
 	}

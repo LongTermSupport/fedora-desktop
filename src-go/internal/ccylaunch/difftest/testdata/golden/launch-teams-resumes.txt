@@ -60,6 +60,7 @@ Executing Claude Code with arguments:
 ✓ Writing .claude/ccy/ccy.env.local.dist (version 3); commit it
 ccy: resuming the conversation 0f1e2d3c-4b5a-4968-8776-655443322110 that the seats dev1@team-a recorded (ccy --teams dev1@team-a --fresh starts a new one).
 Note: docker did not list its networks; none was checked for this project.
+Auto-compact window: 600000 tokens, the ccy default (set autoCompactWindow in .claude/settings.json to change it)
 === calls
 ccy-teams internal seat-check dev1@team-a --resolved
 ccy-teams internal seat-resume --relaunch= --given=dev1@team-a --before=0 dev1@team-a --
@@ -113,6 +114,10 @@ file home/.local/state/ccy/approved/{checkout_digest}/last-launch 0600
      | checkout={sandbox}/project
      | sha256={sha256}
      | approved=2030-01-15T12:00:00Z
+file home/.local/state/ccy/approved/{checkout_digest}/last-launch.reach 0600
+     | ccy-checkout-reach 1
+     | sha256={sha256}
+     | team seat dev1@team-a
 dir  project/.claude 0700
 dir  project/.claude/ccy 0700
 file project/.claude/ccy/.gitignore 0600

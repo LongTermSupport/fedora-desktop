@@ -776,7 +776,11 @@ func repositoryVars(fsys fs.FS) (map[string]bool, error) {
 	names := map[string]bool{}
 	var files []string
 	for _, dir := range []string{keyVars, keyEnvironment} {
-		if !dirExists(fsys, dir) {
+		isDir, err := dirExists(fsys, dir)
+		if err != nil {
+			return nil, err
+		}
+		if !isDir {
 			continue
 		}
 		found, err := yamlFiles(fsys, dir, false)
@@ -815,6 +819,10 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 	if err != nil {
 		return err
 	}
+	always, err := alwaysRunPlays(fsys)
+	if err != nil {
+		return err
+	}
 	var sources []yamlSource
 	for _, dir := range dirs {
 		files, err := yamlFiles(fsys, dir, true)
@@ -828,6 +836,7 @@ func scanPlayUX(fsys fs.FS, dirs []string, f *Findings) error {
 			}
 			sources = append(sources, yamlSource{rel: rel, data: data})
 			found := append(playUX(rel, data, repoVars), checkoutByHomePath(rel, data)...)
+			found = append(found, hardeningInOptionalPlay(rel, data, always)...)
 			if !slices.ContainsFunc(found, func(v string) bool { return strings.Contains(v, ": cannot be parsed as YAML") }) {
 				found = append(found, commandAlwaysChanged(rel, data)...)
 				found = append(found, changedWhenOnSuccess(rel, data)...)

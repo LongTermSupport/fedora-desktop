@@ -16,10 +16,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ttyecho"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ttyecho"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 //go:embed usage.txt
@@ -35,11 +35,16 @@ type Env struct {
 	Runner execx.Runner
 	Picker Picker
 	// Stdin, Stdout and Stderr are this process's: a terminal handler runs on them.
-	Stdin    io.Reader
-	Stdout   io.Writer
-	Stderr   io.Writer
-	Getenv   func(string) string
-	LookPath func(string) (string, error)
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+	// LaunchOut and LaunchErr are a desktop app's launcher's streams, this process's own files:
+	// gio returns while the app runs on with them, so a writer that is not a file would be a
+	// pipe the app holds open and the launch would wait on it (project_launcher_output_captured).
+	LaunchOut *os.File
+	LaunchErr *os.File
+	Getenv    func(string) string
+	LookPath  func(string) (string, error)
 	// Readable is access(2) with R_OK: nil when this user may read the path.
 	Readable func(string) error
 	// IsTerminal reports whether a stream is a terminal (asked of Stderr).
@@ -63,6 +68,7 @@ func NewEnv(sig <-chan os.Signal) Env {
 		Runner: echo.Runner(execx.OS{}),
 		Picker: &ui.Picker{Runner: echo.Runner(execx.OS{}), Stderr: os.Stderr, Plain: plain},
 		Stdin:  os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
+		LaunchOut: os.Stdout, LaunchErr: os.Stderr,
 		Getenv: os.Getenv, LookPath: exec.LookPath,
 		Readable:   func(p string) error { return unix.Access(p, unix.R_OK) },
 		IsTerminal: term.FileIsTerminal,
@@ -208,7 +214,10 @@ func (r *run) candidates(ctx context.Context, target, mime string) ([]candidate,
 		}
 		cands, hasDefault = gui, def
 	}
-	terms, known := r.terminalCandidates(mime, target)
+	terms, known, err := r.terminalCandidates(mime, target)
+	if err != nil {
+		return nil, false, err
+	}
 	confident := hasDefault || (len(cands) == 0 && known && len(terms) > 0)
 	return append(cands, terms...), confident, nil
 }

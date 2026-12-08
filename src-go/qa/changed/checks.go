@@ -96,6 +96,7 @@ var checkDefs = []checkDef{
 	{id: "secret-screen", fixed: "secret-on-normal-screen rules, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runSecretScreen},
 	{id: "temp-exclusive", fixed: "temp-not-exclusive rules, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runTempExclusive},
 	{id: "prompt-git", fixed: "host-prompt-git-unhardened rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runPromptGit},
+	{id: "notice-stack", fixed: "repeated-notice-stacks rule, whole gate", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runNoticeStack},
 	{id: "ready-wait", fixed: "whole gate (no wait ignores the exit of the process it waits for)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolSemgrep}, run: runReadyWait},
 	{id: "hidden-bindings", fixed: "whole gate (no action reachable only by a key)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runHiddenBindings},
 	{id: "lxc-attach-streams", fixed: "whole gate (no command reaching lxc-attach has a standard stream on a file)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runLxcAttachStreams},
@@ -112,6 +113,7 @@ var checkDefs = []checkDef{
 	{id: "vmtest-manifest", fixed: "whole gate (the VM-test scenario manifest is valid and agrees with its guest scripts)", gate: true, whole: true, tools: []string{toolBash, toolGo, toolPython}, run: runVmtestManifest},
 	{id: "gitleaks", fixed: "whole gate (no secret gitleaks finds in what a commit would carry)", gate: true, whole: true, tools: []string{toolBash, toolGitleaks}, run: runGitleaks},
 	{id: "ccy-version-bump", fixed: "the change from the base by the pre-commit ccy version gates", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runCcyVersionBump},
+	{id: "extracted-trees", fixed: "the change from the base by the freeze gate of src-go/extracted-trees.tsv", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runExtractedTrees},
 	{id: "deployed-drift", fixed: "repo-owned scripts against their deployed copies, whole gate", gate: true, tools: []string{toolBash, toolGo}, run: runDeployedDrift},
 	{id: "hooks-path", fixed: "whole gate (core.hooksPath runs this checkout's scripts/git-hooks; local runs only)", gate: true, whole: true, tools: []string{toolBash, toolGo}, run: runHooksPath},
 	{id: "node-check", listed: true, noun: nounFiles, tools: []string{toolNode}, run: runNodeCheck},
@@ -250,6 +252,7 @@ var ruleGateSpecs = map[string]ghscopes.Spec{
 	"secret-screen":      ghscopes.SecretScreen,
 	"temp-exclusive":     ghscopes.TempExclusive,
 	"prompt-git":         ghscopes.PromptGit,
+	"notice-stack":       ghscopes.NoticeStack,
 }
 
 // dropUnreadRuleGates takes out of the plan each semgrep gate that would read none of the changed
@@ -337,6 +340,10 @@ func runTempExclusive(ctx context.Context, s *session, _ *checkPlan) (checkResul
 
 func runPromptGit(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.semgrepGate(ctx, "qa-prompt-git.bash")
+}
+
+func runNoticeStack(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	return s.semgrepGate(ctx, "qa-notice-stack.bash")
 }
 
 // runReadyWaitFiles runs the ready-wait gate over the changed Python and shell files only.
@@ -450,6 +457,15 @@ func runAnsiblePatterns(ctx context.Context, s *session, _ *checkPlan) (checkRes
 // per-playbook one a diff selects).
 func runAnsibleSyntaxGate(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
 	return s.gateWithReport(ctx, "qa-ansible-syntax.bash")
+}
+
+// runExtractedTrees runs the freeze gate over the change from the base qa-changed diffed against,
+// or over exactly the files it was given (Plan 00270 Task 2.1).
+func runExtractedTrees(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {
+	if s.opts.explicit {
+		return s.scriptOver(ctx, "qa-extracted-trees.bash", slices.Concat([]string{"--files"}, s.plan.existing))
+	}
+	return s.exec(ctx, nil, toolBash, filepath.Join(s.scripts, "qa-extracted-trees.bash"), "--base", s.opts.base)
 }
 
 func runHooksPath(ctx context.Context, s *session, _ *checkPlan) (checkResult, error) {

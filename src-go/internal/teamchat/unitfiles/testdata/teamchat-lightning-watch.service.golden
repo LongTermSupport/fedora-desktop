@@ -2,7 +2,9 @@
 Description=Watch the agent teams' Lightning instances for a stalled GUI thread
 # A Lightning instance launched with lightning_diagnostics on writes a memory line to its
 # diagnostic log every 5 s; when that log falls silent while the instance's memory climbs, this
-# records once, beside the log, each thread's CPU and a backtrace of every thread.
+# records once, beside the log, each thread's CPU and a backtrace of every thread. For a team
+# with lightning_tripwire it sets the instance scope's MemoryHigh and MemoryMax and, at the trip
+# line, captures the instance beside its log and stops that one process.
 
 [Service]
 ExecStart=%h/.local/libexec/teamchat-lightning watch

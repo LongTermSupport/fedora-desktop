@@ -76,16 +76,40 @@
           rootless podman, and this check, need exactly one.
         quiet: true
 
-    - name: Find UniFi Data Owned Outside the Account's Subordinate ID Range
+    # Groups are mapped from /etc/subgid the same way; a file whose gid alone is outside the
+    # range is as unreachable from the namespace as one whose uid is (issue #563).
+    - name: Read the Subordinate Group ID Ranges
+      ansible.builtin.slurp:
+        src: /etc/subgid
+      register: unifi_subgid_file
+
+    - name: Resolve the Account's Subordinate Group ID Range
+      ansible.builtin.set_fact:
+        unifi_subgid_entries: >-
+          {{ (unifi_subgid_file.content | b64decode).splitlines()
+             | select('match', '^' ~ user_login ~ ':[0-9]+:[0-9]+$') | list }}
+
+    - name: Assert the Account Has Exactly One Subordinate Group ID Range
+      ansible.builtin.assert:
+        that: unifi_subgid_entries | length == 1
+        fail_msg: >-
+          /etc/subgid has {{ unifi_subgid_entries | length }} entries for {{ user_login }};
+          rootless podman, and this check, need exactly one.
+        quiet: true
+
+    - name: Find UniFi Data Owned Outside the Account's Subordinate ID Ranges
       ansible.builtin.command:
         argv: "{{ unifi_find_orphans }}"
       vars:
         unifi_subuid_start: "{{ unifi_subuid_entries[0].split(':')[1] | int }}"
         unifi_subuid_end: "{{ unifi_subuid_start | int + unifi_subuid_entries[0].split(':')[2] | int - 1 }}"
+        unifi_subgid_start: "{{ unifi_subgid_entries[0].split(':')[1] | int }}"
+        unifi_subgid_end: "{{ unifi_subgid_start | int + unifi_subgid_entries[0].split(':')[2] | int - 1 }}"
         unifi_find_orphans:
           - find
           - "{{ unifi_data_dir }}/config"
           - "{{ unifi_data_dir }}/mongodb/data"
+          - (
           - "!"
           - -user
           - "{{ user_login }}"
@@ -95,6 +119,18 @@
           - -o
           - -uid
           - "+{{ unifi_subuid_end }}"
+          - )
+          - -o
+          - "!"
+          - -group
+          - "{{ user_login }}"
+          - (
+          - -gid
+          - "-{{ unifi_subgid_start }}"
+          - -o
+          - -gid
+          - "+{{ unifi_subgid_end }}"
+          - )
           - )
           - -print
           - -quit

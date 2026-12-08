@@ -7,13 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // ghAccount is one account the fake gh holds.
@@ -344,7 +345,10 @@ func (w *world) newEnv() Env {
 			if name == "gh" && w.env["TEST_NO_GH"] == "" {
 				return "/usr/bin/gh", nil
 			}
-			return "", errors.New("not found")
+			if w.env["TEST_NO_GH"] == "denied" {
+				return "", errors.New("permission denied")
+			}
+			return "", exec.ErrNotFound
 		},
 		Hostname:            func() (string, error) { return "desk", nil },
 		Executable:          func() (string, error) { return "/cache/gh-account-setup", nil },

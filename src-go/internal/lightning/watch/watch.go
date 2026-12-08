@@ -49,9 +49,9 @@
 //	   a directory is no process or thread, and is skipped. The same holds for /sys/fs/cgroup.
 //	W14 A team's tripwire is TripwireName in its instance's folder (<Instances>/<team>/), which
 //	   agent-bus-lightning apply writes from the team's lightning_tripwire key: exactly a trip=
-//	   and a max= line in bytes, max MinMargin or more above trip. A malformed file, or a link or
-//	   anything else there, is an error. With no file the instance has no tripwire, and nothing
-//	   of W15-W21 happens.
+//	   and a max= line in bytes, max tripwire.MinMargin or more above trip (the one rule of
+//	   internal/teamchat/tripwire). A malformed file, or a link or anything else there, is an
+//	   error. With no file the instance has no tripwire, and nothing of W15-W21 happens.
 //	W15 An instance with a tripwire must be in its own scope, app-flatpak-<AppID>-<n>.scope by
 //	   its /proc cgroup line; any other is an error and nothing is set. Each look, when the
 //	   scope's memory.max is not the limit or memory.high not Tripwire.High (halfway from the
@@ -82,6 +82,10 @@
 //	W20 A line on Err names the folder, and a critical desktop notification (notify-send) names
 //	   the team, how it ended and the folder.
 //	W21 A process trips once: after its trip it is not looked at again.
+//	W22 With Owns set, an instance whose team (its folder under Instances) Owns says is not this
+//	   watch's is not looked at past its argv: no record, no limit, no trip. The v1 and v2 paths
+//	   share Instances, so each watch acts only on its own list's teams and no instance has two
+//	   watches (issue 541). An Owns that cannot answer is the look's error.
 package watch
 
 import (
@@ -101,7 +105,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 const (
@@ -117,9 +121,16 @@ const (
 	// pause: 256 MiB.
 	GrowthKiB = 256 * 1024
 
-	// command is Lightning's program; comm is the kernel's 15-byte cut of it.
+	// command is Lightning's program; comm is the kernel's 15-byte cut of it (Comm).
 	command = "lightning-matrix"
-	comm    = "lightning-matri"
+	comm    = Comm
+)
+
+// Comm is the name a Lightning process has in /proc/<pid>/comm: the kernel's 15-byte cut of
+// lightning-matrix.
+const Comm = "lightning-matri"
+
+const (
 	// backtraceBound is the longest a backtrace tool may take; gdb loading symbols for a large
 	// process is slow, and the instance is already lost when it runs.
 	backtraceBound = 120 * time.Second
@@ -140,6 +151,8 @@ type Watcher struct {
 	Instances string
 	// LogName is the diagnostic log's file name in an instance's cache folder.
 	LogName string
+	// Owns is whether a team's instance is this watch's to act on (W22); nil owns every team.
+	Owns func(team string) (bool, error)
 
 	// The tripwire's world (W14-W21). Cgroup is /sys/fs/cgroup.
 	Cgroup fs.FS
@@ -204,6 +217,13 @@ func (w *Watcher) look(ctx context.Context, pid string, now time.Time) (process,
 	logPath, err := w.diagnosticLog(pid)
 	if err != nil || logPath == "" {
 		return process{}, err
+	}
+	if w.Owns != nil {
+		team := filepath.Base(filepath.Dir(filepath.Dir(logPath)))
+		owned, err := w.Owns(team)
+		if err != nil || !owned {
+			return process{}, err
+		}
 	}
 	owner, rss, err := w.status(pid)
 	if err != nil || owner != w.UID {

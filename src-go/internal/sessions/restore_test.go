@@ -14,11 +14,11 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccylaunch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation/convtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/restore"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/transcript"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/transcript"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // restoreHost fakes the tools a restore starts a session with: tmux, systemd-run and
@@ -44,17 +44,37 @@ func record(t *testing.T, h *harness, rec registry.Record) string {
 	return file
 }
 
-// recordOnly writes the record and nothing the session's hook would.
+// recordOnly writes the record and nothing the session's hook would. It is written as the bash
+// launcher writes one, past registry.Write's refusal of arguments the restore refuses, so the
+// restore's own refusal of such a record can be tested; the file is read back to prove it is one.
 func recordOnly(t *testing.T, h *harness, rec registry.Record) string {
 	t.Helper()
 	dir, err := registry.Dir(h.app.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = registry.New(dir).Write(rec); err != nil {
+	body := "ccy-session-record 1\nname=" + rec.Name + "\ndir=" + rec.Dir + "\nlauncher=" + rec.Launcher + "\nprefix=" + rec.Prefix +
+		"\nrestore=" + map[bool]string{true: "yes", false: "no"}[rec.Restore] + "\n"
+	if rec.Compose != "" {
+		body += "compose=" + rec.Compose + "\n"
+	}
+	if rec.FreshIfNoConversation {
+		body += "fresh-if-no-conversation=yes\n"
+	}
+	for _, a := range rec.Args {
+		body += "arg=" + a + "\n"
+	}
+	if err = os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(dir, rec.Name)
+	file := filepath.Join(dir, rec.Name)
+	if err = os.WriteFile(file, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, readErr := registry.ReadFile(file); readErr != nil || got.Name != rec.Name || !slices.Equal(got.Args, rec.Args) {
+		t.Fatalf("the record %s did not read back: %+v, %v", file, got, readErr)
+	}
+	return file
 }
 
 // conversationOf is the conversation id a test session is in: one per name.
@@ -706,7 +726,8 @@ func TestRestoreCheckRefusesARecordWithNoComposeAnswerInAComposeProject(t *testi
 // launch's own usage reader: a used-up token is UNRESTORABLE token-used-up, naming the window
 // and when it clears, as are a token that is gone or has expired, and a usage check that fails;
 // usage that cannot be read is RESTORABLE with a note, as the launch starts on it. A record with
-// no --token, and a cc record, are not asked about. The restore itself still starts them all.
+// no --token is not asked about. A cc record's --token NAME is cc's own (lts-agentic-ccy#118) and
+// is judged as ccy's is. The restore itself still starts them all.
 func TestRestoreCheckJudgesTheRecordsTokenAsTheLaunchWould(t *testing.T) {
 	h := newHarness(t)
 	restoreHost(h)
@@ -728,11 +749,9 @@ func TestRestoreCheckJudgesTheRecordsTokenAsTheLaunchWould(t *testing.T) {
 	for name, args := range recs {
 		record(t, h, registry.Record{Name: name, Dir: dir, Launcher: "/launch/ccy", Prefix: "ccy", Restore: true, Args: args})
 	}
-	// A cc record's --token is not cc's (cc passes it to claude on the host), so it is never judged
-	// as a token: Plan 00266 Task A.5 refuses the record for the word instead.
 	record(t, h, registry.Record{Name: "cc-spent", Dir: realDir(t, h, "c"), Launcher: "/launch/cc", Prefix: "cc", Restore: true, Args: []string{"--bus", "--token", "spent"}})
 	exitCodeIs(t, h.run("restore", "--check"), 1, h)
-	want := "cc-spent UNRESTORABLE arguments-refused\nccy-broken UNRESTORABLE token-check-failed\nccy-dark RESTORABLE\nccy-fine RESTORABLE\n" +
+	want := "cc-spent UNRESTORABLE token-used-up\nccy-broken UNRESTORABLE token-check-failed\nccy-dark RESTORABLE\nccy-fine RESTORABLE\n" +
 		"ccy-gone UNRESTORABLE token-missing\nccy-none RESTORABLE\nccy-old UNRESTORABLE token-expired\nccy-spent UNRESTORABLE token-used-up\n"
 	if h.stdout() != want {
 		t.Fatalf("stdout %q, want %q; stderr %q", h.stdout(), want, h.stderr())
@@ -744,16 +763,16 @@ func TestRestoreCheckJudgesTheRecordsTokenAsTheLaunchWould(t *testing.T) {
 		"ERROR: ccy-broken cannot be restored: the usage left on its token broken could not be checked (needs curl (run play-claude-yolo.yml)), and the launch stops when its usage check fails (the record is kept at",
 		"ccy-dark: the usage left on its token dark could not be read (could not reach the API); the launch starts on it anyway, so it counts as restorable.\n",
 		"ERROR: 5 recorded session(s) could not be restored after a reboot: cc-spent, ccy-broken, ccy-gone, ccy-old, ccy-spent.")
-	if h.tokens.asked != 4 {
-		t.Fatalf("usage read %d times, want once per valid ccy token (4)", h.tokens.asked)
+	if h.tokens.asked != 5 {
+		t.Fatalf("usage read %d times, want once per valid token (5)", h.tokens.asked)
 	}
 
 	h.out.Reset()
 	h.errOut.Reset()
-	// The restore starts every ccy record, whatever its token; the cc record's word is refused.
-	exitCodeIs(t, h.run("restore"), 1, h)
-	if calls := startedSessions(h); len(calls) != len(recs) {
-		t.Fatalf("the restore starts every ccy record (%d): %v", len(calls), h.ran())
+	// The restore starts every record, whatever its token.
+	exitCodeIs(t, h.run("restore"), 0, h)
+	if calls := startedSessions(h); len(calls) != len(recs)+1 {
+		t.Fatalf("the restore starts every record (%d): %v", len(calls), h.ran())
 	}
 }
 
@@ -1113,6 +1132,79 @@ func TestThePassphraseFileReachesCcySessionsOnlyAndLeavesTheEnvironment(t *testi
 	}
 	if _, still := h.env[unlockFileEnv]; still {
 		t.Fatal("the variable is removed from this process before tmux can inherit it")
+	}
+}
+
+// handRunHost is passphraseHost as a restore run by hand sees it: no
+// CCY_RESTORE_SSH_PASSPHRASE_FILE, which only the boot unit's drop-in sets.
+func handRunHost(t *testing.T) *harness {
+	t.Helper()
+	h, file := passphraseHost(t)
+	delete(h.env, unlockFileEnv)
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// lts-agentic-ccy#116: a restore run by hand takes the file the unit's drop-in names, as
+// restore --check does, and its ccy session is given that path instead of stopping at
+// ssh-add's prompt.
+func TestAHandRunRestoreTakesTheDropInsPassphraseFile(t *testing.T) {
+	h := handRunHost(t)
+	dropIn(h, "%h/pp")
+	file := h.write("home/pp", "fixture phrase")
+	exitCodeIs(t, h.run("restore"), 0, h)
+	calls := startedSessions(h)
+	if len(calls) != 2 {
+		t.Fatalf("%v", h.ran())
+	}
+	if ccy := strings.Join(calls[1].Args, " "); !strings.Contains(ccy, " "+unlockFileEnv+"="+file+" /launch/ccy ") {
+		t.Fatalf("the ccy session is given the drop-in's path: %s", ccy)
+	}
+}
+
+// lts-agentic-ccy#116: a drop-in naming a file that cannot be used, or a drop-in that cannot
+// itself be read, is a refusal before anything starts, never a session left at a prompt; and
+// restore --check, reading the same file through the same function, says the same.
+func TestAHandRunRestoreRefusesTheDropInsUnusableFileAsTheCheckDoes(t *testing.T) {
+	cases := []struct {
+		name, value, want string
+		setup             func(h *harness)
+	}{
+		{"missing", "%h/pp", "the SSH key passphrase file for session restore is missing: ", func(*harness) {}},
+		{"loose mode", "%h/pp", "it must be readable by you alone (600).", func(h *harness) {
+			chmod(h.t, h.write("home/pp", "fixture phrase"), 0o644)
+		}},
+		{"unreadable specifier", "/pp/%u", "names its passphrase file with a systemd specifier other than %h", func(*harness) {}},
+	}
+	for _, c := range cases {
+		h := handRunHost(t)
+		dropIn(h, c.value)
+		c.setup(h)
+		exitCodeIs(t, h.run("restore"), 1, h)
+		contains(t, c.name, h.stderr(), c.want, "ERROR: nothing is restored: every ccy session would stop at its SSH key passphrase prompt.")
+		if len(startedSessions(h)) != 0 {
+			t.Fatalf("%s: nothing started", c.name)
+		}
+
+		h = passphraseCheck(t)
+		dropIn(h, c.value)
+		c.setup(h)
+		checkSays(t, h, 1, "cc-p UNRESTORABLE passphrase-file-unusable\nccy-p UNRESTORABLE passphrase-file-unusable\n")
+		contains(t, c.name+" check", h.stderr(), c.want)
+	}
+}
+
+// With neither the variable nor a drop-in there is no file: the restore goes ahead (a desktop
+// login's agent holds the key), and its ccy session is given none.
+func TestAHandRunRestoreWithNoDropInGivesNoFile(t *testing.T) {
+	h := handRunHost(t)
+	exitCodeIs(t, h.run("restore"), 0, h)
+	for _, call := range startedSessions(h) {
+		if strings.Contains(strings.Join(call.Args, " "), unlockFileEnv) {
+			t.Fatalf("no file is given: %v", call.Args)
+		}
 	}
 }
 

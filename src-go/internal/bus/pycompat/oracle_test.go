@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // oracleScript is the real python3 answering one batch of requests. Every string crosses as a

@@ -21,9 +21,15 @@ permissions:
   contents: read
 
 jobs:
+  # On amd64 and on arm64 (actionsqaci.arm64Runner): the Go tool is built and run on both, as an
+  # aarch64 host runs it too. Both legs judge the same branches, so they agree or one is broken.
   branch-hygiene:
-    name: scripts/qa-branch-hygiene.bash
-    runs-on: ubuntu-latest
+    name: scripts/qa-branch-hygiene.bash (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
       # Full history and every remote branch: the merged-into-F44 test needs the ancestry.
       - name: Checkout

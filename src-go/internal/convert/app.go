@@ -16,8 +16,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 //go:embed usage.txt
@@ -157,7 +158,11 @@ func (a App) plan(opts options, in InputType) ([]job, error) {
 		jobs = append(jobs, job{out: o, path: path})
 	}
 	for _, j := range jobs {
-		if _, err := os.Lstat(j.path); err == nil && !opts.force {
+		_, err := os.Lstat(j.path)
+		if err != nil && !fsx.Absent(err) {
+			return nil, fail("cannot look at '%s': %v", j.path, err)
+		}
+		if err == nil && !opts.force {
 			return nil, fail("'%s' already exists; use --force to replace it.", j.path)
 		}
 	}

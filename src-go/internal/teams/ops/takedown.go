@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
@@ -11,8 +12,8 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 const (
@@ -70,6 +71,10 @@ func (o *Ops) Remove(ctx context.Context, args []string) term.ExitCode {
 	// Destructive: every question starts on no key typed before it drew (ui.Drain).
 	defer o.Gum.Destructive()()
 	if _, err := o.LookPath("gum"); err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			o.Term.PrintError(fmt.Sprintf("could not look for gum: %v", err))
+			return term.ExitFailure
+		}
 		o.Term.PrintError("gum is not installed, and ccy-teams needs it here. playbooks/imports/play-claude-yolo.yml installs it; run that play and try again.")
 		return term.ExitFailure
 	}

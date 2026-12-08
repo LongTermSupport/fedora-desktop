@@ -62,7 +62,7 @@ Use these Unicode icons in plan documents:
 
 - [00271-teamchat-linked-digest](00271-teamchat-linked-digest/) - In Progress. Issue #450: the coordinator skill's status digests to the human (done); `teamchat status` prints each room's id; `questions --digest` posts matrix.to permalinks in numbered parts; Lightning check and tracker option for the owner.
 
-- [00270-go-repo-split](00270-go-repo-split/) - Not Started (design; owner questions Q2, Q4 and Q7 decided, Q1, Q3, Q5, Q6, Q8 and Q9 open, repository creation waits on the owner). Split the Go code into standalone public repositories (kit, teamchat, ccy), leaves first, each with full CI and signed releases that fedora-desktop pins; includes issue #441's "already contained" ccy mode for LXC seats.
+- [00270-go-repo-split](00270-go-repo-split/) - In Progress (Phase 1; owner questions Q1, Q2, Q4 and Q7 decided, Q3, Q5, Q6, Q8 and Q9 open; the three repositories exist, empty). Split the Go code into standalone public repositories (lts-agentic-go-kit, lts-agentic-teamchat, lts-agentic-ccy), leaves first, each with full CI and signed releases that fedora-desktop pins; includes issue #441's "already contained" ccy mode for LXC seats.
 
 - [00269-add-a-seat-from-its-own-checkout](00269-add-a-seat-from-its-own-checkout/) - In Progress (Phases 2 and 3 and Tasks 4.2 and 4.3 done; Task 4.1 built, held on the owner's decision 4.1-a; Task 4.4 acceptance on real hosts open). Adding a seat is one owner step in the team's own checkout on the machine where it runs, even when the team is served elsewhere: issued over the owner's ssh and sudo, placed from memory, no seat number; an enrolled seat whose credential this machine lost is recovered by a reissue on the owner's word. Replaces another repository's two seat scripts.
 
@@ -116,7 +116,7 @@ Use these Unicode icons in plan documents:
 
 - [00244-element-quits-while-typing](00244-element-quits-while-typing/) - On Hold (the quit investigation is parked by the owner: it has not happened again lately; reopen if it does). The Element client vanished twice mid-typing with no crash record; the leading cause is a stray Ctrl+Q whose quit prompt defaults to "Close Element", so the next Enter confirms it. Then the owner decides: live with it, report upstream, or compare clients.
 
-- [00243-arm64-aarch64-support](00243-arm64-aarch64-support/) - In Progress. Full arm64 support, swept and kept by a QA rule, proven on the example-team aarch64 test bed; the work collects on branch `F44-arm`.
+- [00243-arm64-aarch64-support](00243-arm64-aarch64-support/) - In Progress. Full arm64 support, swept and kept by a QA rule, proven on the example-team aarch64 test bed; F44 is the aarch64 line, `F44-arm` is retired.
 
 - [00242-consumer-install-follow-ups](00242-consumer-install-follow-ups/) - Not Started. What Plan 00228's consumer install decided on but did not build: the "Update fedora-desktop" launcher, a route from a consumer box to a developer one, run.bash as a thin Go wrapper, the mixed plays gated, a consumer `--changed` in Go, the kickstart choice, and the final review's open findings (the re-run's unchecked speech-to-text play, play-rclone's developer closing message).
 

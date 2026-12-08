@@ -6,14 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/staterefusal"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 const route = "serve-host"
@@ -210,7 +210,7 @@ func TestSSHIssuerReadsTheStateRefusal(t *testing.T) {
 		return a.res, nil
 	}
 	_, err := w.issue(t)
-	refused, ok := errors.AsType[*Refused](err)
+	refused, ok := errors.AsType[*staterefusal.Refused](err)
 	if !ok || refused.State != "enrolled" {
 		t.Fatalf("err = %v", err)
 	}
@@ -220,7 +220,7 @@ func TestSSHIssuerReadsTheStateRefusal(t *testing.T) {
 // arguments are matched whole: no wildcard, and no `""`, which means "no arguments" only as a
 // Cmnd's entire argument list, so after `member serve` it would match nothing.
 func TestSudoersRuleIsTheServeArgv(t *testing.T) {
-	cmd := sshServeArgv(route)[5:]
+	cmd := ServeArgv(route)[5:]
 	want := `<owner-login> ALL=(root) NOPASSWD: ` + strings.Join(cmd, " ")
 	if SudoersRule != want {
 		t.Errorf("SudoersRule\n%s\nwant\n%s", SudoersRule, want)
@@ -228,20 +228,6 @@ func TestSudoersRuleIsTheServeArgv(t *testing.T) {
 	for _, bad := range []string{"*", "?", "[", `""`} {
 		if strings.Contains(SudoersRule, bad) {
 			t.Errorf("the rule holds %s", bad)
-		}
-	}
-}
-
-// S18: the docs give the serving host's IaC exactly the rule the verb quotes in its refusal, and
-// the exact command it runs, so a change to either reaches the docs.
-func TestDocsGiveTheSudoersRuleAndTheServeArgv(t *testing.T) {
-	doc, err := os.ReadFile("../../../../docs/agent-bus-cross-network.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{SudoersRule, strings.Join(sshServeArgv("<route>"), " ")} {
-		if !bytes.Contains(doc, []byte(want)) {
-			t.Errorf("docs/agent-bus-cross-network.md does not hold\n%s", want)
 		}
 	}
 }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // ExitCode turns the error a run ended with into its exit status, printing the "<tool>: ..."

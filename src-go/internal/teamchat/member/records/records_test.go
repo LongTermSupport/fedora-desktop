@@ -11,7 +11,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/exits"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func teamID(t *testing.T, s string) paths.TeamID {
@@ -56,7 +56,7 @@ func TestEveryKindEncodesAsBRendersIt(t *testing.T) {
 		{Window{Team: a, Room: "main", SinceMS: 1, UntilMS: 9, Items: 2, LeftOut: 1, More: true, NextSinceMS: new(int64(5))}, `{"kind":"window","v":1,"team":"alpha","room":"main","since_ms":1,"until_ms":9,"items":2,"left_out":1,"more":true,"next_since_ms":5}`},
 		{Verified{Team: a, ID: id43, Item: "human", From: "alice", Room: "main", Text: "t", BodySHA256: strings.Repeat("ab", 32), SentMS: 1, Human: true}, `{"kind":"verified","v":1,"team":"alpha","id":"` + id43 + `","item":"human","from":"alice","room":"main","text":"t","body_sha256":"` + strings.Repeat("ab", 32) + `","sent_ms":1,"human":true,"question":null,"headline":null}`},
 		{More{Pending: 14}, `{"kind":"more","v":1,"team":null,"pending":14}`},
-		{Team{Team: a, Name: "Alpha team", Handle: "repo.2+site.podman", Role: "worker", About: "Release work for the desktop", Trust: "trusted", Delivery: "socket"}, `{"kind":"team","v":1,"team":"alpha","name":"Alpha team","handle":"repo.2+site.podman","role":"worker","about":"Release work for the desktop","trust":"trusted","delivery":"socket","pending":0,"down":false,"counts":{"ignored":0,"dropped":0,"dropped_by":{},"unheard":0,"gaps":0,"redacted":0,"seen_twice":0,"unsent":0,"human_over_limit":0}}`},
+		{Team{Team: a, Name: "Alpha team", Handle: "repo.2+site.podman", Role: "worker", About: "Release work for the desktop", Trust: "trusted", Delivery: "socket"}, `{"kind":"team","v":1,"team":"alpha","name":"Alpha team","handle":"repo.2+site.podman","role":"worker","about":"Release work for the desktop","trust":"trusted","delivery":"socket","live":false,"pending":0,"down":false,"counts":{"ignored":0,"dropped":0,"dropped_by":{},"unheard":0,"gaps":0,"redacted":0,"seen_twice":0,"unsent":0,"human_over_limit":0}}`},
 		{Member{Team: a, Handle: "repo.1+site.podman", Role: "coordinator", Present: true, Presence: "online", Kit: new(int64(3))}, `{"kind":"member","v":1,"team":"alpha","handle":"repo.1+site.podman","role":"coordinator","present":true,"presence":"online","kit":3}`},
 		{Member{Team: a, Handle: "repo.2+site.podman", Role: "worker", Presence: "unknown"}, `{"kind":"member","v":1,"team":"alpha","handle":"repo.2+site.podman","role":"worker","present":false,"presence":"unknown","kit":null}`},
 		{Room{Team: a, Purpose: "questions", State: "joined", RoomID: new("!q:alpha.test"), Server: "alpha.test"}, `{"kind":"room","v":1,"team":"alpha","purpose":"questions","state":"joined","check":null,"uncounted":null,"room_id":"!q:alpha.test","server":"alpha.test"}`},
@@ -65,6 +65,8 @@ func TestEveryKindEncodesAsBRendersIt(t *testing.T) {
 		{Receipt{Team: a, ID: id43, To: "repo.3+site.lxc", SentMS: 1, State: "none", Kit: new(int64(0))}, `{"kind":"receipt","v":1,"team":"alpha","id":"` + id43 + `","to":"repo.3+site.lxc","sent_ms":1,"state":"none","reason":null,"at_ms":null,"kit":0,"confirmable":false}`},
 		{Dropped{Team: a, ID: id43, Room: "main", From: "repo.2+site.podman", SentMS: 1760000000000, AtMS: 1760000000100, Reason: "rate", Bounce: "owed"}, `{"kind":"dropped","v":1,"team":"alpha","id":"` + id43 + `","room":"main","from":"repo.2+site.podman","sent_ms":1760000000000,"at_ms":1760000000100,"reason":"rate","bounce":"owed"}`},
 		{Permalink{Team: a, ID: id43, Room: "questions", URL: "https://matrix.to/#/!q:alpha.test/" + id43 + "?via=alpha.test"}, `{"kind":"permalink","v":1,"team":"alpha","id":"` + id43 + `","room":"questions","url":"https://matrix.to/#/!q:alpha.test/` + id43 + `?via=alpha.test"}`},
+		{Work{Team: a, ID: "W3", What: "land the ledger", Owner: new("repo.2+site.podman"), WaitsOn: new("CI"), NextCheckMS: new(int64(1760000900000)), Links: []string{"https://example.com/pr/1"}, Status: "waiting", OpenedMS: 1760000000000, UpdatedMS: 1760000100000, Overdue: true}, `{"kind":"work","v":1,"team":"alpha","id":"W3","what":"land the ledger","owner":"repo.2+site.podman","waits_on":"CI","next_check_ms":1760000900000,"links":["https://example.com/pr/1"],"status":"waiting","opened_ms":1760000000000,"updated_ms":1760000100000,"overdue":true}`},
+		{Work{Team: a, ID: "W4", What: "x", Status: "done", OpenedMS: 1, UpdatedMS: 2}, `{"kind":"work","v":1,"team":"alpha","id":"W4","what":"x","owner":null,"waits_on":null,"next_check_ms":null,"links":[],"status":"done","opened_ms":1,"updated_ms":2,"overdue":false}`},
 		{TeamFailed{Team: a, Exit: 20, Code: "unreachable"}, `{"kind":"team-failed","v":1,"team":"alpha","exit":20,"code":"unreachable"}`},
 		{Version{Digest: "0123456789abcdef", Records: 1}, `{"kind":"version","v":1,"digest":"0123456789abcdef","records":1}`},
 	}

@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 // answersBase is the member URL of the bundles these tests place.
@@ -20,7 +21,12 @@ const answersBase = "http://127.0.0.1:8448"
 // seat.json, the bundle a take would log in with.
 func placeBundle(t *testing.T, w scratch, team string) {
 	t.Helper()
-	checkout := filepath.Join(w.home, "repo")
+	placeBundleIn(t, w, filepath.Join(w.home, "repo"), team)
+}
+
+// placeBundleIn is placeBundle in the given checkout.
+func placeBundleIn(t *testing.T, w scratch, checkout, team string) {
+	t.Helper()
 	placeSeat(t, w.home, checkout, team)
 	id := mustTeam(t, team)
 	server := paths.ServerName(id)
@@ -85,6 +91,55 @@ func TestAnswersAsksThePoolSeatsOwnHomeserver(t *testing.T) {
 	}
 	if strings.Join(asked, ",") != "live "+answersBase+",dead "+answersBase {
 		t.Fatalf("asked %v", asked)
+	}
+}
+
+// lts-agentic-ccy#114: a team this machine holds seats of only in another checkout of the seat
+// store is listed, and its bus is asked at the homeserver that seat's seat.json names; its row
+// says its homeserver is on another machine, at that URL, while a team with a status record here
+// is not remote. Being listed does not make it v2-live here (L3): a seat of it is added here
+// before a launch takes one.
+func TestATeamOfAnotherCheckoutIsListedAskedAndMarkedRemote(t *testing.T) {
+	w := world(t)
+	placeBundleIn(t, w, filepath.Join(w.home, "elsewhere"), "far")
+	placeBundle(t, w, "near")
+	var asked []string
+	w.cmd.Timers = clock.NewFake(0, 0)
+	w.cmd.Reach = reachFunc(func(_ context.Context, b seat.Bundle) error {
+		asked = append(asked, b.Team.String())
+		return nil
+	})
+	if got, err := w.cmd.PoolTeams(); err != nil || strings.Join(got, ",") != "far,near" {
+		t.Fatalf("PoolTeams: got %v %v, want [far near]", got, err)
+	}
+	if why, err := w.cmd.Answers(t.Context(), "far"); err != nil || why != "" || strings.Join(asked, ",") != "far" {
+		t.Fatalf("Answers of a team of another checkout: %q %v, asked %v", why, err, asked)
+	}
+	remote, err := w.cmd.Remote("far")
+	if err != nil || !strings.Contains(remote, "another machine") || !strings.Contains(remote, answersBase) {
+		t.Fatalf("Remote of a team with no status record here: %q %v", remote, err)
+	}
+	if live, err := w.cmd.Live(t.Context(), "far"); err != nil || live {
+		t.Fatalf("a seat of another checkout made the team live here: %v %v", live, err)
+	}
+	w.cmd.Status = func(id paths.TeamID) (status.Record, bool, error) {
+		return status.Record{}, id.String() == "near", nil
+	}
+	if remote, err := w.cmd.Remote("near"); err != nil || remote != "" {
+		t.Fatalf("Remote of a team with its status record here: %q %v", remote, err)
+	}
+	w.cmd.Status = func(paths.TeamID) (status.Record, bool, error) {
+		return status.Record{}, false, errors.New("permission denied")
+	}
+	if _, err := w.cmd.Remote("near"); err == nil {
+		t.Fatal("Remote judged a team whose status record could not be read")
+	}
+	w.cmd.Status = nil
+	if _, err := w.cmd.Remote("near"); err == nil {
+		t.Fatal("Remote with no status reader wired judged a team")
+	}
+	if _, err := w.cmd.Remote("not a team"); err == nil {
+		t.Fatal("Remote judged a name outside the team grammar")
 	}
 }
 

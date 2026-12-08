@@ -6,13 +6,14 @@ import (
 	_ "embed" // the import script's body
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/tokens"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ui"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
 )
 
 // F13, `--export-token NAME`: the import script of the name's latest file, printed after the
@@ -64,6 +65,9 @@ func (f Front) readExport(name string) (export, string) {
 	}
 	path := f.tokenDir() + "/" + e.file
 	info, err := os.Lstat(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return e, "the token file cannot be looked at: " + e.file + ": " + err.Error()
+	}
 	if err != nil {
 		return e, "the token file cannot be read: " + e.file
 	}

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // E7: lab.env is data. A shell line in it is refused, never run (B1).
@@ -60,5 +60,22 @@ func TestE8LabFilesRequired(t *testing.T) {
 	k.wantCode(k.run("ensure-base", "server-fast"), term.ExitOK)
 	if !k.exists("images") || !k.exists("bases") {
 		t.Fatal("the lab dirs were not created")
+	}
+}
+
+// E8: a lab.env that cannot be read is a failure to read, not an undeployed lab.
+func TestE8UnreadableLabEnvIsNotAnUndeployedLab(t *testing.T) {
+	k := newKit(t)
+	env := k.path("lab.env")
+	if err := os.Remove(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(env, env); err != nil {
+		t.Fatal(err)
+	}
+	k.wantCode(k.run("ensure-base", "server-fast"), term.ExitFailure)
+	k.wantErr("cannot read " + env)
+	if strings.Contains(k.err.String(), "deploy the lab with") {
+		t.Fatalf("an unreadable lab.env was said to be undeployed: %s", k.err.String())
 	}
 }

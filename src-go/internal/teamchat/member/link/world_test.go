@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/homefs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/leakcheck"
 )
 
 const startWall = int64(1_700_000_000_000)
@@ -41,16 +41,31 @@ func until(t *testing.T, cond func() bool) {
 	leakcheck.Poll(t, cond)
 }
 
-// logBuf is link.log.
+// logBuf is link.log. hold, when set, is called with each line before it is kept, on the
+// writer's goroutine: a test holds a goroutine at a line it writes.
 type logBuf struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu   sync.Mutex
+	buf  bytes.Buffer
+	hold func(line string)
 }
 
 func (l *logBuf) Write(p []byte) (int, error) {
 	l.mu.Lock()
+	hold := l.hold
+	l.mu.Unlock()
+	if hold != nil {
+		hold(string(p))
+	}
+	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.buf.Write(p)
+}
+
+// holdAt sets the hold.
+func (l *logBuf) holdAt(hold func(line string)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.hold = hold
 }
 
 func (l *logBuf) String() string {

@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/testconn"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/testconn"
 )
 
 const binDir = "/opt/stt-bin"
@@ -808,6 +808,24 @@ func TestUsage(t *testing.T) {
 		if len(w.runner.Calls()) != 0 {
 			t.Fatalf("%s: ran commands", rel)
 		}
+	}
+}
+
+// A path that cannot be looked at (a link loop above it) is not "not there": it is said as a
+// failure to look, with the cause.
+func TestAPathThatCannotBeLookedAtIsNotSaidToBeAbsent(t *testing.T) {
+	w := newWorld(t)
+	loop := filepath.Join(w.root, "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, w.run(filepath.Join(loop, "x.ogg")), term.ExitFailure, w)
+	if !strings.Contains(w.stderr.String(), "cannot look at") || strings.Contains(w.stderr.String(), "is not there") ||
+		!strings.Contains(w.stderr.String(), "symbolic links") {
+		t.Fatalf("stderr %q", w.stderr.String())
+	}
+	if len(w.runner.Calls()) != 0 {
+		t.Fatal("ran commands")
 	}
 }
 

@@ -1,0 +1,76 @@
+# Trees moved out of fedora-desktop into a repository of their own (Plan 00270, the Go repo
+# split). The freeze gate, scripts/qa-extracted-trees.bash (Go: src-go/qa/extractedtrees),
+# refuses a change that adds or modifies a file under a listed tree and names the repository the
+# tree now lives in; deleting a file under one is allowed. It runs in qa-changed.bash and
+# qa-all.bash. A row is added in the commit that extracts its tree, never ahead of it.
+#
+#   tree <TAB> repository
+#
+#   tree        the tree's path from the repository root, e.g. src-go/internal/<package>
+#   repository  where it now lives, e.g. github.com/<owner>/<repository>
+src-go/internal/clock	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/duration	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/execx	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/fifotest	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/fsx	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/ghlogin	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/gitx	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/hostvars	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/leakcheck	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/procend	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/reexec	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/shellword	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/stdinread	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/sudo	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/systemd	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/term	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/testchild	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/testconn	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/ttyecho	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/ui	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/internal/unitsandbox	github.com/LongTermSupport/lts-agentic-go-kit
+src-go/cmd/teamchat	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/cmd/teamchat-admin	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/cmd/teamchat-loadgen	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/admin	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/apply	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/backup	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/carry	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/colour	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/ctl	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/declare	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/duty	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/element	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/failpoint	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/health	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/host	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/hostnet	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/loadgen	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/matrix	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/member	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/migrate	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/notice	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/paths	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/pinnote	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/pki	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/proto	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/reissue	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/restore	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/richtext	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/rooms	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/seat	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/seatchoice	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/state	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/staterefusal	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/status	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/sweep	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/teamlock	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/testfiles	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/tlsterm	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/traffic	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/transcript	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/tripwire	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/unitfiles	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/units	github.com/LongTermSupport/lts-agentic-teamchat
+src-go/internal/teamchat/v1names	github.com/LongTermSupport/lts-agentic-teamchat
+files/opt/claude-yolo/optional/teamchat	github.com/LongTermSupport/lts-agentic-teamchat

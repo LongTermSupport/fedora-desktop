@@ -3,6 +3,7 @@ package chooser
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,7 +11,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/matrixclients"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // S-E4: the Element consent sits inside the flow, for a host seat only, after the seats are
@@ -394,7 +395,7 @@ func TestWithoutGumTheConsentCannotBeAsked(t *testing.T) {
 	lookPath := r.Host.LookPath
 	r.Host.LookPath = func(name string) (string, error) {
 		if name == "gum" {
-			return "", os.ErrNotExist
+			return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
 		}
 		return lookPath(name)
 	}

@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/leakcheck"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/matrix/fakehs"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/leakcheck"
 )
 
 // fakeReceipts is the engine's side of the read receipts: a list, a channel closed at each
@@ -169,7 +169,7 @@ func (w *world) owedTeam(rc *fakeReceipts) (*Team, chan time.Duration) {
 func (w *world) joinedOwedTeam(rc *fakeReceipts) chan time.Duration {
 	w.t.Helper()
 	tm, waits := w.owedTeam(rc)
-	waitReportsJoined(w.t, tm)
+	waitMetaJoined(w.t, tm)
 	return waits
 }
 
@@ -307,11 +307,16 @@ func bounceOf(id string) state.Owed {
 	return state.Owed{Of: id, To: user(alice), State: proto.ReceiptBounced, Reason: proto.ReasonRate, AtMS: startMS}
 }
 
-// postedReceipts are the teamchat.receipt events this member posted in the reports room, as
-// the homeserver holds them.
+// postedReceipts are the teamchat.receipt events this member posted in the meta room, as the
+// homeserver holds them.
 func (w *world) postedReceipts() []map[string]any {
+	return w.receiptsIn(w.ids.Meta)
+}
+
+// receiptsIn are the teamchat.receipt events this member posted in room.
+func (w *world) receiptsIn(room string) []map[string]any {
 	w.t.Helper()
-	page, err := w.client(me).Messages(w.t.Context(), w.ids.Reports, matrix.MessagesRequest{Dir: matrix.Forward, Limit: 1 << 10, Types: []string{proto.MessageType}})
+	page, err := w.client(me).Messages(w.t.Context(), room, matrix.MessagesRequest{Dir: matrix.Forward, Limit: 1 << 10, Types: []string{proto.MessageType}})
 	check(w.t, err)
 	var out []map[string]any
 	for _, raw := range page.Chunk {
@@ -327,17 +332,18 @@ func (w *world) postedReceipts() []map[string]any {
 	return out
 }
 
-// owedSendFault answers the next post in the reports room with status and errcode.
+// owedSendFault answers the next post in the meta room with status and errcode.
 func (w *world) owedSendFault(status int, errcode string) {
 	w.srv.Inject(fakehs.Fault{
-		Method: http.MethodPut, Path: url.PathEscape(w.ids.Reports) + "/send/", Status: status,
+		Method: http.MethodPut, Path: url.PathEscape(w.ids.Meta) + "/send/", Status: status,
 		Body: []byte(`{"errcode":"` + errcode + `","error":"x"}`),
 	})
 }
 
-// Plan 00267 Task 2.3 (D1): an owed receipt is posted once in the reports room, as A 7.8's
-// teamchat.receipt to the item's sender, then reported posted, so the engine owes it no more.
-func TestAnOwedReceiptIsPostedInTheReportsRoom(t *testing.T) {
+// Plan 00267 Task 2.3 (D1), issue 528: an owed receipt is posted once in the agents' meta room,
+// as A 7.8's teamchat.receipt to the item's sender, then reported posted, so the engine owes it
+// no more. The humans' reports room gets none.
+func TestAnOwedReceiptIsPostedInTheMetaRoom(t *testing.T) {
 	w := newWorld(t)
 	rc := newFakeReceipts()
 	w.joinedOwedTeam(rc)
@@ -348,7 +354,10 @@ func TestAnOwedReceiptIsPostedInTheReportsRoom(t *testing.T) {
 	}
 	got := w.postedReceipts()
 	if len(got) != 1 || got[0]["of"] != id || got[0]["state"] != proto.ReceiptBounced || got[0]["reason"] != proto.ReasonRate {
-		t.Fatalf("the reports room holds %+v", got)
+		t.Fatalf("the meta room holds %+v", got)
+	}
+	if in := w.receiptsIn(w.ids.Reports); len(in) != 0 {
+		t.Fatalf("the reports room holds receipts %+v", in)
 	}
 	if to, ok := got[0]["to"].([]any); !ok || len(to) != 1 || to[0] != user(alice) {
 		t.Fatalf("the receipt is to %v", got[0]["to"])
@@ -370,7 +379,7 @@ func TestARefusedOwedPostIsKeptAndPostedOnTheBackoff(t *testing.T) {
 			rc := newFakeReceipts()
 			tm, waits := w.owedTeam(rc)
 			id := w.say(alice, human("one", user(me)))
-			waitReportsJoined(t, tm)
+			waitMetaJoined(t, tm)
 			w.owedSendFault(tc.status, tc.errcode)
 			rc.addOwed(bounceOf(id))
 			d := <-waits
@@ -386,17 +395,17 @@ func TestARefusedOwedPostIsKeptAndPostedOnTheBackoff(t *testing.T) {
 	}
 }
 
-// Plan 00267 Task 2.3: a reports room not yet joined, or none in the roster, keeps the receipt
-// with one line, for the backoff.
-func TestAnOwedReceiptWaitsForTheReportsRoom(t *testing.T) {
+// Plan 00267 Task 2.3: a meta room not yet joined, or none in the roster, keeps the receipt
+// with one line, for the backoff; it is never posted in reports instead.
+func TestAnOwedReceiptWaitsForTheMetaRoom(t *testing.T) {
 	w := newWorld(t)
-	w.forbidJoin(1 << 10)
+	w.forbidJoinOf(w.ids.Meta, 1<<10)
 	rc := newFakeReceipts()
 	waits := w.receiptTeam(rc)
 	id := w.say(alice, human("one", user(me)))
 	rc.addOwed(bounceOf(id))
 	<-waits
-	if len(rc.leftOwed()) != 1 || w.log.count("receipt for "+id+" kept") != 1 || w.reportsPosts() != 0 {
+	if len(rc.leftOwed()) != 1 || w.log.count("receipt for "+id+" kept") != 1 || w.metaPosts() != 0 || w.postsIn(w.ids.Reports) != 0 {
 		t.Fatalf("owed %+v, log %q", rc.leftOwed(), w.log.String())
 	}
 }
@@ -413,7 +422,7 @@ func TestAnOwedReceiptPostedTwiceIsOneEvent(t *testing.T) {
 	w.sentOwed(rc)
 	w.clk.Advance(<-waits)
 	w.sentOwed(rc)
-	if n := w.reportsPosts(); n != 2 {
+	if n := w.metaPosts(); n != 2 {
 		t.Fatalf("%d posts, want 2", n)
 	}
 	if n := len(w.postedReceipts()); n != 1 || len(rc.leftOwed()) != 0 || w.log.count("was not recorded") != 1 {
@@ -444,16 +453,16 @@ func TestARemovedTeamPostsNoMoreOwedReceipts(t *testing.T) {
 func TestFlushOwedPostsEachReceipt(t *testing.T) {
 	w := newWorld(t)
 	if err := w.newTeam().FlushOwed(t.Context(), []state.Owed{bounceOf("$x")}); err == nil {
-		t.Fatal("a team never joined to the reports room posted")
+		t.Fatal("a team never joined to the meta room posted")
 	}
 	rc := newFakeReceipts()
 	tm, waits := w.owedTeam(rc)
-	waitReportsJoined(t, tm)
+	waitMetaJoined(t, tm)
 	one, two := w.say(alice, human("one", user(me))), w.say(alice, human("two", user(me)))
 	check(t, tm.FlushOwed(t.Context(), []state.Owed{bounceOf(one), bounceOf(two), bounceOf(one)}))
 	got := w.postedReceipts()
 	if len(got) != 2 || got[0]["of"] != one || got[1]["of"] != two {
-		t.Fatalf("the reports room holds %+v", got)
+		t.Fatalf("the meta room holds %+v", got)
 	}
 	w.owedSendFault(http.StatusForbidden, "M_FORBIDDEN")
 	three, four := w.say(alice, human("three", user(me))), w.say(alice, human("four", user(me)))
@@ -461,24 +470,27 @@ func TestFlushOwedPostsEachReceipt(t *testing.T) {
 		t.Fatal("a refused post was taken")
 	}
 	if got := w.postedReceipts(); len(got) != 3 || got[2]["of"] != four {
-		t.Fatalf("after a refused post the reports room holds %+v", got)
+		t.Fatalf("after a refused post the meta room holds %+v", got)
 	}
 	if n := len(waits); n != 0 {
 		t.Fatalf("the owed sender, owing nothing, waited %d backoffs", n)
 	}
 }
 
-// waitReportsJoined waits for tm to have joined the reports room.
-func waitReportsJoined(t *testing.T, tm *Team) {
+// waitMetaJoined waits for tm to have joined the meta room.
+func waitMetaJoined(t *testing.T, tm *Team) {
 	t.Helper()
-	leakcheck.Poll(t, func() bool { return tm.ReportsRoom().State == team.ReportsJoined })
+	leakcheck.Poll(t, func() bool { return tm.MetaRoom().State == team.ReportsJoined })
 }
 
-// reportsPosts are the posts in the reports room fakehs received.
-func (w *world) reportsPosts() int {
+// metaPosts are the posts in the meta room fakehs received.
+func (w *world) metaPosts() int { return w.postsIn(w.ids.Meta) }
+
+// postsIn are the posts in room fakehs received.
+func (w *world) postsIn(room string) int {
 	n := 0
 	for _, r := range w.srv.Requests() {
-		if r.Method == http.MethodPut && (strings.Contains(r.Path, url.PathEscape(w.ids.Reports)+"/send/") || strings.Contains(r.Path, w.ids.Reports+"/send/")) {
+		if r.Method == http.MethodPut && (strings.Contains(r.Path, url.PathEscape(room)+"/send/") || strings.Contains(r.Path, room+"/send/")) {
 			n++
 		}
 	}

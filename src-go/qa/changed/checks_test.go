@@ -87,7 +87,7 @@ func (r *scriptedRunner) argv() []string {
 func TestEveryRegisteredCheckIsKnownAndOrdered(t *testing.T) {
 	want := []string{
 		"toolchain", "bash-syntax", "shellcheck", "shell-directives", "semgrep", "ready-wait-files", "stt-rules-files", "hook-handler-rules-files", "walk-open-files", "stdin-wait-files", "ruff", "unit-tests", "ansible-syntax",
-		"ansible-patterns", "ansible-syntax-gate", "patterns", "bash", "python", "js", "docs", "go", "bash-limits", "nokill-containerwatch", "teamchat-keeps-off-v1", "seat-number-text", "ansible-pause", "gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git", "ready-wait", "hidden-bindings", "lxc-attach-streams", "plan-script-logging", "stt-rules", "walk-open", "stdin-wait", "hook-handler-rules", "version-pins", "go-deps", "go-vuln", "hook-handlers", "plan-tests", "vmtest-manifest", "gitleaks", "ccy-version-bump", "deployed-drift", "hooks-path", "node-check", "eslint",
+		"ansible-patterns", "ansible-syntax-gate", "patterns", "bash", "python", "js", "docs", "go", "bash-limits", "nokill-containerwatch", "teamchat-keeps-off-v1", "seat-number-text", "ansible-pause", "gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git", "notice-stack", "ready-wait", "hidden-bindings", "lxc-attach-streams", "plan-script-logging", "stt-rules", "walk-open", "stdin-wait", "hook-handler-rules", "version-pins", "go-deps", "go-vuln", "hook-handlers", "plan-tests", "vmtest-manifest", "gitleaks", "ccy-version-bump", "extracted-trees", "deployed-drift", "hooks-path", "node-check", "eslint",
 	}
 	got := make([]string, 0, len(checkDefs))
 	for _, d := range checkDefs {
@@ -138,6 +138,7 @@ func TestSummaries(t *testing.T) {
 		"stdin-wait":            "stdin-read-unbounded rule, whole gate",
 		"gitleaks":              "whole gate (no secret gitleaks finds in what a commit would carry)",
 		"ccy-version-bump":      "the change from the base by the pre-commit ccy version gates",
+		"extracted-trees":       "the change from the base by the freeze gate of src-go/extracted-trees.tsv",
 		"find-race":             "find-race-negated-stat-test rule, whole gate",
 		"arch-pin":              "arch-pinned-artefact rule, whole gate",
 		"argv-leak":             "secret-in-argv rules, whole gate",
@@ -147,6 +148,7 @@ func TestSummaries(t *testing.T) {
 		"secret-screen":         "secret-on-normal-screen rules, whole gate",
 		"temp-exclusive":        "temp-not-exclusive rules, whole gate",
 		"prompt-git":            "host-prompt-git-unhardened rule, whole gate",
+		"notice-stack":          "repeated-notice-stacks rule, whole gate",
 		"ready-wait":            "whole gate (no wait ignores the exit of the process it waits for)",
 		"plan-script-logging":   "whole gate (no active plan script uses the un-waitable run-log pattern; no plan-local logs/ dir)",
 		"stt-rules":             "whole gate (no model judged present without its weights, no dropdown label that explains itself, no job end published before its cleanup)",
@@ -423,12 +425,12 @@ func TestGatesRunTheirScriptFromTheScriptsDirectory(t *testing.T) {
 	runner := &scriptedRunner{}
 	s := newTestSession(t, runner)
 	ctx := context.Background()
-	for _, id := range []string{"toolchain", "go", "bash-limits", "ansible-patterns", "docs", "nokill-containerwatch", "ansible-syntax-gate", "deployed-drift", "ansible-pause", "gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git", "ready-wait", "plan-script-logging", "stt-rules", "walk-open", "stdin-wait", "hook-handler-rules", "version-pins", "vmtest-manifest", "go-deps", "go-vuln", "teamchat-keeps-off-v1", "seat-number-text", "hook-handlers", "plan-tests", "lxc-attach-streams", "gitleaks", "hooks-path"} {
+	for _, id := range []string{"toolchain", "go", "bash-limits", "ansible-patterns", "docs", "nokill-containerwatch", "ansible-syntax-gate", "deployed-drift", "ansible-pause", "gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git", "notice-stack", "ready-wait", "plan-script-logging", "stt-rules", "walk-open", "stdin-wait", "hook-handler-rules", "version-pins", "vmtest-manifest", "go-deps", "go-vuln", "teamchat-keeps-off-v1", "seat-number-text", "hook-handlers", "plan-tests", "lxc-attach-streams", "gitleaks", "hooks-path"} {
 		if _, err := lookupCheck(id).run(ctx, s, &checkPlan{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for i, name := range []string{"qa-toolchain.bash", "qa-go-qa.bash", "qa-bash-limits.bash", "qa-ansible.bash", "qa-docs.bash", "qa-nokill-containerwatch.bash", "qa-ansible-syntax.bash", "qa-deployed-drift.bash", "qa-ansible-pause.bash", "qa-gh-scopes.bash", "qa-find-race.bash", "qa-arch-pin.bash", "qa-argv-leak.bash", "qa-place-issued-token.bash", "qa-boot-hold.bash", "qa-gh-poll.bash", "qa-secret-screen.bash", "qa-temp-exclusive.bash", "qa-prompt-git.bash", "qa-ready-wait-rules.bash", "qa-plan-script-logging.bash", "qa-speech-to-text-rules.bash", "qa-walk-open.bash", "qa-stdin-wait.bash", "qa-hook-handler-rules.bash", "qa-version-pins.bash", "qa-vmtest-manifest.bash", "qa-go-deps.bash", "qa-go-vuln.bash", "qa-teamchat-separate.bash", "qa-seat-text.bash", "qa-hook-handlers.bash", "qa-plan-tests.bash", "qa-lxc-attach-streams.bash", "qa-gitleaks.bash", "qa-hooks-path.bash"} {
+	for i, name := range []string{"qa-toolchain.bash", "qa-go-qa.bash", "qa-bash-limits.bash", "qa-ansible.bash", "qa-docs.bash", "qa-nokill-containerwatch.bash", "qa-ansible-syntax.bash", "qa-deployed-drift.bash", "qa-ansible-pause.bash", "qa-gh-scopes.bash", "qa-find-race.bash", "qa-arch-pin.bash", "qa-argv-leak.bash", "qa-place-issued-token.bash", "qa-boot-hold.bash", "qa-gh-poll.bash", "qa-secret-screen.bash", "qa-temp-exclusive.bash", "qa-prompt-git.bash", "qa-notice-stack.bash", "qa-ready-wait-rules.bash", "qa-plan-script-logging.bash", "qa-speech-to-text-rules.bash", "qa-walk-open.bash", "qa-stdin-wait.bash", "qa-hook-handler-rules.bash", "qa-version-pins.bash", "qa-vmtest-manifest.bash", "qa-go-deps.bash", "qa-go-vuln.bash", "qa-teamchat-separate.bash", "qa-seat-text.bash", "qa-hook-handlers.bash", "qa-plan-tests.bash", "qa-lxc-attach-streams.bash", "qa-gitleaks.bash", "qa-hooks-path.bash"} {
 		argv := runner.calls[i].Argv
 		if argv[0] != "bash" || argv[1] != filepath.Join(s.scripts, name) {
 			t.Fatalf("call %d: %v", i, argv)
@@ -470,6 +472,33 @@ func TestCcyVersionBumpJudgesTheChangeFromTheBase(t *testing.T) {
 	}
 }
 
+// Plan 00270 Task 2.1: the freeze gate judges the change from the same base qa-changed diffed
+// against, or exactly the listed files when qa-changed was given a file list; its verdict is the
+// gate's.
+func TestExtractedTreesJudgesTheChangeFromTheBaseOrTheList(t *testing.T) {
+	runner := &scriptedRunner{replies: map[string]proc.Result{}}
+	s := newTestSession(t, runner)
+	s.opts.base = "origin/F44"
+	gate := "bash " + filepath.Join(s.scripts, "qa-extracted-trees.bash") + " --base origin/F44"
+	runner.replies[gate] = proc.Result{Stdout: "✗ src-go/internal/clock/clock.go: ... github.com/example/kit\n", Code: 1}
+	res, err := lookupCheck("extracted-trees").run(context.Background(), s, &checkPlan{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.code != 1 || !strings.Contains(res.output, "github.com/example/kit") {
+		t.Fatalf("got %+v", res)
+	}
+	s.opts.explicit = true
+	s.plan.existing = []string{"src-go/internal/clock/clock.go", "docs/x.md"}
+	listed := "bash " + filepath.Join(s.scripts, "qa-extracted-trees.bash") + " --files src-go/internal/clock/clock.go docs/x.md"
+	if _, err := lookupCheck("extracted-trees").run(context.Background(), s, &checkPlan{}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(runner.argv(), []string{gate, listed}) {
+		t.Fatalf("runs %v", runner.argv())
+	}
+}
+
 // The Go gate is scoped to the same change qa-changed collected: go-qa's diff mode against the
 // same base, which sees only src-go/. A file outside it that routes to the go check (a parity
 // reference or a table the Go tests read) adds the packages its row of the real routing table
@@ -479,7 +508,7 @@ func TestCcyVersionBumpJudgesTheChangeFromTheBase(t *testing.T) {
 func TestTheGoGateRunsGoQaOverTheSameChange(t *testing.T) {
 	diff := []string{"--changed", "--base", "origin/F44"}
 	also := func(pkgs string) []string { return append(slices.Clone(diff), "--also-packages", pkgs) }
-	launcher := "internal/ccclaude,internal/ccylaunch/...,internal/ccylimits,internal/registry,internal/restore,internal/screen,internal/sessions,internal/transcript"
+	launcher := "internal/ccclaude,internal/ccyguards,internal/ccylaunch/...,internal/ccylimits,internal/registry,internal/restore,internal/screen,internal/sessions,internal/teamchat/transcript"
 	for _, c := range []struct {
 		name     string
 		explicit bool

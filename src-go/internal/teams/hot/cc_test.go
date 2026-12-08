@@ -9,7 +9,7 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Plan 00203 M6 (H31, H32): a cc session started with --teams or --bus is hot-controlled on the
@@ -235,5 +235,29 @@ func TestMemberTypeIsTheSessionsKinds(t *testing.T) {
 		if got := MemberType(kind); got != want {
 			t.Fatalf("MemberType(%q) = %q, want %q", kind, got, want)
 		}
+	}
+}
+
+// loopRuntime is a runtime directory whose every path cannot be looked at (a loop above it).
+func loopRuntime(t *testing.T) string {
+	t.Helper()
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(loop, "run")
+}
+
+// A cc membership directory that cannot be looked at is told, not taken for a session that is
+// not a cc session: locate fails with the cause instead of going on to look for a pane by the
+// wrong rule.
+func TestLocateSaysACCMembershipItCannotLookAt(t *testing.T) {
+	r := newCCRig(t, membership.Seat{Team: "beta", Seat: "1"})
+	if there, err := isCC(loopRuntime(t), ccSession); err == nil || there {
+		t.Fatalf("isCC = %v, %v, want an error", there, err)
+	}
+	code, found := r.x.locate(t.Context(), &target{session: ccSession, runtime: loopRuntime(t)})
+	if found || code != term.ExitFailure || !strings.Contains(r.ErrOut.String(), "too many levels of symbolic links") {
+		t.Fatalf("locate = %d, %v; stderr %q", code, found, r.ErrOut.String())
 	}
 }

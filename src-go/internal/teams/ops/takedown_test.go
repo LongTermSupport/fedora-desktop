@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -81,6 +81,15 @@ func TestRemoveCheckoutGoneAndGumMissingAndRefreshFail(t *testing.T) {
 	}
 	want := "ERROR: gum is not installed, and ccy-teams needs it here. playbooks/imports/play-claude-yolo.yml installs it; run that play and try again."
 	if !strings.Contains(r.said(), want) {
+		t.Errorf("said %q", r.said())
+	}
+
+	r = newOpsRig(t)
+	r.unlookable = map[string]bool{"gum": true}
+	if code := r.ops.Remove(context.Background(), []string{"alpha"}); code != 1 {
+		t.Errorf("gum lookup: code %d", code)
+	}
+	if !strings.Contains(r.said(), "could not look for gum") || strings.Contains(r.said(), "is not installed") {
 		t.Errorf("said %q", r.said())
 	}
 
@@ -307,6 +316,20 @@ func TestRemoveOfAWatchedTeamWhoseLauncherStaysFails(t *testing.T) {
 		t.Fatalf("a launcher left behind passed: %s", r.said())
 	}
 	if !strings.Contains(r.said(), "alpha's Element launcher is still there") {
+		t.Errorf("said %q", r.said())
+	}
+}
+
+// A launcher that cannot be looked at after the removal play is not one that is gone.
+func TestRemoveOfAWatchedTeamWhoseLauncherCannotBeLookedAtFails(t *testing.T) {
+	r := removeRig(t)
+	r.declareElement(t, "alpha")
+	r.filesErr = errors.New("too many levels of symbolic links")
+	r.on(opsElementPlay, execx.Result{})
+	if code := r.ops.Remove(context.Background(), []string{"alpha"}); code == 0 {
+		t.Fatalf("a launcher that could not be looked at passed: %s", r.said())
+	}
+	if !strings.Contains(r.said(), "alpha's Element launcher could not be looked at: too many levels of symbolic links") {
 		t.Errorf("said %q", r.said())
 	}
 }

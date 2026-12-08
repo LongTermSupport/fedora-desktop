@@ -15,5 +15,5 @@ import (
 // drops it too) and the clean forms (the error wrapped, errors.Is, os.IsNotExist, a test file).
 func TestStatErrorDropped(t *testing.T) {
 	root := filepath.Join(analysistest.TestData(), "staterror")
-	analysistest.Run(t, root, StatErrorDropped, "fix/internal/badstat", "fix/internal/goodstat")
+	analysistest.Run(t, root, StatErrorDropped, "fix/internal/badstat", "fix/internal/goodstat", "fix/internal/badnil", "fix/internal/goodnil")
 }

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Socket is the tmux server name every call uses.
@@ -173,10 +173,11 @@ func (t *Tmux) List(ctx context.Context) ([]Session, error) {
 // hook's own view. ErrSessionGone when the session or server is not there.
 func (t *Tmux) Clients(ctx context.Context, name string) ([]Client, error) {
 	res, err := t.Run(ctx, "list-clients", "-t", "="+name, "-F", "#{client_tty} #{client_activity}")
-	if err != nil {
-		if goneAnswer(err, sessionGone) {
-			return nil, ErrSessionGone
-		}
+	switch {
+	case err == nil:
+	case goneAnswer(err, sessionGone):
+		return nil, ErrSessionGone
+	default:
 		return nil, fmt.Errorf("could not list the terminals on '%s': %w", name, err)
 	}
 	var clients []Client

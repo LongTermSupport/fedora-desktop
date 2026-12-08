@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // fakeForeground is the session cc-run starts as its child: the command it was given, the
@@ -68,6 +68,7 @@ func newCC(t *testing.T) *ccWorld {
 		writeTestFile(t, name, body)
 	}
 	w.verbs.CC, w.verbs.Foreground = w.cc, w.fg
+	w.verbs.Hostname = func() (string, error) { return testMachine, nil }
 	return w
 }
 
@@ -108,7 +109,7 @@ func TestCCRunOnTeamchatRunsTheSessionAsAChild(t *testing.T) {
 	if len(w.fg.cmds) != 1 || w.fg.cmds[0].Name != "teamchat" || !slices.Equal(w.fg.cmds[0].Args, want) {
 		t.Fatalf("started %+v\nwant teamchat %q", w.fg.cmds, want)
 	}
-	if !slices.Equal(w.fg.cmds[0].Env, []string{"PINGBUS_MEMBERSHIP=off"}) {
+	if !slices.Equal(w.fg.cmds[0].Env, []string{"PINGBUS_MEMBERSHIP=off", testSeatHost}) {
 		t.Errorf("env %q", w.fg.cmds[0].Env)
 	}
 	if !slices.Equal(w.fg.extra, []string{denyJSON + "|"}) {
@@ -120,6 +121,30 @@ func TestCCRunOnTeamchatRunsTheSessionAsAChild(t *testing.T) {
 	}
 	if !strings.Contains(TeamchatPrompt, "teamchat") || strings.Contains(TeamchatPrompt, "pingbus") {
 		t.Errorf("prompt %q", TeamchatPrompt)
+	}
+}
+
+// Issue lts-agentic-ccy#117: cc's record was written before its chooser picked, so a bare
+// --teams is still in it; once the seats are taken they go into the record, before claude
+// starts, so a restore replays them and asks nothing. A record that cannot be given them stops
+// the launch, which ends the session, and never runs one that the next boot would lose.
+func TestCCRunOnTeamchatRecordsTheSeatsTaken(t *testing.T) {
+	w := newCC(t)
+	w.pool("repo.1+site.host")
+	if code := w.ccRun("cc-s1", "1@alpha", "false", "--resume", "0f1e2d3c-4b5a-4968-8776-655443322110"); code != term.ExitOK {
+		t.Fatalf("exit %d: %s", code, w.err)
+	}
+	if !slices.Equal(w.recorded, []string{"cc-s1 1@alpha"}) || len(w.taker.took) != 1 || len(w.fg.cmds) != 1 {
+		t.Fatalf("recorded %q, took %d, started %d", w.recorded, len(w.taker.took), len(w.fg.cmds))
+	}
+
+	w = newCC(t)
+	w.pool("repo.1+site.host")
+	w.recordErr = errors.New("its recorded arguments hold '--model', which needs a value after it")
+	code := w.ccRun("cc-s1", "1@alpha", "false")
+	if code != term.ExitFailure || len(w.fg.cmds) != 0 || !slices.Equal(w.forgot, []string{"cc-s1"}) ||
+		!strings.Contains(w.err.String(), "'--model'") {
+		t.Fatalf("a record not given its seats: exit %d, started %d, forgot %q: %s", code, len(w.fg.cmds), w.forgot, w.err)
 	}
 }
 

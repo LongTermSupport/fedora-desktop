@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,7 +20,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seatcheckouts"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/seats"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -276,7 +278,7 @@ func TestWithoutGumItNamesTheInstallNotASeat(t *testing.T) {
 	h := newRig(t)
 	h.c.Kit.LookPath = func(name string) (string, error) {
 		if name == "gum" {
-			return "", errors.New("not found")
+			return "", exec.ErrNotFound
 		}
 		return "/usr/bin/" + name, nil
 	}
@@ -285,6 +287,23 @@ func TestWithoutGumItNamesTheInstallNotASeat(t *testing.T) {
 	}
 	if !strings.Contains(h.ErrOut.String(), "gum is not installed") || strings.Contains(h.ErrOut.String(), "1@alpha") {
 		t.Fatalf("stderr %q: it names no seat to type (Plan 00265 R90), only the install", h.ErrOut.String())
+	}
+}
+
+func TestAFailedLookForGumIsNotTakenAsNotInstalled(t *testing.T) {
+	h := newRig(t)
+	h.c.Kit.LookPath = func(name string) (string, error) {
+		if name == "gum" {
+			return "", &fs.PathError{Op: "stat", Path: "/opt/bin/gum", Err: fs.ErrPermission}
+		}
+		return "/usr/bin/" + name, nil
+	}
+	if code := h.c.Seat(t.Context(), []string{"alpha"}); code == term.ExitOK {
+		t.Fatalf("exit %d: a failed look is not a seat chosen", code)
+	}
+	out := h.ErrOut.String()
+	if !strings.Contains(out, "could not look for gum: ") || strings.Contains(out, "not installed") {
+		t.Fatalf("stderr %q", out)
 	}
 }
 

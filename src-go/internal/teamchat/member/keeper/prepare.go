@@ -16,7 +16,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/duty"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/agent"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/cli"
@@ -26,7 +25,9 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/state"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // keeper is one session's keeper; every field is the loop goroutine's but the timers' queue.
@@ -265,6 +266,9 @@ func (k *keeper) readLaunchDesired() error {
 	d, err := k.readDesired()
 	if err != nil {
 		k.logf("read %s: %v", k.cfg.Layout.DesiredFile(), err)
+		if fsx.Absent(err) {
+			return fault(exits.CodeMembership, msgDesiredAbsent, exits.Name(k.cfg.Layout.DesiredFile()))
+		}
 		return fault(exits.CodeMembership, msgDesired, exits.Name(k.cfg.Layout.DesiredFile()))
 	}
 	k.desired, k.inbound = &d, d.Inbound
@@ -476,7 +480,7 @@ func (k *keeper) launchArgv() error {
 	l, err := k.adapter.Preparer.Prepare(agent.RunFacts{
 		Inbound: k.inbound, ResumeRecorded: k.cfg.Launch.ResumeRecorded, ExtraSettings: k.cfg.Launch.ExtraSettings, Kit: k.kit, Run: k.run,
 		Cwd: k.cfg.Cwd, Home: k.cfg.Env(envHome), ClaudeConfigDir: k.claudeConfigDir(),
-		ReadTrusted: trustedRead, WriteRunFile: k.writeRunFile, Conversation: k.conversation, Logf: k.logf,
+		ReadTrusted: trustedRead, WriteRunFile: k.writeRunFile, Conversation: k.conversation, Logf: k.logf, Notef: k.notef,
 	})
 	if err != nil {
 		return err

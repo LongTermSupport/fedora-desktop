@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strconv"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 var wholeMinutes = regexp.MustCompile(`^[1-9][0-9]*$`)
@@ -30,11 +30,15 @@ func minutesOrUsage(value, flag string) (int, string) {
 // goingDownKind is the warning kind that tells this user's sessions the truth about what
 // follows: reboot-warning when their restore unit is enabled (restoreEnabled), shutdown-warning
 // when it is not.
-func (a *App) goingDownKind() string {
-	if a.restoreEnabled() {
-		return "reboot-warning"
+func (a *App) goingDownKind() (string, error) {
+	enabled, err := a.restoreEnabled()
+	if err != nil {
+		return "", err
 	}
-	return "shutdown-warning"
+	if enabled {
+		return "reboot-warning", nil
+	}
+	return "shutdown-warning", nil
 }
 
 // notifyArgs is a parsed `notify`.
@@ -94,7 +98,11 @@ func (a *App) notify(ctx context.Context, args []string) term.ExitCode {
 		return a.usageError(problem)
 	}
 	if n.kind == "going-down" {
-		n.kind = a.goingDownKind()
+		kind, err := a.goingDownKind()
+		if err != nil {
+			return a.failed(err)
+		}
+		n.kind = kind
 	}
 	if _, err := a.signalProjects(ctx, n.kind, n.minutes, n.dryRun); err != nil {
 		return term.ExitFailure

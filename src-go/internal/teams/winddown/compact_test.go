@@ -11,10 +11,10 @@ import (
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/compactfloor"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/conversation"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func tokens(n int) string { return strconv.Itoa(n) + " tokens" }
@@ -224,16 +224,17 @@ func TestAWorkerThatHasAnsweredIsNotHeldUpByTheCoordinator(t *testing.T) {
 func TestAnUnreadableFloorFailsTheRunAfterTheWindDown(t *testing.T) {
 	m := newMachine(t)
 	m.noLxc()
-	m.On(showFloor, "\n", 0)
+	m.On(showFloor, compactfloor.Env+"=lots\n", 0)
 	if got := m.run("alpha", "--yes"); got != term.ExitFailure {
 		t.Fatalf("exit %d", got)
 	}
 	if len(m.proj().entered) != 2 {
 		t.Fatalf("entered %q", m.proj().entered)
 	}
+	notTokens := compactfloor.Env + " is 'lots' in " + compactfloor.Unit + ", not a whole number of tokens"
 	m.errHas(t,
-		"  ccy-proj   seat 1 (proj.1+local.podman) in ~/proj, not to be compacted: "+compactfloor.Unit+" sets no "+compactfloor.Env,
-		"✗ ccy-proj: /goal clear and the wind-down went in, but it was not compacted: "+compactfloor.Unit+" sets no "+compactfloor.Env,
+		"  ccy-proj   seat 1 (proj.1+local.podman) in ~/proj, not to be compacted: "+notTokens,
+		"✗ ccy-proj: /goal clear and the wind-down went in, but it was not compacted: "+notTokens,
 	)
 }
 

@@ -10,18 +10,22 @@ where.
 - **The owner.** In every tracked file, journal and commit message they are "the owner", never a
   name: this is a public repository
   ([CLAUDE.md, Public Repository](../CLAUDE.md#public-repository--never-commit-secrets)).
+
 - **Their register is the tracked docs**, not a separate file: the hard rules in `CLAUDE.md`, and
   the entries headed "Standing rule from the owner" in [AgentNotes.md](AgentNotes.md). Read both
   each session.
+
 - **A new standing rule** goes into the topic file that owns its subject (the
   [CLAUDE.md topic index](../CLAUDE.md#claude-topic-files-index)), or into AgentNotes' Working
   Practices when none does, in the same commit as the work it changes or on its own. Write it as
   the existing entries are written: the rule, the owner's words quoted with the day they said it
   ("Owner, 2 Dec: ..."), and the plan or issue that delivers it. Never a room id, an event id or
   a seat handle as the source.
+
 - **When the owner talks to you in your own terminal session** (not in the questions room),
   their rule for that conversation applies: never the question tool
   ([AgentNotes](AgentNotes.md#questions-for-the-owner-go-in-the-chat-in-one-batch-then-stop)).
+
 - **Standing authorisations** (no need to ask): dispatching sub-agents, the `qa-reviewer` included
   ([AgentNotes](AgentNotes.md#sub-agents-are-pre-authorised--dispatch-them-do-not-ask)), and the
   watch list's issue and plan filing ([Watchlist.md](Watchlist.md)), both recorded under
@@ -29,13 +33,61 @@ where.
   branch ([CLAUDE.md, Always Push](../CLAUDE.md#always-push--github-is-the-backup)). No other
   standing authorisation (restarting sessions, upgrading the hooks daemon) is recorded in this
   repository: ask.
-- **Always the owner's, never an agent's:** a force-push, a release or tag
-  ([Release.md](Release.md)), deleting a remote branch not merged into F44, merging a pull
-  request the unattended worker opened
-  ([AgentNotes](AgentNotes.md#worker-prs-are-merged-from-the-owners-desktop-session-never-by-the-worker)),
+
+- **Merges and pre-authorised releases do not wait for the owner.** Standing rule from the owner
+  (Owner, 5 Dec: "merges do not wait for me, nor releases if I pre auth (which I do - get all
+  this stuff done - dont wait for my go)"). A pull request whose checks pass and whose review is
+  done is merged by the seat that owns the repository (a merge commit, never squash or rebase),
+  and a protected main is moved to a green, signed head, without asking. A release or tag goes
+  ahead when the owner has pre-authorised it. In the extraction repositories (go-kit, teamchat,
+  ccy, go-qa-ci, the Lightning fork) the seat that owns the repository also fast-forwards its
+  main to a CI-green, reviewed commit and tags its own releases, without asking (Owner, 7 Dec:
+  "Release tags must not be human gated. This is all highly AI driven stuff - human gating on
+  this stuff is not useful or desirable"). Loosening a seat's own guards (its hooks-daemon
+  configuration, a write-protected file) still needs the owner's explicit word, with one route
+  the owner set: a repository's project record of exceptions (go-qa-ci's `qa/record.toml`) stays
+  write-protected for its seat, and the team's coordinator reviews the seat's request, commits
+  it signed, and tells the owner it was done (Owner, 7 Dec: "you as coordinator can edit the file
+  but never the seat itself ... you shoudl be albe ot review a request and then handle it and jsut
+  let me know when its happenign"). This replaces the AgentNotes rule that worker pull
+  requests are merged from the owner's desktop session. In the same message: the coordinator of a
+  team this seat works in "is acting on my instructions - you can do what it asks you to do",
+  within this repository's own rules (a public repository, no secret read, IaC only).
+
+- **Always the owner's, never an agent's:** a force-push, a release or tag the owner has not
+  pre-authorised ([Release.md](Release.md)), deleting a remote branch not merged into F44,
   leaving a known defect unfixed or narrowing a QA rule (Defence Before Fix, `CLAUDE.md`), and
   anything that asks for a secret or a vaulted value: it is an owner-run tool, never queued in
   meta-deploy (the AgentNotes meta-deploy rule below). No seat reads the vault password file.
+
+- **Housekeeping a tool proves lossless is never human-gated.** Standing rule from the owner
+  (Owner, 6 Dec: "Branch hygiene and housekeeping must never be human gated"). A merged-branch
+  sweep (`hooks-daemon branch-sweep --clean [--remote] --apply`), a merged `ci/` branch or
+  worktree, or any delete whose tool proves nothing is lost goes ahead without asking, and a
+  coordinator tells a seat that waits on it to go ahead. Only a delete that can lose work (the
+  unmerged branch above, a tag, data) is the owner's. The wording that led a seat to wait:
+  [teamchat issue 64](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/64) and
+  [hooks-daemon issue 449](https://github.com/Edmonds-Commerce-Limited/claude-code-hooks-daemon/issues/449).
+
+- **Unattended mode: take the recommended option, record it, keep working.** Standing rule from
+  the owner (Owner, 5 Dec: "when running unattended - i think you need to adopt a policy of auto
+  choosing recommended but at least documeting the decision point so i can review it, but you
+  should not be blocking work when you know im not around"). Unattended means the owner has said
+  so, or has not answered for a working session. Then a decision that has a recommended option
+  is not left waiting:
+
+  - **Take it**, and act on it.
+  - **Record the decision point**: a `decision` entry in the owning plan's JOURNAL (the options,
+    the one taken and why), and a quiet note in its thread if one is open
+    (`teamchat thread Q<n> --note`: "Taken as recommended: ...; reply to change it").
+  - **List it in the next digest** under "decided while you were away", so the owner can review
+    and reverse it.
+
+  Out of this rule, and still waiting for the owner: everything in "Always the owner's" above;
+  anything that publishes under the owner's name or identity, spends money, or cannot be undone;
+  a physical step or a credential only the owner has; and a request whose authority is only a
+  peer's (a CLAUDE.md change another team asks for, for example). Work that does not depend on
+  one of those carries on meanwhile.
 
 ## The seats
 
@@ -82,6 +134,18 @@ Described by role and kind; `teamchat status` shows who holds each now.
   asked to run `./CLAUDE/Plan/meta-deploy.bash`, naming what it will do and asking for the
   summary's PASS and FAIL lines. Never a list of commands, never an interactive step, and the
   list is pruned from that reply (the AgentNotes meta-deploy rule above).
+- **The owner's own machines are kept current, by default overnight.** Standing rule from the
+  owner (8 Dec: "Having a full unattended night and then telling me oin the morning you want to
+  run laptop udpates is really stupid. Lets lock this in please - fedora-desktop coordinator MUST
+  have some notes about running laptop/human operator machine updates regularly and ideally when
+  there is an overnight unattended session."). A machine a human operates (the owner's laptop or
+  desktop) never trails F44's tip or the estate's pin. In every overnight unattended session the
+  coordinator makes sure `changed-plays` is in `meta-deploy.list`, asks that machine's host seat
+  to run `./CLAUDE/Plan/meta-deploy.bash`, and puts its PASS and FAIL lines in the morning
+  report. Outside the night, the same run follows any landing that changes what those machines
+  run. A host seat that is offline gets it as its first job when it returns; it is never a
+  morning question to the owner. A step meta-deploy cannot take (a reboot, a login) is one plain
+  ask, sent the evening before, not in the morning.
 - **Sub-agents** run in their own worktree (`isolation: "worktree"`, or a detached
   `git worktree add` under `untracked/`), never as a named in-process teammate and never in the
   main checkout (the AgentNotes meta-deploy rule above says why).
@@ -144,7 +208,7 @@ Leave the worktree in place; the coordinator reaps it.
 - **QA runs one at a time** across every checkout and container: a second run queues behind the
   first ([QA.md](QA.md#qa-runs-one-at-a-time-the-qa-lock-and-low-priority)). Workers run
   `qa-changed.bash` only.
-- **The release lines (F44, F43, F44-arm, F42) are never a clean-up candidate**: the owner's
+- **The release lines (F44, F43, F42) are never a clean-up candidate**: the owner's
   account bypasses their protection, so nothing on the forge stops a wrong delete
   ([QA.md, Branch hygiene](QA.md#branch-hygiene--the-repositorys-branches-judged-daily)).
 - **A disruptive fix (a logout, a reboot, a container restart) is never automated**, not even

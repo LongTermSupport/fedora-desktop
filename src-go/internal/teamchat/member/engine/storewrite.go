@@ -704,6 +704,6 @@ func (e *Engine) SetHealth(t paths.TeamID, hl team.Health) {
 		}
 		e.arm()
 	}); err != nil {
-		e.logf("team %s: health not recorded: %v", t, err)
+		e.logf("team %s: health could not be recorded: %v", t, err)
 	}
 }

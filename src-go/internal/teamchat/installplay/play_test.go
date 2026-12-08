@@ -22,7 +22,6 @@ const repo = "../../../.."
 const (
 	archTableFile = "vars/teamchat-arch.yml"
 	pinFile       = "files/usr/local/share/teamchat/tuwunel.pin"
-	buildTasks    = "tasks/teamchat-build-go-commands.yml"
 	goQAConfig    = "src-go/qa/go-qa.toml"
 )
 
@@ -114,7 +113,7 @@ func TestThePlaysDerivedPathsAreThePathsPackagesDerivedPaths(t *testing.T) {
 	rendered := strings.NewReplacer(
 		"{{ tc_lib_dir }}", paths.LibDir, "{{ tc_server_dir }}", paths.ServerDir,
 		"{{ tc_kit_root }}", paths.HostKitRoot, "{{ tc_share_dir }}", paths.ShareDir,
-		"{{ tc_etc_dir }}", paths.EtcDir, adminDigest, digest, memberDigest, digest, "{{ tc_version }}", "1.9.4",
+		"{{ tc_etc_dir }}", paths.EtcDir, releaseDigest, digest, "{{ tc_version }}", "1.9.4",
 	).Replace(string(readRepo(t, paths.PlayFile)))
 	for what, want := range map[string]string{
 		"the admin program's home":   paths.AdminBinaryCopy(d),
@@ -338,23 +337,10 @@ func TestTheCheckoutIndependenceCheckDiscriminates(t *testing.T) {
 }
 
 // The play works against a host that holds no checkout, no Go toolchain and maybe no login user:
-// every task of the play and of the build tasks it includes either runs on the controller or
-// reads none of what is only there.
+// every task of the play either runs on the controller or reads none of what is only there.
 func TestThePlayReadsNothingTheTargetLacks(t *testing.T) {
 	if bad := offenders(loadPlay(t).Tasks); len(bad) > 0 {
 		t.Errorf("%s: %q", paths.PlayFile, bad)
-	}
-	var tasks []map[string]any
-	if err := yaml.Unmarshal(readRepo(t, buildTasks), &tasks); err != nil {
-		t.Fatalf("%s: %v", buildTasks, err)
-	}
-	if len(tasks) == 0 {
-		t.Fatalf("%s holds no tasks", buildTasks)
-	}
-	for _, task := range tasks {
-		if task["delegate_to"] != "localhost" {
-			t.Errorf("%s: %s is not delegated to localhost, so it would build on the target", buildTasks, taskName(task))
-		}
 	}
 }
 

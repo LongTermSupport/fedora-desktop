@@ -284,6 +284,68 @@ else
 fi
 
 echo ""
+echo "=== a token mode ends by naming the token and how to launch with it (lts-agentic-ccy#110) ==="
+# done_case <desc> <CREATED_TOKEN_FILE> <renewing> <want-rc> <want-text>
+done_case() {
+    local rc=0 out
+    out=$(CREATED_TOKEN_FILE="$2" bash -c '. "$1"; . "$2"; ccy_token_mode_done "$3"' _ "$PURE_LIB" "$USABLE_LIB" "$3" 2>&1) || rc=$?
+    if [ "$rc" = "$4" ] && [[ "$out" == *"$5"* ]]; then
+        echo "  PASS  $1 (rc=$rc)"
+        PASSED=$((PASSED + 1))
+    else
+        echo "  FAIL  $1: rc=$rc (want $4), output '$out' (want '$5')"
+        FAILED=$((FAILED + 1))
+    fi
+}
+done_case "a renewal names the token and the launch" "$WORK/t/work.$NEXT_YEAR.token" true 0 \
+    "✓ Token work renewed. Launch with it: ccy --token work"
+done_case "a creation names the token and the launch" "$WORK/t/fresh.$NEXT_YEAR.token" false 0 \
+    "✓ Token fresh created. Launch with it: ccy --token fresh"
+done_case "nothing made (cancelled): says so, 1" "" true 1 "No token was made"
+
+echo ""
+echo "=== a token mode's first line names the token once (lts-agentic-ccy#110) ==="
+# mode_line_case <desc> <create> <renew> <name> <want: the whole stderr>
+mode_line_case() {
+    local rc=0 out
+    out=$(bash -c '. "$1"; . "$2"; ccy_token_mode_check "$3" "$4" "$5" false' _ "$PURE_LIB" "$USABLE_LIB" "$2" "$3" "$4" 2>&1) || rc=$?
+    if [ "$rc" = 0 ] && [ "$out" = "$5" ]; then
+        echo "  PASS  $1"
+        PASSED=$((PASSED + 1))
+    else
+        echo "  FAIL  $1: rc=$rc, output '$out' (want '$5')"
+        FAILED=$((FAILED + 1))
+    fi
+}
+mode_line_case "--update-token=work names work once" false true work \
+    "Renewing token work: no session starts; only the SSH key for the GitHub step is asked."
+mode_line_case "--create-token says it creates one" true false "" \
+    "Creating a token: no session starts; only the SSH key for the GitHub step is asked."
+
+echo ""
+echo "=== --create-token with nobody to answer ends, never spins ==="
+# The launcher runs create_token on the left of `&&`, where bash suspends errexit, so the
+# name prompt cannot rely on `read` failing under set -e: its end of input must end it.
+eof_rc=0
+eof_out=$(timeout 10 bash -c "
+    set -euo pipefail
+    source '$PURE_LIB'
+    source '$TOKEN_LIB'
+    source '$USABLE_LIB'
+    create_token '$WORK/eof-pool' placeholder-gh claude-yolo:latest ccy '' && ccy_token_mode_done false
+" </dev/null 2>&1) || eof_rc=$?
+if [ "$eof_rc" = 124 ]; then
+    echo "  FAIL  create_token at end of input: TIMED OUT (unbounded prompt loop)"
+    FAILED=$((FAILED + 1))
+elif [ "$eof_rc" != 0 ] && [[ "$eof_out" == *"input closed"* ]] && [ "$(grep -c "cannot be empty" <<<"$eof_out")" = 0 ]; then
+    echo "  PASS  create_token at end of input ends with rc=$eof_rc, saying the input closed"
+    PASSED=$((PASSED + 1))
+else
+    echo "  FAIL  create_token at end of input: rc=$eof_rc, output '${eof_out:0:300}' (want non-zero, 'input closed')"
+    FAILED=$((FAILED + 1))
+fi
+
+echo ""
 echo "=== usage errors ==="
 bad_mode_rc=0
 SELECTED_TOKEN=""

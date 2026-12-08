@@ -7,14 +7,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // ComposeFiles is V4, `ccy-teams internal checkout-pin compose-files <command> <private-dir>`,
 // which the launcher runs before each try of `up -d` (Plan 00266 security review 2, S1 and S2):
-// the compose files are read and their digest checked against the record again, unasked (V2 has
-// asked already), so a change made after the first check, or between two tries, is refused.
+// the compose files are read and their digest checked again (Store.Admitted: the approved
+// content, or below pin level max the content V2 admitted), unasked (V2 has asked already), so a
+// change made after the first check, or between two tries, is refused.
 // Passed, it writes into private-dir (a directory only this user reaches, which the launcher
 // made with mktemp -d) a private copy of the .env as checked (empty when there is none), a
 // private copy of the compose files as checked, with the paths they resolve in the checkout
@@ -41,11 +42,15 @@ func (c Command) ComposeFiles(args []string) term.ExitCode {
 	if err != nil {
 		return c.fail(err)
 	}
+	level, ok := c.level()
+	if !ok {
+		return term.ExitFailure
+	}
 	store, err := Locate(c.Getenv)
 	if err != nil {
 		return c.fail(err)
 	}
-	if err := store.Verify(dir, KindCompose, digest); err != nil {
+	if err := store.Admitted(level, dir, KindCompose, digest); err != nil {
 		return c.fail(err)
 	}
 	if err := privateDir(args[1]); err != nil {

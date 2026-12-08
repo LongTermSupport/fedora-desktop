@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
 )
 
 // closeSpy is the fake's end of a connection, which reads the fake's frames as it is closed.

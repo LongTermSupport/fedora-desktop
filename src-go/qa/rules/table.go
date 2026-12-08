@@ -193,6 +193,11 @@ var dynamicNames = []allowance{
 		reason: "the ccy session's own command as the container was started with it, behind the bus claim or teamchat run and the supervisor wrapper: the entrypoint's final exec (Plan 00209 Task 4.2)",
 	},
 	{
+		pkg:    "internal/ccclaude",
+		fn:     "App.Run",
+		reason: "host cc's session: claude, or the checkout's supervisor launcher (or python3 on its script) around claude, as ccy-start-claude wraps it in the container (lts-agentic-ccy issue 120)",
+	},
+	{
 		pkg:    "internal/teams/teamchatlaunch",
 		fn:     "Verbs.busDisconnected",
 		reason: "the host pingbus the ccy launcher names (its CCY_PINGBUS_COMMAND, the agent-bus kit's or CCY_TEAMS_PINGBUS), exec'd with the launcher's own arguments for an agent-bus session's exit (Plan 00209 Task 4.2)",
@@ -300,12 +305,12 @@ var dynamicNames = []allowance{
 	{
 		pkg:    agentbusPkg,
 		fn:     "Client.rootRun",
-		reason: "runs the root tool its caller names; the callers pass the sudo.AgentBus and sudo.InstallTool paths",
+		reason: "runs the root tool its caller names; the callers pass the wrapperPath and installerPath paths",
 	},
 	{
 		pkg:    agentbusPkg,
 		fn:     "Client.rootShow",
-		reason: "streams the root tool its caller names; the callers pass the sudo.AgentBus and sudo.InstallTool paths",
+		reason: "streams the root tool its caller names; the callers pass the wrapperPath and installerPath paths",
 	},
 	{
 		pkg:    ftpcameraPkg,
@@ -328,7 +333,7 @@ var dynamicNames = []allowance{
 		reason: "the checkout's vault.bash, whose path is REPO_PATH in /etc/ftp-camera/config",
 	},
 	{
-		pkg:    "internal/teamchat/reexec",
+		pkg:    "internal/reexec",
 		fn:     "command",
 		reason: "the test binary itself, re-run as a second process (SPEC-n3 gap 8)",
 	},
@@ -440,10 +445,10 @@ type clockAllowance = allowance
 // No test reads the wall clock: a real sleep is shown by a timer that fires first.
 var clockAllowances = []clockAllowance{}
 
-// teamchatClockPkg is teamchat's clock, the one home of teamchat's real timers: every other
-// teamchat package's real Sleep, AfterFunc and Hold is its System's (the repository owner's
-// decision on pull request 124).
-const teamchatClockPkg = "internal/teamchat/clock"
+// teamchatClockPkg is the clock (kit, Plan 00270), the one home of teamchat's real timers: every
+// other teamchat package's real Sleep, AfterFunc and Hold is its System's (the repository
+// owner's decision on pull request 124).
+const teamchatClockPkg = "internal/clock"
 
 // connReadAllowances are the functions project_test_conn_read does not judge, each with its
 // reason; the owner decided each row (fedora-desktop#307, Q26: this one row and no other).
@@ -534,21 +539,316 @@ func perPass(run func(*analysis.Pass)) func(*analysis.Pass) (any, error) {
 
 // All is every rule, in the order the driver registers them.
 func All() []*analysis.Analyzer {
-	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop}
+	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput}
+}
+
+// repoGroups is each src-go package's group for project_repo_boundary (Plan 00270, INVENTORY.md):
+// a row covers its directory and every package under it with no longer row of its own. A new
+// package needs a row before it is judged.
+var repoGroups = []repoUnit{
+	{unit: "cmd/agent-bus-lightning", group: groupCcy},
+	{unit: "cmd/cc-claude", group: groupCcy},
+	{unit: "cmd/cc-project-dir", group: groupCcy},
+	{unit: "cmd/cc-token", group: groupCcy},
+	{unit: "cmd/ccc", group: groupCcy},
+	{unit: "cmd/ccy-network-policy", group: groupCcy},
+	{unit: "cmd/ccy-sessions", group: groupCcy},
+	{unit: "cmd/ccy-start-claude", group: groupCcy},
+	{unit: "cmd/ccy-teams", group: groupCcy},
+	{unit: "cmd/ccy-token-usable", group: groupCcy},
+	{unit: "cmd/chat-client-info", group: groupStays},
+	{unit: "cmd/checkout-gate", group: groupStays},
+	{unit: "cmd/claude-yolo", group: groupCcy},
+	{unit: "cmd/consumer-install", group: groupStays},
+	{unit: "cmd/container-images", group: groupCcy},
+	{unit: "cmd/convert", group: groupStays},
+	{unit: "cmd/ftp-camera", group: groupStays},
+	{unit: "cmd/gh-account-setup", group: groupStays},
+	{unit: "cmd/git-fetch-age", group: groupStays},
+	{unit: "cmd/git-prompt-fetch", group: groupStays},
+	{unit: "cmd/git-prompt-git", group: groupStays},
+	{unit: "cmd/go-import-rewrite", group: groupStays},
+	{unit: "cmd/histclean", group: groupStays},
+	{unit: "cmd/lxcfreeze", group: groupCcy},
+	{unit: "cmd/meta-deploy", group: groupStays},
+	{unit: "cmd/nord", group: groupStays},
+	{unit: "cmd/nvidia-status", group: groupStays},
+	{unit: "cmd/open", group: groupStays},
+	{unit: "cmd/pingbus-status-line", group: groupStaysV1},
+	{unit: "cmd/podfreeze", group: groupCcy},
+	{unit: "cmd/rclone-cache-status", group: groupStays},
+	{unit: "cmd/rclone-tail", group: groupStays},
+	{unit: "cmd/reclaim", group: groupStays},
+	{unit: "cmd/release-plan", group: groupStays},
+	{unit: "cmd/scp-with-key", group: groupStays},
+	{unit: "cmd/setup-rclone", group: groupStays},
+	{unit: "cmd/ssh-copy-id-with-key", group: groupStays},
+	{unit: "cmd/ssh-with-key", group: groupStays},
+	{unit: "cmd/stt", group: groupStays},
+	{unit: "cmd/teamchat", group: groupTeamchat},
+	{unit: "cmd/teamchat-admin", group: groupTeamchat},
+	{unit: "cmd/teamchat-lightning", group: groupCcy},
+	{unit: "cmd/teamchat-loadgen", group: groupTeamchat},
+	{unit: "cmd/tls-trust-check", group: groupStays},
+	{unit: "cmd/vault-list", group: groupStays},
+	{unit: "cmd/vmtest", group: groupStays},
+	{unit: "cmd/watchlist", group: groupStays},
+	{unit: "cmd/watermark", group: groupStays},
+	{unit: "cmd/wsi", group: groupStays},
+	{unit: "cmd/wsi-claude-token", group: groupStays},
+	{unit: "cmd/wsi-lower-media-volume", group: groupStays},
+	{unit: "cmd/wsi-postprocess", group: groupStays},
+	{unit: "internal/agentbus", group: groupStaysV1},
+	{unit: "internal/allowedhosts", group: groupCcy},
+	{unit: "internal/boottime", group: groupCcy},
+	{unit: "internal/bus", group: groupStaysV1},
+	{unit: "internal/ccc", group: groupCcy},
+	{unit: "internal/ccclaude", group: groupCcy},
+	{unit: "internal/ccproject", group: groupCcy},
+	{unit: "internal/cctoken", group: groupCcy},
+	{unit: "internal/ccycheckout", group: groupCcy},
+	{unit: "internal/ccyenv", group: groupCcy},
+	{unit: "internal/ccyguards", group: groupCcy},
+	{unit: "internal/ccylaunch", group: groupCcy},
+	{unit: "internal/ccylimits", group: groupCcy},
+	{unit: "internal/ccystart", group: groupCcy},
+	{unit: "internal/clock", group: groupKit},
+	{unit: "internal/chatclientinfo", group: groupStays},
+	{unit: "internal/checkoutgate", group: groupStays},
+	{unit: "internal/checkoutpin", group: groupCcy},
+	{unit: "internal/compactfloor", group: groupCcy},
+	{unit: "internal/compactwindow", group: groupCcy},
+	{unit: "internal/consumer", group: groupStays},
+	{unit: "internal/containerimages", group: groupCcy},
+	{unit: "internal/conversation", group: groupCcy},
+	{unit: "internal/convert", group: groupStays},
+	{unit: "internal/declare", group: groupStaysV1},
+	{unit: "internal/duration", group: groupKit},
+	{unit: "internal/engine", group: groupCcy},
+	{unit: "internal/execx", group: groupKit},
+	{unit: "internal/fetchage", group: groupStays},
+	{unit: "internal/fifotest", group: groupKit},
+	{unit: "internal/freeze", group: groupCcy},
+	{unit: "internal/fsx", group: groupKit},
+	{unit: "internal/ftpcamera", group: groupStays},
+	{unit: "internal/ghaccount", group: groupStays},
+	{unit: "internal/ghlogin", group: groupKit},
+	{unit: "internal/gitx", group: groupKit},
+	{unit: "internal/helpcheck", group: groupStays},
+	{unit: "internal/histclean", group: groupStays},
+	{unit: "internal/hostcheckout", group: groupCcy},
+	{unit: "internal/hostvars", group: groupKit},
+	{unit: "internal/importrewrite", group: groupStays},
+	{unit: "internal/keyrelay", group: groupCcy},
+	{unit: "internal/leakcheck", group: groupKit},
+	{unit: "internal/lightning", group: groupCcy},
+	{unit: "internal/lxcfreeze", group: groupCcy},
+	{unit: "internal/marker", group: groupStaysV1},
+	{unit: "internal/matrixclientguards", group: groupStays},
+	{unit: "internal/checkoutguards", group: groupStays},
+	{unit: "internal/matrixclients", group: groupCcy},
+	{unit: "internal/metadeploy", group: groupStays},
+	{unit: "internal/netpolicy", group: groupCcy},
+	{unit: "internal/nord", group: groupStays},
+	{unit: "internal/nvidiastatus", group: groupStays},
+	{unit: "internal/open", group: groupStays},
+	{unit: "internal/pingbus", group: groupStaysV1},
+	{unit: "internal/playlock", group: groupCcy},
+	{unit: "internal/podfreeze", group: groupCcy},
+	{unit: "internal/procend", group: groupKit},
+	{unit: "internal/promptfetch", group: groupStays},
+	{unit: "internal/promptgit", group: groupStays},
+	{unit: "internal/rclonecache", group: groupStays},
+	{unit: "internal/rclonerc", group: groupStays},
+	{unit: "internal/rclonetail", group: groupStays},
+	{unit: "internal/reclaim", group: groupStays},
+	{unit: "internal/reexec", group: groupKit},
+	{unit: "internal/registry", group: groupCcy},
+	{unit: "internal/release", group: groupStays},
+	{unit: "internal/releasever", group: groupStays},
+	{unit: "internal/restore", group: groupCcy},
+	{unit: "internal/screen", group: groupCcy},
+	{unit: "internal/sessclose", group: groupCcy},
+	{unit: "internal/sessions", group: groupCcy},
+	{unit: "internal/sessprobe", group: groupCcy},
+	{unit: "internal/setuprclone", group: groupStays},
+	{unit: "internal/shellword", group: groupKit},
+	{unit: "internal/sshkey", group: groupStays},
+	{unit: "internal/stdinread", group: groupKit},
+	{unit: "internal/stt", group: groupStays},
+	{unit: "internal/sudo", group: groupKit},
+	{unit: "internal/systemd", group: groupKit},
+	{unit: "internal/teamchat", group: groupTeamchat},
+	{unit: "internal/teamchat/installplay", group: groupStays},
+	{unit: "internal/teams", group: groupCcy},
+	{unit: "internal/term", group: groupKit},
+	{unit: "internal/testchild", group: groupKit},
+	{unit: "internal/testconn", group: groupKit},
+	{unit: "internal/tlstrust", group: groupStays},
+	{unit: "internal/tmuxccy", group: groupCcy},
+	{unit: "internal/tokens", group: groupCcy},
+	{unit: "internal/ttyecho", group: groupKit},
+	{unit: "internal/ui", group: groupKit},
+	{unit: "internal/unitsandbox", group: groupKit},
+	{unit: "internal/vaultlist", group: groupStays},
+	{unit: "internal/vmtest", group: groupStays},
+	{unit: "internal/watchlist", group: groupStays},
+	{unit: "internal/watermark", group: groupStays},
+	{unit: "internal/wsi", group: groupStays},
+	{unit: "internal/wsimedia", group: groupStays},
+	{unit: "internal/wsipost", group: groupStays},
+	{unit: "internal/wsitoken", group: groupStays},
+}
+
+// teamchatAPI is teamchat's published API (Plan 00270 Task 1.3, INVENTORY.md): the teamchat
+// packages a package of another group may import. Each says so in its package doc. The rest of
+// teamchat is internal to its repository once split.
+var teamchatAPI = []string{
+	"internal/teamchat/declare",
+	"internal/teamchat/declare/hostvars",
+	"internal/teamchat/duty",
+	"internal/teamchat/element",
+	"internal/teamchat/host/lxc/guestfacts",
+	"internal/teamchat/host/lxc/lxcset",
+	"internal/teamchat/host/lxc/lxcstate",
+	"internal/teamchat/matrix",
+	"internal/teamchat/member/cli",
+	"internal/teamchat/member/client",
+	"internal/teamchat/member/placeissued",
+	"internal/teamchat/member/state",
+	"internal/teamchat/paths",
+	"internal/teamchat/pinnote",
+	"internal/teamchat/proto",
+	"internal/teamchat/seat",
+	"internal/teamchat/seatchoice",
+	"internal/teamchat/state",
+	"internal/teamchat/staterefusal",
+	"internal/teamchat/status",
+	"internal/teamchat/sweep",
+	"internal/teamchat/transcript",
+	"internal/teamchat/tripwire",
+	"internal/teamchat/unitfiles",
+}
+
+// The tasks of Plan 00270 that cut the known edges below.
+const (
+	taskV1 = "Plan 00270 Task 1.5: ccy-teams' and lightning's v1 reads are cut"
+	// taskHelpTables is the help detector split into one table per repository.
+	taskHelpTables = "Plan 00270 Task 1.2: the help detector holds one table per repository"
+	// taskGuards is a fedora-desktop guard that reads teamchat's internals.
+	taskGuards = "Plan 00270 Task 1.2: the checkout guard reads teamchat through its API or moves to teamchat"
+	// taskPlayTest is installplay testing the play against the pinned teamchat release.
+	taskPlayTest = "Plan 00270 Task 3.3: installplay tests the play against the pinned release"
+)
+
+// repoBoundaryEdges is project_repo_boundary's ratchet: the imports against the repository order
+// found when the rule was written, each until the task named cuts it. A row is removed with its
+// edge (the rule's test fails a row whose edge is gone) and never added.
+var repoBoundaryEdges = []repoEdge{
+	{from: "internal/checkoutguards", to: "internal/teamchat/host/lxc/unit", task: taskGuards},
+	{from: "internal/checkoutguards", to: "internal/teamchat/v1names", task: taskGuards},
+	{from: "internal/helpcheck", to: "internal/teamchat/admin", task: taskHelpTables},
+	{from: "internal/helpcheck", to: "internal/teamchat/loadgen", task: taskHelpTables},
+	{from: "internal/teamchat/installplay", to: "internal/teamchat/host", task: taskPlayTest},
+	{from: "internal/teamchat/installplay", to: "internal/teamchat/host/lxc", task: taskPlayTest},
+	{from: "internal/teamchat/installplay", to: "internal/teamchat/member/kit", task: taskPlayTest},
+	{from: "internal/lightning", to: "internal/bus/pycompat", task: taskV1},
+	{from: "internal/lightning", to: "internal/bus/seat", task: taskV1},
+	{from: "internal/teams", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/board", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/board", to: "internal/bus/seat", task: taskV1},
+	{from: "internal/teams/board", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/choose", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/chooser", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/chooser", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/coordinator", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/create", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/find", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/flow", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/host", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/host", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/hot", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/hot", to: "internal/bus/seat", task: taskV1},
+	{from: "internal/teams/login", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/login", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/lxcadd", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/lxcadd", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/lxcsession", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/membership", to: "internal/pingbus/pyjson", task: taskV1},
+	{from: "internal/teams/ops", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/ops", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/picker", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/picker", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/restart", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/roles", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/roles", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/seats", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/settings", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/settings", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/shutdown", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/teamtest", to: "internal/agentbus", task: taskV1},
+	{from: "internal/teams/teamtest", to: "internal/declare", task: taskV1},
+	{from: "internal/teams/winddown", to: "internal/agentbus", task: taskV1},
 }
 
 // methodRead is io.Reader's one method, which several rules look for by name.
 const methodRead = "Read"
 
-// ownedBy is whether the package path (the test variants of it included) is owner, matched
-// as a path suffix on a whole element so the fixtures and the real module share the table.
-func ownedBy(pkgPath, owner string) bool {
+// kitModule is the module the kit group moved to (Plan 00270 Phase 2).
+const kitModule = "github.com/LongTermSupport/lts-agentic-go-kit"
+
+// kitHomes is where each kit unit lives in kitModule, so a rule naming "internal/<pkg>" still
+// finds the package once this module imports it from there.
+var kitHomes = map[string]string{
+	"internal/clock": "clock", "internal/duration": "duration", "internal/execx": "execx",
+	"internal/fsx": "fsx", "internal/ghlogin": "ghlogin", "internal/gitx": "gitx",
+	"internal/hostvars": "hostvars", "internal/reexec": "reexec", "internal/shellword": "shellword",
+	"internal/stdinread": "stdinread", "internal/sudo": "sudo", "internal/systemd": "systemd",
+	"internal/term": "term", "internal/ttyecho": "ttyecho", "internal/ui": "ui",
+	"internal/fifotest": "testkit/fifotest", "internal/leakcheck": "testkit/leakcheck",
+	"internal/procend": "testkit/procend", "internal/testchild": "testkit/testchild",
+	"internal/testconn": "testkit/testconn", "internal/unitsandbox": "testkit/unitsandbox",
+}
+
+// kitHome is owner's package path in kitModule, when owner is a kit unit or a package below one.
+func kitHome(owner string) (string, bool) {
+	for unit, home := range kitHomes {
+		if owner == unit || strings.HasPrefix(owner, unit+"/") {
+			return kitModule + "/" + home + owner[len(unit):], true
+		}
+	}
+	return "", false
+}
+
+// basePkgPath is the package path without a test variant's bracket or _test suffix.
+func basePkgPath(pkgPath string) string {
 	path := pkgPath
 	if i := strings.IndexByte(path, ' '); i >= 0 {
 		path = path[:i]
 	}
-	path = strings.TrimSuffix(path, "_test")
-	return path == owner || strings.HasSuffix(path, "/"+owner)
+	return strings.TrimSuffix(path, "_test")
+}
+
+// ownedBy is whether the package path (the test variants of it included) is owner, matched
+// as a path suffix on a whole element so the fixtures and the real module share the table, or
+// is owner's home in the kit module.
+func ownedBy(pkgPath, owner string) bool {
+	path := basePkgPath(pkgPath)
+	if path == owner || strings.HasSuffix(path, "/"+owner) {
+		return true
+	}
+	home, ok := kitHome(owner)
+	return ok && path == home
+}
+
+// ownedByTree is whether the package path is owner or a package below it.
+func ownedByTree(pkgPath, owner string) bool {
+	path := basePkgPath(pkgPath)
+	if ownedBy(path, owner) || strings.HasPrefix(path, owner+"/") || strings.Contains(path, "/"+owner+"/") {
+		return true
+	}
+	home, ok := kitHome(owner)
+	return ok && strings.HasPrefix(path, home+"/")
 }
 
 // ownedByAny is whether the package path is any of the owners.

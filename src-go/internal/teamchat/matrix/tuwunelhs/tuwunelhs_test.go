@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fifotest"
+	"github.com/LongTermSupport/lts-agentic-go-kit/testkit/fifotest"
 )
 
 func TestStartAnswersVersions(t *testing.T) {
@@ -105,6 +105,20 @@ func TestClockSleepEndsWithTheContext(t *testing.T) {
 	}
 	if (Clock{}).Now().IsZero() {
 		t.Fatal("Now is zero")
+	}
+}
+
+// A process whose environ cannot be looked at because it is another user's (EACCES under
+// hidepid) or has exited (ESRCH) is not the server, and the walk passes over it; any other failure
+// to look still stops the walk.
+func TestNotTheServerIsAnotherUsersOrAGoneProcessOnly(t *testing.T) {
+	for _, errno := range []syscall.Errno{syscall.EACCES, syscall.EPERM, syscall.ESRCH} {
+		if !notTheServer(&os.PathError{Op: "lstat", Path: "/proc/1/environ", Err: errno}) {
+			t.Errorf("%v: another user's or gone, so not the server", errno)
+		}
+	}
+	if notTheServer(&os.PathError{Op: "lstat", Path: "/proc/1/environ", Err: syscall.EIO}) {
+		t.Error("an I/O error is a failure to look, not another user's process")
 	}
 }
 

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -60,8 +60,13 @@ func (w *world) run(args ...string) term.ExitCode {
 			}
 			return ""
 		},
-		Getwd:   func() (string, error) { return home, nil },
-		RootDir: w.root,
+		Getwd: func() (string, error) { return home, nil },
+		Checkout: func() (string, error) {
+			if w.root == "" {
+				return "", errors.New("/var/local/claude-yolo/checkout is not there; run playbooks/imports/play-claude-yolo.yml, which records the checkout")
+			}
+			return w.root, nil
+		},
 	}
 	return app.Run(context.Background(), args)
 }
@@ -87,13 +92,13 @@ func TestHelpAndArguments(t *testing.T) {
 }
 
 // P2.
-func TestRefusesABuildWithoutTheCheckout(t *testing.T) {
+func TestRefusesWhenTheCheckoutIsNotRecorded(t *testing.T) {
 	w := newWorld()
 	w.root = ""
 	if code := w.run(); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
 	}
-	for _, want := range []string{"-X main.RootDir", "play-claude-yolo.yml"} {
+	for _, want := range []string{"/var/local/claude-yolo/checkout", "play-claude-yolo.yml"} {
 		if !strings.Contains(w.stderr.String(), want) {
 			t.Errorf("stderr does not name %q: %q", want, w.stderr.String())
 		}
@@ -336,8 +341,8 @@ func TestWorkingDirectoryUnreadableFails(t *testing.T) {
 	app := App{
 		Runner: w.fake, Stdin: strings.NewReader(""), Stdout: &w.stdout, Stderr: &w.stderr,
 		IsTerminal: func(any) bool { return true }, Getenv: func(string) string { return "" },
-		Getwd:   func() (string, error) { return "", errors.New("getwd: no such file") },
-		RootDir: checkout,
+		Getwd:    func() (string, error) { return "", errors.New("getwd: no such file") },
+		Checkout: func() (string, error) { return checkout, nil },
 	}
 	if code := app.Run(context.Background(), nil); code != term.ExitFailure {
 		t.Fatalf("exit %d", code)
@@ -348,9 +353,9 @@ func TestWorkingDirectoryUnreadableFails(t *testing.T) {
 }
 
 func TestNewAppIsTheRealProcess(t *testing.T) {
-	app := NewApp(checkout)
+	app := NewApp(func() (string, error) { return checkout, nil })
 	if app.Runner == nil || app.Stdin == nil || app.Stdout == nil || app.Stderr == nil ||
-		app.IsTerminal == nil || app.Getenv == nil || app.Getwd == nil || app.RootDir != checkout {
+		app.IsTerminal == nil || app.Getenv == nil || app.Getwd == nil || app.Checkout == nil {
 		t.Errorf("NewApp left a seam unset: %+v", app)
 	}
 }

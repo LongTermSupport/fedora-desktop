@@ -21,8 +21,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // isGone reports whether dir is no longer on the disk; a checkout that cannot be asked about

@@ -8,15 +8,16 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // openDir is the mode a test gives back a directory it locked, for its cleanup.
@@ -36,6 +37,8 @@ type world struct {
 	t         *testing.T
 	home      string
 	installed map[string]bool
+	// lookFails are the programs whose PATH look fails with an error that is not "not found".
+	lookFails map[string]error
 	rules     []progRule
 	fake      *execx.Fake
 	env       map[string]string
@@ -246,10 +249,13 @@ func (w *world) envFor() Env {
 		Stdout: &w.stdout, Stderr: &w.stderr, Stdin: "stdin",
 		Getenv: w.getenv,
 		LookPath: func(p string) (string, error) {
+			if err := w.lookFails[p]; err != nil {
+				return "", err
+			}
 			if w.installed[p] {
 				return "/usr/bin/" + p, nil
 			}
-			return "", errors.New("not found")
+			return "", exec.ErrNotFound
 		},
 		Hostname: func() (string, error) { return w.host, nil },
 		IsTerminal: func(v any) bool {

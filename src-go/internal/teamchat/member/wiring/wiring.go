@@ -20,6 +20,7 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/teamsync"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/tlsverb"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/whoami"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/work"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 )
 
@@ -41,6 +42,7 @@ func Verbs() map[string]cli.RunFunc {
 		"seat disconnected": client.SeatDisconnected,
 		"reach":             client.Reach,
 		"tls":               tlsverb.Main,
+		"work":              work.Main,
 	}
 	for _, name := range clientVerbs {
 		v[name] = client.Main(name)

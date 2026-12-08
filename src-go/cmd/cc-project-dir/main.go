@@ -7,17 +7,14 @@ import (
 	"os"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccproject"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/ccycheckout"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
-// RootDir is the fedora-desktop checkout the binary was built from, set at build time with
-// -ldflags "-X main.RootDir=<checkout>": it is the directory offered outside a repository.
-var RootDir string
-
 func main() {
-	os.Exit(int(run(os.Args[1:], RootDir)))
+	os.Exit(int(run(os.Args[1:], func() (string, error) { return ccycheckout.Read(os.ReadFile, os.Getenv) })))
 }
 
-func run(args []string, root string) term.ExitCode {
-	return ccproject.NewApp(root).Run(context.Background(), args)
+func run(args []string, checkout func() (string, error)) term.ExitCode {
+	return ccproject.NewApp(checkout).Run(context.Background(), args)
 }

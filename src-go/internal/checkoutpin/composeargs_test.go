@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // composeFilesResult is one run of V4: its exit, the argument words it wrote, and the private
@@ -44,7 +44,7 @@ func approveCompose(t *testing.T, r *rig) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := (Store{Dir: filepath.Join(r.state, "approved")}).Record(r.dir, KindCompose, digest, testAt); err != nil {
+	if err := (Store{Dir: filepath.Join(r.state, "approved")}).Record(r.dir, KindCompose, digest, nil, testAt); err != nil {
 		t.Fatal(err)
 	}
 }

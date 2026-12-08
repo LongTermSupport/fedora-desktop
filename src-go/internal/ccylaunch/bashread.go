@@ -70,6 +70,9 @@ func tokenGlob(dir string, match func(string) bool) ([]string, bool, string) {
 			continue
 		}
 		info, statErr := os.Stat(filepath.Join(dir, e.Name()))
+		if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+			return nil, true, "a token file cannot be looked at: " + e.Name() + ": " + statErr.Error()
+		}
 		if statErr != nil || !info.Mode().IsRegular() {
 			return nil, true, "a token file is not a regular file: " + e.Name()
 		}

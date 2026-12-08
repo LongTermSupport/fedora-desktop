@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/seat"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/sudo"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/sudo"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 type rig struct {
@@ -464,7 +464,7 @@ func TestRootPathsAreSudosOwn(t *testing.T) {
 	if err := r.c.RemoveTeam(context.Background(), "alpha", false); err != nil {
 		t.Fatal(err)
 	}
-	if c := r.last(t); c.Args[1] != sudo.InstallTool {
+	if c := r.last(t); c.Args[1] != installerPath {
 		t.Fatalf("ran %q", c.Line())
 	}
 }

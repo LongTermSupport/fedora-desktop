@@ -332,7 +332,7 @@ func TestTheArchPinGateRunsForTheFilesItGuards(t *testing.T) {
 // #412), so a change of one of those files alone plans each gate; a change of a file the gates
 // never read there plans none of them.
 func TestTheSemgrepGatesRunForTheCCYConfigTheyStillRead(t *testing.T) {
-	gates := []string{"gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git"}
+	gates := []string{"gh-scopes", "find-race", "arch-pin", "argv-leak", "place-issued-token", "boot-hold", "gh-poll", "secret-screen", "temp-exclusive", "prompt-git", "notice-stack"}
 	files := []string{".claude/ccy/.gitignore", ".claude/ccy/ccy.env", ".claude/ccy/ccy.env.local.dist", ".claude/ccy/mounts"}
 	for _, f := range files {
 		w := newWorld(t)
@@ -1408,6 +1408,32 @@ func TestTheBootHoldGateRunsForTheFilesItGuards(t *testing.T) {
 	}
 }
 
+// The repeated-notice-stacks gate runs whole for a change to a unit file or template, or to a file
+// under a systemd directory, and for its own rule, fixture (which it covers), wrapper and Go
+// source; not for a document.
+func TestTheNoticeStackGateRunsForTheFilesItGuards(t *testing.T) {
+	w := newWorld(t)
+	for _, f := range []string{
+		"files/home/.config/systemd/user/x-failed.service", "files/etc/systemd/system/y.service.j2",
+		"files/etc/systemd/system/z.service.d/override.conf", ".semgrep/notice-stack.yml",
+		".semgrep/notice-stack.fixture", "scripts/qa-notice-stack.bash", "src-go/qa/cmd/qa-notice-stack/main.go",
+	} {
+		w.touch(f, "#!/usr/bin/bash")
+		if p := w.classify([]string{f}); !p.has("notice-stack") {
+			t.Errorf("%s does not run notice-stack: %v", f, keys(p))
+		}
+	}
+	for _, f := range []string{".semgrep/notice-stack.yml", ".semgrep/notice-stack.fixture"} {
+		if p := w.classify([]string{f}); len(p.uncovered) != 0 {
+			t.Errorf("%s is the gate's own data and covered by it: uncovered %v", f, p.uncovered)
+		}
+	}
+	w.touch("docs/x.md", "# x")
+	if p := w.classify([]string{"docs/x.md"}); p.has("notice-stack") {
+		t.Errorf("a document runs notice-stack: %v", keys(p))
+	}
+}
+
 // The secret-on-normal-screen gate runs whole for a change to a file that can write a secret to
 // a terminal (a shell script or Python file anywhere, a play, task or vars file, a files/ tool or
 // template, a helper, the vault helper) and for its own rules, fixtures (which it covers), wrapper
@@ -1509,5 +1535,42 @@ func TestALocalRunChecksTheHooksRunAndCIDoesNot(t *testing.T) {
 	}
 	if d, ok := checkByID("hooks-path"); !ok || !d.gate || !d.whole {
 		t.Fatalf("hooks-path check definition: %+v %v", d, ok)
+	}
+}
+
+// Plan 00270 Task 2.1: a changed file under a tree src-go/extracted-trees.tsv lists plans the
+// freeze gate; a file beside the tree, or a deletion under it, does not. A table with no row
+// plans nothing.
+func TestAChangeUnderAnExtractedTreePlansTheFreezeGate(t *testing.T) {
+	w := newWorld(t)
+	w.touch("src-go/internal/clock/clock.go", "package clock")
+	w.touch("src-go/internal/clockwork/x.go", "package clockwork")
+	writeFile(t, w.root, "src-go/extracted-trees.tsv", "# h\n")
+	if p := w.classify([]string{"src-go/internal/clock/clock.go"}); p.has("extracted-trees") {
+		t.Fatalf("a table with no row planned the freeze gate: %v", keys(p))
+	}
+	writeFile(t, w.root, "src-go/extracted-trees.tsv", "# h\nsrc-go/internal/clock\tgithub.com/example/kit\n")
+	p := w.classify([]string{"src-go/internal/clock/clock.go"})
+	if !p.has("extracted-trees") || !reflect.DeepEqual(p.items("extracted-trees"), []string{"src-go/internal/clock/clock.go"}) {
+		t.Fatalf("a change under the tree: %v", keys(p))
+	}
+	if p := w.classify([]string{"src-go/internal/clockwork/x.go"}); p.has("extracted-trees") {
+		t.Fatalf("a file beside the tree planned the freeze gate: %v", keys(p))
+	}
+	if p := w.classify(nil, "src-go/internal/clock/gone.go"); p.has("extracted-trees") {
+		t.Fatalf("a deletion under the tree planned the freeze gate: %v", keys(p))
+	}
+	if d, ok := checkByID("extracted-trees"); !ok || !d.gate || !d.whole {
+		t.Fatalf("extracted-trees check definition: %+v %v", d, ok)
+	}
+}
+
+// A table that does not parse stops planning: the freeze gate cannot be judged.
+func TestABadExtractedTreesTableStopsPlanning(t *testing.T) {
+	w := newWorld(t)
+	writeFile(t, w.root, "src-go/extracted-trees.tsv", "one-column\n")
+	s := &session{root: w.root, scripts: filepath.Join(w.root, "scripts")}
+	if err := s.load(); err == nil || !strings.Contains(err.Error(), "extracted-trees.tsv") {
+		t.Fatalf("a bad table loaded: %v", err)
 	}
 }

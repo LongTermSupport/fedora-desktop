@@ -6,7 +6,7 @@
 # Version history lives in docs/run-bash-changelog.md — NOT here. This comment reached 4,791
 # characters on one line before Plan 00074 moved it out: a changelog wearing a comment's
 # clothes, unreadable in an editor and unreviewable in a diff. Add new entries to that file.
-RUN_BASH_VERSION="1.40.0"
+RUN_BASH_VERSION="1.41.1"
 
 # ── Sourced-shell pollution guard (H4) ───────────────────────────────────────
 # The documented install is `(source <(curl ... run.bash))` — sourced INSIDE a
@@ -268,7 +268,7 @@ hl_sudo_probe_password() {
 # hl_sudo_probe_password_stdin — the same proof with the password on sudo's stdin, for the
 # single-play route, which never writes the password to a file: a 0600 file is readable by
 # any process running as this user, while a variable and a pipe are not once ptrace is
-# restricted (the self-update server sets kernel.yama.ptrace_scope=1).
+# restricted (play-basic-configs.yml sets kernel.yama.ptrace_scope=1 on every install).
 hl_sudo_probe_password_stdin() {
   local _out
   if ! _out="$(printf '%s\n' "$HL_SUDO_PASSWORD" | sudo -k -S -p '' true 2>&1)"; then
@@ -677,7 +677,7 @@ _hl_github_block_filter() {
 # exactly one line per set input, rewritten only when it differs (byte-identical repeat).
 hl_reconcile_bools() {
   local yml="${1:-}" input key want tmp bool=(false true)
-  for input in RUN_BASH_CCY_RESTORE_SESSIONS RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS; do
+  for input in RUN_BASH_CCY_RESTORE_SESSIONS RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS; do
     key="${input#RUN_BASH_}"
     key="${key,,}"
     [[ "${!input:-0}" == [01] ]] || headless_fail "${input}='${!input}' is not 0 or 1." \
@@ -1120,11 +1120,11 @@ NON-SECRET CONFIG (plain RUN_BASH_* env)
                                    localhost.yml (always-on ssh.github.com:443; for a
                                    box whose egress blocks port 22). Requires a real
                                    RUN_BASH_GITHUB_ACCOUNTS. (default: 0)
-  RUN_BASH_CCY_RESTORE_SESSIONS, RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS,
-  RUN_BASH_AGENT_BUS_READ_ONLY_SUDOERS=0|1  Each declares its own name, lower-case
+  RUN_BASH_CCY_RESTORE_SESSIONS,
+  RUN_BASH_SHUTDOWN_WITH_UPDATE_SUDOERS=0|1  Each declares its own name, lower-case
                                    without RUN_BASH_, in localhost.yml (1 = true, 0 = false;
                                    default unset: the file is left as it is). 1 restarts
-                                   ccy/cc sessions after a reboot; 0 on a sudoers input
+                                   ccy/cc sessions after a reboot; 0 on the sudoers input
                                    drops that permanent NOPASSWD rule.
   RUN_BASH_GIT_REF=...             Branch name (tracks its tip) or 40-hex commit (pinned,
                                    detached) to provision from. (default: default branch)
@@ -1501,15 +1501,10 @@ confirm(){
   echo
   echo -e "${YELLOW}${ARROW}${NC} $msg ${BOLD}${hint}${NC}"
   while true; do
-    read -rp "   Your choice: " yn
+    # End of input takes the default, as Enter does; with no default it aborts.
+    read -rp "   Your choice: " yn || [[ -n "$default" ]] || { echo -e "   ${RED}${CROSS} No input (stdin closed) — aborting.${NC}" 1>&2; exit 1; }
     # Enter with a configured default takes that default.
-    if [[ -z "$yn" ]]; then
-      case "$default" in
-        y) echo -e "${GREEN}${CHECK} Confirmed${NC}\n"; return 0 ;;
-        n) echo -e "${YELLOW}${INFO} Skipped${NC}\n"; return 1 ;;
-        *) echo -e "   ${RED}${CROSS} Please press 'y' for yes or 'n' for no${NC}"; continue ;;
-      esac
-    fi
+    yn="${yn:-$default}"
     case "${yn,,}" in
       y|yes) echo -e "${GREEN}${CHECK} Confirmed${NC}\n"; return 0 ;;
       n|no)  echo -e "${YELLOW}${INFO} Skipped${NC}\n"; return 1 ;;
@@ -2409,7 +2404,8 @@ promptForValue(){
     # read -p prints its prompt VERBATIM (no escape interpretation), so render the
     # coloured prompt via echo -en to stderr first, then do a bare read.
     echo -en "   Is this correct? ${BOLD}(Y/n)${NC} (Enter to accept): " 1>&2
-    read -r yn
+    # End of input accepts, as Enter does.
+    read -r yn || yn=""
     case "${yn,,}" in
       ""|y|yes)
         echo -e "   ${GREEN}${CHECK} Recorded ${BOLD}${item}${NC}" 1>&2

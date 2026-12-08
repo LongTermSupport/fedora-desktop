@@ -8,8 +8,7 @@
 #
 # The build context holds repository files only, copied as they are (issue 235), so a pipeline
 # that stages it from the repository's files can build the image too. What the image needs built
-# from this repository's source (ccy-start-claude, pingbus-status-line, teamchat and the pingbus
-# zipapp) is built by the Dockerfile's builder stage from the commit given as CCY_SOURCE_COMMIT:
+# from this repository's source (ccy-start-claude and teamchat) is built by the Dockerfile's builder stage from the commit given as CCY_SOURCE_COMMIT:
 # the last commit that changed the paths image-source-paths lists (issue 277).
 # scripts/test-ccy-container-version-hook.bash fails on any task here that writes anything else
 # into the context where the Dockerfile copies it.
@@ -280,44 +279,14 @@
     - scripts
     - skills
 
-# The agent team bus member kit (Plan 00161 DESIGN.md section 5.3): the plugin, its
-# settings and the pingbus zipapp. Loaded, idle, in every session started in ccy's tmux
-# (PINGBUS_MEMBERSHIP, Plan 00203); a seat is held only when the session's desired
-# membership names one. The non-ccy launcher agent-bus-claude is not staged: the entrypoint does
-# its job here. Add-only like the child-claude copies above.
-- name: Create Optional Agent-Bus Directories in Docker Build Context
+# The image carries no agent team bus v1 kit (Plan 00282 Task 1.4): the kit this play once staged
+# is removed from the context, whose optional/ the image COPYs whole; the Dockerfile fails the
+# build if it is still there.
+- name: Remove the v1 Agent Team Bus Kit from Docker Build Context
   become: true
   ansible.builtin.file:
-    path: "/opt/claude-yolo/optional/agent-bus/{{ item }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-  loop:
-    - plugin/pingbus/.claude-plugin
-    - plugin/pingbus/hooks
-    - plugin/pingbus/skills/pingbus
-  tags:
-    - scripts
-    - skills
-
-- name: Copy Optional Agent-Bus Plugin and Settings into Docker Build Context
-  become: true
-  ansible.builtin.copy:
-    src: "{{ item.src }}"
-    dest: "{{ item.dest }}"
-    owner: root
-    group: root
-    mode: "0644"
-  loop:
-    - src: "{{ root_dir }}/files/opt/claude-yolo/optional/agent-bus/settings.json"
-      dest: /opt/claude-yolo/optional/agent-bus/settings.json
-    - src: "{{ root_dir }}/files/opt/claude-yolo/optional/agent-bus/plugin/pingbus/.claude-plugin/plugin.json"
-      dest: /opt/claude-yolo/optional/agent-bus/plugin/pingbus/.claude-plugin/plugin.json
-    - src: "{{ root_dir }}/files/opt/claude-yolo/optional/agent-bus/plugin/pingbus/hooks/hooks.json"
-      dest: /opt/claude-yolo/optional/agent-bus/plugin/pingbus/hooks/hooks.json
-    - src: "{{ root_dir }}/files/opt/claude-yolo/optional/agent-bus/plugin/pingbus/skills/pingbus/SKILL.md"
-      dest: /opt/claude-yolo/optional/agent-bus/plugin/pingbus/skills/pingbus/SKILL.md
+    path: /opt/claude-yolo/optional/agent-bus
+    state: absent
   tags:
     - scripts
     - skills
@@ -332,8 +301,6 @@
     state: absent
   loop:
     - ccy-start-claude
-    - optional/agent-bus/pingbus
-    - optional/agent-bus/pingbus-status-line
     - optional/teamchat/bin
   tags:
     - scripts
@@ -422,6 +389,7 @@
     - "{{ root_dir }}/files/var/local/claude-yolo/lib/launcher-path.bash"
     - "{{ root_dir }}/files/var/local/claude-yolo/lib/ssh-handling.bash"
     - "{{ root_dir }}/files/var/local/claude-yolo/lib/token-management.bash"
+    - "{{ root_dir }}/files/var/local/claude-yolo/lib/prompt-read.bash"
     - "{{ root_dir }}/files/var/local/claude-yolo/lib/token-usable.bash"
     - "{{ root_dir }}/files/var/local/claude-yolo/lib/unattended-stop.bash"
     - "{{ root_dir }}/files/var/local/claude-yolo/lib/network-management.bash"
@@ -458,7 +426,7 @@
 
 # The commit the image's builder stage clones (Dockerfile, ccy-builder): the last commit up to
 # this checkout's HEAD that changed a path image-source-paths lists, the only paths the stage
-# takes from it. So the image's Go commands and pingbus are built from the source this play
+# takes from it. So the image's Go commands are built from the source this play
 # deploys, and the stage, and the image's id, change only when that source does (issue 277): a
 # commit that touches nothing the image is built from keys the build as before. The clone is from
 # GitHub, so HEAD must be pushed or the build fails at the fetch. Written beside the Dockerfile,

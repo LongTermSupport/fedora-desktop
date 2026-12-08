@@ -171,14 +171,14 @@ func (w *world) bounces() []receiptSeen {
 	return out
 }
 
-// heldReceipt is any teamchat.receipt in the reports room.
+// heldReceipt is any teamchat.receipt in the meta room.
 type heldReceipt struct{ id, of, sender, to, state, reason string }
 
-// receipts are every teamchat.receipt the reports room holds, read as K (me), whose link has
-// joined it; none while it has not.
+// receipts are every teamchat.receipt the meta room holds, read as K (me), whose link has
+// joined it; none while it has not. The reports room holds none (issue 528).
 func (w *world) receipts() []heldReceipt {
 	w.t.Helper()
-	page, err := w.client(me).Messages(w.t.Context(), w.reports, matrix.MessagesRequest{Dir: matrix.Forward, Limit: 1 << 10, Types: []string{proto.MessageType}})
+	page, err := w.client(me).Messages(w.t.Context(), w.meta, matrix.MessagesRequest{Dir: matrix.Forward, Limit: 1 << 10, Types: []string{proto.MessageType}})
 	if err != nil {
 		return nil
 	}

@@ -5,13 +5,15 @@ package podfreeze
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"regexp"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/freeze"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 const (
@@ -75,6 +77,9 @@ type record struct {
 // Preflight checks podman is installed.
 func (e *Engine) Preflight(context.Context) error {
 	if _, err := e.LookPath(podmanBin); err != nil {
+		if !errors.Is(err, exec.ErrNotFound) {
+			return freeze.Die("could not look for podman: %v", err)
+		}
 		return freeze.Die("podman is not installed.\n" +
 			"  It is declared in playbooks/imports/play-podman.yml. Deploy it with:\n" +
 			"    ansible-playbook playbooks/imports/play-podman.yml\n" +

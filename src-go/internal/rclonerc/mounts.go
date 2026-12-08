@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
 )
 
 // Mount is one rclone FUSE mount findmnt lists, with the arguments of the process serving it
@@ -94,6 +94,9 @@ func (c *Client) Ask(ctx context.Context, addr, endpoint string) ([]byte, error)
 	}
 	if !c.loaded {
 		// Call reads the credential before it runs anything; not loaded is its refusal.
+		if !errors.Is(err, ErrCredentialMissing) {
+			return nil, &RCError{Reason: "rc credential could not be read", Detail: err.Error()}
+		}
 		return nil, &RCError{Reason: "rc credential missing — run play-rclone.yml", Detail: err.Error()}
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {

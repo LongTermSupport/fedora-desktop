@@ -2,17 +2,17 @@ package login
 
 import (
 	"context"
-	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 func (h rig) withElementProfile(t *testing.T) {
@@ -164,7 +164,7 @@ func TestElementAfterAFirstPasswordNeverSaysCopyIt(t *testing.T) {
 		"no gsettings": func(h rig) {
 			h.l.Kit.LookPath = func(name string) (string, error) {
 				if name == "gsettings" {
-					return "", errors.New("not found")
+					return "", exec.ErrNotFound
 				}
 				return "/usr/bin/" + name, nil
 			}

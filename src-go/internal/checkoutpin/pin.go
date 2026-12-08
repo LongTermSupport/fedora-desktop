@@ -73,10 +73,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/fsx"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/shellword"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
+	"github.com/LongTermSupport/lts-agentic-go-kit/shellword"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 // Mounts is a project's mounts file, in its checkout.
@@ -165,22 +165,32 @@ const header = "ccy-checkout-pin 1"
 
 var digestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// RefusalError is content no person approved (K3).
+// RefusalError is content the pin level does not admit (K3, Q3).
 type RefusalError struct {
 	Kind     Kind
 	Checkout string
 	Why      string
+	// Level is the level that refused; "" is max's refusal (Verify's).
+	Level Level
+	// Widens is the content's reach no approval covers (balanced's reason).
+	Widens []string
+}
+
+// file is the refused file as a message names it.
+func (e *RefusalError) file() string {
+	if e.Kind == KindCompose {
+		return "the compose files in " + e.Checkout
+	}
+	return e.Checkout + "/" + e.Kind.File()
 }
 
 func (e *RefusalError) Error() string {
-	file := e.Checkout + "/" + e.Kind.File()
-	switch e.Kind {
-	case KindCompose:
-		file = "the compose files in " + e.Checkout
-	case KindMounts, KindLastLaunch:
+	if e.Level == LevelBalanced {
+		return fmt.Sprintf("%s: %s, and it reaches past the approved content (%s), so it is not applied at pin level balanced (a container session can write it). If the change is yours, approve it; running this is the approval, and the team's coordinator can run it: %s",
+			e.file(), e.Why, reachList(e.Widens), ApproveVerb(e.Kind, e.Checkout))
 	}
 	return fmt.Sprintf("%s: %s, so it is not applied (a container session can write it). If the change is yours, approve it at a terminal: %s",
-		file, e.Why, ApproveVerb(e.Kind, e.Checkout))
+		e.file(), e.Why, ApproveVerb(e.Kind, e.Checkout))
 }
 
 // Verify passes when digest is the one recorded for kind in checkout (K3).
@@ -189,22 +199,27 @@ func (s Store) Verify(checkout string, kind Kind, digest string) error {
 	switch {
 	case err != nil:
 		return err
-	case !found:
-		return &RefusalError{Kind: kind, Checkout: checkout, Why: "no approval is recorded for its content"}
-	case recorded != digest && kind == KindMounts:
-		return &RefusalError{Kind: kind, Checkout: checkout, Why: "it, or where one of its sources resolves, has changed since it was approved (" + at + ")"}
-	case recorded != digest:
-		return &RefusalError{Kind: kind, Checkout: checkout, Why: "it has changed since it was approved (" + at + ")"}
+	case !found || recorded != digest:
+		return s.refusal(checkout, kind, found, at)
 	}
 	return nil
 }
 
-// Record approves digest as kind's content in checkout.
-func (s Store) Record(checkout string, kind Kind, digest string, at time.Time) error {
+// Record approves digest as kind's content in checkout, with its reach (Q1).
+func (s Store) Record(checkout string, kind Kind, digest string, reach []string, at time.Time) error {
 	if !digestPattern.MatchString(digest) {
 		return fmt.Errorf("refusing to record %q: not a SHA-256", digest)
 	}
 	file := s.path(checkout, kind)
+	if err := s.writeLines(file+reachSuffix, "reach of the approved "+string(kind)+" of "+checkout, reachHeader, append([]string{"sha256=" + digest}, reach...)); err != nil {
+		return err
+	}
+	text := header + "\ncheckout=" + checkout + "\nsha256=" + digest + "\napproved=" + at.UTC().Format(time.RFC3339) + "\n"
+	return fsx.WriteAtomic(file, "the approval of "+string(kind)+" in "+checkout, []byte(text), 0o600)
+}
+
+// mkdirs makes the store's directories down to file's, each the user's alone (K1).
+func (s Store) mkdirs(file string) error {
 	if err := os.MkdirAll(s.Base(), 0o700); err != nil {
 		return err
 	}
@@ -216,8 +231,7 @@ func (s Store) Record(checkout string, kind Kind, digest string, at time.Time) e
 			return err
 		}
 	}
-	text := header + "\ncheckout=" + checkout + "\nsha256=" + digest + "\napproved=" + at.UTC().Format(time.RFC3339) + "\n"
-	return fsx.WriteAtomic(file, "the approval of "+string(kind)+" in "+checkout, []byte(text), 0o600)
+	return nil
 }
 
 // read is the digest recorded for kind in checkout and when (K2).

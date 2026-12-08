@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/fsx"
 )
 
 // hostDir is one ccy_host_dir call of lib/host-paths.bash: an override variable, its default,
@@ -27,28 +29,35 @@ var hostDirs = []hostDir{
 }
 
 // hostDirOK reports whether ccy_host_dir accepts value as the override of a directory whose
-// default is def. It only ever says yes where the bash would: on a no, or on anything it cannot
-// resolve, the front hands over and the bash prints its own refusal.
-func hostDirOK(value, def string, absentOK bool) bool {
+// default is def. It only ever says yes where the bash would: on a no the front hands over and
+// the bash prints its own refusal. A path the front could not resolve or look at is an error,
+// not a no: the hand-over then says what failed.
+func hostDirOK(value, def string, absentOK bool) (bool, error) {
 	if value == "" {
-		return true
+		return true, nil
 	}
 	if !strings.HasPrefix(value, "/") {
-		return false
+		return false, nil
 	}
 	resolved, err := realpathM(value)
 	if err != nil {
-		return false
+		return false, err
 	}
 	if resolved != def && inSystemTree(resolved) {
-		return false
+		return false, nil
 	}
 	checked := resolved
 	if absentOK {
 		checked = filepath.Dir(resolved)
 	}
 	info, err := os.Stat(checked)
-	return err == nil && info.IsDir()
+	if fsx.Absent(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot look at %s: %w", checked, err)
+	}
+	return info.IsDir(), nil
 }
 
 // inSystemTree is /, /proc, /sys or /dev, or under one of the last three.

@@ -21,7 +21,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/clock"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/failpoint"
 	runagent "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/agent" // the tests declare agent
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/engine"
@@ -34,7 +33,8 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/team"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/wire"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/term"
+	"github.com/LongTermSupport/lts-agentic-go-kit/clock"
+	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 )
 
 const (
@@ -136,6 +136,8 @@ type link struct {
 
 	hooks hookMemory
 	mem   membership
+	// debt is what the link owes the engine (owed.go).
+	debt owed
 	// signals is the operator's signals waiting to be told, in the keeper's order, and
 	// draining whether a goroutine is telling them (R87); owedSignal is the latest one the
 	// socket did not take, for the next prompt, which a later signal told replaces.
@@ -157,7 +159,7 @@ func Run(ctx context.Context, cfg Config) term.ExitCode {
 	l := &link{
 		cfg: cfg, msgs: make(chan received), quit: quit, closeQuit: sync.OnceFunc(func() { close(quit) }), first: make(chan struct{}),
 		states: map[paths.TeamID]wire.State{}, stateWake: make(chan struct{}, 1), renderWake: make(chan struct{}, 1),
-		mem: membership{wake: make(chan struct{}, 1)},
+		mem: membership{wake: make(chan struct{}, 1)}, debt: owed{wake: make(chan struct{}, 1)},
 	}
 	code := l.run(ctx)
 	if err := ll.Release(); err != nil {
@@ -200,6 +202,7 @@ func (l *link) run(parentCtx context.Context) term.ExitCode {
 	go func() { engDone <- l.eng.Run(ctx) }()
 	l.bg.Go(l.reportStates)
 	l.bg.Go(l.recordRender)
+	l.bg.Go(func() { l.applyOwed(ctx) })
 	defer l.teardown(ctx, cancel, engDone)
 	pending := l.awaitAdds(ctx, hold, launch.Seats)
 	stopHold()
@@ -384,7 +387,7 @@ func (l *link) dispatch(ctx context.Context, r received) bool {
 		// again before any hook.
 		f := l.session.Inbox()
 		f.Token = m.Token.Token
-		l.logErr("tell the engine the session", l.eng.SetSession(ctx, f))
+		l.oweSession(f)
 	case wire.KindDesired:
 		l.setGeneration(m.Desired.Generation)
 		l.logErr("set the desired membership", l.eng.SetDesired(ctx, *m.Desired))
