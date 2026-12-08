@@ -19,8 +19,8 @@ Widening the pattern to `(?m)\|\|[ \t]*(true|:)[ \t]*($|[);&|#])` makes the gate
 the enclosed form. Run against the repo that way, it found **18 live sites in 8 files**
 when Plan 00122 measured it. Plan 00192 has since ported `watermark`, `nord`,
 `rclone-cache-status` and `rclone-tail` to Go, which took 11 of those sites with them;
-re-measured against the tree, **7 live sites in 4 files** remain (Phase 2's three and
-the hooks' four).
+re-measured against F44 `42431f78a`, **8 live sites in 5 files** remain (Phase 2's three,
+one in `scripts/test-ccy-teams.bash`, and the hooks' four).
 `|| true` is banned outright by `CLAUDE.md`'s Fail Fast rule, so each of those is either
 a real error-hiding defect or a case needing the explicit `grep_rc`-style treatment —
 there is no third category.
@@ -34,7 +34,7 @@ repo. That is the whole reason this is its own plan: the risk, not the size.
 ## Goals
 
 - The `|| true` / `|| :` rule sees the enclosed form as well as the line-anchored one.
-- All 7 remaining sites are resolved — each either fixed to consume the status explicitly, or
+- All 8 remaining sites are resolved — each either fixed to consume the status explicitly, or
   annotated `# FAIL-FAST-OK: <reason>` where the suppression is genuinely correct.
 - The secret-scanning hooks are changed **last**, separately, and proven still to catch
   a planted secret afterwards.
@@ -73,6 +73,9 @@ the list, since the files have moved since.
   no-match is an ANSWER and needs the `grep_rc` treatment, not suppression.
   It also carries its own copy of the mount cmdline walk that Plan 00099's
   `rclone_rc_addr_for_mount` now owns; converting it is not this plan's job.
+- [ ] ⬜ **Task 2.5**: `scripts/test-ccy-teams.bash` (1306), a `grep -c` count that
+  arrived after this plan was written. A test suite is exempt from the bash size limits,
+  not from this rule.
 - [ ] ⬜ **Task 2.4**: Each fixed site gets its behaviour on the failing path checked,
   not just its lint status. `grep` exiting 1 on no-match and exiting 2 on a real error
   are different facts and the fix has to keep them apart.
@@ -82,8 +85,8 @@ the list, since the files have moved since.
 - [ ] ⬜ **Task 3.1**: Plant a known-format test secret and confirm
   `scripts/git-hooks/pre-commit` and `commit-msg` CATCH it, before touching either.
   Establish the baseline first, or a green run afterwards proves nothing.
-- [ ] ⬜ **Task 3.2**: Fix `commit-msg` (45, 93) and `pre-commit` (223, 241).
-  `commit-msg:93` and `pre-commit:241` are the `grep -nE` that finds the secrets; a
+- [ ] ⬜ **Task 3.2**: Fix `commit-msg` (48, 96) and `pre-commit` (286, 304).
+  `commit-msg:96` and `pre-commit:304` are the `grep -nE` that finds the secrets; a
   wrong status treatment there fails OPEN.
 - [ ] ⬜ **Task 3.3**: Re-run Task 3.1's planted-secret test. It must still be caught,
   and a clean commit must still pass — both directions, or the test proves nothing.
@@ -92,7 +95,7 @@ the list, since the files have moved since.
 
 - [ ] The widened rule trips on the enclosed-form fixture and the old rule does not
 - [ ] `./scripts/qa-all.bash` is green with the widened rule in place
-- [ ] Every one of the 7 remaining sites is fixed or explicitly annotated `# FAIL-FAST-OK:`
+- [ ] Every one of the 8 remaining sites is fixed or explicitly annotated `# FAIL-FAST-OK:`
 - [ ] A planted secret is still caught by both git hooks after Phase 3, and a clean
   commit still passes
 - [ ] `qa-reviewer` returns PASS
