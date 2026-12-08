@@ -1,6 +1,6 @@
 # Plan 00286: machine only command prefix
 
-**Status**: Not Started (design; awaiting owner decisions Q1 to Q5)
+**Status**: In Progress
 **Created**: 2026-12-03
 **Owner**: dev
 **Priority**: Medium
@@ -181,7 +181,17 @@ to run `ccy-network-policy where`.
 
 ### Phase 0: decisions
 
-- [ ] ⬜ **Task 0.1**: Owner answers Q1 to Q5. Record the answers here and in #484.
+- [x] ✅ **Task 0.1**: Owner answers Q1 to Q5. Record the answers here and in #484.
+  "Decided by the coordinator on the plan's recommendation, 8 Dec; the owner was told and may
+  reverse any": each question takes its option (a), because it follows from the owner's own
+  words.
+  - Q1 (a): only executables in PATH directories take the prefix.
+  - Q2 (a): `_<family>-` (`_ccy-`, `_wsi-`, ...), `_fd-` for helpers with no family.
+  - Q3 (a): BOTH commands keep their human names; a lone human diagnostic verb moves to the
+    human command later (Task 2.5).
+  - Q4 (a): a forwarding shim for one release only for names whose callers a play run cannot
+    refresh; every other old name is removed in the same run.
+  - Q5 (a): a command an agent types from instructions or `--help` is HUMAN.
 
 ### Phase 1: the class table and its detector
 

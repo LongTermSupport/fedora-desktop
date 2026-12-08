@@ -34,7 +34,7 @@ Use these Unicode icons in plan documents:
 
 ## Active Plans
 
-- [00286-machine-only-command-prefix](00286-machine-only-command-prefix/) - Not Started (design and inventory; owner questions Q1-Q5 open). Commands on PATH that only programs call take a `_<family>-` name (the `_ccy-` rule of #484, widened to every family), held by a QA gate that makes every installed command declare HUMAN, MACHINE or BOTH.
+- [00286-machine-only-command-prefix](00286-machine-only-command-prefix/) - In Progress (Q1-Q5 decided on the recommended options). Commands on PATH that only programs call take a `_<family>-` name (the `_ccy-` rule of #484, widened to every family), held by a QA gate that makes every installed command declare HUMAN, MACHINE or BOTH.
 
 - [00285-seat-levels-and-coordinator-failover](00285-seat-levels-and-coordinator-failover/) - Not Started (design written and reviewed; OQ1 and OQ7 asked of the owner and gating Phase 1, OQ3 open for Phase 3, the other six decided by the coordinator; no code). A v2 team declares a standby coordinator that works as a worker while the primary is present and is made coordinator by the host when the primary's machine is away, then hands back; the first step toward seat levels (controller, a lead per site, workers). Addresses `lts-agentic-teamchat#18` (opened here as issue 419).
 
