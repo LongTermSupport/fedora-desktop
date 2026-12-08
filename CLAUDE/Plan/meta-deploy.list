@@ -85,6 +85,16 @@ playbooks/imports/play-basic-configs.yml --tags yq
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
 
+# Plan 00270 Task 3.3 (sudo, no prompt beyond its priming): teamchat and teamchat-admin come from
+# the teamchat release v0.1.1 instead of a build of this checkout. On a bus server host the play
+# downloads each binary and refuses it unless its sha256 is the one pinned in
+# files/usr/local/share/teamchat/teamchat-release.pin, then checks what each program prints, and
+# fails before linking anything if a check does not hold. Expected: both programs placed under the release's digest, a new member kit and current
+# link, then every present team re-applied for the new member program (its TLS terminators restart
+# once). Report the PLAY RECAP line, and from a seat the output of `teamchat --version`, which must
+# read "v0.1.1 8882a7db272491a96d0f418ea2bdf5d1362d2c88". The controller no longer needs Go for it.
+playbooks/imports/play-teamchat.yml
+
 # AFTER THE REBOOT: changed-plays is expected to pick up play-speech-to-text.yml, and
 # play-claude-yolo.yml in full (the laptop's tagged launchers run of 5 Dec does not settle it;
 # its Go changed). On the

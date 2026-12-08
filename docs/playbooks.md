@@ -505,7 +505,7 @@ open across a font upgrade can draw the wrong emoji (Plan 00185, issue #60).
 **Purpose**: Go toolchain, imported by `play-python.yml`, `play-claude-yolo.yml` and `play-podman.yml` (not optional)
 
 - Golang compiler and standard tools from DNF repositories
-- Fails below `golang_min_version`, which `vars/golang.yml` holds (`play-teamchat.yml` checks its controller against the same value)
+- Fails below `golang_min_version`, which `vars/golang.yml` holds
 - The toolchain only: no QA tooling, because `play-claude-yolo.yml` imports this play and runs unattended on self-update
 - `golangci-lint` and `gcc` (for `go test -race`) are installed by `play-python.yml`, the QA toolchain play, which also imports this one so its toolchain check finds `go`
 
@@ -854,6 +854,20 @@ nmcli connection down vpn-name
   00177\)
 - A thin caller: the installer does the work and decides what changed, so the same host
   can be built from another project's IaC. Placeholders are in `localhost.yml.dist`.
+
+### play-teamchat.yml
+
+**Purpose**: Agent team bus v2 host (teamchat), imported by `playbook-main.yml` only for a host
+that declares `teamchat_teams` or `teamchat_owner_group`\
+**Actions**:
+
+- Installs the signed teamchat release that `files/usr/local/share/teamchat/teamchat-release.pin`
+  names: each binary for the target's architecture is downloaded and refused unless its sha256
+  is the pinned one; nothing is built
+- Installs the pinned Tuwunel homeserver, the units teamchat-admin prints, and applies each team
+  declared in `teamchat_teams`
+- Runs against any inventory host (`teamchat_hosts`); each part runs alone with `--tags`. The
+  play's header comment is the full reference
 
 ### play-gsettings.yml
 
