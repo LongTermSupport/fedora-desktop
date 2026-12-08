@@ -42,6 +42,12 @@ teamchat's published layout.
   this task's scope); for the coordinator to log.
 - The run banner prints "(sudo, if needed, was primed before this log opened)" for a run that
   needs no sudo (`plan_mode deploy` in `_planlib.inc.bash`). Misleading but harmless.
+- **Flaky commit hook:** the first `git commit` of this report failed in the commit-msg hook's
+  private-names scan with only `ERROR: teamchat status exited 4`. Run by hand straight after,
+  `teamchat status` exited 0, and a retry of the commit passed. The scan
+  (`src-go/qa/privatenames/main.go`) treats any exit other than 0 or 69 as fatal, and the
+  message gives neither teamchat's stderr nor what exit 4 means. Fix: print teamchat's stderr,
+  and find out what fails for a moment (exit 4) in a member session. Not fixed here.
 - In the fresh clone, `git log --format=%G?` shows `N` and "gpg.ssh.allowedSignersFile needs to
   be configured" because the clone does not point git at its own `release-signers`. The commit
   does carry an SSH signature. Low priority; worth a line in the ccy repo's setup docs.
