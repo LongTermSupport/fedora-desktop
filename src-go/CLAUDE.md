@@ -413,7 +413,7 @@ the record the play writes at `/var/local/claude-yolo/checkout` and refuse to ru
 `play-vm-test-lab.yml` for `vmtest`, `play-ftp-camera.yml` for `ftp-camera`,
 `play-image-watermarking.yml` for `watermark`, `play-speech-to-text.yml` for `wsi` and
 `play-cli-tools.yml` for `open`, `convert` and `reclaim`, `play-podman.yml` for `container-images`, `play-nordvpn-openvpn.yml` for `nord`, `play-rclone.yml` for `rclone-cache-status` and `rclone-tail`,
-`play-basic-configs.yml` for `git-fetch-age` and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
+`play-basic-configs.yml` for `git-fetch-age`, `update-only` (root-owned, the update steps with no shutdown, issue #600) and the `ssh-with-key` family, and `play-git-configure-and-tools.yml` for
 `git-prompt-fetch`, and `play-agent-bus.yml` (into the member kit, which LXC members copy) for
 `pingbus-status-line`, built with `go_command_static: true` (`CGO_ENABLED=0`) because it runs in other distributions
 (each imports `play-golang.yml` too); `watermark`, `git-fetch-age` and

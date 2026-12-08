@@ -49,6 +49,11 @@ func (a App) Run(ctx context.Context, args []string) term.ExitCode {
 		p.Print(env.Stderr, fmt.Sprintf("Error: run %s as the desktop user whose Flatpaks and tools are to be updated (it hands itself to sudo), not from a root shell.\n", tool))
 		return term.ExitFailure
 	}
+	// The steps' own output is progress, not the answer: it goes to stderr with the rest, so
+	// stdout holds the verdict line alone.
+	quiet := *env.Sudo
+	quiet.Stdout = env.Stderr
+	env.Sudo = &quiet
 	res := Run(ctx, env, Options{User: user})
 	needed, reason, err := Verdict(ctx, env)
 	code := term.ExitOK

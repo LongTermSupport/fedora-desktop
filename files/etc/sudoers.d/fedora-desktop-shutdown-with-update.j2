@@ -1,6 +1,7 @@
 # {{ ansible_managed }}
 # Plan 00231: the desktop user runs shutdown-with-update and reboot-with-update bare, and the
 # script hands itself to sudo; this lets it through without a password, and nothing else.
+# update-only (issue #600) is the same, with no argument but --help or -h.
 # Each entry is one argument list the script's parser accepts: none, --help, -h,
 # --strict-sessions, --in 1 to 9999, and the two orders of --in with --strict-sessions. An
 # anchored regular expression (sudo 1.9.10 or later) pins the --in value, so no other option

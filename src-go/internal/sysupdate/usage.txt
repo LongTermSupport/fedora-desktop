@@ -1,14 +1,12 @@
 Usage: update-only
 
-Updates firmware, dnf packages, Flatpaks, pipx tools and the Rust toolchain, exactly as
-shutdown-with-update and reboot-with-update do, then stops. It never shuts the machine down or
-reboots it, and it asks nothing.
+Updates firmware, dnf packages, Flatpaks, pipx tools and the Rust toolchain, in the order
+shutdown-with-update does, then stops. It never shuts the machine down or reboots it (firmware
+updates are applied without fwupdmgr's own restart offer), and it asks nothing: it hands itself to
+sudo with "sudo -n", so it needs the sudoers rule the desktop play installs for the desktop user
+and fails with sudo's own message where that rule is switched off.
 
-It ends by printing one line: "REBOOT-NEEDED: no", or "REBOOT-NEEDED: yes (reason)" when a newer
-kernel is installed than the one running or dnf needs-restarting names something that needs one.
-The reboot is for a person to do. A failed step is journalled (journalctl -t shutdown-with-update),
-listed on stderr, and makes the exit status non-zero; the run still goes through every step.
-
-Run it as yourself: it hands itself to sudo, which needs no password for it.
-
-  -h, --help  show this help
+Progress and the tools' output go to stderr. Stdout carries one line: "REBOOT-NEEDED: no", or
+"REBOOT-NEEDED: yes (reason)" when a newer kernel is installed than the one running or dnf
+needs-restarting names something that needs one, or "REBOOT-NEEDED: unknown (see the error above)"
+when that could not be found out. A failed step is listed on stderr and the exit code is 1.

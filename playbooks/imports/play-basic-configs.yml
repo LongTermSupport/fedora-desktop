@@ -105,6 +105,7 @@
           - htop
           - btop
           - python3-libdnf5
+          - dnf5-plugins   # dnf needs-restarting, which update-only's reboot verdict asks
           - multitail
           - figlet
           - p7zip
@@ -412,6 +413,8 @@
     # consumer install it is the one way that account reaches the update and the power action.
     # shutdown_with_update_sudoers: false is for managed VMs whose policy forbids any permanent
     # NOPASSWD rule; the rule is then removed and the script asks for the sudo password.
+    # update-only (issue #600) shares the rule but never prompts: it hands itself to sudo -n,
+    # so with the rule removed it stops with sudo's own message.
     - name: Let the desktop user run shutdown-with-update without a password (a scoped sudoers rule)
       ansible.builtin.template:
         src: "{{ root_dir }}/files/etc/sudoers.d/fedora-desktop-shutdown-with-update.j2"

@@ -746,6 +746,12 @@ no terminal to ask on, or the forced power action fails), the sessions are sent
 from a root shell there is no ccy-sessions to warn with, and they refuse. One script
 under two names, deployed by `play-basic-configs.yml`.
 
+`update-only` runs the same update steps and never goes down, so a desktop can be updated
+overnight. Stdout is one line, `REBOOT-NEEDED: no`, `REBOOT-NEEDED: yes (reason)` or
+`REBOOT-NEEDED: unknown (...)`; progress goes to stderr and a failed step exits 1. It uses the
+same sudoers rule but never prompts (`sudo -n`), so where that rule is switched off it stops
+with sudo's own message.
+
 ### Winding the sessions down before a planned reboot
 
 `ccy-sessions wind-down [--wait SECONDS] [--team TEAM]` compacts every live recorded session while its

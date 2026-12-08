@@ -1,7 +1,9 @@
 // Package sysupdate is the update half of the desktop's update tools (issue #600): firmware, dnf,
-// Flatpak, pipx and the Rust toolchain, then the kernel module builds, in one ordered list that
-// every caller shares, and the verdict on whether the machine now needs a reboot. It never shuts
-// down or reboots anything: the tool that wants the machine down does that itself, after Run.
+// Flatpak, pipx and the Rust toolchain, then the kernel module builds, in one ordered list, and
+// the verdict on whether the machine now needs a reboot. It never shuts down or reboots anything:
+// a tool that wants the machine down does that itself, after Run. Today only update-only calls
+// it; shutdown-with-update still carries its own copy of the steps, to be pointed here.
+// Everything but the verdict goes to stderr, so stdout is the one verdict line.
 package sysupdate
 
 import (
@@ -81,11 +83,13 @@ type run struct {
 // run goes on, except that a strict run stops at a failed dnf upgrade.
 func Run(ctx context.Context, env Env, opts Options) Result {
 	r := &run{env: env, opts: opts}
-	r.say.Print(env.Stdout, "Starting firmware updates...\n")
+	r.say.Print(env.Stderr, "Starting firmware updates...\n")
 	r.firmware(ctx, "firmware refresh", "refresh", "--force")
-	r.firmware(ctx, "firmware update", "update", "-y")
+	// --no-reboot-check: -y would otherwise answer fwupdmgr's own "restart now?" with yes, and
+	// this run must never take the machine down.
+	r.firmware(ctx, "firmware update", "update", "-y", "--no-reboot-check")
 
-	r.say.Print(env.Stdout, "Starting system package updates...\n")
+	r.say.Print(env.Stderr, "Starting system package updates...\n")
 	if err := r.stream(ctx, execx.Cmd{Name: "dnf", Args: []string{"-y", "upgrade"}}); err != nil {
 		r.res.DNFFailed = true
 		r.failed("dnf upgrade", err)
@@ -98,14 +102,14 @@ func Run(ctx context.Context, env Env, opts Options) Result {
 	for _, tool := range []struct{ name, line string }{{"pipx", "pipx upgrade-all"}, {"rustup", "rustup update"}} {
 		r.userTool(ctx, tool.name, tool.line)
 	}
-	r.say.Print(env.Stdout, "Updates complete. Checking for kernel module builds...\n")
+	r.say.Print(env.Stderr, "Updates complete. Checking for kernel module builds...\n")
 	r.waitForAkmods(ctx)
 	return r.res
 }
 
 // stream runs a command with its output on this run's own streams.
 func (r *run) stream(ctx context.Context, c execx.Cmd) error {
-	c.Stdout, c.Stderr = r.env.Stdout, r.env.Stderr
+	c.Stdout, c.Stderr = r.env.Stderr, r.env.Stderr
 	if _, err := r.env.Runner.Run(ctx, c); err != nil {
 		return fmt.Errorf("%s: %w", c.Name, err)
 	}
@@ -150,9 +154,9 @@ func (r *run) firmware(ctx context.Context, step string, args ...string) {
 // flatpaks updates and prunes the system Flatpaks, then the user's. Updating alone never removes
 // the runtime it superseded, so the prune runs after the update.
 func (r *run) flatpaks(ctx context.Context) {
-	r.say.Print(r.env.Stdout, "Starting Flatpak updates...\n")
+	r.say.Print(r.env.Stderr, "Starting Flatpak updates...\n")
 	if _, err := r.env.LookPath("flatpak"); err != nil {
-		r.say.Print(r.env.Stdout, "flatpak not installed, skipping.\n")
+		r.say.Print(r.env.Stderr, "flatpak not installed, skipping.\n")
 		return
 	}
 	system := func(args ...string) func() error {
@@ -182,10 +186,10 @@ func (r *run) flatpaks(ctx context.Context) {
 // userTool runs one tool that lives in the user's home, as that user, through a login shell so
 // its own PATH finds it. A tool the user does not have is skipped, not failed.
 func (r *run) userTool(ctx context.Context, name, line string) {
-	r.say.Print(r.env.Stdout, fmt.Sprintf("Starting %s updates...\n", name))
+	r.say.Print(r.env.Stderr, fmt.Sprintf("Starting %s updates...\n", name))
 	if _, err := r.env.Sudo.Capture(ctx, "-u", r.opts.User, "-H", "bash", "-lc", "command -v "+name+" >/dev/null"); err != nil {
 		if execx.ExitedNonZero(err) {
-			r.say.Print(r.env.Stdout, fmt.Sprintf("%s not installed for %s, skipping.\n", name, r.opts.User))
+			r.say.Print(r.env.Stderr, fmt.Sprintf("%s not installed for %s, skipping.\n", name, r.opts.User))
 			return
 		}
 		r.failed(line, err)
@@ -227,7 +231,7 @@ func (r *run) waitForAkmods(ctx context.Context) {
 			return
 		}
 		if polls == 0 {
-			r.say.Print(r.env.Stdout, "Waiting for akmods to complete kernel module builds...\n")
+			r.say.Print(r.env.Stderr, "Waiting for akmods to complete kernel module builds...\n")
 		}
 		r.env.Sleep(akmodsEvery)
 	}

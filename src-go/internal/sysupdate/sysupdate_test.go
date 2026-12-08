@@ -84,7 +84,7 @@ func TestStepsRunInTheOrderTheShutdownToolAlwaysUsed(t *testing.T) {
 	}
 	want := []string{
 		"fwupdmgr refresh --force",
-		"fwupdmgr update -y",
+		"fwupdmgr update -y --no-reboot-check",
 		"dnf -y upgrade",
 		"flatpak update --system -y",
 		"flatpak uninstall --system --unused -y",
@@ -163,8 +163,8 @@ func TestWithoutFlatpakThoseStepsAreSkippedAndSaid(t *testing.T) {
 	if indexOf(w.lines(), "flatpak") >= 0 {
 		t.Fatalf("flatpak ran though it is not installed: %v", w.lines())
 	}
-	if !strings.Contains(w.out.String(), "flatpak not installed, skipping.") {
-		t.Fatalf("the skip was not said: %q", w.out.String())
+	if !strings.Contains(w.errOut.String(), "flatpak not installed, skipping.") {
+		t.Fatalf("the skip was not said: %q", w.errOut.String())
 	}
 }
 
@@ -251,14 +251,33 @@ func TestUpdateOnlyNeverReachesAPowerStepAndPrintsOneVerdictLine(t *testing.T) {
 			}
 		}
 	}
-	verdictLines := 0
-	for _, l := range strings.Split(w.out.String(), "\n") {
-		if strings.HasPrefix(l, "REBOOT-NEEDED:") {
-			verdictLines++
-		}
+	if w.out.String() != "REBOOT-NEEDED: no\n" {
+		t.Fatalf("stdout must be the one verdict line and nothing else, got %q", w.out.String())
 	}
-	if verdictLines != 1 || !strings.Contains(w.out.String(), "REBOOT-NEEDED: no") {
-		t.Fatalf("want exactly one 'REBOOT-NEEDED: no' line, got %q", w.out.String())
+}
+
+func TestAnUnreadableVerdictIsSaidAsUnknownAndFailsTheRun(t *testing.T) {
+	w := newWorld()
+	w.onKernel(newestKernel)
+	w.fake.On([]string{"dnf", "needs-restarting", "-r"}, execx.Result{ExitCode: 2, Stderr: []byte("No such command\n")})
+	code := App{Env: w.env(), IsRoot: true}.Run(context.Background(), nil)
+	if code == 0 {
+		t.Fatal("a verdict that cannot be found out must not exit 0")
+	}
+	if w.out.String() != "REBOOT-NEEDED: unknown (see the error above)\n" {
+		t.Fatalf("stdout %q", w.out.String())
+	}
+}
+
+func TestAnActivatingAkmodsUnitIsABuildInProgress(t *testing.T) {
+	w := newWorld()
+	w.fake.On([]string{"systemctl", "is-active", "akmods"}, execx.Result{Stdout: []byte("activating\n"), ExitCode: 3})
+	slept := 0
+	env := w.env()
+	env.Sleep = func(time.Duration) { slept++ }
+	Run(context.Background(), env, Options{User: "alice"})
+	if slept != 60 {
+		t.Fatalf("an activating unit is a build: polled %d times, want 60", slept)
 	}
 }
 
