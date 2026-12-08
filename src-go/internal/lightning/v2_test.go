@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/unitfiles"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-teamchat/declare"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/proto"
+	"github.com/LongTermSupport/lts-agentic-teamchat/unitfiles"
 )
 
 const approvedURL = "https://192.0.2.10:8448"

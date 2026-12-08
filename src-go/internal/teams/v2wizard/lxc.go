@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/declwrite"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
+	"github.com/LongTermSupport/lts-agentic-teamchat/declare"
 )
 
 // member is an LXC member as far as it is answered; the seat and the two flags have values that

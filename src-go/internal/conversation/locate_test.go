@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/registry"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/transcript"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/transcript"
 )
 
 // v2Recorded is a teamchat link's conversation record (state.Conversation's bytes).

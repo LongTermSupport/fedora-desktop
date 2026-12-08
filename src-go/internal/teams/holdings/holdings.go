@@ -8,8 +8,8 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/seat"
 )
 
 // Bad is a pool entry that is not a checkout's pool directory, and why.

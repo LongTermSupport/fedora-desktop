@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamchatlaunch"
+	"github.com/LongTermSupport/lts-agentic-teamchat/seat"
 )
 
 // The launch verbs Wire builds open the seat store the configuration names and stamp records

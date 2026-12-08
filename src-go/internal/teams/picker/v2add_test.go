@@ -5,11 +5,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/host/lxc/lxcstate"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/board"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/hot"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
+	"github.com/LongTermSupport/lts-agentic-teamchat/host/lxc/lxcstate"
+	"github.com/LongTermSupport/lts-agentic-teamchat/status"
 )
 
 // Plan 00282 Task 2.2: a running session is added to a v2 (teamchat) team, moved between two,

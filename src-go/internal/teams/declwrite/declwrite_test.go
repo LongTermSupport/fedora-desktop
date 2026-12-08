@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare/hostvars"
+	"github.com/LongTermSupport/lts-agentic-teamchat/declare/hostvars"
 )
 
 // fixture is a host_vars with other keys the writer must leave alone: a vault value, a comment,

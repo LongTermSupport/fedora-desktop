@@ -100,9 +100,9 @@ source, so the checkout must be pushed first. A commit that changes none of that
 not rebuild the image. The commit is recorded in `/opt/claude-yolo/source-commit`, and `ccy`'s
 own rebuilds use it too. The image carries it as the label `ccy-image-source-commit`: the
 image-source commit, not the checkout's HEAD, so an image built today can name an older commit
-when nothing it is built from changed since. Its `teamchat version` prints the image-source
-digest of that commit (`files/var/local/claude-yolo/image-source-digest`), the same digest the
-teamchat play gives the host's `teamchat`, so equal digests mean the same teamchat source. See
+when nothing it is built from changed since. Its teamchat member kit is not built: it is the
+pinned teamchat release (`files/usr/local/share/teamchat/teamchat-release.pin`), the same one the
+teamchat play installs on the host, checked against the pin's sha256 and source digest. See
 [ContainerRules.md](../CLAUDE/ContainerRules.md).
 
 ---

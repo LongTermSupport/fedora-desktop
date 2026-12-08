@@ -686,7 +686,7 @@ for p in "${source_paths[@]}"; do
     esac
 done
 # The module file's name is assembled: qa-changed picks a suite whose text names a changed file's basename.
-for want in "src-go/go.m""od" src-go/cmd/teamchat/seed.go; do
+for want in "src-go/go.m""od" src-go/cmd/ccy-start-claude/seed.go; do
     check "the list takes $want" yes "$([[ " ${seeds[*]} " == *" $want "* ]] && echo yes || echo no)"
 done
 KEYREPO="$SCRATCH/keyrepo"
@@ -706,7 +706,7 @@ check "a launcher-only commit leaves the key as it was" "$first" "$(image_key)"
 check "where the checkout's HEAD would have moved it" yes "$([ "$launcher_only" != "$first" ] && echo yes || echo no)"
 # Issue 285: Go the image does not build from (another command's package, a test file of an
 # image package, a package's subdirectory nothing embeds from) is not the image's source.
-for p in src-go/internal/sessions/sessions.go src-go/cmd/teamchat/main_test.go src-go/cmd/teamchat/testdata/case.txt \
+for p in src-go/internal/sessions/sessions.go src-go/cmd/ccy-start-claude/main_test.go src-go/cmd/ccy-start-claude/testdata/case.txt \
     src-go/qa/x.go; do
     commit_touching "$p" "other Go $p" >>"$QUIET"
     check "a commit to $p, which the image does not build from, leaves the key as it was" "$first" "$(image_key)"
@@ -716,43 +716,16 @@ for p in "${seeds[@]}"; do
     check "a commit to $p moves the key" "$moved" "$(image_key)"
 done
 
-echo "== the image-source digest names the image's source, and nothing else (Plan 00265 R57)"
-# teamchat's source digest, which the builder stage and play-teamchat.yml both compute with this
-# one script: the same image source at two commits is one digest, a change to it moves the digest.
-DIGEST="$REPO_ROOT/files/var/local/claude-yolo/image-source-digest"
-SOURCE_LIST="$REPO_ROOT/files/var/local/claude-yolo/image-source-paths"
-source_digest() { bash "$DIGEST" "$KEYREPO" "$1" "$SOURCE_LIST" 2>>"$QUIET"; }
-key_digest="$(source_digest "$(image_key)")"
-check "the digest is a 40-hex id" yes "$([[ "$key_digest" =~ ^[0-9a-f]{40}$ ]] && echo yes || echo "no: '$key_digest'")"
-check "the play's HEAD and the image's key commit give one digest" "$key_digest" "$(source_digest HEAD)"
-key_tree="$(git -C "$KEYREPO" rev-parse "$(image_key):src-go")"
-other="$(commit_touching src-go/internal/sessions/sessions.go "R57 other Go")"
-check "a commit outside the image's source leaves the digest" "$key_digest" "$(source_digest "$other")"
-check "where the src-go tree id moved" yes "$([ "$(git -C "$KEYREPO" rev-parse "$other:src-go")" != "$key_tree" ] && echo yes || echo no)"
-moved="$(commit_touching src-go/cmd/teamchat/seed.go "R57 teamchat change")"
-check "a change to teamchat's source moves the digest" yes "$([ "$(source_digest "$moved")" != "$key_digest" ] && echo yes || echo no)"
-: >"$SCRATCH/no-paths"
-bash "$DIGEST" "$KEYREPO" HEAD "$SCRATCH/no-paths" >"$SCRATCH/d.out" 2>"$SCRATCH/d.err"
-check "an empty list fails" 1 "$?"
-has "naming the list" "$SCRATCH/d.err" "$SCRATCH/no-paths lists no path"
-printf '%s\n' ':(glob)nowhere/*' >"$SCRATCH/unmatched-paths"
-bash "$DIGEST" "$KEYREPO" HEAD "$SCRATCH/unmatched-paths" >"$SCRATCH/d.out" 2>"$SCRATCH/d.err"
-check "a list that matches nothing fails" 1 "$?"
-check "and prints no digest" "" "$(cat "$SCRATCH/d.out")"
-# A digest that silently covers less than its list claims is R57's own class: a path that names
-# no file (a typo, or a trailing space, which the builder's word split would still take) fails.
-{ cat "$SOURCE_LIST"; printf '%s\n' 'src-go/cmd/teamchat '; } >"$SCRATCH/spaced-paths"
-bash "$DIGEST" "$KEYREPO" HEAD "$SCRATCH/spaced-paths" >"$SCRATCH/d.out" 2>"$SCRATCH/d.err"
-check "a path with a trailing space fails" 1 "$?"
-has "naming the path" "$SCRATCH/d.err" "'src-go/cmd/teamchat ' names no file"
-check "and prints no digest" "" "$(cat "$SCRATCH/d.out")"
-{ cat "$SOURCE_LIST"; printf '%s\n' 'src-go/no-such-dir'; } >"$SCRATCH/typo-paths"
-bash "$DIGEST" "$KEYREPO" HEAD "$SCRATCH/typo-paths" >"$SCRATCH/d.out" 2>"$SCRATCH/d.err"
-check "one path that names no file, among good ones, fails" 1 "$?"
-has "naming that path" "$SCRATCH/d.err" "'src-go/no-such-dir' names no file"
-bash "$DIGEST" "$KEYREPO" HEAD >"$SCRATCH/d.out" 2>"$SCRATCH/d.err"
-check "a missing argument is a usage error" 2 "$?"
-check "the play copies the script into the build context" 1 "$(grep -c "src: \"{{ root_dir }}/files/var/local/claude-yolo/image-source-digest\"" "$PLAY")"
+echo "== the image's teamchat member kit is the pinned teamchat release (Plan 00270 Task 3.1)"
+# Nothing of teamchat is built from this repository's source: the builder stage downloads the
+# release binary the pin names for its architecture, checks its sha256 against the pin, takes the
+# kit's plugin from the tagged commit only when that commit's tree is the pinned digest, and
+# checks the binary prints the pinned version and digest.
+check "the play copies the teamchat release pin into the build context" 1 \
+    "$(grep -c "src: \"{{ root_dir }}/files/usr/local/share/teamchat/teamchat-release.pin\"" "$PLAY")"
+check "the play no longer copies an image-source digest script" 0 "$(grep -c "files/var/local/claude-yolo/image-source-digest" "$PLAY")"
+check "the play removes the context's old teamchat kit and digest script" yes \
+    "$(awk '/- name: Remove the Files the Image Now Builds Itself/ { t = 1 } t && /- optional\/teamchat$/ { k = 1 } t && /- image-source-digest$/ { d = 1 } END { print (k && d) ? "yes" : "no" }' "$PLAY")"
 # The builder stage takes only those paths from the commit, so they must hold everything it
 # builds from: this checkout's src-go and helpers, as a tree, are archived by the list exactly as
 # the stage archives them, and the stage's own go build commands and zipapp build from what came out.
@@ -761,11 +734,14 @@ builder="$(awk '$1 == "FROM" { b = ($NF == "ccy-builder") } b' "$DOCKERFILE")"
 check "the builder copies image-source-paths" yes "$([[ "$builder" == *"COPY image-source-paths /image-source-paths"* ]] && echo yes || echo no)"
 check "the builder takes only those paths from the commit, unglobbed" yes "$([[ "$builder" == *"set -f; \\"*"archive -o /tmp/source.tar FETCH_HEAD -- \${paths}"* ]] && echo yes || echo no)"
 check "the builder checks nothing else out" no "$([[ "$builder" == *"checkout"* ]] && echo yes || echo no)"
-check "the builder copies image-source-digest" yes "$([[ "$builder" == *"COPY image-source-digest /image-source-digest"* ]] && echo yes || echo no)"
-digest_line="digest=\"\$(bash /image-source-digest /repo FETCH_HEAD /image-source-paths)\""
-check "teamchat's digest is the image-source digest of the commit built" yes \
-    "$([[ "$builder" == *"$digest_line"* ]] && echo yes || echo no)"
-check "no digest is the src-go tree id" no "$([[ "$builder" == *"FETCH_HEAD:src-go"* ]] && echo yes || echo no)"
+check "the builder copies the teamchat release pin" yes "$([[ "$builder" == *"COPY teamchat-release.pin /teamchat-release.pin"* ]] && echo yes || echo no)"
+check "the builder checks the release binary's sha256 against the pin" yes \
+    "$([[ "$builder" == *'sha="$(pin "teamchat-linux-${arch}")"'*'echo "${sha}  /tmp/teamchat" | sha256sum -c -'* ]] && echo yes || echo no)"
+check "the builder takes the kit's plugin only from the pinned tree" yes \
+    "$([[ "$builder" == *'if [ "${tree}" != "${digest}" ]; then'*'archive -o /tmp/kit.tar FETCH_HEAD plugin'* ]] && echo yes || echo no)"
+check "the builder checks the binary prints the pinned version and digest" yes \
+    "$([[ "$builder" == *'if [ "${got}" != "${version} ${digest}" ]; then'* ]] && echo yes || echo no)"
+check "the builder builds no teamchat" no "$([[ "$builder" == *"./cmd/teamchat"* ]] && echo yes || echo no)"
 SRC="$SCRATCH/source"
 mkdir -p "$SRC/out"
 tree="$(GIT_INDEX_FILE="$SCRATCH/source.index" bash -c 'git -C "$1" add -A -- src-go helpers && git -C "$1" write-tree' _ "$REPO_ROOT")"
@@ -774,7 +750,7 @@ check "the list archives this checkout's source" 0 "$?"
 tar -xf "$SCRATCH/source.tar" -C "$SRC"
 check "no test file is taken" 0 "$(find "$SRC" -name '*_test.go' | wc -l | tr -d ' ')"
 mapfile -t builder_cmds < <(awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^\.\/cmd\//) { sub(/;$/, "", $i); print $i } }' <<<"$builder")
-check "the builder's Go commands are found" 2 "${#builder_cmds[@]}"
+check "the builder's Go command is found" 1 "${#builder_cmds[@]}"
 for cmd in "${builder_cmds[@]}"; do
     out="$(cd "$SRC/src-go" && GOTOOLCHAIN=local GOFLAGS=-mod=vendor CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$SRC/out/${cmd##*/}" "$cmd" 2>&1)"
     check "$cmd builds from the archived list alone" "0" "$?"

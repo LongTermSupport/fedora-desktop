@@ -297,6 +297,14 @@ func TestOwnedBy(t *testing.T) {
 		{kitModule + "/term", "internal/execx", false},
 		{"github.com/other/kit/execx", "internal/execx", false},
 		{kitModule + "/teamchat", "internal/teamchat", false},
+		// A teamchat API owner is also its package at the teamchat module's root (Phase 3).
+		{teamchatModule + "/matrix", "internal/teamchat/matrix", true},
+		{teamchatModule + "/member/cli_test", "internal/teamchat/member/cli", true},
+		{teamchatModule + "/declare/hostvars", "internal/teamchat/declare/hostvars", true},
+		{teamchatModule + "/internal/admin", "internal/teamchat/admin", false},
+		{teamchatModule + "/admin", "internal/teamchat/admin", false},
+		{teamchatModule + "/matrix/sub", "internal/teamchat/matrix", false},
+		{teamchatModule + "/paths", "internal/teamchat/matrix", false},
 	}
 	for _, c := range cases {
 		if got := ownedBy(c.pkg, c.owner); got != c.want {
@@ -319,6 +327,9 @@ func TestOwnedByTree(t *testing.T) {
 		{kitModule + "/ui/pathinput [" + kitModule + "/ui/pathinput.test]", "internal/ui", true},
 		{kitModule + "/uix", "internal/ui", false},
 		{kitModule + "/testkit/procend/sub", "internal/procend", true},
+		{teamchatModule + "/declare/hostvars", "internal/teamchat/declare", true},
+		{teamchatModule + "/declarex", "internal/teamchat/declare", false},
+		{teamchatModule + "/internal/host/lxc", "internal/teamchat/host/lxc", false},
 	}
 	for _, c := range cases {
 		if got := ownedByTree(c.pkg, c.owner); got != c.want {

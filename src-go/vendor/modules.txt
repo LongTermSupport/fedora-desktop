@@ -33,6 +33,54 @@ github.com/LongTermSupport/lts-agentic-go-kit/ttyecho
 github.com/LongTermSupport/lts-agentic-go-kit/ui
 github.com/LongTermSupport/lts-agentic-go-kit/ui/esckey
 github.com/LongTermSupport/lts-agentic-go-kit/ui/pathinput
+# github.com/LongTermSupport/lts-agentic-teamchat v0.1.4
+## explicit; go 1.26.0
+github.com/LongTermSupport/lts-agentic-teamchat/declare
+github.com/LongTermSupport/lts-agentic-teamchat/declare/hostvars
+github.com/LongTermSupport/lts-agentic-teamchat/duty
+github.com/LongTermSupport/lts-agentic-teamchat/element
+github.com/LongTermSupport/lts-agentic-teamchat/host/lxc/guestfacts
+github.com/LongTermSupport/lts-agentic-teamchat/host/lxc/lxcset
+github.com/LongTermSupport/lts-agentic-teamchat/host/lxc/lxcstate
+github.com/LongTermSupport/lts-agentic-teamchat/internal/apply
+github.com/LongTermSupport/lts-agentic-teamchat/internal/backup
+github.com/LongTermSupport/lts-agentic-teamchat/internal/colour
+github.com/LongTermSupport/lts-agentic-teamchat/internal/health
+github.com/LongTermSupport/lts-agentic-teamchat/internal/host
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/agent
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/bundle
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/exits
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/guest
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/homefs
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/kit
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/lock
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/records
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/versiontag
+github.com/LongTermSupport/lts-agentic-teamchat/internal/member/wire
+github.com/LongTermSupport/lts-agentic-teamchat/internal/notice
+github.com/LongTermSupport/lts-agentic-teamchat/internal/pki
+github.com/LongTermSupport/lts-agentic-teamchat/internal/richtext
+github.com/LongTermSupport/lts-agentic-teamchat/internal/rooms
+github.com/LongTermSupport/lts-agentic-teamchat/internal/teamlock
+github.com/LongTermSupport/lts-agentic-teamchat/internal/tlsterm
+github.com/LongTermSupport/lts-agentic-teamchat/internal/v1names
+github.com/LongTermSupport/lts-agentic-teamchat/matrix
+github.com/LongTermSupport/lts-agentic-teamchat/member/cli
+github.com/LongTermSupport/lts-agentic-teamchat/member/client
+github.com/LongTermSupport/lts-agentic-teamchat/member/placeissued
+github.com/LongTermSupport/lts-agentic-teamchat/member/state
+github.com/LongTermSupport/lts-agentic-teamchat/paths
+github.com/LongTermSupport/lts-agentic-teamchat/pinnote
+github.com/LongTermSupport/lts-agentic-teamchat/proto
+github.com/LongTermSupport/lts-agentic-teamchat/seat
+github.com/LongTermSupport/lts-agentic-teamchat/seatchoice
+github.com/LongTermSupport/lts-agentic-teamchat/state
+github.com/LongTermSupport/lts-agentic-teamchat/staterefusal
+github.com/LongTermSupport/lts-agentic-teamchat/status
+github.com/LongTermSupport/lts-agentic-teamchat/sweep
+github.com/LongTermSupport/lts-agentic-teamchat/transcript
+github.com/LongTermSupport/lts-agentic-teamchat/tripwire
+github.com/LongTermSupport/lts-agentic-teamchat/unitfiles
 # github.com/charmbracelet/colorprofile v0.4.3
 ## explicit; go 1.25.0
 github.com/charmbracelet/colorprofile

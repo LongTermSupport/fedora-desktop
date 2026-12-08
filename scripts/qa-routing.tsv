@@ -233,7 +233,7 @@ also	docs/*.md,src-go/*usage.txt,src-go/*help.txt,files/var/local/claude-yolo/*,
 # under a root the ccy program or its image is built from changes or is deleted, or the hook or
 # the check itself. These roots only start it: which file owes which bump is the hook libraries'
 # alone, and scripts/test-qa-ccy-version-bump.bash holds every image source under these roots.
-also	src-go/*,helpers/*,files/var/local/claude-yolo/*,files/opt/claude-yolo/*,vars/fzf-pin.yml,scripts/git-hooks/*,scripts/qa-ccy-version-base.bash,scripts/qa-ccy-version-bump.bash	ccy-version-bump	-
+also	src-go/*,helpers/*,files/var/local/claude-yolo/*,files/opt/claude-yolo/*,vars/fzf-pin.yml,files/usr/local/share/teamchat/teamchat-release.pin,scripts/git-hooks/*,scripts/qa-ccy-version-base.bash,scripts/qa-ccy-version-bump.bash	ccy-version-bump	-
 also	extensions/*.js,extensions/*.mjs	eslint	tree:shell,rel:extensions
 # The pause gate judges the YAML under playbooks/ and tasks/ and runs whole when one changes, or
 # its own script, Go package or shared discovery. Its fixtures are read only by the Go tests of
