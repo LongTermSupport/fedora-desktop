@@ -249,7 +249,18 @@ Each family's plays are queued in `CLAUDE/Plan/meta-deploy.list` through this pl
   `git-fetch-age` with the terminal as its stderr, so a notice would print at every prompt.
   The sweep met two QA faults, fixed first: the bash-limits ratchet read a renamed allowlisted
   file as a new entry, and `shell-snapshot-dropped-name` took a `_` PATH command for a function.
-- [ ] ⬜ **Task 2.3**: wsi: the wsi helpers, and `faster-whisper-transcribe` if it is MACHINE.
+- [x] ✅ **Task 2.3**: wsi: the wsi helpers, and `faster-whisper-transcribe` if it is MACHINE.
+  Done: `_wsi-article`, `_wsi-article-window`, `_wsi-claude-process`, `_wsi-claude-token`,
+  `_wsi-lower-media-volume`, `_wsi-postprocess`, `_wsi-resolve-model`, `_wsi-setting`,
+  `_wsi-stop-grace`, `_wsi-stream-server` and `_wsi-faster-whisper-transcribe.py` (the BOTH
+  wrapper `faster-whisper-transcribe` keeps its name and calls it): sources and dests renamed
+  together, every caller (the extension, `wsi`, `wsi-stream`, `stt`, the sibling lookups, the
+  tests, docs and the allowlist row), usage lines and error prefixes. The Go source directories
+  keep their names. The four names the loaded extension calls (`wsi-article-window`,
+  `wsi-lower-media-volume`, `wsi-postprocess`, `wsi-resolve-model`) stay one release as
+  forwarding shims; the other seven old names are removed in the same run, since every caller
+  is deployed by it. The server restart handler still matches the old name, so a server
+  started before the run is stopped.
 - [x] ✅ **Task 2.4**: other: `vmtest-bridge-watcher`, `abrt-prune-stale.bash`,
   `lxc-docker-user-iptables-reconcile.bash`, `manage-kernel-versions.py`,
   `ssh-suspend-guard`, `clean-paste` (if MACHINE).

@@ -1,10 +1,10 @@
-// Package wsitoken is wsi-claude-token: the one place speech-to-text chooses the Claude
-// account its post-processing runs as (Plan 00208 Phase 4). wsi-claude-process runs it and
+// Package wsitoken is _wsi-claude-token: the one place speech-to-text chooses the Claude
+// account its post-processing runs as (Plan 00208 Phase 4). _wsi-claude-process runs it and
 // exports the token file it names, so every recorder and menu item chooses the same way.
 //
 // What it does, numbered as its tests are:
 //
-//   - K1. The `claude-token-auto` setting is read through `<dir>/wsi-setting` (dir: this
+//   - K1. The `claude-token-auto` setting is read through `<dir>/_wsi-setting` (dir: this
 //     binary's). Anything but `true` or `false`: `cannot read the claude-token-auto setting
 //     (re-run play-speech-to-text.yml)`; a failed read says the read's error before the `;`
 //     (`(<error>; re-run ...)`), and the same for the `claude-token` setting; exit 1.
@@ -35,7 +35,7 @@
 //   - K8. Any argument is a usage error (exit 64, nothing run); -h/--help prints the usage.
 //
 // stdout is only the token file's path. The choice is one line on stderr (`using token
-// 'NAME', ...`) that wsi-claude-process logs; every other message is `wsi-claude-token: ...`.
+// 'NAME', ...`) that _wsi-claude-process logs; every other message is `_wsi-claude-token: ...`.
 package wsitoken
 
 import (
@@ -60,8 +60,8 @@ import (
 )
 
 const (
-	usage        = "usage: wsi-claude-token   (prints the Claude token file post-processing runs as)\n"
-	tool         = "wsi-claude-token"
+	usage        = "usage: _wsi-claude-token   (prints the Claude token file post-processing runs as)\n"
+	tool         = "_wsi-claude-token"
 	tokenDir     = ".claude-tokens/ccy/tokens"
 	warningFile  = ".local/share/speech-to-text/claude-tokens-exhausted"
 	usageTimeout = 60 * time.Second // ccy gives each fetch 20 s; claude gets the rest of 170 s
@@ -82,7 +82,7 @@ type Env struct {
 	Stdout io.Writer
 	Stderr io.Writer
 	Home   string
-	// BinDir holds wsi-setting, beside this binary.
+	// BinDir holds _wsi-setting, beside this binary.
 	BinDir string
 	// CCY is ccy's launcher, which reads every token's usage.
 	CCY string
@@ -111,7 +111,7 @@ func NewEnv() (Env, error) {
 	}, nil
 }
 
-// App is one wsi-claude-token invocation.
+// App is one _wsi-claude-token invocation.
 type App struct {
 	Env Env
 }
@@ -399,7 +399,7 @@ func orZero(p *float64) float64 {
 func (a App) setting(ctx context.Context, key string) (string, error) {
 	var stdout bytes.Buffer
 	_, err := a.Env.Runner.Run(ctx, execx.Cmd{
-		Name: filepath.Join(a.Env.BinDir, "wsi-setting"), Args: []string{key}, Stdout: &stdout, Stderr: a.Env.Stderr,
+		Name: filepath.Join(a.Env.BinDir, "_wsi-setting"), Args: []string{key}, Stdout: &stdout, Stderr: a.Env.Stderr,
 	})
 	return strings.TrimRight(stdout.String(), "\n"), err
 }
@@ -411,7 +411,7 @@ func (a App) write(w io.Writer, text string, code term.ExitCode) term.ExitCode {
 	return code
 }
 
-// info is the one line saying what was chosen: wsi-claude-process logs it.
+// info is the one line saying what was chosen: _wsi-claude-process logs it.
 func (a App) info(message string) {
 	if _, err := fmt.Fprintln(a.Env.Stderr, message); err != nil {
 		return // stderr itself is gone: the choice still stands, and stdout carries it

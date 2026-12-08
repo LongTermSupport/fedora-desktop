@@ -616,7 +616,7 @@ func TestV7V9ANewStreamWhoseRestoreFailsIsReportedAndIsExitOne(t *testing.T) {
 	w.audio.fail["set-sink-input-volume 2 900 900"] = "Failure: No such entity"
 	wantExit(t, w, w.run(t), term.ExitFailure)
 	wantSets(t, w.audio, "1 300 300")
-	wantSaid(t, w, "wsi-lower-media-volume: org.mpris.MediaPlayer2.a: stream 2: pactl exited 1: Failure: No such entity")
+	wantSaid(t, w, "_wsi-lower-media-volume: org.mpris.MediaPlayer2.a: stream 2: pactl exited 1: Failure: No such entity")
 }
 
 func TestV7AStreamThatWasThereAtTheStartIsNeverTakenForANewOne(t *testing.T) {
@@ -680,8 +680,8 @@ func TestV7V9AVolumeChangeThatFailsIsReportedAndIsExitOne(t *testing.T) {
 	w.audio.fail["set-sink-input-volume 3 900 900"] = "Failure: Timeout"
 	wantExit(t, w, w.run(t), term.ExitFailure)
 	wantSets(t, w.audio, "2 300 300", "3 300 300", "2 900 900")
-	wantSaid(t, w, "wsi-lower-media-volume: org.mpris.MediaPlayer2.a: stream 1: pactl exited 1: Failure: Access denied")
-	wantSaid(t, w, "wsi-lower-media-volume: org.mpris.MediaPlayer2.a: stream 3: pactl exited 1: Failure: Timeout")
+	wantSaid(t, w, "_wsi-lower-media-volume: org.mpris.MediaPlayer2.a: stream 1: pactl exited 1: Failure: Access denied")
+	wantSaid(t, w, "_wsi-lower-media-volume: org.mpris.MediaPlayer2.a: stream 3: pactl exited 1: Failure: Timeout")
 }
 
 func TestV7V9StreamsThatCannotBeListedAtTheEndAreExitOneAndThePlayersStillResume(t *testing.T) {
@@ -732,7 +732,7 @@ func TestV9APauseThatFailsIsReportedAndTheOthersStillPauseAndResume(t *testing.T
 	w.bus.fail[":1.1 "+mprisPath+" "+playerIface+" Pause"] = "Call failed: Not supported"
 	wantExit(t, w, w.run(t), term.ExitFailure)
 	wantCalls(t, w.bus, ":1.2 Pause", ":1.3 Pause", ":1.2 Play", ":1.3 Play")
-	wantSaid(t, w, "wsi-lower-media-volume: org.mpris.MediaPlayer2.a: busctl exited 1: Call failed: Not supported")
+	wantSaid(t, w, "_wsi-lower-media-volume: org.mpris.MediaPlayer2.a: busctl exited 1: Call failed: Not supported")
 }
 
 func TestV9APlayerThatCannotBeReadIsSkippedWithOneLineAndTheRunStaysExitZero(t *testing.T) {
@@ -745,9 +745,9 @@ func TestV9APlayerThatCannotBeReadIsSkippedWithOneLineAndTheRunStaysExitZero(t *
 	w.bus.fail["GetConnectionUnixProcessID s :1.4"] = "Call failed: The connection does not exist"
 	wantExit(t, w, w.run(t), term.ExitOK)
 	wantCalls(t, w.bus, ":1.2 Pause", ":1.2 Play")
-	wantSaid(t, w, "wsi-lower-media-volume: org.mpris.MediaPlayer2.a: skipped: busctl exited 1: Call failed: no such name")
-	wantSaid(t, w, "wsi-lower-media-volume: org.mpris.MediaPlayer2.c: skipped: busctl exited 1: Failed to get property: no such object")
-	wantSaid(t, w, "wsi-lower-media-volume: org.mpris.MediaPlayer2.d: skipped: busctl exited 1: Call failed: The connection does not exist")
+	wantSaid(t, w, "_wsi-lower-media-volume: org.mpris.MediaPlayer2.a: skipped: busctl exited 1: Call failed: no such name")
+	wantSaid(t, w, "_wsi-lower-media-volume: org.mpris.MediaPlayer2.c: skipped: busctl exited 1: Failed to get property: no such object")
+	wantSaid(t, w, "_wsi-lower-media-volume: org.mpris.MediaPlayer2.d: skipped: busctl exited 1: Call failed: The connection does not exist")
 }
 
 func TestV9AStreamWhoseVolumeCannotBeReadIsSkippedAtTheStartAndAFailureAtTheEnd(t *testing.T) {
@@ -757,7 +757,7 @@ func TestV9AStreamWhoseVolumeCannotBeReadIsSkippedAtTheStartAndAFailureAtTheEnd(
 	w.audio.add(2, "10", 900, 900)
 	wantExit(t, w, w.run(t), term.ExitOK)
 	wantSets(t, w.audio, "2 300 300", "2 900 900")
-	wantSaid(t, w, "wsi-lower-media-volume: stream 1: skipped: no volume for its channel front-right")
+	wantSaid(t, w, "_wsi-lower-media-volume: stream 1: skipped: no volume for its channel front-right")
 
 	w = newWorld().stop()
 	w.bus.add("org.mpris.MediaPlayer2.a", ":1.1", "Playing", true)
@@ -872,14 +872,14 @@ func TestV10ArgumentsAreUsageErrorsAndHelpIsTheUsage(t *testing.T) {
 	for _, help := range []string{"--help", "-h"} {
 		w := newWorld()
 		wantExit(t, w, w.run(t, help), term.ExitOK)
-		if !strings.HasPrefix(w.stdout.String(), "usage: wsi-lower-media-volume") || w.stderr.Len() != 0 || len(w.runner.Calls()) != 0 {
+		if !strings.HasPrefix(w.stdout.String(), "usage: _wsi-lower-media-volume") || w.stderr.Len() != 0 || len(w.runner.Calls()) != 0 {
 			t.Fatalf("%s: stdout %q stderr %q ran %d", help, w.stdout.String(), w.stderr.String(), len(w.runner.Calls()))
 		}
 	}
 	for _, args := range [][]string{{"x"}, {"-h", "x"}, {"--verbose"}} {
 		w := newWorld()
 		wantExit(t, w, w.run(t, args...), term.ExitUsage)
-		wantSaid(t, w, "usage: wsi-lower-media-volume")
+		wantSaid(t, w, "usage: _wsi-lower-media-volume")
 		if len(w.runner.Calls()) != 0 {
 			t.Fatalf("%q: ran %d commands", args, len(w.runner.Calls()))
 		}

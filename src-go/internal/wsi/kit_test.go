@@ -154,9 +154,9 @@ func (k *kit) script() {
 		i := min(k.asked, len(k.pasteKeys)) - 1
 		return execx.Result{Stdout: []byte(k.pasteKeys[i] + "\n")}, nil
 	})
-	f.On([]string{filepath.Join(k.bin, "wsi-stop-grace")}, execx.Result{Stdout: []byte("0\n")})
-	f.On([]string{filepath.Join(k.bin, "wsi-setting"), "language"}, execx.Result{Stdout: []byte("system\n")})
-	f.OnFunc([]string{filepath.Join(k.bin, "wsi-resolve-model")}, func(execx.Cmd) (execx.Result, error) {
+	f.On([]string{filepath.Join(k.bin, "_wsi-stop-grace")}, execx.Result{Stdout: []byte("0\n")})
+	f.On([]string{filepath.Join(k.bin, "_wsi-setting"), "language"}, execx.Result{Stdout: []byte("system\n")})
+	f.OnFunc([]string{filepath.Join(k.bin, "_wsi-resolve-model")}, func(execx.Cmd) (execx.Result, error) {
 		return execx.Result{Stdout: []byte("small\n")}, nil
 	})
 	f.OnFunc([]string{"sox"}, func(c execx.Cmd) (execx.Result, error) {

@@ -56,7 +56,7 @@
 //     --version and --help).
 //   - F11. `--token-usage` first, with nothing after it but `--json`, prints every token's usage
 //     (tokenusage.go): the token menu's coloured bars, or one JSON document (the one
-//     wsi-claude-token parses); exit 0 when any token's usage was read, 1 when none was, 64 for
+//     _wsi-claude-token parses); exit 0 when any token's usage was read, 1 when none was, 64 for
 //     another option. It is the front's own flag, as F14 is: only CCY_LEGACY hands it over (and
 //     the bash refuses it). A token a launch could use is asked of the API once, by curl with the
 //     token fed on its stdin (execx.Feed), unless the cache holds a fresh answer from that very

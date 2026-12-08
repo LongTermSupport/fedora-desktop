@@ -90,7 +90,7 @@ func TestShippedCommandsOfTheRealTreeHoldTheLeakedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"ccy-token-usable", "_ccy-token-usable", "claude-yolo", "ccy-sessions", "wsi-setting"} {
+	for _, want := range []string{"ccy-token-usable", "_ccy-token-usable", "claude-yolo", "ccy-sessions", "_wsi-setting"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("the real tree's shipped commands lack %s: %v", want, names)
 		}

@@ -35,7 +35,7 @@ os.environ.setdefault("HF_DATASETS_OFFLINE", "1")
 # Constants
 LOG_DIR = Path.home() / ".local/share/speech-to-text"
 LOG_FILE = LOG_DIR / "debug.log"
-SERVER_LOG_FILE = LOG_DIR / "server.log"  # written by wsi-stream-server
+SERVER_LOG_FILE = LOG_DIR / "server.log"  # written by _wsi-stream-server
 CACHE_DIR = Path.home() / ".cache/speech-to-text"
 TRANSCRIPTION_FILE = CACHE_DIR / "last-transcription.txt"
 BUFFER_FILE = CACHE_DIR / "streaming-buffer.txt"
@@ -46,7 +46,7 @@ STOPPING_FILE = Path("/dev/shm") / f"stt-stopping-{os.getenv('USER')}.pid"
 
 # Server mode constants
 SERVER_SOCKET = Path(f"/run/user/{os.getuid()}/wsi-stream.socket")
-SERVER_SCRIPT = Path.home() / ".local/bin/wsi-stream-server"
+SERVER_SCRIPT = Path.home() / ".local/bin/_wsi-stream-server"
 SERVER_PID_FILE = Path(f"/run/user/{os.getuid()}/wsi-stream-server.pid")
 
 DBUS_PATH = "/org/fedoradesktop/SpeechToText"
@@ -73,11 +73,11 @@ PASTE_FOCUS_SETTLE_SECONDS = 0.5
 PASTE_ENTER_DELAY_AFTER_REFOCUS_SECONDS = 1.0
 
 # Prints the stop grace in seconds; reads the extension's GSettings key, the one source
-STOP_GRACE_READER = Path(__file__).resolve().parent / "wsi-stop-grace"
+STOP_GRACE_READER = Path(__file__).resolve().parent / "_wsi-stop-grace"
 # Prints one of the extension's GSettings values
-SETTING_READER = Path(__file__).resolve().parent / "wsi-setting"
+SETTING_READER = Path(__file__).resolve().parent / "_wsi-setting"
 # Prints the faster-whisper model for the Whisper Model setting (what `auto` means)
-MODEL_RESOLVER = Path(__file__).resolve().parent / "wsi-resolve-model"
+MODEL_RESOLVER = Path(__file__).resolve().parent / "_wsi-resolve-model"
 # After the microphone closes, wait for this many more realtime passes (bounded) so
 # the audio captured last is transcribed: RealtimeSTT publishes realtime text only
 # while recording, so recorder.stop() freezes whatever the last pass produced.
@@ -171,7 +171,7 @@ class GracefulStop:
 
 
 def read_stop_grace():
-    """The stop grace in seconds, from wsi-stop-grace. Raises if it cannot be read."""
+    """The stop grace in seconds, from _wsi-stop-grace. Raises if it cannot be read."""
     result = subprocess.run([str(STOP_GRACE_READER)], capture_output=True, text=True,
                             timeout=5, check=False)
     if result.returncode != 0:
@@ -183,7 +183,7 @@ def read_stop_grace():
 
 
 def read_setting(key):
-    """One of the extension's GSettings values, from wsi-setting. Raises if unreadable."""
+    """One of the extension's GSettings values, from _wsi-setting. Raises if unreadable."""
     result = subprocess.run([str(SETTING_READER), key], capture_output=True, text=True,
                             timeout=5, check=False)
     if result.returncode != 0:
@@ -203,7 +203,7 @@ class ModelNotDownloaded(RuntimeError):
     """The model to load is not on disk; the message says what to download, and where."""
 
 
-# wsi-resolve-model's exit when the model's weights are not on disk
+# _wsi-resolve-model's exit when the model's weights are not on disk
 RESOLVER_NOT_DOWNLOADED = 3
 
 
@@ -280,12 +280,12 @@ def recorder_load_failed(reason, release):
 
 
 def ask_resolver(argv):
-    """wsi-resolve-model's answer for argv; ModelNotDownloaded on its exit 3."""
+    """_wsi-resolve-model's answer for argv; ModelNotDownloaded on its exit 3."""
     result = subprocess.run([str(MODEL_RESOLVER), *argv], capture_output=True, text=True,
                             timeout=30, check=False)
     if result.returncode == RESOLVER_NOT_DOWNLOADED:
         reason = result.stderr.strip().splitlines()[-1]
-        raise ModelNotDownloaded(reason.removeprefix("wsi-resolve-model: "))
+        raise ModelNotDownloaded(reason.removeprefix("_wsi-resolve-model: "))
     if result.returncode != 0:
         raise RuntimeError(f"{MODEL_RESOLVER} failed: {result.stderr.strip()}")
     model = result.stdout.strip()
@@ -952,7 +952,7 @@ def check_dependencies():
         return False
 
 
-CLAUDE_TIMEOUT_SECONDS = 180  # wsi-claude-process gives up on claude itself at 170 s
+CLAUDE_TIMEOUT_SECONDS = 180  # _wsi-claude-process gives up on claude itself at 170 s
 
 
 class ClaudeProcessingFailed(RuntimeError):
@@ -970,7 +970,7 @@ def run_claude_processing(text, args):
     preview = text[:100] + "..." if len(text) > 100 else text
     log(f"Raw transcription to Claude ({len(text)} chars): {preview}")
     emit_dbus_signal("StateChanged", "CLAUDE_PROCESSING")  # the panel shows the style's emoji
-    cmd =["wsi-claude-process", "--model", args.claude_model, "--style", args.claude_style]
+    cmd =["_wsi-claude-process", "--model", args.claude_model, "--style", args.claude_style]
     if args.debug:
         cmd.append("--debug")
     cmd.append(text)
@@ -978,11 +978,11 @@ def run_claude_processing(text, args):
         result = subprocess.run(cmd, capture_output=True, text=True,
                                 timeout=CLAUDE_TIMEOUT_SECONDS, check=False)
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise ClaudeProcessingFailed(f"wsi-claude-process could not run: {e}") from e
+        raise ClaudeProcessingFailed(f"_wsi-claude-process could not run: {e}") from e
     processed = result.stdout.strip()
     if result.returncode != 0 or not processed:
         reason = result.stderr.strip() or f"exit {result.returncode}, no output"
-        raise ClaudeProcessingFailed(reason.removeprefix("wsi-claude-process: "))
+        raise ClaudeProcessingFailed(reason.removeprefix("_wsi-claude-process: "))
     log("Claude processing successful")
     return processed
 
@@ -1003,7 +1003,7 @@ def report_claude_failure(raw_text, error):
 
 
 def is_server_running():
-    """Check if wsi-stream-server is running."""
+    """Check if _wsi-stream-server is running."""
     if not SERVER_SOCKET.exists():
         return False
 
@@ -1053,7 +1053,7 @@ def server_pid_alive():
 
 
 def server_command(model, language, idle_timeout_seconds):
-    """The wsi-stream-server command line; one builder for Insert and for login."""
+    """The _wsi-stream-server command line; one builder for Insert and for login."""
     cmd = [str(SERVER_SCRIPT), "--model", model, "--language", language,
            "--timeout", str(idle_timeout_seconds)]
     if debug_mode:
@@ -1134,7 +1134,7 @@ def start_server(language="en"):
 
 SERVER_START_MARKER = "=== WSI-Stream Server Starting ==="
 # What a server that finds the lock held logs into the running server's log
-# (wsi-stream-server claim_pid_file): none of it is the running server's error
+# (_wsi-stream-server claim_pid_file): none of it is the running server's error
 GAVE_WAY_ERRORS = re.compile(
     r"^(ERROR: Server already running \(PID .*\)|PID file: .*"
     r"|To force restart, kill the existing server first:|  kill \S+)$")
@@ -1262,7 +1262,7 @@ def send_server_command(command, params=None):
 def continuous_limits():
     """Continuous dictation's limits from Settings: (max_seconds, silence_seconds).
 
-    Raises if a setting cannot be read. Also used by wsi-article, which is always continuous.
+    Raises if a setting cannot be read. Also used by _wsi-article, which is always continuous.
     """
     minutes = read_setting("max-recording-minutes")
     silence = read_setting("silence-autostop-seconds")

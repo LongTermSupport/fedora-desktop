@@ -137,8 +137,8 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   config files read as `KEY=VALUE` data, the magick and exiftool argv, through `execx`.
 - `internal/wsi/` — the batch speech-to-text recorder the panel starts (same spec, W1-W35):
   one select loop over the stop signals, the timers and the recorder (`pw-record` through
-  `execx` with `Interrupt: SIGINT`); the sibling helpers (`wsi-stop-grace`, `wsi-setting`,
-  `wsi-resolve-model`) stay bash and Python and run from the binary's directory. Its batch
+  `execx` with `Interrupt: SIGINT`); the sibling helpers (`_wsi-stop-grace`, `_wsi-setting`,
+  `_wsi-resolve-model`) stay bash and Python and run from the binary's directory. Its batch
   limit's one home is `limit.go` (`scripts/qa-stt-limits.bash`); `scripts/test-wsi-stop-grace.bash`
   builds and drives the binary end to end.
 - `internal/open/` — the `open` command (spec `SPEC-open.md`, E1-E31): a target's type
@@ -151,13 +151,13 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   conversion table (input type, output formats, the engine for each pair) is data in
   `table.go`; each engine spells its program in its own `execx.Cmd` (pandoc for Markdown to
   DOCX) and writes a temporary that is renamed into place only on success.
-- `internal/wsipost/` — `wsi-postprocess`, the panel menu's Post-Process Last Transcription
+- `internal/wsipost/` — `_wsi-postprocess`, the panel menu's Post-Process Last Transcription
   items (Plan 00208, P1-P8 in its package doc): Claude post-processing of the last
-  transcription, through the sibling `wsi-claude-process`.
-- `internal/wsitoken/` — `wsi-claude-token`, the one chooser of the Claude account
+  transcription, through the sibling `_wsi-claude-process`.
+- `internal/wsitoken/` — `_wsi-claude-token`, the one chooser of the Claude account
   post-processing runs as (Plan 00208, K1-K8 in its package doc): the named token, or the one
-  with the most allowance left by `ccy --token-usage --json`; `wsi-claude-process` runs it.
-- `internal/wsimedia/` — `wsi-lower-media-volume`, the playing media lowered to a third of its
+  with the most allowance left by `ccy --token-usage --json`; `_wsi-claude-process` runs it.
+- `internal/wsimedia/` — `_wsi-lower-media-volume`, the playing media lowered to a third of its
   volume while a recording runs (Plan 00212, V1-V10 in its package doc): the MPRIS players on
   the session bus through `busctl`, their streams' volumes through `pactl --format=json`, held
   until the panel's TERM or the parent's end; a stream still at the volume it set is restored
@@ -414,7 +414,9 @@ the record the play writes at `/var/local/claude-yolo/checkout` and refuse to ru
 in `/usr/local/bin` (`go_command_owner: root`; only that copy runs as root). Each binary lands
 at its old path, except that a command only programs call is installed as `_<family>-<name>`
 from a source directory without the `_` (the Go tool skips `_` directories): `ccy-token-usable`
-lands as `_ccy-token-usable`, the image's `ccy-start-claude` as `_ccy-start-claude` (Plan 00286,
+lands as `_ccy-token-usable`, `wsi-postprocess`, `wsi-claude-token` and
+`wsi-lower-media-volume` as `_wsi-postprocess`, `_wsi-claude-token` and
+`_wsi-lower-media-volume`, the image's `ccy-start-claude` as `_ccy-start-claude` (Plan 00286,
 `src-go/command-classes.tsv`). A new deployed command takes a row in
 `scripts/go-binary-suites.tsv`. `gh-account-setup`, `setup-rclone`, `vault-list` and `consumer-install` are not deployed: they run from the
 checkout (before any play, and to edit its `host_vars`), so `scripts/gh-account-setup.bash`,

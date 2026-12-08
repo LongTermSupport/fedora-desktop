@@ -62,4 +62,4 @@ select = ["E4", "E7", "E9", "F"]
 # The rule is per-FILE config, not an inline `# noqa` — this repo blocks
 # suppression annotations in source, and a config entry is reviewable in one
 # place instead of hiding at the site.
-"**/wsi-article-window" = ["E402"]
+"**/_wsi-article-window" = ["E402"]
