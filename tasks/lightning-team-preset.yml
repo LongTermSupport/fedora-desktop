@@ -8,7 +8,8 @@
 #     ansible.builtin.import_tasks: "{{ root_dir }}/tasks/lightning-team-preset.yml"
 #
 # The importing play defines root_dir and user_login, and runs this before the per-team command
-# writes the launchers that name the file.
+# writes the launchers that name the file. It resolves the home itself, so it does not depend on
+# which task before it last ran getent.
 - name: Resolve the desktop user's home for Lightning's settings preset
   ansible.builtin.getent:
     database: passwd

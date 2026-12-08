@@ -100,7 +100,10 @@ launch does not start.
    lightning team's `lightning_look_from: <team>` gives its new instance that team's look
    (theme, fonts, layout, the spaces rail, the Enter key; Plan 00276, the key is in
    `localhost.yml.dist`). A new lightning team's Enter inserts a newline in the composer
-   (Ctrl+Enter sends) unless its look source says otherwise. Every
+   (Ctrl+Enter sends) unless its look source says otherwise. Each launcher also names the team
+   settings preset the play places at `~/.var/app/org.lightning_matrix.Lightning/lightning-team-preset.ini`
+   (Enter inserts a newline, closing the window keeps Lightning in the tray; a key a window has
+   already stored is never changed) and gives the team its own notification group. Every
    Lightning instance is capped at 5 GB of memory (`agent_bus_lightning_memory_max`); one killed
    at the cap raises a desktop notification and is reopened by hand. Who
    has signed in is read from the team's homeserver either way. Why, and the alternatives weighed:
