@@ -1,6 +1,6 @@
 # Plan 00069: PLAN.md is edited in place, not appended to
 
-**Status**: In Progress (Phase 1 done; Phase 2, the coherence gate, is not started)
+**Status**: In Progress (Phases 1 and 2 done; the qa-reviewer pass and the live findings in other plans remain)
 **Created**: 2026-07-31
 **Owner**: joseph
 **Priority**: Medium
@@ -73,23 +73,26 @@ not about the people following it.
 
 ### Phase 2: Make it mechanical
 
-- [ ] ⬜ **Task 2.1**: Decide where the coherence check can live. The plan-QA catalogue is in
-  `.claude/hooks-daemon/`, which this repo must not edit — so this is either an upstream
-  contribution or a local `scripts/` gate wired into `qa-all.bash`. **Decide before building.**
-- [ ] ⬜ **Task 2.2**: Implement the checks chosen in 2.1: ✅ parent with a ⬜ child; a ⬜ box whose
-  body says DEFERRED. A raw size threshold is **not** in the set — size was the symptom, appending
-  was the cause, and a line-count gate would nag correctly-written long plans while saying nothing
-  about the defect that produced this one.
-- [ ] ⬜ **Task 2.3**: Prove each check DISCRIMINATES, not merely that it fires — a fixture that
-  should pass and one that should fail, per `.claude/rules/bash-standards.md` §9. A gate that
-  flags everything is as useless as one that flags nothing.
+- [x] ✅ **Task 2.1**: Decided: a local Go gate. The hooks-daemon plan-QA catalogue
+  (`hooks-daemon plan-qa --list-checks`) has no parent/child tick check and its tree must not be
+  edited here, so the check is `src-go/qa/plancoherence`, run by `scripts/qa-plan-coherence.bash`
+  and wired into `qa-all` (`scripts/qa-gates.tsv`) and `qa-changed` like its sibling gates.
+- [x] ✅ **Task 2.2**: Implemented in `src-go/qa/plancoherence` (C1, C2 in its package doc): a done
+  task (box ticked or ✅) with an open child (an indented checkbox, or a task whose number extends
+  the parent's); an open box whose body carries the upper-case word for parked work. Cancelled
+  plans and fenced code are not read; a child marked 🔄, 🚫 or ⏸️ is a stated state, not open. A
+  raw size threshold is **not** in the set: size was the symptom, appending was the cause.
+- [x] ✅ **Task 2.3**: Each check is proven to discriminate by unit tests with a passing and a
+  failing fixture per check, and run red against the real repository: it reproduces D26 on Plan
+  00068 as it stood before the fix (Task 6.5 ticked over an open child) and is clean after it. The
+  live findings in other teams' plans are listed in the journal for their owners.
 
 ## Success Criteria
 
 - [ ] `CLAUDE/PlanWorkflow.md` says `PLAN.md` is edited in place and that append-only stops at
   `JOURNAL/`. A reader who has just read `PlanJournalling.md` cannot come away believing what
   Plan 00068 believed.
-- [ ] The coherence checks exist, run in `qa-all.bash` (or are filed upstream), and each is proven
+- [x] The coherence checks exist, run in `qa-all.bash` (or are filed upstream), and each is proven
   against a passing **and** a failing fixture.
 - [ ] Re-running the checks against Plan 00068 reproduces D26, D27 and D28 — the three defects
   found by hand. If it does not, the checks do not encode what was actually learned.
