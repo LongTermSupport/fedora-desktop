@@ -1,0 +1,32 @@
+# Fixture for ccy-tree-from-checkout (src-go/qa/ansible/ccytree.go; CLAUDE/QA.md): nothing here
+# may be reported.
+- hosts: desktop
+  vars:
+    root_dir: "{{ lookup('ansible.builtin.config', 'CONFIG_FILE') | dirname }}"
+  tasks:
+    # A comment naming files/var/local/claude-yolo/Dockerfile is prose.
+    - name: Read REQUIRED_CONTAINER_VERSION for the ccc Build
+      ansible.builtin.slurp:
+        src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/claude-yolo"
+    - name: Copy Dockerfile
+      ansible.builtin.copy:
+        src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/Dockerfile"
+        remote_src: true
+        dest: /opt/claude-yolo/Dockerfile
+    - name: Install the Launcher Where the Host Runs It
+      ansible.builtin.copy:
+        src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/claude-yolo"
+        remote_src: true
+        dest: /var/local/claude-yolo/claude-yolo.bash
+    - name: The Deployed Paths Are Not the Checkout's
+      ansible.builtin.file:
+        path: /var/local/claude-yolo/lib
+        state: directory
+    - name: Another Tree Under files/
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/var/local/other-tool/files/opt/x"
+        dest: /var/local/other-tool/x
+    - name: The Host's Own One-Key Agent
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/helpers/ssh_agent_filter/ssh_agent_filter.py"
+        dest: /var/local/claude-yolo/lib/ssh_agent_filter.py

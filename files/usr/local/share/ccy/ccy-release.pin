@@ -18,6 +18,14 @@
 # of the tagged commit (ssh-keygen -Y verify -I release -n file), and checks the tag is a signed
 # tag on that commit. A version bump changes every line below.
 # Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
+#
+#   ccy_teamchat_version  the lts-agentic-teamchat release whose member binary the release's
+#                         Dockerfile downloads (its ARG TEAMCHAT_VERSION; the play refuses any
+#                         other). The release ships the binary only, so tasks/claude-yolo-image.yml
+#                         stages that tag's plugin/ (the kit's plugin and settings.json) into the
+#                         build context's optional/teamchat/ beside it (lts-agentic-ccy issue 157).
+#   ccy_teamchat_tree     that tag's git tree id, which the play checks the fetched tag against.
+#                         A bump that drops a file from the kit adds it to a state: absent task.
 ccy_version: v0.1.1
 ccy_source_commit: 8abe44020141314ac7a06f2ab08927dd55dfee01
 ccy_sha256:
@@ -42,3 +50,5 @@ ccy_sha256:
   lxcfreeze-linux-arm64: eb5257d9751430585a0494e62ce9965ef855866966f060cbc7126f987f893a35
   podfreeze-linux-amd64: ad5846cf5867f875f388010a87260c6d3b068aa525c037765f35b4531850b650
   podfreeze-linux-arm64: 29a0a31bb4154d070c9c837b11d4ae9af79d18f1fc4446a4fbea786b02db1295
+ccy_teamchat_version: v0.1.7
+ccy_teamchat_tree: d228a419a4300be410f742072ac40e5d19a54100

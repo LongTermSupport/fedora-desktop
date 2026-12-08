@@ -289,10 +289,98 @@
     state: absent
   loop:
     - ccy-start-claude
-    - optional/teamchat
+    - optional/teamchat/bin
     - image-source-digest
     - image-source-paths
     - teamchat-release.pin
+  tags:
+    - scripts
+    - skills
+
+# The rest of the teamchat member kit (Plan 00209 Task 4.1): the plugin and settings.json the
+# teamchat binary expects beside it at /opt/claude-yolo/optional/teamchat. The release's
+# Dockerfile downloads only the binary (lts-agentic-ccy issue 157), so the play stages the same
+# teamchat tag's plugin/ into the context's optional/teamchat/, which the image COPYs before the
+# builder's bin/teamchat lands beside it. The tag is the release Dockerfile's TEAMCHAT_VERSION,
+# checked against the pin, and its tree against the pinned tree id, as the builder stage of this
+# checkout's Dockerfile did.
+- name: Read the ccy Release's Dockerfile for Its teamchat Version
+  ansible.builtin.slurp:
+    src: "{{ ccy_release_tree }}/files/var/local/claude-yolo/Dockerfile"
+  register: ccy_release_dockerfile
+  become: false
+  tags:
+    - always
+
+- name: Set the teamchat Kit's Version, Tree and Checkout
+  ansible.builtin.set_fact:
+    ccy_teamchat_version: "{{ ccy_release.ccy_teamchat_version | default('') }}"
+    ccy_teamchat_tree: "{{ ccy_release.ccy_teamchat_tree | default('') }}"
+    ccy_teamchat_kit: "{{ ccy_release_tree | dirname }}/teamchat-kit"
+    ccy_teamchat_dockerfile_version: >-
+      {{ ccy_release_dockerfile.content | b64decode
+      | regex_search('^ARG TEAMCHAT_VERSION="([^"]+)"', '\1', multiline=True)
+      | default([], true) | first | default('') }}
+  tags:
+    - always
+
+- name: Assert the teamchat Kit Pin Is the Release Dockerfile's teamchat
+  ansible.builtin.assert:
+    that:
+      - ccy_teamchat_version is match('^v[0-9]+[.][0-9]+[.][0-9]+$')
+      - ccy_teamchat_tree is match('^[0-9a-f]{40}$')
+      - ccy_teamchat_version == ccy_teamchat_dockerfile_version
+    fail_msg: >-
+      files/usr/local/share/ccy/ccy-release.pin gives ccy_teamchat_version
+      '{{ ccy_teamchat_version }}' and ccy_teamchat_tree '{{ ccy_teamchat_tree }}'; the release's
+      Dockerfile downloads teamchat '{{ ccy_teamchat_dockerfile_version }}'. Pin that tag and its
+      git tree id.
+    quiet: true
+  tags:
+    - always
+
+- name: Fetch the teamchat Tag the Image's Member Binary Comes From
+  ansible.builtin.git:
+    repo: https://github.com/LongTermSupport/lts-agentic-teamchat.git
+    dest: "{{ ccy_teamchat_kit }}"
+    version: "{{ ccy_teamchat_version }}"
+    depth: 1
+    force: true
+  become: false
+  changed_when: false # the cache changes nothing installed; the copy into the context reports the change
+  tags:
+    - always
+
+- name: Read the Fetched teamchat Tag's Tree
+  ansible.builtin.command:
+    argv: [git, -C, "{{ ccy_teamchat_kit }}", rev-parse, "HEAD^{tree}"]
+  register: ccy_teamchat_fetched_tree
+  become: false
+  changed_when: false
+  tags:
+    - always
+
+- name: Refuse a teamchat Tag Whose Tree Is Not the Pinned One
+  ansible.builtin.assert:
+    that:
+      - ccy_teamchat_fetched_tree.stdout == ccy_teamchat_tree
+    fail_msg: >-
+      lts-agentic-teamchat {{ ccy_teamchat_version }}'s tree is
+      {{ ccy_teamchat_fetched_tree.stdout }}, not the pinned {{ ccy_teamchat_tree }}.
+    quiet: true
+  tags:
+    - always
+
+- name: Copy the teamchat Member Kit's Plugin and Settings into Docker Build Context
+  become: true
+  ansible.builtin.copy:
+    src: "{{ ccy_teamchat_kit }}/plugin/"
+    remote_src: true
+    dest: /opt/claude-yolo/optional/teamchat/
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
   tags:
     - scripts
     - skills

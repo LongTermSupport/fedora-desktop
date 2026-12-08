@@ -58,6 +58,14 @@ project Dockerfile, not the base image.
 
 ## CCY Version Bump Requirement
 
+**This checkout's ccy tree is not deployed.** Hosts install ccy from the pinned
+[lts-agentic-ccy](https://github.com/LongTermSupport/lts-agentic-ccy) release
+(`files/usr/local/share/ccy/ccy-release.pin`, Plan 00270 Task 4.3), so an edit under
+`files/var/local/claude-yolo/`, `files/var/local/claude-code/` or `files/opt/claude-yolo/`
+reaches no host. Make a ccy change in lts-agentic-ccy and move the pin to its release. The
+gates below still judge the tree here until it is deleted; a play that reads it fails
+`qa-ansible` ([ccy-tree-from-checkout](QA.md#ccy-tree-from-checkout)).
+
 **ALWAYS bump CCY_VERSION when modifying `files/var/local/claude-yolo/claude-yolo`**
 
 The CCY script has hash validation to detect modifications without version bumps. The pre-commit

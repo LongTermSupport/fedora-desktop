@@ -417,11 +417,17 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   - `scripts/test-ccy-info-flags.bash` runs every case against the pinned front with the
     tarball's launcher too, and holds the pin to the plays' commands. The host run is queued
     (the `changed-plays` entry in `meta-deploy.list`).
-  - Before the host run, known differences from the checkout: the image's teamchat member kit is
-    the release's (binary v0.1.7, no plugin or settings), not the pinned v0.1.4 kit; and
-    `CCY_VERSION` falls from 3.124.712 to 0.1.1, so `container-images stale` does not count the
-    project images 3.124.x built as older. The tarball's own gaps (the v1 kit its Dockerfile
-    rejects, no `ssh_agent_filter.py`, a teamchat kit with no plugin) are lts-agentic-ccy issue 157.
+  - No degrade from the checkout build. The release's Dockerfile downloads only the teamchat
+    v0.1.7 binary, so the play stages that tag's `plugin/` (the kit's plugin and
+    `settings.json`) into the context's `optional/teamchat/` beside it, the tag refused unless
+    its tree is the pinned one (`ccy_teamchat_version`, `ccy_teamchat_tree` in the pin, held to
+    the Dockerfile's `TEAMCHAT_VERSION`). `CCY_VERSION` falls from 3.124.712 to 0.1.1, so
+    `container-images stale` counts an image a 3.x ccy built as older than any release below 3.
+    ccc's required container version is read from the release's launcher (2.84.708), not the
+    checkout's (2.84.709), which made ccc refuse the image; the qa-ansible rule
+    `ccy-tree-from-checkout` refuses any play that reads the checkout's ccy tree. The tarball's
+    own gaps (the v1 kit its Dockerfile rejects, no `ssh_agent_filter.py`, a teamchat kit with
+    no plugin) are lts-agentic-ccy issue 157.
   - The image's teamchat comes from a pinned teamchat release, sha256-checked per architecture;
     the ccy release payload pins its own (v0.1.7) in its Dockerfile, not `play-teamchat.yml`'s.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and

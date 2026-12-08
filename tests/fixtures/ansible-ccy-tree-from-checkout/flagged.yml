@@ -1,0 +1,27 @@
+# Fixture for ccy-tree-from-checkout (src-go/qa/ansible/ccytree.go; CLAUDE/QA.md). Each line
+# ending "# EXPECT-FINDING" must be reported, and no other line.
+- hosts: desktop
+  vars:
+    root_dir: "{{ lookup('ansible.builtin.config', 'CONFIG_FILE') | dirname }}"
+  tasks:
+    # The ccc build as it was: held to the checkout's launcher, not the release's image.
+    - name: Read REQUIRED_CONTAINER_VERSION for the ccc Build
+      ansible.builtin.set_fact:
+        ccc_required_version: >-
+          {{ lookup('ansible.builtin.file', root_dir ~ '/files/var/local/claude-yolo/claude-yolo')  # EXPECT-FINDING
+          | regex_search('^REQUIRED_CONTAINER_VERSION="([0-9][0-9.]*)"', '\1', multiline=True) }}
+    - name: Copy Dockerfile
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/var/local/claude-yolo/Dockerfile"  # EXPECT-FINDING
+        dest: /opt/claude-yolo/Dockerfile
+    - name: Copy the cc Wrapper
+      ansible.builtin.copy:
+        src: "{{ root_dir }}/files/var/local/claude-code/cc"  # EXPECT-FINDING
+        dest: /var/local/claude-code/cc
+    - name: Copy the Startup Info
+      ansible.builtin.copy:
+        src: files/opt/claude-yolo/ccy-startup-info.txt  # EXPECT-FINDING
+        dest: /opt/claude-yolo/ccy-startup-info.txt
+    - name: Read the Launcher
+      ansible.builtin.slurp:
+        src: "{{ playbook_dir }}/../../files/var/local/claude-yolo/claude-yolo"  # EXPECT-FINDING

@@ -485,6 +485,7 @@ echo "=== the gate covers exactly the repo files the real play puts into the ima
 # Dockerfile's builder stage builds such a file from the commit it is given. A copy from the pinned
 # ccy release's tree (Plan 00270 Task 4.3) is read as the repository file at the same path: the
 # tree is laid out as files/ is here, and the gate judges this checkout's copy until it is deleted.
+# The teamchat kit's plugin/ is copied from the teamchat tag the release pins, by tree id.
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 if ! python3 -B -s - "$REPO_ROOT" "$work/generated-files" >"$work/image-files" 2>"$work/image-files.err" <<'PY'; then
 import json
@@ -566,6 +567,10 @@ for task in walk([t for p in play for t in (p.get("pre_tasks") or []) + (p.get("
                 # Content no COPY takes (the commit the launcher's rebuilds pass) is not image content.
                 if copied(dest[len(CONTEXT):]):
                     generated.append(f"{dest} (task '{task.get('name')}')")
+                continue
+            # The teamchat kit's plugin/, from the teamchat tag the release pins, checked against
+            # its pinned tree id: lts-agentic-teamchat's files, which no gate here judges.
+            if copy["src"] == "{{ ccy_teamchat_kit }}/plugin/" and copy.get("remote_src"):
                 continue
             src, rel = render(copy["src"], item), dest[len(CONTEXT):]
             # The tree may be named by the src or by the loop item the src takes.

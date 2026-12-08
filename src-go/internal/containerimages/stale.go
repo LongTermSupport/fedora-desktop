@@ -11,7 +11,8 @@ package containerimages
 //     which every project image built on ccy's inherits) or a name in the claude-yolo repository.
 //   - S2. It is stale when its ccy-version is an older version than the installed one, or it
 //     has none (built before ccy labelled its images). One that is not a version, or is newer,
-//     is not.
+//     is not. An image the checkout's ccy built (3.x) is older than an lts-agentic-ccy release
+//     below 3 (they restarted at 0.1.0; builtBefore).
 //   - S3. A stale image's claude-yolo:<project> tags are removed, whatever its age, when no
 //     container (running, stopped or another tool's) uses it, podman counts none, and no image
 //     is built on it; the project's next launch rebuilds it. claude-yolo:base and :latest are
@@ -71,6 +72,31 @@ func staleArgs(args []string) ([]string, bool) {
 	return []string{verbStale, args[0], lock, yes}, true
 }
 
+// checkoutMajor is the major version of every CCY_VERSION that labelled an image while
+// fedora-desktop built ccy from its own checkout (3.103.0, the first to label, to 3.124.712, the
+// last). The lts-agentic-ccy releases that replaced it (Plan 00270 Task 4.3) started again at
+// 0.1.0, so their numbers are lower than those images' though they are newer.
+const checkoutMajor = 3
+
+// builtBefore is whether an image labelled ccy-version built came from an older ccy than
+// installed (S2): an image of the checkout's ccy is older than any release below checkoutMajor;
+// otherwise the numbers decide. Once a release reaches checkoutMajor the numbers decide again;
+// the checkout's images are pruned by the first run under a release long before that.
+func builtBefore(built, installed string) bool {
+	if fromCheckout(built, installed) {
+		return true
+	}
+	return olderVersion(built, installed)
+}
+
+// fromCheckout is whether built is the checkout's ccy and installed a release before
+// checkoutMajor.
+func fromCheckout(built, installed string) bool {
+	return majorOf(built) == checkoutMajor && majorOf(installed) < checkoutMajor
+}
+
+func majorOf(v string) int { return part(strings.Split(v, "."), 0) }
+
 // olderVersion is a before b, part by part as numbers; a missing part is 0.
 func olderVersion(a, b string) bool {
 	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
@@ -103,7 +129,9 @@ func staleBecause(img engine.StoreImage, installed string) string {
 		return ""
 	case !labelled:
 		return "built before ccy labelled its images (" + labelCCYVersion + ")"
-	case version.MatchString(built) && olderVersion(built, installed):
+	case version.MatchString(built) && fromCheckout(built, installed):
+		return "built by ccy " + built + ", which fedora-desktop built from its checkout, older than the installed release " + installed
+	case version.MatchString(built) && builtBefore(built, installed):
 		return "built by ccy " + built + ", older than the installed " + installed
 	default:
 		return ""

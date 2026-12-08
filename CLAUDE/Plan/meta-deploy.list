@@ -66,10 +66,17 @@ playbooks/imports/play-teamchat.yml
 # (files/usr/local/share/ccy/ccy-release.pin): the Go front, cc-project-dir, cc-claude, cc-token,
 # ccy-sessions, ccy-teams, ccy-token-usable and ccy-network-policy are downloaded against their
 # pinned sha256 instead of built, and the bash launcher, its libs, the cc files and the image's
-# build context come from the release tarball; the image is rebuilt from the release's commit.
-# It also picks up play-podfreeze.yml and play-lxcfreeze.yml where they have run, which install
-# those two tools from the same release. Report each PLAY RECAP, whether the image build passed,
-# and what `ccy --version` and `ccy -v` print afterwards (v0.1.1; ccy version 0.1.1 and a Hash).
+# build context come from the release tarball; the image is rebuilt from the release's commit
+# (container 2.84.708). The image's teamchat member kit is the release's teamchat v0.1.7 binary
+# with that tag's plugin and settings.json staged beside it (the tag fetched from GitHub and
+# refused unless its tree is the pinned d228a419...). play-claude-code-consumer.yml rebuilds ccc
+# held to the release launcher's required container version, 2.84.708. container-images is
+# rebuilt (play-podman.yml and the image build), and the build's prune then counts project
+# images a 3.x ccy built as older than release 0.1.1: those no container uses are removed, each
+# named on stderr. It also picks up play-podfreeze.yml and play-lxcfreeze.yml where they have
+# run, which install those two tools from the same release. Report each PLAY RECAP, whether the
+# image build passed, the `removed tag` lines of the prune, what `ccy --version` and `ccy -v`
+# print afterwards (v0.1.1; ccy version 0.1.1 and a Hash), and whether `ccc --version` runs.
 changed-plays
 
 # Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
