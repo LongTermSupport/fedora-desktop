@@ -104,9 +104,8 @@ launch does not start.
    excludes it), covering teams first, and a row to create a team (the wizard of step 1, after which the list comes back: the new
    team runs only once its play has applied it). When the machine has only
    one team and it covers the checkout, it is taken without a list; with two or more teams the
-   list is always shown. Choosing a team that does not cover the checkout offers to add the
-   repository to its scope (it edits the host_vars and runs `play-agent-bus.yml` for that team,
-   no homeserver restart), to join without adding, or to leave it out; it needs a terminal.
+   list is always shown. Choosing a team that does not cover the checkout is refused (the
+   widening would run `play-agent-bus.yml`: v1 deactivated, exit 78); it needs a terminal.
    **A session can be on several teams:** the list is a multi-select (Tab marks several, Enter
    takes them or the highlighted one), each marked team gets its own seat question, headed
    with which team it is (`New session › Team 2 of 3: beta`), and the
