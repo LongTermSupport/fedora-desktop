@@ -263,7 +263,8 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     here so gitleaks' default rules do not fire on them (low entropy, or joined from parts),
     fedora-desktop's 5 teamchat allowlists are gone, and the script scans with no configuration
     and refuses one in the tree.
-  - Imported from `9dd09a206` (on F44) into lts-agentic-teamchat's `ci/import`: the import
+  - Imported from `9dd09a206` (on F44) into lts-agentic-teamchat; on its main at `927b22e`
+    (fast-forwarded, signed, CI green on amd64 and arm64, teamchat PR 82 included): the import
     commit, the import rewrite with kit `v0.1.0` at this repository's dependency versions, the
     tests that read this layout moved to that one, HANDOVER.md, this repository's golangci
     configuration carried, and the 26 project rules re-scoped to the new layout behind a
