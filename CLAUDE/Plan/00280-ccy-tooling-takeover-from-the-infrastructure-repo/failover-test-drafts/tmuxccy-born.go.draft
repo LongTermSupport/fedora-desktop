@@ -1,0 +1,40 @@
+package tmuxccy
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+// Born is one session as list-sessions gives its birth: its name, the epoch tmux created it at
+// (as tmux printed it) and the directory it started in. A session ended and started again under
+// the same name has a new Created, which is how a reader tells the two apart.
+type Born struct {
+	Name    string
+	Created string
+	Path    string
+}
+
+// Born is every session's birth. No server yet is an empty list; any other failure is real.
+func (t *Tmux) Born(ctx context.Context) ([]Born, error) {
+	res, err := t.Run(ctx, "list-sessions", "-F", "#{session_name} #{session_created} #{session_path}")
+	if err != nil {
+		if goneAnswer(err, serverGone) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("tmux list-sessions failed: %w", err)
+	}
+	var born []Born
+	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		// The path is last and may hold spaces.
+		fields := strings.SplitN(line, " ", 3)
+		if len(fields) != 3 {
+			return nil, fmt.Errorf("tmux list-sessions: unreadable line %q", line)
+		}
+		born = append(born, Born{Name: fields[0], Created: fields[1], Path: fields[2]})
+	}
+	return born, nil
+}

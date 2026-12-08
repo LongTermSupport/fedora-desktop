@@ -1,0 +1,30 @@
+package registry
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// genericFolders are the parents get_project_name leaves out of a project name.
+var genericFolders = []string{"projects", "repos", "work", "src", "code", "dev", "home"}
+
+// ProjectName is the launcher's get_project_name for dir, the name ccy gives the session's
+// project (and its ccy-project container label): its folder's name, lower case, every character
+// but a-z, 0-9, '_' and '-' made '_', after its parent's name the same way unless the parent is
+// a generic folder.
+func ProjectName(dir string) string {
+	clean := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
+				return r
+			}
+			return '_'
+		}, strings.ToLower(s))
+	}
+	project, parent := clean(filepath.Base(dir)), clean(filepath.Base(filepath.Dir(dir)))
+	if slices.Contains(genericFolders, parent) {
+		return project
+	}
+	return parent + "-" + project
+}

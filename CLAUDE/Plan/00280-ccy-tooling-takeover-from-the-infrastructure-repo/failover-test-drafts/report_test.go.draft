@@ -1,0 +1,88 @@
+package tokenfailover
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// now is 2026-12-08T12:00:00Z; past and ahead are resets either side of it.
+const (
+	now   = int64(1796731200)
+	past  = "2026-12-08T11:00:00Z"
+	ahead = "2026-12-08T15:00:00Z"
+)
+
+func reportLines(t *testing.T, doc string, ceiling float64) []string {
+	t.Helper()
+	return ParseReport([]byte(doc), ceiling, now).Lines()
+}
+
+// E7: a report that cannot be trusted as a whole is unusable, naming why.
+func TestReportUnusable(t *testing.T) {
+	for doc, why := range map[string]string{
+		`not json`:                       "its output is not JSON",
+		`[1]`:                            "its output is not a JSON object",
+		`{"schema": 2, "tokens": []}`:    "its report is schema 2, and this tool reads schema 1",
+		`{"schema": 1.0, "tokens": []}`:  "its report is schema 1.0",
+		`{"schema": 1}`:                  "its report has no tokens list",
+		`{"schema": 1, "tokens": [], "error": "boom"}`: "its report carries an error (boom)",
+		`{"schema": 1, "tokens": []}`:                  "its report lists no tokens",
+		`{"schema": 1, "tokens": [{"name": "a b"}]}`:   "a token entry in its report has no usable name",
+		`{"schema": 1, "tokens": [{"name": "a"}, {"name": "a"}]}`: "its report lists a twice",
+	} {
+		got := reportLines(t, doc, 70)
+		if len(got) != 1 || !strings.HasPrefix(got[0], "unusable "+why) {
+			t.Errorf("%s: got %q, want unusable %s", doc, got, why)
+		}
+	}
+}
+
+// E8, E9: each token's verdict, used-up mark, reset, highest live figure and table row.
+func TestReportVerdicts(t *testing.T) {
+	doc := `{"schema": 1, "generated_at": "2026-12-08T11:58:00Z", "tokens": [
+	 {"name": "ok1", "status": "ok", "five_hour_pct": 40, "seven_day_pct": 70, "resets": {"five_hour": "` + ahead + `", "seven_day": "` + ahead + `"}},
+	 {"name": "over1", "status": "ok", "five_hour_pct": 70.1, "seven_day_pct": "x"},
+	 {"name": "used", "status": "ok", "five_hour_pct": 100, "seven_day_pct": 50, "resets": {"five_hour": "` + ahead + `"}},
+	 {"name": "rolled", "status": "ok", "five_hour_pct": 100, "seven_day_pct": 10, "resets": {"five_hour": "` + past + `"}},
+	 {"name": "unavail", "status": "unavailable", "reason": "no login", "five_hour_pct": null, "seven_day_pct": null},
+	 {"name": "onewin", "status": "ok", "five_hour_pct": 10, "seven_day_pct": null},
+	 {"name": "omitted", "status": "ok", "five_hour_pct": null, "seven_day_pct": 20, "binding_limit": "seven_day",
+	  "warnings": ["5-hour: the API did not report it"], "shadowed": ["omitted.2027-01-01.token"]},
+	 {"name": "bad", "status": "ok", "five_hour_pct": "x", "seven_day_pct": 10},
+	 {"name": "odd", "status": "weird", "five_hour_pct": 1, "seven_day_pct": 1}
+	]}`
+	got := reportLines(t, doc, 70)
+	want := []string{
+		"table READ 2026-12-08T11:58:00Z, ceiling 70%: ok1 5h 40% 7d 70%; over1 5h 70.1% 7d ? over; " +
+			"used 5h 100% 7d 50% over used up; rolled 5h 100% 7d 10% over; " +
+			"unavail 5h - 7d - (usage unavailable, no login); onewin 5h 10% 7d - (usage unreadable, one window has no figure); " +
+			"omitted 5h - 7d 20% [5-hour: the API did not report it; shadows omitted.2027-01-01.token]; " +
+			"bad 5h ? 7d 10% (usage unreadable, its 5h figure is not a percentage); " +
+			"odd 5h 1% 7d 1% (usage unreadable, its status is 'weird')",
+		"token ok1 ok 0 - 70 usage 70%",
+		"token over1 over 0 - 70.1 usage 70.1% is above the 70% ceiling",
+		"token used over 1 1796742000 100 usage 100% is above the 70% ceiling",
+		"token rolled over 0 - 10 usage 100% is above the 70% ceiling",
+		"token unavail unread 0 - - usage unavailable, no login",
+		"token onewin unread 0 - 10 usage unreadable, one window has no figure",
+		"token omitted ok 0 - 20 usage 20%, the API reports no 5-hour window",
+		"token bad unread 0 - 10 usage unreadable, its 5h figure is not a percentage",
+		"token odd unread 0 - 1 usage unreadable, its status is 'weird'",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// E8: a null window the report does not explain leaves the token unread, whatever the other.
+func TestReportNullWindowUnexplained(t *testing.T) {
+	doc := `{"schema": 1, "tokens": [{"name": "a", "status": "ok", "five_hour_pct": null, "seven_day_pct": 20, "binding_limit": "five_hour",
+	  "warnings": ["5-hour: the API did not report it"]}]}`
+	if got := reportLines(t, doc, 70); got[1] != "token a unread 0 - 20 usage unreadable, one window has no figure" {
+		t.Fatalf("got %q", got)
+	}
+	if !strings.Contains(reportLines(t, doc, 70)[0], "READ at an unstated time, ceiling 70%") {
+		t.Fatal("an unstated generation time is said so")
+	}
+}

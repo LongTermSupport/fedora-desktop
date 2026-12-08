@@ -1,0 +1,27 @@
+package systemd
+
+import (
+	"context"
+	"testing"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+)
+
+// StartUser starts one of the user's own units, waiting for it unless told not to.
+func TestStartUserArgvAndFailure(t *testing.T) {
+	f := &execx.Fake{}
+	f.On([]string{"systemctl", "--user", "start", "ccy-sessions-restore.service"}, execx.Result{})
+	f.On([]string{"systemctl", "--user", "start", "--no-block", "ccy-sessions-restore.service"}, execx.Result{})
+	s := &Systemd{Runner: f}
+	if err := s.StartUser(context.Background(), "ccy-sessions-restore.service", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StartUser(context.Background(), "ccy-sessions-restore.service", false); err != nil {
+		t.Fatal(err)
+	}
+	f = &execx.Fake{}
+	f.On([]string{"systemctl"}, execx.Result{ExitCode: 1, Stderr: []byte("Job failed")})
+	if err := (&Systemd{Runner: f}).StartUser(context.Background(), "x.service", true); err == nil {
+		t.Fatal("a failed start read as started")
+	}
+}

@@ -1,0 +1,19 @@
+package registry
+
+import "testing"
+
+// ProjectName is the launcher's get_project_name (sessions' TestTheDefaultNameIsTheLaunchersProjectName
+// holds it to the bash itself): the folder's name cleaned, after its parent's unless that is generic.
+func TestProjectName(t *testing.T) {
+	for dir, want := range map[string]string{
+		"/srv/work/proj":        "proj",
+		"/srv/Clients/My.Site":  "clients-my_site",
+		"/srv/src/Some Thing":   "some_thing",
+		"/srv/a-b/c_d":          "a-b-c_d",
+		"/home/u/projects/Repo": "repo",
+	} {
+		if got := ProjectName(dir); got != want {
+			t.Errorf("%s: got %q, want %q", dir, got, want)
+		}
+	}
+}

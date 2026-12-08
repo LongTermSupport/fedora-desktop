@@ -1,0 +1,134 @@
+package tokenfailover
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func writeFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// E10: the evidence a session's own project recorded since it started.
+func TestEvidence(t *testing.T) {
+	created := now - 3600
+	cases := []struct {
+		name, snap, fails string
+		want              Evidence
+		found             bool
+	}{
+		{name: "neither file", found: false},
+		{
+			name:  "a live window at 100",
+			snap:  `{"five_hour": {"used_percentage": 100, "resets_at": 1796742000.5, "observed_at": 1796730000}, "seven_day": {"used_percentage": 30, "resets_at": 1797000000, "observed_at": 1796730000}}`,
+			want:  Evidence{Limited: true, Busy: true, Reset: 1796742000, Pct: "100"},
+			found: true,
+		},
+		{
+			name:  "at 95 is busy, not limited",
+			snap:  `{"seven_day": {"used_percentage": 95.5, "resets_at": 1797000000, "observed_at": 1796730000}}`,
+			want:  Evidence{Busy: true, Reset: 1797000000, Pct: "95.5"},
+			found: true,
+		},
+		{
+			name:  "a window from before the session, or reset already, does not count",
+			snap:  `{"five_hour": {"used_percentage": 100, "resets_at": 1797000000, "observed_at": 1796720000}, "seven_day": {"used_percentage": 100, "resets_at": 1796731200, "observed_at": 1796730000}}`,
+			want:  Evidence{Pct: "-"},
+			found: true,
+		},
+		{
+			name:  "an unresolved rate_limit within the hold",
+			fails: `{"records": [{"error": "rate_limit", "recorded_at": 1796730000}, {"error": "other", "recorded_at": 1796730000}]}`,
+			want:  Evidence{Limited: true, Busy: true, Pct: "-"},
+			found: true,
+		},
+		{
+			name:  "a resolved one, an old one and one from before the session",
+			fails: `{"records": [{"error": "rate_limit", "recorded_at": 1796730000, "resolved_at": 1}, {"error": "rate_limit", "recorded_at": 1796722000}, {"error": "rate_limit", "recorded_at": 1796719000}]}`,
+			want:  Evidence{Pct: "-"},
+			found: true,
+		},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		if c.snap != "" {
+			writeFile(t, filepath.Join(dir, "usage-snapshot.json"), c.snap)
+		}
+		if c.fails != "" {
+			writeFile(t, filepath.Join(dir, "stop-failures.json"), c.fails)
+		}
+		hold := int64(5 * 3600)
+		if c.name == "a resolved one, an old one and one from before the session" {
+			created = now - 3*3600
+			hold = 2 * 3600
+		}
+		got, found, err := readEvidence(dir, created, now, hold)
+		if err != nil || found != c.found || (found && got != c.want) {
+			t.Errorf("%s: got %+v %v %v, want %+v %v", c.name, got, found, err, c.want, c.found)
+		}
+		created = now - 3600
+	}
+}
+
+func TestEvidenceUnreadable(t *testing.T) {
+	for _, bad := range []string{`{`, `[]`} {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, "usage-snapshot.json"), bad)
+		if _, _, err := readEvidence(dir, now-10, now, 18000); err == nil {
+			t.Errorf("%s: read as evidence", bad)
+		}
+	}
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "stop-failures.json"), `{"records": 1}`)
+	if _, _, err := readEvidence(dir, now-10, now, 18000); err == nil {
+		t.Error("a stop-failure file with no records list was read")
+	}
+}
+
+// E6: the token lists.
+func TestLists(t *testing.T) {
+	got, err := parseLists([]byte("# comment\n\nccy-a one two\nccy-b three"))
+	if err != nil || len(got) != 2 || got[0].name != "ccy-a" || !slices.Equal(got[0].tokens, []string{"one", "two"}) || got[1].name != "ccy-b" {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	for _, bad := range []string{"ccy-a", "other x", "ccy-a x\nccy-a y", "ccy-a x-y", "ccy-a  x"} {
+		if _, err := parseLists([]byte(bad)); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+// E23: the launch declarations.
+func TestDeclarations(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "d.json")
+	writeFile(t, path, `{"schema": 1, "sessions": {"ccy-a": {"dir": "/srv/a/", "running": true, "fresh_if_no_conversation": false, "args": ["--no-ssh"]}}}`)
+	got, why := readDeclarations(path)
+	if why != "" || got["ccy-a"].dir != "/srv/a" || !got["ccy-a"].running || !slices.Equal(got["ccy-a"].args, []string{"--no-ssh"}) {
+		t.Fatalf("got %+v %q", got, why)
+	}
+	for doc, want := range map[string]string{
+		`{"schema": 2, "sessions": {}}`: "is not a schema 1 declaration file",
+		`{"schema": 1, "sessions": {"bad": {}}}`: "declares an unusable session",
+		`{"schema": 1, "sessions": {"ccy-a": {"dir": "rel", "running": true, "fresh_if_no_conversation": false, "args": []}}}`:            "the declaration of ccy-a is malformed",
+		`{"schema": 1, "sessions": {"ccy-a": {"dir": "/a", "running": true, "fresh_if_no_conversation": false, "args": ["--token", "x"]}}}`: "the declaration of ccy-a is malformed",
+		`{"schema": 1, "sessions": {"ccy-a": {"dir": "/a", "running": true, "fresh_if_no_conversation": false, "args": ["--resume", "x"]}}}`: "the declaration of ccy-a chooses a conversation",
+		`{"schema": 1, "sessions": {"ccy-a": {"dir": "/a", "running": true, "fresh_if_no_conversation": false, "args": ["-c"]}}}`:            "the declaration of ccy-a chooses a conversation",
+	} {
+		writeFile(t, path, doc)
+		if _, why := readDeclarations(path); !strings.Contains(why, want) {
+			t.Errorf("%s: got %q, want %q", doc, why, want)
+		}
+	}
+	if _, why := readDeclarations(filepath.Join(t.TempDir(), "none")); !strings.Contains(why, "the sessions play writes it") {
+		t.Errorf("missing file: %q", why)
+	}
+}

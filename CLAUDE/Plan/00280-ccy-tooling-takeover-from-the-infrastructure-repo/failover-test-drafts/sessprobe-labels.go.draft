@@ -1,0 +1,31 @@
+package sessprobe
+
+import (
+	"context"
+	"strings"
+
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/execx"
+)
+
+// labelLine prefixes each container's value, so a container whose label is empty is still a line.
+const labelLine = "c="
+
+// LabelValues is the value of label key on each running podman container carrying the filter
+// label (KEY=VALUE), one per container, an empty value included: how many containers a ccy
+// session or project runs, and on which token (ccy labels each ccy-session, ccy-project and
+// ccy-token).
+func LabelValues(ctx context.Context, r execx.Runner, filter, key string) ([]string, error) {
+	res, err := r.Run(ctx, execx.Cmd{Name: podmanEngine, Args: []string{
+		"ps", filterFlag, "label=" + filter, formatFlag, labelLine + `{{.Label "` + key + `"}}`,
+	}})
+	if err != nil {
+		return nil, err
+	}
+	var values []string
+	for line := range strings.SplitSeq(string(res.Stdout), "\n") {
+		if value, ok := strings.CutPrefix(line, labelLine); ok {
+			values = append(values, value)
+		}
+	}
+	return values, nil
+}
