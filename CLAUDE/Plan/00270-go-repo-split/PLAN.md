@@ -400,6 +400,11 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
+  - Blocked on a ccy patch release (lts-agentic-ccy issue 156). `v0.1.0` verifies (checksums
+    and the `release-signers` signature) but cannot be pinned: its `claude-yolo` front has no
+    `main.Version`, so it refuses `-v` and `--help`; its tarball has no `VERSION` file and the
+    launcher still carries `CCY_VERSION`; its `Dockerfile` builds the image's Go tools from a
+    fedora-desktop commit, which the deletion below would remove.
   - The image's teamchat already comes from the pinned teamchat release, with the same per-asset
     sha256 pins as `play-teamchat.yml` (Task 3.3); the ccy release payload carries that over.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
