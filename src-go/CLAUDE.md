@@ -53,7 +53,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   put back however the run ends; `github_accounts` read from `host_vars` as YAML.
 - `internal/consumer/` — the `consumer-install` command (Plan 00228), which `./run.bash --consumer` execs: a consumer host_vars written once, the vault password made at random,
   Ansible through pipx, the main playbook, then a numbered menu of the optional plays whose
-  every play says `audience: all`; no gh, no SSH key, root through `internal/sudo`.
+  every play says `audience: all`; no gh, no SSH key, root through the kit's `sudo`.
 - `internal/importrewrite/` — the `go-import-rewrite` command (Plan 00270 Tasks 2.3 and 2.5):
   import paths rewritten across one module over `go/ast` and printed by `go/format`, never by
   text substitution, for a tree moved to another module; `--skip DIR` leaves a frozen tree
@@ -63,12 +63,12 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   rclone's wizard in the foreground, the rclone configuration vaulted by `ansible-vault` from
   its stdin, `rclone_mounts` edited as two top-level blocks of the `host_vars` text and read
   back as YAML before the atomic write, and the rclone play run in the checkout.
-- `internal/hostvars/` — the `host_vars` editing setup-rclone and vault-list share: the file read
+- The kit's `hostvars` (vendored, Plan 00270) — the `host_vars` editing setup-rclone and vault-list share: the file read
   as YAML nodes (a `!vault` value is data), a top-level key's block replaced in the text, the
   edit compared on read-back, and the file replaced whole with its mode kept.
 - `internal/teams/declwrite/` — the writer of a teamchat (v2) declaration (Plan 00282 Task 2.6):
   `teamchat_teams`, `teamchat_lxc_members` and `teamchat_element_teams` (so a take-down drops its entry) edited as entries (one added, changed or removed) and
-  put back with `internal/hostvars`' block replace; the edited text must pass the declaration's own
+  put back with the kit `hostvars`' block replace; the edited text must pass the declaration's own
   reader and site check, read back as meant with every other key unchanged, and the file must be
   what the edit started from, before the atomic write that keeps its mode. The wizards of
   `ccy-teams` over a v2 team write only through it.
@@ -79,7 +79,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   check it; only counts are printed.
 - `internal/reclaim/` — the `reclaim` command (spec `SPEC-reclaim.md`, E1-E30): the disk report
   and a numbered menu on `/dev/tty` of cleanups, each behind a default-no confirmation; root
-  through `internal/sudo`, ncdu through `execx.Foregrounder`, podman and docker pruned as the
+  through the kit's `sudo`, ncdu through `execx.Foregrounder`, podman and docker pruned as the
   user (it is one of their owners); the biggest-files walk and the `~/.cache` and trash
   removals in Go. `testdata/scenarios.json` is the scenario table the Go (`TestScenarios`) and
   the bash it replaced (the plan's `reclaim-parity/parity.py`) were both judged by.
@@ -88,7 +88,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   (nord is one of its owners), profiles named by UUID after each listing, the password stored
   in the profile only through nmcli's editor on its stdin (`nmcli connection edit`, an
   `execx.Feed`); the chooser is
-  `ui.Lines.Choose` on `/dev/tty`, NetworkManager's state asked through `internal/systemd`.
+  `ui.Lines.Choose` on `/dev/tty`, NetworkManager's state asked through the kit's `systemd`.
 - `internal/nvidiastatus/` — the `nvidia-status` command (spec `SPEC-nvidia-status.md`,
   E1-E26): the NVIDIA driver's report, from mokutil, rpm, modinfo, `/proc/modules`,
   `/proc/driver/nvidia/version`, nvidia-smi, glxinfo, vulkaninfo, vainfo (libva's default
@@ -101,7 +101,14 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   the agent ends with the run), adds the chosen keys with `ssh-add` and runs the program through
   `execx.Foregrounder`. ssh-copy-id-with-key checks itself, with the new key alone, whether the
   key is installed, then runs `ssh-copy-id -f`. No passphrase passes through it.
-- `internal/<package>/` — shared adapters, each behind an interface with a fake: `execx`
+- Shared adapters, each behind an interface with a fake. `execx`, `term`, `ui`, `sudo`,
+  `systemd`, `gitx`, `fsx`, `ghlogin`, `stdinread`, `duration`, `shellword` and `ttyecho` below
+  (with `clock`, `hostvars`, `reexec` and the test kit's `testkit/fifotest`, `leakcheck`,
+  `procend`, `testchild`, `testconn` and `unitsandbox`) are packages of the kit module,
+  `github.com/LongTermSupport/lts-agentic-go-kit`, required at its pinned tag and vendored
+  (Plan 00270); the freeze gate (`src-go/extracted-trees.tsv`) refuses their old
+  `internal/<package>` trees here; the rest are this module's `internal/<package>/`. Each, the
+  kit's and this module's alike: `execx`
   (the command runner every external call goes through, and its recording `Fake`), `term`
   (exit codes, error printing), `ui` (gum and fzf prompts), `sudo`, `systemd`, `tmuxccy`,
   `gitx`, `registry`, `agentbus`, `declare`, `marker`, `screen`, `transcript`, `restore`,
@@ -124,8 +131,10 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   `engine` (the ccy launcher's container engine: selection, the questions it asks podman or
   docker, the rootless and SELinux verdicts, the relabel preflight; E1-E9 in its package doc),
   `tokens` (the token pool ccy and cc share: file names, expiry, the listing, the pool
-  verdict; T1-T8) and `allowedhosts` (the launcher's allowed-hostnames rule and its bash
-  case-pattern match; H1-H6).
+  verdict; T1-T8), `allowedhosts` (the launcher's allowed-hostnames rule and its bash
+  case-pattern match; H1-H6) and `desktopenv` (the environment a desktop application is
+  started with: the user manager's, never the caller's, which may be an agent's; D1-D3,
+  issue #587, rule `project_desktop_launch_caller_env`).
 - `internal/watermark/` — the watermark command (spec `SPEC-wsi-watermark.md`, M1-M14): its
   config files read as `KEY=VALUE` data, the magick and exiftool argv, through `execx`.
 - `internal/wsi/` — the batch speech-to-text recorder the panel starts (same spec, W1-W35):
@@ -215,8 +224,9 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   appearance keys only; `copy-look` copies them into a closed existing instance, Plan 00276).
   The v2 command's `close` and `reopen` verbs (`restart.go`, L21-L26, issue #543) quit every
   running team instance with one SIGTERM through a pidfd, recording each team's launcher, and
-  open the same teams again with `gio launch`, waiting until each runs again on the installed
-  repository commit; Plan 00276's deploy runs them around an install.
+  open the same teams again with `gio launch` in the desktop session's environment (L28,
+  `desktopenv`), waiting until each runs again on the installed repository commit; Plan
+  00276's deploy runs them around an install.
   Its `watch` verb (`internal/lightning/watch`, W1-W22, Plan 00268) is the diagnostics watchdog
   the `agent-bus-lightning-watch` user service runs, over only the teams whose launcher of its
   own path is in place (v1 and v2 share the teams folder; a team with its v2 launcher in place
@@ -224,7 +234,7 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   tripwire file): it reads `/proc` and the logs'
   modification times, and records a stalled instance's threads once beside its log; for a team
   with `lightning_tripwire` it sets the instance scope's MemoryHigh and MemoryMax (through
-  `internal/systemd`), and at the trip line captures the instance beside its log, then stops
+  the kit's `systemd`), and at the trip line captures the instance beside its log, then stops
   that one process through a pidfd (SIGABRT for a core, SIGKILL after a bounded grace). Built and
   run by `play-agent-bus-element.yml`. Its v2 path (`v2.go`, Plan 00282 Task 1.2) is the command
   `teamchat-lightning`, built and run by `play-teamchat-element.yml`: its list is a
@@ -286,11 +296,11 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   tmux target forms, no wall clock in tests, no real-time bound a test can shorten, teamchat's
   launch value branched on only in its agent seam, a teamchat send's room decided for each room
   by name (never main's path for every room but one), no Duration built from a number nothing bounds, one home abbreviation, a `WaitDelay` that names
-  its error, stdin read only through `internal/stdinread` or a `ui` prompt (an open pipe never ends), tmux's "not there"
+  its error, stdin read only through the kit's `stdinread` or a `ui` prompt (an open pipe never ends), tmux's "not there"
   answer read only by tmuxccy's one classifier (lxc-attach and runuser print the same words), a teamchat
   refusal's message naming its cause and next step, never only its reason code, a Matrix
   `/messages` read ended only by a page with no end token, never by an empty page, and paged only
-  through `matrix.ReadPages`, whose page cap is a typed error and never a quiet end, no action reachable only by a key (a key reaches fzf only as a `ui.Action`, and a Bubble Tea key only `internal/ui`, through a
+  through `matrix.ReadPages`, whose page cap is a typed error and never a quiet end, no action reachable only by a key (a key reaches fzf only as a `ui.Action`, and a Bubble Tea key only the kit's `ui`, through a
   `key.Binding` with help; Tab completing a text input is navigation).
   [GoProjectRules.md](../CLAUDE/GoProjectRules.md) is the catalogue.
   A new defect class found here gets a rule there before its fix.
@@ -317,9 +327,9 @@ checkout, offline (`-mod=vendor`, Go's default when `vendor/` exists, and set ex
   govulncheck itself is pinned by the `tool` directive of `qa/go.mod` and runs as
   `go tool govulncheck`. The pre-commit secret scan skips `vendor/` only when `qa-go-deps`
   passes over the staged tree.
-- **Only `internal/ui` imports the TUI libraries** (Charm: Bubble Tea, Bubbles, Lip Gloss); the
-  flows build semantic screens. `internal/ui/frame` is their first user, and
-  `internal/ui/pathinput` (a path line with Tab completion, `ccy-teams lxc-add`'s Checkout
+- **Only the kit's `ui` imports the TUI libraries** (Charm: Bubble Tea, Bubbles, Lip Gloss); the
+  flows build semantic screens. The kit's `ui/frame` is their first user, and its
+  `ui/pathinput` (a path line with Tab completion, `ccy-teams lxc-add`'s Checkout
   step) the first a command runs. A project rule will
   hold this (`project_seam_imports`, Plan 00204 Task 2.2); until it lands, review holds it.
 
@@ -740,13 +750,13 @@ worktree) is asked by the command through the seam. `SPEC-qa-deployed-drift.md` 
 specification, proven by unit tests over in-memory trees.
 
 `qa/ciscope` + `qa/cmd/qa-ci-scope` (same nested module) are `scripts/qa-ci-scope.bash`, the
-first job of `.github/workflows/qa.yml`: it decides a CI run's QA (issues #245 and #552, C1-C13
-in its package doc): the full `qa-all` for the release flow (a release branch, its pull
-request, a tag) or a manual run, and for a protected push that changes a file
-`scripts/qa-ci-full-paths.txt` names (or, as a fallback, has no usable head before it); else `qa-changed` in diff mode, a protected push against the head before it, any other
-branch against the tip of the protected line it contains (a pull request: its base). The
-policy is `scripts/branch-policy.toml`; git goes through `qa/internal/proc`, faked in the unit
-tests. Not a gate.
+first job of `.github/workflows/qa.yml`: it decides a CI run's diff base (issues #245 and #552,
+C1-C13 in its package doc): a protected push against the head before it, any other branch
+against the tip of the protected line it contains (a pull request: its base), and no base for
+the release flow, a tag, a manual run or a protected push with no usable head before it. The
+mode is not its: the job hands the files changed since the base to `actions-qa scope`, whose
+full-run triggers are `.github/actions-qa-ci.yml`'s. The policy is `scripts/branch-policy.toml`;
+git goes through `qa/internal/proc`, faked in the unit tests. Not a gate.
 
 `qa/ccyversionbase` + `qa/cmd/qa-ccy-version-base` (same nested module) are
 `scripts/qa-ccy-version-base.bash`, which the `pre-commit` hook runs for every commit: it names the
@@ -757,7 +767,7 @@ with a protected line's tip; in a merge, its parent on a protected line of
 `--protected-tip` serves `scripts/qa-ccy-merge-commits.bash`, CI's judgement of merge commits). The
 rule is [ContainerRules.md](../CLAUDE/ContainerRules.md#ccy-version-bump-requirement).
 
-`internal/testchild` (and its QA-module twin `qa/internal/testchild`) is how a test reads the
+The kit's `testkit/testchild` (and its QA-module twin `qa/internal/testchild`) is how a test reads the
 stderr of a child that is its own test binary: without the `program not built with -cover` line
 a `-cover` build with no instrumented package writes (rule `project_self_child_stderr`).
 

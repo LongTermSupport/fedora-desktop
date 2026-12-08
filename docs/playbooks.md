@@ -56,7 +56,7 @@ failure. If sudo needs a password, each play asks for it, as it does when run on
 play needs to run again when its own file, or any file it deploys, has changed since the
 commit it last ran from. For a play that builds a Go command from `src-go/`, that includes
 every Go package the command imports, so a change to a shared package such as
-`src-go/internal/ui` makes every play building a command that uses it run again. Every play
+the vendored kit's `src-go/vendor/github.com/LongTermSupport/lts-agentic-go-kit/ui` makes every play building a command that uses it run again. Every play
 loads `environment/localhost/group_vars/desktop.yml`, so a change there is judged a variable
 at a time: a variable changed, added or removed (or one whose value uses such a variable)
 makes a play run again only when the variable's name appears, as a whole word, in the play's
@@ -64,7 +64,7 @@ own file or a file it includes, templates, copies or runs (`helpers/play_ledger/
 has the full rule). Before the
 list, it says why each play runs, one line each: the changed paths, the changed Go
 packages by package with the commands built from them, such as
-`src-go/internal/ui (built into podfreeze)`, and the changed variables it reads. It also runs again when its last run failed, or when one of
+`src-go/internal/freeze (built into podfreeze)`, and the changed variables it reads. It also runs again when its last run failed, or when one of
 its inputs (or the group_vars file) was uncommitted during that run: each run records which
 paths were uncommitted, so a stray file no play reads makes no play run again. A record
 that cannot name them all (one from before they were recorded, or more than 50) counts as
@@ -505,7 +505,7 @@ open across a font upgrade can draw the wrong emoji (Plan 00185, issue #60).
 **Purpose**: Go toolchain, imported by `play-python.yml`, `play-claude-yolo.yml` and `play-podman.yml` (not optional)
 
 - Golang compiler and standard tools from DNF repositories
-- Fails below `golang_min_version`, which `vars/golang.yml` holds (`play-teamchat.yml` checks its controller against the same value)
+- Fails below `golang_min_version`, which `vars/golang.yml` holds
 - The toolchain only: no QA tooling, because `play-claude-yolo.yml` imports this play and runs unattended on self-update
 - `golangci-lint` and `gcc` (for `go test -race`) are installed by `play-python.yml`, the QA toolchain play, which also imports this one so its toolchain check finds `go`
 
@@ -854,6 +854,20 @@ nmcli connection down vpn-name
   00177\)
 - A thin caller: the installer does the work and decides what changed, so the same host
   can be built from another project's IaC. Placeholders are in `localhost.yml.dist`.
+
+### play-teamchat.yml
+
+**Purpose**: Agent team bus v2 host (teamchat), imported by `playbook-main.yml` only for a host
+that declares `teamchat_teams` or `teamchat_owner_group`\
+**Actions**:
+
+- Installs the signed teamchat release that `files/usr/local/share/teamchat/teamchat-release.pin`
+  names: each binary for the target's architecture is downloaded and refused unless its sha256
+  is the pinned one; nothing is built
+- Installs the pinned Tuwunel homeserver, the units teamchat-admin prints, and applies each team
+  declared in `teamchat_teams`
+- Runs against any inventory host (`teamchat_hosts`); each part runs alone with `--tags`. The
+  play's header comment is the full reference
 
 ### play-gsettings.yml
 

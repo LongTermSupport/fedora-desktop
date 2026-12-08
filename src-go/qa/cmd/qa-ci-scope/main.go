@@ -1,5 +1,5 @@
-// Command qa-ci-scope decides how much QA a CI run of .github/workflows/qa.yml does: the full
-// suite or qa-changed's diff mode against a protected line's tip (src-go/qa/ciscope). The
+// Command qa-ci-scope decides the diff base of a CI run of .github/workflows/qa.yml, which the
+// workflow's scope gate (actions-qa scope) judges the changed files from (src-go/qa/ciscope). The
 // workflow runs it through scripts/qa-ci-scope.bash. It is a QA tool, not deployed anywhere.
 package main
 

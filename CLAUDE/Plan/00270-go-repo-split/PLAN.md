@@ -1,6 +1,6 @@
 # Plan 00270: go repo split
 
-**Status**: In Progress (Phase 1 bar the v1 rows, Phase 2: the kit is extracted and tagged `v0.1.0`, fedora-desktop's switch to it is next; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
+**Status**: In Progress (Phase 1 bar the v1 rows, Phase 2: the kit is extracted, tagged `v0.1.0` and required here, and the deletion of its old trees (Task 2.6) waits on CI; Q1, Q2, Q4 and Q7 decided, Q3, Q5 and Q6 settled by agents, Q8 and Q9 took their recommended answers)
 **Created**: 2026-11-26
 **Owner**: dev
 **Priority**: Medium
@@ -227,21 +227,59 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   commands to read its history in fedora-desktop (for example
   `git log --follow <sha> -- <path>` and `git blame <sha> -- <path>`, run in a fedora-desktop
   clone).
-- [ ] 🔄 **Task 2.5**: Switch fedora-desktop over: `require` the pinned tag, `go mod vendor`,
+- [x] ✅ **Task 2.5**: Switch fedora-desktop over: `require` the pinned tag, `go mod vendor`,
   add a `go-deps.allowlist` row, and rewrite the imports with the same tool, while the old tree
   still sits beside it unused. Built: kit `v0.1.0` required and vendored with its allowlist
   row; go-import-rewrite (given `--skip DIR`, so the frozen kit trees keep their imports)
   moved 1047 files to the kit module; the project rules find a kit owner in the kit module
   (`kitHomes` in `qa/rules/table.go`, held to this plan's freeze rows by a test), since they
   matched owners by the `/internal/<pkg>` suffix only; the ccy image's `image-source-paths`
-  regenerated, with the CCY and container versions bumped. Done when CI is green on it.
-- [ ] ⬜ **Task 2.6**: Once the carve-out is proven (fedora-desktop builds from the new
+  regenerated, with the CCY and container versions bumped. Done: CI green on it (run
+  47905372444, `0eed1f185`), on F44 since `9dd09a206`.
+- [ ] 🔄 **Task 2.6**: Once the carve-out is proven (fedora-desktop builds from the new
   repository, no capability is lost, CI is green on F44, the aarch64 lane included), one plain
   deletion commit
   removes the moved tree from fedora-desktop, and the freeze gate's row (Task 2.1) goes in with
   it. Never a force-push or a history rewrite.
   - Acceptance: the Phase 1 checks again, `go list -deps ./...` naming the kit module at the
     pinned tag, and a commit to the deleted path refused by the freeze gate.
+  - Status: the deletion commit is built on a work branch: the 21 kit trees removed (their 21
+    freeze rows kept, so the gate refuses any file recreated under them: `--files src-go/internal/clock/x.go` is refused naming `lts-agentic-go-kit`), `go build` and
+    `go vet` clean in both modules, `go list -deps ./...` naming the kit module at `v0.1.0`,
+    `image-source-paths` unchanged when regenerated. Docs, comments and tests that named a
+    deleted tree as a live package now name the kit's (history, red/green records and fixture
+    worlds keep the old names). Defence Before Fix: two tests had gone hollow (an import guard
+    in `teamchat/member/kit` and one in `teamchat/seat` matched the old paths, so a kit import
+    passed them); `checkoutguards`' `TestNoLiteralNamesAnExtractedTree` now refuses any Go
+    literal of this module naming an extracted tree by its old path, red on those two and a
+    dead sweep exclusion, then fixed. Phase 1 checks: `go build` (both modules), the boundary
+    rule's tests, and `qa-changed.bash` all pass, except its Go stage, which cannot run on arm64
+    ([#426](https://github.com/LongTermSupport/fedora-desktop/issues/426)) and is judged by CI;
+    the full `qa-all` and the `go-binary-suites.tsv` suites are CI's on the `ci/` branch. Follow-up:
+    the QA module's twins of kit packages
+    ([#577](https://github.com/LongTermSupport/fedora-desktop/issues/577)). `go.mod` tidied
+    (the Charm modules now indirect), so CCY 3.124.708 and container 2.84.706. Under the
+    teamchat freeze the deletion leaves the frozen teamchat trees byte-identical to F44, so the
+    two hollow guards there stay; by the owner's Q76 answer the sweep judges only deleted trees
+    and skips files under a frozen tree still present (taken from `extracted-trees.tsv`, so the
+    skip ends with the tree), and the fix lands upstream
+    ([lts-agentic-teamchat#86](https://github.com/LongTermSupport/lts-agentic-teamchat/issues/86);
+    [report](subagent-reports/261208-kitfreeze.md)). CI: green on
+    the branch (run 47924818281) and the full run on F44 `9dd09a206` (47916707771). F44-arm's
+    last QA run (`589acbba6`, 2 November, diverged from F44) failed, so that half of the gate
+    is not met; it lands when the coordinator settles it
+    ([report](subagent-reports/261207-phase2c-kit.md)).
+  - Decision, the repo-boundary rule after kit leaves: the 21 `groupKit` rows of `repoGroups`
+    go (`TestRepoGroupRowsExist` needs each row to be a directory), and no rule replaces them.
+    An import of the kit module is outside src-go, so the rule never judges it, and it needs no
+    judging: kit is the bottom of the order, so every group may import it, and a kit package
+    cannot import a fedora-desktop one, because every package of src-go another module could
+    import is `internal/`, which Go refuses. Mapping the kit module path onto `groupKit` was
+    considered and dropped: it could only ever answer "allowed". `groupKit` itself stays (the
+    rule's fixtures use it, and teamchat's rows may still need it until Phase 3). The
+    reasoning is in the rule's doc and its GoProjectRules.md entry. `extract.bash kit` reads
+    the rows at its source commit, so it still works for a commit before this one, and is
+    unchanged.
 
 ### Phase 3: extract teamchat
 
@@ -280,13 +318,25 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
   - External dependency: the environment `release` and its secret `RELEASE_SIGNING_KEY` on the
     teamchat repository are made by the team that owns the organisation's release keys, through
     the coordinator; this plan makes no key and no secret.
-- [ ] ⬜ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
+- [x] ✅ **Task 3.3**: fedora-desktop consumes it (Q5, settled by agents): `play-teamchat.yml`
   and the member kit install the signed release binaries, with the version and sha256 pinned in
   a reviewed fedora-desktop commit. `teamchat/installplay`'s tests stay here and test the play
   against the pinned release.
   - Acceptance: the play's tests pass, `teamchat-cross-build` passes for both architectures,
     and a `meta-deploy.list` entry is queued (not this weekend). After deploy, the running
     team's seats answer `teamchat` verbs at the new version.
+  - Status: `files/usr/local/share/teamchat/teamchat-release.pin` pins v0.1.1 (version, source
+    digest and the sha256 of each of the four binaries). The play installs it on the target: each
+    binary downloaded against its pinned sha256, and both programs' version output checked,
+    before anything is linked. The reviewed per-asset sha256 pins are the integrity proof, so no
+    signature is checked at install time; the release's `sha256sums.txt` signature was verified
+    by hand with the release key when the pins were taken (the report). Nothing is built, so the
+    controller needs no Go and `tasks/teamchat-build-go-commands.yml` is gone. installplay's
+    tests hold the pin's shape and the play to it. The host run is queued in `meta-deploy.list`; the seats' check at the new version is
+    that run's report. The ccy image's member kit stays built from src-go until the ccy release
+    payload (Task 4.3). Open: four comments under `src-go/qa/` still name the controller
+    build; the report lists them for the next change there. Detail:
+    [subagent-reports/261208-p270t33.md](subagent-reports/261208-p270t33.md).
 
 ### Phase 4: extract ccy
 
@@ -327,13 +377,16 @@ in INVENTORY.md and the boundary rule (Task 1.1) are the code bound for each.
     - `docs/ccy-changelog.md`'s per-version entries become the release notes of each tag.
 - [ ] ⬜ **Task 4.3**: `play-claude-yolo.yml` and the freeze plays install the pinned release
   (the version and the checksum both pinned) in place of the checkout copy.
+  - The image's teamchat and teamchat-admin come from the pinned teamchat release there, with
+    the same per-asset sha256 pins as `play-teamchat.yml` (Task 3.3), not from the image's builder
+    stage.
   - Acceptance: every ccy verb, ccy-teams verb, the supervisor, restore across a reboot and
     the network policy pass the same checks as before the move, on both architectures (x86_64
-    and aarch64, both on F44). The old checkout path is removed only after that, by Task 2.6's plain deletion
-    commit.
+    and aarch64, both on F44). The old checkout path is removed only after that, by a plain
+    deletion commit of its own, as Task 2.6's was for the kit.
   - The pin is the only ccy version fedora-desktop holds. Moving the pin is the one bump.
-    `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with Task 2.6's
-    deletion, because the trees they judge leave this repository then.
+    `scripts/qa-ccy-version-bump.bash` and `qa-ccy-version-base.bash` go with that deletion,
+    because the trees they judge leave this repository then.
 
 ### Phase 5: contained mode (#441), built in the ccy repository
 

@@ -1,7 +1,7 @@
 // Package lxcfreeze is the LXC engine of the freeze tools: the lxc-ls / lxc-info / config
 // inventory, the bridge groups, lxc-freeze / lxc-unfreeze, and the DHCP renewal after a thaw.
 // Everything the person touches (menu, drill-down, derived verb, dry run, act loop) is in
-// internal/freeze. LXC here is rootful, so every command goes through internal/sudo.
+// internal/freeze. LXC here is rootful, so every command goes through the kit's sudo.
 package lxcfreeze
 
 import (

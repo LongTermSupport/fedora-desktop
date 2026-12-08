@@ -539,12 +539,13 @@ func perPass(run func(*analysis.Pass)) func(*analysis.Pass) (any, error) {
 
 // All is every rule, in the order the driver registers them.
 func All() []*analysis.Analyzer {
-	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput}
+	return []*analysis.Analyzer{SeamExec, SeamCommands, TestClock, HomeAbbrev, TmuxTargets, TmuxCommandWord, WaitDelay, HiddenBindings, PackageTests, RefusalKind, RealTimeBound, EscJoined, DurationOverflow, CommandFailureDropped, SelfErasingClipboard, LivenessWord, LifecycleTurn, KeeperLogBarrier, FakeClockCount, GoroutineEnd, RawConnProbe, LeakcheckOnce, AgentBranch, TransportHome, HostnameRead, ProblemErrorText, TestChown, ListingOrder, TestSpin, TestConnRead, PollPure, FakeRestart, WalkOpen, ZombieExit, ContainerPidsLimit, RowKind, ChildExit, SessionKind, SeatMemberType, RoomDefault, SharedDue, CoordinatorAbsence, IdentityFold, SemgrepTestRunner, SelfChildStderr, UnitNoInstall, SecretScrollback, InboxSocketDir, SubmitUnchecked, ClassWithoutDetail, StartDecision, StdinSeam, ScreenStateCompared, TmuxGoneText, ConversationRecord, FloorByTime, QuestionsItem, LedgerBuilt, DeferAssignLost, SeatHoldUnrecorded, RecordFileByName, WalkEntryType, ForeignStrictParse, SelectorParse, RefusalReasonText, QuestionUnresolved, TempNotExclusive, RootCreateFollowsLink, SeatNumberText, StoreRefusalLost, PendingLossUnsettled, TeamchatRootRead, MemoryAheadOfStore, CheckoutConfigPin, RecordLauncherExec, PinRecordUnconfirmed, GitHarden, CheckoutPathSeam, RootReadBlocks, TrustClassUnproven, MultipartSendUnchecked, TranscriptLauncher, EmptyPageEnd, MessagesLoop, RecordRemovedOffEnd, RepoBoundary, StatErrorDropped, WriterSeamInPlace, InterruptedWait, RequestSetterLogged, CompactWindowFixed, LauncherOutput, DesktopLaunchEnv}
 }
 
 // repoGroups is each src-go package's group for project_repo_boundary (Plan 00270, INVENTORY.md):
 // a row covers its directory and every package under it with no longer row of its own. A new
-// package needs a row before it is judged.
+// package needs a row before it is judged. The kit group has no rows: its packages are the
+// kitModule's now (Task 2.6), outside this module, so the rule never judges an import of one.
 var repoGroups = []repoUnit{
 	{unit: "cmd/agent-bus-lightning", group: groupCcy},
 	{unit: "cmd/cc-claude", group: groupCcy},
@@ -612,7 +613,6 @@ var repoGroups = []repoUnit{
 	{unit: "internal/ccylaunch", group: groupCcy},
 	{unit: "internal/ccylimits", group: groupCcy},
 	{unit: "internal/ccystart", group: groupCcy},
-	{unit: "internal/clock", group: groupKit},
 	{unit: "internal/chatclientinfo", group: groupStays},
 	{unit: "internal/checkoutgate", group: groupStays},
 	{unit: "internal/checkoutpin", group: groupCcy},
@@ -623,24 +623,17 @@ var repoGroups = []repoUnit{
 	{unit: "internal/conversation", group: groupCcy},
 	{unit: "internal/convert", group: groupStays},
 	{unit: "internal/declare", group: groupStaysV1},
-	{unit: "internal/duration", group: groupKit},
+	{unit: "internal/desktopenv", group: groupCcy},
 	{unit: "internal/engine", group: groupCcy},
-	{unit: "internal/execx", group: groupKit},
 	{unit: "internal/fetchage", group: groupStays},
-	{unit: "internal/fifotest", group: groupKit},
 	{unit: "internal/freeze", group: groupCcy},
-	{unit: "internal/fsx", group: groupKit},
 	{unit: "internal/ftpcamera", group: groupStays},
 	{unit: "internal/ghaccount", group: groupStays},
-	{unit: "internal/ghlogin", group: groupKit},
-	{unit: "internal/gitx", group: groupKit},
 	{unit: "internal/helpcheck", group: groupStays},
 	{unit: "internal/histclean", group: groupStays},
 	{unit: "internal/hostcheckout", group: groupCcy},
-	{unit: "internal/hostvars", group: groupKit},
 	{unit: "internal/importrewrite", group: groupStays},
 	{unit: "internal/keyrelay", group: groupCcy},
-	{unit: "internal/leakcheck", group: groupKit},
 	{unit: "internal/lightning", group: groupCcy},
 	{unit: "internal/lxcfreeze", group: groupCcy},
 	{unit: "internal/marker", group: groupStaysV1},
@@ -655,14 +648,12 @@ var repoGroups = []repoUnit{
 	{unit: "internal/pingbus", group: groupStaysV1},
 	{unit: "internal/playlock", group: groupCcy},
 	{unit: "internal/podfreeze", group: groupCcy},
-	{unit: "internal/procend", group: groupKit},
 	{unit: "internal/promptfetch", group: groupStays},
 	{unit: "internal/promptgit", group: groupStays},
 	{unit: "internal/rclonecache", group: groupStays},
 	{unit: "internal/rclonerc", group: groupStays},
 	{unit: "internal/rclonetail", group: groupStays},
 	{unit: "internal/reclaim", group: groupStays},
-	{unit: "internal/reexec", group: groupKit},
 	{unit: "internal/registry", group: groupCcy},
 	{unit: "internal/release", group: groupStays},
 	{unit: "internal/releasever", group: groupStays},
@@ -672,24 +663,14 @@ var repoGroups = []repoUnit{
 	{unit: "internal/sessions", group: groupCcy},
 	{unit: "internal/sessprobe", group: groupCcy},
 	{unit: "internal/setuprclone", group: groupStays},
-	{unit: "internal/shellword", group: groupKit},
 	{unit: "internal/sshkey", group: groupStays},
-	{unit: "internal/stdinread", group: groupKit},
 	{unit: "internal/stt", group: groupStays},
-	{unit: "internal/sudo", group: groupKit},
-	{unit: "internal/systemd", group: groupKit},
 	{unit: "internal/teamchat", group: groupTeamchat},
 	{unit: "internal/teamchat/installplay", group: groupStays},
 	{unit: "internal/teams", group: groupCcy},
-	{unit: "internal/term", group: groupKit},
-	{unit: "internal/testchild", group: groupKit},
-	{unit: "internal/testconn", group: groupKit},
 	{unit: "internal/tlstrust", group: groupStays},
 	{unit: "internal/tmuxccy", group: groupCcy},
 	{unit: "internal/tokens", group: groupCcy},
-	{unit: "internal/ttyecho", group: groupKit},
-	{unit: "internal/ui", group: groupKit},
-	{unit: "internal/unitsandbox", group: groupKit},
 	{unit: "internal/vaultlist", group: groupStays},
 	{unit: "internal/vmtest", group: groupStays},
 	{unit: "internal/watchlist", group: groupStays},

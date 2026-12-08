@@ -29,7 +29,7 @@ bytes.Equal or a strings.Contains on it, and a package that runs the binary of a
 package's tests. A comparison of a stderr of another program in such a package is flagged
 too; reading it through the helper is harmless there.
 
-How to fix: read the child's stderr through testchild.Stderr (src-go/internal/testchild), which
+How to fix: read the child's stderr through testchild.Stderr (the kit module's testkit/testchild), which
 takes out that one line and nothing else:
 
 	if r.Exit != 0 || testchild.Stderr(r.Stderr) != "" {`,

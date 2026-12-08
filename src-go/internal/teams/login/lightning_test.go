@@ -41,7 +41,7 @@ func (h rig) ownerInLightning(t *testing.T) {
 func (h rig) launches() []string {
 	var lines []string
 	for _, c := range h.Fake.Calls() {
-		if c.Name == "systemd-run" {
+		if strings.HasPrefix(c.Line(), teamtest.ClientLaunch) {
 			lines = append(lines, c.Line())
 		}
 	}

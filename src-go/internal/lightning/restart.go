@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/LongTermSupport/fedora-desktop/src-go/internal/desktopenv"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning/watch"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/matrixclients"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
@@ -327,6 +328,9 @@ func (a App) reopen(teams, record, commit string) term.ExitCode {
 		return a.report(err)
 	}
 	maps.Copy(why, notBack)
+	if err := a.callerEnvBack(teams, launched, why); err != nil {
+		return a.report(err)
+	}
 	var failed [][2]string
 	var names []string
 	for _, row := range rows {
@@ -371,12 +375,21 @@ func (a App) launchAbsent(teams string, rows [][2]string, commit string) (map[st
 	}
 	why := map[string]string{}
 	var launched [][2]string
+	var session []string
 	for _, row := range rows {
 		if pids := before[row[0]]; len(pids) > 0 {
 			if w := a.notBackWhy(pids, commit); w != "" {
 				why[row[0]] = "already running, not launched again: " + w
 			}
 			continue
+		}
+		// The scope is forked by systemd-run, so gio and the instance get this command's
+		// environment: given the caller's, a deploy's agent shell's, the instance would carry
+		// its token and lack the session's input method (L28).
+		if session == nil {
+			if session, err = desktopenv.Read(a.Restart.Ctx, a.Restart.Run); err != nil {
+				return nil, nil, errors.Join(err, null.Close())
+			}
 		}
 		id := strings.TrimSuffix(filepath.Base(row[1]), ".desktop")
 		cmd := execx.Cmd{
@@ -385,6 +398,7 @@ func (a App) launchAbsent(teams string, rows [][2]string, commit string) (map[st
 				"--identifier=" + id,
 				"systemd-run", "--user", "--scope", "--quiet", "--collect", "--", "gio", "launch", row[1],
 			},
+			Env: session, CleanEnv: true,
 			Stdout: null, Stderr: null,
 		}
 		if _, err := a.Restart.Run.Run(a.Restart.Ctx, cmd); err != nil {
@@ -424,6 +438,46 @@ func (a App) waitBack(teams string, launched [][2]string, commit string) (map[st
 		case <-a.Restart.Step():
 		}
 	}
+}
+
+// callerEnvBack records in why each launched team, not already failed, that came back with an
+// agent's variable in its environment (L28), naming the variable, never its value.
+func (a App) callerEnvBack(teams string, launched [][2]string, why map[string]string) error {
+	running, err := a.teamsRunning(teams)
+	if err != nil {
+		return err
+	}
+	for _, row := range launched {
+		if why[row[0]] != "" {
+			continue
+		}
+		for _, pid := range running[row[0]] {
+			environ, err := procFile(a.Restart.Proc, pid+"/environ")
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if name := agentVariable(string(environ)); name != "" {
+				why[row[0]] = fmt.Sprintf("runs with an agent's variable %s (pid %s): it was started with its caller's environment, "+
+					"not the desktop session's", name, pid)
+			}
+		}
+	}
+	return nil
+}
+
+// agentVariable is the name of the first agent's variable (CLAUDE_CODE_*, BASH_FUNC_*) in a
+// NUL-separated environment, or "".
+func agentVariable(environ string) string {
+	for kv := range strings.SplitSeq(environ, "\x00") {
+		name := kv[:max(strings.IndexByte(kv, '='), 0)]
+		if strings.HasPrefix(name, "CLAUDE_CODE_") || strings.HasPrefix(name, "BASH_FUNC_") {
+			return name
+		}
+	}
+	return ""
 }
 
 // notBackWhy is "" when one of a team's processes runs commit (any, when commit is ""), else why not.

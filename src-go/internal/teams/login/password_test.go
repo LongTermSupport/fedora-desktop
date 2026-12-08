@@ -107,7 +107,7 @@ func TestAfterAPasswordElementIsOfferedAndOpensApart(t *testing.T) {
 	if _, err := h.l.PasswordRow(context.Background(), snap, h.row(t, snap, "owner")); err != nil {
 		t.Fatal(err)
 	}
-	if !h.Fake.Called("systemd-run") || !strings.Contains(h.ErrOut.String(), "Element is starting; its own messages go to ") {
+	if !h.Fake.Called(teamtest.ClientLaunch) || !strings.Contains(h.ErrOut.String(), "Element is starting; its own messages go to ") {
 		t.Fatalf("stderr %q", h.ErrOut.String())
 	}
 }
@@ -326,7 +326,7 @@ func TestPasswordOffersTheClipboardOnWaylandAndPutsItOnStdin(t *testing.T) {
 	if err != nil || string(in) != "a-new-password" {
 		t.Fatalf("stdin %q %v", in, err)
 	}
-	if h.Fake.Called("systemd-run") {
+	if h.Fake.Called(teamtest.ClientLaunch) {
 		t.Fatalf("a timer was started: %v", h.Fake.Calls())
 	}
 	for _, want := range []string{copiedLine, pasteNow, clearedLine} {

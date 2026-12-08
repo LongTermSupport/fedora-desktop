@@ -59,6 +59,16 @@
 # "yq is v4" assert line. changed-plays below still runs the play in full.
 playbooks/imports/play-basic-configs.yml --tags yq
 
+# Plan 00268 Task 2.6 (no sudo, no prompt): the Lightning launchers of a diagnostics team stop
+# setting LIGHTNING_GUI_STALL_DUMP. Its interrupt aborts every JavaScript evaluation while it
+# holds, so a long GUI stall left a wrecked or dead window; the stall trace
+# (LIGHTNING_GUI_STALL_TRACE=1000), the other traces and the log file stay. Only the
+# agent-bus-lightning tasks run: agent-bus-lightning is rebuilt from this checkout and rewrites
+# each Lightning team's launcher. A running window keeps the old environment until it is
+# closed and opened again from its launcher. Report the PLAY RECAP line and the CHANGED lines
+# naming the launchers. changed-plays below still runs the play in full.
+playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-lightning
+
 # Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
 # LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
 # first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
@@ -68,7 +78,9 @@ playbooks/imports/play-basic-configs.yml --tags yq
 # ~/.var/app/org.lightning_matrix.Lightning (without cache/) to ~/lightning-data-backups/; then
 # it tags the commit installed/<YYYYMMDD>-<n> in lightning-lts (signed with your git signing key,
 # and pushed) and keeps the last 3 installed builds for rollback.bash. With Lightning open it
-# closes each team window cleanly, installs, and reopens each from its own launcher. Report its
+# closes each team window cleanly, installs, and reopens each from its own launcher, in the
+# desktop session's environment (the user manager's), never this run's (issue #587: a reopened
+# team carried the agent's token); a team back with an agent's variable fails by name. Report its
 # "==> LIGHTNING" line and any [FAIL] line.
 00276-lightning-local-build
 
@@ -84,6 +96,24 @@ playbooks/imports/play-basic-configs.yml --tags yq
 # on three triage defects (a root-only listing without sudo, a warning with no cause, a 20 MB
 # report), since fixed; the laptop's clean run is in, so only the other hosts that ran v1 remain.
 00282-v1-agent-bus-removal
+
+# Plan 00270 Task 3.3 (sudo, no prompt beyond its priming): teamchat and teamchat-admin come from
+# the teamchat release v0.1.1 instead of a build of this checkout. On a bus server host the play
+# downloads each binary and refuses it unless its sha256 is the one pinned in
+# files/usr/local/share/teamchat/teamchat-release.pin, then checks what each program prints, and
+# fails before linking anything if a check does not hold. Expected: both programs placed under the release's digest, a new member kit and current
+# link, then every present team re-applied for the new member program (its TLS terminators restart
+# once). Report the PLAY RECAP line, and from a seat the output of `teamchat --version`, which must
+# read "v0.1.1 8882a7db272491a96d0f418ea2bdf5d1362d2c88". The controller no longer needs Go for it.
+playbooks/imports/play-teamchat.yml
+
+# GNOME window picker (no plan, sudo, no prompt): the GNOME Shell play sets, for the desktop
+# user, Super+Tab / Shift+Super+Tab to a window switcher that lists windows on ALL workspaces,
+# and leaves Alt+Tab / Shift+Alt+Tab as the app switcher (Super+Tab is taken out of its
+# defaults). It needs no reboot, so it runs here rather than wait for changed-plays below,
+# which then no longer counts it as changed. Takes effect at once, no logout. Report its
+# PLAY RECAP line; check that Super+Tab shows windows from other workspaces.
+playbooks/imports/play-gnome-shell.yml
 
 # AFTER THE REBOOT: changed-plays is expected to pick up play-speech-to-text.yml, and
 # play-claude-yolo.yml in full (the laptop's tagged launchers run of 5 Dec does not settle it;
@@ -103,14 +133,14 @@ playbooks/imports/play-basic-configs.yml --tags yq
 # change (issue #563) makes changed-plays pick up play-unifi-controller.yml where it is
 # installed: its orphan check now tests gids too. Expected: no change on a store with no orphan.
 # Plan 00268 Task 2.6 also rides on this entry: the Lightning launchers (play-teamchat-element.yml,
-# play-agent-bus-element.yml) give a diagnostics team the GUI stall trace and dump variables.
-# Expected: the launchers rebuilt; a Lightning build without the watchdog ignores the variables.
+# play-agent-bus-element.yml) give a diagnostics team the GUI stall trace, never the stall dump.
+# Expected: the launchers rebuilt; a Lightning build without the watchdog ignores the variable.
 # Issue #565 also rides on this entry, through play-speech-to-text.yml: the new
 # stt-watch-failed.service keeps ONE speech-to-text failure notice current (each failure replaces
 # the last instead of stacking a new critical notice every hour) and says when the failure was the
 # GPU (CUDA counting no device). The play reloads the user manager.
 # Plan 00282 Task 0.4, the v1 deactivation, also rides on this entry through play-claude-yolo.yml
-# (ccy launcher 3.124.708 and ccy-teams): a launch on an agent-bus (v1) team, cc --bus, and
+# (ccy launcher 3.124.712 and ccy-teams): a launch on an agent-bus (v1) team, cc --bus, and
 # ccy-teams' v1 apply, restore and lxc-add are refused, naming ccy-teams create, which (with or
 # without --teamchat) and every create offer run the teamchat wizard; the chooser never offers or
 # takes a v1 team; a ccy launch on no team carries no v1
@@ -122,4 +152,7 @@ playbooks/imports/play-basic-configs.yml --tags yq
 # Plan 00243 also rides on this entry: play-python.yml (developer installs) checks shellcheck,
 # golangci-lint and gitleaks against a pinned sha256 per architecture; the binaries already at
 # the .qa-versions pins are left alone, so expected: no change.
+# Issue #579 also rides on this entry, through play-claude-yolo.yml: ccy 3.124.709, container
+# 2.84.708. The base image now carries Go 1.27.4 (sha256 per architecture), so the image is
+# rebuilt; expected: `go version` in a new ccy container says go1.27.4.
 changed-plays

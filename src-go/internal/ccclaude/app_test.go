@@ -314,3 +314,43 @@ func TestAFirstSeparatorWithoutClaudeGoesToClaudeUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// C14: trust is read from the config file beside the home directory, and also from the one in
+// CLAUDE_CONFIG_DIR when that is set.
+func TestTrustFilesAreHomeAndTheConfigDir(t *testing.T) {
+	env := map[string]string{"HOME": "/home/u"}
+	getenv := func(k string) string { return env[k] }
+	if got, want := trustFiles(getenv), []string{"/home/u/" + claudeJSON}; !slices.Equal(got, want) {
+		t.Errorf("no config dir: got %q, want %q", got, want)
+	}
+	env["CLAUDE_CONFIG_DIR"] = "/cfg"
+	if got, want := trustFiles(getenv), []string{"/home/u/" + claudeJSON, "/cfg/" + claudeJSON}; !slices.Equal(got, want) {
+		t.Errorf("config dir set: got %q, want %q", got, want)
+	}
+}
+
+// NewApp is a run in the working directory, with the trust files of the real environment and no
+// terminal when the test's stdin is not one.
+func TestNewAppRunsInTheWorkingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("HOME", dir)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	app := NewApp()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if app.Dir != wd {
+		t.Errorf("Dir %q, want %q", app.Dir, wd)
+	}
+	if want := []string{filepath.Join(dir, claudeJSON)}; !slices.Equal(app.TrustFiles, want) {
+		t.Errorf("TrustFiles %q, want %q", app.TrustFiles, want)
+	}
+	if app.Execer == nil || app.Runner == nil || app.Stderr != os.Stderr || app.Getenv == nil {
+		t.Errorf("a real seam is missing: %+v", app)
+	}
+	if app.Interactive() != (term.FileIsTerminal(os.Stdin) && term.FileIsTerminal(os.Stdout)) {
+		t.Error("Interactive does not ask stdin and stdout")
+	}
+}

@@ -7,7 +7,7 @@ agent-bus (v1) teams are deactivated (Plan 00282): a new team is a teamchat (v2)
 with `ccy-teams create` (--teamchat is accepted and changes nothing). Everything that would
 start or join a v1 team is refused, exit 78: apply and lxc-add of a v1 team, restore, cc --bus,
 a launch on a v1 team, session add and move on a v1 session, and the list's start, LXC,
-update and restart lines on a v1 team. `ccy-teams remove <team>` (and backup) still take a
+settings, update and restart lines on a v1 team. `ccy-teams remove <team>` (and backup) still take a
 running v1 team down. What follows describes v1 as it was built.
 
 A team is declared in the untracked host_vars localhost.yml (agent_bus_teams) and made by
