@@ -129,10 +129,12 @@ done
 exit "$status"
 ''']
 
-# playbooks/imports/play-teamchat.yml builds teamchat and teamchat-admin on its controller for each
-# architecture of vars/teamchat-arch.yml (Plan 00246 INSTALL-PATH.md, "No architecture lock"),
-# while the built-in build judges the host's own architecture alone. The loop's architectures are
-# held equal to that table by internal/teamchat/installplay.
+# The frozen in-tree teamchat and teamchat-admin, built static for each architecture of
+# vars/teamchat-arch.yml (Plan 00246 INSTALL-PATH.md, "No architecture lock"), while the built-in
+# build judges the host's own architecture alone. Nothing installs these builds: the host and the
+# ccy image take the pinned lts-agentic-teamchat release; this stage goes with the trees (Plan
+# 00270 Task 3.1). The loop's architectures are held equal to that table by
+# internal/teamchat/installplay.
 [[stage]]
 name = "teamchat-cross-build"
 phase = "detectors"

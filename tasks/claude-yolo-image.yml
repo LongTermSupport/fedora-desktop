@@ -8,8 +8,9 @@
 #
 # The build context holds repository files only, copied as they are (issue 235), so a pipeline
 # that stages it from the repository's files can build the image too. What the image needs built
-# from this repository's source (ccy-start-claude and teamchat) is built by the Dockerfile's builder stage from the commit given as CCY_SOURCE_COMMIT:
-# the last commit that changed the paths image-source-paths lists (issue 277).
+# from this repository's source (ccy-start-claude) is built by the Dockerfile's builder stage from the commit given as CCY_SOURCE_COMMIT:
+# the last commit that changed the paths image-source-paths lists (issue 277). The teamchat
+# member kit is the pinned teamchat release, which the same stage downloads and checks.
 # scripts/test-ccy-container-version-hook.bash fails on any task here that writes anything else
 # into the context where the Dockerfile copies it.
 - name: Create Claude YOLO Base Directory
@@ -82,16 +83,16 @@
     - scripts
     - dockerfile
 
-# teamchat's source digest over those paths, the one definition the builder stage and
-# play-teamchat.yml both run (Plan 00265 R57).
-- name: Copy the Image-Source Digest Script into Docker Build Context
+# The pinned teamchat release, the one play-teamchat.yml installs on the host: the builder stage
+# takes the image's member kit from it (Plan 00270 Task 3.1).
+- name: Copy the teamchat Release Pin into Docker Build Context
   become: true
   ansible.builtin.copy:
-    src: "{{ root_dir }}/files/var/local/claude-yolo/image-source-digest"
-    dest: /opt/claude-yolo/image-source-digest
+    src: "{{ root_dir }}/files/usr/local/share/teamchat/teamchat-release.pin"
+    dest: /opt/claude-yolo/teamchat-release.pin
     owner: root
     group: root
-    mode: "0755"
+    mode: "0644"
   tags:
     - scripts
     - dockerfile
@@ -291,8 +292,10 @@
     - scripts
     - skills
 
-# The play used to build these into the context; the Dockerfile's builder stage builds them now
-# (issue 235). Removed so no stale copy lies under the context's optional/, which the image COPYs
+# The play used to stage these into the context; the Dockerfile's builder stage makes them now:
+# ccy-start-claude from this repository's source (issue 235), and the teamchat member kit from
+# the pinned teamchat release (Plan 00270 Task 3.1), whose old source digest script went with
+# its build. Removed so no stale copy lies under the context's optional/, which the image COPYs
 # before the builder's copies land over it.
 - name: Remove the Files the Image Now Builds Itself from Docker Build Context
   become: true
@@ -301,14 +304,11 @@
     state: absent
   loop:
     - ccy-start-claude
-    - optional/teamchat/bin
+    - optional/teamchat
+    - image-source-digest
   tags:
     - scripts
     - skills
-
-# The agent team bus v2 member kit (Plan 00209 Task 4.1), beside v1's above and touching none of it.
-- name: Stage the teamchat Kit into Docker Build Context
-  ansible.builtin.import_tasks: "{{ root_dir }}/tasks/teamchat-ccy-kit.yml"
 
 - name: Remove Obsolete Browsing Skill Files from Docker Build Context
   become: true

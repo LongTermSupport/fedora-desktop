@@ -22,8 +22,14 @@ Two version numbers move independently — see
 - **src-go builds on the lts-agentic-teamchat module** (Plan 00270 Task 3.1): ccy-teams,
   ccy-sessions, conversation, lightning and the other packages outside teamchat's own trees
   import teamchat's published API from `github.com/LongTermSupport/lts-agentic-teamchat` at
-  `v0.1.4`, required and vendored, instead of from `src-go/internal/teamchat`. `go.mod` is an
-  image input, so the container version moves; the image's behaviour is unchanged.
+  `v0.1.4`, required and vendored, instead of from `src-go/internal/teamchat`.
+- **The image's teamchat member kit is the pinned teamchat release**, no longer built from this
+  repository: the builder stage downloads `teamchat` v0.1.4 for its architecture and refuses it
+  unless its sha256 is the one `teamchat-release.pin` names, takes the kit's plugin and settings
+  from the release's tagged commit only when that commit's tree is the pinned digest, and checks
+  the binary prints the pinned version and digest. The pin moves to v0.1.4 for the host too. The
+  play copies the pin into the build context and drops the kit files and the
+  `image-source-digest` script it used to stage there.
 
 ## 3.124.711 — container 2.84.708
 
