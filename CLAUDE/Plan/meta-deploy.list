@@ -107,6 +107,14 @@ playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-li
 # read "v0.1.1 8882a7db272491a96d0f418ea2bdf5d1362d2c88". The controller no longer needs Go for it.
 playbooks/imports/play-teamchat.yml
 
+# GNOME window picker (no plan, sudo, no prompt): the GNOME Shell play sets, for the desktop
+# user, Super+Tab / Shift+Super+Tab to a window switcher that lists windows on ALL workspaces,
+# and leaves Alt+Tab / Shift+Alt+Tab as the app switcher (Super+Tab is taken out of its
+# defaults). It needs no reboot, so it runs here rather than wait for changed-plays below,
+# which then no longer counts it as changed. Takes effect at once, no logout. Report its
+# PLAY RECAP line; check that Super+Tab shows windows from other workspaces.
+playbooks/imports/play-gnome-shell.yml
+
 # AFTER THE REBOOT: changed-plays is expected to pick up play-speech-to-text.yml, and
 # play-claude-yolo.yml in full (the laptop's tagged launchers run of 5 Dec does not settle it;
 # its Go changed). On the
