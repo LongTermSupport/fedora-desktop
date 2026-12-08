@@ -8,15 +8,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/member/placeissued"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/proto"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/seatchoice"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/system"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
 	"github.com/LongTermSupport/lts-agentic-go-kit/ui"
+	"github.com/LongTermSupport/lts-agentic-teamchat/member/placeissued"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/proto"
+	"github.com/LongTermSupport/lts-agentic-teamchat/seatchoice"
 )
 
 // RenewVerb is `ccy-teams seats renew`: a placed seat of this checkout given a new credential

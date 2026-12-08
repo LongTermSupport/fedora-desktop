@@ -17,7 +17,7 @@ Two version numbers move independently — see
 
 ---
 
-## 3.124.712 — container 2.84.708
+## 3.124.713 — container 2.84.709
 
 - The agent-bus (v1) bus is deactivated (Plan 00282, the owner's decision): its code stays in the
   tree, unreachable, until it is deleted. A launch whose `--teams` list is on agent-bus (a fresh
@@ -38,7 +38,23 @@ Two version numbers move independently — see
   come back to the list.
 - `ccy-teams choose-teams` never offers or takes a v1 team (lts-agentic-ccy#113): a bare
   `cc --teams` in a checkout whose only team is v1 is refused, not joined to it.
-- The image is unchanged from 2.84.708.
+- The image is unchanged from 2.84.709.
+
+## 3.124.712 — container 2.84.709
+
+- **src-go builds on the lts-agentic-teamchat module** (Plan 00270 Task 3.1): ccy-teams,
+  ccy-sessions, conversation, lightning and the other packages outside teamchat's own trees
+  import teamchat's published API from `github.com/LongTermSupport/lts-agentic-teamchat` at
+  `v0.1.4`, required and vendored, instead of from `src-go/internal/teamchat`.
+- **The image's teamchat member kit is the pinned teamchat release**, no longer built from this
+  repository: the builder stage downloads `teamchat` v0.1.4 for its architecture and refuses it
+  unless its sha256 is the one `teamchat-release.pin` names, takes the kit's plugin and settings
+  from the release's tagged commit only when that commit's tree is the pinned digest, and checks
+  the binary prints the pinned version and digest. The image's teamchat and coordinator skill
+  text is therefore v0.1.4's (newer wording, and `teamchat media` listed). The pin moves to
+  v0.1.4 for the host too. The
+  play copies the pin into the build context and drops the kit files and the
+  `image-source-digest` script it used to stage there.
 
 ## 3.124.711 — container 2.84.708
 

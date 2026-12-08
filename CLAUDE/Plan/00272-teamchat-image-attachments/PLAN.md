@@ -1,6 +1,6 @@
 # Plan 00272: teamchat image attachments
 
-**Status**: Not Started (design; owner question Q3 open)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/87; a fresh plan is made there
 **Created**: 2026-12-01
 **Owner**: dev
 **Priority**: Medium

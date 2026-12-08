@@ -185,7 +185,9 @@ assignment to `.Name`; test files are exempt, a test spells out the argv it expe
   lxcfreeze's TUI or sudo), and `nmcli` by `internal/lxcfreeze` (inside a
   container) and `internal/ftpcamera` (the hotspot). An owner that is a kit unit (`sudo`, `ui`,
   `systemd`, `gitx`, ...) lives in lts-agentic-go-kit now; the table keeps its `internal/<pkg>`
-  name and the rule matches it at its kit home (`kitHomes` in `qa/rules/table.go`). Any other program (`wl-copy`, `gh`, `id`, `tput`, `systemd-escape`,
+  name and the rule matches it at its kit home (`kitHomes` in `qa/rules/table.go`). Likewise a
+  package of teamchat's published API (`teamchatAPI`) is matched at its home at the root of
+  lts-agentic-teamchat (`teamchatHome`), which this module imports it from. Any other program (`wl-copy`, `gh`, `id`, `tput`, `systemd-escape`,
   `python3`, ...) is unowned and free. The owner's own program is trusted: what the owner puts
   after it is not examined here, except behind `lxc-attach`, a wrapper that stays judged even for
   its owner (`lxc-attach -n X -- prog` is judged as `prog`, so `nmcli` is lxcfreeze's and `git`

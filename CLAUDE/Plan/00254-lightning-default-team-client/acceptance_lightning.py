@@ -105,6 +105,7 @@ LIGHTNING_GO = "src-go/internal/lightning/lightning.go"
 _GO = (REPO_ROOT / LIGHTNING_GO).read_text(encoding="utf-8")
 TEAMS_DIR = go_text(_GO, "teamsDir")
 CA_DIR = go_text(_GO, "caDir")
+PRESET_FILE = go_text(_GO, "presetFile")
 INSTANCE_DIRS = go_strings(_GO, "instanceDirs")
 RUNTIME_CA = go_text(_GO, "runtimeCA")
 COMMAND = go_text(_GO, "command")
@@ -209,7 +210,9 @@ def exec_line(home: pathlib.Path, team: str) -> str:
     root = app_root(home)
     words = ["Exec=flatpak", "run", "--command=env", LIGHTNING.app_id]
     words += [f"XDG_{name.upper()}_HOME={root / TEAMS_DIR / team / name}" for name in INSTANCE_DIRS]
-    words += [f"SSL_CERT_FILE={RUNTIME_CA}", f"SSL_CERT_DIR={root / CA_DIR}", COMMAND]
+    words += [f"SSL_CERT_FILE={RUNTIME_CA}", f"SSL_CERT_DIR={root / CA_DIR}"]
+    words += [f"LIGHTNING_NOTIFICATION_DESKTOP_ENTRY={launcher(home, team, CLIENT_LIGHTNING).stem}"]
+    words += [f"LIGHTNING_NOTIFICATION_APP_NAME={team}", f"LIGHTNING_SETTINGS_PRESET={root / PRESET_FILE}", COMMAND]
     return " ".join(words)
 
 

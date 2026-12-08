@@ -27,13 +27,11 @@ REPO_ROOT=$(git rev-parse --show-toplevel)
 # staged FILE and accepted in a commit MESSAGE — and a commit message is the
 # one surface a follow-up commit cannot fix.
 HOOK_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/secret-scan.bash"
-if [ ! -f "$HOOK_LIB" ]; then
-    echo "ERROR: missing $HOOK_LIB — the message scanner cannot run." >&2
-    echo "  Restore it from git; do NOT commit with --no-verify." >&2
-    exit 1
-fi
+[ -f "$HOOK_LIB" ] || { printf '%s\n' "ERROR: missing $HOOK_LIB — the message scanner cannot run." "  Restore it from git; do NOT commit with --no-verify." >&2; exit 1; }
 # shellcheck source-path=SCRIPTDIR source=lib/secret-scan.bash
 source "$HOOK_LIB"
+# shellcheck source-path=SCRIPTDIR source=lib/grep-status.bash
+source "${HOOK_LIB%/*}/grep-status.bash"
 
 # The install-specific names pre-commit and pre-push judge, judged here before the commit exists.
 "${HOOK_LIB%/*}/../../qa-private-names.bash" message "$COMMIT_MSG_FILE" >&2
@@ -45,7 +43,7 @@ COMMIT_MSG=$(cat "$COMMIT_MSG_FILE")
 # subject can carry branch names, but the human-authored subject/body of a
 # merge commit can still leak identifiers/tokens. We strip only the generated
 # "Merge branch"/"Merge remote-tracking branch" lines and scan the rest.
-SCAN_MSG=$(echo "$COMMIT_MSG" | grep -vE "^Merge (branch|remote-tracking branch|tag|commit) " || true)
+SCAN_MSG=$(echo "$COMMIT_MSG" | hook_grep_stdin -vE "^Merge (branch|remote-tracking branch|tag|commit) ")
 
 # Sensitive patterns specific to commit messages
 # Format: "pattern::description::suggested_fix" (using :: to avoid conflicts with | in regex)
@@ -93,7 +91,7 @@ for PATTERN_INFO in "${MESSAGE_PATTERNS[@]}"; do
     # the shared filter. This hook used to filter whole LINES, so one
     # legitimate reference — `git@github.com`, a placeholder home path —
     # deleted the entire line it sat on, real identifier included.
-    MATCH_LINES=$(echo "$SCAN_MSG" | grep -nE -e "$PATTERN" || true)
+    MATCH_LINES=$(echo "$SCAN_MSG" | hook_grep_stdin -nE -e "$PATTERN")
     [ -z "$MATCH_LINES" ] && continue
 
     # A filter that cannot run is a hard failure: an empty result would read as

@@ -1,6 +1,6 @@
 # Plan 00252: ccy egress proxy, per-request policy and credential injection
 
-**Status**: Not Started (research; decision gate with the owner)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/146; a fresh plan is made there
 **Created**: 2026-11-11
 **Owner**: joseph
 **Priority**: Medium

@@ -8,10 +8,10 @@ import (
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/pycompat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/bus/seat"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/matrixclients"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/unitfiles"
 	"github.com/LongTermSupport/lts-agentic-go-kit/term"
+	"github.com/LongTermSupport/lts-agentic-teamchat/declare"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
+	"github.com/LongTermSupport/lts-agentic-teamchat/unitfiles"
 )
 
 // The v2 path (Plan 00282 Task 1.2): the command teamchat-lightning, run by the teamchat

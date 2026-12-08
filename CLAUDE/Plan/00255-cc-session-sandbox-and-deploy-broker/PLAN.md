@@ -1,6 +1,6 @@
 # Plan 00255: cc session sandbox and deploy broker
 
-**Status**: In Progress (host triage read into RESEARCH.md §13; owner decisions D1-D9 open)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/73; a fresh plan is made there
 **Created**: 2026-11-13
 **Owner**: joseph
 **Priority**: Medium

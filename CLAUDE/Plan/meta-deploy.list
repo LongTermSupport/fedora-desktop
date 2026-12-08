@@ -51,6 +51,35 @@
 # the owner learns what a run will do, so write it. Blank lines are ignored. Any other line
 # that is not an entry is a fatal error naming its line number.
 
+# Plan 00270 Tasks 3.1, 3.3 (sudo, no prompt beyond its priming): play-teamchat.yml installs the
+# teamchat release pinned in files/usr/local/share/teamchat/teamchat-release.pin, now v0.1.4:
+# both programs downloaded against their pinned sha256 and placed under the release's digest
+# ff3787138ee0..., a new member kit and current link, and the present teams re-applied for the
+# new member program. Report its PLAY RECAP and what `teamchat --version` prints afterwards.
+playbooks/imports/play-teamchat.yml
+
+# Expected to pick up play-claude-yolo.yml (Plan 00270 Task 3.1, CCY 3.124.712, container
+# 2.84.709): the build context gets the teamchat pin, loses the old kit files and the
+# image-source-digest script, and the image is rebuilt with its teamchat member kit taken from
+# the pinned release instead of built from src-go (the build fails on a sha256, tree or version
+# mismatch). Report each PLAY RECAP and whether the image build passed.
+changed-plays
+
+# Plan 00276, the build cycle (no sudo, no prompt): builds the tip of lts in the private
+# LongTermSupport/lightning-lts, fetched over your own ssh setup for that account, and stops
+# first if lts lacks the latest upstream main (the Lightning seat merges it there) or if
+# MemAvailable is below the build's limit (32G by default) plus 4G. A rebuild of a new commit
+# takes a long while. With Lightning closed it then installs the build as
+# org.lightning_matrix.Lightning//lts-local in YOUR user flatpak installation, after copying
+# ~/.var/app/org.lightning_matrix.Lightning (without cache/) to ~/lightning-data-backups/; then
+# it tags the commit installed/<YYYYMMDD>-<n> in lightning-lts (signed with your git signing key,
+# and pushed) and keeps the last 3 installed builds for rollback.bash. With Lightning open it
+# closes each team window cleanly, installs, and reopens each from its own launcher, in the
+# desktop session's environment (the user manager's), never this run's (issue #587: a reopened
+# team carried the agent's token); a team back with an agent's variable fails by name. Report its
+# "==> LIGHTNING" line and any [FAIL] line.
+00276-lightning-local-build
+
 # Plan 00282 Tasks 0.1, 0.2 (read-only, no sudo prompt beyond one priming): asks THIS host whether
 # anything of v1 (the agent bus) is still here or was used: its units and unit files, their
 # journal entries since 2026-11-20 counted per day and unit, the teams ccy-teams lists, the
@@ -83,13 +112,24 @@
 playbooks/imports/play-git-hooks-security.yml
 
 # Plan 00282 Task 0.4, the v1 deactivation (sudo, no prompt beyond its priming; no reboot): the
-# play deploys ccy launcher 3.124.712 and ccy-teams on container 2.84.708 (the image is
+# play deploys ccy launcher 3.124.713 and ccy-teams on container 2.84.709 (the image is
 # unchanged). Afterwards a launch on an agent-bus (v1) team, cc --bus, and ccy-teams' v1 apply,
 # restore and lxc-add are refused with exit 78, naming ccy-teams create, which runs the
 # teamchat wizard; the chooser never offers or takes a v1 team; a launch on no team carries no
 # v1 kit. ccy-teams remove still takes a running v1 team down. The v1 plays are not touched.
-# Report the PLAY RECAP line and the output of `ccy --version`, which must read 3.124.712.
+# Report the PLAY RECAP line and the output of `ccy --version`, which must read 3.124.713.
 playbooks/imports/play-claude-yolo.yml
+
+# Plan 00254 Task 5.6 (no prompt beyond the run's one sudo priming). RUN ONLY on a desktop whose
+# host_vars lists teamchat_element_teams (the play fails without one). Only the Lightning part of
+# the teamchat (v2) client play runs. It places the team settings preset (Enter inserts a
+# newline, closing keeps it in the tray; only keys a window has never stored) in Lightning's
+# data root and rewrites each Lightning team's launcher so its notifications group per team and
+# it reads that preset. Each launcher sets LIGHTNING_SETTINGS_PRESET (the preset file),
+# LIGHTNING_NOTIFICATION_DESKTOP_ENTRY and LIGHTNING_NOTIFICATION_APP_NAME (the per-team
+# notification grouping). It prompts nothing. No running window is closed: each picks the change
+# up when next opened. Report the PLAY RECAP line.
+playbooks/imports/optional/common/play-teamchat-element.yml --tags teamchat-lightning
 
 # Plan 00254, a Lightning window for a team whose homeserver is on another machine (no prompt
 # beyond the run's one sudo priming). RUN ONLY on the desktop whose untracked host_vars
@@ -98,8 +138,8 @@ playbooks/imports/play-claude-yolo.yml
 # a ca_file not on disk fails the run, naming the path. Only the play's Lightning part runs:
 # Lightning installed, each https lightning team's CA placed and a handshake from Lightning's
 # sandbox proved, then each team's instance folders, pre-filled settings and an
-# "<team> team (Lightning)" launcher written. Teams already set up are unchanged; no signed-in
-# instance is touched.
+# "<team> team (Lightning)" launcher written, naming the team settings preset placed beside the
+# CA folder (Task 5.6). No signed-in instance is touched.
 playbooks/imports/optional/common/play-agent-bus-element.yml --tags agent-bus-lightning
 
 # Plan 00254 Task 5.5 (read-only, no sudo): checks each lightning team's folders, settings file,

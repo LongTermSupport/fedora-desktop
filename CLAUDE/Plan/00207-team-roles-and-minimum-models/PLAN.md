@@ -1,6 +1,6 @@
 # Plan 00207: team roles and minimum models
 
-**Status**: Not Started (design done; waiting on the owner's decisions D1-D18 and D20-D26; D19 decided)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/91; a fresh plan is made there
 **Created**: 2026-10-16
 **Owner**: joseph
 **Priority**: Medium

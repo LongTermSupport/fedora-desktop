@@ -1,6 +1,6 @@
 # Plan 00236: subagents cannot speak for their seat
 
-**Status**: Not Started (decided by the owner, 2026-10-28; nothing built)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/93; a fresh plan is made there
 **Created**: 2026-10-28
 **Owner**: joseph
 **Priority**: Medium

@@ -661,7 +661,7 @@ for line in open(sys.argv[1]).read().replace("\\\n", " ").splitlines():
                 print("\n".join(a for a in args[2:] if a.startswith("./")))
 PY
 )
-check "the builder stage's Go commands are found (ccy-start-claude, teamchat)" "2" \
+check "the builder stage's Go command is found (ccy-start-claude)" "1" \
     "${#builder_pkgs[@]}"
 go_listed=0
 go_files=$(cd "$REPO_ROOT/src-go" && GOFLAGS=-mod=vendor GOTOOLCHAIN=local go list -deps -f \
@@ -681,8 +681,10 @@ for f in "${go_probes[@]}"; do
     src-go/vendor/*) vendored=yes ;;
     esac
 done
-check "Go names the files the builder stage builds from, embedded and vendored ones among them" "yes yes" \
-    "$embedded $vendored"
+# ccy-start-claude's packages embed no file since the image took teamchat (whose kit text was
+# embedded) from its release (Plan 00270), so only vendored files are required among the probes.
+check "Go names the files the builder stage builds from, vendored ones among them (embedded: $embedded)" "yes" \
+    "$vendored"
 launcher=files/var/local/claude-yolo/claude-yolo
 # probe_go <file> <wanted> <label> — a Go-safe change to the file with CCY_VERSION bumped.
 probe_go() {

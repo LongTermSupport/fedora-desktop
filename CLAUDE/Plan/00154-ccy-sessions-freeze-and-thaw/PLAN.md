@@ -1,6 +1,6 @@
 # Plan 00154: ccy sessions freeze and thaw
 
-**Status**: Not Started
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/140; a fresh plan is made there
 **Created**: 2026-10-04
 **Owner**: dev
 **Priority**: Medium

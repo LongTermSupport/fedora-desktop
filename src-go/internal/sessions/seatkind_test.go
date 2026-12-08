@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/membership"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamchatlaunch"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
 // The picker's opener gives a cc session host seats and a ccy session podman seats: the session's

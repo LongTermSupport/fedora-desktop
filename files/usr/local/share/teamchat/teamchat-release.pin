@@ -1,19 +1,23 @@
-# teamchat, the agent team bus v2's programs (Plan 00270 Task 3.3): the release
-# play-teamchat.yml installs, teamchat and teamchat-admin for each architecture.
-# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.3
+# teamchat, the agent team bus v2's programs (Plan 00270 Tasks 3.3 and 3.1): the release
+# play-teamchat.yml installs, teamchat and teamchat-admin for each architecture, and the release
+# the ccy image's member kit is taken from (its Dockerfile's builder stage reads this file, which
+# tasks/claude-yolo-image.yml copies into the build context, so a change here is an image change).
+# @see https://github.com/LongTermSupport/lts-agentic-teamchat/releases/tag/v0.1.4
 #
-# The play downloads each binary for the target's architecture and refuses it unless its sha256
-# is the one below; these reviewed pins are the integrity proof, so nothing about trust is read
-# from the network at install time. A bump takes the sums from the release's sha256sums.txt
+# The play and the image download each binary for the target's architecture and refuse it unless
+# its sha256 is the one below; these reviewed pins are the integrity proof, so nothing about trust
+# is read from the network at install time. A bump takes the sums from the release's sha256sums.txt
 # after verifying that file's signature with the teamchat release key (ssh-keygen -Y verify -I
 # release -n file), and teamchat_source_digest from what the binaries print (the tagged
-# commit's tree, which names their files and the member kit's directory on the host). A version
-# bump changes every line below. The play reads this file as YAML on the controller.
+# commit's tree, which names their files and the member kit's directory on the host; the image
+# takes the kit's plugin from the tagged commit only when its tree is this one). A version
+# bump changes every line below. The play reads this file as YAML on the controller; the image
+# reads its `key: value` lines with awk.
 # Tracked by scripts/check-pinned-versions.bash through vars/version-pins.yml.
-teamchat_version: v0.1.3
-teamchat_source_digest: 40b2c25cd4f5b78c161286b2f480a5d12e9c7cb3
+teamchat_version: v0.1.4
+teamchat_source_digest: ff3787138ee096c62861c4563e95e8619ab121a2
 teamchat_sha256:
-  teamchat-admin-linux-amd64: 82aa6ca7fd3563bfd07471b0992f9fb1ada92e28a9dd8f7125aae489cc02643b
-  teamchat-admin-linux-arm64: b23c313e37ed7c0c584b5faed8fc91fc56738f2cd89c9549132e7a411e25899e
-  teamchat-linux-amd64: e195eb48a615fc0b7ad71fbf6ee0c6d0ea24fd02a97a7fc4ee7a3fea2ea3294d
-  teamchat-linux-arm64: 8dec4136cabceb8d1371cb1dc613871a54d584e51deefdaf1b05034329b16279
+  teamchat-admin-linux-amd64: 78d055105fd6980a36e430ce3116814e90ace289bf61619cab83f19c8288c15c
+  teamchat-admin-linux-arm64: b24724686486fe23a908ce252ccefa4bf440c63a288353e37bba202f8e94c22d
+  teamchat-linux-amd64: bfce4f77ee3e3f0bab248db1d40a69879621ebcc8796aeee412d728fd9fe794e
+  teamchat-linux-arm64: c7b10c32088df9d73bc993bbf3a32c7f2384e09d9c9ec044f9867a97c9bc41cb

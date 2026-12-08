@@ -8,13 +8,13 @@ import (
 	"strings"
 
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/lightning"
-	teamdeclare "github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/declare"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/element"
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/paths"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/flow"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/ops"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/v2decl"
 	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+	teamdeclare "github.com/LongTermSupport/lts-agentic-teamchat/declare"
+	"github.com/LongTermSupport/lts-agentic-teamchat/element"
+	"github.com/LongTermSupport/lts-agentic-teamchat/paths"
 )
 
 // V2Launcher is the desktop entry `teamchat-admin element apply` writes for a v2 team, "" for a

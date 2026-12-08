@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teamchat/status"
 	"github.com/LongTermSupport/fedora-desktop/src-go/internal/teams/teamtest"
+	"github.com/LongTermSupport/lts-agentic-teamchat/status"
 )
 
 // Plan 00282 Task 2.5 (Port 6): a v2 team's humans are rows, read from the status record's humans.

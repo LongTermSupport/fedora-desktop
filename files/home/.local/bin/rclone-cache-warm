@@ -68,15 +68,14 @@ if [[ ! -d "$TARGET" ]]; then
 fi
 
 # Verify the target is under an rclone VFS mount
-MOUNT_LINE=$(findmnt -n -o SOURCE,TARGET -t fuse.rclone --target "$TARGET" 2>/dev/null || true)
+MOUNT_LINE=$(findmnt -n -o SOURCE,TARGET -t fuse.rclone --target "$TARGET" 2>/dev/null) || MOUNT_LINE=""
 if [[ -z "$MOUNT_LINE" ]]; then
     echo "ERROR: '$TARGET' is not under an rclone VFS mount" >&2
     echo "  (checked for fuse.rclone filesystem type via findmnt)" >&2
     exit 1
 fi
 
-RCLONE_SOURCE=$(awk '{print $1}' <<<"$MOUNT_LINE")
-MOUNT_POINT=$(awk '{print $2}' <<<"$MOUNT_LINE")
+read -r RCLONE_SOURCE MOUNT_POINT _ <<<"$MOUNT_LINE"
 MOUNT_NAME="${RCLONE_SOURCE%%:*}"
 REL_PATH=$(realpath --relative-to="$MOUNT_POINT" "$TARGET")
 [[ "$REL_PATH" == "." ]] && REL_PATH=""
@@ -100,10 +99,10 @@ if [[ "$FAST" == true ]]; then
     # pgrep excludes its own pid so no live false positive was constructed here, but the
     # unbracketed form is one `ps | grep` refactor away from counting the caller, and the
     # library and the acceptance gate both bracket it.
-    for pid in $(pgrep -f '[r]clone mount' 2> /dev/null || true); do
-        if ! cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null); then
-            continue
-        fi
+    # pgrep exits 1 when no rclone mount runs: that is the answer "no pids", not a failure.
+    mount_pids=$(pgrep -f '[r]clone mount' 2> /dev/null) || mount_pids=""
+    for pid in $mount_pids; do
+        cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null) || continue
         case "$cmdline" in
             *" $MOUNT_POINT "* | *" $MOUNT_POINT")
                 # grep exits 1 when the cmdline carries NO --rc-addr, which is the exact

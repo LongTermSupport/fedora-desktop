@@ -215,7 +215,7 @@ R68-R72, R76-R78, R80, R82, R92. Most waited on the host deploy, which the lapto
 
 ## Success Criteria
 
-- [ ] Every register entry is proven fixed or deferred by the owner.
+- [ ] Every register entry is proven fixed or set aside by the owner.
 - [x] `v2-smoke` has passed CI and one review, and has landed on F44 (3 Dec, merge 9cc09a111;
   `origin/v2-smoke` is an ancestor of `origin/F44`).
 

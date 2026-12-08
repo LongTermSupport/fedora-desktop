@@ -1,6 +1,6 @@
 # Plan 00285: seat levels and coordinator failover
 
-**Status**: Not Started (design written and reviewed; OQ1 and OQ7 asked of the owner and gating Phase 1, OQ3 open for Phase 3, the other six decided by the coordinator; no code)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/18; a fresh plan is made there
 **Created**: 2026-12-03
 **Owner**: dev
 **Priority**: Medium

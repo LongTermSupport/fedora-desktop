@@ -11,9 +11,11 @@
 # 285): any change to such a file counts, a comment or a blank line included, while a copied file
 # counts for a changed line that is not blank or a code comment. A commit that could change what the stage builds from (a src-go file, the Dockerfile,
 # the list) is first held to lib/ccy-image-source-paths.bash: a list that is not its
-# output stops the commit ([CCY-IMAGE-SOURCES]). Listed by hand: the Dockerfile and the fzf pin the
-# play copies into the context. The host-kit files under the copied optional/ (the v1 kit,
-# optional/agent-bus/, Plan 00282) never reach the context. scripts/test-ccy-container-version-hook.bash checks all of this against the real play
+# output stops the commit ([CCY-IMAGE-SOURCES]). Listed by hand: the Dockerfile and the fzf and
+# teamchat release pins the play copies into the context. The files under the copied optional/
+# that never reach the context: the v1 kit (optional/agent-bus/, Plan 00282) and the frozen
+# teamchat kit files (optional/teamchat/: the image takes its kit from the pinned release, Plan
+# 00270). scripts/test-ccy-container-version-hook.bash checks all of this against the real play
 # and the real Dockerfile.
 set -euo pipefail
 
@@ -22,7 +24,7 @@ shift
 lib=$(cd "${BASH_SOURCE[0]%/*}" && pwd)
 dockerfile=$context/Dockerfile
 list=$context/image-source-paths
-paths=("$dockerfile" vars/fzf-pin.yml)
+paths=("$dockerfile" vars/fzf-pin.yml files/usr/local/share/teamchat/teamchat-release.pin)
 built=$'\n'
 if git cat-file -e ":$dockerfile" 2>/dev/null; then
     staged=$(git show ":$dockerfile")
@@ -68,7 +70,7 @@ fi
 copied=()
 for file in "$@"; do
     case "$file" in
-    files/opt/claude-yolo/optional/agent-bus/*) continue ;;
+    files/opt/claude-yolo/optional/agent-bus/* | files/opt/claude-yolo/optional/teamchat/*) continue ;;
     esac
     # The build key moves on any change to the source, so any change to it needs the bump.
     if [[ "$built" == *$'\n'"$file"$'\n'* ]]; then

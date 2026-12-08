@@ -181,4 +181,5 @@ gate	extension-compat	python3 -m helpers.gnome.check_extension_compat	an extensi
 gate	panel-contract	python3 -m helpers.gnome.check_panel_contract .	the panel and the status document producer disagree	detail:[0-9]+ constant[(]s[)] agree between .+
 gate	vmtest-manifest	scripts/qa-vmtest-manifest.bash	the VM-test scenario manifest is not valid	detail:vars/[a-z-]+[.]yml: scenarios=[0-9]+ runnable=[0-9]+ bridge=[0-9]+ host_only=[0-9]+ bases=[0-9]+	detail:[0-9]+ scenario[(]s[)] agree with their guest checker	detail:[0-9]+ scenario fixture[(]s[)] run before a declared reboot
 gate	plan-script-logging	scripts/qa-plan-script-logging.bash	a plan script uses the un-waitable run-log pattern, or keeps a plan-local logs/ dir	detail:[0-9]+ plan script[(]s[)] examined, no offences
+gate	plan-coherence	scripts/qa-plan-coherence.bash	a PLAN.md task list holds a ticked task with an open child, or an open task whose body says DEFERRED	detail:PLAN-COHERENCE-OK: [0-9]+ PLAN[.]md file[(]s[)] examined, no incoherent task list
 gate	version-pins	scripts/qa-version-pins.bash	the upstream version-pin manifest is not valid	detail:vars/[a-z-]+[.]yml: VERSION-PINS-OK .+
