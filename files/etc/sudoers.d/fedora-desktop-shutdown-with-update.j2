@@ -21,5 +21,8 @@ Cmnd_Alias SHUTDOWN_WITH_UPDATE = /usr/local/bin/shutdown-with-update "", \
     /usr/local/bin/reboot-with-update --strict-sessions, \
     /usr/local/bin/reboot-with-update ^--in [1-9][0-9]?[0-9]?[0-9]?$, \
     /usr/local/bin/reboot-with-update ^--in [1-9][0-9]?[0-9]?[0-9]? --strict-sessions$, \
-    /usr/local/bin/reboot-with-update ^--strict-sessions --in [1-9][0-9]?[0-9]?[0-9]?$
+    /usr/local/bin/reboot-with-update ^--strict-sessions --in [1-9][0-9]?[0-9]?[0-9]?$, \
+    /usr/local/bin/update-only "", \
+    /usr/local/bin/update-only --help, \
+    /usr/local/bin/update-only -h
 {{ user_login }} ALL=(root) NOPASSWD: SHUTDOWN_WITH_UPDATE

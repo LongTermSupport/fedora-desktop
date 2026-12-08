@@ -1,0 +1,299 @@
+package sysupdate
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/LongTermSupport/lts-agentic-go-kit/execx"
+)
+
+// world is a fake machine: every program answers success unless a test says otherwise, and
+// the recorded calls say what a run did, in order.
+type world struct {
+	fake   *execx.Fake
+	out    bytes.Buffer
+	errOut bytes.Buffer
+	noFlat bool
+}
+
+func newWorld() *world {
+	w := &world{fake: &execx.Fake{}}
+	for _, p := range [][]string{{"fwupdmgr"}, {"dnf"}, {"flatpak"}, {"sudo"}, {"logger"}} {
+		w.fake.On(p, execx.Result{})
+	}
+	// Nothing is building: pgrep finds no akmods and the unit is inactive.
+	w.fake.On([]string{"pgrep"}, execx.Result{ExitCode: 1})
+	w.fake.On([]string{"systemctl", "status", "akmods"}, execx.Result{ExitCode: 3, Stdout: []byte("inactive (dead)\n")})
+	return w
+}
+
+const newestKernel = "6.18.4-200.fc44.x86_64"
+
+// onKernel says which kernel is running; the newest installed one is always newestKernel.
+func (w *world) onKernel(running string) {
+	w.fake.On([]string{"uname", "-r"}, execx.Result{Stdout: []byte(running + "\n")})
+	w.fake.On([]string{"rpm", "-q", "kernel-core", "--last"}, execx.Result{Stdout: []byte(
+		"kernel-core-" + newestKernel + " Mon 08 Dec 2026 02:00:00\nkernel-core-6.17.0-100.fc44.x86_64 Mon 01 Dec 2026 02:00:00\n")})
+}
+
+func (w *world) env() Env {
+	return Env{
+		Runner: w.fake,
+		Stdout: &w.out,
+		Stderr: &w.errOut,
+		LookPath: func(name string) (string, error) {
+			if name == "flatpak" && w.noFlat {
+				return "", errors.New("not found")
+			}
+			return "/usr/bin/" + name, nil
+		},
+		Sleep:  func(time.Duration) {},
+		Getenv: func(k string) string { return map[string]string{"SUDO_USER": "alice"}[k] },
+	}
+}
+
+func (w *world) lines() []string {
+	var out []string
+	for _, c := range w.fake.Calls() {
+		out = append(out, c.Line())
+	}
+	return out
+}
+
+func indexOf(lines []string, prefix string) int {
+	for i, l := range lines {
+		if strings.HasPrefix(l, prefix) {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestStepsRunInTheOrderTheShutdownToolAlwaysUsed(t *testing.T) {
+	w := newWorld()
+	res := Run(context.Background(), w.env(), Options{User: "alice"})
+	if len(res.Failed) != 0 {
+		t.Fatalf("nothing should have failed: %v", res.Failed)
+	}
+	want := []string{
+		"fwupdmgr refresh --force",
+		"fwupdmgr update -y",
+		"dnf -y upgrade",
+		"flatpak update --system -y",
+		"flatpak uninstall --system --unused -y",
+		"sudo -u alice -H flatpak update --user -y",
+		"sudo -u alice -H flatpak uninstall --user --unused -y",
+		"sudo -u alice -H bash -lc pipx upgrade-all",
+		"sudo -u alice -H bash -lc rustup update",
+	}
+	got := w.lines()
+	last := -1
+	for _, prefix := range want {
+		i := indexOf(got, prefix)
+		if i < 0 {
+			t.Fatalf("step %q was never run; calls: %v", prefix, got)
+		}
+		if i < last {
+			t.Fatalf("step %q ran out of order; calls: %v", prefix, got)
+		}
+		last = i
+	}
+}
+
+func TestFirmwareExitTwoMeansNothingToDoAndIsNotAFailure(t *testing.T) {
+	w := newWorld()
+	w.fake.On([]string{"fwupdmgr"}, execx.Result{ExitCode: 2})
+	res := Run(context.Background(), w.env(), Options{User: "alice"})
+	if len(res.Failed) != 0 {
+		t.Fatalf("exit 2 is 'nothing to do', not a failure: %v", res.Failed)
+	}
+}
+
+func TestAFailedStepIsNamedJournalledAndTheRunGoesOn(t *testing.T) {
+	w := newWorld()
+	w.fake.On([]string{"flatpak", "update", "--system"}, execx.Result{ExitCode: 1})
+	res := Run(context.Background(), w.env(), Options{User: "alice"})
+	if len(res.Failed) != 1 || res.Failed[0] != "system Flatpak update" {
+		t.Fatalf("failed steps = %v", res.Failed)
+	}
+	if indexOf(w.lines(), "sudo -u alice -H bash -lc rustup update") < 0 {
+		t.Fatalf("the run stopped at a failed Flatpak update: %v", w.lines())
+	}
+	if indexOf(w.lines(), "logger -t shutdown-with-update -p user.err -- system Flatpak update failed") < 0 {
+		t.Fatalf("the failure was not journalled: %v", w.lines())
+	}
+}
+
+func TestADnfFailureIsReportedAndOnlyAStrictRunStops(t *testing.T) {
+	loose := newWorld()
+	loose.fake.On([]string{"dnf"}, execx.Result{ExitCode: 1})
+	res := Run(context.Background(), loose.env(), Options{User: "alice"})
+	if !res.DNFFailed || res.Stopped {
+		t.Fatalf("a loose run goes on past dnf: %+v", res)
+	}
+	if indexOf(loose.lines(), "flatpak update --system") < 0 {
+		t.Fatalf("a loose run skipped the Flatpak step: %v", loose.lines())
+	}
+
+	strict := newWorld()
+	strict.fake.On([]string{"dnf"}, execx.Result{ExitCode: 1})
+	res = Run(context.Background(), strict.env(), Options{User: "alice", Strict: true})
+	if !res.DNFFailed || !res.Stopped {
+		t.Fatalf("a strict run stops at a failed dnf: %+v", res)
+	}
+	if indexOf(strict.lines(), "flatpak update --system") >= 0 {
+		t.Fatalf("a strict run went past a failed dnf: %v", strict.lines())
+	}
+}
+
+func TestWithoutFlatpakThoseStepsAreSkippedAndSaid(t *testing.T) {
+	w := newWorld()
+	w.noFlat = true
+	res := Run(context.Background(), w.env(), Options{User: "alice"})
+	if len(res.Failed) != 0 {
+		t.Fatalf("a missing flatpak is not a failure: %v", res.Failed)
+	}
+	if indexOf(w.lines(), "flatpak") >= 0 {
+		t.Fatalf("flatpak ran though it is not installed: %v", w.lines())
+	}
+	if !strings.Contains(w.out.String(), "flatpak not installed, skipping.") {
+		t.Fatalf("the skip was not said: %q", w.out.String())
+	}
+}
+
+func TestAToolTheUserDoesNotHaveIsSkippedNotFailed(t *testing.T) {
+	w := newWorld()
+	w.fake.On([]string{"sudo", "-u", "alice", "-H", "bash", "-lc", "command -v rustup >/dev/null"}, execx.Result{ExitCode: 1})
+	res := Run(context.Background(), w.env(), Options{User: "alice"})
+	if len(res.Failed) != 0 {
+		t.Fatalf("an absent rustup is not a failure: %v", res.Failed)
+	}
+	if indexOf(w.lines(), "sudo -u alice -H bash -lc rustup update") >= 0 {
+		t.Fatalf("rustup update ran with no rustup: %v", w.lines())
+	}
+}
+
+func TestTheRunWaitsForAkmodsAndGivesUpAfterSixtyPolls(t *testing.T) {
+	w := newWorld()
+	w.fake.On([]string{"pgrep"}, execx.Result{})
+	slept := 0
+	env := w.env()
+	env.Sleep = func(time.Duration) { slept++ }
+	Run(context.Background(), env, Options{User: "alice"})
+	if slept != 60 {
+		t.Fatalf("polled %d times, want 60 (five minutes at five seconds)", slept)
+	}
+	if !strings.Contains(w.errOut.String(), "akmods took longer than 5 minutes") {
+		t.Fatalf("the give-up was not said: %q", w.errOut.String())
+	}
+}
+
+func TestVerdictNamesANewKernel(t *testing.T) {
+	w := newWorld()
+	w.onKernel("6.17.0-100.fc44.x86_64")
+	w.fake.On([]string{"dnf", "needs-restarting", "-r"}, execx.Result{})
+	needed, reason, err := Verdict(context.Background(), w.env())
+	if err != nil || !needed || !strings.Contains(reason, "6.18.4-200.fc44.x86_64") || !strings.Contains(reason, "6.17.0-100.fc44.x86_64") {
+		t.Fatalf("verdict = %v %q %v", needed, reason, err)
+	}
+}
+
+func TestVerdictFollowsDnfNeedsRestarting(t *testing.T) {
+	w := newWorld()
+	w.onKernel(newestKernel)
+	w.fake.On([]string{"dnf", "needs-restarting", "-r"}, execx.Result{ExitCode: 1, Stdout: []byte(
+		"Core libraries or services have been updated since boot-up:\n  * glibc\n\nReboot is required to fully utilize these updates.\n")})
+	needed, reason, err := Verdict(context.Background(), w.env())
+	if err != nil || !needed || !strings.Contains(reason, "Core libraries or services have been updated") {
+		t.Fatalf("verdict = %v %q %v", needed, reason, err)
+	}
+}
+
+func TestVerdictSaysNoWhenNothingIsPending(t *testing.T) {
+	w := newWorld()
+	w.onKernel(newestKernel)
+	w.fake.On([]string{"dnf", "needs-restarting", "-r"}, execx.Result{})
+	needed, reason, err := Verdict(context.Background(), w.env())
+	if err != nil || needed {
+		t.Fatalf("no reboot is pending: %v %q %v", needed, reason, err)
+	}
+}
+
+func TestAVerdictThatCannotBeReadIsAnErrorNotAGuess(t *testing.T) {
+	w := newWorld()
+	w.onKernel(newestKernel)
+	// The plugin is missing: dnf exits 2, which is neither "no" (0) nor "yes" (1).
+	w.fake.On([]string{"dnf", "needs-restarting", "-r"}, execx.Result{ExitCode: 2, Stderr: []byte("No such command: needs-restarting\n")})
+	if _, _, err := Verdict(context.Background(), w.env()); err == nil {
+		t.Fatal("an unreadable verdict must be an error, never 'no reboot needed'")
+	}
+}
+
+func TestUpdateOnlyNeverReachesAPowerStepAndPrintsOneVerdictLine(t *testing.T) {
+	w := newWorld()
+	w.onKernel(newestKernel)
+	w.fake.On([]string{"dnf", "needs-restarting", "-r"}, execx.Result{})
+	code := App{Env: w.env(), IsRoot: true}.Run(context.Background(), nil)
+	if code != 0 {
+		t.Fatalf("exit %d; stderr %q", code, w.errOut.String())
+	}
+	for _, l := range w.lines() {
+		for _, banned := range []string{"shutdown", "systemctl reboot", "systemctl poweroff", "systemctl halt", "reboot", "poweroff"} {
+			if strings.HasPrefix(l, banned) {
+				t.Fatalf("update-only reached the power step: %q (calls %v)", l, w.lines())
+			}
+		}
+	}
+	verdictLines := 0
+	for _, l := range strings.Split(w.out.String(), "\n") {
+		if strings.HasPrefix(l, "REBOOT-NEEDED:") {
+			verdictLines++
+		}
+	}
+	if verdictLines != 1 || !strings.Contains(w.out.String(), "REBOOT-NEEDED: no") {
+		t.Fatalf("want exactly one 'REBOOT-NEEDED: no' line, got %q", w.out.String())
+	}
+}
+
+func TestAFailedStepMakesUpdateOnlyExitNonZeroButStillSaysTheVerdict(t *testing.T) {
+	w := newWorld()
+	w.onKernel(newestKernel)
+	w.fake.On([]string{"dnf", "needs-restarting", "-r"}, execx.Result{})
+	w.fake.On([]string{"dnf", "-y", "upgrade"}, execx.Result{ExitCode: 1})
+	code := App{Env: w.env(), IsRoot: true}.Run(context.Background(), nil)
+	if code == 0 {
+		t.Fatal("a failed dnf upgrade must not exit 0")
+	}
+	if !strings.Contains(w.out.String(), "REBOOT-NEEDED:") || !strings.Contains(w.errOut.String(), "dnf upgrade") {
+		t.Fatalf("stdout %q stderr %q", w.out.String(), w.errOut.String())
+	}
+}
+
+func TestUpdateOnlyRefusesToRunAsRootWithNoInvokingUser(t *testing.T) {
+	w := newWorld()
+	env := w.env()
+	env.Getenv = func(string) string { return "" }
+	if code := (App{Env: env, IsRoot: true}).Run(context.Background(), nil); code == 0 {
+		t.Fatal("no SUDO_USER: the user steps have no user to run as")
+	}
+	if len(w.fake.Calls()) != 0 {
+		t.Fatalf("nothing may run before the refusal: %v", w.lines())
+	}
+}
+
+func TestUpdateOnlyTakesNoArgumentsButHelp(t *testing.T) {
+	w := newWorld()
+	if code := (App{Env: w.env(), IsRoot: true}).Run(context.Background(), []string{"--in", "5"}); code == 0 {
+		t.Fatal("--in belongs to the shutdown tools, not update-only")
+	}
+	if code := (App{Env: w.env(), IsRoot: true}).Run(context.Background(), []string{"--help"}); code != 0 {
+		t.Fatalf("--help exit %d", code)
+	}
+	if len(w.fake.Calls()) != 0 {
+		t.Fatalf("usage errors and help run nothing: %v", w.lines())
+	}
+}

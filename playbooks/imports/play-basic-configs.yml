@@ -394,6 +394,18 @@
         owner: root
         group: root
 
+    # The same update steps with no shutdown or reboot at the end, for a desktop that must stay
+    # up overnight (issue #600): a Go binary (src-go/cmd/update-only) that prints one
+    # REBOOT-NEEDED line. Root-owned, as the script above is, because the sudoers rule below
+    # lets the user run exactly this path as root.
+    - name: Build and Install the update-only Command
+      ansible.builtin.import_tasks: "{{ root_dir }}/tasks/build-go-command.yml"
+      vars:
+        go_command_name: update-only
+        go_command_dest: /usr/local/bin/update-only
+        go_command_mode: "0755"
+        go_command_owner: root
+
     # Plan 00231: run bare, the script hands itself to sudo by its installed path. This lets
     # the desktop user, and only that user, through without a password, for the argument
     # lists its parser accepts and nothing else. Every profile and audience by default: on a

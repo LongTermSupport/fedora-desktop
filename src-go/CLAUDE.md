@@ -141,6 +141,12 @@ bash originals are gone (`scripts/gh-account-setup.bash`, `scripts/setup-rclone.
   `wsi-resolve-model`) stay bash and Python and run from the binary's directory. Its batch
   limit's one home is `limit.go` (`scripts/qa-stt-limits.bash`); `scripts/test-wsi-stop-grace.bash`
   builds and drives the binary end to end.
+- `internal/sysupdate/` — the `update-only` command (issue #600): the update steps of
+  `shutdown-with-update` (firmware, dnf, Flatpak, pipx, rustup, then the akmods wait) as one
+  ordered `Run`, and `Verdict`, whether a reboot is needed (a newer installed kernel, or
+  `dnf needs-restarting -r`). `update-only` prints one `REBOOT-NEEDED` line and never shuts down
+  or reboots; installed root-owned at `/usr/local/bin/update-only` by `play-basic-configs.yml`,
+  and run through the sudoers rule that admits that path with no arguments.
 - `internal/open/` — the `open` command (spec `SPEC-open.md`, E1-E31): a target's type
   (`mimetype`, `xdg-mime`, `file`), the desktop apps `gio mime` names, found in the XDG
   application directories, and the terminal handlers as a table of argv (an optional pager fed
