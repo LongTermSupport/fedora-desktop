@@ -1,6 +1,6 @@
 # Plan 00211: agent bus reports and questions rooms
 
-**Status**: In Progress (Phase 1 deployed and accepted on the host, and the Phase 0 spike passed every fact; Phase 2, the admin side, in code and queued as deploy 2, not merged or run; D9 is accepted as the interim step, for the owner to confirm; the other defaulted decisions are open to override)
+**Status**: Cancelled: v1 pingbus. teamchat already has both rooms, and v1 is frozen and being removed (Plan 00282)
 **Created**: 2026-10-21
 **Owner**: joseph
 **Priority**: High

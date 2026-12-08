@@ -1,6 +1,6 @@
 # Plan 00089: ssh handling runner token guard
 
-**Status**: Dormant (2026-10-13: change made; waits on a HOST image rebuild and a live `--no-ssh` launch with `GH_TOKEN` exported)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/136; a fresh plan is made there
 **Created**: 2026-08-25
 **Owner**: joseph
 **Priority**: Medium

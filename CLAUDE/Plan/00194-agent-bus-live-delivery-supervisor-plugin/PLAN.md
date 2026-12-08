@@ -1,6 +1,6 @@
 # Plan 00194: Agent bus messages delivered live into a ccy session
 
-**Status**: In Progress. Tasks 2.1, 2.1b and 2.2 wait on an upstream release, hooks-daemon
+**Status**: Cancelled: v1 bus. Its remaining tasks were moved to v2, where the teamchat link delivers messages live
 #119 (plugin API 1.1), and are then specified on agent-bus v2 (Plan 00209 D4); nobody here
 can unblock them. [delivery-acceptance.bash](delivery-acceptance.bash) passed on the host
 on 27-10-26 (H1-H6, 2.0d, 2.0f, E16, C1). H7 is not applicable: no launch omits

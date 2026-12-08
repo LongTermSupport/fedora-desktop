@@ -1,6 +1,6 @@
 # Plan 00264: runtime ad hoc teams on a bus guest
 
-**Status**: Not Started
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-teamchat/issues/95; a fresh plan is made there
 **Created**: 2026-11-24
 **Owner**: joseph
 **Priority**: Medium

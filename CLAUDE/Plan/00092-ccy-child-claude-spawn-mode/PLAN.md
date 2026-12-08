@@ -1,6 +1,6 @@
 # Plan 00092: CCY child-claude spawn mode
 
-**Status**: Blocked — Task 6.4 is HOST ACTION: `deploy.bash`, then `ccy --rebuild`
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/137; a fresh plan is made there
 to container 2.36, then `acceptance.bash` inside a container with the flag on and
 again with it off. Rotate the OAuth token first, or invariant I1 reports the
 2026-09-02 transcript. The feature is built and shipped through IaC.

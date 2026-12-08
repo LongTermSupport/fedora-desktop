@@ -1,6 +1,6 @@
 # Plan 00146: ccy token switch through the supervisor
 
-**Status**: Not Started (transport, placement, front ends and decision 3 decided by the owner; starts only after agent team bus v2 lands, Plan 00209)
+**Status**: Moved to https://github.com/LongTermSupport/lts-agentic-ccy/issues/139; a fresh plan is made there
 **Created**: 2026-10-02
 **Owner**: joseph
 **Priority**: Medium
