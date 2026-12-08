@@ -21,6 +21,15 @@
 - After merging F44 the gate caught F44's new `go` and `gofmt` image links at once; both are
   HUMAN rows now. The gate holds 22 findings, none in the ccy family.
 
+## Review and QA
+
+- qa-reviewer (`261208-qa-reviewer.md`): two should-fix findings, both fixed (suite isolation
+  now hides commands by their installed `_` names; the `COVERAGE` line counts what the gate
+  cannot place), and the doc nits fixed.
+- `qa-changed --base origin/F44`: every check passed but `ansible-syntax`, which could not run
+  in this worktree (no vault password file, #215); CI runs it. The five changed bash suites,
+  the ccylaunch harness and the isolation tests pass.
+
 ## Remaining
 
 - Task 2.2 (git, ssh, shell: git-fetch-age, git-prompt-fetch, gh-print-auth-url,
